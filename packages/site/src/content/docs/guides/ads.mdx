@@ -1,0 +1,74 @@
+---
+title: Manage ads
+description: See Meta and Google Ads results in Peal, propose changes, and approve them within limits you set.
+sources:
+  - "packages/app/src/features/ads/*.ts"
+  - packages/domain/src/ads/AdChangeProposal.aggregate.ts
+  - packages/domain/src/ads/AdAccount.aggregate.ts
+---
+
+Peal reads your campaigns and shows spend, clicks, and conversions. It can also change them, but only after a workspace owner approves each change.
+
+## Connect an ad account
+
+An owner opens **Ads > Accounts** and connects Meta Ads or Google Ads. Every account starts as **Read-only**, with spending limits at zero. Amounts use the ad account's own currency.
+
+That's all you need for reporting, and it works on every plan.
+
+## Allow changes
+
+To act on campaigns from Peal, an owner on the Pro plan or higher does this once per account:
+
+1. In **Ads > Accounts**, set a **Daily cap** and a **Monthly ceiling**.
+2. Turn on **Allow approved writes** and select **Save caps**.
+
+Peal refuses any change that would go past either limit, even if an owner approves it.
+
+<Screenshot
+  name="ads-accounts"
+  height={600}
+  alt="Two ad accounts with their daily cap and monthly ceiling. Approved changes are on for Meta and off for Google."
+/>
+
+## Propose a change
+
+An editor, an owner, or an agent can propose to:
+
+- change a budget
+- pause or resume a campaign
+- create a campaign, which starts paused
+- add a negative keyword on Google Ads
+- boost a published post on Meta, with **Boost as Meta Ad** in **Publish**
+
+Each proposal is a **Change Sheet**. It shows the current value, the new value, and the reason. Owners get an email when one is waiting.
+
+## Approve it
+
+An owner opens **Ads > Approvals** and approves or rejects it. Once approved, Peal makes the change, then reads the campaign back from the ad network to confirm it. The Change Sheet shows **Live verified** when they match.
+
+<Screenshot
+  name="ads-approvals"
+  height={800}
+  alt="The Approvals tab, with a budget change proposed by an agent and a negative keyword proposed by an editor"
+/>
+
+If it fails, the Change Sheet says so and nothing else happens.
+
+## Undo it
+
+On a verified change, an owner can select **Rollback**. Peal restores the value it recorded before the change.
+
+## Why a change may be refused
+
+| You see                            | What to do                                                                                              |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| **Account is read-only**           | Turn on approved writes in **Ads > Accounts**.                                                          |
+| **Exceeds spend ceiling**          | Lower the budget, or have an owner raise the cap.                                                       |
+| **Currency unknown**               | Reconnect the ad account so Peal can read its currency.                                                 |
+| A warning about the learning phase | The budget moves by more than 20%, which can reset the ad network's learning. You can still approve it. |
+
+Through the API, a budget change of more than 50% is refused.
+
+## Agents and ads
+
+Agents can read ad results and propose changes. They can't approve, reject, or undo one, and they can't raise a cap. There's no setting that allows it. [Agent permissions](/docs/agents/permissions)

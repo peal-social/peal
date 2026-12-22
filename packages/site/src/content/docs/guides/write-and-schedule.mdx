@@ -1,0 +1,89 @@
+---
+title: Write and schedule posts
+description: Draft one post, adjust it for each network, check it, and schedule it.
+sources:
+  - "packages/app/src/features/composer/*.ts"
+  - "packages/app/src/features/publish/*.ts"
+  - packages/domain/src/publishing/QueueAndWebhooks.aggregate.ts
+  - packages/app/src/app/ScheduleTime.ts
+---
+
+Press `C` anywhere in the app to start a post, or open **Publish** and select **New post**.
+
+## Write the post
+
+1. Select the connections to post to.
+2. Write your text in **Post copy**. The **Title** is for you, your team, and clients who review the post. It isn't published.
+3. Add images, a video, or a PDF from your [media library](/docs/guides/media).
+
+The counter follows the strictest network you've selected. **Live preview** shows the post as it will appear on each one.
+
+<Screenshot
+  name="composer"
+  height={800}
+  alt="The composer, with an X override and a first comment filled in, and a live preview beside them"
+/>
+
+## Adjust it for a network
+
+What works on LinkedIn is often too long for X. Instead of writing two posts, keep one and change only what differs:
+
+- **X override** replaces the text on X. Other networks keep the original.
+- **First comment** goes up right after the post on LinkedIn, Instagram, Facebook, and YouTube. It's a good place for links and hashtags.
+- **Self-reply** adds a second part, so the post becomes a short thread on X and Bluesky.
+- **Format options** appear when a network needs them, such as feed or story on Instagram, or direct post or draft on TikTok.
+
+## Fix what Peal flags
+
+Peal checks the post while you write. You'll be told when text is too long, when a network needs media, or when a file is too big. You can save a draft with problems, but you can't schedule it until they're fixed.
+
+Each network's rules are in [Platforms](/docs/platforms).
+
+## Choose when it goes out
+
+At the bottom of the composer you can:
+
+- **Save draft** to come back later.
+- **Send for review** so an owner or approver can check it.
+- **Schedule** it for the date and time you picked, shown in your workspace's timezone.
+
+## Save your usual times
+
+Queue slots are the days and times you usually publish, such as Tuesday and Thursday at 9:30. Set them once, and the composer can fill in the time for you.
+
+Open **Publish**, switch to the queue view, pick a day and a time, and select **Add slot**. To remove one, select **×** next to it.
+
+When you write a post, select **Next queue slot** next to the date. Peal picks the first slot in the next eight weeks that doesn't already have a scheduled post. Then schedule as usual.
+
+<Callout tone="note">
+  A slot doesn't publish anything on its own. Drafts stay drafts until someone
+  schedules them.
+</Callout>
+
+## Edit or cancel a scheduled post
+
+Open it from **Publish** and make your changes. Saving turns it back into a draft, so schedule it again when you're done. To stop it from going out, delete it. You can't cancel once publishing has started.
+
+<Screenshot
+  name="calendar"
+  height={560}
+  alt="The Publish calendar for one week, with published, scheduled, in review, and failed posts"
+/>
+
+## After it's published
+
+Peal links to the live post. On TikTok and YouTube it also checks that the public can see it, because a post can be accepted and still end up private.
+
+If some networks fail, the ones that worked stay live. Fix the cause and retry; Peal sends the post only to the networks that failed. If a post says **Delivery unconfirmed**, look on the network before you retry, or you may post it twice.
+
+## Shortcuts
+
+| Press   | To                    |
+| ------- | --------------------- |
+| `C`     | Start a new post      |
+| `⌘K`    | Open the command menu |
+| `G` `P` | Go to Publish         |
+| `G` `M` | Go to Media           |
+| `G` `A` | Go to Analytics       |
+| `G` `D` | Go to Ads             |
+| `G` `S` | Go to Settings        |

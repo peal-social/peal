@@ -2,9 +2,10 @@ import type { APIRoute } from "astro";
 import type { CollectionEntry } from "astro:content";
 import { getCollection } from "astro:content";
 
+import { listApiEndpoints } from "../lib/api-reference.ts";
+import { docsHref, sortDocs, sectionOfPage } from "../lib/docs-nav.ts";
 import { classifyDocsSearchSection } from "../lib/search-index.ts";
 import type { SearchSection } from "../lib/search-index.ts";
-import { loadOpenApiSummary } from "../lib/site-content.ts";
 
 interface SearchIndexEntry {
   readonly description: string;
@@ -86,8 +87,8 @@ const extractMcpToolItems = (body: string): readonly SearchIndexEntry[] => {
 
     seenTools.add(toolName);
     results.push({
-      description: "Remote MCP Streamable HTTP tool",
-      href: "/docs/mcp",
+      description: "Agent tool (MCP)",
+      href: "/docs/agents/tools",
       keywords: ["mcp", "tool", "agent", toolName.toLowerCase()],
       section: "api",
       title: toolName,
@@ -102,19 +103,17 @@ const collectDocsSearchItems = (
 ): readonly SearchIndexEntry[] => {
   const results: SearchIndexEntry[] = [];
 
-  const sortedDocs = [...docs].toSorted(
-    (left, right) => left.data.order - right.data.order
-  );
-
-  for (const entry of sortedDocs) {
+  for (const entry of sortDocs(docs)) {
     const body = entry.body ?? "";
     const headings = extractMarkdownHeadings(body);
-    const section = classifyDocsSearchSection(entry.id, entry.data.section);
+    const tab = sectionOfPage(entry.id);
+    const section = classifyDocsSearchSection(tab?.id ?? "");
+    const tabLabel = tab?.label ?? "Docs";
 
     results.push({
       description: entry.data.description,
-      href: `/docs/${entry.id}`,
-      keywords: [entry.data.section, entry.id, ...headings.slice(0, 8)],
+      href: docsHref(entry.id),
+      keywords: [tabLabel, entry.id, ...headings.slice(0, 8)],
       section,
       title: entry.data.title,
     });
@@ -124,11 +123,11 @@ const collectDocsSearchItems = (
 
       if (slug.length > 0) {
         results.push({
-          description: `${entry.data.title} — section`,
-          href: `/docs/${entry.id}#${slug}`,
-          keywords: [entry.id, entry.data.section, heading],
+          description: `${tabLabel}: ${entry.data.title}`,
+          href: `${docsHref(entry.id)}#${slug}`,
+          keywords: [entry.id, tabLabel, heading],
           section,
-          title: `${heading} (${entry.data.title})`,
+          title: heading,
         });
       }
     }
@@ -137,7 +136,7 @@ const collectDocsSearchItems = (
       results.push(...extractEnvVarItems(body));
     }
 
-    if (entry.id === "mcp") {
+    if (entry.id === "agents/tools") {
       results.push(...extractMcpToolItems(body));
     }
   }
@@ -145,14 +144,21 @@ const collectDocsSearchItems = (
   return results;
 };
 
+const collectEndpointItems = (): readonly SearchIndexEntry[] =>
+  listApiEndpoints().map((endpoint) => ({
+    description: `${endpoint.method === "SSE" ? "GET" : endpoint.method} ${endpoint.path}`,
+    href: endpoint.href,
+    keywords: ["api", "sdk", endpoint.groupLabel, endpoint.path],
+    section: "api",
+    title: `${endpoint.summary} (${endpoint.group}.${endpoint.sdkMethod})`,
+  }));
+
 export const GET: APIRoute = async () => {
   const [docs, blog, changelog] = await Promise.all([
     getCollection("docs"),
     getCollection("blog"),
     getCollection("changelog"),
   ]);
-
-  const openApi = loadOpenApiSummary();
 
   const items: SearchIndexEntry[] = [
     {
@@ -189,14 +195,6 @@ export const GET: APIRoute = async () => {
     },
     {
       description:
-        "Quickstart guide for teams, AI agents, developers, and 2-container Docker self-hosting.",
-      href: "/docs",
-      keywords: ["quickstart", "documentation", "overview", "architecture"],
-      section: "docs",
-      title: "Documentation Overview",
-    },
-    {
-      description:
         "Engineering deep dives, release notes, and self-hosting architecture guides.",
       href: "/blog",
       keywords: ["articles", "engineering", "blog", "guides"],
@@ -212,17 +210,8 @@ export const GET: APIRoute = async () => {
       title: "Changelog",
     },
     ...collectDocsSearchItems(docs),
+    ...collectEndpointItems(),
   ];
-
-  for (const ns of openApi.namespaces) {
-    items.push({
-      description: `SDK namespace (${String(ns.methods.length)} endpoints): ${ns.methods.join(", ")}`,
-      href: "/docs/sdk-and-api",
-      keywords: ["sdk", "api", "openapi", ns.group, ...ns.methods],
-      section: "api",
-      title: `client.${ns.group} (SDK & HTTP API)`,
-    });
-  }
 
   const publishedBlog = blog
     .filter((entry) => entry.data.draft !== true)

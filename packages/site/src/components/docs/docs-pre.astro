@@ -1,0 +1,17 @@
+---
+import type { HTMLAttributes } from "astro/types";
+
+import { codeTextOf } from "../../lib/code-html.ts";
+import CopyButton from "../primitives/copy-button.astro";
+
+type Props = HTMLAttributes<"pre">;
+
+const html = await Astro.slots.render("default");
+---
+
+<div class="peal-docs-pre relative">
+  <pre {...Astro.props} set:html={html} />
+  <div class="absolute top-2 right-2">
+    <CopyButton text={codeTextOf(html)} variant="icon" size="sm" ariaLabel="Copy code" />
+  </div>
+</div>

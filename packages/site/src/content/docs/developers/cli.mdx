@@ -1,0 +1,63 @@
+---
+title: Command line
+description: Use Peal from your terminal, in scripts, and in CI.
+sources:
+  - "packages/cli/src/*.ts"
+---
+
+```bash
+npm install -g @peal-social/cli
+```
+
+## Set it up
+
+```bash
+export PEAL_API_KEY="peal_sk_..."
+peal --help
+```
+
+If you self-host, also set `PEAL_API_URL` to your server's address.
+
+## See what's there
+
+```bash
+peal workspace-connections get --key ws_northstar
+peal workspace-posts get --key ws_northstar
+peal workspace-ads get --key ws_northstar
+```
+
+`--key` is your workspace ID. Commands print JSON, so you can pipe them into other tools:
+
+```bash
+peal workspace-posts get --key ws_northstar | jq '.posts | map_values(.status)'
+```
+
+## Create and schedule a post
+
+Pass fields as flags, or everything at once with `--json`:
+
+```bash
+peal create-post --json '{
+  "workspaceId": "ws_northstar",
+  "postId": "post_winter_menu",
+  "idempotencyKey": "winter_menu",
+  "parts": [{ "text": "Our winter blend is back.", "mediaIds": [] }],
+  "targets": [{
+    "targetId": "tgt_linkedin",
+    "platform": "linkedin",
+    "socialAccountId": "conn_li_northstar"
+  }]
+}'
+
+peal schedule-post \
+  --workspace-id ws_northstar \
+  --post-id post_winter_menu \
+  --scheduled-at 2027-01-12T09:00:00.000Z \
+  --time-zone Europe/Paris
+```
+
+Run any command with `--help` to see its flags.
+
+## What it can't do
+
+The CLI uses your API key, so [actions that need a person](/docs/agents/permissions#what-always-needs-a-person) are refused. You'll see them in `--help`, but you have to do them in the app.

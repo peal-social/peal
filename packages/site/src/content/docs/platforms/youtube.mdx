@@ -1,0 +1,59 @@
+---
+title: YouTube
+description: Upload videos and Shorts to YouTube, and approve the ones your agent or code prepares.
+sources:
+  - packages/server/src/adapters/social/YouTubeAdapter.ts
+  - packages/shared/src/TargetOptions.ts
+  - packages/server/src/http/oauth/descriptors.ts
+---
+
+## Limits
+
+{/* generated:limits:youtube */}
+
+|                 | Limit                                  |
+| --------------- | -------------------------------------- |
+| Text            | 5,000 bytes                            |
+| Files per post  | 1                                      |
+| Text-only posts | No                                     |
+| Video           | MP4, MOV: up to 100 MB, up to 12 hours |
+| Follow-up       | First comment                          |
+
+{/* end generated:limits:youtube */}
+
+The post's text becomes the video's description. It can't contain `<` or `>`.
+
+## A person approves every upload
+
+Google asks that someone agrees to each upload. In the Peal app, scheduling the post yourself counts as agreeing.
+
+When an agent or an API key prepares the post, an owner or approver has to approve it in Peal first:
+
+1. The agent creates the post and submits it for review.
+2. Someone opens it in Peal and approves it.
+3. The agent can now schedule it.
+
+Trying to schedule before that returns `HumanSessionRequired`. If the post is edited after approval, it needs approval again.
+
+## Options
+
+| Option        | What it does                                               |
+| ------------- | ---------------------------------------------------------- |
+| `title`       | The video's title, up to 100 characters                    |
+| `privacy`     | `public` (default), `unlisted`, or `private`               |
+| `tags`        | A list of tags                                             |
+| `madeForKids` | Tells YouTube the video is made for children (default: no) |
+
+## First comment
+
+Peal can post one comment on your video right after it goes live. The person who approves the video approves the comment with it. Peal does not reply to, moderate or automatically generate YouTube comments.
+
+- **Private videos and videos made for kids** can't have comments, so Peal skips it.
+- **Comment missing on a channel you connected a while ago?** Reconnect it, so Google can ask you for the comment permission (`youtube.force-ssl`). Without it, your video publishes and the comment is skipped.
+- **From the API,** set `firstComment` on the target. A second part isn't used as a comment on YouTube.
+
+## Good to know
+
+- Vertical videos of up to three minutes become Shorts. YouTube decides this from the video itself.
+- After publishing, Peal checks that the video has the visibility you chose.
+- Peal reads views, likes, and comments. It doesn't ask for access to watch time or revenue.

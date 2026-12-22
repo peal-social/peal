@@ -1,0 +1,159 @@
+---
+title: Webhooks
+description: Get a request on your server when a post is published, a client answers, or an account needs attention.
+sources:
+  - packages/shared/src/WebhookEvents.ts
+  - "packages/domain/src/**/*Webhooks.policy.ts"
+  - "packages/server/src/workers/Webhook*.ts"
+  - "packages/sdk/fern/custom/*/webhooks*"
+---
+
+A webhook saves you from asking Peal over and over whether something changed. Peal sends a signed `POST` request to your server when it does.
+
+## Add an endpoint
+
+Webhooks can only be added by a workspace owner in the app:
+
+1. Go to **Settings > Webhooks** and select **Create webhook**.
+2. Enter an HTTPS address on your server.
+3. Choose the events you want.
+4. Copy the signing secret and store it as `PEAL_WEBHOOK_SECRET`.
+
+## Events
+
+{/* generated:webhook-events */}
+
+| Event                               | Sent when                                                      |
+| ----------------------------------- | -------------------------------------------------------------- |
+| `post.scheduled`                    | A post gets a publishing time                                  |
+| `post.published`                    | A post is live on every network                                |
+| `post.failed`                       | Publishing ended and at least one network failed               |
+| `post.unconfirmed`                  | A network didn't confirm. Check there before posting again.    |
+| `post.partial`                      | A post is live on some networks and failed on others           |
+| `post.finished`                     | Publishing ended, whatever the result                          |
+| `review.batch_created`              | Someone creates a client review link                           |
+| `review.decision_recorded`          | A reviewer approves a post or asks for changes                 |
+| `social_account.connected`          | An account is connected or reconnected                         |
+| `social_account.disconnected`       | An account is disconnected                                     |
+| `social_account.reconnect_required` | An account's access has expired or will soon                   |
+| `connection.connected`              | Same as `social_account.connected`                             |
+| `connection.revoked`                | Same as `social_account.disconnected`                          |
+| `connection.reauth_required`        | Same as `social_account.reconnect_required`                    |
+| `media.ready`                       | An uploaded file is ready to use in a post                     |
+| `ad_change.proposed`                | A person or an agent proposes an ad change                     |
+| `ad_change.updated`                 | A proposal's status changes. Sent along with the events below. |
+| `ad_change.approved`                | An owner approves a proposal                                   |
+| `ad_change.verified`                | The ad network confirms the change                             |
+| `ad_change.failed`                  | The change couldn't be made                                    |
+| `ad_change.rejected`                | An owner rejects a proposal                                    |
+| `ad_change.rolled_back`             | A change is undone                                             |
+| `analytics.synced`                  | New post or ad results are ready to fetch                      |
+
+{/* end generated:webhook-events */}
+
+`connection.*` and `social_account.*` describe the same moment. `connection.*` also carries the [customer profile](/docs/developers/customer-accounts). Pick one, or you'll get two requests each time.
+
+Every body has the same shape. `data` depends on the event:
+
+```json
+{
+  "type": "post.published",
+  "event_id": "evt_whe_prod_post_winter_menu_post.published_seq_14",
+  "timestamp": 1799744400,
+  "data": {
+    "postId": "post_winter_menu",
+    "workspaceId": "ws_northstar"
+  }
+}
+```
+
+`timestamp` is in seconds.
+
+`post.scheduled`, `post.published`, `post.failed`, and `post.unconfirmed` carry only the post's ID. To see what happened on each network, subscribe to `post.finished`. Its `targets` list has the status, link, and failure reason for each one.
+
+A post that is live on some networks and failed on others sends `post.failed`, `post.partial`, and `post.finished`.
+
+## Verify the signature
+
+Anyone can send a request to your address, so check that it came from Peal. The SDKs do it in one call. Pass the raw body, before any JSON parsing:
+
+<CodeGroup>
+
+```ts
+import { PealClient } from "@peal-social/sdk";
+
+const peal = new PealClient();
+
+export async function POST(request: Request) {
+  const rawBody = await request.text();
+
+  const event = await peal.webhooks.constructEvent(
+    rawBody,
+    request.headers,
+    process.env.PEAL_WEBHOOK_SECRET ?? ""
+  );
+
+  if (event.type === "post.failed") {
+    // Look up the post and tell someone
+  }
+
+  return new Response(null, { status: 204 });
+}
+```
+
+```python
+import os
+
+from flask import Flask, request
+from peal_social import Peal
+
+app = Flask(__name__)
+client = Peal()
+
+
+@app.post("/webhooks/peal")
+def peal_webhook():
+    event = client.webhooks.construct_event(
+        request.get_data(as_text=True),
+        request.headers,
+        os.environ["PEAL_WEBHOOK_SECRET"],
+    )
+
+    if event["type"] == "post.failed":
+        pass  # Look up the post and tell someone
+
+    return "", 204
+```
+
+</CodeGroup>
+
+Both throw an error if the signature is wrong or the request is more than five minutes old. Return a `400` when that happens.
+
+### Without an SDK
+
+Peal follows the [Standard Webhooks](https://www.standardwebhooks.com) spec, so any library for it works. To do it by hand:
+
+1. Join the `webhook-id` header, the `webhook-timestamp` header, and the raw body with dots: `id.timestamp.body`.
+2. Take the part of your secret after `whsec_` and decode it from base64.
+3. Compute an HMAC-SHA256 of the joined text with that key, and encode it in base64.
+4. Compare it with the `webhook-signature` header, which looks like `v1,<signature>`. Use a constant-time comparison.
+
+## Answer quickly
+
+Return any `2xx` status as soon as you've saved the event, then do the slow work afterward.
+
+The same event can arrive more than once. Keep the `webhook-id` of the ones you've handled and skip repeats.
+
+## If your server is down
+
+Peal tries up to nine times: right away, then after 10 seconds, 30 seconds, 2 minutes, 10 minutes, 30 minutes, 1 hour, 4 hours, and 15 hours.
+
+It doesn't retry `400`, `401`, `403`, `404`, `410`, or `422`, since those mean your server refused the request. Return a `5xx` if you want Peal to try again.
+
+Failed deliveries are kept. Find them in **Settings > Logs**, then send one again with [`webhooks.replayDelivery`](/docs/api-reference/webhooks/replay-delivery).
+
+## Test it
+
+Use **Send test event** in the webhook's menu, or call [`webhooks.sendTest`](/docs/api-reference/webhooks/send-test). Your address has to be public, so use a tunnel while you develop.
+
+A test is signed like a real event, so the code above accepts it. Its `data` has `"synthetic": true` and no post, so skip those before you look anything up.

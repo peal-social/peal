@@ -1,0 +1,57 @@
+---
+title: Live updates
+description: Keep a screen in sync with Peal by streaming changes as they happen.
+sources:
+  - packages/server/src/http/PealHttpServer.ts
+---
+
+A stream keeps one connection open and sends the new state whenever something changes. Use it for a dashboard someone is looking at. For work on your server, a [webhook](/docs/developers/webhooks) is simpler, because you don't have to stay connected.
+
+You can stream:
+
+| Method                                                       | What you get                                | Scope            |
+| ------------------------------------------------------------ | ------------------------------------------- | ---------------- |
+| [`posts.watch`](/docs/api-reference/posts/watch)             | Posts and their status                      | `workspace:read` |
+| [`connections.watch`](/docs/api-reference/connections/watch) | Accounts and whether they need reconnecting | `workspace:read` |
+| [`ads.watch`](/docs/api-reference/ads/watch)                 | Ad accounts and Change Sheets               | `ads:read`       |
+
+## Follow a post until it's live
+
+<CodeGroup>
+
+```ts
+const stream = await peal.posts.watch("ws_northstar");
+
+for await (const event of stream) {
+  const post = event.state?.posts["post_winter_menu"];
+
+  if (post?.status === "published") {
+    console.log("It's live");
+    break;
+  }
+}
+```
+
+```python
+for event in client.posts.watch("ws_northstar"):
+    post = event.state.posts.get("post_winter_menu") if event.state else None
+
+    if post and post.status == "published":
+        print("It's live")
+        break
+```
+
+```bash
+curl -N "https://api.peal.social/v1/WorkspacePosts/ws_northstar/watch" \
+  -H "Authorization: Bearer $PEAL_API_KEY"
+```
+
+</CodeGroup>
+
+The first event is the full current state, so you don't need to load it separately. Each one after that is the full state again, not just the difference.
+
+## Reconnect when it drops
+
+Connections close from time to time, for example when a laptop sleeps. Open a new one; its first event brings you up to date.
+
+Streams use Server-Sent Events. Don't open one directly from a web page, because your API key would be visible. Connect from your server and pass the updates on.

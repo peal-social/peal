@@ -1,0 +1,44 @@
+---
+title: Plans and limits
+description: What each Peal plan includes, and what happens when you reach a limit.
+sources:
+  - packages/shared/src/Pricing.ts
+  - packages/domain/src/billing/WorkspaceEntitlements.view.ts
+---
+
+Prices are per workspace, per month, in US dollars. Every plan includes unlimited teammates, the API, and the MCP server.
+
+{/* generated:plans */}
+
+|                           | Free      | Pro       | Agency    | Scale     |
+| ------------------------- | --------- | --------- | --------- | --------- |
+| Price per month           | $0        | $29       | $49       | $99       |
+| Connected social accounts | 3         | 10        | 30        | 100       |
+| X posts per month         | 30        | 200       | 500       | 1,000     |
+| See ad results            | Yes       | Yes       | Yes       | Yes       |
+| Change ads from Peal      | No        | Yes       | Yes       | Yes       |
+| Client connect links      | No        | No        | Yes       | Yes       |
+| API, CLI, and MCP server  | Yes       | Yes       | Yes       | Yes       |
+| Teammates                 | Unlimited | Unlimited | Unlimited | Unlimited |
+
+{/* end generated:plans */}
+
+Self-hosting is free, with no limits from Peal. You run it on your own server with your own platform apps. [Install Peal](/docs/self-hosting)
+
+## When you reach the account limit
+
+You can't connect another account until you upgrade or disconnect one. Accounts you've already connected keep working.
+
+## When you use up your X posts
+
+X charges for each post sent through its API, so plans include a monthly number. Each part of a thread counts as one post. The count resets on the first of the month, UTC.
+
+After that, X posts stop publishing until the month ends, unless you turn on paid overage and set a cap. Posts to other networks aren't affected. [X links and costs](/docs/guides/x-links-and-costs)
+
+## File sizes
+
+You can upload images up to 50 MB, videos up to 1 GB, and PDFs up to 100 MB. Most networks accept less than that, and Peal checks before you schedule. [Limits by platform](/docs/platforms)
+
+## Change or cancel your plan
+
+An owner can do both in **Settings > Billing**. If you cancel, the plan stays active until the end of the period you've paid for. [Billing](/docs/guides/billing)

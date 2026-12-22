@@ -2,8 +2,11 @@ export type SearchSection = "docs" | "api" | "blog" | "changelog" | "site";
 
 export type SearchFilterScope = "all" | "docs" | "api" | "changelog" | "blog";
 
-const API_DOC_IDS: ReadonlySet<string> = new Set(["mcp", "sdk-and-api"]);
-const API_DOC_SECTIONS: ReadonlySet<string> = new Set(["ai-mcp", "api-sdk"]);
+const API_TABS: ReadonlySet<string> = new Set([
+  "agents",
+  "api-reference",
+  "developers",
+]);
 
 const RAW_SECTION_MAP: ReadonlyMap<
   string,
@@ -23,26 +26,18 @@ const RAW_SECTION_MAP: ReadonlyMap<
   ["reference", "docs"],
 ]);
 
-/**
- * Classifies a docs entry into `"api"` (Remote MCP, HTTP API, CLI & SDK docs)
- * or `"docs"` (guides, platforms, self-hosting, env vars) for command search.
- */
-export const classifyDocsSearchSection = (
-  entryId: string,
-  docSection?: string
-): "docs" | "api" => {
-  if (
-    API_DOC_IDS.has(entryId) ||
-    (docSection !== undefined && API_DOC_SECTIONS.has(docSection))
-  ) {
-    return "api";
-  }
-
-  return "docs";
-};
+/** Files agent, developer, and API pages under "API" in the command search, the rest under "Docs". */
+export const classifyDocsSearchSection = (tabId: string): "docs" | "api" =>
+  API_TABS.has(tabId) ? "api" : "docs";
 
 const isApiHref = (href: string): boolean =>
-  href.includes("/sdk") || href.includes("/api") || href.includes("/mcp");
+  [
+    "/docs/sdk",
+    "/docs/api",
+    "/docs/mcp",
+    "/docs/agent",
+    "/docs/developers/",
+  ].some((prefix) => href.startsWith(prefix));
 
 const sectionFromHref = (href: string): Exclude<SearchFilterScope, "all"> => {
   if (href.startsWith("/changelog")) {

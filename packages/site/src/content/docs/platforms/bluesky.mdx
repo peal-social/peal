@@ -1,0 +1,45 @@
+---
+title: Bluesky
+description: Publish text, images, video, and threads to Bluesky, with alt text and link cards.
+sources:
+  - packages/server/src/adapters/social/BlueskyAdapter.ts
+  - packages/shared/src/TargetOptions.ts
+---
+
+You can sign in with Bluesky, or connect with your handle and an [app password](https://bsky.app/settings/app-passwords). An app password works for Peal only, and you can delete it at any time without changing your main one.
+
+## Limits
+
+{/* generated:limits:bluesky */}
+
+|                 | Limit                              |
+| --------------- | ---------------------------------- |
+| Text            | 300 characters                     |
+| Files per post  | 4, or 1 video                      |
+| Text-only posts | Yes                                |
+| Images          | JPEG, PNG, WebP, GIF: up to 2 MB   |
+| Video           | MP4: up to 100 MB, up to 3 minutes |
+| Follow-up       | Thread, up to 25 posts             |
+
+{/* end generated:limits:bluesky */}
+
+Bluesky's image limit is low. If a photo is over 2 MB, export it as a smaller JPEG or WebP.
+
+## Threads
+
+Add a self-reply in the composer, or send several `parts` through the API. Images and video go on the first post; the rest is text.
+
+## Links, mentions, and hashtags
+
+They become clickable automatically. You don't need to add any markup.
+
+## Options
+
+| Option      | What it does                                          |
+| ----------- | ----------------------------------------------------- |
+| `languages` | Up to three language codes for the post, such as `en` |
+
+## Good to know
+
+- Bluesky doesn't report views, so that number stays blank in [Analytics](/docs/guides/analytics).
+- If your account lives on another server, pass its address as `serviceUrl` when you [connect through the API](/docs/api-reference/connections/connect-bluesky-app-password).

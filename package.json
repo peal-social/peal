@@ -16,6 +16,7 @@
     "prepare": "bun packages/utils/src/patch-typescript.ts",
     "docs:generate": "bun packages/utils/src/generate-docs.ts",
     "docs:check": "bun packages/utils/src/generate-docs.ts --check",
+    "docs:impact": "bun packages/utils/src/drift-checklist.ts --enforce",
     "site:check": "bun packages/site/scripts/check-site-links.ts && bun packages/site/scripts/check-docs-snippets.ts && bun packages/site/scripts/check-mdx-hygiene.ts",
     "site:smoke": "bun packages/site/scripts/smoke-test-site.ts",
     "drift:scope": "bun packages/utils/src/drift-scope.ts",

@@ -1,0 +1,31 @@
+---
+export interface Props {
+  alt: string;
+  /** Height in CSS pixels, at a width of 1280. Reserves space before the image loads. */
+  height: number;
+  /** File name in `public/docs/screenshots`, without `-light.webp` or `-dark.webp`. */
+  name: string;
+}
+
+const { alt, height, name } = Astro.props;
+---
+
+<figure class="peal-docs-screenshot border-border my-6 overflow-hidden rounded-md border">
+  {["light", "dark"].map((theme) => (
+    <img
+      src={`/docs/screenshots/${name}-${theme}.webp`}
+      alt={alt}
+      width="1280"
+      height={height}
+      loading="lazy"
+      decoding="async"
+      class={theme === "light" ? "block w-full dark:hidden" : "hidden w-full dark:block"}
+    />
+  ))}
+</figure>
+
+<style>
+  .peal-docs-screenshot img {
+    height: auto;
+  }
+</style>

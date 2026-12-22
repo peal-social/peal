@@ -1,0 +1,35 @@
+---
+import { inlineCodeSegments } from "../../lib/inline-code.ts";
+import type { ParamRow } from "../../lib/site-content.ts";
+
+export interface Props {
+  rows: readonly ParamRow[];
+}
+
+const { rows } = Astro.props;
+---
+
+<dl class="border-border border-t">
+  {rows.map((row) => (
+    <div class="border-border border-b py-3">
+      <dt class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <span class="text-foreground font-mono text-[0.8125rem] font-medium break-all">
+          {row.name}
+        </span>
+        <span class="text-muted-foreground font-mono text-xs break-words">
+          {row.type}
+        </span>
+        {row.required === true && (
+          <span class="text-xs text-red-700 dark:text-red-300">required</span>
+        )}
+      </dt>
+      {row.description.length > 0 && (
+        <dd class="text-muted-foreground mt-1 text-sm leading-relaxed">
+          {inlineCodeSegments(row.description).map((segment) =>
+            segment.isCode ? <code>{segment.text}</code> : segment.text
+          )}
+        </dd>
+      )}
+    </div>
+  ))}
+</dl>

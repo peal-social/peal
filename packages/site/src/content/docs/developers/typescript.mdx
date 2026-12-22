@@ -1,0 +1,78 @@
+---
+title: TypeScript SDK
+description: Install and set up the Peal client for Node.js, Bun, Deno, and edge runtimes.
+sources:
+  - "packages/sdk/fern/custom/typescript/*"
+---
+
+```bash
+npm install @peal-social/sdk
+```
+
+## Set it up
+
+```ts
+import { PealClient } from "@peal-social/sdk";
+
+const peal = new PealClient();
+```
+
+It reads `PEAL_API_KEY` from your environment. You can also pass settings yourself:
+
+```ts
+import { PealClient } from "@peal-social/sdk";
+
+const peal = new PealClient({
+  token: process.env.MY_PEAL_KEY,
+  maxRetries: 2,
+  timeoutInSeconds: 60,
+});
+```
+
+Use it on your server only. In a browser, anyone could copy your key.
+
+## Make a call
+
+Methods are grouped by what they act on, and every one is listed in the [API reference](/docs/api-reference):
+
+```ts
+const view = await peal.posts.get("ws_northstar");
+
+for (const [postId, post] of Object.entries(view?.posts ?? {})) {
+  console.log(postId, post.status, post.previewText);
+}
+```
+
+## Cancel a slow request
+
+```ts
+await peal.posts.get(
+  "ws_northstar",
+  {},
+  { abortSignal: AbortSignal.timeout(10_000) }
+);
+```
+
+## Read the response headers
+
+```ts
+const { data, rawResponse } = await peal.posts
+  .get("ws_northstar")
+  .withRawResponse();
+
+console.log(rawResponse.status, data);
+```
+
+## Use it with a self-hosted server
+
+Set `PEAL_BASE_URL`, or pass the address:
+
+```ts
+import { PealClient } from "@peal-social/sdk";
+
+const peal = new PealClient({ baseUrl: "https://peal.example.com" });
+```
+
+## Source and license
+
+The code is on [GitHub](https://github.com/peal-social/peal-typescript-sdk) under Apache-2.0, so you can use it in closed-source products.

@@ -1,63 +1,118 @@
 ---
-title: 2-Container Self-Hosting
-description: Self-host Peal V2 under AGPL-3.0-only using Docker Compose with just 2 containers (peal + postgres:18) and zero Redis/Temporal dependencies.
-section: self-host
-order: 45
-badge: 2 containers
+title: Install Peal on your server
+description: Run Peal yourself with Docker Compose. It's free, and there are no limits on accounts or teammates.
+sources:
+  - docker-compose.yaml
+  - Dockerfile
+  - SELF_HOST.md
 ---
 
-# 2-Container Self-Hosting
+Peal runs as two containers: the app and a PostgreSQL 18 database. You don't need Redis or anything else.
 
-Peal is licensed under **AGPL-3.0-only** and engineered to self-host on a single modest VPS with **exactly 2 containers**:
+You'll want:
 
-1. `peal` — Unified Effect 4 server + web app + Remote MCP (`/api/mcp`) + HTTP API (`/v1`) on port `3001`.
-2. `postgres` — PostgreSQL 18 storing durable domain events, projections, schedules, and Better Auth sessions.
+- a server with [Docker](https://docs.docker.com/engine/install/) and Docker Compose
+- a domain name with HTTPS, because social networks only send people back to secure addresses
+- an [email key from Resend](https://resend.com), or a GitHub or Google app for sign-in
 
-There is **no Redis**, **no Temporal**, **no Elasticsearch**, and **no root `.env.example`** to juggle.
+<StepList>
 
-## 60-Second Quickstart
-
-Persist generated secrets in a local `.env` file (`chmod 600 .env`, never committed to Git) so restarts and upgrades preserve `PEAL_ENCRYPTION_KEY`, `BETTER_AUTH_SECRET`, and `POSTGRES_PASSWORD`. Regenerating `PEAL_ENCRYPTION_KEY` makes previously encrypted OAuth tokens unreadable.
+### Get the code
 
 ```bash
 git clone https://github.com/peal-social/peal.git
 cd peal
+```
 
-# Generate and persist strong production secrets in .env (loaded automatically by docker compose)
+### Create your settings
+
+This writes a `.env` file with fresh secrets. Replace the two addresses, the Resend key, and the sender before you run it.
+
+```bash
 umask 077
 cat <<EOF > .env
 POSTGRES_PASSWORD=$(openssl rand -hex 24)
 BETTER_AUTH_SECRET=$(openssl rand -hex 32)
 PEAL_ENCRYPTION_KEY=$(openssl rand -hex 32)
-PEAL_APP_URL=https://peal.yourdomain.com
-PEAL_API_URL=https://peal.yourdomain.com
-# Required for email/password sign-in in production (NODE_ENV=production requires email verification).
-# Omit only if you configure GitHub or Google OAuth sign-in instead.
+PEAL_APP_URL=https://peal.example.com
+PEAL_API_URL=https://peal.example.com
 RESEND_API_KEY=<your-resend-api-key>
-PEAL_EMAIL_FROM="Peal <no-reply@yourdomain.com>"
+PEAL_EMAIL_FROM="Peal <no-reply@example.com>"
 EOF
 chmod 600 .env
+```
 
+Peal uses email to confirm new accounts. If you'd rather sign in with GitHub or Google, leave out `RESEND_API_KEY` and set that provider's [client ID and secret](/docs/environment-variables#sign-in) instead.
+
+<Callout tone="danger" title="Keep PEAL_ENCRYPTION_KEY safe">
+  It protects your connected accounts' tokens. If you lose it or change it,
+  every account has to be connected again. Back up this file somewhere other
+  than the server.
+</Callout>
+
+### Start it
+
+```bash
 docker compose up -d
 ```
 
-Open `http://localhost:3001` (or your reverse-proxied HTTPS domain) to sign in, add your first connection, and start scheduling immediately. Because the Docker image runs with `NODE_ENV=production`, email/password sign-in requires email verification via `RESEND_API_KEY` (or configure `GITHUB_CLIENT_ID`/`GITHUB_CLIENT_SECRET` or `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` in `.env` for OAuth sign-in). Container healthchecks probe `GET /readyz` (verifying PostgreSQL connectivity and schema readiness) while `GET /healthz` serves lightweight liveness; override `PEAL_IMAGE` to pin an immutable release tag or `@sha256:` digest.
-
-## Baseline vs. Production Checklist
-
-- **Baseline local/VPS run:** Persist `POSTGRES_PASSWORD`, `BETTER_AUTH_SECRET`, and `PEAL_ENCRYPTION_KEY` in `.env` (`chmod 600 .env`); `DATABASE_URL` is pre-wired inside `docker-compose.yaml`. `PEAL_BILLING_ENABLED` defaults to `false`, unlocking unlimited social accounts, unlimited seats, Remote MCP, and agency review links at `$0`.
-- **Sign-in & transactional email:** Email/password sign-in in production (`NODE_ENV=production`) requires `RESEND_API_KEY` and `PEAL_EMAIL_FROM` for verification emails (plus proactive 7-day and 3-day OAuth token-expiry reconnect reminders and team invitations). If you omit `RESEND_API_KEY`, configure an OAuth/OIDC provider (`GITHUB_CLIENT_ID`/`GITHUB_CLIENT_SECRET` or `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`) instead.
-- **Media uploads:** Configure `S3_BUCKET`, `S3_ENDPOINT`, `S3_PUBLIC_BASE_URL`, `S3_ACCESS_KEY_ID`, and `S3_SECRET_ACCESS_KEY` (Cloudflare R2, AWS S3, or MinIO) so uploads stream directly via SigV4 with zero re-compression.
-- **Full variable catalog:** See the [Environment Variables reference](/docs/environment-variables).
-
-## Backups & Upgrades
-
-Run backup and upgrade commands from the directory containing your `.env` file (or pass `--env-file /path/to/.env`) so `PEAL_ENCRYPTION_KEY`, `BETTER_AUTH_SECRET`, and `POSTGRES_PASSWORD` are preserved across container updates:
+Then check that it's ready:
 
 ```bash
-# Logical backup of PostgreSQL 18 state (also back up .env securely)
-docker compose exec -T postgres pg_dump -U "${POSTGRES_USER:-peal}" "${POSTGRES_DB:-peal}" > peal-backup-$(date +%F).sql
-
-# Pull latest image and restart with automatic schema migration
-docker compose pull && docker compose up -d
+curl http://localhost:3001/readyz
 ```
+
+It answers `200` once the database is set up. That usually takes a few seconds.
+
+### Put HTTPS in front
+
+Point your domain at port `3001` through a reverse proxy. With [Caddy](https://caddyserver.com), this is the whole configuration, and it takes care of the certificate:
+
+```text
+peal.example.com {
+  reverse_proxy localhost:3001
+}
+```
+
+Open your domain and create your account.
+
+</StepList>
+
+## Next steps
+
+You can write drafts now. To publish them, connect Peal to the networks and give it somewhere to keep files:
+
+<Cards>
+  <Card
+    title="Register platform apps"
+    href="/docs/self-hosting/platform-apps"
+    icon="link2"
+  >
+    One app per network you want to use.
+  </Card>
+  <Card
+    title="Set up file storage"
+    href="/docs/self-hosting/operate#store-media"
+    icon="database"
+  >
+    Needed for images and video.
+  </Card>
+  <Card
+    title="Back up and upgrade"
+    href="/docs/self-hosting/operate"
+    icon="refreshCw"
+  >
+    Two commands to know.
+  </Card>
+  <Card title="All settings" href="/docs/environment-variables" icon="sliders">
+    Every environment variable.
+  </Card>
+</Cards>
+
+## License
+
+Peal is licensed under AGPL-3.0. You can run it for free, including at work. If you change the code and let others use your version over a network, you have to share your changes with them.
+
+## Generate secrets in your browser
+
+If you don't have `openssl`, this makes the same values. They're created on your device and never sent anywhere.

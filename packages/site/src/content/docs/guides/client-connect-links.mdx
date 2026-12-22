@@ -1,0 +1,38 @@
+---
+title: Client connect links
+description: Let a client connect their own accounts to your workspace, without a Peal login or a shared password.
+sources:
+  - packages/app/src/features/review/ClientConnectView.ts
+  - packages/domain/src/accounts/ConnectLink.aggregate.ts
+---
+
+A connect link opens a page where your client signs in to their social accounts and approves access. The accounts land in your workspace, and the client never needs a Peal account.
+
+Connect links are part of the Agency and Scale plans, and of self-hosted Peal. Only owners can create them.
+
+## Create a link
+
+1. Open the command menu with `⌘K` (`Ctrl+K` on Windows) and choose **Client connect link**. You'll also find it in **Settings > Connections**.
+2. Select **Generate link**, then copy it.
+3. Send it to your client.
+
+By default a link works for 7 days and 5 connections.
+
+## What your client sees
+
+A page with your workspace's name and the networks they can connect. They pick one, sign in on the network's own page, and approve. They can connect ad accounts the same way, and those start as read-only.
+
+Clients can take their access back at any time from the network's settings.
+
+## Revoke a link
+
+Find it under **Active Client Connect Links** in **Settings > Connections** and revoke it. The link stops working right away. Accounts it already connected stay connected until you disconnect them.
+
+<Callout tone="warning">
+  Anyone who has the link can use it. Send it privately, and revoke it once your
+  client is done.
+</Callout>
+
+## Do it from your own product
+
+If you're building an app on Peal, connect sessions give each of your customers their own link and send them back to your site afterward. [Connect your customers' accounts](/docs/developers/customer-accounts)

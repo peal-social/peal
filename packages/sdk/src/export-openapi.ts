@@ -46,10 +46,10 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "GET /v1/capabilities",
     {
       description:
-        "Returns live per-platform rollout states (`ga_cloud | beta_testers | byo_only | disabled`), upstream API versions, and safety defaults. Cloud mode evaluates PostHog flags fail-closed; self-hosted mode fails open except `X_ADS_ENABLED=false`.",
+        "Lists the social and ad networks this Peal server has switched on, with the API version it uses for each.",
       group: "capabilities",
       method: "get",
-      summary: "Get live platform capabilities",
+      summary: "Get capabilities",
       tag: "Capabilities",
     },
   ],
@@ -57,10 +57,10 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "GET /v1/profiles",
     {
       description:
-        "Lists multi-tenant customer profiles within the authenticated workspace with keyset pagination and optional `externalId` filtering.",
+        "Lists the customer profiles in your workspace. Filter by `externalId` to find one by your own ID.",
       group: "profiles",
       method: "list",
-      summary: "List customer profiles",
+      summary: "List profiles",
       tag: "Profiles",
     },
   ],
@@ -68,21 +68,20 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "POST /v1/profiles",
     {
       description:
-        "Creates a multi-tenant customer profile keyed by a caller-supplied `externalId`.",
+        "Creates a profile that groups one customer's accounts. To create or update in one call, use the upsert endpoint.",
       group: "profiles",
       method: "create",
-      summary: "Create customer profile",
+      summary: "Create a profile",
       tag: "Profiles",
     },
   ],
   [
     "GET /v1/profiles/{profileId}",
     {
-      description:
-        "Fetches a single customer profile by ID within the authenticated workspace.",
+      description: "Returns one customer profile.",
       group: "profiles",
       method: "get",
-      summary: "Get customer profile",
+      summary: "Get a profile",
       tag: "Profiles",
     },
   ],
@@ -90,10 +89,10 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "PUT /v1/profiles/by-external/{externalId}",
     {
       description:
-        "Idempotently creates or updates a customer profile by its caller-supplied `externalId`.",
+        "Creates a profile for your own customer ID, or updates it if it already exists. You can call it as often as you like.",
       group: "profiles",
       method: "upsertByExternalId",
-      summary: "Upsert customer profile by externalId",
+      summary: "Create or update a profile",
       tag: "Profiles",
     },
   ],
@@ -101,10 +100,10 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "POST /v1/connect-sessions",
     {
       description:
-        "Mints a short-lived white-label social `/connect/:token` OAuth session scoped to a customer profile.",
+        "Creates a link where one of your customers can connect a social account. It covers one platform and works once.",
       group: "connectSessions",
       method: "create",
-      summary: "Create white-label connect session",
+      summary: "Create a connect session",
       tag: "Connections",
     },
   ],
@@ -112,10 +111,10 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "GET /v1/connect-sessions/{sessionId}",
     {
       description:
-        "Polls a white-label connect session state and pending account/page candidates.",
+        "Returns a connect session's status, so you can tell whether the customer finished.",
       group: "connectSessions",
       method: "get",
-      summary: "Get connect session status",
+      summary: "Get a connect session",
       tag: "Connections",
     },
   ],
@@ -123,10 +122,10 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "POST /v1/connect-sessions/{sessionId}/finalize",
     {
       description:
-        "Finalizes headless page or account selection for a connect session.",
+        "Completes a session by choosing which connected accounts to keep. The accounts have to be connected first.",
       group: "connectSessions",
       method: "finalize",
-      summary: "Finalize headless connect session",
+      summary: "Finish a connect session",
       tag: "Connections",
     },
   ],
@@ -134,10 +133,10 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "POST /v1/connections/bluesky/app-password",
     {
       description:
-        "Connects a Bluesky account directly via an App Password encrypted at rest inside Peal TokenVault.",
+        "Connects a Bluesky account with its handle and an app password. Peal stores the password encrypted.",
       group: "connections",
       method: "connectBlueskyAppPassword",
-      summary: "Connect Bluesky via App Password",
+      summary: "Connect Bluesky with an app password",
       tag: "Connections",
     },
   ],
@@ -145,10 +144,10 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "POST /v1/media/uploads",
     {
       description:
-        "Initiates a zero-buffering direct-to-S3/R2 presigned single PUT (`<= 90 MiB`) or S3 multipart upload (`> 90 MiB` or `multipart: true`).",
+        "Returns an address to send your file to. Files over 90 MB are split into parts.",
       group: "media",
       method: "initiateUpload",
-      summary: "Initiate presigned media upload",
+      summary: "Start an upload",
       tag: "Media",
     },
   ],
@@ -156,10 +155,10 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "POST /v1/media/uploads/{mediaId}/parts/resign",
     {
       description:
-        "Re-signs expired S3 multipart upload part URLs for a pending upload.",
+        "Returns new addresses for parts of a large upload whose addresses have expired.",
       group: "media",
       method: "resignUploadParts",
-      summary: "Re-sign multipart upload part URLs",
+      summary: "Renew upload addresses",
       tag: "Media",
     },
   ],
@@ -167,10 +166,10 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "POST /v1/media/uploads/{mediaId}/complete",
     {
       description:
-        "Completes a single PUT or S3 multipart media upload using uploaded part ETags.",
+        "Marks the file as ready to use in posts. For a file sent in parts, include each part's `etag`.",
       group: "media",
       method: "completeUpload",
-      summary: "Complete media upload",
+      summary: "Finish an upload",
       tag: "Media",
     },
   ],
@@ -178,10 +177,10 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "DELETE /v1/media/uploads/{mediaId}",
     {
       description:
-        "Aborts an in-progress S3 multipart media upload and releases temporary parts.",
+        "Stops an unfinished upload and removes the parts you've already sent.",
       group: "media",
       method: "abortUpload",
-      summary: "Abort multipart media upload",
+      summary: "Cancel an upload",
       tag: "Media",
     },
   ],
@@ -189,10 +188,10 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "POST /v1/media/from-url",
     {
       description:
-        "Registers and validates a media asset from an SSRF-checked public HTTPS URL without lossy re-compression.",
+        "Adds a file that's already online. The address has to be public, use HTTPS, and stay available until the post is published.",
       group: "media",
       method: "fromUrl",
-      summary: "Ingest media from public HTTPS URL",
+      summary: "Add media from a URL",
       tag: "Media",
     },
   ],
@@ -200,10 +199,10 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "POST /v1/posts/validate",
     {
       description:
-        "Runs pure pre-flight validation against platform text, media, TikTok disclosure, X link-post cost, and YouTube human-approval rules without mutating state.",
+        "Checks text and media against each network's rules without saving anything. `issues` would stop the post from publishing; `warnings` wouldn't.",
       group: "posts",
       method: "validate",
-      summary: "Pre-flight validate post",
+      summary: "Check a post",
       tag: "Posts",
     },
   ],
@@ -211,10 +210,10 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "POST /v1/posts/{postId}/targets/{targetId}/retry",
     {
       description:
-        "Retries a single failed delivery target on a partially failed post while rejecting already-published targets with `409 TARGET_ALREADY_PUBLISHED`.",
+        "Publishes again to a target that failed. Targets that are already live are left alone.",
       group: "posts",
       method: "retryTarget",
-      summary: "Retry single failed post target",
+      summary: "Retry a failed target",
       tag: "Posts",
     },
   ],
@@ -222,11 +221,11 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "POST /v1/posts/{postId}/approve",
     {
       description:
-        "Human-session-only approval for YouTube API/MCP posts held in `PendingApproval` (`403 HUMAN_SESSION_REQUIRED` for API keys and MCP tokens).",
+        "Approves a post so it can be scheduled. YouTube posts created by an agent or an API key need this first.",
       fernIgnore: true,
       group: "posts",
       method: "approve",
-      summary: "Approve pending post (HumanSession only)",
+      summary: "Approve a post",
       tag: "Posts",
     },
   ],
@@ -234,10 +233,10 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/AcceptInvitation",
     {
       description:
-        "Accepts a pending workspace member invitation for the authenticated human user.",
+        "Adds the signed-in person to the workspace that invited them.",
       group: "workspaces",
       method: "acceptInvitation",
-      summary: "Accept workspace invitation",
+      summary: "Accept an invitation",
       tag: "Workspaces",
     },
   ],
@@ -245,7 +244,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/ApproveAdChange",
     {
       description:
-        "Human-owner-only approval of a pending Meta or Google Ads Change Sheet proposal. Reads authoritative account status and spend ceilings server-side, executes the change live, and verifies post-write state.",
+        "Approves a proposed ad change. Peal checks it against the account's limits, applies it, and confirms it on the ad network.",
       group: "ads",
       method: "approveChange",
       requestExample: {
@@ -259,7 +258,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
         },
       },
       responseExample: adReceiptExample,
-      summary: "Approve an Ads Change Sheet",
+      summary: "Approve an ad change",
       tag: "Ads",
     },
   ],
@@ -267,7 +266,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/CancelPost",
     {
       description:
-        "Cancels a draft, in-review, or scheduled post before dispatch without deleting its audit trail.",
+        "Cancels a post that hasn't been published. It can't be undone, and it fails once publishing has started.",
       group: "posts",
       method: "cancel",
       summary: "Cancel a post",
@@ -278,10 +277,10 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/CancelSubscription",
     {
       description:
-        "Human-owner-only 1-click self-serve cancellation at the end of the current billing period.",
+        "Cancels the workspace's plan. Set `cancelImmediately` to `false` to keep it until the end of the paid period.",
       group: "billing",
       method: "cancelSubscription",
-      summary: "Cancel workspace subscription",
+      summary: "Cancel the subscription",
       tag: "Billing",
     },
   ],
@@ -289,7 +288,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/ChangeMemberRole",
     {
       description:
-        "Updates a workspace member's RBAC role (`owner`, `editor`, or `approver`).",
+        "Makes a member an `owner`, `editor`, or `approver`. A workspace always keeps at least one owner.",
       group: "workspaces",
       method: "changeMemberRole",
       summary: "Change a member's role",
@@ -300,10 +299,10 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/ConfigureAdAccountWrites",
     {
       description:
-        "Human-owner-only toggle to opt a connected Meta or Google Ad account out of read-only mode and configure its daily budget ceiling.",
+        "Allows or blocks approved changes on an ad account, and sets its daily cap and monthly ceiling.",
       group: "ads",
       method: "configureWrites",
-      summary: "Configure ad account write permissions",
+      summary: "Set ad account limits",
       tag: "Ads",
     },
   ],
@@ -311,10 +310,10 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/ConfigureQueueSlots",
     {
       description:
-        "Configures recurring weekly publishing slots in the workspace timezone for queue-based scheduling.",
+        "Replaces the workspace's weekly queue slots. Send the full list each time. `dayOfWeek` runs from 0 (Sunday) to 6 (Saturday).",
       group: "queues",
       method: "configureSlots",
-      summary: "Configure recurring queue slots",
+      summary: "Set queue slots",
       tag: "Queues",
     },
   ],
@@ -322,10 +321,10 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/ConfigureXGuardrail",
     {
       description:
-        "Configures the workspace X API billing mode (`includedAllowance`, `atCostCapped`, or `byoApp`) and monthly spend cap.",
+        "Chooses what happens after the plan's X posts are used up, and sets the monthly cap for extra ones.",
       group: "billing",
       method: "configureXGuardrail",
-      summary: "Configure X API spend guardrail",
+      summary: "Set X spending",
       tag: "Billing",
     },
   ],
@@ -333,7 +332,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/ConnectAdAccount",
     {
       description:
-        "Connects a Meta Ads or Google Ads account. All ad accounts start in read-only mode by default.",
+        "Adds an ad account, which starts as read-only. The Peal app calls this for you after sign-in on the ad network.",
       group: "ads",
       method: "connectAccount",
       summary: "Connect an ad account",
@@ -344,7 +343,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/ConnectSocialAccount",
     {
       description:
-        "Connects one of the 8 supported social networks (LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, Bluesky) via OAuth.",
+        "Adds a social account. The Peal app calls this for you after sign-in on the network. To connect accounts from your own product, use connect sessions.",
       group: "connections",
       method: "connect",
       summary: "Connect a social account",
@@ -355,7 +354,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/CreateConnectLink",
     {
       description:
-        "Generates a scoped, zero-password `/connect/:token` link so agency clients can authorize social accounts directly via OAuth.",
+        "Creates a link where a client can connect their accounts to your workspace without a Peal login.",
       group: "connections",
       method: "createConnectLink",
       requestExample: {
@@ -372,7 +371,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
         },
       },
       responseExample: commandReceiptExample,
-      summary: "Create a client OAuth connect link",
+      summary: "Create a client connect link",
       tag: "Connections",
     },
   ],
@@ -380,7 +379,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/CreatePost",
     {
       description:
-        "Creates a multi-network social post draft validated against each network's live text, media, and Peal Cloud X link-post blocking rules.",
+        "Saves a new draft for one or more networks. It doesn't check the content, so call the validate endpoint before you schedule.",
       group: "posts",
       method: "create",
       requestExample: {
@@ -391,7 +390,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
           parts: [
             {
               mediaIds: ["med_img_03"],
-              text: "Shipping Peal V2 with native Effect 4 publishing, zero-recompression uploads, and human-approved Ads Change Sheets.",
+              text: "Our winter blend is back.",
             },
           ],
           postId: "post_q4_launch",
@@ -425,7 +424,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
         stream: "post:ws_northstar:post_q4_launch",
         version: 1,
       },
-      summary: "Create a social post",
+      summary: "Create a post",
       tag: "Posts",
     },
   ],
@@ -433,7 +432,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/CreateReviewBatch",
     {
       description:
-        "Creates a zero-login `/review/:token` weekly approval link so clients can approve or request changes from mobile with no Peal account.",
+        "Groups posts into a review link that a client can open without an account. You choose the link's secret token and send its SHA-256 hash as `tokenDigest`. The link is `https://app.peal.social/review/` followed by the token.",
       group: "reviews",
       method: "createBatch",
       requestExample: {
@@ -448,15 +447,14 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
         },
       },
       responseExample: commandReceiptExample,
-      summary: "Create a client review batch",
+      summary: "Create a review batch",
       tag: "Reviews",
     },
   ],
   [
     "/v1/CreateWorkspace",
     {
-      description:
-        "Creates a new Peal workspace owned by the authenticated user with its canonical IANA timezone.",
+      description: "Creates a workspace owned by the signed-in person.",
       group: "workspaces",
       method: "create",
       summary: "Create a workspace",
@@ -466,19 +464,17 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
   [
     "/v1/DeleteMediaAsset",
     {
-      description:
-        "Removes a media asset from the workspace library and deletes its stored bytes.",
+      description: "Deletes a file from the media library.",
       group: "media",
       method: "delete",
-      summary: "Delete a media asset",
+      summary: "Delete media",
       tag: "Media",
     },
   ],
   [
     "/v1/DisconnectAdAccount",
     {
-      description:
-        "Disconnects a Meta Ads or Google Ads account and revokes its stored vault credentials.",
+      description: "Disconnects an ad account and deletes its stored access.",
       group: "ads",
       method: "disconnectAccount",
       summary: "Disconnect an ad account",
@@ -489,10 +485,10 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/DisconnectSocialAccount",
     {
       description:
-        "Disconnects a social connection and erases its encrypted OAuth tokens from the workspace vault.",
+        "Disconnects a social account and deletes its stored access. Posts that are already live stay up.",
       group: "connections",
       method: "disconnect",
-      summary: "Disconnect a social connection",
+      summary: "Disconnect a social account",
       tag: "Connections",
     },
   ],
@@ -500,10 +496,10 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/EraseWorkspace",
     {
       description:
-        "Human-owner-only GDPR self-serve erasure of the workspace, scheduled posts, OAuth vault tokens, and analytics profiles.",
+        "Permanently deletes the workspace with its posts, media, analytics, and account access. It can't be undone.",
       group: "workspaces",
       method: "erase",
-      summary: "Erase workspace permanently",
+      summary: "Delete a workspace",
       tag: "Workspaces",
     },
   ],
@@ -511,21 +507,20 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/InviteMember",
     {
       description:
-        "Invites a teammate to the workspace with zero per-seat surcharges (`owner`, `editor`, or `approver`).",
+        "Emails someone an invitation to join as an `owner`, `editor`, or `approver`.",
       group: "workspaces",
       method: "inviteMember",
-      summary: "Invite a workspace member",
+      summary: "Invite a member",
       tag: "Workspaces",
     },
   ],
   [
     "/v1/IssueApiKey",
     {
-      description:
-        "Issues a scoped workspace API key (`PEAL_API_KEY`) for SDK, CLI, or MCP automation.",
+      description: "Creates an API key with the scopes you choose.",
       group: "workspaces",
       method: "issueApiKey",
-      summary: "Issue a scoped API key",
+      summary: "Create an API key",
       tag: "Workspaces",
     },
   ],
@@ -533,10 +528,10 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/MarkMediaReady",
     {
       description:
-        "Marks a direct-to-S3 presigned upload complete and records its verified dimensions and alt text without cloud re-compression.",
+        "Marks a reserved file as uploaded and records its size and dimensions. Most integrations should finish uploads with the complete endpoint instead.",
       group: "media",
       method: "markReady",
-      summary: "Finalize a media upload",
+      summary: "Confirm an upload",
       tag: "Media",
     },
   ],
@@ -544,7 +539,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/ProposeAdChange",
     {
       description:
-        "Creates a safety-first Ads Change Sheet proposal (budget, status, schedule, or boost). Safe for AI agents; requires human owner approval before executing.",
+        "Creates a Change Sheet that waits for an owner's approval. Nothing changes on the ad network until then.",
       group: "ads",
       method: "proposeChange",
       requestExample: {
@@ -562,13 +557,13 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
           proposedDailyBudgetCents: 12_000,
           proposedValue: "$120/day",
           rationale:
-            "7-day click ROAS reached 3.8x with zero frequency fatigue.",
+            "Return on ad spend reached 3.8x over the last seven days.",
           targetRef: "adset_q4_retarg",
           workspaceId: "ws_northstar",
         },
       },
       responseExample: adReceiptExample,
-      summary: "Propose an Ads Change Sheet",
+      summary: "Propose an ad change",
       tag: "Ads",
     },
   ],
@@ -576,10 +571,10 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/RecordReviewDecision",
     {
       description:
-        "Records an `approved` or `changesRequested` client decision on a post in a review batch.",
+        "Records whether a reviewer approved a post in a batch or asked for changes. The post itself doesn't change.",
       group: "reviews",
       method: "recordDecision",
-      summary: "Record a client review decision",
+      summary: "Record a review decision",
       tag: "Reviews",
     },
   ],
@@ -587,7 +582,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/RegisterWebhookEndpoint",
     {
       description:
-        "Registers an outbound Standard Webhooks endpoint signed with HMAC-SHA256 (`webhook-id`, `webhook-timestamp`, `webhook-signature`).",
+        "Adds an HTTPS address that Peal calls when the events you choose happen.",
       group: "webhooks",
       method: "register",
       requestExample: {
@@ -607,28 +602,28 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
         },
       },
       responseExample: commandReceiptExample,
-      summary: "Register a webhook endpoint",
+      summary: "Add a webhook",
       tag: "Webhooks",
     },
   ],
   [
     "/v1/RejectAdChange",
     {
-      description:
-        "Human-owner-only rejection of a pending Ads Change Sheet proposal with an audit note.",
+      description: "Rejects a proposed ad change, with a reason.",
       group: "ads",
       method: "rejectChange",
-      summary: "Reject an Ads Change Sheet",
+      summary: "Reject an ad change",
       tag: "Ads",
     },
   ],
   [
     "/v1/RemoveMember",
     {
-      description: "Removes a member from the workspace and revokes access.",
+      description:
+        "Removes someone from the workspace. The last owner can't be removed.",
       group: "workspaces",
       method: "removeMember",
-      summary: "Remove a workspace member",
+      summary: "Remove a member",
       tag: "Workspaces",
     },
   ],
@@ -636,20 +631,20 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/RemovePaymentMethod",
     {
       description:
-        "Human-owner-only 1-click removal of the stored payment method on file.",
+        "Deletes the workspace's saved card. Cancel an active subscription first.",
       group: "billing",
       method: "removePaymentMethod",
-      summary: "Remove stored payment method",
+      summary: "Remove the saved card",
       tag: "Billing",
     },
   ],
   [
     "/v1/RenameWorkspace",
     {
-      description: "Renames the workspace display label.",
+      description: "Changes the workspace's name and timezone.",
       group: "workspaces",
       method: "rename",
-      summary: "Rename workspace",
+      summary: "Update a workspace",
       tag: "Workspaces",
     },
   ],
@@ -657,7 +652,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/ReserveMediaUpload",
     {
       description:
-        "Reserves a zero-recompression direct S3-compatible media upload and validates MIME type and byte size limits upfront.",
+        "Registers a file before it's uploaded. Most integrations should start uploads with the uploads endpoint instead, which also returns an address to send the file to.",
       group: "media",
       method: "reserveUpload",
       requestExample: {
@@ -672,15 +667,14 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
         },
       },
       responseExample: commandReceiptExample,
-      summary: "Reserve a media upload",
+      summary: "Reserve a media file",
       tag: "Media",
     },
   ],
   [
     "/v1/ReviewPost",
     {
-      description:
-        "Approves or requests revisions on a post awaiting workspace review.",
+      description: "Approves a post, or sends it back to draft with a comment.",
       group: "posts",
       method: "review",
       summary: "Review a post",
@@ -690,7 +684,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
   [
     "/v1/RevokeApiKey",
     {
-      description: "Immediately revokes a scoped workspace API key.",
+      description: "Revokes an API key. It stops working right away.",
       group: "workspaces",
       method: "revokeApiKey",
       summary: "Revoke an API key",
@@ -700,7 +694,8 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
   [
     "/v1/RevokeConnectLink",
     {
-      description: "Revokes a client `/connect/:token` OAuth link.",
+      description:
+        "Turns off a client connect link. Accounts it already connected stay connected.",
       group: "connections",
       method: "revokeConnectLink",
       summary: "Revoke a client connect link",
@@ -710,38 +705,38 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
   [
     "/v1/RevokeInvitation",
     {
-      description: "Revokes a pending workspace member invitation.",
+      description: "Cancels an invitation that hasn't been accepted.",
       group: "workspaces",
       method: "revokeInvitation",
-      summary: "Revoke a pending invitation",
+      summary: "Revoke an invitation",
       tag: "Workspaces",
     },
   ],
   [
     "/v1/RevokeReviewBatch",
     {
-      description: "Revokes a client `/review/:token` weekly approval link.",
+      description:
+        "Turns off a client review link. Decisions already made are kept.",
       group: "reviews",
       method: "revokeBatch",
-      summary: "Revoke a client review batch",
+      summary: "Revoke a review batch",
       tag: "Reviews",
     },
   ],
   [
     "/v1/RevokeWebhookEndpoint",
     {
-      description: "Revokes an outbound webhook endpoint and stops deliveries.",
+      description: "Stops sending events to an address.",
       group: "webhooks",
       method: "revoke",
-      summary: "Revoke a webhook endpoint",
+      summary: "Remove a webhook",
       tag: "Webhooks",
     },
   ],
   [
     "/v1/RollbackAdChange",
     {
-      description:
-        "Human-owner-only 1-click rollback that restores the exact pre-change Meta or Google Ads state captured on the Change Sheet.",
+      description: "Restores the value from before a verified change.",
       group: "ads",
       method: "rollbackChange",
       requestExample: {
@@ -753,7 +748,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
         },
       },
       responseExample: adReceiptExample,
-      summary: "Rollback an approved Ads Change Sheet",
+      summary: "Undo an ad change",
       tag: "Ads",
     },
   ],
@@ -761,7 +756,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/SchedulePost",
     {
       description:
-        "Schedules a validated post for exact-timestamp or queue-slot publishing across all selected networks.",
+        "Sets when a post publishes, in UTC. Use the current time to publish as soon as possible. YouTube posts from an agent or an API key need a person's approval first.",
       group: "posts",
       method: "schedule",
       requestExample: {
@@ -783,21 +778,20 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/SetXAnalyticsOptIn",
     {
       description:
-        "Opts an X connection in or out of post-level X analytics reads ($0.005/call X API cost; off by default).",
+        "Turns stats on or off for one X account. X charges $0.005 for each read, so they're off by default.",
       group: "connections",
       method: "setXAnalyticsOptIn",
-      summary: "Toggle X analytics opt-in",
+      summary: "Turn X analytics on or off",
       tag: "Connections",
     },
   ],
   [
     "/v1/SubmitPostForReview",
     {
-      description:
-        "Moves a draft post into `inReview` so internal approvers or external clients can sign off before publishing.",
+      description: "Asks an owner or approver to review a draft.",
       group: "posts",
       method: "submitForReview",
-      summary: "Submit a post for review",
+      summary: "Send a post for review",
       tag: "Posts",
     },
   ],
@@ -805,7 +799,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/UpdatePost",
     {
       description:
-        "Updates copy, media attachments, first comment, thread parts, or targets on an existing post draft.",
+        "Replaces a post's text, media, and targets. A scheduled or approved post goes back to draft.",
       group: "posts",
       method: "update",
       summary: "Update a post",
@@ -816,10 +810,10 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/WorkspaceAds/{key}",
     {
       description:
-        "Reads the workspace's connected Meta/Google Ads accounts and Change Sheet queue. Pass `stream` and `version` from a command receipt for read-your-writes consistency.",
+        "Returns connected ad accounts, campaigns, and proposed changes.",
       group: "ads",
       method: "get",
-      summary: "Get workspace ad accounts and Change Sheets",
+      summary: "List ad accounts and changes",
       tag: "Ads",
     },
   ],
@@ -827,11 +821,11 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/WorkspaceAds/{key}/watch",
     {
       description:
-        "Streams real-time Server-Sent Events (SSE) whenever connected ad accounts or Ads Change Sheets update.",
+        "Sends the current ad accounts and proposed changes, then again whenever something changes.",
       group: "ads",
       method: "watch",
       streaming: "sse",
-      summary: "Stream live workspace ad updates",
+      summary: "Stream ad updates",
       tag: "Ads",
     },
   ],
@@ -839,10 +833,10 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/WorkspaceAnalytics/{key}",
     {
       description:
-        "Reads strictly separated organic (Peal + Native Day-1) and paid (Meta + Google Ads with explicit attribution windows) analytics for a workspace.",
+        "Returns post results and ad results for the workspace, kept separate.",
       group: "analytics",
       method: "get",
-      summary: "Get workspace organic and paid analytics",
+      summary: "Get workspace analytics",
       tag: "Analytics",
     },
   ],
@@ -850,10 +844,10 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/WorkspaceConnections/{key}",
     {
       description:
-        "Reads workspace OAuth connections, token expiry health, and active client connect links.",
+        "Returns connected social accounts with their status, and active client connect links.",
       group: "connections",
       method: "get",
-      summary: "Get workspace connections",
+      summary: "List connections",
       tag: "Connections",
     },
   ],
@@ -861,11 +855,11 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/WorkspaceConnections/{key}/watch",
     {
       description:
-        "Streams real-time Server-Sent Events (SSE) for social connections, token expiry warnings, and reconnects.",
+        "Sends the current connections, then again whenever one is added, removed, or needs reconnecting.",
       group: "connections",
       method: "watch",
       streaming: "sse",
-      summary: "Stream live workspace connection updates",
+      summary: "Stream connection updates",
       tag: "Connections",
     },
   ],
@@ -873,10 +867,10 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/WorkspaceEntitlements/{key}",
     {
       description:
-        "Reads the workspace's active plan tier, flat USD limits, and monthly X API standard/link post usage.",
+        "Returns the workspace's plan, its limits, and X usage this month.",
       group: "billing",
       method: "getEntitlements",
-      summary: "Get workspace billing entitlements",
+      summary: "Get plan limits",
       tag: "Billing",
     },
   ],
@@ -884,10 +878,10 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/WorkspaceKeys/{key}",
     {
       description:
-        "Lists active and revoked API keys issued for the workspace (secrets are never returned after creation).",
+        "Lists API keys with their name, scopes, and status. It never returns the keys themselves.",
       group: "workspaces",
       method: "getKeys",
-      summary: "Get workspace API keys",
+      summary: "List API keys",
       tag: "Workspaces",
     },
   ],
@@ -895,10 +889,10 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/WorkspaceMembers/{key}",
     {
       description:
-        "Lists workspace members, roles (`owner`, `editor`, `approver`), and pending invitations.",
+        "Lists members with their roles, and invitations that are still open.",
       group: "workspaces",
       method: "getMembers",
-      summary: "Get workspace members",
+      summary: "List members",
       tag: "Workspaces",
     },
   ],
@@ -906,10 +900,10 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/WorkspacePosts/{key}",
     {
       description:
-        "Reads all drafts, in-review, scheduled, published, and preserved-draft failed posts for a workspace. Supports `stream` + `version` read-your-writes cursors.",
+        "Returns every post in the workspace with its status and targets.",
       group: "posts",
       method: "get",
-      summary: "Get workspace posts",
+      summary: "List posts",
       tag: "Posts",
     },
   ],
@@ -917,11 +911,11 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/WorkspacePosts/{key}/watch",
     {
       description:
-        "Streams real-time Server-Sent Events (SSE) as posts transition through review, scheduling, live verification, or failure recovery.",
+        "Sends the current posts, then again whenever one changes status.",
       group: "posts",
       method: "watch",
       streaming: "sse",
-      summary: "Stream live workspace post updates",
+      summary: "Stream post updates",
       tag: "Posts",
     },
   ],
@@ -951,10 +945,10 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/WorkspaceReviews/{key}",
     {
       description:
-        "Reads active weekly client `/review/:token` batches and recorded approval/revision decisions.",
+        "Returns review batches with how many posts have been decided.",
       group: "reviews",
       method: "get",
-      summary: "Get workspace client review batches",
+      summary: "List review batches",
       tag: "Reviews",
     },
   ],
@@ -962,10 +956,10 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "GET /v1/analytics/posts",
     {
       description:
-        "Reads strictly organic post-level metric snapshots (null for unavailable platform metrics; HTTP 202 when initial backfill is pending).",
+        "Returns results for each post. A metric the network doesn't provide is `null`. While a new account's history loads, the response is `202`.",
       group: "analytics",
       method: "listPostMetrics",
-      summary: "List organic post analytics",
+      summary: "List post metrics",
       tag: "Analytics",
     },
   ],
@@ -973,10 +967,10 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "GET /v1/analytics/accounts",
     {
       description:
-        "Reads strictly organic account-level metric snapshots (null for unavailable platform metrics).",
+        "Returns followers and totals for each account. A metric the network doesn't provide is `null`.",
       group: "analytics",
       method: "listAccountMetrics",
-      summary: "List organic account analytics",
+      summary: "List account metrics",
       tag: "Analytics",
     },
   ],
@@ -984,10 +978,10 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "GET /v1/analytics/ads",
     {
       description:
-        "Reads strictly paid ad campaign/adset/ad daily metrics with explicit attribution windows and ISO-4217 minor units (requires `ads:read` scope).",
+        "Returns daily ad results. Amounts are in the ad account's currency, in its smallest unit.",
       group: "analytics",
       method: "listPaidAdMetrics",
-      summary: "List paid ad analytics",
+      summary: "List ad metrics",
       tag: "Analytics",
     },
   ],
@@ -995,10 +989,10 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "GET /v1/analytics/delta",
     {
       description:
-        "Incremental monotonic-cursor analytics delta sync (`paidAdsIncluded: false` and `paidAds: []` without `ads:read`; `403 FORBIDDEN_SCOPE` if `adAccountId` is filtered without `ads:read`).",
+        "Returns rows added or updated since a cursor. Leave out `since` to start from the beginning. Without the `ads:read` scope, ad results are left out.",
       group: "analytics",
       method: "getDelta",
-      summary: "Read incremental analytics delta",
+      summary: "Get what changed",
       tag: "Analytics",
     },
   ],
@@ -1006,32 +1000,30 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "GET /v1/usage",
     {
       description:
-        "Returns workspace plan tier, active profiles, connected accounts, active webhook endpoints, and DLQ counts.",
+        "Returns the plan, connected accounts, posts published this month, and failed webhook deliveries.",
       group: "billing",
       method: "getUsage",
-      summary: "Get workspace usage summary",
+      summary: "Get usage",
       tag: "Billing",
     },
   ],
   [
     "POST /v1/webhooks/endpoints/{endpointId}/test",
     {
-      description:
-        "Queues a synthetic Standard Webhooks HMAC-SHA256 test delivery to verify endpoint reachability and signature validation.",
+      description: "Sends a signed test event to a webhook.",
       group: "webhooks",
       method: "sendTest",
-      summary: "Send a test webhook delivery",
+      summary: "Send a test event",
       tag: "Webhooks",
     },
   ],
   [
     "POST /v1/webhooks/endpoints/{endpointId}/deliveries/{deliveryId}/replay",
     {
-      description:
-        "Replays a dead-lettered webhook delivery from `peal_webhook_dlq` back into the outbound delivery queue.",
+      description: "Sends a failed webhook delivery again.",
       group: "webhooks",
       method: "replayDelivery",
-      summary: "Replay a dead-lettered webhook delivery",
+      summary: "Replay a failed delivery",
       tag: "Webhooks",
     },
   ],
@@ -1039,23 +1031,22 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "POST /v1/ads/connections/sessions",
     {
       description:
-        "Human-session-only endpoint starting an interactive paid ad account OAuth connect session.",
+        "Creates the link an owner opens to sign in to an ad network.",
       fernIgnore: true,
       group: "ads",
       method: "createConnectSession",
-      summary: "Start paid ads connect session (human-only)",
+      summary: "Start connecting an ad account",
       tag: "Ads",
     },
   ],
   [
     "DELETE /v1/ads/connections/{connectionId}",
     {
-      description:
-        "Human-session-only endpoint disconnecting a paid ad account and purging credentials.",
+      description: "Disconnects an ad account and deletes its stored access.",
       fernIgnore: true,
       group: "ads",
       method: "disconnectConnection",
-      summary: "Disconnect paid ad account (human-only)",
+      summary: "Remove an ad connection",
       tag: "Ads",
     },
   ],
@@ -1063,11 +1054,11 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "PATCH /v1/ads/accounts/{adAccountId}",
     {
       description:
-        "Human-owner-only endpoint configuring native ISO-4217 daily/monthly spend caps and learning-phase/24h budget delta ceilings.",
+        "Allows or blocks approved changes on an ad account, and sets its spending limits and the largest budget change allowed.",
       fernIgnore: true,
       group: "ads",
       method: "updateAccountSafety",
-      summary: "Configure ad account safety ceilings (human-only)",
+      summary: "Update ad account safety",
       tag: "Ads",
     },
   ],
@@ -1075,21 +1066,20 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "POST /v1/ads/change-sheets",
     {
       description:
-        "Proposes a paid ad Change Sheet (always enters `pendingApproval`; evaluates split 20% learning-phase warning vs. 50% hard block).",
+        "Proposes an ad change that waits for an owner's approval. A budget change of more than 50% is refused by default, and more than 20% adds a warning.",
       group: "ads",
       method: "proposeChangeSheet",
-      summary: "Propose a paid ad Change Sheet",
+      summary: "Create a Change Sheet",
       tag: "Ads",
     },
   ],
   [
     "GET /v1/ads/change-sheets/{changeSheetId}",
     {
-      description:
-        "Reads a proposed, approved, rejected, or rolled-back paid ad Change Sheet.",
+      description: "Returns a proposed ad change and its status.",
       group: "ads",
       method: "getChangeSheet",
-      summary: "Get a paid ad Change Sheet",
+      summary: "Get a Change Sheet",
       tag: "Ads",
     },
   ],
@@ -1097,35 +1087,33 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "POST /v1/ads/change-sheets/{changeSheetId}/approve",
     {
       description:
-        "Human-owner-only endpoint approving a pending paid ad Change Sheet (`403 HUMAN_SESSION_REQUIRED` for API/MCP tokens).",
+        "Approves a proposed ad change, applies it, and confirms it on the ad network.",
       fernIgnore: true,
       group: "ads",
       method: "approveChangeSheet",
-      summary: "Approve paid ad Change Sheet (human-only)",
+      summary: "Approve a Change Sheet",
       tag: "Ads",
     },
   ],
   [
     "POST /v1/ads/change-sheets/{changeSheetId}/reject",
     {
-      description:
-        "Human-session-only endpoint rejecting a pending paid ad Change Sheet.",
+      description: "Rejects a proposed ad change.",
       fernIgnore: true,
       group: "ads",
       method: "rejectChangeSheet",
-      summary: "Reject paid ad Change Sheet (human-only)",
+      summary: "Reject a Change Sheet",
       tag: "Ads",
     },
   ],
   [
     "POST /v1/ads/change-sheets/{changeSheetId}/rollback",
     {
-      description:
-        "Human-session-only endpoint rolling back an applied paid ad Change Sheet.",
+      description: "Restores the value from before a verified change.",
       fernIgnore: true,
       group: "ads",
       method: "rollbackChangeSheet",
-      summary: "Rollback paid ad Change Sheet (human-only)",
+      summary: "Undo a Change Sheet",
       tag: "Ads",
     },
   ],
@@ -1195,19 +1183,13 @@ const resourceTags = [
 ] as const;
 
 const parameterDescriptions = new Map<string, string>([
-  ["key", "Workspace ID (for example, `ws_northstar`)."],
-  [
-    "sig",
-    "Optional signed consistency token returned by a prior command receipt.",
-  ],
+  ["key", "Your workspace's ID, such as `ws_northstar`."],
+  ["sig", "The `sig` from a write's receipt, if it has one."],
   [
     "stream",
-    "Optional stream identifier returned by a prior command receipt for read-your-writes consistency.",
+    "The `stream` from a write's receipt. Send it with `version` to be sure the result includes that write.",
   ],
-  [
-    "version",
-    "Optional monotonic stream version returned by a prior command receipt for read-your-writes consistency.",
-  ],
+  ["version", "The `version` from a write's receipt."],
 ]);
 
 const NonFiniteSentinelSchema = Schema.Struct({
@@ -1322,8 +1304,7 @@ const sanitizeJsonNode = (node: Schema.Json): Schema.Json => {
 
   if (isQueryVersionAnyOf(node)) {
     return {
-      description:
-        "Monotonic stream version cursor for read-your-writes consistency.",
+      description: "The `version` from a write's receipt.",
       type: "integer",
     };
   }
@@ -1449,7 +1430,7 @@ const enrichRequestBody = (
       commandId: {
         anyOf: [{ type: "string" }, { type: "null" }],
         description:
-          "Optional client-generated idempotency key so retries safely deduplicate.",
+          "Makes retries safe. Send the same ID with the same input and Peal applies it once.",
       },
       consistency: {
         anyOf: [
@@ -1457,11 +1438,11 @@ const enrichRequestBody = (
           { type: "null" },
         ],
         description:
-          "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately).",
+          "`strong` waits until lists include this change. `eventual` returns right away.",
       },
       input: {
         $ref: `#/components/schemas/${inputSchemaName}`,
-        description: `Validated input payload for ${commandName}.`,
+        description: "The fields for this action.",
       },
     },
     required: ["input"],
@@ -1582,12 +1563,9 @@ const enrichOperation = (
     if (param.name === "version") {
       return {
         ...param,
-        description:
-          description ??
-          "Optional monotonic stream version returned by a prior command receipt for read-your-writes consistency.",
+        description: description ?? "The `version` from a write's receipt.",
         schema: {
-          description:
-            "Monotonic stream version cursor for read-your-writes consistency.",
+          description: "The `version` from a write's receipt.",
           type: "integer",
         },
       };
@@ -1713,14 +1691,14 @@ const cleanFernDoc = {
     schemas: {
       ...sanitizedBaseSchemas,
       AdNetwork: {
-        description: "Supported paid advertising networks in Peal V2.",
+        description: "The ad network.",
         enum: ["meta", "google", "tiktok", "x"],
         type: "string",
       },
       CommandReceipt: {
         additionalProperties: false,
         description:
-          "Read-your-writes commit receipt returned by Peal domain commands. Pass `stream` and `version` to subsequent view reads to guarantee immediate consistency.",
+          "What a write returns. Pass `stream` and `version` to a read to be sure it includes this write.",
         example: commandReceiptExample,
         properties: {
           commits: {
@@ -1729,7 +1707,8 @@ const cleanFernDoc = {
             type: "array",
           },
           reply: {
-            description: "Empty reply payload for void domain commands.",
+            description:
+              "Always `null` for actions that don't return anything.",
             type: "null",
           },
           sig: {
@@ -1750,7 +1729,7 @@ const cleanFernDoc = {
       },
       ConsistencyMode: {
         description:
-          "Command consistency mode (`strong` awaits projection catch-up; `eventual` returns immediately).",
+          "`strong` waits until lists include this change. `eventual` returns right away.",
         enum: ["strong", "eventual"],
         type: "string",
       },

@@ -1,0 +1,52 @@
+---
+title: Troubleshooting
+description: Fix failed posts, lost connections, missing analytics, and agents that can't connect.
+sources: []
+---
+
+## A post failed
+
+Your draft is safe. Open the post to see which network failed and why, then:
+
+- **Access expired:** [reconnect the account](/docs/guides/connect-accounts#reconnect-an-account) and retry.
+- **The network rejected the content:** edit the post to fit its [rules](/docs/platforms), then schedule it again.
+- **You've used your X posts for the month:** [raise your X cap](/docs/guides/x-links-and-costs#go-past-your-monthly-posts), or wait for the first of the month.
+- **The network was down:** retry. Peal already tries up to three times before it marks a post as failed.
+
+Retrying sends the post only to the networks that failed.
+
+## A post says "Delivery unconfirmed"
+
+Peal sent the post but the network's answer never arrived. It may be live. Look on the network first, and retry only if it isn't there.
+
+## I can't schedule a post
+
+Look for messages in the composer. The usual causes are text that's too long, missing media on Instagram, TikTok, or YouTube, a file the network doesn't accept, or a [link in an X post](/docs/guides/x-links-and-costs).
+
+## A TikTok post isn't visible
+
+Peal checks about five minutes after publishing. If the post is private, look at the privacy level you chose and at your TikTok account's own settings. If you chose **Draft / Inbox Mode**, the video is in your TikTok inbox, waiting for you to publish it.
+
+## Analytics are empty
+
+- You connected the account recently. Give the first import some time.
+- It's an X account. X analytics are [off by default](/docs/guides/x-links-and-costs#x-analytics).
+- The connection needs to be reconnected.
+
+## A review or connect link doesn't open
+
+It has expired, been revoked, or been used up. Create a new one. Review links and connect links last 7 days by default.
+
+## My agent can't connect
+
+- Check the address: `https://api.peal.social/api/mcp`, with no slash at the end.
+- If the agent can read but not write, look at your own [role](/docs/guides/team-and-roles) first. An agent can never do more than the person who connected it.
+- If it uses an API key, the key may be missing a [scope](/docs/agents/permissions#choose-what-it-can-do). Create a new key with the scopes it needs.
+
+## My API call fails
+
+Look up the code in [Errors](/docs/developers/errors). You can see recent API requests and webhook deliveries in **Settings > Logs**.
+
+## Still stuck?
+
+Ask in [GitHub Discussions](https://github.com/peal-social/peal/discussions) or email [hello@peal.social](mailto:hello@peal.social). Tell us the workspace ID and the post ID, and never send an API key.

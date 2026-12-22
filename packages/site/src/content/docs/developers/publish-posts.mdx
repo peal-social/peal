@@ -1,0 +1,155 @@
+---
+title: Publish posts
+description: Check, create, schedule, and follow a post across several networks from your code.
+sources:
+  - packages/domain/src/publishing/Post.aggregate.ts
+  - packages/domain/src/publishing/Post.command.ts
+  - packages/shared/src/TargetOptions.ts
+  - packages/server/src/workers/PostDispatchWorker.ts
+---
+
+If you haven't sent a request yet, start with the [API quickstart](/docs/api-quickstart).
+
+## Check it first
+
+`posts.create` saves whatever you send, even if a network would refuse it. Run [`posts.validate`](/docs/api-reference/posts/validate) before you schedule so you find problems now and not at publishing time. It doesn't save anything.
+
+<CodeGroup>
+
+```ts
+const { data } = await peal.posts.validate({
+  parts: [{ text: "Our winter blend is back." }],
+  targets: [
+    { targetId: "li", platform: "linkedin" },
+    { targetId: "bsky", platform: "bluesky" },
+  ],
+});
+
+for (const issue of data.issues) {
+  console.log(issue.platform, issue.code, issue.message);
+}
+```
+
+```python
+result = client.posts.validate(
+    parts=[{"text": "Our winter blend is back."}],
+    targets=[
+        {"target_id": "li", "platform": "linkedin"},
+        {"target_id": "bsky", "platform": "bluesky"},
+    ],
+)
+
+for issue in result.data.issues:
+    print(issue.platform, issue.code, issue.message)
+```
+
+```bash
+curl -X POST "https://api.peal.social/v1/posts/validate" \
+  -H "Authorization: Bearer $PEAL_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "parts": [{ "text": "Our winter blend is back." }],
+    "targets": [
+      { "targetId": "li", "platform": "linkedin" },
+      { "targetId": "bsky", "platform": "bluesky" }
+    ]
+  }'
+```
+
+</CodeGroup>
+
+`issues` will stop the post from publishing. `warnings` are worth reading but won't. To check files too, add their size, type, and dimensions in `media`.
+
+## Say something different per network
+
+Give a target `overrideParts` to replace the text there, `firstComment` to add a comment, and `options` for settings only that network has:
+
+```ts
+await peal.posts.create({
+  input: {
+    workspaceId: "ws_northstar",
+    postId: "post_winter_menu",
+    idempotencyKey: "winter_menu",
+    parts: [
+      {
+        text: "Our winter blend is back: notes of orange, clove, and dark chocolate.",
+        mediaIds: ["med_winter"],
+        altTextByMediaId: {
+          med_winter: "A bag of coffee beside a sliced orange",
+        },
+      },
+    ],
+    targets: [
+      {
+        targetId: "tgt_linkedin",
+        platform: "linkedin",
+        socialAccountId: "conn_li_northstar",
+        firstComment: "Order it here: https://example.com/winter",
+      },
+      {
+        targetId: "tgt_x",
+        platform: "x",
+        socialAccountId: "conn_x_northstar",
+        overrideParts: [
+          { text: "The winter blend is back.", mediaIds: ["med_winter"] },
+        ],
+      },
+      {
+        targetId: "tgt_tiktok",
+        platform: "tiktok",
+        socialAccountId: "conn_tt_northstar",
+        options: { platform: "tiktok", deliveryMode: "draftInbox" },
+      },
+    ],
+  },
+});
+```
+
+Each network's options are on its [platform page](/docs/platforms). The API accepts a few options that Peal doesn't send to the network yet, so rely on the ones listed there.
+
+## Give it a title
+
+Set `title` when you create a post to recognize it later in Peal. Clients see it on review links too, so keep it presentable. It's never published. On [`posts.update`](/docs/api-reference/posts/update), leave it out to keep the current title, or send an empty string to clear it.
+
+A YouTube video's public title is separate. Set it in that target's [`options`](/docs/platforms/youtube#options).
+
+## Post a thread
+
+Send several `parts`. On X, Bluesky, and Threads they become a thread. On LinkedIn, Instagram, and Facebook, the second part becomes the first comment. On YouTube, set `firstComment` on the target instead. Media belongs on the first part.
+
+## Schedule it
+
+Call [`posts.schedule`](/docs/api-reference/posts/schedule) with a UTC time. To publish as soon as possible, use the current time.
+
+Editing a scheduled post with [`posts.update`](/docs/api-reference/posts/update) turns it back into a draft, so schedule it again afterward.
+
+## Follow what happens
+
+Read [`posts.get`](/docs/api-reference/posts/get), [listen for changes](/docs/developers/live-updates), or use a [webhook](/docs/developers/webhooks). The [status table](/docs/concepts#post-status) explains each value.
+
+## Retry one network
+
+When a post ends in `partialFailure`, some targets are live. Fix the cause, then retry the one that failed:
+
+<CodeGroup>
+
+```ts
+await peal.posts.retryTarget("post_winter_menu", "tgt_x");
+```
+
+```python
+client.posts.retry_target("post_winter_menu", "tgt_x")
+```
+
+```bash
+curl -X POST "https://api.peal.social/v1/posts/post_winter_menu/targets/tgt_x/retry" \
+  -H "Authorization: Bearer $PEAL_API_KEY"
+```
+
+</CodeGroup>
+
+Don't retry `unconfirmed` posts blindly. The post may be live, so check the network first.
+
+## Get approval
+
+Call [`posts.submitForReview`](/docs/api-reference/posts/submit-for-review) and an owner or approver decides in Peal. For YouTube this step is required when the post comes from an API key. [YouTube rules](/docs/platforms/youtube#a-person-approves-every-upload)

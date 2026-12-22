@@ -36,7 +36,9 @@ Vite+ task orchestration, Effect tooling, and testing workflows.
 2. Make the change with its tests. A fix includes a test that failed before it,
    and a feature includes tests for what it promises.
 3. Update documentation in `packages/site` when behaviour or environment
-   variables change.
+   variables change. `bun run docs:impact` lists the pages that describe the
+   files you touched, and CI runs it too. If a page is still true, add
+   `Docs-Reviewed: <page>: <why>` to a commit message.
 4. Run all verification gates:
 
    ```sh

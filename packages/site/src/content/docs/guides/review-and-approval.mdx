@@ -1,0 +1,46 @@
+---
+title: Review and approval
+description: Have a teammate approve posts in Peal, or send a client a link they can open without an account.
+sources:
+  - packages/app/src/features/review/ExternalReviewView.ts
+  - packages/domain/src/reviews/ReviewBatch.aggregate.ts
+---
+
+There are two ways to get a post approved. Use team review for people in your workspace, and a review link for everyone else.
+
+## Team review
+
+1. In the composer, select **Send for review**. The post moves to **In review**.
+2. An owner or approver opens it, then approves it or asks for changes.
+
+Approved posts are ready to schedule. If changes are requested, the post goes back to draft. Editing an approved post also sends it back to draft, so what publishes is always what was approved.
+
+To give someone review rights without letting them edit, invite them as an [approver](/docs/guides/team-and-roles).
+
+## Client review link
+
+1. In **Publish**, open the queue view and select **Create review link**. You can also press `⌘K` and choose **Share review link**.
+2. Copy the link and send it to your client.
+
+They'll see each post with its images and the text for each network. They enter their name, then approve or request changes with a comment. No account needed, and it works on a phone.
+
+A link lasts 7 days. When every post has an answer, the batch is complete and closes.
+
+<Screenshot
+  name="review-batches"
+  height={620}
+  alt="The queue view in Publish, with weekly slots and an open client review batch"
+/>
+
+<Callout tone="note">
+  A client's answer is recorded in Peal but doesn't change the post. Read their
+  decisions, then schedule or edit the posts yourself.
+</Callout>
+
+## Revoke a link
+
+Find the batch under **Client Review Batches** in the queue view and revoke it. The link stops working right away. Do this if it reached the wrong person, since anyone who has the link can open it.
+
+## YouTube posts from agents and the API
+
+YouTube posts created by an agent or an API key need a person's approval before they can be scheduled. They follow the team review steps above. [YouTube rules](/docs/platforms/youtube)

@@ -1,0 +1,49 @@
+---
+// Numbers its direct `###` headings. The headings stay plain Markdown, so they keep their
+// anchors, appear in "On this page", and read well in the `.md` version.
+---
+
+<div class="peal-step-list">
+  <slot />
+</div>
+
+<style>
+  .peal-step-list {
+    counter-reset: peal-step;
+    margin: 1.5rem 0;
+    border-left: 1px solid var(--border);
+    padding-left: 1.75rem;
+  }
+
+  .peal-step-list > :global(h3) {
+    counter-increment: peal-step;
+    margin-top: 2rem;
+  }
+
+  .peal-step-list > :global(h3:first-child) {
+    margin-top: 0;
+  }
+
+  .peal-step-list > :global(h3)::before {
+    content: counter(peal-step);
+    position: absolute;
+    top: 0;
+    left: calc(-1.75rem - 0.8125rem);
+    display: inline-flex;
+    width: 1.625rem;
+    height: 1.625rem;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--border);
+    border-radius: 0.25rem;
+    background-color: var(--monitor-surface-subtle);
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    line-height: 1;
+    color: var(--foreground);
+  }
+
+  .peal-step-list > :global(:last-child) {
+    margin-bottom: 0;
+  }
+</style>

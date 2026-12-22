@@ -1,0 +1,76 @@
+---
+import DocsLayout from "../../../layouts/docs-layout.astro";
+import { listApiEndpoints, loadApiReference } from "../../../lib/api-reference.ts";
+
+const groups = loadApiReference();
+const endpointCount = listApiEndpoints().length;
+
+const headings = groups.map((group) => ({
+  depth: 2,
+  slug: group.slug,
+  text: group.label,
+}));
+---
+
+<DocsLayout
+  artId="api-reference"
+  title="API reference"
+  description={`All ${String(endpointCount)} endpoints, with their parameters, the scope each one needs, and an example.`}
+  tab="api-reference"
+  headings={headings}
+  markdownUrl="/docs/api-reference.md"
+>
+  <p>
+    Send requests to <code>https://api.peal.social</code> with your API key in the{" "}
+    <code>Authorization</code> header. If you haven't made a call yet, start with the{" "}
+    <a href="/docs/api-quickstart">API quickstart</a>. To generate a client or import the
+    API into another tool, use the{" "}
+    <a href="https://api.peal.social/openapi.json">OpenAPI 3.1 document</a>.
+  </p>
+
+  {groups.map((group) => (
+    <section>
+      <h2 id={group.slug}>{group.label}</h2>
+      <p>{group.summary}</p>
+      <ul class="peal-endpoint-list border-border border-t">
+        {group.endpoints.map((endpoint) => (
+          <li class="border-border border-b">
+            <a
+              href={endpoint.href}
+              class="hover:bg-surface-subtle grid grid-cols-[4rem_minmax(0,1fr)] items-baseline gap-x-3 px-2 py-2.5 text-sm transition-colors duration-150"
+            >
+              <span class="text-muted-foreground font-mono text-xs">
+                {endpoint.method}
+              </span>
+              <span class="min-w-0">
+                <span class="text-foreground font-medium">{endpoint.summary}</span>
+                <span class="text-muted-foreground block truncate font-mono text-xs">
+                  {endpoint.path}
+                </span>
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  ))}
+</DocsLayout>
+
+<style>
+  ul.peal-endpoint-list {
+    list-style: none;
+    padding-left: 0;
+  }
+
+  ul.peal-endpoint-list li {
+    margin: 0;
+  }
+
+  ul.peal-endpoint-list a {
+    text-decoration: none;
+  }
+
+  ul.peal-endpoint-list a:hover {
+    opacity: 1;
+  }
+</style>

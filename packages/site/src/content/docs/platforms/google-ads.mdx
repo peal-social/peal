@@ -1,0 +1,29 @@
+---
+title: Google Ads
+description: Read Google Ads campaign results, change budgets, and add negative keywords with approval.
+sources:
+  - packages/server/src/adapters/ads/GoogleAdsAdapter.ts
+---
+
+Connect Google Ads from **Ads > Accounts** with a Google account that can access it.
+
+## What Peal reads
+
+Spend, impressions, clicks, and conversions for each campaign, in the ad account's own currency. Each row names the conversion action it counts, such as "Purchase" or "Sign-up", so you know what a conversion means there.
+
+## What you can change
+
+Each of these goes through a [Change Sheet](/docs/guides/ads#propose-a-change) that an owner approves:
+
+- change a budget
+- pause or resume a campaign
+- create a campaign, which starts paused
+- add a negative keyword
+
+## Negative keywords
+
+A negative keyword stops your ad from showing for a search you don't want to pay for. If you sell new bikes, you might add "used". Adding one doesn't raise your spend, so it isn't held back by your spending limits.
+
+## Self-hosting
+
+You need a Google Ads developer token as well as an OAuth app. [Register platform apps](/docs/self-hosting/platform-apps)

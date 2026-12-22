@@ -24,6 +24,7 @@ import {
   collectChangedFilesFromGit,
   computeDriftScope,
   DEFAULT_BASE_REF,
+  loadDriftRules,
 } from "./drift-scope.ts";
 
 const DEFAULT_AGY_MODEL = "gemini-4-neon-high";
@@ -270,7 +271,7 @@ if (import.meta.main) {
     ? collectStagedFiles(cwd)
     : collectChangedFilesFromGit(cwd, args.baseRef);
 
-  const scope = computeDriftScope(changedFiles);
+  const scope = computeDriftScope(changedFiles, loadDriftRules(cwd));
 
   if (!scope.shouldRun && !args.force) {
     const summary =

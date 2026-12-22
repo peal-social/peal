@@ -1,0 +1,109 @@
+---
+title: Connect your customers' accounts
+description: Let people who use your product connect their social accounts, without a Peal login.
+sources:
+  - packages/server/src/http/OAuthConnectRoutes.ts
+  - packages/domain/src/accounts/ConnectLink.aggregate.ts
+---
+
+If you're building a product on Peal, your customers need to link their own accounts. You create a profile for each customer, send them to a connect page, and get them back on your site when they're done.
+
+<StepList>
+
+### Create a profile
+
+A profile groups one customer's accounts. Use your own customer ID as `externalId`, so you never have to store Peal's:
+
+<CodeGroup>
+
+```ts
+const { data: profile } = await peal.profiles.upsertByExternalId(
+  "customer_42",
+  {
+    displayName: "Northstar Coffee",
+  }
+);
+```
+
+```python
+profile = client.profiles.upsert_by_external_id(
+    "customer_42",
+    display_name="Northstar Coffee",
+).data
+```
+
+```bash
+curl -X PUT "https://api.peal.social/v1/profiles/by-external/customer_42" \
+  -H "Authorization: Bearer $PEAL_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "displayName": "Northstar Coffee" }'
+```
+
+</CodeGroup>
+
+This creates the profile the first time and updates it after that, so you can call it on every sign-in.
+
+### Create a connect session
+
+<CodeGroup>
+
+```ts
+const { data: session } = await peal.connectSessions.create({
+  profileId: profile.id,
+  platform: "linkedin",
+  redirectUrl: "https://app.example.com/settings/social",
+});
+```
+
+```python
+session = client.connect_sessions.create(
+    profile_id=profile.id,
+    platform="linkedin",
+    redirect_url="https://app.example.com/settings/social",
+).data
+```
+
+```bash
+curl -X POST "https://api.peal.social/v1/connect-sessions" \
+  -H "Authorization: Bearer $PEAL_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "profileId": "prof_8f2a",
+    "platform": "linkedin",
+    "redirectUrl": "https://app.example.com/settings/social"
+  }'
+```
+
+</CodeGroup>
+
+Send your customer to `session.connectUrl`. A session covers one platform and works once. It lasts 15 minutes unless you set `ttlSeconds`, from 60 to 3600.
+
+`redirectUrl` has to use HTTPS. `http://localhost` works while you develop.
+
+### Welcome them back
+
+When they return, look up the session:
+
+```ts
+const { data: result } = await peal.connectSessions.get(session.id);
+
+if (result.status === "completed") {
+  // The account is connected
+}
+```
+
+The status can be `pending`, `awaiting_selection`, `completed`, `failed`, or `expired`. If it expired, create a new one.
+
+</StepList>
+
+## Post for a customer
+
+Find their accounts in [`connections.get`](/docs/api-reference/connections/get), then use the account's ID as `socialAccountId` when you [create a post](/docs/developers/publish-posts).
+
+## Bluesky without a redirect
+
+Bluesky also accepts a handle and an app password, so you can build the form yourself with [`connections.connectBlueskyAppPassword`](/docs/api-reference/connections/connect-bluesky-app-password). Ask for an app password, never the person's main one.
+
+## Plan limits
+
+Each connected account counts toward your [plan](/docs/plans-and-limits). [`billing.getUsage`](/docs/api-reference/billing/get-usage) tells you how many you're using.

@@ -1,0 +1,54 @@
+---
+title: TikTok
+description: Publish videos and photo posts to TikTok, or send them to your drafts to finish in the app.
+sources:
+  - packages/server/src/adapters/social/TikTokAdapter.ts
+  - packages/shared/src/TargetOptions.ts
+---
+
+## Limits
+
+{/* generated:limits:tiktok */}
+
+|                 | Limit                                         |
+| --------------- | --------------------------------------------- |
+| Text            | 2,200 characters                              |
+| Files per post  | 35, or 1 video                                |
+| Text-only posts | No                                            |
+| Images          | JPEG, WebP: up to 20 MB, up to 2.1 megapixels |
+| Video           | MP4, MOV: up to 100 MB, up to 10 minutes      |
+| Follow-up       | None                                          |
+
+{/* end generated:limits:tiktok */}
+
+## Direct post or draft
+
+- **Direct Post** publishes the video for you.
+- **Draft / Inbox Mode** sends it to your TikTok inbox. Open the TikTok app to add a trending sound or make last edits, then publish it yourself.
+
+Choose draft when the sound matters. TikTok doesn't let other apps add trending sounds.
+
+## Checking that it's public
+
+About five minutes after a direct post, Peal checks that everyone can see it. If TikTok is still processing the video, Peal checks again a few more times.
+
+## Branded content
+
+If the post promotes something, TikTok needs to know:
+
+- Set `commercialContent`, then `brandOrganic` for your own brand, `brandContent` for a paid partnership, or both.
+- A paid partnership can't be private (`SELF_ONLY`).
+
+## Options
+
+| Option                                           | What it does                                                                                   |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| `deliveryMode`                                   | `directPost` (default) or `draftInbox`                                                         |
+| `privacyLevel`                                   | `PUBLIC_TO_EVERYONE` (default), `MUTUAL_FOLLOW_FRIENDS`, `FOLLOWER_OF_CREATOR`, or `SELF_ONLY` |
+| `disableComment`, `disableDuet`, `disableStitch` | Turn those off for this post                                                                   |
+| `aiGenerated`                                    | Labels the post as AI-generated                                                                |
+| `videoCoverTimestampMs`                          | Picks the cover frame, in milliseconds from the start                                          |
+
+## Good to know
+
+Upload the clean version of your video. TikTok shows videos with another app's watermark to fewer people.

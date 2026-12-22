@@ -1,0 +1,80 @@
+---
+title: Run and maintain Peal
+description: Store media, back up your data, upgrade, and check on your server.
+sources:
+  - docker-compose.yaml
+  - packages/server/src/config/ServerConfig.ts
+---
+
+Run these commands in the folder that contains your `.env` file.
+
+## Store media
+
+Peal keeps images and videos in S3-compatible storage, such as Cloudflare R2, AWS S3, or MinIO. Create a bucket and add this to `.env`:
+
+```bash
+S3_BUCKET=peal-media
+S3_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com
+S3_PUBLIC_BASE_URL=https://media.example.com
+S3_ACCESS_KEY_ID=<access-key-id>
+S3_SECRET_ACCESS_KEY=<secret-access-key>
+```
+
+`S3_PUBLIC_BASE_URL` has to be reachable from the internet, because some networks download your file from it. Browsers upload straight to the bucket, so allow `PUT` requests from your Peal address in its CORS settings.
+
+Restart with `docker compose up -d`.
+
+## Back up
+
+Two things matter: the database and your `.env` file.
+
+```bash
+docker compose exec -T postgres pg_dump -U "${POSTGRES_USER:-peal}" "${POSTGRES_DB:-peal}" > "peal-backup-$(date +%F).sql"
+```
+
+Copy both somewhere other than this server. Without the `PEAL_ENCRYPTION_KEY` from `.env`, a restored database can't use your connected accounts.
+
+## Restore
+
+On a fresh install with the same `.env` file, start only the database, load the backup, then start Peal:
+
+```bash
+docker compose up -d postgres
+docker compose exec -T postgres psql -U "${POSTGRES_USER:-peal}" "${POSTGRES_DB:-peal}" < peal-backup-2027-01-12.sql
+docker compose up -d
+```
+
+Try this once before you need it.
+
+## Upgrade
+
+Back up first, then:
+
+```bash
+docker compose pull && docker compose up -d
+```
+
+Peal updates the database when it starts. Read the [changelog](/changelog) before a major version.
+
+To stay on one version, set `PEAL_IMAGE` in `.env` to a release tag or digest.
+
+## Check on it
+
+| Address    | Answers                                                               |
+| ---------- | --------------------------------------------------------------------- |
+| `/healthz` | `200` when the app is running                                         |
+| `/readyz`  | `200` when the app and the database are ready, `503` when they're not |
+
+Point your uptime monitor at `/readyz`. To see what's happening, run `docker compose logs -f peal`.
+
+## Common problems
+
+- **Sign-up emails don't arrive.** Check `RESEND_API_KEY`, and that Resend has verified the domain in `PEAL_EMAIL_FROM`.
+- **A network says the redirect address is wrong.** `PEAL_API_URL` has to be your public HTTPS address. Restart after you change it.
+- **Uploads fail.** Check the bucket's CORS settings and that `S3_ENDPOINT` is right.
+- **Every account needs reconnecting.** `PEAL_ENCRYPTION_KEY` has changed. Put the old one back.
+- **Port 3001 is taken.** Set `PEAL_PORT` to another one.
+
+## Privacy
+
+Peal sends no usage data from your server unless you add PostHog or Axiom keys yourself.

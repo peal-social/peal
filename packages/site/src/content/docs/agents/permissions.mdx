@@ -1,0 +1,55 @@
+---
+title: Agent permissions
+description: Choose what your agent can do alone, and see which actions always need a person.
+sources:
+  - packages/shared/src/Roles.ts
+  - packages/domain/src/shared/Authorization.ts
+  - packages/domain/src/Apis.api.ts
+---
+
+## Choose what it can do
+
+Each permission is a scope:
+
+| Scope               | Lets the agent                                                                      |
+| ------------------- | ----------------------------------------------------------------------------------- |
+| `workspace:read`    | See accounts, posts, reviews, members, and analytics                                |
+| `workspace:write`   | Create, edit, and cancel posts, upload media, set queue slots, share review batches |
+| `workspace:publish` | Schedule posts                                                                      |
+| `ads:read`          | See ad accounts, results, and proposals                                             |
+| `ads:propose`       | Propose ad changes for an owner to approve                                          |
+
+`workspace:write` doesn't include scheduling. That's deliberate, so you can have an agent that drafts all day and never publishes.
+
+An agent that signs in through the browser gets the scopes its app asks for. To pick them yourself, create a **Restricted** key in **Settings > API Keys** and [connect with that](/docs/mcp#use-an-api-key-instead).
+
+### Common setups
+
+- **Reports only:** `workspace:read` and `ads:read`
+- **Drafts, you publish:** `workspace:read` and `workspace:write`
+- **Runs your calendar:** add `workspace:publish`
+- **Suggests ad changes:** add `ads:read` and `ads:propose`
+
+## What always needs a person
+
+No scope unlocks these. They work only for someone signed in to Peal in a browser:
+
+- **Ads:** connect or disconnect an ad account, set spending limits, and approve, reject, or undo a change
+- **Accounts:** connect or disconnect a social account, turn on X analytics, and create client connect links
+- **Approval:** approve a post
+- **YouTube:** schedule a post that nobody has approved yet
+- **Team and access:** invite or remove people, change roles, create or revoke API keys, and add or remove webhooks
+- **Billing:** change X spending, remove a card, and cancel the plan
+- **Workspace:** create, rename, or delete it
+
+An agent that tries gets `HumanSessionRequired` or `Forbidden`. If your agent keeps retrying, tell it to stop and ask you.
+
+There's one exception: a key with `workspace:write` can connect Bluesky with an app password, and create links for [your own customers](/docs/developers/customer-accounts) to connect their accounts.
+
+## Why it's strict
+
+An agent can misread a page, or follow an instruction someone hid in a comment. Peal checks these rules on the server, so a confused agent can't spend your money or lock you out.
+
+## See what it did
+
+**Settings > Logs** lists recent API and MCP requests. Ad proposals are marked as coming from an agent, and the audit log in **Settings > Security** keeps the history of approvals and key changes.

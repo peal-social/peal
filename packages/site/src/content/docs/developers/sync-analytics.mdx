@@ -1,0 +1,77 @@
+---
+title: Sync analytics
+description: Copy post, account, and ad results into your own database, and fetch only what changed.
+sources:
+  - packages/shared/src/Analytics.ts
+  - packages/server/src/workers/MetricsSyncWorker.ts
+---
+
+## Get everything once, then only what's new
+
+[`analytics.getDelta`](/docs/api-reference/analytics/get-delta) returns rows that were added or updated since a cursor. Start without one, save `nextCursor`, and pass it as `since` next time:
+
+<CodeGroup>
+
+```ts
+let since = await loadCursor(); // undefined on the first run
+let hasMore = true;
+
+while (hasMore) {
+  const { data: page } = await peal.analytics.getDelta({ since, limit: 200 });
+
+  await saveRows(page.organicPosts, page.organicAccounts, page.paidAds);
+  await saveCursor(page.nextCursor);
+
+  since = page.nextCursor;
+  hasMore = page.hasMore;
+}
+```
+
+```python
+since = load_cursor()  # None on the first run
+has_more = True
+
+while has_more:
+    page = client.analytics.get_delta(since=since, limit=200).data
+
+    save_rows(page.organic_posts, page.organic_accounts, page.paid_ads)
+    save_cursor(page.next_cursor)
+
+    since = page.next_cursor
+    has_more = page.has_more
+```
+
+```bash
+curl "https://api.peal.social/v1/analytics/delta?since=$CURSOR&limit=200" \
+  -H "Authorization: Bearer $PEAL_API_KEY"
+```
+
+</CodeGroup>
+
+Save the rows before the cursor. If your job stops halfway, it picks up from the last page it finished.
+
+The same row comes back whenever its numbers change, so update your copy instead of adding another. Match rows on:
+
+| Rows                                                                                                                                                      | Key                                              |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `organicPosts`                                                                                                                                            | `connectionId`, `platformPostId`, `snapshotDate` |
+| `paidAds`                                                                                                                                                 | `adAccountId`, `campaignId`, `day`               |
+| New posts change about [every 15 minutes](/docs/guides/analytics#how-fresh-the-numbers-are), and running this once an hour is enough for most dashboards. |
+
+To run it only when there's something new, subscribe to the `analytics.synced` [webhook](/docs/developers/webhooks). It's sent once for posts and once for ads each time Peal stores new results. Use it as a signal to run the job, and keep reading from your own saved cursor. |
+
+## Get one kind of data
+
+- [`analytics.listPostMetrics`](/docs/api-reference/analytics/list-post-metrics) for posts
+- [`analytics.listAccountMetrics`](/docs/api-reference/analytics/list-account-metrics) for followers and account totals
+- [`analytics.listPaidAdMetrics`](/docs/api-reference/analytics/list-paid-ad-metrics) for ads
+
+## What to expect in the data
+
+- **`null` isn't zero.** It means the network doesn't provide that number. Keep it as `null` in your database.
+- **`202` means not yet.** If you filter by an account you've just connected, its history may still be loading. `estimatedReadyInSeconds` tells you when to try again.
+- **Ad rows need `ads:read`.** Without that scope, `paidAds` is empty and `paidAdsIncluded` is `false`.
+- **Peal doesn't keep rows forever.** They're deleted after 29 days for X and YouTube, and 90 days for the rest, or when the account is disconnected. The API doesn't tell you when a row is deleted. Check each network's rules on how long you may keep your own copy.
+- **Amounts** are in the ad account's currency and its smallest unit. `4250` with `USD` is $42.50.
+
+Keep organic and paid numbers in separate tables. The same person can appear in both, so a sum would count them twice.

@@ -1,0 +1,37 @@
+---
+title: Billing
+description: Upgrade, control X spending, cancel, remove your card, or delete your workspace.
+sources:
+  - packages/server/src/http/BillingRoutes.ts
+  - packages/domain/src/billing/BillingAccount.aggregate.ts
+---
+
+Owners manage all of this in **Settings > Billing**. Prices are in US dollars, billed monthly. [Compare plans](/docs/plans-and-limits)
+
+## Upgrade
+
+Pick a plan and pay with a card. The new limits apply as soon as the payment goes through. Invoices and payment details are under **Manage in Stripe**.
+
+## Limit what you spend on X
+
+X is the only thing that can cost more than your plan, and only if you turn it on. Choose one of three modes:
+
+- **Included allowance:** X posts stop when you've used the ones in your plan. This is the default.
+- **At-cost (capped):** keep posting at 2 cents per extra post, up to the monthly cap you set.
+- **BYO X App:** publish through your own X developer app. X bills you.
+
+[More about X costs](/docs/guides/x-links-and-costs)
+
+## Cancel
+
+Select **Cancel plan** and confirm. You keep your plan until the end of the period you've paid for, then the workspace moves to Free. Your posts and drafts stay.
+
+## Remove your card
+
+Select **Remove card**. If you have an active subscription, cancel it first.
+
+## Delete your workspace
+
+Go to **Settings > General** and select **Delete Workspace**. You'll type the workspace's URL slug to confirm.
+
+This permanently deletes its posts, media, analytics, and connected account tokens, and it can't be undone. Posts that are already live stay on the networks.

@@ -302,7 +302,13 @@ describe("@peal/site documentation and marketing invariants", () => {
     expect(selfHostSource).toContain("POSTGRES_PASSWORD=");
     expect(selfHostSource).toContain("chmod 600 .env");
     expect(selfHostSource).toContain("RESEND_API_KEY");
-    expect(selfHostSource).toMatch(
+
+    const operateSource = readFileSync(
+      path.join(siteRoot, "src/content/docs/self-hosting/operate.mdx"),
+      "utf-8"
+    );
+
+    expect(operateSource).toMatch(
       /pg_dump -U "\$\{POSTGRES_USER:-peal\}" "\$\{POSTGRES_DB:-peal\}"/u
     );
 
@@ -653,18 +659,12 @@ describe("@peal/site documentation and marketing invariants", () => {
     ).toBe(true);
     expect(
       apiSearchItems.some(
-        (item) => item.title === "client.ads (SDK & HTTP API)"
-      )
-    ).toBe(true);
-    expect(
-      apiSearchItems.some(
-        (item) => item.title === "client.profiles (SDK & HTTP API)"
+        (item) => item.href === "/docs/api-reference/posts/create"
       )
     ).toBe(true);
 
     expect(searchIndexRaw).toContain('"POSTGRES_PASSWORD"');
     expect(searchIndexRaw).toContain('"Peal_ProposeAdChange_send"');
-    expect(searchIndexRaw).toContain('"client.ads (SDK & HTTP API)"');
     expect(searchIndexRaw).toContain(
       '"/blog/introducing-peal-v2-control-plane"'
     );
@@ -672,26 +672,44 @@ describe("@peal/site documentation and marketing invariants", () => {
       '"/changelog/v2-0-0-peal-v2-clean-slate-launch"'
     );
 
-    // llms.txt and /docs reflect live OpenAPI endpoint & namespace counts (not hardcoded 51/10)
-    expect(llmsTxt).toContain("85 typed endpoints across 13 namespaces");
-    expect(llmsTxt).not.toContain("51 typed endpoints");
+    // llms.txt is an index of indexes: every section it names exists and lists Markdown pages
+    const sectionIndexes = [
+      ...llmsTxt.matchAll(
+        /https:\/\/peal\.social(?<file>\/docs\/[a-z-]+\/llms\.txt)\)/gu
+      ),
+    ].map((match) => match.groups?.["file"] ?? "");
 
-    const docsHomeHtml = readFileSync(
-      path.join(siteRoot, "dist/docs/index.html"),
-      "utf-8"
-    );
+    expect(sectionIndexes.length).toBeGreaterThanOrEqual(6);
 
-    expect(docsHomeHtml).toContain("85 OpenAPI 3.1 endpoints");
-    expect(docsHomeHtml).not.toContain("51 OpenAPI 3.1 endpoints");
+    for (const file of sectionIndexes) {
+      const index = readFileSync(path.join(siteRoot, "dist", file), "utf-8");
+
+      const linked = [
+        ...index.matchAll(
+          /\(https:\/\/peal\.social(?<page>\/docs[^)]*\.md)\)/gu
+        ),
+      ].map((match) => match.groups?.["page"] ?? "");
+
+      expect(linked.length, file).toBeGreaterThan(3);
+      expect(
+        linked.filter((page) => !existsSync(path.join(siteRoot, "dist", page))),
+        file
+      ).toStrictEqual([]);
+    }
+
+    // The introduction has a Markdown version at /docs.md, like every other page
+    expect(
+      readFileSync(path.join(siteRoot, "dist/docs.md"), "utf-8")
+    ).toContain("https://peal.social/docs/quickstart.md");
 
     // Agent Markdown preserves SDK imports inside code fences and contains no raw JSX/MDX leaks
-    const sdkAndApiMd = readFileSync(
-      path.join(siteRoot, "dist/docs/sdk-and-api.md"),
+    const typescriptMd = readFileSync(
+      path.join(siteRoot, "dist/docs/developers/typescript.md"),
       "utf-8"
     );
 
-    expect(sdkAndApiMd).toContain(
-      'import { PealClient, PealEnvironment } from "@peal-social/sdk";'
+    expect(typescriptMd).toContain(
+      'import { PealClient } from "@peal-social/sdk";'
     );
 
     const platformsMd = readFileSync(
@@ -699,13 +717,17 @@ describe("@peal/site documentation and marketing invariants", () => {
       "utf-8"
     );
 
-    expect(platformsMd).toMatch(/\|\s*\*\*LinkedIn\*\*\s*\|/u);
+    expect(platformsMd).toContain(
+      "[LinkedIn](https://peal.social/docs/platforms/linkedin.md)"
+    );
     expect(platformsMd).not.toContain("marketingPlatformSpecs.map");
     expect(platformsMd).not.toContain("marketingAdNetworks.map");
 
     for (const agentMdPath of [
       "dist/llms-full.txt",
       "dist/docs/platforms.md",
+      "dist/docs/api-quickstart.md",
+      "dist/docs/self-hosting.md",
       "dist/blog/introducing-peal-v2-control-plane.md",
       "dist/blog/human-approved-ads-change-sheets.md",
       "dist/blog/self-hosting-peal-in-two-containers.md",
@@ -719,6 +741,10 @@ describe("@peal/site documentation and marketing invariants", () => {
       expect(content).not.toContain("<Callout");
       expect(content).not.toContain("<CtaBand");
       expect(content).not.toContain("<Steps>");
+      expect(content).not.toContain("<StepList>");
+      expect(content).not.toContain("<CodeGroup>");
+      expect(content).not.toContain("<Card");
+      expect(content).not.toContain("{/*");
       expect(content).not.toContain("marketingPlatformSpecs.map");
     }
 
@@ -742,17 +768,23 @@ describe("@peal/site documentation and marketing invariants", () => {
     );
     expect(adsBlogMd).not.toContain("attribution_window");
 
-    // Featured endpoints on /docs/sdk-and-api match OpenAPI scopes and schemas
-    const sdkAndApiHtml = readFileSync(
-      path.join(siteRoot, "dist/docs/sdk-and-api/index.html"),
+    // Endpoint pages name the scope they need, and human-only ones say so
+    const createPostHtml = readFileSync(
+      path.join(siteRoot, "dist/docs/api-reference/posts/create/index.html"),
       "utf-8"
     );
 
-    expect(sdkAndApiHtml).toContain("workspace:write");
-    expect(sdkAndApiHtml).toContain("workspace:read");
-    expect(sdkAndApiHtml).not.toContain("posts:write");
-    expect(sdkAndApiHtml).not.toContain("posts:read");
-    expect(sdkAndApiHtml).toContain("input.adAccountId");
+    const approveHtml = readFileSync(
+      path.join(
+        siteRoot,
+        "dist/docs/api-reference/ads/approve-change/index.html"
+      ),
+      "utf-8"
+    );
+
+    expect(createPostHtml).toContain("workspace:write");
+    expect(approveHtml).toContain("Needs a person");
+    expect(approveHtml).not.toContain("PEAL_API_KEY");
 
     // Blog, Changelog [slug], RSS, JSON Feed, and Sitemap exist in dist/
     expect(existsSync(path.join(siteRoot, "dist/blog/index.html"))).toBe(true);
@@ -830,10 +862,10 @@ describe("@peal/site documentation and marketing invariants", () => {
   });
 
   it("classifies MCP and SDK/API search entries under the api scope", () => {
-    expect(classifyDocsSearchSection("mcp", "ai-mcp")).toBe("api");
-    expect(classifyDocsSearchSection("sdk-and-api", "api-sdk")).toBe("api");
-    expect(classifyDocsSearchSection("platforms", "platforms")).toBe("docs");
-    expect(classifyDocsSearchSection("self-hosting", "self-host")).toBe("docs");
+    expect(classifyDocsSearchSection("agents")).toBe("api");
+    expect(classifyDocsSearchSection("developers")).toBe("api");
+    expect(classifyDocsSearchSection("platforms")).toBe("docs");
+    expect(classifyDocsSearchSection("self-hosting")).toBe("docs");
 
     expect(normalizeSearchSection("api", "/docs/mcp")).toBe("api");
     expect(normalizeSearchSection("docs", "/docs/mcp")).toBe("api");
@@ -889,25 +921,27 @@ describe("@peal/site documentation and marketing invariants", () => {
     expect(platformsSource).not.toContain("marketingPlatformSpecs.map");
     expect(platformsSource).not.toContain("marketingAdNetworks.map");
 
+    // Limits themselves are generated from `platformRules` and checked by `docs:check`.
     for (const spec of marketingPlatformSpecs) {
-      expect(platformsSource).toMatch(
-        new RegExp(`\\|\\s*\\*\\*${spec.label}\\*\\*\\s*\\|`, "u")
+      expect(platformsSource).toContain(
+        `[${spec.label}](/docs/platforms/${spec.id})`
       );
-      expect(platformsSource).toContain(`\`${spec.textLimit}\``);
     }
 
     for (const network of marketingAdNetworks) {
-      expect(platformsSource).toContain(`### ${network.label}`);
+      expect(platformsSource).toContain(
+        `[${network.label}](/docs/platforms/${network.id}-ads)`
+      );
     }
 
     expect(platformsSource).toContain(
-      `**${String(pealMediaUploadLimits.imageMb)} MB for images**`
+      `images up to **${String(pealMediaUploadLimits.imageMb)} MB**`
     );
     expect(platformsSource).toContain(
-      `**${String(pealMediaUploadLimits.videoGb)} GB for videos**`
+      `videos up to **${String(pealMediaUploadLimits.videoGb)} GB**`
     );
     expect(platformsSource).toContain(
-      `**${String(pealMediaUploadLimits.pdfMb)} MB for PDFs**`
+      `PDFs up to **${String(pealMediaUploadLimits.pdfMb)} MB**`
     );
 
     const selfHostBlog = readFileSync(
@@ -993,8 +1027,8 @@ describe("@peal/site documentation and marketing invariants", () => {
       "utf-8"
     );
 
-    const platformsSource = readFileSync(
-      path.join(siteRoot, "src/content/docs/platforms.mdx"),
+    const youtubeSource = readFileSync(
+      path.join(siteRoot, "src/content/docs/platforms/youtube.mdx"),
       "utf-8"
     );
 
@@ -1022,13 +1056,13 @@ describe("@peal/site documentation and marketing invariants", () => {
     expect(descriptorsSource).not.toContain("pages_read_user_engagement");
     expect(privacySource).not.toContain("pages_read_user_engagement");
     expect(privacySource).toContain("Facebook permissions we request");
-    expect(platformsSource).toContain("youtube.force-ssl");
+    expect(youtubeSource).toContain("youtube.force-ssl");
 
     for (const sourceText of [
       normalizeMarkupText(indexSource),
       normalizeMarkupText(privacySource),
       normalizedTermsText,
-      platformsSource,
+      youtubeSource,
     ]) {
       expect(sourceText).not.toContain(
         "automated YouTube comment workflows are disabled"
@@ -1100,14 +1134,6 @@ describe("@peal/site documentation and marketing invariants", () => {
       /\bconst\s+[A-Z0-9_]*STORAGE_KEY\s*=\s*"(?<key>[^"]+)"/gu
     );
 
-    const agentPickerKeys = extractRegexKeys(
-      readFileSync(
-        path.join(siteRoot, "src/components/docs/agent-setup-picker.astro"),
-        "utf-8"
-      ),
-      /\bconst\s+[A-Z0-9_]*STORAGE_KEY\s*=\s*"(?<key>[^"]+)"/gu
-    );
-
     const baseLayoutKeys = extractRegexKeys(
       readFileSync(
         path.join(siteRoot, "src/layouts/base-layout.astro"),
@@ -1122,7 +1148,6 @@ describe("@peal/site documentation and marketing invariants", () => {
     );
 
     expect(themeToggleKeys.length).toBeGreaterThanOrEqual(1);
-    expect(agentPickerKeys.length).toBeGreaterThanOrEqual(1);
     expect(baseLayoutKeys.length).toBeGreaterThanOrEqual(1);
     expect(siteTabKeys.length).toBeGreaterThanOrEqual(1);
 
@@ -1132,7 +1157,6 @@ describe("@peal/site documentation and marketing invariants", () => {
         ...backendClientKeys,
         ...oauthCookieKeys,
         ...themeToggleKeys,
-        ...agentPickerKeys,
         ...baseLayoutKeys,
         ...siteTabKeys,
       ]),
@@ -1156,7 +1180,6 @@ describe("@peal/site documentation and marketing invariants", () => {
     const auditedBrowserStorageFiles = new Set([
       path.join(repoRoot, "packages/app/src/persistence/AppPersistence.ts"),
       path.join(repoRoot, "packages/app/src/api/PealBackendClient.ts"),
-      path.join(siteRoot, "src/components/docs/agent-setup-picker.astro"),
       path.join(siteRoot, "src/components/primitives/code-tabs.astro"),
       path.join(siteRoot, "src/components/primitives/theme-toggle.astro"),
       path.join(siteRoot, "src/layouts/base-layout.astro"),

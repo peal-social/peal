@@ -13,11 +13,13 @@ const editorialVisualSchema = z.enum([
 
 const docs = defineCollection({
   loader: glob({ base: "./src/content/docs", pattern: "**/*.{md,mdx}" }),
+  // Order and grouping live in `src/lib/docs-nav.ts`.
   schema: z.object({
-    badge: z.string().optional(),
     description: z.string(),
-    order: z.number().int().nonnegative(),
-    section: z.enum(["guides", "platforms", "ai-mcp", "api-sdk", "self-host"]),
+    // Source files whose behaviour the hand-written text describes, as repo globs. Changing
+    // one of them means reviewing this page: `bun run docs:impact` enforces it. Generated
+    // parts don't need an entry, because `bun run docs:check` compares them with the code.
+    sources: z.array(z.string()),
     title: z.string(),
   }),
 });

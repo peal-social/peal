@@ -1,0 +1,29 @@
+---
+import { extractRenderedCode } from "../../lib/code-html.ts";
+import CodeTabs from "../primitives/code-tabs.astro";
+
+// Turns consecutive fenced blocks into tabs. The chosen language is remembered across pages.
+const labels: ReadonlyMap<string, readonly [id: string, label: string]> =
+  new Map([
+    ["bash", ["curl", "cURL"]],
+    ["json", ["json", "JSON"]],
+    ["python", ["py", "Python"]],
+    ["ts", ["ts", "TypeScript"]],
+    ["typescript", ["ts", "TypeScript"]],
+  ]);
+
+const tabs = extractRenderedCode(await Astro.slots.render("default")).map(
+  ({ code, lang }) => {
+    const [id, label] = labels.get(lang) ?? [lang, lang];
+
+    return {
+      code,
+      id: code.startsWith("peal ") ? "cli" : id,
+      label: code.startsWith("peal ") ? "CLI" : label,
+      lang,
+    };
+  }
+);
+---
+
+<CodeTabs tabs={tabs} syncKey="sdk" />

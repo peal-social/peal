@@ -7,7 +7,9 @@ Always run `POST /v1/posts/validate` before scheduling or publishing to catch pl
 - **X**: weighted character count (`280` weighted units; every URL counts as `23` weighted units). Outbound links on Peal Cloud are hard-blocked (`$0.20`/link post); use an X text override or BYO X App / self-hosting.
 - **Bluesky**: Unicode grapheme clusters (`300` max) with UTF-8 byte-indexed facets.
 - **YouTube**: UTF-8 byte counting (`100` bytes title, `5,000` bytes description). API/MCP posts targeting YouTube require prior human approval (`POST /v1/posts/{postId}/approve` from an interactive human session).
-- **Instagram, Facebook Pages, Threads, LinkedIn, TikTok**: UTF-16 code units.
+- **LinkedIn, Instagram, Facebook Pages**: Unicode code points (`3,000`, `2,200`, and `63,206` max).
+- **Threads**: Unicode code points, except that an emoji counts as its UTF-8 byte length (`500` max).
+- **TikTok**: UTF-16 code units (`2,200` max).
 
 ## TikTok Commercial Disclosures & Delivery
 

@@ -1,0 +1,132 @@
+---
+title: Errors
+description: What Peal's error codes mean, and what to do about each one.
+sources:
+  - packages/shared/src/Errors.ts
+  - packages/domain/src/shared/Rejections.ts
+---
+
+A failed request returns a `4xx` or `5xx` status and a JSON body. There are two shapes, one for each [style of endpoint](/docs/sdk-and-api#two-styles-of-endpoint).
+
+Actions and views name the problem in `_tag`:
+
+```json
+{ "_tag": "Forbidden", "reason": "Token lacks required API/MCP scope." }
+```
+
+Resource endpoints return an `error` object. `retryable` tells you whether sending the same request again can work:
+
+```json
+{
+  "_tag": "ApiForbiddenError",
+  "error": {
+    "code": "FORBIDDEN_SCOPE",
+    "message": "This endpoint requires the `ads:read` scope.",
+    "hint": "Grant the `ads:read` scope on your API key or OAuth MCP token.",
+    "retryable": false
+  }
+}
+```
+
+## Which errors to retry
+
+Retry `5xx` errors and timeouts, waiting longer each time. Use a [`commandId`](/docs/developers/requests-and-retries#retry-without-doing-it-twice) so nothing happens twice. Don't retry other `4xx` errors until you've changed the request.
+
+The SDKs retry temporary failures for you.
+
+## Status codes
+
+| Status | Meaning                                                         |
+| ------ | --------------------------------------------------------------- |
+| `400`  | The request is malformed, or a rule refused it                  |
+| `401`  | The API key is missing, wrong, or revoked                       |
+| `403`  | The key is valid but isn't allowed to do this                   |
+| `404`  | Nothing with that ID in your workspace                          |
+| `409`  | It conflicts with something that already exists or has happened |
+| `413`  | The request body is over 2 MB                                   |
+| `422`  | An action was refused. Look at `_tag`.                          |
+| `503`  | Peal or a network it depends on is unavailable. Try again.      |
+
+## Access
+
+### NotSignedIn, UNAUTHORIZED
+
+Check that the header is `Authorization: Bearer peal_sk_...` and that the key hasn't been revoked.
+
+### Forbidden, FORBIDDEN_SCOPE
+
+The key is missing a scope, or it belongs to another workspace. The message names the scope. Scopes can't be added to an existing key, so [create a new one](/docs/developers/authentication#create-a-key).
+
+### HumanSessionRequired, HUMAN_SESSION_REQUIRED
+
+Only a signed-in person can do this. Send them to the Peal app. [Actions that need a person](/docs/agents/permissions#what-always-needs-a-person)
+
+## Posts
+
+### PostAlreadyExists
+
+You've used that `postId` before. If you were retrying, your first request worked. Otherwise pick a new ID.
+
+### PostNotFound
+
+Check the ID and the workspace.
+
+### EmptyPostParts, EmptyPostTargets
+
+A post needs at least one part and one target.
+
+### PostNotEditable
+
+The post is being published, is already live, or was cancelled. Create a new one.
+
+### PostCannotSchedule
+
+The post has already been published or cancelled, or its delivery is unconfirmed. For the last one, check the network before you post again.
+
+### TARGET_ALREADY_PUBLISHED
+
+You tried to retry a target that's already live. There's nothing to do.
+
+## Retries and timing
+
+### CommandIdReused, IDEMPOTENCY_KEY_CONFLICT
+
+You reused a key with different content. Use a new key for each new request. `IDEMPOTENCY_KEY_CONFLICT` with `retryable: true` means the first request is still running, so wait a moment.
+
+### ConsistencyTimeout
+
+Your write was saved, but Peal stopped waiting for the lists to catch up. Read again in a moment, and don't send the write again.
+
+## Accounts and customers
+
+### CONFLICT
+
+The item isn't in the right state, such as a connect session that's already finished. The message says which state it's in.
+
+### NOT_FOUND
+
+No profile, session, upload, or endpoint with that ID in your workspace.
+
+## Ads
+
+### SPEND_CEILING_EXCEEDED, AdSpendCeilingExceeded
+
+The budget goes past the limits an owner set, or changes by more than 50%. Propose a smaller change.
+
+### ProposalAlreadyExists
+
+You've used that `proposalId` before. Pick a new one.
+
+### FEATURE_DISABLED
+
+This Peal server doesn't have that network switched on. [Check capabilities](/docs/api-reference/capabilities/get)
+
+## Peal and the networks
+
+### UPSTREAM_UNAVAILABLE
+
+Something Peal depends on didn't answer. Try again shortly.
+
+## Still failing?
+
+**Settings > Logs** shows your recent requests with their status. If you need help, [ask us](https://github.com/peal-social/peal/discussions) and include the endpoint, the time, and the error. Leave out your API key.

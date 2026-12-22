@@ -1,0 +1,148 @@
+---
+import ParamList from "../../../../components/docs/param-list.astro";
+import Callout from "../../../../components/primitives/callout.astro";
+import CodeBlock from "../../../../components/primitives/code-block.astro";
+import CodeTabs from "../../../../components/primitives/code-tabs.astro";
+import CopyButton from "../../../../components/primitives/copy-button.astro";
+import DocsLayout from "../../../../layouts/docs-layout.astro";
+import { listApiEndpoints } from "../../../../lib/api-reference.ts";
+import { inlineCodeSegments } from "../../../../lib/inline-code.ts";
+
+export const getStaticPaths = () =>
+  listApiEndpoints().map((endpoint) => ({
+    params: { group: endpoint.groupSlug, method: endpoint.slug },
+    props: { endpoint },
+  }));
+
+const { endpoint } = Astro.props;
+const httpMethod = endpoint.method === "SSE" ? "GET" : endpoint.method;
+const plainDescription = endpoint.description.replaceAll("`", "");
+
+const headings = [
+  ...(endpoint.pathParams.length > 0
+    ? [{ depth: 2, slug: "path-parameters", text: "Path parameters" }]
+    : []),
+  ...(endpoint.queryParams.length > 0
+    ? [{ depth: 2, slug: "query-parameters", text: "Query parameters" }]
+    : []),
+  ...(endpoint.bodyParams.length > 0
+    ? [{ depth: 2, slug: "body", text: "Body" }]
+    : []),
+  { depth: 2, slug: "errors", text: "Errors" },
+];
+---
+
+<DocsLayout
+  title={endpoint.summary}
+  description={plainDescription}
+  showDescription={false}
+  tab="api-reference"
+  eyebrow={endpoint.groupLabel}
+  headings={headings}
+  wide
+  markdownUrl={`${endpoint.href}.md`}
+>
+  <div class="peal-endpoint-page @container">
+    <div class="grid grid-cols-1 gap-8 @[52rem]:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] @[52rem]:items-start">
+      <div class="min-w-0">
+        <div class="not-prose border-border bg-surface-subtle mb-5 flex items-center gap-3 border px-3 py-2">
+          <span class="text-foreground font-mono text-xs font-medium">
+            {httpMethod}
+          </span>
+          <span class="text-foreground min-w-0 flex-1 overflow-x-auto font-mono text-xs whitespace-nowrap">
+            {endpoint.path}
+          </span>
+          <CopyButton
+            text={`https://api.peal.social${endpoint.path}`}
+            variant="icon"
+            size="sm"
+            ariaLabel="Copy endpoint URL"
+          />
+        </div>
+
+        <p>
+          {inlineCodeSegments(endpoint.description).map((segment) =>
+            segment.isCode ? <code>{segment.text}</code> : segment.text
+          )}
+        </p>
+
+        {endpoint.access.kind === "scope" && (
+          <p>
+            Your <a href="/docs/developers/authentication">API key</a> needs the{" "}
+            <code>{endpoint.access.scope}</code> scope.
+          </p>
+        )}
+        {endpoint.access.kind === "public" && (
+          <p>You can call this endpoint without an API key.</p>
+        )}
+        {endpoint.access.kind === "session" && (
+          <Callout tone="warning" title="Needs a person">
+            <p>
+              This only works in a signed-in browser session, by{" "}
+              {endpoint.access.who}. API keys and agents get a <code>403</code>. Do it in
+              the Peal app instead.
+            </p>
+          </Callout>
+        )}
+
+        {endpoint.pathParams.length > 0 && (
+          <Fragment>
+            <h2 id="path-parameters">Path parameters</h2>
+            <ParamList rows={endpoint.pathParams} />
+          </Fragment>
+        )}
+        {endpoint.queryParams.length > 0 && (
+          <Fragment>
+            <h2 id="query-parameters">Query parameters</h2>
+            <ParamList rows={endpoint.queryParams} />
+          </Fragment>
+        )}
+        {endpoint.bodyParams.length > 0 && (
+          <Fragment>
+            <h2 id="body">Body</h2>
+            <ParamList rows={endpoint.bodyParams} />
+          </Fragment>
+        )}
+
+        <h2 id="errors">Errors</h2>
+        {endpoint.errors.length === 0 ? (
+          <p>This endpoint doesn't define errors of its own.</p>
+        ) : (
+          <ul>
+            {endpoint.errors.map((row) => (
+              <li>
+                <strong>{row.status}</strong>{" "}
+                {row.names.map((name, index) => (
+                  <Fragment>
+                    {index > 0 && ", "}
+                    <code>{name}</code>
+                  </Fragment>
+                ))}
+              </li>
+            ))}
+          </ul>
+        )}
+        <p>
+          <a href="/docs/developers/errors">What each error means</a>
+        </p>
+      </div>
+
+      <div class="not-prose min-w-0 space-y-4 @[52rem]:sticky @[52rem]:top-24">
+        {endpoint.requestTabs.length > 0 && (
+          <CodeTabs
+            tabs={endpoint.requestTabs}
+            syncKey="sdk"
+            ariaLabel="Request examples"
+            class="my-0"
+          />
+        )}
+        <CodeBlock
+          code={endpoint.responseExample}
+          lang={endpoint.responseLang}
+          filename="Response"
+          class="my-0"
+        />
+      </div>
+    </div>
+  </div>
+</DocsLayout>

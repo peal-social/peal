@@ -18,7 +18,7 @@ Mint short-lived `/connect/:token` OAuth links for your end users without sharin
 
 ## Zero-Buffering S3 Multipart Media & URL Ingest
 
-- `POST /v1/media/uploads`: returns a presigned single `PUT` (`<= 50 MiB`) or S3 multipart presigned part URLs (`> 50 MiB`, `5 MiB` minimum part size, up to `1 GiB` video cap) with zero API byte buffering and zero re-compression.
+- `POST /v1/media/uploads`: returns a presigned single `PUT` (`<= 90 MiB`) or S3 multipart presigned part URLs (`> 90 MiB`, `5 MiB` minimum part size, up to `1 GiB` video cap) with zero API byte buffering and zero re-compression.
 - `POST /v1/media/uploads/{mediaId}/parts/resign`: re-signs expired multipart part URLs.
 - `POST /v1/media/uploads/{mediaId}/complete` and `DELETE /v1/media/uploads/{mediaId}` (abort).
 - `POST /v1/media/from-url`: registers media from an SSRF-checked public `https://` URL.

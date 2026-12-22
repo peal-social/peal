@@ -1,0 +1,46 @@
+---
+title: Instagram
+description: Publish images, carousels, Reels, and Stories to an Instagram professional account.
+sources:
+  - packages/server/src/adapters/social/InstagramAdapter.ts
+  - packages/shared/src/TargetOptions.ts
+---
+
+You need a professional account (business or creator) linked to a Facebook page. Instagram doesn't let apps post to personal accounts. You can switch for free in the Instagram app's settings.
+
+## Limits
+
+{/* generated:limits:instagram */}
+
+|                 | Limit                                           |
+| --------------- | ----------------------------------------------- |
+| Text            | 2,200 characters                                |
+| Files per post  | 20                                              |
+| Text-only posts | No                                              |
+| Images          | JPEG: up to 8 MB                                |
+| Video           | MP4, MOV: up to 300 MB, 3 seconds to 15 minutes |
+| Alt text        | 1,000 characters                                |
+| Hashtags        | Up to 30                                        |
+| Mentions        | Up to 20                                        |
+| Follow-up       | First comment                                   |
+
+{/* end generated:limits:instagram */}
+
+Images have to be JPEG. If yours are PNG or WebP, convert them before you upload.
+
+## Formats
+
+- **Feed:** one image, or a carousel of up to 20 images and videos.
+- **Reel:** one video. It also appears in your feed, unless you set `shareToFeed` to `false`.
+- **Story:** one JPEG image, or one video from 3 to 60 seconds and up to 100 MB. Stories have no caption and disappear after 24 hours.
+
+## First comment
+
+It goes up right after a feed post or Reel. Many people put hashtags there. Stories don't have comments.
+
+## Options
+
+| Option        | What it does                                                     |
+| ------------- | ---------------------------------------------------------------- |
+| `format`      | `feed` (default) or `story`. A single video in `feed` is a Reel. |
+| `shareToFeed` | `false` keeps a Reel out of your feed                            |

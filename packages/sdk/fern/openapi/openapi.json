@@ -97,8 +97,8 @@
             }
           }
         },
-        "summary": "Accept workspace invitation",
-        "description": "Accepts a pending workspace member invitation for the authenticated human user.",
+        "summary": "Accept an invitation",
+        "description": "Adds the signed-in person to the workspace that invited them.",
         "x-fern-sdk-group-name": "workspaces",
         "x-fern-sdk-method-name": "acceptInvitation"
       }
@@ -211,8 +211,8 @@
             }
           }
         },
-        "summary": "Configure ad account safety ceilings (human-only)",
-        "description": "Human-owner-only endpoint configuring native ISO-4217 daily/monthly spend caps and learning-phase/24h budget delta ceilings.",
+        "summary": "Update ad account safety",
+        "description": "Allows or blocks approved changes on an ad account, and sets its spending limits and the largest budget change allowed.",
         "x-fern-sdk-group-name": "ads",
         "x-fern-sdk-method-name": "updateAccountSafety",
         "x-fern-ignore": true
@@ -316,8 +316,8 @@
             }
           }
         },
-        "summary": "Propose a paid ad Change Sheet",
-        "description": "Proposes a paid ad Change Sheet (always enters `pendingApproval`; evaluates split 20% learning-phase warning vs. 50% hard block).",
+        "summary": "Create a Change Sheet",
+        "description": "Proposes an ad change that waits for an owner's approval. A budget change of more than 50% is refused by default, and more than 20% adds a warning.",
         "x-fern-sdk-group-name": "ads",
         "x-fern-sdk-method-name": "proposeChangeSheet"
       }
@@ -420,8 +420,8 @@
             }
           }
         },
-        "summary": "Get a paid ad Change Sheet",
-        "description": "Reads a proposed, approved, rejected, or rolled-back paid ad Change Sheet.",
+        "summary": "Get a Change Sheet",
+        "description": "Returns a proposed ad change and its status.",
         "x-fern-sdk-group-name": "ads",
         "x-fern-sdk-method-name": "getChangeSheet"
       }
@@ -524,8 +524,8 @@
             }
           }
         },
-        "summary": "Approve paid ad Change Sheet (human-only)",
-        "description": "Human-owner-only endpoint approving a pending paid ad Change Sheet (`403 HUMAN_SESSION_REQUIRED` for API/MCP tokens).",
+        "summary": "Approve a Change Sheet",
+        "description": "Approves a proposed ad change, applies it, and confirms it on the ad network.",
         "x-fern-sdk-group-name": "ads",
         "x-fern-sdk-method-name": "approveChangeSheet",
         "x-fern-ignore": true
@@ -639,8 +639,8 @@
             }
           }
         },
-        "summary": "Reject paid ad Change Sheet (human-only)",
-        "description": "Human-session-only endpoint rejecting a pending paid ad Change Sheet.",
+        "summary": "Reject a Change Sheet",
+        "description": "Rejects a proposed ad change.",
         "x-fern-sdk-group-name": "ads",
         "x-fern-sdk-method-name": "rejectChangeSheet",
         "x-fern-ignore": true
@@ -744,8 +744,8 @@
             }
           }
         },
-        "summary": "Rollback paid ad Change Sheet (human-only)",
-        "description": "Human-session-only endpoint rolling back an applied paid ad Change Sheet.",
+        "summary": "Undo a Change Sheet",
+        "description": "Restores the value from before a verified change.",
         "x-fern-sdk-group-name": "ads",
         "x-fern-sdk-method-name": "rollbackChangeSheet",
         "x-fern-ignore": true
@@ -866,8 +866,8 @@
             }
           }
         },
-        "summary": "Disconnect paid ad account (human-only)",
-        "description": "Human-session-only endpoint disconnecting a paid ad account and purging credentials.",
+        "summary": "Remove an ad connection",
+        "description": "Disconnects an ad account and deletes its stored access.",
         "x-fern-sdk-group-name": "ads",
         "x-fern-sdk-method-name": "disconnectConnection",
         "x-fern-ignore": true
@@ -971,8 +971,8 @@
             }
           }
         },
-        "summary": "Start paid ads connect session (human-only)",
-        "description": "Human-session-only endpoint starting an interactive paid ad account OAuth connect session.",
+        "summary": "Start connecting an ad account",
+        "description": "Creates the link an owner opens to sign in to an ad network.",
         "x-fern-sdk-group-name": "ads",
         "x-fern-sdk-method-name": "createConnectSession",
         "x-fern-ignore": true
@@ -1098,8 +1098,8 @@
             }
           }
         },
-        "summary": "List organic account analytics",
-        "description": "Reads strictly organic account-level metric snapshots (null for unavailable platform metrics).",
+        "summary": "List account metrics",
+        "description": "Returns followers and totals for each account. A metric the network doesn't provide is `null`.",
         "x-fern-sdk-group-name": "analytics",
         "x-fern-sdk-method-name": "listAccountMetrics"
       }
@@ -1224,8 +1224,8 @@
             }
           }
         },
-        "summary": "List paid ad analytics",
-        "description": "Reads strictly paid ad campaign/adset/ad daily metrics with explicit attribution windows and ISO-4217 minor units (requires `ads:read` scope).",
+        "summary": "List ad metrics",
+        "description": "Returns daily ad results. Amounts are in the ad account's currency, in its smallest unit.",
         "x-fern-sdk-group-name": "analytics",
         "x-fern-sdk-method-name": "listPaidAdMetrics"
       }
@@ -1359,8 +1359,8 @@
             }
           }
         },
-        "summary": "Read incremental analytics delta",
-        "description": "Incremental monotonic-cursor analytics delta sync (`paidAdsIncluded: false` and `paidAds: []` without `ads:read`; `403 FORBIDDEN_SCOPE` if `adAccountId` is filtered without `ads:read`).",
+        "summary": "Get what changed",
+        "description": "Returns rows added or updated since a cursor. Leave out `since` to start from the beginning. Without the `ads:read` scope, ad results are left out.",
         "x-fern-sdk-group-name": "analytics",
         "x-fern-sdk-method-name": "getDelta"
       }
@@ -1495,8 +1495,8 @@
             }
           }
         },
-        "summary": "List organic post analytics",
-        "description": "Reads strictly organic post-level metric snapshots (null for unavailable platform metrics; HTTP 202 when initial backfill is pending).",
+        "summary": "List post metrics",
+        "description": "Returns results for each post. A metric the network doesn't provide is `null`. While a new account's history loads, the response is `202`.",
         "x-fern-sdk-group-name": "analytics",
         "x-fern-sdk-method-name": "listPostMetrics"
       }
@@ -1615,8 +1615,8 @@
             }
           }
         },
-        "summary": "Approve an Ads Change Sheet",
-        "description": "Human-owner-only approval of a pending Meta or Google Ads Change Sheet proposal. Reads authoritative account status and spend ceilings server-side, executes the change live, and verifies post-write state.",
+        "summary": "Approve an ad change",
+        "description": "Approves a proposed ad change. Peal checks it against the account's limits, applies it, and confirms it on the ad network.",
         "x-fern-sdk-group-name": "ads",
         "x-fern-sdk-method-name": "approveChange"
       }
@@ -1691,7 +1691,7 @@
           }
         },
         "summary": "Cancel a post",
-        "description": "Cancels a draft, in-review, or scheduled post before dispatch without deleting its audit trail.",
+        "description": "Cancels a post that hasn't been published. It can't be undone, and it fails once publishing has started.",
         "x-fern-sdk-group-name": "posts",
         "x-fern-sdk-method-name": "cancel"
       }
@@ -1772,8 +1772,8 @@
             }
           }
         },
-        "summary": "Cancel workspace subscription",
-        "description": "Human-owner-only 1-click self-serve cancellation at the end of the current billing period.",
+        "summary": "Cancel the subscription",
+        "description": "Cancels the workspace's plan. Set `cancelImmediately` to `false` to keep it until the end of the paid period.",
         "x-fern-sdk-group-name": "billing",
         "x-fern-sdk-method-name": "cancelSubscription"
       }
@@ -1797,8 +1797,8 @@
             }
           }
         },
-        "summary": "Get live platform capabilities",
-        "description": "Returns live per-platform rollout states (`ga_cloud | beta_testers | byo_only | disabled`), upstream API versions, and safety defaults. Cloud mode evaluates PostHog flags fail-closed; self-hosted mode fails open except `X_ADS_ENABLED=false`.",
+        "summary": "Get capabilities",
+        "description": "Lists the social and ad networks this Peal server has switched on, with the API version it uses for each.",
         "x-fern-sdk-group-name": "capabilities",
         "x-fern-sdk-method-name": "get"
       }
@@ -1886,7 +1886,7 @@
           }
         },
         "summary": "Change a member's role",
-        "description": "Updates a workspace member's RBAC role (`owner`, `editor`, or `approver`).",
+        "description": "Makes a member an `owner`, `editor`, or `approver`. A workspace always keeps at least one owner.",
         "x-fern-sdk-group-name": "workspaces",
         "x-fern-sdk-method-name": "changeMemberRole"
       }
@@ -1976,8 +1976,8 @@
             }
           }
         },
-        "summary": "Configure ad account write permissions",
-        "description": "Human-owner-only toggle to opt a connected Meta or Google Ad account out of read-only mode and configure its daily budget ceiling.",
+        "summary": "Set ad account limits",
+        "description": "Allows or blocks approved changes on an ad account, and sets its daily cap and monthly ceiling.",
         "x-fern-sdk-group-name": "ads",
         "x-fern-sdk-method-name": "configureWrites"
       }
@@ -2048,8 +2048,8 @@
             }
           }
         },
-        "summary": "Configure recurring queue slots",
-        "description": "Configures recurring weekly publishing slots in the workspace timezone for queue-based scheduling.",
+        "summary": "Set queue slots",
+        "description": "Replaces the workspace's weekly queue slots. Send the full list each time. `dayOfWeek` runs from 0 (Sunday) to 6 (Saturday).",
         "x-fern-sdk-group-name": "queues",
         "x-fern-sdk-method-name": "configureSlots"
       }
@@ -2130,8 +2130,8 @@
             }
           }
         },
-        "summary": "Configure X API spend guardrail",
-        "description": "Configures the workspace X API billing mode (`includedAllowance`, `atCostCapped`, or `byoApp`) and monthly spend cap.",
+        "summary": "Set X spending",
+        "description": "Chooses what happens after the plan's X posts are used up, and sets the monthly cap for extra ones.",
         "x-fern-sdk-group-name": "billing",
         "x-fern-sdk-method-name": "configureXGuardrail"
       }
@@ -2234,8 +2234,8 @@
             }
           }
         },
-        "summary": "Create white-label connect session",
-        "description": "Mints a short-lived white-label social `/connect/:token` OAuth session scoped to a customer profile.",
+        "summary": "Create a connect session",
+        "description": "Creates a link where one of your customers can connect a social account. It covers one platform and works once.",
         "x-fern-sdk-group-name": "connectSessions",
         "x-fern-sdk-method-name": "create"
       }
@@ -2338,8 +2338,8 @@
             }
           }
         },
-        "summary": "Get connect session status",
-        "description": "Polls a white-label connect session state and pending account/page candidates.",
+        "summary": "Get a connect session",
+        "description": "Returns a connect session's status, so you can tell whether the customer finished.",
         "x-fern-sdk-group-name": "connectSessions",
         "x-fern-sdk-method-name": "get"
       }
@@ -2452,8 +2452,8 @@
             }
           }
         },
-        "summary": "Finalize headless connect session",
-        "description": "Finalizes headless page or account selection for a connect session.",
+        "summary": "Finish a connect session",
+        "description": "Completes a session by choosing which connected accounts to keep. The accounts have to be connected first.",
         "x-fern-sdk-group-name": "connectSessions",
         "x-fern-sdk-method-name": "finalize"
       }
@@ -2525,7 +2525,7 @@
           }
         },
         "summary": "Connect an ad account",
-        "description": "Connects a Meta Ads or Google Ads account. All ad accounts start in read-only mode by default.",
+        "description": "Adds an ad account, which starts as read-only. The Peal app calls this for you after sign-in on the ad network.",
         "x-fern-sdk-group-name": "ads",
         "x-fern-sdk-method-name": "connectAccount"
       }
@@ -2628,8 +2628,8 @@
             }
           }
         },
-        "summary": "Connect Bluesky via App Password",
-        "description": "Connects a Bluesky account directly via an App Password encrypted at rest inside Peal TokenVault.",
+        "summary": "Connect Bluesky with an app password",
+        "description": "Connects a Bluesky account with its handle and an app password. Peal stores the password encrypted.",
         "x-fern-sdk-group-name": "connections",
         "x-fern-sdk-method-name": "connectBlueskyAppPassword"
       }
@@ -2708,7 +2708,7 @@
           }
         },
         "summary": "Connect a social account",
-        "description": "Connects one of the 8 supported social networks (LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, Bluesky) via OAuth.",
+        "description": "Adds a social account. The Peal app calls this for you after sign-in on the network. To connect accounts from your own product, use connect sessions.",
         "x-fern-sdk-group-name": "connections",
         "x-fern-sdk-method-name": "connect"
       }
@@ -2821,8 +2821,8 @@
             }
           }
         },
-        "summary": "Create a client OAuth connect link",
-        "description": "Generates a scoped, zero-password `/connect/:token` link so agency clients can authorize social accounts directly via OAuth.",
+        "summary": "Create a client connect link",
+        "description": "Creates a link where a client can connect their accounts to your workspace without a Peal login.",
         "x-fern-sdk-group-name": "connections",
         "x-fern-sdk-method-name": "createConnectLink"
       }
@@ -2850,7 +2850,7 @@
                       "mediaIds": [
                         "med_img_03"
                       ],
-                      "text": "Shipping Peal V2 with native Effect 4 publishing, zero-recompression uploads, and human-approved Ads Change Sheets."
+                      "text": "Our winter blend is back."
                     }
                   ],
                   "postId": "post_q4_launch",
@@ -2952,8 +2952,8 @@
             }
           }
         },
-        "summary": "Create a social post",
-        "description": "Creates a multi-network social post draft validated against each network's live text, media, and Peal Cloud X link-post blocking rules.",
+        "summary": "Create a post",
+        "description": "Saves a new draft for one or more networks. It doesn't check the content, so call the validate endpoint before you schedule.",
         "x-fern-sdk-group-name": "posts",
         "x-fern-sdk-method-name": "create"
       }
@@ -3056,8 +3056,8 @@
             }
           }
         },
-        "summary": "Create a client review batch",
-        "description": "Creates a zero-login `/review/:token` weekly approval link so clients can approve or request changes from mobile with no Peal account.",
+        "summary": "Create a review batch",
+        "description": "Groups posts into a review link that a client can open without an account. You choose the link's secret token and send its SHA-256 hash as `tokenDigest`. The link is `https://app.peal.social/review/` followed by the token.",
         "x-fern-sdk-group-name": "reviews",
         "x-fern-sdk-method-name": "createBatch"
       }
@@ -3139,7 +3139,7 @@
           }
         },
         "summary": "Create a workspace",
-        "description": "Creates a new Peal workspace owned by the authenticated user with its canonical IANA timezone.",
+        "description": "Creates a workspace owned by the signed-in person.",
         "x-fern-sdk-group-name": "workspaces",
         "x-fern-sdk-method-name": "create"
       }
@@ -3213,8 +3213,8 @@
             }
           }
         },
-        "summary": "Delete a media asset",
-        "description": "Removes a media asset from the workspace library and deletes its stored bytes.",
+        "summary": "Delete media",
+        "description": "Deletes a file from the media library.",
         "x-fern-sdk-group-name": "media",
         "x-fern-sdk-method-name": "delete"
       }
@@ -3296,7 +3296,7 @@
           }
         },
         "summary": "Disconnect an ad account",
-        "description": "Disconnects a Meta Ads or Google Ads account and revokes its stored vault credentials.",
+        "description": "Disconnects an ad account and deletes its stored access.",
         "x-fern-sdk-group-name": "ads",
         "x-fern-sdk-method-name": "disconnectAccount"
       }
@@ -3377,8 +3377,8 @@
             }
           }
         },
-        "summary": "Disconnect a social connection",
-        "description": "Disconnects a social connection and erases its encrypted OAuth tokens from the workspace vault.",
+        "summary": "Disconnect a social account",
+        "description": "Disconnects a social account and deletes its stored access. Posts that are already live stay up.",
         "x-fern-sdk-group-name": "connections",
         "x-fern-sdk-method-name": "disconnect"
       }
@@ -3459,8 +3459,8 @@
             }
           }
         },
-        "summary": "Erase workspace permanently",
-        "description": "Human-owner-only GDPR self-serve erasure of the workspace, scheduled posts, OAuth vault tokens, and analytics profiles.",
+        "summary": "Delete a workspace",
+        "description": "Permanently deletes the workspace with its posts, media, analytics, and account access. It can't be undone.",
         "x-fern-sdk-group-name": "workspaces",
         "x-fern-sdk-method-name": "erase"
       }
@@ -3541,8 +3541,8 @@
             }
           }
         },
-        "summary": "Invite a workspace member",
-        "description": "Invites a teammate to the workspace with zero per-seat surcharges (`owner`, `editor`, or `approver`).",
+        "summary": "Invite a member",
+        "description": "Emails someone an invitation to join as an `owner`, `editor`, or `approver`.",
         "x-fern-sdk-group-name": "workspaces",
         "x-fern-sdk-method-name": "inviteMember"
       }
@@ -3626,8 +3626,8 @@
             }
           }
         },
-        "summary": "Issue a scoped API key",
-        "description": "Issues a scoped workspace API key (`PEAL_API_KEY`) for SDK, CLI, or MCP automation.",
+        "summary": "Create an API key",
+        "description": "Creates an API key with the scopes you choose.",
         "x-fern-sdk-group-name": "workspaces",
         "x-fern-sdk-method-name": "issueApiKey"
       }
@@ -3704,8 +3704,8 @@
             }
           }
         },
-        "summary": "Finalize a media upload",
-        "description": "Marks a direct-to-S3 presigned upload complete and records its verified dimensions and alt text without cloud re-compression.",
+        "summary": "Confirm an upload",
+        "description": "Marks a reserved file as uploaded and records its size and dimensions. Most integrations should finish uploads with the complete endpoint instead.",
         "x-fern-sdk-group-name": "media",
         "x-fern-sdk-method-name": "markReady"
       }
@@ -3808,8 +3808,8 @@
             }
           }
         },
-        "summary": "Ingest media from public HTTPS URL",
-        "description": "Registers and validates a media asset from an SSRF-checked public HTTPS URL without lossy re-compression.",
+        "summary": "Add media from a URL",
+        "description": "Adds a file that's already online. The address has to be public, use HTTPS, and stay available until the post is published.",
         "x-fern-sdk-group-name": "media",
         "x-fern-sdk-method-name": "fromUrl"
       }
@@ -3912,8 +3912,8 @@
             }
           }
         },
-        "summary": "Initiate presigned media upload",
-        "description": "Initiates a zero-buffering direct-to-S3/R2 presigned single PUT (`<= 90 MiB`) or S3 multipart upload (`> 90 MiB` or `multipart: true`).",
+        "summary": "Start an upload",
+        "description": "Returns an address to send your file to. Files over 90 MB are split into parts.",
         "x-fern-sdk-group-name": "media",
         "x-fern-sdk-method-name": "initiateUpload"
       }
@@ -4016,8 +4016,8 @@
             }
           }
         },
-        "summary": "Abort multipart media upload",
-        "description": "Aborts an in-progress S3 multipart media upload and releases temporary parts.",
+        "summary": "Cancel an upload",
+        "description": "Stops an unfinished upload and removes the parts you've already sent.",
         "x-fern-sdk-group-name": "media",
         "x-fern-sdk-method-name": "abortUpload"
       }
@@ -4130,8 +4130,8 @@
             }
           }
         },
-        "summary": "Complete media upload",
-        "description": "Completes a single PUT or S3 multipart media upload using uploaded part ETags.",
+        "summary": "Finish an upload",
+        "description": "Marks the file as ready to use in posts. For a file sent in parts, include each part's `etag`.",
         "x-fern-sdk-group-name": "media",
         "x-fern-sdk-method-name": "completeUpload"
       }
@@ -4272,8 +4272,8 @@
             }
           }
         },
-        "summary": "Re-sign multipart upload part URLs",
-        "description": "Re-signs expired S3 multipart upload part URLs for a pending upload.",
+        "summary": "Renew upload addresses",
+        "description": "Returns new addresses for parts of a large upload whose addresses have expired.",
         "x-fern-sdk-group-name": "media",
         "x-fern-sdk-method-name": "resignUploadParts"
       }
@@ -4376,8 +4376,8 @@
             }
           }
         },
-        "summary": "Approve pending post (HumanSession only)",
-        "description": "Human-session-only approval for YouTube API/MCP posts held in `PendingApproval` (`403 HUMAN_SESSION_REQUIRED` for API keys and MCP tokens).",
+        "summary": "Approve a post",
+        "description": "Approves a post so it can be scheduled. YouTube posts created by an agent or an API key need this first.",
         "x-fern-sdk-group-name": "posts",
         "x-fern-sdk-method-name": "approve",
         "x-fern-ignore": true
@@ -4490,8 +4490,8 @@
             }
           }
         },
-        "summary": "Retry single failed post target",
-        "description": "Retries a single failed delivery target on a partially failed post while rejecting already-published targets with `409 TARGET_ALREADY_PUBLISHED`.",
+        "summary": "Retry a failed target",
+        "description": "Publishes again to a target that failed. Targets that are already live are left alone.",
         "x-fern-sdk-group-name": "posts",
         "x-fern-sdk-method-name": "retryTarget"
       }
@@ -4594,8 +4594,8 @@
             }
           }
         },
-        "summary": "Pre-flight validate post",
-        "description": "Runs pure pre-flight validation against platform text, media, TikTok disclosure, X link-post cost, and YouTube human-approval rules without mutating state.",
+        "summary": "Check a post",
+        "description": "Checks text and media against each network's rules without saving anything. `issues` would stop the post from publishing; `warnings` wouldn't.",
         "x-fern-sdk-group-name": "posts",
         "x-fern-sdk-method-name": "validate"
       }
@@ -4720,8 +4720,8 @@
             }
           }
         },
-        "summary": "List customer profiles",
-        "description": "Lists multi-tenant customer profiles within the authenticated workspace with keyset pagination and optional `externalId` filtering.",
+        "summary": "List profiles",
+        "description": "Lists the customer profiles in your workspace. Filter by `externalId` to find one by your own ID.",
         "x-fern-sdk-group-name": "profiles",
         "x-fern-sdk-method-name": "list"
       },
@@ -4822,8 +4822,8 @@
             }
           }
         },
-        "summary": "Create customer profile",
-        "description": "Creates a multi-tenant customer profile keyed by a caller-supplied `externalId`.",
+        "summary": "Create a profile",
+        "description": "Creates a profile that groups one customer's accounts. To create or update in one call, use the upsert endpoint.",
         "x-fern-sdk-group-name": "profiles",
         "x-fern-sdk-method-name": "create"
       }
@@ -4926,8 +4926,8 @@
             }
           }
         },
-        "summary": "Get customer profile",
-        "description": "Fetches a single customer profile by ID within the authenticated workspace.",
+        "summary": "Get a profile",
+        "description": "Returns one customer profile.",
         "x-fern-sdk-group-name": "profiles",
         "x-fern-sdk-method-name": "get"
       }
@@ -5044,8 +5044,8 @@
             }
           }
         },
-        "summary": "Upsert customer profile by externalId",
-        "description": "Idempotently creates or updates a customer profile by its caller-supplied `externalId`.",
+        "summary": "Create or update a profile",
+        "description": "Creates a profile for your own customer ID, or updates it if it already exists. You can call it as often as you like.",
         "x-fern-sdk-group-name": "profiles",
         "x-fern-sdk-method-name": "upsertByExternalId"
       }
@@ -5077,7 +5077,7 @@
                   "proposalId": "prop_meta_01",
                   "proposedDailyBudgetCents": 12000,
                   "proposedValue": "$120/day",
-                  "rationale": "7-day click ROAS reached 3.8x with zero frequency fatigue.",
+                  "rationale": "Return on ad spend reached 3.8x over the last seven days.",
                   "targetRef": "adset_q4_retarg",
                   "workspaceId": "ws_northstar"
                 }
@@ -5151,8 +5151,8 @@
             }
           }
         },
-        "summary": "Propose an Ads Change Sheet",
-        "description": "Creates a safety-first Ads Change Sheet proposal (budget, status, schedule, or boost). Safe for AI agents; requires human owner approval before executing.",
+        "summary": "Propose an ad change",
+        "description": "Creates a Change Sheet that waits for an owner's approval. Nothing changes on the ad network until then.",
         "x-fern-sdk-group-name": "ads",
         "x-fern-sdk-method-name": "proposeChange"
       }
@@ -5238,8 +5238,8 @@
             }
           }
         },
-        "summary": "Record a client review decision",
-        "description": "Records an `approved` or `changesRequested` client decision on a post in a review batch.",
+        "summary": "Record a review decision",
+        "description": "Records whether a reviewer approved a post in a batch or asked for changes. The post itself doesn't change.",
         "x-fern-sdk-group-name": "reviews",
         "x-fern-sdk-method-name": "recordDecision"
       }
@@ -5352,8 +5352,8 @@
             }
           }
         },
-        "summary": "Register a webhook endpoint",
-        "description": "Registers an outbound Standard Webhooks endpoint signed with HMAC-SHA256 (`webhook-id`, `webhook-timestamp`, `webhook-signature`).",
+        "summary": "Add a webhook",
+        "description": "Adds an HTTPS address that Peal calls when the events you choose happen.",
         "x-fern-sdk-group-name": "webhooks",
         "x-fern-sdk-method-name": "register"
       }
@@ -5437,8 +5437,8 @@
             }
           }
         },
-        "summary": "Reject an Ads Change Sheet",
-        "description": "Human-owner-only rejection of a pending Ads Change Sheet proposal with an audit note.",
+        "summary": "Reject an ad change",
+        "description": "Rejects a proposed ad change, with a reason.",
         "x-fern-sdk-group-name": "ads",
         "x-fern-sdk-method-name": "rejectChange"
       }
@@ -5525,8 +5525,8 @@
             }
           }
         },
-        "summary": "Remove a workspace member",
-        "description": "Removes a member from the workspace and revokes access.",
+        "summary": "Remove a member",
+        "description": "Removes someone from the workspace. The last owner can't be removed.",
         "x-fern-sdk-group-name": "workspaces",
         "x-fern-sdk-method-name": "removeMember"
       }
@@ -5610,8 +5610,8 @@
             }
           }
         },
-        "summary": "Remove stored payment method",
-        "description": "Human-owner-only 1-click removal of the stored payment method on file.",
+        "summary": "Remove the saved card",
+        "description": "Deletes the workspace's saved card. Cancel an active subscription first.",
         "x-fern-sdk-group-name": "billing",
         "x-fern-sdk-method-name": "removePaymentMethod"
       }
@@ -5685,8 +5685,8 @@
             }
           }
         },
-        "summary": "Rename workspace",
-        "description": "Renames the workspace display label.",
+        "summary": "Update a workspace",
+        "description": "Changes the workspace's name and timezone.",
         "x-fern-sdk-group-name": "workspaces",
         "x-fern-sdk-method-name": "rename"
       }
@@ -5784,8 +5784,8 @@
             }
           }
         },
-        "summary": "Reserve a media upload",
-        "description": "Reserves a zero-recompression direct S3-compatible media upload and validates MIME type and byte size limits upfront.",
+        "summary": "Reserve a media file",
+        "description": "Registers a file before it's uploaded. Most integrations should start uploads with the uploads endpoint instead, which also returns an address to send the file to.",
         "x-fern-sdk-group-name": "media",
         "x-fern-sdk-method-name": "reserveUpload"
       }
@@ -5870,7 +5870,7 @@
           }
         },
         "summary": "Review a post",
-        "description": "Approves or requests revisions on a post awaiting workspace review.",
+        "description": "Approves a post, or sends it back to draft with a comment.",
         "x-fern-sdk-group-name": "posts",
         "x-fern-sdk-method-name": "review"
       }
@@ -5952,7 +5952,7 @@
           }
         },
         "summary": "Revoke an API key",
-        "description": "Immediately revokes a scoped workspace API key.",
+        "description": "Revokes an API key. It stops working right away.",
         "x-fern-sdk-group-name": "workspaces",
         "x-fern-sdk-method-name": "revokeApiKey"
       }
@@ -6034,7 +6034,7 @@
           }
         },
         "summary": "Revoke a client connect link",
-        "description": "Revokes a client `/connect/:token` OAuth link.",
+        "description": "Turns off a client connect link. Accounts it already connected stay connected.",
         "x-fern-sdk-group-name": "connections",
         "x-fern-sdk-method-name": "revokeConnectLink"
       }
@@ -6118,8 +6118,8 @@
             }
           }
         },
-        "summary": "Revoke a pending invitation",
-        "description": "Revokes a pending workspace member invitation.",
+        "summary": "Revoke an invitation",
+        "description": "Cancels an invitation that hasn't been accepted.",
         "x-fern-sdk-group-name": "workspaces",
         "x-fern-sdk-method-name": "revokeInvitation"
       }
@@ -6193,8 +6193,8 @@
             }
           }
         },
-        "summary": "Revoke a client review batch",
-        "description": "Revokes a client `/review/:token` weekly approval link.",
+        "summary": "Revoke a review batch",
+        "description": "Turns off a client review link. Decisions already made are kept.",
         "x-fern-sdk-group-name": "reviews",
         "x-fern-sdk-method-name": "revokeBatch"
       }
@@ -6275,8 +6275,8 @@
             }
           }
         },
-        "summary": "Revoke a webhook endpoint",
-        "description": "Revokes an outbound webhook endpoint and stops deliveries.",
+        "summary": "Remove a webhook",
+        "description": "Stops sending events to an address.",
         "x-fern-sdk-group-name": "webhooks",
         "x-fern-sdk-method-name": "revoke"
       }
@@ -6381,8 +6381,8 @@
             }
           }
         },
-        "summary": "Rollback an approved Ads Change Sheet",
-        "description": "Human-owner-only 1-click rollback that restores the exact pre-change Meta or Google Ads state captured on the Change Sheet.",
+        "summary": "Undo an ad change",
+        "description": "Restores the value from before a verified change.",
         "x-fern-sdk-group-name": "ads",
         "x-fern-sdk-method-name": "rollbackChange"
       }
@@ -6490,7 +6490,7 @@
           }
         },
         "summary": "Schedule a post",
-        "description": "Schedules a validated post for exact-timestamp or queue-slot publishing across all selected networks.",
+        "description": "Sets when a post publishes, in UTC. Use the current time to publish as soon as possible. YouTube posts from an agent or an API key need a person's approval first.",
         "x-fern-sdk-group-name": "posts",
         "x-fern-sdk-method-name": "schedule"
       }
@@ -6577,8 +6577,8 @@
             }
           }
         },
-        "summary": "Toggle X analytics opt-in",
-        "description": "Opts an X connection in or out of post-level X analytics reads ($0.005/call X API cost; off by default).",
+        "summary": "Turn X analytics on or off",
+        "description": "Turns stats on or off for one X account. X charges $0.005 for each read, so they're off by default.",
         "x-fern-sdk-group-name": "connections",
         "x-fern-sdk-method-name": "setXAnalyticsOptIn"
       }
@@ -6655,8 +6655,8 @@
             }
           }
         },
-        "summary": "Submit a post for review",
-        "description": "Moves a draft post into `inReview` so internal approvers or external clients can sign off before publishing.",
+        "summary": "Send a post for review",
+        "description": "Asks an owner or approver to review a draft.",
         "x-fern-sdk-group-name": "posts",
         "x-fern-sdk-method-name": "submitForReview"
       }
@@ -6740,7 +6740,7 @@
           }
         },
         "summary": "Update a post",
-        "description": "Updates copy, media attachments, first comment, thread parts, or targets on an existing post draft.",
+        "description": "Replaces a post's text, media, and targets. A scheduled or approved post goes back to draft.",
         "x-fern-sdk-group-name": "posts",
         "x-fern-sdk-method-name": "update"
       }
@@ -6833,8 +6833,8 @@
             }
           }
         },
-        "summary": "Get workspace usage summary",
-        "description": "Returns workspace plan tier, active profiles, connected accounts, active webhook endpoints, and DLQ counts.",
+        "summary": "Get usage",
+        "description": "Returns the plan, connected accounts, posts published this month, and failed webhook deliveries.",
         "x-fern-sdk-group-name": "billing",
         "x-fern-sdk-method-name": "getUsage"
       }
@@ -6946,8 +6946,8 @@
             }
           }
         },
-        "summary": "Replay a dead-lettered webhook delivery",
-        "description": "Replays a dead-lettered webhook delivery from `peal_webhook_dlq` back into the outbound delivery queue.",
+        "summary": "Replay a failed delivery",
+        "description": "Sends a failed webhook delivery again.",
         "x-fern-sdk-group-name": "webhooks",
         "x-fern-sdk-method-name": "replayDelivery"
       }
@@ -7060,8 +7060,8 @@
             }
           }
         },
-        "summary": "Send a test webhook delivery",
-        "description": "Queues a synthetic Standard Webhooks HMAC-SHA256 test delivery to verify endpoint reachability and signature validation.",
+        "summary": "Send a test event",
+        "description": "Sends a signed test event to a webhook.",
         "x-fern-sdk-group-name": "webhooks",
         "x-fern-sdk-method-name": "sendTest"
       }
@@ -7083,7 +7083,7 @@
               "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
             },
             "required": true,
-            "description": "Workspace ID (for example, `ws_northstar`)."
+            "description": "Your workspace's ID, such as `ws_northstar`."
           },
           {
             "name": "stream",
@@ -7092,17 +7092,17 @@
               "type": "string"
             },
             "required": false,
-            "description": "Optional stream identifier returned by a prior command receipt for read-your-writes consistency."
+            "description": "The `stream` from a write's receipt. Send it with `version` to be sure the result includes that write."
           },
           {
             "name": "version",
             "in": "query",
             "schema": {
-              "description": "Monotonic stream version cursor for read-your-writes consistency.",
+              "description": "The `version` from a write's receipt.",
               "type": "integer"
             },
             "required": false,
-            "description": "Optional monotonic stream version returned by a prior command receipt for read-your-writes consistency."
+            "description": "The `version` from a write's receipt."
           },
           {
             "name": "sig",
@@ -7111,7 +7111,7 @@
               "type": "string"
             },
             "required": false,
-            "description": "Optional signed consistency token returned by a prior command receipt."
+            "description": "The `sig` from a write's receipt, if it has one."
           }
         ],
         "responses": {
@@ -7303,8 +7303,8 @@
             }
           }
         },
-        "summary": "Get workspace ad accounts and Change Sheets",
-        "description": "Reads the workspace's connected Meta/Google Ads accounts and Change Sheet queue. Pass `stream` and `version` from a command receipt for read-your-writes consistency.",
+        "summary": "List ad accounts and changes",
+        "description": "Returns connected ad accounts, campaigns, and proposed changes.",
         "x-fern-sdk-group-name": "ads",
         "x-fern-sdk-method-name": "get"
       }
@@ -7326,7 +7326,7 @@
               "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
             },
             "required": true,
-            "description": "Workspace ID (for example, `ws_northstar`)."
+            "description": "Your workspace's ID, such as `ws_northstar`."
           }
         ],
         "responses": {
@@ -7690,8 +7690,8 @@
             }
           }
         },
-        "summary": "Stream live workspace ad updates",
-        "description": "Streams real-time Server-Sent Events (SSE) whenever connected ad accounts or Ads Change Sheets update.",
+        "summary": "Stream ad updates",
+        "description": "Sends the current ad accounts and proposed changes, then again whenever something changes.",
         "x-fern-sdk-group-name": "ads",
         "x-fern-sdk-method-name": "watch",
         "x-fern-streaming": {
@@ -7716,7 +7716,7 @@
               "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
             },
             "required": true,
-            "description": "Workspace ID (for example, `ws_northstar`)."
+            "description": "Your workspace's ID, such as `ws_northstar`."
           },
           {
             "name": "stream",
@@ -7725,17 +7725,17 @@
               "type": "string"
             },
             "required": false,
-            "description": "Optional stream identifier returned by a prior command receipt for read-your-writes consistency."
+            "description": "The `stream` from a write's receipt. Send it with `version` to be sure the result includes that write."
           },
           {
             "name": "version",
             "in": "query",
             "schema": {
-              "description": "Monotonic stream version cursor for read-your-writes consistency.",
+              "description": "The `version` from a write's receipt.",
               "type": "integer"
             },
             "required": false,
-            "description": "Optional monotonic stream version returned by a prior command receipt for read-your-writes consistency."
+            "description": "The `version` from a write's receipt."
           },
           {
             "name": "sig",
@@ -7744,7 +7744,7 @@
               "type": "string"
             },
             "required": false,
-            "description": "Optional signed consistency token returned by a prior command receipt."
+            "description": "The `sig` from a write's receipt, if it has one."
           }
         ],
         "responses": {
@@ -7891,8 +7891,8 @@
             }
           }
         },
-        "summary": "Get workspace organic and paid analytics",
-        "description": "Reads strictly separated organic (Peal + Native Day-1) and paid (Meta + Google Ads with explicit attribution windows) analytics for a workspace.",
+        "summary": "Get workspace analytics",
+        "description": "Returns post results and ad results for the workspace, kept separate.",
         "x-fern-sdk-group-name": "analytics",
         "x-fern-sdk-method-name": "get"
       }
@@ -7914,7 +7914,7 @@
               "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
             },
             "required": true,
-            "description": "Workspace ID (for example, `ws_northstar`)."
+            "description": "Your workspace's ID, such as `ws_northstar`."
           },
           {
             "name": "stream",
@@ -7923,17 +7923,17 @@
               "type": "string"
             },
             "required": false,
-            "description": "Optional stream identifier returned by a prior command receipt for read-your-writes consistency."
+            "description": "The `stream` from a write's receipt. Send it with `version` to be sure the result includes that write."
           },
           {
             "name": "version",
             "in": "query",
             "schema": {
-              "description": "Monotonic stream version cursor for read-your-writes consistency.",
+              "description": "The `version` from a write's receipt.",
               "type": "integer"
             },
             "required": false,
-            "description": "Optional monotonic stream version returned by a prior command receipt for read-your-writes consistency."
+            "description": "The `version` from a write's receipt."
           },
           {
             "name": "sig",
@@ -7942,7 +7942,7 @@
               "type": "string"
             },
             "required": false,
-            "description": "Optional signed consistency token returned by a prior command receipt."
+            "description": "The `sig` from a write's receipt, if it has one."
           }
         ],
         "responses": {
@@ -8096,8 +8096,8 @@
             }
           }
         },
-        "summary": "Get workspace connections",
-        "description": "Reads workspace OAuth connections, token expiry health, and active client connect links.",
+        "summary": "List connections",
+        "description": "Returns connected social accounts with their status, and active client connect links.",
         "x-fern-sdk-group-name": "connections",
         "x-fern-sdk-method-name": "get"
       }
@@ -8119,7 +8119,7 @@
               "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
             },
             "required": true,
-            "description": "Workspace ID (for example, `ws_northstar`)."
+            "description": "Your workspace's ID, such as `ws_northstar`."
           }
         ],
         "responses": {
@@ -8445,8 +8445,8 @@
             }
           }
         },
-        "summary": "Stream live workspace connection updates",
-        "description": "Streams real-time Server-Sent Events (SSE) for social connections, token expiry warnings, and reconnects.",
+        "summary": "Stream connection updates",
+        "description": "Sends the current connections, then again whenever one is added, removed, or needs reconnecting.",
         "x-fern-sdk-group-name": "connections",
         "x-fern-sdk-method-name": "watch",
         "x-fern-streaming": {
@@ -8471,7 +8471,7 @@
               "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
             },
             "required": true,
-            "description": "Workspace ID (for example, `ws_northstar`)."
+            "description": "Your workspace's ID, such as `ws_northstar`."
           },
           {
             "name": "stream",
@@ -8480,17 +8480,17 @@
               "type": "string"
             },
             "required": false,
-            "description": "Optional stream identifier returned by a prior command receipt for read-your-writes consistency."
+            "description": "The `stream` from a write's receipt. Send it with `version` to be sure the result includes that write."
           },
           {
             "name": "version",
             "in": "query",
             "schema": {
-              "description": "Monotonic stream version cursor for read-your-writes consistency.",
+              "description": "The `version` from a write's receipt.",
               "type": "integer"
             },
             "required": false,
-            "description": "Optional monotonic stream version returned by a prior command receipt for read-your-writes consistency."
+            "description": "The `version` from a write's receipt."
           },
           {
             "name": "sig",
@@ -8499,7 +8499,7 @@
               "type": "string"
             },
             "required": false,
-            "description": "Optional signed consistency token returned by a prior command receipt."
+            "description": "The `sig` from a write's receipt, if it has one."
           }
         ],
         "responses": {
@@ -8605,8 +8605,8 @@
             }
           }
         },
-        "summary": "Get workspace billing entitlements",
-        "description": "Reads the workspace's active plan tier, flat USD limits, and monthly X API standard/link post usage.",
+        "summary": "Get plan limits",
+        "description": "Returns the workspace's plan, its limits, and X usage this month.",
         "x-fern-sdk-group-name": "billing",
         "x-fern-sdk-method-name": "getEntitlements"
       }
@@ -8628,7 +8628,7 @@
               "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
             },
             "required": true,
-            "description": "Workspace ID (for example, `ws_northstar`)."
+            "description": "Your workspace's ID, such as `ws_northstar`."
           },
           {
             "name": "stream",
@@ -8637,17 +8637,17 @@
               "type": "string"
             },
             "required": false,
-            "description": "Optional stream identifier returned by a prior command receipt for read-your-writes consistency."
+            "description": "The `stream` from a write's receipt. Send it with `version` to be sure the result includes that write."
           },
           {
             "name": "version",
             "in": "query",
             "schema": {
-              "description": "Monotonic stream version cursor for read-your-writes consistency.",
+              "description": "The `version` from a write's receipt.",
               "type": "integer"
             },
             "required": false,
-            "description": "Optional monotonic stream version returned by a prior command receipt for read-your-writes consistency."
+            "description": "The `version` from a write's receipt."
           },
           {
             "name": "sig",
@@ -8656,7 +8656,7 @@
               "type": "string"
             },
             "required": false,
-            "description": "Optional signed consistency token returned by a prior command receipt."
+            "description": "The `sig` from a write's receipt, if it has one."
           }
         ],
         "responses": {
@@ -8767,8 +8767,8 @@
             }
           }
         },
-        "summary": "Get workspace API keys",
-        "description": "Lists active and revoked API keys issued for the workspace (secrets are never returned after creation).",
+        "summary": "List API keys",
+        "description": "Lists API keys with their name, scopes, and status. It never returns the keys themselves.",
         "x-fern-sdk-group-name": "workspaces",
         "x-fern-sdk-method-name": "getKeys"
       }
@@ -8790,7 +8790,7 @@
               "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
             },
             "required": true,
-            "description": "Workspace ID (for example, `ws_northstar`)."
+            "description": "Your workspace's ID, such as `ws_northstar`."
           },
           {
             "name": "stream",
@@ -8799,17 +8799,17 @@
               "type": "string"
             },
             "required": false,
-            "description": "Optional stream identifier returned by a prior command receipt for read-your-writes consistency."
+            "description": "The `stream` from a write's receipt. Send it with `version` to be sure the result includes that write."
           },
           {
             "name": "version",
             "in": "query",
             "schema": {
-              "description": "Monotonic stream version cursor for read-your-writes consistency.",
+              "description": "The `version` from a write's receipt.",
               "type": "integer"
             },
             "required": false,
-            "description": "Optional monotonic stream version returned by a prior command receipt for read-your-writes consistency."
+            "description": "The `version` from a write's receipt."
           },
           {
             "name": "sig",
@@ -8818,7 +8818,7 @@
               "type": "string"
             },
             "required": false,
-            "description": "Optional signed consistency token returned by a prior command receipt."
+            "description": "The `sig` from a write's receipt, if it has one."
           }
         ],
         "responses": {
@@ -8944,8 +8944,8 @@
             }
           }
         },
-        "summary": "Get workspace members",
-        "description": "Lists workspace members, roles (`owner`, `editor`, `approver`), and pending invitations.",
+        "summary": "List members",
+        "description": "Lists members with their roles, and invitations that are still open.",
         "x-fern-sdk-group-name": "workspaces",
         "x-fern-sdk-method-name": "getMembers"
       }
@@ -8967,7 +8967,7 @@
               "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
             },
             "required": true,
-            "description": "Workspace ID (for example, `ws_northstar`)."
+            "description": "Your workspace's ID, such as `ws_northstar`."
           },
           {
             "name": "stream",
@@ -8976,17 +8976,17 @@
               "type": "string"
             },
             "required": false,
-            "description": "Optional stream identifier returned by a prior command receipt for read-your-writes consistency."
+            "description": "The `stream` from a write's receipt. Send it with `version` to be sure the result includes that write."
           },
           {
             "name": "version",
             "in": "query",
             "schema": {
-              "description": "Monotonic stream version cursor for read-your-writes consistency.",
+              "description": "The `version` from a write's receipt.",
               "type": "integer"
             },
             "required": false,
-            "description": "Optional monotonic stream version returned by a prior command receipt for read-your-writes consistency."
+            "description": "The `version` from a write's receipt."
           },
           {
             "name": "sig",
@@ -8995,7 +8995,7 @@
               "type": "string"
             },
             "required": false,
-            "description": "Optional signed consistency token returned by a prior command receipt."
+            "description": "The `sig` from a write's receipt, if it has one."
           }
         ],
         "responses": {
@@ -9239,8 +9239,8 @@
             }
           }
         },
-        "summary": "Get workspace posts",
-        "description": "Reads all drafts, in-review, scheduled, published, and preserved-draft failed posts for a workspace. Supports `stream` + `version` read-your-writes cursors.",
+        "summary": "List posts",
+        "description": "Returns every post in the workspace with its status and targets.",
         "x-fern-sdk-group-name": "posts",
         "x-fern-sdk-method-name": "get"
       }
@@ -9262,7 +9262,7 @@
               "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
             },
             "required": true,
-            "description": "Workspace ID (for example, `ws_northstar`)."
+            "description": "Your workspace's ID, such as `ws_northstar`."
           }
         ],
         "responses": {
@@ -9678,8 +9678,8 @@
             }
           }
         },
-        "summary": "Stream live workspace post updates",
-        "description": "Streams real-time Server-Sent Events (SSE) as posts transition through review, scheduling, live verification, or failure recovery.",
+        "summary": "Stream post updates",
+        "description": "Sends the current posts, then again whenever one changes status.",
         "x-fern-sdk-group-name": "posts",
         "x-fern-sdk-method-name": "watch",
         "x-fern-streaming": {
@@ -9704,7 +9704,7 @@
               "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
             },
             "required": true,
-            "description": "Workspace ID (for example, `ws_northstar`)."
+            "description": "Your workspace's ID, such as `ws_northstar`."
           },
           {
             "name": "stream",
@@ -9713,17 +9713,17 @@
               "type": "string"
             },
             "required": false,
-            "description": "Optional stream identifier returned by a prior command receipt for read-your-writes consistency."
+            "description": "The `stream` from a write's receipt. Send it with `version` to be sure the result includes that write."
           },
           {
             "name": "version",
             "in": "query",
             "schema": {
-              "description": "Monotonic stream version cursor for read-your-writes consistency.",
+              "description": "The `version` from a write's receipt.",
               "type": "integer"
             },
             "required": false,
-            "description": "Optional monotonic stream version returned by a prior command receipt for read-your-writes consistency."
+            "description": "The `version` from a write's receipt."
           },
           {
             "name": "sig",
@@ -9732,7 +9732,7 @@
               "type": "string"
             },
             "required": false,
-            "description": "Optional signed consistency token returned by a prior command receipt."
+            "description": "The `sig` from a write's receipt, if it has one."
           }
         ],
         "responses": {
@@ -9862,7 +9862,7 @@
               "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
             },
             "required": true,
-            "description": "Workspace ID (for example, `ws_northstar`)."
+            "description": "Your workspace's ID, such as `ws_northstar`."
           },
           {
             "name": "stream",
@@ -9871,17 +9871,17 @@
               "type": "string"
             },
             "required": false,
-            "description": "Optional stream identifier returned by a prior command receipt for read-your-writes consistency."
+            "description": "The `stream` from a write's receipt. Send it with `version` to be sure the result includes that write."
           },
           {
             "name": "version",
             "in": "query",
             "schema": {
-              "description": "Monotonic stream version cursor for read-your-writes consistency.",
+              "description": "The `version` from a write's receipt.",
               "type": "integer"
             },
             "required": false,
-            "description": "Optional monotonic stream version returned by a prior command receipt for read-your-writes consistency."
+            "description": "The `version` from a write's receipt."
           },
           {
             "name": "sig",
@@ -9890,7 +9890,7 @@
               "type": "string"
             },
             "required": false,
-            "description": "Optional signed consistency token returned by a prior command receipt."
+            "description": "The `sig` from a write's receipt, if it has one."
           }
         ],
         "responses": {
@@ -9988,8 +9988,8 @@
             }
           }
         },
-        "summary": "Get workspace client review batches",
-        "description": "Reads active weekly client `/review/:token` batches and recorded approval/revision decisions.",
+        "summary": "List review batches",
+        "description": "Returns review batches with how many posts have been decided.",
         "x-fern-sdk-group-name": "reviews",
         "x-fern-sdk-method-name": "get"
       }
@@ -10011,7 +10011,7 @@
               "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
             },
             "required": true,
-            "description": "Workspace ID (for example, `ws_northstar`)."
+            "description": "Your workspace's ID, such as `ws_northstar`."
           },
           {
             "name": "stream",
@@ -10020,17 +10020,17 @@
               "type": "string"
             },
             "required": false,
-            "description": "Optional stream identifier returned by a prior command receipt for read-your-writes consistency."
+            "description": "The `stream` from a write's receipt. Send it with `version` to be sure the result includes that write."
           },
           {
             "name": "version",
             "in": "query",
             "schema": {
-              "description": "Monotonic stream version cursor for read-your-writes consistency.",
+              "description": "The `version` from a write's receipt.",
               "type": "integer"
             },
             "required": false,
-            "description": "Optional monotonic stream version returned by a prior command receipt for read-your-writes consistency."
+            "description": "The `version` from a write's receipt."
           },
           {
             "name": "sig",
@@ -10039,7 +10039,7 @@
               "type": "string"
             },
             "required": false,
-            "description": "Optional signed consistency token returned by a prior command receipt."
+            "description": "The `sig` from a write's receipt, if it has one."
           }
         ],
         "responses": {
@@ -10516,7 +10516,7 @@
         "description": "Lifecycle state of a Change Sheet proposal."
       },
       "AdNetwork": {
-        "description": "Supported paid advertising networks in Peal V2.",
+        "description": "The ad network.",
         "enum": [
           "meta",
           "google",
@@ -14362,7 +14362,7 @@
       },
       "CommandReceipt": {
         "additionalProperties": false,
-        "description": "Read-your-writes commit receipt returned by Peal domain commands. Pass `stream` and `version` to subsequent view reads to guarantee immediate consistency.",
+        "description": "What a write returns. Pass `stream` and `version` to a read to be sure it includes this write.",
         "example": {
           "commits": [
             {
@@ -14385,7 +14385,7 @@
             "type": "array"
           },
           "reply": {
-            "description": "Empty reply payload for void domain commands.",
+            "description": "Always `null` for actions that don't return anything.",
             "type": "null"
           },
           "sig": {
@@ -14417,7 +14417,7 @@
         "type": "object"
       },
       "ConsistencyMode": {
-        "description": "Command consistency mode (`strong` awaits projection catch-up; `eventual` returns immediately).",
+        "description": "`strong` waits until lists include this change. `eventual` returns right away.",
         "enum": [
           "strong",
           "eventual"
@@ -14487,7 +14487,7 @@
       },
       "AcceptInvitationRequest": {
         "additionalProperties": false,
-        "description": "Accept workspace invitation",
+        "description": "Accept an invitation",
         "properties": {
           "commandId": {
             "anyOf": [
@@ -14498,7 +14498,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
           },
           "consistency": {
             "anyOf": [
@@ -14509,11 +14509,11 @@
                 "type": "null"
               }
             ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
           },
           "input": {
             "$ref": "#/components/schemas/AcceptInvitationInput",
-            "description": "Validated input payload for AcceptInvitation."
+            "description": "The fields for this action."
           }
         },
         "required": [
@@ -14557,7 +14557,7 @@
       },
       "ApproveAdChangeRequest": {
         "additionalProperties": false,
-        "description": "Approve an Ads Change Sheet",
+        "description": "Approve an ad change",
         "properties": {
           "commandId": {
             "anyOf": [
@@ -14568,7 +14568,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
           },
           "consistency": {
             "anyOf": [
@@ -14579,11 +14579,11 @@
                 "type": "null"
               }
             ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
           },
           "input": {
             "$ref": "#/components/schemas/ApproveAdChangeInput",
-            "description": "Validated input payload for ApproveAdChange."
+            "description": "The fields for this action."
           }
         },
         "required": [
@@ -14626,7 +14626,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
           },
           "consistency": {
             "anyOf": [
@@ -14637,11 +14637,11 @@
                 "type": "null"
               }
             ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
           },
           "input": {
             "$ref": "#/components/schemas/CancelPostInput",
-            "description": "Validated input payload for CancelPost."
+            "description": "The fields for this action."
           }
         },
         "required": [
@@ -14670,7 +14670,7 @@
       },
       "CancelSubscriptionRequest": {
         "additionalProperties": false,
-        "description": "Cancel workspace subscription",
+        "description": "Cancel the subscription",
         "properties": {
           "commandId": {
             "anyOf": [
@@ -14681,7 +14681,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
           },
           "consistency": {
             "anyOf": [
@@ -14692,11 +14692,11 @@
                 "type": "null"
               }
             ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
           },
           "input": {
             "$ref": "#/components/schemas/CancelSubscriptionInput",
-            "description": "Validated input payload for CancelSubscription."
+            "description": "The fields for this action."
           }
         },
         "required": [
@@ -14743,7 +14743,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
           },
           "consistency": {
             "anyOf": [
@@ -14754,11 +14754,11 @@
                 "type": "null"
               }
             ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
           },
           "input": {
             "$ref": "#/components/schemas/ChangeMemberRoleInput",
-            "description": "Validated input payload for ChangeMemberRole."
+            "description": "The fields for this action."
           }
         },
         "required": [
@@ -14809,7 +14809,7 @@
       },
       "ConfigureAdAccountWritesRequest": {
         "additionalProperties": false,
-        "description": "Configure ad account write permissions",
+        "description": "Set ad account limits",
         "properties": {
           "commandId": {
             "anyOf": [
@@ -14820,7 +14820,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
           },
           "consistency": {
             "anyOf": [
@@ -14831,11 +14831,11 @@
                 "type": "null"
               }
             ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
           },
           "input": {
             "$ref": "#/components/schemas/ConfigureAdAccountWritesInput",
-            "description": "Validated input payload for ConfigureAdAccountWrites."
+            "description": "The fields for this action."
           }
         },
         "required": [
@@ -14903,7 +14903,7 @@
       },
       "ConfigureQueueSlotsRequest": {
         "additionalProperties": false,
-        "description": "Configure recurring queue slots",
+        "description": "Set queue slots",
         "properties": {
           "commandId": {
             "anyOf": [
@@ -14914,7 +14914,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
           },
           "consistency": {
             "anyOf": [
@@ -14925,11 +14925,11 @@
                 "type": "null"
               }
             ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
           },
           "input": {
             "$ref": "#/components/schemas/ConfigureQueueSlotsInput",
-            "description": "Validated input payload for ConfigureQueueSlots."
+            "description": "The fields for this action."
           }
         },
         "required": [
@@ -14964,7 +14964,7 @@
       },
       "ConfigureXGuardrailRequest": {
         "additionalProperties": false,
-        "description": "Configure X API spend guardrail",
+        "description": "Set X spending",
         "properties": {
           "commandId": {
             "anyOf": [
@@ -14975,7 +14975,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
           },
           "consistency": {
             "anyOf": [
@@ -14986,11 +14986,11 @@
                 "type": "null"
               }
             ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
           },
           "input": {
             "$ref": "#/components/schemas/ConfigureXGuardrailInput",
-            "description": "Validated input payload for ConfigureXGuardrail."
+            "description": "The fields for this action."
           }
         },
         "required": [
@@ -15059,7 +15059,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
           },
           "consistency": {
             "anyOf": [
@@ -15070,11 +15070,11 @@
                 "type": "null"
               }
             ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
           },
           "input": {
             "$ref": "#/components/schemas/ConnectAdAccountInput",
-            "description": "Validated input payload for ConnectAdAccount."
+            "description": "The fields for this action."
           }
         },
         "required": [
@@ -15227,7 +15227,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
           },
           "consistency": {
             "anyOf": [
@@ -15238,11 +15238,11 @@
                 "type": "null"
               }
             ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
           },
           "input": {
             "$ref": "#/components/schemas/ConnectSocialAccountInput",
-            "description": "Validated input payload for ConnectSocialAccount."
+            "description": "The fields for this action."
           }
         },
         "required": [
@@ -15364,7 +15364,7 @@
       },
       "CreateConnectLinkRequest": {
         "additionalProperties": false,
-        "description": "Create a client OAuth connect link",
+        "description": "Create a client connect link",
         "properties": {
           "commandId": {
             "anyOf": [
@@ -15375,7 +15375,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
           },
           "consistency": {
             "anyOf": [
@@ -15386,11 +15386,11 @@
                 "type": "null"
               }
             ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
           },
           "input": {
             "$ref": "#/components/schemas/CreateConnectLinkInput",
-            "description": "Validated input payload for CreateConnectLink."
+            "description": "The fields for this action."
           }
         },
         "required": [
@@ -15585,7 +15585,7 @@
       },
       "CreatePostRequest": {
         "additionalProperties": false,
-        "description": "Create a social post",
+        "description": "Create a post",
         "properties": {
           "commandId": {
             "anyOf": [
@@ -15596,7 +15596,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
           },
           "consistency": {
             "anyOf": [
@@ -15607,11 +15607,11 @@
                 "type": "null"
               }
             ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
           },
           "input": {
             "$ref": "#/components/schemas/CreatePostInput",
-            "description": "Validated input payload for CreatePost."
+            "description": "The fields for this action."
           }
         },
         "required": [
@@ -15722,7 +15722,7 @@
       },
       "CreateReviewBatchRequest": {
         "additionalProperties": false,
-        "description": "Create a client review batch",
+        "description": "Create a review batch",
         "properties": {
           "commandId": {
             "anyOf": [
@@ -15733,7 +15733,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
           },
           "consistency": {
             "anyOf": [
@@ -15744,11 +15744,11 @@
                 "type": "null"
               }
             ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
           },
           "input": {
             "$ref": "#/components/schemas/CreateReviewBatchInput",
-            "description": "Validated input payload for CreateReviewBatch."
+            "description": "The fields for this action."
           }
         },
         "required": [
@@ -15860,7 +15860,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
           },
           "consistency": {
             "anyOf": [
@@ -15871,11 +15871,11 @@
                 "type": "null"
               }
             ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
           },
           "input": {
             "$ref": "#/components/schemas/CreateWorkspaceInput",
-            "description": "Validated input payload for CreateWorkspace."
+            "description": "The fields for this action."
           }
         },
         "required": [
@@ -15961,7 +15961,7 @@
       },
       "DeleteMediaAssetRequest": {
         "additionalProperties": false,
-        "description": "Delete a media asset",
+        "description": "Delete media",
         "properties": {
           "commandId": {
             "anyOf": [
@@ -15972,7 +15972,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
           },
           "consistency": {
             "anyOf": [
@@ -15983,11 +15983,11 @@
                 "type": "null"
               }
             ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
           },
           "input": {
             "$ref": "#/components/schemas/DeleteMediaAssetInput",
-            "description": "Validated input payload for DeleteMediaAsset."
+            "description": "The fields for this action."
           }
         },
         "required": [
@@ -16030,7 +16030,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
           },
           "consistency": {
             "anyOf": [
@@ -16041,11 +16041,11 @@
                 "type": "null"
               }
             ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
           },
           "input": {
             "$ref": "#/components/schemas/DisconnectAdAccountInput",
-            "description": "Validated input payload for DisconnectAdAccount."
+            "description": "The fields for this action."
           }
         },
         "required": [
@@ -16077,7 +16077,7 @@
       },
       "DisconnectSocialAccountRequest": {
         "additionalProperties": false,
-        "description": "Disconnect a social connection",
+        "description": "Disconnect a social account",
         "properties": {
           "commandId": {
             "anyOf": [
@@ -16088,7 +16088,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
           },
           "consistency": {
             "anyOf": [
@@ -16099,11 +16099,11 @@
                 "type": "null"
               }
             ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
           },
           "input": {
             "$ref": "#/components/schemas/DisconnectSocialAccountInput",
-            "description": "Validated input payload for DisconnectSocialAccount."
+            "description": "The fields for this action."
           }
         },
         "required": [
@@ -16128,7 +16128,7 @@
       },
       "EraseWorkspaceRequest": {
         "additionalProperties": false,
-        "description": "Erase workspace permanently",
+        "description": "Delete a workspace",
         "properties": {
           "commandId": {
             "anyOf": [
@@ -16139,7 +16139,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
           },
           "consistency": {
             "anyOf": [
@@ -16150,11 +16150,11 @@
                 "type": "null"
               }
             ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
           },
           "input": {
             "$ref": "#/components/schemas/EraseWorkspaceInput",
-            "description": "Validated input payload for EraseWorkspace."
+            "description": "The fields for this action."
           }
         },
         "required": [
@@ -16195,7 +16195,7 @@
       },
       "InviteMemberRequest": {
         "additionalProperties": false,
-        "description": "Invite a workspace member",
+        "description": "Invite a member",
         "properties": {
           "commandId": {
             "anyOf": [
@@ -16206,7 +16206,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
           },
           "consistency": {
             "anyOf": [
@@ -16217,11 +16217,11 @@
                 "type": "null"
               }
             ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
           },
           "input": {
             "$ref": "#/components/schemas/InviteMemberInput",
-            "description": "Validated input payload for InviteMember."
+            "description": "The fields for this action."
           }
         },
         "required": [
@@ -16278,7 +16278,7 @@
       },
       "IssueApiKeyRequest": {
         "additionalProperties": false,
-        "description": "Issue a scoped API key",
+        "description": "Create an API key",
         "properties": {
           "commandId": {
             "anyOf": [
@@ -16289,7 +16289,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
           },
           "consistency": {
             "anyOf": [
@@ -16300,11 +16300,11 @@
                 "type": "null"
               }
             ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
           },
           "input": {
             "$ref": "#/components/schemas/IssueApiKeyInput",
-            "description": "Validated input payload for IssueApiKey."
+            "description": "The fields for this action."
           }
         },
         "required": [
@@ -16440,7 +16440,7 @@
       },
       "MarkMediaReadyRequest": {
         "additionalProperties": false,
-        "description": "Finalize a media upload",
+        "description": "Confirm an upload",
         "properties": {
           "commandId": {
             "anyOf": [
@@ -16451,7 +16451,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
           },
           "consistency": {
             "anyOf": [
@@ -16462,11 +16462,11 @@
                 "type": "null"
               }
             ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
           },
           "input": {
             "$ref": "#/components/schemas/MarkMediaReadyInput",
-            "description": "Validated input payload for MarkMediaReady."
+            "description": "The fields for this action."
           }
         },
         "required": [
@@ -16576,7 +16576,7 @@
       },
       "ProposeAdChangeRequest": {
         "additionalProperties": false,
-        "description": "Propose an Ads Change Sheet",
+        "description": "Propose an ad change",
         "properties": {
           "commandId": {
             "anyOf": [
@@ -16587,7 +16587,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
           },
           "consistency": {
             "anyOf": [
@@ -16598,11 +16598,11 @@
                 "type": "null"
               }
             ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
           },
           "input": {
             "$ref": "#/components/schemas/ProposeAdChangeInput",
-            "description": "Validated input payload for ProposeAdChange."
+            "description": "The fields for this action."
           }
         },
         "required": [
@@ -16724,7 +16724,7 @@
       },
       "RecordReviewDecisionRequest": {
         "additionalProperties": false,
-        "description": "Record a client review decision",
+        "description": "Record a review decision",
         "properties": {
           "commandId": {
             "anyOf": [
@@ -16735,7 +16735,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
           },
           "consistency": {
             "anyOf": [
@@ -16746,11 +16746,11 @@
                 "type": "null"
               }
             ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
           },
           "input": {
             "$ref": "#/components/schemas/RecordReviewDecisionInput",
-            "description": "Validated input payload for RecordReviewDecision."
+            "description": "The fields for this action."
           }
         },
         "required": [
@@ -16825,7 +16825,7 @@
       },
       "RegisterWebhookEndpointRequest": {
         "additionalProperties": false,
-        "description": "Register a webhook endpoint",
+        "description": "Add a webhook",
         "properties": {
           "commandId": {
             "anyOf": [
@@ -16836,7 +16836,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
           },
           "consistency": {
             "anyOf": [
@@ -16847,11 +16847,11 @@
                 "type": "null"
               }
             ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
           },
           "input": {
             "$ref": "#/components/schemas/RegisterWebhookEndpointInput",
-            "description": "Validated input payload for RegisterWebhookEndpoint."
+            "description": "The fields for this action."
           }
         },
         "required": [
@@ -16941,7 +16941,7 @@
       },
       "RejectAdChangeRequest": {
         "additionalProperties": false,
-        "description": "Reject an Ads Change Sheet",
+        "description": "Reject an ad change",
         "properties": {
           "commandId": {
             "anyOf": [
@@ -16952,7 +16952,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
           },
           "consistency": {
             "anyOf": [
@@ -16963,11 +16963,11 @@
                 "type": "null"
               }
             ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
           },
           "input": {
             "$ref": "#/components/schemas/RejectAdChangeInput",
-            "description": "Validated input payload for RejectAdChange."
+            "description": "The fields for this action."
           }
         },
         "required": [
@@ -16999,7 +16999,7 @@
       },
       "RemoveMemberRequest": {
         "additionalProperties": false,
-        "description": "Remove a workspace member",
+        "description": "Remove a member",
         "properties": {
           "commandId": {
             "anyOf": [
@@ -17010,7 +17010,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
           },
           "consistency": {
             "anyOf": [
@@ -17021,11 +17021,11 @@
                 "type": "null"
               }
             ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
           },
           "input": {
             "$ref": "#/components/schemas/RemoveMemberInput",
-            "description": "Validated input payload for RemoveMember."
+            "description": "The fields for this action."
           }
         },
         "required": [
@@ -17050,7 +17050,7 @@
       },
       "RemovePaymentMethodRequest": {
         "additionalProperties": false,
-        "description": "Remove stored payment method",
+        "description": "Remove the saved card",
         "properties": {
           "commandId": {
             "anyOf": [
@@ -17061,7 +17061,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
           },
           "consistency": {
             "anyOf": [
@@ -17072,11 +17072,11 @@
                 "type": "null"
               }
             ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
           },
           "input": {
             "$ref": "#/components/schemas/RemovePaymentMethodInput",
-            "description": "Validated input payload for RemovePaymentMethod."
+            "description": "The fields for this action."
           }
         },
         "required": [
@@ -17111,7 +17111,7 @@
       },
       "RenameWorkspaceRequest": {
         "additionalProperties": false,
-        "description": "Rename workspace",
+        "description": "Update a workspace",
         "properties": {
           "commandId": {
             "anyOf": [
@@ -17122,7 +17122,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
           },
           "consistency": {
             "anyOf": [
@@ -17133,11 +17133,11 @@
                 "type": "null"
               }
             ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
           },
           "input": {
             "$ref": "#/components/schemas/RenameWorkspaceInput",
-            "description": "Validated input payload for RenameWorkspace."
+            "description": "The fields for this action."
           }
         },
         "required": [
@@ -17193,7 +17193,7 @@
       },
       "ReserveMediaUploadRequest": {
         "additionalProperties": false,
-        "description": "Reserve a media upload",
+        "description": "Reserve a media file",
         "properties": {
           "commandId": {
             "anyOf": [
@@ -17204,7 +17204,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
           },
           "consistency": {
             "anyOf": [
@@ -17215,11 +17215,11 @@
                 "type": "null"
               }
             ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
           },
           "input": {
             "$ref": "#/components/schemas/ReserveMediaUploadInput",
-            "description": "Validated input payload for ReserveMediaUpload."
+            "description": "The fields for this action."
           }
         },
         "required": [
@@ -17340,7 +17340,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
           },
           "consistency": {
             "anyOf": [
@@ -17351,11 +17351,11 @@
                 "type": "null"
               }
             ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
           },
           "input": {
             "$ref": "#/components/schemas/ReviewPostInput",
-            "description": "Validated input payload for ReviewPost."
+            "description": "The fields for this action."
           }
         },
         "required": [
@@ -17398,7 +17398,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
           },
           "consistency": {
             "anyOf": [
@@ -17409,11 +17409,11 @@
                 "type": "null"
               }
             ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
           },
           "input": {
             "$ref": "#/components/schemas/RevokeApiKeyInput",
-            "description": "Validated input payload for RevokeApiKey."
+            "description": "The fields for this action."
           }
         },
         "required": [
@@ -17456,7 +17456,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
           },
           "consistency": {
             "anyOf": [
@@ -17467,11 +17467,11 @@
                 "type": "null"
               }
             ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
           },
           "input": {
             "$ref": "#/components/schemas/RevokeConnectLinkInput",
-            "description": "Validated input payload for RevokeConnectLink."
+            "description": "The fields for this action."
           }
         },
         "required": [
@@ -17502,7 +17502,7 @@
       },
       "RevokeInvitationRequest": {
         "additionalProperties": false,
-        "description": "Revoke a pending invitation",
+        "description": "Revoke an invitation",
         "properties": {
           "commandId": {
             "anyOf": [
@@ -17513,7 +17513,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
           },
           "consistency": {
             "anyOf": [
@@ -17524,11 +17524,11 @@
                 "type": "null"
               }
             ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
           },
           "input": {
             "$ref": "#/components/schemas/RevokeInvitationInput",
-            "description": "Validated input payload for RevokeInvitation."
+            "description": "The fields for this action."
           }
         },
         "required": [
@@ -17560,7 +17560,7 @@
       },
       "RevokeReviewBatchRequest": {
         "additionalProperties": false,
-        "description": "Revoke a client review batch",
+        "description": "Revoke a review batch",
         "properties": {
           "commandId": {
             "anyOf": [
@@ -17571,7 +17571,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
           },
           "consistency": {
             "anyOf": [
@@ -17582,11 +17582,11 @@
                 "type": "null"
               }
             ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
           },
           "input": {
             "$ref": "#/components/schemas/RevokeReviewBatchInput",
-            "description": "Validated input payload for RevokeReviewBatch."
+            "description": "The fields for this action."
           }
         },
         "required": [
@@ -17618,7 +17618,7 @@
       },
       "RevokeWebhookEndpointRequest": {
         "additionalProperties": false,
-        "description": "Revoke a webhook endpoint",
+        "description": "Remove a webhook",
         "properties": {
           "commandId": {
             "anyOf": [
@@ -17629,7 +17629,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
           },
           "consistency": {
             "anyOf": [
@@ -17640,11 +17640,11 @@
                 "type": "null"
               }
             ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
           },
           "input": {
             "$ref": "#/components/schemas/RevokeWebhookEndpointInput",
-            "description": "Validated input payload for RevokeWebhookEndpoint."
+            "description": "The fields for this action."
           }
         },
         "required": [
@@ -17676,7 +17676,7 @@
       },
       "RollbackAdChangeRequest": {
         "additionalProperties": false,
-        "description": "Rollback an approved Ads Change Sheet",
+        "description": "Undo an ad change",
         "properties": {
           "commandId": {
             "anyOf": [
@@ -17687,7 +17687,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
           },
           "consistency": {
             "anyOf": [
@@ -17698,11 +17698,11 @@
                 "type": "null"
               }
             ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
           },
           "input": {
             "$ref": "#/components/schemas/RollbackAdChangeInput",
-            "description": "Validated input payload for RollbackAdChange."
+            "description": "The fields for this action."
           }
         },
         "required": [
@@ -17753,7 +17753,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
           },
           "consistency": {
             "anyOf": [
@@ -17764,11 +17764,11 @@
                 "type": "null"
               }
             ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
           },
           "input": {
             "$ref": "#/components/schemas/SchedulePostInput",
-            "description": "Validated input payload for SchedulePost."
+            "description": "The fields for this action."
           }
         },
         "required": [
@@ -17804,7 +17804,7 @@
       },
       "SetXAnalyticsOptInRequest": {
         "additionalProperties": false,
-        "description": "Toggle X analytics opt-in",
+        "description": "Turn X analytics on or off",
         "properties": {
           "commandId": {
             "anyOf": [
@@ -17815,7 +17815,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
           },
           "consistency": {
             "anyOf": [
@@ -17826,11 +17826,11 @@
                 "type": "null"
               }
             ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
           },
           "input": {
             "$ref": "#/components/schemas/SetXAnalyticsOptInInput",
-            "description": "Validated input payload for SetXAnalyticsOptIn."
+            "description": "The fields for this action."
           }
         },
         "required": [
@@ -17862,7 +17862,7 @@
       },
       "SubmitPostForReviewRequest": {
         "additionalProperties": false,
-        "description": "Submit a post for review",
+        "description": "Send a post for review",
         "properties": {
           "commandId": {
             "anyOf": [
@@ -17873,7 +17873,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
           },
           "consistency": {
             "anyOf": [
@@ -17884,11 +17884,11 @@
                 "type": "null"
               }
             ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
           },
           "input": {
             "$ref": "#/components/schemas/SubmitPostForReviewInput",
-            "description": "Validated input payload for SubmitPostForReview."
+            "description": "The fields for this action."
           }
         },
         "required": [
@@ -18035,7 +18035,7 @@
                 "type": "null"
               }
             ],
-            "description": "Optional client-generated idempotency key so retries safely deduplicate."
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
           },
           "consistency": {
             "anyOf": [
@@ -18046,11 +18046,11 @@
                 "type": "null"
               }
             ],
-            "description": "Read-your-writes consistency mode (`strong` waits for projection catch-up; `eventual` returns immediately)."
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
           },
           "input": {
             "$ref": "#/components/schemas/UpdatePostInput",
-            "description": "Validated input payload for UpdatePost."
+            "description": "The fields for this action."
           }
         },
         "required": [

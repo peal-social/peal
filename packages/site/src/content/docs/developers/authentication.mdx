@@ -1,0 +1,75 @@
+---
+title: Authentication
+description: Create an API key, choose its scopes, and keep it safe.
+sources:
+  - packages/shared/src/Roles.ts
+  - packages/domain/src/shared/Authorization.ts
+  - packages/domain/src/access/ApiKey.aggregate.ts
+---
+
+Send your API key as a bearer token with every request:
+
+<CodeGroup>
+
+```ts
+import { PealClient } from "@peal-social/sdk";
+
+// Reads PEAL_API_KEY from the environment
+const peal = new PealClient();
+```
+
+```python
+from peal_social import Peal
+
+# Reads PEAL_API_KEY from the environment
+client = Peal()
+```
+
+```bash
+curl "https://api.peal.social/v1/usage" \
+  -H "Authorization: Bearer $PEAL_API_KEY"
+```
+
+</CodeGroup>
+
+## Create a key
+
+Only workspace owners can create keys.
+
+1. Go to **Settings > API Keys** and select **Create API key**.
+2. Name it after where it will run, such as "Production website".
+3. Choose **All**, **Read Only**, or **Restricted** to pick the scopes yourself.
+4. Copy the key. Peal shows it once and can't recover it.
+
+A key belongs to one workspace, so you never have to say which one you mean.
+
+## Scopes
+
+| Scope               | Allows                                                               |
+| ------------------- | -------------------------------------------------------------------- |
+| `workspace:read`    | Read accounts, posts, reviews, members, usage, and organic analytics |
+| `workspace:write`   | Create, edit, and cancel posts, upload media, manage profiles        |
+| `workspace:publish` | Schedule posts and retry failed ones                                 |
+| `ads:read`          | Read ad accounts, results, and Change Sheets                         |
+| `ads:propose`       | Propose ad changes                                                   |
+
+Scopes don't include each other. A key that schedules posts usually needs the first three. Each page in the [API reference](/docs/api-reference) names the scope it needs.
+
+A key acts with the role of the owner who created it. If that person leaves the workspace or changes role, create a new key.
+
+## Actions no key can do
+
+Approving ad spend, managing members, creating keys, registering webhooks, and billing need someone signed in to Peal. You'll get a `403` with `HumanSessionRequired` or `HUMAN_SESSION_REQUIRED`. [See the full list](/docs/agents/permissions#what-always-needs-a-person)
+
+## Keep keys safe
+
+- Store them in environment variables or a secret manager, never in your code.
+- Don't use them in a browser or a mobile app, where anyone could read them. Call Peal from your server.
+- Use a separate key for each app, so you can revoke one without breaking the others.
+- If a key leaks, revoke it in **Settings > API Keys**. It stops working right away.
+
+## Act for other people
+
+To let other Peal users connect your app to their own workspace, register an OAuth app in **Settings > OAuth**. Peal supports OAuth 2.1 with PKCE, and tokens use the same scopes. The endpoints are listed in the [server metadata](https://api.peal.social/.well-known/oauth-authorization-server).
+
+To connect your customers' social accounts without giving them Peal logins, use [connect sessions](/docs/developers/customer-accounts).

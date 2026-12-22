@@ -1,0 +1,79 @@
+---
+title: Python SDK
+description: Install and set up the Peal client for Python, with sync and async versions.
+sources:
+  - "packages/sdk/fern/custom/python/*.py"
+---
+
+```bash
+pip install peal-social
+```
+
+## Set it up
+
+```python
+from peal_social import Peal
+
+client = Peal()
+```
+
+It reads `PEAL_API_KEY` from your environment. You can also pass settings yourself:
+
+```python
+import os
+
+from peal_social import Peal
+
+client = Peal(token=os.environ["MY_PEAL_KEY"], timeout=60.0)
+```
+
+## Make a call
+
+Methods are grouped by what they act on, and every one is listed in the [API reference](/docs/api-reference). Names use `snake_case`, including the keys inside dictionaries:
+
+```python
+view = client.posts.get("ws_northstar")
+
+for post_id, post in view.posts.items():
+    print(post_id, post.status, post.preview_text)
+```
+
+## Use it with asyncio
+
+```python
+import asyncio
+
+from peal_social import AsyncPeal
+
+
+async def main() -> None:
+    client = AsyncPeal()
+    view = await client.posts.get("ws_northstar")
+    print(len(view.posts))
+
+
+asyncio.run(main())
+```
+
+## Read the response headers
+
+```python
+response = client.posts.with_raw_response.get("ws_northstar")
+
+print(response.headers)
+print(response.data)
+```
+
+## Use it with a self-hosted server
+
+Set `PEAL_BASE_URL`, or pass the address:
+
+```python
+from peal_social import Peal
+
+client = Peal(base_url="https://peal.example.com")
+```
+
+## Source and license
+
+The code is on [GitHub](https://github.com/peal-social/peal-python-sdk) under Apache-2.0, so you can use it in closed-source products.
