@@ -5,6 +5,7 @@ interface OnboardingWelcomeViewOptions<M> {
   readonly email: string;
   readonly helpOpen: boolean;
   readonly onChangeWorkspaceName?: (value: string) => M;
+  readonly onDeleteAccount?: M;
   readonly onSelectAgency: M;
   readonly onSelectCreator: M;
   readonly onSwitchAccount: M;
@@ -200,6 +201,13 @@ export const OnboardingWelcomeView = <M>(h: Html.H<M>, options: OnboardingWelcom
                   size: "sm",
                   variant: "secondary",
                 }),
+                options.onDeleteAccount !== undefined &&
+                  PealButton(h, {
+                    children: ["Delete account"],
+                    onPress: options.onDeleteAccount,
+                    size: "sm",
+                    variant: "secondary",
+                  }),
                 options.switchAccountNotice &&
                   h.span
                     .class("text-xs text-gray-500 dark:text-obsidian-400")

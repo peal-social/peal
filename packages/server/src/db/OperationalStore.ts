@@ -11,7 +11,6 @@ export {
   type AuditCategory,
   type AuditEventRecord,
   type ByoXAppRecord,
-  type DeleteUserDataIfSafeResult,
   type DeveloperLogRecord,
   type EncryptedOAuthTokenRecord,
   type EnterpriseOAuthAppRecord,

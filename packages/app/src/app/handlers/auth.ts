@@ -296,8 +296,8 @@ export const authHandlers = {
     clearSessionPersistenceForAccount($.model.snapshot.account.id);
     setActiveBackendWorkspaceId("");
     saveOnboardingRole(null);
-    captureAppEvent("account_deleted");
     resetPostHogOnSignOut();
+    captureAppEvent("account_deleted");
 
     return $.evolve({
       ...resetSessionStatePatch($.model),
@@ -755,8 +755,8 @@ export const authHandlers = {
     }
 
     clearSessionPersistenceForAccount($.model.snapshot.account.id);
-    captureAppEvent("account_deleted");
     resetPostHogOnSignOut();
+    captureAppEvent("account_deleted");
 
     return $.evolve({
       accountDeleted: true,

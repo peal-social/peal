@@ -1052,7 +1052,7 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
           ),
       ],
       description:
-        "Permanently removes your personal profile, OAuth sign-in links, and active sessions.",
+        "Permanently removes your profile, sign-in methods and sessions. If you are the only owner of a workspace, delete that workspace or make another member an owner first.",
       footer: [
         PealButton(h, {
           children: ["Cancel"],

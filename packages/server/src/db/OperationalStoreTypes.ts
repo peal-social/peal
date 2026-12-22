@@ -259,18 +259,6 @@ export interface MemberAuthContextRecord {
   readonly membership: WorkspaceMembershipRecord;
 }
 
-export type DeleteUserDataIfSafeResult =
-  | {
-      readonly blockedWorkspaceIds: readonly string[];
-      readonly deleted: false;
-    }
-  | {
-      readonly deleted: true;
-      readonly deletedMemberships: number;
-      readonly revokedApiKeys: number;
-      readonly survivingOwnersByWorkspace: Readonly<Record<string, readonly string[]>>;
-    };
-
 export type UserDeletionSafetyResult =
   | {
       readonly allowed: false;
@@ -294,6 +282,7 @@ export const evaluateUserDeletionSafety = (
     readonly userId: string;
     readonly workspaceId: string;
   }[],
+  erasingWorkspaceIds: ReadonlySet<string> = new Set(),
 ): UserDeletionSafety => {
   const membersByWorkspace = new Map<
     string,
@@ -320,9 +309,12 @@ export const evaluateUserDeletionSafety = (
       .filter((member) => member.userId !== userId && member.role === "owner")
       .map((member) => member.userId)
       .toSorted();
-    const hasOtherMembers = members.some((member) => member.userId !== userId);
 
-    if (targetMembership?.role === "owner" && hasOtherMembers && otherOwners.length === 0) {
+    if (
+      targetMembership?.role === "owner" &&
+      otherOwners.length === 0 &&
+      !erasingWorkspaceIds.has(workspaceId)
+    ) {
       blockedWorkspaceIds.push(workspaceId);
     } else if (otherOwners.length > 0) {
       survivingOwnersByWorkspace[workspaceId] = otherOwners;
@@ -350,9 +342,6 @@ export interface OperationalStoreShape {
     { readonly deletedMemberships: number; readonly revokedApiKeys: number },
     OperationalStoreError
   >;
-  readonly deleteUserDataIfNotSoleOwner: (
-    userId: string,
-  ) => Effect.Effect<DeleteUserDataIfSafeResult, OperationalStoreError>;
   readonly deleteWorkspaceData: (
     workspaceId: string,
   ) => Effect.Effect<{ readonly purgedTables: number }, OperationalStoreError>;

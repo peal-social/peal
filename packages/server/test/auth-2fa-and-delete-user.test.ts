@@ -1,5 +1,7 @@
+import * as ObjectHost from "@alchemy.run/effect-cluster/ObjectHost";
 import { BunHttpServer } from "@effect/platform-bun";
 import { describe, expect, it } from "@effect/vitest";
+import { ErasureDeliveryFailed } from "@peal/domain";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Headers from "effect/http/Headers";
@@ -10,6 +12,8 @@ import * as NetAddress from "effect/net/NetAddress";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import { SqlClient } from "effect/sql/SqlClient";
+import * as TestClock from "effect/testing/TestClock";
 import { AdAdapterRegistryLive, SocialAdapterRegistryLive } from "../src/adapters/Registry.ts";
 import { AuthService, AuthServiceLive, SessionLive } from "../src/auth/AuthService.ts";
 import {
@@ -32,8 +36,12 @@ import { MediaStorageMemory } from "../src/media/MediaStorage.ts";
 import { PublicHttpFake } from "../src/outbound/PublicHttp.ts";
 import { makeAdExecutorMemory, makePealRuntimeInMemory } from "../src/runtime/PealRuntime.ts";
 import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
-import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
-import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
+import { PostHogService, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
+import {
+  ErasureCascadeLive,
+  eraseWorkspaceCascade,
+  runUserCleanupOnce,
+} from "../src/workers/ErasureWorker.ts";
 import { PublishDispatcherLive } from "../src/workers/PostDispatchWorker.ts";
 
 const postgresUrl = process.env["PEAL_TEST_POSTGRES_URL"];
@@ -216,7 +224,11 @@ class Rfc6265CookieJar {
   }
 }
 
-const buildMemoryAppLayer = (input: { readonly apiUrl: string; readonly appUrl: string }) => {
+const buildMemoryAppLayer = (input: {
+  readonly apiUrl: string;
+  readonly appUrl: string;
+  readonly posthogLayer?: Layer.Layer<PostHogService>;
+}) => {
   const cfg = ServerConfigTest({
     apiUrl: input.apiUrl,
     appUrl: input.appUrl,
@@ -232,7 +244,7 @@ const buildMemoryAppLayer = (input: { readonly apiUrl: string; readonly appUrl: 
     fakeHttp,
     OperationalStoreMemory,
     MailerMemory,
-    PostHogServiceMemory,
+    input.posthogLayer ?? PostHogServiceMemory,
     MediaStorageMemory,
     SocialAdapterRegistryLive.pipe(Layer.provide(fakeHttp)),
     AdAdapterRegistryLive.pipe(Layer.provide(fakeHttp)),
@@ -892,7 +904,8 @@ describe("POST /api/auth/delete-user account deletion & security invariants", ()
           const membershipsAfter409 = yield* store.listMembershipsForUser(alice.id);
           expect(membershipsAfter409.length).toBe(2);
 
-          // 8. Promote Bob to co-owner of `ws_shared` (while Alice stays sole member of `ws_solo`)
+          // 8. Promote Bob to co-owner of `ws_shared` — Alice is still the sole owner of `ws_solo`,
+          //    so deletion MUST still be blocked with 409 until `ws_solo` is erased.
           yield* store.upsertMembership({
             email: bob.email,
             mfaEnabled: false,
@@ -901,6 +914,19 @@ describe("POST /api/auth/delete-user account deletion & security invariants", ()
             userId: bob.id,
             workspaceId: "ws_shared",
           });
+
+          const stillSoleOnSoloWsRes = yield* callAuth(aliceJar, "/api/auth/delete-user", {
+            body: { password: alicePassword },
+          });
+          expect(stillSoleOnSoloWsRes.status).toBe(409);
+          const stillSoleOnSoloWsBody = yield* decodeResponseJson(
+            stillSoleOnSoloWsRes,
+            ErrorBodySchema,
+          );
+          expect(stillSoleOnSoloWsBody.code).toBe("SOLE_WORKSPACE_OWNER");
+
+          // Erase `ws_solo` so Alice is no longer the sole owner of any workspace.
+          yield* eraseWorkspaceCascade({ workspaceId: "ws_solo" });
 
           // 9. Valid account deletion with right password MUST return 200, expire session cookies,
           //    invalidate the session, remove Alice + memberships, and revoke Alice's API keys & OAuth tokens
@@ -1061,6 +1087,14 @@ describe("POST /api/auth/delete-user account deletion & security invariants", ()
           name: "OAuth User",
           role: "owner",
           userId,
+          workspaceId: "ws_oauth_solo",
+        });
+        yield* store.upsertMembership({
+          email: "oauth-co-owner@peal.example",
+          mfaEnabled: false,
+          name: "OAuth Co-Owner",
+          role: "owner",
+          userId: "usr_oauth_co_owner",
           workspaceId: "ws_oauth_solo",
         });
 
@@ -1246,6 +1280,329 @@ describe("POST /api/auth/delete-user account deletion & security invariants", ()
         }).pipe(Effect.provide(sharedLayer));
       }),
   );
+
+  it.live(
+    "blocks sole owner of a one-member workspace without mutating data, then allows deletion once an erasure job exists",
+    () =>
+      Effect.gen(function* () {
+        const apiUrl = "https://api.peal.example";
+        const appUrl = "https://app.peal.example";
+        const appLayer = buildMemoryAppLayer({ apiUrl, appUrl });
+        const sharedContext = yield* Layer.build(appLayer);
+        const sharedLayer = Layer.succeedContext(sharedContext);
+        const httpLayer = PealFullServerRoutes.pipe(Layer.provide(sharedLayer));
+        const { dispose, handler } = HttpRouter.toWebHandler(httpLayer, { disableLogger: true });
+        yield* Effect.addFinalizer(() => Effect.promise(dispose));
+
+        yield* Effect.gen(function* () {
+          const store = yield* OperationalStore;
+          const password = "SoloOwnerPass!2026";
+          const jar = new Rfc6265CookieJar();
+          const signUpRes = yield* Effect.promise(() =>
+            handler(
+              new Request(`${apiUrl}/api/auth/sign-up/email`, {
+                body: JSON.stringify({
+                  email: "single-member-owner@peal.example",
+                  name: "Single Owner",
+                  password,
+                }),
+                headers: { "content-type": "application/json", origin: appUrl },
+                method: "POST",
+              }),
+            ),
+          );
+          expect(signUpRes.status).toBe(200);
+          jar.applyResponse(signUpRes);
+          const signUpBody = yield* decodeResponseJson(signUpRes, SignUpResponseSchema);
+          const user = signUpBody.user;
+          const wsId = "ws_single_member_block";
+
+          yield* store.upsertMembership({
+            email: user.email,
+            mfaEnabled: false,
+            name: user.name,
+            role: "owner",
+            userId: user.id,
+            workspaceId: wsId,
+          });
+          yield* store.saveEncryptedToken({
+            accessTokenCiphertext: "v1:synthetic_ciphertext",
+            accountKind: "social",
+            accountRefId: "acc_single_x",
+            expiresAtMs: null,
+            externalAccountId: "ext_single_x",
+            handle: "@singleowner",
+            loginCustomerId: null,
+            platform: "x",
+            refreshTokenCiphertext: null,
+            scopes: "tweet.write",
+            serviceUrl: null,
+            workspaceId: wsId,
+            xAnalyticsOptIn: false,
+          });
+          yield* store.enqueueJob({
+            fingerprint: "fp_single_pub",
+            id: "job_single_pub",
+            kind: "publishPost",
+            maxAttempts: 3,
+            payloadJson: "{}",
+            runAtMs: Date.now() + 60_000,
+            targetRef: "post_single_1",
+            workspaceId: wsId,
+          });
+
+          const blockedRes = yield* Effect.promise(() =>
+            handler(
+              new Request(`${apiUrl}/api/auth/delete-user`, {
+                body: JSON.stringify({ password }),
+                headers: {
+                  "content-type": "application/json",
+                  cookie: jar.toHeader(),
+                  origin: appUrl,
+                },
+                method: "POST",
+              }),
+            ),
+          );
+          expect(blockedRes.status).toBe(409);
+          const blockedBody = yield* decodeResponseJson(blockedRes, ErrorBodySchema);
+          expect(blockedBody.code).toBe("SOLE_WORKSPACE_OWNER");
+          expect(blockedBody.message).toContain("Settings → General");
+          expect(blockedBody.message).toContain("try again in a minute");
+
+          // User, session, membership, stored token, and scheduled job MUST all remain intact.
+          const sessionStillActiveRes = yield* Effect.promise(() =>
+            handler(
+              new Request(`${apiUrl}/api/session`, {
+                headers: { cookie: jar.toHeader(), origin: appUrl },
+              }),
+            ),
+          );
+          const sessionStillActive = yield* decodeResponseJson(
+            sessionStillActiveRes,
+            SessionResponseSchema,
+          );
+          expect(sessionStillActive.authenticated).toBe(true);
+          const membershipStillPresent = yield* store.getMembership(wsId, user.id);
+          const tokensStillPresent = yield* store.listWorkspaceTokens(wsId);
+          const jobStillPresent = yield* store.getJob("job_single_pub");
+          expect(membershipStillPresent).not.toBeNull();
+          expect(tokensStillPresent.length).toBe(1);
+          expect(jobStillPresent).not.toBeNull();
+
+          // Once an erasure job exists for the workspace, deleting the personal account is allowed.
+          yield* store.enqueueJob({
+            fingerprint: null,
+            id: `erasure_${wsId}`,
+            kind: "erasure",
+            maxAttempts: 5,
+            payloadJson: JSON.stringify({ workspaceId: wsId }),
+            runAtMs: Date.now() + 60_000,
+            targetRef: wsId,
+            workspaceId: wsId,
+          });
+
+          const allowedRes = yield* Effect.promise(() =>
+            handler(
+              new Request(`${apiUrl}/api/auth/delete-user`, {
+                body: JSON.stringify({ password }),
+                headers: {
+                  "content-type": "application/json",
+                  cookie: jar.toHeader(),
+                  origin: appUrl,
+                },
+                method: "POST",
+              }),
+            ),
+          );
+          expect(allowedRes.status).toBe(200);
+          const membershipsAfterAllowed = yield* store.listMembershipsForUser(user.id);
+          expect(membershipsAfterAllowed).toEqual([]);
+        }).pipe(Effect.provide(sharedLayer));
+      }),
+  );
+
+  it.effect(
+    "delays PostHog person erasure for 60 seconds after account deletion and erases once due",
+    () =>
+      Effect.gen(function* () {
+        const apiUrl = "https://api.peal.example";
+        const appUrl = "https://app.peal.example";
+        const appLayer = buildMemoryAppLayer({ apiUrl, appUrl });
+        const sharedContext = yield* Layer.build(appLayer);
+        const sharedLayer = Layer.succeedContext(sharedContext);
+        const httpLayer = PealFullServerRoutes.pipe(Layer.provide(sharedLayer));
+        const { dispose, handler } = HttpRouter.toWebHandler(httpLayer, { disableLogger: true });
+        yield* Effect.addFinalizer(() => Effect.promise(dispose));
+
+        yield* Effect.gen(function* () {
+          const store = yield* OperationalStore;
+          const posthog = yield* PostHogService;
+          const password = "PostHogDelayPass!2026";
+          const jar = new Rfc6265CookieJar();
+
+          const signUpRes = yield* Effect.promise(() =>
+            handler(
+              new Request(`${apiUrl}/api/auth/sign-up/email`, {
+                body: JSON.stringify({
+                  email: "posthog-delay@peal.example",
+                  name: "PostHog Delay User",
+                  password,
+                }),
+                headers: { "content-type": "application/json", origin: appUrl },
+                method: "POST",
+              }),
+            ),
+          );
+          expect(signUpRes.status).toBe(200);
+          jar.applyResponse(signUpRes);
+          const signUpBody = yield* decodeResponseJson(signUpRes, SignUpResponseSchema);
+          const userId = signUpBody.user.id;
+
+          const deleteRes = yield* Effect.promise(() =>
+            handler(
+              new Request(`${apiUrl}/api/auth/delete-user`, {
+                body: JSON.stringify({ password }),
+                headers: {
+                  "content-type": "application/json",
+                  cookie: jar.toHeader(),
+                  origin: appUrl,
+                },
+                method: "POST",
+              }),
+            ),
+          );
+          expect(deleteRes.status).toBe(200);
+
+          const afterDeleteMs = Date.now();
+          yield* TestClock.setTime(afterDeleteMs);
+
+          const cleanupJob = yield* store.getJob(`user_cleanup_${userId}`);
+          expect(cleanupJob?.kind).toBe("userCleanup");
+          expect(cleanupJob?.status).toBe("pending");
+
+          // Before 60 seconds have elapsed, no PostHog erasure runs.
+          const immediateRun = yield* runUserCleanupOnce();
+          const erasuresImmediate = yield* posthog.getErasures;
+          expect(immediateRun).toEqual({ cleanedUsers: 0, failedCleanups: 0 });
+          expect(erasuresImmediate).toEqual([]);
+
+          yield* TestClock.adjust("50 seconds");
+          const prematureRun = yield* runUserCleanupOnce();
+          const erasuresPremature = yield* posthog.getErasures;
+          expect(prematureRun).toEqual({ cleanedUsers: 0, failedCleanups: 0 });
+          expect(erasuresPremature).toEqual([]);
+
+          // After 60 seconds total, the cleanup job runs and erases the user in PostHog.
+          yield* TestClock.adjust("10 seconds");
+          const dueRun = yield* runUserCleanupOnce();
+          const erasuresAfterDue = yield* posthog.getErasures;
+          expect(dueRun).toEqual({ cleanedUsers: 1, failedCleanups: 0 });
+          expect(erasuresAfterDue).toContain(userId);
+        }).pipe(Effect.provide(sharedLayer));
+      }),
+  );
+
+  it.effect(
+    "returns 200 when PostHog erasure fails, requeues job with lastError, and completes once PostHog recovers",
+    () =>
+      Effect.gen(function* () {
+        let shouldFailPostHog = true;
+        const flakyPostHogLayer = Layer.effect(
+          PostHogService,
+          Effect.gen(function* () {
+            const inner = yield* PostHogService;
+
+            return {
+              ...inner,
+              erasePerson: (distinctId) =>
+                Effect.suspend(() =>
+                  shouldFailPostHog
+                    ? Effect.fail(new ErasureDeliveryFailed({ reason: "PostHog 503 unavailable" }))
+                    : inner.erasePerson(distinctId),
+                ),
+            };
+          }),
+        ).pipe(Layer.provide(PostHogServiceMemory));
+
+        const apiUrl = "https://api.peal.example";
+        const appUrl = "https://app.peal.example";
+        const appLayer = buildMemoryAppLayer({
+          apiUrl,
+          appUrl,
+          posthogLayer: flakyPostHogLayer,
+        });
+        const sharedContext = yield* Layer.build(appLayer);
+        const sharedLayer = Layer.succeedContext(sharedContext);
+        const httpLayer = PealFullServerRoutes.pipe(Layer.provide(sharedLayer));
+        const { dispose, handler } = HttpRouter.toWebHandler(httpLayer, { disableLogger: true });
+        yield* Effect.addFinalizer(() => Effect.promise(dispose));
+
+        yield* Effect.gen(function* () {
+          const store = yield* OperationalStore;
+          const posthog = yield* PostHogService;
+          const password = "PostHogRetryPass!2026";
+          const jar = new Rfc6265CookieJar();
+
+          const signUpRes = yield* Effect.promise(() =>
+            handler(
+              new Request(`${apiUrl}/api/auth/sign-up/email`, {
+                body: JSON.stringify({
+                  email: "posthog-retry@peal.example",
+                  name: "PostHog Retry User",
+                  password,
+                }),
+                headers: { "content-type": "application/json", origin: appUrl },
+                method: "POST",
+              }),
+            ),
+          );
+          expect(signUpRes.status).toBe(200);
+          jar.applyResponse(signUpRes);
+          const signUpBody = yield* decodeResponseJson(signUpRes, SignUpResponseSchema);
+          const userId = signUpBody.user.id;
+
+          // Deletion still returns 200 immediately even though PostHog is failing.
+          const deleteRes = yield* Effect.promise(() =>
+            handler(
+              new Request(`${apiUrl}/api/auth/delete-user`, {
+                body: JSON.stringify({ password }),
+                headers: {
+                  "content-type": "application/json",
+                  cookie: jar.toHeader(),
+                  origin: appUrl,
+                },
+                method: "POST",
+              }),
+            ),
+          );
+          expect(deleteRes.status).toBe(200);
+
+          yield* TestClock.setTime(Date.now());
+          yield* TestClock.adjust("60 seconds");
+
+          const failedRun = yield* runUserCleanupOnce();
+          expect(failedRun).toEqual({ cleanedUsers: 0, failedCleanups: 1 });
+          const requeuedJob = yield* store.getJob(`user_cleanup_${userId}`);
+          const erasuresAfterFailure = yield* posthog.getErasures;
+          expect(requeuedJob?.status).toBe("pending");
+          expect(requeuedJob?.attempts).toBe(1);
+          expect(requeuedJob?.lastError).toContain("PostHog 503 unavailable");
+          expect(erasuresAfterFailure).toEqual([]);
+
+          // Once PostHog recovers and backoff elapses, the retry succeeds.
+          shouldFailPostHog = false;
+          yield* TestClock.adjust("2 minutes");
+
+          const recoveredRun = yield* runUserCleanupOnce();
+          expect(recoveredRun).toEqual({ cleanedUsers: 1, failedCleanups: 0 });
+          const completedJob = yield* store.getJob(`user_cleanup_${userId}`);
+          const erasuresAfterRecovery = yield* posthog.getErasures;
+          expect(completedJob?.status).toBe("completed");
+          expect(erasuresAfterRecovery).toContain(userId);
+        }).pipe(Effect.provide(sharedLayer));
+      }),
+  );
 });
 
 describe.skipIf(!postgresUrl)(
@@ -1317,6 +1674,8 @@ describe.skipIf(!postgresUrl)(
           yield* Effect.addFinalizer(() => Effect.promise(dispose));
 
           yield* Effect.gen(function* () {
+            const sql = yield* SqlClient;
+            yield* ObjectHost.migrate(sql);
             const store = yield* OperationalStore;
             const betterAuth = yield* PealBetterAuth;
 
@@ -1512,7 +1871,8 @@ describe.skipIf(!postgresUrl)(
             const membershipsAfterSole = yield* store.listMembershipsForUser(user.id);
             expect(membershipsAfterSole.length).toBe(2);
 
-            // Promote sibling to co-owner so account deletion is safe
+            // Promote sibling to co-owner of `workspaceId` — Alice is still the sole owner of `soloWorkspaceId`,
+            // so deletion MUST still return 409 until `soloWorkspaceId` is erased.
             yield* store.upsertMembership({
               email: sibling.user.email,
               mfaEnabled: false,
@@ -1521,6 +1881,26 @@ describe.skipIf(!postgresUrl)(
               userId: siblingUserId,
               workspaceId,
             });
+
+            const stillSolePgRes = yield* Effect.promise(() =>
+              handler(
+                new Request(`${apiUrl}/api/auth/delete-user`, {
+                  body: JSON.stringify({ password }),
+                  headers: {
+                    "content-type": "application/json",
+                    cookie: alice.jar.toHeader(),
+                    origin: appUrl,
+                  },
+                  method: "POST",
+                }),
+              ),
+            );
+            expect(stillSolePgRes.status).toBe(409);
+            const stillSolePgBody = yield* decodeResponseJson(stillSolePgRes, ErrorBodySchema);
+            expect(stillSolePgBody.code).toBe("SOLE_WORKSPACE_OWNER");
+            expect((yield* store.listMembershipsForUser(user.id)).length).toBe(2);
+
+            yield* eraseWorkspaceCascade({ workspaceId: soloWorkspaceId });
 
             // Right password succeeds: removes memberships + revokes API key, cascades 2FA/OAuth/solo SAML,
             // and preserves shared workspace SAML by transferring ownership to sibling co-owner.
@@ -1656,12 +2036,72 @@ describe.skipIf(!postgresUrl)(
             expect(raceMembersAfter.filter((m) => m.role === "owner").length).toBe(1);
             expect(raceMembersAfter.some((m) => m.userId === raceEditorC.user.id)).toBe(true);
 
+            // Postgres sole-owner exemption when a `kind = 'erasure'` job exists for the workspace
+            const erasingWsId = `ws_pg_erasing_${suffix}`;
+            const erasingOwner = yield* signUpPg(
+              `pg-erasing-${suffix}@peal.example`,
+              "PG Erasing Owner",
+              "PgErasingPass!2026",
+            );
+            yield* store.upsertMembership({
+              email: erasingOwner.user.email,
+              mfaEnabled: false,
+              name: erasingOwner.user.name,
+              role: "owner",
+              userId: erasingOwner.user.id,
+              workspaceId: erasingWsId,
+            });
+            const blockedBeforeErasureJob = yield* Effect.promise(() =>
+              handler(
+                new Request(`${apiUrl}/api/auth/delete-user`, {
+                  body: JSON.stringify({ password: erasingOwner.password }),
+                  headers: {
+                    "content-type": "application/json",
+                    cookie: erasingOwner.jar.toHeader(),
+                    origin: appUrl,
+                  },
+                  method: "POST",
+                }),
+              ),
+            );
+            expect(blockedBeforeErasureJob.status).toBe(409);
+
+            yield* store.enqueueJob({
+              fingerprint: null,
+              id: `erasure_${erasingWsId}`,
+              kind: "erasure",
+              maxAttempts: 5,
+              payloadJson: JSON.stringify({ workspaceId: erasingWsId }),
+              runAtMs: Date.now() + 60_000,
+              targetRef: erasingWsId,
+              workspaceId: erasingWsId,
+            });
+            const allowedWithErasureJob = yield* Effect.promise(() =>
+              handler(
+                new Request(`${apiUrl}/api/auth/delete-user`, {
+                  body: JSON.stringify({ password: erasingOwner.password }),
+                  headers: {
+                    "content-type": "application/json",
+                    cookie: erasingOwner.jar.toHeader(),
+                    origin: appUrl,
+                  },
+                  method: "POST",
+                }),
+              ),
+            );
+            expect(allowedWithErasureJob.status).toBe(200);
+            const erasingOwnerMembershipsAfter = yield* store.listMembershipsForUser(
+              erasingOwner.user.id,
+            );
+            expect(erasingOwnerMembershipsAfter).toEqual([]);
+
             // Clean up synthetic test workspace rows & SAML provider
             yield* betterAuth.disableSamlProvider(sharedSamlProviderId);
             yield* betterAuth.revokeOAuthClient(pgClient.clientId);
             yield* store.deleteWorkspaceData(workspaceId);
             yield* store.deleteWorkspaceData(soloWorkspaceId);
             yield* store.deleteWorkspaceData(raceWsId);
+            yield* store.deleteWorkspaceData(erasingWsId);
           }).pipe(Effect.provide(sharedLayer));
         }),
     );

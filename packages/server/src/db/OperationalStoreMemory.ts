@@ -7,7 +7,6 @@ import type {
   ApiKeyAuthContextRecord,
   AuditEventRecord,
   ByoXAppRecord,
-  DeleteUserDataIfSafeResult,
   DeveloperLogRecord,
   EncryptedOAuthTokenRecord,
   EnterpriseOAuthAppRecord,
@@ -125,7 +124,12 @@ const evaluateMemoryUserDeletionSafety = (
     }
   }
 
-  const safety = evaluateUserDeletionSafety(userId, relevantMembers);
+  const erasingWorkspaceIds = new Set(
+    Array.from(state.jobs.values()).flatMap((rec) =>
+      rec.job.kind === "erasure" ? [rec.job.workspaceId] : [],
+    ),
+  );
+  const safety = evaluateUserDeletionSafety(userId, relevantMembers, erasingWorkspaceIds);
   if (safety.blockedWorkspaceIds.length > 0) {
     return { allowed: false, blockedWorkspaceIds: safety.blockedWorkspaceIds };
   }
@@ -601,35 +605,6 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           );
 
           return [{ deletedMemberships, revokedApiKeys }, nextState] as const;
-        }),
-
-      deleteUserDataIfNotSoleOwner: (userId) =>
-        Ref.modify(stateRef, (state): readonly [DeleteUserDataIfSafeResult, MemoryStoreState] => {
-          const safety = evaluateMemoryUserDeletionSafety(state, userId);
-          if (!safety.allowed) {
-            return [
-              {
-                blockedWorkspaceIds: safety.blockedWorkspaceIds,
-                deleted: false as const,
-              },
-              state,
-            ] as const;
-          }
-
-          const { deletedMemberships, nextState, revokedApiKeys } = removeUserFromMemoryState(
-            state,
-            userId,
-          );
-
-          return [
-            {
-              deleted: true as const,
-              deletedMemberships,
-              revokedApiKeys,
-              survivingOwnersByWorkspace: safety.survivingOwnersByWorkspace,
-            },
-            nextState,
-          ] as const;
         }),
 
       deleteWorkspaceData: (workspaceId) =>

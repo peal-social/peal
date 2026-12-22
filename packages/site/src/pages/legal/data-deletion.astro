@@ -108,14 +108,17 @@ const sections: readonly LegalTocItem[] = [
   <h3>Delete your personal Peal account</h3>
   <p>
     To delete your personal account, choose <strong>Delete Account</strong> in
-    account settings. Deleting your account removes your user profile, workspace
-    memberships, and sign-in data, and revokes your API keys. Revoked key
-    records stay with the workspace until it is deleted. It does not queue a
-    workspace erasure job or delete stored social/ad tokens for a workspace. If
-    you are the sole owner of a shared workspace, promote another owner, remove
-    other members, or delete the workspace first before deleting your personal
-    account. If you own a workspace and want its tokens, posts, media, and
-    analytics erased, delete the workspace first using the steps above.
+    account settings. If you are the only owner of a workspace, first delete
+    that workspace using the steps above, or make another member an owner. Peal
+    does not delete an account while it is the only owner of a workspace, so no
+    connected account, token or scheduled post is left behind without an owner.
+  </p>
+  <p>
+    Deleting your account removes your user profile, workspace memberships and
+    sign-in data, and revokes your API keys. Posts you created in a workspace
+    that has another owner stay in that workspace, and so do revoked key
+    records, until it is deleted. On Peal Cloud, we also ask PostHog to delete
+    your analytics profile, events and screen recordings.
   </p>
 
   <h2 id="revoke-on-meta">Revoke on Facebook, Instagram &amp; Threads</h2>
@@ -185,6 +188,11 @@ const sections: readonly LegalTocItem[] = [
       links, and operational audit records for that workspace. One marker
       containing no personal data stays so the deleted workspace cannot be
       recreated by mistake.
+    </li>
+    <li>
+      <strong>Deleted when you delete your account</strong>: Your profile,
+      sign-in data and workspace memberships are deleted immediately. PostHog
+      deletes your analytics profile, events and recordings within 30 days.
     </li>
     <li>
       <strong>Billing records</strong>: Where required by tax or accounting law,

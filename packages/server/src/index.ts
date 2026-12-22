@@ -28,7 +28,6 @@ export {
   sha256Hex,
   type AuditEventRecord,
   type ByoXAppRecord,
-  type DeleteUserDataIfSafeResult,
   type DeveloperLogRecord,
   type EncryptedOAuthTokenRecord,
   type EnterpriseOAuthAppRecord,

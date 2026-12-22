@@ -736,14 +736,15 @@ export const runErasureOnce = (
   });
 
 /**
- * Claims pending `userCleanup` fallback jobs enqueued when Better Auth `afterDelete`
- * exhausts bounded retries, ensuring ghost owner memberships and API keys are purged.
+ * Claims pending `userCleanup` jobs enqueued after account deletion, idempotently purging any
+ * remaining operational memberships and API keys and erasing the user's PostHog analytics profile.
  */
 export const runUserCleanupOnce = (
   limit = 10,
-): Effect.Effect<UserCleanupRunSummary, never, OperationalStore> =>
+): Effect.Effect<UserCleanupRunSummary, never, OperationalStore | PostHogService> =>
   Effect.gen(function* () {
     const store = yield* OperationalStore;
+    const posthog = yield* PostHogService;
     const jobs = yield* store.claimDueJobs("userCleanup", limit).pipe(
       orElseWarnWorkerFailure({
         fallback: () => [],
@@ -790,7 +791,9 @@ export const runUserCleanupOnce = (
             return;
           }
 
-          const outcome = yield* store.deleteUserData(parsed.userId).pipe(Effect.result);
+          const outcome = yield* store
+            .deleteUserData(parsed.userId)
+            .pipe(Effect.andThen(posthog.erasePerson(parsed.userId)), Effect.result);
           if (Result.isFailure(outcome)) {
             const nowMs = yield* Clock.currentTimeMillis;
             const canRetry = job.attempts < job.maxAttempts;
