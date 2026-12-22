@@ -38,6 +38,7 @@ import {
   ApproveAdChange,
   MarkAdChangeFailed,
   MarkAdChangeRollbackFailed,
+  MarkAdChangeRolledBack,
   ProposalNotFound,
   ProposeAdChange,
   RollbackAdChange,
@@ -350,6 +351,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
             proposalId,
             requestedBy: ownerId,
             targetRef: "campaign:camp_1",
+            twoPhase: true,
             workspaceId: wsId,
           }),
         ),
@@ -2340,6 +2342,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
             proposalId,
             requestedBy: owner,
             targetRef: "campaign:camp_eu_1",
+            twoPhase: true,
             workspaceId: ws,
           }),
         ),
@@ -2410,6 +2413,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
             proposalId,
             requestedBy: owner,
             targetRef: "campaign:camp_eu_1",
+            twoPhase: true,
             workspaceId: ws,
           }),
         ),
@@ -2684,6 +2688,199 @@ describe("Ads Change Sheet & Analytics separation", () => {
         ),
         Story.view(WorkspaceAds, ws, (view) => {
           expect(view.proposals[proposalId]?.status).toBe("verified");
+        }),
+      );
+    },
+  );
+
+  it.live(
+    "replays pre-#1114 AdChangeRollbackRequested (without twoPhase) as rolledBack while twoPhase: true evolves to executing",
+    () => {
+      const ws = WorkspaceId.make("ws_rb_legacy_replay");
+      const owner = UserId.make("usr_rb_legacy_owner");
+      const adAccountId = AdAccountId.make("adacct_rb_legacy");
+      const legacyProposalId = AdChangeProposalId.make("prop_rb_legacy");
+      const twoPhaseProposalId = AdChangeProposalId.make("prop_rb_two_phase");
+      const accountRef = AdAccount.ref(adAccountId);
+      const legacyRef = AdChangeProposal.ref(legacyProposalId);
+      const twoPhaseRef = AdChangeProposal.ref(twoPhaseProposalId);
+
+      return adsStory(
+        Story.given(
+          accountRef,
+          new AdAccountConnected({
+            adAccountId,
+            currency: "USD",
+            defaultAttributionWindow: "1d_view_7d_click",
+            displayName: "Replay Meta",
+            externalAccountId: "act_rb_replay",
+            network: "meta",
+            vaultRef: "vault:rb:replay",
+            workspaceId: ws,
+          }),
+          new AdAccountWritesConfigured({
+            adAccountId,
+            ceiling: {
+              currency: "USD",
+              dailyBudgetCapCents: 20_000,
+              monthlySpendCeilingCents: 200_000,
+            },
+            status: "writesApproved",
+            workspaceId: ws,
+          }),
+        ),
+        // 1. Legacy pre-#1114 stream: ends at AdChangeRollbackRequested WITHOUT `twoPhase`
+        Story.given(
+          legacyRef,
+          new AdChangeProposed({
+            adAccountId,
+            campaignId: null,
+            currentValue: "5000",
+            estimatedDailySpendDeltaCents: 1000,
+            field: "dailyBudgetCents",
+            kind: "updateBudget",
+            linkedPostId: null,
+            network: "meta",
+            proposalId: legacyProposalId,
+            proposedByKind: "member",
+            proposedDailyBudgetCents: 6000,
+            proposedValue: "6000",
+            rationale: "Legacy rollback replay",
+            targetRef: "campaign:cmp_legacy",
+            workspaceId: ws,
+          }),
+          new AdChangeApproved({
+            adAccountId,
+            approvedBy: owner,
+            approvedWithinCeiling: true,
+            ceilingDailyBudgetCapCents: 20_000,
+            ceilingMonthlySpendCents: 200_000,
+            field: "dailyBudgetCents",
+            kind: "updateBudget",
+            network: "meta",
+            previousTargetDailyBudgetCents: 0,
+            proposalId: legacyProposalId,
+            proposedDailyBudgetCents: 6000,
+            proposedValue: "6000",
+            targetRef: "campaign:cmp_legacy",
+            workspaceId: ws,
+          }),
+          new AdChangeVerified({
+            liveVerifiedValue: "6000",
+            previousValueSnapshot: "5000",
+            proposalId: legacyProposalId,
+            workspaceId: ws,
+          }),
+          new AdChangeRollbackRequested({
+            adAccountId,
+            expectedTargetDailyBudgetCents: 6000,
+            field: "dailyBudgetCents",
+            kind: "updateBudget",
+            network: "meta",
+            previousTargetDailyBudgetCents: 0,
+            previousValueSnapshot: "5000",
+            proposalId: legacyProposalId,
+            requestedBy: owner,
+            targetRef: "campaign:cmp_legacy",
+            workspaceId: ws,
+          }),
+        ),
+        // 2. New two-phase stream: AdChangeRollbackRequested WITH `twoPhase: true`
+        Story.given(
+          twoPhaseRef,
+          new AdChangeProposed({
+            adAccountId,
+            campaignId: null,
+            currentValue: "5000",
+            estimatedDailySpendDeltaCents: 1000,
+            field: "dailyBudgetCents",
+            kind: "updateBudget",
+            linkedPostId: null,
+            network: "meta",
+            proposalId: twoPhaseProposalId,
+            proposedByKind: "member",
+            proposedDailyBudgetCents: 6000,
+            proposedValue: "6000",
+            rationale: "Two-phase rollback replay",
+            targetRef: "campaign:cmp_two_phase",
+            workspaceId: ws,
+          }),
+          new AdChangeApproved({
+            adAccountId,
+            approvedBy: owner,
+            approvedWithinCeiling: true,
+            ceilingDailyBudgetCapCents: 20_000,
+            ceilingMonthlySpendCents: 200_000,
+            field: "dailyBudgetCents",
+            kind: "updateBudget",
+            network: "meta",
+            previousTargetDailyBudgetCents: 0,
+            proposalId: twoPhaseProposalId,
+            proposedDailyBudgetCents: 6000,
+            proposedValue: "6000",
+            targetRef: "campaign:cmp_two_phase",
+            workspaceId: ws,
+          }),
+          new AdChangeVerified({
+            liveVerifiedValue: "6000",
+            previousValueSnapshot: "5000",
+            proposalId: twoPhaseProposalId,
+            workspaceId: ws,
+          }),
+          new AdChangeRollbackRequested({
+            adAccountId,
+            expectedTargetDailyBudgetCents: 6000,
+            field: "dailyBudgetCents",
+            kind: "updateBudget",
+            network: "meta",
+            previousTargetDailyBudgetCents: 0,
+            previousValueSnapshot: "5000",
+            proposalId: twoPhaseProposalId,
+            requestedBy: owner,
+            targetRef: "campaign:cmp_two_phase",
+            twoPhase: true,
+            workspaceId: ws,
+          }),
+        ),
+        Story.provide(CurrentActor, humanMember(ws, owner, "owner")),
+        // WorkspaceAds view reflects legacy -> rolledBack and twoPhase -> executing
+        Story.view(WorkspaceAds, ws, (view) => {
+          expect(view.proposals[legacyProposalId]?.status).toBe("rolledBack");
+          expect(view.proposals[twoPhaseProposalId]?.status).toBe("executing");
+        }),
+        // Aggregate state for legacy proposal is rolledBack: MarkAdChangeRollbackFailed is a no-op
+        // (would revert to verified if aggregate had erroneously evolved to executing!)
+        Story.provide(CurrentActor, system("ads-worker")),
+        Story.when(
+          new MarkAdChangeRollbackFailed({
+            errorMessage: "should be ignored on already-rolledBack legacy stream",
+            proposalId: legacyProposalId,
+            workspaceId: ws,
+          }),
+        ),
+        Story.provide(CurrentActor, humanMember(ws, owner, "owner")),
+        Story.view(WorkspaceAds, ws, (view) => {
+          expect(view.proposals[legacyProposalId]?.status).toBe("rolledBack");
+        }),
+        // Aggregate state for twoPhase proposal is executing (rollbackInFlight: true):
+        // MarkAdChangeRolledBack completes the transition to rolledBack
+        Story.provide(CurrentActor, system("ads-worker")),
+        Story.when(
+          new MarkAdChangeRolledBack({
+            proposalId: twoPhaseProposalId,
+            workspaceId: ws,
+          }),
+        ),
+        Story.then(
+          twoPhaseRef,
+          new AdChangeRolledBack({
+            proposalId: twoPhaseProposalId,
+            workspaceId: ws,
+          }),
+        ),
+        Story.provide(CurrentActor, humanMember(ws, owner, "owner")),
+        Story.view(WorkspaceAds, ws, (view) => {
+          expect(view.proposals[twoPhaseProposalId]?.status).toBe("rolledBack");
         }),
       );
     },

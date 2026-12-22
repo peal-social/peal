@@ -496,16 +496,20 @@ export class WorkspaceAds extends Domain.View("WorkspaceAds", {
     },
     AdChangeRollbackRequested: (view, event) => {
       const existing = view.proposals[event.proposalId];
+      if (existing === undefined) {
+        return view;
+      }
 
-      return existing === undefined
-        ? view
-        : {
-            ...view,
-            proposals: {
-              ...view.proposals,
-              [event.proposalId]: { ...existing, status: "executing" as const },
-            },
-          };
+      return {
+        ...view,
+        proposals: {
+          ...view.proposals,
+          [event.proposalId]: {
+            ...existing,
+            status: event.twoPhase === true ? ("executing" as const) : ("rolledBack" as const),
+          },
+        },
+      };
     },
     AdChangeRolledBack: (view, event) => {
       const existing = view.proposals[event.proposalId];

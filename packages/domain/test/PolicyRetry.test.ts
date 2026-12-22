@@ -309,6 +309,7 @@ describe("Policy retry guards & pre-upgrade rollback safety", () => {
             proposalId: rollbackPropId,
             requestedBy: ownerId,
             targetRef: "campaign:camp_legacy",
+            twoPhase: true,
             workspaceId: wsId,
           }),
         ),

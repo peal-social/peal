@@ -45,8 +45,17 @@ describe("PR #1 canonical shared contracts", () => {
     expect(currencyOffset("KRW")).toBe(1);
     expect(currencyOffset("KWD")).toBe(1000);
     expect(currencyOffset("BHD")).toBe(1000);
+    expect(currencyOffset("JOD")).toBe(1000);
+    expect(currencyOffset("KWD", "google")).toBe(1000);
+    expect(currencyOffset("BHD", "meta")).toBe(100);
+    expect(currencyOffset("JOD", "meta")).toBe(100);
+    expect(currencyOffset("KWD", "meta")).toBe(100);
+    expect(currencyOffset("OMR", "meta")).toBe(100);
+    expect(currencyOffset("TND", "meta")).toBe(100);
     expect(currencyOffset("COP")).toBe(100);
+    expect(currencyOffset("CRC")).toBe(100);
     expect(currencyOffset("COP", "meta")).toBe(1);
+    expect(currencyOffset("CRC", "meta")).toBe(1);
     expect(currencyOffset("IDR", "meta")).toBe(1);
     expect(currencyOffset("HUF", "meta")).toBe(1);
 
@@ -65,16 +74,45 @@ describe("PR #1 canonical shared contracts", () => {
     expect(minorUnitsToMajorDecimal(5000, "JPY")).toBe(5000);
     expect(majorDecimalToMinorUnits(5000, "JPY")).toBe(5000);
 
-    // Meta offset-1 overrides (HUF, COP, IDR): canonical ISO offset is 100, Meta budget integer offset is 1
-    for (const code of ["HUF", "COP", "IDR"] as const) {
+    // All 11 documented Meta offset-1 currencies map to Meta offset 1
+    for (const code of [
+      "CLP",
+      "COP",
+      "CRC",
+      "HUF",
+      "IDR",
+      "ISK",
+      "JPY",
+      "KRW",
+      "PYG",
+      "TWD",
+      "VND",
+    ] as const) {
+      expect(currencyOffset(code, "meta")).toBe(1);
+    }
+
+    // Meta offset-1 overrides (COP, CRC, HUF, IDR): canonical ISO offset is 100, Meta budget integer offset is 1
+    for (const code of ["COP", "CRC", "HUF", "IDR"] as const) {
       expect(majorDecimalToMinorUnits(50_000, code)).toBe(5_000_000);
       expect(minorUnitsToMetaAmount(5_000_000, code)).toBe(50_000);
       expect(metaAmountToMinorUnits(50_000, code)).toBe(5_000_000);
     }
 
-    // KWD (12.345 KWD = 12345 minor units, offset=1000)
-    expect(minorUnitsToMetaAmount(12_345, "KWD")).toBe(12_345);
-    expect(metaAmountToMinorUnits(12_345, "KWD")).toBe(12_345);
+    // CRC specific regression: CRC 5,000.00 = 500,000 canonical minor units <-> 5,000 Meta offset-1 units
+    expect(minorUnitsToMetaAmount(500_000, "CRC")).toBe(5_000);
+    expect(metaAmountToMinorUnits(5_000, "CRC")).toBe(500_000);
+
+    // Three-decimal currencies (BHD, JOD, KWD, OMR, TND): canonical ISO offset is 1000, Meta offset is 100 (10x scaling)
+    for (const code of ["BHD", "JOD", "KWD", "OMR", "TND"] as const) {
+      expect(currencyOffset(code)).toBe(1000);
+      expect(currencyOffset(code, "meta")).toBe(100);
+      expect(minorUnitsToMetaAmount(10_000, code)).toBe(1_000);
+      expect(metaAmountToMinorUnits(1_000, code)).toBe(10_000);
+    }
+
+    // KWD (12.345 KWD = 12345 minor units, offset=1000; Meta uses offset=100 -> 1235 rounded)
+    expect(minorUnitsToMetaAmount(12_345, "KWD")).toBe(1_235);
+    expect(metaAmountToMinorUnits(1_234, "KWD")).toBe(12_340);
     expect(minorUnitsToMicros(12_345, "KWD")).toBe(12_345_000);
     expect(microsToMinorUnits(12_345_000, "KWD")).toBe(12_345);
     expect(minorUnitsToMajorDecimal(12_345, "KWD")).toBe(12.345);

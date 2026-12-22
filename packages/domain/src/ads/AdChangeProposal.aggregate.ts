@@ -115,6 +115,7 @@ export class AdChangeRollbackRequested extends Domain.Event("AdChangeRollbackReq
   proposalId: AdChangeProposalId,
   requestedBy: UserId,
   targetRef: Schema.NonEmptyString,
+  twoPhase: Schema.optionalKey(Schema.Literal(true)),
   workspaceId: WorkspaceId,
 }) {}
 
@@ -434,6 +435,7 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
           proposalId: cmd.proposalId,
           requestedBy,
           targetRef: state.targetRef,
+          twoPhase: true,
           workspaceId: cmd.workspaceId,
         }),
       ];
@@ -477,10 +479,17 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
       state._tag === "Existing"
         ? { ...state, rollbackInFlight: false, status: "verified" as const }
         : state,
-    AdChangeRollbackRequested: (state) =>
-      state._tag === "Existing"
-        ? { ...state, rollbackInFlight: true, status: "executing" as const }
-        : state,
+    AdChangeRollbackRequested: (state, event) => {
+      if (state._tag !== "Existing") {
+        return state;
+      }
+
+      if (event.twoPhase === true) {
+        return { ...state, rollbackInFlight: true, status: "executing" as const };
+      }
+
+      return { ...state, rollbackInFlight: false, status: "rolledBack" as const };
+    },
     AdChangeRolledBack: (state) =>
       state._tag === "Existing"
         ? { ...state, rollbackInFlight: false, status: "rolledBack" as const }

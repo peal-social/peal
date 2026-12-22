@@ -350,23 +350,30 @@ const applyExistingMetaCampaignUpdate = (
       };
     }
 
-    // Verify live daily budget before resuming so hidden high-budget campaigns cannot bypass caps.
-    if (
-      input.kind === "resumeCampaign" &&
-      input.proposedDailyBudgetCents !== undefined &&
-      before.daily_budget !== undefined
-    ) {
+    // Verify live daily budget before resuming so hidden high-budget, lifetime, or ad-set-budget
+    // campaigns cannot bypass caps. Fail closed if no positive live daily_budget can be read.
+    if (input.kind === "resumeCampaign" && input.proposedDailyBudgetCents !== undefined) {
       const currency = yield* requireAdCurrency("meta", input.credentials.currency);
-      const liveMetaAmount = Number.parseInt(before.daily_budget, 10);
-      if (Number.isFinite(liveMetaAmount)) {
-        const liveDailyBudgetMinor = metaAmountToMinorUnits(liveMetaAmount, currency);
-        if (liveDailyBudgetMinor > input.proposedDailyBudgetCents) {
-          return yield* new AdAdapterError({
-            kind: "invalid_request",
-            network: "meta",
-            reason: `Refusing to resume Meta campaign: live daily budget (${formatAdMinorUnits(liveDailyBudgetMinor, currency)}) exceeds approved budget (${formatAdMinorUnits(input.proposedDailyBudgetCents, currency)})`,
-          });
-        }
+      const rawBudget = before.daily_budget;
+      if (
+        rawBudget === undefined ||
+        !/^\d+$/u.test(rawBudget) ||
+        Number.parseInt(rawBudget, 10) <= 0
+      ) {
+        return yield* new AdAdapterError({
+          kind: "invalid_request",
+          network: "meta",
+          reason: `Refusing to resume Meta campaign "${input.targetRef}": could not verify a positive live daily_budget against approved cap`,
+        });
+      }
+      const liveMetaAmount = Number.parseInt(rawBudget, 10);
+      const liveDailyBudgetMinor = metaAmountToMinorUnits(liveMetaAmount, currency);
+      if (liveDailyBudgetMinor > input.proposedDailyBudgetCents) {
+        return yield* new AdAdapterError({
+          kind: "invalid_request",
+          network: "meta",
+          reason: `Refusing to resume Meta campaign: live daily budget (${formatAdMinorUnits(liveDailyBudgetMinor, currency)}) exceeds approved budget (${formatAdMinorUnits(input.proposedDailyBudgetCents, currency)})`,
+        });
       }
     }
 

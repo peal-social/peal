@@ -73,13 +73,14 @@ const ZERO_DECIMAL_ISO_CURRENCIES = new Set([
   "XPF",
 ]);
 
-const META_OFFSET_1_EXTRA_CURRENCIES = new Set(["COP", "HUF", "IDR"]);
+const META_OFFSET_1_EXTRA_CURRENCIES = new Set(["COP", "CRC", "HUF", "IDR"]);
 
 const THREE_DECIMAL_ISO_CURRENCIES = new Set(["BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND"]);
 
 /**
  * Returns the minor-unit multiplier (`1`, `100`, or `1000`) for an ISO-4217 currency.
- * When `network === "meta"`, applies Meta's documented offset-1 overrides (`COP`, `HUF`, `IDR`).
+ * When `network === "meta"`, applies Meta's documented offset-1 overrides (`COP`, `CRC`, `HUF`, `IDR`)
+ * and offset-100 scaling for three-decimal currencies (`BHD`, `IQD`, `JOD`, `KWD`, `LYD`, `OMR`, `TND`).
  */
 export const currencyOffset = (
   currency: string,
@@ -88,7 +89,7 @@ export const currencyOffset = (
   const code = currency.toUpperCase();
 
   if (THREE_DECIMAL_ISO_CURRENCIES.has(code)) {
-    return 1000;
+    return network === "meta" ? 100 : 1000;
   }
 
   if (

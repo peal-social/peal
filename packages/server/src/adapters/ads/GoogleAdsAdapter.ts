@@ -268,14 +268,22 @@ export const makeGoogleAdsAdapter = (
           );
         } else {
           // Verify live daily budget before resuming a paused campaign so a hidden high-budget
-          // campaign cannot bypass approved spend caps.
-          if (
-            input.kind === "resumeCampaign" &&
-            input.proposedDailyBudgetCents !== undefined &&
-            beforeRow?.campaignBudget?.amountMicros !== undefined
-          ) {
+          // or missing-budget campaign cannot bypass approved spend caps.
+          if (input.kind === "resumeCampaign" && input.proposedDailyBudgetCents !== undefined) {
             const currency = yield* requireAdCurrency("google", input.credentials.currency);
-            const liveBudgetCents = microsToMinor(beforeRow.campaignBudget.amountMicros, currency);
+            const rawMicros = beforeRow?.campaignBudget?.amountMicros;
+            if (
+              rawMicros === undefined ||
+              !DIGITS_ONLY_RE.test(rawMicros) ||
+              Number.parseInt(rawMicros, 10) <= 0
+            ) {
+              return yield* new AdAdapterError({
+                kind: "invalid_request",
+                network: "google",
+                reason: `Refusing to resume Google campaign "${campaignRef}": could not verify a positive live campaign_budget.amount_micros against approved cap`,
+              });
+            }
+            const liveBudgetCents = microsToMinor(rawMicros, currency);
             if (liveBudgetCents > input.proposedDailyBudgetCents) {
               return yield* new AdAdapterError({
                 kind: "invalid_request",
