@@ -512,7 +512,37 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
     {
       defaultDisplay: "—",
       purpose:
-        "Optional Stripe Billing Portal Configuration ID (`bpc_...`) enabling self-serve plan switching (`subscription_update`) and payment-method management in Stripe's hosted Customer Portal.",
+        "Optional Stripe Billing Portal Configuration ID (`bpc_...`) for invoices, payment methods and cancellation. Also used for plan switching when no `STRIPE_PORTAL_SWITCH_*` is set.",
+      requiredDisplay: "No",
+      section: "integrations",
+    },
+  ],
+  [
+    "STRIPE_PORTAL_SWITCH_AGENCY",
+    {
+      defaultDisplay: "—",
+      purpose:
+        "Optional Stripe Billing Portal Configuration ID (`bpc_...`) used when a subscriber switches to the Agency plan. It must list the Agency price.",
+      requiredDisplay: "No",
+      section: "integrations",
+    },
+  ],
+  [
+    "STRIPE_PORTAL_SWITCH_PRO",
+    {
+      defaultDisplay: "—",
+      purpose:
+        "Optional Stripe Billing Portal Configuration ID (`bpc_...`) used when a subscriber switches to the Pro plan. It must list the Pro price.",
+      requiredDisplay: "No",
+      section: "integrations",
+    },
+  ],
+  [
+    "STRIPE_PORTAL_SWITCH_SCALE",
+    {
+      defaultDisplay: "—",
+      purpose:
+        "Optional Stripe Billing Portal Configuration ID (`bpc_...`) used when a subscriber switches to the Scale plan. It must list the Scale price.",
       requiredDisplay: "No",
       section: "integrations",
     },

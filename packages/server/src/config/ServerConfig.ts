@@ -76,6 +76,9 @@ export interface ServerConfigValues {
   readonly strictDomainSync: boolean;
   readonly stripeApiKey: Option.Option<Redacted.Redacted<string>>;
   readonly stripeBillingPortalConfiguration: Option.Option<string>;
+  readonly stripePortalSwitchAgency: Option.Option<string>;
+  readonly stripePortalSwitchPro: Option.Option<string>;
+  readonly stripePortalSwitchScale: Option.Option<string>;
   readonly stripePriceAgency: Option.Option<string>;
   readonly stripePricePro: Option.Option<string>;
   readonly stripePriceScale: Option.Option<string>;
@@ -270,6 +273,9 @@ export const ServerConfigSchema: Config.Config<ServerConfigValues> = Config.all(
   serverImage: optionalNonEmptyString("PEAL_SERVER_IMAGE"),
   stripeApiKey: optionalNonEmptyRedacted("STRIPE_API_KEY"),
   stripeBillingPortalConfiguration: optionalNonEmptyString("STRIPE_BILLING_PORTAL_CONFIGURATION"),
+  stripePortalSwitchAgency: optionalNonEmptyString("STRIPE_PORTAL_SWITCH_AGENCY"),
+  stripePortalSwitchPro: optionalNonEmptyString("STRIPE_PORTAL_SWITCH_PRO"),
+  stripePortalSwitchScale: optionalNonEmptyString("STRIPE_PORTAL_SWITCH_SCALE"),
   stripePriceAgency: optionalNonEmptyString("STRIPE_PRICE_AGENCY"),
   stripePricePro: optionalNonEmptyString("STRIPE_PRICE_PRO"),
   stripePriceScale: optionalNonEmptyString("STRIPE_PRICE_SCALE"),
@@ -447,6 +453,9 @@ export const makeTestServerConfig = (
   strictDomainSync: true,
   stripeApiKey: Option.none(),
   stripeBillingPortalConfiguration: Option.none(),
+  stripePortalSwitchAgency: Option.none(),
+  stripePortalSwitchPro: Option.none(),
+  stripePortalSwitchScale: Option.none(),
   stripePriceAgency: Option.some("price_test_agency"),
   stripePricePro: Option.some("price_test_pro"),
   stripePriceScale: Option.some("price_test_scale"),

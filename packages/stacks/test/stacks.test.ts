@@ -87,6 +87,143 @@ const readProp = (
   return Predicate.isObject(rawProps) ? rawProps[key] : undefined;
 };
 
+const upstreamResourceIds = <const A>(value: A): readonly string[] => {
+  const resolved: unknown = Output.resolveUpstream(value);
+
+  return Predicate.isObject(resolved) ? Object.keys(resolved) : [];
+};
+
+const assertValidStripeBillingPortals = (
+  stageLabel: string,
+  resources: Record<string, Alchemy.ResourceLike>,
+) => {
+  const expectedPriceIds = ["PealAgencyPrice", "PealProPrice", "PealScalePrice"] as const;
+
+  for (const priceId of expectedPriceIds) {
+    assert.deepEqual(
+      upstreamResourceIds(readProp(resources, priceId, "product")),
+      ["PealCloudProduct"],
+      `${stageLabel}: ${priceId} must still reference PealCloudProduct`,
+    );
+  }
+
+  const portalResources = Object.entries(resources).filter(
+    ([, resource]) => resource.Type === "Stripe.BillingPortalConfiguration",
+  );
+  const enabledPortalCoveredPrices: string[] = [];
+  let enabledPortalCount = 0;
+
+  for (const [logicalId, resource] of portalResources) {
+    const rawProps: unknown = resource.Props;
+    assert.isTrue(Predicate.isObject(rawProps), `${stageLabel}: Expected Props for ${logicalId}`);
+    if (!Predicate.isObject(rawProps)) {
+      continue;
+    }
+
+    const features = rawProps["features"];
+    assert.isTrue(
+      Predicate.isObject(features),
+      `${stageLabel}: Expected features for ${logicalId}`,
+    );
+    if (!Predicate.isObject(features)) {
+      continue;
+    }
+
+    const subUpdate = features["subscriptionUpdate"];
+    if (!Predicate.isObject(subUpdate) || subUpdate["enabled"] !== true) {
+      continue;
+    }
+
+    enabledPortalCount += 1;
+    const products = subUpdate["products"];
+    assert.isTrue(
+      Array.isArray(products),
+      `${stageLabel}: ${logicalId} must list products when subscriptionUpdate is enabled`,
+    );
+    if (!Array.isArray(products)) {
+      continue;
+    }
+
+    const seenKeys = new Set<string>();
+    for (const entry of products) {
+      assert.isTrue(
+        Predicate.isObject(entry),
+        `${stageLabel}: ${logicalId} product entry must be an object`,
+      );
+      if (!Predicate.isObject(entry)) {
+        continue;
+      }
+
+      const rawPrices = entry["prices"];
+      const priceLogicalIds = Array.isArray(rawPrices)
+        ? rawPrices.flatMap((priceRef) => upstreamResourceIds(priceRef))
+        : upstreamResourceIds(rawPrices);
+      assert.isAbove(
+        priceLogicalIds.length,
+        0,
+        `${stageLabel}: ${logicalId} product entry must reference at least one Stripe.Price`,
+      );
+
+      for (const priceLogicalId of priceLogicalIds) {
+        const productIds = upstreamResourceIds(readProp(resources, priceLogicalId, "product"));
+        const currency = readProp(resources, priceLogicalId, "currency");
+        const recurring = readProp(resources, priceLogicalId, "recurring");
+        const interval = Predicate.isObject(recurring) ? recurring["interval"] : undefined;
+
+        assert.equal(productIds.length, 1, `${stageLabel}: ${priceLogicalId} must have 1 product`);
+        assert.isTrue(Predicate.isString(currency), `${stageLabel}: ${priceLogicalId} currency`);
+        assert.isTrue(Predicate.isString(interval), `${stageLabel}: ${priceLogicalId} interval`);
+
+        const uniquenessKey = `${productIds[0] ?? ""}|${String(currency)}|${String(interval)}`;
+        assert.isFalse(
+          seenKeys.has(uniquenessKey),
+          `${stageLabel}: ${logicalId} offers multiple prices with the same product|currency|interval (${uniquenessKey})`,
+        );
+        seenKeys.add(uniquenessKey);
+        enabledPortalCoveredPrices.push(priceLogicalId);
+      }
+    }
+  }
+
+  assert.equal(
+    enabledPortalCount,
+    3,
+    `${stageLabel}: expected exactly 3 enabled plan-switch BillingPortalConfigurations`,
+  );
+  assert.deepEqual(
+    enabledPortalCoveredPrices.toSorted(),
+    [...expectedPriceIds],
+    `${stageLabel}: enabled plan-switch portals must cover each paid plan price once`,
+  );
+
+  assert.isUndefined(
+    resources["PealBillingPortal"],
+    `${stageLabel}: legacy PealBillingPortal logical ID must be absent`,
+  );
+  const customerFeatures = readProp(resources, "PealCustomerPortal", "features");
+  assert.isTrue(Predicate.isObject(customerFeatures));
+  if (Predicate.isObject(customerFeatures)) {
+    assert.deepEqual(customerFeatures["subscriptionUpdate"], { enabled: false });
+  }
+
+  const srvEnv = readProp(resources, "PealServer", "environment");
+  assert.isTrue(Predicate.isObject(srvEnv));
+  if (Predicate.isObject(srvEnv)) {
+    assert.deepEqual(upstreamResourceIds(srvEnv["STRIPE_BILLING_PORTAL_CONFIGURATION"]), [
+      "PealCustomerPortal",
+    ]);
+    assert.deepEqual(upstreamResourceIds(srvEnv["STRIPE_PORTAL_SWITCH_PRO"]), [
+      "PealSwitchToProPortal",
+    ]);
+    assert.deepEqual(upstreamResourceIds(srvEnv["STRIPE_PORTAL_SWITCH_AGENCY"]), [
+      "PealSwitchToAgencyPortal",
+    ]);
+    assert.deepEqual(upstreamResourceIds(srvEnv["STRIPE_PORTAL_SWITCH_SCALE"]), [
+      "PealSwitchToScalePortal",
+    ]);
+  }
+};
+
 describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
   it("exports default and named Alchemy stacks for all 5 entrypoints with EU residency defaults", () => {
     assert.deepEqual([...stackNames], ["app", "site", "telemetry", "global", "uptime"]);
@@ -468,6 +605,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         );
         assert.isFalse(devIds.includes("PealPublishQueue"));
         assert.isFalse(devIds.includes("PealPublishDlq"));
+        assertValidStripeBillingPortals("staging", devCompiled.resources);
 
         // Local staging defaults must not collide with ServerConfig's rejected dev placeholders
         // and must pin per-stage Axiom datasets so NODE_ENV=production never routes to peal-prod-*.
@@ -748,6 +886,9 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           assert.isDefined(srvEnv["S3_ACCESS_KEY_ID"]);
           assert.isDefined(srvEnv["S3_SECRET_ACCESS_KEY"]);
           assert.isDefined(srvEnv["STRIPE_BILLING_PORTAL_CONFIGURATION"]);
+          assert.isDefined(srvEnv["STRIPE_PORTAL_SWITCH_PRO"]);
+          assert.isDefined(srvEnv["STRIPE_PORTAL_SWITCH_AGENCY"]);
+          assert.isDefined(srvEnv["STRIPE_PORTAL_SWITCH_SCALE"]);
           assert.isDefined(srvEnv["STRIPE_PRICE_PRO"]);
           assert.isDefined(srvEnv["STRIPE_PRICE_AGENCY"]);
           assert.isDefined(srvEnv["STRIPE_PRICE_SCALE"]);
@@ -765,6 +906,8 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           assert.equal(srvEnv["AXIOM_METRICS_DATASET"], "peal-prod-metrics");
           assert.isTrue(Redacted.isRedacted(srvEnv["AXIOM_API_TOKEN"]));
         }
+
+        assertValidStripeBillingPortals("prod", prodCompiled.resources);
 
         // Optional RESEND_WEBHOOK_SECRET is forwarded cleanly when set without breaking prod deploys when unset
         const prodWithResendWebhook = yield* testAppStack.pipe(
