@@ -11,15 +11,19 @@ import {
 import os from "node:os";
 import path from "node:path";
 
+import { Glob } from "bun";
 import { Schema } from "effect";
 
 import {
   collectChangedFilesFromGit,
   computeDriftScope,
   DEFAULT_BASE_REF,
+  DOCS_CONTENT_DIR,
   DRIFT_RULES,
   formatGithubOutput,
   isIgnoredTestFile,
+  loadDocsPageRules,
+  loadDriftRules,
   parseCliArgs,
   runDriftScope,
 } from "../src/drift-scope.ts";
@@ -38,25 +42,63 @@ const decodeDriftScopeJson = Schema.decodeUnknownSync(
   Schema.fromJsonString(DriftScopeOutputSchema)
 );
 
-describe("DRIFT_RULES manifest integrity", () => {
-  it("references only candidate files that exist in the repository", () => {
-    const missing: string[] = [];
+const rules = loadDriftRules(repoRoot);
+const docsDir = path.join(repoRoot, DOCS_CONTENT_DIR);
 
-    for (const rule of DRIFT_RULES) {
-      for (const candidate of rule.candidates) {
-        if (!existsSync(path.join(repoRoot, candidate))) {
-          missing.push(`${rule.area} -> ${candidate}`);
-        }
-      }
-    }
+describe("drift rules", () => {
+  it("names only candidates that exist and patterns that match a file", () => {
+    const missing = rules.flatMap((rule) =>
+      rule.candidates
+        .filter((candidate) => !existsSync(path.join(repoRoot, candidate)))
+        .map((candidate) => `${rule.area} -> ${candidate}`)
+    );
+
+    // A renamed source file would otherwise leave its page unwatched without a sound.
+    const unmatched = rules.flatMap((rule) =>
+      rule.patterns
+        .filter(
+          (pattern) =>
+            [...new Glob(pattern).scanSync({ cwd: repoRoot, dot: true })]
+              .length === 0
+        )
+        .map((pattern) => `${rule.area} -> ${pattern}`)
+    );
 
     expect(missing).toStrictEqual([]);
+    expect(unmatched).toStrictEqual([]);
+  });
+
+  it("has one rule for every docs page", () => {
+    const pages = [...new Glob("**/*.mdx").scanSync(docsDir)].toSorted();
+
+    expect(
+      loadDocsPageRules(repoRoot).map((rule) => rule.candidates[0])
+    ).toStrictEqual(pages.map((page) => `${DOCS_CONTENT_DIR}/${page}`));
+  });
+
+  it("rejects a page that doesn't declare its sources", () => {
+    const rootDir = mkdtempSync(path.join(os.tmpdir(), "peal-docs-rules-"));
+
+    try {
+      mkdirSync(path.join(rootDir, DOCS_CONTENT_DIR), { recursive: true });
+      writeFileSync(
+        path.join(rootDir, DOCS_CONTENT_DIR, "new-page.mdx"),
+        "---\ntitle: New page\n---\n\nHello\n",
+        "utf-8"
+      );
+
+      expect(() => loadDocsPageRules(rootDir)).toThrow(
+        "new-page.mdx needs a `sources` list"
+      );
+    } finally {
+      rmSync(rootDir, { force: true, recursive: true });
+    }
   });
 });
 
 describe("computeDriftScope", () => {
-  it("returns shouldRun=false for empty or unrelated PRs", () => {
-    expect(computeDriftScope([])).toStrictEqual({
+  it("returns shouldRun=false for empty or unrelated changes", () => {
+    expect(computeDriftScope([], rules)).toStrictEqual({
       candidateFiles: [],
       changedAreas: [],
       changedFiles: [],
@@ -64,170 +106,58 @@ describe("computeDriftScope", () => {
     });
 
     expect(
-      computeDriftScope([
-        "README.md",
-        "packages/app/src/main.ts",
-        "packages/domain/src/Peal.model.ts",
-        "packages/server/src/http/Router.ts",
-        "packages/shared/src/PageCursor.ts",
-        "packages/site/src/pages/blog/index.astro",
-      ])
-    ).toStrictEqual({
-      candidateFiles: [],
-      changedAreas: [],
-      changedFiles: [
-        "README.md",
-        "packages/app/src/main.ts",
-        "packages/domain/src/Peal.model.ts",
-        "packages/server/src/http/Router.ts",
-        "packages/shared/src/PageCursor.ts",
-        "packages/site/src/pages/blog/index.astro",
-      ],
-      shouldRun: false,
-    });
+      computeDriftScope(
+        ["README.md", "packages/site/src/pages/blog/index.astro"],
+        rules
+      ).shouldRun
+    ).toBe(false);
   });
 
-  it("ignores pure test files (**/*.test.ts and **/*.tear.ts) even inside matched directories", () => {
+  it("ignores test files even when a pattern matches them", () => {
     expect(isIgnoredTestFile("packages/cli/src/cli.test.ts")).toBe(true);
     expect(isIgnoredTestFile("packages/domain/test/Post.tear.ts")).toBe(true);
-    expect(isIgnoredTestFile("root-check.test.ts")).toBe(true);
-    expect(isIgnoredTestFile("root-model.tear.ts")).toBe(true);
     expect(isIgnoredTestFile("packages/cli/src/cli.ts")).toBe(false);
 
-    const testOnly = computeDriftScope([
-      "packages/cli/src/cli.test.ts",
-      "packages/cli/src/commands/posts.tear.ts",
-      "packages/domain/src/publishing/Post.command.test.ts",
-      "packages/domain/src/access/WorkspaceMembers.view.tear.ts",
-      "packages/utils/test/drift-scope.test.ts",
-    ]);
-
-    expect(testOnly.shouldRun).toBe(false);
-    expect(testOnly.changedAreas).toStrictEqual([]);
-    expect(testOnly.candidateFiles).toStrictEqual([]);
+    expect(
+      computeDriftScope(["packages/cli/src/cli.test.ts"], rules).shouldRun
+    ).toBe(false);
   });
 
-  it("maps domain API, command, and view changes to MCP, SDK/API docs, and agent skill", () => {
-    const expectedCandidates = [
-      "packages/site/src/content/docs/mcp.mdx",
-      "packages/site/src/content/docs/sdk-and-api.mdx",
-      "packages/skills/skills/peal/SKILL.md",
-    ];
-
-    for (const file of [
-      "packages/domain/src/Apis.api.ts",
-      "packages/domain/src/publishing/Post.command.ts",
-      "packages/domain/src/billing/WorkspaceEntitlements.view.ts",
-    ]) {
-      const result = computeDriftScope([file]);
-
-      expect(result.shouldRun, file).toBe(true);
-      expect(result.changedAreas, file).toStrictEqual(["domain-api"]);
-      expect(result.candidateFiles, file).toStrictEqual(expectedCandidates);
+  it("finds the pages behind changes that once left the docs wrong", () => {
+    for (const [file, page] of [
+      [
+        "packages/domain/src/ads/AdChangeWebhooks.policy.ts",
+        "developers/webhooks",
+      ],
+      [
+        "packages/app/src/features/composer/ComposerView.ts",
+        "guides/write-and-schedule",
+      ],
+      ["packages/server/src/http/oauth/descriptors.ts", "platforms/youtube"],
+      [
+        "packages/server/src/workers/MetricsSyncWorker.ts",
+        "developers/sync-analytics",
+      ],
+    ] as const) {
+      expect(computeDriftScope([file], rules).candidateFiles, file).toContain(
+        `${DOCS_CONTENT_DIR}/${page}.mdx`
+      );
     }
   });
 
-  it("maps CLI source changes to SDK/API docs and agent skill", () => {
-    const result = computeDriftScope([
-      "packages/cli/src/cli.ts",
-      "packages/cli/src/cli.test.ts",
-    ]);
+  it("normalizes paths and lists each page once", () => {
+    const rule = {
+      area: "docs/example",
+      candidates: ["example.mdx"],
+      patterns: ["src/*.ts"],
+    };
 
-    expect(result).toStrictEqual({
-      candidateFiles: [
-        "packages/site/src/content/docs/sdk-and-api.mdx",
-        "packages/skills/skills/peal/SKILL.md",
-      ],
-      changedAreas: ["cli"],
-      changedFiles: ["packages/cli/src/cli.test.ts", "packages/cli/src/cli.ts"],
-      shouldRun: true,
-    });
-  });
-
-  it("maps pricing, platform, role, and post-text contract changes to platforms doc and pricing UI", () => {
-    const expectedCandidates = [
-      "packages/site/src/content/docs/platforms.mdx",
-      "packages/site/src/lib/marketing-data.ts",
-      "packages/site/src/pages/pricing.astro",
-    ];
-
-    for (const file of [
-      "packages/shared/src/Platforms.ts",
-      "packages/shared/src/Pricing.ts",
-      "packages/shared/src/Roles.ts",
-      "packages/shared/src/PostText.ts",
-    ]) {
-      const result = computeDriftScope([file]);
-
-      expect(result.shouldRun, file).toBe(true);
-      expect(result.changedAreas, file).toStrictEqual(["shared-contracts"]);
-      expect(result.candidateFiles, file).toStrictEqual(expectedCandidates);
-    }
-  });
-
-  it("maps self-hosting config and container files to SELF_HOST.md and self-hosting docs", () => {
-    const expectedCandidates = [
-      "SELF_HOST.md",
-      "packages/site/src/content/docs/environment-variables.mdx",
-      "packages/site/src/content/docs/self-hosting.mdx",
-    ];
-
-    for (const file of [
-      "packages/server/src/config/ServerConfig.ts",
-      "docker-compose.yaml",
-      "Dockerfile",
-    ]) {
-      const result = computeDriftScope([file]);
-
-      expect(result.shouldRun, file).toBe(true);
-      expect(result.changedAreas, file).toStrictEqual(["self-hosting-config"]);
-      expect(result.candidateFiles, file).toStrictEqual(expectedCandidates);
-    }
-
-    // Root-only patterns must not match nested files of the same basename.
-    expect(computeDriftScope(["packages/server/Dockerfile"]).shouldRun).toBe(
-      false
-    );
-  });
-
-  it("maps OAuth scope descriptor changes to homepage, privacy policy, and platforms docs", () => {
-    const result = computeDriftScope([
-      "packages/server/src/http/oauth/descriptors.ts",
-    ]);
-
-    expect(result).toStrictEqual({
-      candidateFiles: [
-        "packages/site/src/content/docs/platforms.mdx",
-        "packages/site/src/pages/index.astro",
-        "packages/site/src/pages/legal/privacy-policy.astro",
-      ],
-      changedAreas: ["oauth-scopes"],
-      changedFiles: ["packages/server/src/http/oauth/descriptors.ts"],
-      shouldRun: true,
-    });
-  });
-
-  it("maps OpenAPI contract changes and deduplicates candidates across multiple areas", () => {
-    const result = computeDriftScope([
-      "./packages/sdk/fern/openapi/openapi.json",
-      "packages\\cli\\src\\bin.ts",
-      "packages/domain/src/Apis.api.ts",
-      "packages/cli/src/bin.ts",
-    ]);
-
-    expect(result).toStrictEqual({
-      candidateFiles: [
-        "packages/site/src/content/docs/mcp.mdx",
-        "packages/site/src/content/docs/sdk-and-api.mdx",
-        "packages/site/src/pages/index.astro",
-        "packages/skills/skills/peal/SKILL.md",
-      ],
-      changedAreas: ["cli", "domain-api", "openapi"],
-      changedFiles: [
-        "packages/cli/src/bin.ts",
-        "packages/domain/src/Apis.api.ts",
-        "packages/sdk/fern/openapi/openapi.json",
-      ],
+    expect(
+      computeDriftScope(["./src/a.ts", "src\\b.ts", "src/b.ts"], [rule])
+    ).toStrictEqual({
+      candidateFiles: ["example.mdx"],
+      changedAreas: ["docs/example"],
+      changedFiles: ["src/a.ts", "src/b.ts"],
       shouldRun: true,
     });
   });
@@ -274,19 +204,22 @@ describe("parseCliArgs and GitHub Actions output formatting", () => {
   });
 
   it("formats and appends GitHub Actions output lines without clobbering existing entries", () => {
-    const noDrift = computeDriftScope(["README.md"]);
+    const noDrift = computeDriftScope(["README.md"], []);
 
     expect(formatGithubOutput(noDrift)).toBe(
       "should_run=false\nchanged_areas=\ncandidate_files=\n"
     );
 
-    const drift = computeDriftScope(["packages/shared/src/Pricing.ts"]);
+    const drift = computeDriftScope(
+      ["packages/shared/src/Pricing.ts"],
+      DRIFT_RULES
+    );
 
     expect(formatGithubOutput(drift)).toBe(
       [
         "should_run=true",
-        "changed_areas=shared-contracts",
-        "candidate_files=packages/site/src/content/docs/platforms.mdx,packages/site/src/lib/marketing-data.ts,packages/site/src/pages/pricing.astro",
+        "changed_areas=pricing",
+        "candidate_files=packages/site/src/lib/marketing-data.ts,packages/site/src/pages/pricing.astro",
         "",
       ].join("\n")
     );
@@ -299,8 +232,9 @@ describe("parseCliArgs and GitHub Actions output formatting", () => {
       writeFileSync(outputFile, "existing_key=keep_me\n", "utf-8");
 
       runDriftScope({
-        files: ["packages/server/src/config/ServerConfig.ts"],
+        files: ["Dockerfile"],
         githubOutputPath: outputFile,
+        rootDir: tempDir,
       });
 
       const contents = readFileSync(outputFile, "utf-8");
@@ -309,8 +243,8 @@ describe("parseCliArgs and GitHub Actions output formatting", () => {
         [
           "existing_key=keep_me",
           "should_run=true",
-          "changed_areas=self-hosting-config",
-          "candidate_files=SELF_HOST.md,packages/site/src/content/docs/environment-variables.mdx,packages/site/src/content/docs/self-hosting.mdx",
+          "changed_areas=self-hosting",
+          "candidate_files=SELF_HOST.md",
           "",
         ].join("\n")
       );
@@ -348,11 +282,8 @@ describe("parseCliArgs and GitHub Actions output formatting", () => {
       );
 
       expect(parsed).toStrictEqual({
-        candidateFiles: [
-          "packages/site/src/content/docs/sdk-and-api.mdx",
-          "packages/skills/skills/peal/SKILL.md",
-        ],
-        changedAreas: ["cli"],
+        candidateFiles: ["packages/site/src/content/docs/developers/cli.mdx"],
+        changedAreas: ["docs/developers/cli"],
         changedFiles: [
           "packages/cli/src/cli.test.ts",
           "packages/cli/src/cli.ts",
@@ -428,9 +359,8 @@ describe("collectChangedFilesFromGit", () => {
 
       expect(changed).toStrictEqual(["packages/shared/src/Pricing.ts"]);
       expect(scope.shouldRun).toBe(true);
-      expect(scope.changedAreas).toStrictEqual(["shared-contracts"]);
+      expect(scope.changedAreas).toStrictEqual(["pricing"]);
       expect(scope.candidateFiles).toStrictEqual([
-        "packages/site/src/content/docs/platforms.mdx",
         "packages/site/src/lib/marketing-data.ts",
         "packages/site/src/pages/pricing.astro",
       ]);

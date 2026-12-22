@@ -3,9 +3,10 @@ name: Docs & Skills Drift Scope
 # Runs strictly on GitHub-hosted `ubuntu-24.04-arm` runners (zero self-hosted
 # runners, zero pay-as-you-go AI spend). Maps changed source paths against
 # `packages/utils/src/drift-scope.ts`, writes a candidate checklist to the job summary,
-# and upserts a sticky PR checklist comment when mapped code changes without
-# touching every mapped doc/skill file. Semantic AI drift enforcement runs
-# locally on pre-push (`packages/utils/src/local-pre-push.ts` -> `bun run drift:audit`).
+# upserts a sticky PR checklist comment, and fails when a page that describes the
+# changed code was neither updated nor marked `Docs-Reviewed` in a commit message.
+# Pages declare the code they describe in their `sources` frontmatter. A semantic AI
+# audit also runs locally on pre-push (`packages/utils/src/local-pre-push.ts`).
 on:
   pull_request:
     branches: [main]
@@ -39,6 +40,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             .github
+            packages/site/src/content/docs
             packages/utils
           sparse-checkout-cone-mode: true
 
@@ -92,3 +94,9 @@ jobs:
           elif [ "$HAS_UNTOUCHED" = "true" ]; then
             gh api --method POST "repos/${REPO}/issues/${PR_NUMBER}/comments" -f body="$body" >/dev/null
           fi
+
+      - name: Docs match the code
+        if: steps.checklist.outputs.has_untouched_candidates == 'true'
+        run: |
+          echo "::error::Some docs pages describe code changed here. Update them, or add a Docs-Reviewed line to a commit message. Run bun run docs:impact to list them."
+          exit 1

@@ -37,6 +37,7 @@ export type VerifyRingId =
   | "check"
   | "compose"
   | "docs"
+  | "docs-impact"
   | "fallow-audit"
   | "fern"
   | "mutate"
@@ -632,6 +633,16 @@ export const computeVerifyPlan = (
 
   addUnitSteps(steps, fullSweep, affectedPackages, affectedSet, nodeByDir);
   addContractSteps(steps, fullSweep, affectedSet);
+
+  if (uniqueFiles.length > 0) {
+    steps.push({
+      cmd: ["bun", "run", "docs:impact", "--base-ref", baseRef],
+      id: "docs-impact",
+      label: "docs:impact (pages that describe the changed code)",
+      phase: 2,
+    });
+  }
+
   addTearSteps(steps, skippedReasons, fullSweep, affectedSet, options);
 
   if (options.skipMutate !== true && (fullSweep || uniqueFiles.length > 0)) {
