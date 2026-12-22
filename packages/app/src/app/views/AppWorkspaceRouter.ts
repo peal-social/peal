@@ -152,6 +152,9 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
         onChangeTitle: (value) => AppMessage.ChangedComposerTitle({ value }),
         onChangeXOverride: (value) => AppMessage.ChangedComposerXOverride({ value }),
         onMoveXLinkToReply: AppMessage.MovedXLinkToSelfReply(),
+        ...((workspace.queueSlots ?? []).length > 0
+          ? { onPickNextQueueSlot: AppMessage.PickedNextQueueSlot() }
+          : {}),
         onRemoveXLinksForCloud: AppMessage.RemovedXLinksForCloud(),
         onSaveDraft: AppMessage.SavedComposerPost({ status: "draft" }),
         onSchedulePost: AppMessage.SavedComposerPost({ status: "scheduled" }),

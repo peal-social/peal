@@ -1,4 +1,5 @@
 import { assert, describe, expect, it } from "@effect/vitest";
+import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -17,8 +18,11 @@ import { resetRuntimeConfig } from "../src/api/PealBackendClient.ts";
 import { App, AppMessage } from "../src/App.ts";
 import { parseLogTimestampMs, postToDraft } from "../src/app/AppHelpers.ts";
 import {
+  dayOfWeekInZone,
   formatDateTimeInZone,
   localDateTimeInputToIsoUtc,
+  nextOpenQueueSlot,
+  parseLocalDateTimeInput,
   supportedTimeZonesForSelect,
   utcToLocalDateTimeInput,
 } from "../src/app/ScheduleTime.ts";
@@ -884,6 +888,312 @@ describe("Scheduling timestamps, timezone conversion, calendar grouping, retry &
         expect(utcToLocalDateTimeInput(carousel.scheduledAt, "Asia/Tokyo")).toBe(
           "2026-12-16T23:30",
         );
+      }).pipe(Effect.scoped),
+  );
+
+  it("computes nextOpenQueueSlot across unsorted slots, occupied slots, 60s buffer, DST spring-forward gaps, and the 56-day lookahead", () => {
+    // Empty slots -> null
+    assert.isNull(nextOpenQueueSlot([], "America/New_York", [], Date.UTC(2027, 0, 11, 12, 0, 0)));
+
+    // Invalid slot time is ignored safely
+    assert.isNull(
+      nextOpenQueueSlot(
+        [{ dayOfWeek: 1, time: "99:99" }],
+        "America/New_York",
+        [],
+        Date.UTC(2027, 0, 11, 12, 0, 0),
+      ),
+    );
+
+    // Monday 2027-01-11 08:00 EST (13:00 UTC); unsorted Monday slots pick 09:00 before 14:00
+    const mondayMorningMs = Date.UTC(2027, 0, 11, 13, 0, 0);
+    const weeklySlots = [
+      { dayOfWeek: 1, time: "14:00" },
+      { dayOfWeek: 1, time: "09:00" },
+      { dayOfWeek: 3, time: "12:00" },
+    ];
+    assert.equal(
+      nextOpenQueueSlot(weeklySlots, "America/New_York", [null, undefined], mondayMorningMs),
+      "2027-01-11T09:00",
+    );
+
+    // Occupied 09:00 EST (14:00 UTC) slot is skipped in favor of 14:00 EST
+    assert.equal(
+      nextOpenQueueSlot(
+        weeklySlots,
+        "America/New_York",
+        ["2027-01-11T14:00:00.000Z"],
+        mondayMorningMs,
+      ),
+      "2027-01-11T14:00",
+    );
+
+    // Already passed today (15:00 EST = 20:00 UTC) -> rolls forward to Wednesday 12:00
+    assert.equal(
+      nextOpenQueueSlot(weeklySlots, "America/New_York", [], Date.UTC(2027, 0, 11, 20, 0, 0)),
+      "2027-01-13T12:00",
+    );
+
+    // 60-second buffer boundary: exact nowMs + 60_000 is skipped; nowMs + 60_001 is picked
+    const slot0900Epoch = Date.UTC(2027, 0, 11, 14, 0, 0);
+    assert.equal(
+      nextOpenQueueSlot(weeklySlots, "America/New_York", [], slot0900Epoch - 60_000),
+      "2027-01-11T14:00",
+    );
+    assert.equal(
+      nextOpenQueueSlot(weeklySlots, "America/New_York", [], slot0900Epoch - 60_001),
+      "2027-01-11T09:00",
+    );
+
+    // DST spring-forward gap in America/New_York: Sun 2027-03-14 02:30 -> 03:30 EDT (07:30 UTC)
+    const dstSundayMorningMs = Date.UTC(2027, 2, 14, 6, 0, 0); // 01:00 EST
+    const dstSlots = [{ dayOfWeek: 0, time: "02:30" }];
+    assert.equal(
+      nextOpenQueueSlot(dstSlots, "America/New_York", [], dstSundayMorningMs),
+      "2027-03-14T02:30",
+    );
+    // If that resolved instant is occupied, skip cleanly to next Sunday
+    assert.equal(
+      nextOpenQueueSlot(
+        dstSlots,
+        "America/New_York",
+        ["2027-03-14T07:30:00.000Z"],
+        dstSundayMorningMs,
+      ),
+      "2027-03-21T02:30",
+    );
+
+    // 56-day lookahead boundary: 7 occupied Mondays returns week 8; 8 occupied Mondays returns null
+    const mondaySlot = [{ dayOfWeek: 1, time: "09:00" }];
+    const eightMondayKeys = [
+      "2027-01-11",
+      "2027-01-18",
+      "2027-01-25",
+      "2027-02-01",
+      "2027-02-08",
+      "2027-02-15",
+      "2027-02-22",
+      "2027-03-01",
+    ] as const;
+    const eightMondays = eightMondayKeys.map((dateKey) =>
+      localDateTimeInputToIsoUtc(`${dateKey}T09:00`, "America/New_York"),
+    );
+    assert.equal(
+      nextOpenQueueSlot(mondaySlot, "America/New_York", eightMondays.slice(0, 7), mondayMorningMs),
+      "2027-03-01T09:00",
+    );
+    assert.isNull(nextOpenQueueSlot(mondaySlot, "America/New_York", eightMondays, mondayMorningMs));
+  });
+
+  it.live(
+    "renders 'Next queue slot' only when queue slots exist, applies the next open slot (ignoring the post being edited and non-scheduled posts), and shows an info toast when full",
+    () =>
+      Effect.gen(function* () {
+        const makeScheduledPost = (
+          id: string,
+          scheduledAt: string,
+          status: SamplePost["status"] = "scheduled",
+        ): SamplePost => ({
+          dayOfWeek: "Mon",
+          draftPreservedOnFailure: false,
+          failureReason: null,
+          firstComment: "",
+          id,
+          instagramFormat: "feed",
+          linkedAdCampaignId: null,
+          liveVerified: false,
+          liveVerifiedNote: null,
+          mediaIds: [],
+          platforms: ["linkedin"],
+          scheduledAt,
+          scheduledAtLabel: formatDateTimeInZone(scheduledAt, "America/New_York"),
+          sortOrder: 1,
+          status,
+          text: `Post ${id}`,
+          threadFollowUp: "",
+          tiktokMode: "directPost",
+          title: `Post ${id}`,
+          xOverrideText: "",
+        });
+
+        const hydrateStoryWorkspace = (
+          story: { send: (msg: AppMessage) => void },
+          workspace: (typeof emptySlotsSnap.workspaces)[number],
+        ) => {
+          story.send(
+            AppMessage.WorkspaceHydratedRemote({
+              error: null,
+              failedSections: [],
+              hydrationSeq: 0,
+              loadedSections: ["posts", "queueSlots"],
+              syncDrafts: false,
+              workspace: {
+                ...workspace,
+                postsSynced: true,
+                queueSlotsSynced: true,
+              },
+            }),
+          );
+        };
+
+        const emptySlotsSnap = makeInitialWorkspaceSnapshot();
+        const emptyFirstWs = emptySlotsSnap.workspaces[0];
+        assert.isDefined(emptyFirstWs);
+        const appNav = Router.navigable(AppRoute);
+
+        // 1. Removing all queue slots in Publish -> Queue hides "Next queue slot" in the Composer
+        const queueScene = yield* HtmlScene.make(App, {
+          route: AppRoute.Publish({
+            params: { workspace: "northstar" },
+            search: { view: "queue" },
+          }),
+        }).pipe(Effect.provide(makeTestAppLayer("/northstar/publish?view=queue")));
+        queueScene.loaded("persistedWorkspace", emptySlotsSnap);
+        queueScene.click(HtmlLocator.role("button", { name: "Remove Mon 09:00 slot" }));
+        queueScene.click(HtmlLocator.role("button", { name: "Remove Wed 12:00 slot" }));
+        queueScene.click(HtmlLocator.role("button", { name: "Remove Fri 14:15 slot" }));
+        queueScene.click(HtmlLocator.role("button", { name: "New post" }));
+        queueScene.resolve(
+          appNav.PublishNew.push({ params: { workspace: "northstar" } }),
+          "navigated",
+        );
+        queueScene.subscription(
+          "effect/ui/Router",
+          AppMessage.ChangedRoute({
+            route: AppRoute.PublishNew({ params: { workspace: "northstar" } }),
+          }),
+        );
+        queueScene.expect(Locator.attr("id", "composer-schedule-at")).toExist();
+        queueScene.expect(HtmlLocator.role("button", { name: "Next queue slot" })).toBeAbsent();
+
+        // 2. When queue slots exist, clicking "Next queue slot" in the Composer applies the next open slot
+        const nowMs = yield* Clock.currentTimeMillis;
+        const sampleSlots = emptyFirstWs.queueSlots ?? [];
+        const sampleTakenAt = emptyFirstWs.posts
+          .filter((post) => post.status === "scheduled")
+          .map((post) => post.scheduledAt);
+        const expectedSampleNextLocal = nextOpenQueueSlot(
+          sampleSlots,
+          emptyFirstWs.timezone,
+          sampleTakenAt,
+          nowMs,
+        );
+        assert.isNotNull(expectedSampleNextLocal);
+
+        const withSlotsScene = yield* HtmlScene.make(App, {
+          route: AppRoute.PublishNew({ params: { workspace: "northstar" } }),
+        }).pipe(Effect.provide(makeTestAppLayer("/northstar/publish/new")));
+        withSlotsScene.loaded("persistedWorkspace", emptySlotsSnap);
+        const nextSlotBtn = HtmlLocator.role("button", { name: "Next queue slot" });
+        withSlotsScene.expect(nextSlotBtn).toExist();
+        withSlotsScene.click(nextSlotBtn);
+        withSlotsScene
+          .expect(Locator.attr("id", "composer-schedule-at"))
+          .toHaveValue(expectedSampleNextLocal);
+
+        // 3. Story verification: skips scheduled slot (not draft) and editing a scheduled post does NOT treat its own slot as taken
+        const slots = [
+          { dayOfWeek: 1, time: "09:00" },
+          { dayOfWeek: 3, time: "12:00" },
+          { dayOfWeek: 5, time: "14:15" },
+        ];
+        const firstOpenLocal = nextOpenQueueSlot(slots, "America/New_York", [], nowMs);
+        assert.isNotNull(firstOpenLocal);
+        const firstOpenIso = localDateTimeInputToIsoUtc(firstOpenLocal, "America/New_York");
+        assert.isNotNull(firstOpenIso);
+        const secondOpenLocal = nextOpenQueueSlot(slots, "America/New_York", [firstOpenIso], nowMs);
+        assert.isNotNull(secondOpenLocal);
+        const secondOpenIso = localDateTimeInputToIsoUtc(secondOpenLocal, "America/New_York");
+        assert.isNotNull(secondOpenIso);
+
+        const occupiedWorkspace = {
+          ...emptyFirstWs,
+          posts: [
+            makeScheduledPost("post_occupying_first", firstOpenIso, "scheduled"),
+            makeScheduledPost("post_draft_at_second", secondOpenIso, "draft"),
+          ],
+          queueSlots: slots,
+          timezone: "America/New_York",
+        };
+
+        const editStory = yield* Story.make(App, {
+          route: AppRoute.Publish({ params: { workspace: "northstar" } }),
+        }).pipe(Effect.provide(makeTestAppLayer("/northstar/publish")));
+        editStory.loaded("persistedWorkspace", emptySlotsSnap);
+        hydrateStoryWorkspace(editStory, occupiedWorkspace);
+
+        // New draft skips slot 1 (scheduled) and picks slot 2 (only occupied by a draft)
+        editStory.send(AppMessage.OpenedNewPost());
+        editStory.resolve(
+          appNav.PublishNew.push({ params: { workspace: "northstar" } }),
+          "navigated",
+        );
+        editStory.send(AppMessage.PickedNextQueueSlot());
+        assert.equal(editStory.model.composerDraft.scheduledAtLocal, secondOpenLocal);
+        assert.equal(editStory.model.composerDraft.scheduledAt, secondOpenIso);
+
+        // Open post_occupying_first, move its schedule away, then click PickedNextQueueSlot -> picks its own slot
+        editStory.send(AppMessage.OpenedPostInComposer({ postId: "post_occupying_first" }));
+        editStory.resolve(
+          appNav.PublishPost.push({
+            params: { postId: "post_occupying_first", workspace: "northstar" },
+          }),
+          "navigated",
+        );
+        editStory.send(AppMessage.ChangedComposerScheduledAt({ value: "2028-06-15T16:00" }));
+        editStory.send(AppMessage.PickedNextQueueSlot());
+
+        const expectedFirstUtc = parseLocalDateTimeInput(firstOpenLocal, "America/New_York");
+        assert.isNotNull(expectedFirstUtc);
+        assert.equal(editStory.model.composerDraft.scheduledAtLocal, firstOpenLocal);
+        assert.equal(editStory.model.composerDraft.scheduledAt, firstOpenIso);
+        assert.equal(
+          editStory.model.composerDraft.scheduledAtLabel,
+          formatDateTimeInZone(expectedFirstUtc, "America/New_York"),
+        );
+        assert.equal(
+          editStory.model.composerDraft.dayOfWeek,
+          dayOfWeekInZone(expectedFirstUtc, "America/New_York"),
+        );
+        assert.isNull(editStory.model.composerSavedNotice);
+
+        // 4. All queue slots occupied over the next 8 weeks -> shows info toast and leaves draft unchanged
+        const singleSlot = [{ dayOfWeek: 1, time: "09:00" }];
+        const filledIsos: string[] = [];
+        for (let idx = 0; idx < 8; idx += 1) {
+          const next = nextOpenQueueSlot(singleSlot, "America/New_York", filledIsos, nowMs);
+          if (next === null) {
+            break;
+          }
+          const iso = localDateTimeInputToIsoUtc(next, "America/New_York");
+          if (iso !== null) {
+            filledIsos.push(iso);
+          }
+        }
+        assert.equal(filledIsos.length, 8);
+
+        const fullWorkspace = {
+          ...emptyFirstWs,
+          posts: filledIsos.map((iso, idx) =>
+            makeScheduledPost(`post_full_${String(idx)}`, iso, "scheduled"),
+          ),
+          queueSlots: singleSlot,
+          timezone: "America/New_York",
+        };
+
+        const fullStory = yield* Story.make(App, {
+          route: AppRoute.PublishNew({ params: { workspace: "northstar" } }),
+        }).pipe(Effect.provide(makeTestAppLayer("/northstar/publish/new")));
+        fullStory.loaded("persistedWorkspace", emptySlotsSnap);
+        hydrateStoryWorkspace(fullStory, fullWorkspace);
+        fullStory.send(AppMessage.ChangedComposerScheduledAt({ value: "2028-06-15T16:00" }));
+        fullStory.send(AppMessage.PickedNextQueueSlot());
+
+        assert.equal(fullStory.model.composerDraft.scheduledAtLocal, "2028-06-15T16:00");
+        const infoToast = fullStory.model.toasts.find(
+          (toast) => toast.tone === "info" && toast.title === "No open queue slot available",
+        );
+        assert.isDefined(infoToast);
       }).pipe(Effect.scoped),
   );
 });
