@@ -921,6 +921,23 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
         ),
       ),
 
+      listDistinctWorkspaces: Ref.get(stateRef).pipe(
+        Effect.map((state) => {
+          const workspaceIds = new Set<string>();
+          for (const membership of state.memberships.values()) {
+            workspaceIds.add(membership.workspaceId);
+          }
+          for (const token of state.tokens.values()) {
+            workspaceIds.add(token.workspaceId);
+          }
+          for (const workspaceId of state.workspaceBilling.keys()) {
+            workspaceIds.add(workspaceId);
+          }
+
+          return Array.from(workspaceIds);
+        }),
+      ),
+
       listExpiringTokens: (withinMs) =>
         Effect.gen(function* () {
           const now = yield* Clock.currentTimeMillis;

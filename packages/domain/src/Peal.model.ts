@@ -20,7 +20,10 @@ import { AdChangeExecution, AdsHandlers, WorkspaceAds } from "./ads/Ads.model.ts
 import {
   AdCampaignSnapshot,
   AnalyticsHandlers,
+  CompactPostMetricSnapshot,
   PostMetricSnapshot,
+  PruneExpiredOrganicPostMetrics,
+  PurgePostMetricSnapshot,
   WorkspaceAnalytics,
 } from "./analytics/Analytics.model.ts";
 import { BillingHandlers } from "./billing/Billing.model.ts";
@@ -63,6 +66,7 @@ export class Peal extends Domain.Model("Peal", {
     PostMetricSnapshot,
     AdCampaignSnapshot,
   ],
+  compactions: [CompactPostMetricSnapshot],
   decisions: [ApproveAdChangeDecision],
   policies: [
     ErasureCleanup,
@@ -75,6 +79,7 @@ export class Peal extends Domain.Model("Peal", {
     AdChangeExecution,
     AdChangeWebhooks,
   ],
+  rewrites: [PurgePostMetricSnapshot, PruneExpiredOrganicPostMetrics],
   views: [
     WorkspaceMembers,
     WorkspaceKeys,

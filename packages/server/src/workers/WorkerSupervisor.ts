@@ -22,6 +22,7 @@ import type { MediaStorage } from "../media/MediaStorage.ts";
 import type { PublicHttp } from "../outbound/PublicHttp.ts";
 import { prunePostgresDomainRetentionOnce } from "../runtime/PostgresClusterRuntime.ts";
 import type { PostHogService } from "../telemetry/PostHogService.ts";
+import { pruneDomainOrganicMetricsOnce } from "./DomainAnalyticsRetention.ts";
 import { runErasureOnce, runUserCleanupOnce } from "./ErasureWorker.ts";
 import { runLiveVerificationOnce } from "./LiveVerificationWorker.ts";
 import { runMetricsSyncAllWorkspacesOnce } from "./MetricsSyncWorker.ts";
@@ -68,6 +69,8 @@ export interface ScheduledJobRetentionSummary {
   readonly connectSessionsPruned: number;
   readonly developerLogsPruned: number;
   readonly domainDedupeRowsPruned: number;
+  readonly domainOrganicEventsTrimmed: number;
+  readonly domainOrganicMetricsForgotten: number;
   readonly idempotencyKeysPruned: number;
   readonly oauthStatesPruned: number;
   readonly prunedCount: number;
@@ -192,6 +195,7 @@ export const runScheduledJobRetentionOnce = (
             cancelledPruned: 0,
             deliveriesPruned: 0,
             receiptsPruned: 0,
+            rewritesPruned: 0,
             totalPruned: 0,
           }),
           message: "Failed to prune expired Postgres domain dedupe rows",
@@ -202,6 +206,10 @@ export const runScheduledJobRetentionOnce = (
       domainDedupeRowsPruned = domainSummary.totalPruned;
     }
 
+    const domainOrganicRetention = yield* pruneDomainOrganicMetricsOnce(nowMs);
+    const domainOrganicMetricsForgotten = domainOrganicRetention.forgotten;
+    const domainOrganicEventsTrimmed = domainOrganicRetention.eventsTrimmed;
+
     if (prunedCount > 0) {
       yield* Metric.update(scheduledJobsPrunedTotal, prunedCount);
     }
@@ -211,6 +219,8 @@ export const runScheduledJobRetentionOnce = (
       connectSessionsPruned,
       developerLogsPruned,
       domainDedupeRowsPruned,
+      domainOrganicEventsTrimmed,
+      domainOrganicMetricsForgotten,
       idempotencyKeysPruned,
       oauthStatesPruned,
       prunedCount,
@@ -491,6 +501,8 @@ export const makePealWorkersLive = (
               connectSessionsPruned: summary.connectSessionsPruned,
               developerLogsPruned: summary.developerLogsPruned,
               domainDedupeRowsPruned: summary.domainDedupeRowsPruned,
+              domainOrganicEventsTrimmed: summary.domainOrganicEventsTrimmed,
+              domainOrganicMetricsForgotten: summary.domainOrganicMetricsForgotten,
               idempotencyKeysPruned: summary.idempotencyKeysPruned,
               oauthStatesPruned: summary.oauthStatesPruned,
               prunedCount: summary.prunedCount,
@@ -506,7 +518,9 @@ export const makePealWorkersLive = (
               summary.idempotencyKeysPruned +
               summary.connectSessionsPruned +
               summary.analyticsSnapshotsPruned +
-              summary.domainDedupeRowsPruned,
+              summary.domainDedupeRowsPruned +
+              summary.domainOrganicMetricsForgotten +
+              summary.domainOrganicEventsTrimmed,
             retried: 0,
           }),
         );

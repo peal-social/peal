@@ -1,10 +1,18 @@
 import { describe, expect, it } from "@effect/vitest";
 import {
   ChangeQueueSlots,
+  CompactPostMetricSnapshot,
+  ConnectSocialAccount,
   CreatePost,
   CreateWorkspace,
+  DisconnectSocialAccount,
   EraseWorkspace,
+  ForgetOrganicPostMetrics,
   PealApi,
+  PostMetricKey,
+  PostMetricSnapshot,
+  PurgePostMetricSnapshot,
+  RecordOrganicPostMetrics,
   RegisterWebhookEndpoint,
   SchedulePost,
 } from "@peal/domain";
@@ -13,6 +21,7 @@ import {
   AdCredentialStoreVaultLive,
   AuthService,
   AuthServiceLive,
+  DOMAIN_REWRITE_RETENTION_MS,
   ErasureCascadeLive,
   MailerMemory,
   MediaStorageMemory,
@@ -35,10 +44,14 @@ import {
   TokenVault,
   TokenVaultLive,
   eraseWorkspaceCascade,
+  invalidatePostgresObjectCacheForWorkspace,
   makeAdExecutorMemory,
   makePaymentProviderMemory,
   makePostgresPlatformStore,
   makePostgresSqlLayer,
+  pruneDomainOrganicMetricsOnce,
+  prunePostgresDomainRetentionOnce,
+  runScheduledJobRetentionOnce,
   sha256Base64UrlUnpadded,
 } from "@peal/server";
 import type { PlatformStore } from "@peal/server";
@@ -61,8 +74,10 @@ import * as Fiber from "effect/Fiber";
 import * as Headers from "effect/http/Headers";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import * as References from "effect/References";
 import * as Schema from "effect/Schema";
 import { SqlClient } from "effect/sql/SqlClient";
 
@@ -388,6 +403,273 @@ const EnterpriseStateResponse = Schema.fromJsonString(
     }),
   })
 );
+
+const waitForWorkspaceAnalytics = (
+  peal: (typeof PealApi.Client)["Service"],
+  workspaceId: WorkspaceId,
+  headers: Headers.Headers,
+  predicate: (
+    organicPosts: Readonly<Record<string, { readonly views: number }>>
+  ) => boolean
+) =>
+  Effect.gen(function* pollWorkspaceAnalytics() {
+    let view = yield* peal.WorkspaceAnalytics.get(workspaceId, { headers });
+
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      if (predicate(view?.organicPosts ?? {})) {
+        return view;
+      }
+
+      yield* Effect.sleep(Duration.millis(25));
+      view = yield* peal.WorkspaceAnalytics.get(workspaceId, { headers });
+    }
+
+    return view;
+  });
+
+const seedPrHAccountsAndMetrics = (input: {
+  readonly igAccount: SocialAccountId;
+  readonly keepExtId: string;
+  readonly keepKey: PostMetricKey;
+  readonly nowMs: number;
+  readonly otherIgAccount: SocialAccountId;
+  readonly otherKey: PostMetricKey;
+  readonly ownerHeaders: Headers.Headers;
+  readonly peal: (typeof PealApi.Client)["Service"];
+  readonly suffix: string;
+  readonly sysHeaders: Headers.Headers;
+  readonly targetExtId: string;
+  readonly targetKey: PostMetricKey;
+  readonly vault: TokenVault["Service"];
+  readonly wsId: WorkspaceId;
+  readonly wsOther: WorkspaceId;
+  readonly ytAccount: SocialAccountId;
+}) =>
+  Effect.gen(function* runSeedPrHAccountsAndMetrics() {
+    const recentAt = DateTime.makeUnsafe(input.nowMs - 60_000);
+    const publishedAt = DateTime.makeUnsafe(input.nowMs - 3_600_000);
+
+    yield* input.peal.ConnectSocialAccount(
+      new ConnectSocialAccount({
+        displayName: "PR H YouTube",
+        externalAccountId: `yt_ext_${input.suffix}`,
+        handle: `@yt_${input.suffix}`,
+        loginKind: null,
+        platform: "youtube",
+        socialAccountId: input.ytAccount,
+        tokenExpiresAt: null,
+        vaultRef: `vault/yt_${input.suffix}`,
+        workspaceId: input.wsId,
+      }),
+      { consistency: "strong", headers: input.ownerHeaders }
+    );
+    yield* input.peal.ConnectSocialAccount(
+      new ConnectSocialAccount({
+        displayName: "PR H Instagram",
+        externalAccountId: `ig_ext_${input.suffix}`,
+        handle: `@ig_${input.suffix}`,
+        loginKind: null,
+        platform: "instagram",
+        socialAccountId: input.igAccount,
+        tokenExpiresAt: null,
+        vaultRef: `vault/ig_${input.suffix}`,
+        workspaceId: input.wsId,
+      }),
+      { consistency: "strong", headers: input.ownerHeaders }
+    );
+    yield* input.vault.storeSocialCredential({
+      accountRefId: input.ytAccount,
+      credentials: {
+        accessToken: Redacted.make(`tok_yt_${input.suffix}`),
+        externalAccountId: `yt_ext_${input.suffix}`,
+        handle: `@yt_${input.suffix}`,
+      },
+      expiresAtMs: null,
+      platform: "youtube",
+      refreshToken: null,
+      scopes: "youtube.readonly",
+      workspaceId: input.wsId,
+      xAnalyticsOptIn: false,
+    });
+    yield* input.vault.storeSocialCredential({
+      accountRefId: input.igAccount,
+      credentials: {
+        accessToken: Redacted.make(`tok_ig_${input.suffix}`),
+        externalAccountId: `ig_ext_${input.suffix}`,
+        handle: `@ig_${input.suffix}`,
+      },
+      expiresAtMs: null,
+      platform: "instagram",
+      refreshToken: null,
+      scopes: "instagram_basic",
+      workspaceId: input.wsId,
+      xAnalyticsOptIn: false,
+    });
+    yield* input.vault.storeSocialCredential({
+      accountRefId: input.otherIgAccount,
+      credentials: {
+        accessToken: Redacted.make(`tok_other_${input.suffix}`),
+        externalAccountId: `other_ext_${input.suffix}`,
+        handle: `@other_${input.suffix}`,
+      },
+      expiresAtMs: null,
+      platform: "instagram",
+      refreshToken: null,
+      scopes: "instagram_basic",
+      workspaceId: input.wsOther,
+      xAnalyticsOptIn: false,
+    });
+
+    const record = (row: {
+      readonly account: SocialAccountId;
+      readonly clicks: number;
+      readonly comments: number;
+      readonly externalPostId: string;
+      readonly impressions: number;
+      readonly likes: number;
+      readonly metricKey: PostMetricKey;
+      readonly platform: "youtube" | "instagram";
+      readonly saves: number;
+      readonly shares: number;
+      readonly views: number;
+      readonly workspaceId: WorkspaceId;
+    }) =>
+      input.peal.RecordOrganicPostMetrics(
+        new RecordOrganicPostMetrics({
+          clicks: row.clicks,
+          comments: row.comments,
+          externalPostId: row.externalPostId,
+          impressions: row.impressions,
+          likes: row.likes,
+          metricKey: row.metricKey,
+          platform: row.platform,
+          postId: null,
+          publishedAt,
+          saves: row.saves,
+          shares: row.shares,
+          socialAccountId: row.account,
+          source: "native",
+          syncedAt: recentAt,
+          views: row.views,
+          workspaceId: row.workspaceId,
+        }),
+        { consistency: "strong", headers: input.sysHeaders }
+      );
+
+    yield* record({
+      account: input.ytAccount,
+      clicks: 10,
+      comments: 4,
+      externalPostId: input.targetExtId,
+      impressions: 900,
+      likes: 111,
+      metricKey: input.targetKey,
+      platform: "youtube",
+      saves: 2,
+      shares: 3,
+      views: 999,
+      workspaceId: input.wsId,
+    });
+    yield* record({
+      account: input.ytAccount,
+      clicks: 14,
+      comments: 7,
+      externalPostId: input.targetExtId,
+      impressions: 1200,
+      likes: 222,
+      metricKey: input.targetKey,
+      platform: "youtube",
+      saves: 5,
+      shares: 6,
+      views: 1456,
+      workspaceId: input.wsId,
+    });
+    yield* record({
+      account: input.igAccount,
+      clicks: 3,
+      comments: 2,
+      externalPostId: input.keepExtId,
+      impressions: 400,
+      likes: 44,
+      metricKey: input.keepKey,
+      platform: "instagram",
+      saves: 1,
+      shares: 1,
+      views: 410,
+      workspaceId: input.wsId,
+    });
+    yield* record({
+      account: input.otherIgAccount,
+      clicks: 1,
+      comments: 1,
+      externalPostId: `other_keep_${input.suffix}`,
+      impressions: 200,
+      likes: 20,
+      metricKey: input.otherKey,
+      platform: "instagram",
+      saves: 0,
+      shares: 0,
+      views: 210,
+      workspaceId: input.wsOther,
+    });
+  });
+
+const waitForSqlCondition = (
+  predicate: Effect.Effect<boolean, unknown>,
+  maxAttempts = 40
+) =>
+  Effect.gen(function* pollSqlCondition() {
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      const done = yield* predicate;
+
+      if (done) {
+        return true;
+      }
+
+      yield* Effect.sleep(Duration.millis(25));
+    }
+
+    return false;
+  });
+
+const makeLogCapture = () => {
+  const entries: {
+    readonly annotations: Readonly<Record<string, string>>;
+    readonly message: string;
+  }[] = [];
+
+  const logger = Logger.make(({ fiber, message }) => {
+    const normalized: Record<string, string> = {};
+
+    for (const [k, v] of Object.entries(
+      fiber.getRef(References.CurrentLogAnnotations)
+    )) {
+      normalized[k] = String(v);
+    }
+
+    entries.push({
+      annotations: normalized,
+      message: Array.isArray(message)
+        ? message.map(String).join(" ")
+        : String(message),
+    });
+  });
+
+  return { entries, layer: Logger.layer([logger]) };
+};
+
+const countDomainRowsContaining = (
+  sql: SqlClient,
+  objectPattern: string,
+  valuePattern: string
+) =>
+  sql<{ readonly cnt: number }>`
+    SELECT count(*)::int AS cnt
+    FROM alchemy_domain_objects
+    WHERE object LIKE ${objectPattern}
+      AND (starts_with(key, 'event:') OR starts_with(key, 'in:') OR starts_with(key, 'entry:'))
+      AND value LIKE ${valuePattern}
+  `.pipe(Effect.map((rows) => rows[0]?.cnt ?? 0));
 
 const buildPostgresStackLayer = (databaseUrl: string) => {
   const redactedUrl = Redacted.make(databaseUrl);
@@ -2021,6 +2303,847 @@ describePostgres(
               yield* opStore.deleteWorkspaceData(wsId);
               yield* opStore.deleteWorkspaceData(wsOther);
             }).pipe(Effect.provide(storesLayer))
+          );
+        }),
+      { timeout: 60_000 }
+    );
+
+    it.live(
+      "PR H: compacts and purges forgotten PostMetricSnapshot events & WorkspaceAnalytics history from alchemy_domain_objects and re-records cleanly without seq-1 collision",
+      () =>
+        Effect.gen(function* runDomainOrganicCompactionTest() {
+          const databaseUrl = postgresUrl;
+
+          if (databaseUrl === undefined || databaseUrl.length === 0) {
+            return;
+          }
+
+          const suffix = `prh_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+          const wsId = WorkspaceId.make(`ws_prh_${suffix}`);
+          const wsOther = WorkspaceId.make(`ws_prh_other_${suffix}`);
+          const ownerId = UserId.make(`usr_prh_${suffix}`);
+          const ytAccount = SocialAccountId.make(`sa_prh_yt_${suffix}`);
+          const igAccount = SocialAccountId.make(`sa_prh_ig_${suffix}`);
+
+          const otherIgAccount = SocialAccountId.make(
+            `sa_prh_other_ig_${suffix}`
+          );
+
+          const targetExtId = `yt_expire_${suffix}`;
+          const keepExtId = `ig_keep_${suffix}`;
+          const targetKey = PostMetricKey.make(`${ytAccount}:${targetExtId}`);
+          const keepKey = PostMetricKey.make(`${igAccount}:${keepExtId}`);
+
+          const otherKey = PostMetricKey.make(
+            `${otherIgAccount}:other_keep_${suffix}`
+          );
+
+          const stackLayer = buildPostgresStackLayer(databaseUrl);
+
+          yield* Effect.scoped(
+            Effect.gen(function* verifyPostgresDomainCompaction() {
+              const peal = yield* PealApi.Client;
+              const auth = yield* AuthService;
+              const sql = yield* SqlClient;
+              const opStore = yield* OperationalStore;
+              const vault = yield* TokenVault;
+              const snapshots = yield* PostMetricSnapshot;
+
+              const sysHeaders =
+                yield* auth.internalSystemHeaders("pg-prh-test");
+
+              yield* auth.registerSession({
+                role: "owner",
+                secondFactor: true,
+                token: `tok_prh_owner_${suffix}`,
+                userId: ownerId,
+                workspaceId: wsId,
+              });
+
+              const ownerHeaders = Headers.fromInput({
+                authorization: `Bearer tok_prh_owner_${suffix}`,
+              });
+
+              const nowMs = Date.now();
+              const publishedAt = DateTime.makeUnsafe(nowMs - 3_600_000);
+
+              yield* seedPrHAccountsAndMetrics({
+                igAccount,
+                keepExtId,
+                keepKey,
+                nowMs,
+                otherIgAccount,
+                otherKey,
+                ownerHeaders,
+                peal,
+                suffix,
+                sysHeaders,
+                targetExtId,
+                targetKey,
+                vault,
+                wsId,
+                wsOther,
+                ytAccount,
+              });
+
+              yield* waitForWorkspaceAnalytics(
+                peal,
+                wsId,
+                sysHeaders,
+                (posts) =>
+                  posts[targetKey]?.views === 1456 &&
+                  posts[keepKey]?.views === 410
+              );
+
+              const eventRowsBefore = yield* sql<{ readonly key: string }>`
+                SELECT key FROM alchemy_domain_objects
+                WHERE object = ${`Peal.PostMetricSnapshotAggregate/${targetKey}`}
+                  AND starts_with(key, 'event:')
+              `;
+
+              expect(eventRowsBefore.length).toBe(2);
+
+              // 1. Forget + Compact + Purge targetKey
+              yield* peal.ForgetOrganicPostMetrics(
+                new ForgetOrganicPostMetrics({
+                  metricKey: targetKey,
+                  workspaceId: wsId,
+                }),
+                { consistency: "strong", headers: sysHeaders }
+              );
+
+              const compactReceipt = yield* snapshots.compact(
+                targetKey,
+                CompactPostMetricSnapshot
+              );
+
+              expect(compactReceipt.compacted).toBe(3);
+
+              const eventRowsAfterCompact = yield* sql<{
+                readonly key: string;
+              }>`
+                SELECT key FROM alchemy_domain_objects
+                WHERE object = ${`Peal.PostMetricSnapshotAggregate/${targetKey}`}
+                  AND starts_with(key, 'event:')
+              `;
+
+              expect(eventRowsAfterCompact.length).toBe(0);
+
+              const rewriteReceipt = yield* snapshots.rewrite(
+                targetKey,
+                new PurgePostMetricSnapshot()
+              );
+
+              yield* snapshots.rewritten(rewriteReceipt, {
+                timeout: Duration.seconds(10),
+              });
+
+              // Verify ZERO OrganicPostMetricsRecorded rows remain for targetKey on either aggregate or WorkspaceAnalyticsViewV1!
+              const viewV2Rows = yield* sql<{ readonly object: string }>`
+                SELECT DISTINCT object FROM alchemy_domain_objects
+                WHERE object = ${`Peal.WorkspaceAnalyticsViewV2/${wsId}`}
+              `;
+
+              expect(viewV2Rows).toEqual([]);
+
+              const leftoverMetricRows = yield* sql<{
+                readonly key: string;
+                readonly object: string;
+              }>`
+                SELECT object, key FROM alchemy_domain_objects
+                WHERE (
+                  object = ${`Peal.PostMetricSnapshotAggregate/${targetKey}`}
+                  OR object = ${`Peal.WorkspaceAnalyticsViewV1/${wsId}`}
+                )
+                  AND value LIKE '%OrganicPostMetricsRecorded%'
+                  AND value LIKE ${`%${escapeLike(targetExtId)}%`}
+              `;
+
+              expect(leftoverMetricRows).toEqual([]);
+
+              const viewAfterPurge = yield* peal.WorkspaceAnalytics.get(wsId, {
+                headers: sysHeaders,
+              });
+
+              expect(viewAfterPurge?.organicPosts[targetKey]).toBeUndefined();
+              expect(viewAfterPurge?.organicPosts[keepKey]?.views).toBe(410);
+
+              // 2. Re-record metrics for the EXACT same targetKey — must advance version cleanly (no seq-1 collision!)
+              yield* peal.RecordOrganicPostMetrics(
+                new RecordOrganicPostMetrics({
+                  clicks: 2,
+                  comments: 3,
+                  externalPostId: targetExtId,
+                  impressions: 550,
+                  likes: 77,
+                  metricKey: targetKey,
+                  platform: "youtube",
+                  postId: null,
+                  publishedAt,
+                  saves: 1,
+                  shares: 1,
+                  socialAccountId: ytAccount,
+                  source: "native",
+                  syncedAt: DateTime.makeUnsafe(nowMs),
+                  views: 612,
+                  workspaceId: wsId,
+                }),
+                { consistency: "strong", headers: sysHeaders }
+              );
+
+              const viewAfterRerecord = yield* waitForWorkspaceAnalytics(
+                peal,
+                wsId,
+                sysHeaders,
+                (posts) => posts[targetKey]?.views === 612
+              );
+
+              expect(viewAfterRerecord?.organicPosts[targetKey]?.views).toBe(
+                612
+              );
+              expect(viewAfterRerecord?.organicPosts[targetKey]?.likes).toBe(
+                77
+              );
+              expect(viewAfterRerecord?.organicPosts[keepKey]?.views).toBe(410);
+
+              const rerecordEventRows = yield* sql<{ readonly key: string }>`
+                SELECT key FROM alchemy_domain_objects
+                WHERE object = ${`Peal.PostMetricSnapshotAggregate/${targetKey}`}
+                  AND starts_with(key, 'event:')
+              `;
+
+              expect(rerecordEventRows.map((row) => row.key)).toEqual([
+                "event:000000000004",
+              ]);
+
+              // 3. Disconnect ALL social accounts in wsId (0 tokens left in peal_oauth_tokens) and run hourly retention!
+              yield* peal.DisconnectSocialAccount(
+                new DisconnectSocialAccount({
+                  socialAccountId: ytAccount,
+                  workspaceId: wsId,
+                }),
+                { consistency: "strong", headers: ownerHeaders }
+              );
+              yield* peal.DisconnectSocialAccount(
+                new DisconnectSocialAccount({
+                  socialAccountId: igAccount,
+                  workspaceId: wsId,
+                }),
+                { consistency: "strong", headers: ownerHeaders }
+              );
+              yield* vault.deleteCredential(wsId, ytAccount);
+              yield* vault.deleteCredential(wsId, igAccount);
+
+              const retentionSummary = yield* runScheduledJobRetentionOnce();
+              expect(
+                retentionSummary.domainOrganicMetricsForgotten
+              ).toBeGreaterThanOrEqual(2);
+
+              const viewAfterRetention = yield* waitForWorkspaceAnalytics(
+                peal,
+                wsId,
+                sysHeaders,
+                (posts) => Object.keys(posts).length === 0
+              );
+
+              expect(
+                Object.keys(viewAfterRetention?.organicPosts ?? {})
+              ).toEqual([]);
+
+              // Other workspace's active metrics remain untouched
+              const otherView = yield* peal.WorkspaceAnalytics.get(wsOther, {
+                headers: sysHeaders,
+              });
+
+              expect(otherView?.organicPosts[otherKey]?.views).toBe(210);
+
+              // Clean up synthetic test records from shared dev Postgres
+              yield* opStore.deleteWorkspaceData(wsId);
+              yield* opStore.deleteWorkspaceData(wsOther);
+              yield* sql`DELETE FROM alchemy_domain_objects WHERE object LIKE ${`%${escapeLike(suffix)}%`}`;
+            }).pipe(Effect.provide(stackLayer))
+          );
+        }),
+      { timeout: 60_000 }
+    );
+
+    it.live(
+      "PR H (live Postgres 18): purges pre-upgrade V1 view rows, trims aged events on active posts, retries interrupted purges, and lists workspaces from peal_workspace_memberships",
+      () =>
+        Effect.gen(function* runPrHReviewCoverageSuite() {
+          const databaseUrl = postgresUrl;
+
+          if (databaseUrl === undefined || databaseUrl.length === 0) {
+            return;
+          }
+
+          const suffix = `prh_rev_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+          const wsV1 = WorkspaceId.make(`ws_v1_${suffix}`);
+          const wsActive = WorkspaceId.make(`ws_act_${suffix}`);
+          const wsRetry = WorkspaceId.make(`ws_ret_${suffix}`);
+          const wsMemberOnly = WorkspaceId.make(`ws_mem_${suffix}`);
+          const ownerId = UserId.make(`usr_rev_${suffix}`);
+          const stackLayer = buildPostgresStackLayer(databaseUrl);
+
+          yield* Effect.scoped(
+            Effect.gen(function* verifyAllFourPrHScenarios() {
+              const peal = yield* PealApi.Client;
+              const auth = yield* AuthService;
+              const sql = yield* SqlClient;
+              const opStore = yield* OperationalStore;
+              const vault = yield* TokenVault;
+              const realSnapshots = yield* PostMetricSnapshot;
+
+              const sysHeaders =
+                yield* auth.internalSystemHeaders("pg-prh-rev");
+
+              const dayMs = 24 * 60 * 60 * 1000;
+              const nowMs = Date.now();
+              const publishedAt = DateTime.makeUnsafe(nowMs - 70 * dayMs);
+
+              const recordYt = (
+                workspaceId: WorkspaceId,
+                accountId: SocialAccountId,
+                extId: string,
+                views: number,
+                syncedAtMs: number
+              ) =>
+                peal.RecordOrganicPostMetrics(
+                  new RecordOrganicPostMetrics({
+                    clicks: 1,
+                    comments: 2,
+                    externalPostId: extId,
+                    impressions: views,
+                    likes: 5,
+                    metricKey: PostMetricKey.make(`${accountId}:${extId}`),
+                    platform: "youtube",
+                    postId: null,
+                    publishedAt,
+                    saves: 0,
+                    shares: 0,
+                    socialAccountId: accountId,
+                    source: "native",
+                    syncedAt: DateTime.makeUnsafe(syncedAtMs),
+                    views,
+                    workspaceId,
+                  }),
+                  { consistency: "strong", headers: sysHeaders }
+                );
+
+              // --- Scenario 1: Pre-upgrade WorkspaceAnalyticsViewV1 entry without optional socialAccountId/syncedAt ---
+              const v1Acct = SocialAccountId.make(`sa_v1_${suffix}`);
+              const v1ExtId = `yt_v1_${suffix}`;
+              const v1Key = PostMetricKey.make(`${v1Acct}:${v1ExtId}`);
+              yield* recordYt(wsV1, v1Acct, v1ExtId, 777, nowMs - 60_000);
+              yield* waitForWorkspaceAnalytics(
+                peal,
+                wsV1,
+                sysHeaders,
+                (posts) => posts[v1Key]?.views === 777
+              );
+
+              // Strip optional socialAccountId & syncedAt from the live V1 snapshot row to simulate pre-PR-H Postgres state
+              yield* sql`
+                UPDATE alchemy_domain_objects
+                SET value = jsonb_set(
+                  value::jsonb,
+                  ARRAY['state', 'organicPosts', ${v1Key}],
+                  (value::jsonb -> 'state' -> 'organicPosts' -> ${v1Key}) - 'socialAccountId' - 'syncedAt'
+                )::text
+                WHERE object = ${`Peal.WorkspaceAnalyticsViewV1/${wsV1}`}
+                  AND key = 'snapshot'
+              `;
+              yield* invalidatePostgresObjectCacheForWorkspace(wsV1);
+
+              const legacyV1View = yield* peal.WorkspaceAnalytics.get(wsV1, {
+                headers: sysHeaders,
+              });
+
+              expect(legacyV1View?.organicPosts[v1Key]?.views).toBe(777);
+              expect(
+                legacyV1View?.organicPosts[v1Key]?.socialAccountId
+              ).toBeUndefined();
+              expect(
+                legacyV1View?.organicPosts[v1Key]?.syncedAt
+              ).toBeUndefined();
+
+              // --- Scenario 2: Active YouTube post with events aged 60d, 45d, 31d, and 0d ---
+              const activeAcct = SocialAccountId.make(`sa_act_${suffix}`);
+              const activeExtId = `yt_act_${suffix}`;
+
+              const activeKey = PostMetricKey.make(
+                `${activeAcct}:${activeExtId}`
+              );
+
+              yield* vault.storeSocialCredential({
+                accountRefId: activeAcct,
+                credentials: {
+                  accessToken: Redacted.make(`tok_act_${suffix}`),
+                  externalAccountId: `ext_act_${suffix}`,
+                  handle: `@act_${suffix}`,
+                },
+                expiresAtMs: null,
+                platform: "youtube",
+                refreshToken: null,
+                scopes: "youtube.readonly",
+                workspaceId: wsActive,
+                xAnalyticsOptIn: false,
+              });
+              yield* recordYt(
+                wsActive,
+                activeAcct,
+                activeExtId,
+                100,
+                nowMs - 60 * dayMs
+              );
+              yield* recordYt(
+                wsActive,
+                activeAcct,
+                activeExtId,
+                250,
+                nowMs - 45 * dayMs
+              );
+              yield* recordYt(
+                wsActive,
+                activeAcct,
+                activeExtId,
+                400,
+                nowMs - 31 * dayMs
+              );
+              yield* recordYt(
+                wsActive,
+                activeAcct,
+                activeExtId,
+                550,
+                nowMs - 1000
+              );
+              yield* waitForWorkspaceAnalytics(
+                peal,
+                wsActive,
+                sysHeaders,
+                (posts) => posts[activeKey]?.views === 550
+              );
+
+              // --- Scenario 3: Interrupted purge retry ---
+              const retryAcct = SocialAccountId.make(`sa_ret_${suffix}`);
+              const retryExtId = `yt_ret_${suffix}`;
+              const retryKey = PostMetricKey.make(`${retryAcct}:${retryExtId}`);
+              yield* recordYt(
+                wsRetry,
+                retryAcct,
+                retryExtId,
+                888,
+                nowMs - 60_000
+              );
+              yield* waitForWorkspaceAnalytics(
+                peal,
+                wsRetry,
+                sysHeaders,
+                (posts) => posts[retryKey]?.views === 888
+              );
+
+              // --- Scenario 4: Direct listDistinctWorkspaces from peal_workspace_memberships (0 tokens, 0 billing) ---
+              yield* opStore.upsertMembership({
+                email: `mem_${suffix}@peal.example`,
+                mfaEnabled: false,
+                name: "Member Only",
+                role: "owner",
+                userId: ownerId,
+                workspaceId: wsMemberOnly,
+              });
+              const discovered = yield* opStore.listDistinctWorkspaces;
+              expect(discovered).toContain(wsMemberOnly);
+
+              // Run Sweep 1 with a failing PostMetricSnapshot.rewrite on retryKey (simulating mid-purge crash)
+              const logCapture = makeLogCapture();
+
+              const failingRetryLayer = Layer.succeed(PostMetricSnapshot, {
+                ...realSnapshots,
+                rewrite: (target, rewrite, opts) => {
+                  const id = Schema.is(Schema.String)(target)
+                    ? target
+                    : target.id;
+
+                  if (id === retryKey) {
+                    return Effect.die(
+                      new Error("Simulated mid-purge crash on retryKey")
+                    );
+                  }
+
+                  return realSnapshots.rewrite(target, rewrite, opts);
+                },
+              });
+
+              const sweep1 = yield* runScheduledJobRetentionOnce().pipe(
+                Effect.provide([failingRetryLayer, logCapture.layer])
+              );
+
+              // Zero SQL discovery warnings from peal_workspace_memberships
+              expect(
+                logCapture.entries.filter(
+                  (e) =>
+                    e.annotations["operation"] ===
+                    "list_domain_analytics_workspaces"
+                )
+              ).toEqual([]);
+              expect(
+                sweep1.domainOrganicMetricsForgotten
+              ).toBeGreaterThanOrEqual(1);
+              expect(sweep1.domainOrganicEventsTrimmed).toBeGreaterThanOrEqual(
+                3
+              );
+
+              // Scenario 1 assertion: pre-upgrade V1 disconnected post has ZERO event/in/entry rows left
+              const v1Cleared = yield* waitForSqlCondition(
+                Effect.map(
+                  Effect.all([
+                    countDomainRowsContaining(
+                      sql,
+                      `Peal.PostMetricSnapshotAggregate/${v1Key}`,
+                      `%${escapeLike(v1ExtId)}%`
+                    ),
+                    countDomainRowsContaining(
+                      sql,
+                      `Peal.WorkspaceAnalyticsViewV1/${wsV1}`,
+                      `%${escapeLike(v1ExtId)}%`
+                    ),
+                  ]),
+                  ([aggCnt, viewCnt]) => aggCnt === 0 && viewCnt === 0
+                )
+              );
+
+              expect(v1Cleared).toBe(true);
+
+              const v1After = yield* peal.WorkspaceAnalytics.get(wsV1, {
+                headers: sysHeaders,
+              });
+
+              expect(v1After?.organicPosts[v1Key]).toBeUndefined();
+
+              // Scenario 2 assertion: active YouTube post drops 60d/45d/31d event/in/entry rows while keeping 0d (views=550)
+              const activeTrimmed = yield* waitForSqlCondition(
+                Effect.map(
+                  sql<{ readonly cnt: number }>`
+                    SELECT count(*)::int AS cnt
+                    FROM alchemy_domain_objects
+                    WHERE (
+                      object = ${`Peal.PostMetricSnapshotAggregate/${activeKey}`}
+                      OR object = ${`Peal.WorkspaceAnalyticsViewV1/${wsActive}`}
+                    )
+                      AND (starts_with(key, 'event:') OR starts_with(key, 'in:') OR starts_with(key, 'entry:'))
+                      AND (
+                        value LIKE '%"views":100%'
+                        OR value LIKE '%"views":250%'
+                        OR value LIKE '%"views":400%'
+                      )
+                  `,
+                  (rows) => (rows[0]?.cnt ?? 1) === 0
+                )
+              );
+
+              expect(activeTrimmed).toBe(true);
+
+              const activeEventKeys = yield* sql<{ readonly key: string }>`
+                SELECT key FROM alchemy_domain_objects
+                WHERE object = ${`Peal.PostMetricSnapshotAggregate/${activeKey}`}
+                  AND starts_with(key, 'event:')
+              `;
+
+              expect(activeEventKeys.map((r) => r.key)).toEqual([
+                "event:000000000004",
+              ]);
+
+              const activeAfter = yield* peal.WorkspaceAnalytics.get(wsActive, {
+                headers: sysHeaders,
+              });
+
+              expect(activeAfter?.organicPosts[activeKey]?.views).toBe(550);
+
+              // Scenario 3 assertion (after Sweep 1 crash): retryKey is STILL discoverable in WorkspaceAnalyticsViewV1
+              const retryStillPresent = yield* peal.WorkspaceAnalytics.get(
+                wsRetry,
+                { headers: sysHeaders }
+              );
+
+              expect(retryStillPresent?.organicPosts[retryKey]?.views).toBe(
+                888
+              );
+
+              // Run Sweep 2 with healthy PostMetricSnapshot -> completes the interrupted purge cleanly!
+              const sweep2 = yield* runScheduledJobRetentionOnce();
+              expect(
+                sweep2.domainOrganicMetricsForgotten
+              ).toBeGreaterThanOrEqual(1);
+
+              const retryCleared = yield* waitForSqlCondition(
+                Effect.map(
+                  Effect.all([
+                    countDomainRowsContaining(
+                      sql,
+                      `Peal.PostMetricSnapshotAggregate/${retryKey}`,
+                      `%${escapeLike(retryExtId)}%`
+                    ),
+                    countDomainRowsContaining(
+                      sql,
+                      `Peal.WorkspaceAnalyticsViewV1/${wsRetry}`,
+                      `%${escapeLike(retryExtId)}%`
+                    ),
+                  ]),
+                  ([aggCnt, viewCnt]) => aggCnt === 0 && viewCnt === 0
+                )
+              );
+
+              expect(retryCleared).toBe(true);
+
+              const retryAfter = yield* peal.WorkspaceAnalytics.get(wsRetry, {
+                headers: sysHeaders,
+              });
+
+              expect(retryAfter?.organicPosts[retryKey]).toBeUndefined();
+
+              // Clean up synthetic test records from shared dev Postgres
+              for (const ws of [wsV1, wsActive, wsRetry, wsMemberOnly]) {
+                yield* opStore.deleteWorkspaceData(ws);
+              }
+
+              yield* sql`DELETE FROM alchemy_domain_objects WHERE object LIKE ${`%${escapeLike(suffix)}%`}`;
+            }).pipe(Effect.provide(stackLayer))
+          );
+        }),
+      { timeout: 60_000 }
+    );
+
+    it.live(
+      "PR H (live Postgres 18): trims same-day 29d cutoff crossing on next hourly sweep and prunes expired completed rw:/revised: rows while preserving in-progress guards",
+      () =>
+        Effect.gen(function* runSameDayCutoffAndRewriteCleanupTest() {
+          const databaseUrl = postgresUrl;
+
+          if (databaseUrl === undefined || databaseUrl.length === 0) {
+            return;
+          }
+
+          const suffix = `prh_hr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+          const wsCross = WorkspaceId.make(`ws_hr_${suffix}`);
+          const ytAcct = SocialAccountId.make(`sa_hr_${suffix}`);
+          const extId = `yt_hr_${suffix}`;
+          const crossKey = PostMetricKey.make(`${ytAcct}:${extId}`);
+          const stackLayer = buildPostgresStackLayer(databaseUrl);
+
+          yield* Effect.scoped(
+            Effect.gen(function* verifyHourlyCutoffAndRewritePrune() {
+              const peal = yield* PealApi.Client;
+              const auth = yield* AuthService;
+              const sql = yield* SqlClient;
+              const opStore = yield* OperationalStore;
+              const vault = yield* TokenVault;
+
+              const sysHeaders =
+                yield* auth.internalSystemHeaders("pg-prh-hourly");
+
+              const hourMs = 60 * 60 * 1000;
+              const dayMs = 24 * hourMs;
+              const sweep1Ms = Date.UTC(2026, 11, 22, 10, 0, 0);
+              const sweep2Ms = sweep1Ms + 2 * hourMs;
+              const sweep3Ms = sweep2Ms + hourMs;
+              const publishedAt = DateTime.makeUnsafe(sweep1Ms - 40 * dayMs);
+
+              yield* vault.storeSocialCredential({
+                accountRefId: ytAcct,
+                credentials: {
+                  accessToken: Redacted.make(`tok_hr_${suffix}`),
+                  externalAccountId: `ext_hr_${suffix}`,
+                  handle: `@hr_${suffix}`,
+                },
+                expiresAtMs: null,
+                platform: "youtube",
+                refreshToken: null,
+                scopes: "youtube.readonly",
+                workspaceId: wsCross,
+                xAnalyticsOptIn: false,
+              });
+
+              // Event 1: 28d 23h old at sweep1Ms (not yet expired), 29d 01h old at sweep2Ms (same UTC day!)
+              yield* peal.RecordOrganicPostMetrics(
+                new RecordOrganicPostMetrics({
+                  clicks: 1,
+                  comments: 1,
+                  externalPostId: extId,
+                  impressions: 123,
+                  likes: 4,
+                  metricKey: crossKey,
+                  platform: "youtube",
+                  postId: null,
+                  publishedAt,
+                  saves: 0,
+                  shares: 0,
+                  socialAccountId: ytAcct,
+                  source: "native",
+                  syncedAt: DateTime.makeUnsafe(
+                    sweep1Ms - (28 * dayMs + 23 * hourMs)
+                  ),
+                  views: 123,
+                  workspaceId: wsCross,
+                }),
+                { consistency: "strong", headers: sysHeaders }
+              );
+
+              // Event 2: current synced snapshot (static post; syncedAt does NOT change between sweeps)
+              yield* peal.RecordOrganicPostMetrics(
+                new RecordOrganicPostMetrics({
+                  clicks: 2,
+                  comments: 3,
+                  externalPostId: extId,
+                  impressions: 456,
+                  likes: 9,
+                  metricKey: crossKey,
+                  platform: "youtube",
+                  postId: null,
+                  publishedAt,
+                  saves: 1,
+                  shares: 1,
+                  socialAccountId: ytAcct,
+                  source: "native",
+                  syncedAt: DateTime.makeUnsafe(sweep1Ms - 1000),
+                  views: 456,
+                  workspaceId: wsCross,
+                }),
+                { consistency: "strong", headers: sysHeaders }
+              );
+
+              yield* waitForWorkspaceAnalytics(
+                peal,
+                wsCross,
+                sysHeaders,
+                (posts) => posts[crossKey]?.views === 456
+              );
+
+              // Sweep 1 (10:00Z): event 1 is 28d 23h old -> kept!
+              const res1 = yield* pruneDomainOrganicMetricsOnce(sweep1Ms);
+              expect(res1.eventsTrimmed).toBe(0);
+
+              const aggBeforeSweep2 = yield* sql<{ readonly cnt: number }>`
+                SELECT count(*)::int AS cnt FROM alchemy_domain_objects
+                WHERE object = ${`Peal.PostMetricSnapshotAggregate/${crossKey}`}
+                  AND starts_with(key, 'event:')
+                  AND value LIKE '%"views":123%'
+              `;
+
+              expect(aggBeforeSweep2[0]?.cnt).toBe(1);
+
+              // Sweep 2 (12:00Z, same UTC day): event 1 is 29d 01h old -> trimmed immediately!
+              const res2 = yield* pruneDomainOrganicMetricsOnce(sweep2Ms);
+              expect(res2.eventsTrimmed).toBe(1);
+
+              const agedDropped = yield* waitForSqlCondition(
+                Effect.map(
+                  sql<{ readonly cnt: number }>`
+                    SELECT count(*)::int AS cnt FROM alchemy_domain_objects
+                    WHERE (
+                      object = ${`Peal.PostMetricSnapshotAggregate/${crossKey}`}
+                      OR object = ${`Peal.WorkspaceAnalyticsViewV1/${wsCross}`}
+                    )
+                      AND (starts_with(key, 'event:') OR starts_with(key, 'in:') OR starts_with(key, 'entry:'))
+                      AND value LIKE '%"views":123%'
+                  `,
+                  (rows) => (rows[0]?.cnt ?? 1) === 0
+                )
+              );
+
+              expect(agedDropped).toBe(true);
+
+              const viewAfterTrim = yield* peal.WorkspaceAnalytics.get(
+                wsCross,
+                { headers: sysHeaders }
+              );
+
+              expect(viewAfterTrim?.organicPosts[crossKey]?.views).toBe(456);
+
+              // Sweep 3 (13:00Z, next hour): nothing newly expired -> reports 0 (no inflated cached count!)
+              const res3 = yield* pruneDomainOrganicMetricsOnce(sweep3Ms);
+              expect(res3.eventsTrimmed).toBe(0);
+
+              // Verify real rw: and revised: rows were created by the sweeps above
+              const rwBeforePrune = yield* sql<{ readonly cnt: number }>`
+                SELECT count(*)::int AS cnt FROM alchemy_domain_objects
+                WHERE object = ${`Peal.PostMetricSnapshotAggregate/${crossKey}`}
+                  AND starts_with(key, 'rw:')
+              `;
+
+              const revisedBeforePrune = yield* sql<{ readonly cnt: number }>`
+                SELECT count(*)::int AS cnt FROM alchemy_domain_objects
+                WHERE object = ${`Peal.WorkspaceAnalyticsViewV1/${wsCross}`}
+                  AND starts_with(key, 'revised:')
+              `;
+
+              expect(rwBeforePrune[0]?.cnt ?? 0).toBeGreaterThanOrEqual(3);
+              expect(revisedBeforePrune[0]?.cnt ?? 0).toBeGreaterThanOrEqual(1);
+
+              // Backdate completed rw: and settled revised: rows past DOMAIN_REWRITE_RETENTION_MS
+              const expiredAt =
+                Date.now() - DOMAIN_REWRITE_RETENTION_MS - 60_000;
+
+              const freshAt = Date.now();
+
+              yield* sql`
+                UPDATE alchemy_domain_objects
+                SET at = ${expiredAt}
+                WHERE (
+                  object = ${`Peal.PostMetricSnapshotAggregate/${crossKey}`}
+                  AND starts_with(key, 'rw:')
+                ) OR (
+                  object = ${`Peal.WorkspaceAnalyticsViewV1/${wsCross}`}
+                  AND starts_with(key, 'revised:')
+                )
+              `;
+
+              // Seed an active rw-job guard + an active rev-wait: guard to prove in-progress rewrites are NEVER pruned!
+              const guardAggObj = `Peal.PostMetricSnapshotAggregate/guard_${suffix}`;
+              const guardViewObj = `Peal.WorkspaceAnalyticsViewV1/guard_${suffix}`;
+
+              yield* sql`
+                INSERT INTO alchemy_domain_objects (object, key, value, at)
+                VALUES
+                  (${guardAggObj}, 'rw-job', '{"id":"active"}', ${freshAt}),
+                  (${guardAggObj}, 'rw:old_blocked', '{"result":{"changed":0},"status":{"done":true,"sent":[]}}', ${expiredAt}),
+                  (${guardViewObj}, 'rev-wait:root|src', '{"at":1}', ${freshAt}),
+                  (${guardViewObj}, 'revised:root|src', '{"at":1}', ${expiredAt})
+              `;
+
+              const retention = yield* prunePostgresDomainRetentionOnce(sql);
+              expect(retention.rewritesPruned).toBeGreaterThanOrEqual(4);
+
+              const rwAfterPrune = yield* sql<{ readonly cnt: number }>`
+                SELECT count(*)::int AS cnt FROM alchemy_domain_objects
+                WHERE object = ${`Peal.PostMetricSnapshotAggregate/${crossKey}`}
+                  AND starts_with(key, 'rw:')
+              `;
+
+              const revisedAfterPrune = yield* sql<{ readonly cnt: number }>`
+                SELECT count(*)::int AS cnt FROM alchemy_domain_objects
+                WHERE object = ${`Peal.WorkspaceAnalyticsViewV1/${wsCross}`}
+                  AND starts_with(key, 'revised:')
+              `;
+
+              expect(rwAfterPrune[0]?.cnt).toBe(0);
+              expect(revisedAfterPrune[0]?.cnt).toBe(0);
+
+              const guardedRemaining = yield* sql<{ readonly key: string }>`
+                SELECT key FROM alchemy_domain_objects
+                WHERE (object = ${guardAggObj} AND key = 'rw:old_blocked')
+                   OR (object = ${guardViewObj} AND key = 'revised:root|src')
+                ORDER BY key
+              `;
+
+              expect(guardedRemaining.map((row) => row.key)).toEqual([
+                "revised:root|src",
+                "rw:old_blocked",
+              ]);
+
+              // Clean up synthetic test records from shared dev Postgres
+              yield* opStore.deleteWorkspaceData(wsCross);
+              yield* sql`DELETE FROM alchemy_domain_objects WHERE object LIKE ${`%${escapeLike(suffix)}%`}`;
+            }).pipe(Effect.provide(stackLayer))
           );
         }),
       { timeout: 60_000 }

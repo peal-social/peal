@@ -781,6 +781,18 @@ export const OperationalStorePostgres: Layer.Layer<
       execute: () => sql`SELECT DISTINCT workspace_id FROM peal_oauth_tokens`,
     });
 
+    const listDistinctWorkspacesQuery = SqlSchema.findAll({
+      Request: Schema.Void,
+      Result: WorkspaceIdRowSchema,
+      execute: () => sql`
+        SELECT workspace_id FROM peal_workspace_memberships
+        UNION
+        SELECT workspace_id FROM peal_oauth_tokens
+        UNION
+        SELECT workspace_id FROM peal_workspace_billing
+      `,
+    });
+
     const insertStripeEventQuery = SqlSchema.findAll({
       Request: Schema.String,
       Result: EventIdRowSchema,
@@ -1931,6 +1943,13 @@ export const OperationalStorePostgres: Layer.Layer<
         ),
 
       listDistinctTokenWorkspaces: listDistinctTokenWorkspacesQuery(undefined).pipe(
+        Effect.mapBoth({
+          onFailure: mapSqlError,
+          onSuccess: (rows) => rows.map((row) => row.workspace_id),
+        }),
+      ),
+
+      listDistinctWorkspaces: listDistinctWorkspacesQuery(undefined).pipe(
         Effect.mapBoth({
           onFailure: mapSqlError,
           onSuccess: (rows) => rows.map((row) => row.workspace_id),
