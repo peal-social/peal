@@ -96,8 +96,8 @@ const sections: readonly LegalTocItem[] = [
       and Article 82 of the French Data Protection Act. You can withdraw consent
       at any time in Account settings, under Privacy. When enabled, PostHog
       records page views, clicks, scrubbed client runtime errors, and screen
-      recordings (text you type into fields is masked in recordings; other text
-      on the screen is not), linked to your user ID, name, email address, and
+      recordings (all text on the screen and everything you type is masked before
+      it leaves your browser, and images and videos are left out), linked to your user ID, name, email address, and
       workspace, and Peal forwards the visitor&apos;s IP address to PostHog. Our
       servers also send sign-up, account-connection and billing events linked to
       your user or workspace ID. These do not read or store anything in your
@@ -328,8 +328,8 @@ const sections: readonly LegalTocItem[] = [
       accept (GDPR Article 6(1)(a) and Article 82 of the French Data Protection
       Act; withdrawable under Privacy in Account settings). While active, it
       receives page views, clicks, scrubbed client error metadata, and session
-      recordings where typed input fields are masked while other on-screen text
-      stays visible, tied to your user ID, name, email address, workspace, and
+      recordings in which all on-screen text and typed input is masked and images
+      and videos are left out, tied to your user ID, name, email address, workspace, and
       forwarded IP address. Separately, Peal&apos;s servers emit sign-up,
       account-connection and billing events keyed by user or workspace ID
       without reading or writing browser storage; email{" "}

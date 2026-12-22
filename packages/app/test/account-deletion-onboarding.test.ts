@@ -212,7 +212,7 @@ describe("Account deletion on zero-workspace onboarding and PostHog reset orderi
   );
 
   it.effect(
-    "resets PostHog and clears analytics consent on AccountDeletedRemote so account_deleted is never tied to the deleted user",
+    "resets PostHog and clears analytics consent on AccountDeletedRemote so no event is tied to the deleted user",
     () =>
       withMockLiveBrowserEffect(
         Effect.gen(function* () {

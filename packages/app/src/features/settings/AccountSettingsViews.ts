@@ -323,7 +323,8 @@ export const AccountGeneralSettingsView = <M>(
             onToggle: (checked) => onChooseAnalyticsConsent(checked ? "granted" : "declined"),
           }),
         ],
-        description: "Choose whether Peal records how you use the app in this browser.",
+        description:
+          "Choose whether Peal records how you use the app in this browser. Text, images and anything you type are hidden in screen recordings.",
         footerHint:
           "Turning this off stops recording at once and removes PostHog's data from this browser.",
         fullWidth: true,

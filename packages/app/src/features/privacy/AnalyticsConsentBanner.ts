@@ -42,7 +42,7 @@ export const AnalyticsConsentBanner = <M>(
           variant: "secondary",
         }),
       ],
-      body: "With your permission, Peal uses PostHog to record the pages you open, your clicks, errors and your screen, linked to your account. We use this to fix problems and improve the app. Nothing is recorded unless you accept. You can change this in Account settings.",
+      body: "With your permission, Peal uses PostHog to record the pages you open, your clicks, errors and your screen, linked to your account. In screen recordings, all text and everything you type is masked, and images and videos are left out. We use this to fix problems and improve the app. Nothing is recorded unless you accept. You can change this in Account settings.",
       className: "flex-col items-stretch md:flex-row md:items-center",
       key: "analytics-consent-banner",
       role: "note",
