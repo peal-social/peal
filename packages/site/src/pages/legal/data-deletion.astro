@@ -42,9 +42,10 @@ const sections: readonly LegalTocItem[] = [
     <p class="text-muted-foreground mt-2 text-sm leading-relaxed">
       If this code came from Meta or Threads, your deletion request was
       received. Any stored Facebook Pages, Instagram, Threads, or Meta Ads OAuth
-      credentials linked to this request are deleted from Peal and the accounts
-      are disconnected. To also delete the posts and metrics already saved in
-      your workspace, delete the workspace or email{" "}
+      credentials linked to this request are deleted from Peal, the accounts are
+      disconnected, and synced analytics snapshots for those accounts are purged
+      within an hour. To also delete saved posts and the latest saved metrics
+      for each post in your workspace, delete the workspace or email{" "}
       <a
         href="mailto:privacy@peal.social"
         class="text-foreground underline underline-offset-4"
@@ -81,9 +82,10 @@ const sections: readonly LegalTocItem[] = [
       profile, or Meta Ads account and select <strong>Disconnect</strong>.
     </li>
     <li>
-      Confirm disconnection. Peal deletes its stored tokens for that account and
-      stops publishing and syncing. To withdraw the permission at the network
-      too, follow the steps below.
+      Confirm disconnection. Peal deletes its stored tokens for that account,
+      stops publishing and syncing, and purges its synced analytics snapshots
+      within an hour. To withdraw the permission at the network too, follow the
+      steps below.
     </li>
   </ol>
 
@@ -171,14 +173,16 @@ const sections: readonly LegalTocItem[] = [
     <li>
       <strong>Deleted when you disconnect</strong>: Stored OAuth access tokens,
       refresh tokens, Meta Page/Instagram/Threads credentials, and active
-      connection records upon disconnecting an account or triggering a Meta
-      deletion callback.
+      connection records are deleted immediately upon disconnecting an account
+      or receiving a Meta or Threads deletion callback, and synced analytics
+      snapshots for that account are purged within an hour.
     </li>
     <li>
       <strong>Deleted when you delete the workspace (within 30 days)</strong>:
-      Posts, media, metrics, review and connect links, and operational audit
-      records for that workspace. One marker containing no personal data stays
-      so the deleted workspace cannot be recreated by mistake.
+      Saved posts, media, the latest saved metrics for each post, review and
+      connect links, and operational audit records for that workspace. One
+      marker containing no personal data stays so the deleted workspace cannot
+      be recreated by mistake.
     </li>
     <li>
       <strong>Billing records</strong>: Where required by tax or accounting law,

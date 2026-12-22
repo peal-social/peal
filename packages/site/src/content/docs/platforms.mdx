@@ -43,3 +43,20 @@ Google Ads API v26 campaigns, search/Performance Max metrics, negative keyword C
 
 - **Organic vs. Paid Separation:** Paid campaign spend, clicks, and conversions always render alongside explicit `attributionWindow` and `conversionAction` labels in the Ads tab and are never summed into organic social analytics.
 - **Human-Owner Change Sheets:** AI agents and team editors can propose budget updates, campaign pauses, negative keywords, or 1-click Meta organic post boosts, but execution is blocked unless an authenticated human workspace owner approves within hard daily and monthly ceilings in each ad account's native ISO-4217 currency. Every executed change is verified via live API read-back and can be reverted in 1 click.
+
+## Analytics Snapshot Retention & Delta Cursor Contract
+
+Synced organic post snapshots are stored at one row per post per UTC day (`granularity: "lifetime"`) and pruned hourly to match each platform's storage rules:
+
+| Platform                                          | Retention Window | Additional Removal Rules                                                                  |
+| ------------------------------------------------- | ---------------- | ----------------------------------------------------------------------------------------- |
+| **YouTube**                                       | 29 days          | Purged within 1 hour of disconnect. Raw platform counts only (no derived metrics).        |
+| **X**                                             | 29 days          | Opt-in per account. Posts absent from the latest sync, opt-out, or disconnect are purged. |
+| **LinkedIn** (organization pages only)            | 90 days          | Purged within 1 hour of disconnect.                                                       |
+| **Facebook, Instagram, Threads, TikTok, Bluesky** | 90 days          | Purged within 1 hour of disconnect or platform deletion callback.                         |
+
+### Delta Sync Cursor Rules (`/v1/analytics/delta`)
+
+- **Exclusive, monotonic cursor:** `since` is exclusive (`deltaSeq > since`) and `deltaSeq` increases within a workspace. Sequence gaps are normal.
+- **Same-day updates:** When a post's metrics change during the same UTC day, its row is updated in place and assigned a higher `deltaSeq`, so it reappears in `/v1/analytics/delta`. Consumers should upsert on `(connectionId, platformPostId, snapshotDate)`. Unchanged syncs do not advance `deltaSeq`.
+- **No tombstones:** Rows deleted by retention expiry (29 or 90 days), account disconnect, X opt-out, or X post removal do not emit deletion tombstones.

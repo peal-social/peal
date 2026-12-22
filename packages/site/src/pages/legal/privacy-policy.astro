@@ -164,10 +164,11 @@ const sections: readonly LegalTocItem[] = [
     <li>
       <code>https://www.googleapis.com/auth/youtube.readonly</code>: Used
       strictly to read your connected channel&apos;s profile details (channel
-      ID, title, custom URL), verify live publication status, and display basic
-      public video counts (views, likes, and comment counts) for videos on your
-      channel. Peal does not request YouTube Analytics watch-time scopes and
-      does not access or display watch-time analytics metrics.
+      ID, title, custom URL), verify live publication status, and store basic
+      public video counts (views, likes, and comment counts) as daily post
+      metric snapshots for up to 29 days (purged within an hour of
+      disconnecting). Peal does not request YouTube Analytics watch-time scopes
+      and does not access or store watch-time analytics metrics.
     </li>
     <li>
       <code>https://www.googleapis.com/auth/adwords</code>: Used to list
@@ -193,10 +194,11 @@ const sections: readonly LegalTocItem[] = [
   <h3>Revoking Google &amp; YouTube access</h3>
   <p>
     You can disconnect your YouTube channel or Google Ads account at any time in
-    Peal workspace settings, which deletes the stored OAuth tokens immediately
-    and stops publishing and syncing. Posts and metrics already saved in the
-    workspace remain until you delete the workspace or ask us to remove them.
-    You can also revoke Peal&apos;s access directly in your{" "}
+    Peal workspace settings, which deletes the stored OAuth tokens immediately,
+    stops publishing and syncing, and purges synced YouTube post metric
+    snapshots within an hour. Saved posts and the latest saved metrics for each
+    post remain in the workspace until you delete the workspace or ask us to
+    remove them. You can also revoke Peal&apos;s access directly in your{" "}
     <a
       href="https://myaccount.google.com/permissions"
       target="_blank"
@@ -284,9 +286,15 @@ const sections: readonly LegalTocItem[] = [
     workspace cannot be recreated by mistake.
   </p>
   <p>
-    When you disconnect a single account, Peal deletes its stored tokens and
-    stops publishing and syncing. Posts and metrics already in the workspace
-    stay there until you delete the workspace or ask us to remove them.
+    Organic post analytics snapshots are retained for up to 29 days for YouTube
+    and X, and up to 90 days for all other connected social platforms. When you
+    disconnect a single account, Peal deletes its stored tokens, stops
+    publishing and syncing, and purges its synced organic post analytics
+    snapshots within an hour. If you opt out of X analytics, Peal stops syncing
+    X metrics and purges that account&apos;s snapshots within an hour; the
+    account stays connected for publishing. Saved posts and the latest saved
+    metrics for each post remain in the workspace until you delete the workspace
+    or ask us to remove them.
   </p>
   <p>
     To remove one account&apos;s data, email{" "}

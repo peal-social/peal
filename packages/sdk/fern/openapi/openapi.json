@@ -8000,6 +8000,12 @@
                               "platform": {
                                 "$ref": "#/components/schemas/SocialPlatform"
                               },
+                              "profileId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 128,
+                                "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+                              },
                               "status": {
                                 "type": "string",
                                 "enum": [
@@ -8192,6 +8198,12 @@
                                         },
                                         "platform": {
                                           "$ref": "#/components/schemas/SocialPlatform"
+                                        },
+                                        "profileId": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 128,
+                                          "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
                                         },
                                         "status": {
                                           "type": "string",

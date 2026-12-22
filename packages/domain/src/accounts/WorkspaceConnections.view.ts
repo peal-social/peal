@@ -1,5 +1,5 @@
 import * as Domain from "@alchemy.run/domain";
-import { WorkspaceId } from "@peal/shared/Ids";
+import { ProfileId, WorkspaceId } from "@peal/shared/Ids";
 import { SocialLoginKind, SocialPlatform } from "@peal/shared/Platforms";
 import * as Effect from "effect/Effect";
 import * as Record from "effect/Record";
@@ -16,6 +16,7 @@ const ConnectionSummary = Schema.Struct({
   handle: Schema.String,
   loginKind: Schema.optionalKey(Schema.NullOr(SocialLoginKind)),
   platform: SocialPlatform,
+  profileId: Schema.optionalKey(ProfileId),
   status: ConnectionStatus,
   tokenExpiresAt: Schema.NullOr(Schema.DateTimeUtc),
   xAnalyticsOptIn: Schema.Boolean,
@@ -79,6 +80,7 @@ export class WorkspaceConnections extends Domain.View("WorkspaceConnections", {
     },
     SocialAccountConnected: (view, event) => {
       const existing = view.connections[event.socialAccountId];
+      const profileId = event.profileId ?? existing?.profileId;
 
       return {
         ...view,
@@ -89,6 +91,7 @@ export class WorkspaceConnections extends Domain.View("WorkspaceConnections", {
             handle: event.handle,
             loginKind: event.loginKind,
             platform: event.platform,
+            ...(profileId !== undefined ? { profileId } : {}),
             status: "active" as const,
             tokenExpiresAt: event.tokenExpiresAt,
             xAnalyticsOptIn:
@@ -166,6 +169,7 @@ export class WorkspaceConnections extends Domain.View("WorkspaceConnections", {
   middleware: [Session],
   rejects: [Forbidden],
   state: WorkspaceConnectionsViewState,
+  version: 1,
 }) {}
 
 export const WorkspaceConnectionsLive = WorkspaceConnections.toLayer(
