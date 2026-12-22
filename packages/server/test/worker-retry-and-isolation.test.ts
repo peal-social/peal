@@ -1424,7 +1424,7 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
             .pipe(Effect.result);
           expect(Result.isFailure(xRes)).toBe(true);
           if (Result.isFailure(xRes)) {
-            expect(xRes.failure.kind).toBe("network_error");
+            expect(xRes.failure.kind).toBe("pre_publish_error");
           }
 
           // WebhookDeliveryWorker retries instead of immediately quarantining to DLQ

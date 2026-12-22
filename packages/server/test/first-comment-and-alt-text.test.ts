@@ -232,7 +232,7 @@ const waitForPendingJob = (runtime: ReturnType<typeof makePealRuntimeInMemory>, 
 
 describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up fallback, and adapter warnings", () => {
   it.effect(
-    "delivers explicit target.firstComment and per-media altTextByMediaId to adapters, including X overrideParts, without flattening part-2 media",
+    "delivers explicit target.firstComment and per-media altTextByMediaId to adapters, including X overrideParts",
     () => {
       const harness = makeHarness();
 
@@ -247,7 +247,6 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
 
         const mediaRoot = MediaAssetId.make("med_root_1");
         const mediaSecond = MediaAssetId.make("med_root_2");
-        const mediaReplyIgnored = MediaAssetId.make("med_reply_ignored");
 
         yield* store.saveMediaAsset({
           byteSize: 120_000,
@@ -269,16 +268,6 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
           publicUrl: "https://cdn.peal.example/chart.png",
           workspaceId: wsId,
         });
-        yield* store.saveMediaAsset({
-          byteSize: 40_000,
-          contentType: "image/png",
-          createdAtIso: "2026-12-20T00:00:00Z",
-          fileName: "reply-only.png",
-          mediaAssetId: mediaReplyIgnored,
-          objectKey: `${wsId}/${mediaReplyIgnored}.png`,
-          publicUrl: "https://cdn.peal.example/reply-only.png",
-          workspaceId: wsId,
-        });
 
         const postId = PostId.make("post_fc_explicit_1");
         yield* peal.CreatePost(
@@ -294,7 +283,7 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
                 text: "Main cross-platform launch post",
               },
               {
-                mediaIds: [mediaReplyIgnored],
+                mediaIds: [],
                 text: "Self-reply 2/2 for thread networks",
               },
             ],

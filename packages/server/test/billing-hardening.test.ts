@@ -1,6 +1,7 @@
 import * as StripeRetry from "@distilled.cloud/stripe/Retry";
 import { describe, expect, it } from "@effect/vitest";
 import {
+  ChangePlanTier,
   ConfigureXGuardrail,
   ConnectSocialAccount,
   CreateWorkspace,
@@ -921,8 +922,19 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
           // X adapter must NOT have been called when thread length exceeds remaining monthly allowance
           expect(xPublishCalls).toBe(1);
 
-          // 3. Configure atCostCapped with exact 2-cent cap, reach 30/30, and publish a single X post
-          //    without threadParts (hits exact cap 2 === 2, must succeed!)
+          // 3. Upgrade to paid Pro with a payment method, configure atCostCapped with exact 2-cent cap,
+          //    reach Pro's 200/200 allowance, and publish a single X post without threadParts
+          //    (hits exact cap 2 === 2, must succeed!)
+          yield* peal.ChangePlanTier(
+            new ChangePlanTier({
+              hasPaymentMethod: true,
+              stripeCustomerId: "cus_x_thread_cap",
+              stripeSubscriptionId: "sub_x_thread_cap",
+              tier: "pro",
+              workspaceId: wsId,
+            }),
+            { headers: sysHeaders },
+          );
           yield* auth.registerSession({
             role: "owner",
             secondFactor: true,
@@ -939,7 +951,7 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
             { headers: Headers.fromInput({ authorization: "Bearer x_thread_owner_ws" }) },
           );
           yield* peal.RecordXPostUsage(
-            new RecordXPostUsage({ hasLink: false, postCount: 2, workspaceId: wsId }),
+            new RecordXPostUsage({ hasLink: false, postCount: 172, workspaceId: wsId }),
             { headers: sysHeaders },
           );
           yield* runtime.control.drain;

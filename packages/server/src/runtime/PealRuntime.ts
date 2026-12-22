@@ -33,6 +33,7 @@ import {
 } from "./PostgresClusterRuntime.ts";
 
 export interface RecordedPublishDispatch {
+  readonly eventIdentity?: string;
   readonly eventType?: string;
   readonly externalPostId?: string;
   readonly kind:
@@ -67,6 +68,7 @@ export const makePublishDispatcherMemory = () => {
       }),
       emitWebhook: Effect.fn(function* (args) {
         const entry: RecordedPublishDispatch = {
+          ...(args.eventIdentity !== undefined ? { eventIdentity: args.eventIdentity } : {}),
           eventType: args.eventType,
           kind: "emitWebhook",
           postId: args.postId,

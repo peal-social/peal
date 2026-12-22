@@ -2,6 +2,7 @@ import * as MetaCredentials from "@distilled.cloud/meta-business/Credentials";
 import {
   createPageFeed,
   createPagePhotos,
+  createPagePostComments,
   createPageVideos,
   getPagePost,
   listPagePostInsights,
@@ -206,14 +207,39 @@ export const makeFacebookAdapter = (httpClient: HttpClient.HttpClient): SocialPl
       });
     }
 
+    const warnings: string[] = [];
+    let firstCommentId: string | undefined;
+    const firstCommentText = input.firstComment?.trim();
+
+    if (firstCommentText !== undefined && firstCommentText.length > 0) {
+      const commentExit = yield* runDistilled(
+        "facebook",
+        creds,
+        httpClient,
+        createPagePostComments({
+          message: firstCommentText,
+          page_post_id: postId,
+        }).pipe(MetaRetry.none),
+      ).pipe(Effect.result);
+
+      if (commentExit._tag === "Success") {
+        firstCommentId = commentExit.success.id;
+      } else {
+        warnings.push(
+          `Post published to Facebook, but optional first comment failed: ${commentExit.failure.reason}`,
+        );
+      }
+    }
+
     return {
       externalPostId: postId,
+      ...(firstCommentId !== undefined ? { firstCommentId } : {}),
       liveVerified: true,
       mode: "direct" as const,
       permalink: `https://www.facebook.com/${postId}`,
       platform: "facebook" as const,
       threadIds: [postId],
-      warnings: [],
+      warnings,
     };
   }),
 

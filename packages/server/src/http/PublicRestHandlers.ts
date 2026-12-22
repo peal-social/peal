@@ -1068,6 +1068,35 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
         }),
       );
 
+    const MEDIA_MIME_BY_EXTENSION = new Map<string, string>([
+      [".gif", "image/gif"],
+      [".jpeg", "image/jpeg"],
+      [".jpg", "image/jpeg"],
+      [".mov", "video/quicktime"],
+      [".mp4", "video/mp4"],
+      [".pdf", "application/pdf"],
+      [".png", "image/png"],
+      [".webp", "image/webp"],
+    ]);
+
+    const isSupportedMediaMimeType = (mimeType: string): boolean => {
+      const normalized = mimeType.split(";")[0]?.trim().toLowerCase() ?? "";
+      return (
+        normalized.startsWith("image/") ||
+        normalized.startsWith("video/") ||
+        normalized === "application/pdf"
+      );
+    };
+
+    const inferMediaMimeTypeFromName = (name: string): string | undefined => {
+      const lastDot = name.lastIndexOf(".");
+      if (lastDot < 0) {
+        return undefined;
+      }
+
+      return MEDIA_MIME_BY_EXTENSION.get(name.slice(lastDot).toLowerCase());
+    };
+
     const persistCompletedUploadAsset = (
       pending: UploadSessionRecord,
       workspaceId: string,
@@ -1078,12 +1107,16 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
           Effect.gen(function* () {
             const nowMs = yield* Clock.currentTimeMillis;
             const fallbackFileName = pending.objectKey.split("/").pop() ?? "asset.bin";
+            const fileName = pending.fileName ?? fallbackFileName;
             yield* opStore
               .saveMediaAsset({
                 byteSize: pending.byteSize ?? 0,
-                contentType: pending.mimeType ?? "application/octet-stream",
+                contentType:
+                  pending.mimeType ??
+                  inferMediaMimeTypeFromName(fileName) ??
+                  "application/octet-stream",
                 createdAtIso: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
-                fileName: pending.fileName ?? fallbackFileName,
+                fileName,
                 mediaAssetId: pending.mediaId,
                 objectKey: pending.objectKey,
                 publicUrl: pending.publicUrl,
@@ -2138,6 +2171,36 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 });
               }
 
+              const providedMimeType = payload.mimeType?.trim();
+              let resolvedMimeType: string;
+              if (providedMimeType !== undefined && providedMimeType.length > 0) {
+                if (!isSupportedMediaMimeType(providedMimeType)) {
+                  return yield* new ApiBadRequestError({
+                    error: {
+                      code: "INVALID_REQUEST",
+                      message: `Unsupported media mimeType "${providedMimeType}"; expected image/*, video/*, or application/pdf.`,
+                      retryable: false,
+                    },
+                  });
+                }
+                resolvedMimeType = providedMimeType;
+              } else {
+                const inferred =
+                  inferMediaMimeTypeFromName(payload.fileName) ??
+                  inferMediaMimeTypeFromName(safeUrl.value.pathname);
+                if (inferred === undefined) {
+                  return yield* new ApiBadRequestError({
+                    error: {
+                      code: "INVALID_REQUEST",
+                      message:
+                        "mimeType is required when fileName does not identify a supported image, video, or PDF asset.",
+                      retryable: false,
+                    },
+                  });
+                }
+                resolvedMimeType = inferred;
+              }
+
               const mediaId = `med_${randomTokenHex(10)}`;
               const safeName = payload.fileName.replaceAll(/[^a-zA-Z0-9._-]/g, "-").slice(0, 120);
               const objectKey = `workspaces/${workspaceId}/media/${mediaId}/${safeName || "asset.bin"}`;
@@ -2149,7 +2212,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 yield* maybeOpStore.value
                   .saveMediaAsset({
                     byteSize: 0,
-                    contentType: payload.mimeType ?? "application/octet-stream",
+                    contentType: resolvedMimeType,
                     createdAtIso: nowIso,
                     fileName: safeName || "asset.bin",
                     mediaAssetId: mediaId,

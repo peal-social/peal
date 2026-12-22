@@ -592,6 +592,24 @@ describe("Webhook retries/dedup, live verification visibility, LinkedIn escaping
           expect((yield* store.getJob(ttInboxJob))?.status).toBe("completed");
           expect((yield* mailer.getSentEmails).length).toBe(0);
 
+          // 4b. R3-F12: Intentional TikTok draftInbox where creator completed the draft
+          // (PUBLISH_COMPLETE with no public ID) -> no alert
+          tiktokStatus = "PUBLISH_COMPLETE";
+          tiktokPublicIds = [];
+          const ttInboxCompleteJob = yield* seedPublishedTarget({
+            externalPostId: "tt_inbox_complete_1",
+            maxAttempts: 3,
+            options: { deliveryMode: "draftInbox", platform: "tiktok" },
+            platform: "tiktok",
+            postId: "post_tt_inbox_complete",
+            socialAccountId: ttSocId,
+            targetId: "tgt_tt_inbox_complete",
+          });
+          const s4b = yield* runLiveVerificationOnce(10);
+          expect(s4b.restrictedCount).toBe(0);
+          expect((yield* store.getJob(ttInboxCompleteJob))?.status).toBe("completed");
+          expect((yield* mailer.getSentEmails).length).toBe(0);
+
           // 5. TikTok still processing (PROCESSING_UPLOAD) -> defers cleanly via retry, zero alerts,
           //    and when retries exhaust still processing, completes as "unknown" without alerting
           tiktokStatus = "PROCESSING_UPLOAD";

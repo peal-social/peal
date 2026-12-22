@@ -1,6 +1,7 @@
 import * as GcpCredentials from "@distilled.cloud/gcp/Credentials";
 import * as GcpRetry from "@distilled.cloud/gcp/Retry";
 import {
+  insertCommentThreads,
   insertVideos,
   listChannels,
   listPlaylistItems,
@@ -13,6 +14,53 @@ import type * as HttpClient from "effect/http/HttpClient";
 import { fetchMediaBytes } from "./MediaFetch.ts";
 import type { SocialPlatformAdapter } from "./SocialAdapter.ts";
 import { SocialAdapterError, runDistilled } from "./SocialAdapter.ts";
+
+const publishYouTubeFirstComment = (input: {
+  readonly creds: ReturnType<typeof GcpCredentials.fromAccessToken>;
+  readonly firstComment: string | undefined;
+  readonly httpClient: HttpClient.HttpClient;
+  readonly videoId: string;
+}): Effect.Effect<{
+  readonly firstCommentId?: string;
+  readonly warnings: readonly string[];
+}> =>
+  Effect.gen(function* () {
+    const firstCommentText = input.firstComment?.trim();
+    if (firstCommentText === undefined || firstCommentText.length === 0) {
+      return { warnings: [] };
+    }
+
+    const commentExit = yield* runDistilled(
+      "youtube",
+      input.creds,
+      input.httpClient,
+      insertCommentThreads({
+        part: ["snippet"],
+        snippet: {
+          topLevelComment: {
+            snippet: {
+              textOriginal: firstCommentText,
+            },
+          },
+          videoId: input.videoId,
+        },
+      }).pipe(GcpRetry.none),
+    ).pipe(Effect.result);
+
+    if (commentExit._tag === "Success") {
+      const commentId = commentExit.success.snippet?.topLevelComment?.id ?? commentExit.success.id;
+      return {
+        ...(commentId !== undefined ? { firstCommentId: commentId } : {}),
+        warnings: [],
+      };
+    }
+
+    return {
+      warnings: [
+        `Video published to YouTube, but optional first comment failed: ${commentExit.failure.reason}`,
+      ],
+    };
+  });
 
 /**
  * YouTube adapter powered by `@distilled.cloud/gcp/youtube_v3`:
@@ -192,8 +240,16 @@ export const makeYouTubeAdapter = (httpClient: HttpClient.HttpClient): SocialPla
       });
     }
 
+    const { firstCommentId, warnings } = yield* publishYouTubeFirstComment({
+      creds,
+      firstComment: input.firstComment,
+      httpClient,
+      videoId,
+    });
+
     return {
       externalPostId: videoId,
+      ...(firstCommentId !== undefined ? { firstCommentId } : {}),
       liveVerified: true,
       mode: "direct" as const,
       permalink: isShort
@@ -201,7 +257,7 @@ export const makeYouTubeAdapter = (httpClient: HttpClient.HttpClient): SocialPla
         : `https://www.youtube.com/watch?v=${videoId}`,
       platform: "youtube" as const,
       threadIds: [videoId],
-      warnings: [],
+      warnings,
     };
   }),
 

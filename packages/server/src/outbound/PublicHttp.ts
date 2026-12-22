@@ -19,11 +19,15 @@ export class SsrfBlockedError extends Schema.TaggedError<
   url: Schema.String,
 }) {}
 
+export const OutboundDnsLookupPhase = Schema.Literals(["pre_flight", "post_flight", "redirect"]);
+export type OutboundDnsLookupPhase = typeof OutboundDnsLookupPhase.Type;
+
 export class OutboundDnsLookupError extends Schema.TaggedError<
   OutboundDnsLookupError,
   { readonly brand: unique symbol }
 >()("OutboundDnsLookupError", {
   host: Schema.String,
+  phase: Schema.optionalKey(OutboundDnsLookupPhase),
   reason: Schema.String,
   url: Schema.String,
 }) {}
@@ -454,7 +458,9 @@ export const checkResolvedIpAddress = (address: string): string | null => {
  */
 export const resolveAndValidateOutboundUrl = (
   rawUrl: string,
-  options?: Pick<OutboundUrlPolicy, "allowInsecureLocalhost" | "dnsResolver" | "resolveDns">,
+  options?: Pick<OutboundUrlPolicy, "allowInsecureLocalhost" | "dnsResolver" | "resolveDns"> & {
+    readonly phase?: OutboundDnsLookupPhase;
+  },
 ): Effect.Effect<URL, SsrfBlockedError | OutboundDnsLookupError> =>
   Effect.gen(function* () {
     const parsed = yield* validateOutboundUrl(rawUrl, options);
@@ -468,12 +474,14 @@ export const resolveAndValidateOutboundUrl = (
       return parsed;
     }
 
+    const phaseProp = options?.phase !== undefined ? { phase: options.phase } : {};
     const resolver =
       options?.dnsResolver ?? ((name: string) => dnsLookup(name, { all: true, verbatim: true }));
     const records = yield* Effect.tryPromise({
       catch: (err) =>
         new OutboundDnsLookupError({
           host,
+          ...phaseProp,
           reason: `DNS lookup failed for "${host}": ${String(err)}`,
           url: rawUrl,
         }),
@@ -483,6 +491,7 @@ export const resolveAndValidateOutboundUrl = (
     if (records.length === 0) {
       return yield* new OutboundDnsLookupError({
         host,
+        ...phaseProp,
         reason: `DNS lookup returned no addresses for "${host}"`,
         url: rawUrl,
       });
@@ -659,16 +668,20 @@ const buildGuardedClient = (
         Effect.gen(function* () {
           // Bind a local HttpClient scope so interrupting on timeout, size cap, or DNS rebinding
           // immediately triggers FetchHttpClient's AbortController and tears down the socket.
-          const checked = yield* resolveAndValidateOutboundUrl(request.url, policy).pipe(
-            Effect.mapError(mapOutboundValidationError(request, "SSRF blocked")),
-          );
+          const checked = yield* resolveAndValidateOutboundUrl(request.url, {
+            ...policy,
+            phase: "pre_flight",
+          }).pipe(Effect.mapError(mapOutboundValidationError(request, "SSRF blocked")));
 
           const response = yield* scopedBase.execute(request);
 
           // Re-verify DNS after transport completion to catch TTL=0 DNS rebinding attacks
           // before returning any response body to the caller.
           if (policy.allowInsecureLocalhost !== true && policy.resolveDns !== false) {
-            yield* resolveAndValidateOutboundUrl(request.url, policy).pipe(
+            yield* resolveAndValidateOutboundUrl(request.url, {
+              ...policy,
+              phase: "post_flight",
+            }).pipe(
               Effect.mapError(
                 mapOutboundValidationError(request, "SSRF blocked (post-flight DNS check)"),
               ),
@@ -690,7 +703,10 @@ const buildGuardedClient = (
                 try: () => new URL(location, checked).toString(),
               });
 
-              yield* resolveAndValidateOutboundUrl(resolvedLocation, policy).pipe(
+              yield* resolveAndValidateOutboundUrl(resolvedLocation, {
+                ...policy,
+                phase: "redirect",
+              }).pipe(
                 Effect.mapError(
                   mapOutboundValidationError(request, "SSRF blocked redirect target"),
                 ),

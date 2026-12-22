@@ -8,6 +8,7 @@ import type * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import { OutboundDnsLookupError } from "../../outbound/PublicHttp.ts";
 
 export const SocialAdapterErrorKind = Schema.Literals([
   "auth_expired",
@@ -153,14 +154,14 @@ const STATUS_429_RE = /\b429\b/u;
 const STATUS_400_OR_422_RE = /\b(?:400|422)\b/u;
 
 export interface DistilledErrorLike {
-  readonly _tag?: string;
+  readonly _tag?: string | undefined;
   readonly body?: unknown;
-  readonly code?: number | string;
-  readonly detail?: string;
-  readonly message?: string;
-  readonly reason?: string;
-  readonly status?: number | string;
-  readonly statusCode?: number;
+  readonly code?: number | string | undefined;
+  readonly detail?: string | undefined;
+  readonly message?: string | undefined;
+  readonly reason?: string | undefined;
+  readonly status?: number | string | undefined;
+  readonly statusCode?: number | undefined;
 }
 
 export type DistilledErrorInput =
@@ -407,6 +408,50 @@ const formatDistilledReason = (
   return formatFallbackValue(err);
 };
 
+const NestedErrorCauseSchema = Schema.Struct({
+  cause: Schema.optional(Schema.Unknown),
+  reason: Schema.optional(Schema.Unknown),
+});
+
+/**
+ * Returns `true` only when `err` (or its nested transport cause) is a pre-flight
+ * `OutboundDnsLookupError`, proving no HTTP bytes were sent to the upstream platform.
+ * Post-flight and redirect DNS lookup failures remain ambiguous `network_error`s.
+ */
+export const isPreFlightDnsLookupError = (err: DistilledErrorInput): boolean => {
+  let current: unknown = err;
+  for (let depth = 0; depth < 6; depth += 1) {
+    if (Schema.is(OutboundDnsLookupError)(current)) {
+      return current.phase === "pre_flight";
+    }
+
+    const nested = Option.getOrUndefined(
+      Schema.decodeUnknownOption(NestedErrorCauseSchema)(current),
+    );
+    if (nested === undefined) {
+      return false;
+    }
+
+    if (nested.cause !== undefined && Schema.is(OutboundDnsLookupError)(nested.cause)) {
+      return nested.cause.phase === "pre_flight";
+    }
+
+    if (nested.reason !== undefined && !Schema.is(Schema.String)(nested.reason)) {
+      current = nested.reason;
+      continue;
+    }
+
+    if (nested.cause !== undefined) {
+      current = nested.cause;
+      continue;
+    }
+
+    return false;
+  }
+
+  return false;
+};
+
 export const classifyDistilledError = (
   platform: SocialPlatform,
   err: DistilledErrorInput,
@@ -419,6 +464,11 @@ export const classifyDistilledError = (
     Schema.decodeUnknownOption(StructuredDistilledErrorSchema)(err),
   );
   const reason = formatDistilledReason(err, structured);
+
+  if (isPreFlightDnsLookupError(err)) {
+    return new SocialAdapterError({ kind: "pre_publish_error", platform, reason });
+  }
+
   const semanticLower = extractSemanticErrorText(reason, structured);
 
   const tagKind =

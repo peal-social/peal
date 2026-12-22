@@ -297,7 +297,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           return { confirmed: existing.confirmed, postId: existing.postId };
         }),
 
-      reapExpiredFinalAttemptJobs: (kind, limit = 20) =>
+      reapExpiredFinalAttemptJobs: (kind, limit = 20, leaseMs = DEFAULT_JOB_LEASE_MS) =>
         Effect.gen(function* () {
           const now = yield* Clock.currentTimeMillis;
 
@@ -310,9 +310,22 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
 
             const reaped: ScheduledJobRecord[] = [];
             for (const item of expired) {
-              const dead = deadLetterExpiredEntry(item, now);
-              next.set(dead.job.id, dead.entry);
-              reaped.push(dead.job);
+              if (kind === "publishPost") {
+                const updated: ScheduledJobRecord = {
+                  ...item.job,
+                  lastError: item.job.lastError ?? FINAL_ATTEMPT_LEASE_EXPIRED_ERROR,
+                };
+                next.set(updated.id, {
+                  job: updated,
+                  leaseExpiresAtMs: now + leaseMs,
+                  updatedAtMs: now,
+                });
+                reaped.push(updated);
+              } else {
+                const dead = deadLetterExpiredEntry(item, now);
+                next.set(dead.job.id, dead.entry);
+                reaped.push(dead.job);
+              }
             }
 
             return [reaped, { ...state, jobs: next }] as const;
@@ -339,22 +352,10 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
               }
 
               // Dead-letter expired final-attempt running jobs so they cannot remain zombie rows.
-              const isExpiredFinalAttempt =
-                job.status === "running" &&
-                entry.leaseExpiresAtMs !== null &&
-                entry.leaseExpiresAtMs <= now &&
-                job.attempts >= job.maxAttempts;
-
-              if (isExpiredFinalAttempt) {
-                next.set(id, {
-                  job: {
-                    ...job,
-                    lastError: job.lastError ?? FINAL_ATTEMPT_LEASE_EXPIRED_ERROR,
-                    status: "failed",
-                  },
-                  leaseExpiresAtMs: null,
-                  updatedAtMs: now,
-                });
+              // `publishPost` is excluded so `reapExpiredFinalAttemptJobs` always settles domain
+              // outcomes before transitioning rows to `failed`.
+              if (kind !== "publishPost" && isExpiredFinalAttemptEntry(entry, kind, now)) {
+                next.set(id, deadLetterExpiredEntry(entry, now).entry);
                 continue;
               }
 

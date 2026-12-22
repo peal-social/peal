@@ -16,9 +16,12 @@ import { isXLinkPostBlocked, xApiCostCents } from "@peal/shared/Pricing";
 import type { TargetOptions } from "@peal/shared/TargetOptions";
 import { TargetOptionsSchema } from "@peal/shared/TargetOptions";
 import { xLinksIn } from "@peal/shared/XLinks";
+import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -53,6 +56,36 @@ const MAX_WEBHOOK_OCCURRENCE_SCAN = 1000;
 const PRIVATE_MEDIA_PRESIGN_TTL_SECONDS = 900;
 const LOCAL_MEDIA_URL_PREFIX = "/api/media/local/";
 const MAX_POST_DISPATCH_BACKOFF_MS = 30 * 60 * 1000;
+const RECORD_PUBLISHED_OUTCOME_BACKOFF_MS = [50, 150] as const;
+
+const isSupportedPublishMediaMimeType = (mimeType: string): boolean => {
+  const [base = ""] = mimeType.split(";");
+  const normalized = base.trim().toLowerCase();
+  return (
+    normalized.startsWith("image/") ||
+    normalized.startsWith("video/") ||
+    normalized === "application/pdf"
+  );
+};
+
+const collectXPublishSegments = (target: {
+  readonly firstComment?: string | undefined;
+  readonly text: string;
+  readonly threadParts?: readonly string[] | undefined;
+}): readonly string[] => {
+  const segments: string[] = [];
+  for (const raw of [
+    target.text,
+    ...(target.threadParts ?? []),
+    ...(target.firstComment !== undefined ? [target.firstComment] : []),
+  ]) {
+    const trimmed = raw.trim();
+    if (trimmed.length > 0) {
+      segments.push(trimmed);
+    }
+  }
+  return segments;
+};
 
 const computePostDispatchBackoffMs = (attempts: number): number =>
   Math.min(30_000 * 2 ** Math.max(0, attempts - 1), MAX_POST_DISPATCH_BACKOFF_MS);
@@ -74,46 +107,79 @@ type MediaLookupOutcome =
 interface TargetMediaResolution {
   readonly media: readonly ResolvedPublishMedia[];
   readonly mediaLoadError?: string;
+  readonly mediaValidationError?: string;
   readonly missingMediaIds?: readonly string[];
 }
+
+const resolvePrimaryPartAttachment = (
+  mediaId: string,
+  outcome: MediaLookupOutcome | undefined,
+  altTextByMediaId: Readonly<Record<string, string>> | undefined,
+):
+  | { readonly kind: "media"; readonly media: ResolvedPublishMedia }
+  | { readonly kind: "missing" }
+  | { readonly kind: "transient_error"; readonly reason: string }
+  | { readonly kind: "validation_error"; readonly reason: string } => {
+  if (outcome === undefined || outcome.kind === "missing") {
+    return { kind: "missing" };
+  }
+  if (outcome.kind === "transient_error") {
+    return { kind: "transient_error", reason: outcome.reason };
+  }
+  if (!isSupportedPublishMediaMimeType(outcome.media.mimeType)) {
+    return {
+      kind: "validation_error",
+      reason: `Unsupported media MIME type "${outcome.media.mimeType}" for asset ${mediaId}; expected image/*, video/*, or application/pdf.`,
+    };
+  }
+  const trimmedAlt = altTextByMediaId?.[mediaId]?.trim();
+  return {
+    kind: "media",
+    media:
+      trimmedAlt !== undefined && trimmedAlt.length > 0
+        ? { ...outcome.media, altText: trimmedAlt }
+        : outcome.media,
+  };
+};
 
 const resolveTargetMediaAttachments = (
   effectiveParts: readonly TargetPartSpec[],
   mediaOutcomesById: ReadonlyMap<string, MediaLookupOutcome>,
   skipMediaCheck: boolean,
 ): TargetMediaResolution => {
-  if (skipMediaCheck) {
-    return { media: [] };
-  }
-
-  const primaryPart = effectiveParts[0];
+  const primaryPart = skipMediaCheck ? undefined : effectiveParts[0];
   if (primaryPart === undefined) {
     return { media: [] };
   }
 
+  let mediaValidationError = effectiveParts.slice(1).some((part) => part.mediaIds.length > 0)
+    ? "Media attachments on follow-up parts are not supported by publishing adapters; attach media to the primary post part instead."
+    : undefined;
   const media: ResolvedPublishMedia[] = [];
   const missingMediaIds: string[] = [];
   let mediaLoadError: string | undefined;
 
   for (const mediaId of primaryPart.mediaIds) {
-    const outcome = mediaOutcomesById.get(mediaId);
-    if (outcome === undefined || outcome.kind === "missing") {
+    const item = resolvePrimaryPartAttachment(
+      mediaId,
+      mediaOutcomesById.get(mediaId),
+      primaryPart.altTextByMediaId,
+    );
+    if (item.kind === "missing") {
       missingMediaIds.push(mediaId);
-    } else if (outcome.kind === "transient_error") {
-      mediaLoadError ??= outcome.reason;
+    } else if (item.kind === "transient_error") {
+      mediaLoadError ??= item.reason;
+    } else if (item.kind === "validation_error") {
+      mediaValidationError ??= item.reason;
     } else {
-      const trimmedAlt = primaryPart.altTextByMediaId?.[mediaId]?.trim();
-      media.push(
-        trimmedAlt !== undefined && trimmedAlt.length > 0
-          ? { ...outcome.media, altText: trimmedAlt }
-          : outcome.media,
-      );
+      media.push(item.media);
     }
   }
 
   return {
     media,
     ...(mediaLoadError !== undefined ? { mediaLoadError } : {}),
+    ...(mediaValidationError !== undefined ? { mediaValidationError } : {}),
     ...(missingMediaIds.length > 0 ? { missingMediaIds } : {}),
   };
 };
@@ -179,6 +245,7 @@ interface ResolvedPublishTarget {
   readonly firstComment?: string;
   readonly media: readonly ResolvedPublishMedia[];
   readonly mediaLoadError?: string;
+  readonly mediaValidationError?: string;
   readonly missingMediaIds?: readonly string[];
   readonly platform: SocialPlatform;
   readonly socialAccountId: string;
@@ -589,6 +656,62 @@ const resolveExpiredTargetTextAndMedia = (
 
 const SETTLED_TARGET_STATUSES = new Set(["published", "unconfirmed", "failed"]);
 
+const recordPublishedOutcomeWithRetry = (input: {
+  readonly headers: Readonly<Record<string, string>>;
+  readonly liveVerification: "pending" | "verifiedPublic";
+  readonly peal: typeof PealApi.Client.Service;
+  readonly permalink: string | null;
+  readonly platformPostId: string | null;
+  readonly postId: PostId;
+  readonly targetId: PostTargetId;
+  readonly workspaceId: WorkspaceId;
+}): Effect.Effect<
+  { readonly ok: true } | { readonly errorTag: string; readonly ok: false; readonly reason: string }
+> =>
+  Effect.gen(function* () {
+    let lastErrorTag = "RecordTargetOutcomeFailed";
+    let lastReason = "Failed to record published target outcome";
+
+    for (let attempt = 0; attempt <= RECORD_PUBLISHED_OUTCOME_BACKOFF_MS.length; attempt += 1) {
+      const exit = yield* input.peal
+        .RecordTargetOutcome(
+          new RecordTargetOutcome({
+            failureReason: null,
+            liveVerification: input.liveVerification,
+            permalink: input.permalink,
+            platformPostId: input.platformPostId,
+            postId: input.postId,
+            status: "published",
+            targetId: input.targetId,
+            workspaceId: input.workspaceId,
+          }),
+          { headers: input.headers },
+        )
+        .pipe(Effect.result, Effect.exit);
+
+      if (Exit.isSuccess(exit)) {
+        if (Result.isSuccess(exit.value)) {
+          return { ok: true } as const;
+        }
+        lastErrorTag = exit.value.failure._tag;
+        lastReason = String(exit.value.failure);
+      } else {
+        if (Cause.hasInterruptsOnly(exit.cause)) {
+          return yield* Effect.failCause(exit.cause);
+        }
+        lastErrorTag = "RecordTargetOutcomeDefect";
+        lastReason = Cause.pretty(exit.cause);
+      }
+
+      const delayMs = RECORD_PUBLISHED_OUTCOME_BACKOFF_MS[attempt];
+      if (delayMs !== undefined) {
+        yield* Effect.sleep(Duration.millis(delayMs));
+      }
+    }
+
+    return { errorTag: lastErrorTag, ok: false, reason: lastReason } as const;
+  });
+
 const recordExpiredTargetFailure = (input: {
   readonly failureReason: string;
   readonly headers: Readonly<Record<string, string>>;
@@ -602,42 +725,108 @@ const recordExpiredTargetFailure = (input: {
   readonly targetIdRaw: string;
   readonly workspaceId: WorkspaceId;
   readonly workspaceIdRaw: string;
-}): Effect.Effect<number, never, OperationalStore> =>
-  input.peal
-    .RecordTargetOutcome(
-      new RecordTargetOutcome({
-        failureReason: input.failureReason,
-        liveVerification: "unknown",
-        permalink: null,
-        platformPostId: null,
-        postId: input.postId,
-        status: input.isAmbiguous ? "unconfirmed" : "failed",
-        targetId: input.targetId,
-        workspaceId: input.workspaceId,
-      }),
-      { headers: input.headers },
-    )
-    .pipe(
-      catchAndWarnWorkerFailure({
+}): Effect.Effect<
+  { readonly failedCount: number; readonly settled: boolean },
+  never,
+  OperationalStore
+> =>
+  Effect.gen(function* () {
+    const exit = yield* input.peal
+      .RecordTargetOutcome(
+        new RecordTargetOutcome({
+          failureReason: input.failureReason,
+          liveVerification: "unknown",
+          permalink: null,
+          platformPostId: null,
+          postId: input.postId,
+          status: input.isAmbiguous ? "unconfirmed" : "failed",
+          targetId: input.targetId,
+          workspaceId: input.workspaceId,
+        }),
+        { headers: input.headers },
+      )
+      .pipe(Effect.result, Effect.exit);
+
+    if (Exit.isFailure(exit)) {
+      if (Cause.hasInterruptsOnly(exit.cause)) {
+        return yield* Effect.failCause(exit.cause);
+      }
+      yield* warnWorkerFailure({
         entityId: input.targetIdRaw,
-        message: "Failed to settle expired final-attempt publish target outcome",
+        errorTag: "RecordTargetOutcomeDefect",
+        message: "Unexpected defect while settling expired final-attempt publish target outcome",
         operation: "record_target_outcome",
+        reason: Cause.pretty(exit.cause),
         worker: "post-dispatch",
         workspaceId: input.workspaceIdRaw,
-      }),
-      Effect.andThen(
-        notifyPublishFailure({
-          failureReason: input.failureReason,
-          platform: input.platform,
-          postId: input.postIdRaw,
-          postPreview: input.primaryText,
-          targetId: input.targetIdRaw,
-          unconfirmed: input.isAmbiguous,
-          workspaceId: input.workspaceIdRaw,
-        }),
-      ),
-      Effect.as(1),
-    );
+      });
+      return { failedCount: 0, settled: false };
+    }
+
+    if (Result.isFailure(exit.value)) {
+      yield* warnWorkerFailure({
+        entityId: input.targetIdRaw,
+        errorTag: exit.value.failure._tag,
+        message: "Failed to settle expired final-attempt publish target outcome",
+        operation: "record_target_outcome",
+        reason: String(exit.value.failure),
+        worker: "post-dispatch",
+        workspaceId: input.workspaceIdRaw,
+      });
+      return { failedCount: 0, settled: false };
+    }
+
+    yield* notifyPublishFailure({
+      failureReason: input.failureReason,
+      platform: input.platform,
+      postId: input.postIdRaw,
+      postPreview: input.primaryText,
+      targetId: input.targetIdRaw,
+      unconfirmed: input.isAmbiguous,
+      workspaceId: input.workspaceIdRaw,
+    });
+
+    return { failedCount: 1, settled: true };
+  });
+
+const settleConfirmedExpiredTarget = (input: {
+  readonly headers: Readonly<Record<string, string>>;
+  readonly peal: typeof PealApi.Client.Service;
+  readonly platform: SocialPlatform;
+  readonly postId: PostId;
+  readonly targetId: PostTargetId;
+  readonly targetIdRaw: string;
+  readonly workspaceId: WorkspaceId;
+  readonly workspaceIdRaw: string;
+}): Effect.Effect<{ readonly failedCount: number; readonly settled: boolean }> =>
+  Effect.gen(function* () {
+    const liveVerification =
+      input.platform === "tiktok" || input.platform === "youtube" ? "pending" : "verifiedPublic";
+    const recorded = yield* recordPublishedOutcomeWithRetry({
+      headers: input.headers,
+      liveVerification,
+      peal: input.peal,
+      permalink: null,
+      platformPostId: null,
+      postId: input.postId,
+      targetId: input.targetId,
+      workspaceId: input.workspaceId,
+    });
+    if (!recorded.ok) {
+      yield* warnWorkerFailure({
+        entityId: input.targetIdRaw,
+        errorTag: recorded.errorTag,
+        message: "Failed to record confirmed published outcome for expired final attempt",
+        operation: "record_target_outcome",
+        reason: recorded.reason,
+        worker: "post-dispatch",
+        workspaceId: input.workspaceIdRaw,
+      });
+      return { failedCount: 0, settled: false };
+    }
+
+    return { failedCount: 0, settled: true };
+  });
 
 const settleExpiredFinalAttemptTarget = (input: {
   readonly expiredJobLastError: string | null;
@@ -655,11 +844,15 @@ const settleExpiredFinalAttemptTarget = (input: {
   readonly store: OperationalStore["Service"];
   readonly workspaceId: WorkspaceId;
   readonly workspaceIdRaw: string;
-}): Effect.Effect<number, never, OperationalStore> =>
+}): Effect.Effect<
+  { readonly failedCount: number; readonly settled: boolean },
+  never,
+  OperationalStore
+> =>
   Effect.gen(function* () {
     const existingStatus = input.settledStatuses.get(input.spec.targetId);
     if (existingStatus !== undefined && SETTLED_TARGET_STATUSES.has(existingStatus)) {
-      return 0;
+      return { failedCount: 0, settled: true };
     }
 
     const { extraParts, firstComment, mediaUrls, primaryText } = resolveExpiredTargetTextAndMedia(
@@ -676,49 +869,35 @@ const settleExpiredFinalAttemptTarget = (input: {
       ...(extraParts !== undefined ? { threadParts: extraParts } : {}),
       workspaceId: input.workspaceIdRaw,
     });
-    const fp = yield* input.store.getPublishFingerprint(fingerprint).pipe(
-      orElseWarnWorkerFailure({
+    const fpResult = yield* input.store.getPublishFingerprint(fingerprint).pipe(Effect.result);
+    if (Result.isFailure(fpResult)) {
+      yield* warnWorkerFailure({
         entityId: input.spec.targetId,
-        fallback: () => null,
+        errorTag: fpResult.failure._tag,
         message: "Failed to inspect publish fingerprint while settling expired final attempt",
         operation: "get_publish_fingerprint",
+        reason: fpResult.failure.reason,
         worker: "post-dispatch",
         workspaceId: input.workspaceIdRaw,
-      }),
-    );
+      });
+      return { failedCount: 0, settled: false };
+    }
 
+    const fp = fpResult.success;
     const targetId = PostTargetId.make(input.spec.targetId);
     const matchesPost = fp !== null && fp.postId === input.postIdRaw;
 
     if (matchesPost && fp.confirmed) {
-      const liveVerification =
-        input.spec.platform === "tiktok" || input.spec.platform === "youtube"
-          ? "pending"
-          : "verifiedPublic";
-      yield* input.peal
-        .RecordTargetOutcome(
-          new RecordTargetOutcome({
-            failureReason: null,
-            liveVerification,
-            permalink: null,
-            platformPostId: null,
-            postId: input.postId,
-            status: "published",
-            targetId,
-            workspaceId: input.workspaceId,
-          }),
-          { headers: input.headers },
-        )
-        .pipe(
-          catchAndWarnWorkerFailure({
-            entityId: input.spec.targetId,
-            message: "Failed to record confirmed published outcome for expired final attempt",
-            operation: "record_target_outcome",
-            worker: "post-dispatch",
-            workspaceId: input.workspaceIdRaw,
-          }),
-        );
-      return 0;
+      return yield* settleConfirmedExpiredTarget({
+        headers: input.headers,
+        peal: input.peal,
+        platform: input.spec.platform,
+        postId: input.postId,
+        targetId,
+        targetIdRaw: input.spec.targetId,
+        workspaceId: input.workspaceId,
+        workspaceIdRaw: input.workspaceIdRaw,
+      });
     }
 
     const isAmbiguous = matchesPost && !fp.confirmed;
@@ -744,6 +923,7 @@ const settleExpiredFinalAttemptTarget = (input: {
 
 const settleExpiredFinalAttemptJobs = (input: {
   readonly expiredJobs: readonly {
+    readonly attempts: number;
     readonly id: string;
     readonly lastError: string | null;
     readonly payloadJson: string;
@@ -774,25 +954,59 @@ const settleExpiredFinalAttemptJobs = (input: {
           }),
         );
         if (parsed === null) {
+          yield* input.store
+            .failJob(expiredJob.id, "Malformed publishPost payload", null, expiredJob.attempts)
+            .pipe(
+              catchAndWarnWorkerFailure({
+                entityId: expiredJob.id,
+                message: "Failed to mark malformed expired publishPost job as failed",
+                operation: "fail_job",
+                worker: "post-dispatch",
+                workspaceId: expiredJob.workspaceId,
+              }),
+            );
           return 0;
         }
 
         const workspaceId = WorkspaceId.make(parsed.workspaceId);
         const postId = PostId.make(parsed.postId);
-        const postsView = yield* input.peal.WorkspacePosts.get(workspaceId, {
+        const postsViewResult = yield* input.peal.WorkspacePosts.get(workspaceId, {
           headers: input.headers,
-        }).pipe(
-          orElseWarnWorkerFailure({
+        }).pipe(Effect.result);
+
+        if (Result.isFailure(postsViewResult)) {
+          yield* warnWorkerFailure({
             entityId: parsed.postId,
-            fallback: () => null,
+            errorTag: postsViewResult.failure._tag,
             message: "Failed to load WorkspacePosts view for expired final-attempt publishPost",
             operation: "get_workspace_posts",
+            reason: String(postsViewResult.failure),
             worker: "post-dispatch",
             workspaceId: parsed.workspaceId,
-          }),
-        );
+          });
+          // Keep the re-leased row `running` so a future reap tick settles it once the view recovers.
+          return 0;
+        }
+
+        const postsView = postsViewResult.success;
         const postSummary = postsView?.posts[parsed.postId];
         if (postSummary === undefined || postSummary.status !== "publishing") {
+          yield* input.store
+            .failJob(
+              expiredJob.id,
+              expiredJob.lastError ?? FINAL_ATTEMPT_LEASE_EXPIRED_ERROR,
+              null,
+              expiredJob.attempts,
+            )
+            .pipe(
+              catchAndWarnWorkerFailure({
+                entityId: expiredJob.id,
+                message: "Failed to finalize already-settled expired publishPost job",
+                operation: "fail_job",
+                worker: "post-dispatch",
+                workspaceId: parsed.workspaceId,
+              }),
+            );
           return 0;
         }
 
@@ -805,7 +1019,7 @@ const settleExpiredFinalAttemptJobs = (input: {
           uniqueMediaIds,
         );
 
-        const counts = yield* Effect.forEach(
+        const outcomes = yield* Effect.forEach(
           targetSpecs,
           (spec) =>
             settleExpiredFinalAttemptTarget({
@@ -825,7 +1039,26 @@ const settleExpiredFinalAttemptJobs = (input: {
           { concurrency: 4 },
         );
 
-        return counts.reduce((sum, count) => sum + count, 0);
+        if (outcomes.every((item) => item.settled)) {
+          yield* input.store
+            .failJob(
+              expiredJob.id,
+              expiredJob.lastError ?? FINAL_ATTEMPT_LEASE_EXPIRED_ERROR,
+              null,
+              expiredJob.attempts,
+            )
+            .pipe(
+              catchAndWarnWorkerFailure({
+                entityId: expiredJob.id,
+                message: "Failed to finalize settled expired publishPost job",
+                operation: "fail_job",
+                worker: "post-dispatch",
+                workspaceId: parsed.workspaceId,
+              }),
+            );
+        }
+
+        return outcomes.reduce((sum, item) => sum + item.failedCount, 0);
       }).pipe(
         isolateWorkerItemDefect({
           entityId: expiredJob.id,
@@ -1068,13 +1301,23 @@ export const runPostDispatchOnce = (
 
           let resolvedTargets: readonly ResolvedPublishTarget[];
           if (parsed.targets !== undefined) {
-            resolvedTargets = parsed.targets.map((target) => ({
-              ...target,
-              media: target.media.map((item) => ({
-                ...item,
-                fingerprintUrl: item.url,
-              })),
-            }));
+            resolvedTargets = parsed.targets.map((target) => {
+              const unsupported = target.media.find(
+                (item) => !isSupportedPublishMediaMimeType(item.mimeType),
+              );
+              return {
+                ...target,
+                media: target.media.map((item) => ({
+                  ...item,
+                  fingerprintUrl: item.url,
+                })),
+                ...(unsupported !== undefined
+                  ? {
+                      mediaValidationError: `Unsupported media MIME type "${unsupported.mimeType}"; expected image/*, video/*, or application/pdf.`,
+                    }
+                  : {}),
+              };
+            });
           } else {
             const targetSpecs = postSummary?.targets ?? [];
             const activeTargetSpecs = targetSpecs.filter(
@@ -1251,6 +1494,12 @@ export const runPostDispatchOnce = (
               entitlements.billingEnabled
             ) {
               effectiveXBillingMode = "includedAllowance";
+            } else if (
+              entitlements.xBillingMode === "atCostCapped" &&
+              entitlements.billingEnabled &&
+              (entitlements.tier === "free" || !entitlements.hasPaymentMethod)
+            ) {
+              effectiveXBillingMode = "includedAllowance";
             } else {
               effectiveXBillingMode = entitlements.xBillingMode;
             }
@@ -1327,12 +1576,19 @@ export const runPostDispatchOnce = (
 
           let hadTransientError = false;
           let lastTransientReason = "";
+          let leaveJobRunningForLeaseRecovery = false;
           const deferredFailures: DeferredTargetFailure[] = [];
 
           yield* Effect.forEach(
             resolvedTargets,
-            (target) =>
-              Effect.gen(function* () {
+            (target) => {
+              let targetPublishPhase:
+                | "before_publish"
+                | "in_flight"
+                | "succeeded"
+                | "failed_known" = "before_publish";
+
+              return Effect.gen(function* () {
                 const targetId = PostTargetId.make(target.targetId);
                 const socialAccountId = SocialAccountId.make(target.socialAccountId);
 
@@ -1343,7 +1599,21 @@ export const runPostDispatchOnce = (
                   return;
                 }
 
-                // Never silently drop missing or unreadable media and publish a text-only post.
+                // Never silently drop missing, unsupported, or unreadable media and publish text-only.
+                if (target.mediaValidationError !== undefined) {
+                  deferredFailures.push({
+                    countInSummary: true,
+                    failureReason: target.mediaValidationError,
+                    platform: target.platform,
+                    postPreview: target.text,
+                    status: "failed",
+                    targetId,
+                    targetIdRaw: target.targetId,
+                    unconfirmed: false,
+                  });
+                  return;
+                }
+
                 if (target.mediaLoadError !== undefined) {
                   if (job.attempts < job.maxAttempts) {
                     hadTransientError = true;
@@ -1449,38 +1719,36 @@ export const runPostDispatchOnce = (
                     // records `published` (idempotent no-op if already recorded) so a crash,
                     // transient domain write failure, or rescheduled post never strands the post in
                     // `"publishing"`.
+                    targetPublishPhase = "succeeded";
                     const needsDelayedVerify =
                       target.platform === "tiktok" || target.platform === "youtube";
-                    const recoverResult = yield* peal
-                      .RecordTargetOutcome(
-                        new RecordTargetOutcome({
-                          failureReason: null,
-                          liveVerification: needsDelayedVerify ? "pending" : "verifiedPublic",
-                          permalink: null,
-                          platformPostId: null,
-                          postId,
-                          status: "published",
-                          targetId,
-                          workspaceId,
-                        }),
-                        { headers },
-                      )
-                      .pipe(Effect.result);
+                    const recoverOutcome = yield* recordPublishedOutcomeWithRetry({
+                      headers,
+                      liveVerification: needsDelayedVerify ? "pending" : "verifiedPublic",
+                      peal,
+                      permalink: null,
+                      platformPostId: null,
+                      postId,
+                      targetId,
+                      workspaceId,
+                    });
 
-                    if (Result.isFailure(recoverResult)) {
+                    if (!recoverOutcome.ok) {
                       yield* warnWorkerFailure({
                         entityId: target.targetId,
-                        errorTag: recoverResult.failure._tag,
+                        errorTag: recoverOutcome.errorTag,
                         message:
                           "Failed to record confirmed published target outcome during retry recovery",
                         operation: "record_target_outcome",
-                        reason: String(recoverResult.failure),
+                        reason: recoverOutcome.reason,
                         worker: "post-dispatch",
                         workspaceId: parsed.workspaceId,
                       });
                       if (job.attempts < job.maxAttempts) {
                         hadTransientError = true;
-                        lastTransientReason = `Confirmed publish recovery failed: ${String(recoverResult.failure)}`;
+                        lastTransientReason = `Confirmed publish recovery failed: ${recoverOutcome.reason}`;
+                      } else {
+                        leaveJobRunningForLeaseRecovery = true;
                       }
                     }
                   } else {
@@ -1602,12 +1870,11 @@ export const runPostDispatchOnce = (
                   entitlements.tier !== "selfHosted" &&
                   effectiveXBillingMode !== "byoApp"
                 ) {
-                  const isLinkPost =
-                    textContainsExternalUrl(target.text) ||
-                    (target.threadParts ?? []).some((part) => textContainsExternalUrl(part));
+                  const xSegments = collectXPublishSegments(target);
+                  const isLinkPost = xSegments.some((segment) => textContainsExternalUrl(segment));
                   const nowMs = yield* Clock.currentTimeMillis;
                   const usage = effectiveMonthlyXUsage(entitlements, nowMs);
-                  const plannedPostCount = 1 + (target.threadParts?.length ?? 0);
+                  const plannedPostCount = Math.max(1, xSegments.length);
                   const projectedCharge = isLinkPost
                     ? xApiCostCents.linkPost
                     : computeXPostUsageChargeCents({
@@ -1656,6 +1923,7 @@ export const runPostDispatchOnce = (
                   target.targetOptions.platform === target.platform
                     ? target.targetOptions
                     : defaultTargetOptions(target.platform);
+                targetPublishPhase = "in_flight";
                 const publishResult = yield* adapter
                   .publish({
                     ...(target.platform === "x" ? { blockXLinkPosts } : {}),
@@ -1682,6 +1950,7 @@ export const runPostDispatchOnce = (
                   .pipe(Effect.result);
 
                 if (Result.isSuccess(publishResult)) {
+                  targetPublishPhase = "succeeded";
                   const outcome = publishResult.success;
                   publishedTargets += 1;
                   if (outcome.warnings.length > 0) {
@@ -1713,42 +1982,40 @@ export const runPostDispatchOnce = (
                   const needsDelayedVerify =
                     target.platform === "tiktok" || target.platform === "youtube";
 
-                  const recordOutcome = yield* peal
-                    .RecordTargetOutcome(
-                      new RecordTargetOutcome({
-                        failureReason: null,
-                        liveVerification: needsDelayedVerify ? "pending" : "verifiedPublic",
-                        permalink: outcome.permalink,
-                        platformPostId: outcome.externalPostId,
-                        postId,
-                        status: "published",
-                        targetId,
-                        workspaceId,
-                      }),
-                      { headers },
-                    )
-                    .pipe(Effect.result);
+                  const recordOutcome = yield* recordPublishedOutcomeWithRetry({
+                    headers,
+                    liveVerification: needsDelayedVerify ? "pending" : "verifiedPublic",
+                    peal,
+                    permalink: outcome.permalink,
+                    platformPostId: outcome.externalPostId,
+                    postId,
+                    targetId,
+                    workspaceId,
+                  });
 
-                  if (Result.isFailure(recordOutcome)) {
+                  if (!recordOutcome.ok) {
                     yield* warnWorkerFailure({
                       entityId: target.targetId,
-                      errorTag: recordOutcome.failure._tag,
+                      errorTag: recordOutcome.errorTag,
                       message: "Failed to record published target outcome",
                       operation: "record_target_outcome",
-                      reason: String(recordOutcome.failure),
+                      reason: recordOutcome.reason,
                       worker: "post-dispatch",
                       workspaceId: parsed.workspaceId,
                     });
                     if (job.attempts < job.maxAttempts) {
                       hadTransientError = true;
-                      lastTransientReason = `Failed to record published outcome: ${String(recordOutcome.failure)}`;
+                      lastTransientReason = `Failed to record published outcome: ${recordOutcome.reason}`;
+                    } else {
+                      leaveJobRunningForLeaseRecovery = true;
                     }
                   }
 
                   if (target.platform === "x") {
-                    const isLinkPost =
-                      textContainsExternalUrl(target.text) ||
-                      (target.threadParts ?? []).some((part) => textContainsExternalUrl(part));
+                    const xSegments = collectXPublishSegments(target);
+                    const isLinkPost = xSegments.some((segment) =>
+                      textContainsExternalUrl(segment),
+                    );
                     const publishedPostCount = Math.max(1, outcome.threadIds.length);
                     yield* peal
                       .RecordXPostUsage(
@@ -1817,6 +2084,7 @@ export const runPostDispatchOnce = (
                   return;
                 }
 
+                targetPublishPhase = "failed_known";
                 const err = publishResult.failure;
                 yield* warnWorkerFailure({
                   entityId: target.targetId,
@@ -1886,28 +2154,47 @@ export const runPostDispatchOnce = (
                 isolateWorkerItemDefect({
                   entityId: target.targetId,
                   fallback: () => {
+                    if (targetPublishPhase === "succeeded") {
+                      // Never settle a live published post as `failed`.
+                      if (job.attempts < job.maxAttempts) {
+                        hadTransientError = true;
+                        lastTransientReason = "Unexpected defect after publish succeeded";
+                      } else {
+                        leaveJobRunningForLeaseRecovery = true;
+                      }
+                      return;
+                    }
+
                     if (job.attempts < job.maxAttempts) {
                       hadTransientError = true;
-                      lastTransientReason = "Unexpected defect during publish target dispatch";
-                    } else {
-                      deferredFailures.push({
-                        countInSummary: true,
-                        failureReason: "Unexpected defect during publish target dispatch",
-                        platform: target.platform,
-                        postPreview: target.text,
-                        status: "failed",
-                        targetId: PostTargetId.make(target.targetId),
-                        targetIdRaw: target.targetId,
-                        unconfirmed: false,
-                      });
+                      lastTransientReason =
+                        targetPublishPhase === "in_flight"
+                          ? "Unexpected defect while publish was in flight"
+                          : "Unexpected defect during publish target dispatch";
+                      return;
                     }
+
+                    const isAmbiguous = targetPublishPhase === "in_flight";
+                    deferredFailures.push({
+                      countInSummary: true,
+                      failureReason: isAmbiguous
+                        ? "Unexpected defect while publish was in flight; verify on platform before republishing"
+                        : "Unexpected defect during publish target dispatch",
+                      platform: target.platform,
+                      postPreview: target.text,
+                      status: isAmbiguous ? "unconfirmed" : "failed",
+                      targetId: PostTargetId.make(target.targetId),
+                      targetIdRaw: target.targetId,
+                      unconfirmed: isAmbiguous,
+                    });
                   },
                   message: `Unexpected defect while dispatching ${target.platform} publish target`,
                   operation: "dispatch_target",
                   worker: "post-dispatch",
                   workspaceId: parsed.workspaceId,
                 }),
-              ),
+              );
+            },
             { concurrency: 4 },
           );
 
@@ -1975,7 +2262,21 @@ export const runPostDispatchOnce = (
               { concurrency: 4, discard: true },
             );
 
-            if (jobFailureReason !== null) {
+            if (leaveJobRunningForLeaseRecovery) {
+              // Do NOT complete or fail the job: a published target failed domain settlement on the
+              // final attempt, so leave the row `running` for expired-lease recovery from the
+              // confirmed publish fingerprint.
+              yield* warnWorkerFailure({
+                entityId: job.id,
+                errorTag: "FinalAttemptSettlementDeferred",
+                message:
+                  "Leaving final-attempt publishPost job running for expired-lease recovery after published outcome write failure",
+                operation: "record_target_outcome",
+                reason: "Confirmed publish could not be recorded in domain on final attempt",
+                worker: "post-dispatch",
+                workspaceId: parsed.workspaceId,
+              });
+            } else if (jobFailureReason !== null) {
               // Leave job in terminal `failed` status (not `completed`) so fixing and re-scheduling
               // the post can re-arm `pub_${workspaceId}_${postId}` instead of being silently ignored.
               yield* store.failJob(job.id, jobFailureReason, null, job.attempts).pipe(
@@ -2068,17 +2369,36 @@ export const PublishDispatcherLive = PublishDispatcher.toLayer(
             }),
           );
 
+        const eventIdentity = args.eventIdentity;
         const endpointDeliveries = yield* Effect.forEach(
           endpoints,
-          (endpoint) =>
-            resolveNextWebhookOccurrence({
+          (endpoint) => {
+            if (eventIdentity !== undefined) {
+              const jobId = `wh_${endpoint.id}_${args.postId}_${args.eventType}_${eventIdentity}`;
+              const eventId = `evt_${endpoint.id}_${args.postId}_${args.eventType}_${eventIdentity}`;
+              return store.getJob(jobId).pipe(
+                Effect.mapBoth({
+                  onFailure: (err) => new PublishDispatchFailed({ reason: err.reason }),
+                  onSuccess: (existing) => ({
+                    endpoint,
+                    eventId,
+                    jobId,
+                    occurrence: 1,
+                    skip: existing !== null && existing.workspaceId === args.workspaceId,
+                  }),
+                }),
+              );
+            }
+
+            return resolveNextWebhookOccurrence({
               endpointId: endpoint.id,
               eventType: args.eventType,
               nowMs,
               postId: args.postId,
               store,
               workspaceId: args.workspaceId,
-            }).pipe(Effect.map((resolved) => ({ endpoint, ...resolved }))),
+            }).pipe(Effect.map((resolved) => ({ endpoint, ...resolved, skip: false })));
+          },
           { concurrency: 4 },
         );
 
@@ -2086,10 +2406,14 @@ export const PublishDispatcherLive = PublishDispatcher.toLayer(
           (highest, item) => Math.max(highest, item.occurrence),
           1,
         );
-        const auditId =
-          maxOccurrence === 1
-            ? `aud_wh_${args.workspaceId}_${args.postId}_${args.eventType}`
-            : `aud_wh_${args.workspaceId}_${args.postId}_${args.eventType}_${String(maxOccurrence)}`;
+        let auditId: string;
+        if (eventIdentity !== undefined) {
+          auditId = `aud_wh_${args.workspaceId}_${args.postId}_${args.eventType}_${eventIdentity}`;
+        } else if (maxOccurrence === 1) {
+          auditId = `aud_wh_${args.workspaceId}_${args.postId}_${args.eventType}`;
+        } else {
+          auditId = `aud_wh_${args.workspaceId}_${args.postId}_${args.eventType}_${String(maxOccurrence)}`;
+        }
 
         yield* store
           .recordAuditEvent({
@@ -2109,8 +2433,11 @@ export const PublishDispatcherLive = PublishDispatcher.toLayer(
 
         yield* Effect.forEach(
           endpointDeliveries,
-          ({ endpoint, eventId, jobId }) =>
+          ({ endpoint, eventId, jobId, skip }) =>
             Effect.gen(function* () {
+              if (skip) {
+                return;
+              }
               const envelopeJson = yield* Schema.encodeEffect(WebhookEnvelopePayloadSchema)({
                 data: {
                   postId: args.postId,

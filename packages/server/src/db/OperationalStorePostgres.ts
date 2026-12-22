@@ -606,6 +606,31 @@ export const OperationalStorePostgres: Layer.Layer<
         `,
     });
 
+    const reapPublishPostExpiredFinalAttemptJobsQuery = SqlSchema.findAll({
+      Request: Schema.Struct({ leaseMs: Schema.Finite, limit: Schema.Finite }),
+      Result: ScheduledJobRowSchema,
+      execute: (req) =>
+        sql`
+          UPDATE peal_scheduled_jobs
+          SET
+            lease_expires_at = now() + (${req.leaseMs} * interval '1 millisecond'),
+            last_error = COALESCE(last_error, ${FINAL_ATTEMPT_LEASE_EXPIRED_ERROR}),
+            updated_at = now()
+          WHERE id IN (
+            SELECT id FROM peal_scheduled_jobs
+            WHERE kind = 'publishPost'
+              AND status = 'running'
+              AND lease_expires_at IS NOT NULL
+              AND lease_expires_at <= now()
+              AND attempts >= max_attempts
+            ORDER BY run_at ASC
+            LIMIT ${req.limit}
+            FOR UPDATE SKIP LOCKED
+          )
+          RETURNING *
+        `,
+    });
+
     const reapExpiredFinalAttemptJobsQuery = SqlSchema.findAll({
       Request: Schema.Struct({ kind: Schema.String, limit: Schema.Finite }),
       Result: ScheduledJobRowSchema,
@@ -1281,10 +1306,13 @@ export const OperationalStorePostgres: Layer.Layer<
           }),
         ),
 
-      reapExpiredFinalAttemptJobs: (kind, limit = 20) =>
+      reapExpiredFinalAttemptJobs: (kind, limit = 20, leaseMs = DEFAULT_JOB_LEASE_MS) =>
         Effect.gen(function* () {
           const fallbackNowMs = yield* Clock.currentTimeMillis;
-          const rows = yield* reapExpiredFinalAttemptJobsQuery({ kind, limit });
+          const rows =
+            kind === "publishPost"
+              ? yield* reapPublishPostExpiredFinalAttemptJobsQuery({ leaseMs, limit })
+              : yield* reapExpiredFinalAttemptJobsQuery({ kind, limit });
 
           return mapAndSortScheduledJobRows(rows, fallbackNowMs, kind);
         }).pipe(Effect.mapError(mapSqlError)),
@@ -1296,19 +1324,23 @@ export const OperationalStorePostgres: Layer.Layer<
           return yield* sql.withTransaction(
             Effect.gen(function* () {
               // Dead-letter expired final-attempt running rows so they cannot linger forever.
-              yield* sql`
-                UPDATE peal_scheduled_jobs
-                SET
-                  status = 'failed',
-                  lease_expires_at = NULL,
-                  last_error = COALESCE(last_error, ${FINAL_ATTEMPT_LEASE_EXPIRED_ERROR}),
-                  updated_at = now()
-                WHERE kind = ${kind}
-                  AND status = 'running'
-                  AND lease_expires_at IS NOT NULL
-                  AND lease_expires_at <= now()
-                  AND attempts >= max_attempts
-              `;
+              // `publishPost` is excluded so `reapExpiredFinalAttemptJobs` always settles domain
+              // outcomes before transitioning rows to `failed`.
+              if (kind !== "publishPost") {
+                yield* sql`
+                  UPDATE peal_scheduled_jobs
+                  SET
+                    status = 'failed',
+                    lease_expires_at = NULL,
+                    last_error = COALESCE(last_error, ${FINAL_ATTEMPT_LEASE_EXPIRED_ERROR}),
+                    updated_at = now()
+                  WHERE kind = ${kind}
+                    AND status = 'running'
+                    AND lease_expires_at IS NOT NULL
+                    AND lease_expires_at <= now()
+                    AND attempts >= max_attempts
+                `;
+              }
 
               const rows = yield* claimDueJobsQuery({ kind, leaseMs, limit });
 

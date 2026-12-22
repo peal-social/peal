@@ -1938,4 +1938,305 @@ describe("Publishing & Reviews models", () => {
       expect(legacyState.targets["tgt_legacy_1"]?.spec.firstComment).toBeUndefined();
     }
   });
+
+  it.effect(
+    "preserves already-published target outcomes across UpdatePost when targetId shifts after removing or reordering failed targets (R3-F1)",
+    () => {
+      const postIdOnlyPublished = PostId.make("post_r3_f1_only_pub");
+      const postRefOnlyPublished = Post.ref(postIdOnlyPublished);
+      const postIdWithNewSibling = PostId.make("post_r3_f1_with_sibling");
+      const postRefWithNewSibling = Post.ref(postIdWithNewSibling);
+      const xAcc = SocialAccountId.make("sa_r3_x");
+      const liAcc = SocialAccountId.make("sa_r3_li");
+      const bskyAcc = SocialAccountId.make("sa_r3_bsky");
+      const scheduledAt = DateTime.makeUnsafe("2026-12-22T15:00:00Z");
+
+      return publishingStory(
+        // Case A: [x (tgt_x_1), linkedin (tgt_linkedin_2)] -> LinkedIn published, X failed.
+        // Removing X shifts LinkedIn to tgt_linkedin_1 -> post settles to published and cannot reschedule!
+        Story.given(
+          postRefOnlyPublished,
+          new PostCreated({
+            idempotencyKey: "idem_r3_f1_a",
+            parts: [{ mediaIds: [], text: "Initial launch copy" }],
+            postId: postIdOnlyPublished,
+            targets: [
+              {
+                platform: "x",
+                socialAccountId: xAcc,
+                targetId: PostTargetId.make("tgt_x_1"),
+              },
+              {
+                platform: "linkedin",
+                socialAccountId: liAcc,
+                targetId: PostTargetId.make("tgt_linkedin_2"),
+              },
+            ],
+            workspaceId: wsId,
+          }),
+          new PostPublishingStarted({
+            postId: postIdOnlyPublished,
+            round: 1,
+            workspaceId: wsId,
+          }),
+          new TargetOutcomeRecorded({
+            failureReason: null,
+            liveVerification: "verifiedPublic",
+            nextPostStatus: "publishing",
+            permalink: "https://www.linkedin.com/feed/update/urn:li:share:r3_a",
+            platform: "linkedin",
+            platformPostId: "urn:li:share:r3_a",
+            postId: postIdOnlyPublished,
+            socialAccountId: liAcc,
+            status: "published",
+            targetId: PostTargetId.make("tgt_linkedin_2"),
+            workspaceId: wsId,
+          }),
+          new TargetOutcomeRecorded({
+            failureReason: "X 422 rejected",
+            liveVerification: "unknown",
+            nextPostStatus: "partialFailure",
+            permalink: null,
+            platform: "x",
+            platformPostId: null,
+            postId: postIdOnlyPublished,
+            socialAccountId: xAcc,
+            status: "failed",
+            targetId: PostTargetId.make("tgt_x_1"),
+            workspaceId: wsId,
+          }),
+        ),
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.when(
+          new UpdatePost({
+            parts: [{ mediaIds: [], text: "Edited copy after removing X" }],
+            postId: postIdOnlyPublished,
+            targets: [
+              {
+                platform: "linkedin",
+                socialAccountId: liAcc,
+                targetId: PostTargetId.make("tgt_linkedin_1"),
+              },
+            ],
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          postRefOnlyPublished,
+          new PostUpdated({
+            parts: [{ mediaIds: [], text: "Edited copy after removing X" }],
+            postId: postIdOnlyPublished,
+            targets: [
+              {
+                platform: "linkedin",
+                socialAccountId: liAcc,
+                targetId: PostTargetId.make("tgt_linkedin_1"),
+              },
+            ],
+            workspaceId: wsId,
+          }),
+        ),
+        Story.call(PublishDispatcher.cancelScheduledPublish, {
+          postId: postIdOnlyPublished,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.cancelScheduledPublish, { cancelled: true }),
+        // Because LinkedIn is preserved as published under tgt_linkedin_1, the post is now published.
+        Story.when(
+          new SchedulePost({
+            postId: postIdOnlyPublished,
+            scheduledAt,
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+        ),
+        Story.rejected(new PostCannotSchedule()),
+        Story.view(WorkspacePosts, wsId, (view) => {
+          const summary = view.posts[postIdOnlyPublished];
+          expect(summary?.status).toBe("published");
+          expect(summary?.targets).toEqual([
+            expect.objectContaining({
+              platform: "linkedin",
+              socialAccountId: liAcc,
+              status: "published",
+              targetId: PostTargetId.make("tgt_linkedin_1"),
+            }),
+          ]);
+        }),
+
+        // Case B: Removing X shifts LinkedIn to tgt_linkedin_1 AND adds a new Bluesky target tgt_bsky_2.
+        // LinkedIn remains published under tgt_linkedin_1 while Bluesky is pending; scheduling succeeds
+        // and only Bluesky needs delivery.
+        Story.given(
+          postRefWithNewSibling,
+          new PostCreated({
+            idempotencyKey: "idem_r3_f1_b",
+            parts: [{ mediaIds: [], text: "Initial launch copy B" }],
+            postId: postIdWithNewSibling,
+            targets: [
+              {
+                platform: "x",
+                socialAccountId: xAcc,
+                targetId: PostTargetId.make("tgt_x_1"),
+              },
+              {
+                platform: "linkedin",
+                socialAccountId: liAcc,
+                targetId: PostTargetId.make("tgt_linkedin_2"),
+              },
+            ],
+            workspaceId: wsId,
+          }),
+          new PostPublishingStarted({
+            postId: postIdWithNewSibling,
+            round: 1,
+            workspaceId: wsId,
+          }),
+          new TargetOutcomeRecorded({
+            failureReason: null,
+            liveVerification: "verifiedPublic",
+            nextPostStatus: "publishing",
+            permalink: "https://www.linkedin.com/feed/update/urn:li:share:r3_b",
+            platform: "linkedin",
+            platformPostId: "urn:li:share:r3_b",
+            postId: postIdWithNewSibling,
+            socialAccountId: liAcc,
+            status: "published",
+            targetId: PostTargetId.make("tgt_linkedin_2"),
+            workspaceId: wsId,
+          }),
+          new TargetOutcomeRecorded({
+            failureReason: "X 422 rejected",
+            liveVerification: "unknown",
+            nextPostStatus: "partialFailure",
+            permalink: null,
+            platform: "x",
+            platformPostId: null,
+            postId: postIdWithNewSibling,
+            socialAccountId: xAcc,
+            status: "failed",
+            targetId: PostTargetId.make("tgt_x_1"),
+            workspaceId: wsId,
+          }),
+        ),
+        Story.when(
+          new UpdatePost({
+            parts: [{ mediaIds: [], text: "Edited copy with Bluesky replacement" }],
+            postId: postIdWithNewSibling,
+            targets: [
+              {
+                platform: "linkedin",
+                socialAccountId: liAcc,
+                targetId: PostTargetId.make("tgt_linkedin_1"),
+              },
+              {
+                platform: "bluesky",
+                socialAccountId: bskyAcc,
+                targetId: PostTargetId.make("tgt_bsky_2"),
+              },
+            ],
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          postRefWithNewSibling,
+          new PostUpdated({
+            parts: [{ mediaIds: [], text: "Edited copy with Bluesky replacement" }],
+            postId: postIdWithNewSibling,
+            targets: [
+              {
+                platform: "linkedin",
+                socialAccountId: liAcc,
+                targetId: PostTargetId.make("tgt_linkedin_1"),
+              },
+              {
+                platform: "bluesky",
+                socialAccountId: bskyAcc,
+                targetId: PostTargetId.make("tgt_bsky_2"),
+              },
+            ],
+            workspaceId: wsId,
+          }),
+        ),
+        Story.call(PublishDispatcher.cancelScheduledPublish, {
+          postId: postIdWithNewSibling,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.cancelScheduledPublish, { cancelled: true }),
+        Story.view(WorkspacePosts, wsId, (view) => {
+          const summary = view.posts[postIdWithNewSibling];
+          expect(summary?.status).toBe("draft");
+          expect(summary?.targets?.find((t) => t.targetId === "tgt_linkedin_1")?.status).toBe(
+            "published",
+          );
+          expect(summary?.targets?.find((t) => t.targetId === "tgt_bsky_2")?.status).toBe(
+            "pending",
+          );
+        }),
+      );
+    },
+  );
+
+  it("mergeTargetsOnPostUpdate preserves exact-ID matches, rejects cross-account targetId reuse, and consumes each published target once", () => {
+    const liAcc = SocialAccountId.make("sa_merge_li");
+    const xAcc = SocialAccountId.make("sa_merge_x");
+    const bskyAcc = SocialAccountId.make("sa_merge_bsky");
+    const tgt1 = PostTargetId.make("tgt_1");
+    const tgt2 = PostTargetId.make("tgt_2");
+    const tgt3 = PostTargetId.make("tgt_3");
+
+    const firstPublished = {
+      failureReason: null,
+      liveVerification: "verifiedPublic" as const,
+      permalink: "https://linkedin.example/1",
+      platformPostId: "li_1",
+      spec: { platform: "linkedin" as const, socialAccountId: liAcc, targetId: tgt1 },
+      status: "published" as const,
+    };
+    const secondPublished = {
+      failureReason: null,
+      liveVerification: "verifiedPublic" as const,
+      permalink: "https://linkedin.example/2",
+      platformPostId: "li_2",
+      spec: { platform: "linkedin" as const, socialAccountId: liAcc, targetId: tgt2 },
+      status: "published" as const,
+    };
+    const existing = {
+      [tgt1]: firstPublished,
+      [tgt2]: secondPublished,
+    };
+
+    // Exact match keeps each published target's own platformPostId when IDs are unchanged
+    const exactMerged = mergeTargetsOnPostUpdate(existing, [
+      { platform: "linkedin", socialAccountId: liAcc, targetId: tgt2 },
+      { platform: "linkedin", socialAccountId: liAcc, targetId: tgt1 },
+    ]);
+    expect(exactMerged[tgt2]?.platformPostId).toBe("li_2");
+    expect(exactMerged[tgt1]?.platformPostId).toBe("li_1");
+
+    // Reusing a published targetId for a DIFFERENT platform/account must NOT inherit published status,
+    // and an unrelated new account must stay pending even while an old published target is unconsumed.
+    const crossAccountMerged = mergeTargetsOnPostUpdate({ [tgt1]: firstPublished }, [
+      { platform: "x", socialAccountId: xAcc, targetId: tgt1 },
+      { platform: "bluesky", socialAccountId: bskyAcc, targetId: tgt2 },
+    ]);
+    expect(crossAccountMerged[tgt1]?.status).toBe("pending");
+    expect(crossAccountMerged[tgt2]?.status).toBe("pending");
+
+    // Consuming a single published target via fallback match only marks ONE incoming target published
+    const singleConsumed = mergeTargetsOnPostUpdate({ [tgt1]: firstPublished }, [
+      { platform: "linkedin", socialAccountId: liAcc, targetId: tgt2 },
+      { platform: "linkedin", socialAccountId: liAcc, targetId: tgt3 },
+    ]);
+    expect(singleConsumed[tgt2]?.status).toBe("published");
+    expect(singleConsumed[tgt2]?.platformPostId).toBe("li_1");
+    expect(singleConsumed[tgt3]?.status).toBe("pending");
+
+    // Duplicate incoming targetId only consumes the exact match once
+    const duplicateExact = mergeTargetsOnPostUpdate({ [tgt1]: firstPublished }, [
+      { platform: "linkedin", socialAccountId: liAcc, targetId: tgt1 },
+      { platform: "linkedin", socialAccountId: liAcc, targetId: tgt1 },
+    ]);
+    expect(duplicateExact[tgt1]?.status).toBe("pending");
+  });
 });
