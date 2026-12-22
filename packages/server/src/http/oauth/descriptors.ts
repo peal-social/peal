@@ -14,6 +14,8 @@ export { LINKEDIN_API_VERSION, META_GRAPH_API_VERSION };
 export const OAUTH_STATE_TTL_MS = 15 * 60 * 1000;
 export const THREADS_EXCHANGE_URL = "https://graph.threads.net/access_token";
 export const THREADS_REFRESH_URL = "https://graph.threads.net/refresh_access_token";
+export const TIKTOK_ADS_REVOKE_URL =
+  "https://business-api.tiktok.com/open_api/v1.3/oauth2/revoke_token/";
 export const BLUESKY_DEFAULT_SESSION_TTL_MS = 2 * 60 * 60 * 1000;
 export const LONG_LIVED_TOKEN_THRESHOLD_SEC = 24 * 60 * 60;
 export const LINKEDIN_PROFILE_SCOPES = "openid profile w_member_social";
@@ -100,7 +102,8 @@ export const AD_OAUTH_DESCRIPTORS: Readonly<
   },
   tiktok: {
     authUrl: "https://business-api.tiktok.com/portal/auth",
-    scopes: "ad.read,ad.write,report.read",
+    // TikTok takes no scope parameter: permissions are fixed on the app in My Apps.
+    scopes: "",
     tokenUrl: "https://business-api.tiktok.com/open_api/v1.3/oauth2/access_token/",
   },
   x: {

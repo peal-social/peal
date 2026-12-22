@@ -8,6 +8,7 @@ import {
   updateSmartPlusCampaign,
   updateSmartPlusCampaignStatus,
 } from "@distilled.cloud/tiktok-business/tiktok-business";
+import type { Iso4217Currency } from "@peal/shared/Ads";
 import { majorDecimalToMinorUnits, minorUnitsToMajorDecimal } from "@peal/shared/Ads";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -55,6 +56,7 @@ const TikTokAdvertiserInfoDataSchema = Schema.Struct({
       Schema.Struct({
         advertiser_id: Schema.optionalKey(Schema.String),
         currency: Schema.optionalKey(Schema.String),
+        name: Schema.optionalKey(Schema.String),
       }),
     ),
   ),
@@ -256,6 +258,51 @@ const unwrapTikTokEnvelope = <A>(
     );
   });
 
+const runTikTokDistilledWith =
+  (httpClient: HttpClient.HttpClient) =>
+  <A, E extends DistilledAdErrorInput, C, CE extends DistilledAdErrorInput = never>(
+    creds: Layer.Layer<C, CE>,
+    effect: Effect.Effect<A, E, C | HttpClient.HttpClient>,
+  ): Effect.Effect<A, AdAdapterError> =>
+    effect.pipe(
+      Effect.provide(creds),
+      Effect.provideService(HttpClient.HttpClient, httpClient),
+      Effect.mapError(classifyTikTokSdkError),
+    );
+
+interface TikTokAdvertiser {
+  readonly currency?: Iso4217Currency;
+  readonly name?: string;
+}
+
+/** Reads one ad account's name and currency. `null` when TikTok returns no matching row. */
+export const fetchTikTokAdvertiser = (
+  httpClient: HttpClient.HttpClient,
+  accessToken: Redacted.Redacted<string>,
+  advertiserId: string,
+): Effect.Effect<TikTokAdvertiser | null, AdAdapterError> =>
+  Effect.gen(function* () {
+    const raw = yield* runTikTokDistilledWith(httpClient)(
+      TikTokBusinessCredentials.fromAccessToken({ accessToken }),
+      advertiserInfo({
+        advertiser_ids: [advertiserId],
+        fields: ["advertiser_id", "name", "currency"],
+      }),
+    );
+    const data = yield* unwrapTikTokEnvelope(raw, TikTokAdvertiserInfoDataSchema);
+    const row = data.list?.[0];
+    if (row === undefined) {
+      return null;
+    }
+    const currency = normalizeAdCurrency(row.currency);
+    const name = row.name?.trim() ?? "";
+
+    return {
+      ...(currency !== undefined ? { currency } : {}),
+      ...(name.length > 0 ? { name } : {}),
+    };
+  });
+
 /**
  * TikTok Ads Marketing API `v1.3` adapter powered by `@distilled.cloud/tiktok-business`:
  * - Uses Effect-native distilled SDK operations (`createSmartPlusCampaign`, `getSmartPlusCampaign`, `updateSmartPlusCampaign`, `updateSmartPlusCampaignStatus`, `getReportIntegrated`)
@@ -265,20 +312,7 @@ const unwrapTikTokEnvelope = <A>(
  * - Mandatory post-write live read verification via `getSmartPlusCampaign`
  */
 export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetworkAdapter => {
-  const runTikTokDistilled = <
-    A,
-    E extends DistilledAdErrorInput,
-    C,
-    CE extends DistilledAdErrorInput = never,
-  >(
-    creds: Layer.Layer<C, CE>,
-    effect: Effect.Effect<A, E, C | HttpClient.HttpClient>,
-  ): Effect.Effect<A, AdAdapterError> =>
-    effect.pipe(
-      Effect.provide(creds),
-      Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.mapError(classifyTikTokSdkError),
-    );
+  const runTikTokDistilled = runTikTokDistilledWith(httpClient);
 
   const fetchCampaign = (
     accessToken: Redacted.Redacted<string>,
@@ -544,19 +578,13 @@ export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwo
     }, Effect.tapError(recordAdAdapterErrorMetric)),
 
     fetchAccountCurrency: Effect.fn(function* (credentials) {
-      const creds = TikTokBusinessCredentials.fromAccessToken({
-        accessToken: credentials.accessToken,
-      });
-      const raw = yield* runTikTokDistilled(
-        creds,
-        advertiserInfo({
-          advertiser_ids: [credentials.externalAccountId],
-          fields: ["advertiser_id", "currency"],
-        }),
+      const advertiser = yield* fetchTikTokAdvertiser(
+        httpClient,
+        credentials.accessToken,
+        credentials.externalAccountId,
       );
-      const data = yield* unwrapTikTokEnvelope(raw, TikTokAdvertiserInfoDataSchema);
 
-      return normalizeAdCurrency(data.list?.[0]?.currency) ?? null;
+      return advertiser?.currency ?? null;
     }, Effect.tapError(recordAdAdapterErrorMetric)),
 
     fetchCampaignSnapshots: Effect.fn(function* ({

@@ -644,25 +644,16 @@ const resolveGoogleAdAccountProfile = (
 
 export const resolveAdAccountProfile = (
   publicHttp: PublicHttp["Service"],
-  network: AdNetwork,
+  network: Exclude<AdNetwork, "tiktok">,
   accessToken: string,
   developerToken: Option.Option<Redacted.Redacted<string>>,
 ): Effect.Effect<ResolvedAdAccountProfile, OAuthProfileLookupError> => {
   const handlers: Record<
-    AdNetwork,
+    Exclude<AdNetwork, "tiktok">,
     () => Effect.Effect<ResolvedAdAccountProfile, OAuthProfileLookupError>
   > = {
     google: () => resolveGoogleAdAccountProfile(publicHttp, accessToken, developerToken),
     meta: () => resolveMetaAdAccountProfile(publicHttp, accessToken),
-    tiktok: () =>
-      Effect.fail(
-        new OAuthProfileLookupError({
-          code: "no_accessible_ad_account",
-          provider: "tiktok",
-          reason:
-            "TikTok Ads advertiser discovery requires a valid TikTok Business advertiser token",
-        }),
-      ),
     x: () =>
       Effect.fail(
         new OAuthProfileLookupError({

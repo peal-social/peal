@@ -6,8 +6,16 @@ import { Router, UiSchema } from "effect/ui";
 import { Html, HtmlServer } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
 import { Locator, Story, TestHost } from "effect/ui/testing";
+import {
+  isTikTokAdsConfigured,
+  OAuthProvidersResponseSchema,
+} from "../src/api/PealBackendClient.ts";
 import { App } from "../src/App.ts";
-import { AppMessage, mapPublicReviewPayload } from "../src/app/handlers/shared.ts";
+import {
+  AppMessage,
+  mapPublicReviewPayload,
+  parseConnectedFromLocationSearch,
+} from "../src/app/handlers/shared.ts";
 import {
   formatDurationLabel,
   formatMediaDimensions,
@@ -929,26 +937,124 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
   );
 
   it.effect(
-    "hides the non-functional Connect TikTok Ads button in AdsView and ClientConnectView while keeping Meta Ads and Google Ads",
+    "shows Connect TikTok Ads in AdsView and ClientConnectView only when ads.tiktok.configured is true",
     () =>
       Effect.gen(function* () {
-        const ConnectAdButtonsProbe = Html.component({
-          message: ProbeMessage,
-          model: Schema.Null,
-          name: "ConnectAdButtonsProbe",
-        }).make({
-          init: ($) => $.set(null),
-          update: {
-            ClosedComposer: ($) => $.model,
-
-            Noop: ($) => $.model,
+        const baseProviders = {
+          ads: {
+            google: { configured: true, developerTokenConfigured: false },
+            meta: { configured: true, developerTokenConfigured: true },
           },
-          view: (h) =>
-            h.div.children(
+          social: {
+            bluesky: { configured: true, mode: "app_password" },
+            facebook: { configured: true, mode: "oauth2" },
+            instagram: { configured: true, mode: "oauth2" },
+            linkedin: { configured: true, mode: "oauth2" },
+            threads: { configured: true, mode: "oauth2" },
+            tiktok: { configured: true, mode: "oauth2" },
+            x: { configured: true, mode: "oauth2" },
+            youtube: { configured: true, mode: "oauth2" },
+          },
+        };
+
+        // Older server response omitting ads.tiktok still decodes cleanly.
+        const decodedWithoutTikTok = Schema.decodeSync(OAuthProvidersResponseSchema)(baseProviders);
+        const decodedFalse = Schema.decodeSync(OAuthProvidersResponseSchema)({
+          ...baseProviders,
+          ads: {
+            ...baseProviders.ads,
+            tiktok: { configured: false, developerTokenConfigured: true },
+          },
+        });
+        const decodedTrue = Schema.decodeSync(OAuthProvidersResponseSchema)({
+          ...baseProviders,
+          ads: {
+            ...baseProviders.ads,
+            tiktok: { configured: true, developerTokenConfigured: true },
+          },
+        });
+
+        assert.isFalse(isTikTokAdsConfigured(null));
+        assert.isFalse(isTikTokAdsConfigured(undefined));
+        assert.isFalse(isTikTokAdsConfigured(decodedWithoutTikTok));
+        assert.isFalse(isTikTokAdsConfigured(decodedFalse));
+        assert.isTrue(isTikTokAdsConfigured(decodedTrue));
+
+        const cases = [
+          { expectVisible: false, label: "missing", providers: null },
+          { expectVisible: false, label: "omitted", providers: decodedWithoutTikTok },
+          { expectVisible: false, label: "false", providers: decodedFalse },
+          { expectVisible: true, label: "true", providers: decodedTrue },
+        ] as const;
+
+        for (const testCase of cases) {
+          const tiktokAdsConfigured = isTikTokAdsConfigured(testCase.providers);
+          const ConnectAccountsProbe = Html.component({
+            message: ProbeMessage,
+            model: Schema.Null,
+            name: `ConnectAccountsProbe_${testCase.label}`,
+          }).make({
+            init: ($) => $.set(null),
+            update: {
+              ClosedComposer: ($) => $.model,
+
+              Noop: ($) => $.model,
+            },
+            view: (h) =>
+              h.div.children(
+                AdsView(h, {
+                  accounts: [],
+                  activeMetric: "spend",
+                  activeTab: "accounts",
+                  boostPost: null,
+                  campaigns: [],
+                  chartRange: "14d",
+                  hoveredChartIndex: null,
+                  isDemoMode: false,
+                  onApproveProposal: () => ProbeMessage.Noop(),
+                  onConnectAdNetwork: () => ProbeMessage.Noop(),
+                  onCreateBoostProposal: () => ProbeMessage.Noop(),
+                  onDismissBoostPrompt: ProbeMessage.Noop(),
+                  onHoverChartPoint: () => ProbeMessage.Noop(),
+                  onRejectProposal: () => ProbeMessage.Noop(),
+                  onRollbackProposal: () => ProbeMessage.Noop(),
+                  onSelectChartRange: () => ProbeMessage.Noop(),
+                  onSelectMetric: () => ProbeMessage.Noop(),
+                  onSelectTab: () => ProbeMessage.Noop(),
+                  onToggleAccountWrites: () => ProbeMessage.Noop(),
+                  proposals: [],
+                  tiktokAdsConfigured,
+                }),
+                ClientConnectView(h, {
+                  allowedAdNetworks: ["meta", "google", "tiktok"],
+                  allowedPlatforms: [],
+                  connectedAdNetworks: [],
+                  connectedPlatforms: [],
+                  oauthProviders: testCase.providers,
+                  onConnectAdNetwork: () => ProbeMessage.Noop(),
+                  onConnectPlatform: () => ProbeMessage.Noop(),
+                  token: "tok_client_connect",
+                  workspaceName: "Northstar",
+                }),
+              ),
+          });
+
+          const ConnectOverviewProbe = Html.component({
+            message: ProbeMessage,
+            model: Schema.Null,
+            name: `ConnectOverviewProbe_${testCase.label}`,
+          }).make({
+            init: ($) => $.set(null),
+            update: {
+              ClosedComposer: ($) => $.model,
+
+              Noop: ($) => $.model,
+            },
+            view: (h) =>
               AdsView(h, {
                 accounts: [],
                 activeMetric: "spend",
-                activeTab: "accounts",
+                activeTab: "overview",
                 boostPost: null,
                 campaigns: [],
                 chartRange: "14d",
@@ -966,27 +1072,80 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
                 onSelectTab: () => ProbeMessage.Noop(),
                 onToggleAccountWrites: () => ProbeMessage.Noop(),
                 proposals: [],
+                tiktokAdsConfigured,
               }),
-              ClientConnectView(h, {
-                allowedAdNetworks: ["meta", "google", "tiktok"],
-                allowedPlatforms: [],
-                connectedAdNetworks: [],
-                connectedPlatforms: [],
-                onConnectAdNetwork: () => ProbeMessage.Noop(),
-                onConnectPlatform: () => ProbeMessage.Noop(),
-                token: "tok_client_connect",
-                workspaceName: "Northstar",
-              }),
-            ),
-        });
+          });
 
-        const html = (yield* HtmlServer.renderToHtml(ConnectAdButtonsProbe, {})).html;
-        assert.include(html, "Connect Meta Ads");
-        assert.include(html, "Connect Google Ads");
-        assert.notInclude(html, "Connect TikTok Ads");
-        assert.include(html, "Meta Ads");
-        assert.include(html, "Google Ads");
-        assert.notInclude(html, "TikTok Ads");
+          const accountsHtml = (yield* HtmlServer.renderToHtml(ConnectAccountsProbe, {})).html;
+          const overviewHtml = (yield* HtmlServer.renderToHtml(ConnectOverviewProbe, {})).html;
+          assert.include(accountsHtml, "Connect Meta Ads");
+          assert.include(accountsHtml, "Connect Google Ads");
+          assert.include(accountsHtml, "Meta Ads");
+          assert.include(accountsHtml, "Google Ads");
+          assert.include(overviewHtml, "Connect an ad account to view campaigns.");
+          if (testCase.expectVisible) {
+            assert.include(accountsHtml, "Connect TikTok Ads");
+            assert.include(accountsHtml, "TikTok Ads");
+            assert.include(overviewHtml, "Connect TikTok Ads");
+          } else {
+            assert.notInclude(accountsHtml, "Connect TikTok Ads");
+            assert.notInclude(accountsHtml, "TikTok Ads");
+            assert.notInclude(overviewHtml, "Connect TikTok Ads");
+          }
+        }
+      }),
+  );
+
+  it.effect(
+    "uses accountId prefix in parseConnectedFromLocationSearch to separate ad networks from social platforms",
+    () =>
+      Effect.sync(() => {
+        const hadWindow = Object.prototype.hasOwnProperty.call(globalThis, "window");
+        const prevWindowDescriptor = Object.getOwnPropertyDescriptor(globalThis, "window");
+        const setSearch = (search: string) => {
+          Object.defineProperty(globalThis, "window", {
+            configurable: true,
+            value: { location: { search } },
+            writable: true,
+          });
+        };
+
+        try {
+          setSearch("?connected=tiktok&accountId=ad_tiktok_abc123");
+          assert.deepStrictEqual(parseConnectedFromLocationSearch(), {
+            adNetworks: ["tiktok"],
+            oauthError: null,
+            platforms: [],
+          });
+
+          setSearch("?connected=tiktok&accountId=soc_tiktok_abc123");
+          assert.deepStrictEqual(parseConnectedFromLocationSearch(), {
+            adNetworks: [],
+            oauthError: null,
+            platforms: ["tiktok"],
+          });
+
+          setSearch("?connected=x&accountId=ad_x_abc123");
+          assert.deepStrictEqual(parseConnectedFromLocationSearch(), {
+            adNetworks: ["x"],
+            oauthError: null,
+            platforms: [],
+          });
+
+          setSearch("?connected=x&accountId=soc_x_abc123");
+          assert.deepStrictEqual(parseConnectedFromLocationSearch(), {
+            adNetworks: [],
+            oauthError: null,
+            platforms: ["x"],
+          });
+        } finally {
+          if (hadWindow && prevWindowDescriptor !== undefined) {
+            Object.defineProperty(globalThis, "window", prevWindowDescriptor);
+          } else {
+            const globals: { window?: Window } = globalThis;
+            delete globals.window;
+          }
+        }
       }),
   );
 });

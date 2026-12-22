@@ -60,6 +60,7 @@ interface AdsViewOptions<M> {
   readonly onSelectTab: (tab: AdsTab) => M;
   readonly onToggleAccountWrites: (accountId: string, enableWrites: boolean) => M;
   readonly proposals: readonly SampleChangeProposal[];
+  readonly tiktokAdsConfigured?: boolean;
 }
 
 const proposalTone: Readonly<
@@ -340,13 +341,13 @@ const renderProposalCard = <M>(
 const renderConnectAdNetworkButtons = <M>(
   h: Html.H<M>,
   onConnectAdNetwork: (network: AdNetwork) => M,
-  primaryFirst: boolean,
+  options: { readonly primaryFirst: boolean; readonly showTikTok: boolean },
 ) => [
   PealButton(h, {
     children: ["Connect Meta Ads"],
     onPress: onConnectAdNetwork("meta"),
     size: "sm",
-    variant: primaryFirst ? "primary" : "secondary",
+    variant: options.primaryFirst ? "primary" : "secondary",
   }),
   PealButton(h, {
     children: ["Connect Google Ads"],
@@ -354,6 +355,16 @@ const renderConnectAdNetworkButtons = <M>(
     size: "sm",
     variant: "secondary",
   }),
+  ...(options.showTikTok
+    ? [
+        PealButton(h, {
+          children: ["Connect TikTok Ads"],
+          onPress: onConnectAdNetwork("tiktok"),
+          size: "sm",
+          variant: "secondary",
+        }),
+      ]
+    : []),
 ];
 
 const renderBoostCallout = <M>(
@@ -687,9 +698,14 @@ const renderAdsOverviewTab = <M>(
     options.campaigns.length === 0 &&
       PealEmptyState(h, {
         ...(options.onConnectAdNetwork !== undefined
-          ? { action: renderConnectAdNetworkButtons(h, options.onConnectAdNetwork, true) }
+          ? {
+              action: renderConnectAdNetworkButtons(h, options.onConnectAdNetwork, {
+                primaryFirst: true,
+                showTikTok: options.tiktokAdsConfigured === true,
+              }),
+            }
           : {}),
-        description: "Connect Meta Ads or Google Ads to view campaigns.",
+        description: "Connect an ad account to view campaigns.",
         title: "No campaigns yet",
         variant: "campaigns",
       }),
@@ -706,13 +722,21 @@ const renderAdsOverviewTab = <M>(
 const renderAdsAccountsTab = <M>(h: Html.H<M>, options: AdsViewOptions<M>) =>
   h.div.class("space-y-4").children(
     options.onConnectAdNetwork !== undefined &&
-      h.div
-        .class("flex flex-wrap items-center justify-end gap-2")
-        .children(...renderConnectAdNetworkButtons(h, options.onConnectAdNetwork, false)),
+      h.div.class("flex flex-wrap items-center justify-end gap-2").children(
+        ...renderConnectAdNetworkButtons(h, options.onConnectAdNetwork, {
+          primaryFirst: false,
+          showTikTok: options.tiktokAdsConfigured === true,
+        }),
+      ),
     options.accounts.length === 0 &&
       PealEmptyState(h, {
         ...(options.onConnectAdNetwork !== undefined
-          ? { action: renderConnectAdNetworkButtons(h, options.onConnectAdNetwork, true) }
+          ? {
+              action: renderConnectAdNetworkButtons(h, options.onConnectAdNetwork, {
+                primaryFirst: true,
+                showTikTok: options.tiktokAdsConfigured === true,
+              }),
+            }
           : {}),
         description:
           "Ad accounts always connect in read-only mode with $0 spend caps until an owner enables writes.",

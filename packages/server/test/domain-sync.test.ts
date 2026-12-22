@@ -1,17 +1,21 @@
 import { describe, expect, it } from "@effect/vitest";
+import type { Session } from "@peal/domain";
 import {
   AcceptInvitation,
   CreateWorkspace,
+  CurrentActor,
+  DisconnectAdAccount,
   InvitationId,
   InviteMember,
   PealApi,
 } from "@peal/domain";
-import { ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
+import { AdAccountId, ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import { TimeZone } from "@peal/shared/TimeZone";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Headers from "effect/http/Headers";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Metric from "effect/Metric";
@@ -26,7 +30,7 @@ import { PealBetterAuthLive } from "../src/auth/EnterpriseAuth.ts";
 import { TokenVault, TokenVaultLive } from "../src/auth/TokenVault.ts";
 import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
 import type { ServerConfigValues } from "../src/config/ServerConfig.ts";
-import { ServerConfigSchema, ServerConfigTest } from "../src/config/ServerConfig.ts";
+import { ServerConfig, ServerConfigSchema, ServerConfigTest } from "../src/config/ServerConfig.ts";
 import type { OperationalStoreShape } from "../src/db/OperationalStore.ts";
 import {
   OperationalStore,
@@ -34,7 +38,14 @@ import {
   OperationalStoreMemory,
   sha256Hex,
 } from "../src/db/OperationalStore.ts";
-import { domainSyncErrorsCounter, syncDomainCommandPayload } from "../src/http/DomainSync.ts";
+import type { DomainSyncErrorSlot } from "../src/http/DomainSync.ts";
+import {
+  bindDomainSyncServices,
+  domainSyncErrorsCounter,
+  RequestDomainSyncSlot,
+  runSessionDomainSync,
+  syncDomainCommandPayload,
+} from "../src/http/DomainSync.ts";
 import { PealFullServerRoutes, PealServerRoutes } from "../src/http/PealHttpServer.ts";
 import type { MailerShape } from "../src/mail/Mailer.ts";
 import {
@@ -48,7 +59,7 @@ import {
   MediaStorageMemory,
   sanitizeFilename,
 } from "../src/media/MediaStorage.ts";
-import { PublicHttpLive } from "../src/outbound/PublicHttp.ts";
+import { PublicHttp, PublicHttpFake, PublicHttpLive } from "../src/outbound/PublicHttp.ts";
 import {
   makeAdExecutorMemory,
   makePealRuntimeInMemory,
@@ -2601,6 +2612,128 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         expect(slotsPayload).toContain('"hour":9');
         expect(slotsPayload).toContain('"minute":5');
         expect(slotsPayload).toContain("Europe/Paris");
+      }).pipe(Effect.scoped),
+  );
+
+  it.live(
+    "preserves bound PublicHttp across partial bindDomainSyncServices calls and omits it safely when unbound",
+    () =>
+      Effect.gen(function* () {
+        const revokeUrls: string[] = [];
+        const fakeHttp = PublicHttpFake((request) => {
+          revokeUrls.push(request.url);
+          return { body: JSON.stringify({ code: 0, message: "OK" }), status: 200 };
+        });
+        const harness = makeFullDomainSyncHarness({
+          config: {
+            tiktokAdsAppId: Option.some("tt_sync_app"),
+            tiktokAdsAppSecret: Option.some(Redacted.make("tt_sync_secret")),
+          },
+          strictDomainSync: true,
+        });
+        const fullLayer = Layer.mergeAll(harness.runtimeLayer, fakeHttp);
+
+        const services = yield* Effect.gen(function* () {
+          return {
+            auth: yield* AuthService,
+            cfgValues: yield* ServerConfig,
+            peal: yield* PealApi.Client,
+            publicHttp: yield* PublicHttp,
+            store: yield* OperationalStore,
+            vault: yield* TokenVault,
+          };
+        }).pipe(Effect.provide(fullLayer));
+
+        const { auth, cfgValues, peal, publicHttp, store, vault } = services;
+        const systemActor = { _tag: "System" as const, name: "test" };
+        const sessionA: Session["Service"] = (effect) =>
+          Effect.provideService(effect, CurrentActor, systemActor);
+        const sessionB: Session["Service"] = (effect) =>
+          Effect.provideService(effect, CurrentActor, systemActor);
+
+        // Session A: bind publicHttp first, then bind peal without publicHttp -> publicHttp MUST remain bound.
+        bindDomainSyncServices(sessionA, {
+          config: cfgValues,
+          publicHttp,
+          store,
+          vault,
+        });
+        bindDomainSyncServices(sessionA, { peal });
+
+        const accBound = AdAccountId.make("ad_tiktok_sync_bound");
+        yield* vault.storeAdCredential({
+          accountRefId: accBound,
+          credentials: {
+            accessToken: Redacted.make("tt_tok_sync_bound"),
+            currency: "USD",
+            externalAccountId: "adv_sync_bound",
+          },
+          expiresAtMs: null,
+          network: "tiktok",
+          refreshToken: null,
+          workspaceId: wsId,
+        });
+
+        const slotA: DomainSyncErrorSlot = {};
+        yield* runSessionDomainSync({
+          actor: systemActor,
+          commandName: "DisconnectAdAccount",
+          headers: Headers.empty,
+          payload: {
+            input: new DisconnectAdAccount({ adAccountId: accBound, workspaceId: wsId }),
+          },
+          result: { commits: [], stream: `AdAccount:${accBound}`, version: 1 },
+          session: sessionA,
+        }).pipe(
+          Effect.provideService(AuthService, auth),
+          Effect.provideService(RequestDomainSyncSlot, slotA),
+        );
+        expect(slotA.error).toBeUndefined();
+        expect(revokeUrls).toEqual([
+          "https://business-api.tiktok.com/open_api/v1.3/oauth2/revoke_token/",
+        ]);
+
+        // Session B: never bind publicHttp -> disconnect deletes credential without defecting or revoking.
+        bindDomainSyncServices(sessionB, {
+          config: cfgValues,
+          peal,
+          store,
+          vault,
+        });
+        const accUnbound = AdAccountId.make("ad_tiktok_sync_unbound");
+        yield* vault.storeAdCredential({
+          accountRefId: accUnbound,
+          credentials: {
+            accessToken: Redacted.make("tt_tok_sync_unbound"),
+            currency: "USD",
+            externalAccountId: "adv_sync_unbound",
+          },
+          expiresAtMs: null,
+          network: "tiktok",
+          refreshToken: null,
+          workspaceId: wsId,
+        });
+
+        const slotB: DomainSyncErrorSlot = {};
+        yield* runSessionDomainSync({
+          actor: systemActor,
+          commandName: "DisconnectAdAccount",
+          headers: Headers.empty,
+          payload: {
+            input: new DisconnectAdAccount({ adAccountId: accUnbound, workspaceId: wsId }),
+          },
+          result: { commits: [], stream: `AdAccount:${accUnbound}`, version: 1 },
+          session: sessionB,
+        }).pipe(
+          Effect.provideService(AuthService, auth),
+          Effect.provideService(RequestDomainSyncSlot, slotB),
+        );
+        expect(slotB.error).toBeUndefined();
+        expect(revokeUrls).toHaveLength(1);
+        const afterUnbound = yield* vault
+          .getAdCredential(accUnbound, { workspaceId: wsId })
+          .pipe(Effect.option);
+        expect(Option.isNone(afterUnbound)).toBe(true);
       }).pipe(Effect.scoped),
   );
 });

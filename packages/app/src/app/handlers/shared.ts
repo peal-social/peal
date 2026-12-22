@@ -977,17 +977,19 @@ export const parseConnectedFromLocationSearch = (): ParsedConnectedSearch => {
   const params = new URLSearchParams(globalThis.window.location.search);
   const connectedRaw = params.get("connected")?.trim() ?? "";
   const oauthErrorRaw = params.get("oauth_error")?.trim() ?? "";
+  // "tiktok" and "x" name both a social platform and an ad network; the account ID tells them apart.
+  const accountId = params.get("accountId") ?? "";
   const platforms: SocialPlatform[] = [];
   const adNetworks: AdNetwork[] = [];
 
   if (connectedRaw.length > 0) {
     const social = Schema.decodeUnknownOption(SocialPlatform)(connectedRaw);
-    if (Option.isSome(social)) {
+    if (Option.isSome(social) && !accountId.startsWith("ad_")) {
       platforms.push(social.value);
     }
 
     const adNet = Schema.decodeUnknownOption(AdNetwork)(connectedRaw);
-    if (Option.isSome(adNet)) {
+    if (Option.isSome(adNet) && !accountId.startsWith("soc_")) {
       adNetworks.push(adNet.value);
     }
   }

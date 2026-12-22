@@ -1,6 +1,7 @@
+import { adNetworkMeta } from "@peal/ui/app";
 import { Command } from "effect/ui";
 import type { LinkedInLoginKind, OAuthProvidersStatus } from "../../api/PealBackendClient.ts";
-import { appUrl, isLinkedInLoginKind } from "../../api/PealBackendClient.ts";
+import { appUrl, isLinkedInLoginKind, isTikTokAdsConfigured } from "../../api/PealBackendClient.ts";
 import { defaultConnectionsDisplayProps } from "../../features/settings/WorkspaceSettingsViews.ts";
 import { saveLastLoginMethod } from "../../persistence/AppPersistence.ts";
 import { captureAppEvent } from "../../telemetry/PostHogClient.ts";
@@ -722,7 +723,9 @@ export const connectionsHandlers = {
         submittingModalWorkspaceId: workspace.id,
       }).run(
         CreateConnectLinkCommand.make({
-          allowedAdNetworks: ["meta", "google"],
+          allowedAdNetworks: isTikTokAdsConfigured($.model.oauthProviders)
+            ? ["meta", "google", "tiktok"]
+            : ["meta", "google"],
           allowedPlatforms: [
             "linkedin",
             "x",
@@ -839,7 +842,7 @@ export const connectionsHandlers = {
         toasts: appendToast(
           $.model.toasts,
           seq,
-          `${network === "meta" ? "Meta" : "Google"} Ads OAuth connects in live mode`,
+          `${adNetworkMeta[network].label} OAuth connects in live mode`,
           "info",
         ),
       });

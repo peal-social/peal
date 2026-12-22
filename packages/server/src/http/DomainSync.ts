@@ -49,6 +49,9 @@ import { OperationalStore } from "../db/OperationalStore.ts";
 import type { MailerShape } from "../mail/Mailer.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { isSafeMediaObjectKey, resolveMediaPublicUrl } from "../media/MediaStorage.ts";
+import type { PublicHttpShape } from "../outbound/PublicHttp.ts";
+import { PublicHttp } from "../outbound/PublicHttp.ts";
+import { revokeTikTokAdsTokenIfUnused } from "./oauth/tiktokAdsToken.ts";
 
 export class DomainSyncError extends Schema.TaggedError<
   DomainSyncError,
@@ -129,6 +132,7 @@ export interface DomainSyncBoundServices {
   readonly config?: ServerConfigValues | undefined;
   readonly mailer?: MailerShape | undefined;
   readonly peal?: PealApiClientService | undefined;
+  readonly publicHttp?: PublicHttpShape | undefined;
   readonly store?: OperationalStoreShape | undefined;
   readonly vault?: TokenVaultShape | undefined;
 }
@@ -137,6 +141,7 @@ interface DomainSyncRuntimeBinding {
   config?: ServerConfigValues | undefined;
   mailer?: MailerShape | undefined;
   peal?: PealApiClientService | undefined;
+  publicHttp?: PublicHttpShape | undefined;
   store?: OperationalStoreShape | undefined;
   readonly syncSlots: Map<string, DomainSyncErrorSlot>;
   vault?: TokenVaultShape | undefined;
@@ -171,6 +176,7 @@ export const bindDomainSyncServices = (
   binding.config = services.config ?? binding.config;
   binding.mailer = services.mailer ?? binding.mailer;
   binding.peal = services.peal ?? binding.peal;
+  binding.publicHttp = services.publicHttp ?? binding.publicHttp;
   binding.store = services.store ?? binding.store;
   binding.vault = services.vault ?? binding.vault;
 };
@@ -370,6 +376,7 @@ const syncCommandCore = (input: {
     const maybeStore = yield* Effect.serviceOption(OperationalStore);
     const maybeVault = yield* Effect.serviceOption(TokenVault);
     const maybeMailer = yield* Effect.serviceOption(Mailer);
+    const maybePublicHttp = yield* Effect.serviceOption(PublicHttp);
     const config = yield* ServerConfig;
     const auth = yield* AuthService;
     const peal = yield* PealApi.Client;
@@ -760,6 +767,12 @@ const syncCommandCore = (input: {
             DisconnectAdAccountSchemas,
             encoding,
           );
+          // Read before deleting: revocation needs the token, and must run after the row is gone.
+          const stored = Option.isSome(maybeVault)
+            ? yield* maybeVault.value
+                .getAdCredential(data.adAccountId, { workspaceId: data.workspaceId })
+                .pipe(Effect.option)
+            : Option.none();
           yield* whenPresent(maybeVault, (vault) =>
             retryTransientSync(() =>
               vault
@@ -767,6 +780,21 @@ const syncCommandCore = (input: {
                 .pipe(Effect.mapError(mapSyncError(commandName, "deleteCredential failed"))),
             ),
           );
+          if (
+            Option.isSome(stored) &&
+            stored.value.network === "tiktok" &&
+            Option.isSome(maybeVault) &&
+            Option.isSome(maybeStore) &&
+            Option.isSome(maybePublicHttp)
+          ) {
+            yield* revokeTikTokAdsTokenIfUnused({
+              accessToken: stored.value.credentials.accessToken,
+              config,
+              publicHttp: maybePublicHttp.value,
+              store: maybeStore.value,
+              vault: maybeVault.value,
+            });
+          }
         }),
       ),
       Match.when("RegisterWebhookEndpoint", () =>
@@ -1039,6 +1067,9 @@ const provideBoundServices = (
   }
   if (binding.mailer !== undefined) {
     provided = Effect.provideService(provided, Mailer, binding.mailer);
+  }
+  if (binding.publicHttp !== undefined) {
+    provided = Effect.provideService(provided, PublicHttp, binding.publicHttp);
   }
   return provided;
 };
