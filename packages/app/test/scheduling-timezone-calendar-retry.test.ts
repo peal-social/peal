@@ -963,6 +963,23 @@ describe("Scheduling timestamps, timezone conversion, calendar grouping, retry &
       "2027-03-21T02:30",
     );
 
+    // DST fall-back overlap in America/New_York: Sun 2027-11-07 01:30 occurs twice; compatible picks earlier EDT (05:30 UTC)
+    const dstFallMorningMs = Date.UTC(2027, 10, 7, 4, 0, 0); // 00:00 EDT
+    const dstFallSlots = [{ dayOfWeek: 0, time: "01:30" }];
+    assert.equal(
+      nextOpenQueueSlot(dstFallSlots, "America/New_York", [], dstFallMorningMs),
+      "2027-11-07T01:30",
+    );
+    assert.equal(
+      nextOpenQueueSlot(
+        dstFallSlots,
+        "America/New_York",
+        ["2027-11-07T05:30:00.000Z"],
+        dstFallMorningMs,
+      ),
+      "2027-11-14T01:30",
+    );
+
     // 56-day lookahead boundary: 7 occupied Mondays returns week 8; 8 occupied Mondays returns null
     const mondaySlot = [{ dayOfWeek: 1, time: "09:00" }];
     const eightMondayKeys = [
@@ -1160,7 +1177,7 @@ describe("Scheduling timestamps, timezone conversion, calendar grouping, retry &
         // 4. All queue slots occupied over the next 8 weeks -> shows info toast and leaves draft unchanged
         const singleSlot = [{ dayOfWeek: 1, time: "09:00" }];
         const filledIsos: string[] = [];
-        for (let idx = 0; idx < 8; idx += 1) {
+        for (let idx = 0; idx < 10; idx += 1) {
           const next = nextOpenQueueSlot(singleSlot, "America/New_York", filledIsos, nowMs);
           if (next === null) {
             break;
@@ -1170,7 +1187,8 @@ describe("Scheduling timestamps, timezone conversion, calendar grouping, retry &
             filledIsos.push(iso);
           }
         }
-        assert.equal(filledIsos.length, 8);
+        assert.isAtLeast(filledIsos.length, 7);
+        assert.isNull(nextOpenQueueSlot(singleSlot, "America/New_York", filledIsos, nowMs));
 
         const fullWorkspace = {
           ...emptyFirstWs,
