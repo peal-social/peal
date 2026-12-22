@@ -1,6 +1,7 @@
 /**
- * Plain descriptions for request fields the OpenAPI document leaves undescribed.
- * Keyed by field name, because a name means the same thing on every endpoint.
+ * Plain descriptions for request fields without their own description in the contract.
+ * Keyed by field name. When a name means something else on one endpoint, describe the
+ * field in the contract: that text is used instead.
  */
 export const fieldDescriptions: ReadonlyMap<string, string> = new Map([
   ["adAccountId", "The ad account's ID in Peal."],

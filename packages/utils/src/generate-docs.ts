@@ -1741,8 +1741,8 @@ const buildMcpToolsRegion = (): string => {
   ].join("\n\n");
 };
 
-/** When each webhook event is sent, or `null` if people can choose it but no code sends it yet. */
-const webhookEventSummaries: ReadonlyMap<string, string | null> = new Map([
+/** When each webhook event is sent. */
+const webhookEventSummaries: ReadonlyMap<string, string> = new Map([
   ["post.scheduled", "A post gets a publishing time"],
   ["post.published", "A post is live on every network"],
   ["post.failed", "Publishing ended and at least one network failed"],
@@ -1777,38 +1777,24 @@ const webhookEventSummaries: ReadonlyMap<string, string | null> = new Map([
   ["ad_change.failed", "The change couldn't be made"],
   ["ad_change.rejected", "An owner rejects a proposal"],
   ["ad_change.rolled_back", "A change is undone"],
-  ["analytics.synced", null],
+  ["analytics.synced", "New post or ad results are ready to fetch"],
 ]);
 
-const buildWebhookEventsRegion = (): string => {
-  const rows: (readonly [string, string])[] = [];
-  const unsent: string[] = [];
+const buildWebhookEventsRegion = (): string =>
+  renderTable(
+    ["Event", "Sent when"],
+    SubscribableEventType.literals.map((event) => {
+      const summary = webhookEventSummaries.get(event);
 
-  for (const event of SubscribableEventType.literals) {
-    const summary = webhookEventSummaries.get(event);
+      if (summary === undefined) {
+        throw new Error(
+          `Add ${event} to webhookEventSummaries in generate-docs.ts`
+        );
+      }
 
-    if (summary === undefined) {
-      throw new Error(
-        `Add ${event} to webhookEventSummaries in generate-docs.ts`
-      );
-    }
-
-    if (summary === null) {
-      unsent.push(`\`${event}\``);
-    } else {
-      rows.push([`\`${event}\``, summary]);
-    }
-  }
-
-  return [
-    renderTable(["Event", "Sent when"], rows),
-    ...(unsent.length > 0
-      ? [
-          `You can also choose ${unsent.join(", ")}, but Peal doesn't send it yet.`,
-        ]
-      : []),
-  ].join("\n\n");
-};
+      return [`\`${event}\``, summary];
+    })
+  );
 
 /** One plain sentence per SDK namespace, in the order the API reference uses. */
 const apiGroups: readonly (readonly [

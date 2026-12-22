@@ -479,14 +479,20 @@ const makeSchemaTools = (components: JsonObject): SchemaTools => {
     );
 
   const describe = (raw: JsonObject, name: string): string => {
-    const documented =
-      textAt(raw, "description") ?? textAt(resolve(raw), "description") ?? "";
+    // A field's own description wins, since the same name can mean something else
+    // elsewhere. A shared type's description is the last resort.
+    const text = [
+      textAt(raw, "description"),
+      fieldDescriptions.get(name),
+      textAt(resolve(raw), "description"),
+    ].find(
+      (candidate) =>
+        candidate !== undefined && !candidate.startsWith("Opaque identifier")
+    );
 
-    const text =
-      fieldDescriptions.get(name) ??
-      (documented.startsWith("Opaque identifier") ? "" : documented);
-
-    return isNullable(raw) ? `${text} Can be \`null\`.`.trim() : text;
+    return isNullable(raw)
+      ? `${text ?? ""} Can be \`null\`.`.trim()
+      : (text ?? "");
   };
 
   const flatten: SchemaTools["flatten"] = (schema, prefix = "", depth = 0) => {

@@ -171,6 +171,17 @@ describe("documentation structure", () => {
   });
 });
 
+describe("API field descriptions", () => {
+  it("uses a field's own description over the shared one for its name", () => {
+    const title = endpoints
+      .find((item) => item.href === "/docs/api-reference/posts/create")
+      ?.bodyParams.find((param) => param.name === "input.title");
+
+    // Post titles are internal, while other fields named `title` are public.
+    expect(title?.description).toContain("Never published");
+  });
+});
+
 describe("API samples in the docs", () => {
   it("calls endpoints that exist, with fields that exist", () => {
     const calls = pages.flatMap(({ id, source }) =>
