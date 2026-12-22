@@ -1314,22 +1314,29 @@ export default test<Act, State, { readonly sync: typeof syncHost }>({
     }
 
     if (w.state.liDisconnectedBeforeStep && !w.state.liReconnectedInStep) {
-      expect(snap.liImpressions, "disconnected-li-no-post-disconnect-metrics").toEqual(
-        w.state.liImpressionsBeforeStep,
-      );
       if (w.state.prunedInStep) {
         expect(snap.liSnapshotCount, "disconnected-li-no-snapshots-survive-prune").toEqual(0);
+        expect(snap.liImpressions, "disconnected-li-no-domain-metrics-survive-prune").toEqual(null);
+      } else {
+        expect(snap.liImpressions, "disconnected-li-no-post-disconnect-metrics").toEqual(
+          w.state.liImpressionsBeforeStep,
+        );
       }
     }
 
     if (w.state.xDisconnectedBeforeStep && !w.state.xReconnectedInStep && w.state.prunedInStep) {
       expect(snap.xSnapshotCount, "disconnected-x-no-snapshots-survive-prune").toEqual(0);
+      expect(snap.xImpressions, "disconnected-x-no-domain-metrics-survive-prune").toEqual(null);
     }
 
     if (w.state.xBlockedBeforeStep && !w.state.xEnabledInStep) {
-      expect(snap.xImpressions, "blocked-x-no-post-optout-metrics").toEqual(
-        w.state.xImpressionsBeforeStep,
-      );
+      if (w.state.prunedInStep) {
+        expect(snap.xImpressions, "blocked-x-no-domain-metrics-survive-prune").toEqual(null);
+      } else {
+        expect(snap.xImpressions, "blocked-x-no-post-optout-metrics").toEqual(
+          w.state.xImpressionsBeforeStep,
+        );
+      }
     }
 
     if (w.state.adDisconnectedBeforeStep && !w.state.adReconnectedInStep) {

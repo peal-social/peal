@@ -409,6 +409,7 @@ export interface OperationalStoreShape {
     accountRefId: string,
   ) => Effect.Effect<EncryptedOAuthTokenRecord | null, OperationalStoreError>;
   readonly listDistinctTokenWorkspaces: Effect.Effect<readonly string[], OperationalStoreError>;
+  readonly listDistinctWorkspaces: Effect.Effect<readonly string[], OperationalStoreError>;
   readonly listExpiringTokens: (
     withinMs: number,
   ) => Effect.Effect<readonly EncryptedOAuthTokenRecord[], OperationalStoreError>;

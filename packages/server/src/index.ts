@@ -64,6 +64,7 @@ export * from "./outbound/PublicHttp.ts";
 export * from "./runtime/PealRuntime.ts";
 export * from "./runtime/PostgresClusterRuntime.ts";
 export * from "./telemetry/PostHogService.ts";
+export * from "./workers/DomainAnalyticsRetention.ts";
 export * from "./workers/ErasureWorker.ts";
 export * from "./workers/LiveVerificationWorker.ts";
 export * from "./workers/MetricsSyncWorker.ts";

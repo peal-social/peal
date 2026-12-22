@@ -35,6 +35,7 @@ import type {
   RecordAnalyticsSnapshotInput,
   RecordAnalyticsSnapshotsResult,
 } from "../db/PlatformStore.ts";
+import { cleanupStaleXDomainMetrics } from "./DomainAnalyticsRetention.ts";
 import { enqueueWorkspaceWebhookEvent } from "./WebhookEmitter.ts";
 import {
   catchAndWarnWorkerFailure,
@@ -1066,6 +1067,15 @@ export const syncWorkspaceMetricsUnserialized = (
               workspaceId,
             });
           }
+
+          yield* cleanupStaleXDomainMetrics({
+            accountRefId: stored.accountRefId,
+            headers,
+            peal,
+            platform: stored.platform,
+            platformPostIds: posts.map((post) => post.externalPostId),
+            workspaceId,
+          });
 
           const organicWrite = yield* syncAccountOrganicSnapshots({
             accountRefId: stored.accountRefId,

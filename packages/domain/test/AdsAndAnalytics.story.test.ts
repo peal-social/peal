@@ -56,10 +56,14 @@ import {
   AdCampaignSnapshot,
   Analytics,
   AnalyticsHandlers,
+  CompactPostMetricSnapshot,
+  ForgetOrganicPostMetrics,
+  OrganicPostMetricsForgotten,
   OrganicPostMetricsRecorded,
   PaidCampaignSnapshotRecorded,
   PostMetricKey,
   PostMetricSnapshot,
+  PurgePostMetricSnapshot,
   RecordOrganicPostMetrics,
   RecordPaidCampaignSnapshot,
   WorkspaceAnalytics,
@@ -564,10 +568,203 @@ describe("Ads Change Sheet & Analytics separation", () => {
 
           expect(organic?.source).toBe("native");
           expect(organic?.impressions).toBe(4100);
+          expect(organic?.socialAccountId).toBe(SocialAccountId.make("sa_ig_1"));
+          expect(organic?.syncedAt).toEqual(syncedAt);
           expect(metaPaid?.attributionWindow).toBe("1d_view_7d_click");
           expect(metaPaid?.spendCents).toBe(15_000);
           expect(googlePaid?.network).toBe("google");
           expect(googlePaid?.spendCents).toBe(22_000);
+        }),
+      );
+    },
+  );
+
+  it.effect(
+    "forgets organic post metrics, compacts and purges history without seq-1 collision on re-record, and enforces system-only authorization",
+    () => {
+      const targetKey = PostMetricKey.make("sa_yt_1:vid_expire_1");
+      const keepKey = PostMetricKey.make("sa_ig_1:ig_keep_1");
+      const otherWsId = WorkspaceId.make("ws_other_analytics");
+      const publishedAt = DateTime.makeUnsafe("2026-11-01T10:00:00Z");
+      const firstSyncedAt = DateTime.makeUnsafe("2026-11-01T12:00:00Z");
+      const secondSyncedAt = DateTime.makeUnsafe("2026-12-20T12:00:00Z");
+
+      return analyticsStory(
+        Story.provide(CurrentActor, system("analytics-sync")),
+        Story.when(
+          new RecordOrganicPostMetrics({
+            clicks: 12,
+            comments: 8,
+            externalPostId: "vid_expire_1",
+            impressions: 900,
+            likes: 120,
+            metricKey: targetKey,
+            platform: "youtube",
+            postId: null,
+            publishedAt,
+            saves: 4,
+            shares: 6,
+            socialAccountId: SocialAccountId.make("sa_yt_1"),
+            source: "native",
+            syncedAt: firstSyncedAt,
+            views: 1500,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          PostMetricSnapshot.ref(targetKey),
+          new OrganicPostMetricsRecorded({
+            clicks: 12,
+            comments: 8,
+            externalPostId: "vid_expire_1",
+            impressions: 900,
+            likes: 120,
+            metricKey: targetKey,
+            platform: "youtube",
+            postId: null,
+            publishedAt,
+            saves: 4,
+            shares: 6,
+            socialAccountId: SocialAccountId.make("sa_yt_1"),
+            source: "native",
+            syncedAt: firstSyncedAt,
+            views: 1500,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.when(
+          new RecordOrganicPostMetrics({
+            clicks: 5,
+            comments: 3,
+            externalPostId: "ig_keep_1",
+            impressions: 400,
+            likes: 45,
+            metricKey: keepKey,
+            platform: "instagram",
+            postId: null,
+            publishedAt,
+            saves: 2,
+            shares: 1,
+            socialAccountId: SocialAccountId.make("sa_ig_1"),
+            source: "native",
+            syncedAt: firstSyncedAt,
+            views: 420,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          PostMetricSnapshot.ref(keepKey),
+          new OrganicPostMetricsRecorded({
+            clicks: 5,
+            comments: 3,
+            externalPostId: "ig_keep_1",
+            impressions: 400,
+            likes: 45,
+            metricKey: keepKey,
+            platform: "instagram",
+            postId: null,
+            publishedAt,
+            saves: 2,
+            shares: 1,
+            socialAccountId: SocialAccountId.make("sa_ig_1"),
+            source: "native",
+            syncedAt: firstSyncedAt,
+            views: 420,
+            workspaceId: wsId,
+          }),
+        ),
+        // Regular workspace owner cannot invoke ForgetOrganicPostMetrics
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.when(new ForgetOrganicPostMetrics({ metricKey: targetKey, workspaceId: wsId })),
+        Story.rejected(
+          new Forbidden({
+            reason: "Only system workers may forget expired or revoked organic post metrics.",
+          }),
+        ),
+        // MCP agent cannot invoke ForgetOrganicPostMetrics
+        Story.provide(
+          CurrentActor,
+          mcpMember(wsId, ownerId, "owner", "mcp_agent_1", ["workspace:write"]),
+        ),
+        Story.when(new ForgetOrganicPostMetrics({ metricKey: targetKey, workspaceId: wsId })),
+        Story.rejected(
+          new Forbidden({
+            reason: "Only system workers may forget expired or revoked organic post metrics.",
+          }),
+        ),
+        // Cross-workspace ForgetOrganicPostMetrics is rejected even for system actor
+        Story.provide(CurrentActor, system("analytics-retention")),
+        Story.when(new ForgetOrganicPostMetrics({ metricKey: targetKey, workspaceId: otherWsId })),
+        Story.rejected(
+          new Forbidden({
+            reason: "Metric snapshot belongs to a different workspace.",
+          }),
+        ),
+        // System actor forgets the target metric snapshot cleanly
+        Story.when(new ForgetOrganicPostMetrics({ metricKey: targetKey, workspaceId: wsId })),
+        Story.then(
+          PostMetricSnapshot.ref(targetKey),
+          new OrganicPostMetricsForgotten({ metricKey: targetKey, workspaceId: wsId }),
+        ),
+        // Second forget on an already Absent aggregate is an idempotent no-op
+        Story.when(new ForgetOrganicPostMetrics({ metricKey: targetKey, workspaceId: wsId })),
+        Story.then(PostMetricSnapshot.ref(targetKey)),
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.view(WorkspaceAnalytics, wsId, (view) => {
+          expect(view.organicPosts[targetKey]).toBeUndefined();
+          expect(view.organicPosts[keepKey]?.likes).toBe(45);
+        }),
+        // Compact and purge the forgotten snapshot, then re-record with the same metricKey
+        Story.compact(PostMetricSnapshot.ref(targetKey), CompactPostMetricSnapshot),
+        Story.rewrite(PostMetricSnapshot.ref(targetKey), new PurgePostMetricSnapshot()),
+        Story.provide(CurrentActor, system("analytics-sync")),
+        Story.when(
+          new RecordOrganicPostMetrics({
+            clicks: 2,
+            comments: 4,
+            externalPostId: "vid_expire_1",
+            impressions: 350,
+            likes: 64,
+            metricKey: targetKey,
+            platform: "youtube",
+            postId: null,
+            publishedAt,
+            saves: 1,
+            shares: 2,
+            socialAccountId: SocialAccountId.make("sa_yt_1"),
+            source: "native",
+            syncedAt: secondSyncedAt,
+            views: 610,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          PostMetricSnapshot.ref(targetKey),
+          new OrganicPostMetricsRecorded({
+            clicks: 2,
+            comments: 4,
+            externalPostId: "vid_expire_1",
+            impressions: 350,
+            likes: 64,
+            metricKey: targetKey,
+            platform: "youtube",
+            postId: null,
+            publishedAt,
+            saves: 1,
+            shares: 2,
+            socialAccountId: SocialAccountId.make("sa_yt_1"),
+            source: "native",
+            syncedAt: secondSyncedAt,
+            views: 610,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.view(WorkspaceAnalytics, wsId, (view) => {
+          expect(view.organicPosts[targetKey]?.views).toBe(610);
+          expect(view.organicPosts[targetKey]?.likes).toBe(64);
+          expect(view.organicPosts[targetKey]?.syncedAt).toEqual(secondSyncedAt);
+          expect(view.organicPosts[keepKey]?.likes).toBe(45);
         }),
       );
     },

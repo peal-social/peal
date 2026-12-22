@@ -4,6 +4,7 @@ import { PostId, SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
 import { SocialPlatform } from "@peal/shared/Platforms";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import { requireSystem, requireWorkspaceAccess } from "../shared/Authorization.ts";
 import { Forbidden } from "../shared/Rejections.ts";
@@ -76,6 +77,21 @@ export class RecordOrganicPostMetrics extends Domain.Command("RecordOrganicPostM
   rejects: [Forbidden],
 }) {}
 
+export class OrganicPostMetricsForgotten extends Domain.Event("OrganicPostMetricsForgotten", {
+  metricKey: PostMetricKey,
+  workspaceId: WorkspaceId,
+}) {}
+
+export class ForgetOrganicPostMetrics extends Domain.Command("ForgetOrganicPostMetrics", {
+  events: [OrganicPostMetricsForgotten],
+  input: {
+    metricKey: PostMetricKey,
+    workspaceId: WorkspaceId,
+  },
+  middleware: [Session],
+  rejects: [Forbidden],
+}) {}
+
 export const PostMetricSnapshotState = Schema.Union([
   Schema.TaggedStruct("Absent", {}),
   Schema.TaggedStruct("Recorded", {
@@ -102,8 +118,28 @@ export const PostMetricSnapshotState = Schema.Union([
  * recent native posts on connected accounts (`source: "native"`), giving Day-1 analytics.
  */
 export class PostMetricSnapshot extends Domain.Aggregate("PostMetricSnapshot", {
-  commands: [RecordOrganicPostMetrics],
+  commands: [RecordOrganicPostMetrics, ForgetOrganicPostMetrics],
   decide: {
+    ForgetOrganicPostMetrics: Effect.fn(function* (state, cmd) {
+      yield* requireSystem("forget expired or revoked organic post metrics");
+
+      if (state._tag === "Absent") {
+        return [];
+      }
+
+      if (state.workspaceId !== cmd.workspaceId) {
+        return yield* new Forbidden({
+          reason: "Metric snapshot belongs to a different workspace.",
+        });
+      }
+
+      return [
+        new OrganicPostMetricsForgotten({
+          metricKey: cmd.metricKey,
+          workspaceId: cmd.workspaceId,
+        }),
+      ];
+    }),
     RecordOrganicPostMetrics: Effect.fn(function* (state, cmd) {
       yield* requireSystem("record synced organic post metrics");
 
@@ -154,6 +190,7 @@ export class PostMetricSnapshot extends Domain.Aggregate("PostMetricSnapshot", {
     }),
   },
   evolve: {
+    OrganicPostMetricsForgotten: () => ({ _tag: "Absent" as const }),
     OrganicPostMetricsRecorded: (_, event) => ({
       _tag: "Recorded" as const,
       clicks: event.clicks,
@@ -177,6 +214,53 @@ export class PostMetricSnapshot extends Domain.Aggregate("PostMetricSnapshot", {
   initial: { _tag: "Absent" },
   keyOf: (cmd) => cmd.metricKey,
   state: PostMetricSnapshotState,
+}) {}
+
+/**
+ * Losslessly compacts `PostMetricSnapshot` history: when forgotten (`Absent`),
+ * rolls up to zero events so prior `OrganicPostMetricsRecorded` rows are dropped
+ * from the aggregate log while preserving the stream's monotonic version counter.
+ */
+export class CompactPostMetricSnapshot extends Domain.Compaction("CompactPostMetricSnapshot", {
+  of: PostMetricSnapshot,
+  rollup: (state, { id }) =>
+    state._tag === "Recorded"
+      ? [
+          new OrganicPostMetricsRecorded({
+            clicks: state.clicks,
+            comments: state.comments,
+            externalPostId: state.externalPostId,
+            impressions: state.impressions,
+            likes: state.likes,
+            metricKey: id,
+            platform: state.platform,
+            postId: state.postId,
+            publishedAt: state.publishedAt,
+            saves: state.saves,
+            shares: state.shares,
+            socialAccountId: state.socialAccountId,
+            source: state.source,
+            syncedAt: state.syncedAt,
+            views: state.views,
+            workspaceId: state.workspaceId,
+          }),
+        ]
+      : [],
+}) {}
+
+export const CompactPostMetricSnapshotLive = CompactPostMetricSnapshot.toLayer(
+  Effect.succeed(
+    Effect.fn(function* (_batch: Domain.Compaction.Batch<typeof PostMetricSnapshot>) {}),
+  ),
+);
+
+/**
+ * Permanently removes a `PostMetricSnapshot` instance's event log and recalls its
+ * historical input rows from `WorkspaceAnalytics` without resetting its stream version.
+ */
+export class PurgePostMetricSnapshot extends Domain.Rewrite("PurgePostMetricSnapshot", {
+  delete: true,
+  of: PostMetricSnapshot,
 }) {}
 
 export class PaidCampaignSnapshotRecorded extends Domain.Event("PaidCampaignSnapshotRecorded", {
@@ -266,12 +350,18 @@ const OrganicSummaryRow = Schema.Struct({
   postId: Schema.NullOr(PostId),
   saves: NonNegativeInt,
   shares: NonNegativeInt,
+  socialAccountId: Schema.optionalKey(SocialAccountId),
   source: OrganicPostSource,
+  syncedAt: Schema.optionalKey(Schema.DateTimeUtc),
   views: NonNegativeInt,
 });
 
 export class WorkspaceAnalytics extends Domain.View("WorkspaceAnalytics", {
   evolve: {
+    OrganicPostMetricsForgotten: (view, event) => ({
+      ...view,
+      organicPosts: Record.remove(view.organicPosts, event.metricKey),
+    }),
     OrganicPostMetricsRecorded: (view, event) => ({
       ...view,
       organicPosts: {
@@ -284,7 +374,9 @@ export class WorkspaceAnalytics extends Domain.View("WorkspaceAnalytics", {
           postId: event.postId,
           saves: event.saves,
           shares: event.shares,
+          socialAccountId: event.socialAccountId,
           source: event.source,
+          syncedAt: event.syncedAt,
           views: event.views,
         },
       },
@@ -301,6 +393,7 @@ export class WorkspaceAnalytics extends Domain.View("WorkspaceAnalytics", {
   initial: { organicPosts: {}, paidCampaigns: {} },
   key: WorkspaceId,
   keyOf: {
+    OrganicPostMetricsForgotten: ({ event }) => event.workspaceId,
     OrganicPostMetricsRecorded: ({ event }) => event.workspaceId,
     PaidCampaignSnapshotRecorded: ({ event }) => event.workspaceId,
   },
@@ -311,7 +404,7 @@ export class WorkspaceAnalytics extends Domain.View("WorkspaceAnalytics", {
     organicPosts: Schema.Record(Schema.String, OrganicSummaryRow),
     paidCampaigns: Schema.Record(Schema.String, AdPerformanceRow),
   }),
-  version: 1,
+  version: 2,
 }) {}
 
 export const WorkspaceAnalyticsLive = WorkspaceAnalytics.toLayer(
@@ -325,7 +418,12 @@ export const WorkspaceAnalyticsLive = WorkspaceAnalytics.toLayer(
 /** Day-1 organic analytics (Peal + native posts) kept strictly separate from paid Meta/Google Ads rows. */
 export class Analytics extends Domain.Model("Analytics", {
   aggregates: [PostMetricSnapshot, AdCampaignSnapshot],
+  compactions: [CompactPostMetricSnapshot],
+  rewrites: [PurgePostMetricSnapshot],
   views: [WorkspaceAnalytics],
 }) {}
 
-export const AnalyticsHandlers = Layer.mergeAll(WorkspaceAnalyticsLive);
+export const AnalyticsHandlers = Layer.mergeAll(
+  WorkspaceAnalyticsLive,
+  CompactPostMetricSnapshotLive,
+);

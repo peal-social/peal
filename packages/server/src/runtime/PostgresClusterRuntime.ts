@@ -76,6 +76,7 @@ const AlarmRowSchema = Schema.Struct({ object: Schema.String });
 const DeletedDomainRowSchema = Schema.Struct({ key: Schema.String, object: Schema.String });
 const StorageRowSchema = Schema.Struct({ key: Schema.String, value: Schema.String });
 const IndexReadyRowSchema = Schema.Struct({ ready: Schema.Boolean });
+const WorkspaceAnalyticsIdRowSchema = Schema.Struct({ workspace_id: Schema.String });
 const JsonUnknownSchema = Schema.fromJsonString(Schema.Unknown);
 const encodeJsonUnknown = Schema.encodeEffect(JsonUnknownSchema);
 const decodeJsonUnknown = Schema.decodeEffect(JsonUnknownSchema);
@@ -236,6 +237,29 @@ const sweepDomainRetentionKind = (
 
     return deletedCount;
   });
+
+/**
+ * Lists distinct workspace IDs that have persisted `WorkspaceAnalytics` view rows in
+ * `alchemy_domain_objects`, including workspaces whose last social token was already deleted.
+ */
+export const listPostgresWorkspaceAnalyticsIds = (
+  sql: SqlClient,
+): Effect.Effect<readonly string[], SqlError.SqlError | Schema.SchemaError> => {
+  const query = SqlSchema.findAll({
+    Request: Schema.Void,
+    Result: WorkspaceAnalyticsIdRowSchema,
+    execute: () => sql`
+      SELECT DISTINCT split_part(object, '/', 2) AS workspace_id
+      FROM alchemy_domain_objects
+      WHERE starts_with(object, 'Peal.WorkspaceAnalyticsView')
+        AND position('/' IN object) > 0
+    `,
+  });
+
+  return query(undefined).pipe(
+    Effect.map((rows) => rows.map((row) => row.workspace_id).filter((id) => id.length > 0)),
+  );
+};
 
 /**
  * Periodically sweeps expired domain dedupe rows (`receipt:`, `decided:`, `seen:`, and

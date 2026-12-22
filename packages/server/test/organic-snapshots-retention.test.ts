@@ -2,8 +2,12 @@ import { describe, expect, it } from "@effect/vitest";
 import {
   ConnectSocialAccount,
   CreateWorkspace,
+  DisconnectSocialAccount,
   Forbidden,
   PealApi,
+  PostMetricKey,
+  PostMetricSnapshot,
+  RecordOrganicPostMetrics,
   SetXAnalyticsOptIn,
 } from "@peal/domain";
 import { ApiKeyId, ProfileId, SocialAccountId, UserId, WorkspaceId } from "@peal/shared/Ids";
@@ -17,6 +21,7 @@ import * as Headers from "effect/http/Headers";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
+import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as References from "effect/References";
 import * as Schema from "effect/Schema";
@@ -33,7 +38,11 @@ import { AuthService, AuthServiceMemory, SessionLive } from "../src/auth/AuthSer
 import { TokenVault, TokenVaultLive } from "../src/auth/TokenVault.ts";
 import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
 import { ServerConfigTest } from "../src/config/ServerConfig.ts";
-import { OperationalStore, OperationalStoreMemory } from "../src/db/OperationalStore.ts";
+import {
+  OperationalStore,
+  OperationalStoreError,
+  OperationalStoreMemory,
+} from "../src/db/OperationalStore.ts";
 import {
   ANALYTICS_RETENTION_DAYS,
   PlatformStore,
@@ -51,6 +60,11 @@ import {
   makePublishDispatcherMemory,
 } from "../src/runtime/PealRuntime.ts";
 import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
+import {
+  cleanupStaleXDomainMetrics,
+  forgetAndPurgeOrganicPostMetric,
+  pruneDomainOrganicMetricsOnce,
+} from "../src/workers/DomainAnalyticsRetention.ts";
 import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
 import { syncWorkspaceMetricsOnce } from "../src/workers/MetricsSyncWorker.ts";
 import { runScheduledJobRetentionOnce } from "../src/workers/WorkerSupervisor.ts";
@@ -1517,6 +1531,957 @@ describe("PR C — Organic post snapshots persistence, delta cursor semantics, X
           expect(snaps.items.map((r) => r.entityKey)).toEqual([
             `${igAccountId}:ig_domfail_1:2026-12-18`,
           ]);
+        }),
+      ),
+  );
+});
+
+describe("PR H — Domain organic metrics retention, stale X cleanup & failure isolation", () => {
+  it.effect(
+    "forgets 29d YouTube/X, 90d other, disconnected-account, and X-opted-out domain organic metrics while keeping active accounts and other workspaces intact",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const harness = yield* makeHarness({
+            fetchNativePosts: () => Effect.succeed([]),
+          });
+          const sysHeaders = yield* harness.auth.internalSystemHeaders("pr-h-test");
+          const ws = harness.workspaceId;
+          const otherWs = WorkspaceId.make("ws_pr_h_other");
+          const otherOwner = UserId.make("usr_pr_h_other");
+
+          yield* harness.opStore.upsertMembership({
+            email: "other@prh.example",
+            mfaEnabled: true,
+            name: "Other Owner",
+            role: "owner",
+            userId: otherOwner,
+            workspaceId: otherWs,
+          });
+          yield* harness.auth.registerSession({
+            role: "owner",
+            secondFactor: true,
+            token: "tok_other_prh",
+            userId: otherOwner,
+            workspaceId: otherWs,
+          });
+          const otherOwnerHeaders = Headers.fromInput({
+            authorization: "Bearer tok_other_prh",
+          });
+
+          const ytAccount = SocialAccountId.make("soc_prh_yt");
+          const xInAccount = SocialAccountId.make("soc_prh_x_in");
+          const xOutAccount = SocialAccountId.make("soc_prh_x_out");
+          const igAccount = SocialAccountId.make("soc_prh_ig");
+          const discAccount = SocialAccountId.make("soc_prh_disc");
+          const otherIgAccount = SocialAccountId.make("soc_prh_other_ig");
+
+          const connect = (
+            workspaceId: WorkspaceId,
+            headers: Headers.Headers,
+            socialAccountId: SocialAccountId,
+            platform: SocialPlatform,
+            xAnalyticsOptIn = false,
+          ) =>
+            Effect.gen(function* () {
+              yield* harness.peal.ConnectSocialAccount(
+                new ConnectSocialAccount({
+                  displayName: `${platform} ${socialAccountId}`,
+                  externalAccountId: `ext_${socialAccountId}`,
+                  handle: `@${socialAccountId}`,
+                  loginKind: null,
+                  platform,
+                  socialAccountId,
+                  tokenExpiresAt: null,
+                  vaultRef: `vault/${socialAccountId}`,
+                  workspaceId,
+                }),
+                { headers },
+              );
+              if (platform === "x" && xAnalyticsOptIn) {
+                yield* harness.peal.SetXAnalyticsOptIn(
+                  new SetXAnalyticsOptIn({
+                    enabled: true,
+                    socialAccountId,
+                    workspaceId,
+                  }),
+                  { headers },
+                );
+              }
+              yield* harness.vault.storeSocialCredential({
+                accountRefId: socialAccountId,
+                credentials: {
+                  accessToken: Redacted.make(`tok_${socialAccountId}`),
+                  externalAccountId: `ext_${socialAccountId}`,
+                  handle: `@${socialAccountId}`,
+                },
+                expiresAtMs: null,
+                platform,
+                refreshToken: null,
+                scopes: "read",
+                workspaceId,
+                xAnalyticsOptIn,
+              });
+            });
+
+          yield* connect(ws, harness.ownerHeaders, ytAccount, "youtube");
+          yield* connect(ws, harness.ownerHeaders, xInAccount, "x", true);
+          yield* connect(ws, harness.ownerHeaders, xOutAccount, "x", false);
+          yield* connect(ws, harness.ownerHeaders, igAccount, "instagram");
+          yield* connect(ws, harness.ownerHeaders, discAccount, "linkedin");
+          yield* connect(otherWs, otherOwnerHeaders, otherIgAccount, "instagram");
+          yield* harness.drain;
+
+          // Disconnect `discAccount` (both domain and vault)
+          yield* harness.peal.DisconnectSocialAccount(
+            new DisconnectSocialAccount({
+              socialAccountId: discAccount,
+              workspaceId: ws,
+            }),
+            { headers: harness.ownerHeaders },
+          );
+          yield* harness.vault.deleteCredential(ws, discAccount);
+          yield* harness.drain;
+
+          const nowMs = yield* Clock.currentTimeMillis;
+          const shortBoundary = nowMs - SHORT_ANALYTICS_RETENTION_DAYS * DAY_MS;
+          const defaultBoundary = nowMs - ANALYTICS_RETENTION_DAYS * DAY_MS;
+
+          const recordPost = (input: {
+            readonly account: SocialAccountId;
+            readonly extId: string;
+            readonly platform: SocialPlatform;
+            readonly syncedAtMs: number;
+            readonly workspaceId: WorkspaceId;
+          }) => {
+            const metricKey = PostMetricKey.make(`${input.account}:${input.extId}`);
+            return harness.peal.RecordOrganicPostMetrics(
+              new RecordOrganicPostMetrics({
+                clicks: 1,
+                comments: 2,
+                externalPostId: input.extId,
+                impressions: 100,
+                likes: 10,
+                metricKey,
+                platform: input.platform,
+                postId: null,
+                publishedAt: DateTime.makeUnsafe(input.syncedAtMs - 3_600_000),
+                saves: 0,
+                shares: 1,
+                socialAccountId: input.account,
+                source: "native",
+                syncedAt: DateTime.makeUnsafe(input.syncedAtMs),
+                views: 250,
+                workspaceId: input.workspaceId,
+              }),
+              { headers: sysHeaders },
+            );
+          };
+
+          // YouTube 29d boundary: 1s inside (keep) vs 1s past (forget)
+          yield* recordPost({
+            account: ytAccount,
+            extId: "yt_keep",
+            platform: "youtube",
+            syncedAtMs: shortBoundary + 1000,
+            workspaceId: ws,
+          });
+          yield* recordPost({
+            account: ytAccount,
+            extId: "yt_expired",
+            platform: "youtube",
+            syncedAtMs: shortBoundary - 1000,
+            workspaceId: ws,
+          });
+          // X 29d boundary + opted-out X account
+          yield* recordPost({
+            account: xInAccount,
+            extId: "x_keep",
+            platform: "x",
+            syncedAtMs: shortBoundary + 1000,
+            workspaceId: ws,
+          });
+          yield* recordPost({
+            account: xInAccount,
+            extId: "x_expired",
+            platform: "x",
+            syncedAtMs: shortBoundary - 1000,
+            workspaceId: ws,
+          });
+          yield* recordPost({
+            account: xOutAccount,
+            extId: "x_optout",
+            platform: "x",
+            syncedAtMs: nowMs - 1000,
+            workspaceId: ws,
+          });
+          // Instagram 90d boundary: 1s inside (keep) vs 1s past (forget)
+          yield* recordPost({
+            account: igAccount,
+            extId: "ig_keep",
+            platform: "instagram",
+            syncedAtMs: defaultBoundary + 1000,
+            workspaceId: ws,
+          });
+          yield* recordPost({
+            account: igAccount,
+            extId: "ig_expired",
+            platform: "instagram",
+            syncedAtMs: defaultBoundary - 1000,
+            workspaceId: ws,
+          });
+          // Disconnected account (fresh timestamp, still forgotten)
+          yield* recordPost({
+            account: discAccount,
+            extId: "li_disconnected",
+            platform: "linkedin",
+            syncedAtMs: nowMs - 1000,
+            workspaceId: ws,
+          });
+          // Other workspace active account (must remain untouched)
+          yield* recordPost({
+            account: otherIgAccount,
+            extId: "other_active",
+            platform: "instagram",
+            syncedAtMs: nowMs - 1000,
+            workspaceId: otherWs,
+          });
+          yield* harness.drain;
+
+          const retentionSummary = yield* runScheduledJobRetentionOnce().pipe(
+            Effect.provide(harness.sharedLayer),
+          );
+          yield* harness.drain;
+
+          expect(retentionSummary.domainOrganicMetricsForgotten).toBe(5);
+
+          const wsView = yield* harness.peal.WorkspaceAnalytics.get(ws, {
+            headers: harness.ownerHeaders,
+          });
+          expect(Object.keys(wsView?.organicPosts ?? {}).toSorted()).toEqual(
+            [`${igAccount}:ig_keep`, `${xInAccount}:x_keep`, `${ytAccount}:yt_keep`].toSorted(),
+          );
+
+          const otherView = yield* harness.peal.WorkspaceAnalytics.get(otherWs, {
+            headers: otherOwnerHeaders,
+          });
+          expect(Object.keys(otherView?.organicPosts ?? {})).toEqual([
+            `${otherIgAccount}:other_active`,
+          ]);
+
+          // Re-recording a forgotten metricKey later updates WorkspaceAnalytics cleanly
+          yield* recordPost({
+            account: ytAccount,
+            extId: "yt_expired",
+            platform: "youtube",
+            syncedAtMs: nowMs,
+            workspaceId: ws,
+          });
+          yield* harness.drain;
+
+          const afterRerecord = yield* harness.peal.WorkspaceAnalytics.get(ws, {
+            headers: harness.ownerHeaders,
+          });
+          expect(afterRerecord?.organicPosts[`${ytAccount}:yt_expired`]?.views).toBe(250);
+        }),
+      ),
+  );
+
+  it.effect(
+    "forgets domain organic metrics when the workspace's LAST social account is disconnected (0 tokens left)",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const onlyAccount = SocialAccountId.make("soc_prh_only_yt");
+          const harness = yield* makeHarness({
+            fetchNativePosts: (platform) =>
+              platform === "youtube"
+                ? Effect.succeed([
+                    {
+                      clicks: null,
+                      comments: 7,
+                      externalPostId: "yt_only_1",
+                      impressions: null,
+                      likes: 88,
+                      permalink: "https://youtube.com/watch?v=yt_only_1",
+                      platform: "youtube",
+                      publishedAtIso: "2026-12-18T08:00:00.000Z",
+                      reach: null,
+                      saves: null,
+                      shares: null,
+                      source: "native",
+                      views: 1200,
+                    },
+                  ])
+                : Effect.succeed([]),
+          });
+
+          yield* harness.peal.ConnectSocialAccount(
+            new ConnectSocialAccount({
+              displayName: "Only YT",
+              externalAccountId: "yt_ext_only",
+              handle: "@only_yt",
+              loginKind: null,
+              platform: "youtube",
+              socialAccountId: onlyAccount,
+              tokenExpiresAt: null,
+              vaultRef: "vault/only_yt",
+              workspaceId: harness.workspaceId,
+            }),
+            { headers: harness.ownerHeaders },
+          );
+          yield* harness.vault.storeSocialCredential({
+            accountRefId: onlyAccount,
+            credentials: {
+              accessToken: Redacted.make("yt_tok_only"),
+              externalAccountId: "yt_ext_only",
+              handle: "@only_yt",
+            },
+            expiresAtMs: null,
+            platform: "youtube",
+            refreshToken: null,
+            scopes: "youtube.readonly",
+            workspaceId: harness.workspaceId,
+            xAnalyticsOptIn: false,
+          });
+          yield* harness.drain;
+
+          yield* syncWorkspaceMetricsOnce({ workspaceId: harness.workspaceId }).pipe(
+            Effect.provide(harness.sharedLayer),
+          );
+          yield* harness.drain;
+
+          // Disconnect the ONLY social account in the workspace -> 0 rows left in peal_oauth_tokens
+          yield* harness.peal.DisconnectSocialAccount(
+            new DisconnectSocialAccount({
+              socialAccountId: onlyAccount,
+              workspaceId: harness.workspaceId,
+            }),
+            { headers: harness.ownerHeaders },
+          );
+          yield* harness.vault.deleteCredential(harness.workspaceId, onlyAccount);
+          yield* harness.drain;
+
+          const tokenWorkspaces = yield* harness.opStore.listDistinctTokenWorkspaces;
+          expect(tokenWorkspaces).toEqual([]);
+
+          const summary = yield* runScheduledJobRetentionOnce().pipe(
+            Effect.provide(harness.sharedLayer),
+          );
+          yield* harness.drain;
+
+          expect(summary.domainOrganicMetricsForgotten).toBe(1);
+          const analytics = yield* harness.peal.WorkspaceAnalytics.get(harness.workspaceId, {
+            headers: harness.ownerHeaders,
+          });
+          expect(Object.keys(analytics?.organicPosts ?? {})).toEqual([]);
+        }),
+      ),
+  );
+
+  it.effect(
+    "removes stale X posts from WorkspaceAnalytics when a successful X sync no longer returns them and keeps them on failed X fetch",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const xAccount = SocialAccountId.make("soc_prh_x_stale");
+          let mode: "both" | "one" | "fail" | "empty" = "both";
+
+          const makeXRow = (id: string): NativePostMetricRow => ({
+            clicks: null,
+            comments: 2,
+            externalPostId: id,
+            impressions: 500,
+            likes: 20,
+            permalink: `https://x.com/peal/status/${id}`,
+            platform: "x",
+            publishedAtIso: "2026-12-18T08:00:00.000Z",
+            reach: null,
+            saves: 1,
+            shares: 3,
+            source: "native",
+            views: 500,
+          });
+
+          const harness = yield* makeHarness({
+            fetchNativePosts: (platform) => {
+              if (platform !== "x") {
+                return Effect.succeed([]);
+              }
+              if (mode === "fail") {
+                return Effect.fail(
+                  new SocialAdapterError({
+                    kind: "rate_limited",
+                    platform: "x",
+                    reason: "429",
+                  }),
+                );
+              }
+              if (mode === "both") {
+                return Effect.succeed([makeXRow("x_1"), makeXRow("x_2")]);
+              }
+              if (mode === "one") {
+                return Effect.succeed([makeXRow("x_1")]);
+              }
+              return Effect.succeed([]);
+            },
+          });
+
+          yield* harness.peal.ConnectSocialAccount(
+            new ConnectSocialAccount({
+              displayName: "X Stale",
+              externalAccountId: "x_ext_stale",
+              handle: "@x_stale",
+              loginKind: null,
+              platform: "x",
+              socialAccountId: xAccount,
+              tokenExpiresAt: null,
+              vaultRef: "vault/x_stale",
+              workspaceId: harness.workspaceId,
+            }),
+            { headers: harness.ownerHeaders },
+          );
+          yield* harness.peal.SetXAnalyticsOptIn(
+            new SetXAnalyticsOptIn({
+              enabled: true,
+              socialAccountId: xAccount,
+              workspaceId: harness.workspaceId,
+            }),
+            { headers: harness.ownerHeaders },
+          );
+          yield* harness.vault.storeSocialCredential({
+            accountRefId: xAccount,
+            credentials: {
+              accessToken: Redacted.make("x_tok_stale"),
+              externalAccountId: "x_ext_stale",
+              handle: "@x_stale",
+            },
+            expiresAtMs: null,
+            platform: "x",
+            refreshToken: null,
+            scopes: "tweet.read",
+            workspaceId: harness.workspaceId,
+            xAnalyticsOptIn: true,
+          });
+          yield* harness.drain;
+
+          yield* syncWorkspaceMetricsOnce({ workspaceId: harness.workspaceId }).pipe(
+            Effect.provide(harness.sharedLayer),
+          );
+          yield* harness.drain;
+
+          const afterBoth = yield* harness.peal.WorkspaceAnalytics.get(harness.workspaceId, {
+            headers: harness.ownerHeaders,
+          });
+          expect(Object.keys(afterBoth?.organicPosts ?? {}).toSorted()).toEqual([
+            `${xAccount}:x_1`,
+            `${xAccount}:x_2`,
+          ]);
+
+          // Failed fetch deletes nothing
+          mode = "fail";
+          yield* syncWorkspaceMetricsOnce({ workspaceId: harness.workspaceId }).pipe(
+            Effect.provide(harness.sharedLayer),
+          );
+          yield* harness.drain;
+          const afterFail = yield* harness.peal.WorkspaceAnalytics.get(harness.workspaceId, {
+            headers: harness.ownerHeaders,
+          });
+          expect(Object.keys(afterFail?.organicPosts ?? {}).toSorted()).toEqual([
+            `${xAccount}:x_1`,
+            `${xAccount}:x_2`,
+          ]);
+
+          // Sync returning only x_1 removes x_2 from WorkspaceAnalytics
+          mode = "one";
+          yield* syncWorkspaceMetricsOnce({ workspaceId: harness.workspaceId }).pipe(
+            Effect.provide(harness.sharedLayer),
+          );
+          yield* harness.drain;
+          const afterOne = yield* harness.peal.WorkspaceAnalytics.get(harness.workspaceId, {
+            headers: harness.ownerHeaders,
+          });
+          expect(Object.keys(afterOne?.organicPosts ?? {})).toEqual([`${xAccount}:x_1`]);
+
+          // Empty successful X sync removes remaining x_1
+          mode = "empty";
+          yield* syncWorkspaceMetricsOnce({ workspaceId: harness.workspaceId }).pipe(
+            Effect.provide(harness.sharedLayer),
+          );
+          yield* harness.drain;
+          const afterEmpty = yield* harness.peal.WorkspaceAnalytics.get(harness.workspaceId, {
+            headers: harness.ownerHeaders,
+          });
+          expect(Object.keys(afterEmpty?.organicPosts ?? {})).toEqual([]);
+        }),
+      ),
+  );
+
+  it.effect(
+    "isolates token-store errors during retention so active domain organic metrics are not mistakenly forgotten",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const igAccount = SocialAccountId.make("soc_prh_err_ig");
+          const capture = makeLogCapture();
+
+          const harness = yield* makeHarness({
+            fetchNativePosts: (platform) =>
+              platform === "instagram"
+                ? Effect.succeed([
+                    {
+                      clicks: null,
+                      comments: 1,
+                      externalPostId: "ig_err_keep",
+                      impressions: 100,
+                      likes: 9,
+                      permalink: "https://instagram.com/p/ig_err_keep",
+                      platform: "instagram",
+                      publishedAtIso: "2026-12-18T08:00:00.000Z",
+                      reach: 80,
+                      saves: 0,
+                      shares: 0,
+                      source: "native",
+                      views: 110,
+                    },
+                  ])
+                : Effect.succeed([]),
+          });
+
+          yield* harness.peal.ConnectSocialAccount(
+            new ConnectSocialAccount({
+              displayName: "IG Keep On Error",
+              externalAccountId: "ig_ext_err",
+              handle: "@ig_err",
+              loginKind: null,
+              platform: "instagram",
+              socialAccountId: igAccount,
+              tokenExpiresAt: null,
+              vaultRef: "vault/ig_err",
+              workspaceId: harness.workspaceId,
+            }),
+            { headers: harness.ownerHeaders },
+          );
+          yield* harness.vault.storeSocialCredential({
+            accountRefId: igAccount,
+            credentials: {
+              accessToken: Redacted.make("ig_tok_err"),
+              externalAccountId: "ig_ext_err",
+              handle: "@ig_err",
+            },
+            expiresAtMs: null,
+            platform: "instagram",
+            refreshToken: null,
+            scopes: "instagram_basic",
+            workspaceId: harness.workspaceId,
+            xAnalyticsOptIn: false,
+          });
+          yield* harness.drain;
+
+          yield* syncWorkspaceMetricsOnce({ workspaceId: harness.workspaceId }).pipe(
+            Effect.provide(harness.sharedLayer),
+          );
+          yield* harness.drain;
+
+          const failingTokensStore = Layer.succeed(OperationalStore, {
+            ...harness.opStore,
+            listWorkspaceTokens: () =>
+              Effect.fail(new OperationalStoreError({ reason: "Simulated transient DB outage" })),
+          });
+
+          const summary = yield* runScheduledJobRetentionOnce().pipe(
+            Effect.provide([harness.sharedLayer, failingTokensStore, capture.layer]),
+          );
+          yield* harness.drain;
+
+          expect(summary.domainOrganicMetricsForgotten).toBe(0);
+          expect(
+            capture.entries.some(
+              (entry) => entry.annotations["operation"] === "list_tokens_for_domain_retention",
+            ),
+          ).toBe(true);
+
+          const analytics = yield* harness.peal.WorkspaceAnalytics.get(harness.workspaceId, {
+            headers: harness.ownerHeaders,
+          });
+          expect(analytics?.organicPosts[`${igAccount}:ig_err_keep`]?.views).toBe(110);
+        }),
+      ),
+  );
+
+  it.effect(
+    "backfills legacy WorkspaceAnalytics entries missing socialAccountId/syncedAt, compacts/purges on forget, and isolates forget errors",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const harness = yield* makeHarness({
+            fetchNativePosts: () => Effect.succeed([]),
+          });
+          const capture = makeLogCapture();
+          const sysHeaders = yield* harness.auth.internalSystemHeaders("pr-h-legacy");
+          const ws = harness.workspaceId;
+          const nowMs = yield* Clock.currentTimeMillis;
+          const ytAccount = SocialAccountId.make("soc_prh_legacy_yt");
+          const xAccount = SocialAccountId.make("soc_prh_legacy_x");
+          const expiredKey = PostMetricKey.make(`${ytAccount}:legacy_expired`);
+          const freshKey = PostMetricKey.make(`${ytAccount}:legacy_fresh`);
+          const missingPrefixKey = PostMetricKey.make(":no_account_prefix");
+          const staleXKey = PostMetricKey.make(`${xAccount}:stale_legacy_x`);
+
+          yield* harness.peal.ConnectSocialAccount(
+            new ConnectSocialAccount({
+              displayName: "Legacy YT",
+              externalAccountId: "yt_ext_leg",
+              handle: "@leg_yt",
+              loginKind: null,
+              platform: "youtube",
+              socialAccountId: ytAccount,
+              tokenExpiresAt: null,
+              vaultRef: "vault/leg_yt",
+              workspaceId: ws,
+            }),
+            { headers: harness.ownerHeaders },
+          );
+          yield* harness.vault.storeSocialCredential({
+            accountRefId: ytAccount,
+            credentials: {
+              accessToken: Redacted.make("yt_tok_leg"),
+              externalAccountId: "yt_ext_leg",
+              handle: "@leg_yt",
+            },
+            expiresAtMs: null,
+            platform: "youtube",
+            refreshToken: null,
+            scopes: "youtube.readonly",
+            workspaceId: ws,
+            xAnalyticsOptIn: false,
+          });
+          yield* harness.drain;
+
+          // 1. forgetAndPurgeOrganicPostMetric returns false + warns on ForgetOrganicPostMetrics failure,
+          //    and invokes compact + rewrite when PostMetricSnapshot service is present (and skips cleanly when None).
+          const failingForgetPeal = {
+            ...harness.peal,
+            ForgetOrganicPostMetrics: () =>
+              Effect.fail(new Forbidden({ reason: "Simulated forget rejection" })),
+          };
+          const failedForget = yield* forgetAndPurgeOrganicPostMetric({
+            headers: sysHeaders,
+            maybeSnapshots: Option.none(),
+            metricKey: expiredKey,
+            peal: failingForgetPeal,
+            worker: "scheduled-job-prune",
+            workspaceId: ws,
+          }).pipe(Effect.provide(capture.layer));
+          expect(failedForget).toBe(false);
+          expect(
+            capture.entries.some(
+              (entry) => entry.annotations["operation"] === "forget_organic_post_metrics",
+            ),
+          ).toBe(true);
+
+          let compactCalls = 0;
+          let rewriteCalls = 0;
+          const realSnapshots = yield* PostMetricSnapshot.pipe(Effect.provide(harness.sharedLayer));
+          const spySnapshots: (typeof PostMetricSnapshot)["Service"] = {
+            ...realSnapshots,
+            compact: (target, compaction) => {
+              compactCalls += 1;
+              return realSnapshots.compact(target, compaction);
+            },
+            rewrite: (target, rewrite, opts) => {
+              rewriteCalls += 1;
+              return realSnapshots.rewrite(target, rewrite, opts);
+            },
+          };
+
+          const okWithSnapshots = yield* forgetAndPurgeOrganicPostMetric({
+            headers: sysHeaders,
+            maybeSnapshots: Option.some(spySnapshots),
+            metricKey: expiredKey,
+            peal: harness.peal,
+            worker: "scheduled-job-prune",
+            workspaceId: ws,
+          });
+          expect(okWithSnapshots).toBe(true);
+          expect(compactCalls).toBe(1);
+          expect(rewriteCalls).toBe(1);
+
+          const okWithoutSnapshots = yield* forgetAndPurgeOrganicPostMetric({
+            headers: sysHeaders,
+            maybeSnapshots: Option.none(),
+            metricKey: expiredKey,
+            peal: harness.peal,
+            worker: "scheduled-job-prune",
+            workspaceId: ws,
+          });
+          expect(okWithoutSnapshots).toBe(true);
+          expect(compactCalls).toBe(1);
+          expect(rewriteCalls).toBe(1);
+
+          // 2. cleanupStaleXDomainMetrics skips non-X platforms without reading WorkspaceAnalytics,
+          //    returns 0 when WorkspaceAnalytics is null, and handles legacy X entries without socialAccountId.
+          let analyticsReadCount = 0;
+          const legacyXPeal: (typeof PealApi.Client)["Service"] = {
+            ...harness.peal,
+            WorkspaceAnalytics: {
+              ...harness.peal.WorkspaceAnalytics,
+              get: () => {
+                analyticsReadCount += 1;
+                return Effect.succeed({
+                  organicPosts: {
+                    [staleXKey]: {
+                      comments: 1,
+                      impressions: 10,
+                      likes: 2,
+                      platform: "x" as const,
+                      postId: null,
+                      saves: 0,
+                      shares: 0,
+                      source: "native" as const,
+                      views: 15,
+                    },
+                  },
+                  paidCampaigns: {},
+                });
+              },
+            },
+          };
+
+          const nonXCount = yield* cleanupStaleXDomainMetrics({
+            accountRefId: ytAccount,
+            headers: sysHeaders,
+            peal: legacyXPeal,
+            platform: "instagram",
+            platformPostIds: [],
+            workspaceId: ws,
+          });
+          expect(nonXCount).toBe(0);
+          expect(analyticsReadCount).toBe(0);
+
+          const nullViewCapture = makeLogCapture();
+          const nullViewPeal: (typeof PealApi.Client)["Service"] = {
+            ...harness.peal,
+            WorkspaceAnalytics: {
+              ...harness.peal.WorkspaceAnalytics,
+              get: () => Effect.succeed(null),
+            },
+          };
+          const nullViewCount = yield* cleanupStaleXDomainMetrics({
+            accountRefId: xAccount,
+            headers: sysHeaders,
+            peal: nullViewPeal,
+            platform: "x",
+            platformPostIds: [],
+            workspaceId: ws,
+          }).pipe(Effect.provide(nullViewCapture.layer));
+          expect(nullViewCount).toBe(0);
+          expect(nullViewCapture.entries).toEqual([]);
+
+          const legacyXForgotten = yield* cleanupStaleXDomainMetrics({
+            accountRefId: xAccount,
+            headers: sysHeaders,
+            peal: legacyXPeal,
+            platform: "x",
+            platformPostIds: [],
+            workspaceId: ws,
+          });
+          expect(legacyXForgotten).toBe(1);
+
+          // 3. pruneDomainOrganicMetricsOnce skips PostMetricSnapshot.get when both socialAccountId
+          //    and syncedAt are already present on the view, backfills when either is missing,
+          //    handles Absent aggregates via prefix parsing, and forgets missing-prefix keys.
+          const completeKey = PostMetricKey.make(`${ytAccount}:already_complete`);
+          const missingAccountOnlyKey = PostMetricKey.make(`${ytAccount}:missing_account_only`);
+          const forgottenKeys: string[] = [];
+          const snapshotGetIds: string[] = [];
+          const legacyRetentionPeal = Layer.succeed(PealApi.Client, {
+            ...harness.peal,
+            ForgetOrganicPostMetrics: (cmd) => {
+              forgottenKeys.push(cmd.metricKey);
+              return harness.peal.ForgetOrganicPostMetrics(cmd, { headers: sysHeaders });
+            },
+            WorkspaceAnalytics: {
+              ...harness.peal.WorkspaceAnalytics,
+              get: (key) =>
+                key === ws
+                  ? Effect.succeed({
+                      organicPosts: {
+                        // Complete row -> MUST NOT trigger PostMetricSnapshot.get backfill
+                        [completeKey]: {
+                          comments: 1,
+                          impressions: 20,
+                          likes: 3,
+                          platform: "youtube" as const,
+                          postId: null,
+                          saves: 0,
+                          shares: 0,
+                          socialAccountId: ytAccount,
+                          source: "native" as const,
+                          syncedAt: DateTime.makeUnsafe(nowMs - 1_000),
+                          views: 50,
+                        },
+                        // Missing socialAccountId only -> triggers backfill, stays kept
+                        [missingAccountOnlyKey]: {
+                          comments: 1,
+                          impressions: 20,
+                          likes: 3,
+                          platform: "youtube" as const,
+                          postId: null,
+                          saves: 0,
+                          shares: 0,
+                          source: "native" as const,
+                          syncedAt: DateTime.makeUnsafe(nowMs - 1_000),
+                          views: 50,
+                        },
+                        // Legacy row with neither socialAccountId nor syncedAt -> backfilled from Recorded (expired)
+                        [expiredKey]: {
+                          comments: 1,
+                          impressions: 20,
+                          likes: 3,
+                          platform: "youtube" as const,
+                          postId: null,
+                          saves: 0,
+                          shares: 0,
+                          source: "native" as const,
+                          views: 50,
+                        },
+                        // Legacy row with socialAccountId but missing syncedAt -> backfilled from Recorded (fresh -> kept!)
+                        [freshKey]: {
+                          comments: 1,
+                          impressions: 20,
+                          likes: 3,
+                          platform: "youtube" as const,
+                          postId: null,
+                          saves: 0,
+                          shares: 0,
+                          socialAccountId: ytAccount,
+                          source: "native" as const,
+                          views: 50,
+                        },
+                        // Malformed key with leading colon (separatorIndex === 0) and Absent aggregate -> forgotten
+                        [missingPrefixKey]: {
+                          comments: 0,
+                          impressions: 0,
+                          likes: 0,
+                          platform: "instagram" as const,
+                          postId: null,
+                          saves: 0,
+                          shares: 0,
+                          source: "native" as const,
+                          views: 0,
+                        },
+                      },
+                      paidCampaigns: {},
+                    })
+                  : Effect.succeed(null),
+            },
+          });
+
+          const stubSnapshotsLayer = Layer.succeed(PostMetricSnapshot, {
+            ...realSnapshots,
+            get: (target) => {
+              const id = Schema.is(Schema.String)(target) ? target : target.id;
+              snapshotGetIds.push(id);
+              if (id === expiredKey) {
+                return Effect.succeed({
+                  _tag: "Recorded" as const,
+                  clicks: 0,
+                  comments: 1,
+                  externalPostId: "legacy_expired",
+                  impressions: 20,
+                  likes: 3,
+                  platform: "youtube" as const,
+                  postId: null,
+                  publishedAt: DateTime.makeUnsafe(nowMs - 40 * DAY_MS),
+                  saves: 0,
+                  shares: 0,
+                  socialAccountId: ytAccount,
+                  source: "native" as const,
+                  syncedAt: DateTime.makeUnsafe(
+                    nowMs - (SHORT_ANALYTICS_RETENTION_DAYS + 1) * DAY_MS,
+                  ),
+                  views: 50,
+                  workspaceId: ws,
+                });
+              }
+              if (id === freshKey || id === missingAccountOnlyKey) {
+                return Effect.succeed({
+                  _tag: "Recorded" as const,
+                  clicks: 0,
+                  comments: 1,
+                  externalPostId: id === freshKey ? "legacy_fresh" : "missing_account_only",
+                  impressions: 20,
+                  likes: 3,
+                  platform: "youtube" as const,
+                  postId: null,
+                  publishedAt: DateTime.makeUnsafe(nowMs - 2 * DAY_MS),
+                  saves: 0,
+                  shares: 0,
+                  socialAccountId: ytAccount,
+                  source: "native" as const,
+                  syncedAt: DateTime.makeUnsafe(nowMs - 1_000),
+                  views: 50,
+                  workspaceId: ws,
+                });
+              }
+              return Effect.succeed({ _tag: "Absent" as const });
+            },
+          });
+
+          const forgottenCount = yield* pruneDomainOrganicMetricsOnce(nowMs).pipe(
+            Effect.provide([harness.sharedLayer, legacyRetentionPeal, stubSnapshotsLayer]),
+          );
+          expect(forgottenCount).toBe(2);
+          expect(forgottenKeys.toSorted()).toEqual([missingPrefixKey, expiredKey].toSorted());
+          expect(snapshotGetIds).not.toContain(completeKey);
+          expect(snapshotGetIds.toSorted()).toEqual(
+            [missingPrefixKey, expiredKey, freshKey, missingAccountOnlyKey].toSorted(),
+          );
+
+          // Also verify fallback when PostMetricSnapshot service is unavailable (Option.none())
+          // with a row that has syncedAt but omits socialAccountId -> parses account prefix and keeps active YT!
+          const noSnapshotForgotten: string[] = [];
+          const noSnapPealLayer = Layer.succeed(PealApi.Client, {
+            ...harness.peal,
+            ForgetOrganicPostMetrics: (cmd) => {
+              noSnapshotForgotten.push(cmd.metricKey);
+              return harness.peal.ForgetOrganicPostMetrics(cmd, { headers: sysHeaders });
+            },
+            WorkspaceAnalytics: {
+              ...harness.peal.WorkspaceAnalytics,
+              get: (key) =>
+                key === ws
+                  ? Effect.succeed({
+                      organicPosts: {
+                        [freshKey]: {
+                          comments: 1,
+                          impressions: 20,
+                          likes: 3,
+                          platform: "youtube" as const,
+                          postId: null,
+                          saves: 0,
+                          shares: 0,
+                          source: "native" as const,
+                          syncedAt: DateTime.makeUnsafe(nowMs - 1_000),
+                          views: 50,
+                        },
+                      },
+                      paidCampaigns: {},
+                    })
+                  : Effect.succeed(null),
+            },
+          });
+          const noSnapBaseLayer = Layer.mergeAll(
+            Layer.succeed(OperationalStore, harness.opStore),
+            Layer.succeed(AuthService, harness.auth),
+            noSnapPealLayer,
+          );
+          const noSnapCount = yield* pruneDomainOrganicMetricsOnce(nowMs).pipe(
+            Effect.provide(noSnapBaseLayer),
+          );
+          expect(noSnapCount).toBe(0);
+          expect(noSnapshotForgotten).toEqual([]);
         }),
       ),
   );
