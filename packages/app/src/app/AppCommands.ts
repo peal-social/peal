@@ -1097,6 +1097,30 @@ export const SignOutSessionCommand = Command.make("SignOutSession", {}, () =>
   Effect.promise(() => signOutRemote()),
 );
 
+export const runUpdateAccountProfile = async ({
+  emailChanged,
+  name,
+  newEmail,
+}: {
+  readonly emailChanged: boolean;
+  readonly name: string;
+  readonly newEmail: string;
+}) => {
+  const nameRes = await updateAccountProfileRemote(name.trim());
+  if (!nameRes.ok) {
+    return { error: nameRes.error, nameSaved: false, ok: false as const };
+  }
+
+  if (emailChanged) {
+    const emailRes = await changeAccountEmailRemote(newEmail.trim(), appUrl("/account/settings"));
+    if (!emailRes.ok) {
+      return { error: emailRes.error, nameSaved: true, ok: false as const };
+    }
+  }
+
+  return { error: null as string | null, nameSaved: true, ok: true as const };
+};
+
 export const UpdateAccountProfileCommand = Command.make(
   "UpdateAccountProfile",
   {
@@ -1106,25 +1130,7 @@ export const UpdateAccountProfileCommand = Command.make(
       newEmail: Schema.String,
     }),
   },
-  ({ emailChanged, name, newEmail }) =>
-    Effect.promise(async () => {
-      const nameRes = await updateAccountProfileRemote(name.trim());
-      if (!nameRes.ok) {
-        return { error: nameRes.error, ok: false as const };
-      }
-
-      if (emailChanged) {
-        const emailRes = await changeAccountEmailRemote(
-          newEmail.trim(),
-          appUrl("/account/settings"),
-        );
-        if (!emailRes.ok) {
-          return { error: emailRes.error, ok: false as const };
-        }
-      }
-
-      return { error: null as string | null, ok: true as const };
-    }),
+  (args) => Effect.promise(() => runUpdateAccountProfile(args)),
 );
 
 export const RevokeAccountSessionCommand = Command.make(

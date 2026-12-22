@@ -1251,7 +1251,7 @@ export const authHandlers = {
 
   AccountIdentitySavedRemote: (
     $: AppUpdate<"AccountIdentitySavedRemote">,
-    { error, ok, previousEmail, previousName }: AppMsg<"AccountIdentitySavedRemote">,
+    { error, nameSaved, ok, previousEmail, previousName }: AppMsg<"AccountIdentitySavedRemote">,
   ) => {
     if (ok) {
       return $.model;
@@ -1261,14 +1261,14 @@ export const authHandlers = {
 
     return $.evolve({
       acctEmailDraft: previousEmail,
-      acctNameDraft: previousName,
+      ...(!nameSaved ? { acctNameDraft: previousName } : {}),
       nextSeq: seq + 1,
       snapshot: {
         ...$.model.snapshot,
         account: {
           ...$.model.snapshot.account,
           email: previousEmail,
-          name: previousName,
+          ...(!nameSaved ? { name: previousName } : {}),
         },
       },
       toasts: appendToast(
@@ -1459,6 +1459,7 @@ export const authHandlers = {
           Command.map((res) =>
             AppMessage.AccountIdentitySavedRemote({
               error: res.ok ? null : res.error,
+              nameSaved: res.nameSaved,
               ok: res.ok,
               previousEmail: current.email,
               previousName: current.name,

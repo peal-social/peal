@@ -6,7 +6,7 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { Router, UiSchema } from "effect/ui";
 import { Html, HtmlServer } from "effect/ui/html";
-import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
+import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
 import { Locator, Story, TestHost } from "effect/ui/testing";
 import {
   applyEntitlementsViewData,
@@ -20,9 +20,11 @@ import {
   CancelPostCommand,
   hydrateAuthenticatedBundle,
   HydrateWorkspaceCommand,
+  LoadPublicReviewCommand,
   ProposeAdChangeCommand,
   RevokeAccountSessionCommand,
   RevokeOtherAccountSessionsCommand,
+  runUpdateAccountProfile,
   SavePostCommand,
   UpdateAccountProfileCommand,
 } from "../src/app/AppCommands.ts";
@@ -889,7 +891,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               name: "Maya Updated",
               newEmail: "new@northstar.example",
             }),
-            { error: "Email already in use", ok: false },
+            { error: "Email already in use", nameSaved: false, ok: false },
           );
           assert.strictEqual(s.model.snapshot.account.name, "Maya Chen");
           assert.strictEqual(s.model.snapshot.account.email, "maya@northstar.example");
@@ -2076,4 +2078,433 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
     );
     assert.strictEqual(sameMonth.xPostsUsedThisMonth, 42);
   });
+
+  // ---------------------------------------------------------------------------
+  // OPUS-FINAL-POLISH #4 & #5: Public review timeZone decoding + X self-reply overrides
+  // ---------------------------------------------------------------------------
+  it.effect(
+    "decodes real GET /api/public/review/:token timeZone and renders X self-reply modifications and removals even when main text matches",
+    () =>
+      Effect.gen(function* () {
+        const fetched = yield* Effect.promise(() =>
+          withMockLiveFetch(
+            async () =>
+              new Response(
+                JSON.stringify({
+                  expiresAtIso: "2026-12-31T00:00:00.000Z",
+                  media: [],
+                  posts: [
+                    {
+                      media: [],
+                      partCount: 2,
+                      parts: [
+                        { mediaIds: [], text: "Shipping our new scheduler today" },
+                        { mediaIds: [], text: "Read docs at https://peal.social/docs" },
+                      ],
+                      postId: "post_x_reply_mod",
+                      previewText: "Shipping our new scheduler today",
+                      scheduledAt: "2026-12-24T20:00:00.000Z",
+                      status: "inReview",
+                      targetCount: 2,
+                      targets: [
+                        {
+                          platform: "bluesky",
+                          socialAccountId: "sa_bsky_1",
+                          targetId: "tgt_bsky_1",
+                        },
+                        {
+                          overrideParts: [
+                            { mediaIds: [], text: "Shipping our new scheduler today" },
+                            { mediaIds: [], text: "Docs link in bio" },
+                          ],
+                          platform: "x",
+                          socialAccountId: "sa_x_1",
+                          targetId: "tgt_x_1",
+                        },
+                      ],
+                      timeZone: "America/New_York",
+                    },
+                    {
+                      media: [],
+                      partCount: 2,
+                      parts: [
+                        { mediaIds: [], text: "Launch announcement copy" },
+                        { mediaIds: [], text: "https://peal.social/changelog" },
+                      ],
+                      postId: "post_x_reply_removed",
+                      previewText: "Launch announcement copy",
+                      scheduledAt: "2026-12-25T15:00:00.000Z",
+                      status: "inReview",
+                      targetCount: 2,
+                      targets: [
+                        {
+                          platform: "bluesky",
+                          socialAccountId: "sa_bsky_1",
+                          targetId: "tgt_bsky_2",
+                        },
+                        {
+                          overrideParts: [{ mediaIds: [], text: "Launch announcement copy" }],
+                          platform: "x",
+                          socialAccountId: "sa_x_1",
+                          targetId: "tgt_x_2",
+                        },
+                      ],
+                      timeZone: "America/New_York",
+                    },
+                    {
+                      media: [],
+                      partCount: 2,
+                      parts: [
+                        { mediaIds: [], text: "Whitespace second part copy" },
+                        { mediaIds: [], text: "https://peal.social/guide" },
+                      ],
+                      postId: "post_x_reply_blank_part",
+                      previewText: "Whitespace second part copy",
+                      scheduledAt: null,
+                      status: "inReview",
+                      targetCount: 2,
+                      targets: [
+                        {
+                          overrideParts: [
+                            { mediaIds: [], text: "Whitespace second part copy" },
+                            { mediaIds: [], text: "   " },
+                          ],
+                          platform: "x",
+                          socialAccountId: "sa_x_1",
+                          targetId: "tgt_x_3",
+                        },
+                      ],
+                      timeZone: null,
+                    },
+                    {
+                      media: [],
+                      partCount: 2,
+                      parts: [
+                        { mediaIds: [], text: "Identical copy everywhere" },
+                        { mediaIds: [], text: "Identical reply everywhere" },
+                      ],
+                      postId: "post_x_identical",
+                      previewText: "Identical copy everywhere",
+                      scheduledAt: null,
+                      status: "inReview",
+                      targetCount: 1,
+                      targets: [
+                        {
+                          overrideParts: [
+                            { mediaIds: [], text: "Identical copy everywhere" },
+                            { mediaIds: [], text: "Identical reply everywhere" },
+                          ],
+                          platform: "x",
+                          socialAccountId: "sa_x_1",
+                          targetId: "tgt_x_4",
+                        },
+                      ],
+                      timeZone: null,
+                    },
+                  ],
+                  reviewBatchId: "rvb_polish_tz_x",
+                  title: "Holiday Launch Review",
+                  workspaceId: "ws_polish",
+                }),
+                { headers: { "content-type": "application/json" }, status: 200 },
+              ),
+            () => fetchPublicReviewBatchRemote("tok_polish_review_12345"),
+          ),
+        );
+
+        assert.isTrue(fetched.ok);
+        if (!fetched.ok) {
+          return;
+        }
+
+        const mapped = mapPublicReviewPayload("tok_polish_review_12345", fetched.data);
+        const modPost = mapped.posts[0];
+        const removedPost = mapped.posts[1];
+        const blankPartPost = mapped.posts[2];
+        const identicalPost = mapped.posts[3];
+        assert.isDefined(modPost);
+        assert.isDefined(removedPost);
+        assert.isDefined(blankPartPost);
+        assert.isDefined(identicalPost);
+
+        // #4: Real server post.timeZone renders America/New_York, NOT UTC
+        assert.include(modPost.scheduledAtLabel, "America/New_York");
+        assert.notInclude(modPost.scheduledAtLabel, "UTC");
+
+        // #5: Mapping preserves xReplyRemoved only when X override strips/empties self-reply
+        assert.strictEqual(modPost.xThreadFollowUpOverride, "Docs link in bio");
+        assert.isUndefined(modPost.xReplyRemoved);
+        assert.isTrue(removedPost.xReplyRemoved);
+        assert.isTrue(blankPartPost.xReplyRemoved);
+        assert.isUndefined(identicalPost.xReplyRemoved);
+
+        // Render modified & removed X self-reply posts in ExternalReviewView
+        const makeSamplePost = (
+          item: (typeof mapped.posts)[number],
+          sortOrder: number,
+        ): SamplePost => ({
+          dayOfWeek: "Thu",
+          draftPreservedOnFailure: false,
+          failureReason: null,
+          firstComment: item.firstComment ?? "",
+          id: item.id,
+          instagramFormat: "feed",
+          linkedAdCampaignId: null,
+          liveVerified: false,
+          liveVerifiedNote: null,
+          mediaIds: item.parts?.[0]?.mediaIds ?? [],
+          platforms: [...item.platforms],
+          scheduledAt: item.scheduledAt ?? null,
+          scheduledAtLabel: item.scheduledAtLabel,
+          sortOrder,
+          status: "inReview",
+          text: item.text,
+          threadFollowUp: item.parts?.[1]?.text ?? "",
+          tiktokMode: "directPost",
+          title: item.title,
+          xOverrideText: item.xOverrideText ?? "",
+          ...(item.xReplyRemoved === true ? { xReplyRemoved: true } : {}),
+          ...(item.xThreadFollowUpOverride !== undefined
+            ? { xThreadFollowUpOverride: item.xThreadFollowUpOverride }
+            : {}),
+        });
+
+        const ModifiedAndRemovedProbe = Html.component({
+          message: ProbeMessage,
+          model: Schema.Null,
+          name: "ReviewXSelfReplyProbe",
+        }).make({
+          init: ($) => $.set(null),
+          update: { Noop: ($) => $.model },
+          view: (h) =>
+            ExternalReviewView(h, {
+              commentDrafts: {},
+              decisions: [],
+              onChangeComment: () => ProbeMessage.Noop(),
+              onChangeReviewerName: () => ProbeMessage.Noop(),
+              onRecordDecision: () => ProbeMessage.Noop(),
+              postPartsById: {
+                [modPost.id]: modPost.parts ?? [],
+                [removedPost.id]: removedPost.parts ?? [],
+              },
+              posts: [makeSamplePost(modPost, 1), makeSamplePost(removedPost, 2)],
+              reviewerName: "Dana Sterling",
+              token: "tok_polish_review_12345",
+              workspaceName: mapped.title,
+            }),
+        });
+
+        const { html: diffHtml } = yield* HtmlServer.renderToHtml(ModifiedAndRemovedProbe, {});
+        assert.include(diffHtml, "X override");
+        assert.include(diffHtml, "Docs link in bio");
+        assert.include(diffHtml, "Self-reply omitted on X");
+        assert.include(diffHtml, "America/New_York");
+
+        // Identical X main text + identical X self-reply MUST NOT render an X override box
+        const IdenticalProbe = Html.component({
+          message: ProbeMessage,
+          model: Schema.Null,
+          name: "ReviewXIdenticalProbe",
+        }).make({
+          init: ($) => $.set(null),
+          update: { Noop: ($) => $.model },
+          view: (h) =>
+            ExternalReviewView(h, {
+              commentDrafts: {},
+              decisions: [],
+              onChangeComment: () => ProbeMessage.Noop(),
+              onChangeReviewerName: () => ProbeMessage.Noop(),
+              onRecordDecision: () => ProbeMessage.Noop(),
+              postPartsById: { [identicalPost.id]: identicalPost.parts ?? [] },
+              posts: [makeSamplePost(identicalPost, 1)],
+              reviewerName: "Dana Sterling",
+              token: "tok_polish_review_12345",
+              workspaceName: mapped.title,
+            }),
+        });
+
+        const { html: identicalHtml } = yield* HtmlServer.renderToHtml(IdenticalProbe, {});
+        assert.notInclude(identicalHtml, "X override");
+        assert.notInclude(identicalHtml, "Self-reply omitted on X");
+
+        // Also verify full App standalone review route passes xReplyRemoved through mapPublicReviewPost
+        yield* Effect.acquireUseRelease(
+          Effect.sync(() => {
+            const origWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+            const mockLocation = {
+              assign: () => undefined,
+              href: "https://app.peal.example/review/tok_polish_review_12345",
+              origin: "https://app.peal.example",
+              pathname: "/review/tok_polish_review_12345",
+              protocol: "https:",
+              search: "",
+            };
+            Object.defineProperty(globalThis, "window", {
+              configurable: true,
+              value: {
+                localStorage: makeMemoryStorage(new Map()),
+                location: mockLocation,
+                sessionStorage: makeMemoryStorage(new Map()),
+              },
+              writable: true,
+            });
+            return origWindow;
+          }),
+          () =>
+            Effect.gen(function* () {
+              const reviewScene = yield* HtmlScene.make(App, {
+                route: AppRoute.Review({ params: { token: "tok_polish_review_12345" } }),
+              }).pipe(Effect.provide(makeTestAppLayer("/review/tok_polish_review_12345")));
+              reviewScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+              reviewScene.resolve(
+                LoadPublicReviewCommand.make({ token: "tok_polish_review_12345" }),
+                {
+                  data: fetched.data,
+                  ok: true,
+                },
+              );
+              reviewScene.expect(Locator.text("Docs link in bio")).toExist();
+              reviewScene.expect(Locator.text("Self-reply omitted on X")).toExist();
+            }),
+          (origWindow) =>
+            Effect.sync(() => {
+              Object.defineProperty(
+                globalThis,
+                "window",
+                origWindow ?? { configurable: true, value: undefined, writable: true },
+              );
+            }),
+        );
+      }).pipe(Effect.scoped),
+  );
+
+  // ---------------------------------------------------------------------------
+  // OPUS-FINAL-POLISH #6: Partial UpdateAccountProfile failure preserves saved name
+  // ---------------------------------------------------------------------------
+  it.effect(
+    "preserves newly saved account name when UpdateAccountProfileCommand succeeds on name but fails on email change",
+    () =>
+      Effect.gen(function* () {
+        // 1. Verify runUpdateAccountProfile returns accurate nameSaved flags across outcomes
+        const partialResult = yield* Effect.promise(() =>
+          withMockLiveFetch(
+            async (input) => {
+              const url = urlOfFetchInput(input);
+              if (url.endsWith("/api/auth/update-user")) {
+                return new Response(JSON.stringify({ status: true }), {
+                  headers: { "content-type": "application/json" },
+                  status: 200,
+                });
+              }
+              if (url.endsWith("/api/auth/change-email")) {
+                return new Response(JSON.stringify({ message: "Email already in use" }), {
+                  headers: { "content-type": "application/json" },
+                  status: 400,
+                });
+              }
+              return new Response(JSON.stringify({}), { status: 404 });
+            },
+            () =>
+              runUpdateAccountProfile({
+                emailChanged: true,
+                name: "Maya Saved",
+                newEmail: "taken@northstar.example",
+              }),
+          ),
+        );
+        assert.isFalse(partialResult.ok);
+        assert.isTrue(partialResult.nameSaved);
+        assert.include(partialResult.error ?? "", "Email already in use");
+
+        const nameFailedResult = yield* Effect.promise(() =>
+          withMockLiveFetch(
+            async () =>
+              new Response(JSON.stringify({ message: "Name update failed" }), {
+                headers: { "content-type": "application/json" },
+                status: 500,
+              }),
+            () =>
+              runUpdateAccountProfile({
+                emailChanged: true,
+                name: "Maya Rejected",
+                newEmail: "other@northstar.example",
+              }),
+          ),
+        );
+        assert.isFalse(nameFailedResult.ok);
+        assert.isFalse(nameFailedResult.nameSaved);
+
+        const bothSucceededResult = yield* Effect.promise(() =>
+          withMockLiveFetch(
+            async () =>
+              new Response(JSON.stringify({ status: true }), {
+                headers: { "content-type": "application/json" },
+                status: 200,
+              }),
+            () =>
+              runUpdateAccountProfile({
+                emailChanged: true,
+                name: "Maya Complete",
+                newEmail: "fresh@northstar.example",
+              }),
+          ),
+        );
+        assert.isTrue(bothSucceededResult.ok);
+        assert.isTrue(bothSucceededResult.nameSaved);
+        assert.isNull(bothSucceededResult.error);
+
+        // 2. Verify App state rollback preserves saved name & acctNameDraft while reverting only email
+        const snapshot = makeInitialWorkspaceSnapshot();
+        const ws = snapshot.workspaces[0];
+        assert.isDefined(ws);
+
+        const s = yield* Story.make(App, {
+          route: AppRoute.AccountSettingsSecurity(),
+        }).pipe(Effect.provide(makeTestAppLayer("/account/security")));
+        s.loaded("persistedWorkspace", snapshot);
+
+        withMockLiveBrowser(() => {
+          s.send(
+            AppMessage.BrowserSessionHydrated({
+              authenticated: true,
+              billingEnabled: false,
+              email: "maya@northstar.example",
+              githubEnabled: false,
+              googleEnabled: false,
+              name: "Maya Chen",
+              oauthProviders: null,
+              sessionEpoch: s.model.sessionEpoch,
+              sessions: [...snapshot.account.sessions],
+              twoFactorEnabled: true,
+              userId: "usr_maya",
+              workspaces: [ws],
+            }),
+          );
+          s.loaded("persistedWorkspace", s.model.snapshot);
+
+          s.send(AppMessage.ChangedAccountNameDraft({ name: "Maya Saved" }));
+          s.send(AppMessage.ChangedAccountEmailDraft({ email: "taken@northstar.example" }));
+          s.send(AppMessage.SavedAccountIdentity());
+
+          s.resolve(
+            UpdateAccountProfileCommand.make({
+              emailChanged: true,
+              name: "Maya Saved",
+              newEmail: "taken@northstar.example",
+            }),
+            { error: "Email already in use", nameSaved: true, ok: false },
+          );
+
+          assert.strictEqual(s.model.snapshot.account.name, "Maya Saved");
+          assert.strictEqual(s.model.acctNameDraft, "Maya Saved");
+          assert.strictEqual(s.model.snapshot.account.email, "maya@northstar.example");
+          assert.strictEqual(s.model.acctEmailDraft, "maya@northstar.example");
+          assert.isTrue(
+            s.model.toasts.some(
+              (t) => t.tone === "danger" && t.description === "Email already in use",
+            ),
+          );
+        }, "/account/security");
+      }).pipe(Effect.scoped),
+  );
 });

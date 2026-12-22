@@ -27,6 +27,7 @@ import {
   ALLOWED_MEDIA_MIME_TYPES,
   MediaStorage,
   isSafeMediaObjectKey,
+  sanitizeFilename,
   validateMediaUpload,
 } from "../media/MediaStorage.ts";
 import { PublicHttp, validateOutboundUrl } from "../outbound/PublicHttp.ts";
@@ -686,7 +687,7 @@ export const EnterpriseRoutes = HttpRouter.use(
           assetId,
           getExpMs,
         );
-        const objectKey = `workspaces/${body.workspaceId}/media/${assetId}/${body.filename}`;
+        const objectKey = `workspaces/${body.workspaceId}/media/${assetId}/${sanitizeFilename(body.filename)}`;
         const publicUrl = `${localPath}?exp=${String(getExpMs)}&sig=${getSig}`;
 
         yield* store
