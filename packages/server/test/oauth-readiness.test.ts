@@ -40,6 +40,7 @@ import {
   signMetaSignedRequest,
   verifyMetaSignedRequest,
 } from "../src/http/MetaDataDeletionRoutes.ts";
+import { canPostFirstComment } from "../src/http/oauth/descriptors.ts";
 import {
   LINKEDIN_PAGE_SCOPES,
   LINKEDIN_PROFILE_SCOPES,
@@ -229,6 +230,8 @@ describe("OAuth production readiness: scopes, LinkedIn split, API versions, and 
               tiktokClientSecret: Option.some(Redacted.make("tt_secret_1")),
               xClientId: Option.some("x_client_1"),
               xClientSecret: Option.some(Redacted.make("x_secret_1")),
+              youtubeClientId: Option.some("yt_client_1"),
+              youtubeClientSecret: Option.some(Redacted.make("yt_secret_1")),
             },
           });
 
@@ -287,12 +290,33 @@ describe("OAuth production readiness: scopes, LinkedIn split, API versions, and 
               expect(authUrl.protocol).toBe("https:");
               expect(authUrl.hostname).toBe("www.facebook.com");
               expect(authUrl.pathname).toBe(`/${DISTILLED_META_VERSION}/dialog/oauth`);
+              if (path.includes("/social/facebook/")) {
+                const fbScopes = authUrl.searchParams.get("scope") ?? "";
+                expect(fbScopes).toBe(
+                  "pages_show_list,pages_read_engagement,pages_manage_posts,pages_manage_engagement,pages_read_user_content",
+                );
+                expect(fbScopes).not.toContain("pages_read_user_engagement");
+              }
               if (path.includes("/social/instagram/")) {
                 expect(authUrl.searchParams.get("scope")).toBe(
                   "instagram_basic,instagram_content_publish,instagram_manage_comments,instagram_manage_insights,pages_show_list",
                 );
               }
             }
+
+            // YouTube requests upload, readonly, and force-ssl together so granular consent still allows uploads
+            const ytRes = yield* req(`/api/oauth/${wsId}/social/youtube/start`, {
+              body: "{}",
+              headers: ownerAuth,
+              method: "POST",
+            });
+            expect(ytRes.status).toBe(200);
+            const ytStart = yield* readJsonAs(ytRes, StartRespSchema);
+            const ytUrl = new URL(ytStart.authorizationUrl);
+            expect(ytUrl.hostname).toBe("accounts.google.com");
+            expect(ytUrl.searchParams.get("scope")).toBe(
+              "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/youtube.force-ssl",
+            );
 
             // Mismatched loginKind for another platform fails closed with 400
             const badKindRes = yield* req(`/api/oauth/${wsId}/social/x/start`, {
@@ -305,6 +329,63 @@ describe("OAuth production readiness: scopes, LinkedIn split, API versions, and 
         }),
       ),
   );
+
+  it("checks canPostFirstComment whole-token scopes across platforms and separators", () => {
+    // Facebook requires exact pages_manage_engagement token
+    expect(
+      canPostFirstComment(
+        "facebook",
+        "pages_show_list,pages_read_engagement,pages_manage_posts,pages_manage_engagement,pages_read_user_content",
+      ),
+    ).toBe(true);
+    expect(canPostFirstComment("facebook", "pages_show_list pages_manage_engagement")).toBe(true);
+    expect(canPostFirstComment("facebook", "pages_show_list,  pages_manage_engagement\t")).toBe(
+      true,
+    );
+    expect(
+      canPostFirstComment("facebook", "pages_show_list,pages_read_engagement,pages_manage_posts"),
+    ).toBe(false);
+    expect(canPostFirstComment("facebook", "pages_manage_engagement_extra")).toBe(false);
+    expect(canPostFirstComment("facebook", "")).toBe(false);
+
+    // YouTube requires exact youtube.force-ssl URL token
+    expect(
+      canPostFirstComment(
+        "youtube",
+        "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/youtube.force-ssl",
+      ),
+    ).toBe(true);
+    expect(
+      canPostFirstComment(
+        "youtube",
+        "https://www.googleapis.com/auth/youtube.upload,https://www.googleapis.com/auth/youtube.force-ssl",
+      ),
+    ).toBe(true);
+    expect(
+      canPostFirstComment(
+        "youtube",
+        "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly",
+      ),
+    ).toBe(false);
+    expect(
+      canPostFirstComment("youtube", "https://www.googleapis.com/auth/youtube.force-ssl.readonly"),
+    ).toBe(false);
+    expect(canPostFirstComment("youtube", "youtube.force-ssl")).toBe(false);
+    expect(canPostFirstComment("youtube", "")).toBe(false);
+
+    // All other platforms are not gated by this helper
+    for (const platform of [
+      "linkedin",
+      "instagram",
+      "x",
+      "bluesky",
+      "threads",
+      "tiktok",
+    ] as const) {
+      expect(canPostFirstComment(platform, "")).toBe(true);
+      expect(canPostFirstComment(platform, "publish")).toBe(true);
+    }
+  });
 
   it.live(
     "splits LinkedIn Personal Profile vs Company Page OAuth scopes, dedicated app credentials, organizationAcls resolution, and token refresh",

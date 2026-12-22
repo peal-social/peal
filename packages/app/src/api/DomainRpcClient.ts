@@ -93,6 +93,7 @@ import type {
   SampleOrganicMetric,
   SamplePost,
   SampleTeamMember,
+  TargetFirstComment,
   SampleWorkspace,
   WorkspaceHydrationSection,
 } from "../state/WorkspaceData.ts";
@@ -457,21 +458,37 @@ const resolvePostSchedule = (
   };
 };
 
-const hasCommentSupportingTarget = (
-  targets: NonNullable<DomainPostSummaryEntry["targets"]>,
-): boolean =>
-  targets.some((target) => platformRules[target.platform].followUps?.kind === "comment");
+const collectTargetFirstComments = (
+  summaryTargets: DomainPostSummaryEntry["targets"],
+  existing: SamplePost | undefined,
+): SamplePost["targetFirstComments"] => {
+  if (summaryTargets === undefined) {
+    return existing?.targetFirstComments;
+  }
+
+  const collected = summaryTargets.flatMap((target) => {
+    const trimmed = target.firstComment?.trim() ?? "";
+    return trimmed.length > 0
+      ? [
+          {
+            firstComment: trimmed,
+            platform: target.platform,
+            socialAccountId: target.socialAccountId?.trim() ?? "",
+          },
+        ]
+      : [];
+  });
+
+  return collected.length > 0 ? collected : undefined;
+};
 
 const resolveFirstComment = (
   summaryTargets: DomainPostSummaryEntry["targets"],
+  targetFirstComments: SamplePost["targetFirstComments"],
   existing: SamplePost | undefined,
 ): string => {
-  if (summaryTargets !== undefined && hasCommentSupportingTarget(summaryTargets)) {
-    const fromTarget = summaryTargets.find(
-      (target) => target.firstComment !== undefined && target.firstComment.trim().length > 0,
-    )?.firstComment;
-
-    return fromTarget ?? "";
+  if (summaryTargets !== undefined && summaryTargets.length > 0) {
+    return targetFirstComments?.[0]?.firstComment ?? "";
   }
 
   return existing?.firstComment ?? "";
@@ -560,14 +577,14 @@ const optionalPostSyncFlags = (
   summary: DomainPostSummaryEntry,
   targets: NonNullable<DomainPostSummaryEntry["targets"]>,
   altTextByMediaId: Readonly<Record<string, string>> | undefined,
+  targetFirstComments: SamplePost["targetFirstComments"],
   targetIdByKey: Readonly<Record<string, string>> | undefined,
   xThreadFollowUpOverride: string | undefined,
 ) => ({
   ...(altTextByMediaId !== undefined ? { altTextByMediaId } : {}),
-  ...(summary.targets !== undefined && hasCommentSupportingTarget(targets)
-    ? { firstCommentSynced: true }
-    : {}),
+  ...(summary.targets !== undefined && targets.length > 0 ? { firstCommentSynced: true } : {}),
   ...(summary.parts !== undefined ? { partsSynced: true } : {}),
+  ...(targetFirstComments !== undefined ? { targetFirstComments } : {}),
   ...(targetIdByKey !== undefined ? { targetIdByKey } : {}),
   ...(xThreadFollowUpOverride !== undefined ? { xThreadFollowUpOverride } : {}),
 });
@@ -586,6 +603,7 @@ const mapDomainPostEntry = (
   const schedule = resolvePostSchedule(summary, existing, idx, status, timeZone);
   const xOverrides = resolveXOverrides(targets, existing);
   const altTextByMediaId = resolvePostAltTextByMediaId(summary, existing);
+  const targetFirstComments = collectTargetFirstComments(summary.targets, existing);
   const targetIdByKey = collectTargetIdByKey(summary.targets, existing);
 
   return {
@@ -593,6 +611,7 @@ const mapDomainPostEntry = (
       summary,
       targets,
       altTextByMediaId,
+      targetFirstComments,
       targetIdByKey,
       xOverrides.xThreadFollowUpOverride,
     ),
@@ -600,7 +619,7 @@ const mapDomainPostEntry = (
     dayOfWeek: schedule.dayOfWeek,
     draftPreservedOnFailure: existing?.draftPreservedOnFailure ?? true,
     failureReason: existing?.failureReason ?? fallbackFailureReasonForStatus(summary.status),
-    firstComment: resolveFirstComment(summary.targets, existing),
+    firstComment: resolveFirstComment(summary.targets, targetFirstComments, existing),
     id,
     instagramFormat: resolveInstagramFormat(targets, existing),
     linkedAdCampaignId: existing?.linkedAdCampaignId ?? null,
@@ -1367,11 +1386,86 @@ const buildXOverrideParts = (input: {
 
 const resolveTargetFirstComment = (
   platform: SocialPlatform,
+  socialAccountId: string,
   trimmedFirstComment: string,
-): string | undefined =>
-  trimmedFirstComment.length > 0 && platformRules[platform].followUps?.kind === "comment"
+  targetFirstComments: readonly TargetFirstComment[] | undefined,
+  usedFallbackConnection: boolean,
+): string | undefined => {
+  if (targetFirstComments !== undefined && targetFirstComments.length > 0) {
+    const matched =
+      targetFirstComments.find(
+        (entry) => entry.platform === platform && entry.socialAccountId === socialAccountId,
+      ) ??
+      targetFirstComments.find(
+        (entry) => entry.platform === platform && entry.socialAccountId.trim().length === 0,
+      );
+    if (matched !== undefined) {
+      const trimmed = matched.firstComment.trim();
+      return trimmed.length > 0 ? trimmed : undefined;
+    }
+
+    if (usedFallbackConnection) {
+      const platformEntries = targetFirstComments.filter(
+        (entry) => entry.platform === platform && entry.firstComment.trim().length > 0,
+      );
+      const distinctPlatformComments = new Set(
+        platformEntries.map((entry) => entry.firstComment.trim()),
+      );
+      if (distinctPlatformComments.size === 1) {
+        return platformEntries[0]?.firstComment.trim();
+      }
+    }
+
+    return undefined;
+  }
+
+  return trimmedFirstComment.length > 0 && platformRules[platform].followUps?.kind === "comment"
     ? trimmedFirstComment
     : undefined;
+};
+
+export const resolveTargetAccountsForPlatform = (
+  platform: SocialPlatform,
+  connections: readonly SampleConnection[],
+  existingTargetIdByKey: Readonly<Record<string, string>> | undefined,
+  targetFirstComments: readonly TargetFirstComment[] | undefined,
+) => {
+  const liveAccountIds = new Set(
+    connections.flatMap((item) => (item.platform === platform ? [item.id] : [])),
+  );
+  const preservedIds: string[] = [];
+  const addIfLive = (id: string) => {
+    const trimmed = id.trim();
+    if (trimmed.length > 0 && liveAccountIds.has(trimmed) && !preservedIds.includes(trimmed)) {
+      preservedIds.push(trimmed);
+    }
+  };
+
+  if (existingTargetIdByKey !== undefined) {
+    const prefix = `${platform}:`;
+    for (const key of Object.keys(existingTargetIdByKey)) {
+      if (key.startsWith(prefix)) {
+        addIfLive(key.slice(prefix.length));
+      }
+    }
+  }
+
+  for (const entry of targetFirstComments ?? []) {
+    if (entry.platform === platform) {
+      addIfLive(entry.socialAccountId);
+    }
+  }
+
+  if (preservedIds.length > 0) {
+    return { accountIds: preservedIds, usedFallbackConnection: false };
+  }
+
+  const fallbackConnection = connections.find((item) => item.platform === platform);
+  return {
+    accountIds: fallbackConnection !== undefined ? [fallbackConnection.id] : [],
+    usedFallbackConnection: fallbackConnection !== undefined,
+  };
+};
 
 const resolveStablePostTargetId = (
   platform: SocialPlatform,
@@ -1428,6 +1522,7 @@ const buildPostPartsAndTargets = (input: {
   readonly instagramFormat: "feed" | "reel" | "story";
   readonly mediaIds: readonly string[];
   readonly platforms: readonly SocialPlatform[];
+  readonly targetFirstComments?: readonly TargetFirstComment[] | undefined;
   readonly text: string;
   readonly threadFollowUp: string;
   readonly tiktokMode: "directPost" | "draftInbox";
@@ -1456,38 +1551,42 @@ const buildPostPartsAndTargets = (input: {
   ];
 
   const targets = input.platforms.flatMap((platform) => {
-    const connection = input.connections.find((item) => item.platform === platform);
-    if (connection === undefined) {
-      return [];
-    }
-
-    const options = buildTargetPlatformOptions(platform, input.instagramFormat, input.tiktokMode);
-    const targetFirstComment = resolveTargetFirstComment(platform, trimmedFirstComment);
-    const overrideParts = resolveTargetOverrideParts({
-      ...input,
-      altTextField,
-      hasSelfReply: parts.length > 1,
+    const { accountIds, usedFallbackConnection } = resolveTargetAccountsForPlatform(
       platform,
-      primaryPart,
-      safeMediaIds,
-      targetFirstComment,
-    });
-    const targetId = resolveStablePostTargetId(
-      platform,
-      connection.id,
+      input.connections,
       input.existingTargetIdByKey,
+      input.targetFirstComments,
     );
 
-    return [
-      {
+    return accountIds.map((accountId) => {
+      const options = buildTargetPlatformOptions(platform, input.instagramFormat, input.tiktokMode);
+      const targetFirstComment = resolveTargetFirstComment(
+        platform,
+        accountId,
+        trimmedFirstComment,
+        input.targetFirstComments,
+        usedFallbackConnection,
+      );
+      const overrideParts = resolveTargetOverrideParts({
+        ...input,
+        altTextField,
+        hasSelfReply: parts.length > 1,
+        platform,
+        primaryPart,
+        safeMediaIds,
+        targetFirstComment,
+      });
+      const targetId = resolveStablePostTargetId(platform, accountId, input.existingTargetIdByKey);
+
+      return {
         ...(targetFirstComment !== undefined ? { firstComment: targetFirstComment } : {}),
         ...(options !== undefined ? { options } : {}),
         ...(overrideParts !== undefined ? { overrideParts } : {}),
         platform,
-        socialAccountId: SocialAccountId.make(connection.id),
+        socialAccountId: SocialAccountId.make(accountId),
         targetId,
-      },
-    ];
+      };
+    });
   });
 
   return { parts, targets };
@@ -1506,6 +1605,7 @@ export const savePostRpc = (input: {
   readonly pendingPostId?: string | null | undefined;
   readonly platforms: readonly SocialPlatform[];
   readonly scheduledAt: string | null;
+  readonly targetFirstComments?: readonly TargetFirstComment[] | undefined;
   readonly text: string;
   readonly threadFollowUp: string;
   readonly tiktokMode: "directPost" | "draftInbox";

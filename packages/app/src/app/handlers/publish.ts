@@ -3,6 +3,7 @@ import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { Command } from "effect/ui";
+import { resolveTargetAccountsForPlatform } from "../../api/DomainRpcClient.ts";
 import type { ComposerDraft } from "../../features/composer/ComposerView.ts";
 import {
   evaluateComposerDraft,
@@ -153,25 +154,45 @@ const resolveSingleMediaAltText = (
   return fallbackAlt.length > 0 ? fallbackAlt : undefined;
 };
 
+const filterTargetFirstCommentsForPlatforms = (
+  platforms: readonly SamplePost["platforms"][number][],
+  targetFirstComments: SamplePost["targetFirstComments"],
+): SamplePost["targetFirstComments"] => {
+  if (targetFirstComments === undefined || targetFirstComments.length === 0) {
+    return undefined;
+  }
+
+  const selectedPlatforms = new Set(platforms);
+  const filtered = targetFirstComments.filter(
+    (entry) => selectedPlatforms.has(entry.platform) && entry.firstComment.trim().length > 0,
+  );
+
+  return filtered.length > 0 ? filtered : undefined;
+};
+
 const collectTargetIdByKeyForSavedPost = (
   platforms: readonly SamplePost["platforms"][number][],
   connections: readonly SampleWorkspace["connections"][number][],
   existing?: Readonly<Record<string, string>>,
+  targetFirstComments?: SamplePost["targetFirstComments"],
 ): Readonly<Record<string, string>> | undefined => {
   const result: Record<string, string> = {};
   for (const platform of platforms) {
-    const connection = connections.find((item) => item.platform === platform);
-    if (connection === undefined) {
-      continue;
+    const { accountIds } = resolveTargetAccountsForPlatform(
+      platform,
+      connections,
+      existing,
+      targetFirstComments,
+    );
+    for (const accountId of accountIds) {
+      const key = `${platform}:${accountId}`;
+      const preserved = existing?.[key] ?? existing?.[platform];
+      const safeConnectionId = accountId.replaceAll(/[^A-Za-z0-9_-]/gu, "_");
+      result[key] =
+        preserved !== undefined && preserved.trim().length > 0
+          ? preserved.trim()
+          : `tgt_${platform}_${safeConnectionId}`.slice(0, 128);
     }
-
-    const key = `${platform}:${connection.id}`;
-    const preserved = existing?.[key] ?? existing?.[platform];
-    const safeConnectionId = connection.id.replaceAll(/[^A-Za-z0-9_-]/gu, "_");
-    result[key] =
-      preserved !== undefined && preserved.trim().length > 0
-        ? preserved.trim()
-        : `tgt_${platform}_${safeConnectionId}`.slice(0, 128);
   }
 
   return Object.keys(result).length > 0 ? result : existing;
@@ -211,6 +232,7 @@ const buildSavePostCommandArgs = (input: {
   readonly pendingPostId?: string | null | undefined;
   readonly platforms: readonly SamplePost["platforms"][number][];
   readonly scheduledAt: string | null;
+  readonly targetFirstComments?: SamplePost["targetFirstComments"] | undefined;
   readonly text: string;
   readonly threadFollowUp: string;
   readonly tiktokMode: "directPost" | "draftInbox";
@@ -220,6 +242,10 @@ const buildSavePostCommandArgs = (input: {
   readonly xThreadFollowUpOverride: string | null;
 }) => {
   const trimmedFirstComment = input.firstComment.trim();
+  const activeTargetFirstComments = filterTargetFirstCommentsForPlatforms(
+    input.platforms,
+    input.targetFirstComments,
+  );
 
   return {
     ...(input.altTextByMediaId !== undefined ? { altTextByMediaId: input.altTextByMediaId } : {}),
@@ -237,6 +263,9 @@ const buildSavePostCommandArgs = (input: {
       : {}),
     platforms: [...input.platforms],
     scheduledAt: input.scheduledAt,
+    ...(activeTargetFirstComments !== undefined
+      ? { targetFirstComments: [...activeTargetFirstComments] }
+      : {}),
     text: input.text,
     threadFollowUp: input.threadFollowUp,
     tiktokMode: input.tiktokMode,
@@ -336,10 +365,12 @@ const resolveSavedPostSchedule = (
 
 const optionalSavedPostFields = (
   altTextByMediaId: Readonly<Record<string, string>> | undefined,
+  targetFirstComments: SamplePost["targetFirstComments"],
   targetIdByKey: Readonly<Record<string, string>> | undefined,
   xThreadFollowUpOverride: string | null | undefined,
 ) => ({
   ...(altTextByMediaId !== undefined ? { altTextByMediaId } : {}),
+  ...(targetFirstComments !== undefined ? { targetFirstComments: [...targetFirstComments] } : {}),
   ...(targetIdByKey !== undefined ? { targetIdByKey } : {}),
   ...(xThreadFollowUpOverride !== undefined && xThreadFollowUpOverride !== null
     ? { xThreadFollowUpOverride }
@@ -361,21 +392,31 @@ const buildSavedPostRecord = (input: {
     targetWorkspace?.mediaAssets ?? [],
     existingPost?.altTextByMediaId,
   );
+  const targetFirstComments = filterTargetFirstCommentsForPlatforms(
+    draft.platforms,
+    draft.targetFirstComments,
+  );
   const targetIdByKey = collectTargetIdByKeyForSavedPost(
     draft.platforms,
     targetWorkspace?.connections ?? [],
     existingPost?.targetIdByKey,
+    targetFirstComments,
   );
   const schedule = resolveSavedPostSchedule(status, draft, existingPost, targetTimeZone, seq);
   const trimmedTitle = draft.title.trim();
 
   return {
-    ...optionalSavedPostFields(altTextByMediaId, targetIdByKey, draft.xThreadFollowUpOverride),
+    ...optionalSavedPostFields(
+      altTextByMediaId,
+      targetFirstComments,
+      targetIdByKey,
+      draft.xThreadFollowUpOverride,
+    ),
     canRetry: true,
     ...schedule,
     draftPreservedOnFailure: false,
     failureReason: null,
-    firstComment: draft.firstComment,
+    firstComment: targetFirstComments?.[0]?.firstComment ?? draft.firstComment,
     id: postId,
     instagramFormat: draft.instagramFormat,
     linkedAdCampaignId: existingPost?.linkedAdCampaignId ?? null,
@@ -514,11 +555,14 @@ export const publishHandlers = {
   ChangedComposerFirstComment: (
     $: AppUpdate<"ChangedComposerFirstComment">,
     { value }: AppMsg<"ChangedComposerFirstComment">,
-  ) =>
-    $.evolve({
-      composerDraft: { ...$.model.composerDraft, firstComment: value },
+  ) => {
+    const { targetFirstComments: _clearedTargetComments, ...restDraft } = $.model.composerDraft;
+
+    return $.evolve({
+      composerDraft: { ...restDraft, firstComment: value },
       composerSavedNotice: null,
-    }),
+    });
+  },
 
   ChangedComposerInstagramFormat: (
     $: AppUpdate<"ChangedComposerInstagramFormat">,
@@ -799,6 +843,7 @@ export const publishHandlers = {
             mode: "draft",
             platforms: copy.platforms,
             scheduledAt: null,
+            targetFirstComments: copy.targetFirstComments,
             text: copy.text,
             threadFollowUp: copy.threadFollowUp,
             tiktokMode: copy.tiktokMode,
@@ -1531,6 +1576,7 @@ export const publishHandlers = {
             pendingPostId,
             platforms: draftWithPendingId.platforms,
             scheduledAt: status === "scheduled" ? validatedScheduleIso : null,
+            targetFirstComments: draftWithPendingId.targetFirstComments,
             text: draftWithPendingId.text,
             threadFollowUp: draftWithPendingId.threadFollowUp,
             tiktokMode: draftWithPendingId.tiktokMode,
@@ -1566,6 +1612,11 @@ export const publishHandlers = {
       status === "scheduled" ? validatedScheduleIso : (existingPost?.scheduledAt ?? null);
     const nextScheduledMs = scheduledEpochMsOf(nextScheduledAt);
 
+    const nextTargetFirstComments = filterTargetFirstCommentsForPlatforms(
+      normalizedDraft.platforms,
+      normalizedDraft.targetFirstComments,
+    );
+
     // Preserve existing metadata (`linkedAdCampaignId`, `liveVerified`, `liveVerifiedNote`) on edit!
     const nextPost: SamplePost = {
       ...(nextAltTextByMediaId !== undefined ? { altTextByMediaId: nextAltTextByMediaId } : {}),
@@ -1575,7 +1626,7 @@ export const publishHandlers = {
           : (existingPost?.dayOfWeek ?? normalizedDraft.dayOfWeek),
       draftPreservedOnFailure: false,
       failureReason: null,
-      firstComment: normalizedDraft.firstComment,
+      firstComment: nextTargetFirstComments?.[0]?.firstComment ?? normalizedDraft.firstComment,
       id: postId,
       instagramFormat: normalizedDraft.instagramFormat,
       linkedAdCampaignId: existingPost?.linkedAdCampaignId ?? null,
@@ -1590,6 +1641,9 @@ export const publishHandlers = {
           : "Draft",
       sortOrder: nextScheduledMs ?? existingPost?.sortOrder ?? 202612181000 + seq,
       status,
+      ...(nextTargetFirstComments !== undefined
+        ? { targetFirstComments: [...nextTargetFirstComments] }
+        : {}),
       text: normalizedDraft.text,
       threadFollowUp: normalizedDraft.threadFollowUp,
       tiktokMode: normalizedDraft.tiktokMode,

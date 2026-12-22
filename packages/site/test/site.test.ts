@@ -517,10 +517,42 @@ describe("@peal/site documentation and marketing invariants", () => {
       "Prices exclude any applicable tax"
     );
 
+    const descriptorsSource = readFileSync(
+      path.join(repoRoot, "packages/server/src/http/oauth/descriptors.ts"),
+      "utf-8"
+    );
+
+    const extractPlatformDefaultScopes = (
+      platform: "facebook" | "youtube"
+    ): string[] => {
+      const match = new RegExp(
+        `${platform}:\\s*\\{[\\s\\S]*?defaultScopes:\\s*"(?<scopes>[^"]+)"`,
+        "u"
+      ).exec(descriptorsSource);
+
+      expect(
+        match?.groups?.["scopes"],
+        `defaultScopes for ${platform}`
+      ).toBeTruthy();
+
+      return (match?.groups?.["scopes"] ?? "")
+        .split(/[\s,]+/u)
+        .filter((token) => token.length > 0);
+    };
+
+    const youtubeDescriptorScopes = extractPlatformDefaultScopes("youtube");
+    const facebookDescriptorScopes = extractPlatformDefaultScopes("facebook");
+
+    expect(youtubeDescriptorScopes).toContain(
+      "https://www.googleapis.com/auth/youtube.force-ssl"
+    );
+    expect(facebookDescriptorScopes).not.toContain(
+      "pages_read_user_engagement"
+    );
+
     const requiredGoogleUrls = [
       "https://developers.google.com/terms/api-services-user-data-policy",
-      "https://www.googleapis.com/auth/youtube.upload",
-      "https://www.googleapis.com/auth/youtube.readonly",
+      ...youtubeDescriptorScopes,
       "https://www.googleapis.com/auth/adwords",
       "https://www.youtube.com/t/terms",
       "https://policies.google.com/privacy",
@@ -532,6 +564,12 @@ describe("@peal/site documentation and marketing invariants", () => {
       expect(privacyHtml).toContain(token);
     }
 
+    for (const fbScope of facebookDescriptorScopes) {
+      expect(privacyHtml).toContain(fbScope);
+    }
+
+    expect(privacyHtml).toContain("Facebook permissions we request");
+    expect(privacyHtml).not.toContain("pages_read_user_engagement");
     expect(builtIndexHtml).not.toContain("youtubeAnalytics_v2");
     expect(privacyHtml).not.toContain("youtubeAnalytics_v2");
     expect(termsHtml).toContain("https://www.youtube.com/t/terms");
@@ -944,6 +982,64 @@ describe("@peal/site documentation and marketing invariants", () => {
     expect(normalizedPricingSource).toContain(
       "Prices exclude any applicable tax"
     );
+
+    const descriptorsSource = readFileSync(
+      path.join(repoRoot, "packages/server/src/http/oauth/descriptors.ts"),
+      "utf-8"
+    );
+
+    const privacySource = readFileSync(
+      path.join(siteRoot, "src/pages/legal/privacy-policy.astro"),
+      "utf-8"
+    );
+
+    const platformsSource = readFileSync(
+      path.join(siteRoot, "src/content/docs/platforms.mdx"),
+      "utf-8"
+    );
+
+    for (const scope of [
+      "https://www.googleapis.com/auth/youtube.upload",
+      "https://www.googleapis.com/auth/youtube.readonly",
+      "https://www.googleapis.com/auth/youtube.force-ssl",
+    ]) {
+      expect(descriptorsSource).toContain(scope);
+      expect(indexSource).toContain(scope);
+      expect(privacySource).toContain(scope);
+    }
+
+    for (const fbScope of [
+      "pages_show_list",
+      "pages_read_engagement",
+      "pages_manage_posts",
+      "pages_manage_engagement",
+      "pages_read_user_content",
+    ]) {
+      expect(descriptorsSource).toContain(fbScope);
+      expect(privacySource).toContain(fbScope);
+    }
+
+    expect(descriptorsSource).not.toContain("pages_read_user_engagement");
+    expect(privacySource).not.toContain("pages_read_user_engagement");
+    expect(privacySource).toContain("Facebook permissions we request");
+    expect(platformsSource).toContain("youtube.force-ssl");
+
+    for (const sourceText of [
+      normalizeMarkupText(indexSource),
+      normalizeMarkupText(privacySource),
+      normalizedTermsText,
+      platformsSource,
+    ]) {
+      expect(sourceText).not.toContain(
+        "automated YouTube comment workflows are disabled"
+      );
+      expect(sourceText).not.toContain(
+        "Unattended YouTube comment automations"
+      );
+      expect(sourceText).toContain(
+        "Peal does not reply to, moderate or automatically generate YouTube comments"
+      );
+    }
 
     for (const spec of marketingPlatformSpecs) {
       expect(spec.notes, spec.id).not.toContain("pinned");

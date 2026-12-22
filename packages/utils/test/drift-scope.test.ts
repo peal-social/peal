@@ -190,6 +190,23 @@ describe("computeDriftScope", () => {
     );
   });
 
+  it("maps OAuth scope descriptor changes to homepage, privacy policy, and platforms docs", () => {
+    const result = computeDriftScope([
+      "packages/server/src/http/oauth/descriptors.ts",
+    ]);
+
+    expect(result).toStrictEqual({
+      candidateFiles: [
+        "packages/site/src/content/docs/platforms.mdx",
+        "packages/site/src/pages/index.astro",
+        "packages/site/src/pages/legal/privacy-policy.astro",
+      ],
+      changedAreas: ["oauth-scopes"],
+      changedFiles: ["packages/server/src/http/oauth/descriptors.ts"],
+      shouldRun: true,
+    });
+  });
+
   it("maps OpenAPI contract changes and deduplicates candidates across multiple areas", () => {
     const result = computeDriftScope([
       "./packages/sdk/fern/openapi/openapi.json",

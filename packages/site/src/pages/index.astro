@@ -128,6 +128,11 @@ const googleScopes = [
   },
   {
     purpose:
+      "Used only to post the optional first comment that a workspace member writes for a video, after that video is published. Google's description of this permission also covers editing and deleting videos, ratings, comments and captions. Peal does not use it for any of those.",
+    scope: "https://www.googleapis.com/auth/youtube.force-ssl",
+  },
+  {
+    purpose:
       "Read Google Ads API v26 campaign metrics (read-only by default) and execute explicitly human-approved Change Sheets with 1-click rollback.",
     scope: "https://www.googleapis.com/auth/adwords",
   },
@@ -646,7 +651,10 @@ const agentAuditRows = [
                 HumanSessionRequired
               </code>
               ). Unattended agent, API key, or Remote MCP auto-publishing to
-              YouTube and automated YouTube comment workflows are disabled.
+              YouTube is disabled. Peal does not reply to, moderate or
+              automatically generate YouTube comments. The only comment it posts
+              is the optional first comment on your own video, which a person
+              approves together with the video.
             </p>
             <p class="text-muted-foreground tracking-[-0.02em]">
               Peal never sells Google or YouTube user data and never uses it to

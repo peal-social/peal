@@ -787,6 +787,197 @@ describe("Publishing & Reviews models", () => {
   );
 
   it.effect(
+    "clears YouTube human approval and blocks MCP/API scheduling when firstComment is edited after approval",
+    () => {
+      const ytPostId = PostId.make("post_yt_fc_reapproval");
+      const ytTargetId = PostTargetId.make("tgt_yt_fc_reapproval");
+      const ytAccountId = SocialAccountId.make("sa_yt_fc_reapproval");
+      const ytPostRef = Post.ref(ytPostId);
+      const scheduledAt = DateTime.makeUnsafe("2026-12-16T19:00:00Z");
+
+      return publishingStory(
+        Story.provide(
+          CurrentActor,
+          mcpMember(wsId, ownerId, "owner", "claude", [
+            "workspace:read",
+            "workspace:write",
+            "workspace:publish",
+          ]),
+        ),
+        Story.when(
+          new CreatePost({
+            idempotencyKey: "idem_yt_fc_reapproval",
+            parts: [{ mediaIds: [], text: "YouTube release walkthrough #Shorts" }],
+            postId: ytPostId,
+            targets: [
+              {
+                firstComment: "Original approved first comment",
+                platform: "youtube",
+                socialAccountId: ytAccountId,
+                targetId: ytTargetId,
+              },
+            ],
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          ytPostRef,
+          new PostCreated({
+            idempotencyKey: "idem_yt_fc_reapproval",
+            parts: [{ mediaIds: [], text: "YouTube release walkthrough #Shorts" }],
+            postId: ytPostId,
+            targets: [
+              {
+                firstComment: "Original approved first comment",
+                platform: "youtube",
+                socialAccountId: ytAccountId,
+                targetId: ytTargetId,
+              },
+            ],
+            workspaceId: wsId,
+          }),
+        ),
+        Story.replied({ postId: ytPostId }),
+        // Human reviewer explicitly approves the video + original first comment
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.when(
+          new ReviewPost({
+            comment: "Approved video and comment",
+            decision: "approved",
+            postId: ytPostId,
+            reviewerName: "Maya Chen",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          ytPostRef,
+          new PostReviewed({
+            comment: "Approved video and comment",
+            decision: "approved",
+            postId: ytPostId,
+            reviewerName: "Maya Chen",
+            workspaceId: wsId,
+          }),
+        ),
+        // MCP agent edits ONLY firstComment after human approval
+        Story.provide(
+          CurrentActor,
+          mcpMember(wsId, ownerId, "owner", "claude", [
+            "workspace:read",
+            "workspace:write",
+            "workspace:publish",
+          ]),
+        ),
+        Story.when(
+          new UpdatePost({
+            parts: [{ mediaIds: [], text: "YouTube release walkthrough #Shorts" }],
+            postId: ytPostId,
+            targets: [
+              {
+                firstComment: "Unapproved edited first comment",
+                platform: "youtube",
+                socialAccountId: ytAccountId,
+                targetId: ytTargetId,
+              },
+            ],
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          ytPostRef,
+          new PostUpdated({
+            parts: [{ mediaIds: [], text: "YouTube release walkthrough #Shorts" }],
+            postId: ytPostId,
+            targets: [
+              {
+                firstComment: "Unapproved edited first comment",
+                platform: "youtube",
+                socialAccountId: ytAccountId,
+                targetId: ytTargetId,
+              },
+            ],
+            workspaceId: wsId,
+          }),
+        ),
+        Story.call(PublishDispatcher.cancelScheduledPublish, {
+          postId: ytPostId,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.cancelScheduledPublish, { cancelled: true }),
+        // Scheduling is now blocked until a human approves the edited first comment again
+        Story.when(
+          new SchedulePost({
+            postId: ytPostId,
+            scheduledAt,
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+        ),
+        Story.rejected(
+          new HumanSessionRequired({
+            action: "schedule a YouTube post without explicit human approval",
+          }),
+        ),
+        // Re-approval by a human unlocks scheduling again
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.when(
+          new ReviewPost({
+            comment: "Re-approved after first comment edit",
+            decision: "approved",
+            postId: ytPostId,
+            reviewerName: "Maya Chen",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          ytPostRef,
+          new PostReviewed({
+            comment: "Re-approved after first comment edit",
+            decision: "approved",
+            postId: ytPostId,
+            reviewerName: "Maya Chen",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.provide(
+          CurrentActor,
+          mcpMember(wsId, ownerId, "owner", "claude", ["workspace:publish"]),
+        ),
+        Story.when(
+          new SchedulePost({
+            postId: ytPostId,
+            scheduledAt,
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          ytPostRef,
+          new PostScheduled({
+            approvedByHuman: true,
+            postId: ytPostId,
+            scheduledAt,
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+        ),
+        Story.call(PublishDispatcher.enqueueScheduledPublish, {
+          postId: ytPostId,
+          scheduledAt,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.enqueueScheduledPublish, { queued: true }),
+        Story.call(PublishDispatcher.emitWebhook, {
+          eventType: "post.scheduled",
+          postId: ytPostId,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.emitWebhook, { queued: true }),
+      );
+    },
+  );
+
+  it.effect(
     "resets failed targets to pending on retry and clears approved status on post edit (BUG-058)",
     () => {
       const retryPostId = PostId.make("post_retry_multi");

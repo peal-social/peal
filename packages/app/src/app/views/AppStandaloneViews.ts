@@ -122,6 +122,10 @@ const mapPublicReviewPost = (
   scheduledAtLabel: post.scheduledAtLabel,
   sortOrder: idx + 1,
   status: "inReview",
+  ...(post.targetFirstComments !== undefined && post.targetFirstComments.length > 0
+    ? { targetFirstComments: [...post.targetFirstComments] }
+    : {}),
+  ...(post.targetIdByKey !== undefined ? { targetIdByKey: { ...post.targetIdByKey } } : {}),
   text: post.text,
   threadFollowUp: post.parts?.[1]?.text ?? "",
   tiktokMode: "directPost",

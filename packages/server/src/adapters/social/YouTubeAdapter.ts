@@ -19,6 +19,8 @@ const publishYouTubeFirstComment = (input: {
   readonly creds: ReturnType<typeof GcpCredentials.fromAccessToken>;
   readonly firstComment: string | undefined;
   readonly httpClient: HttpClient.HttpClient;
+  readonly madeForKids: boolean;
+  readonly privacyStatus: "private" | "public" | "unlisted";
   readonly videoId: string;
 }): Effect.Effect<{
   readonly firstCommentId?: string;
@@ -28,6 +30,14 @@ const publishYouTubeFirstComment = (input: {
     const firstCommentText = input.firstComment?.trim();
     if (firstCommentText === undefined || firstCommentText.length === 0) {
       return { warnings: [] };
+    }
+
+    if (input.privacyStatus === "private" || input.madeForKids) {
+      return {
+        warnings: [
+          "First comment skipped: YouTube does not allow comments on private videos or videos made for kids.",
+        ],
+      };
     }
 
     const commentExit = yield* runDistilled(
@@ -64,8 +74,9 @@ const publishYouTubeFirstComment = (input: {
 
 /**
  * YouTube adapter powered by `@distilled.cloud/gcp/youtube_v3`:
- * - Uploads Shorts (`#Shorts` metadata) & standard videos (`insertVideos`)
- * - Verifies live public status (`listVideos`)
+ * - Uploads Shorts (`#Shorts` metadata) & standard videos (`insertVideos` via `youtube.upload`)
+ * - Posts an optional human-approved first comment (`insertCommentThreads` via `youtube.force-ssl`)
+ * - Verifies live public status (`listVideos` via `youtube.readonly`)
  * - Fetches Day-1 video statistics (`views`, `likes`, `comments` via `youtube.readonly` — zero unverified Analytics claims)
  */
 export const makeYouTubeAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformAdapter => ({
@@ -192,6 +203,10 @@ export const makeYouTubeAdapter = (httpClient: HttpClient.HttpClient): SocialPla
       input.targetOptions.platform === "youtube"
         ? (input.targetOptions.privacy ?? "public")
         : "public";
+    const madeForKids =
+      input.targetOptions.platform === "youtube"
+        ? (input.targetOptions.madeForKids ?? false)
+        : false;
     const tags = input.targetOptions.platform === "youtube" ? (input.targetOptions.tags ?? []) : [];
     const isShort =
       input.text.toLowerCase().includes("#shorts") ||
@@ -223,10 +238,7 @@ export const makeYouTubeAdapter = (httpClient: HttpClient.HttpClient): SocialPla
         },
         status: {
           privacyStatus,
-          selfDeclaredMadeForKids:
-            input.targetOptions.platform === "youtube"
-              ? (input.targetOptions.madeForKids ?? false)
-              : false,
+          selfDeclaredMadeForKids: madeForKids,
         },
       }).pipe(GcpRetry.none),
     );
@@ -244,6 +256,8 @@ export const makeYouTubeAdapter = (httpClient: HttpClient.HttpClient): SocialPla
       creds,
       firstComment: input.firstComment,
       httpClient,
+      madeForKids,
+      privacyStatus,
       videoId,
     });
 

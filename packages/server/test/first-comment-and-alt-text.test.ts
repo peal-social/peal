@@ -23,6 +23,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
 import * as Metric from "effect/Metric";
 import * as Redacted from "effect/Redacted";
 import * as TestClock from "effect/testing/TestClock";
@@ -38,6 +39,7 @@ import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.
 import { ServerConfigTest } from "../src/config/ServerConfig.ts";
 import { OperationalStore, OperationalStoreMemory, sha256Hex } from "../src/db/OperationalStore.ts";
 import { makeMemoryPlatformStore, PlatformStore } from "../src/db/PlatformStore.ts";
+import { resolveSocialOAuthScopes } from "../src/http/oauth/descriptors.ts";
 import { MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
 import { MediaStorageMemory } from "../src/media/MediaStorage.ts";
 import { makeAdExecutorMemory, makePealRuntimeInMemory } from "../src/runtime/PealRuntime.ts";
@@ -130,6 +132,7 @@ const makeHarness = (options?: {
 
 const seedWorkspaceAccounts = (input: {
   readonly platforms: readonly SocialPlatform[];
+  readonly scopesByPlatform?: Readonly<Partial<Record<SocialPlatform, string>>>;
   readonly workspaceId: string;
 }) =>
   Effect.gen(function* () {
@@ -199,7 +202,7 @@ const seedWorkspaceAccounts = (input: {
         expiresAtMs: null,
         platform,
         refreshToken: null,
-        scopes: "publish",
+        scopes: input.scopesByPlatform?.[platform] ?? resolveSocialOAuthScopes(platform),
         workspaceId: wsId,
         xAnalyticsOptIn: false,
       });
@@ -455,11 +458,16 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
         const summary = yield* runPostDispatchOnce(10);
         expect(summary.publishedTargets).toBe(7);
 
-        for (const commentPlatform of ["linkedin", "instagram", "facebook", "youtube"] as const) {
+        for (const commentPlatform of ["linkedin", "instagram", "facebook"] as const) {
           const call = harness.calls.find((c) => c.platform === commentPlatform);
           expect(call?.firstComment).toBe("Link in first comment / follow-up");
           expect(call?.threadParts).toBeUndefined();
         }
+
+        // YouTube MUST NOT silently turn part 2 of a multi-part post into a first comment
+        const ytFallbackCall = harness.calls.find((c) => c.platform === "youtube");
+        expect(ytFallbackCall?.firstComment).toBeUndefined();
+        expect(ytFallbackCall?.threadParts).toBeUndefined();
 
         for (const threadPlatform of ["x", "bluesky", "threads"] as const) {
           const call = harness.calls.find((c) => c.platform === threadPlatform);
@@ -762,6 +770,152 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
         const settledView = yield* peal.WorkspacePosts.get(wsId, { headers: ownerHeaders });
         expect(settledView?.posts[expPostId]?.status).toBe("published");
       }).pipe(Effect.provide(harness.fullLayer));
+    },
+  );
+
+  it.effect(
+    "delivers explicit YouTube firstComment when youtube.force-ssl is granted, and publishes without firstComment with warning on legacy Facebook/YouTube tokens",
+    () => {
+      const harness = makeHarness();
+      const warningMessages: string[] = [];
+      const captureLogger = Logger.make<unknown, void>(({ logLevel, message }) => {
+        if (logLevel === "Warn") {
+          const rendered = Array.isArray(message) ? message.map(String).join(" ") : String(message);
+          warningMessages.push(rendered);
+        }
+      });
+
+      return Effect.gen(function* () {
+        yield* TestClock.adjust(Duration.hours(24));
+        const peal = yield* PealApi.Client;
+
+        // 1. Account with explicit YouTube firstComment and youtube.force-ssl scope delivers it
+        const ytGranted = yield* seedWorkspaceAccounts({
+          platforms: ["youtube"],
+          workspaceId: "ws_yt_fc_granted",
+        });
+
+        const grantedPostId = PostId.make("post_yt_fc_granted");
+        yield* peal.CreatePost(
+          new CreatePost({
+            idempotencyKey: "idem_yt_fc_granted",
+            parts: [{ mediaIds: [], text: "YouTube demo video" }],
+            postId: grantedPostId,
+            targets: [
+              {
+                firstComment: "  Chapters: 00:00 Intro, 01:20 Walkthrough  ",
+                platform: "youtube",
+                socialAccountId: ytGranted.accountOf("youtube"),
+                targetId: PostTargetId.make("tgt_yt_fc_granted"),
+              },
+            ],
+            workspaceId: ytGranted.wsId,
+          }),
+          { headers: ytGranted.ownerHeaders },
+        );
+
+        const now1 = yield* DateTime.now;
+        yield* peal.SchedulePost(
+          new SchedulePost({
+            postId: grantedPostId,
+            scheduledAt: now1,
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: ytGranted.wsId,
+          }),
+          { headers: ytGranted.ownerHeaders },
+        );
+        yield* waitForPendingJob(harness.runtime, `pub_${ytGranted.wsId}_${grantedPostId}`);
+        yield* TestClock.adjust("1 minute");
+
+        const missingScopeMetric = Metric.withAttributes(workerOpFailuresTotal, {
+          operation: "first_comment_scope_missing",
+          worker: "post-dispatch",
+        });
+        const beforeMissingScopeCount = (yield* Metric.value(missingScopeMetric)).count;
+
+        const grantedSummary = yield* runPostDispatchOnce(10);
+        expect(grantedSummary.publishedTargets).toBe(1);
+        expect((yield* Metric.value(missingScopeMetric)).count).toBe(beforeMissingScopeCount);
+
+        const ytGrantedCall = harness.calls.find(
+          (c) => c.platform === "youtube" && c.text === "YouTube demo video",
+        );
+        expect(ytGrantedCall?.firstComment).toBe("Chapters: 00:00 Intro, 01:20 Walkthrough");
+
+        // 2. Legacy Facebook and YouTube accounts without first-comment scopes still publish the main post,
+        // omit firstComment, and record the reconnect warning metric.
+        const legacy = yield* seedWorkspaceAccounts({
+          platforms: ["facebook", "youtube"],
+          scopesByPlatform: {
+            facebook: "pages_show_list,pages_read_engagement,pages_manage_posts",
+            youtube:
+              "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly",
+          },
+          workspaceId: "ws_fc_legacy_scopes",
+        });
+
+        const legacyPostId = PostId.make("post_fc_legacy_1");
+        yield* peal.CreatePost(
+          new CreatePost({
+            idempotencyKey: "idem_fc_legacy_1",
+            parts: [{ mediaIds: [], text: "Legacy scope post body" }],
+            postId: legacyPostId,
+            targets: [
+              {
+                firstComment: "Facebook comment needing reconnect",
+                platform: "facebook",
+                socialAccountId: legacy.accountOf("facebook"),
+                targetId: PostTargetId.make("tgt_legacy_fb"),
+              },
+              {
+                firstComment: "YouTube comment needing reconnect",
+                platform: "youtube",
+                socialAccountId: legacy.accountOf("youtube"),
+                targetId: PostTargetId.make("tgt_legacy_yt"),
+              },
+            ],
+            workspaceId: legacy.wsId,
+          }),
+          { headers: legacy.ownerHeaders },
+        );
+
+        const now2 = yield* DateTime.now;
+        yield* peal.SchedulePost(
+          new SchedulePost({
+            postId: legacyPostId,
+            scheduledAt: now2,
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: legacy.wsId,
+          }),
+          { headers: legacy.ownerHeaders },
+        );
+        yield* waitForPendingJob(harness.runtime, `pub_${legacy.wsId}_${legacyPostId}`);
+        yield* TestClock.adjust("1 minute");
+
+        const legacySummary = yield* runPostDispatchOnce(10);
+        expect(legacySummary.publishedTargets).toBe(2);
+        expect((yield* Metric.value(missingScopeMetric)).count).toBe(beforeMissingScopeCount + 2);
+        const reconnectWarnings = warningMessages.filter((msg) =>
+          msg.includes(
+            "First comment not posted. Reconnect this account to allow Peal to post comments.",
+          ),
+        );
+        expect(reconnectWarnings).toHaveLength(2);
+
+        const legacyFbCall = harness.calls.find(
+          (c) => c.platform === "facebook" && c.text === "Legacy scope post body",
+        );
+        const legacyYtCall = harness.calls.find(
+          (c) => c.platform === "youtube" && c.text === "Legacy scope post body",
+        );
+        expect(legacyFbCall?.firstComment).toBeUndefined();
+        expect(legacyYtCall?.firstComment).toBeUndefined();
+      }).pipe(
+        Effect.provide([
+          harness.fullLayer,
+          Logger.layer([captureLogger], { mergeWithExisting: false }),
+        ]),
+      );
     },
   );
 });
