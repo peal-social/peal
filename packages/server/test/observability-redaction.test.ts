@@ -137,6 +137,9 @@ describe("Observability telemetry redaction", () => {
   it("scrubs review (rev_), connect (con_), and SCIM (peal_scim_) tokens from text and OTLP payloads", () => {
     const syntheticReviewToken = "rev_synthetic_0123456789abcdef01234567";
     const syntheticConnectToken = "con_synthetic_0123456789abcdef01234567";
+    const syntheticSocialSessionToken = "cs_0123456789abcdef01234567";
+    const syntheticAdSessionToken = "acs_0123456789abcdef0123";
+    const safeProposalId = "acs_prop_0123456789abcdef";
     const syntheticScimToken = "peal_scim_synthetic_0123456789abcdef01234567";
 
     expect(
@@ -145,6 +148,15 @@ describe("Observability telemetry redaction", () => {
     expect(redactTelemetryText(`/api/public/connect/${syntheticConnectToken}/social/x/start`)).toBe(
       "/api/public/connect/[REDACTED]/social/x/start",
     );
+    expect(
+      redactTelemetryText(
+        `https://api.peal.example/v1/connect-sessions/${syntheticSocialSessionToken}/finalize`,
+      ),
+    ).toBe("https://api.peal.example/v1/connect-sessions/[REDACTED]/finalize");
+    expect(redactTelemetryText(`https://app.peal.example/connect/${syntheticAdSessionToken}`)).toBe(
+      "https://app.peal.example/connect/[REDACTED]",
+    );
+    expect(redactTelemetryText(`proposal=${safeProposalId}`)).toBe(`proposal=${safeProposalId}`);
     expect(redactTelemetryText(`token ${syntheticScimToken} x`)).toBe("token [REDACTED] x");
 
     const otlpPayload = JSON.stringify({
@@ -165,6 +177,22 @@ describe("Observability telemetry redaction", () => {
                       value: {
                         stringValue: `https://api.peal.example/api/public/connect/${syntheticConnectToken}/ads/meta/start`,
                       },
+                    },
+                    {
+                      key: "http.route.session",
+                      value: {
+                        stringValue: `https://api.peal.example/v1/connect-sessions/${syntheticSocialSessionToken}`,
+                      },
+                    },
+                    {
+                      key: "http.route.ad_session",
+                      value: {
+                        stringValue: `https://app.peal.example/connect/${syntheticAdSessionToken}`,
+                      },
+                    },
+                    {
+                      key: "peal.proposal_id",
+                      value: { stringValue: safeProposalId },
                     },
                     { key: "http.response.status_code", value: { intValue: 200 } },
                   ],
@@ -190,9 +218,14 @@ describe("Observability telemetry redaction", () => {
     const redacted = Option.getOrThrow(redactOtlpPayloadJson(otlpPayload));
     expect(redacted).not.toContain(syntheticReviewToken);
     expect(redacted).not.toContain(syntheticConnectToken);
+    expect(redacted).not.toContain(syntheticSocialSessionToken);
+    expect(redacted).not.toContain(syntheticAdSessionToken);
     expect(redacted).not.toContain(syntheticScimToken);
     expect(redacted).toContain("/api/public/review/[REDACTED]");
     expect(redacted).toContain("/api/public/connect/[REDACTED]/ads/meta/start");
+    expect(redacted).toContain("/v1/connect-sessions/[REDACTED]");
+    expect(redacted).toContain("/connect/[REDACTED]");
+    expect(redacted).toContain(safeProposalId);
     expect(redacted).toContain('"intValue":200');
   });
 

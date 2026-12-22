@@ -2125,8 +2125,8 @@ export const OperationalStorePostgres: Layer.Layer<
         );
       },
 
-      revokeApiKey: (id) =>
-        sql`UPDATE peal_api_keys SET revoked = true WHERE id = ${id}`.pipe(
+      revokeApiKey: (workspaceId, id) =>
+        sql`UPDATE peal_api_keys SET revoked = true WHERE id = ${id} AND workspace_id = ${workspaceId}`.pipe(
           Effect.asVoid,
           Effect.mapError(mapSqlError),
         ),

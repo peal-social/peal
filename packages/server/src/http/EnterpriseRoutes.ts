@@ -26,6 +26,7 @@ import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import {
   ALLOWED_MEDIA_MIME_TYPES,
   MediaStorage,
+  isSafeMediaObjectKey,
   validateMediaUpload,
 } from "../media/MediaStorage.ts";
 import { PublicHttp, validateOutboundUrl } from "../outbound/PublicHttp.ts";
@@ -871,6 +872,12 @@ export const EnterpriseRoutes = HttpRouter.use(
       return record.publicUrl;
     };
 
+    const isOwnedMediaAsset = (
+      asset: { readonly objectKey: string } | null,
+      workspaceId: string,
+    ): asset is { readonly objectKey: string } =>
+      asset !== null && isSafeMediaObjectKey(asset.objectKey, workspaceId);
+
     yield* router.add("GET", "/api/media/view/:workspaceId/:assetId", (request) =>
       Effect.gen(function* () {
         const params = yield* HttpRouter.params;
@@ -897,7 +904,7 @@ export const EnterpriseRoutes = HttpRouter.use(
             ),
           );
 
-        if (asset === null) {
+        if (!isOwnedMediaAsset(asset, workspaceId)) {
           return HttpServerResponse.jsonUnsafe({ error: "Media asset not found" }, { status: 404 });
         }
 
@@ -1739,7 +1746,7 @@ export const EnterpriseRoutes = HttpRouter.use(
         }
 
         yield* auth
-          .revokeApiKey(ApiKeyId.make(keyId))
+          .revokeApiKey(WorkspaceId.make(workspaceId), ApiKeyId.make(keyId))
           .pipe(
             Effect.mapError((err) =>
               HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),

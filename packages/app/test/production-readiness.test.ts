@@ -73,6 +73,7 @@ import {
   scrubClientRoute,
   scrubClientUrl,
   scrubPostHogEvent,
+  scrubPostHogNetworkRequest,
 } from "../src/telemetry/PostHogClient.ts";
 
 const makeTestAppLayer = (initialPath: string) =>
@@ -800,6 +801,92 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
     );
     assert.equal(scrubbedAutocapture.$set_once?.["$initial_pathname"], "/invite/:token");
     assert.equal(scrubbedAutocapture.$set_once?.["$initial_referrer"], "https://mail.example/open");
+
+    const socialSessionToken = "cs_0123456789abcdef01234567";
+    const adSessionToken = "acs_0123456789abcdef0123";
+    const safeProposalId = "acs_prop_0123456789abcdef";
+
+    interface CyclicTelemetryNode {
+      readonly nestedUrl: string;
+      self?: CyclicTelemetryNode;
+    }
+
+    const cyclicNode: CyclicTelemetryNode = {
+      nestedUrl: `https://app.peal.example/connect/${socialSessionToken}?connected=instagram`,
+    };
+    cyclicNode.self = cyclicNode;
+
+    const fullEvent = scrubPostHogEvent({
+      event: "$web_vitals",
+      properties: {
+        $elements_chain: `a:attr__href="https://app.peal.example/invite/${inviteToken}?email=${inviteEmail}&workspace=acme";href="https://app.peal.example/connect/${socialSessionToken}?connected=x";data-note="${adSessionToken}"`,
+        $external_click_url: `https://app.peal.example/review/${reviewToken}?from=email`,
+        $groups: { workspace: "ws_123" },
+        $heatmap_data: {
+          [`https://app.peal.example/review/${reviewToken}?source=email`]: [{ x: 10, y: 20 }],
+          [`https://app.peal.example/connect/${adSessionToken}?network=meta`]: [{ x: 30, y: 40 }],
+          [`https://app.peal.example/invite/${inviteToken}?email=${inviteEmail}`]: [
+            { x: 50, y: 60 },
+          ],
+        },
+        $process_person_profile: true,
+        $session_entry_pathname: `/connect/${socialSessionToken}`,
+        $session_entry_referrer: `https://mail.example/click?token=${reviewToken}`,
+        $session_entry_url: `https://app.peal.example/invite/${inviteToken}?email=${inviteEmail}`,
+        $web_vitals_LCP_event: {
+          $current_url: `https://app.peal.example/review/${reviewToken}?ref=client`,
+          proposalId: safeProposalId,
+        },
+        cyclicNode,
+        proposalId: safeProposalId,
+      },
+      uuid: "evt_synthetic_full",
+    });
+
+    const fullJson = JSON.stringify(fullEvent);
+    assert.notInclude(fullJson, reviewToken);
+    assert.notInclude(fullJson, connectToken);
+    assert.notInclude(fullJson, inviteToken);
+    assert.notInclude(fullJson, inviteEmail);
+    assert.notInclude(fullJson, socialSessionToken);
+    assert.notInclude(fullJson, adSessionToken);
+    assert.include(fullJson, safeProposalId);
+    assert.deepStrictEqual(fullEvent.properties["$groups"], { workspace: "ws_123" });
+    assert.equal(fullEvent.properties["$process_person_profile"], true);
+    assert.equal(
+      fullEvent.properties["$session_entry_url"],
+      "https://app.peal.example/invite/:token",
+    );
+    assert.equal(fullEvent.properties["$session_entry_pathname"], "/connect/:token");
+    assert.equal(fullEvent.properties["$session_entry_referrer"], "https://mail.example/click");
+    assert.equal(
+      fullEvent.properties["$external_click_url"],
+      "https://app.peal.example/review/:token",
+    );
+
+    const scrubbedNetReq = scrubPostHogNetworkRequest({
+      duration: 42,
+      entryType: "resource",
+      method: "GET",
+      name: `https://api.peal.example/v1/connect-sessions/${socialSessionToken}?email=${inviteEmail}`,
+      startTime: 100,
+    });
+    assert.equal(scrubbedNetReq.name, "https://api.peal.example/v1/connect-sessions/:token");
+    assert.notInclude(scrubbedNetReq.name, socialSessionToken);
+    assert.notInclude(scrubbedNetReq.name, inviteEmail);
+
+    const scrubbedAdNetReq = scrubPostHogNetworkRequest({
+      duration: 18,
+      entryType: "resource",
+      method: "POST",
+      name: `https://api.peal.example/api/public/connect/${adSessionToken}/ads/meta/start?foo=bar`,
+      startTime: 120,
+    });
+    assert.equal(
+      scrubbedAdNetReq.name,
+      "https://api.peal.example/api/public/connect/:token/ads/meta/start",
+    );
+    assert.notInclude(scrubbedAdNetReq.name, adSessionToken);
   });
 
   it.effect("navigates Calendar Week Prev/Next/Today and switches to a 7-column Month grid", () =>

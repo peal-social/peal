@@ -49,7 +49,10 @@ export interface AuthServiceShape {
   readonly registerSession: (record: SessionRecord) => Effect.Effect<void>;
   readonly registerVisitorToken: (record: VisitorTokenRecord) => Effect.Effect<void>;
   readonly resolveHeaders: (headers: Headers.Headers) => Effect.Effect<Actor, NotSignedIn>;
-  readonly revokeApiKey: (apiKeyId: ApiKeyId) => Effect.Effect<void, OperationalStoreError>;
+  readonly revokeApiKey: (
+    workspaceId: WorkspaceId,
+    apiKeyId: ApiKeyId,
+  ) => Effect.Effect<void, OperationalStoreError>;
 }
 
 /**

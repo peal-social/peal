@@ -9,9 +9,13 @@ import {
 import { ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import { TimeZone } from "@peal/shared/TimeZone";
 import * as ConfigProvider from "effect/ConfigProvider";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
+import * as Metric from "effect/Metric";
+import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -20,6 +24,7 @@ import { AuthService, AuthServiceMemory, SessionLive } from "../src/auth/AuthSer
 import { PealBetterAuthLive } from "../src/auth/EnterpriseAuth.ts";
 import { TokenVault, TokenVaultLive } from "../src/auth/TokenVault.ts";
 import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
+import type { ServerConfigValues } from "../src/config/ServerConfig.ts";
 import { ServerConfigSchema, ServerConfigTest } from "../src/config/ServerConfig.ts";
 import type { OperationalStoreShape } from "../src/db/OperationalStore.ts";
 import {
@@ -28,7 +33,7 @@ import {
   OperationalStoreMemory,
   sha256Hex,
 } from "../src/db/OperationalStore.ts";
-import { syncDomainCommandPayload } from "../src/http/DomainSync.ts";
+import { domainSyncErrorsCounter, syncDomainCommandPayload } from "../src/http/DomainSync.ts";
 import { PealFullServerRoutes, PealServerRoutes } from "../src/http/PealHttpServer.ts";
 import type { MailerShape } from "../src/mail/Mailer.ts";
 import {
@@ -92,6 +97,7 @@ const createSyncWorkspace = (handler: WebHandler, slug: string) =>
   });
 
 const makeFullDomainSyncHarness = (options: {
+  readonly config?: Partial<ServerConfigValues>;
   readonly mailerLayer?: Layer.Layer<Mailer>;
   readonly storeLayer?: Layer.Layer<OperationalStore>;
   readonly strictDomainSync: boolean;
@@ -107,6 +113,7 @@ const makeFullDomainSyncHarness = (options: {
     apiUrl: "https://api.peal.example",
     appUrl: "https://app.peal.example",
     strictDomainSync: options.strictDomainSync,
+    ...options.config,
   });
 
   const coreInfra = Layer.mergeAll(
@@ -240,35 +247,40 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
   );
 
   it.live(
-    "returns HTTP 500 DomainSyncError on /v1, /rpc, and /api/mcp when strictDomainSync is true and Mailer fails",
+    "keeps InviteMember and ProposeAdChange 200 on Mailer failures/defects while incrementing domainSyncErrorsCounter, and keeps OperationalStore failures strict 500 across /v1, /rpc, and /api/mcp",
     () =>
       Effect.gen(function* () {
-        const harness = makeFullDomainSyncHarness({
+        const readErrorCount = (command: string) =>
+          Metric.value(Metric.withAttributes(domainSyncErrorsCounter, { command })).pipe(
+            Effect.map((state) => state.count),
+          );
+
+        const inviteErrorsBefore = yield* readErrorCount("InviteMember");
+        const proposeErrorsBefore = yield* readErrorCount("ProposeAdChange");
+
+        const mailHarness = makeFullDomainSyncHarness({
           mailerLayer: FailingMailerLayer,
           strictDomainSync: true,
         });
-        const { dispose, handler } = HttpRouter.toWebHandler(harness.routesLayer, {
-          disableLogger: true,
-        });
-        yield* Effect.addFinalizer(() => Effect.promise(dispose));
+        const { dispose: disposeMail, handler: mailHandler } = HttpRouter.toWebHandler(
+          mailHarness.routesLayer,
+          { disableLogger: true },
+        );
+        yield* Effect.addFinalizer(() => Effect.promise(disposeMail));
 
-        const wsRes = yield* createSyncWorkspace(handler, "strict-sync-ws");
+        const wsRes = yield* createSyncWorkspace(mailHandler, "mail-best-effort-ws");
         expect(wsRes.status).toBe(200);
 
-        const inviteRes = yield* postV1(handler, "InviteMember", "owner_token", {
+        const inviteRes = yield* postV1(mailHandler, "InviteMember", "owner_token", {
           email: "teammate@strict.example",
           invitationId: "inv_strict_1",
           role: "editor",
           workspaceId: wsId,
         });
-        expect(inviteRes.status).toBe(500);
-        const rawBody = yield* Effect.promise(() => inviteRes.json());
-        const body = Schema.decodeUnknownSync(DomainSyncErrorResponseSchema)(rawBody);
-        expect(body.commandName).toBe("InviteMember");
-        expect(body.reason).toContain("MailDeliveryError: SMTP downstream unavailable");
+        expect(inviteRes.status).toBe(200);
 
         const rpcRes = yield* Effect.promise(() =>
-          handler(
+          mailHandler(
             new Request("https://api.peal.example/rpc", {
               body: `${JSON.stringify({
                 _tag: "Request",
@@ -292,13 +304,10 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
             }),
           ),
         );
-        expect(rpcRes.status).toBe(500);
-        const rawRpcBody = yield* Effect.promise(() => rpcRes.json());
-        const rpcBody = Schema.decodeUnknownSync(DomainSyncErrorResponseSchema)(rawRpcBody);
-        expect(rpcBody.commandName).toBe("InviteMember");
+        expect(rpcRes.status).toBe(200);
 
         const initRes = yield* Effect.promise(() =>
-          handler(
+          mailHandler(
             new Request("https://api.peal.example/api/mcp", {
               body: JSON.stringify({
                 id: 1,
@@ -324,7 +333,7 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         yield* Effect.promise(() => initRes.text());
 
         const mcpRes = yield* Effect.promise(() =>
-          handler(
+          mailHandler(
             new Request("https://api.peal.example/api/mcp", {
               body: JSON.stringify({
                 id: 2,
@@ -344,7 +353,7 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
                       proposalId: "prop_strict_1",
                       proposedDailyBudgetCents: 1500,
                       proposedValue: "1500",
-                      rationale: "Test strict MCP sync",
+                      rationale: "Test best-effort mail MCP sync",
                       targetRef: "adset_strict_1",
                       workspaceId: wsId,
                     },
@@ -363,27 +372,139 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
             }),
           ),
         );
-        expect(mcpRes.status).toBe(500);
-        const rawMcpBody = yield* Effect.promise(() => mcpRes.json());
-        const mcpBody = Schema.decodeUnknownSync(DomainSyncErrorResponseSchema)(rawMcpBody);
-        expect(mcpBody.commandName).toBe("ProposeAdChange");
-        expect(mcpBody.reason).toContain("MailDeliveryError: SMTP downstream unavailable");
+        expect(mcpRes.status).toBe(200);
+
+        const inviteErrorsAfter = yield* readErrorCount("InviteMember");
+        const proposeErrorsAfter = yield* readErrorCount("ProposeAdChange");
+        expect(inviteErrorsAfter - inviteErrorsBefore).toBeGreaterThanOrEqual(2);
+        expect(proposeErrorsAfter - proposeErrorsBefore).toBeGreaterThanOrEqual(1);
+
+        // Defecting mailer also succeeds (200) without failing already-committed commands
+        const defectMailHarness = makeFullDomainSyncHarness({
+          mailerLayer: DefectingMailerLayer,
+          strictDomainSync: true,
+        });
+        const { dispose: disposeDefectMail, handler: defectMailHandler } = HttpRouter.toWebHandler(
+          defectMailHarness.routesLayer,
+          { disableLogger: true },
+        );
+        yield* Effect.addFinalizer(() => Effect.promise(disposeDefectMail));
+
+        const wsDefectMail = yield* createSyncWorkspace(defectMailHandler, "defect-mail-ws");
+        expect(wsDefectMail.status).toBe(200);
+
+        const defectInviteRes = yield* postV1(defectMailHandler, "InviteMember", "owner_token", {
+          email: "defect-mail@strict.example",
+          invitationId: "inv_defect_mail_1",
+          role: "editor",
+          workspaceId: wsId,
+        });
+        expect(defectInviteRes.status).toBe(200);
+
+        // OperationalStore failures MUST remain strict (500) across /v1, /rpc, and /api/mcp
+        const failingStoreLayer: Layer.Layer<OperationalStore> = Layer.effect(
+          OperationalStore,
+          Effect.gen(function* () {
+            const inner = yield* OperationalStore;
+
+            return {
+              ...inner,
+              saveApiKey: () =>
+                Effect.fail(new OperationalStoreError({ reason: "DB write unavailable" })),
+            };
+          }),
+        ).pipe(Layer.provide(OperationalStoreMemory));
+
+        const storeHarness = makeFullDomainSyncHarness({
+          storeLayer: failingStoreLayer,
+          strictDomainSync: true,
+        });
+        const { dispose: disposeStore, handler: storeHandler } = HttpRouter.toWebHandler(
+          storeHarness.routesLayer,
+          { disableLogger: true },
+        );
+        yield* Effect.addFinalizer(() => Effect.promise(disposeStore));
+
+        const wsStoreRes = yield* createSyncWorkspace(storeHandler, "strict-store-ws");
+        expect(wsStoreRes.status).toBe(200);
+
+        const storeV1Res = yield* postV1(storeHandler, "IssueApiKey", "owner_token", {
+          apiKeyId: "key_strict_v1",
+          digest: "digest_strict_v1",
+          label: "Strict V1",
+          prefix: "peal_sk_v1",
+          scopes: ["workspace:read"],
+          workspaceId: wsId,
+        });
+        expect(storeV1Res.status).toBe(500);
+        const rawV1Body = yield* Effect.promise(() => storeV1Res.json());
+        const v1Body = Schema.decodeUnknownSync(DomainSyncErrorResponseSchema)(rawV1Body);
+        expect(v1Body.commandName).toBe("IssueApiKey");
+        expect(v1Body.reason).toContain("DB write unavailable");
+
+        const storeRpcRes = yield* Effect.promise(() =>
+          storeHandler(
+            new Request("https://api.peal.example/rpc", {
+              body: `${JSON.stringify({
+                _tag: "Request",
+                headers: [],
+                id: "rpc_strict_store_1",
+                payload: {
+                  input: {
+                    apiKeyId: "key_strict_rpc",
+                    digest: "digest_strict_rpc",
+                    label: "Strict RPC",
+                    prefix: "peal_sk_rpc",
+                    scopes: ["workspace:read"],
+                    workspaceId: wsId,
+                  },
+                },
+                tag: "IssueApiKey",
+              })}\n`,
+              headers: {
+                authorization: "Bearer owner_token",
+                "content-type": "application/ndjson",
+              },
+              method: "POST",
+            }),
+          ),
+        );
+        expect(storeRpcRes.status).toBe(500);
+        const rawRpcBody = yield* Effect.promise(() => storeRpcRes.json());
+        const rpcBody = Schema.decodeUnknownSync(DomainSyncErrorResponseSchema)(rawRpcBody);
+        expect(rpcBody.commandName).toBe("IssueApiKey");
       }).pipe(Effect.scoped),
   );
 
   it.live(
-    "enforces strict (500) vs resilient (200) mode for both typed errors and unexpected defects",
+    "enforces strict (500) vs resilient (200) mode for both typed OperationalStore errors and unexpected defects",
     () =>
       Effect.gen(function* () {
+        const makeFailingSaveKeyStore = (mode: "defect" | "error"): Layer.Layer<OperationalStore> =>
+          Layer.effect(
+            OperationalStore,
+            Effect.gen(function* () {
+              const inner = yield* OperationalStore;
+
+              return {
+                ...inner,
+                saveApiKey: () =>
+                  mode === "defect"
+                    ? Effect.die("unexpected operational store crash")
+                    : Effect.fail(new OperationalStoreError({ reason: "store write failed" })),
+              };
+            }),
+          ).pipe(Layer.provide(OperationalStoreMemory));
+
         const cases = [
-          { expected: 500, mailerLayer: DefectingMailerLayer, slug: "def-strict", strict: true },
-          { expected: 200, mailerLayer: DefectingMailerLayer, slug: "def-resil", strict: false },
-          { expected: 200, mailerLayer: FailingMailerLayer, slug: "err-resil", strict: false },
+          { expected: 500, mode: "defect" as const, slug: "def-strict", strict: true },
+          { expected: 200, mode: "defect" as const, slug: "def-resil", strict: false },
+          { expected: 200, mode: "error" as const, slug: "err-resil", strict: false },
         ] as const;
 
         for (const entry of cases) {
           const harness = makeFullDomainSyncHarness({
-            mailerLayer: entry.mailerLayer,
+            storeLayer: makeFailingSaveKeyStore(entry.mode),
             strictDomainSync: entry.strict,
           });
           const { dispose, handler } = HttpRouter.toWebHandler(harness.routesLayer, {
@@ -394,13 +515,15 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
           const wsRes = yield* createSyncWorkspace(handler, entry.slug);
           expect(wsRes.status).toBe(200);
 
-          const inviteRes = yield* postV1(handler, "InviteMember", "owner_token", {
-            email: `${entry.slug}@sync.example`,
-            invitationId: `inv_${entry.slug}`,
-            role: "editor",
+          const keyRes = yield* postV1(handler, "IssueApiKey", "owner_token", {
+            apiKeyId: `key_${entry.slug}`,
+            digest: `digest_${entry.slug}`,
+            label: `Key ${entry.slug}`,
+            prefix: "peal_sk_md",
+            scopes: ["workspace:read"],
             workspaceId: wsId,
           });
-          expect(inviteRes.status).toBe(entry.expected);
+          expect(keyRes.status).toBe(entry.expected);
         }
       }).pipe(Effect.scoped),
   );
@@ -1146,7 +1269,7 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
 
             return {
               ...inner,
-              revokeApiKey: (apiKeyId) => {
+              revokeApiKey: (_workspaceId, apiKeyId) => {
                 revokeApiKeyAttempts += 1;
                 return Effect.fail(
                   new OperationalStoreError({
@@ -1527,6 +1650,501 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
           ),
         );
         expect(publicRouteConnect.status).toBe(200);
+      }).pipe(Effect.scoped),
+  );
+
+  it.live(
+    "blocks cross-workspace API key revocation via IssueApiKey + RevokeApiKey replay (R1-F3)",
+    () =>
+      Effect.gen(function* () {
+        const harness = makeFullDomainSyncHarness({ strictDomainSync: false });
+        const { dispose, handler } = HttpRouter.toWebHandler(harness.routesLayer, {
+          disableLogger: true,
+        });
+        yield* Effect.addFinalizer(() => Effect.promise(dispose));
+        yield* Effect.promise(() => handler(new Request("https://api.peal.example/healthz")));
+
+        const wsVictim = WorkspaceId.make("ws_victim_keys");
+        const wsAttacker = WorkspaceId.make("ws_attacker_keys");
+        const victimOwner = UserId.make("usr_victim_owner");
+        const attackerOwner = UserId.make("usr_attacker_owner");
+
+        const { auth, store } = harness.getCaptured();
+        yield* auth.registerSession({
+          secondFactor: true,
+          token: "victim_person",
+          userId: victimOwner,
+        });
+        yield* auth.registerSession({
+          email: "victim@sync.example",
+          role: "owner",
+          secondFactor: true,
+          token: "victim_owner",
+          userId: victimOwner,
+          workspaceId: wsVictim,
+        });
+        yield* auth.registerSession({
+          secondFactor: true,
+          token: "attacker_person",
+          userId: attackerOwner,
+        });
+        yield* auth.registerSession({
+          email: "attacker@sync.example",
+          role: "owner",
+          secondFactor: true,
+          token: "attacker_owner",
+          userId: attackerOwner,
+          workspaceId: wsAttacker,
+        });
+
+        expect(
+          (yield* postV1(handler, "CreateWorkspace", "victim_person", {
+            name: "Victim Workspace",
+            ownerId: victimOwner,
+            slug: "victim-keys",
+            timeZone: "UTC",
+            workspaceId: wsVictim,
+          })).status,
+        ).toBe(200);
+        expect(
+          (yield* postV1(handler, "CreateWorkspace", "attacker_person", {
+            name: "Attacker Workspace",
+            ownerId: attackerOwner,
+            slug: "attacker-keys",
+            timeZone: "UTC",
+            workspaceId: wsAttacker,
+          })).status,
+        ).toBe(200);
+
+        const victimDigest = yield* sha256Hex("sk_test_synthetic_victim_secret");
+        // Victim key created via EnterpriseRoutes (persisted directly in OperationalStore)
+        yield* store.saveApiKey({
+          createdAtIso: "2026-12-20T00:00:00.000Z",
+          id: "key_shared_victim_id",
+          lastUsedAtIso: null,
+          name: "Victim Key",
+          prefix: "sk_test_syn",
+          revoked: false,
+          role: "owner",
+          scopes: ["workspace:read"],
+          secretHash: victimDigest,
+          userId: victimOwner,
+          workspaceId: wsVictim,
+        });
+
+        // Attacker replays cross-workspace IssueApiKey + RevokeApiKey using victim's apiKeyId
+        const attackerDigest = yield* sha256Hex("sk_test_synthetic_attacker_secret");
+        const issueAttackRes = yield* postV1(handler, "IssueApiKey", "attacker_owner", {
+          apiKeyId: "key_shared_victim_id",
+          digest: attackerDigest,
+          label: "Attacker Collision",
+          prefix: "sk_test_atk",
+          scopes: ["workspace:read"],
+          workspaceId: wsAttacker,
+        });
+        expect(issueAttackRes.status).toBe(200);
+        const revokeAttackRes = yield* postV1(handler, "RevokeApiKey", "attacker_owner", {
+          apiKeyId: "key_shared_victim_id",
+          workspaceId: wsAttacker,
+        });
+        expect(revokeAttackRes.status).toBe(200);
+
+        // Victim's API key must remain active and resolvable
+        const victimKey = yield* store.findApiKeyByHash(victimDigest);
+        expect(victimKey).not.toBeNull();
+        expect(victimKey?.workspaceId).toBe(wsVictim);
+        expect(victimKey?.revoked).toBe(false);
+
+        const victimAuthCtx = yield* store.resolveApiKeyAuthContext(victimDigest);
+        expect(victimAuthCtx).not.toBeNull();
+        expect(victimAuthCtx?.apiKey.id).toBe("key_shared_victim_id");
+      }).pipe(Effect.scoped),
+  );
+
+  it.live(
+    "completes DomainSync uninterruptibly when a client aborts mid-sync after domain commit (R1-F5)",
+    () =>
+      Effect.gen(function* () {
+        const deleteStarted = yield* Deferred.make<void>();
+        const slowDeleteStoreLayer: Layer.Layer<OperationalStore> = Layer.effect(
+          OperationalStore,
+          Effect.gen(function* () {
+            const inner = yield* OperationalStore;
+
+            return {
+              ...inner,
+              deleteMembership: (workspaceId, userId) =>
+                Effect.gen(function* () {
+                  yield* Deferred.succeed(deleteStarted, undefined).pipe(Effect.ignore);
+                  yield* Effect.sleep("150 millis");
+                  yield* inner.deleteMembership(workspaceId, userId);
+                }),
+            };
+          }),
+        ).pipe(Layer.provide(OperationalStoreMemory));
+
+        const harness = makeFullDomainSyncHarness({
+          storeLayer: slowDeleteStoreLayer,
+          strictDomainSync: true,
+        });
+        const { dispose, handler } = HttpRouter.toWebHandler(harness.routesLayer, {
+          disableLogger: true,
+        });
+        yield* Effect.addFinalizer(() => Effect.promise(dispose));
+
+        expect((yield* createSyncWorkspace(handler, "uninterruptible-sync")).status).toBe(200);
+        const { auth, store } = harness.getCaptured();
+        yield* auth.registerSession({
+          email: "member@sync.example",
+          emailVerified: true,
+          secondFactor: true,
+          token: "member_person",
+          userId: memberId,
+        });
+        expect(
+          (yield* postV1(handler, "InviteMember", "owner_token", {
+            email: "member@sync.example",
+            invitationId: "inv_unint_1",
+            role: "editor",
+            workspaceId: wsId,
+          })).status,
+        ).toBe(200);
+        expect(
+          (yield* postV1(handler, "AcceptInvitation", "member_person", {
+            email: "member@sync.example",
+            invitationId: "inv_unint_1",
+            userId: memberId,
+            workspaceId: wsId,
+          })).status,
+        ).toBe(200);
+
+        const membershipBefore = yield* store.getMembership(wsId, memberId);
+        expect(membershipBefore).not.toBeNull();
+
+        // Start RemoveMember via /rpc and interrupt the caller ~60ms into the 150ms deleteMembership write
+        const rpcFiber = yield* Effect.forkChild(
+          Effect.promise(() =>
+            handler(
+              new Request("https://api.peal.example/rpc", {
+                body: `${JSON.stringify({
+                  _tag: "Request",
+                  headers: [],
+                  id: "rpc_remove_unint",
+                  payload: {
+                    input: {
+                      userId: memberId,
+                      workspaceId: wsId,
+                    },
+                  },
+                  tag: "RemoveMember",
+                })}\n`,
+                headers: {
+                  authorization: "Bearer owner_token",
+                  "content-type": "application/ndjson",
+                },
+                method: "POST",
+              }),
+            ),
+          ),
+        );
+
+        yield* Deferred.await(deleteStarted);
+        yield* Effect.sleep("60 millis");
+        yield* Fiber.interrupt(rpcFiber);
+
+        // Allow the uninterruptible server-side sync to finish writing
+        yield* Effect.sleep("140 millis");
+        const membershipAfter = yield* store.getMembership(wsId, memberId);
+        expect(membershipAfter).toBeNull();
+      }).pipe(Effect.scoped),
+  );
+
+  it.live(
+    "rejects foreign-workspace storageKey in ReserveMediaUpload/MarkMediaReady and blocks /api/media/view for poisoned rows (R1-F7)",
+    () =>
+      Effect.gen(function* () {
+        let saveMediaAttempts = 0;
+        const countingStoreLayer: Layer.Layer<OperationalStore> = Layer.effect(
+          OperationalStore,
+          Effect.gen(function* () {
+            const inner = yield* OperationalStore;
+
+            return {
+              ...inner,
+              saveMediaAsset: (record) => {
+                saveMediaAttempts += 1;
+                return inner.saveMediaAsset(record);
+              },
+            };
+          }),
+        ).pipe(Layer.provide(OperationalStoreMemory));
+
+        const harness = makeFullDomainSyncHarness({
+          config: {
+            s3AccessKeyId: Option.some(Redacted.make("AKIA_TEST_SYNTHETIC_KEY")),
+            s3Bucket: "peal-private-bucket",
+            s3Endpoint: Option.some("https://s3.eu-central.example"),
+            s3SecretAccessKey: Option.some(Redacted.make("secret_test_synthetic_s3")),
+          },
+          storeLayer: countingStoreLayer,
+          strictDomainSync: true,
+        });
+        const { dispose, handler } = HttpRouter.toWebHandler(harness.fullRoutesLayer, {
+          disableLogger: true,
+        });
+        yield* Effect.addFinalizer(() => Effect.promise(dispose));
+        yield* Effect.promise(() => handler(new Request("https://api.peal.example/healthz")));
+
+        const wsAttacker = WorkspaceId.make("ws_attacker");
+        const attackerId = UserId.make("usr_attacker_media");
+        const { auth, store } = harness.getCaptured();
+        yield* auth.registerSession({
+          secondFactor: true,
+          token: "atk_media_person",
+          userId: attackerId,
+        });
+        yield* auth.registerSession({
+          email: "attacker@media.example",
+          role: "owner",
+          secondFactor: true,
+          token: "atk_media_owner",
+          userId: attackerId,
+          workspaceId: wsAttacker,
+        });
+
+        expect(
+          (yield* postV1(handler, "CreateWorkspace", "atk_media_person", {
+            name: "Attacker Media",
+            ownerId: attackerId,
+            slug: "attacker-media",
+            timeZone: "UTC",
+            workspaceId: wsAttacker,
+          })).status,
+        ).toBe(200);
+
+        saveMediaAttempts = 0;
+        const foreignReserveRes = yield* postV1(handler, "ReserveMediaUpload", "atk_media_owner", {
+          byteSize: 2048,
+          contentType: "image/png",
+          fileName: "plan.png",
+          mediaId: "med_poison_1",
+          storageKey: "workspaces/ws_victim/media/med_secret/plan.png",
+          workspaceId: wsAttacker,
+        });
+        expect(foreignReserveRes.status).toBe(500);
+        expect(saveMediaAttempts).toBe(0);
+        const poisonedAsset = yield* store.getMediaAsset(wsAttacker, "med_poison_1");
+        expect(poisonedAsset).toBeNull();
+
+        // Pre-existing poisoned row holding a foreign workspace objectKey must fail MarkMediaReady sync and return 404 on /api/media/view
+        yield* store.saveMediaAsset({
+          byteSize: 2048,
+          contentType: "image/png",
+          createdAtIso: "2026-12-20T00:00:00.000Z",
+          fileName: "plan.png",
+          mediaAssetId: "med_preexisting_poison",
+          objectKey: "workspaces/ws_victim/media/med_secret/plan.png",
+          publicUrl:
+            "https://s3.eu-central.example/peal-private-bucket/workspaces/ws_victim/media/med_secret/plan.png",
+          workspaceId: wsAttacker,
+        });
+
+        saveMediaAttempts = 0;
+        const markReadyPoisonOutcome = yield* syncDomainCommandPayload({
+          commandName: "MarkMediaReady",
+          payload: {
+            byteSize: 4096,
+            durationMs: null,
+            height: 100,
+            mediaId: "med_preexisting_poison",
+            sha256: "abc123",
+            width: 100,
+            workspaceId: wsAttacker,
+          },
+        }).pipe(
+          Effect.provide([harness.runtimeLayer, Layer.succeed(OperationalStore, store)]),
+          Effect.result,
+        );
+        expect(Result.isFailure(markReadyPoisonOutcome)).toBe(true);
+        expect(saveMediaAttempts).toBe(0);
+
+        const viewPoisonedRes = yield* Effect.promise(() =>
+          handler(
+            new Request(
+              `https://api.peal.example/api/media/view/${wsAttacker}/med_preexisting_poison`,
+              {
+                headers: { authorization: "Bearer atk_media_owner" },
+              },
+            ),
+          ),
+        );
+        expect(viewPoisonedRes.status).toBe(404);
+      }).pipe(Effect.scoped),
+  );
+
+  it.live(
+    "returns only referenced workspace media with presigned URLs on GET /api/public/review/:token and excludes unrelated or foreign-key assets (R4-N3)",
+    () =>
+      Effect.gen(function* () {
+        const harness = makeFullDomainSyncHarness({
+          config: {
+            s3AccessKeyId: Option.some(Redacted.make("AKIA_TEST_SYNTHETIC_KEY")),
+            s3Bucket: "peal-private-bucket",
+            s3Endpoint: Option.some("https://s3.eu-central.example"),
+            s3SecretAccessKey: Option.some(Redacted.make("secret_test_synthetic_s3")),
+          },
+          strictDomainSync: true,
+        });
+        const { dispose, handler } = HttpRouter.toWebHandler(harness.fullRoutesLayer, {
+          disableLogger: true,
+        });
+        yield* Effect.addFinalizer(() => Effect.promise(dispose));
+
+        expect((yield* createSyncWorkspace(handler, "review-media-ws")).status).toBe(200);
+        const { store } = harness.getCaptured();
+
+        // Save referenced media assets, an unrelated workspace asset, and a poisoned foreign-key asset
+        yield* store.saveMediaAsset({
+          byteSize: 4096,
+          contentType: "image/png",
+          createdAtIso: "2026-12-20T00:00:00.000Z",
+          fileName: "hero.png",
+          mediaAssetId: "med_rev_hero",
+          objectKey: `workspaces/${wsId}/media/med_rev_hero/hero.png`,
+          publicUrl: `https://s3.eu-central.example/peal-private-bucket/workspaces/${wsId}/media/med_rev_hero/hero.png`,
+          workspaceId: wsId,
+        });
+        yield* store.saveMediaAsset({
+          byteSize: 8192,
+          contentType: "video/mp4",
+          createdAtIso: "2026-12-20T00:00:00.000Z",
+          fileName: "override-clip.mp4",
+          mediaAssetId: "med_rev_override",
+          objectKey: `workspaces/${wsId}/media/med_rev_override/override-clip.mp4`,
+          publicUrl: `https://s3.eu-central.example/peal-private-bucket/workspaces/${wsId}/media/med_rev_override/override-clip.mp4`,
+          workspaceId: wsId,
+        });
+        yield* store.saveMediaAsset({
+          byteSize: 1024,
+          contentType: "image/jpeg",
+          createdAtIso: "2026-12-20T00:00:00.000Z",
+          fileName: "private-unrelated.jpg",
+          mediaAssetId: "med_rev_unrelated",
+          objectKey: `workspaces/${wsId}/media/med_rev_unrelated/private-unrelated.jpg`,
+          publicUrl: `https://s3.eu-central.example/peal-private-bucket/workspaces/${wsId}/media/med_rev_unrelated/private-unrelated.jpg`,
+          workspaceId: wsId,
+        });
+        yield* store.saveMediaAsset({
+          byteSize: 1024,
+          contentType: "image/png",
+          createdAtIso: "2026-12-20T00:00:00.000Z",
+          fileName: "stolen.png",
+          mediaAssetId: "med_rev_foreign",
+          objectKey: "workspaces/ws_other_tenant/media/med_rev_foreign/stolen.png",
+          publicUrl:
+            "https://s3.eu-central.example/peal-private-bucket/workspaces/ws_other_tenant/media/med_rev_foreign/stolen.png",
+          workspaceId: wsId,
+        });
+
+        expect(
+          (yield* postV1(handler, "CreatePost", "owner_token", {
+            idempotencyKey: "idem_rev_media_1",
+            parts: [
+              {
+                altTextByMediaId: {
+                  med_rev_hero: "Hero architecture diagram",
+                },
+                mediaIds: ["med_rev_hero", "med_rev_foreign"],
+                text: "Review post with media",
+              },
+            ],
+            postId: "post_rev_media_1",
+            targets: [
+              {
+                overrideParts: [
+                  {
+                    altTextByMediaId: {
+                      med_rev_override: "Override vertical clip",
+                    },
+                    mediaIds: ["med_rev_override"],
+                    text: "Instagram override",
+                  },
+                ],
+                platform: "instagram",
+                socialAccountId: "sa_ig_1",
+                targetId: "tgt_rev_ig_1",
+              },
+            ],
+            workspaceId: wsId,
+          })).status,
+        ).toBe(200);
+
+        const batchRes = yield* Effect.promise(() =>
+          handler(
+            new Request(`https://api.peal.example/api/workspaces/${wsId}/review-batches`, {
+              body: JSON.stringify({
+                postIds: ["post_rev_media_1"],
+                title: "Media Preview Batch",
+              }),
+              headers: {
+                authorization: "Bearer owner_token",
+                "content-type": "application/json",
+              },
+              method: "POST",
+            }),
+          ),
+        );
+        expect(batchRes.status).toBe(201);
+        const rawBatchBody = yield* Effect.promise(() => batchRes.json());
+        const batchBody = Schema.decodeUnknownSync(Schema.Struct({ token: Schema.String }))(
+          rawBatchBody,
+        );
+
+        const reviewRes = yield* Effect.promise(() =>
+          handler(new Request(`https://api.peal.example/api/public/review/${batchBody.token}`)),
+        );
+        expect(reviewRes.status).toBe(200);
+
+        const ReviewMediaItemSchema = Schema.Struct({
+          altText: Schema.optional(Schema.String),
+          contentType: Schema.String,
+          fileName: Schema.String,
+          id: Schema.String,
+          publicUrl: Schema.String,
+          url: Schema.String,
+        });
+        const ReviewResponseSchema = Schema.Struct({
+          media: Schema.Array(ReviewMediaItemSchema),
+          posts: Schema.Array(
+            Schema.Struct({
+              media: Schema.Array(ReviewMediaItemSchema),
+              postId: Schema.String,
+            }),
+          ),
+        });
+        const rawReviewBody = yield* Effect.promise(() => reviewRes.json());
+        const reviewBody = Schema.decodeUnknownSync(ReviewResponseSchema)(rawReviewBody);
+
+        expect(reviewBody.media.map((item) => item.id)).toEqual([
+          "med_rev_hero",
+          "med_rev_override",
+        ]);
+        expect(reviewBody.posts[0]?.media.map((item) => item.id)).toEqual([
+          "med_rev_hero",
+          "med_rev_override",
+        ]);
+        expect(reviewBody.media[0]?.fileName).toBe("hero.png");
+        expect(reviewBody.media[0]?.contentType).toBe("image/png");
+        expect(reviewBody.media[0]?.altText).toBe("Hero architecture diagram");
+        expect(reviewBody.media[0]?.url).toContain("med_rev_hero");
+        expect(reviewBody.media[0]?.publicUrl).toBe(reviewBody.media[0]?.url);
+        expect(reviewBody.media[1]?.altText).toBe("Override vertical clip");
+
+        const serialized = JSON.stringify(reviewBody);
+        expect(serialized).not.toContain("med_rev_unrelated");
+        expect(serialized).not.toContain("private-unrelated.jpg");
+        expect(serialized).not.toContain("med_rev_foreign");
+        expect(serialized).not.toContain("stolen.png");
       }).pipe(Effect.scoped),
   );
 });

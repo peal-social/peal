@@ -1,5 +1,12 @@
 import * as Predicate from "effect/Predicate";
-import type { CaptureResult, JsonRecord, JsonType, PostHog, Properties } from "posthog-js";
+import type {
+  CaptureResult,
+  CapturedNetworkRequest,
+  JsonRecord,
+  JsonType,
+  PostHog,
+  Properties,
+} from "posthog-js";
 
 type PostHogClientEvent =
   | "account_deleted"
@@ -46,13 +53,17 @@ const JWT_RE = /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g
 const DISCORD_WEBHOOK_URL_RE =
   /https:\/\/(?:canary\.|ptb\.)?discord(?:app)?\.com\/api\/webhooks\/[^\s"'<>)]+/giu;
 const SECRET_PREFIX_RE =
-  /\b(?:(?:peal_sk|peal_mcp|peal_dev|peal_scim|sk_live|sk_test|rk_live|rk_test|whsec|re|phx|phc|github_pat|AKIA|ASIA)[A-Za-z0-9_-]{6,}|(?:rev_|con_)[A-Za-z0-9._-]{8,}|(?:sk-ant-|sk-proj-|xaat-|xapt-|xox[baprs]-)[A-Za-z0-9_-]{6,}|gh[pousr]_[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{35}|EAA[A-Za-z0-9]{20,})\b/gu;
+  /\b(?:(?:peal_sk_|peal_mcp_|peal_dev_|peal_scim_|sk_live_|sk_test_|rk_live_|rk_test_|whsec_|phx_|phc_|github_pat_)[A-Za-z0-9._-]{6,}|re_(?:live|test)_[A-Za-z0-9_-]+|re_[A-Za-z0-9]{16,}|(?:AKIA|ASIA)[0-9A-Z]{16}|(?:rev_|con_)[A-Za-z0-9._-]{8,}|cs_[0-9a-f]{24}|acs_[0-9a-f]{20}|(?:sk-ant-|sk-proj-|xaat-|xapt-|xox[baprs]-)[A-Za-z0-9_-]{6,}|gh[pousr]_[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{35}|EAA[A-Za-z0-9]{20,})\b/gu;
 const URL_WITH_QUERY_OR_HASH_RE = /(https?:\/\/[^\s?#]+)[?#][^\s]*/giu;
 const LONG_TOKEN_BLOB_RE = /\b[A-Za-z0-9_-]{32,}\b/gu;
 const SENSITIVE_ROUTE_RE = /^\/(api\/public\/)?(review|connect|invite)\/[^/]+/u;
+const INLINE_SENSITIVE_ROUTE_RE =
+  /\/(api\/public\/)?(review|connect|invite)\/[^/\s"'<>?#);]+(?:[?#][^\s"'<>);]*)?/gu;
+const MAX_SCRUB_DEPTH = 16;
 const POSTHOG_URL_PROPERTY_KEYS = new Set([
   "$current_url",
   "$el_attr__href",
+  "$external_click_url",
   "$initial_current_url",
   "$initial_pathname",
   "$initial_referrer",
@@ -61,6 +72,9 @@ const POSTHOG_URL_PROPERTY_KEYS = new Set([
   "$prev_pageview_pathname",
   "$raw_referrer",
   "$referrer",
+  "$session_entry_pathname",
+  "$session_entry_referrer",
+  "$session_entry_url",
   "attr__href",
   "href",
   "path",
@@ -143,11 +157,21 @@ export const scrubClientRoute = (rawPathname: string | undefined): string => {
     return "/";
   }
 
-  return clean.replace(
-    SENSITIVE_ROUTE_RE,
-    (_match, apiPrefix: string | undefined, kind: string) => `/${apiPrefix ?? ""}${kind}/:token`,
-  );
+  return clean
+    .replace(
+      SENSITIVE_ROUTE_RE,
+      (_match, apiPrefix: string | undefined, kind: string) => `/${apiPrefix ?? ""}${kind}/:token`,
+    )
+    .replaceAll(SECRET_PREFIX_RE, ":token");
 };
+
+const scrubPostHogString = (raw: string): string =>
+  raw
+    .replaceAll(
+      INLINE_SENSITIVE_ROUTE_RE,
+      (_match, apiPrefix: string | undefined, kind: string) => `/${apiPrefix ?? ""}${kind}/:token`,
+    )
+    .replaceAll(SECRET_PREFIX_RE, "[redacted-secret]");
 
 /** Scrubs full HTTP(S) URLs and relative paths to strip query strings, hashes, and capability tokens. */
 export const scrubClientUrl = (rawUrl: string): string => {
@@ -164,11 +188,13 @@ export const scrubClientUrl = (rawUrl: string): string => {
     } catch {
       const withoutQuery = trimmed.split("?")[0]?.split("#")[0] ?? "";
 
-      return withoutQuery.replace(
-        /\/(api\/public\/)?(review|connect|invite)\/[^/]+/u,
-        (_match, apiPrefix: string | undefined, kind: string) =>
-          `/${apiPrefix ?? ""}${kind}/:token`,
-      );
+      return withoutQuery
+        .replace(
+          /\/(api\/public\/)?(review|connect|invite)\/[^/]+/u,
+          (_match, apiPrefix: string | undefined, kind: string) =>
+            `/${apiPrefix ?? ""}${kind}/:token`,
+        )
+        .replaceAll(SECRET_PREFIX_RE, ":token");
     }
   }
 
@@ -176,29 +202,90 @@ export const scrubClientUrl = (rawUrl: string): string => {
     return scrubClientRoute(trimmed);
   }
 
-  return trimmed;
+  return scrubPostHogString(trimmed);
 };
 
 const isJsonRecord = (value: JsonType): value is JsonRecord =>
   Predicate.isObject(value) && !Array.isArray(value);
 
-const scrubPostHogRecord = (record: JsonRecord): JsonRecord => {
+const scrubPostHogKey = (key: string): string =>
+  /^https?:\/\//iu.test(key.trim())
+    ? scrubPostHogString(scrubClientUrl(key))
+    : scrubPostHogString(key);
+
+const scrubPostHogStringValue = (value: string, propertyKey: string | undefined): string =>
+  propertyKey !== undefined && POSTHOG_URL_PROPERTY_KEYS.has(propertyKey)
+    ? scrubPostHogString(scrubClientUrl(value))
+    : scrubPostHogString(value);
+
+const scrubPostHogArray = (
+  items: readonly JsonType[],
+  depth: number,
+  ancestors: Set<object>,
+): JsonType => {
+  if (ancestors.has(items)) {
+    return "[redacted-cycle]";
+  }
+
+  ancestors.add(items);
+  const next = items.map((item) => scrubPostHogValue(item, undefined, depth + 1, ancestors));
+  ancestors.delete(items);
+
+  return next;
+};
+
+const isPrimitiveJson = (value: JsonType): boolean =>
+  value === null || Predicate.isBoolean(value) || Predicate.isNumber(value);
+
+const scrubPostHogValue = (
+  value: JsonType,
+  propertyKey: string | undefined,
+  depth: number,
+  ancestors: Set<object>,
+): JsonType => {
+  if (Predicate.isString(value)) {
+    return scrubPostHogStringValue(value, propertyKey);
+  }
+
+  if (isPrimitiveJson(value)) {
+    return value;
+  }
+
+  if (depth >= MAX_SCRUB_DEPTH) {
+    return "[truncated]";
+  }
+
+  if (Array.isArray(value)) {
+    return scrubPostHogArray(value, depth, ancestors);
+  }
+
+  if (isJsonRecord(value)) {
+    return ancestors.has(value)
+      ? "[redacted-cycle]"
+      : scrubPostHogRecord(value, depth + 1, ancestors);
+  }
+
+  return value;
+};
+
+const scrubPostHogRecord = (
+  record: JsonRecord,
+  depth = 0,
+  ancestors: Set<object> = new Set(),
+): JsonRecord => {
+  if (ancestors.has(record)) {
+    return {};
+  }
+
+  ancestors.add(record);
   const next = new Map<string, JsonType>();
 
   for (const [key, value] of Object.entries(record)) {
-    if (POSTHOG_URL_PROPERTY_KEYS.has(key) && Predicate.isString(value)) {
-      next.set(key, scrubClientUrl(value));
-    } else if ((key === "$set" || key === "$set_once") && isJsonRecord(value)) {
-      next.set(key, scrubPostHogRecord(value));
-    } else if (key === "$elements" && Array.isArray(value)) {
-      next.set(
-        key,
-        value.map((element) => (isJsonRecord(element) ? scrubPostHogRecord(element) : element)),
-      );
-    } else {
-      next.set(key, value);
-    }
+    const scrubbedKey = scrubPostHogKey(key);
+    next.set(scrubbedKey, scrubPostHogValue(value, key, depth, ancestors));
   }
+
+  ancestors.delete(record);
 
   return Object.fromEntries(next);
 };
@@ -207,9 +294,21 @@ const scrubPostHogProperties = (properties: Properties): Properties =>
   isJsonRecord(properties) ? scrubPostHogRecord(properties) : properties;
 
 /**
- * PostHog `before_send` hook that scrubs review/connect/invite tokens and query strings from
- * URL and path properties on every captured event (including autocapture, `$pageview`, `$pageleave`,
- * `$set`, and `$set_once`) without touching person/group linkage flags.
+ * PostHog `session_recording.maskCapturedNetworkRequestFn` hook that strips query strings,
+ * hashes, and capability tokens from captured network request URLs.
+ */
+export const scrubPostHogNetworkRequest = (
+  request: CapturedNetworkRequest,
+): CapturedNetworkRequest => ({
+  ...request,
+  name: scrubClientUrl(request.name),
+});
+
+/**
+ * PostHog `before_send` hook that recursively scrubs review/connect/invite tokens, secret token
+ * prefixes, and query strings from every property key and string value on captured events
+ * (including autocapture, `$pageview`, `$pageleave`, `$elements_chain`, `$heatmap_data`,
+ * `$web_vitals_*_event`, `$set`, and `$set_once`) without touching person/group linkage flags.
  */
 export const scrubPostHogEvent = (event: CaptureResult): CaptureResult => ({
   ...event,
@@ -385,6 +484,7 @@ export const initPostHog = (config: PostHogClientConfig): Promise<boolean> => {
         person_profiles: "identified_only",
         session_recording: {
           maskAllInputs: true,
+          maskCapturedNetworkRequestFn: scrubPostHogNetworkRequest,
           maskTextSelector: "[data-ph-no-capture]",
         },
         ui_host: "https://eu.posthog.com",

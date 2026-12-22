@@ -500,8 +500,15 @@ describe("AuthService & Session resolution", () => {
         );
         expect(fromVisitor._tag).toBe("Visitor");
 
-        // Revoking the API key immediately blocks subsequent requests
-        yield* auth.revokeApiKey(keyId);
+        // Cross-workspace revoke does not affect another workspace's API key
+        yield* auth.revokeApiKey(WorkspaceId.make("ws_unrelated"), keyId);
+        const stillActive = yield* auth.resolveHeaders(
+          Headers.fromInput({ authorization: "Bearer peal_sk_test_1" }),
+        );
+        expect(stillActive._tag).toBe("Member");
+
+        // Revoking the API key in its owning workspace immediately blocks subsequent requests
+        yield* auth.revokeApiKey(wsId, keyId);
         const revokedExit = yield* Effect.exit(
           auth.resolveHeaders(Headers.fromInput({ authorization: "Bearer peal_sk_test_1" })),
         );
