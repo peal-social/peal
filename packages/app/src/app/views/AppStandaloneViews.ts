@@ -110,7 +110,7 @@ const mapPublicReviewPost = (
   dayOfWeek: "Mon",
   draftPreservedOnFailure: false,
   failureReason: null,
-  firstComment: "",
+  firstComment: post.firstComment ?? "",
   id: post.id,
   instagramFormat: "feed",
   linkedAdCampaignId: null,
@@ -118,6 +118,7 @@ const mapPublicReviewPost = (
   liveVerifiedNote: null,
   mediaIds: [...(post.parts?.[0]?.mediaIds ?? [])],
   platforms: [...post.platforms],
+  ...(post.scheduledAt !== undefined ? { scheduledAt: post.scheduledAt } : {}),
   scheduledAtLabel: post.scheduledAtLabel,
   sortOrder: idx + 1,
   status: "inReview",
@@ -125,7 +126,10 @@ const mapPublicReviewPost = (
   threadFollowUp: post.parts?.[1]?.text ?? "",
   tiktokMode: "directPost",
   title: post.title,
-  xOverrideText: "",
+  xOverrideText: post.xOverrideText ?? "",
+  ...(post.xThreadFollowUpOverride !== undefined
+    ? { xThreadFollowUpOverride: post.xThreadFollowUpOverride }
+    : {}),
 });
 
 const buildPublicReviewLookups = (publicRev: NonNullable<AppModel["publicReview"]>) => {

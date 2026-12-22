@@ -193,6 +193,11 @@ export const App = Html.component({
       }
     }
 
+    const initialComposerDraft =
+      initialPost !== undefined
+        ? postToDraft(initialPost, activeWorkspace.timezone)
+        : makeDefaultComposerDraft(activeWorkspace.connections, activeWorkspace.timezone);
+
     const initialModel: AppModel = {
       accountDeleted: false,
       acctAvatarDraft: account.avatarInitials,
@@ -229,6 +234,7 @@ export const App = Html.component({
       blueskyAppPassword: "",
       blueskyIdentifier: "",
       boostPostId: null,
+      browserOnline: true,
       byoXClientIdDraft: activeWorkspace.byoXAppClientId ?? "",
       byoXClientSecretDraft: "",
       calendarPeriodOffset: 0,
@@ -236,10 +242,8 @@ export const App = Html.component({
       chartRange: "14d",
       commandPaletteOpen: false,
       commandQuery: "",
-      composerDraft:
-        initialPost !== undefined
-          ? postToDraft(initialPost, activeWorkspace.timezone)
-          : makeDefaultComposerDraft(activeWorkspace.connections, activeWorkspace.timezone),
+      composerBaselineDraft: initialComposerDraft,
+      composerDraft: initialComposerDraft,
       composerPreviewPlatform: initialPost?.platforms[0] ?? null,
       composerSavedNotice: null,
       connectionsDisplayProps: [...defaultConnectionsDisplayProps],
@@ -352,6 +356,7 @@ export const App = Html.component({
       sessionEpoch: 0,
       sessionError: null,
       snapshot: syncedSnapshot,
+      staleWorkspaceIds: [],
       submittingModalWorkspaceId: null,
       systemDark: initialSystemDark,
       theme,
@@ -448,6 +453,7 @@ export const App = Html.component({
     HtmlSubscription.onMediaQuery("(prefers-color-scheme: dark)", (dark) =>
       AppMessage.ChangedSystemTheme({ dark }),
     ),
+    HtmlSubscription.onConnectivity((online) => AppMessage.ChangedConnectivity({ online })),
     model.toasts[0] !== undefined &&
       isLiveBrowserSession() &&
       Subscription.make("toastAutoDismiss", model.toasts[0].id, (toastId) =>

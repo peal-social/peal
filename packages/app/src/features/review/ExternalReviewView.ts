@@ -188,6 +188,32 @@ const renderMediaAttachment = <M>(
     );
 };
 
+const renderPostXOverride = <M>(h: Html.H<M>, post: SamplePost) => {
+  const overrideText = post.xOverrideText.trim();
+  if (overrideText.length === 0 || overrideText === post.text.trim()) {
+    return false;
+  }
+
+  const followUpOverride = post.xThreadFollowUpOverride?.trim() ?? "";
+  const showFollowUpOverride =
+    followUpOverride.length > 0 && followUpOverride !== post.threadFollowUp.trim();
+
+  return h.div
+    .class(
+      "space-y-1 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-xs dark:border-obsidian-700 dark:bg-obsidian-800",
+    )
+    .children(
+      h.p.class("font-medium text-gray-700 dark:text-obsidian-200").children("X override"),
+      h.p.class("whitespace-pre-wrap text-gray-600 dark:text-obsidian-300").children(overrideText),
+      showFollowUpOverride &&
+        h.p
+          .class(
+            "border-l-2 border-[#415eee]/40 pl-2 whitespace-pre-wrap text-gray-600 dark:text-obsidian-300",
+          )
+          .children(followUpOverride),
+    );
+};
+
 /**
  * Zero-login mobile-first `/review/:token` weekly batch approval view.
  * Agency clients can inspect every thread part and attached media item,
@@ -366,6 +392,7 @@ export const ExternalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewO
                                   ),
                             );
                         }),
+                        renderPostXOverride(h, post),
                         post.firstComment.length > 0 &&
                           h.p
                             .class(

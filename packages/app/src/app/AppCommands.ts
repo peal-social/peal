@@ -241,10 +241,14 @@ export const hydrateAuthenticatedBundle = async (): Promise<AuthenticatedBundleR
 
         if (idx === 0) {
           const result = await hydrateLiveWorkspaceDetailed(membership.id, empty, session.user);
+          const hasCoreBootFailure =
+            result.loadedSections.length === 0 ||
+            result.failedSections.some(
+              (section) =>
+                section === "members" || section === "posts" || section === "connections",
+            );
 
-          return result.loadedSections.length === 0
-            ? { ...result.workspace, summaryOnly: true }
-            : result.workspace;
+          return hasCoreBootFailure ? { ...result.workspace, summaryOnly: true } : result.workspace;
         }
 
         return hydrateLiveWorkspaceSummary(membership.id, empty);
@@ -1410,6 +1414,7 @@ export const SavePostCommand = Command.make(
       altTextByMediaId: Schema.optional(Schema.Record(Schema.String, Schema.String)),
       connections: Schema.Array(SampleConnection),
       editingPostId: Schema.NullOr(Schema.String),
+      existingTargetIdByKey: Schema.optional(Schema.Record(Schema.String, Schema.String)),
       firstComment: Schema.optional(Schema.String),
       instagramFormat: Schema.Literals(["feed", "reel", "story"]),
       mediaIds: Schema.Array(Schema.String),

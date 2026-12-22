@@ -532,7 +532,6 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
           previewText: "Legacy post",
           scheduledAt: null,
           status: "draft",
-          targets: [{ platform: "linkedin" }],
         },
         post_server_1: {
           parts: [

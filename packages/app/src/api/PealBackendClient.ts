@@ -317,26 +317,25 @@ const CreateConnectLinkResponseSchema = Schema.Struct({
   token: Schema.String,
 });
 
-export const PublicReviewMediaSchema = Schema.Struct({
-  altText: Schema.optional(Schema.String),
-  contentType: Schema.optional(Schema.String),
-  dimensions: Schema.optional(Schema.String),
-  fileName: Schema.optional(Schema.String),
+const PublicReviewMediaSchema = Schema.Struct({
+  altText: Schema.optional(Schema.NullOr(Schema.String)),
+  contentType: Schema.optional(Schema.NullOr(Schema.String)),
+  dimensions: Schema.optional(Schema.NullOr(Schema.String)),
+  fileName: Schema.optional(Schema.NullOr(Schema.String)),
   id: Schema.String,
-  publicUrl: Schema.optional(Schema.String),
+  publicUrl: Schema.optional(Schema.NullOr(Schema.String)),
+});
+
+const PublicReviewPartSchema = Schema.Struct({
+  altTextByMediaId: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  mediaIds: Schema.Array(Schema.String),
+  text: Schema.String,
 });
 
 const PublicReviewPostSchema = Schema.Struct({
   media: Schema.optional(Schema.Array(PublicReviewMediaSchema)),
   partCount: Schema.Finite,
-  parts: Schema.optional(
-    Schema.Array(
-      Schema.Struct({
-        mediaIds: Schema.Array(Schema.String),
-        text: Schema.String,
-      }),
-    ),
-  ),
+  parts: Schema.optional(Schema.Array(PublicReviewPartSchema)),
   postId: Schema.String,
   previewText: Schema.String,
   scheduledAt: Schema.NullOr(Schema.String),
@@ -345,18 +344,22 @@ const PublicReviewPostSchema = Schema.Struct({
   targets: Schema.optional(
     Schema.Array(
       Schema.Struct({
+        firstComment: Schema.optional(Schema.String),
+        overrideParts: Schema.optional(Schema.Array(PublicReviewPartSchema)),
         platform: SocialPlatform,
         socialAccountId: Schema.String,
         targetId: Schema.String,
       }),
     ),
   ),
+  timeZone: Schema.optional(Schema.NullOr(Schema.String)),
 });
 
 const PublicReviewBatchResponseSchema = Schema.Struct({
   expiresAtIso: Schema.String,
   posts: Schema.Array(PublicReviewPostSchema),
   reviewBatchId: Schema.String,
+  timeZone: Schema.optional(Schema.NullOr(Schema.String)),
   title: Schema.String,
   workspaceId: Schema.String,
 });

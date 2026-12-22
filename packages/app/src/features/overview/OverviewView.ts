@@ -186,17 +186,26 @@ export const OverviewView = <M>(h: Html.H<M>, options: OverviewViewOptions<M>) =
     });
 
   // Paid ads spend bars by ad account (grouped strictly by native ISO-4217 currency)
-  const formattedTotalAdSpend = formatCurrencyMinorTotals(
-    workspace.adAccounts.map((acct) => ({
-      amount: acct.currentMonthSpendCents,
-      currency: acct.currency,
-    })),
+  const knownCurrencyAccounts = workspace.adAccounts.filter(
+    (acct): acct is typeof acct & { readonly currency: string } => acct.currency !== null,
   );
+  const formattedTotalAdSpend =
+    knownCurrencyAccounts.length === 0 && workspace.adAccounts.length > 0
+      ? "Currency unknown"
+      : formatCurrencyMinorTotals(
+          knownCurrencyAccounts.map((acct) => ({
+            amount: acct.currentMonthSpendCents,
+            currency: acct.currency,
+          })),
+        );
   const pendingProposals = workspace.changeProposals.filter(
     (prop) => prop.status === "pendingApproval",
   );
   const adBars: readonly PealMonthlyBarItem<M>[] = workspace.adAccounts.map((acct, idx) => ({
-    formatted: formatMinorCurrency(acct.currentMonthSpendCents, acct.currency),
+    formatted:
+      acct.currency !== null
+        ? formatMinorCurrency(acct.currentMonthSpendCents, acct.currency)
+        : "Currency unknown",
     highlighted: idx === 0,
     key: `ov-ad-${acct.id}`,
     label: overviewAdNetworkLabel[acct.network],

@@ -15,7 +15,6 @@ import type {
 import {
   isLiveBrowserSession,
   LinkedInLoginKind,
-  PublicReviewMediaSchema,
   setActiveBackendWorkspaceId,
 } from "../../api/PealBackendClient.ts";
 import { ComposerDraft, makeDefaultComposerDraft } from "../../features/composer/ComposerView.ts";
@@ -52,6 +51,7 @@ import {
   modalClosePatch,
   overlayClosePatch,
 } from "../AppHelpers.ts";
+import { formatDateTimeInZone, resolveTimeZoneName } from "../ScheduleTime.ts";
 
 const SettingsNavLiteral = Schema.Literals([
   "general",
@@ -137,14 +137,27 @@ const PublicReviewPartSchema = Schema.Struct({
   text: Schema.String,
 });
 
-const PublicReviewPostItemSchema = Schema.Struct({
+const NormalizedPublicReviewMediaSchema = Schema.Struct({
+  altText: Schema.optional(Schema.String),
+  contentType: Schema.optional(Schema.String),
+  dimensions: Schema.optional(Schema.String),
+  fileName: Schema.optional(Schema.String),
   id: Schema.String,
-  media: Schema.optional(Schema.Array(PublicReviewMediaSchema)),
+  publicUrl: Schema.optional(Schema.String),
+});
+
+const PublicReviewPostItemSchema = Schema.Struct({
+  firstComment: Schema.optional(Schema.String),
+  id: Schema.String,
+  media: Schema.optional(Schema.Array(NormalizedPublicReviewMediaSchema)),
   parts: Schema.optional(Schema.Array(PublicReviewPartSchema)),
   platforms: Schema.Array(SocialPlatform),
+  scheduledAt: Schema.optional(Schema.NullOr(Schema.String)),
   scheduledAtLabel: Schema.String,
   text: Schema.String,
   title: Schema.String,
+  xOverrideText: Schema.optional(Schema.String),
+  xThreadFollowUpOverride: Schema.optional(Schema.String),
 });
 
 const PublicReviewStateSchema = Schema.Struct({
@@ -174,6 +187,17 @@ export const AppMessage = UiSchema.TaggedEnum({
     error: Schema.NullOr(Schema.String),
     ok: Schema.Boolean,
   },
+  AccountIdentitySavedRemote: {
+    error: Schema.NullOr(Schema.String),
+    ok: Schema.Boolean,
+    previousEmail: Schema.String,
+    previousName: Schema.String,
+  },
+  AccountSessionsRevokeCompleted: {
+    error: Schema.NullOr(Schema.String),
+    ok: Schema.Boolean,
+    previousSessions: Schema.Array(SampleUserSession),
+  },
   AddedQueueSlot: {},
   ApiKeyCreatedRemote: {
     createdAt: Schema.String,
@@ -189,6 +213,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   ApprovedAdProposal: { proposalId: Schema.String },
   AttachedMediaToComposer: { assetId: Schema.String },
   BackedFilterCategory: {},
+  ChangedConnectivity: { online: Schema.Boolean },
   BrowserSessionHydrated: {
     authenticated: Schema.Boolean,
     billingEnabled: Schema.NullOr(Schema.Boolean),
@@ -536,6 +561,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   RemovedPaymentMethod: {},
   RemovedQueueSlot: { dayOfWeek: Schema.Int, time: Schema.String },
   RemovedXLinksForCloud: {},
+  RequestedComposerDismiss: {},
   ResetAuditDisplay: {},
   ResetClientConnectLink: {},
   ResetConnectionsDisplay: {},
@@ -677,6 +703,7 @@ export const AppMessage = UiSchema.TaggedEnum({
     error: Schema.optional(Schema.NullOr(Schema.String)),
     failedSections: Schema.optional(Schema.Array(WorkspaceHydrationSection)),
     hydrationSeq: Schema.Int,
+    isRollback: Schema.optional(Schema.Boolean),
     loadedSections: Schema.optional(Schema.Array(WorkspaceHydrationSection)),
     syncDrafts: Schema.Boolean,
     workspace: SampleWorkspaceSchema,
@@ -721,6 +748,7 @@ export const AppModel = Schema.Struct({
   blueskyAppPassword: Schema.String,
   blueskyIdentifier: Schema.String,
   boostPostId: Schema.NullOr(Schema.String),
+  browserOnline: Schema.Boolean,
   byoXClientIdDraft: Schema.String,
   byoXClientSecretDraft: Schema.String,
   calendarPeriodOffset: Schema.Finite,
@@ -728,6 +756,7 @@ export const AppModel = Schema.Struct({
   chartRange: Schema.Literals(["7d", "14d", "30d"]),
   commandPaletteOpen: Schema.Boolean,
   commandQuery: Schema.String,
+  composerBaselineDraft: ComposerDraft,
   composerDraft: ComposerDraft,
   composerPreviewPlatform: Schema.NullOr(SocialPlatform),
   composerSavedNotice: Schema.NullOr(Schema.String),
@@ -831,6 +860,7 @@ export const AppModel = Schema.Struct({
   sessionEpoch: Schema.Int,
   sessionError: Schema.NullOr(Schema.String),
   snapshot: WorkspaceSnapshot,
+  staleWorkspaceIds: Schema.Array(Schema.String),
   submittingModalWorkspaceId: Schema.NullOr(Schema.String),
   systemDark: Schema.Boolean,
   theme: Schema.Literals(["system", "light", "dark"]),
@@ -1042,18 +1072,9 @@ export const persistWorkspaceLocalMeta = (userId: string, workspace: SampleWorks
     return;
   }
 
-  const postMetaById: Record<
-    string,
-    {
-      readonly firstComment: string;
-      readonly linkedAdCampaignId: string | null;
-      readonly liveVerified: boolean;
-      readonly liveVerifiedNote: string | null;
-      readonly sortOrder: number;
-      readonly title: string;
-      readonly xThreadFollowUpOverride?: string;
-    }
-  > = {};
+  const existingLocal = readWorkspaceLocalMeta(userId, workspace.id);
+  const postMetaById: Record<string, PersistedPostLocalMeta> =
+    workspace.postsSynced === true ? {} : { ...existingLocal?.postMetaById };
 
   for (const post of workspace.posts) {
     postMetaById[post.id] = {
@@ -1216,7 +1237,10 @@ const resolveMergedPostAnnotations = (
   localPost: SamplePost | undefined,
   savedMeta: PersistedPostLocalMeta | undefined,
 ) => ({
-  firstComment: post.firstComment || localPost?.firstComment || savedMeta?.firstComment || "",
+  firstComment:
+    post.firstCommentSynced === true
+      ? post.firstComment
+      : post.firstComment || localPost?.firstComment || savedMeta?.firstComment || "",
   linkedAdCampaignId:
     localPost?.linkedAdCampaignId ?? savedMeta?.linkedAdCampaignId ?? post.linkedAdCampaignId,
   liveVerified: resolveMergedLiveVerified(post, localPost, savedMeta),
@@ -1231,7 +1255,10 @@ const mergeHydratedPost = (
 ): SamplePost => {
   const xFollowUpOverride =
     localPost?.xThreadFollowUpOverride ?? savedMeta?.xThreadFollowUpOverride;
-  const altTextByMediaId = post.altTextByMediaId ?? localPost?.altTextByMediaId;
+  const altTextByMediaId =
+    post.partsSynced === true
+      ? post.altTextByMediaId
+      : (post.altTextByMediaId ?? localPost?.altTextByMediaId);
 
   return {
     ...post,
@@ -1283,7 +1310,11 @@ const applyLoadedCoreSections = (
     };
   }
   if (loaded.has("posts")) {
-    next = { ...next, posts: mergeHydratedPostsList(existing, persisted, incoming) };
+    next = {
+      ...next,
+      posts: mergeHydratedPostsList(existing, persisted, incoming),
+      postsSynced: true,
+    };
   }
   if (loaded.has("reviews") && incoming.reviewBatches !== undefined) {
     next = { ...next, reviewBatches: incoming.reviewBatches };
@@ -1412,6 +1443,28 @@ const mergeLoadedWorkspaceSections = (
   };
 };
 
+const mergeHydratedWebhooks = (
+  existing: SampleWorkspace | undefined,
+  persisted: ReturnType<typeof readWorkspaceLocalMeta>,
+  incoming: SampleWorkspace,
+): readonly SampleWebhookEndpoint[] => {
+  if (incoming.webhooks.length > 0) {
+    return incoming.webhooks;
+  }
+  if (existing !== undefined && existing.webhooks.length > 0) {
+    return existing.webhooks;
+  }
+
+  return (persisted?.webhooks ?? []).map((hook) => ({
+    active: hook.active,
+    events: [...hook.events],
+    id: hook.id,
+    lastDeliveryStatus: hook.lastDeliveryStatus,
+    signingSecret: "",
+    url: hook.url,
+  }));
+};
+
 export const mergeHydratedWorkspace = (
   userId: string,
   existing: SampleWorkspace | undefined,
@@ -1442,41 +1495,26 @@ export const mergeHydratedWorkspace = (
     };
   }
 
-  const mergedPosts = mergeHydratedPostsList(existing, persisted, incoming);
-  const mergedMedia = mergeHydratedMediaAssets(existing, persisted, incoming);
-
-  let mergedWebhooks: readonly SampleWebhookEndpoint[] = (persisted?.webhooks ?? []).map(
-    (hook) => ({
-      active: hook.active,
-      events: [...hook.events],
-      id: hook.id,
-      lastDeliveryStatus: hook.lastDeliveryStatus,
-      signingSecret: "",
-      url: hook.url,
-    }),
-  );
-  if (incoming.webhooks.length > 0) {
-    mergedWebhooks = incoming.webhooks;
-  } else if (existing !== undefined && existing.webhooks.length > 0) {
-    mergedWebhooks = existing.webhooks;
-  }
-
-  const mergedQueueSlots = mergeHydratedQueueSlots(existing, persisted, incoming);
-
-  const mergedConnectLink =
-    incoming.clientConnectLink || existing?.clientConnectLink || persisted?.clientConnectLink || "";
-  const mergedReviewLink =
-    incoming.reviewShareLink || existing?.reviewShareLink || persisted?.reviewShareLink || "";
+  const mergedPostsSynced = incoming.postsSynced ?? existing?.postsSynced;
 
   return {
     ...incoming,
-    clientConnectLink: mergedConnectLink,
+    clientConnectLink: firstNonEmptyString(
+      incoming.clientConnectLink,
+      existing?.clientConnectLink,
+      persisted?.clientConnectLink,
+    ),
     logoColor: mergedLogoColor,
-    mediaAssets: [...mergedMedia],
-    posts: mergedPosts,
-    queueSlots: [...mergedQueueSlots],
-    reviewShareLink: mergedReviewLink,
-    webhooks: [...mergedWebhooks],
+    mediaAssets: [...mergeHydratedMediaAssets(existing, persisted, incoming)],
+    posts: mergeHydratedPostsList(existing, persisted, incoming),
+    ...(mergedPostsSynced !== undefined ? { postsSynced: mergedPostsSynced } : {}),
+    queueSlots: [...mergeHydratedQueueSlots(existing, persisted, incoming)],
+    reviewShareLink: firstNonEmptyString(
+      incoming.reviewShareLink,
+      existing?.reviewShareLink,
+      persisted?.reviewShareLink,
+    ),
+    webhooks: [...mergeHydratedWebhooks(existing, persisted, incoming)],
   };
 };
 
@@ -1532,6 +1570,7 @@ export const resetSessionStatePatch = (model: AppModel) => ({
   boostPostId: null,
   byoXClientIdDraft: "",
   byoXClientSecretDraft: "",
+  composerBaselineDraft: makeDefaultComposerDraft([]),
   composerDraft: makeDefaultComposerDraft([]),
   composerPreviewPlatform: null,
   composerSavedNotice: null,
@@ -1568,6 +1607,7 @@ export const resetSessionStatePatch = (model: AppModel) => ({
   savingComposerWorkspaceId: null,
   sessionEpoch: model.sessionEpoch + 1,
   sessionError: null,
+  staleWorkspaceIds: [],
   submittingModalWorkspaceId: null,
   toasts: [],
   twoFactorSetupCode: "",
@@ -1634,11 +1674,29 @@ export const makeSessionHydrateCommand = (sessionEpoch: number) =>
     ),
   );
 
+const arraysEqual = (left: readonly string[], right: readonly string[]): boolean =>
+  left.length === right.length && left.every((item, idx) => item === right[idx]);
+
+export const isComposerDraftDirty = (current: ComposerDraft, baseline: ComposerDraft): boolean =>
+  current.text !== baseline.text ||
+  current.title !== baseline.title ||
+  current.firstComment !== baseline.firstComment ||
+  current.threadFollowUp !== baseline.threadFollowUp ||
+  current.xOverrideText !== baseline.xOverrideText ||
+  (current.xThreadFollowUpOverride ?? null) !== (baseline.xThreadFollowUpOverride ?? null) ||
+  current.instagramFormat !== baseline.instagramFormat ||
+  current.tiktokMode !== baseline.tiktokMode ||
+  (current.scheduledAt ?? null) !== (baseline.scheduledAt ?? null) ||
+  (current.scheduledAtLocal ?? "") !== (baseline.scheduledAtLocal ?? "") ||
+  !arraysEqual(current.mediaIds, baseline.mediaIds) ||
+  !arraysEqual(current.platforms, baseline.platforms);
+
 export const makeHydrateWorkspaceCmd = (
   model: { readonly serverBillingEnabled: boolean | null; readonly snapshot: WorkspaceSnapshot },
   ws: SampleWorkspace,
   hydrationSeq: number,
   syncDrafts: boolean,
+  isRollback = false,
 ) =>
   HydrateWorkspaceCommand.make({
     billingEnabled: model.serverBillingEnabled ?? ws.planTier !== "selfHosted",
@@ -1655,6 +1713,7 @@ export const makeHydrateWorkspaceCmd = (
         ...(error !== undefined ? { error } : {}),
         ...(failedSections !== undefined ? { failedSections: [...failedSections] } : {}),
         hydrationSeq,
+        ...(isRollback ? { isRollback: true } : {}),
         ...(loadedSections !== undefined ? { loadedSections: [...loadedSections] } : {}),
         syncDrafts,
         workspace,
@@ -1662,7 +1721,59 @@ export const makeHydrateWorkspaceCmd = (
     ),
   );
 
-const mapPublicReviewPostItem = (post: PublicReviewBatchPayload["posts"][number]) => {
+interface MutableReviewMediaItem {
+  altText?: string;
+  contentType?: string;
+  dimensions?: string;
+  fileName?: string;
+  id: string;
+  publicUrl?: string;
+}
+
+const normalizePublicReviewMediaItem = (
+  item: NonNullable<PublicReviewBatchPayload["posts"][number]["media"]>[number],
+): MutableReviewMediaItem => {
+  const result: MutableReviewMediaItem = { id: item.id };
+  const assign = (
+    key: "altText" | "contentType" | "dimensions" | "fileName" | "publicUrl",
+    value: string | null | undefined,
+  ) => {
+    if (value !== undefined && value !== null) {
+      result[key] = value;
+    }
+  };
+  assign("altText", item.altText);
+  assign("contentType", item.contentType);
+  assign("dimensions", item.dimensions);
+  assign("fileName", item.fileName);
+  assign("publicUrl", item.publicUrl);
+
+  return result;
+};
+
+const extractPublicReviewTargetExtras = (
+  targets: NonNullable<PublicReviewBatchPayload["posts"][number]["targets"]>,
+) => {
+  const firstComment = targets
+    .find((target) => target.firstComment !== undefined && target.firstComment.trim().length > 0)
+    ?.firstComment?.trim();
+  const xTarget = targets.find((target) => target.platform === "x");
+  const xOverrideText = xTarget?.overrideParts?.[0]?.text;
+  const xThreadFollowUpOverride = xTarget?.overrideParts?.[1]?.text;
+
+  return {
+    ...(firstComment !== undefined && firstComment.length > 0 ? { firstComment } : {}),
+    ...(xOverrideText !== undefined && xOverrideText.trim().length > 0 ? { xOverrideText } : {}),
+    ...(xThreadFollowUpOverride !== undefined && xThreadFollowUpOverride.trim().length > 0
+      ? { xThreadFollowUpOverride }
+      : {}),
+  };
+};
+
+const mapPublicReviewPostItem = (
+  post: PublicReviewBatchPayload["posts"][number],
+  batchTimeZone?: string | null,
+) => {
   const normalizedParts =
     post.parts !== undefined && post.parts.length > 0
       ? post.parts.map((part) => ({
@@ -1673,15 +1784,23 @@ const mapPublicReviewPostItem = (post: PublicReviewBatchPayload["posts"][number]
   const primaryText = normalizedParts[0]?.text ?? post.previewText;
   const media =
     post.media !== undefined && post.media.length > 0
-      ? { media: post.media.map((item) => ({ ...item })) }
+      ? { media: post.media.map(normalizePublicReviewMediaItem) }
       : {};
+  const targets = post.targets ?? [];
+  const resolvedTz = resolveTimeZoneName(post.timeZone ?? batchTimeZone);
+  const formattedSchedule =
+    post.scheduledAt !== null
+      ? `${formatDateTimeInZone(post.scheduledAt, resolvedTz, "Unscheduled")} (${resolvedTz})`
+      : "Unscheduled";
 
   return {
+    ...extractPublicReviewTargetExtras(targets),
     id: post.postId,
     ...media,
     parts: normalizedParts,
-    platforms: Array.from(new Set((post.targets ?? []).map((t) => t.platform))),
-    scheduledAtLabel: post.scheduledAt ?? "Unscheduled",
+    platforms: Array.from(new Set(targets.map((t) => t.platform))),
+    scheduledAt: post.scheduledAt,
+    scheduledAtLabel: formattedSchedule,
     text: primaryText,
     title: primaryText.split("\n")[0]?.slice(0, 64) || post.postId,
   };
@@ -1690,7 +1809,7 @@ const mapPublicReviewPostItem = (post: PublicReviewBatchPayload["posts"][number]
 export const mapPublicReviewPayload = (token: string, payload: PublicReviewBatchPayload) => ({
   error: null as string | null,
   ok: true,
-  posts: payload.posts.map(mapPublicReviewPostItem),
+  posts: payload.posts.map((post) => mapPublicReviewPostItem(post, payload.timeZone)),
   reviewBatchId: payload.reviewBatchId,
   title: payload.title,
   token,

@@ -40,21 +40,25 @@ export type PostStatus = typeof PostStatus.Type;
 
 export const SamplePost = Schema.Struct({
   altTextByMediaId: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  canRetry: Schema.optional(Schema.Boolean),
   dayOfWeek: Schema.Literals(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]),
   draftPreservedOnFailure: Schema.Boolean,
   failureReason: Schema.NullOr(Schema.String),
   firstComment: Schema.String,
+  firstCommentSynced: Schema.optional(Schema.Boolean),
   id: Schema.String,
   instagramFormat: Schema.Literals(["feed", "reel", "story"]),
   linkedAdCampaignId: Schema.NullOr(Schema.String),
   liveVerified: Schema.Boolean,
   liveVerifiedNote: Schema.NullOr(Schema.String),
   mediaIds: Schema.Array(Schema.String),
+  partsSynced: Schema.optional(Schema.Boolean),
   platforms: Schema.Array(SocialPlatform),
   scheduledAt: Schema.optional(Schema.NullOr(Schema.String)),
   scheduledAtLabel: Schema.String,
   sortOrder: Schema.Finite,
   status: PostStatus,
+  targetIdByKey: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   text: Schema.String,
   threadFollowUp: Schema.String,
   tiktokMode: Schema.Literals(["directPost", "draftInbox"]),
@@ -81,7 +85,7 @@ export const SampleMediaAsset = Schema.Struct({
 export type SampleMediaAsset = typeof SampleMediaAsset.Type;
 
 export const SampleAdAccount = Schema.Struct({
-  currency: Iso4217Currency,
+  currency: Schema.NullOr(Iso4217Currency),
   currentMonthSpendCents: Schema.Finite,
   dailyBudgetCapCents: Schema.Finite,
   id: Schema.String,
@@ -362,6 +366,7 @@ export const SampleWorkspace = Schema.Struct({
   organicMetrics: Schema.Array(SampleOrganicMetric),
   planTier: PlanTier,
   posts: Schema.Array(SamplePost),
+  postsSynced: Schema.optional(Schema.Boolean),
   queueSlots: Schema.optional(Schema.Array(SampleQueueSlot)),
   reviewBatches: Schema.optional(Schema.Array(SampleReviewBatchSummary)),
   reviewDecisions: Schema.Array(SampleReviewDecision),
