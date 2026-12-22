@@ -13,7 +13,12 @@ import { PostId, PostTargetId, SocialAccountId, WorkspaceId } from "@peal/shared
 import { SocialPlatform } from "@peal/shared/Platforms";
 import { rulesFor } from "@peal/shared/PostText";
 import type { PlanTier } from "@peal/shared/Pricing";
-import { canUseAtCostCappedX, isXLinkPostBlocked, xApiCostCents } from "@peal/shared/Pricing";
+import {
+  canUseAtCostCappedX,
+  isXLinkPostBlocked,
+  isXPostingUnavailableOnPlan,
+  xApiCostCents,
+} from "@peal/shared/Pricing";
 import type { TargetOptions } from "@peal/shared/TargetOptions";
 import { TargetOptionsSchema } from "@peal/shared/TargetOptions";
 import { xLinksIn } from "@peal/shared/XLinks";
@@ -732,6 +737,11 @@ const BYO_X_CLIENT_MISMATCH_PUBLISH_REASON =
 const BYO_X_UNREADABLE_PUBLISH_REASON =
   "Peal could not read your saved X app credentials. Enter the Client ID and Client Secret again in Settings → Billing, then retry this post.";
 
+const X_NOT_ON_PLAN_PUBLISH_REASON =
+  "The Free plan doesn't include X posts. Upgrade, or add your own X app in Settings → Billing, then retry this post.";
+const X_BILLING_NOT_READY_PUBLISH_REASON =
+  "Peal is still setting up billing for this workspace. Retry this post in a few minutes.";
+
 const resolveEffectiveXBillingMode = (
   entitlements: LoadedWorkspaceEntitlements | null,
   byoXResult: ByoXLoadResult,
@@ -780,8 +790,23 @@ const evaluateXPublishPrecheck = (input: {
   }
 
   const entitlements = input.entitlementsResult.entitlements;
+  if (entitlements === null) {
+    return input.cloudBillingFallback
+      ? { kind: "transient", reason: X_BILLING_NOT_READY_PUBLISH_REASON }
+      : { kind: "allow" };
+  }
+
   if (
-    entitlements === null ||
+    isXPostingUnavailableOnPlan({
+      billingEnabled: entitlements.billingEnabled,
+      tier: entitlements.tier,
+      xBillingMode: input.effectiveXBillingMode,
+    })
+  ) {
+    return { kind: "fail", reason: X_NOT_ON_PLAN_PUBLISH_REASON };
+  }
+
+  if (
     !entitlements.billingEnabled ||
     entitlements.tier === "selfHosted" ||
     input.effectiveXBillingMode !== "byoApp"

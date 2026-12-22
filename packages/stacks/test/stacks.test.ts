@@ -180,7 +180,7 @@ const assertValidStripeBillingPortals = (
           `${stageLabel}: ${logicalId} offers multiple prices with the same product|currency|interval (${uniquenessKey})`,
         );
         seenKeys.add(uniquenessKey);
-        enabledPortalCoveredPrices.push(priceLogicalId);
+        enabledPortalCoveredPrices.push(`${logicalId}:${priceLogicalId}`);
       }
     }
   }
@@ -192,8 +192,12 @@ const assertValidStripeBillingPortals = (
   );
   assert.deepEqual(
     enabledPortalCoveredPrices.toSorted(),
-    [...expectedPriceIds],
-    `${stageLabel}: enabled plan-switch portals must cover each paid plan price once`,
+    [
+      "PealSwitchToAgencyPortal:PealAgencyPrice",
+      "PealSwitchToProPortal:PealProPrice",
+      "PealSwitchToScalePortal:PealScalePrice",
+    ],
+    `${stageLabel}: enabled plan-switch portals must each point at their matching paid plan price`,
   );
 
   assert.isUndefined(

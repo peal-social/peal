@@ -347,6 +347,7 @@ const buildLlmsTxt = (apiUrl: string, appUrl: string): string => {
     "",
     "## Safety Rules",
     "- AI agents & API keys may draft/schedule posts and propose Ads Change Sheets (`ads:propose`), but can NEVER approve paid ad spend (`ApproveAdChange`), execute rollbacks (`RollbackAdChange`), configure spend caps, cancel subscriptions, or erase workspaces.",
+    "- The Free plan on Peal Cloud includes no X posts. Publishing to X needs a paid plan or a verified BYO X App.",
     "- X link posts ($0.20) are hard-blocked on Peal Cloud unless the workspace configures a verified BYO X App or runs self-hosted (`PEAL_BILLING_ENABLED=false`).",
     "",
   ].join("\n");

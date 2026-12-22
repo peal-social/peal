@@ -92,8 +92,7 @@ const tierCopy: Readonly<
     badge: "No credit card required",
     ctaHref: "https://app.peal.social/onboarding/welcome",
     ctaLabel: "Start free",
-    description:
-      "Full 8-network scheduling, Remote MCP, TypeScript/Python SDKs, and read-only Ads analytics.",
+    description: `Scheduling on ${String(allSocialPlatforms.length - 1)} networks, plus X with your own X app. Includes Remote MCP, TypeScript/Python SDKs, and read-only Ads analytics.`,
     featured: false,
     name: "Free",
     shortBadgeLabel: null,
@@ -132,6 +131,16 @@ const tierCopy: Readonly<
   },
 };
 
+const xAllowanceHighlight = (included: number | null): string => {
+  if (included === null) {
+    return "Unlimited X posts (bring your own X App)";
+  }
+
+  return included === 0
+    ? "X posts with your own X App (none included)"
+    : `${formatInteger(included)} included standard X posts/mo (link posts blocked on Cloud)`;
+};
+
 const orderedTiers: readonly PlanTier[] = ["free", "pro", "agency", "scale", "selfHosted"];
 
 /** Flat USD pricing cards derived directly from `@peal/shared/Pricing` (`planRateCard`). */
@@ -143,10 +152,7 @@ export const marketingPricingCards: readonly MarketingPricingCard[] = orderedTie
     ent.maxSocialAccounts === null
       ? "Unlimited social accounts"
       : `Up to ${String(ent.maxSocialAccounts)} social accounts`;
-  const xAllowanceText =
-    ent.includedMonthlyStandardXPosts === null
-      ? "Unlimited X posts (bring your own X App)"
-      : `${formatInteger(ent.includedMonthlyStandardXPosts)} included standard X posts/mo (link posts blocked on Cloud)`;
+  const xAllowanceText = xAllowanceHighlight(ent.includedMonthlyStandardXPosts);
 
   const highlightItems: MarketingPricingHighlight[] = [
     { icon: "globe", text: accountsText },

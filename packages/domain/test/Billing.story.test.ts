@@ -159,7 +159,7 @@ describe("Billing model", () => {
         Story.rejected(
           new Forbidden({
             reason:
-              "Configure and save BYO X Developer App credentials in Connections settings before switching to byoApp mode.",
+              "Save your X app's Client ID and Client Secret in Settings → Billing before switching to BYO X App.",
           }),
         ),
         // Server registers verified BYO X credentials, then owner switches to byoApp
@@ -309,17 +309,30 @@ describe("Billing model", () => {
           workspaceId: selfWs,
         }),
       ),
+      Story.when(new RecordXPostUsage({ hasLink: false, workspaceId: selfWs })),
+      Story.then(
+        selfRef,
+        new XPostUsageRecorded({
+          billedCents: 0,
+          hasLink: false,
+          monthSpendAfterCents: 0,
+          standardPostsUsedAfter: 1,
+          stripeCustomerId: "",
+          usageMonth: "2026-12",
+          workspaceId: selfWs,
+        }),
+      ),
     );
   });
 
   it.effect(
-    "rolls over monthly X allowance automatically on new UTC months for Free workspaces and counts multi-part threads",
+    "gives Free workspaces no X posts on Cloud, and allows them with the workspace's own X app",
     () => {
-      const freeWs = WorkspaceId.make("ws_free_rollover");
+      const freeWs = WorkspaceId.make("ws_free_no_x");
       const freeRef = BillingAccount.ref(freeWs);
 
       return story(
-        Story.clock("2026-12-20T12:00:00Z"),
+        Story.clock("2026-12-31T12:00:00Z"),
         Story.provide(CurrentActor, system("workspace-init")),
         Story.when(new InitializeBilling({ billingEnabled: true, workspaceId: freeWs })),
         Story.then(
@@ -327,52 +340,10 @@ describe("Billing model", () => {
           new BillingInitialized({ billingEnabled: true, tier: "free", workspaceId: freeWs }),
         ),
         Story.provide(CurrentActor, humanMember(freeWs, ownerId, "owner")),
-        // Publishing a 4-part X thread consumes 4 of the 30 monthly included standard posts
-        Story.when(new RecordXPostUsage({ hasLink: false, postCount: 4, workspaceId: freeWs })),
-        Story.then(
-          freeRef,
-          new XPostUsageRecorded({
-            billedCents: 0,
-            hasLink: false,
-            monthSpendAfterCents: 0,
-            standardPostsUsedAfter: 4,
-            stripeCustomerId: "",
-            usageMonth: "2026-12",
-            workspaceId: freeWs,
-          }),
-        ),
-        // Publishing 24 more brings December usage to 28/30
-        Story.when(new RecordXPostUsage({ hasLink: false, postCount: 24, workspaceId: freeWs })),
-        Story.then(
-          freeRef,
-          new XPostUsageRecorded({
-            billedCents: 0,
-            hasLink: false,
-            monthSpendAfterCents: 0,
-            standardPostsUsedAfter: 28,
-            stripeCustomerId: "",
-            usageMonth: "2026-12",
-            workspaceId: freeWs,
-          }),
-        ),
-        // A 4-part thread at 28/30 exceeds the 30-post allowance by 2 posts (4 cents > 0 cap)
-        Story.when(new RecordXPostUsage({ hasLink: false, postCount: 4, workspaceId: freeWs })),
-        Story.rejected(new XMonthlyCapExceeded({ capCents: 0, projectedSpendCents: 4 })),
-        // A 2-part thread fits cleanly to reach 30/30
-        Story.when(new RecordXPostUsage({ hasLink: false, postCount: 2, workspaceId: freeWs })),
-        Story.then(
-          freeRef,
-          new XPostUsageRecorded({
-            billedCents: 0,
-            hasLink: false,
-            monthSpendAfterCents: 0,
-            standardPostsUsedAfter: 30,
-            stripeCustomerId: "",
-            usageMonth: "2026-12",
-            workspaceId: freeWs,
-          }),
-        ),
-        // Next post in the same month is rejected
+        // The very first post is over the allowance, and a new month doesn't change that
+        Story.when(new RecordXPostUsage({ hasLink: false, workspaceId: freeWs })),
+        Story.rejected(new XMonthlyCapExceeded({ capCents: 0, projectedSpendCents: 2 })),
+        Story.clock("2027-01-01T00:05:00Z"),
         Story.when(new RecordXPostUsage({ hasLink: false, workspaceId: freeWs })),
         Story.rejected(new XMonthlyCapExceeded({ capCents: 0, projectedSpendCents: 2 })),
         // Free workspaces without a paid plan/payment method cannot enable atCostCapped
@@ -388,8 +359,18 @@ describe("Billing model", () => {
             reason: "At-cost capped X publishing requires a paid plan with a saved payment method.",
           }),
         ),
-        // Advancing to January 2027 automatically rolls over Free allowance with zero invoice.paid events
-        Story.clock("2027-01-01T00:05:00Z"),
+        // With its own X app, Free publishes standard and link posts at no charge from Peal
+        Story.provide(CurrentActor, system("oauth-byo-x")),
+        Story.when(new SetByoXAppConfigured({ configured: true, workspaceId: freeWs })),
+        Story.then(freeRef, new ByoXAppStatusUpdated({ configured: true, workspaceId: freeWs })),
+        Story.provide(CurrentActor, humanMember(freeWs, ownerId, "owner")),
+        Story.when(
+          new ConfigureXGuardrail({ mode: "byoApp", monthlyCapCents: 0, workspaceId: freeWs }),
+        ),
+        Story.then(
+          freeRef,
+          new XGuardrailConfigured({ mode: "byoApp", monthlyCapCents: 0, workspaceId: freeWs }),
+        ),
         Story.when(new RecordXPostUsage({ hasLink: false, postCount: 3, workspaceId: freeWs })),
         Story.then(
           freeRef,
@@ -403,7 +384,115 @@ describe("Billing model", () => {
             workspaceId: freeWs,
           }),
         ),
-        Story.view(WorkspaceEntitlements, freeRef, (view) => {
+        // Removing the app takes X posting away again
+        Story.provide(CurrentActor, system("oauth-byo-x")),
+        Story.when(new SetByoXAppConfigured({ configured: false, workspaceId: freeWs })),
+        Story.then(freeRef, new ByoXAppStatusUpdated({ configured: false, workspaceId: freeWs })),
+        Story.provide(CurrentActor, humanMember(freeWs, ownerId, "owner")),
+        Story.when(new RecordXPostUsage({ hasLink: false, workspaceId: freeWs })),
+        Story.rejected(new XMonthlyCapExceeded({ capCents: 0, projectedSpendCents: 2 })),
+      );
+    },
+  );
+
+  it.effect(
+    "rolls over monthly X allowance automatically on new UTC months for Pro workspaces and counts multi-part threads",
+    () => {
+      const proWs = WorkspaceId.make("ws_pro_rollover");
+      const proRef = BillingAccount.ref(proWs);
+
+      return story(
+        Story.clock("2026-12-20T12:00:00Z"),
+        Story.provide(CurrentActor, system("workspace-init")),
+        Story.when(new InitializeBilling({ billingEnabled: true, workspaceId: proWs })),
+        Story.then(
+          proRef,
+          new BillingInitialized({ billingEnabled: true, tier: "free", workspaceId: proWs }),
+        ),
+        Story.when(
+          new ChangePlanTier({
+            hasPaymentMethod: false,
+            stripeCustomerId: "cus_pro_rollover",
+            stripeSubscriptionId: "sub_pro_rollover",
+            tier: "pro",
+            workspaceId: proWs,
+          }),
+        ),
+        Story.then(
+          proRef,
+          new PlanTierChanged({
+            hasPaymentMethod: false,
+            stripeCustomerId: "cus_pro_rollover",
+            stripeSubscriptionId: "sub_pro_rollover",
+            tier: "pro",
+            workspaceId: proWs,
+          }),
+        ),
+        Story.provide(CurrentActor, humanMember(proWs, ownerId, "owner")),
+        // Publishing a 4-part X thread consumes 4 of the 200 monthly included standard posts
+        Story.when(new RecordXPostUsage({ hasLink: false, postCount: 4, workspaceId: proWs })),
+        Story.then(
+          proRef,
+          new XPostUsageRecorded({
+            billedCents: 0,
+            hasLink: false,
+            monthSpendAfterCents: 0,
+            standardPostsUsedAfter: 4,
+            stripeCustomerId: "cus_pro_rollover",
+            usageMonth: "2026-12",
+            workspaceId: proWs,
+          }),
+        ),
+        // Publishing 194 more brings December usage to 198/200
+        Story.when(new RecordXPostUsage({ hasLink: false, postCount: 194, workspaceId: proWs })),
+        Story.then(
+          proRef,
+          new XPostUsageRecorded({
+            billedCents: 0,
+            hasLink: false,
+            monthSpendAfterCents: 0,
+            standardPostsUsedAfter: 198,
+            stripeCustomerId: "cus_pro_rollover",
+            usageMonth: "2026-12",
+            workspaceId: proWs,
+          }),
+        ),
+        // A 4-part thread at 198/200 exceeds the 200-post allowance by 2 posts (4 cents > 0 cap)
+        Story.when(new RecordXPostUsage({ hasLink: false, postCount: 4, workspaceId: proWs })),
+        Story.rejected(new XMonthlyCapExceeded({ capCents: 0, projectedSpendCents: 4 })),
+        // A 2-part thread fits cleanly to reach 200/200
+        Story.when(new RecordXPostUsage({ hasLink: false, postCount: 2, workspaceId: proWs })),
+        Story.then(
+          proRef,
+          new XPostUsageRecorded({
+            billedCents: 0,
+            hasLink: false,
+            monthSpendAfterCents: 0,
+            standardPostsUsedAfter: 200,
+            stripeCustomerId: "cus_pro_rollover",
+            usageMonth: "2026-12",
+            workspaceId: proWs,
+          }),
+        ),
+        // Next post in the same month is rejected
+        Story.when(new RecordXPostUsage({ hasLink: false, workspaceId: proWs })),
+        Story.rejected(new XMonthlyCapExceeded({ capCents: 0, projectedSpendCents: 2 })),
+        // Advancing to January 2027 automatically rolls over the allowance with zero invoice.paid events
+        Story.clock("2027-01-01T00:05:00Z"),
+        Story.when(new RecordXPostUsage({ hasLink: false, postCount: 3, workspaceId: proWs })),
+        Story.then(
+          proRef,
+          new XPostUsageRecorded({
+            billedCents: 0,
+            hasLink: false,
+            monthSpendAfterCents: 0,
+            standardPostsUsedAfter: 3,
+            stripeCustomerId: "cus_pro_rollover",
+            usageMonth: "2027-01",
+            workspaceId: proWs,
+          }),
+        ),
+        Story.view(WorkspaceEntitlements, proRef, (view) => {
           expect(view.usageMonth).toBe("2027-01");
           expect(view.xStandardPostsUsed).toBe(3);
           expect(view.xMonthSpendCents).toBe(0);
@@ -413,7 +502,7 @@ describe("Billing model", () => {
   );
 
   it.effect(
-    "unlocks legacy Free workspaces stuck at 30/30 without usageMonth by rolling over to 1 on the next post",
+    "unlocks legacy Pro workspaces stuck at 200/200 without usageMonth by rolling over to 1 on the next post",
     () => {
       const legacyWs = WorkspaceId.make("ws_legacy_capped");
       const legacyRef = BillingAccount.ref(legacyWs);
@@ -423,11 +512,18 @@ describe("Billing model", () => {
         Story.given(
           legacyRef,
           new BillingInitialized({ billingEnabled: true, tier: "free", workspaceId: legacyWs }),
+          new PlanTierChanged({
+            hasPaymentMethod: false,
+            stripeCustomerId: "cus_legacy",
+            stripeSubscriptionId: "sub_legacy",
+            tier: "pro",
+            workspaceId: legacyWs,
+          }),
           new XPostUsageRecorded({
             billedCents: 0,
             hasLink: false,
             monthSpendAfterCents: 0,
-            standardPostsUsedAfter: 30,
+            standardPostsUsedAfter: 200,
             workspaceId: legacyWs,
           }),
         ),
@@ -440,7 +536,7 @@ describe("Billing model", () => {
             hasLink: false,
             monthSpendAfterCents: 0,
             standardPostsUsedAfter: 1,
-            stripeCustomerId: "",
+            stripeCustomerId: "cus_legacy",
             usageMonth: "2026-12",
             workspaceId: legacyWs,
           }),
@@ -581,8 +677,8 @@ describe("Billing model", () => {
         // Next post exceeds the 4-cent cap (6 > 4)
         Story.when(new RecordXPostUsage({ hasLink: false, workspaceId: paidWs })),
         Story.rejected(new XMonthlyCapExceeded({ capCents: 4, projectedSpendCents: 6 })),
-        // Downgrade to Free while atCostCapped is still stored -> next month, exceeding Free's 30-post
-        // included allowance is blocked with capCents: 0 even though xBillingMode remained atCostCapped
+        // Downgrade to Free while atCostCapped is still stored -> next month, the first
+        // X post is blocked with capCents: 0 even though xBillingMode remained atCostCapped
         Story.provide(CurrentActor, system("stripe-webhook")),
         Story.when(
           new ChangePlanTier({
@@ -605,19 +701,6 @@ describe("Billing model", () => {
         ),
         Story.clock("2027-01-05T12:00:00Z"),
         Story.provide(CurrentActor, humanMember(paidWs, ownerId, "owner")),
-        Story.when(new RecordXPostUsage({ hasLink: false, postCount: 30, workspaceId: paidWs })),
-        Story.then(
-          paidRef,
-          new XPostUsageRecorded({
-            billedCents: 0,
-            hasLink: false,
-            monthSpendAfterCents: 0,
-            standardPostsUsedAfter: 30,
-            stripeCustomerId: "cus_paid_guardrail",
-            usageMonth: "2027-01",
-            workspaceId: paidWs,
-          }),
-        ),
         Story.when(new RecordXPostUsage({ hasLink: false, workspaceId: paidWs })),
         Story.rejected(new XMonthlyCapExceeded({ capCents: 0, projectedSpendCents: 2 })),
       );

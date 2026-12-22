@@ -1061,6 +1061,16 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
               headers: sysHeaders,
             })
             .pipe(Effect.catchTag("BillingAlreadyInitialized", () => Effect.void));
+          yield* peal.ChangePlanTier(
+            new ChangePlanTier({
+              hasPaymentMethod: false,
+              stripeCustomerId: "cus_x_thread_cap",
+              stripeSubscriptionId: "sub_x_thread_cap",
+              tier: "pro",
+              workspaceId: wsId,
+            }),
+            { headers: sysHeaders },
+          );
           yield* runtime.control.drain;
 
           yield* vault.storeSocialCredential({
@@ -1114,9 +1124,9 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
           });
           expect(entAfterThread?.xStandardPostsUsed).toBe(3);
 
-          // 2. Bring usage to 28/30, then enqueue a 4-part thread -> pre-check blocks BEFORE calling X adapter!
+          // 2. Bring usage to 198/200, then enqueue a 4-part thread -> pre-check blocks BEFORE calling X adapter!
           yield* peal.RecordXPostUsage(
-            new RecordXPostUsage({ hasLink: false, postCount: 25, workspaceId: wsId }),
+            new RecordXPostUsage({ hasLink: false, postCount: 195, workspaceId: wsId }),
             { headers: sysHeaders },
           );
           yield* runtime.control.drain;
@@ -1153,8 +1163,8 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
           // X adapter must NOT have been called when thread length exceeds remaining monthly allowance
           expect(xPublishCalls).toBe(1);
 
-          // 3. Upgrade to paid Pro with a payment method, configure atCostCapped with exact 2-cent cap,
-          //    reach Pro's 200/200 allowance, and publish a single X post without threadParts
+          // 3. Save a payment method, configure atCostCapped with exact 2-cent cap,
+          //    use up Pro's 200/200 allowance, and publish a single X post without threadParts
           //    (hits exact cap 2 === 2, must succeed!)
           yield* peal.ChangePlanTier(
             new ChangePlanTier({
@@ -1182,7 +1192,7 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
             { headers: Headers.fromInput({ authorization: "Bearer x_thread_owner_ws" }) },
           );
           yield* peal.RecordXPostUsage(
-            new RecordXPostUsage({ hasLink: false, postCount: 172, workspaceId: wsId }),
+            new RecordXPostUsage({ hasLink: false, postCount: 2, workspaceId: wsId }),
             { headers: sysHeaders },
           );
           yield* runtime.control.drain;

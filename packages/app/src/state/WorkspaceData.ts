@@ -1221,7 +1221,7 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
       webhooks: [],
       xBillingMode: "includedAllowance",
       xMonthlyCapCents: 0,
-      xPostsUsedThisMonth: 4,
+      xPostsUsedThisMonth: 0,
     },
   ],
 });

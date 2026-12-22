@@ -1,0 +1,182 @@
+import { assert, describe, it } from "@effect/vitest";
+import type { PlanTier } from "@peal/shared/Pricing";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { Router, UiSchema } from "effect/ui";
+import { Html, HtmlServer } from "effect/ui/html";
+import { Story } from "effect/ui/testing";
+import { App, AppMessage } from "../src/App.ts";
+import { AppNavigation } from "../src/app/AppHelpers.ts";
+import {
+  evaluateComposerDraft,
+  makeDefaultComposerDraft,
+} from "../src/features/composer/ComposerView.ts";
+import { WorkspaceBillingSettingsView } from "../src/features/settings/WorkspaceSettingsViews.ts";
+import { makeAppPersistenceLayer } from "../src/persistence/AppPersistence.ts";
+import { AppRoute } from "../src/routes.ts";
+import type { SampleWorkspace } from "../src/state/WorkspaceData.ts";
+import {
+  makeEmptyWorkspaceRecord,
+  makeInitialWorkspaceSnapshot,
+  WorkspaceSnapshotQuery,
+} from "../src/state/WorkspaceData.ts";
+
+const ProbeMessage = UiSchema.TaggedEnum({ Noop: {} });
+const noop = () => ProbeMessage.Noop();
+const NOT_ON_PLAN = "The Free plan doesn't include X posts";
+
+const renderBilling = (workspace: SampleWorkspace, serverBillingEnabled = true) =>
+  HtmlServer.renderToHtml(
+    Html.component({ message: ProbeMessage, model: Schema.Null, name: "BillingProbe" }).make({
+      init: ($) => $.set(null),
+      update: { Noop: ($) => $.model },
+      view: (h) =>
+        WorkspaceBillingSettingsView(h, {
+          onChangeByoXClientId: noop,
+          onChangeByoXClientSecret: noop,
+          onChangePlanTier: noop,
+          onChangeXBillingMode: noop,
+          onChangeXMonthlyCapDollars: noop,
+          onOpenCancelPlanModal: noop(),
+          onRemovePaymentMethod: noop(),
+          onSaveByoXApp: noop(),
+          serverBillingEnabled,
+          workspace,
+        }),
+    }),
+    {},
+  ).pipe(Effect.map(({ html }) => html.replaceAll("&#39;", "'").replaceAll("&#x27;", "'")));
+
+const free = makeEmptyWorkspaceRecord({ id: "ws_free", name: "Free", slug: "free" });
+
+describe("X posts on the Free plan", () => {
+  it.effect("shows no allowance on Free without dividing by zero, and offers the X app form", () =>
+    Effect.gen(function* () {
+      for (const xPostsUsedThisMonth of [0, 12]) {
+        const html = yield* renderBilling({ ...free, xPostsUsedThisMonth });
+        assert.notInclude(html, "NaN");
+        assert.notInclude(html, "Infinity");
+        assert.notInclude(html, "of 0");
+        assert.notInclude(html, ">0 X posts / mo");
+        assert.include(html, "X posts with your own X app");
+        assert.include(html, "Not included in Free");
+        assert.include(html, "Free doesn't include X posts");
+        assert.include(html, "X OAuth 2.0 Client ID");
+      }
+    }),
+  );
+
+  it.effect(
+    "keeps the count on paid plans, and shows no limit with an own X app or self-hosted",
+    () =>
+      Effect.gen(function* () {
+        const pro = yield* renderBilling({ ...free, planTier: "pro", xPostsUsedThisMonth: 50 });
+        assert.include(pro, "150 remaining of 200");
+        assert.include(pro, "width:25%");
+
+        const byo = yield* renderBilling({
+          ...free,
+          byoXAppConfigured: true,
+          xBillingMode: "byoApp",
+          xPostsUsedThisMonth: 5,
+        });
+        assert.include(byo, "Unlimited under your own X Developer App");
+        assert.notInclude(byo, "Not included in Free");
+
+        const selfHosted = yield* renderBilling(free, false);
+        assert.include(selfHosted, "Unlimited under your own X Developer App");
+        assert.notInclude(selfHosted, "Not included in");
+        assert.notInclude(selfHosted, "X OAuth 2.0 Client ID");
+      }),
+  );
+
+  it("blocks only X in the composer, whether or not the post has a link", () => {
+    const evaluate = (
+      text: string,
+      platforms: readonly ("bluesky" | "x")[],
+      unavailable: boolean,
+    ) =>
+      evaluateComposerDraft(
+        { ...makeDefaultComposerDraft([]), platforms, text },
+        [],
+        true,
+        undefined,
+        true,
+        unavailable,
+      );
+
+    for (const text of ["No link", "Link https://example.com/a"]) {
+      const blocked = evaluate(text, ["bluesky", "x"], true);
+      assert.isTrue(blocked.hasBlockingIssues);
+      assert.isTrue(blocked.xPlanBlocked);
+      assert.isFalse(blocked.xLinkBlocked);
+      assert.equal(blocked.issueCount, 1);
+      assert.deepEqual(
+        blocked.platformValidations.map((entry) => entry.issues.map((issue) => issue.code)),
+        [[], ["x_not_on_plan"]],
+      );
+    }
+    assert.isFalse(evaluate("No link", ["bluesky"], true).hasBlockingIssues);
+    assert.isFalse(evaluate("No link", ["x"], false).hasBlockingIssues);
+  });
+
+  it.effect("refuses to schedule X from a Free workspace, and allows it with an own X app", () =>
+    Effect.gen(function* () {
+      const snapshot = makeInitialWorkspaceSnapshot();
+      const base = snapshot.workspaces[0];
+      assert.isDefined(base);
+
+      const schedule = (planTier: PlanTier, ownXApp = false) =>
+        Effect.gen(function* () {
+          const s = yield* Story.make(App, {
+            route: AppRoute.PublishNew({ params: { workspace: base.slug } }),
+          }).pipe(
+            Effect.provide([
+              Router.memory({ routes: AppRoute, url: `/${base.slug}/publish/new` }),
+              WorkspaceSnapshotQuery.layerSample,
+              makeAppPersistenceLayer("user_test", base.id),
+            ]),
+          );
+          s.loaded("persistedWorkspace", snapshot);
+          s.send(AppMessage.ChangedPlanTier({ tier: planTier }));
+          if (ownXApp) {
+            s.send(AppMessage.ChangedByoXClientId({ value: "x_client_free" }));
+            s.send(AppMessage.ChangedByoXClientSecret({ value: "secret_synthetic_value" }));
+            s.send(AppMessage.SavedByoXApp());
+          }
+          for (const platform of s.model.composerDraft.platforms) {
+            if (platform !== "x") {
+              s.send(AppMessage.ToggledComposerPlatform({ platform }));
+            }
+          }
+          if (!s.model.composerDraft.platforms.includes("x")) {
+            s.send(AppMessage.ToggledComposerPlatform({ platform: "x" }));
+          }
+          s.send(AppMessage.ChangedComposerText({ value: "Plain X post" }));
+          s.send(AppMessage.SavedComposerPost({ status: "scheduled" }));
+
+          const title = s.model.toasts.at(-1)?.title;
+          const savedPostId = s.model.composerDraft.editingPostId;
+          if (savedPostId !== null) {
+            s.resolve(
+              AppNavigation.PublishPost.replace({
+                params: { postId: savedPostId, workspace: base.slug },
+              }),
+              "navigated",
+            );
+          }
+
+          return title;
+        }).pipe(Effect.scoped);
+
+      const onFree = yield* schedule("free");
+      const onFreeWithOwnApp = yield* schedule("free", true);
+      const whenSelfHosted = yield* schedule("selfHosted");
+      const onPro = yield* schedule("pro");
+      assert.equal(onFree, NOT_ON_PLAN);
+      assert.equal(onFreeWithOwnApp, "Post scheduled");
+      assert.equal(whenSelfHosted, "Post scheduled");
+      assert.equal(onPro, "Post scheduled");
+    }),
+  );
+});

@@ -251,6 +251,51 @@ const renderReadonlyCopyField = <M>(
       ),
   );
 
+const xAllowanceFeature = (included: number | null): string => {
+  if (included === 0) {
+    return "X posts with your own X app";
+  }
+
+  return `${String(included ?? "Unlimited")} X posts / mo`;
+};
+
+const resolveXUsageSummary = (input: {
+  readonly byoXAppConfigured: boolean | undefined;
+  readonly effectiveTier: PlanTier;
+  readonly isSelfHosted: boolean;
+  readonly xBillingMode: XBillingMode;
+  readonly xIncluded: number | null;
+  readonly xPostsUsedThisMonth: number;
+}) => {
+  const usesOwnXApp = input.isSelfHosted || input.xBillingMode === "byoApp";
+  const planHasNoXPosts = input.xIncluded === 0;
+  // No limit (own X app) and no allowance (Free) both draw an empty bar; `0 / 0` would be `NaN%`.
+  const xPct =
+    usesOwnXApp || input.xIncluded === null || input.xIncluded === 0
+      ? 0
+      : Math.min(100, Math.round((input.xPostsUsedThisMonth / input.xIncluded) * 100));
+
+  let xUsageCaption: string;
+  if (usesOwnXApp || input.xIncluded === null) {
+    xUsageCaption = "Unlimited under your own X Developer App";
+  } else if (planHasNoXPosts) {
+    xUsageCaption = `Not included in ${planDisplayName[input.effectiveTier]}`;
+  } else {
+    xUsageCaption = `${String(Math.max(0, input.xIncluded - input.xPostsUsedThisMonth))} remaining of ${String(input.xIncluded)}`;
+  }
+
+  const includedModeCopy = planHasNoXPosts
+    ? `${planDisplayName[input.effectiveTier]} doesn't include X posts. Add your own X app below, or upgrade to Pro for ${String(planRateCard.pro.includedMonthlyStandardXPosts ?? 0)} standard X posts/mo.`
+    : `Uses up to ${String(input.xIncluded ?? "Unlimited")} standard X posts/mo included in ${planDisplayName[input.effectiveTier]}. Outbound link posts (${formatUsdCents(xApiCostCents.linkPost, { showZeroDecimals: true })}) are blocked on Peal Cloud.`;
+
+  // The server only accepts `byoApp` once credentials are saved, so the form has to be
+  // reachable before the workspace is in that mode.
+  const showByoXAppSection =
+    input.xBillingMode === "byoApp" || (!input.isSelfHosted && input.byoXAppConfigured !== true);
+
+  return { includedModeCopy, showByoXAppSection, xPct, xUsageCaption };
+};
+
 const xModeLabel = (mode: XBillingMode): string => {
   if (mode === "includedAllowance") {
     return "Included allowance";
@@ -1442,17 +1487,19 @@ export const WorkspaceBillingSettingsView = <M>(
   const effectiveTier: PlanTier = isSelfHosted ? "selfHosted" : workspace.planTier;
   const current = planRateCard[effectiveTier];
   const accountLimit = current.maxSocialAccounts ?? 100;
-  const xLimit = current.includedMonthlyStandardXPosts ?? 1000;
   const accountsPct =
     current.maxSocialAccounts === null
       ? 0
       : Math.min(100, Math.round((workspace.connections.length / accountLimit) * 100));
-  const xPct =
-    current.includedMonthlyStandardXPosts === null
-      ? 0
-      : Math.min(100, Math.round((workspace.xPostsUsedThisMonth / xLimit) * 100));
   const accountsRemaining = Math.max(0, accountLimit - workspace.connections.length);
-  const xRemaining = Math.max(0, xLimit - workspace.xPostsUsedThisMonth);
+  const { includedModeCopy, showByoXAppSection, xPct, xUsageCaption } = resolveXUsageSummary({
+    byoXAppConfigured: workspace.byoXAppConfigured,
+    effectiveTier,
+    isSelfHosted,
+    xBillingMode: workspace.xBillingMode,
+    xIncluded: current.includedMonthlyStandardXPosts,
+    xPostsUsedThisMonth: workspace.xPostsUsedThisMonth,
+  });
   const xCapValue =
     options.xMonthlyCapDraft ?? String(Math.round(workspace.xMonthlyCapCents / 100));
 
@@ -1512,11 +1559,7 @@ export const WorkspaceBillingSettingsView = <M>(
                       ),
                     h.p
                       .class("mt-2 text-xs tabular-nums text-muted-foreground")
-                      .children(
-                        current.includedMonthlyStandardXPosts === null
-                          ? "Unlimited under your own X Developer App"
-                          : `${String(xRemaining)} remaining of ${String(current.includedMonthlyStandardXPosts)}`,
-                      ),
+                      .children(xUsageCaption),
                   ),
               ),
             h.div
@@ -1566,7 +1609,7 @@ export const WorkspaceBillingSettingsView = <M>(
               const isCurrent = workspace.planTier === tier;
               const features: readonly string[] = [
                 `${String(ent.maxSocialAccounts ?? "Unlimited")} social accounts`,
-                `${String(ent.includedMonthlyStandardXPosts ?? "Unlimited")} X posts / mo`,
+                xAllowanceFeature(ent.includedMonthlyStandardXPosts),
                 "Unlimited team seats",
                 ent.clientConnectLinksIncluded
                   ? "Client Connect & Review links"
@@ -1664,17 +1707,12 @@ export const WorkspaceBillingSettingsView = <M>(
                   variant: "secondary",
                 }),
             ),
-          workspace.xBillingMode === "byoApp" && renderByoXAppSection(h, options),
           workspace.xBillingMode === "includedAllowance" &&
-            h.p
-              .class("text-xs text-muted-foreground")
-              .children(
-                `Uses up to ${String(current.includedMonthlyStandardXPosts ?? "Unlimited")} standard X posts/mo included in ${planDisplayName[effectiveTier]}. Outbound link posts (${formatUsdCents(xApiCostCents.linkPost, { showZeroDecimals: true })}) are blocked on Peal Cloud.`,
-              ),
+            h.p.class("text-xs text-muted-foreground").children(includedModeCopy),
+          showByoXAppSection && renderByoXAppSection(h, options),
         ),
       ],
-      description:
-        "Control how X API publishing costs behave once your included allowance is reached.",
+      description: "Choose how this workspace pays for X posts.",
       footerHint: `Standard X post cost: $${(xApiCostCents.standardPost / 100).toFixed(3)} · Link post (${formatUsdCents(xApiCostCents.linkPost, { showZeroDecimals: true })}): blocked on Peal Cloud (BYO X App or self-host required).`,
       key: "billing-x-mode-card",
       title: "X API Usage & Billing Mode",

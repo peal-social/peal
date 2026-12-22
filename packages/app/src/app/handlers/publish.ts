@@ -1,6 +1,6 @@
 import { maxPostTitleLength } from "@peal/domain";
 import { platformRules } from "@peal/shared/PostText";
-import { isXLinkPostBlocked } from "@peal/shared/Pricing";
+import { isXLinkPostBlocked, isXPostingUnavailableOnPlan } from "@peal/shared/Pricing";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -554,6 +554,21 @@ const applyComposerScheduledAt = (
       parsedUtc !== null ? formatDateTimeInZone(parsedUtc, timeZone) : "Not scheduled",
     scheduledAtLocal: value,
   };
+};
+
+const resolveBlockedComposerToastTitle = (
+  evaluation: { readonly xLinkBlocked: boolean; readonly xPlanBlocked: boolean },
+  xLinkPostsBlockedOnCloud: boolean,
+): string => {
+  if (evaluation.xPlanBlocked) {
+    return "The Free plan doesn't include X posts";
+  }
+
+  if (evaluation.xLinkBlocked && xLinkPostsBlockedOnCloud) {
+    return "X link posts are blocked on Peal Cloud";
+  }
+
+  return "Resolve validation checks before scheduling";
 };
 
 export const publishHandlers = {
@@ -1542,11 +1557,12 @@ export const publishHandlers = {
   ) => {
     const draft = $.model.composerDraft;
     const workspace = activeWorkspaceOf($.model.snapshot);
-    const xLinkPostsBlockedOnCloud = isXLinkPostBlocked({
+    const xBilling = {
       billingEnabled: $.model.serverBillingEnabled ?? workspace.planTier !== "selfHosted",
       tier: workspace.planTier,
       xBillingMode: workspace.xBillingMode,
-    });
+    };
+    const xLinkPostsBlockedOnCloud = isXLinkPostBlocked(xBilling);
 
     if (status !== "draft") {
       const evaluation = evaluateComposerDraft(
@@ -1555,6 +1571,7 @@ export const publishHandlers = {
         xLinkPostsBlockedOnCloud,
         workspace.connections,
         isYouTubeFirstCommentEnabled($.model.oauthProviders),
+        isXPostingUnavailableOnPlan(xBilling),
       );
 
       if (evaluation.hasBlockingIssues) {
@@ -1565,9 +1582,7 @@ export const publishHandlers = {
           toasts: appendToast(
             $.model.toasts,
             seq,
-            evaluation.xLinkBlocked && xLinkPostsBlockedOnCloud
-              ? "X link posts are blocked on Peal Cloud"
-              : "Resolve validation checks before scheduling",
+            resolveBlockedComposerToastTitle(evaluation, xLinkPostsBlockedOnCloud),
             "danger",
           ),
         });

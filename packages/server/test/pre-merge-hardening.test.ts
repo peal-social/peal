@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import {
   CancelPost,
+  ChangePlanTier,
   CloseBillingAccount,
   ConfigureXGuardrail,
   ConnectSocialAccount,
@@ -2135,6 +2136,17 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             workspaceId: wsId,
             xAnalyticsOptIn: false,
           });
+          // Free includes no X posts, and this step is about media, so publish from a Pro workspace.
+          yield* peal.ChangePlanTier(
+            new ChangePlanTier({
+              hasPaymentMethod: true,
+              stripeCustomerId: "cus_reg_1",
+              stripeSubscriptionId: "sub_reg_1",
+              tier: "pro",
+              workspaceId: wsId,
+            }),
+            { headers: yield* auth.internalSystemHeaders("reg-media-plan") },
+          );
           const nowMs = yield* Clock.currentTimeMillis;
           const mediaPostId = PostId.make("post_reg_media_1");
           yield* peal.CreatePost(

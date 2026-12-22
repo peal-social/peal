@@ -5,6 +5,7 @@ import { defaultConnectionsDisplayProps } from "../../features/settings/Workspac
 import { saveLastLoginMethod } from "../../persistence/AppPersistence.ts";
 import { captureAppEvent } from "../../telemetry/PostHogClient.ts";
 import {
+  ConfigureXGuardrailCommand,
   ConnectBlueskyCommand,
   CreateConnectLinkCommand,
   DeleteByoXAppCommand,
@@ -117,11 +118,20 @@ export const connectionsHandlers = {
     }
 
     const otherClientCount = configured ? Math.max(0, connectionsOnOtherClient ?? 0) : 0;
+    const target = $.model.snapshot.workspaces.find((ws) => ws.id === workspaceId);
+    const isCloud = $.model.serverBillingEnabled ?? target?.planTier !== "selfHosted";
+    // Saving an X app for the first time turns `byoApp` on. Rotating credentials keeps the mode.
+    const turnsOnByoApp =
+      configured && isCloud && target !== undefined && target.byoXAppConfigured !== true;
+    // Removing it falls back to the plan's own posts, as the billing aggregate does.
+    const turnsOffByoApp = !configured && isCloud && target?.xBillingMode === "byoApp";
     const nextSnapshot = updateWorkspaceById($.model.snapshot, workspaceId, (ws) => ({
       ...ws,
       byoXAppClientId: clientId,
       byoXAppConfigured: configured,
       byoXConnectionsOnOtherClient: otherClientCount,
+      ...(turnsOnByoApp ? { xBillingMode: "byoApp" as const } : {}),
+      ...(turnsOffByoApp ? { xBillingMode: "includedAllowance" as const } : {}),
     }));
 
     const toast = (() => {
@@ -148,7 +158,7 @@ export const connectionsHandlers = {
       return appendToast($.model.toasts, seq, "BYO X App credentials saved", "success");
     })();
 
-    return $.evolve({
+    const next = $.evolve({
       ...(isTargetActive
         ? {
             byoXClientIdDraft: clientId ?? "",
@@ -159,6 +169,26 @@ export const connectionsHandlers = {
         : {}),
       snapshot: nextSnapshot,
     });
+
+    if (!turnsOnByoApp || !isLiveMutating($.model)) {
+      return next;
+    }
+
+    return next.run(
+      ConfigureXGuardrailCommand.make({
+        mode: "byoApp",
+        monthlyCapCents: target.xMonthlyCapCents,
+        workspaceId,
+      }).pipe(
+        Command.map((res) =>
+          AppMessage.RemoteActionCompleted({
+            error: res.ok ? null : res.error,
+            ok: res.ok,
+            successMessage: null,
+          }),
+        ),
+      ),
+    );
   },
 
   ChangedBlueskyAppPassword: (
@@ -784,6 +814,7 @@ export const connectionsHandlers = {
         byoXAppClientId: clientId,
         byoXAppConfigured: true,
         byoXConnectionsOnOtherClient: otherClientCount,
+        ...(ws.byoXAppConfigured === true ? {} : { xBillingMode: "byoApp" as const }),
       })),
       toasts:
         otherClientCount > 0
