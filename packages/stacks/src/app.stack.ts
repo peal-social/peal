@@ -1,6 +1,7 @@
 import * as Axiom from "@alchemy.run/axiom";
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Docker from "@alchemy.run/docker";
+import { DockerEnvironment } from "@alchemy.run/docker/Docker";
 import * as Stripe from "@alchemy.run/stripe";
 import { planRateCard } from "@peal/shared/Pricing";
 import * as Alchemy from "alchemy";
@@ -31,6 +32,12 @@ import {
   resolveStageProviderSecret,
   resolveStageSecret,
 } from "./eu-config.ts";
+import {
+  deriveR2S3Credentials,
+  ensureDistinctBackupKey,
+  makeR2BucketReadWritePolicy,
+  postgresBackup,
+} from "./postgres-backup.ts";
 import { TELEMETRY_STACK_NAME } from "./telemetry.stack.ts";
 
 // Verified multi-arch (linux/amd64 + linux/arm64) OCI / Docker manifest list digests.
@@ -46,6 +53,8 @@ const CONTAINER_LOG_OPTIONS = {
   "max-file": "5",
   "max-size": "25m",
 } satisfies Record<string, string>;
+
+const STEADY_BUILD_ENV = { BUILDX_NO_DEFAULT_ATTESTATIONS: "1" } as const;
 
 const OPTIONAL_STRING_ENV_VARS = [
   "S3_PUBLIC_BASE_URL",
@@ -327,6 +336,54 @@ const resolveAxiomServerEnvironment = (
     };
   });
 
+const resolveOptionalBackupKey = (input: {
+  readonly authSecret: Redacted.Redacted<string>;
+  readonly encryptionKey: Redacted.Redacted<string>;
+  readonly postgresPassword: Redacted.Redacted<string>;
+  readonly stage: string;
+}): Effect.Effect<Option.Option<Redacted.Redacted<string>>, Config.ConfigError> =>
+  Effect.gen(function* () {
+    // Off until the owner sets the key for a stage. Once set, it must be a real secret in every stage.
+    const maybeBackupKey = yield* optionalConfigRedacted("PEAL_BACKUP_ENCRYPTION_KEY");
+
+    if (Option.isNone(maybeBackupKey)) {
+      return Option.none();
+    }
+
+    const validated = yield* resolveStageSecret({
+      devDefault: "",
+      isProd: true,
+      minLength: 32,
+      name: "PEAL_BACKUP_ENCRYPTION_KEY",
+    });
+
+    yield* ensureDistinctBackupKey({
+      backupKey: validated,
+      otherSecrets: [
+        ["PEAL_ENCRYPTION_KEY", input.encryptionKey],
+        ["PEAL_POSTGRES_PASSWORD", input.postgresPassword],
+        ["BETTER_AUTH_SECRET", input.authSecret],
+      ],
+      stage: input.stage,
+    }).pipe(
+      Effect.mapError(
+        ({ message }) => new Config.ConfigError(new ConfigProvider.SourceError({ message })),
+      ),
+    );
+
+    return Option.some(validated);
+  });
+
+const formatBackupOutputs = (backup: { readonly bucket: Cloudflare.R2.Bucket } | undefined) =>
+  backup !== undefined
+    ? {
+        backupBucketName: backup.bucket.bucketName,
+        postgresBackups: "enabled" as const,
+      }
+    : {
+        postgresBackups: "disabled" as const,
+      };
+
 /**
  * EU-first Peal V2 Cloud application stack on a remote Scaleway Start-2-L Docker host:
  * - `Docker.Context` over SSH (`PEAL_DOCKER_SSH_HOST`, fail-closed in `prod`)
@@ -372,6 +429,12 @@ export const appStackProgram = Effect.gen(function* () {
     isProd: requireStrictSecrets,
     minLength: 32,
     name: "PEAL_ENCRYPTION_KEY",
+  });
+  const backupKey = yield* resolveOptionalBackupKey({
+    authSecret,
+    encryptionKey,
+    postgresPassword,
+    stage,
   });
   const stripeApiKey = yield* resolveStageProviderSecret({
     isProd,
@@ -431,37 +494,14 @@ export const appStackProgram = Effect.gen(function* () {
   // Bucket-scoped R2 S3 API token for Docker container SigV4 signing (same derivation as Cloudflare.R2.S3Credentials)
   const mediaS3Token = yield* Cloudflare.ApiToken.AccountApiToken("PealMediaS3Token", {
     name: `peal-${stage}-r2-s3`,
-    policies: [
-      Output.all(mediaBucket.accountId, mediaBucket.bucketName, mediaBucket.jurisdiction).pipe(
-        Output.map(([accountId, bucketName, jurisdiction]) => ({
-          effect: "allow" as const,
-          permissionGroups: [
-            "Workers R2 Storage Bucket Item Read",
-            "Workers R2 Storage Bucket Item Write",
-          ],
-          resources: {
-            [`com.cloudflare.edge.r2.bucket.${accountId}_${jurisdiction}_${bucketName}`]: "*",
-          },
-        })),
-      ),
-    ],
+    policies: [makeR2BucketReadWritePolicy(mediaBucket)],
   });
 
-  const s3Endpoint = Output.all(mediaBucket.accountId, mediaBucket.jurisdiction).pipe(
-    Output.map(([accountId, jurisdiction]) =>
-      jurisdiction === "default"
-        ? `https://${accountId}.r2.cloudflarestorage.com`
-        : `https://${accountId}.${jurisdiction}.r2.cloudflarestorage.com`,
-    ),
-  );
-  const s3AccessKeyId = mediaS3Token.tokenId.pipe(Output.map(Redacted.make));
-  const s3SecretAccessKey = mediaS3Token.value.pipe(
-    Output.mapEffect((tokenValue) =>
-      digest
-        .digestHex(Digest.sha256, new TextEncoder().encode(Redacted.value(tokenValue)))
-        .pipe(Effect.map(Redacted.make)),
-    ),
-  );
+  const { s3AccessKeyId, s3Endpoint, s3SecretAccessKey } = deriveR2S3Credentials({
+    bucket: mediaBucket,
+    digest,
+    token: mediaS3Token,
+  });
 
   // 2. Stripe EU flat USD catalog ($29 Pro, $49 Agency, $99 Scale) + /webhooks/stripe
   // Account-global Stripe.TaxSettings is reconciled exclusively in `prod` to avoid cross-stage contention.
@@ -615,6 +655,24 @@ export const appStackProgram = Effect.gen(function* () {
     ],
   });
 
+  const backup = yield* Option.match(backupKey, {
+    onNone: () => Effect.undefined,
+    onSome: (resolvedKey) =>
+      postgresBackup({
+        axiomEnvironment,
+        backupKey: resolvedKey,
+        containerLogOptions: CONTAINER_LOG_OPTIONS,
+        dockerHost,
+        isProd,
+        network,
+        postgres,
+        postgresImage: POSTGRES_IMAGE,
+        postgresPassword,
+        serverImage,
+        stage,
+      }),
+  });
+
   const serverEnvironment = {
     BETTER_AUTH_SECRET: authSecret,
     DATABASE_URL: buildPostgresUrl({
@@ -763,6 +821,7 @@ export const appStackProgram = Effect.gen(function* () {
     apiUrl,
     appDnsRecordId: appDns.recordId,
     appUrl,
+    ...formatBackupOutputs(backup),
     cloudflaredContainerId: cloudflared.id,
     dockerContextName: dockerHost.name,
     euJurisdiction: PEAL_EU_RESIDENCY.cloudflareJurisdiction,
@@ -784,9 +843,11 @@ export const appStackProgram = Effect.gen(function* () {
 export const AppStack = Alchemy.Stack(
   "PealApp",
   {
-    providers: Layer.mergeAll(Cloudflare.providers(), Docker.providers()).pipe(
-      Layer.provideMerge(Stripe.providers()),
-    ),
+    providers: Layer.mergeAll(
+      Cloudflare.providers(),
+      Docker.providers(),
+      Layer.succeed(DockerEnvironment, STEADY_BUILD_ENV),
+    ).pipe(Layer.provideMerge(Stripe.providers())),
     state: pealCloudState(),
   },
   appStackProgram,

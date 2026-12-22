@@ -484,12 +484,28 @@ jobs:
           node: "false"
           install-args: "--frozen-lockfile --filter @peal/e2e --filter @peal/server --ignore-scripts"
 
+      - name: Install PostgreSQL 18 client tools (pg_dump, pg_restore, psql)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends curl ca-certificates gnupg
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --fail --silent --show-error https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+            | sudo tee /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc >/dev/null
+          . /etc/os-release
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends postgresql-client-18
+          echo "/usr/lib/postgresql/18/bin" >> "$GITHUB_PATH"
+          /usr/lib/postgresql/18/bin/pg_dump --version | grep -q "18\."
+
       - name: Run PostgreSQL 18 persistence & server integration suites
         env:
           PEAL_TEST_POSTGRES_URL: postgres://peal:peal@127.0.0.1:5432/peal
         run: >-
           bun test --preload ./packages/utils/src/test-preload.ts
           packages/e2e/test/postgres-persistence.test.ts
+          packages/e2e/test/postgres-backup-restore.test.ts
           packages/server/test/postgres-platform-store.test.ts
           packages/server/test/auth-2fa-and-delete-user.test.ts
           packages/server/test/readiness.test.ts
@@ -639,9 +655,118 @@ jobs:
           done
           echo "2-container Compose E2E smoke passed (/healthz, /readyz, /openapi.json, SPA / + security headers)."
 
+          # T6: Build and drill the encrypted PostgreSQL backup sidecar against Compose Postgres + local S3
+          postgres_image="$(awk '/^[[:space:]]*image:[[:space:]]*postgres:18@sha256:/ { print $2; exit }' docker-compose.yaml)"
+          if [ -z "$postgres_image" ]; then
+            dump_and_fail "Failed to resolve pinned postgres:18 image from docker-compose.yaml"
+          fi
+
+          compose_net="$(docker inspect --format '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}' "$postgres_cid" | awk '{print $1}')"
+          if [ -z "$compose_net" ]; then
+            dump_and_fail "Failed to resolve Compose Docker network for backup drill"
+          fi
+
+          docker buildx build \
+            --builder default \
+            --load \
+            --file packages/stacks/docker/postgres-backup/Dockerfile \
+            --build-arg PEAL_SERVER_IMAGE=peal-ci-smoke \
+            --build-arg "POSTGRES_IMAGE=${postgres_image}" \
+            -t peal-backup-ci-smoke \
+            packages/stacks/docker/postgres-backup
+
+          backup_key="$(openssl rand -hex 32)"
+          echo "::add-mask::${backup_key}"
+          docker volume create peal-ci-backup-work >/dev/null
+          docker run --rm --user 0:0 -v peal-ci-backup-work:/work "$postgres_image" chown 999:999 /work
+
+          # Minimal in-memory S3 server on the Compose network (path-style GET/PUT/HEAD/DELETE/ListObjectsV2)
+          docker run -d \
+            --name peal-ci-s3 \
+            --network "$compose_net" \
+            --network-alias backup-s3 \
+            peal-ci-smoke \
+            bun -e '
+              const objects = new Map();
+              const esc = (s) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+              Bun.serve({
+                hostname: "0.0.0.0",
+                port: 9000,
+                async fetch(req) {
+                  const url = new URL(req.url);
+                  const parts = url.pathname.replace(/^\/+/, "").split("/");
+                  const bucket = parts.shift() || "";
+                  const key = decodeURIComponent(parts.join("/"));
+                  if (req.method === "GET" && url.searchParams.get("list-type") === "2") {
+                    const prefix = url.searchParams.get("prefix") || "";
+                    const items = [...objects.entries()]
+                      .filter(([k]) => k.startsWith(bucket + "/" + prefix))
+                      .map(([k, v]) => {
+                        const rel = k.slice(bucket.length + 1);
+                        return `<Contents><Key>${esc(rel)}</Key><Size>${v.byteLength}</Size><LastModified>2026-12-22T00:00:00.000Z</LastModified></Contents>`;
+                      })
+                      .join("");
+                    return new Response(`<?xml version="1.0" encoding="UTF-8"?><ListBucketResult><Name>${esc(bucket)}</Name><IsTruncated>false</IsTruncated>${items}</ListBucketResult>`, {
+                      headers: { "content-type": "application/xml" },
+                    });
+                  }
+                  const fullKey = `${bucket}/${key}`;
+                  if (req.method === "PUT") {
+                    const bytes = new Uint8Array(await req.arrayBuffer());
+                    objects.set(fullKey, bytes);
+                    return new Response(null, { status: 200, headers: { etag: "\"ci\"" } });
+                  }
+                  if (req.method === "GET" || req.method === "HEAD") {
+                    const val = objects.get(fullKey);
+                    if (!val) return new Response("Not Found", { status: 404 });
+                    return new Response(req.method === "HEAD" ? null : val, {
+                      status: 200,
+                      headers: { "content-length": String(val.byteLength) },
+                    });
+                  }
+                  if (req.method === "DELETE") {
+                    objects.delete(fullKey);
+                    return new Response(null, { status: 204 });
+                  }
+                  return new Response("Method Not Allowed", { status: 405 });
+                },
+              });
+              console.log("CI S3 mock ready on :9000");
+            '
+
+          sleep 2
+
+          backup_run_args=(
+            --rm
+            --network "$compose_net"
+            --user 999:999
+            --read-only
+            --cap-drop ALL
+            --security-opt no-new-privileges
+            --tmpfs /tmp:size=64m
+            --tmpfs /var/lib/postgresql:size=1m
+            -v peal-ci-backup-work:/work
+            -e "DATABASE_URL=postgres://peal:${pg_password}@postgres:5432/peal"
+            -e "PEAL_BACKUP_ENCRYPTION_KEY=${backup_key}"
+            -e "S3_ENDPOINT=http://backup-s3:9000"
+            -e "S3_BUCKET=peal-ci-backups"
+            -e "S3_REGION=auto"
+            -e "S3_ACCESS_KEY_ID=ci-backup-key"
+            -e "S3_SECRET_ACCESS_KEY=ci-backup-secret"
+          )
+
+          docker run "${backup_run_args[@]}" peal-backup-ci-smoke once
+          docker run "${backup_run_args[@]}" peal-backup-ci-smoke list
+          docker run "${backup_run_args[@]}" peal-backup-ci-smoke health
+          docker run "${backup_run_args[@]}" peal-backup-ci-smoke drill
+          echo "Backup sidecar hardened image build + once + list + health + drill passed."
+
       - name: Tear down 2-container Compose stack
         if: always()
-        run: docker compose down -v --remove-orphans || true
+        run: |
+          docker rm -f peal-ci-s3 || true
+          docker volume rm -f peal-ci-backup-work || true
+          docker compose down -v --remove-orphans || true
 
   dependency-review:
     name: Dependency & License Review

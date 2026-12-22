@@ -345,6 +345,7 @@ jobs:
           LINKEDIN_PAGES_CLIENT_SECRET: ${{ secrets.LINKEDIN_PAGES_CLIENT_SECRET }}
           META_APP_ID: ${{ vars.META_APP_ID }}
           META_APP_SECRET: ${{ secrets.META_APP_SECRET }}
+          PEAL_BACKUP_ENCRYPTION_KEY: ${{ secrets.PEAL_BACKUP_ENCRYPTION_KEY }}
           PEAL_DOCKER_SSH_HOST: ${{ secrets.PEAL_DOCKER_SSH_HOST || vars.PEAL_DOCKER_SSH_HOST }}
           PEAL_EMAIL_FROM: ${{ vars.PEAL_EMAIL_FROM }}
           PEAL_ENCRYPTION_KEY: ${{ secrets.PEAL_ENCRYPTION_KEY }}
@@ -592,6 +593,7 @@ jobs:
           LINKEDIN_PAGES_CLIENT_SECRET: ${{ secrets.LINKEDIN_PAGES_CLIENT_SECRET }}
           META_APP_ID: ${{ vars.META_APP_ID }}
           META_APP_SECRET: ${{ secrets.META_APP_SECRET }}
+          PEAL_BACKUP_ENCRYPTION_KEY: ${{ secrets.PEAL_BACKUP_ENCRYPTION_KEY }}
           PEAL_DOCKER_SSH_HOST: ${{ secrets.PEAL_DOCKER_SSH_HOST || vars.PEAL_DOCKER_SSH_HOST }}
           PEAL_EMAIL_FROM: ${{ vars.PEAL_EMAIL_FROM }}
           PEAL_ENCRYPTION_KEY: ${{ secrets.PEAL_ENCRYPTION_KEY }}
@@ -644,6 +646,9 @@ jobs:
               # Axiom ingest token, OTLP endpoint, and per-stage datasets are resolved from
               # PealTelemetry state first by app.stack.ts (failing closed if neither state nor
               # AXIOM_API_TOKEN + AXIOM_OTLP_ENDPOINT deploy env vars are present).
+              if [ -z "${PEAL_BACKUP_ENCRYPTION_KEY:-}" ]; then
+                echo "::notice title=PostgreSQL backups disabled::PostgreSQL backups are disabled for this stage."
+              fi
               deploy_url="https://staging-app.peal.social"
               ;;
             *)
@@ -880,6 +885,7 @@ jobs:
           LINKEDIN_PAGES_CLIENT_SECRET: ${{ secrets.LINKEDIN_PAGES_CLIENT_SECRET }}
           META_APP_ID: ${{ vars.META_APP_ID }}
           META_APP_SECRET: ${{ secrets.META_APP_SECRET }}
+          PEAL_BACKUP_ENCRYPTION_KEY: ${{ secrets.PEAL_BACKUP_ENCRYPTION_KEY }}
           PEAL_DOCKER_SSH_HOST: ${{ secrets.PEAL_DOCKER_SSH_HOST || vars.PEAL_DOCKER_SSH_HOST }}
           PEAL_EMAIL_FROM: ${{ vars.PEAL_EMAIL_FROM }}
           PEAL_ENCRYPTION_KEY: ${{ secrets.PEAL_ENCRYPTION_KEY }}
@@ -948,6 +954,9 @@ jobs:
               # Axiom ingest token, OTLP endpoint, and per-stage datasets are resolved from
               # PealTelemetry state first by app.stack.ts (failing closed if neither state nor
               # AXIOM_API_TOKEN + AXIOM_OTLP_ENDPOINT deploy env vars are present).
+              if [ -z "${PEAL_BACKUP_ENCRYPTION_KEY:-}" ]; then
+                echo "::notice title=PostgreSQL backups disabled::PostgreSQL backups are disabled for this stage."
+              fi
               deploy_url="https://app.peal.social"
               ;;
             *)

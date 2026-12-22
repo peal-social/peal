@@ -812,6 +812,14 @@ const stackEnvCatalog = new Map<string, SimpleEnvVarMeta>([
     },
   ],
   [
+    "PEAL_BACKUP_ENCRYPTION_KEY",
+    {
+      defaultDisplay: "— (backups off)",
+      purpose:
+        "Secret (>= 32 chars, for example `openssl rand -hex 32`) that turns on PostgreSQL backups for a stage in `packages/stacks/src/app.stack.ts` and encrypts them before upload to a dedicated EU R2 bucket. Must differ from `PEAL_ENCRYPTION_KEY` and `PEAL_POSTGRES_PASSWORD`. Keep a copy outside the server: without it, backups cannot be restored.",
+    },
+  ],
+  [
     "PEAL_DOCKER_SSH_HOST",
     {
       defaultDisplay: "—",

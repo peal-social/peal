@@ -61,3 +61,23 @@ docker compose exec -T postgres pg_dump -U "${POSTGRES_USER:-peal}" "${POSTGRES_
 # Upgrade containers while preserving persisted .env secrets
 docker compose pull && docker compose up -d
 ```
+
+**Encrypt backups you store elsewhere.** A dump holds your users' data. With [`age`](https://age-encryption.org) installed, encrypt it and delete the plain file:
+
+```bash
+age -p -o "peal-backup-$(date +%F).sql.age" "peal-backup-$(date +%F).sql" && rm "peal-backup-$(date +%F).sql"
+```
+
+**YouTube and X data.** A full dump includes synced post metrics that can already be 29 days old. If you connect YouTube or X, delete full dumps within a day. For backups you keep longer, stop `peal`, export without the metrics, then start it again:
+
+```bash
+docker compose stop peal
+docker compose exec -T postgres pg_dump -U "${POSTGRES_USER:-peal}" "${POSTGRES_DB:-peal}" -Fc \
+  --exclude-table-data=peal_analytics_snapshots \
+  --exclude-table-data=alchemy_domain_objects > peal.dump
+docker compose exec -T postgres psql -X -q -U "${POSTGRES_USER:-peal}" "${POSTGRES_DB:-peal}" -c \
+  "COPY (SELECT object, key, value, at FROM alchemy_domain_objects WHERE NOT (starts_with(object, 'Peal.PostMetricSnapshotAggregate/') OR starts_with(object, 'Peal.AdCampaignSnapshotAggregate/') OR object ~ '^Peal\.WorkspaceAnalyticsView(V[0-9]+)?/')) TO STDOUT" > domain-objects.copy
+docker compose start peal
+```
+
+Restore `peal.dump` with `pg_restore`, then load `domain-objects.copy` into `alchemy_domain_objects` with `\copy`. Peal syncs the metrics again. YouTube also requires a user's data to be gone within 7 days of a deletion request, backups included.
