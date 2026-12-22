@@ -80,6 +80,8 @@ export class AdChangeApproved extends Domain.Event("AdChangeApproved", {
 }) {}
 
 export class AdChangeRejected extends Domain.Event("AdChangeRejected", {
+  adAccountId: Schema.optionalKey(AdAccountId),
+  network: Schema.optionalKey(AdNetwork),
   proposalId: AdChangeProposalId,
   reason: Schema.String,
   rejectedBy: UserId,
@@ -87,7 +89,9 @@ export class AdChangeRejected extends Domain.Event("AdChangeRejected", {
 }) {}
 
 export class AdChangeVerified extends Domain.Event("AdChangeVerified", {
+  adAccountId: Schema.optionalKey(AdAccountId),
   liveVerifiedValue: Schema.String,
+  network: Schema.optionalKey(AdNetwork),
   previousValueSnapshot: Schema.String,
   proposalId: AdChangeProposalId,
   workspaceId: WorkspaceId,
@@ -98,6 +102,7 @@ export class AdChangeExecutionFailed extends Domain.Event("AdChangeExecutionFail
   errorMessage: Schema.NonEmptyString,
   expectedTargetDailyBudgetCents: Schema.optionalKey(AdCents),
   kind: Schema.optionalKey(AdChangeKind),
+  network: Schema.optionalKey(AdNetwork),
   previousTargetDailyBudgetCents: Schema.optionalKey(AdCents),
   proposalId: AdChangeProposalId,
   targetRef: Schema.optionalKey(Schema.NonEmptyString),
@@ -120,12 +125,16 @@ export class AdChangeRollbackRequested extends Domain.Event("AdChangeRollbackReq
 }) {}
 
 export class AdChangeRolledBack extends Domain.Event("AdChangeRolledBack", {
+  adAccountId: Schema.optionalKey(AdAccountId),
+  network: Schema.optionalKey(AdNetwork),
   proposalId: AdChangeProposalId,
   workspaceId: WorkspaceId,
 }) {}
 
 export class AdChangeRollbackFailed extends Domain.Event("AdChangeRollbackFailed", {
+  adAccountId: Schema.optionalKey(AdAccountId),
   errorMessage: Schema.NonEmptyString,
+  network: Schema.optionalKey(AdNetwork),
   proposalId: AdChangeProposalId,
   workspaceId: WorkspaceId,
 }) {}
@@ -300,6 +309,7 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
           expectedTargetDailyBudgetCents:
             state.kind === "pauseCampaign" ? 0 : state.proposedDailyBudgetCents,
           kind: state.kind,
+          network: state.network,
           ...(state.previousTargetDailyBudgetCents !== undefined
             ? { previousTargetDailyBudgetCents: state.previousTargetDailyBudgetCents }
             : {}),
@@ -322,7 +332,9 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
 
       return [
         new AdChangeRollbackFailed({
+          adAccountId: state.adAccountId,
           errorMessage: cmd.errorMessage,
+          network: state.network,
           proposalId: cmd.proposalId,
           workspaceId: cmd.workspaceId,
         }),
@@ -341,6 +353,8 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
 
       return [
         new AdChangeRolledBack({
+          adAccountId: state.adAccountId,
+          network: state.network,
           proposalId: cmd.proposalId,
           workspaceId: cmd.workspaceId,
         }),
@@ -359,7 +373,9 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
 
       return [
         new AdChangeVerified({
+          adAccountId: state.adAccountId,
           liveVerifiedValue: cmd.liveVerifiedValue,
+          network: state.network,
           previousValueSnapshot: cmd.previousValueSnapshot,
           proposalId: cmd.proposalId,
           workspaceId: cmd.workspaceId,
@@ -400,6 +416,8 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
 
       return [
         new AdChangeRejected({
+          adAccountId: state.adAccountId,
+          network: state.network,
           proposalId: cmd.proposalId,
           reason: cmd.reason,
           rejectedBy,

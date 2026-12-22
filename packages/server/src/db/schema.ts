@@ -61,6 +61,7 @@ export const pealOAuthTokens = pgTable("peal_oauth_tokens", {
   externalAccountId: text("external_account_id").notNull(),
   handle: text("handle").notNull(),
   loginCustomerId: text("login_customer_id"),
+  oauthClientId: text("oauth_client_id"),
   platform: text("platform").notNull(),
   providerUserId: text("provider_user_id"),
   refreshTokenCiphertext: text("refresh_token_ciphertext"),
@@ -331,19 +332,25 @@ export const pealIdempotencyKeys = pgTable(
 );
 
 /** Monotonic cursor-indexed organic & paid analytics snapshots (strictly scoped, never blended). */
-export const pealAnalyticsSnapshots = pgTable("peal_analytics_snapshots", {
-  adAccountId: text("ad_account_id"),
-  connectionId: text("connection_id"),
-  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-  deltaSeq: integer("delta_seq").primaryKey(),
-  entityKey: text("entity_key").notNull(),
-  payloadJson: text("payload_json").notNull(),
-  platformOrNetwork: text("platform_or_network").notNull(),
-  profileId: text("profile_id"),
-  scope: text("scope").notNull(), // "organic_post" | "organic_account" | "paid_ad"
-  syncedAt: timestamp("synced_at", { withTimezone: true }).defaultNow().notNull(),
-  workspaceId: text("workspace_id").notNull(),
-});
+export const pealAnalyticsSnapshots = pgTable(
+  "peal_analytics_snapshots",
+  {
+    adAccountId: text("ad_account_id"),
+    connectionId: text("connection_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    deltaSeq: integer("delta_seq").primaryKey(),
+    entityKey: text("entity_key").notNull(),
+    payloadJson: text("payload_json").notNull(),
+    platformOrNetwork: text("platform_or_network").notNull(),
+    profileId: text("profile_id"),
+    scope: text("scope").notNull(), // "organic_post" | "organic_account" | "paid_ad"
+    syncedAt: timestamp("synced_at", { withTimezone: true }).defaultNow().notNull(),
+    workspaceId: text("workspace_id").notNull(),
+  },
+  (table) => [
+    uniqueIndex("uidx_peal_analytics_entity").on(table.workspaceId, table.scope, table.entityKey),
+  ],
+);
 
 /** Backfill job state powering `202 backfillPending` cold-start analytics responses. */
 export const pealBackfillJobs = pgTable(

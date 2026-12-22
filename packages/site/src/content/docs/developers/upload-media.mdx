@@ -1,6 +1,9 @@
 ---
 title: Upload media
 description: Send images, videos, and PDFs from your server, or give Peal a public URL.
+sources:
+  - packages/domain/src/publishing/MediaAsset.aggregate.ts
+  - packages/shared/src/PostText.ts
 ---
 
 Files go straight to storage, not through the API. You ask for an upload address, send the file there, and tell Peal you're done. Then use the `mediaId` in a post.

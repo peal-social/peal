@@ -1,6 +1,11 @@
 ---
 title: X links and costs
 description: Why Peal Cloud blocks links in X posts, and how to publish them anyway.
+sources:
+  - packages/shared/src/XLinks.ts
+  - packages/shared/src/Pricing.ts
+  - packages/server/src/adapters/social/XAdapter.ts
+  - packages/server/src/http/OAuthConnectRoutes.ts
 ---
 
 X charges for every post sent through its API. A normal post costs $0.015. A post with a link costs $0.20, about 13 times more.
@@ -20,6 +25,9 @@ If you have an X developer account, Peal can publish through it. X then bills yo
 1. Create an app in the [X developer portal](https://developer.x.com) and copy its client ID and secret.
 2. In Peal, go to **Settings > Connections** and save them as **BYO X App**.
 3. In **Settings > Billing**, set X posting to **BYO X App**.
+4. Reconnect your X accounts, so they sign in through your app. An account that was connected through Peal's app can't publish through yours.
+
+If you change or remove the app later, reconnect the accounts that used it.
 
 On self-hosted Peal, links work without this setting because you already use your own X app.
 

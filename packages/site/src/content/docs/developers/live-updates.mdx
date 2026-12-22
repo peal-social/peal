@@ -1,6 +1,8 @@
 ---
 title: Live updates
 description: Keep a screen in sync with Peal by streaming changes as they happen.
+sources:
+  - packages/server/src/http/PealHttpServer.ts
 ---
 
 A stream keeps one connection open and sends the new state whenever something changes. Use it for a dashboard someone is looking at. For work on your server, a [webhook](/docs/developers/webhooks) is simpler, because you don't have to stay connected.

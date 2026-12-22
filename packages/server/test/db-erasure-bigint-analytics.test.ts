@@ -734,21 +734,42 @@ describe("DB regressions: complete workspace erasure, BIGINT ad money columns, a
           const params = decodeParams(rawParams);
 
           if (normalized.startsWith("INSERT INTO peal_analytics_snapshots")) {
-            nextSeq += 1;
-            const row: FakeSnapshotRow = {
-              ad_account_id: decodeSqlNullableString(params[4]),
-              connection_id: decodeSqlNullableString(params[3]),
-              delta_seq: nextSeq,
-              entity_key: decodeSqlString(params[6]),
-              payload_json: decodeSqlString(params[7]),
-              platform_or_network: decodeSqlString(params[5]),
-              profile_id: decodeSqlNullableString(params[2]),
-              scope: decodeSqlString(params[1]),
-              synced_at: decodeSqlString(params[8]),
-              workspace_id: decodeSqlString(params[0]),
-            };
-            tableRows.push(row);
-            return Effect.succeed([row]);
+            const workspaceId = decodeSqlString(params[0]);
+            const rawBatch = Schema.decodeSync(
+              Schema.fromJsonString(
+                Schema.Array(
+                  Schema.Struct({
+                    ad_account_id: Schema.NullOr(Schema.String),
+                    connection_id: Schema.NullOr(Schema.String),
+                    entity_key: Schema.String,
+                    payload_json: Schema.String,
+                    platform_or_network: Schema.String,
+                    profile_id: Schema.NullOr(Schema.String),
+                    scope: Schema.String,
+                    synced_at: Schema.String,
+                  }),
+                ),
+              ),
+            )(decodeSqlString(params[1]));
+            const inserted: FakeSnapshotRow[] = [];
+            for (const item of rawBatch) {
+              nextSeq += 1;
+              const row: FakeSnapshotRow = {
+                ad_account_id: item.ad_account_id,
+                connection_id: item.connection_id,
+                delta_seq: nextSeq,
+                entity_key: item.entity_key,
+                payload_json: item.payload_json,
+                platform_or_network: item.platform_or_network,
+                profile_id: item.profile_id,
+                scope: item.scope,
+                synced_at: item.synced_at,
+                workspace_id: workspaceId,
+              };
+              tableRows.push(row);
+              inserted.push(row);
+            }
+            return Effect.succeed(inserted);
           }
 
           if (normalized.includes("FROM peal_analytics_snapshots")) {

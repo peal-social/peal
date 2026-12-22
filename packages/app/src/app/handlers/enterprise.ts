@@ -31,16 +31,57 @@ import {
 } from "../AppHelpers.ts";
 import type { AppMsg, AppUpdate } from "./shared.ts";
 import {
+  allocateWorkspaceHydration,
   AppMessage,
   clearModalSubmittingForWorkspace,
   clearSamlVerifyingForWorkspace,
   hasWorkspaceId,
   isLiveMutating,
   isTargetWorkspaceActive,
-  persistTargetWorkspaceIfLive,
-  persistWorkspaceLocalMeta,
+  makeHydrateWorkspaceCmd,
   toSubscribableWebhookEvents,
 } from "./shared.ts";
+
+const applyWebhookSecretRevealWithHydration = (
+  $: AppUpdate<"RemoteWebhookCreated"> | AppUpdate<"WebhookRotatedRemote">,
+  options: {
+    readonly activeExtraPatch: Partial<AppUpdate<"RemoteWebhookCreated">["model"]>;
+    readonly extraPatch?: Partial<AppUpdate<"RemoteWebhookCreated">["model"]>;
+    readonly isTargetActive: boolean;
+    readonly nextSnap: AppUpdate<"RemoteWebhookCreated">["model"]["snapshot"];
+    readonly secret: string;
+    readonly toastTitle: string;
+    readonly workspaceId: string;
+  },
+) => {
+  const seq = $.model.nextSeq;
+  const updatedTarget = options.nextSnap.workspaces.find((ws) => ws.id === options.workspaceId);
+  const hydration =
+    updatedTarget !== undefined && updatedTarget.id.length > 0
+      ? allocateWorkspaceHydration($.model, updatedTarget.id)
+      : undefined;
+
+  const next = $.evolve({
+    ...options.extraPatch,
+    ...(options.isTargetActive
+      ? {
+          activeModal: "tokenReveal" as const,
+          copiedFieldId: null,
+          nextSeq: seq + 1,
+          revealTokenLabel: "Webhook signing secret",
+          revealTokenValue: options.secret,
+          toasts: appendToast($.model.toasts, seq, options.toastTitle, "success"),
+          ...options.activeExtraPatch,
+        }
+      : {}),
+    snapshot: options.nextSnap,
+    ...(hydration !== undefined ? { workspaceHydrationSeq: hydration.workspaceHydrationSeq } : {}),
+  });
+
+  return updatedTarget !== undefined && hydration !== undefined
+    ? next.run(makeHydrateWorkspaceCmd($.model, updatedTarget, hydration.hydrationSeq, false))
+    : next;
+};
 
 export const enterpriseHandlers = {
   ApiKeyCreatedRemote: (
@@ -496,10 +537,6 @@ export const enterpriseHandlers = {
       webhooks: ws.webhooks.filter((hook) => hook.id !== webhookId),
     }));
 
-    if (isLiveMutating($.model)) {
-      persistWorkspaceLocalMeta(nextSnap.account.id ?? "", activeWorkspaceOf(nextSnap));
-    }
-
     const next = $.evolve({
       nextSeq: seq + 1,
       openRowMenuId: null,
@@ -721,27 +758,17 @@ export const enterpriseHandlers = {
       ],
     }));
 
-    persistTargetWorkspaceIfLive($.model, nextSnap, workspaceId);
-
-    return $.evolve({
-      ...clearModal,
-      ...(isTargetActive
-        ? {
-            activeModal: "tokenReveal" as const,
-            copiedFieldId: null,
-            newWebhookEvents: [
-              "post.published",
-              "post.failed",
-              "social_account.reconnect_required",
-            ],
-            newWebhookUrl: "",
-            nextSeq: seq + 1,
-            revealTokenLabel: "Webhook signing secret",
-            revealTokenValue: secret,
-            toasts: appendToast($.model.toasts, seq, "Webhook endpoint created", "success"),
-          }
-        : {}),
-      snapshot: nextSnap,
+    return applyWebhookSecretRevealWithHydration($, {
+      activeExtraPatch: {
+        newWebhookEvents: ["post.published", "post.failed", "social_account.reconnect_required"],
+        newWebhookUrl: "",
+      },
+      extraPatch: clearModal,
+      isTargetActive,
+      nextSnap,
+      secret,
+      toastTitle: "Webhook endpoint created",
+      workspaceId,
     });
   },
 
@@ -1375,21 +1402,13 @@ export const enterpriseHandlers = {
       ),
     }));
 
-    persistTargetWorkspaceIfLive($.model, nextSnap, workspaceId);
-
-    return $.evolve({
-      ...(isTargetActive
-        ? {
-            activeModal: "tokenReveal" as const,
-            copiedFieldId: null,
-            nextSeq: seq + 1,
-            openRowMenuId: null,
-            revealTokenLabel: "Webhook signing secret",
-            revealTokenValue: secret,
-            toasts: appendToast($.model.toasts, seq, "Webhook signing secret rotated", "success"),
-          }
-        : {}),
-      snapshot: nextSnap,
+    return applyWebhookSecretRevealWithHydration($, {
+      activeExtraPatch: { openRowMenuId: null },
+      isTargetActive,
+      nextSnap,
+      secret,
+      toastTitle: "Webhook signing secret rotated",
+      workspaceId,
     });
   },
 };

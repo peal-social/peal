@@ -30,6 +30,7 @@ import {
   MarkAdChangeRolledBack,
   MarkAdChangeVerified,
 } from "./AdChangeProposal.aggregate.ts";
+import { AdChangeWebhooks, AdChangeWebhooksLive } from "./AdChangeWebhooks.policy.ts";
 import { AdExecutor } from "./AdExecutor.external.ts";
 
 export { AdExecutionError, AdExecutor } from "./AdExecutor.external.ts";
@@ -581,8 +582,12 @@ export const WorkspaceAdsLive = WorkspaceAds.toLayer(
 export class Ads extends Domain.Model("Ads", {
   aggregates: [AdAccount, AdChangeProposal],
   decisions: [ApproveAdChangeDecision],
-  policies: [AdChangeExecution],
+  policies: [AdChangeExecution, AdChangeWebhooks],
   views: [WorkspaceAds],
 }) {}
 
-export const AdsHandlers = Layer.mergeAll(WorkspaceAdsLive, AdChangeExecutionLive);
+export const AdsHandlers = Layer.mergeAll(
+  WorkspaceAdsLive,
+  AdChangeExecutionLive,
+  AdChangeWebhooksLive,
+);

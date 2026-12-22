@@ -1,6 +1,9 @@
 ---
 title: Client connect links
 description: Let a client connect their own accounts to your workspace, without a Peal login or a shared password.
+sources:
+  - packages/app/src/features/review/ClientConnectView.ts
+  - packages/domain/src/accounts/ConnectLink.aggregate.ts
 ---
 
 A connect link opens a page where your client signs in to their social accounts and approves access. The accounts land in your workspace, and the client never needs a Peal account.

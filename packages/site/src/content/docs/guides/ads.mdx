@@ -1,6 +1,10 @@
 ---
 title: Manage ads
 description: See Meta and Google Ads results in Peal, propose changes, and approve them within limits you set.
+sources:
+  - "packages/app/src/features/ads/*.ts"
+  - packages/domain/src/ads/AdChangeProposal.aggregate.ts
+  - packages/domain/src/ads/AdAccount.aggregate.ts
 ---
 
 Peal reads your campaigns and shows spend, clicks, and conversions. It can also change them, but only after a workspace owner approves each change.

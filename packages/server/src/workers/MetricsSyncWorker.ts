@@ -5,18 +5,33 @@ import {
   RecordPaidCampaignSnapshot,
   SyncAdAccountMonthSpend,
 } from "@peal/domain";
-import type { AttributionWindow } from "@peal/shared/Ads";
+import type { AttributionWindow, Iso4217Currency } from "@peal/shared/Ads";
+import { computeRoas } from "@peal/shared/Ads";
+import { OrganicPostMetricSnapshot, PaidAdDailyMetric } from "@peal/shared/Analytics";
+import type { ProfileId } from "@peal/shared/Ids";
 import { AdAccountId, AdCampaignId, SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
+import type { SocialPlatform } from "@peal/shared/Platforms";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import type * as Headers from "effect/http/Headers";
+import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import type {
+  AdCredentials,
+  AdNetworkAdapter,
+  DailyAdCampaignMetricRow,
+} from "../adapters/ads/AdAdapter.ts";
 import { AdAdapterRegistry, normalizeAdCurrency } from "../adapters/ads/AdAdapter.ts";
+import type { NativePostMetricRow } from "../adapters/social/SocialAdapter.ts";
 import { SocialAdapterRegistry } from "../adapters/social/SocialAdapter.ts";
 import { AuthService } from "../auth/AuthService.ts";
 import { TokenVault } from "../auth/TokenVault.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
+import { PlatformStore } from "../db/PlatformStore.ts";
+import type { RecordAnalyticsSnapshotInput } from "../db/PlatformStore.ts";
 import {
   catchAndWarnWorkerFailure,
   formatTaggedError,
@@ -29,6 +44,542 @@ export type PollingTier = "hot" | "warm" | "cool" | "frozen";
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
+const PAID_DAILY_WINDOW_OFFSET_DAYS = 7;
+const PAID_DAILY_BACKFILL_OFFSET_DAYS = 29;
+
+const OrganicPostSnapshotJson = Schema.fromJsonString(OrganicPostMetricSnapshot);
+const PaidAdDailyMetricJson = Schema.fromJsonString(PaidAdDailyMetric);
+
+const formatUtcDay = (epochMs: number): string =>
+  DateTime.formatIso(DateTime.makeUnsafe(epochMs)).slice(0, 10);
+
+const computePaidDailyRange = (nowMs: number, hasExistingPaidRows: boolean) => {
+  const until = formatUtcDay(nowMs);
+  const finalizedCutoffDay = formatUtcDay(nowMs - PAID_DAILY_WINDOW_OFFSET_DAYS * DAY_MS);
+  const since = hasExistingPaidRows
+    ? finalizedCutoffDay
+    : formatUtcDay(nowMs - PAID_DAILY_BACKFILL_OFFSET_DAYS * DAY_MS);
+
+  return { finalizedCutoffDay, since, until };
+};
+
+const isFiniteNumber = (value: number | null | undefined): value is number =>
+  Predicate.isNumber(value) && Number.isFinite(value);
+
+const clampNullableInt = (value: number | null | undefined): number | null =>
+  isFiniteNumber(value) ? Math.max(0, Math.trunc(value)) : null;
+
+const clampNonNegInt = (value: number | null | undefined): number => clampNullableInt(value) ?? 0;
+
+const clampNullableFinite = (value: number | null | undefined): number | null =>
+  isFiniteNumber(value) ? Math.max(0, value) : null;
+
+const toDomainCount = (value: number | null): number => clampNullableInt(value) ?? 0;
+
+const persistDailyPaidSnapshots = (input: {
+  readonly accountRefId: string;
+  readonly adAccountId: AdAccountId;
+  readonly finalizedCutoffDay: string;
+  readonly network: string;
+  readonly platformStore: PlatformStore["Service"];
+  readonly resolvedCurrency: Iso4217Currency;
+  readonly rows: readonly DailyAdCampaignMetricRow[];
+  readonly syncedAt: DateTime.Utc;
+  readonly syncedAtIso: string;
+  readonly workspaceId: WorkspaceId;
+}): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    const snapshotRows: RecordAnalyticsSnapshotInput[] = [];
+
+    for (const row of input.rows) {
+      const impressions = clampNonNegInt(row.impressions);
+      const clicks = clampNonNegInt(row.clicks);
+      const spendMinorUnits = clampNonNegInt(row.spendMinorUnits);
+      const conversions = clampNullableFinite(row.conversions) ?? 0;
+      const conversionValueMinorUnits = clampNullableInt(row.conversionValueMinorUnits);
+      const reach = clampNullableInt(row.reach);
+      const ctr = impressions > 0 ? clicks / impressions : null;
+      const cpcMinorUnits = clicks > 0 ? Math.round(spendMinorUnits / clicks) : null;
+      const cpmMinorUnits =
+        impressions > 0 ? Math.round((spendMinorUnits * 1000) / impressions) : null;
+      const roas = computeRoas(conversionValueMinorUnits, spendMinorUnits);
+      const currency = normalizeAdCurrency(row.currency) ?? input.resolvedCurrency;
+
+      const encoded = yield* Schema.decodeEffect(AdCampaignId)(row.externalCampaignId).pipe(
+        Effect.flatMap((campaignId) =>
+          Schema.encodeEffect(PaidAdDailyMetricJson)({
+            adAccountId: input.adAccountId,
+            adId: null,
+            adSetId: null,
+            attributionWindow: row.attributionWindow,
+            campaignId,
+            clicks,
+            conversionAction: row.conversionAction,
+            conversionValueMinorUnits,
+            conversions,
+            cpcMinorUnits,
+            cpmMinorUnits,
+            ctr,
+            currency,
+            day: row.day,
+            impressions,
+            isFinalized: row.day <= input.finalizedCutoffDay,
+            linkedPostId: null,
+            nativeBoostPostRef: null,
+            network: row.network,
+            organizationId: input.workspaceId,
+            profileId: null,
+            reach,
+            roas,
+            scope: "paid",
+            spendMinorUnits,
+            syncedAt: input.syncedAt,
+          }),
+        ),
+        Effect.result,
+      );
+
+      if (Result.isFailure(encoded)) {
+        const formatted = formatTaggedError(encoded.failure);
+        yield* warnWorkerFailure({
+          entityId: input.accountRefId,
+          errorTag: formatted.errorTag,
+          message: `Skipping invalid daily ${input.network} paid analytics snapshot row`,
+          operation: "record_paid_analytics_snapshots",
+          reason: formatted.reason,
+          worker: "metrics-sync",
+          workspaceId: input.workspaceId,
+        });
+        continue;
+      }
+
+      snapshotRows.push({
+        adAccountId: input.accountRefId,
+        connectionId: null,
+        entityKey: `${input.accountRefId}:${row.externalCampaignId}:${row.day}`,
+        payloadJson: encoded.success,
+        platformOrNetwork: row.network,
+        profileId: null,
+        scope: "paid_ad",
+        syncedAt: input.syncedAtIso,
+      });
+    }
+
+    if (snapshotRows.length === 0) {
+      return;
+    }
+
+    yield* Effect.suspend(() =>
+      input.platformStore.recordAnalyticsSnapshots(input.workspaceId, snapshotRows),
+    ).pipe(
+      catchAndWarnWorkerFailure({
+        entityId: input.accountRefId,
+        message: `Failed to record daily ${input.network} paid analytics snapshots`,
+        operation: "record_paid_analytics_snapshots",
+        worker: "metrics-sync",
+        workspaceId: input.workspaceId,
+      }),
+      isolateWorkerItemDefect({
+        entityId: input.accountRefId,
+        fallback: () => undefined,
+        message: `Unexpected defect while recording daily ${input.network} paid analytics snapshots`,
+        operation: "record_paid_analytics_snapshots",
+        worker: "metrics-sync",
+        workspaceId: input.workspaceId,
+      }),
+    );
+  });
+
+const syncAccountDailyPaidSnapshots = (input: {
+  readonly accountRefId: string;
+  readonly adAccountId: AdAccountId;
+  readonly adapter: AdNetworkAdapter;
+  readonly attributionWindow: AttributionWindow;
+  readonly conversionAction: string;
+  readonly credentials: AdCredentials;
+  readonly maybePlatformStore: Option.Option<PlatformStore["Service"]>;
+  readonly network: string;
+  readonly nowMs: number;
+  readonly resolvedCurrency: Iso4217Currency;
+  readonly syncedAt: DateTime.Utc;
+  readonly syncedAtIso: string;
+  readonly workspaceId: WorkspaceId;
+}): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    const fetchDaily = input.adapter.fetchDailyCampaignMetrics;
+    if (Option.isNone(input.maybePlatformStore) || fetchDaily === undefined) {
+      return;
+    }
+
+    const platformStore = input.maybePlatformStore.value;
+    const existingPage = yield* Effect.suspend(() =>
+      platformStore.listAnalyticsSnapshots({
+        adAccountId: input.accountRefId,
+        limit: 1,
+        scope: "paid_ad",
+        workspaceId: input.workspaceId,
+      }),
+    ).pipe(
+      orElseWarnWorkerFailure({
+        entityId: input.accountRefId,
+        fallback: () => null,
+        message: `Failed to check existing ${input.network} paid analytics snapshots; defaulting to 8-day window`,
+        operation: "list_paid_analytics_snapshots",
+        worker: "metrics-sync",
+        workspaceId: input.workspaceId,
+      }),
+      isolateWorkerItemDefect({
+        entityId: input.accountRefId,
+        fallback: () => null,
+        message: `Unexpected defect while checking existing ${input.network} paid analytics snapshots; defaulting to 8-day window`,
+        operation: "list_paid_analytics_snapshots",
+        worker: "metrics-sync",
+        workspaceId: input.workspaceId,
+      }),
+    );
+
+    const hasExistingPaidRows = existingPage === null || existingPage.items.length > 0;
+    const range = computePaidDailyRange(input.nowMs, hasExistingPaidRows);
+
+    const dailyRows = yield* Effect.suspend(() =>
+      fetchDaily({
+        attributionWindow: input.attributionWindow,
+        conversionAction: input.conversionAction,
+        credentials: input.credentials,
+        since: range.since,
+        until: range.until,
+      }),
+    ).pipe(
+      orElseWarnWorkerFailure({
+        entityId: input.accountRefId,
+        fallback: () => null,
+        message: `Failed to fetch daily ${input.network} paid campaign metrics`,
+        operation: "fetch_daily_paid_metrics",
+        worker: "metrics-sync",
+        workspaceId: input.workspaceId,
+      }),
+      isolateWorkerItemDefect({
+        entityId: input.accountRefId,
+        fallback: () => null,
+        message: `Unexpected defect while fetching daily ${input.network} paid campaign metrics`,
+        operation: "fetch_daily_paid_metrics",
+        worker: "metrics-sync",
+        workspaceId: input.workspaceId,
+      }),
+    );
+
+    if (dailyRows === null || dailyRows.length === 0) {
+      return;
+    }
+
+    yield* persistDailyPaidSnapshots({
+      accountRefId: input.accountRefId,
+      adAccountId: input.adAccountId,
+      finalizedCutoffDay: range.finalizedCutoffDay,
+      network: input.network,
+      platformStore,
+      resolvedCurrency: input.resolvedCurrency,
+      rows: dailyRows,
+      syncedAt: input.syncedAt,
+      syncedAtIso: input.syncedAtIso,
+      workspaceId: input.workspaceId,
+    });
+  });
+
+const persistOrganicPostSnapshots = (input: {
+  readonly accountRefId: string;
+  readonly nowMs: number;
+  readonly platform: string;
+  readonly platformStore: PlatformStore["Service"];
+  readonly posts: readonly NativePostMetricRow[];
+  readonly profileId: ProfileId | null;
+  readonly snapshotDate: string;
+  readonly syncedAt: DateTime.Utc;
+  readonly syncedAtIso: string;
+  readonly workspaceId: WorkspaceId;
+}): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    const snapshotRows: RecordAnalyticsSnapshotInput[] = [];
+    for (const post of input.posts) {
+      const parsedPublished = DateTime.make(post.publishedAtIso);
+      const resolvedPublishedAt =
+        parsedPublished._tag === "Some" ? DateTime.toUtc(parsedPublished.value) : input.syncedAt;
+      const postAgeMs = Math.max(0, input.nowMs - DateTime.toEpochMillis(resolvedPublishedAt));
+      const encoded = yield* Schema.encodeEffect(OrganicPostSnapshotJson)({
+        avgWatchTimeMs: clampNullableInt(post.avgWatchTimeMs),
+        clicks: clampNullableInt(post.clicks),
+        comments: clampNullableInt(post.comments),
+        completionRate: clampNullableFinite(post.completionRate),
+        connectionId: SocialAccountId.make(input.accountRefId),
+        granularity: "lifetime",
+        impressions: clampNullableInt(post.impressions),
+        isFinalized: selectPollingTier(postAgeMs) === "frozen",
+        likes: clampNullableInt(post.likes),
+        organizationId: input.workspaceId,
+        platform: post.platform,
+        platformPostId: post.externalPostId,
+        postId: null,
+        profileId: input.profileId,
+        quotes: null,
+        reach: clampNullableInt(post.reach),
+        saves: clampNullableInt(post.saves),
+        scope: "organic",
+        shares: clampNullableInt(post.shares),
+        snapshotDate: input.snapshotDate,
+        syncedAt: input.syncedAt,
+        views: clampNullableInt(post.views),
+        watchTimeMs: clampNullableInt(post.watchTimeMs),
+      }).pipe(Effect.result);
+
+      if (Result.isFailure(encoded)) {
+        const formatted = formatTaggedError(encoded.failure);
+        yield* warnWorkerFailure({
+          entityId: input.accountRefId,
+          errorTag: formatted.errorTag,
+          message: `Skipping invalid organic ${input.platform} analytics snapshot row`,
+          operation: "record_analytics_snapshots",
+          reason: formatted.reason,
+          worker: "metrics-sync",
+          workspaceId: input.workspaceId,
+        });
+        continue;
+      }
+
+      snapshotRows.push({
+        adAccountId: null,
+        connectionId: input.accountRefId,
+        entityKey: `${input.accountRefId}:${post.externalPostId}:${input.snapshotDate}`,
+        payloadJson: encoded.success,
+        platformOrNetwork: post.platform,
+        profileId: input.profileId,
+        scope: "organic_post",
+        syncedAt: input.syncedAtIso,
+      });
+    }
+
+    if (snapshotRows.length === 0) {
+      return;
+    }
+
+    yield* Effect.suspend(() =>
+      input.platformStore.recordAnalyticsSnapshots(input.workspaceId, snapshotRows),
+    ).pipe(
+      catchAndWarnWorkerFailure({
+        entityId: input.accountRefId,
+        message: `Failed to record organic ${input.platform} analytics snapshots`,
+        operation: "record_analytics_snapshots",
+        worker: "metrics-sync",
+        workspaceId: input.workspaceId,
+      }),
+      isolateWorkerItemDefect({
+        entityId: input.accountRefId,
+        fallback: () => undefined,
+        message: `Unexpected defect while recording organic ${input.platform} analytics snapshots`,
+        operation: "record_analytics_snapshots",
+        worker: "metrics-sync",
+        workspaceId: input.workspaceId,
+      }),
+    );
+  });
+
+const cleanupStaleXSnapshots = (input: {
+  readonly accountRefId: string;
+  readonly platformStore: PlatformStore["Service"];
+  readonly posts: readonly NativePostMetricRow[];
+  readonly workspaceId: string;
+}): Effect.Effect<void> =>
+  Effect.suspend(() =>
+    input.platformStore.deleteAnalyticsSnapshotsNotIn({
+      connectionId: input.accountRefId,
+      platformPostIds: input.posts.map((post) => post.externalPostId),
+      workspaceId: input.workspaceId,
+    }),
+  ).pipe(
+    catchAndWarnWorkerFailure({
+      entityId: input.accountRefId,
+      message: "Failed to delete stale X organic analytics snapshots",
+      operation: "delete_stale_analytics_snapshots",
+      worker: "metrics-sync",
+      workspaceId: input.workspaceId,
+    }),
+    isolateWorkerItemDefect({
+      entityId: input.accountRefId,
+      fallback: () => undefined,
+      message: "Unexpected defect while deleting stale X organic analytics snapshots",
+      operation: "delete_stale_analytics_snapshots",
+      worker: "metrics-sync",
+      workspaceId: input.workspaceId,
+    }),
+  );
+
+const syncAccountOrganicSnapshots = (input: {
+  readonly accountRefId: string;
+  readonly maybePlatformStore: Option.Option<PlatformStore["Service"]>;
+  readonly nowMs: number;
+  readonly platform: string;
+  readonly posts: readonly NativePostMetricRow[];
+  readonly profileId: ProfileId | null;
+  readonly snapshotDate: string;
+  readonly syncedAt: DateTime.Utc;
+  readonly syncedAtIso: string;
+  readonly workspaceId: WorkspaceId;
+}): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    if (Option.isNone(input.maybePlatformStore)) {
+      return;
+    }
+
+    const platformStore = input.maybePlatformStore.value;
+    yield* persistOrganicPostSnapshots({
+      accountRefId: input.accountRefId,
+      nowMs: input.nowMs,
+      platform: input.platform,
+      platformStore,
+      posts: input.posts,
+      profileId: input.profileId,
+      snapshotDate: input.snapshotDate,
+      syncedAt: input.syncedAt,
+      syncedAtIso: input.syncedAtIso,
+      workspaceId: input.workspaceId,
+    });
+
+    if (input.platform === "x") {
+      yield* cleanupStaleXSnapshots({
+        accountRefId: input.accountRefId,
+        platformStore,
+        posts: input.posts,
+        workspaceId: input.workspaceId,
+      });
+    }
+  });
+
+const recordDomainOrganicPosts = (input: {
+  readonly accountRefId: string;
+  readonly headers: Headers.Headers;
+  readonly peal: (typeof PealApi.Client)["Service"];
+  readonly platform: string;
+  readonly posts: readonly NativePostMetricRow[];
+  readonly syncedAt: DateTime.Utc;
+  readonly workspaceId: WorkspaceId;
+}): Effect.Effect<number> =>
+  Effect.gen(function* () {
+    let syncedCount = 0;
+
+    yield* Effect.forEach(
+      input.posts,
+      (post) =>
+        Effect.gen(function* () {
+          const parsedPublished = DateTime.make(post.publishedAtIso);
+          const resolvedPublishedAt =
+            parsedPublished._tag === "Some"
+              ? DateTime.toUtc(parsedPublished.value)
+              : input.syncedAt;
+          const recorded = yield* input.peal
+            .RecordOrganicPostMetrics(
+              new RecordOrganicPostMetrics({
+                clicks: toDomainCount(post.clicks),
+                comments: toDomainCount(post.comments),
+                externalPostId: post.externalPostId,
+                impressions: toDomainCount(post.impressions),
+                likes: toDomainCount(post.likes),
+                metricKey: PostMetricKey.make(`${input.accountRefId}:${post.externalPostId}`),
+                platform: post.platform,
+                postId: null,
+                publishedAt: resolvedPublishedAt,
+                saves: toDomainCount(post.saves),
+                shares: toDomainCount(post.shares),
+                socialAccountId: SocialAccountId.make(input.accountRefId),
+                source: post.source,
+                syncedAt: input.syncedAt,
+                views: toDomainCount(post.views),
+                workspaceId: input.workspaceId,
+              }),
+              { headers: input.headers },
+            )
+            .pipe(Effect.result);
+          if (Result.isFailure(recorded)) {
+            const formatted = formatTaggedError(recorded.failure);
+            yield* warnWorkerFailure({
+              entityId: input.accountRefId,
+              errorTag: formatted.errorTag,
+              message: `Failed to record organic ${input.platform} post metrics`,
+              operation: "record_organic_metrics",
+              reason: formatted.reason,
+              worker: "metrics-sync",
+              workspaceId: input.workspaceId,
+            });
+
+            return;
+          }
+
+          syncedCount += 1;
+        }).pipe(
+          isolateWorkerItemDefect({
+            entityId: input.accountRefId,
+            fallback: () => undefined,
+            message: `Unexpected defect while recording organic ${input.platform} post metrics`,
+            operation: "record_organic_metrics",
+            worker: "metrics-sync",
+            workspaceId: input.workspaceId,
+          }),
+        ),
+      { concurrency: 8, discard: true },
+    );
+
+    return syncedCount;
+  });
+
+const verifySocialConnectionAfterFetch = (input: {
+  readonly accountRefId: string;
+  readonly fallbackProfileId: ProfileId | undefined;
+  readonly headers: Headers.Headers;
+  readonly peal: (typeof PealApi.Client)["Service"];
+  readonly platform: SocialPlatform;
+  readonly vault: TokenVault["Service"];
+  readonly workspaceId: WorkspaceId;
+}): Effect.Effect<
+  { readonly active: false } | { readonly active: true; readonly profileId: ProfileId | null }
+> =>
+  Effect.gen(function* () {
+    const [stillStored, latestConnections] = yield* Effect.all(
+      [
+        input.vault
+          .getSocialCredential(input.accountRefId, {
+            platform: input.platform,
+            workspaceId: input.workspaceId,
+          })
+          .pipe(Effect.result),
+        input.peal.WorkspaceConnections.get(input.workspaceId, { headers: input.headers }).pipe(
+          orElseWarnWorkerFailure({
+            entityId: input.accountRefId,
+            fallback: () => null,
+            message: "Failed to re-load workspace connections view during metrics sync",
+            operation: "workspace_connections_get",
+            worker: "metrics-sync",
+            workspaceId: input.workspaceId,
+          }),
+        ),
+      ],
+      { concurrency: 2 },
+    );
+
+    if (Result.isFailure(stillStored)) {
+      return { active: false as const };
+    }
+
+    const latestConn = latestConnections?.connections[input.accountRefId];
+    if (
+      latestConnections !== null &&
+      (latestConn === undefined || (input.platform === "x" && !latestConn.xAnalyticsOptIn))
+    ) {
+      return { active: false as const };
+    }
+
+    return {
+      active: true as const,
+      profileId: latestConn?.profileId ?? input.fallbackProfileId ?? null,
+    };
+  });
 
 /**
  * Classifies an organic post into its adaptive analytics polling cadence tier:
@@ -194,11 +745,14 @@ export const syncWorkspaceMetricsUnserialized = (
     const adRegistry = yield* AdAdapterRegistry;
     const auth = yield* AuthService;
     const peal = yield* PealApi.Client;
+    const maybePlatformStore = yield* Effect.serviceOption(PlatformStore);
 
     const workspaceId = WorkspaceId.make(input.workspaceId);
     const headers = yield* auth.internalSystemHeaders("metrics-sync-worker");
     const nowMs = yield* Clock.currentTimeMillis;
     const syncedAt = DateTime.makeUnsafe(nowMs);
+    const syncedAtIso = DateTime.formatIso(syncedAt);
+    const snapshotDate = syncedAtIso.slice(0, 10);
     const attributionWindow: AttributionWindow = input.attributionWindow ?? "1d_view_7d_click";
     const conversionAction = input.conversionAction ?? "purchase";
 
@@ -294,7 +848,7 @@ export const syncWorkspaceMetricsUnserialized = (
             .pipe(
               orElseWarnWorkerFailure({
                 entityId: stored.accountRefId,
-                fallback: () => [],
+                fallback: () => null,
                 message: `Failed to fetch native ${stored.platform} posts during metrics sync`,
                 operation: "fetch_native_posts",
                 worker: "metrics-sync",
@@ -302,7 +856,7 @@ export const syncWorkspaceMetricsUnserialized = (
               }),
             );
 
-          if (posts.length === 0) {
+          if (posts === null) {
             return;
           }
 
@@ -310,98 +864,43 @@ export const syncWorkspaceMetricsUnserialized = (
           // checks the account: the vault row catches a disconnect whose `WorkspaceConnections`
           // view update has not landed yet (credentials are deleted right after the domain
           // command), and the fresh view catches an X analytics opt-out made mid-fetch.
-          const [stillStored, latestConnections] = yield* Effect.all(
-            [
-              vault
-                .getSocialCredential(stored.accountRefId, {
-                  platform: stored.platform,
-                  workspaceId: input.workspaceId,
-                })
-                .pipe(Effect.result),
-              peal.WorkspaceConnections.get(workspaceId, { headers }).pipe(
-                orElseWarnWorkerFailure({
-                  entityId: stored.accountRefId,
-                  fallback: () => null,
-                  message: "Failed to re-load workspace connections view during metrics sync",
-                  operation: "workspace_connections_get",
-                  worker: "metrics-sync",
-                  workspaceId: input.workspaceId,
-                }),
-              ),
-            ],
-            { concurrency: 2 },
-          );
-
-          if (Result.isFailure(stillStored)) {
+          const verification = yield* verifySocialConnectionAfterFetch({
+            accountRefId: stored.accountRefId,
+            fallbackProfileId: domainConnection?.profileId,
+            headers,
+            peal,
+            platform: stored.platform,
+            vault,
+            workspaceId,
+          });
+          if (!verification.active) {
             return;
           }
 
-          if (latestConnections !== null) {
-            const latestConn = latestConnections.connections[stored.accountRefId];
-            if (latestConn === undefined) {
-              return;
-            }
-            if (stored.platform === "x" && !latestConn.xAnalyticsOptIn) {
-              return;
-            }
+          if (posts.length > 0) {
+            organicPostsSynced += yield* recordDomainOrganicPosts({
+              accountRefId: stored.accountRefId,
+              headers,
+              peal,
+              platform: stored.platform,
+              posts,
+              syncedAt,
+              workspaceId,
+            });
           }
 
-          yield* Effect.forEach(
+          yield* syncAccountOrganicSnapshots({
+            accountRefId: stored.accountRefId,
+            maybePlatformStore,
+            nowMs,
+            platform: stored.platform,
             posts,
-            (post) =>
-              Effect.gen(function* () {
-                const parsedPublished = DateTime.make(post.publishedAtIso);
-                const resolvedPublishedAt =
-                  parsedPublished._tag === "Some"
-                    ? DateTime.toUtc(parsedPublished.value)
-                    : syncedAt;
-                const impressions = Math.max(0, Math.trunc(post.impressions ?? 0));
-                const views = Math.max(0, Math.trunc(post.views ?? 0));
-
-                const recorded = yield* peal
-                  .RecordOrganicPostMetrics(
-                    new RecordOrganicPostMetrics({
-                      clicks: Math.max(0, Math.trunc(post.clicks ?? 0)),
-                      comments: Math.max(0, Math.trunc(post.comments ?? 0)),
-                      externalPostId: post.externalPostId,
-                      impressions,
-                      likes: Math.max(0, Math.trunc(post.likes ?? 0)),
-                      metricKey: PostMetricKey.make(
-                        `${stored.accountRefId}:${post.externalPostId}`,
-                      ),
-                      platform: post.platform,
-                      postId: null,
-                      publishedAt: resolvedPublishedAt,
-                      saves: Math.max(0, Math.trunc(post.saves ?? 0)),
-                      shares: Math.max(0, Math.trunc(post.shares ?? 0)),
-                      socialAccountId: SocialAccountId.make(stored.accountRefId),
-                      source: post.source,
-                      syncedAt,
-                      views,
-                      workspaceId,
-                    }),
-                    { headers },
-                  )
-                  .pipe(Effect.result);
-                if (Result.isFailure(recorded)) {
-                  const formatted = formatTaggedError(recorded.failure);
-                  yield* warnWorkerFailure({
-                    entityId: stored.accountRefId,
-                    errorTag: formatted.errorTag,
-                    message: `Failed to record organic ${stored.platform} post metrics`,
-                    operation: "record_organic_metrics",
-                    reason: formatted.reason,
-                    worker: "metrics-sync",
-                    workspaceId: input.workspaceId,
-                  });
-
-                  return;
-                }
-
-                organicPostsSynced += 1;
-              }),
-            { concurrency: 8, discard: true },
-          );
+            profileId: verification.profileId,
+            snapshotDate,
+            syncedAt,
+            syncedAtIso,
+            workspaceId,
+          });
         }),
       { concurrency: 4, discard: true },
     );
@@ -589,6 +1088,31 @@ export const syncWorkspaceMetricsUnserialized = (
                 );
             },
             { concurrency: 8, discard: true },
+          );
+
+          yield* syncAccountDailyPaidSnapshots({
+            accountRefId: storedAd.accountRefId,
+            adAccountId,
+            adapter,
+            attributionWindow,
+            conversionAction,
+            credentials: credentialsWithCurrency,
+            maybePlatformStore,
+            network: storedAd.network,
+            nowMs,
+            resolvedCurrency,
+            syncedAt,
+            syncedAtIso,
+            workspaceId,
+          }).pipe(
+            isolateWorkerItemDefect({
+              entityId: storedAd.accountRefId,
+              fallback: () => undefined,
+              message: `Unexpected defect during daily ${storedAd.network} paid analytics snapshot sync`,
+              operation: "sync_daily_paid_snapshots",
+              worker: "metrics-sync",
+              workspaceId: input.workspaceId,
+            }),
           );
         }),
       { concurrency: 4, discard: true },

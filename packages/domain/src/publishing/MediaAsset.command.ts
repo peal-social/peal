@@ -23,6 +23,7 @@ export class MediaUploadReserved extends Domain.Event("MediaUploadReserved", {
 
 export class MediaMarkedReady extends Domain.Event("MediaMarkedReady", {
   byteSize: PositiveInt,
+  contentType: Schema.optionalKey(MediaType),
   durationMs: Schema.NullOr(PositiveInt),
   height: Schema.NullOr(PositiveInt),
   mediaId: MediaAssetId,

@@ -1,6 +1,11 @@
 ---
 title: Write and schedule posts
 description: Draft one post, adjust it for each network, check it, and schedule it.
+sources:
+  - "packages/app/src/features/composer/*.ts"
+  - "packages/app/src/features/publish/*.ts"
+  - packages/domain/src/publishing/QueueAndWebhooks.aggregate.ts
+  - packages/app/src/app/ScheduleTime.ts
 ---
 
 Press `C` anywhere in the app to start a post, or open **Publish** and select **New post**.
@@ -44,13 +49,15 @@ At the bottom of the composer you can:
 
 ## Save your usual times
 
-Queue slots are the days and times you usually publish, such as Tuesday and Thursday at 9:30. They keep your team and your agents planning around the same week.
+Queue slots are the days and times you usually publish, such as Tuesday and Thursday at 9:30. Set them once, and the composer can fill in the time for you.
 
 Open **Publish**, switch to the queue view, pick a day and a time, and select **Add slot**. To remove one, select **×** next to it.
 
+When you write a post, select **Next queue slot** next to the date. Peal picks the first slot in the next eight weeks that doesn't already have a scheduled post. Then schedule as usual.
+
 <Callout tone="note">
-  A slot doesn't publish anything on its own, and Peal doesn't move drafts into
-  empty slots. Schedule each post for the time you want.
+  A slot doesn't publish anything on its own. Drafts stay drafts until someone
+  schedules them.
 </Callout>
 
 ## Edit or cancel a scheduled post

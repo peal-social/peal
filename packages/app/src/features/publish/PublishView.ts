@@ -33,6 +33,7 @@ import {
 } from "../../app/ScheduleTime.ts";
 import type {
   PostStatus,
+  SampleConnection,
   SamplePost,
   SampleQueueSlot,
   SampleReviewBatchSummary,
@@ -43,6 +44,7 @@ import {
   ComposerView,
   evaluateComposerDraft,
 } from "../composer/ComposerView.ts";
+import { formatFirstCommentLines } from "./FirstCommentDisplay.ts";
 
 export type PublishViewMode = "list" | "calendar" | "queue";
 type PublishDensity = "cards" | "rows";
@@ -504,6 +506,33 @@ const renderPostCardActions = <M>(
   );
 };
 
+const renderPostCardFirstComment = <M>(
+  h: Html.H<M>,
+  post: SamplePost,
+  connections: readonly SampleConnection[],
+) => {
+  if (post.status !== "inReview") {
+    return null;
+  }
+
+  const lines = formatFirstCommentLines({
+    connections,
+    firstComment: post.firstComment,
+    platforms: post.platforms,
+    targetFirstComments: post.targetFirstComments,
+    targetIdByKey: post.targetIdByKey,
+  });
+  if (lines.length === 0) {
+    return null;
+  }
+
+  return h.div
+    .class(
+      "space-y-1 rounded-lg border border-border bg-gray-50 px-3 py-2 text-xs text-gray-700 break-words sm:ml-11 dark:bg-obsidian-800/80 dark:text-obsidian-200",
+    )
+    .children(lines.map((line) => h.p.key(`fc-${post.id}-${line.key}`).children(line.formatted)));
+};
+
 const renderPostCardFooterMeta = <M>(
   h: Html.H<M>,
   post: SamplePost,
@@ -643,6 +672,7 @@ const renderPostCardRow = <M>(
         ),
         renderPostCardActions(h, options, post, flags.showSchedule, flags.buildMenuItems(post)),
       ),
+      renderPostCardFirstComment(h, post, options.composer.connections),
       renderPostCardFooterMeta(h, post, flags.showPlatforms, flags.showVerification),
       renderPostCardFailure(h, options, post),
     );
@@ -1392,7 +1422,7 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
                 title: `Active weekly slots (${String(slots.length)})`,
               }),
             ],
-            description: "Configure your workspace's default weekly cadence for auto-queued posts.",
+            description: "Your workspace's default weekly posting times.",
             key: "queue-schedule-group",
             title: "Weekly Queue Schedule",
           }),

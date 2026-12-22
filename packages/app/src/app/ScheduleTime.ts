@@ -263,6 +263,43 @@ export const scheduledEpochMsOf = (
   return utc !== null ? DateTime.toEpochMillis(utc) : null;
 };
 
+interface WeeklySlot {
+  readonly dayOfWeek: number;
+  readonly time: string;
+}
+
+const QUEUE_LOOKAHEAD_DAYS = 56;
+
+/** First future weekly slot, in `timeZone`, that no already scheduled post occupies. */
+export const nextOpenQueueSlot = (
+  slots: readonly WeeklySlot[],
+  timeZone: string,
+  takenAt: readonly (string | null | undefined)[],
+  nowMs: number,
+): string | null => {
+  const taken = new Set(takenAt.map((value) => scheduledEpochMsOf(value)));
+  const today = zonedPartsOfEpochMs(nowMs, timeZone);
+  const ordered = slots.toSorted((a, b) => a.time.localeCompare(b.time));
+
+  for (let offset = 0; offset < QUEUE_LOOKAHEAD_DAYS; offset += 1) {
+    const date = addCalendarDays(today.year, today.month, today.day, offset);
+    const weekday = (today.weekDay + offset) % 7;
+    for (const slot of ordered) {
+      if (slot.dayOfWeek !== weekday) {
+        continue;
+      }
+
+      const localInput = `${formatDateKey(date.year, date.month, date.day)}T${slot.time}`;
+      const epochMs = scheduledEpochMsOf(parseLocalDateTimeInput(localInput, timeZone));
+      if (epochMs !== null && epochMs > nowMs + 60_000 && !taken.has(epochMs)) {
+        return localInput;
+      }
+    }
+  }
+
+  return null;
+};
+
 interface ResolvedScheduleDraft {
   readonly dayOfWeek: WeekdayShort;
   readonly scheduledAt: string;

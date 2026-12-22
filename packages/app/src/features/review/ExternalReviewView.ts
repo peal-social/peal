@@ -14,6 +14,7 @@ import type {
   SamplePost,
   SampleReviewDecision,
 } from "../../state/WorkspaceData.ts";
+import { formatFirstCommentLines } from "../publish/FirstCommentDisplay.ts";
 
 export interface ExternalReviewPart {
   readonly mediaIds: readonly string[];
@@ -40,6 +41,7 @@ interface ExternalReviewViewOptions<M> {
   readonly onRecordDecision: (postId: string, decision: "approved" | "changesRequested") => M;
   readonly postMediaById?: Readonly<Record<string, readonly ExternalReviewMediaItem[]>>;
   readonly postPartsById?: Readonly<Record<string, readonly ExternalReviewPart[]>>;
+  readonly postXPartsById?: Readonly<Record<string, readonly ExternalReviewPart[]>>;
   readonly posts: readonly SamplePost[];
   readonly reviewerName: string;
   readonly submittingPostId?: string | null;
@@ -188,15 +190,59 @@ const renderMediaAttachment = <M>(
     );
 };
 
-const renderPostXOverride = <M>(h: Html.H<M>, post: SamplePost) => {
-  const overrideText = post.xOverrideText.trim();
-  const hasMainOverride = overrideText.length > 0 && overrideText !== post.text.trim();
-  const followUpOverride = post.xThreadFollowUpOverride?.trim() ?? "";
-  const hasFollowUpOverride =
-    followUpOverride.length > 0 && followUpOverride !== post.threadFollowUp.trim();
-  const hasReplyRemoved = post.xReplyRemoved === true;
+const isBlankPart = (part: ExternalReviewPart): boolean =>
+  part.text.trim().length === 0 && part.mediaIds.length === 0;
 
-  if (!hasMainOverride && !hasFollowUpOverride && !hasReplyRemoved) {
+const isSamePart = (left: ExternalReviewPart, right: ExternalReviewPart | undefined): boolean =>
+  right !== undefined &&
+  left.text.trim() === right.text.trim() &&
+  left.mediaIds.length === right.mediaIds.length &&
+  left.mediaIds.every((id, idx) => id === right.mediaIds[idx]);
+
+/** Rebuilds the X thread for posts that only carry the composer's two override fields. */
+const composerXParts = (
+  post: SamplePost,
+  shared: readonly ExternalReviewPart[],
+): readonly ExternalReviewPart[] => {
+  const followUp = post.xThreadFollowUpOverride?.trim() ?? "";
+  const replies =
+    followUp.length > 0
+      ? [{ mediaIds: shared[1]?.mediaIds ?? [], text: followUp }, ...shared.slice(2)]
+      : shared.slice(1);
+
+  return [
+    {
+      mediaIds: shared[0]?.mediaIds ?? [],
+      text: post.xOverrideText.trim() || (shared[0]?.text ?? post.text),
+    },
+    ...(post.xReplyRemoved === true ? [] : replies),
+  ];
+};
+
+const omittedXPartsLabel = (xPartCount: number, omittedCount: number): string => {
+  if (xPartCount === 0) {
+    return "Post content omitted on X";
+  }
+  if (omittedCount === 1) {
+    return "Self-reply omitted on X";
+  }
+
+  return `${String(omittedCount)} self-replies omitted on X`;
+};
+
+const renderPostXOverride = <M>(
+  h: Html.H<M>,
+  post: SamplePost,
+  sharedParts: readonly ExternalReviewPart[],
+  explicitXParts: readonly ExternalReviewPart[] | undefined,
+  renderMedia: (mediaId: string, key: string) => ReturnType<typeof renderMediaAttachment<M>>,
+) => {
+  const shared = sharedParts.filter((part) => !isBlankPart(part));
+  const xParts = (explicitXParts ?? composerXParts(post, shared)).filter(
+    (part) => !isBlankPart(part),
+  );
+  const omittedCount = Math.max(0, shared.length - xParts.length);
+  if (omittedCount === 0 && xParts.every((part, idx) => isSamePart(part, shared[idx]))) {
     return false;
   }
 
@@ -206,21 +252,36 @@ const renderPostXOverride = <M>(h: Html.H<M>, post: SamplePost) => {
     )
     .children(
       h.p.class("font-medium text-gray-700 dark:text-obsidian-200").children("X override"),
-      hasMainOverride &&
-        h.p
-          .class("whitespace-pre-wrap text-gray-600 dark:text-obsidian-300")
-          .children(overrideText),
-      hasFollowUpOverride &&
-        h.p
-          .class(
-            "border-l-2 border-[#415eee]/40 pl-2 whitespace-pre-wrap text-gray-600 dark:text-obsidian-300",
-          )
-          .children(followUpOverride),
-      hasReplyRemoved &&
-        !hasFollowUpOverride &&
+      ...xParts.map((part, idx) => {
+        const sharedMediaIds = shared[idx]?.mediaIds ?? [];
+        const mediaOmittedOnX = sharedMediaIds.length > 0 && part.mediaIds.length === 0;
+        const mediaUnchanged = isSamePart(part, { ...part, mediaIds: sharedMediaIds });
+
+        return h.div
+          .key(`rev-${post.id}-x-part-${String(idx)}`)
+          .class(idx > 0 ? "space-y-1 border-l-2 border-[#415eee]/40 pl-2" : "space-y-1")
+          .children(
+            h.p
+              .class("whitespace-pre-wrap text-gray-600 dark:text-obsidian-300")
+              .children(part.text),
+            mediaOmittedOnX &&
+              h.p
+                .class("italic text-gray-500 dark:text-obsidian-400")
+                .children("Media omitted on X"),
+            ...(mediaUnchanged
+              ? []
+              : part.mediaIds.map((mediaId, mediaIdx) =>
+                  renderMedia(
+                    mediaId,
+                    `rev-${post.id}-x-part-${String(idx)}-media-${String(mediaIdx)}`,
+                  ),
+                )),
+          );
+      }),
+      omittedCount > 0 &&
         h.p
           .class("border-l-2 border-amber-400/60 pl-2 italic text-gray-600 dark:text-obsidian-300")
-          .children("Self-reply omitted on X"),
+          .children(omittedXPartsLabel(xParts.length, omittedCount)),
     );
 };
 
@@ -402,13 +463,40 @@ export const ExternalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewO
                                   ),
                             );
                         }),
-                        renderPostXOverride(h, post),
-                        post.firstComment.length > 0 &&
-                          h.p
+                        renderPostXOverride(
+                          h,
+                          post,
+                          parts,
+                          options.postXPartsById?.[post.id],
+                          (mediaId, key) =>
+                            renderMediaAttachment(
+                              h,
+                              mediaId,
+                              postMediaLookup.get(mediaId) ?? workspaceMediaById.get(mediaId),
+                              key,
+                            ),
+                        ),
+                        (() => {
+                          const commentLines = formatFirstCommentLines({
+                            firstComment: post.firstComment,
+                            platforms: post.platforms,
+                            targetFirstComments: post.targetFirstComments,
+                            targetIdByKey: post.targetIdByKey,
+                          });
+                          if (commentLines.length === 0) {
+                            return null;
+                          }
+
+                          return h.div
                             .class(
-                              "rounded-xl bg-gray-50 px-3 py-2 text-xs text-gray-600 dark:bg-obsidian-800 dark:text-obsidian-300",
+                              "space-y-1 rounded-xl bg-gray-50 px-3 py-2 text-xs text-gray-600 break-words dark:bg-obsidian-800 dark:text-obsidian-300",
                             )
-                            .children(`First comment: ${post.firstComment}`),
+                            .children(
+                              commentLines.map((line) =>
+                                h.p.key(`rev-fc-${post.id}-${line.key}`).children(line.formatted),
+                              ),
+                            );
+                        })(),
                         PealInput(h, {
                           id: `review-note-${post.id}`,
                           label: "Comment",

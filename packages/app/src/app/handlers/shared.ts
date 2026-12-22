@@ -27,7 +27,6 @@ import { AppRoute } from "../../routes.ts";
 import type {
   SampleMediaAsset,
   SamplePost,
-  SampleWebhookEndpoint,
   SampleWorkspace,
   WorkspaceSnapshotQuery,
 } from "../../state/WorkspaceData.ts";
@@ -37,6 +36,7 @@ import {
   SampleReviewDecision,
   SampleUserSession,
   SampleWorkspace as SampleWorkspaceSchema,
+  TargetFirstComment,
   WorkspaceHydrationSection,
   WorkspaceSnapshot,
 } from "../../state/WorkspaceData.ts";
@@ -154,8 +154,11 @@ const PublicReviewPostItemSchema = Schema.Struct({
   platforms: Schema.Array(SocialPlatform),
   scheduledAt: Schema.optional(Schema.NullOr(Schema.String)),
   scheduledAtLabel: Schema.String,
+  targetFirstComments: Schema.optional(Schema.Array(TargetFirstComment)),
+  targetIdByKey: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   text: Schema.String,
   title: Schema.String,
+  xOverrideParts: Schema.optional(Schema.Array(PublicReviewPartSchema)),
   xOverrideText: Schema.optional(Schema.String),
   xReplyRemoved: Schema.optional(Schema.Boolean),
   xThreadFollowUpOverride: Schema.optional(Schema.String),
@@ -480,6 +483,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   OpenedNewPostForDate: { date: Schema.String },
   OpenedPostInComposer: { postId: Schema.String },
   OpenedReviewBatchPreview: {},
+  PickedNextQueueSlot: {},
   PickedUploadFile: {},
   PostSavedRemote: {
     draft: ComposerDraft,
@@ -1097,15 +1101,7 @@ export const persistWorkspaceLocalMeta = (userId: string, workspace: SampleWorks
     logoColor: workspace.logoColor,
     mediaAssets: [...workspace.mediaAssets],
     postMetaById,
-    queueSlots: [...(workspace.queueSlots ?? [])],
     reviewShareLink: workspace.reviewShareLink,
-    webhooks: workspace.webhooks.map((hook) => ({
-      active: hook.active,
-      events: [...hook.events],
-      id: hook.id,
-      lastDeliveryStatus: hook.lastDeliveryStatus,
-      url: hook.url,
-    })),
   });
 };
 
@@ -1179,19 +1175,16 @@ const mergeHydratedMediaAssets = (
 
 const mergeHydratedQueueSlots = (
   existing: SampleWorkspace | undefined,
-  persisted: ReturnType<typeof readWorkspaceLocalMeta>,
   incoming: SampleWorkspace,
-) => {
-  const incomingSlots = incoming.queueSlots ?? [];
-  if (incomingSlots.length > 0) {
-    return [...incomingSlots];
-  }
-  const existingSlots = existing?.queueSlots ?? [];
-  if (existingSlots.length > 0) {
-    return [...existingSlots];
-  }
-  return [...(persisted?.queueSlots ?? [])];
-};
+) =>
+  incoming.queueSlotsSynced === true
+    ? { queueSlots: [...(incoming.queueSlots ?? [])], queueSlotsSynced: true }
+    : {
+        queueSlots: [...(existing?.queueSlots ?? incoming.queueSlots ?? [])],
+        ...(existing?.queueSlotsSynced !== undefined
+          ? { queueSlotsSynced: existing.queueSlotsSynced }
+          : {}),
+      };
 
 type PersistedPostLocalMeta = NonNullable<
   NonNullable<ReturnType<typeof readWorkspaceLocalMeta>>["postMetaById"]
@@ -1261,12 +1254,17 @@ const mergeHydratedPost = (
     post.partsSynced === true
       ? post.altTextByMediaId
       : (post.altTextByMediaId ?? localPost?.altTextByMediaId);
+  const targetFirstComments =
+    post.firstCommentSynced === true
+      ? post.targetFirstComments
+      : (post.targetFirstComments ?? localPost?.targetFirstComments);
 
   return {
     ...post,
     ...(altTextByMediaId !== undefined ? { altTextByMediaId } : {}),
     ...resolveMergedPostAnnotations(post, localPost, savedMeta),
     sortOrder: resolveMergedPostSortOrder(post, localPost, savedMeta),
+    ...(targetFirstComments !== undefined ? { targetFirstComments } : {}),
     title: resolveMergedPostTitle(post, localPost, savedMeta),
     ...(xFollowUpOverride !== undefined ? { xThreadFollowUpOverride: xFollowUpOverride } : {}),
   };
@@ -1435,36 +1433,45 @@ const mergeLoadedWorkspaceSections = (
       persisted?.clientConnectLink,
     ),
     logoColor: mergedLogoColor,
-    queueSlots: [...mergeHydratedQueueSlots(existing, persisted, incoming)],
+    ...mergeHydratedQueueSlots(existing, incoming),
     reviewShareLink: firstNonEmptyString(
       incoming.reviewShareLink,
       base.reviewShareLink,
       persisted?.reviewShareLink,
     ),
     ...(hasCoreLoaded ? { summaryOnly: false } : {}),
+    ...mergeHydratedWebhooks(existing, incoming),
   };
 };
 
 const mergeHydratedWebhooks = (
   existing: SampleWorkspace | undefined,
-  persisted: ReturnType<typeof readWorkspaceLocalMeta>,
   incoming: SampleWorkspace,
-): readonly SampleWebhookEndpoint[] => {
-  if (incoming.webhooks.length > 0) {
-    return incoming.webhooks;
+) => {
+  if (incoming.webhooksSynced !== true) {
+    return {
+      webhooks: [...(existing?.webhooks ?? incoming.webhooks)],
+      ...(existing?.webhooksSynced !== undefined
+        ? { webhooksSynced: existing.webhooksSynced }
+        : {}),
+    };
   }
-  if (existing !== undefined && existing.webhooks.length > 0) {
-    return existing.webhooks;
-  }
+  const known = new Map((existing?.webhooks ?? []).map((hook) => [hook.id, hook]));
 
-  return (persisted?.webhooks ?? []).map((hook) => ({
-    active: hook.active,
-    events: [...hook.events],
-    id: hook.id,
-    lastDeliveryStatus: hook.lastDeliveryStatus,
-    signingSecret: "",
-    url: hook.url,
-  }));
+  return {
+    webhooks: incoming.webhooks.map((hook) => {
+      const local = known.get(hook.id);
+
+      return local === undefined
+        ? hook
+        : {
+            ...hook,
+            lastDeliveryStatus: local.lastDeliveryStatus,
+            signingSecret: local.signingSecret,
+          };
+    }),
+    webhooksSynced: true,
+  };
 };
 
 export const mergeHydratedWorkspace = (
@@ -1510,13 +1517,13 @@ export const mergeHydratedWorkspace = (
     mediaAssets: [...mergeHydratedMediaAssets(existing, persisted, incoming)],
     posts: mergeHydratedPostsList(existing, persisted, incoming),
     ...(mergedPostsSynced !== undefined ? { postsSynced: mergedPostsSynced } : {}),
-    queueSlots: [...mergeHydratedQueueSlots(existing, persisted, incoming)],
+    ...mergeHydratedQueueSlots(existing, incoming),
     reviewShareLink: firstNonEmptyString(
       incoming.reviewShareLink,
       existing?.reviewShareLink,
       persisted?.reviewShareLink,
     ),
-    webhooks: [...mergeHydratedWebhooks(existing, persisted, incoming)],
+    ...mergeHydratedWebhooks(existing, incoming),
   };
 };
 
@@ -1679,10 +1686,31 @@ export const makeSessionHydrateCommand = (sessionEpoch: number) =>
 const arraysEqual = (left: readonly string[], right: readonly string[]): boolean =>
   left.length === right.length && left.every((item, idx) => item === right[idx]);
 
+const targetFirstCommentsEqual = (
+  left: readonly TargetFirstComment[] | undefined,
+  right: readonly TargetFirstComment[] | undefined,
+): boolean => {
+  const normalizedLeft = left ?? [];
+  const normalizedRight = right ?? [];
+  return (
+    normalizedLeft.length === normalizedRight.length &&
+    normalizedLeft.every((item, idx) => {
+      const other = normalizedRight[idx];
+      return (
+        other !== undefined &&
+        item.platform === other.platform &&
+        item.socialAccountId === other.socialAccountId &&
+        item.firstComment === other.firstComment
+      );
+    })
+  );
+};
+
 export const isComposerDraftDirty = (current: ComposerDraft, baseline: ComposerDraft): boolean =>
   current.text !== baseline.text ||
   current.title !== baseline.title ||
   current.firstComment !== baseline.firstComment ||
+  !targetFirstCommentsEqual(current.targetFirstComments, baseline.targetFirstComments) ||
   current.threadFollowUp !== baseline.threadFollowUp ||
   current.xOverrideText !== baseline.xOverrideText ||
   (current.xThreadFollowUpOverride ?? null) !== (baseline.xThreadFollowUpOverride ?? null) ||
@@ -1753,13 +1781,44 @@ const normalizePublicReviewMediaItem = (
   return result;
 };
 
+const collectPublicReviewTargetFirstComments = (
+  targets: NonNullable<PublicReviewBatchPayload["posts"][number]["targets"]>,
+) =>
+  targets.flatMap((target) => {
+    const trimmed = target.firstComment?.trim() ?? "";
+    return trimmed.length > 0
+      ? [
+          {
+            firstComment: trimmed,
+            platform: target.platform,
+            socialAccountId: target.socialAccountId,
+          },
+        ]
+      : [];
+  });
+
+const collectPublicReviewTargetIdByKey = (
+  targets: NonNullable<PublicReviewBatchPayload["posts"][number]["targets"]>,
+): Readonly<Record<string, string>> | undefined => {
+  const mapped: Record<string, string> = {};
+  for (const target of targets) {
+    const accountId = target.socialAccountId.trim();
+    const targetId = target.targetId.trim();
+    if (accountId.length > 0 && targetId.length > 0) {
+      mapped[`${target.platform}:${accountId}`] = targetId;
+    }
+  }
+
+  return Object.keys(mapped).length > 0 ? mapped : undefined;
+};
+
 const extractPublicReviewTargetExtras = (
   targets: NonNullable<PublicReviewBatchPayload["posts"][number]["targets"]>,
   sharedSelfReply: string,
 ) => {
-  const firstComment = targets
-    .find((target) => target.firstComment !== undefined && target.firstComment.trim().length > 0)
-    ?.firstComment?.trim();
+  const targetFirstComments = collectPublicReviewTargetFirstComments(targets);
+  const firstComment = targetFirstComments[0]?.firstComment;
+  const targetIdByKey = collectPublicReviewTargetIdByKey(targets);
   const xTarget = targets.find((target) => target.platform === "x");
   const xOverrideParts = xTarget?.overrideParts;
   const hasXOverrideParts = xOverrideParts !== undefined && xOverrideParts.length > 0;
@@ -1772,6 +1831,16 @@ const extractPublicReviewTargetExtras = (
 
   return {
     ...(firstComment !== undefined && firstComment.length > 0 ? { firstComment } : {}),
+    ...(targetFirstComments.length > 0 ? { targetFirstComments } : {}),
+    ...(targetIdByKey !== undefined ? { targetIdByKey } : {}),
+    ...(hasXOverrideParts
+      ? {
+          xOverrideParts: xOverrideParts.map((part) => ({
+            mediaIds: [...part.mediaIds],
+            text: part.text,
+          })),
+        }
+      : {}),
     ...(xOverrideText !== undefined && xOverrideText.trim().length > 0 ? { xOverrideText } : {}),
     ...(xReplyRemoved ? { xReplyRemoved: true } : {}),
     ...(xThreadFollowUpOverride !== undefined && xThreadFollowUpOverride.trim().length > 0

@@ -1102,6 +1102,41 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
           expect(ytWarn.firstCommentId).toBeUndefined();
           expect(ytWarn.warnings.length).toBe(1);
           expect(ytCommentCalls).toBe(2);
+
+          // 5. YouTube private video skips commentThreads.insert with explicit warning
+          ytCommentFail = false;
+          const ytPrivate = yield* yt.publish({
+            credentials: makeCreds("UC_test", "NorthwindYT"),
+            firstComment: "Should be skipped on private video",
+            media: [
+              { byteSize: 21, mimeType: "video/mp4", url: "https://cdn.peal.example/clip.mp4" },
+            ],
+            targetOptions: { platform: "youtube", privacy: "private" },
+            text: "YouTube private video",
+          });
+          expect(ytPrivate.externalPostId).toBe("yt_vid_77");
+          expect(ytPrivate.firstCommentId).toBeUndefined();
+          expect(ytPrivate.warnings).toEqual([
+            "First comment skipped: YouTube does not allow comments on private videos or videos made for kids.",
+          ]);
+          expect(ytCommentCalls).toBe(2);
+
+          // 6. YouTube made-for-kids video skips commentThreads.insert with explicit warning
+          const ytKids = yield* yt.publish({
+            credentials: makeCreds("UC_test", "NorthwindYT"),
+            firstComment: "Should be skipped on made-for-kids video",
+            media: [
+              { byteSize: 21, mimeType: "video/mp4", url: "https://cdn.peal.example/clip.mp4" },
+            ],
+            targetOptions: { madeForKids: true, platform: "youtube", privacy: "public" },
+            text: "YouTube kids video",
+          });
+          expect(ytKids.externalPostId).toBe("yt_vid_77");
+          expect(ytKids.firstCommentId).toBeUndefined();
+          expect(ytKids.warnings).toEqual([
+            "First comment skipped: YouTube does not allow comments on private videos or videos made for kids.",
+          ]);
+          expect(ytCommentCalls).toBe(2);
         }).pipe(Effect.provide(fakeHttp));
       }),
   );

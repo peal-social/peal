@@ -19,6 +19,7 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import type { AuthServiceShape } from "../src/auth/AuthService.ts";
 import { AuthService, AuthServiceMemory, SessionLive } from "../src/auth/AuthService.ts";
 import { PealBetterAuthLive } from "../src/auth/EnterpriseAuth.ts";
@@ -2332,6 +2333,141 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         expect(reviewBody.posts[0]?.timeZone).toBe("America/New_York");
         expect(reviewBody.posts[1]?.postId).toBe("post_rev_tz_2");
         expect(reviewBody.posts[1]?.timeZone).toBeNull();
+      }).pipe(Effect.scoped),
+  );
+
+  it.live(
+    "serves WorkspaceWebhooks and WorkspaceQueueSlots without leaking webhook signing secrets on /rpc WorkspaceWebhooks.events",
+    () =>
+      Effect.gen(function* () {
+        const harness = makeFullDomainSyncHarness({
+          strictDomainSync: true,
+        });
+        const { dispose, handler } = HttpRouter.toWebHandler(harness.fullRoutesLayer, {
+          disableLogger: true,
+        });
+        yield* Effect.addFinalizer(() => Effect.promise(dispose));
+
+        expect((yield* createSyncWorkspace(handler, "webhooks-rpc-guard-ws")).status).toBe(200);
+
+        const secret = "whsec_synthetic_rpc_never_leak_0123456789";
+        const registerRes = yield* postV1(handler, "RegisterWebhookEndpoint", "owner_token", {
+          endpointId: "wh_rpc_guard_1",
+          events: ["post.published", "post.failed"],
+          secret,
+          url: "https://hooks.rpc-guard.example/peal",
+          workspaceId: wsId,
+        });
+        expect(registerRes.status).toBe(200);
+
+        const changeSlotsRes = yield* Effect.promise(() =>
+          handler(
+            new Request("https://api.peal.example/rpc", {
+              body: `${JSON.stringify({
+                _tag: "Request",
+                headers: [],
+                id: "rpc_slots_1",
+                payload: {
+                  input: {
+                    add: [{ dayOfWeek: 1, time: { hour: 9, minute: 5 } }],
+                    remove: [],
+                    timeZone: "Europe/Paris",
+                    workspaceId: wsId,
+                  },
+                  options: { consistency: "strong" },
+                },
+                tag: "ChangeQueueSlots",
+              })}\n`,
+              headers: {
+                authorization: "Bearer owner_token",
+                "content-type": "application/ndjson",
+              },
+              method: "POST",
+            }),
+          ),
+        );
+        expect(changeSlotsRes.status).toBe(200);
+
+        // Call `/rpc` `WorkspaceWebhooks.events` as an owner and confirm no secret is ever returned.
+        // Because `WorkspaceWebhooks.events` is a live NDJSON stream, read the initial replay chunk(s)
+        // until caught up or closed rather than blocking forever on an open stream.
+        const eventsRes = yield* Effect.promise((signal) =>
+          handler(
+            new Request("https://api.peal.example/rpc", {
+              body: `${JSON.stringify({
+                _tag: "Request",
+                headers: [],
+                id: "rpc_wh_events_1",
+                payload: { key: wsId },
+                tag: "WorkspaceWebhooks.events",
+              })}\n`,
+              headers: {
+                authorization: "Bearer owner_token",
+                "content-type": "application/ndjson",
+              },
+              method: "POST",
+              signal,
+            }),
+          ),
+        );
+        const eventsBody = eventsRes.body;
+        const eventsChunks =
+          eventsBody === null
+            ? Option.some<readonly string[]>([])
+            : yield* Stream.fromReadableStream({
+                evaluate: () => eventsBody,
+                onError: (cause) => cause,
+              }).pipe(
+                Stream.decodeText(),
+                Stream.takeUntil((chunk) => chunk.includes("CaughtUp") || chunk.includes('"Exit"')),
+                Stream.runCollect,
+                Effect.timeoutOption("250 millis"),
+              );
+        const eventsText = Option.match(eventsChunks, {
+          onNone: () => "",
+          onSome: (chunks) => chunks.join(""),
+        });
+        expect(eventsRes.status).toBe(200);
+        expect(Option.isSome(eventsChunks)).toBe(true);
+        expect(eventsText.length).toBeGreaterThan(0);
+        expect(eventsText.includes("CaughtUp") || eventsText.includes('"Exit"')).toBe(true);
+        expect(eventsText).not.toContain("whsec_");
+        expect(eventsText).not.toContain(secret);
+
+        // Confirm HTTP `GET /v1/WorkspaceWebhooks/{wsId}` returns the endpoint with no secret
+        let webhooksPayload = "";
+        for (let attempt = 0; attempt < 25; attempt += 1) {
+          const whGetRes = yield* Effect.promise(() =>
+            handler(
+              new Request(`https://api.peal.example/v1/WorkspaceWebhooks/${wsId}`, {
+                headers: { authorization: "Bearer owner_token" },
+              }),
+            ),
+          );
+          expect(whGetRes.status).toBe(200);
+          webhooksPayload = yield* Effect.promise(() => whGetRes.text());
+          if (webhooksPayload.includes("wh_rpc_guard_1")) {
+            break;
+          }
+          yield* Effect.sleep("20 millis");
+        }
+        expect(webhooksPayload).toContain("https://hooks.rpc-guard.example/peal");
+        expect(webhooksPayload).not.toContain("whsec_");
+        expect(webhooksPayload).not.toContain(secret);
+
+        // Confirm HTTP `GET /v1/WorkspaceQueueSlots/{wsId}` returns the slot
+        const slotsGetRes = yield* Effect.promise(() =>
+          handler(
+            new Request(`https://api.peal.example/v1/WorkspaceQueueSlots/${wsId}`, {
+              headers: { authorization: "Bearer owner_token" },
+            }),
+          ),
+        );
+        expect(slotsGetRes.status).toBe(200);
+        const slotsPayload = yield* Effect.promise(() => slotsGetRes.text());
+        expect(slotsPayload).toContain('"hour":9');
+        expect(slotsPayload).toContain('"minute":5');
+        expect(slotsPayload).toContain("Europe/Paris");
       }).pipe(Effect.scoped),
   );
 });

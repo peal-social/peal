@@ -83,6 +83,7 @@ const ExternalStubs = Layer.mergeAll(
     Effect.succeed({
       cancelScheduledPublish: () => Effect.succeed({ cancelled: true }),
       emitWebhook: () => Effect.succeed({ queued: true }),
+      emitWorkspaceEvent: () => Effect.succeed({ queued: true }),
       enqueueLiveVerification: () => Effect.succeed({ queued: true }),
       enqueueScheduledPublish: () => Effect.succeed({ queued: true }),
     }),

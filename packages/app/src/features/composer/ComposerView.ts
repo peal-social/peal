@@ -26,6 +26,11 @@ import {
   validateScheduleForPublish,
 } from "../../app/ScheduleTime.ts";
 import type { SampleConnection, SampleMediaAsset } from "../../state/WorkspaceData.ts";
+import { TargetFirstComment } from "../../state/WorkspaceData.ts";
+import {
+  formatFirstCommentLines,
+  hasDistinctOrSubsetTargetComments,
+} from "../publish/FirstCommentDisplay.ts";
 
 export const ComposerDraft = Schema.Struct({
   dayOfWeek: Schema.Literals(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]),
@@ -49,6 +54,8 @@ export const ComposerDraft = Schema.Struct({
   scheduledAt: Schema.optional(Schema.NullOr(Schema.String)),
   scheduledAtLabel: Schema.String,
   scheduledAtLocal: Schema.optional(Schema.String),
+  targetFirstComments: Schema.optional(Schema.Array(TargetFirstComment)),
+  targetIdByKey: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   text: Schema.String,
   threadFollowUp: Schema.String,
   tiktokMode: Schema.Literals(["directPost", "draftInbox"]),
@@ -119,6 +126,7 @@ export interface ComposerViewOptions<M> {
   readonly onChangeTitle: (value: string) => M;
   readonly onChangeXOverride: (value: string) => M;
   readonly onMoveXLinkToReply: M;
+  readonly onPickNextQueueSlot?: M;
   readonly onRemoveXLinksForCloud: M;
   readonly onSaveDraft: M;
   readonly onSchedulePost: M;
@@ -342,7 +350,15 @@ export const ComposerStickyFooter = <M>(
             type: "datetime-local",
             value: scheduleInputValue,
           }),
-          h.div.class("flex h-10 items-center gap-2").children(
+          h.div.class("flex min-h-10 flex-wrap items-center gap-2").children(
+            options.onPickNextQueueSlot !== undefined &&
+              PealButton(h, {
+                children: ["Next queue slot"],
+                key: "composer-next-queue-slot",
+                onPress: options.onPickNextQueueSlot,
+                size: "sm",
+                variant: "secondary",
+              }),
             PealBadge(h, {
               label: options.timeZone,
               tone: "neutral",
@@ -436,9 +452,24 @@ export const ComposerView = <M>(
     activePreviewPlatform === null ? "" : textForPlatform(draft, activePreviewPlatform);
   const previewFollowUp =
     activePreviewPlatform === null ? "" : followUpForPlatform(draft, activePreviewPlatform);
+  const firstCommentLines = formatFirstCommentLines({
+    connections: options.connections,
+    firstComment: draft.firstComment,
+    platforms: draft.platforms,
+    targetFirstComments: draft.targetFirstComments,
+    targetIdByKey: draft.targetIdByKey,
+  });
+  const hasPerTargetFirstComments =
+    hasDistinctOrSubsetTargetComments({
+      platforms: draft.platforms,
+      targetFirstComments: draft.targetFirstComments,
+      targetIdByKey: draft.targetIdByKey,
+    }) ||
+    (!supportsFirstComment && firstCommentLines.length > 0);
   const previewShowsFirstComment =
-    draft.firstComment.trim().length > 0 &&
-    (activePreviewPlatform === "linkedin" ||
+    firstCommentLines.length > 0 &&
+    (hasPerTargetFirstComments ||
+      activePreviewPlatform === "linkedin" ||
       activePreviewPlatform === "instagram" ||
       activePreviewPlatform === "facebook" ||
       activePreviewPlatform === "youtube");
@@ -586,9 +617,31 @@ export const ComposerView = <M>(
               id: "composer-first-comment",
               label: "First comment",
               onInput: options.onChangeFirstComment,
-              placeholder: "Auto-posted as the first comment…",
+              placeholder: hasPerTargetFirstComments
+                ? "Enter a single comment to replace per-target comments…"
+                : "Auto-posted as the first comment…",
               value: draft.firstComment,
             }),
+          supportsFirstComment &&
+            hasPerTargetFirstComments &&
+            h.p
+              .key("composer-first-comment-replace-note")
+              .class("text-[11px] text-muted-foreground")
+              .children("Editing this field replaces per-target comments."),
+          hasPerTargetFirstComments &&
+            h.div
+              .key("composer-per-target-first-comments")
+              .class(
+                "space-y-1 rounded-lg border border-border bg-gray-50 px-3 py-2 text-xs text-gray-700 break-words dark:bg-obsidian-800/80 dark:text-obsidian-200",
+              )
+              .children(
+                h.p
+                  .class("font-medium text-gray-900 dark:text-white")
+                  .children("Per-target first comments"),
+                ...firstCommentLines.map((line) =>
+                  h.p.key(`composer-fc-${line.key}`).children(line.formatted),
+                ),
+              ),
           supportsThread &&
             PealTextarea(h, {
               id: "composer-thread-followup",
@@ -775,13 +828,23 @@ export const ComposerView = <M>(
                 previewShowsFirstComment &&
                   h.div
                     .class(
-                      "mt-3 border-l-2 border-gray-200 pl-3 text-xs text-gray-600 dark:border-obsidian-700 dark:text-obsidian-300",
+                      "mt-3 space-y-1 border-l-2 border-gray-200 pl-3 text-xs text-gray-600 dark:border-obsidian-700 dark:text-obsidian-300",
                     )
                     .children(
-                      h.p
-                        .class("text-[10px] font-medium text-gray-500 dark:text-obsidian-400")
-                        .children("First comment"),
-                      h.p.class("mt-0.5").children(draft.firstComment),
+                      hasPerTargetFirstComments
+                        ? firstCommentLines.map((line) =>
+                            h.p.key(`preview-fc-${line.key}`).children(line.formatted),
+                          )
+                        : [
+                            h.p
+                              .key("preview-fc-heading")
+                              .class("text-[10px] font-medium text-gray-500 dark:text-obsidian-400")
+                              .children("First comment"),
+                            h.p
+                              .key("preview-fc-body")
+                              .class("mt-0.5")
+                              .children(firstCommentLines[0]?.text ?? draft.firstComment),
+                          ],
                     ),
                 previewShowsThread &&
                   h.div

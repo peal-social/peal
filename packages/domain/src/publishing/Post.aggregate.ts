@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import { PostId, WorkspaceId } from "@peal/shared/Ids";
 import { TimeZone } from "@peal/shared/TimeZone";
+import type { FinishedWebhookTarget } from "@peal/shared/WebhookEvents";
 import { LiveVerificationState } from "@peal/shared/WebhookEvents";
 import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -471,6 +472,47 @@ export class Post extends Domain.Aggregate("Post", {
       }
 
       const nextPostStatus = derivePostStatus(post.targets, cmd.targetId, cmd.status);
+      const isSettled =
+        nextPostStatus === "published" ||
+        nextPostStatus === "failed" ||
+        nextPostStatus === "partialFailure" ||
+        nextPostStatus === "unconfirmed";
+
+      const baseEvent = new TargetOutcomeRecorded({
+        failureReason: cmd.failureReason,
+        liveVerification: cmd.liveVerification,
+        nextPostStatus,
+        permalink: cmd.permalink,
+        platform: target.spec.platform,
+        platformPostId: cmd.platformPostId,
+        postId: cmd.postId,
+        round: post.round,
+        socialAccountId: target.spec.socialAccountId,
+        status: cmd.status,
+        targetId: cmd.targetId,
+        workspaceId: cmd.workspaceId,
+      });
+
+      if (!isSettled) {
+        return [baseEvent];
+      }
+
+      const nextTargets = setTargetOutcome(post.targets, baseEvent);
+      const settledTargets: FinishedWebhookTarget[] = [];
+      for (const entry of Object.values(nextTargets)) {
+        if (entry.status === "pending") {
+          continue;
+        }
+        settledTargets.push({
+          failureReason: entry.failureReason,
+          liveVerification: entry.liveVerification,
+          permalink: entry.permalink,
+          platform: entry.spec.platform,
+          socialAccountId: entry.spec.socialAccountId,
+          status: entry.status,
+          targetId: entry.spec.targetId,
+        });
+      }
 
       return [
         new TargetOutcomeRecorded({
@@ -481,6 +523,8 @@ export class Post extends Domain.Aggregate("Post", {
           platform: target.spec.platform,
           platformPostId: cmd.platformPostId,
           postId: cmd.postId,
+          round: post.round,
+          settledTargets,
           socialAccountId: target.spec.socialAccountId,
           status: cmd.status,
           targetId: cmd.targetId,

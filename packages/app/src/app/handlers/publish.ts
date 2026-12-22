@@ -3,6 +3,8 @@ import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { Command } from "effect/ui";
+import { resolveTargetAccountsForPlatform } from "../../api/DomainRpcClient.ts";
+import type { ComposerDraft } from "../../features/composer/ComposerView.ts";
 import {
   evaluateComposerDraft,
   makeDefaultComposerDraft,
@@ -18,7 +20,7 @@ import type {
 import { captureAppEvent } from "../../telemetry/PostHogClient.ts";
 import {
   CancelPostCommand,
-  ConfigureQueueSlotsCommand,
+  ChangeQueueSlotsCommand,
   CreateReviewBatchCommand,
   RetryPostCommand,
   ReviewPostCommand,
@@ -43,6 +45,7 @@ import {
 import {
   dayOfWeekInZone,
   formatDateTimeInZone,
+  nextOpenQueueSlot,
   parseLocalDateTimeInput,
   scheduledEpochMsOf,
   scheduleForDateInZone,
@@ -151,25 +154,45 @@ const resolveSingleMediaAltText = (
   return fallbackAlt.length > 0 ? fallbackAlt : undefined;
 };
 
+const filterTargetFirstCommentsForPlatforms = (
+  platforms: readonly SamplePost["platforms"][number][],
+  targetFirstComments: SamplePost["targetFirstComments"],
+): SamplePost["targetFirstComments"] => {
+  if (targetFirstComments === undefined || targetFirstComments.length === 0) {
+    return undefined;
+  }
+
+  const selectedPlatforms = new Set(platforms);
+  const filtered = targetFirstComments.filter(
+    (entry) => selectedPlatforms.has(entry.platform) && entry.firstComment.trim().length > 0,
+  );
+
+  return filtered.length > 0 ? filtered : undefined;
+};
+
 const collectTargetIdByKeyForSavedPost = (
   platforms: readonly SamplePost["platforms"][number][],
   connections: readonly SampleWorkspace["connections"][number][],
   existing?: Readonly<Record<string, string>>,
+  targetFirstComments?: SamplePost["targetFirstComments"],
 ): Readonly<Record<string, string>> | undefined => {
   const result: Record<string, string> = {};
   for (const platform of platforms) {
-    const connection = connections.find((item) => item.platform === platform);
-    if (connection === undefined) {
-      continue;
+    const { accountIds } = resolveTargetAccountsForPlatform(
+      platform,
+      connections,
+      existing,
+      targetFirstComments,
+    );
+    for (const accountId of accountIds) {
+      const key = `${platform}:${accountId}`;
+      const preserved = existing?.[key] ?? existing?.[platform];
+      const safeConnectionId = accountId.replaceAll(/[^A-Za-z0-9_-]/gu, "_");
+      result[key] =
+        preserved !== undefined && preserved.trim().length > 0
+          ? preserved.trim()
+          : `tgt_${platform}_${safeConnectionId}`.slice(0, 128);
     }
-
-    const key = `${platform}:${connection.id}`;
-    const preserved = existing?.[key] ?? existing?.[platform];
-    const safeConnectionId = connection.id.replaceAll(/[^A-Za-z0-9_-]/gu, "_");
-    result[key] =
-      preserved !== undefined && preserved.trim().length > 0
-        ? preserved.trim()
-        : `tgt_${platform}_${safeConnectionId}`.slice(0, 128);
   }
 
   return Object.keys(result).length > 0 ? result : existing;
@@ -209,6 +232,7 @@ const buildSavePostCommandArgs = (input: {
   readonly pendingPostId?: string | null | undefined;
   readonly platforms: readonly SamplePost["platforms"][number][];
   readonly scheduledAt: string | null;
+  readonly targetFirstComments?: SamplePost["targetFirstComments"] | undefined;
   readonly text: string;
   readonly threadFollowUp: string;
   readonly tiktokMode: "directPost" | "draftInbox";
@@ -218,6 +242,10 @@ const buildSavePostCommandArgs = (input: {
   readonly xThreadFollowUpOverride: string | null;
 }) => {
   const trimmedFirstComment = input.firstComment.trim();
+  const activeTargetFirstComments = filterTargetFirstCommentsForPlatforms(
+    input.platforms,
+    input.targetFirstComments,
+  );
 
   return {
     ...(input.altTextByMediaId !== undefined ? { altTextByMediaId: input.altTextByMediaId } : {}),
@@ -235,6 +263,9 @@ const buildSavePostCommandArgs = (input: {
       : {}),
     platforms: [...input.platforms],
     scheduledAt: input.scheduledAt,
+    ...(activeTargetFirstComments !== undefined
+      ? { targetFirstComments: [...activeTargetFirstComments] }
+      : {}),
     text: input.text,
     threadFollowUp: input.threadFollowUp,
     tiktokMode: input.tiktokMode,
@@ -280,6 +311,10 @@ const allocateLivePostDraft = (
 const commitQueueSlots = (
   $: AppUpdate<"AddedQueueSlot"> | AppUpdate<"RemovedQueueSlot">,
   nextSlots: readonly SampleQueueSlot[],
+  change: {
+    readonly add: readonly SampleQueueSlot[];
+    readonly remove: readonly SampleQueueSlot[];
+  },
   toastTitle: string,
   tone: "success" | "info",
 ) => {
@@ -289,7 +324,6 @@ const commitQueueSlots = (
     ...ws,
     queueSlots: [...nextSlots],
   }));
-  persistTargetWorkspaceIfLive($.model, nextSnapshot, workspace.id);
   const next = $.evolve({
     nextSeq: seq + 1,
     snapshot: nextSnapshot,
@@ -298,8 +332,9 @@ const commitQueueSlots = (
 
   return isLiveMutating($.model)
     ? next.run(
-        ConfigureQueueSlotsCommand.make({
-          slots: [...nextSlots],
+        ChangeQueueSlotsCommand.make({
+          add: [...change.add],
+          remove: [...change.remove],
           timeZone: workspace.timezone,
           workspaceId: workspace.id,
         }).pipe(Command.map((res) => mapRemoteAction(res))),
@@ -330,10 +365,12 @@ const resolveSavedPostSchedule = (
 
 const optionalSavedPostFields = (
   altTextByMediaId: Readonly<Record<string, string>> | undefined,
+  targetFirstComments: SamplePost["targetFirstComments"],
   targetIdByKey: Readonly<Record<string, string>> | undefined,
   xThreadFollowUpOverride: string | null | undefined,
 ) => ({
   ...(altTextByMediaId !== undefined ? { altTextByMediaId } : {}),
+  ...(targetFirstComments !== undefined ? { targetFirstComments: [...targetFirstComments] } : {}),
   ...(targetIdByKey !== undefined ? { targetIdByKey } : {}),
   ...(xThreadFollowUpOverride !== undefined && xThreadFollowUpOverride !== null
     ? { xThreadFollowUpOverride }
@@ -355,21 +392,31 @@ const buildSavedPostRecord = (input: {
     targetWorkspace?.mediaAssets ?? [],
     existingPost?.altTextByMediaId,
   );
+  const targetFirstComments = filterTargetFirstCommentsForPlatforms(
+    draft.platforms,
+    draft.targetFirstComments,
+  );
   const targetIdByKey = collectTargetIdByKeyForSavedPost(
     draft.platforms,
     targetWorkspace?.connections ?? [],
     existingPost?.targetIdByKey,
+    targetFirstComments,
   );
   const schedule = resolveSavedPostSchedule(status, draft, existingPost, targetTimeZone, seq);
   const trimmedTitle = draft.title.trim();
 
   return {
-    ...optionalSavedPostFields(altTextByMediaId, targetIdByKey, draft.xThreadFollowUpOverride),
+    ...optionalSavedPostFields(
+      altTextByMediaId,
+      targetFirstComments,
+      targetIdByKey,
+      draft.xThreadFollowUpOverride,
+    ),
     canRetry: true,
     ...schedule,
     draftPreservedOnFailure: false,
     failureReason: null,
-    firstComment: draft.firstComment,
+    firstComment: targetFirstComments?.[0]?.firstComment ?? draft.firstComment,
     id: postId,
     instagramFormat: draft.instagramFormat,
     linkedAdCampaignId: existingPost?.linkedAdCampaignId ?? null,
@@ -435,6 +482,23 @@ const isCurrentComposerDraftForPost = (
   );
 };
 
+const applyComposerScheduledAt = (
+  draft: ComposerDraft,
+  value: string,
+  timeZone: string,
+): ComposerDraft => {
+  const parsedUtc = parseLocalDateTimeInput(value, timeZone);
+
+  return {
+    ...draft,
+    dayOfWeek: parsedUtc !== null ? dayOfWeekInZone(parsedUtc, timeZone) : draft.dayOfWeek,
+    scheduledAt: parsedUtc !== null ? DateTime.formatIso(parsedUtc) : null,
+    scheduledAtLabel:
+      parsedUtc !== null ? formatDateTimeInZone(parsedUtc, timeZone) : "Not scheduled",
+    scheduledAtLocal: value,
+  };
+};
+
 export const publishHandlers = {
   AddedQueueSlot: ($: AppUpdate<"AddedQueueSlot">) => {
     const workspace = activeWorkspaceOf($.model.snapshot);
@@ -453,7 +517,13 @@ export const publishHandlers = {
       a.dayOfWeek !== b.dayOfWeek ? a.dayOfWeek - b.dayOfWeek : a.time.localeCompare(b.time),
     );
 
-    return commitQueueSlots($, nextSlots, `Added queue slot (${time})`, "success");
+    return commitQueueSlots(
+      $,
+      nextSlots,
+      { add: [{ dayOfWeek, time }], remove: [] },
+      `Added queue slot (${time})`,
+      "success",
+    );
   },
 
   AttachedMediaToComposer: (
@@ -485,11 +555,14 @@ export const publishHandlers = {
   ChangedComposerFirstComment: (
     $: AppUpdate<"ChangedComposerFirstComment">,
     { value }: AppMsg<"ChangedComposerFirstComment">,
-  ) =>
-    $.evolve({
-      composerDraft: { ...$.model.composerDraft, firstComment: value },
+  ) => {
+    const { targetFirstComments: _clearedTargetComments, ...restDraft } = $.model.composerDraft;
+
+    return $.evolve({
+      composerDraft: { ...restDraft, firstComment: value },
       composerSavedNotice: null,
-    }),
+    });
+  },
 
   ChangedComposerInstagramFormat: (
     $: AppUpdate<"ChangedComposerInstagramFormat">,
@@ -505,22 +578,9 @@ export const publishHandlers = {
     { value }: AppMsg<"ChangedComposerScheduledAt">,
   ) => {
     const workspace = activeWorkspaceOf($.model.snapshot);
-    const parsedUtc = parseLocalDateTimeInput(value, workspace.timezone);
 
     return $.evolve({
-      composerDraft: {
-        ...$.model.composerDraft,
-        dayOfWeek:
-          parsedUtc !== null
-            ? dayOfWeekInZone(parsedUtc, workspace.timezone)
-            : $.model.composerDraft.dayOfWeek,
-        scheduledAt: parsedUtc !== null ? DateTime.formatIso(parsedUtc) : null,
-        scheduledAtLabel:
-          parsedUtc !== null
-            ? formatDateTimeInZone(parsedUtc, workspace.timezone)
-            : "Not scheduled",
-        scheduledAtLocal: value,
-      },
+      composerDraft: applyComposerScheduledAt($.model.composerDraft, value, workspace.timezone),
       composerSavedNotice: null,
     });
   },
@@ -783,6 +843,7 @@ export const publishHandlers = {
             mode: "draft",
             platforms: copy.platforms,
             scheduledAt: null,
+            targetFirstComments: copy.targetFirstComments,
             text: copy.text,
             threadFollowUp: copy.threadFollowUp,
             tiktokMode: copy.tiktokMode,
@@ -949,6 +1010,33 @@ export const publishHandlers = {
         params: { token },
       }).pipe(Command.asNoop),
     );
+  },
+
+  PickedNextQueueSlot: ($: AppUpdate<"PickedNextQueueSlot">) => {
+    const workspace = activeWorkspaceOf($.model.snapshot);
+    const editingPostId = $.model.composerDraft.editingPostId;
+    const takenAt = workspace.posts
+      .filter((post) => post.status === "scheduled" && post.id !== editingPostId)
+      .map((post) => post.scheduledAt);
+    const nextLocal = nextOpenQueueSlot(
+      workspace.queueSlots ?? [],
+      workspace.timezone,
+      takenAt,
+      Effect.runSync(Clock.currentTimeMillis),
+    );
+    if (nextLocal === null) {
+      const seq = $.model.nextSeq;
+
+      return $.evolve({
+        nextSeq: seq + 1,
+        toasts: appendToast($.model.toasts, seq, "No open queue slot available", "info"),
+      });
+    }
+
+    return $.evolve({
+      composerDraft: applyComposerScheduledAt($.model.composerDraft, nextLocal, workspace.timezone),
+      composerSavedNotice: null,
+    });
   },
 
   PostSavedRemote: (
@@ -1488,6 +1576,7 @@ export const publishHandlers = {
             pendingPostId,
             platforms: draftWithPendingId.platforms,
             scheduledAt: status === "scheduled" ? validatedScheduleIso : null,
+            targetFirstComments: draftWithPendingId.targetFirstComments,
             text: draftWithPendingId.text,
             threadFollowUp: draftWithPendingId.threadFollowUp,
             tiktokMode: draftWithPendingId.tiktokMode,
@@ -1523,6 +1612,11 @@ export const publishHandlers = {
       status === "scheduled" ? validatedScheduleIso : (existingPost?.scheduledAt ?? null);
     const nextScheduledMs = scheduledEpochMsOf(nextScheduledAt);
 
+    const nextTargetFirstComments = filterTargetFirstCommentsForPlatforms(
+      normalizedDraft.platforms,
+      normalizedDraft.targetFirstComments,
+    );
+
     // Preserve existing metadata (`linkedAdCampaignId`, `liveVerified`, `liveVerifiedNote`) on edit!
     const nextPost: SamplePost = {
       ...(nextAltTextByMediaId !== undefined ? { altTextByMediaId: nextAltTextByMediaId } : {}),
@@ -1532,7 +1626,7 @@ export const publishHandlers = {
           : (existingPost?.dayOfWeek ?? normalizedDraft.dayOfWeek),
       draftPreservedOnFailure: false,
       failureReason: null,
-      firstComment: normalizedDraft.firstComment,
+      firstComment: nextTargetFirstComments?.[0]?.firstComment ?? normalizedDraft.firstComment,
       id: postId,
       instagramFormat: normalizedDraft.instagramFormat,
       linkedAdCampaignId: existingPost?.linkedAdCampaignId ?? null,
@@ -1547,6 +1641,9 @@ export const publishHandlers = {
           : "Draft",
       sortOrder: nextScheduledMs ?? existingPost?.sortOrder ?? 202612181000 + seq,
       status,
+      ...(nextTargetFirstComments !== undefined
+        ? { targetFirstComments: [...nextTargetFirstComments] }
+        : {}),
       text: normalizedDraft.text,
       threadFollowUp: normalizedDraft.threadFollowUp,
       tiktokMode: normalizedDraft.tiktokMode,
@@ -1683,7 +1780,13 @@ export const publishHandlers = {
       (slot) => !(slot.dayOfWeek === dayOfWeek && slot.time === time),
     );
 
-    return commitQueueSlots($, nextSlots, `Removed queue slot (${time})`, "info");
+    return commitQueueSlots(
+      $,
+      nextSlots,
+      { add: [], remove: [{ dayOfWeek, time }] },
+      `Removed queue slot (${time})`,
+      "info",
+    );
   },
 
   ReviewedPost: ($: AppUpdate<"ReviewedPost">, { decision, postId }: AppMsg<"ReviewedPost">) => {

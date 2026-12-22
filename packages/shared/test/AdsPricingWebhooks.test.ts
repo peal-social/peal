@@ -1,5 +1,4 @@
 import { describe, expect, it } from "bun:test";
-import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { AdSpendCeiling } from "../src/Ads.ts";
@@ -23,12 +22,7 @@ import {
   xApiCostCents,
 } from "../src/Pricing.ts";
 import { roleHasCapability } from "../src/Roles.ts";
-import {
-  deliveryOf,
-  Subscribable,
-  SubscribableEventType,
-  webhookSchemaVersion,
-} from "../src/WebhookEvents.ts";
+import { deliveryOf, Subscribable, SubscribableEventType } from "../src/WebhookEvents.ts";
 
 describe("Ads safety guardrails and schemas", () => {
   const ceiling: AdSpendCeiling = {
@@ -148,7 +142,12 @@ describe("Standard Webhooks catalogue", () => {
 
   it("validates signed delivery envelopes for ad change proposals", () => {
     const adProposedSchema = Subscribable.find(
-      (entry) => entry.fields.type.literal === "ad_change.proposed",
+      (
+        entry,
+      ): entry is Extract<
+        (typeof Subscribable)[number],
+        { readonly fields: { readonly type: Schema.Literal<"ad_change.proposed"> } }
+      > => entry.fields.type.literal === "ad_change.proposed",
     );
 
     expect(adProposedSchema).toBeDefined();
@@ -163,10 +162,9 @@ describe("Standard Webhooks catalogue", () => {
           proposalId: AdChangeProposalId.make("prop_9"),
           workspaceId: WorkspaceId.make("ws_1"),
         },
-        id: "evt_01",
-        timestamp: DateTime.formatIso(DateTime.makeUnsafe("2026-12-15T12:00:00Z")),
+        event_id: "evt_01",
+        timestamp: 1_797_336_000,
         type: "ad_change.proposed",
-        version: webhookSchemaVersion,
       });
 
       expect(Option.isSome(decoded)).toBe(true);

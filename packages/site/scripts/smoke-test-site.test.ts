@@ -64,6 +64,26 @@ const createCompleteDistFixture = (root: string): void => {
     "legal/privacy-policy/index.html",
     htmlPage("Privacy Policy", "/legal/privacy-policy")
   );
+  writeFile(
+    root,
+    "legal/terms-of-service/index.html",
+    htmlPage("Terms of Service", "/legal/terms-of-service")
+  );
+  writeFile(
+    root,
+    "legal/data-deletion/index.html",
+    htmlPage("User Data Deletion Instructions", "/legal/data-deletion")
+  );
+  writeFile(
+    root,
+    "legal/cookie-policy/index.html",
+    htmlPage("Cookie Policy", "/legal/cookie-policy")
+  );
+  writeFile(
+    root,
+    "legal/security/index.html",
+    htmlPage("Security & Licensing", "/legal/security")
+  );
   writeFile(root, "docs/index.html", htmlPage("Docs", "/docs"));
   writeFile(
     root,

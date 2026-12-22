@@ -64,6 +64,7 @@ export const SCHEDULED_JOB_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 export const DEVELOPER_LOG_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
 export interface ScheduledJobRetentionSummary {
+  readonly analyticsSnapshotsPruned: number;
   readonly connectSessionsPruned: number;
   readonly developerLogsPruned: number;
   readonly domainDedupeRowsPruned: number;
@@ -95,7 +96,7 @@ export interface WorkerIntervals {
  * Deletes expired operational/platform rows and domain dedupe markers so PostgreSQL
  * tables (`peal_scheduled_jobs`, `peal_developer_logs`, `peal_oauth_states`,
  * `peal_publish_fingerprints`, `peal_idempotency_keys`, `peal_connect_sessions`,
- * and `alchemy_domain_objects` dedupe prefixes) do not grow unbounded.
+ * `peal_analytics_snapshots`, and `alchemy_domain_objects` dedupe prefixes) do not grow unbounded.
  */
 export const runScheduledJobRetentionOnce = (
   retentionMs = SCHEDULED_JOB_RETENTION_MS,
@@ -147,6 +148,7 @@ export const runScheduledJobRetentionOnce = (
 
     let idempotencyKeysPruned = 0;
     let connectSessionsPruned = 0;
+    let analyticsSnapshotsPruned = 0;
     if (Option.isSome(maybePlatformStore)) {
       idempotencyKeysPruned = yield* maybePlatformStore.value
         .pruneExpiredIdempotencyKeys(nowMs)
@@ -166,6 +168,17 @@ export const runScheduledJobRetentionOnce = (
             fallback: () => 0,
             message: "Failed to prune expired connect session rows",
             operation: "prune_expired_connect_sessions",
+            worker: "scheduled-job-prune",
+          }),
+        );
+
+      analyticsSnapshotsPruned = yield* maybePlatformStore.value
+        .pruneAnalyticsSnapshots(nowMs)
+        .pipe(
+          orElseWarnWorkerFailure({
+            fallback: () => 0,
+            message: "Failed to prune expired analytics snapshot rows",
+            operation: "prune_analytics_snapshots",
             worker: "scheduled-job-prune",
           }),
         );
@@ -194,6 +207,7 @@ export const runScheduledJobRetentionOnce = (
     }
 
     return {
+      analyticsSnapshotsPruned,
       connectSessionsPruned,
       developerLogsPruned,
       domainDedupeRowsPruned,
@@ -473,6 +487,7 @@ export const makePealWorkersLive = (
           runScheduledJobRetentionOnce(),
           (summary) => ({
             annotations: {
+              analyticsSnapshotsPruned: summary.analyticsSnapshotsPruned,
               connectSessionsPruned: summary.connectSessionsPruned,
               developerLogsPruned: summary.developerLogsPruned,
               domainDedupeRowsPruned: summary.domainDedupeRowsPruned,
@@ -490,6 +505,7 @@ export const makePealWorkersLive = (
               summary.publishFingerprintsPruned +
               summary.idempotencyKeysPruned +
               summary.connectSessionsPruned +
+              summary.analyticsSnapshotsPruned +
               summary.domainDedupeRowsPruned,
             retried: 0,
           }),

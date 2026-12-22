@@ -1,9 +1,14 @@
 ---
 title: Webhooks
-description: Get a request on your server when a post is scheduled, published, or fails.
+description: Get a request on your server when a post is published, a client answers, or an account needs attention.
+sources:
+  - packages/shared/src/WebhookEvents.ts
+  - "packages/domain/src/**/*Webhooks.policy.ts"
+  - "packages/server/src/workers/Webhook*.ts"
+  - "packages/sdk/fern/custom/*/webhooks*"
 ---
 
-A webhook saves you from asking Peal over and over whether a post is live. Peal sends a signed `POST` request to your server when it happens.
+A webhook saves you from asking Peal over and over whether something changed. Peal sends a signed `POST` request to your server when it does.
 
 ## Add an endpoint
 
@@ -16,19 +21,40 @@ Webhooks can only be added by a workspace owner in the app:
 
 ## Events
 
-| Event              | Sent when                                                   |
-| ------------------ | ----------------------------------------------------------- |
-| `post.scheduled`   | A post gets a publishing time                               |
-| `post.published`   | A post is live on every target                              |
-| `post.failed`      | Publishing finished and at least one target failed          |
-| `post.unconfirmed` | A network didn't confirm. Check there before posting again. |
+{/* generated:webhook-events */}
 
-<Callout tone="note">
-  The app and the API let you choose other events, for reviews, accounts, and
-  ads. Peal doesn't send those yet.
-</Callout>
+| Event                               | Sent when                                                      |
+| ----------------------------------- | -------------------------------------------------------------- |
+| `post.scheduled`                    | A post gets a publishing time                                  |
+| `post.published`                    | A post is live on every network                                |
+| `post.failed`                       | Publishing ended and at least one network failed               |
+| `post.unconfirmed`                  | A network didn't confirm. Check there before posting again.    |
+| `post.partial`                      | A post is live on some networks and failed on others           |
+| `post.finished`                     | Publishing ended, whatever the result                          |
+| `review.batch_created`              | Someone creates a client review link                           |
+| `review.decision_recorded`          | A reviewer approves a post or asks for changes                 |
+| `social_account.connected`          | An account is connected or reconnected                         |
+| `social_account.disconnected`       | An account is disconnected                                     |
+| `social_account.reconnect_required` | An account's access has expired or will soon                   |
+| `connection.connected`              | Same as `social_account.connected`                             |
+| `connection.revoked`                | Same as `social_account.disconnected`                          |
+| `connection.reauth_required`        | Same as `social_account.reconnect_required`                    |
+| `media.ready`                       | An uploaded file is ready to use in a post                     |
+| `ad_change.proposed`                | A person or an agent proposes an ad change                     |
+| `ad_change.updated`                 | A proposal's status changes. Sent along with the events below. |
+| `ad_change.approved`                | An owner approves a proposal                                   |
+| `ad_change.verified`                | The ad network confirms the change                             |
+| `ad_change.failed`                  | The change couldn't be made                                    |
+| `ad_change.rejected`                | An owner rejects a proposal                                    |
+| `ad_change.rolled_back`             | A change is undone                                             |
 
-The body tells you which post changed. Read the post for details:
+You can also choose `analytics.synced`, but Peal doesn't send it yet.
+
+{/* end generated:webhook-events */}
+
+`connection.*` and `social_account.*` describe the same moment. `connection.*` also carries the [customer profile](/docs/developers/customer-accounts). Pick one, or you'll get two requests each time.
+
+Every body has the same shape. `data` depends on the event:
 
 ```json
 {
@@ -42,7 +68,11 @@ The body tells you which post changed. Read the post for details:
 }
 ```
 
-`timestamp` is in seconds. For `post.failed`, call [`posts.get`](/docs/api-reference/posts/get) to see which targets failed, since others may be live.
+`timestamp` is in seconds.
+
+`post.scheduled`, `post.published`, `post.failed`, and `post.unconfirmed` carry only the post's ID. To see what happened on each network, subscribe to `post.finished`. Its `targets` list has the status, link, and failure reason for each one.
+
+A post that is live on some networks and failed on others sends `post.failed`, `post.partial`, and `post.finished`.
 
 ## Verify the signature
 
@@ -127,4 +157,4 @@ Failed deliveries are kept. Find them in **Settings > Logs**, then send one agai
 
 Use **Send test event** in the webhook's menu, or call [`webhooks.sendTest`](/docs/api-reference/webhooks/send-test). Your address has to be public, so use a tunnel while you develop.
 
-A test has the same headers and signature, but its body uses `eventId` and `occurredAt` and has `"synthetic": true` in `data`. The SDK's `constructEvent` expects a real event and rejects it. To check a test, verify only the signature with `verifySignature`, or `verify_signature` in Python.
+A test is signed like a real event, so the code above accepts it. Its `data` has `"synthetic": true` and no post, so skip those before you look anything up.

@@ -76,6 +76,13 @@ export const ensureOperationalTables = (
               AND table_name = 'peal_oauth_tokens'
               AND column_name = 'currency'
           )
+          AND EXISTS (
+            SELECT 1
+            FROM information_schema.columns
+            WHERE table_schema = current_schema()
+              AND table_name = 'peal_oauth_tokens'
+              AND column_name = 'oauth_client_id'
+          )
         ) AS ready
       `,
     });
@@ -130,6 +137,7 @@ export const ensureOperationalTables = (
         service_url TEXT,
         login_customer_id TEXT,
         currency TEXT,
+        oauth_client_id TEXT,
         scopes TEXT NOT NULL,
         x_analytics_opt_in BOOLEAN NOT NULL DEFAULT false,
         expires_at TIMESTAMPTZ,
@@ -146,6 +154,11 @@ export const ensureOperationalTables = (
     yield* sql`
       ALTER TABLE peal_oauth_tokens
       ADD COLUMN IF NOT EXISTS currency TEXT
+    `;
+
+    yield* sql`
+      ALTER TABLE peal_oauth_tokens
+      ADD COLUMN IF NOT EXISTS oauth_client_id TEXT
     `;
 
     yield* sql`

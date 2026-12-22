@@ -38,6 +38,13 @@ export const PostStatus = Schema.Literals([
 ]);
 export type PostStatus = typeof PostStatus.Type;
 
+export const TargetFirstComment = Schema.Struct({
+  firstComment: Schema.String,
+  platform: SocialPlatform,
+  socialAccountId: Schema.String,
+});
+export type TargetFirstComment = typeof TargetFirstComment.Type;
+
 export const SamplePost = Schema.Struct({
   altTextByMediaId: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   canRetry: Schema.optional(Schema.Boolean),
@@ -58,6 +65,7 @@ export const SamplePost = Schema.Struct({
   scheduledAtLabel: Schema.String,
   sortOrder: Schema.Finite,
   status: PostStatus,
+  targetFirstComments: Schema.optional(Schema.Array(TargetFirstComment)),
   targetIdByKey: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   text: Schema.String,
   threadFollowUp: Schema.String,
@@ -334,6 +342,8 @@ export const WorkspaceHydrationSection = Schema.Literals([
   "ads",
   "analytics",
   "entitlements",
+  "queueSlots",
+  "webhooks",
   "byoXApp",
   "enterprise",
   "media",
@@ -369,6 +379,7 @@ export const SampleWorkspace = Schema.Struct({
   posts: Schema.Array(SamplePost),
   postsSynced: Schema.optional(Schema.Boolean),
   queueSlots: Schema.optional(Schema.Array(SampleQueueSlot)),
+  queueSlotsSynced: Schema.optional(Schema.Boolean),
   reviewBatches: Schema.optional(Schema.Array(SampleReviewBatchSummary)),
   reviewDecisions: Schema.Array(SampleReviewDecision),
   reviewShareLink: Schema.String,
@@ -379,6 +390,7 @@ export const SampleWorkspace = Schema.Struct({
   summaryOnly: Schema.optional(Schema.Boolean),
   timezone: Schema.String,
   webhooks: Schema.Array(SampleWebhookEndpoint),
+  webhooksSynced: Schema.optional(Schema.Boolean),
   xBillingMode: XBillingMode,
   xMonthlyCapCents: Schema.Finite,
   xPostsUsedThisMonth: Schema.Finite,

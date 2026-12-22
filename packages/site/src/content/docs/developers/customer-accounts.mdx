@@ -1,6 +1,9 @@
 ---
 title: Connect your customers' accounts
 description: Let people who use your product connect their social accounts, without a Peal login.
+sources:
+  - packages/server/src/http/OAuthConnectRoutes.ts
+  - packages/domain/src/accounts/ConnectLink.aggregate.ts
 ---
 
 If you're building a product on Peal, your customers need to link their own accounts. You create a profile for each customer, send them to a connect page, and get them back on your site when they're done.

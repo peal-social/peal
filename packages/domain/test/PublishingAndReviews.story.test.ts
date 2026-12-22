@@ -1,6 +1,8 @@
+import * as Domain from "@alchemy.run/domain";
 import { Story } from "@alchemy.run/domain/Story";
 import { describe, expect, it } from "@effect/vitest";
 import {
+  ApiKeyId,
   MediaAssetId,
   PostId,
   PostTargetId,
@@ -11,7 +13,14 @@ import {
   WorkspaceId,
 } from "@peal/shared/Ids";
 import { TimeZone } from "@peal/shared/TimeZone";
+import { LocalTime } from "@peal/shared/WallClock";
+import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Headers from "effect/http/Headers";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { MediaAsset } from "../src/publishing/MediaAsset.aggregate.ts";
@@ -54,6 +63,10 @@ import {
   WorkspacePosts,
 } from "../src/publishing/Publishing.model.ts";
 import {
+  ChangeQueueSlots,
+  ConfigureQueueSlots,
+  Queue,
+  QueueSlotsConfigured,
   RegisterWebhookEndpoint,
   RevokeWebhookEndpoint,
   WebhookAlreadyExists,
@@ -61,11 +74,17 @@ import {
   WebhookEndpointRegistered,
   WebhookEndpointRevoked,
 } from "../src/publishing/QueueAndWebhooks.aggregate.ts";
+import { WorkspaceQueueSlots } from "../src/publishing/WorkspaceQueueSlots.view.ts";
+import {
+  WorkspaceWebhooks,
+  WorkspaceWebhooksViewState,
+} from "../src/publishing/WorkspaceWebhooks.view.ts";
 import {
   CreateReviewBatch,
   InvalidReviewToken,
   RecordReviewDecision,
   ReviewBatch,
+  ReviewBatchAlreadyExists,
   ReviewBatchClosed,
   ReviewBatchCreated,
   ReviewDecisionRecorded,
@@ -74,17 +93,45 @@ import {
   RevokeReviewBatch,
   WorkspaceReviews,
 } from "../src/reviews/Reviews.model.ts";
-import { humanMember, mcpMember, system, visitor } from "../src/shared/Actor.ts";
+import { apiKeyMember, humanMember, mcpMember, system, visitor } from "../src/shared/Actor.ts";
 import { CurrentActor } from "../src/shared/CurrentActor.context.ts";
 import { Forbidden, HumanSessionRequired } from "../src/shared/Rejections.ts";
+import { Session } from "../src/shared/Session.middleware.ts";
 
 const publishingStory = Story.make(Publishing, {
   layer: PublishingHandlers,
   stub: [PublishDispatcher],
 });
 
+const NoopPublishDispatcher = PublishDispatcher.toLayer(
+  Effect.succeed({
+    cancelScheduledPublish: () => Effect.succeed({ cancelled: true }),
+    emitWebhook: () => Effect.succeed({ queued: true }),
+    emitWorkspaceEvent: () => Effect.succeed({ queued: true }),
+    enqueueLiveVerification: () => Effect.succeed({ queued: true }),
+    enqueueScheduledPublish: () => Effect.succeed({ queued: true }),
+  }),
+);
+
+let reviewWebhookTagSeq = 0;
+const expectReviewWebhooks = (subjectId: string, count = 1) =>
+  Array.from({ length: count }, () => {
+    reviewWebhookTagSeq += 1;
+    const tag = `rev_wh_${String(reviewWebhookTagSeq)}`;
+    return [
+      Story.call(tag, PublishDispatcher.emitWorkspaceEvent, { subjectId, workspaceId: wsId }),
+      Story.returned(tag, PublishDispatcher.emitWorkspaceEvent, { queued: true }),
+    ];
+  }).flat();
+
+const expectStubbedWorkspaceWebhook = (subjectId: string) =>
+  [
+    Story.call(PublishDispatcher.emitWorkspaceEvent, { subjectId, workspaceId: wsId }),
+    Story.succeed(PublishDispatcher.emitWorkspaceEvent, { queued: true }),
+  ] as const;
+
 const reviewsStory = Story.make(Reviews, {
-  layer: ReviewsHandlers,
+  layer: ReviewsHandlers.pipe(Layer.provide(NoopPublishDispatcher)),
 });
 
 const wsId = WorkspaceId.make("ws_pub");
@@ -145,6 +192,7 @@ describe("Publishing & Reviews models", () => {
           mediaRef,
           new MediaMarkedReady({
             byteSize: 4_200_000,
+            contentType: "video/mp4",
             durationMs: 28_000,
             height: 1920,
             mediaId,
@@ -153,6 +201,7 @@ describe("Publishing & Reviews models", () => {
             workspaceId: wsId,
           }),
         ),
+        ...expectStubbedWorkspaceWebhook(mediaId),
         Story.when(
           new CreatePost({
             idempotencyKey: "idem_1",
@@ -264,6 +313,18 @@ describe("Publishing & Reviews models", () => {
             platform: "tiktok",
             platformPostId: "tt_123",
             postId,
+            round: 1,
+            settledTargets: [
+              {
+                failureReason: null,
+                liveVerification: "pending",
+                permalink: "https://tiktok.com/@peal/video/123",
+                platform: "tiktok",
+                socialAccountId: saId,
+                status: "published",
+                targetId,
+              },
+            ],
             socialAccountId: saId,
             status: "published",
             targetId,
@@ -276,6 +337,7 @@ describe("Publishing & Reviews models", () => {
           workspaceId: wsId,
         }),
         Story.succeed(PublishDispatcher.emitWebhook, { queued: true }),
+        ...expectStubbedWorkspaceWebhook(postId),
         Story.call(PublishDispatcher.enqueueLiveVerification, {
           externalPostId: "tt_123",
           platform: "tiktok",
@@ -341,6 +403,19 @@ describe("Publishing & Reviews models", () => {
         }),
       ),
       Story.replied({ reviewBatchId: batchId }),
+      ...expectReviewWebhooks(batchId),
+      // Duplicate CreateReviewBatch on existing batch rejects with ReviewBatchAlreadyExists
+      Story.when(
+        new CreateReviewBatch({
+          expiresAt,
+          postIds: [p1],
+          reviewBatchId: batchId,
+          title: "Duplicate batch",
+          tokenDigest: Redacted.make("rev_digest_ok"),
+          workspaceId: wsId,
+        }),
+      ),
+      Story.rejected(new ReviewBatchAlreadyExists()),
       Story.provide(CurrentActor, visitor("bad_digest")),
       Story.when(
         new RecordReviewDecision({
@@ -350,6 +425,19 @@ describe("Publishing & Reviews models", () => {
           reviewBatchId: batchId,
           reviewerName: "Jordan Client",
           tokenDigest: "bad_digest",
+        }),
+      ),
+      Story.rejected(new InvalidReviewToken()),
+      // Valid visitor header but mismatched command tokenDigest must still reject
+      Story.provide(CurrentActor, visitor("rev_digest_ok")),
+      Story.when(
+        new RecordReviewDecision({
+          comment: null,
+          decision: "approved",
+          postId: p1,
+          reviewBatchId: batchId,
+          reviewerName: "Jordan Client",
+          tokenDigest: "wrong_cmd_digest",
         }),
       ),
       Story.rejected(new InvalidReviewToken()),
@@ -378,6 +466,7 @@ describe("Publishing & Reviews models", () => {
           workspaceId: wsId,
         }),
       ),
+      ...expectReviewWebhooks(batchId),
       // Re-deciding the same post must not double-count `decidedCount`
       Story.when(
         new RecordReviewDecision({
@@ -403,6 +492,7 @@ describe("Publishing & Reviews models", () => {
           workspaceId: wsId,
         }),
       ),
+      ...expectReviewWebhooks(batchId),
       Story.when(
         new RecordReviewDecision({
           comment: "Swap headline photo",
@@ -427,6 +517,7 @@ describe("Publishing & Reviews models", () => {
           workspaceId: wsId,
         }),
       ),
+      ...expectReviewWebhooks(batchId),
       Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
       Story.view(WorkspaceReviews, wsId, (view) => {
         const summary = view.batches[batchId];
@@ -696,6 +787,197 @@ describe("Publishing & Reviews models", () => {
   );
 
   it.effect(
+    "clears YouTube human approval and blocks MCP/API scheduling when firstComment is edited after approval",
+    () => {
+      const ytPostId = PostId.make("post_yt_fc_reapproval");
+      const ytTargetId = PostTargetId.make("tgt_yt_fc_reapproval");
+      const ytAccountId = SocialAccountId.make("sa_yt_fc_reapproval");
+      const ytPostRef = Post.ref(ytPostId);
+      const scheduledAt = DateTime.makeUnsafe("2026-12-16T19:00:00Z");
+
+      return publishingStory(
+        Story.provide(
+          CurrentActor,
+          mcpMember(wsId, ownerId, "owner", "claude", [
+            "workspace:read",
+            "workspace:write",
+            "workspace:publish",
+          ]),
+        ),
+        Story.when(
+          new CreatePost({
+            idempotencyKey: "idem_yt_fc_reapproval",
+            parts: [{ mediaIds: [], text: "YouTube release walkthrough #Shorts" }],
+            postId: ytPostId,
+            targets: [
+              {
+                firstComment: "Original approved first comment",
+                platform: "youtube",
+                socialAccountId: ytAccountId,
+                targetId: ytTargetId,
+              },
+            ],
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          ytPostRef,
+          new PostCreated({
+            idempotencyKey: "idem_yt_fc_reapproval",
+            parts: [{ mediaIds: [], text: "YouTube release walkthrough #Shorts" }],
+            postId: ytPostId,
+            targets: [
+              {
+                firstComment: "Original approved first comment",
+                platform: "youtube",
+                socialAccountId: ytAccountId,
+                targetId: ytTargetId,
+              },
+            ],
+            workspaceId: wsId,
+          }),
+        ),
+        Story.replied({ postId: ytPostId }),
+        // Human reviewer explicitly approves the video + original first comment
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.when(
+          new ReviewPost({
+            comment: "Approved video and comment",
+            decision: "approved",
+            postId: ytPostId,
+            reviewerName: "Maya Chen",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          ytPostRef,
+          new PostReviewed({
+            comment: "Approved video and comment",
+            decision: "approved",
+            postId: ytPostId,
+            reviewerName: "Maya Chen",
+            workspaceId: wsId,
+          }),
+        ),
+        // MCP agent edits ONLY firstComment after human approval
+        Story.provide(
+          CurrentActor,
+          mcpMember(wsId, ownerId, "owner", "claude", [
+            "workspace:read",
+            "workspace:write",
+            "workspace:publish",
+          ]),
+        ),
+        Story.when(
+          new UpdatePost({
+            parts: [{ mediaIds: [], text: "YouTube release walkthrough #Shorts" }],
+            postId: ytPostId,
+            targets: [
+              {
+                firstComment: "Unapproved edited first comment",
+                platform: "youtube",
+                socialAccountId: ytAccountId,
+                targetId: ytTargetId,
+              },
+            ],
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          ytPostRef,
+          new PostUpdated({
+            parts: [{ mediaIds: [], text: "YouTube release walkthrough #Shorts" }],
+            postId: ytPostId,
+            targets: [
+              {
+                firstComment: "Unapproved edited first comment",
+                platform: "youtube",
+                socialAccountId: ytAccountId,
+                targetId: ytTargetId,
+              },
+            ],
+            workspaceId: wsId,
+          }),
+        ),
+        Story.call(PublishDispatcher.cancelScheduledPublish, {
+          postId: ytPostId,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.cancelScheduledPublish, { cancelled: true }),
+        // Scheduling is now blocked until a human approves the edited first comment again
+        Story.when(
+          new SchedulePost({
+            postId: ytPostId,
+            scheduledAt,
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+        ),
+        Story.rejected(
+          new HumanSessionRequired({
+            action: "schedule a YouTube post without explicit human approval",
+          }),
+        ),
+        // Re-approval by a human unlocks scheduling again
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.when(
+          new ReviewPost({
+            comment: "Re-approved after first comment edit",
+            decision: "approved",
+            postId: ytPostId,
+            reviewerName: "Maya Chen",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          ytPostRef,
+          new PostReviewed({
+            comment: "Re-approved after first comment edit",
+            decision: "approved",
+            postId: ytPostId,
+            reviewerName: "Maya Chen",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.provide(
+          CurrentActor,
+          mcpMember(wsId, ownerId, "owner", "claude", ["workspace:publish"]),
+        ),
+        Story.when(
+          new SchedulePost({
+            postId: ytPostId,
+            scheduledAt,
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          ytPostRef,
+          new PostScheduled({
+            approvedByHuman: true,
+            postId: ytPostId,
+            scheduledAt,
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+        ),
+        Story.call(PublishDispatcher.enqueueScheduledPublish, {
+          postId: ytPostId,
+          scheduledAt,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.enqueueScheduledPublish, { queued: true }),
+        Story.call(PublishDispatcher.emitWebhook, {
+          eventType: "post.scheduled",
+          postId: ytPostId,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.emitWebhook, { queued: true }),
+      );
+    },
+  );
+
+  it.effect(
     "resets failed targets to pending on retry and clears approved status on post edit (BUG-058)",
     () => {
       const retryPostId = PostId.make("post_retry_multi");
@@ -830,6 +1112,7 @@ describe("Publishing & Reviews models", () => {
             platform: "linkedin",
             platformPostId: null,
             postId: retryPostId,
+            round: 1,
             socialAccountId: liAcc,
             status: "failed",
             targetId: tgtLi,
@@ -858,6 +1141,27 @@ describe("Publishing & Reviews models", () => {
             platform: "x",
             platformPostId: null,
             postId: retryPostId,
+            round: 1,
+            settledTargets: [
+              {
+                failureReason: "LinkedIn 503",
+                liveVerification: "unknown",
+                permalink: null,
+                platform: "linkedin",
+                socialAccountId: liAcc,
+                status: "failed",
+                targetId: tgtLi,
+              },
+              {
+                failureReason: "X 503",
+                liveVerification: "unknown",
+                permalink: null,
+                platform: "x",
+                socialAccountId: xAcc,
+                status: "failed",
+                targetId: tgtX,
+              },
+            ],
             socialAccountId: xAcc,
             status: "failed",
             targetId: tgtX,
@@ -870,6 +1174,7 @@ describe("Publishing & Reviews models", () => {
           workspaceId: wsId,
         }),
         Story.succeed(PublishDispatcher.emitWebhook, { queued: true }),
+        ...expectStubbedWorkspaceWebhook(retryPostId),
         // Retry round 2: resetting failed targets to pending keeps post "publishing" after first target succeeds
         Story.when(new StartPostPublishing({ postId: retryPostId, workspaceId: wsId })),
         Story.then(
@@ -898,6 +1203,7 @@ describe("Publishing & Reviews models", () => {
             platform: "linkedin",
             platformPostId: "li_ok",
             postId: retryPostId,
+            round: 2,
             socialAccountId: liAcc,
             status: "published",
             targetId: tgtLi,
@@ -926,6 +1232,27 @@ describe("Publishing & Reviews models", () => {
             platform: "x",
             platformPostId: "x_ok",
             postId: retryPostId,
+            round: 2,
+            settledTargets: [
+              {
+                failureReason: null,
+                liveVerification: "verifiedPublic",
+                permalink: "https://linkedin.com/posts/ok",
+                platform: "linkedin",
+                socialAccountId: liAcc,
+                status: "published",
+                targetId: tgtLi,
+              },
+              {
+                failureReason: null,
+                liveVerification: "verifiedPublic",
+                permalink: "https://x.com/peal/status/ok",
+                platform: "x",
+                socialAccountId: xAcc,
+                status: "published",
+                targetId: tgtX,
+              },
+            ],
             socialAccountId: xAcc,
             status: "published",
             targetId: tgtX,
@@ -938,6 +1265,7 @@ describe("Publishing & Reviews models", () => {
           workspaceId: wsId,
         }),
         Story.succeed(PublishDispatcher.emitWebhook, { queued: true }),
+        ...expectStubbedWorkspaceWebhook(retryPostId),
         Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
         Story.view(WorkspacePosts, wsId, (view) => {
           expect(view.posts[retryPostId]?.status).toBe("published");
@@ -1005,6 +1333,7 @@ describe("Publishing & Reviews models", () => {
           mediaRef,
           new MediaMarkedReady({
             byteSize: 1024,
+            contentType: "image/png",
             durationMs: null,
             height: 600,
             mediaId,
@@ -1013,6 +1342,7 @@ describe("Publishing & Reviews models", () => {
             workspaceId: wsId,
           }),
         ),
+        ...expectStubbedWorkspaceWebhook(mediaId),
         // Stale failure on already-Ready media emits no event
         Story.when(
           new MarkMediaFailed({
@@ -1187,6 +1517,7 @@ describe("Publishing & Reviews models", () => {
             platform: "linkedin",
             platformPostId: "li_ok1",
             postId: multiPostId,
+            round: 1,
             socialAccountId: saLi,
             status: "published",
             targetId: tgtA,
@@ -1241,6 +1572,27 @@ describe("Publishing & Reviews models", () => {
             platform: "x",
             platformPostId: "x_ok1",
             postId: multiPostId,
+            round: 1,
+            settledTargets: [
+              {
+                failureReason: null,
+                liveVerification: "verifiedPublic",
+                permalink: "https://linkedin.com/posts/ok1",
+                platform: "linkedin",
+                socialAccountId: saLi,
+                status: "published",
+                targetId: tgtA,
+              },
+              {
+                failureReason: null,
+                liveVerification: "verifiedPublic",
+                permalink: "https://x.com/peal/status/ok1",
+                platform: "x",
+                socialAccountId: saX,
+                status: "published",
+                targetId: tgtB,
+              },
+            ],
             socialAccountId: saX,
             status: "published",
             targetId: tgtB,
@@ -1253,6 +1605,7 @@ describe("Publishing & Reviews models", () => {
           workspaceId: wsId,
         }),
         Story.succeed(PublishDispatcher.emitWebhook, { queued: true }),
+        ...expectStubbedWorkspaceWebhook(multiPostId),
         // Stale failure on already-published post is ignored and preserves "published"
         Story.when(
           new RecordTargetOutcome({
@@ -1382,6 +1735,7 @@ describe("Publishing & Reviews models", () => {
             platform: "linkedin",
             platformPostId: "li_preserve_1",
             postId: partialPostId,
+            round: 1,
             socialAccountId: saLi,
             status: "published",
             targetId: tgtA,
@@ -1410,6 +1764,27 @@ describe("Publishing & Reviews models", () => {
             platform: "x",
             platformPostId: null,
             postId: partialPostId,
+            round: 1,
+            settledTargets: [
+              {
+                failureReason: null,
+                liveVerification: "verifiedPublic",
+                permalink: "https://linkedin.com/posts/preserve-1",
+                platform: "linkedin",
+                socialAccountId: saLi,
+                status: "published",
+                targetId: tgtA,
+              },
+              {
+                failureReason: "422 rejected",
+                liveVerification: "unknown",
+                permalink: null,
+                platform: "x",
+                socialAccountId: saX,
+                status: "failed",
+                targetId: tgtB,
+              },
+            ],
             socialAccountId: saX,
             status: "failed",
             targetId: tgtB,
@@ -1422,6 +1797,8 @@ describe("Publishing & Reviews models", () => {
           workspaceId: wsId,
         }),
         Story.succeed(PublishDispatcher.emitWebhook, { queued: true }),
+        ...expectStubbedWorkspaceWebhook(partialPostId),
+        ...expectStubbedWorkspaceWebhook(partialPostId),
         Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
         Story.view(WorkspacePosts, wsId, (view) => {
           const entry = view.posts[partialPostId];
@@ -1524,6 +1901,27 @@ describe("Publishing & Reviews models", () => {
             platform: "x",
             platformPostId: "x_preserve_2",
             postId: partialPostId,
+            round: 2,
+            settledTargets: [
+              {
+                failureReason: null,
+                liveVerification: "verifiedPublic",
+                permalink: "https://linkedin.com/posts/preserve-1",
+                platform: "linkedin",
+                socialAccountId: saLi,
+                status: "published",
+                targetId: tgtA,
+              },
+              {
+                failureReason: null,
+                liveVerification: "verifiedPublic",
+                permalink: "https://x.com/peal/status/preserve-2",
+                platform: "x",
+                socialAccountId: saX,
+                status: "published",
+                targetId: tgtB,
+              },
+            ],
             socialAccountId: saX,
             status: "published",
             targetId: tgtB,
@@ -1536,6 +1934,7 @@ describe("Publishing & Reviews models", () => {
           workspaceId: wsId,
         }),
         Story.succeed(PublishDispatcher.emitWebhook, { queued: true }),
+        ...expectStubbedWorkspaceWebhook(partialPostId),
         Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
         Story.view(WorkspacePosts, wsId, (view) => {
           const entry = view.posts[partialPostId];
@@ -1628,6 +2027,7 @@ describe("Publishing & Reviews models", () => {
             platform: "linkedin",
             platformPostId: "li_drop_1",
             postId: dropFailedPostId,
+            round: 1,
             socialAccountId: saLi,
             status: "published",
             targetId: tgtA,
@@ -1656,6 +2056,27 @@ describe("Publishing & Reviews models", () => {
             platform: "x",
             platformPostId: null,
             postId: dropFailedPostId,
+            round: 1,
+            settledTargets: [
+              {
+                failureReason: null,
+                liveVerification: "verifiedPublic",
+                permalink: "https://linkedin.com/posts/drop-1",
+                platform: "linkedin",
+                socialAccountId: saLi,
+                status: "published",
+                targetId: tgtA,
+              },
+              {
+                failureReason: "422 rejected",
+                liveVerification: "unknown",
+                permalink: null,
+                platform: "x",
+                socialAccountId: saX,
+                status: "failed",
+                targetId: tgtB,
+              },
+            ],
             socialAccountId: saX,
             status: "failed",
             targetId: tgtB,
@@ -1668,6 +2089,8 @@ describe("Publishing & Reviews models", () => {
           workspaceId: wsId,
         }),
         Story.succeed(PublishDispatcher.emitWebhook, { queued: true }),
+        ...expectStubbedWorkspaceWebhook(dropFailedPostId),
+        ...expectStubbedWorkspaceWebhook(dropFailedPostId),
         Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
         Story.when(
           new UpdatePost({
@@ -2239,4 +2662,334 @@ describe("Publishing & Reviews models", () => {
     ]);
     expect(duplicateExact[tgt1]?.status).toBe("pending");
   });
+
+  it.effect(
+    "projects active webhook endpoints in WorkspaceWebhooks per workspace and removes revoked endpoints",
+    () => {
+      const wsOther = WorkspaceId.make("ws_pub_other");
+      const otherOwnerId = UserId.make("usr_other_owner");
+      const hook1 = WebhookEndpointId.make("wh_view_1");
+      const hook2 = WebhookEndpointId.make("wh_view_2");
+      const hookOther = WebhookEndpointId.make("wh_view_other");
+      const hook1Ref = WebhookEndpoint.ref(hook1);
+      const hook2Ref = WebhookEndpoint.ref(hook2);
+      const hookOtherRef = WebhookEndpoint.ref(hookOther);
+
+      return publishingStory(
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.when(
+          new RegisterWebhookEndpoint({
+            endpointId: hook1,
+            events: ["post.published", "post.failed"],
+            secret: Redacted.make("whsec_synthetic_hook_one_0001"),
+            url: "https://hooks.one.example/peal",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          hook1Ref,
+          new WebhookEndpointRegistered({
+            endpointId: hook1,
+            events: ["post.published", "post.failed"],
+            secret: Redacted.make("whsec_synthetic_hook_one_0001"),
+            url: "https://hooks.one.example/peal",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.replied({ endpointId: hook1 }),
+        Story.when(
+          new RegisterWebhookEndpoint({
+            endpointId: hook2,
+            events: ["social_account.reconnect_required"],
+            secret: Redacted.make("whsec_synthetic_hook_two_0002"),
+            url: "https://hooks.two.example/peal",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          hook2Ref,
+          new WebhookEndpointRegistered({
+            endpointId: hook2,
+            events: ["social_account.reconnect_required"],
+            secret: Redacted.make("whsec_synthetic_hook_two_0002"),
+            url: "https://hooks.two.example/peal",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.replied({ endpointId: hook2 }),
+        Story.provide(CurrentActor, humanMember(wsOther, otherOwnerId, "owner")),
+        Story.when(
+          new RegisterWebhookEndpoint({
+            endpointId: hookOther,
+            events: ["post.scheduled"],
+            secret: Redacted.make("whsec_synthetic_hook_other_0003"),
+            url: "https://hooks.other.example/peal",
+            workspaceId: wsOther,
+          }),
+        ),
+        Story.then(
+          hookOtherRef,
+          new WebhookEndpointRegistered({
+            endpointId: hookOther,
+            events: ["post.scheduled"],
+            secret: Redacted.make("whsec_synthetic_hook_other_0003"),
+            url: "https://hooks.other.example/peal",
+            workspaceId: wsOther,
+          }),
+        ),
+        Story.replied({ endpointId: hookOther }),
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.when(new RevokeWebhookEndpoint({ endpointId: hook1, workspaceId: wsId })),
+        Story.then(hook1Ref, new WebhookEndpointRevoked({ endpointId: hook1, workspaceId: wsId })),
+        Story.view(WorkspaceWebhooks, wsId, (view) => {
+          expect(Object.keys(view.endpoints)).toEqual([hook2]);
+          const remaining = view.endpoints[hook2];
+          expect(remaining?.url).toBe("https://hooks.two.example/peal");
+          expect(remaining?.events).toEqual(["social_account.reconnect_required"]);
+          expect(DateTime.isDateTime(remaining?.createdAt)).toBe(true);
+        }),
+        Story.view(WorkspaceWebhooks, wsOther, (view) => {
+          expect(Object.keys(view.endpoints)).toEqual([hookOther]);
+          expect(view.endpoints[hookOther]?.url).toBe("https://hooks.other.example/peal");
+        }),
+      );
+    },
+  );
+
+  it.effect(
+    "prevents WorkspaceWebhooks signing secret leak in both view state and emitted /rpc events",
+    () => {
+      const hookId = WebhookEndpointId.make("wh_secret_guard");
+      const hookRef = WebhookEndpoint.ref(hookId);
+      const rawSecret = "whsec_synthetic_never_leak_9876543210";
+
+      // Without `events: []`, Domain.View re-emits source events (`WebhookEndpointRegistered`,
+      // including `secret`) to `/rpc` `WorkspaceWebhooks.events` callers.
+      expect(WorkspaceWebhooks.definition.events).toEqual([]);
+      // `WorkspaceQueueSlots` needs `version: 1` (with `key: Queue`) so cold reads populate
+      // pre-existing slots before answering instead of returning `null`.
+      expect(WorkspaceQueueSlots.definition.version).toBe(1);
+
+      return publishingStory(
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.when(
+          new RegisterWebhookEndpoint({
+            endpointId: hookId,
+            events: ["post.published"],
+            secret: Redacted.make(rawSecret),
+            url: "https://hooks.guard.example/peal",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          hookRef,
+          new WebhookEndpointRegistered({
+            endpointId: hookId,
+            events: ["post.published"],
+            secret: Redacted.make(rawSecret),
+            url: "https://hooks.guard.example/peal",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.replied({ endpointId: hookId }),
+        Story.view(WorkspaceWebhooks, wsId, (view) => {
+          const encoded = Schema.encodeSync(Schema.fromJsonString(WorkspaceWebhooksViewState))(
+            view,
+          );
+          expect(encoded).not.toContain("whsec_");
+          expect(encoded).not.toContain(rawSecret);
+          expect(encoded).toContain("https://hooks.guard.example/peal");
+        }),
+        Story.emitted(WorkspaceWebhooks, wsId, []),
+      );
+    },
+  );
+
+  it.effect(
+    "enforces owner-only webhooks:manage / workspace:write reads on WorkspaceWebhooks and workspace:read on WorkspaceQueueSlots",
+    () => {
+      const wsOther = WorkspaceId.make("ws_other_auth");
+      const editorId = UserId.make("usr_editor");
+      const approverId = UserId.make("usr_approver");
+      const otherOwnerId = UserId.make("usr_other_owner");
+      const keyRead = ApiKeyId.make("key_read_only");
+      const keyWrite = ApiKeyId.make("key_owner_write");
+
+      const ownerActor = humanMember(wsId, ownerId, "owner");
+      const actorsByToken = new Map<string, ReturnType<typeof humanMember>>([
+        ["approver", humanMember(wsId, approverId, "approver")],
+        ["editor", humanMember(wsId, editorId, "editor")],
+        ["keyRead", apiKeyMember(wsId, ownerId, "owner", keyRead, ["workspace:read"])],
+        [
+          "keyWrite",
+          apiKeyMember(wsId, ownerId, "owner", keyWrite, ["workspace:read", "workspace:write"]),
+        ],
+        ["otherOwner", humanMember(wsOther, otherOwnerId, "owner")],
+        ["owner", ownerActor],
+      ]);
+
+      class PublishingReadAuthApi extends Domain.Api("PublishingReadAuthApi", {
+        model: Publishing,
+      }) {}
+
+      const testSessionLayer = Layer.succeed(Session, (effect, options) => {
+        const token = Headers.get(options.headers, "x-test-actor").pipe(
+          Option.getOrElse(() => "owner"),
+        );
+        const actor = actorsByToken.get(token) ?? ownerActor;
+
+        return Effect.provideService(effect, CurrentActor, actor);
+      });
+
+      const testDispatcherLayer = Layer.succeed(PublishDispatcher, {
+        cancelScheduledPublish: () => Effect.succeed({ cancelled: true }),
+        emitWebhook: () => Effect.succeed({ queued: true }),
+        emitWorkspaceEvent: () => Effect.succeed({ queued: true }),
+        enqueueLiveVerification: () => Effect.succeed({ queued: true }),
+        enqueueScheduledPublish: () => Effect.succeed({ queued: true }),
+      });
+
+      const runtimeLayer = PublishingReadAuthApi.layerClientInProcess.pipe(
+        Layer.provideMerge(Publishing.layer(PublishingHandlers)),
+        Layer.provide(Layer.mergeAll(Domain.InMemory, testSessionLayer, testDispatcherLayer)),
+      );
+
+      return Effect.gen(function* () {
+        const client = yield* PublishingReadAuthApi.Client;
+        const headersFor = (token: string) => Headers.fromInput({ "x-test-actor": token });
+
+        const ownerWh = yield* Effect.exit(
+          client.WorkspaceWebhooks.get(wsId, { headers: headersFor("owner") }),
+        );
+        expect(Exit.isSuccess(ownerWh)).toBe(true);
+
+        const keyWriteWh = yield* Effect.exit(
+          client.WorkspaceWebhooks.get(wsId, { headers: headersFor("keyWrite") }),
+        );
+        expect(Exit.isSuccess(keyWriteWh)).toBe(true);
+
+        for (const deniedToken of ["editor", "approver", "keyRead", "otherOwner"]) {
+          const deniedWh = yield* Effect.exit(
+            client.WorkspaceWebhooks.get(wsId, { headers: headersFor(deniedToken) }),
+          );
+          expect(Exit.isFailure(deniedWh)).toBe(true);
+          if (Exit.isFailure(deniedWh)) {
+            const err = Cause.findErrorOption(deniedWh.cause);
+            expect(Option.isSome(err) && err.value._tag === "Forbidden").toBe(true);
+          }
+        }
+
+        // WorkspaceQueueSlots allows workspace members and read-only keys, blocks other workspaces
+        const editorSlots = yield* Effect.exit(
+          client.WorkspaceQueueSlots.get(wsId, { headers: headersFor("editor") }),
+        );
+        expect(Exit.isSuccess(editorSlots)).toBe(true);
+
+        const keyReadSlots = yield* Effect.exit(
+          client.WorkspaceQueueSlots.get(wsId, { headers: headersFor("keyRead") }),
+        );
+        expect(Exit.isSuccess(keyReadSlots)).toBe(true);
+
+        const otherSlots = yield* Effect.exit(
+          client.WorkspaceQueueSlots.get(wsId, { headers: headersFor("otherOwner") }),
+        );
+        expect(Exit.isFailure(otherSlots)).toBe(true);
+        if (Exit.isFailure(otherSlots)) {
+          const err = Cause.findErrorOption(otherSlots.cause);
+          expect(Option.isSome(err) && err.value._tag === "Forbidden").toBe(true);
+        }
+      }).pipe(Effect.provide(runtimeLayer));
+    },
+  );
+
+  it.effect(
+    "applies ChangeQueueSlots deltas atomically, preserves multiple slots on the same day, and merges concurrent devices",
+    () => {
+      const tz = TimeZone.make("Europe/Paris");
+      const mon0900 = { dayOfWeek: 1, time: LocalTime.make({ hour: 9, minute: 0 }) };
+      const mon1430 = { dayOfWeek: 1, time: LocalTime.make({ hour: 14, minute: 30 }) };
+      const wed1430 = { dayOfWeek: 3, time: LocalTime.make({ hour: 14, minute: 30 }) };
+      const fri1800 = { dayOfWeek: 5, time: LocalTime.make({ hour: 18, minute: 0 }) };
+      const queueRef = Queue.ref(wsId);
+
+      return publishingStory(
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        // Two devices without shared local state: A adds Monday 09:00, B adds Wednesday 14:30 -> both remain
+        Story.when(
+          new ChangeQueueSlots({
+            add: [mon0900],
+            remove: [],
+            timeZone: tz,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          queueRef,
+          new QueueSlotsConfigured({
+            slots: [mon0900],
+            timeZone: tz,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.when(
+          new ChangeQueueSlots({
+            add: [wed1430],
+            remove: [],
+            timeZone: tz,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          queueRef,
+          new QueueSlotsConfigured({
+            slots: [mon0900, wed1430],
+            timeZone: tz,
+            workspaceId: wsId,
+          }),
+        ),
+        // Same-day second slot (Mon 14:30), duplicate (Mon 09:00), remove missing (Fri 18:00),
+        // remove existing (Wed 14:30), and same slot in both add+remove (Mon 09:00 -> add wins)
+        Story.when(
+          new ChangeQueueSlots({
+            add: [mon1430, mon0900],
+            remove: [wed1430, fri1800, mon0900],
+            timeZone: tz,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          queueRef,
+          new QueueSlotsConfigured({
+            slots: [mon0900, mon1430],
+            timeZone: tz,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.view(WorkspaceQueueSlots, queueRef, {
+          slots: [mon0900, mon1430],
+          timeZone: tz,
+        }),
+        // Verify ConfigureQueueSlots still works alongside ChangeQueueSlots
+        Story.when(
+          new ConfigureQueueSlots({
+            slots: [fri1800],
+            timeZone: tz,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          queueRef,
+          new QueueSlotsConfigured({
+            slots: [fri1800],
+            timeZone: tz,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.view(WorkspaceQueueSlots, queueRef, {
+          slots: [fri1800],
+          timeZone: tz,
+        }),
+      );
+    },
+  );
 });

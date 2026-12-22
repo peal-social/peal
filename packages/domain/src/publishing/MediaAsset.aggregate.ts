@@ -115,6 +115,7 @@ export class MediaAsset extends Domain.Aggregate("MediaAsset", {
       return [
         new MediaMarkedReady({
           byteSize: cmd.byteSize,
+          contentType: state.contentType,
           durationMs: cmd.durationMs,
           height: cmd.height,
           mediaId: cmd.mediaId,

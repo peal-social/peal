@@ -1,6 +1,9 @@
 ---
 title: Analytics
 description: See how posts perform across networks, understand missing numbers, and export your data.
+sources:
+  - "packages/app/src/features/analytics/*.ts"
+  - packages/server/src/workers/MetricsSyncWorker.ts
 ---
 
 **Analytics** shows impressions, engagements, and video views for your connected accounts. Posts you published outside Peal are included, so you'll have history to look at from the start. Switch to **Peal** to see only what you published here.
@@ -24,6 +27,8 @@ Peal checks new posts often and slows down as they age:
 
 Story numbers stop after 24 hours, when the story disappears.
 
+Networks also limit how long an app may store these numbers. Peal deletes daily history after 29 days for X and YouTube, and after 90 days for the others. Disconnecting an account deletes its history within an hour.
+
 ## When a number is missing
 
 Networks don't all share the same stats. Bluesky doesn't report views, for instance. Peal leaves those blank instead of showing zero, so a blank means "not available" and `0` means nobody did it.
@@ -36,4 +41,4 @@ Ad results live in **Ads**, never in these totals. Adding the two together would
 
 ## Export
 
-Select **CSV export** to download the numbers you're looking at, or to copy them into a spreadsheet. To pull data on a schedule, [sync it through the API](/docs/developers/sync-analytics).
+Select **CSV export** to download the numbers you're looking at, or to copy them into a spreadsheet. To keep a longer history, [sync it through the API](/docs/developers/sync-analytics).

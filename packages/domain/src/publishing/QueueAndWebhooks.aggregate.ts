@@ -34,14 +34,57 @@ export class ConfigureQueueSlots extends Domain.Command("ConfigureQueueSlots", {
   rejects: [Forbidden],
 }) {}
 
+const minuteOfWeek = (slot: QueueSlot): number =>
+  (slot.dayOfWeek * 24 + slot.time.hour) * 60 + slot.time.minute;
+
+/** Applies a slot delta: removals first, then additions, deduplicated and in weekly order. */
+export const applyQueueSlotChange = (
+  current: readonly QueueSlot[],
+  add: readonly QueueSlot[],
+  remove: readonly QueueSlot[],
+): readonly QueueSlot[] => {
+  const byMinute = new Map(current.map((slot) => [minuteOfWeek(slot), slot]));
+  for (const slot of remove) {
+    byMinute.delete(minuteOfWeek(slot));
+  }
+  for (const slot of add) {
+    byMinute.set(minuteOfWeek(slot), slot);
+  }
+
+  return [...byMinute.values()].toSorted((a, b) => minuteOfWeek(a) - minuteOfWeek(b));
+};
+
+export class ChangeQueueSlots extends Domain.Command("ChangeQueueSlots", {
+  events: [QueueSlotsConfigured],
+  input: {
+    add: Schema.Array(QueueSlot),
+    remove: Schema.Array(QueueSlot),
+    timeZone: TimeZone,
+    workspaceId: WorkspaceId,
+  },
+  middleware: [Session],
+  rejects: [Forbidden],
+}) {}
+
 export const QueueState = Schema.Struct({
   slots: Schema.Array(QueueSlot),
   timeZone: Schema.NullOr(TimeZone),
 });
 
 export class Queue extends Domain.Aggregate("Queue", {
-  commands: [ConfigureQueueSlots],
+  commands: [ConfigureQueueSlots, ChangeQueueSlots],
   decide: {
+    ChangeQueueSlots: Effect.fn(function* (state, cmd) {
+      yield* requireWorkspaceAccess(cmd.workspaceId, "workspace:write", "workspace:write");
+
+      return [
+        new QueueSlotsConfigured({
+          slots: applyQueueSlotChange(state.slots, cmd.add, cmd.remove),
+          timeZone: cmd.timeZone,
+          workspaceId: cmd.workspaceId,
+        }),
+      ];
+    }),
     ConfigureQueueSlots: Effect.fn(function* (_state, cmd) {
       yield* requireWorkspaceAccess(cmd.workspaceId, "workspace:write", "workspace:write");
 

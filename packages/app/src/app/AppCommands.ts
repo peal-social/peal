@@ -13,8 +13,8 @@ import {
   cancelPostRpc,
   cancelSubscriptionRpc,
   changeMemberRoleRpc,
+  changeQueueSlotsRpc,
   configureAdAccountWritesRpc,
-  configureQueueSlotsRpc,
   configureXGuardrailRpc,
   deleteMediaAssetRpc,
   disconnectAdAccountRpc,
@@ -107,7 +107,11 @@ import type {
   SampleWorkspace,
   WorkspaceHydrationSection,
 } from "../state/WorkspaceData.ts";
-import { makeEmptyWorkspaceRecord, SampleConnection } from "../state/WorkspaceData.ts";
+import {
+  makeEmptyWorkspaceRecord,
+  SampleConnection,
+  TargetFirstComment,
+} from "../state/WorkspaceData.ts";
 import { isSafeBrowserRedirect } from "./AppHelpers.ts";
 import { probeMediaFileMetadata } from "./MediaProbe.ts";
 
@@ -1428,6 +1432,7 @@ export const SavePostCommand = Command.make(
       pendingPostId: Schema.optional(Schema.NullOr(Schema.String)),
       platforms: Schema.Array(SocialPlatform),
       scheduledAt: Schema.NullOr(Schema.String),
+      targetFirstComments: Schema.optional(Schema.Array(TargetFirstComment)),
       text: Schema.String,
       threadFollowUp: Schema.String,
       tiktokMode: Schema.Literals(["directPost", "draftInbox"]),
@@ -1790,21 +1795,22 @@ export const ReviewPostCommand = Command.make(
   (args) => Effect.promise(() => reviewPostRpc(args)),
 );
 
-export const ConfigureQueueSlotsCommand = Command.make(
-  "ConfigureQueueSlots",
+const QueueSlotCommandItem = Schema.Struct({
+  dayOfWeek: Schema.Int,
+  time: Schema.String,
+});
+
+export const ChangeQueueSlotsCommand = Command.make(
+  "ChangeQueueSlots",
   {
     args: Schema.Struct({
-      slots: Schema.Array(
-        Schema.Struct({
-          dayOfWeek: Schema.Int,
-          time: Schema.String,
-        }),
-      ),
+      add: Schema.Array(QueueSlotCommandItem),
+      remove: Schema.Array(QueueSlotCommandItem),
       timeZone: Schema.String,
       workspaceId: Schema.String,
     }),
   },
-  (args) => Effect.promise(() => configureQueueSlotsRpc(args)),
+  (args) => Effect.promise(() => changeQueueSlotsRpc(args)),
 );
 
 export const RevokeConnectLinkCommand = Command.make(

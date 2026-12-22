@@ -1,6 +1,7 @@
 import {
   ConnectAdAccount,
   ConnectSocialAccount,
+  MarkNeedsReconnect,
   PealApi,
   RecordConnectLinkUse,
   SetByoXAppConfigured,
@@ -28,6 +29,7 @@ import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { AuthService } from "../auth/AuthService.ts";
+import type { StoredByoXAppCredentials } from "../auth/TokenVault.ts";
 import { TokenVault } from "../auth/TokenVault.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import type { EncryptedOAuthTokenRecord } from "../db/OperationalStore.ts";
@@ -422,16 +424,141 @@ const checkNewSocialAccountPlanLimit = (input: {
       : null;
   });
 
+const BYO_X_CLIENT_CHANGED_REASON =
+  "The X app this account was connected with was changed or removed. Reconnect the account to keep publishing.";
+
+const loadByoXAppForOAuth = (
+  vault: TokenVault["Service"],
+  platform: SocialPlatform,
+  workspaceId: string,
+): Effect.Effect<StoredByoXAppCredentials | null, HttpServerResponse.HttpServerResponse> =>
+  platform === "x"
+    ? vault
+        .getByoXAppCredentials(workspaceId)
+        .pipe(
+          Effect.mapError((err) =>
+            HttpServerResponse.jsonUnsafe(
+              { error: `Failed to load BYO X app credentials: ${err.reason}` },
+              { status: 503 },
+            ),
+          ),
+        )
+    : Effect.succeed(null);
+
+const prepareByoXAppMutation = (input: {
+  readonly config: ServerConfig["Service"];
+  readonly store: OperationalStore["Service"];
+  readonly workspaceId: string;
+}): Effect.Effect<
+  {
+    readonly platformXClientId: string | null;
+    readonly previousClientId: string | null;
+  },
+  HttpServerResponse.HttpServerResponse
+> =>
+  Effect.gen(function* () {
+    const previous = yield* input.store
+      .getByoXApp(input.workspaceId)
+      .pipe(
+        Effect.mapError((err) =>
+          HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
+        ),
+      );
+    const platformXClientId =
+      resolveSocialAppCredentials(input.config, "x", null)?.clientId ?? null;
+    const stampClientId = previous?.clientId ?? platformXClientId;
+    if (stampClientId !== null) {
+      yield* input.store
+        .stampMissingXClientId(input.workspaceId, stampClientId)
+        .pipe(
+          Effect.mapError((err) =>
+            HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
+          ),
+        );
+    }
+
+    return { platformXClientId, previousClientId: previous?.clientId ?? null };
+  });
+
+const syncByoXAppChange = (input: {
+  readonly auth: AuthService["Service"];
+  readonly configured: boolean;
+  readonly nextClientId: string | null;
+  readonly peal: (typeof PealApi.Client)["Service"];
+  readonly platformXClientId: string | null;
+  readonly previousClientId: string | null;
+  readonly store: OperationalStore["Service"];
+  readonly workspaceId: string;
+}): Effect.Effect<readonly EncryptedOAuthTokenRecord[]> =>
+  Effect.gen(function* () {
+    const sysHeaders = yield* input.auth.internalSystemHeaders("byo-x-app-config");
+    yield* input.peal
+      .SetByoXAppConfigured(
+        new SetByoXAppConfigured({
+          configured: input.configured,
+          workspaceId: WorkspaceId.make(input.workspaceId),
+        }),
+        { headers: sysHeaders },
+      )
+      .pipe(Effect.ignore);
+    yield* input.store
+      .setByoXAppConfigured(input.workspaceId, input.configured)
+      .pipe(Effect.ignore);
+
+    const workspaceSocialTokens = yield* input.store
+      .listWorkspaceTokens(input.workspaceId, "social")
+      .pipe(Effect.orElseSucceed(() => [] as readonly EncryptedOAuthTokenRecord[]));
+    const xTokens = workspaceSocialTokens.filter((token) => token.platform === "x");
+
+    if (
+      input.previousClientId !== null &&
+      input.previousClientId !== input.nextClientId &&
+      input.previousClientId !== input.platformXClientId
+    ) {
+      const affectedTokens = xTokens.filter(
+        (token) => token.oauthClientId === input.previousClientId,
+      );
+      yield* Effect.forEach(
+        affectedTokens,
+        (token) =>
+          input.peal
+            .MarkNeedsReconnect(
+              new MarkNeedsReconnect({
+                reason: BYO_X_CLIENT_CHANGED_REASON,
+                socialAccountId: SocialAccountId.make(token.accountRefId),
+                workspaceId: WorkspaceId.make(input.workspaceId),
+              }),
+              { headers: sysHeaders },
+            )
+            .pipe(Effect.ignore),
+        { concurrency: 4, discard: true },
+      );
+    }
+
+    return xTokens;
+  });
+
 const rollbackCredentialOnConnectFailure = (input: {
   readonly accountRefId: string;
   readonly existingToken: EncryptedOAuthTokenRecord | undefined;
+  readonly fallbackOAuthClientId?: string | null;
   readonly store: OperationalStore["Service"];
   readonly vault: TokenVault["Service"];
   readonly workspaceId: string;
-}): Effect.Effect<void> =>
-  input.existingToken !== undefined
-    ? input.store.saveEncryptedToken(input.existingToken).pipe(Effect.ignore)
-    : input.vault.deleteCredential(input.workspaceId, input.accountRefId).pipe(Effect.ignore);
+}): Effect.Effect<void> => {
+  if (input.existingToken === undefined) {
+    return input.vault.deleteCredential(input.workspaceId, input.accountRefId).pipe(Effect.ignore);
+  }
+
+  const resolvedOAuthClientId =
+    input.existingToken.oauthClientId ?? input.fallbackOAuthClientId ?? null;
+  const recordToRestore: EncryptedOAuthTokenRecord =
+    resolvedOAuthClientId !== null && input.existingToken.oauthClientId !== resolvedOAuthClientId
+      ? { ...input.existingToken, oauthClientId: resolvedOAuthClientId }
+      : input.existingToken;
+
+  return input.store.saveEncryptedToken(recordToRestore).pipe(Effect.ignore);
+};
 
 const redirectOAuthFailure = (input: {
   readonly errorCode: string;
@@ -940,12 +1067,7 @@ export const startSocialOAuthFlow = (input: {
     }
     const effectiveLoginKind = effectiveLoginKindOpt.value;
 
-    const byoXApp =
-      input.platform === "x"
-        ? yield* vault
-            .getByoXAppCredentials(input.workspaceId)
-            .pipe(Effect.orElseSucceed(() => null))
-        : null;
+    const byoXApp = yield* loadByoXAppForOAuth(vault, input.platform, input.workspaceId);
     const creds = resolveSocialAppCredentials(
       config,
       input.platform,
@@ -1383,12 +1505,13 @@ export const OAuthConnectRoutes = HttpRouter.use(
 
         const loginKind = extractLoginKindFromState(platform, oauthState.state);
 
-        const byoXApp =
-          platform === "x"
-            ? yield* vault
-                .getByoXAppCredentials(oauthState.workspaceId)
-                .pipe(Effect.orElseSucceed(() => null))
-            : null;
+        const byoResult = yield* loadByoXAppForOAuth(vault, platform, oauthState.workspaceId).pipe(
+          Effect.result,
+        );
+        if (Result.isFailure(byoResult)) {
+          return respond(byoResult.failure);
+        }
+        const byoXApp = byoResult.success;
         const creds = resolveSocialAppCredentials(
           config,
           platform,
@@ -1623,6 +1746,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
               handle: profile.handle,
             },
             expiresAtMs: storedExpiresAtMs,
+            ...(platform === "x" ? { oauthClientId: creds.clientId } : {}),
             platform,
             providerUserId: profile.providerUserId ?? null,
             refreshToken: refreshToken !== null ? Redacted.make(refreshToken) : null,
@@ -1661,6 +1785,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
           yield* rollbackCredentialOnConnectFailure({
             accountRefId: socialAccountId,
             existingToken,
+            ...(platform === "x" ? { fallbackOAuthClientId: creds.clientId } : {}),
             store,
             vault,
             workspaceId: oauthState.workspaceId,
@@ -1848,6 +1973,12 @@ export const OAuthConnectRoutes = HttpRouter.use(
           );
         }
 
+        const { platformXClientId, previousClientId } = yield* prepareByoXAppMutation({
+          config,
+          store,
+          workspaceId,
+        });
+
         yield* vault
           .storeByoXAppCredentials({
             clientId,
@@ -1860,18 +1991,19 @@ export const OAuthConnectRoutes = HttpRouter.use(
             ),
           );
 
-        const sysHeaders = yield* auth.internalSystemHeaders("byo-x-app-config");
-        yield* peal
-          .SetByoXAppConfigured(
-            new SetByoXAppConfigured({
-              configured: true,
-              workspaceId: WorkspaceId.make(workspaceId),
-            }),
-            { headers: sysHeaders },
-          )
-          .pipe(Effect.ignore);
-
-        yield* store.setByoXAppConfigured(workspaceId, true).pipe(Effect.ignore);
+        const xTokens = yield* syncByoXAppChange({
+          auth,
+          configured: true,
+          nextClientId: clientId,
+          peal,
+          platformXClientId,
+          previousClientId,
+          store,
+          workspaceId,
+        });
+        const connectionsOnOtherClient = xTokens.filter(
+          (token) => token.oauthClientId !== clientId,
+        ).length;
 
         yield* recordOwnerAudit({
           action: "connection.x.byo_app_configured",
@@ -1886,6 +2018,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
         return HttpServerResponse.jsonUnsafe({
           clientId,
           configured: true,
+          connectionsOnOtherClient,
         });
       }).pipe(
         Effect.catch((res) => Effect.succeed(res)),
@@ -1899,20 +2032,30 @@ export const OAuthConnectRoutes = HttpRouter.use(
         const workspaceId = params["workspaceId"] ?? "";
         const owner = yield* requireHumanOwnerActor(request.headers, workspaceId);
 
-        yield* vault.deleteByoXAppCredentials(workspaceId).pipe(Effect.ignore);
+        const { platformXClientId, previousClientId } = yield* prepareByoXAppMutation({
+          config,
+          store,
+          workspaceId,
+        });
 
-        const sysHeaders = yield* auth.internalSystemHeaders("byo-x-app-config");
-        yield* peal
-          .SetByoXAppConfigured(
-            new SetByoXAppConfigured({
-              configured: false,
-              workspaceId: WorkspaceId.make(workspaceId),
-            }),
-            { headers: sysHeaders },
-          )
-          .pipe(Effect.ignore);
+        yield* vault
+          .deleteByoXAppCredentials(workspaceId)
+          .pipe(
+            Effect.mapError((err) =>
+              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
+            ),
+          );
 
-        yield* store.setByoXAppConfigured(workspaceId, false).pipe(Effect.ignore);
+        yield* syncByoXAppChange({
+          auth,
+          configured: false,
+          nextClientId: null,
+          peal,
+          platformXClientId,
+          previousClientId,
+          store,
+          workspaceId,
+        });
 
         yield* recordOwnerAudit({
           action: "connection.x.byo_app_removed",

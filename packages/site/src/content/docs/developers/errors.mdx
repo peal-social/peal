@@ -1,6 +1,9 @@
 ---
 title: Errors
 description: What Peal's error codes mean, and what to do about each one.
+sources:
+  - packages/shared/src/Errors.ts
+  - packages/domain/src/shared/Rejections.ts
 ---
 
 A failed request returns a `4xx` or `5xx` status and a JSON body. There are two shapes, one for each [style of endpoint](/docs/sdk-and-api#two-styles-of-endpoint).

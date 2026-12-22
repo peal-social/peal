@@ -440,6 +440,7 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
       Effect.succeed({
         cancelScheduledPublish: () => Effect.succeed({ cancelled: true }),
         emitWebhook: () => Effect.succeed({ queued: true }),
+        emitWorkspaceEvent: () => Effect.succeed({ queued: true }),
         enqueueLiveVerification: () => Effect.succeed({ queued: true }),
         enqueueScheduledPublish: () =>
           Deferred.succeed(enteredDispatcher, undefined).pipe(Effect.andThen(Effect.never)),
@@ -641,6 +642,7 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
       Effect.succeed({
         cancelScheduledPublish: () => Effect.succeed({ cancelled: true }),
         emitWebhook: () => Effect.succeed({ queued: true }),
+        emitWorkspaceEvent: () => Effect.succeed({ queued: true }),
         enqueueLiveVerification: () => Effect.succeed({ queued: true }),
         enqueueScheduledPublish: () =>
           Effect.gen(function* () {

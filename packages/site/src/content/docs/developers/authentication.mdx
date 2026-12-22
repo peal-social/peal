@@ -1,6 +1,10 @@
 ---
 title: Authentication
 description: Create an API key, choose its scopes, and keep it safe.
+sources:
+  - packages/shared/src/Roles.ts
+  - packages/domain/src/shared/Authorization.ts
+  - packages/domain/src/access/ApiKey.aggregate.ts
 ---
 
 Send your API key as a bearer token with every request:

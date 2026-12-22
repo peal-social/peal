@@ -1,6 +1,10 @@
 ---
 title: Facebook
 description: Publish text, photos, and video to Facebook pages, with a first comment.
+sources:
+  - packages/server/src/adapters/social/FacebookAdapter.ts
+  - packages/shared/src/TargetOptions.ts
+  - packages/server/src/http/oauth/descriptors.ts
 ---
 
 Peal posts to pages you manage. Facebook doesn't let apps post to personal profiles or groups.
@@ -23,6 +27,8 @@ Peal posts to pages you manage. Facebook doesn't let apps post to personal profi
 ## First comment
 
 Peal posts it right after your post goes live. If the comment fails, the post stays up.
+
+If comments are missing on a page you connected a while ago, reconnect it. Commenting needs its own permission from Facebook, and Peal skips the comment without it.
 
 ## Options
 

@@ -1,6 +1,10 @@
 ---
 title: Connect accounts
 description: Link social accounts to your workspace, keep them connected, and disconnect them.
+sources:
+  - packages/domain/src/accounts/SocialAccount.aggregate.ts
+  - packages/server/src/http/OAuthConnectRoutes.ts
+  - packages/server/src/workers/TokenHealthWorker.ts
 ---
 
 Only workspace owners can connect or disconnect accounts. If the account belongs to a client, send them a [connect link](/docs/guides/client-connect-links) instead of asking for their password.

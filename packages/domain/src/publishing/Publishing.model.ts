@@ -10,6 +10,7 @@ import { retryPolicyDelivery } from "../shared/PolicyRetry.ts";
 import { Forbidden } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
 import { MediaAsset } from "./MediaAsset.aggregate.ts";
+import { MediaWebhooks, MediaWebhooksLive } from "./MediaWebhooks.policy.ts";
 import {
   Post,
   matchPublishedTargetsOnPostUpdate,
@@ -27,6 +28,8 @@ import {
 } from "./Post.command.ts";
 import { PublishDispatcher } from "./PublishDispatcher.external.ts";
 import { Queue, WebhookEndpoint } from "./QueueAndWebhooks.aggregate.ts";
+import { WorkspaceQueueSlots, WorkspaceQueueSlotsLive } from "./WorkspaceQueueSlots.view.ts";
+import { WorkspaceWebhooks, WorkspaceWebhooksLive } from "./WorkspaceWebhooks.view.ts";
 
 export { PublishDispatcher, PublishDispatchFailed } from "./PublishDispatcher.external.ts";
 
@@ -139,6 +142,86 @@ export const PublishNotificationsLive = PublishNotifications.toLayer(
                     )
                 : Effect.void;
 
+            const settledWebhookEffect =
+              webhookEventType !== null
+                ? Effect.gen(function* () {
+                    if (outcome.round === undefined || outcome.settledTargets === undefined) {
+                      yield* Effect.logWarning(
+                        "PublishNotifications skipped post.finished webhook: missing round or settledTargets on legacy TargetOutcomeRecorded",
+                      ).pipe(
+                        Effect.annotateLogs({
+                          postId: outcome.postId,
+                          workspaceId: outcome.workspaceId,
+                        }),
+                      );
+                      return;
+                    }
+
+                    yield* retryPolicyDelivery(
+                      "PublishNotifications.emitWorkspaceEvent",
+                      {
+                        eventType: "post.finished",
+                        postId: outcome.postId,
+                        workspaceId: outcome.workspaceId,
+                      },
+                      dispatcher.emitWorkspaceEvent({
+                        event: {
+                          data: {
+                            finishedAt: envelope.at,
+                            outcome: outcome.nextPostStatus,
+                            postId: outcome.postId,
+                            round: outcome.round,
+                            targets: outcome.settledTargets,
+                          },
+                          type: "post.finished",
+                        },
+                        eventIdentity,
+                        occurredAt: envelope.at,
+                        subjectId: outcome.postId,
+                        workspaceId: outcome.workspaceId,
+                      }),
+                    );
+
+                    if (outcome.nextPostStatus === "partialFailure") {
+                      let failedCount = 0;
+                      let publishedCount = 0;
+                      for (const target of outcome.settledTargets) {
+                        if (target.status === "failed") {
+                          failedCount += 1;
+                        } else if (target.status === "published") {
+                          publishedCount += 1;
+                        }
+                      }
+
+                      yield* retryPolicyDelivery(
+                        "PublishNotifications.emitWorkspaceEvent",
+                        {
+                          eventType: "post.partial",
+                          postId: outcome.postId,
+                          workspaceId: outcome.workspaceId,
+                        },
+                        dispatcher.emitWorkspaceEvent({
+                          event: {
+                            data: {
+                              failedCount,
+                              finishedAt: envelope.at,
+                              postId: outcome.postId,
+                              publishedCount,
+                              round: outcome.round,
+                              targets: outcome.settledTargets,
+                            },
+                            type: "post.partial",
+                          },
+                          eventIdentity,
+                          occurredAt: envelope.at,
+                          subjectId: outcome.postId,
+                          workspaceId: outcome.workspaceId,
+                        }),
+                      );
+                    }
+                  })
+                : Effect.void;
+
             // Live visibility verification is scheduled per published target (TikTok/YouTube).
             const verifyEffect =
               outcome.status === "published" && outcome.liveVerification === "pending"
@@ -164,7 +247,10 @@ export const PublishNotificationsLive = PublishNotifications.toLayer(
                   )
                 : Effect.void;
 
-            yield* Effect.all([webhookEffect, verifyEffect], { concurrency: 2, discard: true });
+            yield* Effect.all([webhookEffect, settledWebhookEffect, verifyEffect], {
+              concurrency: 3,
+              discard: true,
+            });
           }),
         }),
       );
@@ -390,8 +476,14 @@ export const WorkspacePostsLive = WorkspacePosts.toLayer(
 /** Media uploads, multi-part posts, weekly queue slots, live visibility checks, and Standard Webhooks. */
 export class Publishing extends Domain.Model("Publishing", {
   aggregates: [MediaAsset, Post, Queue, WebhookEndpoint],
-  policies: [PublishNotifications],
-  views: [WorkspacePosts],
+  policies: [PublishNotifications, MediaWebhooks],
+  views: [WorkspacePosts, WorkspaceQueueSlots, WorkspaceWebhooks],
 }) {}
 
-export const PublishingHandlers = Layer.mergeAll(WorkspacePostsLive, PublishNotificationsLive);
+export const PublishingHandlers = Layer.mergeAll(
+  WorkspacePostsLive,
+  WorkspaceQueueSlotsLive,
+  WorkspaceWebhooksLive,
+  PublishNotificationsLive,
+  MediaWebhooksLive,
+);

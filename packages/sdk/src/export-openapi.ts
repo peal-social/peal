@@ -919,6 +919,28 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     },
   ],
   [
+    "/v1/WorkspaceQueueSlots/{key}",
+    {
+      description:
+        "Reads the workspace's weekly publishing slots and the time zone they were saved in. Returns `null` when none were ever configured.",
+      group: "queues",
+      method: "getSlots",
+      summary: "Get recurring queue slots",
+      tag: "Queues",
+    },
+  ],
+  [
+    "/v1/WorkspaceWebhooks/{key}",
+    {
+      description:
+        "Lists active webhook endpoints with their URL, events and creation time. Signing secrets are never returned. Requires an owner; API keys need the `workspace:write` scope.",
+      group: "webhooks",
+      method: "list",
+      summary: "List webhook endpoints",
+      tag: "Webhooks",
+    },
+  ],
+  [
     "/v1/WorkspaceReviews/{key}",
     {
       description:

@@ -101,6 +101,15 @@ export const DRIFT_RULES: readonly DriftRule[] = [
     ],
     patterns: ["packages/sdk/fern/openapi/openapi.json"],
   },
+  {
+    area: "oauth-scopes",
+    candidates: [
+      "packages/site/src/content/docs/platforms.mdx",
+      "packages/site/src/pages/index.astro",
+      "packages/site/src/pages/legal/privacy-policy.astro",
+    ],
+    patterns: ["packages/server/src/http/oauth/descriptors.ts"],
+  },
 ];
 
 const ignoredTestGlobs = IGNORED_TEST_PATTERNS.map(

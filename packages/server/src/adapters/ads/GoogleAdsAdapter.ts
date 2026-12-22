@@ -15,11 +15,13 @@ import {
   AdAdapterError,
   classifyAdAdapterError,
   formatAdMinorUnits,
+  isValidIsoDay,
   normalizeAdCurrency,
   parseProposedDailyBudgetCents,
   recordAdAdapterErrorMetric,
   requireAdCurrency,
   runAdDistilled,
+  validateDailyMetricRange,
 } from "./AdAdapter.ts";
 
 /** Google Ads v26+ default EU political advertising declaration enum. */
@@ -68,6 +70,176 @@ const GOOGLE_BUDGET_RESOURCE_RE = /^customers\/(\d+)\/campaignBudgets\/\d+$/u;
 const GOOGLE_CRITERION_RESOURCE_RE = /^customers\/(\d+)\/campaignCriteria\/\d+~\d+$/u;
 const DIGITS_ONLY_RE = /^\d+$/u;
 const SAFE_CONVERSION_ACTION_RE = /^[A-Za-z0-9_.\s-]{1,120}$/u;
+
+type GoogleAdsResultRow = NonNullable<
+  Effect.Success<ReturnType<typeof searchCustomersGoogleAds>>["results"]
+>[number];
+
+type GcpCredsLayer = ReturnType<typeof GcpCredentials.fromAccessToken>;
+
+interface GoogleConversionTotals {
+  readonly conversions: number;
+  readonly conversionsValue: number;
+}
+
+const parseGoogleConversionFilter = (
+  conversionAction: string,
+): Effect.Effect<string | null, AdAdapterError> => {
+  const trimmed = conversionAction.trim();
+  if (trimmed.length === 0 || trimmed === "all") {
+    return Effect.succeed(null);
+  }
+  if (!SAFE_CONVERSION_ACTION_RE.test(trimmed)) {
+    return Effect.fail(
+      new AdAdapterError({
+        kind: "invalid_request",
+        network: "google",
+        reason: `Invalid Google Ads conversionAction filter "${conversionAction}"`,
+      }),
+    );
+  }
+
+  return Effect.succeed(trimmed);
+};
+
+const searchGoogleAdsAllPages = (input: {
+  readonly creds: GcpCredsLayer;
+  readonly customerId: string;
+  readonly httpClient: HttpClient.HttpClient;
+  readonly loginCustomerId: string | undefined;
+  readonly query: string;
+}): Effect.Effect<readonly GoogleAdsResultRow[], AdAdapterError> =>
+  Effect.gen(function* () {
+    const allRows: GoogleAdsResultRow[] = [];
+    let pageToken: string | undefined;
+
+    for (let page = 0; page < 100; page += 1) {
+      const res = yield* searchCustomersGoogleAds({
+        customerId: input.customerId,
+        ...(input.loginCustomerId !== undefined ? { loginCustomerId: input.loginCustomerId } : {}),
+        ...(pageToken !== undefined ? { pageToken } : {}),
+        query: input.query,
+      }).pipe(
+        Effect.provide(input.creds),
+        Effect.provideService(HttpClient.HttpClient, input.httpClient),
+        Effect.mapError((err) => classifyAdAdapterError("google", err)),
+      );
+      for (const row of res.results ?? []) {
+        allRows.push(row);
+      }
+      const nextToken = res.nextPageToken?.trim();
+      if (nextToken === undefined || nextToken.length === 0 || nextToken === pageToken) {
+        break;
+      }
+      pageToken = nextToken;
+    }
+
+    return allRows;
+  });
+
+const indexGoogleConversions = (
+  convRows: readonly GoogleAdsResultRow[] | null,
+  keyOf: (row: GoogleAdsResultRow) => string | null,
+): ReadonlyMap<string, GoogleConversionTotals> => {
+  const totals = new Map<string, GoogleConversionTotals>();
+  if (convRows === null) {
+    return totals;
+  }
+
+  for (const row of convRows) {
+    const key = keyOf(row);
+    if (key === null) {
+      continue;
+    }
+    const existing = totals.get(key);
+    totals.set(key, {
+      conversions: (existing?.conversions ?? 0) + (row.metrics?.conversions ?? 0),
+      conversionsValue: (existing?.conversionsValue ?? 0) + (row.metrics?.conversionsValue ?? 0),
+    });
+  }
+
+  return totals;
+};
+
+const parseNonNegGoogleCount = (raw: string | undefined): number =>
+  Math.max(0, Number.parseInt(raw ?? "0", 10) || 0);
+
+const clampNonNegGoogleFloat = (raw: number | undefined): number =>
+  raw !== undefined && Number.isFinite(raw) ? Math.max(0, raw) : 0;
+
+const resolveGoogleConversionPair = (
+  row: GoogleAdsResultRow,
+  key: string,
+  hasFilter: boolean,
+  conversionsByKey: ReadonlyMap<string, GoogleConversionTotals>,
+): GoogleConversionTotals => {
+  if (!hasFilter) {
+    return {
+      conversions: clampNonNegGoogleFloat(row.metrics?.conversions),
+      conversionsValue: clampNonNegGoogleFloat(row.metrics?.conversionsValue),
+    };
+  }
+  const filtered = conversionsByKey.get(key);
+
+  return {
+    conversions: clampNonNegGoogleFloat(filtered?.conversions),
+    conversionsValue: clampNonNegGoogleFloat(filtered?.conversionsValue),
+  };
+};
+
+const extractGoogleDailyKey = (row: GoogleAdsResultRow): string | null => {
+  const cid = row.campaign?.id;
+  const day = row.segments?.date;
+
+  return cid !== undefined && cid.length > 0 && day !== undefined && isValidIsoDay(day)
+    ? `${cid}\0${day}`
+    : null;
+};
+
+const buildGoogleDailyRow = (input: {
+  readonly attributionWindow: Parameters<
+    NonNullable<AdNetworkAdapter["fetchDailyCampaignMetrics"]>
+  >[0]["attributionWindow"];
+  readonly conversionAction: string;
+  readonly conversionsByKey: ReadonlyMap<string, GoogleConversionTotals>;
+  readonly currency: NonNullable<ReturnType<typeof normalizeAdCurrency>>;
+  readonly hasFilter: boolean;
+  readonly row: GoogleAdsResultRow;
+}) => {
+  const id = input.row.campaign?.id;
+  const day = input.row.segments?.date;
+  if (id === undefined || id.length === 0 || day === undefined || !isValidIsoDay(day)) {
+    return [];
+  }
+
+  const { conversions, conversionsValue } = resolveGoogleConversionPair(
+    input.row,
+    `${id}\0${day}`,
+    input.hasFilter,
+    input.conversionsByKey,
+  );
+
+  return [
+    {
+      attributionWindow: input.attributionWindow,
+      campaignName: input.row.campaign?.name ?? id,
+      clicks: parseNonNegGoogleCount(input.row.metrics?.clicks),
+      conversionAction: input.conversionAction,
+      conversionValueMinorUnits: Math.max(
+        0,
+        majorDecimalToMinorUnits(conversionsValue, input.currency),
+      ),
+      conversions,
+      currency: input.currency,
+      day,
+      externalCampaignId: id,
+      impressions: parseNonNegGoogleCount(input.row.metrics?.impressions),
+      network: "google" as const,
+      reach: null,
+      spendMinorUnits: microsToMinor(input.row.metrics?.costMicros, input.currency),
+    },
+  ];
+};
 
 const validateOwnedResource = (
   pattern: RegExp,
@@ -408,90 +580,43 @@ export const makeGoogleAdsAdapter = (
       });
       const customerId = credentials.externalAccountId.replaceAll("-", "");
       const loginCustomerId = credentials.loginCustomerId?.replaceAll("-", "");
+      const filteredAction = yield* parseGoogleConversionFilter(conversionAction);
 
-      const trimmedAction = conversionAction.trim();
-      const shouldQueryConversionFilter = trimmedAction.length > 0 && trimmedAction !== "all";
-      if (shouldQueryConversionFilter && !SAFE_CONVERSION_ACTION_RE.test(trimmedAction)) {
-        return yield* new AdAdapterError({
-          kind: "invalid_request",
-          network: "google",
-          reason: `Invalid Google Ads conversionAction filter "${conversionAction}"`,
-        });
-      }
-
-      const searchAllPages = (query: string) =>
-        Effect.gen(function* () {
-          const allRows: NonNullable<
-            Effect.Success<ReturnType<typeof searchCustomersGoogleAds>>["results"]
-          > = [];
-          let pageToken: string | undefined;
-          for (let page = 0; page < 100; page += 1) {
-            const res = yield* searchCustomersGoogleAds({
-              customerId,
-              ...(loginCustomerId !== undefined ? { loginCustomerId } : {}),
-              ...(pageToken !== undefined ? { pageToken } : {}),
-              query,
-            }).pipe(
-              Effect.provide(creds),
-              Effect.provideService(HttpClient.HttpClient, httpClient),
-              Effect.mapError((err) => classifyAdAdapterError("google", err)),
-            );
-            for (const row of res.results ?? []) {
-              allRows.push(row);
-            }
-            const nextToken = res.nextPageToken?.trim();
-            if (nextToken === undefined || nextToken.length === 0 || nextToken === pageToken) {
-              break;
-            }
-            pageToken = nextToken;
-          }
-
-          return allRows;
-        });
+      const searchPages = (query: string) =>
+        searchGoogleAdsAllPages({ creds, customerId, httpClient, loginCustomerId, query });
 
       // Run true month-to-date (`THIS_MONTH`) traffic/cost query and optional conversion-action
       // query concurrently (GAQL prohibits combining both in one SELECT).
-      const mainQuery = searchAllPages(
+      const mainQuery = searchPages(
         "SELECT campaign.id, campaign.name, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions, metrics.conversions_value FROM campaign WHERE segments.date DURING THIS_MONTH",
       );
 
-      const convQuery = shouldQueryConversionFilter
-        ? searchAllPages(
-            `SELECT campaign.id, metrics.conversions, metrics.conversions_value FROM campaign WHERE segments.date DURING THIS_MONTH AND segments.conversion_action_name = '${trimmedAction}'`,
-          ).pipe(
-            Effect.mapError(
-              (classified) =>
-                new AdAdapterError({
-                  kind: classified.kind,
-                  network: "google",
-                  reason: `Google Ads conversion_action filter query failed for "${trimmedAction}": ${classified.reason}`,
-                }),
-            ),
-          )
-        : Effect.succeed(null);
+      const convQuery =
+        filteredAction !== null
+          ? searchPages(
+              `SELECT campaign.id, metrics.conversions, metrics.conversions_value FROM campaign WHERE segments.date DURING THIS_MONTH AND segments.conversion_action_name = '${filteredAction}'`,
+            ).pipe(
+              Effect.mapError(
+                (classified) =>
+                  new AdAdapterError({
+                    kind: classified.kind,
+                    network: "google",
+                    reason: `Google Ads conversion_action filter query failed for "${filteredAction}": ${classified.reason}`,
+                  }),
+              ),
+            )
+          : Effect.succeed(null);
 
       const [rows, convRows] = yield* Effect.all([mainQuery, convQuery], {
         concurrency: 2,
       });
 
-      const conversionsByCampaign = new Map<
-        string,
-        { readonly conversions: number; readonly conversionsValue: number }
-      >();
-      const appliedConversionFilter = shouldQueryConversionFilter;
-      if (convRows !== null) {
-        for (const row of convRows) {
-          const cid = row.campaign?.id;
-          if (cid !== undefined && cid.length > 0) {
-            const existing = conversionsByCampaign.get(cid);
-            conversionsByCampaign.set(cid, {
-              conversions: (existing?.conversions ?? 0) + (row.metrics?.conversions ?? 0),
-              conversionsValue:
-                (existing?.conversionsValue ?? 0) + (row.metrics?.conversionsValue ?? 0),
-            });
-          }
-        }
-      }
+      const appliedConversionFilter = filteredAction !== null;
+      const conversionsByCampaign = indexGoogleConversions(convRows, (row) => {
+        const cid = row.campaign?.id;
+
+        return cid !== undefined && cid.length > 0 ? cid : null;
+      });
 
       return rows.flatMap((row) => {
         const id = row.campaign?.id;
@@ -499,19 +624,18 @@ export const makeGoogleAdsAdapter = (
           return [];
         }
 
-        const filteredConv = conversionsByCampaign.get(id);
-        const conversions = appliedConversionFilter
-          ? (filteredConv?.conversions ?? 0)
-          : (row.metrics?.conversions ?? 0);
-        const conversionsValue = appliedConversionFilter
-          ? (filteredConv?.conversionsValue ?? 0)
-          : (row.metrics?.conversionsValue ?? 0);
+        const { conversions, conversionsValue } = resolveGoogleConversionPair(
+          row,
+          id,
+          appliedConversionFilter,
+          conversionsByCampaign,
+        );
 
         return [
           {
             attributionWindow,
             campaignName: row.campaign?.name ?? id,
-            clicks: Number.parseInt(row.metrics?.clicks ?? "0", 10) || 0,
+            clicks: parseNonNegGoogleCount(row.metrics?.clicks),
             conversionAction,
             conversionValueUsdCents: Math.max(
               0,
@@ -520,12 +644,71 @@ export const makeGoogleAdsAdapter = (
             conversions,
             currency,
             externalCampaignId: id,
-            impressions: Number.parseInt(row.metrics?.impressions ?? "0", 10) || 0,
+            impressions: parseNonNegGoogleCount(row.metrics?.impressions),
             network: "google" as const,
             spendUsdCents: microsToMinor(row.metrics?.costMicros, currency),
           },
         ];
       });
+    }, Effect.tapError(recordAdAdapterErrorMetric)),
+
+    fetchDailyCampaignMetrics: Effect.fn(function* ({
+      attributionWindow,
+      conversionAction,
+      credentials,
+      since,
+      until,
+    }) {
+      const range = yield* validateDailyMetricRange("google", since, until);
+      const currency = yield* requireAdCurrency("google", credentials.currency);
+      const httpClient = yield* resolveHttpClient();
+      const creds = GcpCredentials.fromAccessToken({
+        accessToken: credentials.accessToken,
+      });
+      const customerId = credentials.externalAccountId.replaceAll("-", "");
+      const loginCustomerId = credentials.loginCustomerId?.replaceAll("-", "");
+      const filteredAction = yield* parseGoogleConversionFilter(conversionAction);
+
+      const searchPages = (query: string) =>
+        searchGoogleAdsAllPages({ creds, customerId, httpClient, loginCustomerId, query });
+
+      const mainQuery = searchPages(
+        `SELECT campaign.id, campaign.name, segments.date, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions, metrics.conversions_value FROM campaign WHERE segments.date BETWEEN '${range.since}' AND '${range.until}'`,
+      );
+
+      const convQuery =
+        filteredAction !== null
+          ? searchPages(
+              `SELECT campaign.id, segments.date, metrics.conversions, metrics.conversions_value FROM campaign WHERE segments.date BETWEEN '${range.since}' AND '${range.until}' AND segments.conversion_action_name = '${filteredAction}'`,
+            ).pipe(
+              Effect.mapError(
+                (classified) =>
+                  new AdAdapterError({
+                    kind: classified.kind,
+                    network: "google",
+                    reason: `Google Ads daily conversion_action filter query failed for "${filteredAction}": ${classified.reason}`,
+                  }),
+              ),
+            )
+          : Effect.succeed(null);
+
+      const [rows, convRows] = yield* Effect.all([mainQuery, convQuery], {
+        concurrency: 2,
+      });
+
+      const conversionsByCampaignDay = indexGoogleConversions(convRows, extractGoogleDailyKey);
+      const hasFilter = filteredAction !== null;
+
+      return rows.flatMap((row) =>
+        buildGoogleDailyRow({
+          attributionWindow,
+          conversionAction,
+          conversionsByKey: conversionsByCampaignDay,
+          currency,
+          hasFilter,
+          row,
+        }),
+      );
     }, Effect.tapError(recordAdAdapterErrorMetric)),
 
     network: "google",

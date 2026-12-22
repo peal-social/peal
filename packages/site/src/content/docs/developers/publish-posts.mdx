@@ -1,6 +1,10 @@
 ---
 title: Publish posts
 description: Check, create, schedule, and follow a post across several networks from your code.
+sources:
+  - packages/domain/src/publishing/Post.aggregate.ts
+  - packages/shared/src/TargetOptions.ts
+  - packages/server/src/workers/PostDispatchWorker.ts
 ---
 
 If you haven't sent a request yet, start with the [API quickstart](/docs/api-quickstart).
@@ -104,7 +108,7 @@ Each network's options are on its [platform page](/docs/platforms). The API acce
 
 ## Post a thread
 
-Send several `parts`. On X, Bluesky, and Threads they become a thread. On LinkedIn, Instagram, Facebook, and YouTube, the second part becomes the first comment. Media belongs on the first part.
+Send several `parts`. On X, Bluesky, and Threads they become a thread. On LinkedIn, Instagram, and Facebook, the second part becomes the first comment. On YouTube, set `firstComment` on the target instead. Media belongs on the first part.
 
 ## Schedule it
 

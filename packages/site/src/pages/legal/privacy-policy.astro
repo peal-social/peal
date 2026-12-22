@@ -7,6 +7,7 @@ const sections: readonly LegalTocItem[] = [
   { id: "information-we-collect", label: "Information We Collect" },
   { id: "how-we-use-your-information", label: "How We Use Your Information" },
   { id: "google-youtube-api-services", label: "Google & YouTube API Services" },
+  { id: "facebook-permissions", label: "Facebook Permissions" },
   { id: "how-we-share-your-information", label: "How We Share Your Information" },
   { id: "sub-processors", label: "Sub-Processors" },
   { id: "data-retention", label: "Data Retention" },
@@ -23,7 +24,7 @@ const sections: readonly LegalTocItem[] = [
   title="Privacy Policy"
   description="How Peal collects, encrypts, uses, and retains personal and workspace data across peal.social and Peal Cloud, including Google and YouTube API Services disclosures."
   effectiveDate="December 15, 2026"
-  lastUpdated="December 19, 2026"
+  lastUpdated="December 22, 2026"
   sections={sections}
 >
   <h2 id="introduction">Introduction</h2>
@@ -40,11 +41,14 @@ const sections: readonly LegalTocItem[] = [
   <ul>
     <li>
       Account registration details (name, email address, workspace name, and
-      authentication credentials managed via Better Auth).
+      authentication credentials managed via Better Auth, including optional
+      Google Sign-In or GitHub Sign-In). Active sessions also store your IP
+      address and browser user agent.
     </li>
     <li>
-      Connected social media OAuth tokens and ad account read/propose
-      credentials encrypted at rest with <code>PEAL_ENCRYPTION_KEY</code>.
+      Connected social media OAuth tokens and ad account credentials (Meta Ads,
+      Google Ads, and TikTok Ads) encrypted at rest with{" "}
+      <code>PEAL_ENCRYPTION_KEY</code>.
     </li>
     <li>
       Draft posts, media assets uploaded to S3/R2 storage, client review
@@ -63,13 +67,21 @@ const sections: readonly LegalTocItem[] = [
       status codes, API/MCP tool audit logs, and redacted error diagnostics).
     </li>
     <li>
-      On Peal Cloud only, first-party relayed product analytics, scrubbed client
-      runtime error metadata (with query strings, tokens, and emails removed;
-      zero stack locals or form inputs), and input-masked session diagnostics.
+      On Peal Cloud, PostHog EU product analytics across the app (
+      <code>app.peal.social</code>, relayed via <code>/pulse/site/e/</code>) and
+      Peal servers. In the app, PostHog records page views, clicks, scrubbed
+      client runtime errors, and screen recordings (text you type into fields is
+      masked in recordings; other text on the screen is not). When you are
+      signed in, events are linked to your user ID, name, email address, and
+      workspace, and Peal forwards the visitor&apos;s IP address to PostHog. Our
+      servers also send sign-up, account-connection, and billing events linked
+      to your user or workspace ID. To object, email{" "}
+      <a href="mailto:privacy@peal.social">privacy@peal.social</a>.
     </li>
     <li>
-      Browser essentials required for session security, CSRF protection, and
-      your saved color-theme preference (<code>peal:theme</code>).
+      Sign-in and security cookies on <code>api.peal.social</code> and browser
+      storage for preferences (such as <code>peal:theme</code>) and cached
+      workspace data.
     </li>
   </ul>
 
@@ -81,7 +93,8 @@ const sections: readonly LegalTocItem[] = [
     </li>
     <li>
       Enforce workspace spend caps, human-session approval gates, live
-      read-back verification, and 1-click rollback on Meta and Google Ads.
+      read-back verification, and 1-click rollback on Meta Ads, Google Ads, and
+      TikTok Ads.
     </li>
     <li>
       Maintain security audit trails for team members, client{" "}
@@ -152,10 +165,18 @@ const sections: readonly LegalTocItem[] = [
     <li>
       <code>https://www.googleapis.com/auth/youtube.readonly</code>: Used
       strictly to read your connected channel&apos;s profile details (channel
-      ID, title, custom URL), verify live publication status, and display basic
-      public video counts (views, likes, and comment counts) for videos on your
-      channel. Peal does not request YouTube Analytics watch-time scopes and
-      does not access or display watch-time analytics metrics.
+      ID, title, custom URL), verify live publication status, and store basic
+      public video counts (views, likes, and comment counts) as daily post
+      metric snapshots for up to 29 days (purged within an hour of
+      disconnecting). Peal does not request YouTube Analytics watch-time scopes
+      and does not access or store watch-time analytics metrics.
+    </li>
+    <li>
+      <code>https://www.googleapis.com/auth/youtube.force-ssl</code>: Used only
+      to post the optional first comment that a workspace member writes for a
+      video, after that video is published. Google&apos;s description of this
+      permission also covers editing and deleting videos, ratings, comments and
+      captions. Peal does not use it for any of those.
     </li>
     <li>
       <code>https://www.googleapis.com/auth/adwords</code>: Used to list
@@ -173,16 +194,21 @@ const sections: readonly LegalTocItem[] = [
     <code>HumanSessionRequired</code>). Any post targeting a YouTube channel
     submitted via an API key, external OAuth application, or Remote MCP AI agent
     cannot auto-publish or schedule unattended — it is blocked until a human
-    workspace member reviews the video, title, description, and visibility and
-    explicitly approves it in person. Unattended YouTube comment automations and
-    automated YouTube reply workflows are disabled.
+    workspace member reviews the video, title, description, visibility, and any
+    optional first comment and explicitly approves it in person. Peal does not
+    reply to, moderate or automatically generate YouTube comments. The only
+    comment it posts is the optional first comment on your own video, which a
+    person approves together with the video.
   </p>
 
   <h3>Revoking Google &amp; YouTube access</h3>
   <p>
     You can disconnect your YouTube channel or Google Ads account at any time in
-    Peal workspace settings, which deletes the encrypted OAuth tokens
-    immediately. You can also revoke Peal&apos;s access directly in your{" "}
+    Peal workspace settings, which deletes the stored OAuth tokens immediately,
+    stops publishing and syncing, and purges synced YouTube post metric
+    snapshots within an hour. Saved posts and the latest saved metrics for each
+    post remain in the workspace until you delete the workspace or ask us to
+    remove them. You can also revoke Peal&apos;s access directly in your{" "}
     <a
       href="https://myaccount.google.com/permissions"
       target="_blank"
@@ -192,6 +218,34 @@ const sections: readonly LegalTocItem[] = [
     </a>{" "}
     or request deletion via our{" "}
     <a href="/legal/data-deletion">User Data Deletion Instructions</a>.
+  </p>
+
+  <h2 id="facebook-permissions">Facebook permissions we request</h2>
+  <ul>
+    <li>
+      <code>pages_show_list</code>: lists the Pages you manage so you can choose
+      one.
+    </li>
+    <li>
+      <code>pages_read_engagement</code>: reads the posts Peal published and
+      your Page&apos;s recent posts.
+    </li>
+    <li>
+      <code>pages_manage_posts</code>: publishes the posts you schedule.
+    </li>
+    <li>
+      <code>pages_manage_engagement</code>: posts the optional first comment you
+      write for your own post.
+    </li>
+    <li>
+      <code>pages_read_user_content</code>: required by Meta alongside{" "}
+      <code>pages_manage_engagement</code>. Peal does not read or store
+      visitors&apos; posts, comments or ratings.
+    </li>
+  </ul>
+  <p>
+    Remove access in Facebook&apos;s Business Integrations settings, or
+    disconnect the Page in Peal.
   </p>
 
   <h2 id="how-we-share-your-information">How We Share Your Information</h2>
@@ -215,54 +269,79 @@ const sections: readonly LegalTocItem[] = [
 
   <h2 id="sub-processors">Sub-Processors (Peal Cloud)</h2>
   <p>
-    Peal Cloud uses the following EU-first infrastructure and telemetry
-    sub-processors to run <strong>peal.social</strong> and{" "}
-    <strong>app.peal.social</strong>. None of these sub-processors receive data
-    from self-hosted deployments.
+    Peal Cloud uses the following infrastructure and telemetry sub-processors to
+    run <strong>peal.social</strong> and <strong>app.peal.social</strong>. Peal
+    Cloud receives no data from self-hosted deployments. Services you configure
+    yourself do.
   </p>
   <ul>
     <li>
       <strong>Scaleway</strong> (EU &mdash; France): Cloud compute (
       <code>Start-2-L</code>) and PostgreSQL database hosting for the Peal Cloud
-      API, background workers, and encrypted workspace records.
+      API, background workers, and workspace records.
     </li>
     <li>
-      <strong>Cloudflare R2</strong> (EU jurisdiction, <code>weur</code>): Edge
-      TLS/DNS delivery and zero-recompression object storage for uploaded media
-      assets.
+      <strong>Cloudflare</strong>: DNS, TLS, traffic routing for the app and
+      API, website hosting, and media storage in the EU (R2,{" "}
+      <code>weur</code>).
     </li>
     <li>
       <strong>Axiom EU</strong> (<code>cloud.eu-central-1.aws</code>):
       Operational logs, traces, and metrics with automatic secret and exception
-      redaction prior to ingestion.
+      redaction prior to ingestion, kept for 30 days.
     </li>
     <li>
       <strong>PostHog EU</strong> (<code>eu.i.posthog.com</code> /{" "}
       <code>eu.posthog.com</code>): First-party relayed (
-      <code>/pulse/site/e/</code>) product analytics, workspace funnel events,
-      scrubbed client error metadata, and input-masked session recordings (all
-      inputs masked).
+      <code>/pulse/site/e/</code>) product analytics in the app (page views,
+      clicks, scrubbed client error metadata, and screen recordings where text
+      you type into fields is masked; other text on the screen is not) plus
+      server-side product events. When you are signed in, app events are linked
+      to your user ID, name, email address, and workspace, and Peal forwards the
+      visitor&apos;s IP address to PostHog. Our servers also send sign-up,
+      account-connection, and billing events linked to your user or workspace
+      ID. To object, email{" "}
+      <a href="mailto:privacy@peal.social">privacy@peal.social</a>.
     </li>
     <li>
-      <strong>Resend EU</strong> (<code>eu-west-1</code>): Transactional email
-      delivery for authentication, team invitations, review-batch notifications,
-      and reconnect alerts.
+      <strong>Resend</strong>: Transactional email delivery for authentication,
+      team invitations, review-batch notifications, and reconnect alerts.
     </li>
     <li>
-      <strong>Stripe</strong> (EU &mdash; France head office): Flat USD
-      subscription billing, invoicing, payment-failure/dispute/refund webhooks,
-      and payment processing; card details are handled directly by Stripe and
-      never touch Peal servers.
+      <strong>Stripe</strong>: Flat USD subscription billing, invoicing,
+      payment-failure/dispute/refund webhooks, and payment processing; card
+      details are handled directly by Stripe and never touch Peal servers.
     </li>
   </ul>
 
   <h2 id="data-retention">Data Retention</h2>
   <p>
-    Workspace data, scheduled queues, and Change Sheet audit logs remain active
-    while your account is open. Upon workspace deletion, encrypted OAuth tokens
-    are revoked immediately and workspace records are permanently purged from
-    active databases within 30 days, with encrypted backups rotating out within
-    90 days.
+    We keep your workspace data while your account is open. When you delete a
+    workspace, Peal queues a deletion job straight away. It cancels the
+    subscription and deletes the stored tokens, posts, media, analytics, logs
+    and audit records for that workspace from our live systems. We complete this
+    within 30 days. One marker containing no personal data stays, so the deleted
+    workspace cannot be recreated by mistake.
+  </p>
+  <p>
+    Organic post analytics snapshots are retained for up to 29 days for YouTube
+    and X, and up to 90 days for all other connected social platforms. When you
+    disconnect a single account, Peal deletes its stored tokens, stops
+    publishing and syncing, and purges its synced organic post analytics
+    snapshots within an hour. If you opt out of X analytics, Peal stops syncing
+    X metrics and purges that account&apos;s snapshots within an hour; the
+    account stays connected for publishing. Saved posts and the latest saved
+    metrics for each post remain in the workspace until you delete the workspace
+    or ask us to remove them.
+  </p>
+  <p>
+    To remove one account&apos;s data, email{" "}
+    <a href="mailto:privacy@peal.social">privacy@peal.social</a>. We delete
+    YouTube data within 7 days of your request and other data within 30 days.
+  </p>
+  <p>
+    Operational logs and traces are kept for 30 days. Stripe keeps billing
+    records for as long as tax and accounting law requires.
   </p>
 
   <h2 id="your-rights">Your Rights &amp; Data Deletion</h2>
@@ -284,17 +363,19 @@ const sections: readonly LegalTocItem[] = [
 
   <h2 id="cookies">Cookies</h2>
   <p>
-    Peal uses strictly necessary authentication cookies on{" "}
-    <code>app.peal.social</code> and local storage (<code>peal:theme</code>,
-    <code>peal:tabs:*</code>) for UI preferences. See our{" "}
+    Peal uses sign-in and security cookies on <code>api.peal.social</code>,
+    browser storage for preferences and cached workspace data, and PostHog
+    analytics in the app. See our{" "}
     <a href="/legal/cookie-policy">Cookie Policy</a> for details.
   </p>
 
   <h2 id="security">Security</h2>
   <p>
-    All traffic is encrypted in transit via TLS. Sensitive OAuth and API
-    credentials are encrypted at rest using workspace-isolated keys. Live paid
-    ad mutations require an authenticated human browser session
+    All traffic is encrypted in transit via TLS. Access tokens, refresh tokens,
+    X app secrets and webhook signing secrets are encrypted with AES-256-GCM
+    before they are stored. One encryption key protects all workspaces on Peal
+    Cloud. Peal checks that a stored credential belongs to the workspace using
+    it. Live paid ad mutations require an authenticated human browser session
     (<code>HumanSessionRequired</code>) and cannot be executed by API or MCP
     bearer tokens alone.
   </p>

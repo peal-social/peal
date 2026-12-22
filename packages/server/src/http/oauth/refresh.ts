@@ -3,9 +3,10 @@ import * as Effect from "effect/Effect";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import type { StoredAdCredential, StoredSocialCredential } from "../../auth/TokenVault.ts";
-import { TokenVault } from "../../auth/TokenVault.ts";
+import { TokenVault, isPermanentVaultCredentialError } from "../../auth/TokenVault.ts";
 import { ServerConfig } from "../../config/ServerConfig.ts";
 import { PublicHttp, validateOutboundUrl } from "../../outbound/PublicHttp.ts";
 import { stripTrailingSlashes } from "../../shared/ServerHelpers.ts";
@@ -33,6 +34,7 @@ export class OAuthTokenRefreshError extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("OAuthTokenRefreshError", {
   code: Schema.Literals([
+    "credential_store_error",
     "http_error",
     "invalid_response",
     "no_refresh_token",
@@ -44,10 +46,111 @@ export class OAuthTokenRefreshError extends Schema.TaggedError<
 export interface RefreshedOAuthToken {
   readonly accessToken: Redacted.Redacted<string>;
   readonly expiresAtMs: number | null;
+  readonly oauthClientId?: string | null;
   readonly providerUserId?: string | null;
   readonly refreshToken: Redacted.Redacted<string> | null;
   readonly scopes?: string;
 }
+
+interface OAuthClientPair {
+  readonly clientId: string;
+  readonly clientSecret: string;
+}
+
+type ResolvedRefreshCredentials =
+  | { readonly _tag: "ok"; readonly creds: OAuthClientPair }
+  | { readonly _tag: "store_error"; readonly reason: string }
+  | { readonly _tag: "unconfigured" };
+
+const selectXRefreshCredentials = (input: {
+  readonly byoCreds: OAuthClientPair | null;
+  readonly platformCreds: OAuthClientPair | null;
+  readonly storedClientId: string | null;
+}): ResolvedRefreshCredentials => {
+  const { byoCreds, platformCreds, storedClientId } = input;
+  if (storedClientId === null) {
+    const fallbackCreds = byoCreds ?? platformCreds;
+
+    return fallbackCreds !== null
+      ? { _tag: "ok" as const, creds: fallbackCreds }
+      : { _tag: "unconfigured" as const };
+  }
+
+  if (byoCreds !== null && storedClientId === byoCreds.clientId) {
+    return { _tag: "ok" as const, creds: byoCreds };
+  }
+  if (platformCreds !== null && storedClientId === platformCreds.clientId) {
+    return { _tag: "ok" as const, creds: platformCreds };
+  }
+
+  return { _tag: "unconfigured" as const };
+};
+
+const resolveXRefreshCredentials = (input: {
+  readonly config: ServerConfig["Service"];
+  readonly stored: StoredSocialCredential;
+  readonly vault: TokenVault["Service"];
+}): Effect.Effect<ResolvedRefreshCredentials> =>
+  Effect.gen(function* () {
+    const platformCreds = resolveSocialAppCredentials(input.config, "x", null);
+    const storedClientId = input.stored.oauthClientId ?? null;
+
+    // Platform-issued tokens never need the workspace's BYO secret, so a corrupt or
+    // temporarily unreadable BYO row cannot block refreshing a platform-issued X token.
+    if (
+      storedClientId !== null &&
+      platformCreds !== null &&
+      storedClientId === platformCreds.clientId
+    ) {
+      return { _tag: "ok" as const, creds: platformCreds };
+    }
+
+    const byoResult = yield* input.vault
+      .getByoXAppCredentials(input.stored.workspaceId)
+      .pipe(Effect.result);
+    if (Result.isFailure(byoResult)) {
+      if (isPermanentVaultCredentialError(byoResult.failure)) {
+        return { _tag: "unconfigured" as const };
+      }
+
+      return { _tag: "store_error" as const, reason: byoResult.failure.reason };
+    }
+
+    const byoXApp = byoResult.success;
+    const byoCreds =
+      byoXApp !== null
+        ? { clientId: byoXApp.clientId, clientSecret: Redacted.value(byoXApp.clientSecret) }
+        : null;
+
+    return selectXRefreshCredentials({
+      byoCreds,
+      platformCreds,
+      storedClientId,
+    });
+  });
+
+const resolveSocialRefreshCredentials = (input: {
+  readonly config: ServerConfig["Service"];
+  readonly stored: StoredSocialCredential;
+  readonly vault: TokenVault["Service"];
+}): Effect.Effect<ResolvedRefreshCredentials> => {
+  if (input.stored.platform === "x") {
+    return resolveXRefreshCredentials(input);
+  }
+
+  const loginKind =
+    input.stored.platform === "linkedin"
+      ? inferLinkedInLoginKind({
+          externalAccountId: input.stored.credentials.externalAccountId,
+          scopes: input.stored.scopes,
+        })
+      : null;
+  const creds = resolveSocialAppCredentials(input.config, input.stored.platform, null, loginKind);
+
+  return Effect.succeed(
+    creds !== null ? { _tag: "ok" as const, creds } : { _tag: "unconfigured" as const },
+  );
+};
 
 const executeTokenRefreshRequest = (
   publicHttp: PublicHttp["Service"],
@@ -402,29 +505,12 @@ export const canAutoRefreshSocialToken = (
       return rawRefresh.length > 0;
     }
 
-    const byoXApp =
-      stored.platform === "x"
-        ? yield* vault
-            .getByoXAppCredentials(stored.workspaceId)
-            .pipe(Effect.orElseSucceed(() => null))
-        : null;
-    const loginKind =
-      stored.platform === "linkedin"
-        ? inferLinkedInLoginKind({
-            externalAccountId: stored.credentials.externalAccountId,
-            scopes: stored.scopes,
-          })
-        : null;
-    const creds = resolveSocialAppCredentials(
-      config,
-      stored.platform,
-      byoXApp !== null
-        ? { clientId: byoXApp.clientId, clientSecret: Redacted.value(byoXApp.clientSecret) }
-        : null,
-      loginKind,
-    );
-    if (creds === null) {
+    const resolved = yield* resolveSocialRefreshCredentials({ config, stored, vault });
+    if (resolved._tag === "unconfigured") {
       return false;
+    }
+    if (resolved._tag === "store_error") {
+      return rawRefresh.length > 0;
     }
 
     if (
@@ -500,33 +586,20 @@ export const refreshSocialOAuthToken = (
       return yield* refreshBlueskyAppSession(stored, rawRefresh, nowMs, publicHttp);
     }
 
-    const byoXApp =
-      stored.platform === "x"
-        ? yield* vault
-            .getByoXAppCredentials(stored.workspaceId)
-            .pipe(Effect.orElseSucceed(() => null))
-        : null;
-    const loginKind =
-      stored.platform === "linkedin"
-        ? inferLinkedInLoginKind({
-            externalAccountId: stored.credentials.externalAccountId,
-            scopes: stored.scopes,
-          })
-        : null;
-    const creds = resolveSocialAppCredentials(
-      config,
-      stored.platform,
-      byoXApp !== null
-        ? { clientId: byoXApp.clientId, clientSecret: Redacted.value(byoXApp.clientSecret) }
-        : null,
-      loginKind,
-    );
-    if (creds === null) {
+    const resolved = yield* resolveSocialRefreshCredentials({ config, stored, vault });
+    if (resolved._tag === "store_error") {
+      return yield* new OAuthTokenRefreshError({
+        code: "credential_store_error",
+        reason: `Failed to read BYO X app credentials: ${resolved.reason}`,
+      });
+    }
+    if (resolved._tag === "unconfigured") {
       return yield* new OAuthTokenRefreshError({
         code: "unconfigured_credentials",
         reason: `OAuth client credentials for "${stored.platform}" are not configured`,
       });
     }
+    const creds = resolved.creds;
 
     if (stored.platform === "threads") {
       const exchangeToken = resolveSelfExchangeToken({
@@ -629,7 +702,7 @@ export const refreshSocialOAuthToken = (
 
     const rawText = yield* executeTokenRefreshRequest(publicHttp, stored.platform, request);
 
-    return yield* parseOAuthRefreshResponse({
+    const refreshed = yield* parseOAuthRefreshResponse({
       existingProviderUserId: stored.providerUserId ?? null,
       existingRefreshToken: stored.refreshToken,
       nowMs,
@@ -637,6 +710,8 @@ export const refreshSocialOAuthToken = (
       rawText,
       selfExtendingToken: false,
     });
+
+    return stored.platform === "x" ? { ...refreshed, oauthClientId: creds.clientId } : refreshed;
   });
 
 /**

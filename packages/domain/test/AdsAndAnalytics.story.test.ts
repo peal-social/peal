@@ -10,6 +10,8 @@ import {
   WorkspaceId,
 } from "@peal/shared/Ids";
 import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import {
   AdAccount,
@@ -64,12 +66,34 @@ import {
   adCampaignSnapshotKey,
   workspacePaidCampaignKey,
 } from "../src/analytics/Analytics.model.ts";
+import { PublishDispatcher } from "../src/publishing/PublishDispatcher.external.ts";
 import { humanMember, mcpMember, system } from "../src/shared/Actor.ts";
 import { CurrentActor } from "../src/shared/CurrentActor.context.ts";
 import { Forbidden, HumanSessionRequired } from "../src/shared/Rejections.ts";
 
+const NoopPublishDispatcher = PublishDispatcher.toLayer(
+  Effect.succeed({
+    cancelScheduledPublish: () => Effect.succeed({ cancelled: true }),
+    emitWebhook: () => Effect.succeed({ queued: true }),
+    emitWorkspaceEvent: () => Effect.succeed({ queued: true }),
+    enqueueLiveVerification: () => Effect.succeed({ queued: true }),
+    enqueueScheduledPublish: () => Effect.succeed({ queued: true }),
+  }),
+);
+
+let adWebhookTagSeq = 0;
+const expectAdWebhooks = (subjectId: string, count: number, workspaceId: WorkspaceId = wsId) =>
+  Array.from({ length: count }, () => {
+    adWebhookTagSeq += 1;
+    const tag = `ad_wh_${String(adWebhookTagSeq)}`;
+    return [
+      Story.call(tag, PublishDispatcher.emitWorkspaceEvent, { subjectId, workspaceId }),
+      Story.returned(tag, PublishDispatcher.emitWorkspaceEvent, { queued: true }),
+    ];
+  }).flat();
+
 const adsStory = Story.make(Ads, {
-  layer: AdsHandlers,
+  layer: AdsHandlers.pipe(Layer.provide(NoopPublishDispatcher)),
   stub: [AdExecutor],
 });
 
@@ -174,6 +198,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
           }),
         ),
         Story.replied({ proposalId }),
+        ...expectAdWebhooks(proposalId, 1),
         // Agent can NEVER self-approve spend!
         Story.when(
           new ApproveAdChange({
@@ -321,12 +346,15 @@ describe("Ads Change Sheet & Analytics separation", () => {
         Story.then(
           proposalRef,
           new AdChangeVerified({
+            adAccountId,
             liveVerifiedValue: "$75.00/day",
+            network: "meta",
             previousValueSnapshot: "$50.00/day",
             proposalId,
             workspaceId: wsId,
           }),
         ),
+        ...expectAdWebhooks(proposalId, 4),
         Story.view(
           WorkspaceAds,
           wsId,
@@ -368,10 +396,13 @@ describe("Ads Change Sheet & Analytics separation", () => {
         Story.then(
           proposalRef,
           new AdChangeRolledBack({
+            adAccountId,
+            network: "meta",
             proposalId,
             workspaceId: wsId,
           }),
         ),
+        ...expectAdWebhooks(proposalId, 3),
         Story.then(
           adAccountRef,
           new AdAccountCommittedSpendUpdated({
@@ -747,6 +778,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
           }),
         ),
         Story.replied({ proposalId: propA }),
+        ...expectAdWebhooks(propA, 1),
         Story.when(new ApproveAdChange({ adAccountId, proposalId: propA, workspaceId: wsId })),
         Story.then(
           AdChangeProposal.ref(propA),
@@ -795,12 +827,15 @@ describe("Ads Change Sheet & Analytics separation", () => {
         Story.then(
           AdChangeProposal.ref(propA),
           new AdChangeVerified({
+            adAccountId,
             liveVerifiedValue: "$40.00/day",
+            network: "meta",
             previousValueSnapshot: "$0/day",
             proposalId: propA,
             workspaceId: wsId,
           }),
         ),
+        ...expectAdWebhooks(propA, 4),
         // Propose $40/day on camp B -> cumulative ($400 + ($40+$40)*20 = $2,000 > $1,500) MUST reject
         // even if caller tries to spoof remainingDaysInMonth: 1!
         Story.when(
@@ -842,6 +877,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
           }),
         ),
         Story.replied({ proposalId: propB }),
+        ...expectAdWebhooks(propB, 1),
         Story.when(
           new ApproveAdChange({
             adAccountId,
@@ -897,6 +933,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
           }),
         ),
         Story.replied({ proposalId: propResumeZero }),
+        ...expectAdWebhooks(propResumeZero, 1),
         Story.when(
           new ApproveAdChange({
             adAccountId,
@@ -1017,6 +1054,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
         }),
       ),
       Story.replied({ proposalId: propInitial }),
+      ...expectAdWebhooks(propInitial, 1, wsId),
       Story.when(
         new ApproveAdChange({
           adAccountId,
@@ -1071,12 +1109,15 @@ describe("Ads Change Sheet & Analytics separation", () => {
       Story.then(
         AdChangeProposal.ref(propInitial),
         new AdChangeVerified({
+          adAccountId,
           liveVerifiedValue: "$50.00/day",
+          network: "meta",
           previousValueSnapshot: "$25.00/day",
           proposalId: propInitial,
           workspaceId: wsId,
         }),
       ),
+      ...expectAdWebhooks(propInitial, 4, wsId),
       // 2. Update SAME camp_1 to $60/day: replaces $50 -> $60 ($600 projected <= $900).
       // Previously double-counted ($50 + $60 = $110 -> $1100 > $900) and falsely rejected!
       Story.when(
@@ -1118,6 +1159,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
         }),
       ),
       Story.replied({ proposalId: propRaise }),
+      ...expectAdWebhooks(propRaise, 1, wsId),
       Story.when(
         new ApproveAdChange({
           adAccountId,
@@ -1172,12 +1214,15 @@ describe("Ads Change Sheet & Analytics separation", () => {
       Story.then(
         AdChangeProposal.ref(propRaise),
         new AdChangeVerified({
+          adAccountId,
           liveVerifiedValue: "$60.00/day",
+          network: "meta",
           previousValueSnapshot: "$50.00/day",
           proposalId: propRaise,
           workspaceId: wsId,
         }),
       ),
+      ...expectAdWebhooks(propRaise, 4, wsId),
     );
   });
 
@@ -1302,6 +1347,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
         }),
       ),
       Story.replied({ proposalId: propPause }),
+      ...expectAdWebhooks(propPause, 1, wsId),
       Story.when(
         new ApproveAdChange({
           adAccountId,
@@ -1356,12 +1402,15 @@ describe("Ads Change Sheet & Analytics separation", () => {
       Story.then(
         AdChangeProposal.ref(propPause),
         new AdChangeVerified({
+          adAccountId,
           liveVerifiedValue: "PAUSED",
+          network: "meta",
           previousValueSnapshot: "ACTIVE",
           proposalId: propPause,
           workspaceId: wsId,
         }),
       ),
+      ...expectAdWebhooks(propPause, 4, wsId),
     );
   });
 
@@ -1473,6 +1522,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
           }),
         ),
         Story.replied({ proposalId: propA }),
+        ...expectAdWebhooks(propA, 1, ws),
         Story.when(new ApproveAdChange({ adAccountId, proposalId: propA, workspaceId: ws })),
         Story.then(
           AdChangeProposal.ref(propA),
@@ -1521,12 +1571,15 @@ describe("Ads Change Sheet & Analytics separation", () => {
         Story.then(
           AdChangeProposal.ref(propA),
           new AdChangeVerified({
+            adAccountId,
             liveVerifiedValue: "$50.00/day",
+            network: "google",
             previousValueSnapshot: "$0/day",
             proposalId: propA,
             workspaceId: ws,
           }),
         ),
+        ...expectAdWebhooks(propA, 4, ws),
         Story.when(
           new ProposeAdChange({
             adAccountId,
@@ -1566,6 +1619,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
           }),
         ),
         Story.replied({ proposalId: propB }),
+        ...expectAdWebhooks(propB, 1, ws),
         Story.when(new ApproveAdChange({ adAccountId, proposalId: propB, workspaceId: ws })),
         Story.then(
           AdChangeProposal.ref(propB),
@@ -1614,12 +1668,15 @@ describe("Ads Change Sheet & Analytics separation", () => {
         Story.then(
           AdChangeProposal.ref(propB),
           new AdChangeVerified({
+            adAccountId,
             liveVerifiedValue: "$50.00/day",
+            network: "google",
             previousValueSnapshot: "$0/day",
             proposalId: propB,
             workspaceId: ws,
           }),
         ),
+        ...expectAdWebhooks(propB, 4, ws),
         // Stale SyncAdAccountMonthSpend reporting activeDailyBudgetCents=2000 MUST clamp to 10_000
         Story.provide(CurrentActor, system("metrics")),
         Story.when(
@@ -1683,6 +1740,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
           }),
         ),
         Story.replied({ proposalId: propFail }),
+        ...expectAdWebhooks(propFail, 1, ws),
         Story.when(new ApproveAdChange({ adAccountId, proposalId: propFail, workspaceId: ws })),
         Story.then(
           AdChangeProposal.ref(propFail),
@@ -1735,12 +1793,14 @@ describe("Ads Change Sheet & Analytics separation", () => {
             errorMessage: "Google Ads API rejected campaign budget",
             expectedTargetDailyBudgetCents: 4000,
             kind: "updateBudget",
+            network: "google",
             previousTargetDailyBudgetCents: 0,
             proposalId: propFail,
             targetRef: "campaign:camp_c",
             workspaceId: ws,
           }),
         ),
+        ...expectAdWebhooks(propFail, 4, ws),
         Story.then(
           accountRef,
           new AdAccountCommittedSpendUpdated({
@@ -1814,6 +1874,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
           }),
         ),
         Story.replied({ proposalId: propNegZeroCap }),
+        ...expectAdWebhooks(propNegZeroCap, 1, ws),
         Story.when(
           new ApproveAdChange({ adAccountId, proposalId: propNegZeroCap, workspaceId: ws }),
         ),
@@ -1853,12 +1914,15 @@ describe("Ads Change Sheet & Analytics separation", () => {
         Story.then(
           AdChangeProposal.ref(propNegZeroCap),
           new AdChangeVerified({
+            adAccountId,
             liveVerifiedValue: "free download",
+            network: "google",
             previousValueSnapshot: "",
             proposalId: propNegZeroCap,
             workspaceId: ws,
           }),
         ),
+        ...expectAdWebhooks(propNegZeroCap, 4, ws),
         // Pausing camp A at $0 cap succeeds AND preserves camp B's $50/day (committed drops 10_000 -> 5000)
         Story.when(
           new ProposeAdChange({
@@ -1899,6 +1963,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
           }),
         ),
         Story.replied({ proposalId: propPauseZeroCap }),
+        ...expectAdWebhooks(propPauseZeroCap, 1, ws),
         Story.when(
           new ApproveAdChange({ adAccountId, proposalId: propPauseZeroCap, workspaceId: ws }),
         ),
@@ -1949,12 +2014,15 @@ describe("Ads Change Sheet & Analytics separation", () => {
         Story.then(
           AdChangeProposal.ref(propPauseZeroCap),
           new AdChangeVerified({
+            adAccountId,
             liveVerifiedValue: "PAUSED",
+            network: "google",
             previousValueSnapshot: "ACTIVE",
             proposalId: propPauseZeroCap,
             workspaceId: ws,
           }),
         ),
+        ...expectAdWebhooks(propPauseZeroCap, 4, ws),
         // Spend-bearing updateBudget STILL rejects at $0 cap
         Story.when(
           new ProposeAdChange({
@@ -1995,6 +2063,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
           }),
         ),
         Story.replied({ proposalId: propBudgetZeroCap }),
+        ...expectAdWebhooks(propBudgetZeroCap, 1, ws),
         Story.when(
           new ApproveAdChange({ adAccountId, proposalId: propBudgetZeroCap, workspaceId: ws }),
         ),
@@ -2179,6 +2248,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
           }),
         ),
         Story.replied({ proposalId }),
+        ...expectAdWebhooks(proposalId, 1, ws),
         Story.when(new ApproveAdChange({ adAccountId, proposalId, workspaceId: ws })),
         Story.then(
           proposalRef,
@@ -2227,12 +2297,15 @@ describe("Ads Change Sheet & Analytics separation", () => {
         Story.then(
           proposalRef,
           new AdChangeVerified({
+            adAccountId,
             liveVerifiedValue: "5000",
+            network: "meta",
             previousValueSnapshot: "3000",
             proposalId,
             workspaceId: ws,
           }),
         ),
+        ...expectAdWebhooks(proposalId, 4, ws),
         Story.view(WorkspaceAds, ws, (view) => {
           expect(view.accounts[adAccountId]?.currency).toBe("JPY");
           expect(view.accounts[adAccountId]?.ceiling.currency).toBe("JPY");
@@ -2388,11 +2461,14 @@ describe("Ads Change Sheet & Analytics separation", () => {
         Story.then(
           proposalRef,
           new AdChangeRollbackFailed({
+            adAccountId,
             errorMessage: "Meta API 503 outage",
+            network: "meta",
             proposalId,
             workspaceId: ws,
           }),
         ),
+        ...expectAdWebhooks(proposalId, 2, ws),
         // Proposal returned to verified (NOT stuck in rolledBack!), committed spend stays 7500
         Story.view(WorkspaceAds, ws, (view) => {
           expect(view.proposals[proposalId]?.status).toBe("verified");
@@ -2430,10 +2506,13 @@ describe("Ads Change Sheet & Analytics separation", () => {
         Story.then(
           proposalRef,
           new AdChangeRolledBack({
+            adAccountId,
+            network: "meta",
             proposalId,
             workspaceId: ws,
           }),
         ),
+        ...expectAdWebhooks(proposalId, 3, ws),
         Story.then(
           accountRef,
           new AdAccountCommittedSpendUpdated({
@@ -2874,10 +2953,13 @@ describe("Ads Change Sheet & Analytics separation", () => {
         Story.then(
           twoPhaseRef,
           new AdChangeRolledBack({
+            adAccountId,
+            network: "meta",
             proposalId: twoPhaseProposalId,
             workspaceId: ws,
           }),
         ),
+        ...expectAdWebhooks(twoPhaseProposalId, 2, ws),
         Story.provide(CurrentActor, humanMember(ws, owner, "owner")),
         Story.view(WorkspaceAds, ws, (view) => {
           expect(view.proposals[twoPhaseProposalId]?.status).toBe("rolledBack");

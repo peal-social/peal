@@ -116,6 +116,7 @@ export class SocialAccount extends Domain.Aggregate("SocialAccount", {
       return [
         new SocialAccountDisconnected({
           platform: connection.platform,
+          ...(connection.profileId !== undefined ? { profileId: connection.profileId } : {}),
           socialAccountId: cmd.socialAccountId,
           workspaceId: cmd.workspaceId,
         }),
@@ -136,6 +137,7 @@ export class SocialAccount extends Domain.Aggregate("SocialAccount", {
       return [
         new AccountMarkedNeedsReconnect({
           platform: connection.platform,
+          ...(connection.profileId !== undefined ? { profileId: connection.profileId } : {}),
           reason: cmd.reason,
           socialAccountId: cmd.socialAccountId,
           workspaceId: cmd.workspaceId,
@@ -158,6 +160,7 @@ export class SocialAccount extends Domain.Aggregate("SocialAccount", {
         new TokenMarkedExpiringSoon({
           expiresAt: cmd.expiresAt,
           platform: connection.platform,
+          ...(connection.profileId !== undefined ? { profileId: connection.profileId } : {}),
           socialAccountId: cmd.socialAccountId,
           workspaceId: cmd.workspaceId,
         }),

@@ -522,8 +522,10 @@ export const OverviewView = <M>(h: Html.H<M>, options: OverviewViewOptions<M>) =
                       .children("Submit posts for review or share a zero-login client batch."),
                   )
               : h.div.class("flex flex-col").children(
-                  ...inReviewPosts.slice(0, 3).map((post) =>
-                    PealListRow(h, {
+                  ...inReviewPosts.slice(0, 3).map((post) => {
+                    const requiresFullReview = post.platforms.includes("youtube");
+
+                    return PealListRow(h, {
                       children: [
                         h.span
                           .class("truncate text-sm text-gray-900 dark:text-white")
@@ -533,14 +535,16 @@ export const OverviewView = <M>(h: Html.H<M>, options: OverviewViewOptions<M>) =
                       onPress: options.onOpenPost(post.id),
                       trailing: [
                         PealButton(h, {
-                          children: ["Approve"],
-                          onPress: options.onApprovePost(post.id),
+                          children: [requiresFullReview ? "Review" : "Approve"],
+                          onPress: requiresFullReview
+                            ? options.onOpenPost(post.id)
+                            : options.onApprovePost(post.id),
                           size: "sm",
                           variant: "secondary",
                         }),
                       ],
-                    }),
-                  ),
+                    });
+                  }),
                   ...reviewBatches.slice(0, 2).map((batch) =>
                     PealListRow(h, {
                       children: [
