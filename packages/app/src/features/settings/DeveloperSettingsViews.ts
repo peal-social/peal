@@ -17,6 +17,7 @@ import {
 import type { Html } from "effect/ui/html";
 import { formatUtcDateBucket, parseLogTimestampMs } from "../../app/AppHelpers.ts";
 import type { SampleDeveloperLog, SampleWorkspace } from "../../state/WorkspaceData.ts";
+import { webhookEventLabel } from "./WebhookEventCatalog.ts";
 
 type McpClientTab = "claude" | "cursor" | "codex" | "generic";
 type DevLogKindFilter = "all" | SampleDeveloperLog["kind"];
@@ -545,7 +546,7 @@ export const DeveloperWebhooksSettingsView = <M>(
           }),
         ],
         description:
-          "Webhooks deliver HMAC-SHA256 signed HTTP events whenever posts publish, fail, or require reconnection.",
+          "Webhooks deliver HMAC-SHA256 signed HTTP events for posts, reviews, social accounts, media, ad changes, and analytics.",
         icon: pealIcons.webhook,
         title: "Webhooks",
         variant: "webhooks",
@@ -592,20 +593,30 @@ export const DeveloperWebhooksSettingsView = <M>(
                   tone: hook.active ? "success" : "neutral",
                 }),
               ),
-              h.div.class("flex flex-wrap gap-1 md:col-span-3").children(
-                hook.events.slice(0, 2).map((eventName) =>
-                  PealBadge(h, {
-                    key: `${hook.id}-${eventName}`,
-                    label: eventName,
-                    tone: "neutral",
-                  }),
+              h.div
+                .attr("title", hook.events.join(", "))
+                .class("flex flex-wrap gap-1 md:col-span-3")
+                .children(
+                  hook.events.slice(0, 3).map((eventName) =>
+                    h.span
+                      .key(`${hook.id}-${eventName}`)
+                      .attr("title", webhookEventLabel(eventName))
+                      .children(
+                        PealBadge(h, {
+                          className: "font-mono text-[11px]",
+                          label: eventName,
+                          tone: "neutral",
+                        }),
+                      ),
+                  ),
+                  hook.events.length > 3 &&
+                    h.span.attr("title", hook.events.slice(3).join(", ")).children(
+                      PealBadge(h, {
+                        label: `+${String(hook.events.length - 3)}`,
+                        tone: "neutral",
+                      }),
+                    ),
                 ),
-                hook.events.length > 2 &&
-                  PealBadge(h, {
-                    label: `+${String(hook.events.length - 2)}`,
-                    tone: "neutral",
-                  }),
-              ),
               h.div.class("flex items-center justify-end gap-1.5 md:col-span-2").children(
                 hook.signingSecret.length > 0 &&
                   PealCopyButton(h, {

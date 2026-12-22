@@ -16,6 +16,9 @@ import type { LinkedInLoginKind, OAuthProvidersStatus } from "../../api/PealBack
 import type { ApiKeyScopePreset } from "../../app/AppHelpers.ts";
 import { allApiKeyScopes, isMemberRole } from "../../app/AppHelpers.ts";
 import type { SampleTeamMember, SampleWorkspace } from "../../state/WorkspaceData.ts";
+import { allWebhookEvents, webhookEventGroups } from "../settings/WebhookEventCatalog.ts";
+
+export { allWebhookEvents, webhookEventGroups };
 
 type ActiveModalKind =
   | "none"
@@ -33,14 +36,6 @@ type ActiveModalKind =
   | "cancelPlan"
   | "recoveryCodes"
   | "twoFactorSetup";
-
-export const allWebhookEvents: readonly string[] = [
-  "post.published",
-  "post.failed",
-  "social_account.reconnect_required",
-  "ad_change.proposed",
-  "ad_change.updated",
-];
 
 const isMediaTypeOption = (value: string): value is MediaType =>
   value === "video/mp4" ||
@@ -166,6 +161,132 @@ const isValidOAuthRedirect = (raw: string): boolean => {
   } catch {
     return false;
   }
+};
+
+const renderWebhookEventOption = <M>(
+  h: Html.H<M>,
+  options: {
+    readonly checked: boolean;
+    readonly eventType: string;
+    readonly label: string;
+    readonly onToggle: M;
+  },
+) =>
+  h.button
+    .key(`wh-evt-${options.eventType}`)
+    .attrs({
+      "aria-checked": options.checked ? "true" : "false",
+      role: "checkbox",
+      type: "button",
+    })
+    .class(
+      cx(
+        "flex w-full items-center justify-between gap-2.5 rounded-lg border px-3 py-2 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#415eee]/30",
+        options.checked
+          ? "border-[#415eee]/60 bg-[#eef1fe]/60 text-foreground dark:border-[#6c83f3]/60 dark:bg-[#415eee]/15"
+          : "border-border bg-card/70 text-foreground hover:border-zinc-400 dark:hover:border-zinc-600",
+      ),
+    )
+    .on("click", options.onToggle)
+    .children(
+      h.span
+        .class("min-w-0 flex-1")
+        .children(
+          h.span
+            .class("block truncate text-xs font-medium text-foreground")
+            .children(options.label),
+          h.span
+            .class("mt-0.5 block truncate font-mono text-[11px] text-muted-foreground")
+            .children(options.eventType),
+        ),
+      h.span
+        .attr("aria-hidden", "true")
+        .class(
+          cx(
+            "inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[10px] font-semibold",
+            options.checked
+              ? "border-[#415eee] bg-[#415eee] text-white"
+              : "border-border bg-background text-transparent",
+          ),
+        )
+        .children("✓"),
+    );
+
+const renderCreateWebhookModal = <M>(h: Html.H<M>, options: AppModalsOptions<M>, busy: boolean) => {
+  const trimmedUrl = options.webhookUrl.trim();
+  const selectedCanonicalCount = allWebhookEvents.filter((eventName) =>
+    options.webhookEvents.includes(eventName),
+  ).length;
+  const canSubmit = !busy && trimmedUrl.startsWith("https://") && options.webhookEvents.length > 0;
+
+  return PealModal(h, {
+    children: [
+      PealInput(h, {
+        id: "modal-webhook-url",
+        label: "Endpoint URL",
+        onInput: options.onChangeWebhookUrl,
+        placeholder: "https://hooks.company.example/peal-events",
+        type: "url",
+        value: options.webhookUrl,
+      }),
+      h.div.class("space-y-3").children(
+        h.div
+          .class("flex items-center justify-between gap-2")
+          .children(
+            h.span
+              .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
+              .children("Events"),
+            h.span
+              .class("text-xs tabular-nums text-muted-foreground")
+              .children(
+                `${String(selectedCanonicalCount)} of ${String(allWebhookEvents.length)} selected`,
+              ),
+          ),
+        h.div.class("space-y-3.5").children(
+          webhookEventGroups.map((group) =>
+            h.div
+              .key(`wh-group-${group.id}`)
+              .class("space-y-1.5")
+              .children(
+                h.p
+                  .class("text-[11px] font-semibold tracking-wide text-muted-foreground uppercase")
+                  .children(group.label),
+                h.div.class("grid grid-cols-1 gap-1.5 sm:grid-cols-2").children(
+                  group.events.map(({ eventType, label }) =>
+                    renderWebhookEventOption(h, {
+                      checked: options.webhookEvents.includes(eventType),
+                      eventType,
+                      label,
+                      onToggle: options.onToggleWebhookEvent(eventType),
+                    }),
+                  ),
+                ),
+              ),
+          ),
+        ),
+      ),
+    ],
+    description: "Receives signed Standard Webhooks payloads verified with HMAC-SHA256.",
+    footer: [
+      PealButton(h, {
+        children: ["Cancel"],
+        onPress: options.onClose,
+        size: "sm",
+        variant: "secondary",
+      }),
+      PealButton(h, {
+        children: ["Create webhook"],
+        disabled: !canSubmit,
+        onPress: options.onSubmitCreateWebhook,
+        size: "sm",
+        variant: "primary",
+      }),
+    ],
+    onClose: options.onClose,
+    open: true,
+    size: "lg",
+    title: "Create webhook",
+  });
 };
 
 /** Renders the active centered minimalist modal for creation, sharing, reveals, and destructive guards. */
@@ -749,82 +870,7 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
   }
 
   if (activeModal === "createWebhook") {
-    const trimmedUrl = options.webhookUrl.trim();
-    const canSubmit =
-      !busy && trimmedUrl.startsWith("https://") && options.webhookEvents.length > 0;
-
-    return PealModal(h, {
-      children: [
-        PealInput(h, {
-          id: "modal-webhook-url",
-          label: "Endpoint URL",
-          onInput: options.onChangeWebhookUrl,
-          placeholder: "https://hooks.company.example/peal-events",
-          type: "url",
-          value: options.webhookUrl,
-        }),
-        h.div.class("space-y-2").children(
-          h.span
-            .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
-            .children("Events"),
-          h.div.class("space-y-1.5").children(
-            allWebhookEvents.map((eventName) => {
-              const checked = options.webhookEvents.includes(eventName);
-
-              return h.button
-                .key(`wh-evt-${eventName}`)
-                .attrs({
-                  "aria-checked": checked ? "true" : "false",
-                  role: "checkbox",
-                  type: "button",
-                })
-                .class(
-                  cx(
-                    "flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left text-xs transition-colors cursor-pointer",
-                    checked
-                      ? "border-foreground/50 bg-card text-foreground"
-                      : "border-border bg-card/70 text-muted-foreground hover:border-zinc-400 dark:hover:border-zinc-600",
-                  ),
-                )
-                .on("click", options.onToggleWebhookEvent(eventName))
-                .children(
-                  h.span.class("font-mono text-[11px] font-medium").children(eventName),
-                  h.span
-                    .attr("aria-hidden", "true")
-                    .class(
-                      cx(
-                        "inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[10px] font-semibold",
-                        checked
-                          ? "border-foreground bg-foreground text-background"
-                          : "border-border bg-background text-transparent",
-                      ),
-                    )
-                    .children("✓"),
-                );
-            }),
-          ),
-        ),
-      ],
-      description: "Receives signed Standard Webhooks payloads verified with HMAC-SHA256.",
-      footer: [
-        PealButton(h, {
-          children: ["Cancel"],
-          onPress: options.onClose,
-          size: "sm",
-          variant: "secondary",
-        }),
-        PealButton(h, {
-          children: ["Create webhook"],
-          disabled: !canSubmit,
-          onPress: options.onSubmitCreateWebhook,
-          size: "sm",
-          variant: "primary",
-        }),
-      ],
-      onClose: options.onClose,
-      open: true,
-      title: "Create webhook",
-    });
+    return renderCreateWebhookModal(h, options, busy);
   }
 
   if (activeModal === "uploadMedia") {

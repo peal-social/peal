@@ -295,9 +295,10 @@ const BlueskyConnectResponseSchema = Schema.Struct({
   socialAccountId: Schema.String,
 });
 
-const ByoXAppResponseSchema = Schema.Struct({
+export const ByoXAppResponseSchema = Schema.Struct({
   clientId: Schema.optional(Schema.NullOr(Schema.String)),
   configured: Schema.Boolean,
+  connectionsOnOtherClient: Schema.optional(Schema.Finite),
   updatedAtIso: Schema.optional(Schema.NullOr(Schema.String)),
 });
 
