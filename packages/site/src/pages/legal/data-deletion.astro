@@ -106,10 +106,13 @@ const sections: readonly LegalTocItem[] = [
   <p>
     To delete your personal account, choose <strong>Delete Account</strong> in
     account settings. Deleting your account removes your user profile, workspace
-    memberships, API keys, and sign-in data; it does not queue a workspace
-    erasure job or delete stored social/ad tokens for a workspace. If you own a
-    workspace and want its tokens, posts, media, and analytics erased, delete
-    the workspace first using the steps above.
+    memberships, and sign-in data, and revokes your API keys. Revoked key
+    records stay with the workspace until it is deleted. It does not queue a
+    workspace erasure job or delete stored social/ad tokens for a workspace. If
+    you are the sole owner of a shared workspace, promote another owner, remove
+    other members, or delete the workspace first before deleting your personal
+    account. If you own a workspace and want its tokens, posts, media, and
+    analytics erased, delete the workspace first using the steps above.
   </p>
 
   <h2 id="revoke-on-meta">Revoke on Facebook, Instagram &amp; Threads</h2>

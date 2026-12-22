@@ -76,6 +76,8 @@ const collectProductionSyncKeys = (
 
 const normalizeMarkupText = (source: string): string =>
   source
+    .replaceAll(/\{\s*" "\s*\}/gu, " ")
+    .replaceAll("&nbsp;", " ")
     .replaceAll(/<[^>]+>/gu, " ")
     .replaceAll(/\s+/gu, " ")
     .trim();
