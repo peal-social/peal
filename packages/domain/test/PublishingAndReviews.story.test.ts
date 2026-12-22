@@ -84,6 +84,7 @@ import {
   InvalidReviewToken,
   RecordReviewDecision,
   ReviewBatch,
+  ReviewBatchAlreadyExists,
   ReviewBatchClosed,
   ReviewBatchCreated,
   ReviewDecisionRecorded,
@@ -102,8 +103,35 @@ const publishingStory = Story.make(Publishing, {
   stub: [PublishDispatcher],
 });
 
+const NoopPublishDispatcher = PublishDispatcher.toLayer(
+  Effect.succeed({
+    cancelScheduledPublish: () => Effect.succeed({ cancelled: true }),
+    emitWebhook: () => Effect.succeed({ queued: true }),
+    emitWorkspaceEvent: () => Effect.succeed({ queued: true }),
+    enqueueLiveVerification: () => Effect.succeed({ queued: true }),
+    enqueueScheduledPublish: () => Effect.succeed({ queued: true }),
+  }),
+);
+
+let reviewWebhookTagSeq = 0;
+const expectReviewWebhooks = (subjectId: string, count = 1) =>
+  Array.from({ length: count }, () => {
+    reviewWebhookTagSeq += 1;
+    const tag = `rev_wh_${String(reviewWebhookTagSeq)}`;
+    return [
+      Story.call(tag, PublishDispatcher.emitWorkspaceEvent, { subjectId, workspaceId: wsId }),
+      Story.returned(tag, PublishDispatcher.emitWorkspaceEvent, { queued: true }),
+    ];
+  }).flat();
+
+const expectStubbedWorkspaceWebhook = (subjectId: string) =>
+  [
+    Story.call(PublishDispatcher.emitWorkspaceEvent, { subjectId, workspaceId: wsId }),
+    Story.succeed(PublishDispatcher.emitWorkspaceEvent, { queued: true }),
+  ] as const;
+
 const reviewsStory = Story.make(Reviews, {
-  layer: ReviewsHandlers,
+  layer: ReviewsHandlers.pipe(Layer.provide(NoopPublishDispatcher)),
 });
 
 const wsId = WorkspaceId.make("ws_pub");
@@ -164,6 +192,7 @@ describe("Publishing & Reviews models", () => {
           mediaRef,
           new MediaMarkedReady({
             byteSize: 4_200_000,
+            contentType: "video/mp4",
             durationMs: 28_000,
             height: 1920,
             mediaId,
@@ -172,6 +201,7 @@ describe("Publishing & Reviews models", () => {
             workspaceId: wsId,
           }),
         ),
+        ...expectStubbedWorkspaceWebhook(mediaId),
         Story.when(
           new CreatePost({
             idempotencyKey: "idem_1",
@@ -283,6 +313,18 @@ describe("Publishing & Reviews models", () => {
             platform: "tiktok",
             platformPostId: "tt_123",
             postId,
+            round: 1,
+            settledTargets: [
+              {
+                failureReason: null,
+                liveVerification: "pending",
+                permalink: "https://tiktok.com/@peal/video/123",
+                platform: "tiktok",
+                socialAccountId: saId,
+                status: "published",
+                targetId,
+              },
+            ],
             socialAccountId: saId,
             status: "published",
             targetId,
@@ -295,6 +337,7 @@ describe("Publishing & Reviews models", () => {
           workspaceId: wsId,
         }),
         Story.succeed(PublishDispatcher.emitWebhook, { queued: true }),
+        ...expectStubbedWorkspaceWebhook(postId),
         Story.call(PublishDispatcher.enqueueLiveVerification, {
           externalPostId: "tt_123",
           platform: "tiktok",
@@ -360,6 +403,19 @@ describe("Publishing & Reviews models", () => {
         }),
       ),
       Story.replied({ reviewBatchId: batchId }),
+      ...expectReviewWebhooks(batchId),
+      // Duplicate CreateReviewBatch on existing batch rejects with ReviewBatchAlreadyExists
+      Story.when(
+        new CreateReviewBatch({
+          expiresAt,
+          postIds: [p1],
+          reviewBatchId: batchId,
+          title: "Duplicate batch",
+          tokenDigest: Redacted.make("rev_digest_ok"),
+          workspaceId: wsId,
+        }),
+      ),
+      Story.rejected(new ReviewBatchAlreadyExists()),
       Story.provide(CurrentActor, visitor("bad_digest")),
       Story.when(
         new RecordReviewDecision({
@@ -369,6 +425,19 @@ describe("Publishing & Reviews models", () => {
           reviewBatchId: batchId,
           reviewerName: "Jordan Client",
           tokenDigest: "bad_digest",
+        }),
+      ),
+      Story.rejected(new InvalidReviewToken()),
+      // Valid visitor header but mismatched command tokenDigest must still reject
+      Story.provide(CurrentActor, visitor("rev_digest_ok")),
+      Story.when(
+        new RecordReviewDecision({
+          comment: null,
+          decision: "approved",
+          postId: p1,
+          reviewBatchId: batchId,
+          reviewerName: "Jordan Client",
+          tokenDigest: "wrong_cmd_digest",
         }),
       ),
       Story.rejected(new InvalidReviewToken()),
@@ -397,6 +466,7 @@ describe("Publishing & Reviews models", () => {
           workspaceId: wsId,
         }),
       ),
+      ...expectReviewWebhooks(batchId),
       // Re-deciding the same post must not double-count `decidedCount`
       Story.when(
         new RecordReviewDecision({
@@ -422,6 +492,7 @@ describe("Publishing & Reviews models", () => {
           workspaceId: wsId,
         }),
       ),
+      ...expectReviewWebhooks(batchId),
       Story.when(
         new RecordReviewDecision({
           comment: "Swap headline photo",
@@ -446,6 +517,7 @@ describe("Publishing & Reviews models", () => {
           workspaceId: wsId,
         }),
       ),
+      ...expectReviewWebhooks(batchId),
       Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
       Story.view(WorkspaceReviews, wsId, (view) => {
         const summary = view.batches[batchId];
@@ -849,6 +921,7 @@ describe("Publishing & Reviews models", () => {
             platform: "linkedin",
             platformPostId: null,
             postId: retryPostId,
+            round: 1,
             socialAccountId: liAcc,
             status: "failed",
             targetId: tgtLi,
@@ -877,6 +950,27 @@ describe("Publishing & Reviews models", () => {
             platform: "x",
             platformPostId: null,
             postId: retryPostId,
+            round: 1,
+            settledTargets: [
+              {
+                failureReason: "LinkedIn 503",
+                liveVerification: "unknown",
+                permalink: null,
+                platform: "linkedin",
+                socialAccountId: liAcc,
+                status: "failed",
+                targetId: tgtLi,
+              },
+              {
+                failureReason: "X 503",
+                liveVerification: "unknown",
+                permalink: null,
+                platform: "x",
+                socialAccountId: xAcc,
+                status: "failed",
+                targetId: tgtX,
+              },
+            ],
             socialAccountId: xAcc,
             status: "failed",
             targetId: tgtX,
@@ -889,6 +983,7 @@ describe("Publishing & Reviews models", () => {
           workspaceId: wsId,
         }),
         Story.succeed(PublishDispatcher.emitWebhook, { queued: true }),
+        ...expectStubbedWorkspaceWebhook(retryPostId),
         // Retry round 2: resetting failed targets to pending keeps post "publishing" after first target succeeds
         Story.when(new StartPostPublishing({ postId: retryPostId, workspaceId: wsId })),
         Story.then(
@@ -917,6 +1012,7 @@ describe("Publishing & Reviews models", () => {
             platform: "linkedin",
             platformPostId: "li_ok",
             postId: retryPostId,
+            round: 2,
             socialAccountId: liAcc,
             status: "published",
             targetId: tgtLi,
@@ -945,6 +1041,27 @@ describe("Publishing & Reviews models", () => {
             platform: "x",
             platformPostId: "x_ok",
             postId: retryPostId,
+            round: 2,
+            settledTargets: [
+              {
+                failureReason: null,
+                liveVerification: "verifiedPublic",
+                permalink: "https://linkedin.com/posts/ok",
+                platform: "linkedin",
+                socialAccountId: liAcc,
+                status: "published",
+                targetId: tgtLi,
+              },
+              {
+                failureReason: null,
+                liveVerification: "verifiedPublic",
+                permalink: "https://x.com/peal/status/ok",
+                platform: "x",
+                socialAccountId: xAcc,
+                status: "published",
+                targetId: tgtX,
+              },
+            ],
             socialAccountId: xAcc,
             status: "published",
             targetId: tgtX,
@@ -957,6 +1074,7 @@ describe("Publishing & Reviews models", () => {
           workspaceId: wsId,
         }),
         Story.succeed(PublishDispatcher.emitWebhook, { queued: true }),
+        ...expectStubbedWorkspaceWebhook(retryPostId),
         Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
         Story.view(WorkspacePosts, wsId, (view) => {
           expect(view.posts[retryPostId]?.status).toBe("published");
@@ -1024,6 +1142,7 @@ describe("Publishing & Reviews models", () => {
           mediaRef,
           new MediaMarkedReady({
             byteSize: 1024,
+            contentType: "image/png",
             durationMs: null,
             height: 600,
             mediaId,
@@ -1032,6 +1151,7 @@ describe("Publishing & Reviews models", () => {
             workspaceId: wsId,
           }),
         ),
+        ...expectStubbedWorkspaceWebhook(mediaId),
         // Stale failure on already-Ready media emits no event
         Story.when(
           new MarkMediaFailed({
@@ -1206,6 +1326,7 @@ describe("Publishing & Reviews models", () => {
             platform: "linkedin",
             platformPostId: "li_ok1",
             postId: multiPostId,
+            round: 1,
             socialAccountId: saLi,
             status: "published",
             targetId: tgtA,
@@ -1260,6 +1381,27 @@ describe("Publishing & Reviews models", () => {
             platform: "x",
             platformPostId: "x_ok1",
             postId: multiPostId,
+            round: 1,
+            settledTargets: [
+              {
+                failureReason: null,
+                liveVerification: "verifiedPublic",
+                permalink: "https://linkedin.com/posts/ok1",
+                platform: "linkedin",
+                socialAccountId: saLi,
+                status: "published",
+                targetId: tgtA,
+              },
+              {
+                failureReason: null,
+                liveVerification: "verifiedPublic",
+                permalink: "https://x.com/peal/status/ok1",
+                platform: "x",
+                socialAccountId: saX,
+                status: "published",
+                targetId: tgtB,
+              },
+            ],
             socialAccountId: saX,
             status: "published",
             targetId: tgtB,
@@ -1272,6 +1414,7 @@ describe("Publishing & Reviews models", () => {
           workspaceId: wsId,
         }),
         Story.succeed(PublishDispatcher.emitWebhook, { queued: true }),
+        ...expectStubbedWorkspaceWebhook(multiPostId),
         // Stale failure on already-published post is ignored and preserves "published"
         Story.when(
           new RecordTargetOutcome({
@@ -1401,6 +1544,7 @@ describe("Publishing & Reviews models", () => {
             platform: "linkedin",
             platformPostId: "li_preserve_1",
             postId: partialPostId,
+            round: 1,
             socialAccountId: saLi,
             status: "published",
             targetId: tgtA,
@@ -1429,6 +1573,27 @@ describe("Publishing & Reviews models", () => {
             platform: "x",
             platformPostId: null,
             postId: partialPostId,
+            round: 1,
+            settledTargets: [
+              {
+                failureReason: null,
+                liveVerification: "verifiedPublic",
+                permalink: "https://linkedin.com/posts/preserve-1",
+                platform: "linkedin",
+                socialAccountId: saLi,
+                status: "published",
+                targetId: tgtA,
+              },
+              {
+                failureReason: "422 rejected",
+                liveVerification: "unknown",
+                permalink: null,
+                platform: "x",
+                socialAccountId: saX,
+                status: "failed",
+                targetId: tgtB,
+              },
+            ],
             socialAccountId: saX,
             status: "failed",
             targetId: tgtB,
@@ -1441,6 +1606,8 @@ describe("Publishing & Reviews models", () => {
           workspaceId: wsId,
         }),
         Story.succeed(PublishDispatcher.emitWebhook, { queued: true }),
+        ...expectStubbedWorkspaceWebhook(partialPostId),
+        ...expectStubbedWorkspaceWebhook(partialPostId),
         Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
         Story.view(WorkspacePosts, wsId, (view) => {
           const entry = view.posts[partialPostId];
@@ -1543,6 +1710,27 @@ describe("Publishing & Reviews models", () => {
             platform: "x",
             platformPostId: "x_preserve_2",
             postId: partialPostId,
+            round: 2,
+            settledTargets: [
+              {
+                failureReason: null,
+                liveVerification: "verifiedPublic",
+                permalink: "https://linkedin.com/posts/preserve-1",
+                platform: "linkedin",
+                socialAccountId: saLi,
+                status: "published",
+                targetId: tgtA,
+              },
+              {
+                failureReason: null,
+                liveVerification: "verifiedPublic",
+                permalink: "https://x.com/peal/status/preserve-2",
+                platform: "x",
+                socialAccountId: saX,
+                status: "published",
+                targetId: tgtB,
+              },
+            ],
             socialAccountId: saX,
             status: "published",
             targetId: tgtB,
@@ -1555,6 +1743,7 @@ describe("Publishing & Reviews models", () => {
           workspaceId: wsId,
         }),
         Story.succeed(PublishDispatcher.emitWebhook, { queued: true }),
+        ...expectStubbedWorkspaceWebhook(partialPostId),
         Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
         Story.view(WorkspacePosts, wsId, (view) => {
           const entry = view.posts[partialPostId];
@@ -1647,6 +1836,7 @@ describe("Publishing & Reviews models", () => {
             platform: "linkedin",
             platformPostId: "li_drop_1",
             postId: dropFailedPostId,
+            round: 1,
             socialAccountId: saLi,
             status: "published",
             targetId: tgtA,
@@ -1675,6 +1865,27 @@ describe("Publishing & Reviews models", () => {
             platform: "x",
             platformPostId: null,
             postId: dropFailedPostId,
+            round: 1,
+            settledTargets: [
+              {
+                failureReason: null,
+                liveVerification: "verifiedPublic",
+                permalink: "https://linkedin.com/posts/drop-1",
+                platform: "linkedin",
+                socialAccountId: saLi,
+                status: "published",
+                targetId: tgtA,
+              },
+              {
+                failureReason: "422 rejected",
+                liveVerification: "unknown",
+                permalink: null,
+                platform: "x",
+                socialAccountId: saX,
+                status: "failed",
+                targetId: tgtB,
+              },
+            ],
             socialAccountId: saX,
             status: "failed",
             targetId: tgtB,
@@ -1687,6 +1898,8 @@ describe("Publishing & Reviews models", () => {
           workspaceId: wsId,
         }),
         Story.succeed(PublishDispatcher.emitWebhook, { queued: true }),
+        ...expectStubbedWorkspaceWebhook(dropFailedPostId),
+        ...expectStubbedWorkspaceWebhook(dropFailedPostId),
         Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
         Story.when(
           new UpdatePost({
@@ -2440,6 +2653,7 @@ describe("Publishing & Reviews models", () => {
       const testDispatcherLayer = Layer.succeed(PublishDispatcher, {
         cancelScheduledPublish: () => Effect.succeed({ cancelled: true }),
         emitWebhook: () => Effect.succeed({ queued: true }),
+        emitWorkspaceEvent: () => Effect.succeed({ queued: true }),
         enqueueLiveVerification: () => Effect.succeed({ queued: true }),
         enqueueScheduledPublish: () => Effect.succeed({ queued: true }),
       });

@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import { PostId, SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
 import { SocialPlatform } from "@peal/shared/Platforms";
+import { ToldWebhookEvent } from "@peal/shared/WebhookEvents";
 import * as Schema from "effect/Schema";
 
 export class PublishDispatchFailed extends Schema.TaggedError<
@@ -23,6 +24,17 @@ export class PublishDispatcher extends Domain.ExternalSystem("PublishDispatcher"
       eventIdentity: Schema.optionalKey(Schema.NonEmptyString),
       eventType: Schema.NonEmptyString,
       postId: PostId,
+      workspaceId: WorkspaceId,
+    },
+    error: PublishDispatchFailed,
+    success: { queued: Schema.Boolean },
+  },
+  emitWorkspaceEvent: {
+    args: {
+      event: ToldWebhookEvent,
+      eventIdentity: Schema.NonEmptyString,
+      occurredAt: Schema.DateTimeUtc,
+      subjectId: Schema.NonEmptyString,
       workspaceId: WorkspaceId,
     },
     error: PublishDispatchFailed,

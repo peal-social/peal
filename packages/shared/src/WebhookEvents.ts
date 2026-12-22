@@ -25,18 +25,6 @@ export const WebhookTarget = Schema.Struct({
   targetId: PostTargetId,
 });
 
-const Parts = Schema.Struct({
-  count: Schema.Int,
-  live: Schema.Int,
-});
-
-const onTarget = {
-  ...WebhookTarget.fields,
-  parts: Parts,
-  postId: PostId,
-  round: Schema.Int,
-};
-
 export const LiveVerificationState = Schema.Literals([
   "pending",
   "verifiedPublic",
@@ -52,6 +40,7 @@ export const FinishedWebhookTarget = Schema.Struct({
   permalink: Schema.NullOr(Schema.String),
   status: Schema.Literals(["published", "failed", "unconfirmed", "cancelled"]),
 });
+export type FinishedWebhookTarget = typeof FinishedWebhookTarget.Type;
 
 const socialAccountFields = {
   platform: SocialPlatform,
@@ -72,25 +61,15 @@ const profileScopeFields = {
 export const Subscribable = [
   event("post.scheduled", {
     postId: PostId,
-    scheduledAt: instant,
-    targets: Schema.Array(WebhookTarget),
-    timeZone: Schema.String,
   }),
   event("post.published", {
-    ...onTarget,
-    liveVerification: LiveVerificationState,
-    permalink: Schema.NullOr(Schema.String),
-    publishedAt: instant,
+    postId: PostId,
   }),
   event("post.failed", {
-    ...onTarget,
-    failedAt: instant,
-    reason: Schema.String,
+    postId: PostId,
   }),
   event("post.unconfirmed", {
-    ...onTarget,
-    attemptedAt: instant,
-    reason: Schema.String,
+    postId: PostId,
   }),
   event("post.partial", {
     ...profileScopeFields,
@@ -249,26 +228,49 @@ export const WebhookEventType = Schema.Literals([
 ]);
 export type WebhookEventType = typeof WebhookEventType.Type;
 
-export const webhookSchemaVersion = 1;
-
-type AnyWebhookPayload = (typeof WebhookPayload.members)[number];
-
 /** Wraps a webhook event payload into its signed Standard Webhooks delivery envelope. */
-export const deliveryOf = <P extends AnyWebhookPayload>(payload: P) =>
+export const deliveryOf = <Type extends string, Fields extends Schema.Struct.Fields>(
+  payload: Schema.Struct<{
+    readonly data: Schema.Struct<Fields>;
+    readonly type: Schema.Literal<Type>;
+  }>,
+) =>
   Schema.Struct({
     data: Schema.Struct({
       workspaceId: WorkspaceId,
       ...payload.fields.data.fields,
     }),
-    dataTruncated: Schema.optionalKey(Schema.Boolean),
-    id: Schema.NonEmptyString,
-    sample: Schema.optionalKey(Schema.Literal(true)),
-    timestamp: instant,
+    event_id: Schema.NonEmptyString,
+    timestamp: Schema.Int,
     type: payload.fields.type,
-    version: Schema.Literal(webhookSchemaVersion),
   });
 
-export const WebhookDeliveries = WebhookPayload.members.map(deliveryOf);
+export const WebhookDeliveries = [
+  deliveryOf(Subscribable[0]),
+  deliveryOf(Subscribable[1]),
+  deliveryOf(Subscribable[2]),
+  deliveryOf(Subscribable[3]),
+  deliveryOf(Subscribable[4]),
+  deliveryOf(Subscribable[5]),
+  deliveryOf(Subscribable[6]),
+  deliveryOf(Subscribable[7]),
+  deliveryOf(Subscribable[8]),
+  deliveryOf(Subscribable[9]),
+  deliveryOf(Subscribable[10]),
+  deliveryOf(Subscribable[11]),
+  deliveryOf(Subscribable[12]),
+  deliveryOf(Subscribable[13]),
+  deliveryOf(Subscribable[14]),
+  deliveryOf(Subscribable[15]),
+  deliveryOf(Subscribable[16]),
+  deliveryOf(Subscribable[17]),
+  deliveryOf(Subscribable[18]),
+  deliveryOf(Subscribable[19]),
+  deliveryOf(Subscribable[20]),
+  deliveryOf(Subscribable[21]),
+  deliveryOf(Subscribable[22]),
+  deliveryOf(TestWebhookEvent),
+] as const;
 
 export const WebhookDeliveryBody = Schema.Union(WebhookDeliveries);
 export type WebhookDeliveryBody = typeof WebhookDeliveryBody.Type;

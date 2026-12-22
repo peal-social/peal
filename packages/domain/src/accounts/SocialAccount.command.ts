@@ -45,12 +45,14 @@ export class SocialAccountTokenRefreshed extends Domain.Event("SocialAccountToke
 export class TokenMarkedExpiringSoon extends Domain.Event("TokenMarkedExpiringSoon", {
   expiresAt: Schema.DateTimeUtc,
   platform: SocialPlatform,
+  profileId: Schema.optionalKey(ProfileId),
   socialAccountId: SocialAccountId,
   workspaceId: WorkspaceId,
 }) {}
 
 export class AccountMarkedNeedsReconnect extends Domain.Event("AccountMarkedNeedsReconnect", {
   platform: SocialPlatform,
+  profileId: Schema.optionalKey(ProfileId),
   reason: Schema.NonEmptyString,
   socialAccountId: SocialAccountId,
   workspaceId: WorkspaceId,
@@ -58,6 +60,7 @@ export class AccountMarkedNeedsReconnect extends Domain.Event("AccountMarkedNeed
 
 export class SocialAccountDisconnected extends Domain.Event("SocialAccountDisconnected", {
   platform: SocialPlatform,
+  profileId: Schema.optionalKey(ProfileId),
   socialAccountId: SocialAccountId,
   workspaceId: WorkspaceId,
 }) {}

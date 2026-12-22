@@ -2,6 +2,8 @@ import { Story } from "@alchemy.run/domain/Story";
 import { describe, expect, it } from "@effect/vitest";
 import { ConnectLinkId, SocialAccountId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { Accounts, AccountsHandlers } from "../src/accounts/Accounts.model.ts";
@@ -36,12 +38,34 @@ import {
   WorkspaceConnections,
   WorkspaceConnectionsViewState,
 } from "../src/accounts/WorkspaceConnections.view.ts";
+import { PublishDispatcher } from "../src/publishing/PublishDispatcher.external.ts";
 import { humanMember, system, visitor } from "../src/shared/Actor.ts";
 import { CurrentActor } from "../src/shared/CurrentActor.context.ts";
 import { Forbidden } from "../src/shared/Rejections.ts";
 
+const NoopPublishDispatcher = PublishDispatcher.toLayer(
+  Effect.succeed({
+    cancelScheduledPublish: () => Effect.succeed({ cancelled: true }),
+    emitWebhook: () => Effect.succeed({ queued: true }),
+    emitWorkspaceEvent: () => Effect.succeed({ queued: true }),
+    enqueueLiveVerification: () => Effect.succeed({ queued: true }),
+    enqueueScheduledPublish: () => Effect.succeed({ queued: true }),
+  }),
+);
+
+let webhookTagSeq = 0;
+const expectAccountWebhooks = (subjectId: string, count = 2) =>
+  Array.from({ length: count }, () => {
+    webhookTagSeq += 1;
+    const tag = `wh_${String(webhookTagSeq)}`;
+    return [
+      Story.call(tag, PublishDispatcher.emitWorkspaceEvent, { subjectId, workspaceId: wsId }),
+      Story.returned(tag, PublishDispatcher.emitWorkspaceEvent, { queued: true }),
+    ];
+  }).flat();
+
 const story = Story.make(Accounts, {
-  layer: AccountsHandlers,
+  layer: AccountsHandlers.pipe(Layer.provide(NoopPublishDispatcher)),
   stub: [ReconnectAlerts],
 });
 
@@ -87,6 +111,7 @@ describe("Accounts model", () => {
         }),
       ),
       Story.replied({ socialAccountId: liId }),
+      ...expectAccountWebhooks(liId),
       // Cross-tenant workspace cannot hijack an existing SocialAccount
       Story.provide(CurrentActor, humanMember(WorkspaceId.make("ws_other"), ownerId, "owner")),
       Story.when(
@@ -139,6 +164,7 @@ describe("Accounts model", () => {
         }),
       ),
       Story.replied({ socialAccountId: xId }),
+      ...expectAccountWebhooks(xId),
       Story.when(
         new SetXAnalyticsOptIn({ enabled: true, socialAccountId: xId, workspaceId: wsId }),
       ),
@@ -165,6 +191,7 @@ describe("Accounts model", () => {
         workspaceId: wsId,
       }),
       Story.succeed(ReconnectAlerts.notifyReconnectRequired, { delivered: true }),
+      ...expectAccountWebhooks(liId),
       Story.when(
         new MarkNeedsReconnect({
           reason: "OAuth refresh token revoked by user",
@@ -188,6 +215,7 @@ describe("Accounts model", () => {
         workspaceId: wsId,
       }),
       Story.succeed(ReconnectAlerts.notifyReconnectRequired, { delivered: true }),
+      ...expectAccountWebhooks(liId),
       Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
       Story.view(WorkspaceConnections, wsId, (view) => {
         const li = view.connections[liId];
@@ -209,6 +237,7 @@ describe("Accounts model", () => {
           workspaceId: wsId,
         }),
       ),
+      ...expectAccountWebhooks(liId),
     );
   });
 
@@ -428,6 +457,7 @@ describe("Accounts model", () => {
           }),
         ),
         Story.replied({ socialAccountId: accountId }),
+        ...expectAccountWebhooks(accountId),
         // Reconnecting a still-counted `needsReconnect` account at quota succeeds (`reconnected: true`)
         Story.provide(CurrentActor, system("token-refresh")),
         Story.when(
@@ -453,6 +483,7 @@ describe("Accounts model", () => {
           workspaceId: wsId,
         }),
         Story.succeed(ReconnectAlerts.notifyReconnectRequired, { delivered: true }),
+        ...expectAccountWebhooks(accountId),
         Story.provide(
           CurrentActor,
           humanMember(wsId, ownerId, "owner", false, { entitlements: atQuotaEntitlements }),
@@ -486,6 +517,7 @@ describe("Accounts model", () => {
           }),
         ),
         Story.replied({ socialAccountId: accountId }),
+        ...expectAccountWebhooks(accountId),
         // Disconnecting releases the slot; reconnecting a disconnected account at quota MUST reject
         Story.when(new DisconnectSocialAccount({ socialAccountId: accountId, workspaceId: wsId })),
         Story.then(
@@ -496,6 +528,7 @@ describe("Accounts model", () => {
             workspaceId: wsId,
           }),
         ),
+        ...expectAccountWebhooks(accountId),
         Story.when(
           new ConnectSocialAccount({
             displayName: "Quota Account",
@@ -549,6 +582,7 @@ describe("Accounts model", () => {
           }),
         ),
         Story.replied({ socialAccountId: accountId }),
+        ...expectAccountWebhooks(accountId),
         Story.view(WorkspaceConnections, wsId, (view) => {
           expect(view.connections[accountId]?.status).toBe("active");
         }),
@@ -591,6 +625,7 @@ describe("Accounts model", () => {
         }),
       ),
       Story.replied({ socialAccountId: accountId }),
+      ...expectAccountWebhooks(accountId),
       Story.provide(CurrentActor, system("token-refresh")),
       Story.when(
         new MarkNeedsReconnect({
@@ -625,6 +660,7 @@ describe("Accounts model", () => {
         workspaceId: wsId,
       }),
       Story.succeed(ReconnectAlerts.notifyReconnectRequired, { delivered: true }),
+      ...expectAccountWebhooks(accountId),
     );
   });
 

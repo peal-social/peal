@@ -15,6 +15,7 @@ import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Layer from "effect/Layer";
 import { Access, AccessHandlers } from "../src/access/Access.model.ts";
 import { ErasureDeliveryFailed, ErasureNotifier } from "../src/access/ErasureNotifier.external.ts";
 import { Workspace } from "../src/access/Workspace.aggregate.ts";
@@ -75,8 +76,29 @@ const publishingStory = Story.make(Publishing, {
   stub: [PublishDispatcher],
 });
 
+const NoopPublishDispatcher = PublishDispatcher.toLayer(
+  Effect.succeed({
+    cancelScheduledPublish: () => Effect.succeed({ cancelled: true }),
+    emitWebhook: () => Effect.succeed({ queued: true }),
+    emitWorkspaceEvent: () => Effect.succeed({ queued: true }),
+    enqueueLiveVerification: () => Effect.succeed({ queued: true }),
+    enqueueScheduledPublish: () => Effect.succeed({ queued: true }),
+  }),
+);
+
+let webhookTagSeq = 0;
+const expectWorkspaceWebhooks = (subjectId: string, count: number) =>
+  Array.from({ length: count }, () => {
+    webhookTagSeq += 1;
+    const tag = `wh_${String(webhookTagSeq)}`;
+    return [
+      Story.call(tag, PublishDispatcher.emitWorkspaceEvent, { subjectId, workspaceId: wsId }),
+      Story.returned(tag, PublishDispatcher.emitWorkspaceEvent, { queued: true }),
+    ];
+  }).flat();
+
 const adsStory = Story.make(Ads, {
-  layer: AdsHandlers,
+  layer: AdsHandlers.pipe(Layer.provide(NoopPublishDispatcher)),
   stub: [AdExecutor],
 });
 
@@ -326,10 +348,13 @@ describe("Policy retry guards & pre-upgrade rollback safety", () => {
         Story.then(
           rollbackRef,
           new AdChangeRolledBack({
+            adAccountId,
+            network: "meta",
             proposalId: rollbackPropId,
             workspaceId: wsId,
           }),
         ),
+        ...expectWorkspaceWebhooks(rollbackPropId, 3),
         // Marking a pre-upgrade proposal failed omits previousTargetDailyBudgetCents and skips spend release.
         Story.provide(CurrentActor, system("ads-executor")),
         Story.when(
@@ -346,11 +371,13 @@ describe("Policy retry guards & pre-upgrade rollback safety", () => {
             errorMessage: "upstream timeout",
             expectedTargetDailyBudgetCents: 7500,
             kind: "updateBudget",
+            network: "meta",
             proposalId: failedPropId,
             targetRef: "campaign:camp_legacy",
             workspaceId: wsId,
           }),
         ),
+        ...expectWorkspaceWebhooks(failedPropId, 2),
         Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
         Story.view(WorkspaceAds, wsId, (view) => {
           expect(view.accounts[adAccountId]?.committedDailyBudgetCents).toBe(7500);

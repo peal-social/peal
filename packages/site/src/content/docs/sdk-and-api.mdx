@@ -164,4 +164,5 @@ peal workspace-connections get --key ws_northstar
 - Every Peal server exposes its live specification at `GET /openapi.json` (Peal Cloud: `https://api.peal.social/openapi.json`).
 - Command responses return a typed `CommandReceipt` (`{ stream, version, commits, sig, reply }`). Pass `?stream=<stream>&version=<version>` (and optional `&sig=<sig>`) on subsequent view reads (`GET /v1/WorkspacePosts/{key}`) for guaranteed read-your-writes consistency.
 - All private view responses emit `Cache-Control: private, no-store`.
+- Standard Webhooks `connection.*` and `social_account.*` events describe the same account lifecycle moment; an endpoint subscribed to both receives both deliveries.
 - Pass optional `X-PostHog-Session-Id` (`posthogSessionId` in TypeScript / `posthog_session_id` in Python SDK constructors) to correlate API and browser traces.
