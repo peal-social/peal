@@ -101,6 +101,9 @@ interface ReviewPostSummaryRef {
     | undefined;
 }
 
+const optionalPublicReviewTitle = (summary: { readonly title?: string } | undefined) =>
+  summary?.title !== undefined && summary.title.length > 0 ? { title: summary.title } : {};
+
 const buildPublicReviewMediaItem = (
   entry: ResolvedReviewMediaEntry,
   altText: string | undefined,
@@ -627,6 +630,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
               targetCount: summary?.targetCount ?? 0,
               targets: summary?.targets ?? [],
               timeZone: summary?.timeZone ?? null,
+              ...optionalPublicReviewTitle(summary),
             };
           });
 

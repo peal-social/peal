@@ -22,6 +22,7 @@ import {
   PostScheduled,
   PostStatus,
   PostTargetSpec,
+  PostTitle,
   PostUpdated,
   TargetOutcomeRecorded,
   TargetOutcomeStatus,
@@ -274,6 +275,7 @@ const PostSummary = Schema.Struct({
   targetCount: Schema.Int,
   targets: Schema.optionalKey(Schema.Array(PostSummaryTarget)),
   timeZone: Schema.optionalKey(Schema.NullOr(TimeZone)),
+  title: Schema.optionalKey(PostTitle),
 });
 
 const updatePostSummaryStatusAndTargets = (
@@ -323,6 +325,7 @@ export class WorkspacePosts extends Domain.View("WorkspacePosts", {
           targetCount: event.targets.length,
           targets: event.targets.map((target) => ({ ...target, status: "pending" as const })),
           timeZone: null,
+          ...(event.title !== undefined ? { title: event.title.trim() } : {}),
         },
       },
     }),
@@ -416,6 +419,7 @@ export class WorkspacePosts extends Domain.View("WorkspacePosts", {
             previewText: (event.parts[0]?.text ?? "").slice(0, 140),
             targetCount: nextTargets.length,
             targets: nextTargets,
+            ...(event.title !== undefined ? { title: event.title.trim() } : {}),
           },
         },
       };

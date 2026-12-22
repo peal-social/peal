@@ -353,6 +353,7 @@ const PublicReviewPostSchema = Schema.Struct({
     ),
   ),
   timeZone: Schema.optional(Schema.NullOr(Schema.String)),
+  title: Schema.optional(Schema.String),
 });
 
 const PublicReviewBatchResponseSchema = Schema.Struct({

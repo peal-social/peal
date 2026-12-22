@@ -44,6 +44,7 @@ import { groupAppWorkspace } from "../../telemetry/PostHogClient.ts";
 import { HydrateWorkspaceCommand, LoadBrowserSessionCommand } from "../AppCommands.ts";
 import {
   activeWorkspaceOf,
+  derivePostTitle,
   isDemoRoute,
   isFilterableRoute,
   isSafeRelativeRedirect,
@@ -1089,7 +1090,7 @@ export const persistWorkspaceLocalMeta = (userId: string, workspace: SampleWorks
       liveVerified: post.liveVerified,
       liveVerifiedNote: post.liveVerifiedNote,
       sortOrder: post.sortOrder,
-      title: post.title,
+      ...(post.titleSynced !== true && post.titleDerived !== true ? { title: post.title } : {}),
       ...(post.xThreadFollowUpOverride !== undefined
         ? { xThreadFollowUpOverride: post.xThreadFollowUpOverride }
         : {}),
@@ -1190,23 +1191,44 @@ type PersistedPostLocalMeta = NonNullable<
   NonNullable<ReturnType<typeof readWorkspaceLocalMeta>>["postMetaById"]
 >[string];
 
+const isCustomLegacyTitle = (
+  candidate: string | undefined,
+  derivedTitle: string,
+): candidate is string =>
+  candidate !== undefined &&
+  candidate.trim().length > 0 &&
+  candidate !== "Untitled post" &&
+  candidate !== derivedTitle;
+
 const resolveMergedPostTitle = (
   post: SamplePost,
   localPost: SamplePost | undefined,
   savedMeta: PersistedPostLocalMeta | undefined,
-): string => {
+) => {
+  if (post.titleSynced === true) {
+    return {
+      title: post.title,
+      ...(post.titleDerived !== undefined ? { titleDerived: post.titleDerived } : {}),
+    };
+  }
+
+  const derivedTitle = derivePostTitle(post.text);
   if (
     localPost !== undefined &&
-    localPost.title.length > 0 &&
-    localPost.title !== "Untitled post"
+    localPost.titleDerived !== true &&
+    isCustomLegacyTitle(localPost.title, derivedTitle)
   ) {
-    return localPost.title;
+    return { title: localPost.title, titleDerived: false };
   }
-  const savedTitle = savedMeta?.title;
-  if (savedTitle !== undefined && savedTitle.length > 0 && savedTitle !== "Untitled post") {
-    return savedTitle;
+
+  if (isCustomLegacyTitle(savedMeta?.title, derivedTitle)) {
+    return { title: savedMeta.title, titleDerived: false };
   }
-  return post.title;
+
+  return {
+    title: post.title,
+    ...(post.titleDerived !== undefined ? { titleDerived: post.titleDerived } : {}),
+  };
 };
 
 const resolveMergedPostSortOrder = (
@@ -1265,7 +1287,7 @@ const mergeHydratedPost = (
     ...resolveMergedPostAnnotations(post, localPost, savedMeta),
     sortOrder: resolveMergedPostSortOrder(post, localPost, savedMeta),
     ...(targetFirstComments !== undefined ? { targetFirstComments } : {}),
-    title: resolveMergedPostTitle(post, localPost, savedMeta),
+    ...resolveMergedPostTitle(post, localPost, savedMeta),
     ...(xFollowUpOverride !== undefined ? { xThreadFollowUpOverride: xFollowUpOverride } : {}),
   };
 };
@@ -1882,7 +1904,7 @@ const mapPublicReviewPostItem = (
     scheduledAt: post.scheduledAt,
     scheduledAtLabel: formattedSchedule,
     text: primaryText,
-    title: primaryText.split("\n")[0]?.slice(0, 64) || post.postId,
+    title: post.title?.trim() || derivePostTitle(primaryText, post.postId),
   };
 };
 
