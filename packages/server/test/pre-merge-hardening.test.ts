@@ -7,6 +7,7 @@ import {
   CreatePost,
   CreateWorkspace,
   DisconnectSocialAccount,
+  Forbidden,
   InitializeBilling,
   MarkTokenExpiringSoon,
   PealApi,
@@ -36,6 +37,7 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import * as TestClock from "effect/testing/TestClock";
 import { AdAdapterRegistry } from "../src/adapters/ads/AdAdapter.ts";
 import { AdAdapterRegistryLive, SocialAdapterRegistryLive } from "../src/adapters/Registry.ts";
 import { fetchMediaBytes } from "../src/adapters/social/MediaFetch.ts";
@@ -58,7 +60,13 @@ import {
   resolvePostHogApiHost,
   validateServerConfigSecrets,
 } from "../src/config/ServerConfig.ts";
-import { OperationalStore, OperationalStoreMemory, sha256Hex } from "../src/db/OperationalStore.ts";
+import type { OperationalStoreShape } from "../src/db/OperationalStore.ts";
+import {
+  OperationalStore,
+  OperationalStoreError,
+  OperationalStoreMemory,
+  sha256Hex,
+} from "../src/db/OperationalStore.ts";
 import { refreshAdOAuthToken, refreshSocialOAuthToken } from "../src/http/OAuthConnectRoutes.ts";
 import { PealFullServerRoutes } from "../src/http/PealHttpServer.ts";
 import { Mailer, MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
@@ -4605,6 +4613,345 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             yield* selfHostedEnv.runtime.control.drain;
             expect((yield* Ref.get(xPublishCalls)).length).toBe(3);
           }).pipe(Effect.provide(selfHostedEnv.appLayer));
+        }),
+      ),
+  );
+
+  it.effect(
+    "fails closed and retries transiently on Cloud when BYO X or WorkspaceEntitlements lookup fails during X publish dispatch",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          yield* TestClock.setTime(Date.UTC(2026, 6, 1, 12, 0, 0));
+          const xPublishCalls = yield* Ref.make<readonly string[]>([]);
+          let failByoLookup = false;
+          let failEntitlementsRead = false;
+
+          const fakeHttp = PublicHttpFake((outboundReq) => {
+            if (outboundReq.url === "https://api.x.com/2/tweets") {
+              const body =
+                outboundReq.body._tag === "Uint8Array"
+                  ? new TextDecoder().decode(outboundReq.body.body)
+                  : "";
+              return Ref.update(xPublishCalls, (items) => [...items, body]).pipe(
+                Effect.as({
+                  body: JSON.stringify({ data: { id: "tweet_rec_1", text: "ok" } }),
+                  status: 201,
+                }),
+              );
+            }
+            return { body: "{}", status: 200 };
+          });
+
+          const cfg = ServerConfigTest({
+            billingEnabled: true,
+            xClientId: Option.some("x_plat_transient"),
+            xClientSecret: Option.some(Redacted.make("x_plat_transient_secret")),
+          });
+          const runtime = makePealRuntimeInMemory({ manual: true });
+          const payments = makePaymentProviderMemory();
+          const faultableStoreLayer = Layer.effect(
+            OperationalStore,
+            Effect.map(OperationalStore, (base): OperationalStoreShape => ({
+              ...base,
+              getByoXApp: (wsId) =>
+                failByoLookup
+                  ? Effect.fail(new OperationalStoreError({ reason: "pg transient timeout" }))
+                  : base.getByoXApp(wsId),
+            })),
+          ).pipe(Layer.provide(OperationalStoreMemory));
+
+          const baseInfra = Layer.mergeAll(
+            cfg,
+            fakeHttp,
+            faultableStoreLayer,
+            MailerMemory,
+            PostHogServiceMemory,
+            MediaStorageMemory,
+            SocialAdapterRegistryLive.pipe(Layer.provide(fakeHttp)),
+            AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, cfg))),
+          );
+          const authAndVault = Layer.mergeAll(
+            PealBetterAuthLive.pipe(Layer.provide(baseInfra)),
+            TokenVaultLive.pipe(Layer.provide(baseInfra)),
+          );
+          const fullInfra = Layer.mergeAll(
+            baseInfra,
+            authAndVault,
+            AuthServiceLive.pipe(Layer.provide(Layer.mergeAll(baseInfra, authAndVault))),
+            AdCredentialStoreVaultLive.pipe(Layer.provide(authAndVault)),
+          );
+          const externals = Layer.mergeAll(
+            SessionLive,
+            ErasureCascadeLive,
+            ReconnectAlertsLive,
+            payments.layer,
+            PublishDispatcherLive,
+            makeAdExecutorMemory().layer,
+          ).pipe(Layer.provide(fullInfra));
+          const domainLayer = runtime.layer.pipe(Layer.provide(externals));
+          const baseAppLayer = Layer.mergeAll(fullInfra, externals, domainLayer);
+          const wrappedPealClient = Layer.effect(
+            PealApi.Client,
+            Effect.map(PealApi.Client, (inner) => ({
+              ...inner,
+              WorkspaceEntitlements: {
+                ...inner.WorkspaceEntitlements,
+                get: (
+                  id: WorkspaceId,
+                  options?: Parameters<typeof inner.WorkspaceEntitlements.get>[1],
+                ) =>
+                  failEntitlementsRead
+                    ? Effect.fail(new Forbidden({ reason: "entitlements view read failed" }))
+                    : inner.WorkspaceEntitlements.get(id, options),
+              },
+            })),
+          );
+          const appLayer = wrappedPealClient.pipe(Layer.provideMerge(baseAppLayer));
+
+          yield* Effect.gen(function* () {
+            const auth = yield* AuthService;
+            const store = yield* OperationalStore;
+            const vault = yield* TokenVault;
+            const peal = yield* PealApi.Client;
+            const nowMs = yield* Clock.currentTimeMillis;
+
+            const wsId = WorkspaceId.make("ws_cost_transient");
+            const ownerId = UserId.make("usr_cost_transient");
+            yield* store.upsertMembership({
+              email: "transient@peal.example",
+              mfaEnabled: true,
+              name: "Transient Owner",
+              role: "owner",
+              userId: ownerId,
+              workspaceId: wsId,
+            });
+            yield* auth.registerSession({
+              secondFactor: true,
+              token: "tr_person",
+              userId: ownerId,
+            });
+            yield* auth.registerSession({
+              role: "owner",
+              secondFactor: true,
+              token: "tr_owner",
+              userId: ownerId,
+              workspaceId: wsId,
+            });
+            yield* peal.CreateWorkspace(
+              new CreateWorkspace({
+                name: "Transient WS",
+                ownerId,
+                slug: "transient-ws",
+                timeZone: TimeZone.make("UTC"),
+                workspaceId: wsId,
+              }),
+              { headers: Headers.fromInput({ authorization: "Bearer tr_person" }) },
+            );
+            const ownerHeaders = Headers.fromInput({ authorization: "Bearer tr_owner" });
+            const sysHeaders = yield* auth.internalSystemHeaders("transient-setup");
+            yield* peal
+              .InitializeBilling(
+                new InitializeBilling({ billingEnabled: true, workspaceId: wsId }),
+                { headers: sysHeaders },
+              )
+              .pipe(Effect.catchTag("BillingAlreadyInitialized", () => Effect.void));
+            yield* vault.storeByoXAppCredentials({
+              clientId: "byo_x_transient_1",
+              clientSecret: Redacted.make("byo_x_transient_secret_1"),
+              workspaceId: wsId,
+            });
+            yield* peal.SetByoXAppConfigured(
+              new SetByoXAppConfigured({ configured: true, workspaceId: wsId }),
+              { headers: sysHeaders },
+            );
+            yield* peal.ConfigureXGuardrail(
+              new ConfigureXGuardrail({
+                mode: "byoApp",
+                monthlyCapCents: 0,
+                workspaceId: wsId,
+              }),
+              { headers: ownerHeaders },
+            );
+            yield* runtime.control.drain;
+
+            const accPlat = SocialAccountId.make("soc_x_tr_plat");
+            const accByo = SocialAccountId.make("soc_x_tr_byo");
+            for (const entry of [
+              { accountId: accPlat, handle: "@tr_plat", oauthClientId: "x_plat_transient" },
+              { accountId: accByo, handle: "@tr_byo", oauthClientId: "byo_x_transient_1" },
+            ]) {
+              yield* peal.ConnectSocialAccount(
+                new ConnectSocialAccount({
+                  displayName: entry.handle,
+                  externalAccountId: `ext_${entry.accountId}`,
+                  handle: entry.handle,
+                  loginKind: null,
+                  platform: "x",
+                  socialAccountId: entry.accountId,
+                  tokenExpiresAt: DateTime.makeUnsafe(nowMs + 7_200_000),
+                  vaultRef: `vault:${wsId}:${entry.accountId}`,
+                  workspaceId: wsId,
+                }),
+                { headers: ownerHeaders },
+              );
+              yield* vault.storeSocialCredential({
+                accountRefId: entry.accountId,
+                credentials: {
+                  accessToken: Redacted.make(`tok_${entry.accountId}`),
+                  externalAccountId: `ext_${entry.accountId}`,
+                  handle: entry.handle,
+                },
+                expiresAtMs: nowMs + 7_200_000,
+                oauthClientId: entry.oauthClientId,
+                platform: "x",
+                refreshToken: Redacted.make(`ref_${entry.accountId}`),
+                scopes: "tweet.read tweet.write offline.access",
+                workspaceId: wsId,
+                xAnalyticsOptIn: false,
+              });
+            }
+            yield* runtime.control.drain;
+
+            // 1. Cloud byoApp + platform-issued token + failing getByoXApp -> zero X calls, retried then failed cleanly
+            failByoLookup = true;
+            const postPlatId = PostId.make("post_tr_plat");
+            yield* peal.CreatePost(
+              new CreatePost({
+                idempotencyKey: "ik_tr_plat",
+                parts: [{ mediaIds: [], text: "Standard tweet on platform token" }],
+                postId: postPlatId,
+                targets: [
+                  {
+                    options: { platform: "x" },
+                    platform: "x",
+                    socialAccountId: accPlat,
+                    targetId: PostTargetId.make("tgt_tr_plat"),
+                  },
+                ],
+                workspaceId: wsId,
+              }),
+              { headers: ownerHeaders },
+            );
+            yield* peal.SchedulePost(
+              new SchedulePost({
+                postId: postPlatId,
+                scheduledAt: DateTime.makeUnsafe(nowMs - 1_000),
+                timeZone: TimeZone.make("UTC"),
+                workspaceId: wsId,
+              }),
+              { headers: ownerHeaders },
+            );
+            yield* runtime.control.drain;
+
+            for (let attempt = 1; attempt <= 3; attempt += 1) {
+              yield* runPostDispatchOnce();
+              yield* runtime.control.drain;
+              if (attempt < 3) {
+                const pendingJob = yield* store.getJob(`pub_${wsId}_${postPlatId}`);
+                expect(pendingJob?.status).toBe("pending");
+                yield* TestClock.adjust("5 minutes");
+              }
+            }
+            expect((yield* Ref.get(xPublishCalls)).length).toBe(0);
+            const failedPlatJob = yield* store.getJob(`pub_${wsId}_${postPlatId}`);
+            expect(failedPlatJob?.status).toBe("failed");
+            expect(failedPlatJob?.lastError).toContain("temporarily unavailable");
+
+            // 2. Cloud byoApp + BYO-issued token + link post + failing getByoXApp -> retried on attempt 1, succeeds on recovery
+            const postByoLinkId = PostId.make("post_tr_byo_link");
+            const nowAfterPlat = yield* Clock.currentTimeMillis;
+            yield* peal.CreatePost(
+              new CreatePost({
+                idempotencyKey: "ik_tr_byo_link",
+                parts: [{ mediaIds: [], text: "BYO link https://example.com/ok-after-retry" }],
+                postId: postByoLinkId,
+                targets: [
+                  {
+                    options: { platform: "x" },
+                    platform: "x",
+                    socialAccountId: accByo,
+                    targetId: PostTargetId.make("tgt_tr_byo_link"),
+                  },
+                ],
+                workspaceId: wsId,
+              }),
+              { headers: ownerHeaders },
+            );
+            yield* peal.SchedulePost(
+              new SchedulePost({
+                postId: postByoLinkId,
+                scheduledAt: DateTime.makeUnsafe(nowAfterPlat - 1_000),
+                timeZone: TimeZone.make("UTC"),
+                workspaceId: wsId,
+              }),
+              { headers: ownerHeaders },
+            );
+            yield* runtime.control.drain;
+
+            yield* runPostDispatchOnce();
+            yield* runtime.control.drain;
+            expect((yield* Ref.get(xPublishCalls)).length).toBe(0);
+            const retriedByoJob = yield* store.getJob(`pub_${wsId}_${postByoLinkId}`);
+            expect(retriedByoJob?.status).toBe("pending");
+            expect(retriedByoJob?.lastError).toContain("temporarily unavailable");
+
+            // Recover BYO lookup -> retry publishes the link post cleanly!
+            failByoLookup = false;
+            yield* TestClock.adjust("5 minutes");
+            yield* runPostDispatchOnce();
+            yield* runtime.control.drain;
+            expect((yield* Ref.get(xPublishCalls)).length).toBe(1);
+            const postsAfterByo = yield* peal.WorkspacePosts.get(wsId, { headers: ownerHeaders });
+            expect(postsAfterByo?.posts[postByoLinkId]?.status).toBe("published");
+
+            // 3. Cloud + failing WorkspaceEntitlements read on X target -> zero X calls, fails closed & retries transiently
+            failEntitlementsRead = true;
+            const postEntId = PostId.make("post_tr_ent");
+            const nowAfterByo = yield* Clock.currentTimeMillis;
+            yield* peal.CreatePost(
+              new CreatePost({
+                idempotencyKey: "ik_tr_ent",
+                parts: [{ mediaIds: [], text: "Entitlements down test" }],
+                postId: postEntId,
+                targets: [
+                  {
+                    options: { platform: "x" },
+                    platform: "x",
+                    socialAccountId: accByo,
+                    targetId: PostTargetId.make("tgt_tr_ent"),
+                  },
+                ],
+                workspaceId: wsId,
+              }),
+              { headers: ownerHeaders },
+            );
+            yield* peal.SchedulePost(
+              new SchedulePost({
+                postId: postEntId,
+                scheduledAt: DateTime.makeUnsafe(nowAfterByo - 1_000),
+                timeZone: TimeZone.make("UTC"),
+                workspaceId: wsId,
+              }),
+              { headers: ownerHeaders },
+            );
+            yield* runtime.control.drain;
+
+            for (let attempt = 1; attempt <= 3; attempt += 1) {
+              yield* runPostDispatchOnce();
+              yield* runtime.control.drain;
+              if (attempt < 3) {
+                const pendingEntJob = yield* store.getJob(`pub_${wsId}_${postEntId}`);
+                expect(pendingEntJob?.status).toBe("pending");
+                yield* TestClock.adjust("5 minutes");
+              }
+            }
+            expect((yield* Ref.get(xPublishCalls)).length).toBe(1);
+            const failedEntJob = yield* store.getJob(`pub_${wsId}_${postEntId}`);
+            expect(failedEntJob?.status).toBe("failed");
+            expect(failedEntJob?.lastError).toContain("temporarily unavailable");
+            failEntitlementsRead = false;
+          }).pipe(Effect.provide(appLayer));
         }),
       ),
   );

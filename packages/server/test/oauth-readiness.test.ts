@@ -2715,4 +2715,164 @@ describe("BYO X issuing client tracking and refresh safety", () => {
         }),
       ),
   );
+
+  it.live(
+    "handles corrupt BYO X ciphertext without silencing BYO expiry alerts or breaking platform-issued X refreshes",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const wsId = WorkspaceId.make("ws_byo_corrupt_ct");
+          const ownerId = UserId.make("usr_byo_corrupt_ct");
+          const xRefreshRequests: Array<{
+            readonly authorization: string | undefined;
+            readonly body: string;
+          }> = [];
+
+          const { runtime, sharedLayer } = yield* makeHarness({
+            config: {
+              xClientId: Option.some("x_plat_corrupt_ok"),
+              xClientSecret: Option.some(Redacted.make("x_plat_corrupt_secret")),
+            },
+            onOutbound: (outboundReq) => {
+              if (outboundReq.url === "https://api.x.com/2/oauth2/token") {
+                xRefreshRequests.push({
+                  authorization: outboundReq.headers["authorization"],
+                  body: decodeRequestBody(outboundReq),
+                });
+                return {
+                  body: JSON.stringify({
+                    access_token: "x_plat_rotated_despite_corrupt_byo",
+                    expires_in: 7200,
+                    refresh_token: "x_plat_refresh_rotated",
+                  }),
+                  status: 200,
+                };
+              }
+              return { body: "{}", status: 404 };
+            },
+          });
+
+          yield* Effect.gen(function* () {
+            yield* seedOwnerWorkspace(wsId, ownerId, "corruptbyo");
+            yield* runtime.control.drain;
+
+            const peal = yield* PealApi.Client;
+            const store = yield* OperationalStore;
+            const vault = yield* TokenVault;
+            const mailer = yield* Mailer;
+            const nowMs = yield* Clock.currentTimeMillis;
+            const ownerHeaders = Headers.fromInput({ authorization: "Bearer corruptbyo_owner" });
+
+            // Write a permanently corrupt AES-256-GCM ciphertext into peal_byo_x_apps
+            yield* store.saveByoXApp({
+              clientId: "byo_corrupt_cid",
+              clientSecretCiphertext: "v1:not-valid-base64.corrupted-ciphertext",
+              updatedAtIso: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
+              workspaceId: wsId,
+            });
+
+            // (a) Expired BYO-issued X token + corrupt BYO ciphertext -> reaches needsReconnect & alert path
+            const accByoExpired = SocialAccountId.make("soc_x_corrupt_byo");
+            yield* peal.ConnectSocialAccount(
+              new ConnectSocialAccount({
+                displayName: "Expired BYO X",
+                externalAccountId: "ext_corrupt_byo",
+                handle: "@corrupt_byo",
+                loginKind: null,
+                platform: "x",
+                socialAccountId: accByoExpired,
+                tokenExpiresAt: DateTime.makeUnsafe(nowMs - 60_000),
+                vaultRef: `vault:${wsId}:${accByoExpired}`,
+                workspaceId: wsId,
+              }),
+              { headers: ownerHeaders },
+            );
+            yield* vault.storeSocialCredential({
+              accountRefId: accByoExpired,
+              credentials: {
+                accessToken: Redacted.make("acc_corrupt_byo"),
+                externalAccountId: "ext_corrupt_byo",
+                handle: "@corrupt_byo",
+              },
+              expiresAtMs: nowMs - 60_000,
+              oauthClientId: "byo_corrupt_cid",
+              platform: "x",
+              refreshToken: Redacted.make("ref_corrupt_byo"),
+              scopes: "tweet.read tweet.write offline.access",
+              workspaceId: wsId,
+              xAnalyticsOptIn: false,
+            });
+
+            // (b) Platform-issued X token + corrupt BYO ciphertext -> still refreshes cleanly with platform client
+            const accPlatHealthy = SocialAccountId.make("soc_x_corrupt_plat");
+            yield* peal.ConnectSocialAccount(
+              new ConnectSocialAccount({
+                displayName: "Platform X",
+                externalAccountId: "ext_corrupt_plat",
+                handle: "@corrupt_plat",
+                loginKind: null,
+                platform: "x",
+                socialAccountId: accPlatHealthy,
+                tokenExpiresAt: DateTime.makeUnsafe(nowMs + 600_000),
+                vaultRef: `vault:${wsId}:${accPlatHealthy}`,
+                workspaceId: wsId,
+              }),
+              { headers: ownerHeaders },
+            );
+            yield* vault.storeSocialCredential({
+              accountRefId: accPlatHealthy,
+              credentials: {
+                accessToken: Redacted.make("acc_corrupt_plat"),
+                externalAccountId: "ext_corrupt_plat",
+                handle: "@corrupt_plat",
+              },
+              expiresAtMs: nowMs + 600_000,
+              oauthClientId: "x_plat_corrupt_ok",
+              platform: "x",
+              refreshToken: Redacted.make("ref_corrupt_plat"),
+              scopes: "tweet.read tweet.write offline.access",
+              workspaceId: wsId,
+              xAnalyticsOptIn: false,
+            });
+            yield* runtime.control.drain;
+
+            const byoStored = yield* vault.getSocialCredential(accByoExpired, {
+              platform: "x",
+              workspaceId: wsId,
+            });
+            const platStored = yield* vault.getSocialCredential(accPlatHealthy, {
+              platform: "x",
+              workspaceId: wsId,
+            });
+            const byoCanRefresh = yield* canAutoRefreshSocialToken(byoStored, nowMs);
+            const platCanRefresh = yield* canAutoRefreshSocialToken(platStored, nowMs);
+            expect(byoCanRefresh).toBe(false);
+            expect(platCanRefresh).toBe(true);
+
+            const summary = yield* runTokenHealthOnce();
+            yield* runtime.control.drain;
+
+            expect(summary.refreshedCount).toBe(1);
+            expect(summary.expiredCount).toBe(1);
+
+            // Only the platform-issued token called X, using the platform client credentials
+            expect(xRefreshRequests).toHaveLength(1);
+            const reqParams = new URLSearchParams(xRefreshRequests[0]?.body ?? "");
+            expect(reqParams.get("client_id")).toBe("x_plat_corrupt_ok");
+            expect(xRefreshRequests[0]?.authorization).toBe(
+              expectedBasicAuthHeader("x_plat_corrupt_ok", "x_plat_corrupt_secret"),
+            );
+
+            // Expired BYO account was marked needsReconnect and triggered an owner reconnect email
+            const conns = yield* peal.WorkspaceConnections.get(wsId, { headers: ownerHeaders });
+            expect(conns?.connections[accByoExpired]?.status).toBe("needsReconnect");
+            expect(conns?.connections[accPlatHealthy]?.status).toBe("active");
+
+            const sentEmails = yield* mailer.getSentEmails;
+            expect(sentEmails).toHaveLength(1);
+            expect(sentEmails[0]?.email.kind).toBe("accountReconnectRequired");
+          }).pipe(Effect.provide(sharedLayer));
+        }),
+      ),
+  );
 });

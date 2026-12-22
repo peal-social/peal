@@ -6,7 +6,7 @@ import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import type { StoredAdCredential, StoredSocialCredential } from "../../auth/TokenVault.ts";
-import { TokenVault } from "../../auth/TokenVault.ts";
+import { TokenVault, isPermanentVaultCredentialError } from "../../auth/TokenVault.ts";
 import { ServerConfig } from "../../config/ServerConfig.ts";
 import { PublicHttp, validateOutboundUrl } from "../../outbound/PublicHttp.ts";
 import { stripTrailingSlashes } from "../../shared/ServerHelpers.ts";
@@ -92,10 +92,27 @@ const resolveXRefreshCredentials = (input: {
   readonly vault: TokenVault["Service"];
 }): Effect.Effect<ResolvedRefreshCredentials> =>
   Effect.gen(function* () {
+    const platformCreds = resolveSocialAppCredentials(input.config, "x", null);
+    const storedClientId = input.stored.oauthClientId ?? null;
+
+    // Platform-issued tokens never need the workspace's BYO secret, so a corrupt or
+    // temporarily unreadable BYO row cannot block refreshing a platform-issued X token.
+    if (
+      storedClientId !== null &&
+      platformCreds !== null &&
+      storedClientId === platformCreds.clientId
+    ) {
+      return { _tag: "ok" as const, creds: platformCreds };
+    }
+
     const byoResult = yield* input.vault
       .getByoXAppCredentials(input.stored.workspaceId)
       .pipe(Effect.result);
     if (Result.isFailure(byoResult)) {
+      if (isPermanentVaultCredentialError(byoResult.failure)) {
+        return { _tag: "unconfigured" as const };
+      }
+
       return { _tag: "store_error" as const, reason: byoResult.failure.reason };
     }
 
@@ -107,8 +124,8 @@ const resolveXRefreshCredentials = (input: {
 
     return selectXRefreshCredentials({
       byoCreds,
-      platformCreds: resolveSocialAppCredentials(input.config, "x", null),
-      storedClientId: input.stored.oauthClientId ?? null,
+      platformCreds,
+      storedClientId,
     });
   });
 

@@ -537,44 +537,51 @@ describe.skipIf(!postgresUrl)(
           expect(leaked.length).toBe(0);
 
           // 9. OperationalStorePostgres oauth_client_id migration, COALESCE preservation, and stampMissingXClientId
+          // Use a dedicated 1-connection pool so `SET search_path` never races across pooled connections.
           const migrationSchema = `peal_mig_${suffix}`;
-          yield* sql.unsafe(`CREATE SCHEMA ${migrationSchema}`);
+          const migrationSqlLayer = makePostgresSqlLayer(Redacted.make(dbUrl), 1);
           yield* Effect.gen(function* () {
-            yield* sql.unsafe(`SET search_path TO ${migrationSchema}`);
-            // Boot full tables in isolated schema, then drop oauth_client_id to simulate a pre-PR-B database
-            yield* ensureOperationalTables(sql);
-            yield* sql.unsafe(`ALTER TABLE peal_oauth_tokens DROP COLUMN oauth_client_id`);
+            const migSql = yield* SqlClient;
+            yield* migSql.unsafe(`CREATE SCHEMA ${migrationSchema}`);
+            yield* Effect.gen(function* () {
+              yield* migSql.unsafe(`SET search_path TO ${migrationSchema}`);
+              // Boot full tables in isolated schema, then drop oauth_client_id to simulate a pre-PR-B database
+              yield* ensureOperationalTables(migSql);
+              yield* migSql.unsafe(`ALTER TABLE peal_oauth_tokens DROP COLUMN oauth_client_id`);
 
-            const hasColQuery = SqlSchema.findOneOption({
-              Request: Schema.Void,
-              Result: Schema.Struct({ present: Schema.Boolean }),
-              execute: () => sql`
-                SELECT EXISTS (
-                  SELECT 1
-                  FROM information_schema.columns
-                  WHERE table_schema = current_schema()
-                    AND table_name = 'peal_oauth_tokens'
-                    AND column_name = 'oauth_client_id'
-                ) AS present
-              `,
-            });
-            const beforeBoot = yield* hasColQuery(undefined);
-            expect(Option.isSome(beforeBoot) && beforeBoot.value.present).toBe(false);
+              const hasColQuery = SqlSchema.findOneOption({
+                Request: Schema.Void,
+                Result: Schema.Struct({ present: Schema.Boolean }),
+                execute: () => migSql`
+                  SELECT EXISTS (
+                    SELECT 1
+                    FROM information_schema.columns
+                    WHERE table_schema = current_schema()
+                      AND table_name = 'peal_oauth_tokens'
+                      AND column_name = 'oauth_client_id'
+                  ) AS present
+                `,
+              });
+              const beforeBoot = yield* hasColQuery(undefined);
+              expect(Option.isSome(beforeBoot) && beforeBoot.value.present).toBe(false);
 
-            // Re-running ensureOperationalTables must detect missing oauth_client_id and add it
-            yield* ensureOperationalTables(sql);
-            const afterBoot = yield* hasColQuery(undefined);
-            expect(Option.isSome(afterBoot) && afterBoot.value.present).toBe(true);
-          }).pipe(
-            Effect.ensuring(
-              sql
-                .unsafe(`SET search_path TO public`)
-                .pipe(
-                  Effect.andThen(sql.unsafe(`DROP SCHEMA IF EXISTS ${migrationSchema} CASCADE`)),
-                  Effect.ignore,
-                ),
-            ),
-          );
+              // Re-running ensureOperationalTables must detect missing oauth_client_id and add it
+              yield* ensureOperationalTables(migSql);
+              const afterBoot = yield* hasColQuery(undefined);
+              expect(Option.isSome(afterBoot) && afterBoot.value.present).toBe(true);
+            }).pipe(
+              Effect.ensuring(
+                migSql
+                  .unsafe(`SET search_path TO public`)
+                  .pipe(
+                    Effect.andThen(
+                      migSql.unsafe(`DROP SCHEMA IF EXISTS ${migrationSchema} CASCADE`),
+                    ),
+                    Effect.ignore,
+                  ),
+              ),
+            );
+          }).pipe(Effect.provide(migrationSqlLayer));
 
           const stampedId = `soc_x_pg_keep_${suffix}`;
           const nullXId = `soc_x_pg_null_${suffix}`;

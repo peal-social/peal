@@ -12,6 +12,7 @@ import {
 import { PostId, PostTargetId, SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
 import { SocialPlatform } from "@peal/shared/Platforms";
 import { rulesFor } from "@peal/shared/PostText";
+import type { PlanTier } from "@peal/shared/Pricing";
 import { canUseAtCostCappedX, isXLinkPostBlocked, xApiCostCents } from "@peal/shared/Pricing";
 import type { TargetOptions } from "@peal/shared/TargetOptions";
 import { TargetOptionsSchema } from "@peal/shared/TargetOptions";
@@ -28,6 +29,7 @@ import * as Schema from "effect/Schema";
 import type { SocialAdapterErrorKind } from "../adapters/social/SocialAdapter.ts";
 import { SocialAdapterRegistry } from "../adapters/social/SocialAdapter.ts";
 import { AuthService } from "../auth/AuthService.ts";
+import type { StoredByoXAppCredentials } from "../auth/TokenVault.ts";
 import { TokenVault, isPermanentVaultCredentialError } from "../auth/TokenVault.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import type { MediaAssetRecord } from "../db/OperationalStore.ts";
@@ -41,6 +43,7 @@ import { MediaStorage, isSafeMediaObjectKey } from "../media/MediaStorage.ts";
 import { WEBHOOK_MAX_ATTEMPTS, WebhookDeliveryPayloadSchema } from "./WebhookDeliveryWorker.ts";
 import {
   catchAndWarnWorkerFailure,
+  formatTaggedError,
   isolateWorkerItemDefect,
   orElseWarnWorkerFailure,
   warnWorkerFailure,
@@ -694,28 +697,108 @@ const resolveExpiredTargetTextAndMedia = (
 
 const SETTLED_TARGET_STATUSES = new Set(["published", "unconfirmed", "failed"]);
 
-const isMismatchedByoXClient = (input: {
-  readonly byoXApp: { readonly clientId: string } | null;
-  readonly effectiveXBillingMode: "atCostCapped" | "byoApp" | "includedAllowance";
-  readonly entitlements: {
-    readonly billingEnabled: boolean;
-    readonly tier: string;
-  } | null;
-  readonly platform: SocialPlatform;
-  readonly storedOAuthClientId: string | null | undefined;
-}): boolean =>
-  input.platform === "x" &&
-  input.entitlements !== null &&
-  input.entitlements.billingEnabled &&
-  input.entitlements.tier !== "selfHosted" &&
-  input.effectiveXBillingMode === "byoApp" &&
-  input.byoXApp !== null &&
-  input.storedOAuthClientId !== undefined &&
-  input.storedOAuthClientId !== null &&
-  input.storedOAuthClientId !== input.byoXApp.clientId;
+interface LoadedWorkspaceEntitlements {
+  readonly billingEnabled: boolean;
+  readonly hasPaymentMethod: boolean;
+  readonly tier: PlanTier;
+  readonly usageMonth?: string | undefined;
+  readonly xBillingMode: "atCostCapped" | "byoApp" | "includedAllowance";
+  readonly xMonthSpendCents: number;
+  readonly xMonthlyCapCents: number;
+  readonly xStandardPostsUsed: number;
+}
+
+type EntitlementsLoadResult =
+  | { readonly _tag: "error"; readonly reason: string }
+  | { readonly _tag: "ok"; readonly entitlements: LoadedWorkspaceEntitlements | null };
+
+type ByoXLoadResult =
+  | { readonly _tag: "error"; readonly permanent: boolean; readonly reason: string }
+  | { readonly _tag: "ok"; readonly byoXApp: StoredByoXAppCredentials | null };
+
+type XPublishPrecheckOutcome =
+  | { readonly kind: "allow" }
+  | { readonly kind: "fail"; readonly reason: string }
+  | { readonly kind: "transient"; readonly reason: string };
 
 const BYO_X_CLIENT_MISMATCH_PUBLISH_REASON =
   "This X account was connected with Peal's X app. Reconnect it to publish with your own X app.";
+
+const resolveEffectiveXBillingMode = (
+  entitlements: LoadedWorkspaceEntitlements | null,
+  byoXResult: ByoXLoadResult,
+): "atCostCapped" | "byoApp" | "includedAllowance" => {
+  if (entitlements === null) {
+    return "includedAllowance";
+  }
+  if (
+    entitlements.xBillingMode === "byoApp" &&
+    entitlements.billingEnabled &&
+    byoXResult._tag === "ok" &&
+    byoXResult.byoXApp === null
+  ) {
+    return "includedAllowance";
+  }
+  if (
+    entitlements.xBillingMode === "atCostCapped" &&
+    entitlements.billingEnabled &&
+    !canUseAtCostCappedX(entitlements)
+  ) {
+    return "includedAllowance";
+  }
+
+  return entitlements.xBillingMode;
+};
+
+const evaluateXPublishPrecheck = (input: {
+  readonly byoXResult: ByoXLoadResult;
+  readonly cloudBillingFallback: boolean;
+  readonly effectiveXBillingMode: "atCostCapped" | "byoApp" | "includedAllowance";
+  readonly entitlementsResult: EntitlementsLoadResult;
+  readonly platform: SocialPlatform;
+  readonly storedOAuthClientId: string | null | undefined;
+}): XPublishPrecheckOutcome => {
+  if (input.platform !== "x") {
+    return { kind: "allow" };
+  }
+
+  if (input.entitlementsResult._tag === "error") {
+    return input.cloudBillingFallback
+      ? {
+          kind: "transient",
+          reason: `Workspace billing entitlements temporarily unavailable: ${input.entitlementsResult.reason}`,
+        }
+      : { kind: "allow" };
+  }
+
+  const entitlements = input.entitlementsResult.entitlements;
+  if (
+    entitlements === null ||
+    !entitlements.billingEnabled ||
+    entitlements.tier === "selfHosted" ||
+    input.effectiveXBillingMode !== "byoApp"
+  ) {
+    return { kind: "allow" };
+  }
+
+  if (input.byoXResult._tag === "error") {
+    const reason = `BYO X app credentials temporarily unavailable: ${input.byoXResult.reason}`;
+
+    return input.byoXResult.permanent ? { kind: "fail", reason } : { kind: "transient", reason };
+  }
+
+  const byoXApp = input.byoXResult.byoXApp;
+  if (
+    byoXApp !== null &&
+    input.storedOAuthClientId !== undefined &&
+    input.storedOAuthClientId !== null &&
+    input.storedOAuthClientId !== byoXApp.clientId
+  ) {
+    return { kind: "fail", reason: BYO_X_CLIENT_MISMATCH_PUBLISH_REASON };
+  }
+
+  return { kind: "allow" };
+};
 
 const recordPublishedOutcomeWithRetry = (input: {
   readonly headers: Readonly<Record<string, string>>;
@@ -1547,50 +1630,60 @@ export const runPostDispatchOnce = (
           }
 
           const hasXTarget = resolvedTargets.some((target) => target.platform === "x");
-          const [entitlements, byoXApp] = yield* Effect.all(
+          const [entitlementsResult, byoXResult] = yield* Effect.all(
             [
               peal.WorkspaceEntitlements.get(workspaceId, { headers }).pipe(
-                orElseWarnWorkerFailure({
-                  fallback: () => null,
-                  message: "Failed to load workspace entitlements during publish dispatch",
-                  operation: "get_workspace_entitlements",
-                  worker: "post-dispatch",
-                  workspaceId: parsed.workspaceId,
+                Effect.result,
+                Effect.flatMap((res): Effect.Effect<EntitlementsLoadResult> => {
+                  if (Result.isSuccess(res)) {
+                    return Effect.succeed({ _tag: "ok", entitlements: res.success ?? null });
+                  }
+                  const formatted = formatTaggedError(res.failure);
+
+                  return warnWorkerFailure({
+                    errorTag: formatted.errorTag,
+                    message: "Failed to load workspace entitlements during publish dispatch",
+                    operation: "get_workspace_entitlements",
+                    reason: formatted.reason,
+                    worker: "post-dispatch",
+                    workspaceId: parsed.workspaceId,
+                  }).pipe(Effect.as({ _tag: "error", reason: formatted.reason }));
                 }),
               ),
               hasXTarget
                 ? vault.getByoXAppCredentials(parsed.workspaceId).pipe(
-                    orElseWarnWorkerFailure({
-                      fallback: () => null,
-                      message: "Failed to load BYO X app credentials during publish dispatch",
-                      operation: "get_byo_x_credentials",
-                      worker: "post-dispatch",
-                      workspaceId: parsed.workspaceId,
+                    Effect.result,
+                    Effect.flatMap((res): Effect.Effect<ByoXLoadResult> => {
+                      if (Result.isSuccess(res)) {
+                        return Effect.succeed({ _tag: "ok", byoXApp: res.success });
+                      }
+                      const formatted = formatTaggedError(res.failure);
+
+                      return warnWorkerFailure({
+                        errorTag: formatted.errorTag,
+                        message: "Failed to load BYO X app credentials during publish dispatch",
+                        operation: "get_byo_x_credentials",
+                        reason: formatted.reason,
+                        worker: "post-dispatch",
+                        workspaceId: parsed.workspaceId,
+                      }).pipe(
+                        Effect.as({
+                          _tag: "error",
+                          permanent: isPermanentVaultCredentialError(res.failure),
+                          reason: formatted.reason,
+                        }),
+                      );
                     }),
                   )
-                : Effect.succeed(null),
+                : Effect.succeed<ByoXLoadResult>({ _tag: "ok", byoXApp: null }),
             ],
             { concurrency: 2 },
           );
-          let effectiveXBillingMode: "atCostCapped" | "byoApp" | "includedAllowance" =
-            "includedAllowance";
-          if (entitlements !== null) {
-            if (
-              entitlements.xBillingMode === "byoApp" &&
-              byoXApp === null &&
-              entitlements.billingEnabled
-            ) {
-              effectiveXBillingMode = "includedAllowance";
-            } else if (
-              entitlements.xBillingMode === "atCostCapped" &&
-              entitlements.billingEnabled &&
-              !canUseAtCostCappedX(entitlements)
-            ) {
-              effectiveXBillingMode = "includedAllowance";
-            } else {
-              effectiveXBillingMode = entitlements.xBillingMode;
-            }
-          }
+          const entitlements =
+            entitlementsResult._tag === "ok" ? entitlementsResult.entitlements : null;
+          const cloudBillingFallback =
+            Option.isSome(maybeConfig) && maybeConfig.value.billingEnabled;
+          const effectiveXBillingMode = resolveEffectiveXBillingMode(entitlements, byoXResult);
           const blockXLinkPosts =
             entitlements !== null
               ? isXLinkPostBlocked({
@@ -1598,7 +1691,7 @@ export const runPostDispatchOnce = (
                   tier: entitlements.tier,
                   xBillingMode: effectiveXBillingMode,
                 })
-              : Option.isSome(maybeConfig) && maybeConfig.value.billingEnabled;
+              : cloudBillingFallback;
 
           const startResult = yield* peal
             .StartPostPublishing(new StartPostPublishing({ postId, workspaceId }), { headers })
@@ -1947,30 +2040,35 @@ export const runPostDispatchOnce = (
 
                 const storedCred = storedCredResult.success;
 
-                // Close BYO X cost leak: when a Cloud workspace is in `byoApp` billing mode,
-                // never publish with an X token issued by a different client (e.g. Peal's X app).
-                if (
-                  isMismatchedByoXClient({
-                    byoXApp,
-                    effectiveXBillingMode,
-                    entitlements,
-                    platform: target.platform,
-                    storedOAuthClientId: storedCred.oauthClientId,
-                  })
-                ) {
+                // Close BYO X cost leak and fail closed on Cloud billing/BYO lookup failures:
+                // never publish an X target with an unverified or mismatched client on Cloud.
+                const xPrecheck = evaluateXPublishPrecheck({
+                  byoXResult,
+                  cloudBillingFallback,
+                  effectiveXBillingMode,
+                  entitlementsResult,
+                  platform: target.platform,
+                  storedOAuthClientId: storedCred.oauthClientId,
+                });
+                if (xPrecheck.kind !== "allow") {
                   yield* store.releaseFingerprint(fingerprint, parsed.postId).pipe(
                     catchAndWarnWorkerFailure({
                       entityId: parsed.postId,
                       message:
-                        "Failed to release publish fingerprint after BYO X issuing-client mismatch",
+                        "Failed to release publish fingerprint after X publish precheck block",
                       operation: "release_fingerprint",
                       worker: "post-dispatch",
                       workspaceId: parsed.workspaceId,
                     }),
                   );
+                  if (xPrecheck.kind === "transient" && job.attempts < job.maxAttempts) {
+                    hadTransientError = true;
+                    lastTransientReason = xPrecheck.reason;
+                    return;
+                  }
                   deferredFailures.push({
                     countInSummary: true,
-                    failureReason: BYO_X_CLIENT_MISMATCH_PUBLISH_REASON,
+                    failureReason: xPrecheck.reason,
                     platform: target.platform,
                     postPreview: target.text,
                     status: "failed",
