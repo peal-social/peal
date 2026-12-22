@@ -15,7 +15,7 @@ const sections: readonly LegalTocItem[] = [
   title="Security & Licensing"
   description="Peal's security boundaries, HumanSessionRequired ad-spend protection, credential encryption, and AGPL-3.0 / Apache-2.0 license model."
   effectiveDate="December 15, 2026"
-  lastUpdated="December 18, 2026"
+  lastUpdated="December 22, 2026"
   sections={sections}
 >
   <h2 id="architecture">Security Architecture</h2>
@@ -36,10 +36,17 @@ const sections: readonly LegalTocItem[] = [
 
   <h2 id="encryption">Encryption &amp; Secrets</h2>
   <p>
-    Connected OAuth refresh tokens and ad credentials are encrypted at rest with{" "}
-    <code>PEAL_ENCRYPTION_KEY</code>. Media uploads stream directly via
-    short-lived SigV4 presigned S3/R2 URLs without recompression or exposing
-    bucket credentials to clients.
+    Peal encrypts social and ad account access and refresh tokens, X app secrets
+    and webhook signing secrets before writing them to PostgreSQL. It uses
+    AES-256-GCM with a new random 96-bit value for each secret. The key is
+    derived with SHA-256 from <code>PEAL_ENCRYPTION_KEY</code>, which is kept
+    outside the database. Each deployment has one key; Peal does not use a
+    separate key per workspace. Posts, comments and analytics are not
+    individually encrypted.
+  </p>
+  <p>
+    With S3-compatible storage configured, media is uploaded directly to the
+    bucket using short-lived signed URLs, without recompression.
   </p>
 
   <h2 id="licensing">Dual Open-Source Boundary</h2>

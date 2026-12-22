@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import {
@@ -35,6 +35,44 @@ const decodeSearchIndex = Schema.decodeUnknownSync(
 
 const siteRoot = path.resolve(import.meta.dirname, "..");
 const repoRoot = path.resolve(siteRoot, "../..");
+
+const extractRegexKeys = (source: string, pattern: RegExp): string[] =>
+  [...source.matchAll(pattern)].flatMap((match) => {
+    const key = match.groups?.["key"] ?? "";
+
+    return key.length > 0 ? [key] : [];
+  });
+
+const collectProductionSyncKeys = (
+  dir: string,
+  devPagesDir: string
+): string[] => {
+  const found: string[] = [];
+
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = path.join(dir, entry.name);
+
+    if (entry.isDirectory()) {
+      if (fullPath === devPagesDir) {
+        continue;
+      }
+
+      found.push(...collectProductionSyncKeys(fullPath, devPagesDir));
+    } else if (entry.name.endsWith(".astro") || entry.name.endsWith(".mdx")) {
+      const content = readFileSync(fullPath, "utf-8");
+
+      for (const match of content.matchAll(/\bsyncKey="(?<key>[^"]+)"/gu)) {
+        const syncKey = match.groups?.["key"] ?? "";
+
+        if (syncKey.length > 0) {
+          found.push(`peal:tabs:${syncKey}`);
+        }
+      }
+    }
+  }
+
+  return found;
+};
 
 describe("@peal/site documentation and marketing invariants", () => {
   it("documents every environment variable declared in ServerConfig.ts", () => {
@@ -311,6 +349,17 @@ describe("@peal/site documentation and marketing invariants", () => {
       "utf-8"
     );
 
+    for (const forbidden of [
+      "Elena Vance",
+      "Marcus Reid",
+      "Priya Nair",
+      "Tomas Lindholm",
+      "Northstar Studio",
+      "99.4%",
+    ]) {
+      expect(builtIndexHtml).not.toContain(forbidden);
+    }
+
     expect(builtIndexHtml).toContain('role="tablist"');
     expect(builtIndexHtml).toContain('tabindex="0"');
     expect(builtIndexHtml).toContain('tabindex="-1"');
@@ -444,6 +493,7 @@ describe("@peal/site documentation and marketing invariants", () => {
       "dist/docs/environment-variables/index.html",
       "dist/docs/platforms/index.html",
       "dist/docs/sdk-and-api/index.html",
+      "dist/legal/cookie-policy/index.html",
     ]) {
       const html = readFileSync(path.join(siteRoot, relHtml), "utf-8");
       const tables = html.match(/<table\b/gu)?.length ?? 0;
@@ -776,6 +826,161 @@ describe("@peal/site documentation and marketing invariants", () => {
     expect(selfHostBlog).not.toContain("`/healthz` readiness probe");
     expect(selfHostBlog).not.toContain(
       "# Verify readiness\n\ncurl -sf http://127.0.0.1:3001/healthz"
+    );
+  });
+
+  it("keeps homepage, legal policies, pricing, and platform specs free of invented testimonials, false encryption/backup claims, and unsupported features", () => {
+    const indexSource = readFileSync(
+      path.join(siteRoot, "src/pages/index.astro"),
+      "utf-8"
+    );
+
+    for (const forbidden of [
+      "Elena Vance",
+      "Marcus Reid",
+      "Priya Nair",
+      "Tomas Lindholm",
+      "Northstar Studio",
+      "99.4%",
+    ]) {
+      expect(indexSource).not.toContain(forbidden);
+    }
+
+    for (const legalRelPath of [
+      "src/pages/legal/privacy-policy.astro",
+      "src/pages/legal/security.astro",
+      "src/pages/legal/data-deletion.astro",
+    ]) {
+      const legalSource = readFileSync(
+        path.join(siteRoot, legalRelPath),
+        "utf-8"
+      );
+
+      expect(legalSource, legalRelPath).not.toContain("workspace-isolated");
+      expect(legalSource, legalRelPath).not.toContain("within 90 days");
+    }
+
+    const termsSource = readFileSync(
+      path.join(siteRoot, "src/pages/legal/terms-of-service.astro"),
+      "utf-8"
+    );
+
+    const pricingSource = readFileSync(
+      path.join(siteRoot, "src/pages/pricing.astro"),
+      "utf-8"
+    );
+
+    expect(termsSource).not.toContain("USD caps");
+    expect(termsSource).toContain("Prices exclude any applicable tax");
+    expect(pricingSource).toContain("Prices exclude any applicable tax");
+
+    for (const spec of marketingPlatformSpecs) {
+      expect(spec.notes, spec.id).not.toContain("pinned");
+
+      if (spec.id === "x" || spec.id === "threads") {
+        expect(spec.notes, spec.id).not.toContain("polls");
+      }
+    }
+  });
+
+  it("documents every app, server, and site browser storage and cookie key in cookie-policy.astro", () => {
+    const cookiePolicySource = readFileSync(
+      path.join(siteRoot, "src/pages/legal/cookie-policy.astro"),
+      "utf-8"
+    );
+
+    const appPersistenceSource = readFileSync(
+      path.join(repoRoot, "packages/app/src/persistence/AppPersistence.ts"),
+      "utf-8"
+    );
+
+    const appPersistenceKeys = extractRegexKeys(
+      appPersistenceSource,
+      /\bconst\s+[A-Z0-9_]+_(?:STORAGE_KEY|COOKIE_NAME)\s*=\s*"(?<key>[^"]+)"/gu
+    );
+
+    expect(appPersistenceKeys.length).toBeGreaterThanOrEqual(7);
+
+    const backendClientSource = readFileSync(
+      path.join(repoRoot, "packages/app/src/api/PealBackendClient.ts"),
+      "utf-8"
+    );
+
+    const backendClientKeys = extractRegexKeys(
+      backendClientSource,
+      /\bconst\s+[A-Z0-9_]+_(?:SESSION_KEY|STORAGE_KEY|COOKIE_NAME)\s*=\s*"(?<key>[^"]+)"/gu
+    );
+
+    expect(backendClientKeys.length).toBeGreaterThanOrEqual(1);
+
+    const oauthConnectSource = readFileSync(
+      path.join(repoRoot, "packages/server/src/http/OAuthConnectRoutes.ts"),
+      "utf-8"
+    );
+
+    const oauthCookieKeys = extractRegexKeys(
+      oauthConnectSource,
+      /\bconst\s+[A-Z0-9_]+_COOKIE_NAME\s*=\s*"(?<key>[^"]+)"/gu
+    );
+
+    expect(oauthCookieKeys.length).toBeGreaterThanOrEqual(1);
+
+    const themeToggleKeys = extractRegexKeys(
+      readFileSync(
+        path.join(siteRoot, "src/components/primitives/theme-toggle.astro"),
+        "utf-8"
+      ),
+      /\bconst\s+[A-Z0-9_]*STORAGE_KEY\s*=\s*"(?<key>[^"]+)"/gu
+    );
+
+    const agentPickerKeys = extractRegexKeys(
+      readFileSync(
+        path.join(siteRoot, "src/components/docs/agent-setup-picker.astro"),
+        "utf-8"
+      ),
+      /\bconst\s+[A-Z0-9_]*STORAGE_KEY\s*=\s*"(?<key>[^"]+)"/gu
+    );
+
+    const baseLayoutKeys = extractRegexKeys(
+      readFileSync(
+        path.join(siteRoot, "src/layouts/base-layout.astro"),
+        "utf-8"
+      ),
+      /localStorage\.getItem\("(?<key>[^"]+)"\)/gu
+    );
+
+    const siteTabKeys = collectProductionSyncKeys(
+      path.join(siteRoot, "src"),
+      path.join(siteRoot, "src/pages/dev")
+    );
+
+    expect(themeToggleKeys.length).toBeGreaterThanOrEqual(1);
+    expect(agentPickerKeys.length).toBeGreaterThanOrEqual(1);
+    expect(baseLayoutKeys.length).toBeGreaterThanOrEqual(1);
+    expect(siteTabKeys.length).toBeGreaterThanOrEqual(1);
+
+    const allDiscoveredKeys = [
+      ...new Set([
+        ...appPersistenceKeys,
+        ...backendClientKeys,
+        ...oauthCookieKeys,
+        ...themeToggleKeys,
+        ...agentPickerKeys,
+        ...baseLayoutKeys,
+        ...siteTabKeys,
+      ]),
+    ];
+
+    const undocumented = allDiscoveredKeys.filter(
+      (key) => !cookiePolicySource.includes(`<code>${key}</code>`)
+    );
+
+    expect(undocumented).toStrictEqual([]);
+    expect(cookiePolicySource).toContain(
+      "<code>peal:&lt;user&gt;:&lt;workspace&gt;:*</code>"
+    );
+    expect(cookiePolicySource).toContain(
+      "<code>peal:&lt;user&gt;:&lt;workspace&gt;:meta</code>"
     );
   });
 });

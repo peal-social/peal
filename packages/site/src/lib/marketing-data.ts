@@ -150,13 +150,13 @@ export const legalHubItems: readonly LegalHubItem[] = [
   {
     href: "/legal/privacy-policy",
     icon: "shieldCheck",
-    meta: "Last Updated: December 19, 2026",
+    meta: "Last Updated: December 22, 2026",
     title: "Privacy Policy",
   },
   {
     href: "/legal/terms-of-service",
     icon: "fileText",
-    meta: "Last Updated: December 19, 2026",
+    meta: "Last Updated: December 22, 2026",
     title: "Terms of Service",
   },
   {
@@ -168,7 +168,7 @@ export const legalHubItems: readonly LegalHubItem[] = [
   {
     href: "/legal/cookie-policy",
     icon: "sliders",
-    meta: "Last Updated: December 18, 2026",
+    meta: "Last Updated: December 22, 2026",
     title: "Cookie Policy",
   },
   {

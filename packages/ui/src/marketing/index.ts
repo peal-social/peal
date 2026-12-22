@@ -196,13 +196,13 @@ export const marketingPricingCards: readonly MarketingPricingCard[] = orderedTie
 
 const platformNotes: Readonly<Record<(typeof allSocialPlatforms)[number], string>> = {
   bluesky: "Native AT Protocol threads, 2 MB image check, and alt text.",
-  facebook: "Facebook Pages feed, Reels, Stories, and first comment.",
+  facebook: "Facebook Pages posts, links, photos, videos, and first comment.",
   instagram: "Feed carousels, Reels, Stories (photo & video), and first comment.",
   linkedin: `Personal & Company Pages, PDF carousels up to ${String(pealMediaUploadLimits.pdfMb)} MB, and first comment.`,
-  threads: "Native Threads posts, polls (2–4 choices), and up to 20 mixed media items.",
+  threads: "Native Threads posts with up to 20 mixed media items.",
   tiktok: "Direct Post + Draft/Inbox, 5-min post-publish visibility check, watermark warning.",
-  x: "Threads, polls, standard $0.015 X posts ($0.20 link posts blocked on Peal Cloud; BYO X App or self-host supported).",
-  youtube: `Shorts & standard video (up to ${String(pealMediaUploadLimits.binaryUploadVideoMb)} MB binary upload) plus optional pinned first comment.`,
+  x: "Threads, standard $0.015 X posts ($0.20 link posts blocked on Peal Cloud; BYO X App or self-host supported).",
+  youtube: `Shorts & standard video (up to ${String(pealMediaUploadLimits.binaryUploadVideoMb)} MB binary upload) plus optional first comment.`,
 };
 
 /** Platform specifications derived directly from `@peal/shared/PostText` (`platformRules`). */
@@ -262,12 +262,6 @@ export interface MarketingIconLabelItem {
   readonly label: string;
 }
 
-export interface MarketingTestimonial {
-  readonly author: string;
-  readonly quote: string;
-  readonly role: string;
-}
-
 export type MarketingChangelogCategoryId = "new" | "improved" | "fixed" | "breaking";
 
 export type MarketingChangelogSurfaceId = "app" | "api" | "sdk" | "cli" | "mcp" | "self-host";
@@ -276,7 +270,7 @@ export type MarketingChangelogSurfaceId = "app" | "api" | "sdk" | "cli" | "mcp" 
 export const marketingPricingMeta = {
   annualBillingEnabled: false,
   billingNote:
-    "Flat monthly USD per workspace with unlimited seats. Self-hosted AGPL-3.0-only deployments are $0 forever.",
+    "Flat monthly USD per workspace with unlimited seats. Prices exclude any applicable tax. Self-hosted AGPL-3.0-only deployments are $0 forever.",
   currency: "USD",
   popularTier: "agency" as const,
 } as const;
@@ -306,38 +300,6 @@ export const marketingHeroMetrics: readonly MarketingHeroMetric[] = [
   { label: "Remote MCP tools for AI agents", value: "17" },
   { label: "Per-seat fees across every plan", value: "$0" },
 ];
-
-export const marketingTestimonials = {
-  featured: {
-    author: "Elena Vance",
-    quote:
-      "We connected 14 client workspaces with zero-password links and let our agents draft Meta budget Change Sheets without ever risking unchecked ad spend.",
-    role: "Growth Director, Northstar Studio",
-  },
-  items: [
-    {
-      author: "Marcus Reid",
-      quote:
-        "Pre-flight validation caught X link pricing traps and LinkedIn PDF limits before our launch week posts ever touched a queue.",
-      role: "Marketing Ops Lead",
-    },
-    {
-      author: "Priya Nair",
-      quote:
-        "Having one Remote MCP server and typed TypeScript SDK for both publishing and read-only ad metrics cut three brittle scripts out of our stack.",
-      role: "Staff Platform Engineer",
-    },
-    {
-      author: "Tomas Lindholm",
-      quote:
-        "Two Docker containers on our own VPS, Postgres 18, zero per-seat tax, and instant rollback on Google Ads v26 mutations.",
-      role: "Agency Founder",
-    },
-  ],
-} as const satisfies {
-  readonly featured: MarketingTestimonial;
-  readonly items: readonly MarketingTestimonial[];
-};
 
 export const marketingRadarPillars: readonly MarketingIconLabelItem[] = [
   { icon: "globe", label: "Schedule across 8 social networks with pre-flight checks" },

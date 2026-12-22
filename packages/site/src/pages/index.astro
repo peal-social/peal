@@ -27,7 +27,6 @@ import type { StatItem } from "../components/blocks/stats-grid.astro";
 import StatsGrid from "../components/blocks/stats-grid.astro";
 import type { StepCardItem } from "../components/blocks/steps-grid.astro";
 import StepsGrid from "../components/blocks/steps-grid.astro";
-import TestimonialsBand from "../components/blocks/testimonials-band.astro";
 import type { CodeTabItem } from "../components/primitives/code-tabs.astro";
 import CodeTabs from "../components/primitives/code-tabs.astro";
 import BaseLayout from "../layouts/base-layout.astro";
@@ -267,35 +266,6 @@ const sdkTabs: readonly CodeTabItem[] = [
   },
 ];
 
-const testimonials = {
-  featured: {
-    author: "Elena Vance",
-    quote:
-      "We connected 14 client workspaces with zero-password links and let our agents draft Meta budget Change Sheets without ever risking unchecked ad spend.",
-    role: "Growth Director, Northstar Studio",
-  },
-  items: [
-    {
-      author: "Marcus Reid",
-      quote:
-        "Pre-flight validation caught X link pricing traps and LinkedIn PDF limits before our launch week posts ever touched a queue.",
-      role: "Marketing Ops Lead",
-    },
-    {
-      author: "Priya Nair",
-      quote:
-        "Having one Remote MCP server and typed TypeScript SDK for both publishing and read-only ad metrics cut three brittle scripts out of our stack.",
-      role: "Staff Platform Engineer",
-    },
-    {
-      author: "Tomas Lindholm",
-      quote:
-        "Two Docker containers on our own VPS, Postgres 18, zero per-seat tax, and instant rollback on Google Ads v26 mutations.",
-      role: "Agency Founder",
-    },
-  ],
-} as const;
-
 const radarPillars: readonly RadarPillar[] = [
   { icon: "globe", label: "Schedule across 8 social networks with pre-flight checks" },
   { icon: "shieldCheck", label: "Approve Meta & Google Ads Change Sheets with 1-click rollback" },
@@ -422,13 +392,13 @@ const agentAuditRows = [
         <div class="grid grid-cols-2 divide-x divide-[#1c1c1c] border-b border-[#1c1c1c]">
           <div class="flex min-h-[120px] flex-col justify-between p-5">
             <p class="font-mono text-[10px] leading-[15px] tracking-[-0.02em] text-[#8a8a8a]">
-              Pre-flight pass rate
+              Pre-flight checks
             </p>
             <p class="text-[24px] leading-[28.8px] font-medium tracking-[-0.02em] text-white tabular-nums">
-              99.4%
+              8 networks
             </p>
             <p class="font-mono text-[14px] leading-[21px] tracking-[-0.02em] text-[#6c83f3]">
-              8 networks live
+              before scheduling
             </p>
           </div>
           <div class="flex min-h-[120px] flex-col justify-between p-5">
@@ -436,7 +406,7 @@ const agentAuditRows = [
               Media direct upload
             </p>
             <p class="text-[24px] leading-[28.8px] font-medium tracking-[-0.02em] text-white tabular-nums">
-              0% loss
+              Original file
             </p>
             <p class="font-mono text-[12px] leading-[18px] tracking-[-0.02em] text-[#6c83f3] tabular-nums sm:text-[14px] sm:leading-[21px]">
               {pealMediaUploadLimits.imageMb}MB · {pealMediaUploadLimits.pdfMb}MB ·{" "}
@@ -448,10 +418,10 @@ const agentAuditRows = [
         <div class="flex h-[283px] flex-col justify-between p-5">
           <div class="flex items-center justify-between gap-2">
             <span class="text-[12px] leading-[18px] tracking-[-0.02em] text-white">
-              Scheduled throughput, last 30d
+              Example schedule, 30 days
             </span>
             <span class="font-mono text-[10px] leading-[15px] tracking-[-0.02em] text-[#8a8a8a]">
-              hourly · 8 networks
+              sample data
             </span>
           </div>
           <svg
@@ -527,7 +497,7 @@ const agentAuditRows = [
         <div class="flex h-[283px] flex-col justify-between px-5 py-4">
           <div class="space-y-2.5">
             <p class="text-[12px] leading-[18px] tracking-[-0.02em] text-white">
-              By control rail
+              By control rail · sample data
             </p>
             {adControlRails.map((row) => (
               <div class="space-y-1">
@@ -585,7 +555,7 @@ const agentAuditRows = [
           </span>
           <span class="inline-flex h-5 items-center gap-1.5 rounded-[10px] border border-[#1c1c1c] px-2 font-mono text-[9px] leading-none font-medium tracking-[0.02em] text-white">
             <span class="size-[5px] rounded-full bg-[#00f597]"></span>
-            LIVE
+            SAMPLE
           </span>
         </div>
 
@@ -769,19 +739,10 @@ const agentAuditRows = [
     </div>
   </SectionFrame>
 
-  <!-- 9. Monitor Testimonials Band (Featured Split Quote + 3-Col Hairline Cards) -->
-  <TestimonialsBand
-    id="testimonials"
-    eyebrow="Built for real teams"
-    title="What growth & engineering teams ship with Peal"
-    featured={testimonials.featured}
-    items={testimonials.items}
-  />
-
-  <!-- 10. Monitor Asymmetric FAQ Split + FAQPage JSON-LD -->
+  <!-- 9. Monitor Asymmetric FAQ Split + FAQPage JSON-LD -->
   <FaqSplit id="faq" items={marketingFaqItems} />
 
-  <!-- 11. Monitor Final Concentric Radar CTA + 3-Col Bottom Strip -->
+  <!-- 10. Monitor Final Concentric Radar CTA + 3-Col Bottom Strip -->
   <RadarCta
     title="Start running social and ads with guardrails today"
     subtitle="Free $0/mo workspace with zero per-seat fees, or deploy on your own VPS with two Docker containers."
