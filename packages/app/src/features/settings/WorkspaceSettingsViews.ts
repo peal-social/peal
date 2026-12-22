@@ -1220,6 +1220,7 @@ export const WorkspaceMembersSettingsView = <M>(
 interface WorkspaceBillingViewOptions<M> {
   readonly byoXClientIdDraft?: string;
   readonly byoXClientSecretDraft?: string;
+  readonly byoXConnectionsOnOtherClient?: number;
   readonly onChangeByoXClientId?: (value: string) => M;
   readonly onChangeByoXClientSecret?: (value: string) => M;
   readonly onChangePlanTier: (tier: PlanTier) => M;
@@ -1228,6 +1229,7 @@ interface WorkspaceBillingViewOptions<M> {
   readonly onCommitXMonthlyCap?: M;
   readonly onOpenBillingPortal?: M;
   readonly onOpenCancelPlanModal: M;
+  readonly onOpenConnectionsSettings?: M;
   readonly onRemoveByoXApp?: M;
   readonly onRemovePaymentMethod: M;
   readonly onSaveByoXApp?: M;
@@ -1235,6 +1237,199 @@ interface WorkspaceBillingViewOptions<M> {
   readonly workspace: SampleWorkspace;
   readonly xMonthlyCapDraft?: string;
 }
+
+const byoXReconnectBannerCopy = (count: number) => ({
+  body:
+    count === 1
+      ? "1 existing X account was connected with a different X app. Reconnect it in Settings → Connections so publishing uses your workspace's BYO X App."
+      : `${String(count)} existing X accounts were connected with a different X app. Reconnect them in Settings → Connections so publishing uses your workspace's BYO X App.`,
+  title:
+    count === 1
+      ? "Reconnect 1 existing X account"
+      : `Reconnect ${String(count)} existing X accounts`,
+});
+
+const renderByoXReconnectNotice = <M>(
+  h: Html.H<M>,
+  options: {
+    readonly configured: boolean;
+    readonly hasConnectedXAccounts: boolean;
+    readonly onOpenConnectionsSettings?: M;
+    readonly otherClientCount: number;
+  },
+) => {
+  if (options.configured && options.otherClientCount > 0) {
+    const reconnectCopy = byoXReconnectBannerCopy(options.otherClientCount);
+
+    return PealCallout(h, {
+      ...(options.onOpenConnectionsSettings !== undefined
+        ? {
+            action: [
+              PealButton(h, {
+                children: ["Open Connections"],
+                onPress: options.onOpenConnectionsSettings,
+                size: "sm",
+                variant: "secondary",
+              }),
+            ],
+          }
+        : {}),
+      body: reconnectCopy.body,
+      key: "byo-x-reconnect-other-client",
+      title: reconnectCopy.title,
+      tone: "warning",
+    });
+  }
+
+  if (!options.configured && options.hasConnectedXAccounts) {
+    return PealCallout(h, {
+      body: "X accounts connected before adding a BYO X App stay on Peal's X app. After saving, reconnect them in Settings → Connections so they publish through your workspace's BYO X App.",
+      key: "byo-x-existing-connections-info",
+      title: "Existing X accounts will need reconnecting after setup",
+      tone: "info",
+    });
+  }
+
+  return null;
+};
+
+const renderByoXChangeWarning = <M>(
+  h: Html.H<M>,
+  configured: boolean,
+  isChangingClientId: boolean,
+) => {
+  if (!configured) {
+    return null;
+  }
+
+  return PealCallout(h, {
+    body: isChangingClientId
+      ? "X accounts connected with the previous X app will stop refreshing and must be reconnected in Settings → Connections to keep publishing. Rotating only the Client Secret with the same Client ID does not require reconnecting."
+      : "X accounts connected with the previous app will need to be reconnected in Settings → Connections to keep publishing if you change the Client ID or remove the BYO X App. Rotating only the Client Secret keeps existing connections active.",
+    key: "byo-x-change-remove-warning",
+    title: isChangingClientId
+      ? "Changing the Client ID requires reconnecting X accounts"
+      : "Changing the Client ID or removing this app requires reconnecting X accounts",
+    tone: "warning",
+  });
+};
+
+const renderByoXCredentialForm = <M>(
+  h: Html.H<M>,
+  options: {
+    readonly clientIdValue: string;
+    readonly clientSecretValue: string;
+    readonly configured: boolean;
+    readonly isChangingClientId: boolean;
+    readonly onChangeClientId: (value: string) => M;
+    readonly onChangeClientSecret: (value: string) => M;
+    readonly onRemove?: M;
+    readonly onSave: M;
+  },
+) => {
+  const canSave =
+    options.clientIdValue.trim().length >= 4 && options.clientSecretValue.trim().length >= 8;
+
+  return h.div.class("space-y-3 rounded-lg border border-border bg-sidebar/60 p-3.5").children(
+    renderByoXChangeWarning(h, options.configured, options.isChangingClientId),
+    h.div.class("grid grid-cols-1 gap-3 sm:grid-cols-2").children(
+      PealInput(h, {
+        id: "byo-x-client-id",
+        label: "X OAuth 2.0 Client ID",
+        onInput: options.onChangeClientId,
+        placeholder: "X Developer App Client ID",
+        value: options.clientIdValue,
+      }),
+      h.div.class("space-y-1.5").children(
+        h.label
+          .attr("for", "byo-x-client-secret")
+          .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
+          .children("X OAuth 2.0 Client Secret"),
+        h.input
+          .attrs({
+            autocomplete: "off",
+            id: "byo-x-client-secret",
+            placeholder: "••••••••••••••••",
+            type: "password",
+          })
+          .class(
+            "h-8.5 w-full rounded-md border border-border bg-card px-2.5 text-[13px] text-foreground focus:outline-none",
+          )
+          .value(options.clientSecretValue)
+          .on("input", ({ value }) => options.onChangeClientSecret(value)),
+      ),
+    ),
+    h.div.class("flex flex-wrap items-center justify-end gap-2").children(
+      options.configured &&
+        options.onRemove !== undefined &&
+        PealButton(h, {
+          children: ["Remove BYO X App"],
+          onPress: options.onRemove,
+          size: "sm",
+          variant: "ghost",
+        }),
+      PealButton(h, {
+        children: ["Save BYO X App"],
+        disabled: !canSave,
+        onPress: options.onSave,
+        size: "sm",
+        variant: "primary",
+      }),
+    ),
+  );
+};
+
+const renderByoXAppSection = <M>(h: Html.H<M>, options: WorkspaceBillingViewOptions<M>) => {
+  const { workspace } = options;
+  const configured = workspace.byoXAppConfigured === true;
+  const existingClientId = (workspace.byoXAppClientId ?? "").trim();
+  const clientIdValue = options.byoXClientIdDraft ?? workspace.byoXAppClientId ?? "";
+  const isChangingClientId =
+    configured &&
+    existingClientId.length > 0 &&
+    clientIdValue.trim().length > 0 &&
+    clientIdValue.trim() !== existingClientId;
+  const verifiedBadgeLabel = configured
+    ? `BYO X App verified${existingClientId.length > 0 ? ` (${existingClientId})` : ""}`
+    : "BYO X App credentials not configured";
+  const formAvailable =
+    options.onChangeByoXClientId !== undefined &&
+    options.onChangeByoXClientSecret !== undefined &&
+    options.onSaveByoXApp !== undefined;
+
+  return h.div.class("space-y-3").children(
+    h.div.class("flex flex-wrap items-center gap-2").children(
+      PealBadge(h, {
+        label: verifiedBadgeLabel,
+        tone: configured ? "success" : "yellow",
+      }),
+    ),
+    h.p
+      .class("text-xs text-muted-foreground")
+      .children(
+        "Uses your workspace's own X developer credentials with $0 Peal pass-through billing (enables X link posts directly under your own X API account).",
+      ),
+    renderByoXReconnectNotice(h, {
+      configured,
+      hasConnectedXAccounts: workspace.connections.some((conn) => conn.platform === "x"),
+      ...(options.onOpenConnectionsSettings !== undefined
+        ? { onOpenConnectionsSettings: options.onOpenConnectionsSettings }
+        : {}),
+      otherClientCount: Math.max(0, options.byoXConnectionsOnOtherClient ?? 0),
+    }),
+    formAvailable &&
+      renderByoXCredentialForm(h, {
+        clientIdValue,
+        clientSecretValue: options.byoXClientSecretDraft ?? "",
+        configured,
+        isChangingClientId,
+        onChangeClientId: options.onChangeByoXClientId,
+        onChangeClientSecret: options.onChangeByoXClientSecret,
+        ...(options.onRemoveByoXApp !== undefined ? { onRemove: options.onRemoveByoXApp } : {}),
+        onSave: options.onSaveByoXApp,
+      }),
+  );
+};
 
 /** `/:workspace/settings/billing` — Clean 2-column usage cards, flat USD plans (or self-hosted $0 view), and upfront X caps. */
 export const WorkspaceBillingSettingsView = <M>(
@@ -1260,9 +1455,6 @@ export const WorkspaceBillingSettingsView = <M>(
   const xRemaining = Math.max(0, xLimit - workspace.xPostsUsedThisMonth);
   const xCapValue =
     options.xMonthlyCapDraft ?? String(Math.round(workspace.xMonthlyCapCents / 100));
-  const canSaveByoX =
-    (options.byoXClientIdDraft ?? "").trim().length >= 4 &&
-    (options.byoXClientSecretDraft ?? "").trim().length >= 8;
 
   return h.div.class("space-y-6").children(
     // 1. Current Plan & 2-Column Usage Summary Cards
@@ -1472,74 +1664,7 @@ export const WorkspaceBillingSettingsView = <M>(
                   variant: "secondary",
                 }),
             ),
-          workspace.xBillingMode === "byoApp" &&
-            h.div.class("space-y-3").children(
-              h.div.class("flex flex-wrap items-center gap-2").children(
-                PealBadge(h, {
-                  label:
-                    workspace.byoXAppConfigured === true
-                      ? `BYO X App verified${workspace.byoXAppClientId ? ` (${workspace.byoXAppClientId})` : ""}`
-                      : "BYO X App credentials not configured",
-                  tone: workspace.byoXAppConfigured === true ? "success" : "yellow",
-                }),
-              ),
-              h.p
-                .class("text-xs text-muted-foreground")
-                .children(
-                  "Uses your workspace's own X developer credentials with $0 Peal pass-through billing (enables X link posts directly under your own X API account).",
-                ),
-              options.onChangeByoXClientId !== undefined &&
-                options.onChangeByoXClientSecret !== undefined &&
-                options.onSaveByoXApp !== undefined &&
-                h.div
-                  .class("space-y-3 rounded-lg border border-border bg-sidebar/60 p-3.5")
-                  .children(
-                    h.div.class("grid grid-cols-1 gap-3 sm:grid-cols-2").children(
-                      PealInput(h, {
-                        id: "byo-x-client-id",
-                        label: "X OAuth 2.0 Client ID",
-                        onInput: options.onChangeByoXClientId,
-                        placeholder: "X Developer App Client ID",
-                        value: options.byoXClientIdDraft ?? workspace.byoXAppClientId ?? "",
-                      }),
-                      h.div.class("space-y-1.5").children(
-                        h.label
-                          .attr("for", "byo-x-client-secret")
-                          .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
-                          .children("X OAuth 2.0 Client Secret"),
-                        h.input
-                          .attrs({
-                            autocomplete: "off",
-                            id: "byo-x-client-secret",
-                            placeholder: "••••••••••••••••",
-                            type: "password",
-                          })
-                          .class(
-                            "h-8.5 w-full rounded-md border border-border bg-card px-2.5 text-[13px] text-foreground focus:outline-none",
-                          )
-                          .value(options.byoXClientSecretDraft ?? "")
-                          .on("input", ({ value }) => options.onChangeByoXClientSecret?.(value)),
-                      ),
-                    ),
-                    h.div.class("flex flex-wrap items-center justify-end gap-2").children(
-                      workspace.byoXAppConfigured === true &&
-                        options.onRemoveByoXApp !== undefined &&
-                        PealButton(h, {
-                          children: ["Remove BYO X App"],
-                          onPress: options.onRemoveByoXApp,
-                          size: "sm",
-                          variant: "ghost",
-                        }),
-                      PealButton(h, {
-                        children: ["Save BYO X App"],
-                        disabled: !canSaveByoX,
-                        onPress: options.onSaveByoXApp,
-                        size: "sm",
-                        variant: "primary",
-                      }),
-                    ),
-                  ),
-            ),
+          workspace.xBillingMode === "byoApp" && renderByoXAppSection(h, options),
           workspace.xBillingMode === "includedAllowance" &&
             h.p
               .class("text-xs text-muted-foreground")

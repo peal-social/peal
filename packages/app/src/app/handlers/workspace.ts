@@ -92,6 +92,7 @@ const postErasureDraftsFor = (nextWs: SampleWorkspace | undefined) => {
   return {
     byoXClientIdDraft: "",
     byoXClientSecretDraft: "",
+    byoXConnectionsOnOtherClient: 0,
     composerBaselineDraft: emptyDraft,
     composerDraft: emptyDraft,
     samlCertificateDraft: "",

@@ -485,7 +485,7 @@ export const enterpriseHandlers = {
         webhooks: [
           {
             active: true,
-            events: [...$.model.newWebhookEvents],
+            events: [...events],
             id: `wh_${String(seq)}`,
             lastDeliveryStatus: "Pending first event",
             signingSecret: `whsec_demo_${String(seq)}92ab`,

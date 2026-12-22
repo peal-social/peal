@@ -237,6 +237,7 @@ export const App = Html.component({
       browserOnline: true,
       byoXClientIdDraft: activeWorkspace.byoXAppClientId ?? "",
       byoXClientSecretDraft: "",
+      byoXConnectionsOnOtherClient: 0,
       calendarPeriodOffset: 0,
       calendarRange: "week",
       chartRange: "14d",
