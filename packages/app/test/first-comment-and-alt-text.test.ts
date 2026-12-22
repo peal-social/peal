@@ -2783,7 +2783,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
           .toExist();
         liYtPerTargetLinkedInScene
           .expect(Locator.text("First comment: LinkedIn target comment"))
-          .toExist();
+          .toHaveCount(2);
         liYtPerTargetLinkedInScene
           .expect(Locator.text("YouTube hidden target comment"))
           .toBeAbsent();
@@ -2803,9 +2803,55 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
           }),
           {},
         );
+        // Only the left-column Per-target first comments summary shows LinkedIn's comment; YouTube preview omits it
+        liYtPerTargetYouTubeScene
+          .expect(Locator.text("First comment: LinkedIn target comment"))
+          .toHaveCount(1);
         liYtPerTargetYouTubeScene
           .expect(Locator.text("YouTube hidden target comment"))
           .toBeAbsent();
+
+        // 5b. Flag OFF + LinkedIn + YouTube differing targetFirstComments after deselecting YouTube:
+        // hidden YouTube entry stays filtered out while underlying draft targetFirstComments remains intact
+        const liDeselectedYtPerTargetOffScene = yield* HtmlScene.make(
+          renderProbe({
+            firstComment: "",
+            name: "LiDeselectedYtPerTargetOffProbe",
+            platforms: ["linkedin"],
+            previewPlatform: "linkedin",
+            targetFirstComments: liYtPerTargetComments,
+            targetIdByKey: {
+              "linkedin:sa_li_gate": "tgt_li_1",
+              "youtube:sa_yt_gate": "tgt_yt_1",
+            },
+            youtubeFirstCommentEnabled: false,
+          }),
+          {},
+        );
+        liDeselectedYtPerTargetOffScene
+          .expect(Locator.text("First comment: LinkedIn target comment"))
+          .toHaveCount(2);
+        liDeselectedYtPerTargetOffScene
+          .expect(Locator.text("YouTube hidden target comment"))
+          .toBeAbsent();
+
+        // 5c. Flag OFF + X + YouTube with a shared firstComment:
+        // remaining platform (X) does not support first comments, so comment does not leak into X preview or per-target box
+        const xYtSharedOffScene = yield* HtmlScene.make(
+          renderProbe({
+            firstComment: "YouTube shared comment",
+            name: "XYtSharedOffProbe",
+            platforms: ["x", "youtube"],
+            previewPlatform: "x",
+            youtubeFirstCommentEnabled: false,
+          }),
+          {},
+        );
+        xYtSharedOffScene
+          .expect(HtmlLocator.role("textbox", { name: "First comment" }))
+          .toBeAbsent();
+        xYtSharedOffScene.expect(Locator.text("Per-target first comments")).toBeAbsent();
+        xYtSharedOffScene.expect(Locator.text("YouTube shared comment")).toBeAbsent();
 
         // 6. Flag OFF + X-only draft with a leftover shared firstComment (no YouTube selected):
         // preserves main behavior and still displays the saved comment box
