@@ -18,6 +18,7 @@ import { readLastLoginMethod } from "../../persistence/AppPersistence.ts";
 import type { SamplePost, SampleWorkspace } from "../../state/WorkspaceData.ts";
 import type { AppModel } from "../handlers/shared.ts";
 import { AppMessage, isLiveMutating } from "../handlers/shared.ts";
+import { renderWorkspaceModals } from "./AppWorkspaceRouter.ts";
 
 const renderAuthView = (h: Html.H<AppMessage>, model: AppModel) =>
   AuthScreenView(h, {
@@ -90,6 +91,7 @@ const renderOnboardingView = (
       ? {
           onChangeWorkspaceName: (name: string) =>
             AppMessage.ChangedOnboardingWorkspaceName({ name }),
+          onDeleteAccount: AppMessage.OpenedModal({ modal: "deleteAccount" }),
           workspaceName: model.onboardingWorkspaceName,
         }
       : {}),
@@ -316,7 +318,15 @@ export const renderStandaloneView = (
   }
 
   if (route._tag === "OnboardingWelcome") {
-    return wrap(renderOnboardingView(h, model, route.search.plan ?? null));
+    return wrap(
+      renderOnboardingView(h, model, route.search.plan ?? null),
+      renderWorkspaceModals(h, {
+        model,
+        runtimeHostPrefix: "",
+        runtimeMcpUrl: "",
+        workspace,
+      }),
+    );
   }
 
   if (route._tag === "Review") {

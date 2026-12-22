@@ -1714,6 +1714,11 @@ export default test<Act, State, { readonly worker: typeof erasureHost }>({
           "user-cleanup-revokes-api-keys",
           `Deleted user ${CLEANUP_USER} API key remained active after userCleanup completed`,
         );
+        assert(
+          snap.posthogErasures.includes(CLEANUP_USER),
+          "user-cleanup-erases-posthog-person",
+          `Deleted user ${CLEANUP_USER} was not erased in PostHog after userCleanup completed`,
+        );
       }
       if (w.state.userCleanupReportedCount > 0) {
         expect(snap.userCleanupJob.status, "user-cleanup-completed-matches-report").toEqual(

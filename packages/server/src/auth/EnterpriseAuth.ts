@@ -45,6 +45,8 @@ import { extractPostHogSessionId, PostHogService } from "../telemetry/PostHogSer
 const USER_CLEANUP_RETRY_SCHEDULE = Schedule.exponential("100 millis").pipe(
   Schedule.upTo({ times: 3 }),
 );
+const USER_CLEANUP_RETRY_DELAY_MS = 15_000;
+const USER_ANALYTICS_ERASURE_DELAY_MS = 60_000;
 export const USER_CLEANUP_JOB_WORKSPACE_ID = "__system_user_cleanup__";
 const UserCleanupJobPayloadJson = Schema.fromJsonString(
   Schema.Struct({
@@ -54,9 +56,13 @@ const UserCleanupJobPayloadJson = Schema.fromJsonString(
 const encodeUserCleanupPayload = Schema.encodeEffect(UserCleanupJobPayloadJson);
 
 /**
- * Deletes a deleted user's operational memberships and revokes API keys with bounded retries.
- * If all retries fail, logs a critical error alert and enqueues a durable `userCleanup` retry job
- * so ghost owner rows cannot survive transient database errors.
+ * Deletes a deleted user's operational memberships and revokes API keys with bounded retries,
+ * then always enqueues a durable `userCleanup` job so the erasure worker purges their PostHog
+ * analytics profile (and retries local operational cleanup if needed).
+ *
+ * When immediate local cleanup succeeds, the job waits 60 seconds because PostHog only deletes
+ * events captured before the bulk-delete request, giving the client time to reset and flush
+ * without recreating the person. When local cleanup fails, the job runs after 15 seconds.
  */
 export const cleanupDeletedUserOperationalData = (
   store: OperationalStoreShape,
@@ -64,13 +70,15 @@ export const cleanupDeletedUserOperationalData = (
 ): Effect.Effect<void> =>
   store.deleteUserData(userId).pipe(
     Effect.retry(USER_CLEANUP_RETRY_SCHEDULE),
-    Effect.asVoid,
+    Effect.as(USER_ANALYTICS_ERASURE_DELAY_MS),
     Effect.catchCause((cause) =>
+      Effect.logError(
+        `CRITICAL: post-delete operational cleanup exhausted retries for deleted user ${userId}; enqueueing durable userCleanup job`,
+        cause,
+      ).pipe(Effect.as(USER_CLEANUP_RETRY_DELAY_MS)),
+    ),
+    Effect.flatMap((delayMs) =>
       Effect.gen(function* () {
-        yield* Effect.logError(
-          `CRITICAL: post-delete operational cleanup exhausted retries for deleted user ${userId}; enqueueing durable userCleanup job`,
-          cause,
-        );
         const nowMs = yield* Clock.currentTimeMillis;
         const payloadJson = yield* encodeUserCleanupPayload({ userId }).pipe(
           Effect.orElseSucceed(() => "{}"),
@@ -82,11 +90,12 @@ export const cleanupDeletedUserOperationalData = (
             kind: "userCleanup",
             maxAttempts: 5,
             payloadJson,
-            runAtMs: nowMs + 15_000,
+            runAtMs: nowMs + delayMs,
             targetRef: userId,
             workspaceId: USER_CLEANUP_JOB_WORKSPACE_ID,
           })
           .pipe(
+            Effect.retry(USER_CLEANUP_RETRY_SCHEDULE),
             Effect.catchCause((enqueueCause) =>
               Effect.logError(
                 `CRITICAL: failed to enqueue durable userCleanup fallback job for deleted user ${userId}`,
@@ -652,7 +661,7 @@ const buildBetterAuthInstance = (input: {
             throw new APIError("CONFLICT", {
               code: "SOLE_WORKSPACE_OWNER",
               message:
-                "You are the sole owner of a shared workspace. Promote another owner or remove other members before deleting your account.",
+                "You are the only owner of a workspace. Delete it in Settings → General, or make another member an owner, then delete your account. If you just deleted the workspace, try again in a minute.",
             });
           }
 

@@ -2716,7 +2716,7 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
         expect(summary.failedCleanups).toBe(0);
         const ghostAfter = yield* store.getMembership(wsId, userId);
         expect(ghostAfter).toBeNull();
-      }).pipe(Effect.provide(OperationalStoreMemory)),
+      }).pipe(Effect.provide([OperationalStoreMemory, PostHogServiceMemory])),
   );
 
   it.effect(

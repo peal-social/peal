@@ -933,6 +933,17 @@ export const OperationalStorePostgres: Layer.Layer<
         `,
     });
 
+    const listErasingWorkspaceIdsQuery = SqlSchema.findAll({
+      Request: Schema.Array(Schema.String),
+      Result: WorkspaceIdRowSchema,
+      execute: (workspaceIds) =>
+        sql`
+          SELECT DISTINCT workspace_id
+          FROM peal_scheduled_jobs
+          WHERE kind = 'erasure' AND ${sql.in("workspace_id", workspaceIds)}
+        `,
+    });
+
     const listWorkspaceMemberRolesQuery = SqlSchema.findAll({
       Request: Schema.Array(Schema.String),
       Result: MembershipRoleRowSchema,
@@ -942,19 +953,6 @@ export const OperationalStorePostgres: Layer.Layer<
           FROM peal_workspace_memberships
           WHERE ${sql.in("workspace_id", workspaceIds)}
           ORDER BY workspace_id ASC, user_id ASC
-        `,
-    });
-
-    const lockWorkspaceMemberRolesQuery = SqlSchema.findAll({
-      Request: Schema.Array(Schema.String),
-      Result: MembershipRoleRowSchema,
-      execute: (workspaceIds) =>
-        sql`
-          SELECT workspace_id, user_id, role
-          FROM peal_workspace_memberships
-          WHERE ${sql.in("workspace_id", workspaceIds)}
-          ORDER BY workspace_id ASC, user_id ASC
-          FOR UPDATE
         `,
     });
 
@@ -1290,7 +1288,13 @@ export const OperationalStorePostgres: Layer.Layer<
             return { allowed: true, survivingOwnersByWorkspace: {}, workspaceIds };
           }
 
-          const memberRows = yield* listWorkspaceMemberRolesQuery(workspaceIds);
+          const [memberRows, erasingRows] = yield* Effect.all(
+            [
+              listWorkspaceMemberRolesQuery(workspaceIds),
+              listErasingWorkspaceIdsQuery(workspaceIds),
+            ],
+            { concurrency: 2 },
+          );
           const safety = evaluateUserDeletionSafety(
             userId,
             memberRows.map((row) => ({
@@ -1298,6 +1302,7 @@ export const OperationalStorePostgres: Layer.Layer<
               userId: row.user_id,
               workspaceId: row.workspace_id,
             })),
+            new Set(erasingRows.map((row) => row.workspace_id)),
           );
 
           if (safety.blockedWorkspaceIds.length > 0) {
@@ -1518,84 +1523,6 @@ export const OperationalStorePostgres: Layer.Layer<
             }),
           )
           .pipe(Effect.mapError(mapSqlError)),
-
-      deleteUserDataIfNotSoleOwner: (userId) =>
-        sql
-          .withTransaction(
-            Effect.gen(function* () {
-              const initialWorkspaceRows = yield* listUserWorkspaceIdsQuery(userId);
-              const workspaceIds = initialWorkspaceRows.map((row) => row.workspace_id);
-              const lockedWorkspaceIds = new Set(workspaceIds);
-
-              // Acquire per-workspace transaction advisory locks in strictly ascending
-              // workspace_id order to serialize concurrent co-owner deletions deadlock-free.
-              for (const workspaceId of workspaceIds) {
-                yield* sql`
-                  SELECT pg_advisory_xact_lock(
-                    hashtextextended(${`peal_ws_members:${workspaceId}`}, 0)
-                  )
-                `;
-              }
-
-              // Fail closed if a membership in an unlocked workspace was added concurrently.
-              const currentWorkspaceRows = yield* listUserWorkspaceIdsQuery(userId);
-              for (const row of currentWorkspaceRows) {
-                if (!lockedWorkspaceIds.has(row.workspace_id)) {
-                  return yield* new OperationalStoreError({
-                    reason:
-                      "Workspace memberships changed concurrently during account deletion precheck.",
-                  });
-                }
-              }
-
-              let survivingOwnersByWorkspace: Readonly<Record<string, readonly string[]>> = {};
-
-              if (workspaceIds.length > 0) {
-                const lockedMembers = yield* lockWorkspaceMemberRolesQuery(workspaceIds);
-                const safety = evaluateUserDeletionSafety(
-                  userId,
-                  lockedMembers.map((row) => ({
-                    role: row.role,
-                    userId: row.user_id,
-                    workspaceId: row.workspace_id,
-                  })),
-                );
-
-                if (safety.blockedWorkspaceIds.length > 0) {
-                  return {
-                    blockedWorkspaceIds: safety.blockedWorkspaceIds,
-                    deleted: false as const,
-                  };
-                }
-
-                survivingOwnersByWorkspace = safety.survivingOwnersByWorkspace;
-              }
-
-              const deletedMembershipRows = yield* sql`
-                DELETE FROM peal_workspace_memberships
-                WHERE user_id = ${userId}
-                RETURNING workspace_id
-              `;
-              const revokedKeyRows = yield* sql`
-                UPDATE peal_api_keys
-                SET revoked = true
-                WHERE user_id = ${userId} AND revoked = false
-                RETURNING id
-              `;
-
-              return {
-                deleted: true as const,
-                deletedMemberships: deletedMembershipRows.length,
-                revokedApiKeys: revokedKeyRows.length,
-                survivingOwnersByWorkspace,
-              };
-            }),
-          )
-          .pipe(
-            Effect.mapError((err) =>
-              Schema.is(OperationalStoreError)(err) ? err : mapSqlError(err),
-            ),
-          ),
 
       deleteWorkspaceData: (workspaceId) =>
         sql

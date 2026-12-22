@@ -376,7 +376,7 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
       defaultDisplay:
         "_(derived from `POSTHOG_HOST`, e.g. `https://eu.posthog.com`)_",
       purpose:
-        "PostHog REST API base URL used for GDPR person bulk deletion on workspace erasure (automatically derived from `POSTHOG_HOST` when unset).",
+        "PostHog REST API base URL used for GDPR person bulk deletion when a workspace or personal account is deleted (automatically derived from `POSTHOG_HOST` when unset).",
       requiredDisplay: "No",
       section: "integrations",
     },
@@ -386,7 +386,7 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
     {
       defaultDisplay: "—",
       purpose:
-        "Server-side PostHog API key for funnel events and GDPR person erasure on workspace deletion (redacted).",
+        "PostHog personal API key used to delete a person, their events and recordings when a workspace or personal account is deleted (redacted). Needs write access to persons.",
       requiredDisplay: "No",
       section: "integrations",
     },
@@ -406,7 +406,7 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
     {
       defaultDisplay: "—",
       purpose:
-        "PostHog project ID targeted during 1-click GDPR person erasure.",
+        "PostHog project ID targeted when a workspace or personal account is deleted.",
       requiredDisplay: "No",
       section: "integrations",
     },
