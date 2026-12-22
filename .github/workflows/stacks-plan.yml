@@ -116,6 +116,7 @@ jobs:
           LINKEDIN_PAGES_CLIENT_SECRET: ${{ secrets.LINKEDIN_PAGES_CLIENT_SECRET }}
           META_APP_ID: ${{ vars.META_APP_ID }}
           META_APP_SECRET: ${{ secrets.META_APP_SECRET }}
+          PEAL_BACKUP_ENCRYPTION_KEY: ${{ secrets.PEAL_BACKUP_ENCRYPTION_KEY }}
           PEAL_DOCKER_SSH_HOST: ${{ secrets.PEAL_DOCKER_SSH_HOST || vars.PEAL_DOCKER_SSH_HOST }}
           PEAL_EMAIL_FROM: ${{ vars.PEAL_EMAIL_FROM }}
           PEAL_ENCRYPTION_KEY: ${{ secrets.PEAL_ENCRYPTION_KEY }}
@@ -197,7 +198,7 @@ jobs:
                 packages/stacks/src/site.stack.ts)
                   add_changed_stack "site"
                   ;;
-                packages/stacks/src/app.stack.ts|Dockerfile|docker-compose.yaml)
+                packages/stacks/src/app.stack.ts|packages/stacks/src/postgres-backup.ts|packages/stacks/docker/*|Dockerfile|docker-compose.yaml)
                   add_changed_stack "app"
                   ;;
                 packages/stacks/src/telemetry.stack.ts)

@@ -39,6 +39,7 @@ import {
   resolveStageSecret,
   stackNames,
 } from "../src/index.ts";
+import { BACKUP_LOCK_DAYS, BACKUP_RETENTION_DAYS } from "../src/postgres-backup.ts";
 import SiteStackDefault, { SiteStack, siteStackProgram } from "../src/site.stack.ts";
 import TelemetryStackDefault, {
   TELEMETRY_STACK_NAME,
@@ -1756,5 +1757,260 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         const missingToken = yield* runDrift(telemetryAxiomProviders(), undefined);
         assert.equal(missingToken.resources["OtelIngestToken"]?.action, "missing");
       }).pipe(Effect.scoped, Effect.asVoid),
+  );
+
+  it.live(
+    "plans automated encrypted PostgreSQL backups only when PEAL_BACKUP_ENCRYPTION_KEY is set, enforcing EU R2 lock < lifecycle, least-privilege token, container hardening, and secret isolation (T5)",
+    () =>
+      Effect.gen(function* () {
+        const testAppStack = Alchemy.Stack(
+          "PealApp",
+          {
+            providers: Layer.mergeAll(Cloudflare.providers(), Docker.providers()).pipe(
+              Layer.provideMerge(Stripe.providers()),
+            ),
+            state: Alchemy.inMemoryState(),
+          },
+          appStackProgram,
+        );
+
+        const prodPinnedServerImage =
+          "ghcr.io/peal-social/peal@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        const prodBaseEnv = {
+          AXIOM_API_TOKEN: "xaat-synthetic-prod-token-0123456789",
+          AXIOM_OTLP_ENDPOINT: "https://eu-central-1.aws.edge.axiom.co",
+          BETTER_AUTH_SECRET: "prod-better-auth-secret-0123456789abcdef",
+          PEAL_DOCKER_SSH_HOST: "ssh://deploy@scaleway-eu.peal.example",
+          PEAL_ENCRYPTION_KEY: "prod-encryption-key-0123456789abcdef",
+          PEAL_POSTGRES_PASSWORD: "prod-pg-p@ss:word/123456",
+          PEAL_SERVER_IMAGE: prodPinnedServerImage,
+          RESEND_API_KEY: "re_test_synthetic_peal_stacks_01",
+          STRIPE_API_KEY: "sk_test_synthetic_peal_stacks_01",
+        };
+        const validBackupKey = "prod-backup-encryption-key-separate-0123456789abcdef";
+
+        // 1. Without PEAL_BACKUP_ENCRYPTION_KEY: zero backup resources in staging and prod
+        for (const [stage, env] of [
+          ["staging", {}],
+          ["prod", prodBaseEnv],
+        ] as const) {
+          const compiled = yield* testAppStack.pipe(
+            Effect.provide(makeTestHarness(stage, env)),
+            Effect.scoped,
+          );
+          const ids = Object.keys(compiled.resources);
+          assert.deepEqual(
+            ids.filter((id) => id.startsWith("PealBackup") || id === "PealPostgresBackup"),
+            [],
+            `Expected no backup resources in ${stage} when PEAL_BACKUP_ENCRYPTION_KEY is unset`,
+          );
+        }
+
+        // 2. Weak, placeholder, or reused keys fail the plan
+        for (const badBackupKey of [
+          "short-key",
+          "dev-only-backup-encryption-key-0123456789abcdef",
+          "replace-me-backup-encryption-key-0123456789abcdef",
+          prodBaseEnv.PEAL_ENCRYPTION_KEY,
+          prodBaseEnv.PEAL_POSTGRES_PASSWORD,
+          prodBaseEnv.BETTER_AUTH_SECRET,
+        ]) {
+          const badExit = yield* testAppStack.pipe(
+            Effect.provide(
+              makeTestHarness("prod", {
+                ...prodBaseEnv,
+                PEAL_BACKUP_ENCRYPTION_KEY: badBackupKey,
+              }),
+            ),
+            Effect.scoped,
+            Effect.exit,
+          );
+          assert.isTrue(
+            Exit.isFailure(badExit),
+            `Expected AppStack plan to reject invalid/reused PEAL_BACKUP_ENCRYPTION_KEY`,
+          );
+          assert.isFalse(
+            String(badExit).includes(badBackupKey),
+            "Plan error message must never leak secret values",
+          );
+        }
+
+        // 3. Enabled in staging: backup bucket is NOT RemovalPolicy.protect
+        const stagingEnabled = yield* testAppStack.pipe(
+          Effect.provide(
+            makeTestHarness("staging", {
+              PEAL_BACKUP_ENCRYPTION_KEY: validBackupKey,
+            }),
+          ),
+          Effect.scoped,
+        );
+        assert.notEqual(stagingEnabled.resources["PealBackupBucket"]?.RemovalPolicy, "protect");
+
+        // 4. Enabled in prod: verify all 5 backup resources, EU R2 rules, token scope, hardening, and server isolation
+        const prodEnabled = yield* testAppStack.pipe(
+          Effect.provide(
+            makeTestHarness("prod", {
+              ...prodBaseEnv,
+              PEAL_BACKUP_ENCRYPTION_KEY: validBackupKey,
+            }),
+          ),
+          Effect.scoped,
+        );
+
+        const prodIds = Object.keys(prodEnabled.resources);
+        assert.isTrue(prodIds.includes("PealBackupBucket"));
+        assert.isTrue(prodIds.includes("PealBackupS3Token"));
+        assert.isTrue(prodIds.includes("PealBackupImage"));
+        assert.isTrue(prodIds.includes("PealBackupWork"));
+        assert.isTrue(prodIds.includes("PealPostgresBackup"));
+
+        // Bucket: EU + weur + protected in prod + lifecycle 432000s + lock 345600s + lock < lifecycle
+        assert.equal(prodEnabled.resources["PealBackupBucket"]?.RemovalPolicy, "protect");
+        assert.equal(readProp(prodEnabled.resources, "PealBackupBucket", "jurisdiction"), "eu");
+        assert.equal(readProp(prodEnabled.resources, "PealBackupBucket", "locationHint"), "weur");
+        assert.equal(
+          readProp(prodEnabled.resources, "PealBackupBucket", "name"),
+          "peal-prod-postgres-backups",
+        );
+
+        const lifecycleRules = readProp(
+          prodEnabled.resources,
+          "PealBackupBucket",
+          "lifecycleRules",
+        );
+        assert.isTrue(Array.isArray(lifecycleRules));
+        let expireMaxAge = -1;
+        let abortMaxAge = -1;
+        if (Array.isArray(lifecycleRules)) {
+          for (const rule of lifecycleRules) {
+            if (!Predicate.isObject(rule)) continue;
+            if (
+              rule["id"] === "expire-backups" &&
+              Predicate.isObject(rule["deleteObjectsTransition"])
+            ) {
+              const cond = rule["deleteObjectsTransition"]["condition"];
+              if (Predicate.isObject(cond) && Predicate.isNumber(cond["maxAge"])) {
+                expireMaxAge = cond["maxAge"];
+              }
+            }
+            if (
+              rule["id"] === "abort-incomplete-uploads" &&
+              Predicate.isObject(rule["abortMultipartUploadsTransition"])
+            ) {
+              const cond = rule["abortMultipartUploadsTransition"]["condition"];
+              if (Predicate.isObject(cond) && Predicate.isNumber(cond["maxAge"])) {
+                abortMaxAge = cond["maxAge"];
+              }
+            }
+          }
+        }
+        assert.equal(abortMaxAge, 86_400);
+        assert.equal(expireMaxAge, 432_000);
+
+        const locks = readProp(prodEnabled.resources, "PealBackupBucket", "locks");
+        assert.isTrue(Array.isArray(locks));
+        let lockMaxAge = -1;
+        if (Array.isArray(locks) && Predicate.isObject(locks[0])) {
+          const cond = locks[0]["condition"];
+          if (Predicate.isObject(cond) && Predicate.isNumber(cond["maxAgeSeconds"])) {
+            lockMaxAge = cond["maxAgeSeconds"];
+          }
+        }
+        assert.equal(lockMaxAge, 345_600);
+        assert.isTrue(lockMaxAge < expireMaxAge, "R2 object lock must stay shorter than lifecycle");
+        assert.equal(BACKUP_LOCK_DAYS, 4);
+
+        // Retention constant parity with packages/server/src/backup/BackupScope.ts
+        const serverBackupScope = readFileSync(
+          resolve(import.meta.dirname, "../../server/src/backup/BackupScope.ts"),
+          "utf8",
+        );
+        const retentionMatch = /export const BACKUP_RETENTION_DAYS = (?<days>\d+);/u.exec(
+          serverBackupScope,
+        );
+        assert.isDefined(retentionMatch?.groups?.["days"]);
+        assert.equal(BACKUP_RETENTION_DAYS, Number(retentionMatch?.groups?.["days"] ?? "-1"));
+
+        // Backup S3 token policy references ONLY the backup bucket (resolved via Output graph)
+        const tokenPolicies = readProp(prodEnabled.resources, "PealBackupS3Token", "policies");
+        assert.isTrue(Array.isArray(tokenPolicies) && tokenPolicies.length === 1);
+        if (Array.isArray(tokenPolicies) && tokenPolicies[0] !== undefined) {
+          const resolvedPolicy: unknown = yield* Output.evaluate(tokenPolicies[0], {
+            PealBackupBucket: {
+              accountId: "acct_eu_01",
+              bucketName: "peal-prod-postgres-backups",
+              jurisdiction: "eu",
+            },
+          }).pipe(Effect.provide(Alchemy.inMemoryState()));
+          assert.isTrue(Predicate.isObject(resolvedPolicy));
+          if (
+            Predicate.isObject(resolvedPolicy) &&
+            Predicate.isObject(resolvedPolicy["resources"])
+          ) {
+            assert.deepEqual(Object.keys(resolvedPolicy["resources"]), [
+              "com.cloudflare.edge.r2.bucket.acct_eu_01_eu_peal-prod-postgres-backups",
+            ]);
+          }
+        }
+
+        // Sidecar container hardening: no ports, no added caps, capDrop ALL, readOnlyRootFilesystem, user 999:999
+        assert.isUndefined(readProp(prodEnabled.resources, "PealPostgresBackup", "ports"));
+        assert.isUndefined(readProp(prodEnabled.resources, "PealPostgresBackup", "capAdd"));
+        assert.deepEqual(readProp(prodEnabled.resources, "PealPostgresBackup", "capDrop"), ["ALL"]);
+        assert.equal(
+          readProp(prodEnabled.resources, "PealPostgresBackup", "noNewPrivileges"),
+          true,
+        );
+        assert.equal(
+          readProp(prodEnabled.resources, "PealPostgresBackup", "readOnlyRootFilesystem"),
+          true,
+        );
+        assert.equal(readProp(prodEnabled.resources, "PealPostgresBackup", "user"), "999:999");
+        assert.deepEqual(readProp(prodEnabled.resources, "PealPostgresBackup", "tmpfs"), [
+          { path: "/tmp", size: "64m" },
+          { path: "/var/lib/postgresql", size: "1m" },
+        ]);
+        assert.notEqual(prodEnabled.resources["PealBackupWork"]?.RemovalPolicy, "protect");
+
+        // PealServer NEVER receives PEAL_BACKUP_ENCRYPTION_KEY or backup S3 token/bucket credentials
+        const serverEnv = readProp(prodEnabled.resources, "PealServer", "environment");
+        assert.isTrue(Predicate.isObject(serverEnv));
+        if (Predicate.isObject(serverEnv)) {
+          assert.isUndefined(serverEnv["PEAL_BACKUP_ENCRYPTION_KEY"]);
+          const mediaRefs = {
+            PealBackupBucket: {
+              accountId: "acct_eu_01",
+              bucketName: "peal-prod-postgres-backups",
+              jurisdiction: "eu",
+            },
+            PealBackupS3Token: {
+              tokenId: "backup_token_id_forbidden",
+              value: Redacted.make("backup_token_secret_forbidden"),
+            },
+            PealMediaBucket: {
+              accountId: "acct_eu_01",
+              bucketName: "peal-prod-media",
+              jurisdiction: "eu",
+            },
+            PealMediaS3Token: {
+              tokenId: "media_token_id_expected",
+              value: Redacted.make("media_token_secret_expected"),
+            },
+          };
+          const resolvedServerBucket: unknown = yield* Output.evaluate(
+            serverEnv["S3_BUCKET"],
+            mediaRefs,
+          ).pipe(Effect.provide(Alchemy.inMemoryState()));
+          const resolvedServerKeyId: unknown = yield* Output.evaluate(
+            serverEnv["S3_ACCESS_KEY_ID"],
+            mediaRefs,
+          ).pipe(Effect.provide(Alchemy.inMemoryState()));
+          assert.equal(resolvedServerBucket, "peal-prod-media");
+          assert.isTrue(Redacted.isRedacted(resolvedServerKeyId));
+          if (Redacted.isRedacted(resolvedServerKeyId)) {
+            assert.equal(Redacted.value(resolvedServerKeyId), "media_token_id_expected");
+          }
+        }
+      }).pipe(Effect.asVoid),
   );
 });

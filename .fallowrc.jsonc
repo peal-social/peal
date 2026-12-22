@@ -9,6 +9,7 @@
     "packages/utils/src/mutate-diff.ts",
     "packages/utils/src/mutant-preload.ts",
     "packages/utils/src/run-tla.ts",
+    "packages/server/src/backup/main.ts",
     "packages/server/test/*.tear.ts",
     "packages/server/tla/*.tla.ts",
     "packages/e2e/test/*.system.ts",
@@ -19,6 +20,8 @@
   "ignoreFindings": ["packages/sdk/fern/custom/typescript/webhooks.ts"],
   // Provided transitively by `oxlint` for custom JS lint plugins in `packages/oxlint/`.
   "ignoreDependencies": ["@oxlint/plugins"],
+  // System PostgreSQL 18 client binary used by backup/restore E2E tests and the backup sidecar.
+  "ignoreBinaries": ["pg_restore"],
   // `export interface Props` is idiomatic Astro component typing across `.astro` files.
   "ignoreExports": [
     {

@@ -1,4 +1,5 @@
 import { Story } from "@alchemy.run/domain/Story";
+import type * as View from "@alchemy.run/domain/View";
 import { describe, expect, it } from "@effect/vitest";
 import {
   AdAccountId,
@@ -75,6 +76,7 @@ import {
   adCampaignSnapshotKey,
   workspacePaidCampaignKey,
 } from "../src/analytics/Analytics.model.ts";
+import { Peal } from "../src/Peal.model.ts";
 import { PublishDispatcher } from "../src/publishing/PublishDispatcher.external.ts";
 import { humanMember, mcpMember, system } from "../src/shared/Actor.ts";
 import { CurrentActor } from "../src/shared/CurrentActor.context.ts";
@@ -3577,4 +3579,43 @@ describe("Ads Change Sheet & Analytics separation", () => {
       );
     },
   );
+
+  it("ensures WorkspaceAnalytics is the sole Peal consumer of PostMetricSnapshot and AdCampaignSnapshot", () => {
+    const excludedAggregates = new Set<View.Source>([PostMetricSnapshot, AdCampaignSnapshot]);
+    const isSourceList = (
+      value: View.Source | readonly View.Source[],
+    ): value is readonly View.Source[] => Array.isArray(value);
+    const hasExcludedSource = (from: View.Source | readonly View.Source[]): boolean =>
+      isSourceList(from)
+        ? from.some((source) => excludedAggregates.has(source))
+        : excludedAggregates.has(from);
+
+    const consumers: string[] = [];
+
+    for (const view of Peal.definitions.views) {
+      if (hasExcludedSource(view.definition.from)) {
+        consumers.push(`view:${view.viewName}`);
+      }
+    }
+
+    for (const policy of Peal.definitions.policies) {
+      if (hasExcludedSource(policy.definition.from)) {
+        consumers.push(`policy:${policy.policyName}`);
+      }
+    }
+
+    for (const projection of Peal.definitions.projections) {
+      if (hasExcludedSource(projection.definition.from)) {
+        consumers.push(`projection:${projection.projectionName}`);
+      }
+    }
+
+    const pealModel: {
+      readonly definitions: typeof Peal.definitions;
+      readonly sagas?: readonly { readonly sagaName: string }[];
+    } = Peal;
+    expect(pealModel.sagas ?? []).toHaveLength(0);
+    expect(Peal.definitions.streams).toHaveLength(0);
+    expect(consumers).toEqual([`view:${WorkspaceAnalytics.viewName}`]);
+  });
 });
