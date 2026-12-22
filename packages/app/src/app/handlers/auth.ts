@@ -16,7 +16,6 @@ import {
 import type { WorkspaceSnapshot } from "../../state/WorkspaceData.ts";
 import { makeEmptyWorkspaceSnapshot } from "../../state/WorkspaceData.ts";
 import {
-  captureAppEvent,
   groupAppWorkspace,
   identifyAppUser,
   resetPostHogOnSignOut,
@@ -318,7 +317,6 @@ export const authHandlers = {
     setActiveBackendWorkspaceId("");
     saveOnboardingRole(null);
     resetPostHogOnSignOut();
-    captureAppEvent("account_deleted");
 
     return $.evolve({
       ...resetSessionStatePatch($.model),
@@ -783,7 +781,6 @@ export const authHandlers = {
     clearSessionPersistenceForAccount($.model.snapshot.account.id);
     clearAnalyticsConsentRecord();
     resetPostHogOnSignOut();
-    captureAppEvent("account_deleted");
 
     return $.evolve({
       accountDeleted: true,

@@ -82,6 +82,9 @@ const normalizeMarkupText = (source: string): string =>
     .replaceAll(/\s+/gu, " ")
     .trim();
 
+const readRepo = (relPath: string): string =>
+  readFileSync(path.join(repoRoot, relPath), "utf-8");
+
 const splitDescriptorScopes = (raw: string): string[] =>
   raw
     .split(/[\s,]+/u)
@@ -1102,6 +1105,28 @@ describe("@peal/site documentation and marketing invariants", () => {
       if (spec.id === "x" || spec.id === "threads") {
         expect(spec.notes, spec.id).not.toContain("polls");
       }
+    }
+  });
+
+  it("claims masked recordings only while the app masks them", () => {
+    const client = readRepo("packages/app/src/telemetry/PostHogClient.ts");
+
+    expect(client).toContain('maskTextSelector: "*"');
+    expect(client).toContain("maskAllInputs: true");
+    expect(client).toContain('blockSelector: "img, video, audio, canvas"');
+
+    for (const relPath of [
+      "packages/site/src/pages/legal/cookie-policy.astro",
+      "packages/site/src/pages/legal/privacy-policy.astro",
+    ]) {
+      const text = normalizeMarkupText(readRepo(relPath));
+
+      expect(text, relPath).toMatch(
+        /all (?:on-screen )?text\b.{0,80}\bmasked\b.{0,80}\bimages and videos are left out/u
+      );
+      expect(text, relPath).not.toMatch(
+        /other (?:on-screen )?text.{0,40}(?:is not|stays visible)/u
+      );
     }
   });
 

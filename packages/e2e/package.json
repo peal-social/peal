@@ -30,6 +30,7 @@
     "@anomaly/tear-browser": "0.4.0",
     "@effect/vitest": "4.2.1",
     "@types/bun": "1.4.5",
+    "playwright-core": "1.62.1",
     "typescript": "7.1.2"
   }
 }

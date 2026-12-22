@@ -10,7 +10,6 @@ import type {
 import { purgePostHogBrowserStorage } from "../persistence/AppPersistence.ts";
 
 type PostHogClientEvent =
-  | "account_deleted"
   | "ad_change_approved"
   | "ad_change_proposed"
   | "ad_change_rolled_back"
@@ -489,6 +488,29 @@ const defaultLoadPostHog = async (): Promise<PostHogSdk> => {
   return posthog;
 };
 
+const REPLAY_TEXT_ATTRIBUTES: ReadonlySet<string> = new Set([
+  "alt",
+  "aria-description",
+  "aria-label",
+  "aria-placeholder",
+  "aria-roledescription",
+  "aria-valuetext",
+  "label",
+  "placeholder",
+  "title",
+  "value",
+]);
+
+/**
+ * PostHog `session_recording.maskAttributeFn` hook. `maskTextSelector` covers text nodes only, so
+ * attributes that carry readable text (and link targets, which can hold share tokens) are masked here.
+ * Layout attributes such as `class` and `style` pass through so recordings stay usable.
+ */
+const maskReplayAttribute = (name: string, value: string, element?: Element): string =>
+  REPLAY_TEXT_ATTRIBUTES.has(name) || (name === "href" && element?.tagName.toLowerCase() === "a")
+    ? value.replaceAll(/\S/gu, "*")
+    : value;
+
 /** Stores the configured PostHog key and first-party relay host without loading or initializing the SDK. */
 export const configurePostHog = (config: PostHogClientConfig): void => {
   const apiKey = config.apiKey?.trim() ?? "";
@@ -526,13 +548,21 @@ const initializePostHogSdk = (sdk: PostHogSdk, target: PostHogTarget): void => {
     capture_pageleave: true,
     capture_pageview: false,
     disable_surveys: true,
+    enable_recording_console_log: false,
+    mask_all_element_attributes: true,
+    mask_all_text: true,
     opt_out_capturing_by_default: true,
     opt_out_persistence_by_default: true,
     person_profiles: "identified_only",
     session_recording: {
+      blockSelector: "img, video, audio, canvas",
+      captureCanvas: { recordCanvas: false },
       maskAllInputs: true,
+      maskAttributeFn: maskReplayAttribute,
       maskCapturedNetworkRequestFn: scrubPostHogNetworkRequest,
-      maskTextSelector: "[data-ph-no-capture]",
+      maskTextSelector: "*",
+      recordBody: false,
+      recordHeaders: false,
     },
     ui_host: "https://eu.posthog.com",
   });

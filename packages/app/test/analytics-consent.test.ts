@@ -607,6 +607,40 @@ describe("PostHog opt-in analytics consent (Client)", () => {
     configurePostHog({ apiKey: undefined });
   });
 
+  it.effect("6c. a throwing init purges whatever PostHog already wrote", () =>
+    Effect.gen(function* () {
+      const local = makeMemoryStorage();
+      const session = makeMemoryStorage();
+      local.setItem(THEME_STORAGE_KEY, "dark");
+      resetPostHogOnSignOut();
+      configurePostHog({ apiKey: "phc_synthetic_init_purge" });
+
+      const partialInitSdk: PostHogSdk = {
+        ...makeFakePostHog().sdk,
+        init: () => {
+          local.setItem("ph_phc_synthetic_init_purge_posthog", "{}");
+          session.setItem("ph_phc_synthetic_init_purge_window_id", "win");
+          throw new Error("boom_init_after_write");
+        },
+      };
+
+      yield* withMockBrowserEnvEffect(
+        { localStorage: local, sessionStorage: session },
+        Effect.gen(function* () {
+          const started = yield* Effect.promise(() =>
+            startPostHog(() => Promise.resolve(partialInitSdk)),
+          );
+          assert.isFalse(started);
+          assert.isNull(local.getItem("ph_phc_synthetic_init_purge_posthog"));
+          assert.isNull(session.getItem("ph_phc_synthetic_init_purge_window_id"));
+          assert.equal(local.getItem(THEME_STORAGE_KEY), "dark");
+        }),
+      );
+
+      configurePostHog({ apiKey: undefined });
+    }),
+  );
+
   it("6b. throwing init resets phase to Off and throwing stop hooks still purge PostHog storage", async () => {
     resetPostHogOnSignOut();
     configurePostHog({ apiKey: "phc_synthetic_error_safety" });
@@ -1521,6 +1555,109 @@ describe("PostHog opt-in analytics consent (App state & views)", () => {
             assert.equal(emailStory.model.analyticsConsent, "unavailable");
             assert.isNull(emailStory.model.analyticsConsentUserId);
             assert.isFalse(emailStory.subscriptions.includes(postHogSubKey("user_b")));
+          }),
+        );
+      }),
+  );
+
+  it.effect(
+    "15b. switching to a user without a workspace stops PostHog and resets consent on both sign-in paths",
+    () =>
+      Effect.gen(function* () {
+        const ws = makeEmptyWorkspaceRecord({
+          id: "ws_live",
+          name: "Live Workspace",
+          slug: "live",
+        });
+
+        yield* withMockBrowserEnvEffect(
+          { pathname: "/live/publish" },
+          Effect.gen(function* () {
+            for (const path of ["hydrated", "email"] as const) {
+              resetPostHogOnSignOut();
+              configurePostHog({ apiKey: `phc_synthetic_switch_${path}` });
+              const fake = makeFakePostHog();
+
+              const story = yield* Story.make(App, {
+                route: AppRoute.Publish({ params: { workspace: ws.slug } }),
+              }).pipe(Effect.provide(makeTestAppLayer("/live/publish")));
+              story.loaded("persistedWorkspace", story.model.snapshot);
+              story.resolve(
+                LoadBrowserSessionCommand.make({}),
+                makeSessionBundle({
+                  billingEnabled: true,
+                  email: "a@northstar.example",
+                  name: "User A",
+                  userId: "user_a",
+                  workspaces: [ws],
+                }),
+              );
+              story.loaded("persistedWorkspace", story.model.snapshot);
+              story.subscription(
+                analyticsConsentSubKey("user_a"),
+                AppMessage.ResolvedAnalyticsConsent({ consent: "granted", userId: "user_a" }),
+              );
+              const startedFirst = yield* Effect.promise(() =>
+                startPostHog(() => Promise.resolve(fake.sdk)),
+              );
+              assert.isTrue(startedFirst);
+              assert.deepStrictEqual(
+                fake.identities.map((entry) => entry.distinctId),
+                ["user_a"],
+              );
+
+              const nextUser = {
+                authenticated: true,
+                billingEnabled: true,
+                email: "b@northstar.example",
+                githubEnabled: false,
+                googleEnabled: false,
+                name: "User B",
+                oauthProviders: null,
+                sessions: [],
+                twoFactorEnabled: false,
+                userId: "user_b",
+                workspaces: [],
+              };
+              story.send(
+                path === "hydrated"
+                  ? AppMessage.BrowserSessionHydrated({
+                      ...nextUser,
+                      sessionEpoch: story.model.sessionEpoch,
+                    })
+                  : AppMessage.EmailAuthCompleted({
+                      ...nextUser,
+                      error: null,
+                      ok: true,
+                      twoFactorRequired: false,
+                    }),
+              );
+              story.loaded("persistedWorkspace", story.model.snapshot);
+              story.resolve(AppNavigation.OnboardingWelcome.replace({ search: {} }), "navigated");
+
+              assert.equal(story.model.snapshot.account.id, "user_b", path);
+              assert.equal(story.model.analyticsConsent, "unavailable", path);
+              assert.isNull(story.model.analyticsConsentUserId, path);
+              assert.isFalse(fake.isCapturing(), path);
+              assert.isFalse(fake.recording, path);
+
+              // The next start must identify only user B, without user A's workspace group.
+              fake.identities.length = 0;
+              fake.groups.length = 0;
+              const startedSecond = yield* Effect.promise(() =>
+                startPostHog(() => Promise.resolve(fake.sdk)),
+              );
+              assert.isTrue(startedSecond);
+              assert.deepStrictEqual(
+                fake.identities.map((entry) => entry.distinctId),
+                ["user_b"],
+                path,
+              );
+              assert.deepStrictEqual(fake.groups, [], path);
+            }
+
+            resetPostHogOnSignOut();
+            configurePostHog({ apiKey: undefined });
           }),
         );
       }),
