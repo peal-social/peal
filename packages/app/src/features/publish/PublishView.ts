@@ -1515,6 +1515,7 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
           options.composer.mediaAssets,
           options.composer.xLinkPostsBlockedOnCloud,
           options.composer.connections,
+          options.composer.youtubeFirstCommentEnabled,
         );
         const drawerLabel =
           options.composer.draft.editingPostId === null

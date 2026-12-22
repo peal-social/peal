@@ -171,6 +171,8 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
           tier: workspace.planTier,
           xBillingMode: workspace.xBillingMode,
         }),
+        youtubeFirstCommentEnabled:
+          model.oauthProviders?.social.youtube.firstCommentEnabled ?? true,
       },
       composerOpen,
       density: model.publishDensity,

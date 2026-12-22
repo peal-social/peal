@@ -147,6 +147,7 @@ jobs:
           X_CLIENT_SECRET: ${{ secrets.X_CLIENT_SECRET }}
           YOUTUBE_CLIENT_ID: ${{ vars.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_FIRST_COMMENT_ENABLED: ${{ vars.YOUTUBE_FIRST_COMMENT_ENABLED }}
         run: |
           set -o pipefail
           if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "${INPUT_STAGE:-}" ]; then

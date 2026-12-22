@@ -13,7 +13,8 @@ import {
   mapDomainPostsViewToSamplePosts,
   savePostRpc,
 } from "../src/api/DomainRpcClient.ts";
-import { resetRuntimeConfig } from "../src/api/PealBackendClient.ts";
+import type { OAuthProvidersStatus } from "../src/api/PealBackendClient.ts";
+import { OAuthProvidersResponseSchema, resetRuntimeConfig } from "../src/api/PealBackendClient.ts";
 import { App, AppMessage } from "../src/App.ts";
 import { HydrateWorkspaceCommand, SavePostCommand } from "../src/app/AppCommands.ts";
 import { AppNavigation, postToDraft } from "../src/app/AppHelpers.ts";
@@ -2473,6 +2474,329 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
         assert.isDefined(savedInDemo);
         assert.deepStrictEqual(savedInDemo.targetFirstComments, perTargetPost.targetFirstComments);
         assert.equal(savedInDemo.firstComment, "FB comment");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "hides the YouTube first-comment field when youtubeFirstCommentEnabled is false, shows the unavailable note alongside LinkedIn, excludes YouTube from preview, and preserves saved comments",
+    () =>
+      Effect.gen(function* () {
+        // 1. OAuthProvidersResponseSchema accepts firstCommentEnabled true, false, and omitted (older server)
+        const baseProvidersPayload = {
+          ads: {
+            google: { configured: true, developerTokenConfigured: true },
+            meta: { configured: true, developerTokenConfigured: true },
+          },
+          social: {
+            bluesky: { configured: true, mode: "app_password" },
+            facebook: { configured: true, mode: "oauth2" },
+            instagram: { configured: true, mode: "oauth2" },
+            linkedin: { configured: true, mode: "oauth2" },
+            threads: { configured: true, mode: "oauth2" },
+            tiktok: { configured: true, mode: "oauth2" },
+            x: { configured: true, mode: "oauth2" },
+            youtube: { configured: true, mode: "oauth2" },
+          },
+        };
+        const decodedOmitted = Schema.decodeSync(OAuthProvidersResponseSchema)(
+          baseProvidersPayload,
+        );
+        assert.isUndefined(decodedOmitted.social.youtube.firstCommentEnabled);
+
+        const providersOff: OAuthProvidersStatus = Schema.decodeSync(OAuthProvidersResponseSchema)({
+          ...baseProvidersPayload,
+          social: {
+            ...baseProvidersPayload.social,
+            youtube: { configured: true, firstCommentEnabled: false, mode: "oauth2" },
+          },
+        });
+        assert.equal(providersOff.social.youtube.firstCommentEnabled, false);
+
+        const providersOn: OAuthProvidersStatus = Schema.decodeSync(OAuthProvidersResponseSchema)({
+          ...baseProvidersPayload,
+          social: {
+            ...baseProvidersPayload.social,
+            youtube: { configured: true, firstCommentEnabled: true, mode: "oauth2" },
+          },
+        });
+        assert.equal(providersOn.social.youtube.firstCommentEnabled, true);
+
+        const connections: readonly SampleConnection[] = [
+          {
+            expiresInDays: 30,
+            handle: "@northstar_yt",
+            health: "connected",
+            id: "sa_yt_gate",
+            name: "Northstar YouTube",
+            platform: "youtube",
+            xAnalyticsOptIn: false,
+          },
+          {
+            expiresInDays: 30,
+            handle: "@northstar_li",
+            health: "connected",
+            id: "sa_li_gate",
+            name: "Northstar LinkedIn",
+            platform: "linkedin",
+            xAnalyticsOptIn: false,
+          },
+        ];
+
+        const ProbeMessage = UiSchema.TaggedEnum({ Noop: {} });
+        const renderProbe = (input: {
+          readonly firstComment: string;
+          readonly name: string;
+          readonly platforms: readonly ("linkedin" | "youtube")[];
+          readonly previewPlatform: "linkedin" | "youtube";
+          readonly youtubeFirstCommentEnabled: boolean;
+        }) => {
+          const draft = {
+            dayOfWeek: "Mon" as const,
+            editingPostId: null,
+            firstComment: input.firstComment,
+            instagramFormat: "feed" as const,
+            mediaIds: [],
+            pendingPostId: null,
+            platforms: [...input.platforms],
+            scheduledAt: null,
+            scheduledAtLabel: "Not scheduled",
+            text: "Launch video announcement",
+            threadFollowUp: "",
+            tiktokMode: "directPost" as const,
+            title: "YouTube gate test",
+            xLinkCapConfirmed: false,
+            xOverrideText: "",
+            xThreadFollowUpOverride: null,
+          };
+          const evaluation = evaluateComposerDraft(
+            draft,
+            [],
+            true,
+            connections,
+            input.youtubeFirstCommentEnabled,
+          );
+
+          return Html.component({
+            message: ProbeMessage,
+            model: Schema.Null,
+            name: input.name,
+          }).make({
+            init: ($) => $.set(null),
+            update: { Noop: ($) => $.model },
+            view: (h) =>
+              ComposerView(
+                h,
+                {
+                  connections,
+                  draft,
+                  mediaAssets: [],
+                  onChangeFirstComment: () => ProbeMessage.Noop(),
+                  onChangeInstagramFormat: () => ProbeMessage.Noop(),
+                  onChangeScheduledAt: () => ProbeMessage.Noop(),
+                  onChangeText: () => ProbeMessage.Noop(),
+                  onChangeThreadFollowUp: () => ProbeMessage.Noop(),
+                  onChangeTiktokMode: () => ProbeMessage.Noop(),
+                  onChangeTitle: () => ProbeMessage.Noop(),
+                  onChangeXOverride: () => ProbeMessage.Noop(),
+                  onMoveXLinkToReply: ProbeMessage.Noop(),
+                  onRemoveXLinksForCloud: ProbeMessage.Noop(),
+                  onSaveDraft: ProbeMessage.Noop(),
+                  onSchedulePost: ProbeMessage.Noop(),
+                  onSelectPreviewPlatform: () => ProbeMessage.Noop(),
+                  onSubmitForReview: ProbeMessage.Noop(),
+                  onToggleMedia: () => ProbeMessage.Noop(),
+                  onTogglePlatform: () => ProbeMessage.Noop(),
+                  onToggleXLinkCapConfirmed: () => ProbeMessage.Noop(),
+                  previewPlatform: input.previewPlatform,
+                  savedNotice: null,
+                  timeZone: "UTC",
+                  xLinkPostsBlockedOnCloud: true,
+                  youtubeFirstCommentEnabled: input.youtubeFirstCommentEnabled,
+                },
+                evaluation,
+              ),
+          });
+        };
+
+        // 2. Flag OFF + YouTube-only draft: no First comment field, no unavailable note, no comment in YouTube preview
+        const ytOnlyOffScene = yield* HtmlScene.make(
+          renderProbe({
+            firstComment: "Saved YouTube comment",
+            name: "YtOnlyOffProbe",
+            platforms: ["youtube"],
+            previewPlatform: "youtube",
+            youtubeFirstCommentEnabled: false,
+          }),
+          {},
+        );
+        ytOnlyOffScene.expect(HtmlLocator.role("textbox", { name: "First comment" })).toBeAbsent();
+        ytOnlyOffScene
+          .expect(
+            Locator.text(
+              "YouTube comments aren't available yet. Your video will publish without one.",
+            ),
+          )
+          .toBeAbsent();
+        ytOnlyOffScene.expect(Locator.text("Saved YouTube comment")).toBeAbsent();
+
+        // 3. Flag OFF + YouTube + LinkedIn: First comment field + note shown; LinkedIn preview shows comment, YouTube preview omits it
+        const ytLiLinkedInPreviewScene = yield* HtmlScene.make(
+          renderProbe({
+            firstComment: "Shared launch link",
+            name: "YtLiOffLinkedInPreviewProbe",
+            platforms: ["linkedin", "youtube"],
+            previewPlatform: "linkedin",
+            youtubeFirstCommentEnabled: false,
+          }),
+          {},
+        );
+        ytLiLinkedInPreviewScene
+          .expect(HtmlLocator.role("textbox", { name: "First comment" }))
+          .toHaveValue("Shared launch link");
+        ytLiLinkedInPreviewScene
+          .expect(
+            Locator.text(
+              "YouTube comments aren't available yet. Your video will publish without one.",
+            ),
+          )
+          .toExist();
+        ytLiLinkedInPreviewScene.expect(Locator.text("Shared launch link")).toExist();
+
+        const ytLiYouTubePreviewScene = yield* HtmlScene.make(
+          renderProbe({
+            firstComment: "Shared launch link",
+            name: "YtLiOffYouTubePreviewProbe",
+            platforms: ["linkedin", "youtube"],
+            previewPlatform: "youtube",
+            youtubeFirstCommentEnabled: false,
+          }),
+          {},
+        );
+        ytLiYouTubePreviewScene
+          .expect(
+            Locator.text(
+              "YouTube comments aren't available yet. Your video will publish without one.",
+            ),
+          )
+          .toExist();
+        ytLiYouTubePreviewScene.expect(Locator.text("Shared launch link")).toBeAbsent();
+
+        // 4. Flag ON + YouTube-only draft: First comment field and preview are restored without note
+        const ytOnlyOnScene = yield* HtmlScene.make(
+          renderProbe({
+            firstComment: "Saved YouTube comment",
+            name: "YtOnlyOnProbe",
+            platforms: ["youtube"],
+            previewPlatform: "youtube",
+            youtubeFirstCommentEnabled: true,
+          }),
+          {},
+        );
+        ytOnlyOnScene
+          .expect(HtmlLocator.role("textbox", { name: "First comment" }))
+          .toHaveValue("Saved YouTube comment");
+        ytOnlyOnScene
+          .expect(
+            Locator.text(
+              "YouTube comments aren't available yet. Your video will publish without one.",
+            ),
+          )
+          .toBeAbsent();
+        ytOnlyOnScene.expect(Locator.text("Saved YouTube comment")).toExist();
+
+        // 5. Full App story with oauthProviders.social.youtube.firstCommentEnabled = false:
+        // opening and saving a YouTube-only draft preserves its saved firstComment intact
+        const baseSnapshot = makeInitialWorkspaceSnapshot();
+        const savedYtPost: SamplePost = {
+          dayOfWeek: "Mon",
+          draftPreservedOnFailure: false,
+          failureReason: null,
+          firstComment: "Keep me until Google approves force-ssl",
+          firstCommentSynced: true,
+          id: "post_yt_saved_fc",
+          instagramFormat: "feed",
+          linkedAdCampaignId: null,
+          liveVerified: false,
+          liveVerifiedNote: null,
+          mediaIds: [],
+          platforms: ["youtube"],
+          scheduledAt: null,
+          scheduledAtLabel: "Not scheduled",
+          sortOrder: 1_797_650_000_000,
+          status: "draft",
+          targetFirstComments: [
+            {
+              firstComment: "Keep me until Google approves force-ssl",
+              platform: "youtube",
+              socialAccountId: "sa_yt_gate",
+            },
+          ],
+          targetIdByKey: { "youtube:sa_yt_gate": "tgt_yt_saved_fc" },
+          text: "YouTube saved comment draft",
+          threadFollowUp: "",
+          tiktokMode: "directPost",
+          title: "YouTube Saved Comment Draft",
+          xOverrideText: "",
+        };
+        const wsRecord = {
+          ...makeEmptyWorkspaceRecord({
+            id: "ws_yt_gate_story",
+            name: "YT Gate Story",
+            slug: "yt-gate-story",
+          }),
+          connections: [...connections],
+          posts: [savedYtPost],
+        };
+        const snapshot = {
+          ...baseSnapshot,
+          activeWorkspaceId: wsRecord.id,
+          workspaces: [wsRecord],
+        };
+
+        const story = yield* Story.make(App, {
+          route: AppRoute.Publish({ params: { workspace: wsRecord.slug } }),
+        }).pipe(Effect.provide(makeTestAppLayer(`/${wsRecord.slug}/publish`)));
+        story.loaded("persistedWorkspace", snapshot);
+        story.send(
+          AppMessage.BrowserSessionHydrated({
+            authenticated: true,
+            billingEnabled: false,
+            email: "maya@northstar.example",
+            githubEnabled: false,
+            googleEnabled: false,
+            name: "Maya Chen",
+            oauthProviders: providersOff,
+            sessionEpoch: story.model.sessionEpoch,
+            sessions: [],
+            twoFactorEnabled: true,
+            userId: "usr_maya",
+            workspaces: [wsRecord],
+          }),
+        );
+        story.loaded("persistedWorkspace", story.model.snapshot);
+
+        story.send(AppMessage.OpenedPostInComposer({ postId: savedYtPost.id }));
+        story.resolve(
+          AppNavigation.PublishPost.push({
+            params: { postId: savedYtPost.id, workspace: wsRecord.slug },
+          }),
+          "navigated",
+        );
+        assert.equal(story.model.composerDraft.firstComment, savedYtPost.firstComment);
+
+        story.send(AppMessage.ChangedComposerText({ value: "Updated YouTube video description" }));
+        story.send(AppMessage.SavedComposerPost({ status: "draft" }));
+
+        const persistedPost = story.model.snapshot.workspaces[0]?.posts.find(
+          (p) => p.id === savedYtPost.id,
+        );
+        assert.isDefined(persistedPost);
+        assert.equal(persistedPost.text, "Updated YouTube video description");
+        assert.equal(persistedPost.firstComment, "Keep me until Google approves force-ssl");
+        assert.equal(
+          postToDraft(persistedPost, wsRecord.timezone).firstComment,
+          "Keep me until Google approves force-ssl",
+        );
       }).pipe(Effect.scoped),
   );
 });

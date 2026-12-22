@@ -19,6 +19,7 @@ export const LONG_LIVED_TOKEN_THRESHOLD_SEC = 24 * 60 * 60;
 export const LINKEDIN_PROFILE_SCOPES = "openid profile w_member_social";
 export const LINKEDIN_PAGE_SCOPES =
   "rw_organization_admin r_organization_social w_organization_social";
+export const YOUTUBE_FORCE_SSL_SCOPE = "https://www.googleapis.com/auth/youtube.force-ssl";
 
 export interface SocialOAuthDescriptor {
   readonly authUrl: string;
@@ -37,14 +38,14 @@ export const SOCIAL_OAUTH_DESCRIPTORS: Readonly<Record<SocialPlatform, SocialOAu
   facebook: {
     authUrl: `https://www.facebook.com/${META_GRAPH_API_VERSION}/dialog/oauth`,
     defaultScopes:
-      "pages_show_list,pages_read_engagement,pages_manage_posts,pages_manage_engagement,pages_read_user_content",
+      "pages_show_list,pages_read_engagement,pages_manage_posts,pages_manage_engagement,pages_read_user_content,read_insights",
     mode: "oauth2",
     tokenUrl: `https://graph.facebook.com/${META_GRAPH_API_VERSION}/oauth/access_token`,
   },
   instagram: {
     authUrl: `https://www.facebook.com/${META_GRAPH_API_VERSION}/dialog/oauth`,
     defaultScopes:
-      "instagram_basic,instagram_content_publish,instagram_manage_comments,instagram_manage_insights,pages_show_list",
+      "instagram_basic,instagram_content_publish,instagram_manage_comments,instagram_manage_insights,pages_show_list,pages_read_engagement",
     mode: "oauth2",
     tokenUrl: `https://graph.facebook.com/${META_GRAPH_API_VERSION}/oauth/access_token`,
   },
@@ -111,13 +112,22 @@ export const AD_OAUTH_DESCRIPTORS: Readonly<
 
 export const resolveSocialOAuthScopes = (
   platform: SocialPlatform,
-  loginKind?: SocialLoginKind | null,
+  loginKind: SocialLoginKind | null | undefined,
+  gates: { readonly youtubeFirstCommentEnabled: boolean },
 ): string => {
   if (platform === "linkedin" && loginKind === "linkedinPage") {
     return LINKEDIN_PAGE_SCOPES;
   }
 
-  return SOCIAL_OAUTH_DESCRIPTORS[platform].defaultScopes;
+  const { defaultScopes } = SOCIAL_OAUTH_DESCRIPTORS[platform];
+  if (platform === "youtube" && !gates.youtubeFirstCommentEnabled) {
+    return defaultScopes
+      .split(" ")
+      .filter((scope) => scope !== YOUTUBE_FORCE_SSL_SCOPE)
+      .join(" ");
+  }
+
+  return defaultScopes;
 };
 
 export const canPostFirstComment = (platform: SocialPlatform, scopes: string): boolean => {
@@ -130,7 +140,7 @@ export const canPostFirstComment = (platform: SocialPlatform, scopes: string): b
     return scopeTokens.has("pages_manage_engagement");
   }
 
-  return scopeTokens.has("https://www.googleapis.com/auth/youtube.force-ssl");
+  return scopeTokens.has(YOUTUBE_FORCE_SSL_SCOPE);
 };
 
 export const inferLinkedInLoginKind = (input: {

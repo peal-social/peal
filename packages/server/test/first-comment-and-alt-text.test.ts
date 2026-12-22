@@ -27,6 +27,7 @@ import * as Logger from "effect/Logger";
 import * as Metric from "effect/Metric";
 import * as Redacted from "effect/Redacted";
 import * as TestClock from "effect/testing/TestClock";
+import { SocialAdapterRegistryLive } from "../src/adapters/Registry.ts";
 import type {
   PublishPostInput,
   SocialMediaAttachment,
@@ -42,6 +43,7 @@ import { makeMemoryPlatformStore, PlatformStore } from "../src/db/PlatformStore.
 import { resolveSocialOAuthScopes } from "../src/http/oauth/descriptors.ts";
 import { MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
 import { MediaStorageMemory } from "../src/media/MediaStorage.ts";
+import { PublicHttpFake } from "../src/outbound/PublicHttp.ts";
 import { makeAdExecutorMemory, makePealRuntimeInMemory } from "../src/runtime/PealRuntime.ts";
 import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import {
@@ -202,7 +204,9 @@ const seedWorkspaceAccounts = (input: {
         expiresAtMs: null,
         platform,
         refreshToken: null,
-        scopes: input.scopesByPlatform?.[platform] ?? resolveSocialOAuthScopes(platform),
+        scopes:
+          input.scopesByPlatform?.[platform] ??
+          resolveSocialOAuthScopes(platform, null, { youtubeFirstCommentEnabled: true }),
         workspaceId: wsId,
         xAnalyticsOptIn: false,
       });
@@ -916,6 +920,170 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
           Logger.layer([captureLogger], { mergeWithExisting: false }),
         ]),
       );
+    },
+  );
+
+  it.effect(
+    "publishes a YouTube video end-to-end with zero commentThreads requests when YOUTUBE_FIRST_COMMENT_ENABLED is off",
+    () => {
+      const outboundUrls: string[] = [];
+      const fakeHttp = PublicHttpFake((outboundReq) => {
+        outboundUrls.push(outboundReq.url);
+        const parsed = new URL(outboundReq.url);
+        if (parsed.hostname === "cdn.peal.example") {
+          return {
+            body: "synthetic-mp4-bytes",
+            headers: { "content-type": "video/mp4" },
+            status: 200,
+          };
+        }
+        if (
+          parsed.hostname.endsWith("googleapis.com") &&
+          parsed.pathname.includes("videos") &&
+          outboundReq.method === "POST"
+        ) {
+          return {
+            body: "",
+            headers: {
+              location:
+                "https://www.googleapis.com/upload/youtube/v3/videos?upload_id=yt_gate_off_sess",
+            },
+            status: 200,
+          };
+        }
+        if (
+          parsed.hostname.endsWith("googleapis.com") &&
+          parsed.searchParams.get("upload_id") === "yt_gate_off_sess" &&
+          outboundReq.method === "PUT"
+        ) {
+          return {
+            body: JSON.stringify({ id: "yt_vid_gate_off_1" }),
+            status: 200,
+          };
+        }
+        if (
+          parsed.hostname.endsWith("googleapis.com") &&
+          parsed.pathname.includes("videos") &&
+          outboundReq.method === "GET"
+        ) {
+          return {
+            body: JSON.stringify({
+              items: [
+                {
+                  id: "yt_vid_gate_off_1",
+                  status: { privacyStatus: "public", uploadStatus: "processed" },
+                },
+              ],
+            }),
+            status: 200,
+          };
+        }
+
+        return { body: "{}", status: 404 };
+      });
+
+      const runtime = makePealRuntimeInMemory();
+      const core = Layer.mergeAll(
+        AuthServiceMemory,
+        OperationalStoreMemory,
+        Layer.effect(PlatformStore, makeMemoryPlatformStore),
+        MediaStorageMemory,
+        MailerMemory,
+        PostHogServiceMemory,
+        fakeHttp,
+        SocialAdapterRegistryLive.pipe(Layer.provide(fakeHttp)),
+        ServerConfigTest({
+          apiUrl: "https://api.peal.example",
+          appUrl: "https://app.peal.example",
+          youtubeFirstCommentEnabled: false,
+        }),
+      );
+      const infra = Layer.mergeAll(core, TokenVaultLive.pipe(Layer.provide(core)));
+      const externals = Layer.mergeAll(
+        SessionLive,
+        ErasureNotifierLive,
+        ReconnectAlertsLive,
+        makePaymentProviderMemory().layer,
+        PublishDispatcherLive,
+        makeAdExecutorMemory().layer,
+      ).pipe(Layer.provide(infra));
+      const fullLayer = Layer.mergeAll(
+        infra,
+        externals,
+        runtime.layer.pipe(Layer.provide(externals)),
+      );
+
+      return Effect.gen(function* () {
+        yield* TestClock.adjust(Duration.hours(24));
+        const peal = yield* PealApi.Client;
+        const store = yield* OperationalStore;
+
+        const { accountOf, ownerHeaders, wsId } = yield* seedWorkspaceAccounts({
+          platforms: ["youtube"],
+          scopesByPlatform: {
+            youtube: resolveSocialOAuthScopes("youtube", null, {
+              youtubeFirstCommentEnabled: false,
+            }),
+          },
+          workspaceId: "ws_yt_e2e_flag_off",
+        });
+
+        const videoAssetId = MediaAssetId.make("med_yt_e2e_1");
+        yield* store.saveMediaAsset({
+          byteSize: 19,
+          contentType: "video/mp4",
+          createdAtIso: "2026-12-22T00:00:00Z",
+          fileName: "yt-launch.mp4",
+          mediaAssetId: videoAssetId,
+          objectKey: `${wsId}/${videoAssetId}.mp4`,
+          publicUrl: `https://cdn.peal.example/${wsId}/${videoAssetId}.mp4`,
+          workspaceId: wsId,
+        });
+
+        const postId = PostId.make("post_yt_e2e_flag_off");
+        const targetId = PostTargetId.make("tgt_yt_e2e_flag_off");
+        yield* peal.CreatePost(
+          new CreatePost({
+            idempotencyKey: "idem_yt_e2e_flag_off",
+            parts: [{ mediaIds: [videoAssetId], text: "YouTube launch video" }],
+            postId,
+            targets: [
+              {
+                firstComment: "Chapters: 00:00 Intro",
+                platform: "youtube",
+                socialAccountId: accountOf("youtube"),
+                targetId,
+              },
+            ],
+            workspaceId: wsId,
+          }),
+          { headers: ownerHeaders },
+        );
+
+        const now = yield* DateTime.now;
+        yield* peal.SchedulePost(
+          new SchedulePost({
+            postId,
+            scheduledAt: now,
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+          { headers: ownerHeaders },
+        );
+        yield* waitForPendingJob(runtime, `pub_${wsId}_${postId}`);
+        yield* TestClock.adjust("1 minute");
+
+        const summary = yield* runPostDispatchOnce(10);
+        yield* runtime.control.drain;
+
+        expect(summary.publishedTargets).toBe(1);
+        expect(outboundUrls.some((url) => url.includes("/upload/youtube/v3/videos"))).toBe(true);
+        expect(outboundUrls.some((url) => url.includes("commentThreads"))).toBe(false);
+
+        const postsView = yield* peal.WorkspacePosts.get(wsId, { headers: ownerHeaders });
+        expect(postsView?.posts[postId]?.status).toBe("published");
+        expect(postsView?.posts[postId]?.targets?.[0]?.status).toBe("published");
+      }).pipe(Effect.provide(fullLayer));
     },
   );
 });

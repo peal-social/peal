@@ -681,6 +681,16 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
       section: "socialAndAds",
     },
   ],
+  [
+    "YOUTUBE_FIRST_COMMENT_ENABLED",
+    {
+      defaultDisplay: "`false`",
+      purpose:
+        "Requests Google's `youtube.force-ssl` permission so Peal can post first comments on YouTube. Turn it on once Google has approved that scope for your OAuth app.",
+      requiredDisplay: "No",
+      section: "socialAndAds",
+    },
+  ],
 ];
 
 const envVarCatalog = new Map<string, EnvVarMeta>(envVarEntries);

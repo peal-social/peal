@@ -82,6 +82,15 @@ const normalizeMarkupText = (source: string): string =>
     .replaceAll(/\s+/gu, " ")
     .trim();
 
+const splitDescriptorScopes = (raw: string): string[] =>
+  raw
+    .split(/[\s,]+/u)
+    .flatMap((token) =>
+      token.length > 0
+        ? [token.replace("https://www.googleapis.com/auth/", "")]
+        : []
+    );
+
 const STORAGE_ACCESS_RE =
   /(?:localStorage|sessionStorage)\??\.(?:getItem|setItem|removeItem|clear)|globalThis\.(?:localStorage|sessionStorage)/u;
 
@@ -1059,6 +1068,7 @@ describe("@peal/site documentation and marketing invariants", () => {
       "pages_manage_posts",
       "pages_manage_engagement",
       "pages_read_user_content",
+      "read_insights",
     ]) {
       expect(descriptorsSource).toContain(fbScope);
       expect(privacySource).toContain(fbScope);
@@ -1212,5 +1222,128 @@ describe("@peal/site documentation and marketing invariants", () => {
     ];
 
     expect(unexpectedStorageFiles).toStrictEqual([]);
+  });
+
+  it("keeps self-hosting platform-apps.mdx permissions table synchronized with SOCIAL_OAUTH_DESCRIPTORS", () => {
+    const descriptorsSource = readFileSync(
+      path.join(repoRoot, "packages/server/src/http/oauth/descriptors.ts"),
+      "utf-8"
+    );
+
+    const platformAppsSource = readFileSync(
+      path.join(siteRoot, "src/content/docs/self-hosting/platform-apps.mdx"),
+      "utf-8"
+    );
+
+    const extractConstString = (name: string): string => {
+      const match = new RegExp(
+        `export const ${name}\\s*=\\s*"(?<value>[^"]+)"`,
+        "u"
+      ).exec(descriptorsSource);
+
+      expect(match?.groups?.["value"], `constant ${name}`).toBeTruthy();
+
+      return match?.groups?.["value"] ?? "";
+    };
+
+    const linkedinProfileScopes = extractConstString("LINKEDIN_PROFILE_SCOPES");
+    const linkedinPageScopes = extractConstString("LINKEDIN_PAGE_SCOPES");
+
+    const socialBlockMatch =
+      /export const SOCIAL_OAUTH_DESCRIPTORS[\s\S]*?=\s*\{(?<body>[\s\S]*?)\n\};/u.exec(
+        descriptorsSource
+      );
+
+    expect(socialBlockMatch?.groups?.["body"]).toBeTruthy();
+    const socialBlock = socialBlockMatch?.groups?.["body"] ?? "";
+
+    const extractDescriptorScopes = (platform: string): string[] => {
+      const entryMatch = new RegExp(
+        `\\b${platform}:\\s*\\{[\\s\\S]*?defaultScopes:\\s*(?:"(?<literal>[^"]+)"|(?<ident>[A-Z0-9_]+))`,
+        "u"
+      ).exec(socialBlock);
+
+      expect(entryMatch, `SOCIAL_OAUTH_DESCRIPTORS.${platform}`).not.toBeNull();
+      const literal = entryMatch?.groups?.["literal"];
+      const ident = entryMatch?.groups?.["ident"];
+      let raw = literal ?? "";
+
+      if (ident === "LINKEDIN_PROFILE_SCOPES") {
+        raw = linkedinProfileScopes;
+      }
+
+      expect(raw, `resolved scopes for ${platform}`).toBeTruthy();
+
+      return splitDescriptorScopes(raw);
+    };
+
+    const expectedByRow = new Map<string, string[]>([
+      ["LinkedIn", extractDescriptorScopes("linkedin")],
+      ["LinkedIn pages", splitDescriptorScopes(linkedinPageScopes)],
+      ["X", extractDescriptorScopes("x")],
+      ["Instagram", extractDescriptorScopes("instagram")],
+      ["Facebook", extractDescriptorScopes("facebook")],
+      ["Threads", extractDescriptorScopes("threads")],
+      ["TikTok", extractDescriptorScopes("tiktok")],
+      ["YouTube", extractDescriptorScopes("youtube")],
+    ]);
+
+    const sectionMatch =
+      /## Permissions to request\s*\n(?<table>[\s\S]*?)(?:\n## |\n*$)/u.exec(
+        platformAppsSource
+      );
+
+    expect(sectionMatch?.groups?.["table"]).toBeTruthy();
+
+    const tableLines = (sectionMatch?.groups?.["table"] ?? "")
+      .split("\n")
+      .flatMap((line) => {
+        const trimmed = line.trim();
+
+        return trimmed.startsWith("|") ? [trimmed] : [];
+      });
+
+    // Skip header and separator rows
+    const dataRows = tableLines.slice(2);
+    const seenRows = new Set<string>();
+
+    for (const row of dataRows) {
+      const cells = row
+        .split("|")
+        .slice(1, -1)
+        .map((cell) => cell.trim());
+
+      expect(cells.length, row).toBe(2);
+      const network = cells[0] ?? "";
+      const permissionsCell = cells[1] ?? "";
+      seenRows.add(network);
+
+      const expectedScopes = expectedByRow.get(network);
+
+      expect(
+        expectedScopes,
+        `unexpected network row "${network}" in platform-apps.mdx`
+      ).toBeDefined();
+
+      const documentedScopes = [
+        ...permissionsCell.matchAll(/`(?<token>[^`]+)`/gu),
+      ].flatMap((match) => {
+        const token = match.groups?.["token"] ?? "";
+
+        return token.length > 0 && !token.includes("=") ? [token] : [];
+      });
+
+      expect(documentedScopes, `permissions row for ${network}`).toStrictEqual(
+        expectedScopes ?? []
+      );
+
+      if (network === "YouTube") {
+        expect(permissionsCell).toContain("YOUTUBE_FIRST_COMMENT_ENABLED=true");
+      }
+    }
+
+    expect([...seenRows].toSorted()).toStrictEqual(
+      [...expectedByRow.keys()].toSorted()
+    );
   });
 });

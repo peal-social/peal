@@ -93,6 +93,7 @@ export interface ServerConfigValues {
   readonly xClientSecret: Option.Option<Redacted.Redacted<string>>;
   readonly youtubeClientId: Option.Option<string>;
   readonly youtubeClientSecret: Option.Option<Redacted.Redacted<string>>;
+  readonly youtubeFirstCommentEnabled: boolean;
 }
 
 /**
@@ -286,6 +287,9 @@ export const ServerConfigSchema: Config.Config<ServerConfigValues> = Config.all(
   xClientSecret: optionalNonEmptyRedacted("X_CLIENT_SECRET"),
   youtubeClientId: optionalNonEmptyString("YOUTUBE_CLIENT_ID"),
   youtubeClientSecret: optionalNonEmptyRedacted("YOUTUBE_CLIENT_SECRET"),
+  youtubeFirstCommentEnabled: Config.Boolean("YOUTUBE_FIRST_COMMENT_ENABLED").pipe(
+    Config.withDefault(false),
+  ),
 }).pipe(
   Config.map((cfg) => ({
     ...cfg,
@@ -460,6 +464,7 @@ export const makeTestServerConfig = (
   xClientSecret: Option.none(),
   youtubeClientId: Option.none(),
   youtubeClientSecret: Option.none(),
+  youtubeFirstCommentEnabled: false,
   ...overrides,
 });
 
