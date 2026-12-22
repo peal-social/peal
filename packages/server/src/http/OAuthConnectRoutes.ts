@@ -1132,7 +1132,7 @@ export const startSocialOAuthFlow = (input: {
     const apiBase = stripTrailingSlashes(config.apiUrl);
     const callbackUrl = `${apiBase}/api/oauth/social/${input.platform}/callback`;
     const desc = SOCIAL_OAUTH_DESCRIPTORS[input.platform];
-    const scopes = resolveSocialOAuthScopes(input.platform, effectiveLoginKind);
+    const scopes = resolveSocialOAuthScopes(input.platform, effectiveLoginKind, config);
     const url = new URL(desc.authUrl);
 
     if (input.platform === "tiktok") {
@@ -1328,6 +1328,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
         },
         youtube: {
           configured: resolveSocialAppCredentials(config, "youtube", null) !== null,
+          firstCommentEnabled: config.youtubeFirstCommentEnabled,
           mode: "oauth2",
         },
       },
@@ -1618,7 +1619,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
           }
         }
 
-        const scopes = parsedToken.scope ?? resolveSocialOAuthScopes(platform, loginKind);
+        const scopes = parsedToken.scope ?? resolveSocialOAuthScopes(platform, loginKind, config);
 
         const profileOutcome = yield* resolveSocialProfile(
           publicHttp,

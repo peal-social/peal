@@ -253,6 +253,7 @@ export const isLinkedInLoginKind = (
 
 const OAuthProviderEntrySchema = Schema.Struct({
   configured: Schema.Boolean,
+  firstCommentEnabled: Schema.optional(Schema.Boolean),
   mode: Schema.String,
   pagesConfigured: Schema.optional(Schema.Boolean),
   profileConfigured: Schema.optional(Schema.Boolean),

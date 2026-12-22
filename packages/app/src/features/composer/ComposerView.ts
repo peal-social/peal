@@ -16,6 +16,7 @@ import {
   PealTextarea,
   socialPlatformMeta,
 } from "@peal/ui/app";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import type { Html } from "effect/ui/html";
 import { parseDimensionsString, parseDurationLabelMs } from "../../app/AppHelpers.ts";
@@ -143,6 +144,8 @@ export interface ComposerViewOptions<M> {
   readonly timeZone: string;
   /** True on Peal Cloud unless the workspace uses BYO X App (`byoApp`) or self-hosted mode. */
   readonly xLinkPostsBlockedOnCloud: boolean;
+  /** False when the server has not enabled Google's `youtube.force-ssl` comment scope. */
+  readonly youtubeFirstCommentEnabled?: boolean;
 }
 
 const instagramFormatLabels: Readonly<Record<"feed" | "reel" | "story", string>> = {
@@ -520,11 +523,104 @@ const renderPreviewTrailingParts = <M>(
 const formatCheckCountLabel = (count: number): string =>
   count === 1 ? "1 check" : `${String(count)} checks`;
 
+const platformSupportsFirstComment = (
+  platform: SocialPlatform,
+  youtubeFirstCommentEnabled: boolean,
+): boolean =>
+  platform === "linkedin" ||
+  platform === "instagram" ||
+  platform === "facebook" ||
+  (youtubeFirstCommentEnabled && platform === "youtube");
+
+const filterVisibleFirstCommentDraft = (
+  draft: ComposerDraft,
+  youtubeFirstCommentEnabled: boolean,
+) => {
+  if (youtubeFirstCommentEnabled) {
+    return {
+      firstComment: draft.firstComment,
+      platforms: draft.platforms,
+      targetFirstComments: draft.targetFirstComments,
+      targetIdByKey: draft.targetIdByKey,
+    };
+  }
+
+  const youtubeSelected = draft.platforms.includes("youtube");
+  const platforms = youtubeSelected
+    ? draft.platforms.filter((platform) => platform !== "youtube")
+    : draft.platforms;
+  const targetFirstComments = draft.targetFirstComments?.filter(
+    (entry) => entry.platform !== "youtube",
+  );
+  const targetIdByKey =
+    draft.targetIdByKey === undefined
+      ? undefined
+      : Record.filter(
+          draft.targetIdByKey,
+          (_value, key) => !key.startsWith("youtube:") && key !== "youtube",
+        );
+  const remainingSupportsFirstComment = platforms.some((platform) =>
+    platformSupportsFirstComment(platform, false),
+  );
+
+  return {
+    firstComment: youtubeSelected && !remainingSupportsFirstComment ? "" : draft.firstComment,
+    platforms,
+    targetFirstComments,
+    targetIdByKey,
+  };
+};
+
+const resolveFirstCommentViewState = (input: {
+  readonly activePreviewPlatform: SocialPlatform | null;
+  readonly connections: readonly SampleConnection[];
+  readonly draft: ComposerDraft;
+  readonly youtubeFirstCommentEnabled: boolean;
+}) => {
+  const youtubeSelected = input.draft.platforms.includes("youtube");
+  const supportsFirstComment = input.draft.platforms.some((platform) =>
+    platformSupportsFirstComment(platform, input.youtubeFirstCommentEnabled),
+  );
+  const visible = filterVisibleFirstCommentDraft(input.draft, input.youtubeFirstCommentEnabled);
+  const firstCommentLines = formatFirstCommentLines({
+    connections: input.connections,
+    firstComment: visible.firstComment,
+    platforms: visible.platforms,
+    targetFirstComments: visible.targetFirstComments,
+    targetIdByKey: visible.targetIdByKey,
+  });
+  const hasBlankInputWithVisibleTargets =
+    visible.firstComment.trim().length === 0 && firstCommentLines.length > 0;
+  const hasPerTargetFirstComments =
+    hasDistinctOrSubsetTargetComments({
+      platforms: visible.platforms,
+      targetFirstComments: visible.targetFirstComments,
+      targetIdByKey: visible.targetIdByKey,
+    }) ||
+    hasBlankInputWithVisibleTargets ||
+    (!supportsFirstComment && firstCommentLines.length > 0);
+  const previewEligible =
+    input.activePreviewPlatform !== null &&
+    !(input.activePreviewPlatform === "youtube" && !input.youtubeFirstCommentEnabled) &&
+    (hasPerTargetFirstComments ||
+      platformSupportsFirstComment(input.activePreviewPlatform, input.youtubeFirstCommentEnabled));
+
+  return {
+    firstCommentLines,
+    hasPerTargetFirstComments,
+    previewShowsFirstComment: firstCommentLines.length > 0 && previewEligible,
+    showYouTubeFirstCommentNote:
+      supportsFirstComment && youtubeSelected && !input.youtubeFirstCommentEnabled,
+    supportsFirstComment,
+  };
+};
+
 export const evaluateComposerDraft = (
   draft: ComposerDraft,
   mediaAssets: readonly SampleMediaAsset[],
   xLinkPostsBlockedOnCloud = true,
   connections?: readonly SampleConnection[],
+  youtubeFirstCommentEnabled = true,
 ) => {
   const selectedMedia = resolveSelectedMedia(draft.mediaIds, mediaAssets);
   const selectedMediaInputs = toMediaValidationInputs(selectedMedia);
@@ -589,10 +685,7 @@ export const evaluateComposerDraft = (
     }
 
     if (
-      (platform === "linkedin" ||
-        platform === "instagram" ||
-        platform === "facebook" ||
-        platform === "youtube") &&
+      platformSupportsFirstComment(platform, youtubeFirstCommentEnabled) &&
       trimmedFirstComment.length > 0 &&
       primaryLimit !== undefined
     ) {
@@ -650,6 +743,7 @@ export const ComposerStickyFooter = <M>(
       options.mediaAssets,
       options.xLinkPostsBlockedOnCloud,
       options.connections,
+      options.youtubeFirstCommentEnabled,
     );
   const scheduleInputValue =
     draft.scheduledAtLocal ?? utcToLocalDateTimeInput(draft.scheduledAt, options.timeZone);
@@ -756,17 +850,14 @@ export const ComposerView = <M>(
       options.mediaAssets,
       options.xLinkPostsBlockedOnCloud,
       options.connections,
+      options.youtubeFirstCommentEnabled,
     );
   const checkCount = Math.max(1, issueCount + (xLinkBlocked ? 1 : 0));
   const connectedPlatforms = new Set(options.connections.map((item) => item.platform));
 
+  const youtubeFirstCommentEnabled = options.youtubeFirstCommentEnabled ?? true;
   const instagramSelected = draft.platforms.includes("instagram");
   const tiktokSelected = draft.platforms.includes("tiktok");
-  const supportsFirstComment =
-    draft.platforms.includes("linkedin") ||
-    draft.platforms.includes("instagram") ||
-    draft.platforms.includes("facebook") ||
-    draft.platforms.includes("youtube");
   const supportsThread = draft.platforms.includes("x") || draft.platforms.includes("bluesky");
   const activePreviewPlatform: SocialPlatform | null =
     options.previewPlatform !== null && draft.platforms.includes(options.previewPlatform)
@@ -817,27 +908,18 @@ export const ComposerView = <M>(
   const selfReplyLabel = `Self-reply (2/${String(2 + editorTrailingCount)})`;
   const preservedPartsNotice = formatPreservedPartsNotice(draft.preservedParts);
   const ownVersionNotice = formatOwnVersionNotice(draft, options.connections);
-  const firstCommentLines = formatFirstCommentLines({
+  const {
+    firstCommentLines,
+    hasPerTargetFirstComments,
+    previewShowsFirstComment,
+    showYouTubeFirstCommentNote,
+    supportsFirstComment,
+  } = resolveFirstCommentViewState({
+    activePreviewPlatform,
     connections: options.connections,
-    firstComment: draft.firstComment,
-    platforms: draft.platforms,
-    targetFirstComments: draft.targetFirstComments,
-    targetIdByKey: draft.targetIdByKey,
+    draft,
+    youtubeFirstCommentEnabled,
   });
-  const hasPerTargetFirstComments =
-    hasDistinctOrSubsetTargetComments({
-      platforms: draft.platforms,
-      targetFirstComments: draft.targetFirstComments,
-      targetIdByKey: draft.targetIdByKey,
-    }) ||
-    (!supportsFirstComment && firstCommentLines.length > 0);
-  const previewShowsFirstComment =
-    firstCommentLines.length > 0 &&
-    (hasPerTargetFirstComments ||
-      activePreviewPlatform === "linkedin" ||
-      activePreviewPlatform === "instagram" ||
-      activePreviewPlatform === "facebook" ||
-      activePreviewPlatform === "youtube");
 
   return h.div.class("grid grid-cols-1 gap-6 lg:grid-cols-12").children(
     // Left column: clean borderless editor & platform controls
@@ -984,6 +1066,13 @@ export const ComposerView = <M>(
                 : "Auto-posted as the first comment…",
               value: draft.firstComment,
             }),
+          showYouTubeFirstCommentNote &&
+            h.p
+              .key("composer-youtube-first-comment-unavailable")
+              .class("text-xs text-muted-foreground")
+              .children(
+                "YouTube comments aren't available yet. Your video will publish without one.",
+              ),
           supportsFirstComment &&
             hasPerTargetFirstComments &&
             h.p

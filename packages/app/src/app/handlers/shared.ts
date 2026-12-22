@@ -15,6 +15,7 @@ import type {
 import {
   isLiveBrowserSession,
   LinkedInLoginKind,
+  OAuthProvidersResponseSchema as OAuthProvidersModelSchema,
   setActiveBackendWorkspaceId,
 } from "../../api/PealBackendClient.ts";
 import { ComposerDraft, makeDefaultComposerDraft } from "../../features/composer/ComposerView.ts";
@@ -102,35 +103,6 @@ const ToastItemSchema = Schema.Struct({
   id: Schema.String,
   title: Schema.String,
   tone: Schema.Literals(["success", "info", "warning", "danger"]),
-});
-
-const OAuthProviderEntrySchema = Schema.Struct({
-  configured: Schema.Boolean,
-  mode: Schema.String,
-  pagesConfigured: Schema.optional(Schema.Boolean),
-  profileConfigured: Schema.optional(Schema.Boolean),
-});
-
-const AdProviderEntrySchema = Schema.Struct({
-  configured: Schema.Boolean,
-  developerTokenConfigured: Schema.Boolean,
-});
-
-const OAuthProvidersModelSchema = Schema.Struct({
-  ads: Schema.Struct({
-    google: AdProviderEntrySchema,
-    meta: AdProviderEntrySchema,
-  }),
-  social: Schema.Struct({
-    bluesky: OAuthProviderEntrySchema,
-    facebook: OAuthProviderEntrySchema,
-    instagram: OAuthProviderEntrySchema,
-    linkedin: OAuthProviderEntrySchema,
-    threads: OAuthProviderEntrySchema,
-    tiktok: OAuthProviderEntrySchema,
-    x: OAuthProviderEntrySchema,
-    youtube: OAuthProviderEntrySchema,
-  }),
 });
 
 const PublicReviewPartSchema = Schema.Struct({

@@ -89,6 +89,11 @@ const ProvidersRespSchema = Schema.Struct({
       pagesConfigured: Schema.Boolean,
       profileConfigured: Schema.Boolean,
     }),
+    youtube: Schema.Struct({
+      configured: Schema.Boolean,
+      firstCommentEnabled: Schema.Boolean,
+      mode: Schema.String,
+    }),
   }),
 });
 
@@ -299,18 +304,18 @@ describe("OAuth production readiness: scopes, LinkedIn split, API versions, and 
               if (path.includes("/social/facebook/")) {
                 const fbScopes = authUrl.searchParams.get("scope") ?? "";
                 expect(fbScopes).toBe(
-                  "pages_show_list,pages_read_engagement,pages_manage_posts,pages_manage_engagement,pages_read_user_content",
+                  "pages_show_list,pages_read_engagement,pages_manage_posts,pages_manage_engagement,pages_read_user_content,read_insights",
                 );
                 expect(fbScopes).not.toContain("pages_read_user_engagement");
               }
               if (path.includes("/social/instagram/")) {
                 expect(authUrl.searchParams.get("scope")).toBe(
-                  "instagram_basic,instagram_content_publish,instagram_manage_comments,instagram_manage_insights,pages_show_list",
+                  "instagram_basic,instagram_content_publish,instagram_manage_comments,instagram_manage_insights,pages_show_list,pages_read_engagement",
                 );
               }
             }
 
-            // YouTube requests upload, readonly, and force-ssl together so granular consent still allows uploads
+            // Default YOUTUBE_FIRST_COMMENT_ENABLED=false omits youtube.force-ssl
             const ytRes = yield* req(`/api/oauth/${wsId}/social/youtube/start`, {
               body: "{}",
               headers: ownerAuth,
@@ -321,8 +326,15 @@ describe("OAuth production readiness: scopes, LinkedIn split, API versions, and 
             const ytUrl = new URL(ytStart.authorizationUrl);
             expect(ytUrl.hostname).toBe("accounts.google.com");
             expect(ytUrl.searchParams.get("scope")).toBe(
-              "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/youtube.force-ssl",
+              "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly",
             );
+
+            // /api/oauth/providers reports firstCommentEnabled=false by default
+            const defaultProvidersRes = yield* req("/api/oauth/providers");
+            expect(defaultProvidersRes.status).toBe(200);
+            const defaultProviders = yield* readJsonAs(defaultProvidersRes, ProvidersRespSchema);
+            expect(defaultProviders.social.youtube.configured).toBe(true);
+            expect(defaultProviders.social.youtube.firstCommentEnabled).toBe(false);
 
             // Mismatched loginKind for another platform fails closed with 400
             const badKindRes = yield* req(`/api/oauth/${wsId}/social/x/start`, {
@@ -332,6 +344,133 @@ describe("OAuth production readiness: scopes, LinkedIn split, API versions, and 
             });
             expect(badKindRes.status).toBe(400);
           }).pipe(Effect.provide(sharedLayer));
+        }),
+      ),
+  );
+
+  it.live(
+    "gates youtube.force-ssl behind YOUTUBE_FIRST_COMMENT_ENABLED across start URL, callback fallback without scope, and /api/oauth/providers",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const wsOff = WorkspaceId.make("ws_yt_gate_off");
+          const ownerOff = UserId.make("usr_yt_gate_off");
+
+          // 1. Flag OFF: start URL and callback fallback (when Google omits `scope`) must exclude youtube.force-ssl
+          const offHarness = yield* makeHarness({
+            config: {
+              youtubeClientId: Option.some("yt_gate_cid"),
+              youtubeClientSecret: Option.some(Redacted.make("yt_gate_sec")),
+              youtubeFirstCommentEnabled: false,
+            },
+            onOutbound: (outboundReq) => {
+              if (outboundReq.url === "https://oauth2.googleapis.com/token") {
+                // Intentionally omit `scope` to exercise callback fallback
+                return {
+                  body: JSON.stringify({
+                    access_token: "yt_access_no_scope",
+                    expires_in: 3600,
+                    refresh_token: "yt_refresh_no_scope",
+                  }),
+                  status: 200,
+                };
+              }
+              if (outboundReq.url.startsWith("https://www.googleapis.com/youtube/v3/channels")) {
+                return {
+                  body: JSON.stringify({
+                    items: [
+                      {
+                        id: "UC_gate_off_01",
+                        snippet: { customUrl: "@northstaryt", title: "Northstar YT" },
+                      },
+                    ],
+                  }),
+                  status: 200,
+                };
+              }
+              return { body: "{}", status: 404 };
+            },
+          });
+
+          yield* Effect.gen(function* () {
+            yield* seedOwnerWorkspace(wsOff, ownerOff, "ytgateoff");
+            yield* offHarness.runtime.control.drain;
+
+            const providersOffRes = yield* offHarness.req("/api/oauth/providers");
+            expect(providersOffRes.status).toBe(200);
+            const providersOff = yield* readJsonAs(providersOffRes, ProvidersRespSchema);
+            expect(providersOff.social.youtube.firstCommentEnabled).toBe(false);
+
+            const ownerAuth = {
+              authorization: "Bearer ytgateoff_owner",
+              "content-type": "application/json",
+            };
+            const startOffRes = yield* offHarness.req(`/api/oauth/${wsOff}/social/youtube/start`, {
+              body: "{}",
+              headers: ownerAuth,
+              method: "POST",
+            });
+            expect(startOffRes.status).toBe(200);
+            const startOff = yield* readJsonAs(startOffRes, StartRespSchema);
+            const startOffUrl = new URL(startOff.authorizationUrl);
+            expect(startOffUrl.searchParams.get("scope")).toBe(
+              "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly",
+            );
+
+            const stateCookie = (startOffRes.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+            const cbRes = yield* offHarness.req(
+              `/api/oauth/social/youtube/callback?code=yt_code_1&state=${encodeURIComponent(startOff.state)}`,
+              { headers: { cookie: stateCookie } },
+            );
+            expect(cbRes.status).toBe(302);
+            const location = new URL(cbRes.headers.get("location") ?? "https://app.peal.social");
+            const accountId = location.searchParams.get("accountId") ?? "";
+            expect(accountId).toMatch(/^soc_youtube_/u);
+
+            const vault = yield* TokenVault;
+            const stored = yield* vault.getSocialCredential(accountId);
+            expect(stored.scopes).toBe(
+              "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly",
+            );
+            expect(stored.scopes).not.toContain("youtube.force-ssl");
+            expect(canPostFirstComment("youtube", stored.scopes)).toBe(false);
+          }).pipe(Effect.provide(offHarness.sharedLayer));
+
+          // 2. Flag ON: start URL includes youtube.force-ssl and /api/oauth/providers reports firstCommentEnabled=true
+          const wsOn = WorkspaceId.make("ws_yt_gate_on");
+          const ownerOn = UserId.make("usr_yt_gate_on");
+          const onHarness = yield* makeHarness({
+            config: {
+              youtubeClientId: Option.some("yt_gate_cid"),
+              youtubeClientSecret: Option.some(Redacted.make("yt_gate_sec")),
+              youtubeFirstCommentEnabled: true,
+            },
+          });
+
+          yield* Effect.gen(function* () {
+            yield* seedOwnerWorkspace(wsOn, ownerOn, "ytgateon");
+            yield* onHarness.runtime.control.drain;
+
+            const providersOnRes = yield* onHarness.req("/api/oauth/providers");
+            expect(providersOnRes.status).toBe(200);
+            const providersOn = yield* readJsonAs(providersOnRes, ProvidersRespSchema);
+            expect(providersOn.social.youtube.firstCommentEnabled).toBe(true);
+
+            const startOnRes = yield* onHarness.req(`/api/oauth/${wsOn}/social/youtube/start`, {
+              body: "{}",
+              headers: {
+                authorization: "Bearer ytgateon_owner",
+                "content-type": "application/json",
+              },
+              method: "POST",
+            });
+            expect(startOnRes.status).toBe(200);
+            const startOn = yield* readJsonAs(startOnRes, StartRespSchema);
+            const startOnUrl = new URL(startOn.authorizationUrl);
+            expect(startOnUrl.searchParams.get("scope")).toBe(
+              "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/youtube.force-ssl",
+            );
+          }).pipe(Effect.provide(onHarness.sharedLayer));
         }),
       ),
   );

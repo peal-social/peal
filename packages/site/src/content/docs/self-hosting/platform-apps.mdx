@@ -36,16 +36,16 @@ If LinkedIn gives you a second app for company pages, put its keys in `LINKEDIN_
 
 ## Permissions to request
 
-| Network        | Permissions                                                                                                                 |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| LinkedIn       | `openid`, `profile`, `w_member_social`                                                                                      |
-| LinkedIn pages | `rw_organization_admin`, `r_organization_social`, `w_organization_social`                                                   |
-| X              | `tweet.read`, `tweet.write`, `users.read`, `media.write`, `offline.access`                                                  |
-| Instagram      | `instagram_basic`, `instagram_content_publish`, `instagram_manage_comments`, `instagram_manage_insights`, `pages_show_list` |
-| Facebook       | `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `pages_manage_engagement`, `pages_read_user_content`      |
-| Threads        | `threads_basic`, `threads_content_publish`, `threads_manage_insights`                                                       |
-| TikTok         | `user.info.basic`, `user.info.profile`, `video.publish`, `video.upload`, `video.list`                                       |
-| YouTube        | `youtube.upload`, `youtube.readonly`, `youtube.force-ssl`                                                                   |
+| Network        | Permissions                                                                                                                                          |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| LinkedIn       | `openid`, `profile`, `w_member_social`                                                                                                               |
+| LinkedIn pages | `rw_organization_admin`, `r_organization_social`, `w_organization_social`                                                                            |
+| X              | `tweet.read`, `tweet.write`, `users.read`, `media.write`, `offline.access`                                                                           |
+| Instagram      | `instagram_basic`, `instagram_content_publish`, `instagram_manage_comments`, `instagram_manage_insights`, `pages_show_list`, `pages_read_engagement` |
+| Facebook       | `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `pages_manage_engagement`, `pages_read_user_content`, `read_insights`              |
+| Threads        | `threads_basic`, `threads_content_publish`, `threads_manage_insights`                                                                                |
+| TikTok         | `user.info.basic`, `user.info.profile`, `video.publish`, `video.upload`, `video.list`                                                                |
+| YouTube        | `youtube.upload`, `youtube.readonly`, and `youtube.force-ssl` if you set `YOUTUBE_FIRST_COMMENT_ENABLED=true`                                        |
 
 Some networks review your app before it can post publicly or connect accounts other than yours. That can take days or weeks, so start early. Until TikTok has reviewed yours, posts may stay private.
 

@@ -135,6 +135,10 @@ const rpcModeForStatus = (status: "draft" | "inReview" | "scheduled") => {
   return status === "scheduled" ? ("schedule" as const) : ("draft" as const);
 };
 
+const isYouTubeFirstCommentEnabled = (
+  oauthProviders: AppUpdate<"SavedComposerPost">["model"]["oauthProviders"],
+): boolean => oauthProviders?.social.youtube.firstCommentEnabled ?? true;
+
 const resolveSingleMediaAltText = (
   mediaId: string,
   assetsById: ReadonlyMap<string, SampleMediaAsset>,
@@ -1550,6 +1554,7 @@ export const publishHandlers = {
         workspace.mediaAssets,
         xLinkPostsBlockedOnCloud,
         workspace.connections,
+        isYouTubeFirstCommentEnabled($.model.oauthProviders),
       );
 
       if (evaluation.hasBlockingIssues) {
