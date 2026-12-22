@@ -679,6 +679,31 @@ export const planBadgeLabel = (workspace: SampleWorkspace): string => {
   return `${planShortName[workspace.planTier]} · ${formatUsdCents(entitlement.monthlyPriceUsdCents)}/mo`;
 };
 
+const isCommentCapablePlatform = (platform: string): boolean =>
+  platform === "linkedin" ||
+  platform === "instagram" ||
+  platform === "facebook" ||
+  platform === "youtube";
+
+const filterCommentCapableTargetIds = (
+  targetIdByKey: Readonly<Record<string, string>> | undefined,
+): Readonly<Record<string, string>> | undefined => {
+  if (targetIdByKey === undefined) {
+    return undefined;
+  }
+
+  const filtered: Record<string, string> = {};
+  for (const [key, value] of Object.entries(targetIdByKey)) {
+    const colonIdx = key.indexOf(":");
+    const platform = colonIdx > 0 ? key.slice(0, colonIdx) : key;
+    if (isCommentCapablePlatform(platform)) {
+      filtered[key] = value;
+    }
+  }
+
+  return Object.keys(filtered).length > 0 ? filtered : undefined;
+};
+
 export const postToDraft = (post: SamplePost, timeZone = "UTC"): ComposerDraft => {
   const parsedScheduled = parseUtcDateTime(post.scheduledAt);
   const scheduleFields =
@@ -694,17 +719,16 @@ export const postToDraft = (post: SamplePost, timeZone = "UTC"): ComposerDraft =
     post.targetFirstComments !== undefined && post.targetFirstComments.length > 0
       ? [...post.targetFirstComments]
       : undefined;
-  const hasCommentCapablePlatform = post.platforms.some(
-    (p) => p === "linkedin" || p === "instagram" || p === "facebook" || p === "youtube",
-  );
+  const hasNonCommentTargetComment =
+    rawTargetFirstComments?.some((entry) => !isCommentCapablePlatform(entry.platform)) ?? false;
   const preservePerTargetMode =
     rawTargetFirstComments !== undefined &&
-    (hasDistinctOrSubsetTargetComments({
-      platforms: post.platforms,
-      targetFirstComments: rawTargetFirstComments,
-      targetIdByKey: post.targetIdByKey,
-    }) ||
-      !hasCommentCapablePlatform);
+    (hasNonCommentTargetComment ||
+      hasDistinctOrSubsetTargetComments({
+        platforms: post.platforms.filter(isCommentCapablePlatform),
+        targetFirstComments: rawTargetFirstComments,
+        targetIdByKey: filterCommentCapableTargetIds(post.targetIdByKey),
+      }));
 
   return {
     ...scheduleFields,

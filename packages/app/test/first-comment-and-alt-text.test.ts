@@ -2089,6 +2089,73 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
       addedPlatformPayload.targets.find((t) => t.platform === "instagram")?.firstComment,
       "Shared comment",
     );
+
+    // (d) Ordinary X + LinkedIn ("Shared") post -> open in composer -> add Instagram -> save applies "Shared" to Instagram too
+    const [xAndLiPost] = mapDomainPostsViewToSamplePosts(
+      {
+        post_x_and_li_shared: {
+          parts: [{ mediaIds: [], text: "X + LinkedIn shared comment post" }],
+          previewText: "X + LinkedIn shared comment post",
+          scheduledAt: null,
+          status: "draft",
+          targets: [
+            {
+              platform: "x",
+              socialAccountId: "conn_x",
+              targetId: "tgt_x_shared",
+            },
+            {
+              firstComment: "Shared",
+              platform: "linkedin",
+              socialAccountId: "conn_li",
+              targetId: "tgt_li_with_x",
+            },
+          ],
+        },
+      },
+      [],
+      "UTC",
+    );
+    assert.isDefined(xAndLiPost);
+    const xAndLiDraft = postToDraft(xAndLiPost, "UTC");
+    assert.equal(xAndLiDraft.firstComment, "Shared");
+    assert.isUndefined(xAndLiDraft.targetFirstComments);
+
+    capturedCalls.length = 0;
+    const xLiIgRes = await withMockLiveFetch(rpcHandler, () =>
+      savePostRpc({
+        connections: testConnections,
+        editingPostId: xAndLiDraft.editingPostId,
+        existingTargetIdByKey: xAndLiPost.targetIdByKey,
+        firstComment: xAndLiDraft.firstComment,
+        instagramFormat: xAndLiDraft.instagramFormat,
+        mediaIds: [],
+        mode: "draft",
+        platforms: ["x", "linkedin", "instagram"],
+        scheduledAt: null,
+        targetFirstComments: xAndLiDraft.targetFirstComments,
+        text: xAndLiDraft.text,
+        threadFollowUp: "",
+        tiktokMode: "directPost",
+        timeZone: "UTC",
+        workspaceId: "ws_northstar",
+        xOverrideText: "",
+        xThreadFollowUpOverride: null,
+      }),
+    );
+    assert.isTrue(xLiIgRes.ok);
+    const xLiIgUpdate = capturedCalls.find((c) => c.tag.includes("UpdatePost"));
+    assert.isDefined(xLiIgUpdate);
+    const xLiIgPayload = decodeWirePostPayload(xLiIgUpdate.payloadJson);
+    assert.isUndefined(xLiIgPayload.targets.find((t) => t.platform === "x")?.firstComment);
+    assert.equal(
+      xLiIgPayload.targets.find((t) => t.platform === "linkedin")?.firstComment,
+      "Shared",
+    );
+    assert.equal(
+      xLiIgPayload.targets.find((t) => t.platform === "instagram")?.firstComment,
+      "Shared",
+    );
   });
 
   it.effect(
