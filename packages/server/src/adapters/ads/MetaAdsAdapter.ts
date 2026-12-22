@@ -25,11 +25,13 @@ import {
   AdAdapterError,
   classifyAdAdapterError,
   formatAdMinorUnits,
+  isValidIsoDay,
   normalizeAdCurrency,
   parseProposedDailyBudgetCents,
   recordAdAdapterErrorMetric,
   requireAdCurrency,
   runAdDistilled,
+  validateDailyMetricRange,
 } from "./AdAdapter.ts";
 
 /**
@@ -120,6 +122,26 @@ const toMetaMinorUnits = (raw: string | number | undefined, currency: string): n
   return Number.isFinite(parsed) ? Math.max(0, majorDecimalToMinorUnits(parsed, currency)) : 0;
 };
 
+const parseOptionalNonNegInt = (raw: string | undefined): number | null => {
+  if (raw === undefined || raw.trim().length === 0) {
+    return null;
+  }
+
+  const parsed = Number(raw);
+
+  return Number.isFinite(parsed) ? Math.max(0, Math.trunc(parsed)) : null;
+};
+
+const parseNonNegFloat = (raw: string | undefined): number => {
+  if (raw === undefined || raw.trim().length === 0) {
+    return 0;
+  }
+
+  const parsed = Number.parseFloat(raw);
+
+  return Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
+};
+
 const normalizeMetaAccountId = (raw: string): string => raw.trim().replace(/^act_/u, "");
 
 const verifyMetaCampaignOwnership = (
@@ -152,6 +174,81 @@ const verifyMetaCampaignOwnership = (
  * - 1-click rollback restoring `previousValueSnapshot`
  */
 type MetaCredsLayer = ReturnType<typeof MetaCredentials.fromAccessToken>;
+
+type MetaInsightsRow = NonNullable<
+  Effect.Success<ReturnType<typeof listAdAccountInsights>>["data"]
+>[number];
+
+const collectMetaInsightRows = (
+  httpClient: HttpClient.HttpClient,
+  creds: MetaCredsLayer,
+  request: Parameters<typeof listAdAccountInsights.pages>[0],
+): Effect.Effect<readonly MetaInsightsRow[], AdAdapterError> =>
+  listAdAccountInsights.pages(request).pipe(
+    Stream.runCollect,
+    Effect.map((pages) => pages.flatMap((page) => page.data ?? [])),
+    Effect.provide(creds),
+    Effect.provideService(HttpClient.HttpClient, httpClient),
+    Effect.mapError((err) => classifyAdAdapterError("meta", err)),
+  );
+
+const extractMetaActionMetrics = (
+  row: MetaInsightsRow,
+  conversionAction: string,
+  currency: string,
+) => {
+  const matchingAction = (row.actions ?? []).find((a) => a.action_type === conversionAction);
+  const matchingValue = (row.action_values ?? []).find((a) => a.action_type === conversionAction);
+
+  return {
+    conversionValueMinorUnits: toMetaMinorUnits(matchingValue?.value, currency),
+    conversions: parseNonNegFloat(matchingAction?.value),
+  };
+};
+
+const buildMetaDailyRow = (input: {
+  readonly attributionWindow: Parameters<
+    NonNullable<AdNetworkAdapter["fetchDailyCampaignMetrics"]>
+  >[0]["attributionWindow"];
+  readonly conversionAction: string;
+  readonly currency: NonNullable<ReturnType<typeof normalizeAdCurrency>>;
+  readonly row: MetaInsightsRow;
+}) => {
+  const campaignId = input.row.campaign_id;
+  const day = input.row.date_start;
+  if (
+    campaignId === undefined ||
+    campaignId.length === 0 ||
+    day === undefined ||
+    !isValidIsoDay(day)
+  ) {
+    return [];
+  }
+
+  const { conversionValueMinorUnits, conversions } = extractMetaActionMetrics(
+    input.row,
+    input.conversionAction,
+    input.currency,
+  );
+
+  return [
+    {
+      attributionWindow: input.attributionWindow,
+      campaignName: input.row.campaign_name ?? campaignId,
+      clicks: parseOptionalNonNegInt(input.row.clicks) ?? 0,
+      conversionAction: input.conversionAction,
+      conversionValueMinorUnits,
+      conversions,
+      currency: input.currency,
+      day,
+      externalCampaignId: campaignId,
+      impressions: parseOptionalNonNegInt(input.row.impressions) ?? 0,
+      network: "meta" as const,
+      reach: parseOptionalNonNegInt(input.row.reach),
+      spendMinorUnits: toMetaMinorUnits(input.row.spend, input.currency),
+    },
+  ];
+};
 
 const attachMetaBoostEntities = (
   httpClient: HttpClient.HttpClient,
@@ -497,22 +594,13 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
 
     // Use `this_month` and paginate through all Graph pages so `currentMonthSpendCents`
     // reflects complete month-to-date spend across every campaign.
-    const pages = yield* listAdAccountInsights
-      .pages({
-        action_attribution_windows: toMetaAttributionWindows(attributionWindow),
-        ad_account_id: credentials.externalAccountId,
-        date_preset: "this_month",
-        level: "campaign",
-        limit: 200,
-      })
-      .pipe(
-        Stream.runCollect,
-        Effect.provide(creds),
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => classifyAdAdapterError("meta", err)),
-      );
-
-    const rows = pages.flatMap((page) => page.data ?? []);
+    const rows = yield* collectMetaInsightRows(httpClient, creds, {
+      action_attribution_windows: toMetaAttributionWindows(attributionWindow),
+      ad_account_id: credentials.externalAccountId,
+      date_preset: "this_month",
+      level: "campaign",
+      limit: 200,
+    });
 
     return rows.flatMap((row) => {
       const campaignId = row.campaign_id;
@@ -520,27 +608,71 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
         return [];
       }
 
-      const matchingAction = (row.actions ?? []).find((a) => a.action_type === conversionAction);
-      const matchingValue = (row.action_values ?? []).find(
-        (a) => a.action_type === conversionAction,
+      const { conversionValueMinorUnits, conversions } = extractMetaActionMetrics(
+        row,
+        conversionAction,
+        currency,
       );
 
       return [
         {
           attributionWindow,
           campaignName: row.campaign_name ?? campaignId,
-          clicks: Number.parseInt(row.clicks ?? "0", 10) || 0,
+          clicks: parseOptionalNonNegInt(row.clicks) ?? 0,
           conversionAction,
-          conversionValueUsdCents: toMetaMinorUnits(matchingValue?.value, currency),
-          conversions: Number.parseFloat(matchingAction?.value ?? "0") || 0,
+          conversionValueUsdCents: conversionValueMinorUnits,
+          conversions,
           currency,
           externalCampaignId: campaignId,
-          impressions: Number.parseInt(row.impressions ?? "0", 10) || 0,
+          impressions: parseOptionalNonNegInt(row.impressions) ?? 0,
           network: "meta" as const,
           spendUsdCents: toMetaMinorUnits(row.spend, currency),
         },
       ];
     });
+  }, Effect.tapError(recordAdAdapterErrorMetric)),
+
+  fetchDailyCampaignMetrics: Effect.fn(function* ({
+    attributionWindow,
+    conversionAction,
+    credentials,
+    since,
+    until,
+  }) {
+    const range = yield* validateDailyMetricRange("meta", since, until);
+    const currency = yield* requireAdCurrency("meta", credentials.currency);
+    const creds = MetaCredentials.fromAccessToken({
+      accessToken: credentials.accessToken,
+    });
+
+    const rows = yield* collectMetaInsightRows(httpClient, creds, {
+      action_attribution_windows: toMetaAttributionWindows(attributionWindow),
+      ad_account_id: credentials.externalAccountId,
+      fields: [
+        "campaign_id",
+        "campaign_name",
+        "date_start",
+        "impressions",
+        "reach",
+        "clicks",
+        "spend",
+        "actions",
+        "action_values",
+      ],
+      level: "campaign",
+      limit: 200,
+      time_increment: "1",
+      time_range: { since: range.since, until: range.until },
+    });
+
+    return rows.flatMap((row) =>
+      buildMetaDailyRow({
+        attributionWindow,
+        conversionAction,
+        currency,
+        row,
+      }),
+    );
   }, Effect.tapError(recordAdAdapterErrorMetric)),
 
   network: "meta",

@@ -5,6 +5,7 @@ import {
   minorUnitsToMajorDecimal,
 } from "@peal/shared/Ads";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import type * as Layer from "effect/Layer";
@@ -15,6 +16,7 @@ import * as Schema from "effect/Schema";
 
 const DOLLAR_BUDGET_RE = /^\$\s*(\d+(?:\.\d{1,2})?)(?:\s*(?:\/\s*day|per\s+day|usd))?$/iu;
 const INTEGER_CENTS_RE = /^\d+$/u;
+const ISO_DAY_RE = /^(\d{4})-(\d{2})-(\d{2})$/u;
 const STATUS_401_RE = /\b401\b/u;
 const STATUS_403_RE = /\b403\b/u;
 const STATUS_429_RE = /\b429\b/u;
@@ -394,6 +396,45 @@ export const requireAdCurrency = (
       );
 };
 
+/** Validates a `YYYY-MM-DD` calendar date string. */
+export const isValidIsoDay = (value: string): boolean => {
+  const match = ISO_DAY_RE.exec(value);
+  if (match === null) {
+    return false;
+  }
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const parsed = DateTime.make({ day, month, year });
+  if (Option.isNone(parsed)) {
+    return false;
+  }
+
+  const parts = DateTime.toPartsUtc(parsed.value);
+
+  return parts.year === year && parts.month === month && parts.day === day;
+};
+
+/** Validates inclusive `YYYY-MM-DD` daily metric query bounds (`since <= until`). */
+export const validateDailyMetricRange = (
+  network: AdNetwork,
+  since: string,
+  until: string,
+): Effect.Effect<{ readonly since: string; readonly until: string }, AdAdapterError> => {
+  if (!isValidIsoDay(since) || !isValidIsoDay(until) || since > until) {
+    return Effect.fail(
+      new AdAdapterError({
+        kind: "invalid_request",
+        network,
+        reason: `Invalid daily metrics date range: since="${since}", until="${until}" (expected YYYY-MM-DD with since <= until)`,
+      }),
+    );
+  }
+
+  return Effect.succeed({ since, until });
+};
+
 /** Formats canonical minor units in the account's native currency for diagnostic error messages. */
 export const formatAdMinorUnits = (minorUnits: number, currency: string): string => {
   const offset = currencyOffset(currency);
@@ -431,6 +472,17 @@ export interface AdCampaignMetricRow {
   readonly spendUsdCents: number;
 }
 
+export interface DailyAdCampaignMetricRow extends Omit<
+  AdCampaignMetricRow,
+  "conversionValueUsdCents" | "currency" | "spendUsdCents"
+> {
+  readonly conversionValueMinorUnits: number | null;
+  readonly currency: Iso4217Currency;
+  readonly day: string;
+  readonly reach: number | null;
+  readonly spendMinorUnits: number;
+}
+
 export interface ApplyAdChangeInput {
   readonly credentials: AdCredentials;
   readonly field: string;
@@ -464,6 +516,13 @@ export interface AdNetworkAdapter {
     readonly conversionAction: string;
     readonly credentials: AdCredentials;
   }) => Effect.Effect<readonly AdCampaignMetricRow[], AdAdapterError>;
+  readonly fetchDailyCampaignMetrics?: (input: {
+    readonly attributionWindow: AttributionWindow;
+    readonly conversionAction: string;
+    readonly credentials: AdCredentials;
+    readonly since: string;
+    readonly until: string;
+  }) => Effect.Effect<readonly DailyAdCampaignMetricRow[], AdAdapterError>;
   readonly network: AdNetwork;
   readonly rollbackChange: (
     input: RollbackAdChangeInput,
