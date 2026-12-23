@@ -886,21 +886,15 @@ export const VerifyTwoFactorCommand = Command.make(
     args: Schema.Struct({
       code: Schema.String,
       pendingOAuthQuery: Schema.optional(Schema.String),
+      trustDevice: Schema.Boolean,
       useBackupCode: Schema.Boolean,
     }),
   },
-  ({ code, pendingOAuthQuery, useBackupCode }) =>
+  ({ code, pendingOAuthQuery, trustDevice, useBackupCode }) =>
     Effect.promise(async () => {
       const oauthQuery = pendingOAuthQuery?.trim() ?? "";
-      const result = useBackupCode
-        ? await verifyTwoFactorBackupCodeRemote(
-            code.trim(),
-            oauthQuery.length > 0 ? oauthQuery : undefined,
-          )
-        : await verifyTwoFactorTotpRemote(
-            code.trim(),
-            oauthQuery.length > 0 ? oauthQuery : undefined,
-          );
+      const verify = useBackupCode ? verifyTwoFactorBackupCodeRemote : verifyTwoFactorTotpRemote;
+      const result = await verify(code.trim(), { oauthQuery, trustDevice });
 
       if (!result.ok) {
         return {

@@ -259,6 +259,7 @@ export const App = Html.component({
       authSubmitting: false,
       authTwoFactorCode: "",
       authTwoFactorRequired: false,
+      authTwoFactorTrustDevice: false,
       authTwoFactorUseBackup: false,
       blueskyAppPassword: "",
       blueskyIdentifier: "",

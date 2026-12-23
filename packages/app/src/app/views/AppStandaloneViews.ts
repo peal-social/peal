@@ -46,8 +46,10 @@ const renderAuthView = (h: Html.H<AppMessage>, model: AppModel) =>
     onSubmitSamlSso: AppMessage.SubmittedSamlSso(),
     onSubmitTwoFactor: AppMessage.SubmittedTwoFactor(),
     onToggleTwoFactorBackup: AppMessage.ToggledTwoFactorBackupMode(),
+    onToggleTwoFactorTrustDevice: AppMessage.ToggledTwoFactorTrustDevice(),
     twoFactorCode: model.authTwoFactorCode,
     twoFactorRequired: model.authTwoFactorRequired,
+    twoFactorTrustDevice: model.authTwoFactorTrustDevice,
     twoFactorUseBackup: model.authTwoFactorUseBackup,
   });
 

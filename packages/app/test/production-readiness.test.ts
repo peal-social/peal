@@ -539,8 +539,10 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
               onSubmitSamlSso: ProbeMessage.Noop(),
               onSubmitTwoFactor: ProbeMessage.Noop(),
               onToggleTwoFactorBackup: ProbeMessage.Noop(),
+              onToggleTwoFactorTrustDevice: ProbeMessage.Noop(),
               twoFactorCode: "123456",
               twoFactorRequired: true,
+              twoFactorTrustDevice: false,
               twoFactorUseBackup: false,
             }),
         });
@@ -1314,8 +1316,10 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
                 onSubmitSamlSso: ProbeMessage.Noop(),
                 onSubmitTwoFactor: ProbeMessage.Noop(),
                 onToggleTwoFactorBackup: ProbeMessage.Noop(),
+                onToggleTwoFactorTrustDevice: ProbeMessage.Noop(),
                 twoFactorCode: "",
                 twoFactorRequired: false,
+                twoFactorTrustDevice: false,
                 twoFactorUseBackup: false,
               }),
               DeveloperWebhooksSettingsView(h, {

@@ -838,6 +838,7 @@ export const authHandlers = {
         authSubmitting: false,
         authTwoFactorCode: "",
         authTwoFactorRequired: true,
+        authTwoFactorTrustDevice: false,
       });
     }
 
@@ -1658,6 +1659,7 @@ export const authHandlers = {
         ...($.model.pendingOAuthQuery.length > 0
           ? { pendingOAuthQuery: $.model.pendingOAuthQuery }
           : {}),
+        trustDevice: $.model.authTwoFactorTrustDevice,
         useBackupCode: $.model.authTwoFactorUseBackup,
       }).pipe(
         Command.map((res) =>
@@ -1866,4 +1868,7 @@ export const authHandlers = {
       authTwoFactorCode: "",
       authTwoFactorUseBackup: !$.model.authTwoFactorUseBackup,
     }),
+
+  ToggledTwoFactorTrustDevice: ($: AppUpdate<"ToggledTwoFactorTrustDevice">) =>
+    $.evolve({ authTwoFactorTrustDevice: !$.model.authTwoFactorTrustDevice }),
 };

@@ -582,7 +582,7 @@ export const AccountSecuritySettingsView = <M>(
             }),
       ],
       description:
-        "Browsers and CLI sessions signed in to your Peal account. Signing out doesn't revoke API keys.",
+        "Browsers and CLI sessions signed in to your Peal account. Signing one out also clears your trusted browsers, but doesn't revoke API keys.",
       fullWidth: true,
       headerAction: [
         otherSessionsCount > 0 &&

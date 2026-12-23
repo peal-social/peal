@@ -1282,9 +1282,15 @@ export const signInWithEmailRemote = async (
   return result;
 };
 
+interface TwoFactorVerifyOptions {
+  readonly oauthQuery?: string;
+  /** Skips the code on this browser for 30 days. Off unless the person asks for it. */
+  readonly trustDevice?: boolean;
+}
+
 export const verifyTwoFactorTotpRemote = async (
   code: string,
-  oauthQuery?: string,
+  { oauthQuery, trustDevice = false }: TwoFactorVerifyOptions = {},
 ): Promise<RemoteResult<typeof AuthSignInResponseSchema.Type>> => {
   const trimmedOAuth = oauthQuery?.trim() ?? "";
   const result = await postAuthJson(
@@ -1292,7 +1298,7 @@ export const verifyTwoFactorTotpRemote = async (
     {
       code,
       ...(trimmedOAuth.length > 0 ? { oauth_query: trimmedOAuth } : {}),
-      trustDevice: true,
+      trustDevice,
     },
     AuthSignInResponseSchema,
   );
@@ -1306,7 +1312,7 @@ export const verifyTwoFactorTotpRemote = async (
 
 export const verifyTwoFactorBackupCodeRemote = async (
   code: string,
-  oauthQuery?: string,
+  { oauthQuery, trustDevice = false }: TwoFactorVerifyOptions = {},
 ): Promise<RemoteResult<typeof AuthSignInResponseSchema.Type>> => {
   const trimmedOAuth = oauthQuery?.trim() ?? "";
   const result = await postAuthJson(
@@ -1314,7 +1320,7 @@ export const verifyTwoFactorBackupCodeRemote = async (
     {
       code,
       ...(trimmedOAuth.length > 0 ? { oauth_query: trimmedOAuth } : {}),
-      trustDevice: true,
+      trustDevice,
     },
     AuthSignInResponseSchema,
   );
