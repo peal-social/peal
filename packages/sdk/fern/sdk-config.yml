@@ -31,6 +31,7 @@ client:
   retry:
     maxAttempts: 2
   timeoutMs: 60000
+  # `true` wraps every Python result in `PealResponse`; `.with_raw_response` still gives headers.
   responseHeaders: false
   respectOptionalRequestBody: true
 
@@ -132,6 +133,7 @@ targets:
       naming:
         clientName: PealClient
       namespaceExportName: Peal
+      # `true` replaces the named `PealClient` export that the README and docs import.
       exportClassDefault: false
       httpClient:
         name: fetch
