@@ -93,6 +93,7 @@ const findUnconfirmed = async (ctx: GenericEndpointContext, email: string) => {
     /** Chosen at sign-up for an account without a password, and still waiting for its link. */
     chosenPasswordHash:
       pending !== null && pending.expiresAt > DateTime.toDate(now) ? pending.value : null,
+    hasCredential: credential !== undefined,
     passwordHash,
     userId,
   };
@@ -101,10 +102,11 @@ const findUnconfirmed = async (ctx: GenericEndpointContext, email: string) => {
 /** Makes `passwordHash` the only password of the account. */
 const setPassword = async (
   ctx: GenericEndpointContext,
-  account: { readonly passwordHash: string | null; readonly userId: string },
+  account: { readonly hasCredential: boolean; readonly userId: string },
   passwordHash: string,
 ) => {
-  if (account.passwordHash === null) {
+  // A password that was cleared leaves its row, and sign-in reads only one.
+  if (!account.hasCredential) {
     await ctx.context.internalAdapter.linkAccount({
       accountId: account.userId,
       password: passwordHash,

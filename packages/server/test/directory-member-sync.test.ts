@@ -2,7 +2,11 @@ import { describe, expect, it } from "@effect/vitest";
 import type { WorkspaceRole } from "@peal/shared/Roles";
 import * as Effect from "effect/Effect";
 import type { DirectoryMembers } from "../src/auth/DirectoryMembers.ts";
-import { DirectoryMembersError, syncDirectoryMember } from "../src/auth/DirectoryMembers.ts";
+import {
+  adoptDirectoryMembers,
+  DirectoryMembersError,
+  syncDirectoryMember,
+} from "../src/auth/DirectoryMembers.ts";
 import { OperationalStore, OperationalStoreMemory } from "../src/db/OperationalStore.ts";
 
 const WORKSPACE = "ws_sync";
@@ -76,6 +80,41 @@ describe("Syncing one person from a directory", () => {
         }).pipe(Effect.provide(OperationalStoreMemory)),
     );
   }
+
+  it.effect("does not give back the role of a membership that ended", () =>
+    Effect.gen(function* () {
+      const store = yield* OperationalStore;
+      const row = store.getMembership(WORKSPACE, person.userId);
+      // The workspace removed its owner, but the row that grants access is still there.
+      const leftOver = store.upsertMembership({ ...person, mfaEnabled: false, role: "owner" });
+
+      const synced = new Map<string, WorkspaceRole>();
+      yield* leftOver;
+      const joined = yield* syncDirectoryMember(store, makeMembers(synced, Effect.void), person);
+      expect(joined).toBe(true);
+      expect(synced.get(person.userId)).toBe("editor");
+      const afterSync = yield* row;
+      expect(afterSync?.role).toBe("editor");
+
+      const adopted = new Map<string, WorkspaceRole>();
+      yield* leftOver;
+      yield* adoptDirectoryMembers(makeMembers(adopted, Effect.void), [person]);
+      expect(adopted.get(person.userId)).toBe("editor");
+      const afterAdoption = yield* row;
+      expect(afterAdoption?.role).toBe("editor");
+    }).pipe(Effect.provide(OperationalStoreMemory)),
+  );
+
+  it.effect("leaves the row of an owner the workspace lists alone at startup", () =>
+    Effect.gen(function* () {
+      const store = yield* OperationalStore;
+      const listed = new Map<string, WorkspaceRole>([[person.userId, "owner"]]);
+      yield* store.upsertMembership({ ...person, mfaEnabled: true, role: "owner" });
+      yield* adoptDirectoryMembers(makeMembers(listed, Effect.void), [person]);
+      const row = yield* store.getMembership(WORKSPACE, person.userId);
+      expect(row).toMatchObject({ mfaEnabled: true, role: "owner" });
+    }).pipe(Effect.provide(OperationalStoreMemory)),
+  );
 
   it.effect("gives someone the workspace already lists the role it lists", () =>
     Effect.gen(function* () {

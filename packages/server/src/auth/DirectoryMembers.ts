@@ -46,6 +46,13 @@ export interface DirectoryMembers {
   ) => Effect.Effect<WorkspaceRole | null, DirectoryMembersError>;
 }
 
+/**
+ * The role a directory gives. Only the workspace gives another one, and it lists who has it. So a
+ * row with another role, for someone the workspace doesn't list, is left from a membership that
+ * ended and must not decide the new one.
+ */
+const DIRECTORY_ROLE: WorkspaceRole = "editor";
+
 const ADOPT_RETRY = Schedule.exponential("1 second").pipe(Schedule.upTo({ times: 5 }));
 
 const unexpected = (action: string) => (cause: { readonly _tag: string }) =>
@@ -146,9 +153,13 @@ export const syncDirectoryMember = (
   Effect.gen(function* () {
     const { userId, workspaceId } = person;
     const listed = yield* members.roleOf(person);
-    const saved = yield* store.saveMemberProfile({ ...person, mfaEnabled: false, role: "editor" });
+    const saved = yield* store.saveMemberProfile({
+      ...person,
+      mfaEnabled: false,
+      role: DIRECTORY_ROLE,
+    });
     yield* members
-      .provision({ role: saved.role, userId, workspaceId })
+      .provision({ role: DIRECTORY_ROLE, userId, workspaceId })
       .pipe(
         Effect.onError(() =>
           saved.added
@@ -156,11 +167,11 @@ export const syncDirectoryMember = (
             : Effect.void,
         ),
       );
-    if (!saved.added) {
-      return listed === null;
+    if (!saved.added && listed !== null) {
+      return false;
     }
 
-    // Someone the workspace already listed, without a row, keeps the role it lists.
+    // The workspace has the last word on the role, above all over a row from before this call.
     const role = yield* members.roleOf(person);
     if (role !== null && role !== saved.role) {
       yield* store.upsertMembership({ ...person, mfaEnabled: false, role });
@@ -188,8 +199,8 @@ export const adoptDirectoryMembers = (
       (member) =>
         Effect.gen(function* () {
           const row = yield* store.getMembership(member.workspaceId, member.userId);
-          if (row !== null) {
-            yield* members.provision({ ...member, role: row.role }).pipe(
+          if (row !== null && (yield* members.roleOf(member)) === null) {
+            yield* members.provision({ ...member, role: DIRECTORY_ROLE }).pipe(
               Effect.retry({ schedule: ADOPT_RETRY, while: (err) => !err.conflict }),
               // An erased workspace has no member list to add anyone to.
               Effect.catchIf(
@@ -197,6 +208,10 @@ export const adoptDirectoryMembers = (
                 () => Effect.void,
               ),
             );
+            const role = yield* members.roleOf(member);
+            if (role !== null && role !== row.role) {
+              yield* store.upsertMembership({ ...row, role });
+            }
           }
         }).pipe(
           Effect.catchCause((cause) =>

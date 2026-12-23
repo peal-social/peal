@@ -102,6 +102,39 @@ const suite = (postgres: string | undefined) => {
     }).pipe(Effect.scoped),
   );
 
+  // What the restore runbook does to a password that changed since the backup.
+  it.live("lets someone whose password was cleared choose a new one by signing up again", () =>
+    Effect.gen(function* () {
+      const { app, openMail, signIn, signUp } = yield* confirmationApp(postgres);
+      yield* Effect.promise(async () => {
+        const browser = app.newBrowser();
+        await signUp(browser, OTHER_PASSWORD);
+        await openMail(browser);
+        const userId = (await browser.session()).user?.id ?? "";
+        const ownedByUser = { field: "userId", value: userId };
+        await app.adapter.update({
+          model: "account",
+          update: { password: null },
+          where: [ownedByUser, { field: "providerId", value: "credential" }],
+        });
+        await app.adapter.update({
+          model: "user",
+          update: { emailVerified: false },
+          where: [{ field: "id", value: userId }],
+        });
+        await app.adapter.deleteMany({ model: "session", where: [ownedByUser] });
+        expect((await signIn(app.newBrowser(), OTHER_PASSWORD)).status).toBe(401);
+
+        const again = app.newBrowser();
+        await signUp(again, OWN_PASSWORD);
+        await openMail(again);
+        expect((await again.session()).user).toMatchObject({ emailVerified: true, id: userId });
+        expect((await signIn(app.newBrowser(), OWN_PASSWORD)).status).toBe(200);
+        expect((await signIn(app.newBrowser(), OTHER_PASSWORD)).status).toBe(401);
+      });
+    }).pipe(Effect.scoped),
+  );
+
   it.live("sends a new link when a sign-in is refused, and only for the right password", () =>
     Effect.gen(function* () {
       const { app, mailCount, openMail, signIn, signUp } = yield* confirmationApp(postgres);

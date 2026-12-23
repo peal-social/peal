@@ -151,6 +151,9 @@ SELECT regexp_replace(statement, '[\r\n]+', ' ', 'g') FROM (
   SELECT format('UPDATE "account" SET "password" = NULL WHERE id = %L; -- %s', id, md5("password"))
     FROM "account" WHERE "password" IS NOT NULL
   UNION ALL
+  SELECT format('UPDATE "user" SET "emailVerified" = false WHERE id = %L; -- password %s', "userId", md5("password"))
+    FROM "account" WHERE "password" IS NOT NULL
+  UNION ALL
   SELECT format('UPDATE peal_oauth_apps SET status = %L WHERE id = %L;', 'revoked', id)
     FROM peal_oauth_apps WHERE status <> 'revoked'
   UNION ALL
@@ -217,6 +220,8 @@ API keys, OAuth apps, single sign-on and SCIM settings are in the audit events. 
 | No reason, and the line is in `withdraw.txt` and starts with `UPDATE` | Keep the line. It only switches access off, and people can set it up again |
 | Too many lines to check, or the damage reached the audit events too | Delete both files and use the next section |
 
+A changed password has two lines with the same number at the end: one for `"account"` and one for `"user"`. Keep both or delete both.
+
 If an owner confirms a line you deleted, put it back, and its command in the step 6 list too. When both files are right, apply them:
 
 ```sh
@@ -225,7 +230,7 @@ cat withdraw.txt roles.txt | psql_peal peal
 
 Run the six commands of the comparison again. The files must now hold only the lines you deleted, and in `roles.txt` the members who joined after the backup: they are not in `peal`, so their lines change nothing. Then delete the `.txt` files.
 
-A user whose password you cleared sets a new one from the reset email. Single sign-on or SCIM that changed since the backup is now off, so ask the owner to set it up again.
+Peal has no password reset. A user whose password you cleared signs up again with the same address and chooses a new one. The link Peal mails them confirms it, and they are back in the same account with the same workspaces. People who sign in with Google, GitHub or single sign-on can go on doing so. If Peal asks them to confirm their address, they open the link it mails them. Single sign-on or SCIM that changed since the backup is now off, so ask the owner to set it up again.
 
 ### If `peal_damaged` cannot be compared
 
@@ -239,11 +244,12 @@ UPDATE "oauthClient" SET disabled = true WHERE "clientId" IN (SELECT client_id F
 UPDATE peal_enterprise_saml SET enabled = false;
 DELETE FROM "ssoProvider";
 UPDATE peal_enterprise_scim SET enabled = false;
+UPDATE "user" SET "emailVerified" = false WHERE id IN (SELECT "userId" FROM "account" WHERE "password" IS NOT NULL);
 UPDATE "account" SET "password" = NULL;
 COMMIT;
 ```
 
-Then apply the commands of step 6 that are not crossed out. Read the audit events if you still can. If you cannot, ask an owner from the backup about each `EraseWorkspace`, `DisconnectSocialAccount`, `DisconnectAdAccount` and `RemoveMember`, because these statements delete rows:
+Everyone who had a password signs up again with the same address, as described above. Then apply the commands of step 6 that are not crossed out. Read the audit events if you still can. If you cannot, ask an owner from the backup about each `EraseWorkspace`, `DisconnectSocialAccount`, `DisconnectAdAccount` and `RemoveMember`, because these statements delete rows:
 
 ```sql
 DELETE FROM peal_oauth_tokens WHERE account_ref_id IN (…) OR workspace_id IN (…);

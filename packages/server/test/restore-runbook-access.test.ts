@@ -288,6 +288,12 @@ const damageAccess = Effect.gen(function* () {
   yield* sql`UPDATE peal_workspace_memberships SET role = 'owner' WHERE user_id = 'usr_raised'`;
 });
 
+/** Without a password, an address has to be confirmed again before its owner can choose a new one. */
+const clearPassword = (userId: string) => [
+  `UPDATE "account" SET "password" = NULL WHERE id = 'acc_${userId}';`,
+  `UPDATE "user" SET "emailVerified" = false WHERE id = '${userId}';`,
+];
+
 /** The lines the damage causes, which the operator takes out of the files. */
 const damageLines = {
   roles: [
@@ -296,7 +302,7 @@ const damageLines = {
   withdrawals: [
     `DELETE FROM "account" WHERE id = 'acc_usr_lost';`,
     `DELETE FROM peal_workspace_memberships WHERE workspace_id = 'ws_restore' AND user_id = 'usr_lost';`,
-    `UPDATE "account" SET "password" = NULL WHERE id = 'acc_usr_lost';`,
+    ...clearPassword("usr_lost"),
   ],
 };
 
@@ -397,7 +403,7 @@ describe.skipIf(!postgresUrl)("database restore runbook on PostgreSQL", () => {
               `DELETE FROM "ssoProvider" WHERE "providerId" = 'saml_revoked';`,
               `DELETE FROM peal_oauth_tokens WHERE account_ref_id = 'soc_revoked';`,
               `DELETE FROM peal_workspace_memberships WHERE workspace_id = 'ws_restore' AND user_id = 'usr_removed';`,
-              `UPDATE "account" SET "password" = NULL WHERE id = 'acc_usr_removed';`,
+              ...clearPassword("usr_removed"),
               `UPDATE "oauthClient" SET disabled = true WHERE "clientId" = '${revokedClientId}';`,
               `UPDATE peal_ad_account_safety SET enable_writes = false WHERE workspace_id = 'ws_restore' AND ad_account_id = 'ad_revoked';`,
               `UPDATE peal_api_keys SET revoked = true WHERE id = 'key_revoked';`,
@@ -444,7 +450,11 @@ describe.skipIf(!postgresUrl)("database restore runbook on PostgreSQL", () => {
           const linesAfter = yield* printLines(accessQuery);
           const keys = yield* store.listApiKeys(workspaceId);
 
+          const sql = yield* SqlClient;
+          const stillConfirmed = yield* sql`SELECT id FROM "user" WHERE "emailVerified"`;
+
           expect(keys).toStrictEqual([]);
+          expect(stillConfirmed).toStrictEqual([]);
           expect(
             linesAfter.filter((line) =>
               /peal_api_keys|peal_oauth_apps|oauthClient|peal_enterprise|ssoProvider|"password"/u.test(
