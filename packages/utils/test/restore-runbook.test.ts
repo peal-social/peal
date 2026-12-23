@@ -51,12 +51,23 @@ describe("database restore runbook", () => {
       'DELETE FROM "session"',
       'DELETE FROM "oauthRefreshToken"',
       "UPDATE peal_visitor_tokens SET revoked = true",
-      "UPDATE peal_api_keys SET revoked = true",
+      "UPDATE peal_api_keys SET revoked = true WHERE id = %L",
+      "psql_peal peal_damaged < access.sql",
+      "cat withdraw.txt roles.txt | psql_peal peal",
       "DELETE FROM peal_workspace_memberships",
       "UPDATE peal_workspace_memberships SET role",
       "DELETE FROM peal_oauth_tokens",
     ]) {
       expect(beforeStart).toContain(statement);
     }
+  });
+
+  it("ends every API key when the damaged database cannot be read", () => {
+    const fallback = runbook.slice(
+      runbook.indexOf("### If `peal_damaged` cannot be read"),
+      runbook.indexOf("## 8. Start Peal")
+    );
+
+    expect(fallback).toContain("UPDATE peal_api_keys SET revoked = true;");
   });
 });

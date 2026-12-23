@@ -63,7 +63,7 @@ Use `failed`, not `cancelled`: Peal reads a status it does not know as `pending`
 
 ## 6. List what was deleted or withdrawn since the backup
 
-The restore brought back erased workspaces, disconnected accounts, withdrawn X consent, removed members, old roles, and revoked keys, links and invitations. In Axiom, list the commands on `peal-prod-traces` after the backup time. The object is in `domain.id`; for members, roles and invitations it is the workspace:
+The restore brought back erased workspaces, disconnected accounts, withdrawn X consent, removed members, old roles, and revoked keys, links and invitations. In Axiom, list the commands on `peal-prod-traces` after the backup time. You repeat them in step 9. The object is in `domain.id`; for members, roles and invitations it is the workspace:
 
 ```apl
 ['peal-prod-traces']
@@ -92,6 +92,8 @@ The restore brought back erased workspaces, disconnected accounts, withdrawn X c
 | order by _time asc
 ```
 
+This list is not complete. Revoking an API key or an OAuth app in Peal, and changing single sign-on, SCIM or a password, sends no command, so none of it is in the traces. Step 7 finds those in the database.
+
 Check deleted user accounts and Meta deletion callbacks in the server logs (`peal-prod-logs`) as well.
 
 ## 7. Withdraw that access again, before Peal starts
@@ -111,35 +113,113 @@ UPDATE peal_visitor_tokens SET revoked = true WHERE NOT revoked;
 COMMIT;
 ```
 
+### Compare with the damaged database
+
+`access.sql` prints, for each thing that gives access, the statement that takes it away:
+
+```sh
+psql_peal() {
+  docker --context peal-prod-host exec -i peal-prod-postgres \
+    psql -X -qAt -v ON_ERROR_STOP=1 -U peal -d "$1" -1 -f -
+}
+
+cat > access.sql <<'SQL'
+SELECT regexp_replace(statement, '[\r\n]+', ' ', 'g') FROM (
+  SELECT format('UPDATE peal_api_keys SET revoked = true WHERE id = %L;', id) AS statement
+    FROM peal_api_keys WHERE NOT revoked
+  UNION ALL
+  SELECT format('UPDATE peal_webhook_endpoints SET revoked = true WHERE id = %L;', id)
+    FROM peal_webhook_endpoints WHERE NOT revoked
+  UNION ALL
+  SELECT format('DELETE FROM peal_oauth_tokens WHERE account_ref_id = %L;', account_ref_id)
+    FROM peal_oauth_tokens
+  UNION ALL
+  SELECT format('UPDATE peal_oauth_tokens SET x_analytics_opt_in = false WHERE account_ref_id = %L;', account_ref_id)
+    FROM peal_oauth_tokens WHERE x_analytics_opt_in
+  UNION ALL
+  SELECT format('UPDATE peal_ad_account_safety SET enable_writes = false WHERE workspace_id = %L AND ad_account_id = %L;', workspace_id, ad_account_id)
+    FROM peal_ad_account_safety WHERE enable_writes
+  UNION ALL
+  SELECT format('DELETE FROM peal_workspace_memberships WHERE workspace_id = %L AND user_id = %L;', workspace_id, user_id)
+    FROM peal_workspace_memberships
+  UNION ALL
+  SELECT format('DELETE FROM "account" WHERE id = %L;', id)
+    FROM "account"
+  UNION ALL
+  SELECT format('UPDATE "account" SET "password" = NULL WHERE id = %L; -- %s', id, md5("password"))
+    FROM "account" WHERE "password" IS NOT NULL
+  UNION ALL
+  SELECT format('UPDATE peal_oauth_apps SET status = %L WHERE id = %L;', 'revoked', id)
+    FROM peal_oauth_apps WHERE status <> 'revoked'
+  UNION ALL
+  SELECT format('UPDATE "oauthClient" SET disabled = true WHERE "clientId" = %L;', "clientId")
+    FROM "oauthClient" WHERE disabled IS NOT TRUE
+  UNION ALL
+  SELECT format('UPDATE peal_enterprise_saml SET enabled = false WHERE workspace_id = %L; -- %s', workspace_id,
+      md5(concat_ws('|', domain, domain_verified, entity_id, entry_point, issuer, certificate)))
+    FROM peal_enterprise_saml WHERE enabled
+  UNION ALL
+  SELECT format('DELETE FROM "ssoProvider" WHERE "providerId" = %L; -- %s', "providerId",
+      md5(concat_ws('|', "domain", "domainVerified", "issuer", "samlConfig")))
+    FROM "ssoProvider"
+  UNION ALL
+  SELECT format('UPDATE peal_enterprise_scim SET enabled = false WHERE workspace_id = %L; -- %s', workspace_id, md5(token_hash))
+    FROM peal_enterprise_scim WHERE enabled
+) AS access;
+SQL
+
+cat > roles.sql <<'SQL'
+SELECT regexp_replace(format('UPDATE peal_workspace_memberships SET role = %L WHERE workspace_id = %L AND user_id = %L;', role, workspace_id, user_id), '[\r\n]+', ' ', 'g')
+  FROM peal_workspace_memberships;
+SQL
+```
+
+A statement that only `peal` prints is access that was withdrawn or changed since the backup. The roles come from `peal_damaged`:
+
+```sh
+psql_peal peal < access.sql > restored.txt
+psql_peal peal_damaged < access.sql > damaged.txt
+psql_peal peal_damaged < roles.sql > roles.txt
+grep -Fxv -f damaged.txt restored.txt > withdraw.txt
+```
+
+If a command on `peal_damaged` prints an error, stop and use the next section instead. Otherwise read `withdraw.txt`, then apply it with the roles:
+
+```sh
+cat withdraw.txt roles.txt | psql_peal peal
+```
+
+Run the first and last commands of the comparison again. `withdraw.txt` must now be empty. Then delete the `.txt` files.
+
+A user whose password you cleared sets a new one from the reset email. Single sign-on or SCIM that changed since the backup is now off, so ask the owner to set it up again.
+
+### If `peal_damaged` cannot be read
+
+Do this too on a new server, where `peal_damaged` is empty. Nothing else records which API keys, OAuth apps, sign-on settings and passwords were withdrawn, so end them all, even if the traces look complete:
+
+```sql
+BEGIN;
+UPDATE peal_api_keys SET revoked = true;
+UPDATE peal_oauth_apps SET status = 'revoked';
+UPDATE "oauthClient" SET disabled = true WHERE "clientId" IN (SELECT client_id FROM peal_oauth_apps);
+UPDATE peal_enterprise_saml SET enabled = false;
+DELETE FROM "ssoProvider";
+UPDATE peal_enterprise_scim SET enabled = false;
+UPDATE "account" SET "password" = NULL;
+COMMIT;
+```
+
 Then apply the list from step 6:
 
 ```sql
 DELETE FROM peal_oauth_tokens WHERE account_ref_id IN (…) OR workspace_id IN (…);
-UPDATE peal_api_keys SET revoked = true WHERE id IN (…);
+UPDATE peal_oauth_tokens SET x_analytics_opt_in = false WHERE account_ref_id IN (…);
 UPDATE peal_webhook_endpoints SET revoked = true WHERE id IN (…);
 UPDATE peal_ad_account_safety SET enable_writes = false WHERE ad_account_id IN (…);
+DELETE FROM peal_workspace_memberships WHERE workspace_id IN (…);
 ```
 
-If the traces are missing or incomplete, revoke every API key: `UPDATE peal_api_keys SET revoked = true;`.
-
-The traces do not say which member was removed or changed. Run these in both `peal` and `peal_damaged`, and compare:
-
-```sql
-SELECT workspace_id, user_id, email, role FROM peal_workspace_memberships ORDER BY 1, 2;
-SELECT "userId", md5("password") FROM "account" WHERE "password" IS NOT NULL ORDER BY 1;
-SELECT workspace_id, token_prefix, enabled FROM peal_enterprise_scim ORDER BY 1;
-```
-
-Make `peal` match for everyone who lost access:
-
-```sql
-DELETE FROM peal_workspace_memberships WHERE workspace_id = '…' AND user_id = '…';
-UPDATE peal_workspace_memberships SET role = '…' WHERE workspace_id = '…' AND user_id = '…';
-UPDATE "account" SET "password" = NULL WHERE "password" IS NOT NULL AND "userId" IN (…);
-UPDATE peal_enterprise_scim SET enabled = false WHERE workspace_id IN (…);
-```
-
-A user whose password you cleared sets a new one from the reset email. If `peal_damaged` cannot be read, ask an owner of each workspace listed for `RemoveMember` or `ChangeMemberRole`, and delete its other memberships until they answer.
+The traces do not say which member was removed or changed. They also miss members that SCIM removed. Ask an owner of each workspace listed for `RemoveMember` or `ChangeMemberRole`, and of each workspace in `peal_enterprise_scim`, and delete its other memberships until they answer. If the traces are missing too, do this for every workspace, and ask what else they withdrew.
 
 ## 8. Start Peal and the sidecar
 
@@ -151,7 +231,17 @@ Check `https://api.peal.social/readyz`, sign in, and open a workspace.
 
 ## 9. Repeat the commands and replay billing events
 
-The SQL of step 7 closes access but does not reach the domain log. Repeat every command of step 6 in Peal, the same day. Start with `RevokeInvitation`: a revoked invitation works again until then, for the person it was sent to. Then resend Stripe events created since the backup from the Stripe dashboard.
+The SQL of step 7 closes access but does not reach the domain log. Repeat every command of step 6 in Peal, the same day. Start with `RevokeInvitation`: a revoked invitation works again until then, for the person it was sent to.
+
+If you can read `peal_damaged`, its audit events show what else owners changed. Tell them what they need to set up again:
+
+```sql
+SELECT created_at, workspace_id, action, target_id FROM peal_audit_events
+WHERE created_at >= '<backup-started-at-utc>' AND category IN ('auth', 'keys')
+ORDER BY created_at;
+```
+
+Then resend Stripe events created since the backup from the Stripe dashboard.
 
 ## 10. Take a new backup
 
@@ -171,7 +261,7 @@ DROP DATABASE peal_damaged;
 
 ## New server
 
-Deploy the App stack first (`plan`, then `deploy`), with the same `PEAL_ENCRYPTION_KEY` and `PEAL_BACKUP_ENCRYPTION_KEY`. Then follow steps 1 to 10. In step 4 the empty database takes the name `peal_damaged`; drop it.
+Deploy the App stack first (`plan`, then `deploy`), with the same `PEAL_ENCRYPTION_KEY` and `PEAL_BACKUP_ENCRYPTION_KEY`. Then follow steps 1 to 10. In step 4 the empty database takes the name `peal_damaged`; drop it. In step 7 there is nothing to compare with, so end all access as described there.
 
 ## Without Peal's tools
 

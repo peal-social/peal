@@ -108,6 +108,7 @@ export const LIVE_POSTGRES_TEST_FILES = [
   "packages/server/test/postgres-platform-store.test.ts",
   "packages/server/test/auth-2fa-and-delete-user.test.ts",
   "packages/server/test/readiness.test.ts",
+  "packages/server/test/restore-runbook-access.test.ts",
 ] as const;
 
 interface RawWorkspaceNode {

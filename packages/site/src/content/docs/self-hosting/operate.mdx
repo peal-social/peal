@@ -63,7 +63,7 @@ docker compose up -d postgres
 docker compose exec -T postgres psql -U "${POSTGRES_USER:-peal}" "${POSTGRES_DB:-peal}" < peal-backup-2027-01-12.sql
 ```
 
-**A restore also undoes what you withdrew since the backup.** Removed members, revoked API keys, and revoked review and connect links work again. If you withdrew anything since then, or you aren't sure, end every session, link, and API key before you start Peal:
+**A restore also undoes what you withdrew since the backup.** Removed members, changed passwords, and revoked API keys, OAuth apps, review links, and connect links work again. Old single sign-on and SCIM settings come back too. If you withdrew anything since then, or you aren't sure, end all of that access before you start Peal:
 
 ```bash
 docker compose exec -T postgres psql -U "${POSTGRES_USER:-peal}" "${POSTGRES_DB:-peal}" <<'SQL'
@@ -72,10 +72,14 @@ DELETE FROM "oauthAccessToken";
 DELETE FROM "oauthRefreshToken";
 UPDATE peal_visitor_tokens SET revoked = true;
 UPDATE peal_api_keys SET revoked = true;
+UPDATE peal_oauth_apps SET status = 'revoked';
+UPDATE peal_enterprise_saml SET enabled = false;
+DELETE FROM "ssoProvider";
+UPDATE peal_enterprise_scim SET enabled = false;
 SQL
 ```
 
-Then start Peal with `docker compose up -d`. If you ended access, sign in, check the members and roles of each workspace, and create new keys and links.
+Then start Peal with `docker compose up -d`. If you ended access, sign in, check the members and roles of each workspace, and create new keys, OAuth apps, and links. Set up single sign-on and SCIM again if you use them. Anyone who changed their password since the backup must change it again.
 
 Try this once before you need it.
 
