@@ -38,9 +38,43 @@ import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import type { MailerShape } from "../mail/Mailer.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { releasePostgresAdvisoryLock } from "../shared/AdvisoryLock.ts";
-import { stripTrailingSlashes, toMs } from "../shared/ServerHelpers.ts";
+import { stripTrailingDots, stripTrailingSlashes, toMs } from "../shared/ServerHelpers.ts";
 import type { PostHogServiceShape } from "../telemetry/PostHogService.ts";
 import { extractPostHogSessionId, PostHogService } from "../telemetry/PostHogService.ts";
+
+/**
+ * Better Auth posts sign-out notices to an app's `backchannel_logout_uri` with a plain `fetch`,
+ * outside the checks `PublicHttp` makes on every other URL a user gives. Anyone can register an
+ * app, and Peal does not use these notices, so an app cannot ask for them.
+ */
+const BackchannelLogoutTargetSchema = Schema.Struct({ backchannel_logout_uri: Schema.Unknown });
+const asksForBackchannelLogout = Schema.is(
+  Schema.Union([
+    BackchannelLogoutTargetSchema,
+    Schema.Struct({ update: BackchannelLogoutTargetSchema }),
+  ]),
+);
+
+/** The OAuth server metadata, without the sign-out notices Better Auth adds to it. */
+const withoutBackchannelLogout =
+  (metadata: (request: Request) => Promise<Response>) =>
+  async (request: Request): Promise<Response> => {
+    const response = await metadata(request);
+    const document = await Schema.decodeUnknownPromise(Schema.Record(Schema.String, Schema.Json))(
+      await response.json(),
+    );
+    const headers = new globalThis.Headers(response.headers);
+    headers.delete("content-length");
+
+    return Response.json(
+      {
+        ...document,
+        backchannel_logout_session_supported: false,
+        backchannel_logout_supported: false,
+      },
+      { headers, status: response.status },
+    );
+  };
 
 const USER_CLEANUP_RETRY_SCHEDULE = Schedule.exponential("100 millis").pipe(
   Schedule.upTo({ times: 3 }),
@@ -555,6 +589,13 @@ const buildBetterAuthInstance = (input: {
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path.includes("/oauth2/") && asksForBackchannelLogout(ctx.body)) {
+          throw new APIError("BAD_REQUEST", {
+            error: "invalid_client_metadata",
+            error_description: "backchannel_logout_uri is not supported",
+          });
+        }
+
         if (ctx.path !== "/delete-user") {
           return;
         }
@@ -963,6 +1004,14 @@ export const PealBetterAuthLive: Layer.Layer<
         try: async () => {
           const migrations = await getMigrations(auth.options);
           await migrations.runMigrations();
+
+          // Apps registered before Peal refused these addresses.
+          const { adapter } = await auth.$context;
+          await adapter.updateMany({
+            model: "oauthClient",
+            update: { backchannelLogoutUri: null },
+            where: [{ field: "backchannelLogoutUri", operator: "ne", value: null }],
+          });
         },
       });
     } else if (memoryDb !== null) {
@@ -980,8 +1029,8 @@ export const PealBetterAuthLive: Layer.Layer<
 
     const apiBase = stripTrailingSlashes(config.apiUrl);
     const mcpResourceUrl = `${apiBase}/api/mcp`;
-    const authServerMetadata = oauthProviderAuthServerMetadata(auth);
-    const openIdConfigMetadata = oauthProviderOpenIdConfigMetadata(auth);
+    const authServerMetadata = withoutBackchannelLogout(oauthProviderAuthServerMetadata(auth));
+    const openIdConfigMetadata = withoutBackchannelLogout(oauthProviderOpenIdConfigMetadata(auth));
     const resourceActions = oauthProviderResourceClient(auth).getActions();
 
     const listLinkedOAuthProviders = async (userId: string): Promise<readonly string[]> => {
@@ -1217,7 +1266,7 @@ export const PealBetterAuthLive: Layer.Layer<
       expectedToken,
     }) =>
       Effect.gen(function* () {
-        const cleanDomain = domain.trim().toLowerCase().replace(/\.+$/u, "");
+        const cleanDomain = stripTrailingDots(domain.trim().toLowerCase());
         if (cleanDomain.length === 0 || expectedToken.trim().length === 0) {
           return { reason: "Domain and verification token are required.", verified: false };
         }
