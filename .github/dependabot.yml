@@ -27,8 +27,6 @@ updates:
     registries:
       - npmjs
       - pkg-distilled-cloud
-    exclude-paths:
-      - ".repos/**"
     schedule:
       interval: weekly
       day: monday
@@ -63,7 +61,6 @@ updates:
           - ultracite
           - "@cloudflare/oxlint-config"
       # Alchemy, distilled, and Effect in one pull request.
-      # `.github/workflows/subtrees.yml` syncs matching tags into `.repos/vendor/`.
       alchemy-effect:
         patterns:
           - alchemy
@@ -139,96 +136,3 @@ updates:
         patterns:
           - "*"
         update-types: [minor, patch]
-
-  # Vendored upstream reference repositories under `.repos/vendor/` (git
-  # subtrees synced by `.github/workflows/subtrees.yml`). Defense in depth:
-  # disable both version updates (`open-pull-requests-limit: 0`) and security
-  # update pull requests (`ignore` with `dependency-name: "*"`) for every
-  # ecosystem whose manifests appear inside `.repos/`.
-  - package-ecosystem: npm
-    directories:
-      - "/.repos/**/*"
-    schedule:
-      interval: monthly
-    cooldown:
-      default-days: 3
-    open-pull-requests-limit: 0
-    ignore:
-      - dependency-name: "*"
-
-  - package-ecosystem: bun
-    directories:
-      - "/.repos/**/*"
-    schedule:
-      interval: monthly
-    cooldown:
-      default-days: 3
-    open-pull-requests-limit: 0
-    ignore:
-      - dependency-name: "*"
-
-  - package-ecosystem: cargo
-    directories:
-      - "/.repos/**/*"
-    schedule:
-      interval: monthly
-    cooldown:
-      default-days: 3
-    open-pull-requests-limit: 0
-    ignore:
-      - dependency-name: "*"
-
-  - package-ecosystem: gomod
-    directories:
-      - "/.repos/**/*"
-    schedule:
-      interval: monthly
-    cooldown:
-      default-days: 3
-    open-pull-requests-limit: 0
-    ignore:
-      - dependency-name: "*"
-
-  - package-ecosystem: pip
-    directories:
-      - "/.repos/**/*"
-    schedule:
-      interval: monthly
-    cooldown:
-      default-days: 3
-    open-pull-requests-limit: 0
-    ignore:
-      - dependency-name: "*"
-
-  - package-ecosystem: uv
-    directories:
-      - "/.repos/**/*"
-    schedule:
-      interval: monthly
-    cooldown:
-      default-days: 3
-    open-pull-requests-limit: 0
-    ignore:
-      - dependency-name: "*"
-
-  - package-ecosystem: gradle
-    directories:
-      - "/.repos/**/*"
-    schedule:
-      interval: monthly
-    cooldown:
-      default-days: 3
-    open-pull-requests-limit: 0
-    ignore:
-      - dependency-name: "*"
-
-  - package-ecosystem: deno
-    directories:
-      - "/.repos/**/*"
-    schedule:
-      interval: monthly
-    cooldown:
-      default-days: 3
-    open-pull-requests-limit: 0
-    ignore:
-      - dependency-name: "*"

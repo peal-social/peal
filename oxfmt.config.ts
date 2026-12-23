@@ -1,11 +1,14 @@
 import core from "ultracite/oxlint/core";
 
-// Generated files, vendored upstream sources, and license texts stay verbatim.
+// Generated files, vendored agent skills, and license texts stay verbatim.
 export const generated = [
   ".local/**",
   ".trail/**",
-  ".repos",
-  ".repos/**",
+  ".agents/skills/alchemy-domain/**",
+  ".agents/skills/alchemy-provider/**",
+  ".agents/skills/distilled-sdk/**",
+  ".agents/skills/distilled-sdk-patch/**",
+  ".agents/skills/distilled-sdk-update/**",
   ".agents/skills/effect/**",
   ".agents/skills/tear/**",
   ".agents/traits/**",

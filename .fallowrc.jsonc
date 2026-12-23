@@ -14,8 +14,6 @@
     "packages/server/tla/*.tla.ts",
     "packages/e2e/test/*.system.ts",
   ],
-  // Silence local skipped-source-dotdir diagnostic for vendored reference repos.
-  "ignorePatterns": [".repos/**"],
   // SDK webhook verifier is tested locally by packages/sdk/test/fern-sdk-contract.test.ts; its public API is consumed by external SDK repos.
   "ignoreFindings": ["packages/sdk/fern/custom/typescript/webhooks.ts"],
   // Provided transitively by `oxlint` for custom JS lint plugins in `packages/oxlint/`.

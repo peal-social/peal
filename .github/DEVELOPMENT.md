@@ -28,7 +28,10 @@ with [Effect 4](https://effect.website) and Alchemy (`@alchemy.run/*`):
 
 Rules are enforced in [AGENTS.md](../AGENTS.md), [`oxlint.config.ts`](../oxlint.config.ts),
 [`oxfmt.config.ts`](../oxfmt.config.ts), and [`packages/utils/test/repo-invariants.test.ts`](../packages/utils/test/repo-invariants.test.ts).
-Vendored reference repositories live read-only under `.repos/vendor/`; never edit `.repos/`.
+Read a framework's source in `node_modules/<package>/src` (Alchemy and distilled:
+`packages/server/node_modules/`), at the version Peal installs.
+For its tests, examples and docs, run `bun run references`: it clones each framework
+into `.local/references/` of the main checkout, so every git worktree shares one copy.
 
 ## Setup & Checks
 
@@ -40,7 +43,7 @@ bun install
 bun run fix         # formats with Oxfmt and applies auto-fixable lint rules
 bun run check       # strict effect-tsgo patch check + oxfmt --check + effect-tsgo oxlint (--deny-warnings)
 bun run typecheck   # root tsrs --noEmit --fast + cached workspace typecheck via Vite+ (`vp run`)
-bun run test        # repo-wide utils tests (invariants + subtrees + docs) + cached workspace tests via Vite+
+bun run test        # repo-wide utils tests (invariants + Dependabot + docs) + cached workspace tests via Vite+
 bun run test:tear   # concurrent Effect model tests (*.tear.ts) via @anomaly/tear
 bun run build       # cached workspace build via Vite+ (`vp run`)
 ```
