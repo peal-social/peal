@@ -152,7 +152,7 @@ const persistWebhookAttempt = (input: {
   readonly store: OperationalStore["Service"];
   readonly workspaceId: string;
 }): Effect.Effect<void> => {
-  const requestSummary = `${input.eventType} (attempt ${String(input.attempt)})`;
+  const requestSummary = `${input.eventType} to ${input.endpointId} (attempt ${String(input.attempt)})`;
 
   return Effect.all(
     [

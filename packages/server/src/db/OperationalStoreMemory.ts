@@ -3,6 +3,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
+import { redactDeveloperLogUrls } from "./DeveloperLogRedaction.ts";
 import type {
   ApiKeyAuthContextRecord,
   AuditEventRecord,
@@ -982,7 +983,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
       recordDeveloperLog: (log) =>
         Ref.update(stateRef, (state) => ({
           ...state,
-          developerLogs: [log, ...state.developerLogs].slice(0, 500),
+          developerLogs: [redactDeveloperLogUrls(log), ...state.developerLogs].slice(0, 500),
         })),
 
       recordStripeEventIfNew: (eventId) =>
