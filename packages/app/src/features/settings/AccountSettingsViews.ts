@@ -13,12 +13,14 @@ import {
   PealSwitch,
 } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
+import type { OAuthGrantRemote } from "../../api/PealBackendClient.ts";
 import type {
   SampleAccountProfile,
   SampleNotificationPrefs,
   SampleWorkspace,
 } from "../../state/WorkspaceData.ts";
 import type { AnalyticsConsent } from "../../telemetry/AnalyticsConsent.ts";
+import { ConnectedAppsCard } from "./ConnectedAppsCard.ts";
 
 const demoAvatarPresets: readonly string[] = ["AR", "PL", "MC", "NR"];
 
@@ -360,6 +362,13 @@ export const AccountGeneralSettingsView = <M>(
 
 interface AccountSecurityViewOptions<M> {
   readonly account: SampleAccountProfile;
+  /** Undefined in the demo, which has no consent page. */
+  readonly connectedApps?: {
+    readonly error: string | null;
+    readonly grants: readonly OAuthGrantRemote[] | null;
+    readonly onRevoke: (grantId: string) => M;
+    readonly workspaceName: (workspaceId: string) => string;
+  };
   readonly githubEnabled?: boolean;
   readonly googleEnabled?: boolean;
   readonly isLiveMode?: boolean;
@@ -596,6 +605,19 @@ export const AccountSecuritySettingsView = <M>(
       key: "acct-sessions-card",
       title: "Active sessions",
     }),
+
+    options.connectedApps !== undefined &&
+      ConnectedAppsCard(h, {
+        description:
+          "Apps and agents you let act for you, and the workspace each one can use. Revoking access stops the app right away.",
+        emptyText: "You haven't connected an app or agent.",
+        error: options.connectedApps.error,
+        grants: options.connectedApps.grants,
+        key: "acct-connected-apps-card",
+        onRevoke: options.connectedApps.onRevoke,
+        ownerLabel: (grant) =>
+          options.connectedApps?.workspaceName(grant.workspaceId) ?? grant.workspaceId,
+      }),
   );
 };
 

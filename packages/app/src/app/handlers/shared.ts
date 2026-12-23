@@ -15,6 +15,8 @@ import type {
 import {
   isLiveBrowserSession,
   LinkedInLoginKind,
+  OAuthConsentDetailsSchema,
+  OAuthGrantRemoteSchema,
   OAuthProvidersResponseSchema as OAuthProvidersModelSchema,
   setActiveBackendWorkspaceId,
 } from "../../api/PealBackendClient.ts";
@@ -449,6 +451,20 @@ export const AppMessage = UiSchema.TaggedEnum({
     ok: Schema.Boolean,
     redirected: Schema.optional(Schema.Boolean),
   },
+  OAuthConsentDetailsLoaded: {
+    details: Schema.NullOr(OAuthConsentDetailsSchema),
+    error: Schema.NullOr(Schema.String),
+  },
+  OAuthGrantRevokeCompleted: {
+    error: Schema.NullOr(Schema.String),
+    grantId: Schema.String,
+    ok: Schema.Boolean,
+  },
+  OAuthGrantsLoaded: {
+    error: Schema.NullOr(Schema.String),
+    grants: Schema.Array(OAuthGrantRemoteSchema),
+    workspaceId: Schema.String,
+  },
   OpenedBillingPortal: {},
   OpenedBoostForPost: { postId: Schema.String },
   OpenedClientConnectPreview: {},
@@ -569,6 +585,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   RevokedConnectLink: { connectLinkId: Schema.String },
   RevokedInvitation: { invitationId: Schema.String },
   RevokedOAuthApp: { appId: Schema.String },
+  RevokedOAuthGrant: { grantId: Schema.String },
   RevokedReviewBatch: { reviewBatchId: Schema.String },
   RevokedSession: { sessionId: Schema.String },
   RolledBackAdProposal: { proposalId: Schema.String },
@@ -602,6 +619,7 @@ export const AppMessage = UiSchema.TaggedEnum({
     filename: Schema.String,
     scope: Schema.Literals(["workspace", "account"]),
   },
+  SelectedOAuthConsentWorkspace: { workspaceId: Schema.String },
   SelectedOnboardingRole: { role: Schema.Literals(["creator", "agency"]) },
   SelectedWorkspace: { workspaceId: Schema.String },
   SentTestWebhook: { webhookId: Schema.String },
@@ -799,6 +817,16 @@ export const AppModel = Schema.Struct({
   newWorkspaceName: Schema.String,
   newWorkspaceSlug: Schema.String,
   nextSeq: Schema.Finite,
+  oauthConsentDetails: Schema.NullOr(OAuthConsentDetailsSchema),
+  oauthConsentWorkspaceId: Schema.String,
+  /** Connected apps on the open settings page. An empty workspace id means the person's own. */
+  oauthGrants: Schema.NullOr(
+    Schema.Struct({
+      error: Schema.NullOr(Schema.String),
+      grants: Schema.Array(OAuthGrantRemoteSchema),
+      workspaceId: Schema.String,
+    }),
+  ),
   oauthProviders: Schema.NullOr(OAuthProvidersModelSchema),
   onboardingRole: Schema.NullOr(Schema.Literals(["creator", "agency"])),
   onboardingWorkspaceName: Schema.String,
@@ -1613,6 +1641,9 @@ export const resetSessionStatePatch = (model: AppModel) => ({
   newOAuthRedirectUri: "",
   newWorkspaceName: "",
   newWorkspaceSlug: "",
+  oauthConsentDetails: null,
+  oauthConsentWorkspaceId: "",
+  oauthGrants: null,
   onboardingWorkspaceName: "",
   pendingMfaBackupCodes: [],
   pendingMfaTotpUri: "",

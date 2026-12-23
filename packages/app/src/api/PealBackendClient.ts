@@ -77,6 +77,33 @@ const EnterpriseBackendOAuthAppSchema = Schema.Struct({
 
 type EnterpriseBackendOAuthApp = typeof EnterpriseBackendOAuthAppSchema.Type;
 
+/** An app or agent holding access that someone approved on the consent page. */
+export const OAuthGrantRemoteSchema = Schema.Struct({
+  clientId: Schema.String,
+  clientName: Schema.String,
+  createdAtIso: Schema.NullOr(Schema.String),
+  id: Schema.String,
+  memberEmail: Schema.String,
+  scopes: Schema.Array(Schema.String),
+  selfRegistered: Schema.Boolean,
+  workspaceId: Schema.String,
+});
+
+export type OAuthGrantRemote = typeof OAuthGrantRemoteSchema.Type;
+
+const OAuthGrantListSchema = Schema.Struct({ grants: Schema.Array(OAuthGrantRemoteSchema) });
+
+/** Who asks for access, as the server reads it from the signed authorization request. */
+export const OAuthConsentDetailsSchema = Schema.Struct({
+  clientName: Schema.String,
+  redirectHost: Schema.String,
+  scopes: Schema.Array(Schema.String),
+  selfRegistered: Schema.Boolean,
+  workspaceIds: Schema.Array(Schema.String),
+});
+
+export type OAuthConsentDetails = typeof OAuthConsentDetailsSchema.Type;
+
 const EnterpriseBackendAuditEventSchema = Schema.Struct({
   action: Schema.String,
   actorId: Schema.String,
@@ -1400,14 +1427,46 @@ export const continueOAuthAuthorizeRemote = (
 ): Promise<RemoteResult<typeof RedirectUrlResponseSchema.Type>> =>
   postAuthJson("/api/auth/oauth2/continue", { oauth_query: oauthQuery }, RedirectUrlResponseSchema);
 
+export const fetchOAuthConsentDetailsRemote = (
+  oauthQuery: string,
+): Promise<RemoteResult<OAuthConsentDetails>> =>
+  postAuthJson(
+    "/api/auth/oauth2/consent-details",
+    { oauth_query: oauthQuery },
+    OAuthConsentDetailsSchema,
+  );
+
 export const submitOAuthConsentRemote = (
   accept: boolean,
   oauthQuery: string,
+  workspaceId: string,
 ): Promise<RemoteResult<typeof RedirectUrlResponseSchema.Type>> =>
   postAuthJson(
     "/api/auth/oauth2/consent",
-    { accept, oauth_query: oauthQuery },
+    { accept, oauth_query: oauthQuery, ...(accept ? { workspace_id: workspaceId } : {}) },
     RedirectUrlResponseSchema,
+  );
+
+const oauthGrantsPath = (workspaceId: string): string =>
+  workspaceId.length === 0
+    ? "/api/oauth-grants"
+    : `/api/enterprise/${encodeURIComponent(workspaceId)}/oauth-grants`;
+
+/** Lists a workspace's connected apps, or the signed-in person's own when `workspaceId` is empty. */
+export const fetchOAuthGrantsRemote = (
+  workspaceId: string,
+): Promise<RemoteResult<{ readonly grants: readonly OAuthGrantRemote[] }>> =>
+  workspaceRequest("GET", workspaceId, oauthGrantsPath(workspaceId), OAuthGrantListSchema);
+
+export const revokeOAuthGrantRemote = (
+  workspaceId: string,
+  grantId: string,
+): Promise<RemoteResult<unknown>> =>
+  workspaceRequest(
+    "DELETE",
+    workspaceId,
+    `${oauthGrantsPath(workspaceId)}/${encodeURIComponent(grantId)}`,
+    OkAckSchema,
   );
 
 export const updateAccountProfileRemote = (name: string): Promise<RemoteResult<unknown>> =>

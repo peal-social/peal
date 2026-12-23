@@ -45,6 +45,7 @@ import {
   postToDraft,
   workspaceSlugOfRoute,
 } from "../AppHelpers.ts";
+import { consentQueryOf } from "./oauthGrants.ts";
 import type { AppMsg, AppUpdate } from "./shared.ts";
 import {
   allocateWorkspaceHydration,
@@ -1613,18 +1614,15 @@ export const authHandlers = {
       return $.model;
     }
 
-    const oauthQuery =
-      (globalThis.window?.location?.search?.slice(1) ?? "") ||
-      ($.model.route._tag === "OAuthConsent"
-        ? new URLSearchParams(
-            Object.entries($.model.route.search).flatMap(([k, v]) =>
-              v !== undefined ? [[k, v] as [string, string]] : [],
-            ),
-          ).toString()
-        : "");
+    const workspaceId = $.model.oauthConsentWorkspaceId;
+    if (accept && workspaceId.length === 0) {
+      return $.evolve({ authError: "Choose the workspace this app can use." });
+    }
+
+    const oauthQuery = consentQueryOf($.model);
 
     return $.evolve({ authError: null, authSubmitting: true }).run(
-      SubmitOAuthConsentCommand.make({ accept, oauthQuery }).pipe(
+      SubmitOAuthConsentCommand.make({ accept, oauthQuery, workspaceId }).pipe(
         Command.map((res) => AppMessage.OAuthConsentCompleted(res)),
       ),
     );

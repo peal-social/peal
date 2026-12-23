@@ -54,25 +54,29 @@ const renderAuthView = (h: Html.H<AppMessage>, model: AppModel) =>
 const renderOAuthView = (
   h: Html.H<AppMessage>,
   model: AppModel,
-  workspace: SampleWorkspace,
   search: {
     readonly client_id?: string | undefined;
     readonly consent_code?: string | undefined;
     readonly scope?: string | undefined;
   },
 ) => {
-  const rawScopes = search.scope ?? "openid workspace:read workspace:publish";
-  const scopes = rawScopes.split(/\s+/u).filter((s) => s.length > 0);
+  const details = model.oauthConsentDetails;
+  const scopes = (search.scope ?? "").split(/\s+/u).filter((s) => s.length > 0);
 
   return OAuthConsentView(h, {
-    clientId: search.client_id ?? "peal-mcp-client",
-    consentCode: search.consent_code ?? "",
+    clientId: search.client_id ?? "",
+    details,
     error: model.authError,
     onApprove: AppMessage.SubmittedOAuthConsent({ accept: true }),
     onDeny: AppMessage.SubmittedOAuthConsent({ accept: false }),
-    scopes,
+    onSelectWorkspace: (workspaceId) => AppMessage.SelectedOAuthConsentWorkspace({ workspaceId }),
+    scopes: details?.scopes ?? scopes,
+    selectedWorkspaceId: model.oauthConsentWorkspaceId,
     submitting: model.authSubmitting,
-    workspaceName: workspace.name || "your Peal workspace",
+    workspaces: (details?.workspaceIds ?? []).map((id) => ({
+      id,
+      name: model.snapshot.workspaces.find((ws) => ws.id === id)?.name ?? id,
+    })),
   });
 };
 
@@ -299,7 +303,7 @@ export const renderStandaloneView = (
   }
 
   if (route._tag === "OAuthConsent") {
-    return wrap(renderOAuthView(h, model, workspace, route.search));
+    return wrap(renderOAuthView(h, model, route.search));
   }
 
   if (route._tag === "Invite") {

@@ -81,6 +81,7 @@ import {
   revokeAccountSessionRemote,
   revokeApiKeyRemote,
   revokeOAuthAppRemote,
+  revokeOAuthGrantRemote,
   revokeOtherAccountSessionsRemote,
   rotateScimTokenRemote,
   saveByoXAppRemote,
@@ -565,6 +566,12 @@ export const DeleteOAuthAppCommand = Command.make(
 
       return { error: null as string | null, ok: true as const, state: refreshed };
     }),
+);
+
+export const RevokeOAuthGrantCommand = Command.make(
+  "RevokeOAuthGrant",
+  { args: Schema.Struct({ grantId: Schema.String, workspaceId: Schema.String }) },
+  ({ grantId, workspaceId }) => Effect.promise(() => revokeOAuthGrantRemote(workspaceId, grantId)),
 );
 
 export const CreateApiKeyCommand = Command.make(
@@ -1058,15 +1065,16 @@ export const SubmitOAuthConsentCommand = Command.make(
     args: Schema.Struct({
       accept: Schema.Boolean,
       oauthQuery: Schema.String,
+      workspaceId: Schema.String,
     }),
   },
-  ({ accept, oauthQuery }) =>
+  ({ accept, oauthQuery, workspaceId }) =>
     Effect.promise(async () => {
       const rawQuery =
         oauthQuery.trim().length > 0
           ? oauthQuery.trim()
           : (globalThis.window?.location?.search?.slice(1) ?? "");
-      const res = await submitOAuthConsentRemote(accept, rawQuery);
+      const res = await submitOAuthConsentRemote(accept, rawQuery, workspaceId);
 
       if (!res.ok) {
         return { accepted: accept, error: res.error, ok: false as const, redirected: false };
