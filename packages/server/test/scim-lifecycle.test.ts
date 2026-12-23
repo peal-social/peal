@@ -76,7 +76,7 @@ const suite = (postgres: string | undefined) => {
   it.live("removes someone whose new directory address belongs to another account", () =>
     Effect.gen(function* () {
       const ws = yield* scimWorkspace(postgres);
-      const { app, create, domain, findUser, issueToken, listedMembers, owner, roleOf } = ws;
+      const { app, create, domain, expectListedMembers, findUser, issueToken, owner, roleOf } = ws;
       yield* Effect.promise(async () => {
         await ws.verifyDomain();
         const token = await issueToken();
@@ -102,7 +102,7 @@ const suite = (postgres: string | undefined) => {
           expect((await app.membershipOf(owner.workspaceId, userId))?.name).toBe("New Name");
           expect((await deactivate(scimId, renamed)).status).toBe(200);
           expect(await roleOf(userId)).toBeNull();
-          expect(await listedMembers()).toEqual({ [owner.userId]: "owner" });
+          await expectListedMembers({ [owner.userId]: "owner" });
           expect((await findUser(email))?.id).toBe(userId);
         }
       });

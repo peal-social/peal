@@ -152,7 +152,7 @@ const suite = (postgres: string | undefined) => {
         create,
         domain,
         issueToken,
-        listedMembers,
+        expectListedMembers,
         owner,
         roleOf,
         verifyDomain,
@@ -161,7 +161,7 @@ const suite = (postgres: string | undefined) => {
         await verifyDomain();
         const token = await issueToken();
         const { scimId, userId } = await create(token, `person@${domain}`);
-        expect(await listedMembers()).toEqual({ [owner.userId]: "owner", [userId]: "editor" });
+        await expectListedMembers({ [owner.userId]: "owner", [userId]: "editor" });
         expect(await roleOf(userId)).toBe("editor");
 
         expect((await command("ChangeMemberRole", { role: "approver", userId })).status).toBe(200);
@@ -177,7 +177,7 @@ const suite = (postgres: string | undefined) => {
 
         expect((await command("RemoveMember", { userId })).status).toBe(200);
         expect(await roleOf(userId)).toBeNull();
-        expect(await listedMembers()).toEqual({ [owner.userId]: "owner" });
+        await expectListedMembers({ [owner.userId]: "owner" });
       });
     }).pipe(Effect.scoped),
   );
@@ -190,7 +190,7 @@ const suite = (postgres: string | undefined) => {
         create,
         domain,
         issueToken,
-        listedMembers,
+        expectListedMembers,
         owner,
         roleOf,
         verifyDomain,
@@ -216,7 +216,7 @@ const suite = (postgres: string | undefined) => {
         expect(blocked.status).toBe(403);
         expect((await app.scim(token, "PATCH", `/Users/${first.scimId}`, off)).status).toBe(200);
         expect((await app.scim(token, "DELETE", `/Users/${second.scimId}`)).status).toBe(204);
-        expect(await listedMembers()).toEqual({ [owner.userId]: "owner" });
+        await expectListedMembers({ [owner.userId]: "owner" });
         expect(await roleOf(first.userId)).toBeNull();
         expect(await roleOf(second.userId)).toBeNull();
 
@@ -240,6 +240,7 @@ const suite = (postgres: string | undefined) => {
         create,
         domain,
         issueToken,
+        expectListedMembers,
         listedMembers,
         owner,
         roleOf,
@@ -254,7 +255,7 @@ const suite = (postgres: string | undefined) => {
         if (row !== null) {
           await app.saveMembership(row);
         }
-        expect(await listedMembers()).toEqual({ [owner.userId]: "owner" });
+        await expectListedMembers({ [owner.userId]: "owner" });
 
         return person.userId;
       });

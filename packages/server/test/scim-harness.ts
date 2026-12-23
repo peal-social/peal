@@ -80,6 +80,15 @@ export const scimWorkspace = (
 
         return (await readJson(res, MembersBody)).members;
       };
+      /** Reads the list until it says this, because a view follows a change a moment later. */
+      const expectListedMembers = async (expected: Readonly<Record<string, string>>) => {
+        let listed = await listedMembers();
+        for (let i = 0; i < 100 && !Bun.deepEquals(listed, expected); i += 1) {
+          await Bun.sleep(20);
+          listed = await listedMembers();
+        }
+        expect(listed).toEqual(expected);
+      };
       const command = async (
         name: string,
         input: Readonly<Record<string, string>>,
@@ -97,6 +106,7 @@ export const scimWorkspace = (
         command,
         create,
         domain,
+        expectListedMembers,
         findUser,
         issueToken,
         listedMembers,
