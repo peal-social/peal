@@ -115,6 +115,7 @@ jobs:
           compare peal-typescript-sdk typescript/webhooks.ts src/wrapper/webhooks.ts
           compare peal-typescript-sdk typescript/client.test.ts.template tests/custom/client.test.ts
           compare peal-typescript-sdk typescript/AGENTS.md.template AGENTS.md
+          compare peal-typescript-sdk typescript/rename-to-esm-files.js.template scripts/rename-to-esm-files.js
           compare peal-python-sdk python/.fernignore .fernignore
           compare peal-python-sdk python/client.py src/peal_social/client.py
           compare peal-python-sdk python/webhooks_custom.py src/peal_social/webhooks_custom.py
