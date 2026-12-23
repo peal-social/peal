@@ -196,6 +196,23 @@ export const isXTokenBilledToServer = (
   oauthClientId === undefined ||
   oauthClientId === configuredXClientId(config);
 
+/**
+ * The X app that issued a token, which is the only one X accepts for it. Tokens stored before Peal
+ * recorded their app are taken to be the workspace's own.
+ */
+export const resolveIssuingXApp = (
+  config: ServerConfig["Service"],
+  oauthClientId: string | null | undefined,
+  byoXApp: { readonly clientId: string; readonly clientSecret: string } | null,
+): { readonly clientId: string; readonly clientSecret: string } | null => {
+  const platformApp = pairCreds(config.xClientId, config.xClientSecret);
+  if (oauthClientId === null || oauthClientId === undefined) {
+    return byoXApp ?? platformApp;
+  }
+
+  return [platformApp, byoXApp].find((app) => app?.clientId === oauthClientId) ?? null;
+};
+
 export const resolveSocialAppCredentials = (
   config: ServerConfig["Service"],
   platform: SocialPlatform,

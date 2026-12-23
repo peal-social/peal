@@ -15,6 +15,7 @@ import { SqlClient } from "effect/sql/SqlClient";
 import { AdAdapterRegistryLive, SocialAdapterRegistryLive } from "../src/adapters/Registry.ts";
 import { AuthService, AuthServiceLive, SessionLive } from "../src/auth/AuthService.ts";
 import {
+  EnterpriseAuthError,
   PealBetterAuth,
   PealBetterAuthLive,
   sha256Base64UrlUnpadded,
@@ -602,6 +603,58 @@ const grantSuite = (
         yield* joinTeam(t.ws("inv_3"));
         yield* t.expectWorkspace(null, survived.access_token);
         yield* t.expectRefreshRefused(clientId, survived.refresh_token);
+      }),
+    ),
+    20_000,
+  );
+
+  it.live(
+    "deletes an earlier grant when a join that could not delete it is sent again",
+    run((t) =>
+      Effect.gen(function* () {
+        const owner = yield* t.signUp("owner");
+        const alice = yield* t.signUp("alice");
+        yield* Effect.promise(async () => {
+          const { internalAdapter } = await t.betterAuth.auth.$context;
+          await internalAdapter.updateUser(alice.id, { emailVerified: true });
+        });
+        const team = yield* t.createTeam(owner);
+        const clientId = yield* t.registerClient("Synthetic Agent");
+        // A membership record, and a grant, that an earlier removal has not reached yet.
+        yield* t.join(alice, team, "owner");
+        const survived = yield* t.storeGrant(alice.id, clientId, team);
+        yield* t.expectWorkspace(team, survived.access_token);
+
+        const invitationId = t.ws("inv");
+        const invitation = { email: alice.email, invitationId, workspaceId: team };
+        yield* t.command(owner, "InviteMember", { ...invitation, role: "editor" });
+        const accept = t.send("/v1/AcceptInvitation", {
+          body: { commandId: t.ws("accept"), input: { ...invitation, userId: alice.id } },
+          cookie: alice.cookie,
+        });
+        const { deleteMemberOAuthGrants } = t.betterAuth;
+        const failing = {
+          deleteMemberOAuthGrants: () =>
+            Effect.fail(new EnterpriseAuthError({ reason: "synthetic outage" })),
+        };
+        Object.assign(t.betterAuth, failing);
+        const failed = yield* accept.pipe(
+          Effect.ensuring(
+            Effect.sync(() => Object.assign(t.betterAuth, { deleteMemberOAuthGrants })),
+          ),
+        );
+        expect(failed.status).toBe(500);
+
+        const finished = yield* accept;
+        expect(finished.status).toBe(200);
+        yield* t.expectWorkspace(null, survived.access_token);
+        yield* t.expectRefreshRefused(clientId, survived.refresh_token);
+        expect((yield* t.store.getMembership(team, alice.id))?.role).toBe("editor");
+
+        // Sending it once more leaves a connection made since then alone.
+        const current = yield* t.connect(alice, clientId, team);
+        expect((yield* accept).status).toBe(200);
+        yield* t.expectWorkspace(team, current.access_token);
       }),
     ),
     20_000,

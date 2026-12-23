@@ -26,6 +26,7 @@ import {
   inferLinkedInLoginKind,
   parseOAuthTokenResponse,
   resolveAdAppCredentials,
+  resolveIssuingXApp,
   resolveSocialAppCredentials,
 } from "./descriptors.ts";
 
@@ -61,27 +62,6 @@ type ResolvedRefreshCredentials =
   | { readonly _tag: "ok"; readonly creds: OAuthClientPair }
   | { readonly _tag: "store_error"; readonly reason: string }
   | { readonly _tag: "unconfigured" };
-
-const selectXRefreshCredentials = (input: {
-  readonly byoCreds: OAuthClientPair | null;
-  readonly platformCreds: OAuthClientPair | null;
-  readonly storedClientId: string | null;
-}): ResolvedRefreshCredentials => {
-  const { byoCreds, platformCreds, storedClientId } = input;
-  if (storedClientId === null) {
-    const fallbackCreds = byoCreds ?? platformCreds;
-
-    return fallbackCreds !== null
-      ? { _tag: "ok" as const, creds: fallbackCreds }
-      : { _tag: "unconfigured" as const };
-  }
-
-  if (byoCreds !== null && storedClientId === byoCreds.clientId) {
-    return { _tag: "ok" as const, creds: byoCreds };
-  }
-
-  return { _tag: "unconfigured" as const };
-};
 
 const resolveXRefreshCredentials = (input: {
   readonly config: ServerConfig["Service"];
@@ -119,11 +99,9 @@ const resolveXRefreshCredentials = (input: {
         ? { clientId: byoXApp.clientId, clientSecret: Redacted.value(byoXApp.clientSecret) }
         : null;
 
-    return selectXRefreshCredentials({
-      byoCreds,
-      platformCreds,
-      storedClientId,
-    });
+    const creds = resolveIssuingXApp(input.config, storedClientId, byoCreds);
+
+    return creds !== null ? { _tag: "ok" as const, creds } : { _tag: "unconfigured" as const };
   });
 
 const resolveSocialRefreshCredentials = (input: {

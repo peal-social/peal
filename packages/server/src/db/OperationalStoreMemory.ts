@@ -316,25 +316,27 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
     const stateRef = yield* Ref.make<MemoryStoreState>(emptyMemoryState);
     const syncMarks = new Map<string, DomainSyncMark>();
     const syncMarkLock = Semaphore.makeUnsafe(1);
+    const isBehindVersion = (mark: DomainSyncMark): boolean => {
+      const current = syncMarks.get(mark.key);
+
+      return (
+        current === undefined ||
+        current.version < mark.version ||
+        (current.version === mark.version && mark.allowSameVersion === true)
+      );
+    };
 
     return {
       applyAtVersion: (mark, apply) =>
         syncMarkLock.withPermits(1)(
-          Effect.suspend(() => {
-            const current = syncMarks.get(mark.key);
-            if (
-              current !== undefined &&
-              (current.version > mark.version ||
-                (current.version === mark.version && mark.allowSameVersion !== true))
-            ) {
-              return Effect.succeed(false);
-            }
-
-            return Effect.map(apply, () => {
-              syncMarks.set(mark.key, mark);
-              return true;
-            });
-          }),
+          Effect.suspend(() =>
+            isBehindVersion(mark)
+              ? Effect.map(apply, () => {
+                  syncMarks.set(mark.key, mark);
+                  return true;
+                })
+              : Effect.succeed(false),
+          ),
         ),
 
       cancelJob: (workspaceId, jobId) =>
@@ -1072,6 +1074,8 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
         Ref.get(stateRef).pipe(
           Effect.map((state) => state.workspaceBilling.get(workspaceId) ?? null),
         ),
+
+      isBehindVersion: (mark) => Effect.sync(() => isBehindVersion(mark)),
 
       listActiveWebhookEndpoints: (workspaceId, eventType) =>
         Ref.get(stateRef).pipe(

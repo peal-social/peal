@@ -561,9 +561,8 @@ describe("Platform compliance backend regressions", () => {
         tiktokAdsAppSecret: Option.some(Redacted.make("tt_ads_secret_1")),
         tiktokClientKey: Option.some("tt_org_key_1"),
         tiktokClientSecret: Option.some(Redacted.make("tt_org_secret_1")),
-        // Intentionally omit global X credentials so BYO X App credentials must be loaded to revoke
-        xClientId: Option.none(),
-        xClientSecret: Option.none(),
+        xClientId: Option.some("x_peal_client_id"),
+        xClientSecret: Option.some(Redacted.make("x_peal_client_secret")),
       });
       const base = Layer.mergeAll(
         configLayer,
@@ -720,6 +719,36 @@ describe("Platform compliance backend regressions", () => {
           `Basic ${Buffer.from("byo_x_client_id:byo_x_client_secret", "utf8").toString("base64")}`,
         );
         expect(calls[2]?.body).toContain("token=x_refresh_1");
+
+        // X only accepts a revocation from the app that issued the token.
+        const basicAuth = (credentials: string) =>
+          `Basic ${Buffer.from(credentials, "utf8").toString("base64")}`;
+        for (const [oauthClientId, authorization] of [
+          ["x_peal_client_id", basicAuth("x_peal_client_id:x_peal_client_secret")],
+          ["byo_x_client_id", basicAuth("byo_x_client_id:byo_x_client_secret")],
+          ["x_app_no_longer_saved", null],
+        ] as const) {
+          const accountRefId = `soc_of_${oauthClientId}`;
+          yield* vault.storeSocialCredential({
+            accountRefId,
+            credentials: {
+              accessToken: Redacted.make("x_access"),
+              externalAccountId: `user_${oauthClientId}`,
+              handle: "@x_issued",
+            },
+            expiresAtMs: null,
+            oauthClientId,
+            platform: "x",
+            refreshToken: Redacted.make("x_refresh"),
+            scopes: "tweet.write",
+            workspaceId,
+            xAnalyticsOptIn: false,
+          });
+          const before = calls.length;
+          yield* disconnectSocialAccount(accountRefId, "x");
+          const sent = calls.splice(before).map((call) => call.auth);
+          expect(sent).toEqual(authorization === null ? [] : [authorization]);
+        }
 
         // 4. DisconnectSocialAccount: LinkedIn & missing vault credential -> 0 upstream revoke calls
         yield* vault.storeSocialCredential({

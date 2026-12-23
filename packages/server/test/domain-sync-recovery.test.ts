@@ -1,7 +1,13 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
+import {
+  OperationalStore,
+  OperationalStoreError,
+  OperationalStoreMemory,
+} from "../src/db/OperationalStore.ts";
 import { startMemoryServer } from "./support/memory-server.ts";
 
 const ws = "ws_recovery";
@@ -128,6 +134,33 @@ describe("removing what was put back without the domain", () => {
 
       expect(resent).toEqual(first);
       expect((yield* server.store.getMembership(ws, guest))?.role).toBe("editor");
+    }).pipe(Effect.scoped),
+  );
+});
+
+describe("a workspace whose first records could not be written", () => {
+  it.live("is answered with a warning that sending it again creates another one", () =>
+    Effect.gen(function* () {
+      const server = yield* startMemoryServer({
+        storeLayer: Layer.effect(
+          OperationalStore,
+          Effect.map(OperationalStore, (inner) => ({
+            ...inner,
+            upsertMembership: () => Effect.fail(new OperationalStoreError({ reason: "synthetic" })),
+          })),
+        ).pipe(Layer.provide(OperationalStoreMemory)),
+      });
+      yield* server.signIn("person", owner);
+      const created = yield* server.send("person", "CreateWorkspace", {
+        name: "Recovery",
+        ownerId: owner,
+        slug: "recovery",
+        timeZone: "UTC",
+      });
+
+      expect(created.status).toBe(500);
+      expect(created.text).toContain("Without a commandId, sending it again creates another");
+      expect(created.text).not.toContain("synthetic");
     }).pipe(Effect.scoped),
   );
 });

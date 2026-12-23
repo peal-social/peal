@@ -411,6 +411,7 @@ const revokeDisconnectedSocialTokenUpstream = (input: {
   readonly maybePublicHttp: Option.Option<PublicHttp["Service"]>;
   readonly stored: Option.Option<{
     readonly credentials: { readonly accessToken: Redacted.Redacted<string> };
+    readonly oauthClientId?: string | null;
     readonly platform: string;
     readonly refreshToken: Redacted.Redacted<string> | null;
   }>;
@@ -420,7 +421,7 @@ const revokeDisconnectedSocialTokenUpstream = (input: {
       return;
     }
 
-    const { credentials, platform, refreshToken } = input.stored.value;
+    const { credentials, oauthClientId, platform, refreshToken } = input.stored.value;
     if (platform === "youtube") {
       yield* revokeGoogleOAuthToken({
         publicHttp: input.maybePublicHttp.value,
@@ -442,6 +443,7 @@ const revokeDisconnectedSocialTokenUpstream = (input: {
               }
             : null,
         config: input.config,
+        ...(oauthClientId !== undefined ? { oauthClientId } : {}),
         publicHttp: input.maybePublicHttp.value,
         token: refreshToken ?? credentials.accessToken,
         tokenTypeHint: refreshToken !== null ? "refresh_token" : "access_token",
@@ -544,44 +546,51 @@ const syncCommandCore = (input: {
             return;
           }
 
-          // A grant older than the membership belongs to an earlier one and must not work again.
-          if (existing === null && role !== undefined) {
-            yield* deleteMemberOAuthGrants(workspaceId, userId);
-          }
-
           const ownEmail = input.actorUserId === userId ? input.actorEmail : undefined;
           const email = ownEmail ?? existing?.email ?? `${userId}@peal.local`;
           const name =
             existing?.name ??
             Option.match(newMember, { onNone: () => email, onSome: ({ nameOf }) => nameOf(email) });
 
-          const applied = yield* follow(
-            store,
-            {
-              allowSameVersion: role === undefined,
-              key: workspaceMemberMarkKey(workspaceId, userId),
-              version,
-              workspaceId,
-            },
-            role === undefined
-              ? store.deleteMembership(workspaceId, userId).pipe(step("deleteMembership"))
-              : store
-                  .upsertMembership({
-                    email,
-                    mfaEnabled: existing?.mfaEnabled ?? false,
-                    name,
-                    role,
-                    userId,
-                    workspaceId,
-                  })
-                  .pipe(step("upsertMembership")),
-          );
-
-          // A record found while joining is one that an earlier removal has not reached yet.
-          const leftBehind = applied && Option.isSome(newMember) && existing !== null;
-          if (role === undefined || leftBehind) {
+          const mark = {
+            allowSameVersion: role === undefined,
+            key: workspaceMemberMarkKey(workspaceId, userId),
+            version,
+            workspaceId,
+          };
+          if (role === undefined) {
+            yield* follow(
+              store,
+              mark,
+              store.deleteMembership(workspaceId, userId).pipe(step("deleteMembership")),
+            );
             yield* retryTransientSync(() => deleteMemberOAuthGrants(workspaceId, userId));
+            return;
           }
+
+          // A grant older than the membership belongs to an earlier one and must not work again.
+          // It goes first, so sending the command again finishes what failed here, while one that
+          // was already followed leaves newer grants alone.
+          if (
+            Option.isSome(newMember) &&
+            (yield* store.isBehindVersion(mark).pipe(step("isBehindVersion")))
+          ) {
+            yield* deleteMemberOAuthGrants(workspaceId, userId);
+          }
+          yield* follow(
+            store,
+            mark,
+            store
+              .upsertMembership({
+                email,
+                mfaEnabled: existing?.mfaEnabled ?? false,
+                name,
+                role,
+                userId,
+                workspaceId,
+              })
+              .pipe(step("upsertMembership")),
+          );
         }),
       );
 

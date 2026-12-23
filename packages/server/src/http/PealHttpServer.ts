@@ -497,6 +497,18 @@ const PealRpcRoute = HttpRouter.use(
   }),
 );
 
+/** What to know before sending a command again, for the ones that don't simply finish. */
+const FINISHING_ADVICE: ReadonlyMap<string, string> = new Map([
+  [
+    "AcceptInvitation",
+    "If Peal then says the invitation wasn't found, ask an owner to remove you and invite you again.",
+  ],
+  [
+    "CreateWorkspace",
+    "Without a commandId, sending it again creates another workspace, so look for this one in your workspaces first.",
+  ],
+]);
+
 /**
  * What went wrong inside is for the server log: it can quote the database or the mail provider.
  * The caller learns that the change was kept and how to finish it, or what to correct when their
@@ -504,9 +516,8 @@ const PealRpcRoute = HttpRouter.use(
  */
 const buildStrictSyncErrorResponse = (err: DomainSyncError) => {
   const ifRefused =
-    err.commandName === "AcceptInvitation"
-      ? "If Peal then says the invitation wasn't found, ask an owner to remove you and invite you again."
-      : "If Peal then says it already exists, create it again under a new ID.";
+    FINISHING_ADVICE.get(err.commandName) ??
+    "If Peal then says it already exists, create it again under a new ID.";
 
   return HttpServerResponse.jsonUnsafe(
     {

@@ -97,6 +97,30 @@ describe.each(backends)("domain sync marks (%s)", (_, layer) => {
     }).pipe(Effect.provide(layer())),
   );
 
+  it.live("says whether a commit still has to be followed, without following it", () =>
+    Effect.gen(function* () {
+      const store = yield* OperationalStore;
+      const workspaceId = uniqueWorkspace();
+      const at = (version: number, allowSameVersion = false) => ({
+        allowSameVersion,
+        key: `Behind/${workspaceId}`,
+        version,
+        workspaceId,
+      });
+
+      const unknown = yield* store.isBehindVersion(at(1));
+      expect(unknown).toBe(true);
+      const applied = yield* store.applyAtVersion(at(2), Effect.void);
+      expect(applied).toBe(true);
+      const behind = yield* Effect.forEach(
+        [at(1), at(2), at(2, true), at(3)],
+        (mark) => store.isBehindVersion(mark),
+        { concurrency: 1 },
+      );
+      expect(behind).toEqual([false, false, true, true]);
+    }).pipe(Effect.provide(layer())),
+  );
+
   it.live("keeps the mark back when the write fails, so it can be retried", () =>
     Effect.gen(function* () {
       const store = yield* OperationalStore;

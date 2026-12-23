@@ -644,6 +644,8 @@ export interface OperationalStoreShape {
     mark: DomainSyncMark,
     apply: Effect.Effect<void, E>,
   ) => Effect.Effect<boolean, E | OperationalStoreError>;
+  /** Whether `applyAtVersion` would run `apply` for this mark now. */
+  readonly isBehindVersion: (mark: DomainSyncMark) => Effect.Effect<boolean, OperationalStoreError>;
 
   // Daily allowances for mail a user can trigger
   readonly pruneMailAllowances: (beforeMs: number) => Effect.Effect<number, OperationalStoreError>;

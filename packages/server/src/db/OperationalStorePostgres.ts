@@ -1457,6 +1457,21 @@ export const OperationalStorePostgres: Layer.Layer<
       `,
     });
 
+    const syncMarkAheadQuery = SqlSchema.findOneOption({
+      Request: Schema.Struct({
+        allowSameVersion: Schema.Boolean,
+        key: Schema.String,
+        version: Schema.Finite,
+      }),
+      Result: Schema.Struct({ mark_key: Schema.String }),
+      execute: (mark) => sql`
+        SELECT mark_key FROM peal_domain_sync_marks
+        WHERE mark_key = ${mark.key}
+          AND (version > ${mark.version}
+            OR (NOT ${mark.allowSameVersion}::boolean AND version = ${mark.version}))
+      `,
+    });
+
     const insertMediaAssetQuery = SqlSchema.findAll({
       Request: Schema.Struct({
         byteSize: Schema.Finite,
@@ -2165,6 +2180,13 @@ export const OperationalStorePostgres: Layer.Layer<
             },
           }),
         ),
+
+      isBehindVersion: (mark) =>
+        syncMarkAheadQuery({
+          allowSameVersion: mark.allowSameVersion ?? false,
+          key: mark.key,
+          version: mark.version,
+        }).pipe(Effect.mapBoth({ onFailure: mapSqlError, onSuccess: Option.isNone })),
 
       listActiveWebhookEndpoints: (workspaceId, eventType) =>
         listActiveWebhookEndpointsQuery(workspaceId).pipe(
