@@ -133,6 +133,9 @@ const SdkConfigSchema = Schema.Struct({
   sdkName: Schema.String,
   sdkVersion: Schema.String,
   source: Schema.Struct({
+    apiImportSettings: Schema.Struct({
+      ignoreTags: Schema.optional(Schema.Boolean),
+    }),
     specs: Schema.Array(
       Schema.Struct({
         id: Schema.String,
@@ -223,6 +226,7 @@ describe("Fern SDK & OpenAPI 3.1.0 contract quality", () => {
       }
     }
 
+    const sdkMethods = new Set<string>();
     let sseCount = 0;
     const methodKeys = ["get", "post", "put", "patch", "delete"] as const;
 
@@ -245,6 +249,14 @@ describe("Fern SDK & OpenAPI 3.1.0 contract quality", () => {
         expect(op.description, label).toBeTruthy();
 
         if (op["x-fern-ignore"] !== true) {
+          const sdkMethod = `${op["x-fern-sdk-group-name"] ?? ""}.${op["x-fern-sdk-method-name"] ?? ""}`;
+
+          expect(
+            sdkMethods.has(sdkMethod),
+            `Duplicate SDK method ${sdkMethod} on ${label}`
+          ).toBe(false);
+          sdkMethods.add(sdkMethod);
+
           expect(
             op.security,
             `Empty security override on ${label}`
@@ -300,6 +312,10 @@ describe("Fern SDK & OpenAPI 3.1.0 contract quality", () => {
     expect(sdkConfig.api.auth.schemes[0]?.environmentVariable).toBe(
       "PEAL_API_KEY"
     );
+
+    // Ignoring tags makes Fern put every endpoint on the root client, where the
+    // `get`, `list` and `watch` methods collide and neither SDK compiles.
+    expect(sdkConfig.source.apiImportSettings.ignoreTags ?? false).toBe(false);
 
     const productionServer = doc.servers.find(
       (server) =>
