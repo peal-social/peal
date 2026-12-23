@@ -29,6 +29,7 @@ import type { OperationalStoreShape } from "../db/OperationalStore.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { MediaStorage, isSafeMediaObjectKey } from "../media/MediaStorage.ts";
+import { compositeKey } from "../shared/CompositeKey.ts";
 import { stripTrailingSlashes } from "../shared/ServerHelpers.ts";
 import { ConnectVisitorMetadataSchema, ReviewVisitorMetadataSchema } from "./DomainSync.ts";
 import {
@@ -449,7 +450,12 @@ export const PublicVisitorRoutes = HttpRouter.use(
                 reviewUrl,
                 workspaceName: workspaceId,
               },
-              idempotencyKey: `review-batch-${reviewBatchId}-${body.recipientEmail.trim()}`,
+              idempotencyKey: compositeKey(
+                "review-batch",
+                workspaceId,
+                reviewBatchId,
+                body.recipientEmail.trim(),
+              ),
               to: body.recipientEmail.trim(),
             })
             .pipe(Effect.ignore);

@@ -821,7 +821,7 @@ describe("Wave 5 — Adapter & PostDispatchWorker bug regressions", () => {
 
           // Re-schedule immediately to simulate backoff elapsed and lift the rate limit
           shouldRateLimit = false;
-          yield* store.failJob("job_retry_429", "429 retry ready", nowMs - 500);
+          yield* store.failJob(workspaceId, "job_retry_429", "429 retry ready", nowMs - 500);
 
           // Attempt 2 MUST NOT treat it as duplicate — it publishes cleanly!
           const secondRun = yield* runPostDispatchOnce();

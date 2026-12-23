@@ -60,7 +60,7 @@ const OWNER_USER = UserId.make("usr_owner");
 const MEMBER_USER = UserId.make("usr_member");
 const CLEANUP_USER = UserId.make("usr_cleanup");
 const KEEP_USER = UserId.make("usr_keep");
-const ERASURE_JOB_ID = `erase_${TARGET_WS}`;
+const ERASURE_JOB_ID = `erase:${TARGET_WS}`;
 const USER_CLEANUP_JOB_ID = `user_cleanup_${CLEANUP_USER}`;
 const PLANTED_BUG = "non-atomic-job-claim";
 const INITIAL_CLOCK_MS = 1_700_000_000_000;
@@ -1500,7 +1500,7 @@ const erasureHost = host<ErasureApp, Act, typeof ReplySchema.Type, ErasureSnap>(
         const targetJob = claimed.find((j) => j.workspaceId === TARGET_WS);
         if (targetJob !== undefined) {
           yield* Effect.yieldNow;
-          yield* store.completeJob(targetJob.id, targetJob.attempts).pipe(Effect.ignore);
+          yield* store.completeJob(TARGET_WS, targetJob.id, targetJob.attempts).pipe(Effect.ignore);
 
           return {
             created: false,

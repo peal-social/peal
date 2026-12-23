@@ -300,7 +300,7 @@ const makeFaultableStoreLayer = (
 
             return claimed;
           }),
-        completeJob: (jobId, expectedAttempts) =>
+        completeJob: (workspaceId, jobId, expectedAttempts) =>
           Effect.gen(function* () {
             if (plantUnfencedLeaseBug && reclaimedJobIds.has(jobId)) {
               const cache = yield* WorkerStaleJobCache;
@@ -308,11 +308,11 @@ const makeFaultableStoreLayer = (
               if (cache !== null && cached !== undefined) {
                 cache.set(jobId, { ...cached, lastError: null, status: "completed" });
               }
-              yield* inner.completeJob(jobId, undefined);
+              yield* inner.completeJob(workspaceId, jobId, undefined);
               return;
             }
 
-            yield* inner.completeJob(jobId, expectedAttempts);
+            yield* inner.completeJob(workspaceId, jobId, expectedAttempts);
           }),
         getEncryptedToken: (accountRefId) =>
           platform.transientVaultError

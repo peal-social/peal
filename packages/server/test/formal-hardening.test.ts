@@ -383,11 +383,11 @@ describe("Formal verification hardening regressions (TLA-ts / Z3 / Tear)", () =>
         expect(c2[0]?.attempts).toBe(2);
 
         // Stale Worker 1 calls failJob & completeJob with expectedAttempt=1 -> MUST be ignored!
-        yield* store.failJob("job_fence_1", "stale error", past, 1);
-        yield* store.completeJob("job_fence_1", 1);
+        yield* store.failJob("ws_fence", "job_fence_1", "stale error", past, 1);
+        yield* store.completeJob("ws_fence", "job_fence_1", 1);
 
         // Active Worker 2 completes cleanly with expectedAttempt=2
-        yield* store.completeJob("job_fence_1", 2);
+        yield* store.completeJob("ws_fence", "job_fence_1", 2);
         const afterComplete = yield* store.claimDueJobs("publishPost", 5, 60_000);
         expect(afterComplete.length).toBe(0);
 

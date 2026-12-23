@@ -881,7 +881,7 @@ const makeAuditedMailerLayer = (
           }
 
           const source: "policy" | "worker" =
-            input.idempotencyKey !== undefined && input.idempotencyKey.startsWith("reconnect-")
+            input.idempotencyKey !== undefined && input.idempotencyKey.startsWith("reconnect:")
               ? "policy"
               : "worker";
 

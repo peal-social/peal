@@ -476,6 +476,7 @@ describe.skipIf(postgresUrl.length === 0)("workspace erasure isolation", () => {
             }),
             { headers: sys }
           );
+          yield* erase(victim.workspaceId);
         })
       ),
     { timeout: 60_000 }
@@ -518,7 +519,7 @@ describe.skipIf(postgresUrl.length === 0)("workspace erasure isolation", () => {
           expect(left[0]?.[1]).toContain('"_tag":"Erased"');
           expect(otherRows.length).toBeGreaterThan(100);
           expect(otherRows.filter((row) => !after.has(row))).toEqual([]);
-          expect(other.workspaceId).not.toBe(target.workspaceId);
+          yield* erase(other.workspaceId);
         })
       ),
     { timeout: 60_000 }

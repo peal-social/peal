@@ -26,6 +26,7 @@ import { PublicHttp } from "../outbound/PublicHttp.ts";
 import { deleteWorkspaceDomainObjects } from "../runtime/DomainObjectOwnership.ts";
 import { invalidatePostgresObjectCacheForWorkspace } from "../runtime/PostgresClusterRuntime.ts";
 import { PostHogService } from "../telemetry/PostHogService.ts";
+import { erasureJobId } from "./JobIds.ts";
 import {
   catchAndWarnWorkerFailure,
   isolateWorkerItemDefect,
@@ -167,11 +168,12 @@ const collectUnseenIds = (
  */
 const claimFencedCompletion = (
   store: OperationalStore["Service"],
+  workspaceId: string,
   jobId: string,
   expectedAttempts: number,
 ): Effect.Effect<boolean, OperationalStoreError> =>
   Effect.gen(function* () {
-    yield* store.completeJob(jobId, expectedAttempts);
+    yield* store.completeJob(workspaceId, jobId, expectedAttempts);
     const current = yield* store.getJob(jobId);
 
     return (
@@ -263,12 +265,12 @@ const purgePlatformStoreIfNeeded = (input: {
         yield* enqueueContinuationJob(input.store, {
           ...(input.actorUserId !== undefined ? { actorUserId: input.actorUserId } : {}),
           delayMs: 60_000,
-          jobId: `erase_${input.workspaceId}`,
+          jobId: erasureJobId(input.workspaceId),
           memberUserIds: [...input.memberUserIds],
           workspaceId: input.workspaceId,
         }).pipe(
           catchAndWarnWorkerFailure({
-            entityId: `erase_${input.workspaceId}`,
+            entityId: erasureJobId(input.workspaceId),
             message: "Failed to enqueue platform store erasure retry job",
             operation: "enqueue_erasure_retry",
             worker: "erasure",
@@ -432,7 +434,7 @@ const executeWorkspaceCascade = (input: {
         return { leaseLost: true };
       }
 
-      const continuationJobId = `${input.leaseFence.jobId}_c${String(input.leaseFence.expectedAttempts)}`;
+      const continuationJobId = `${input.leaseFence.jobId}:c${String(input.leaseFence.expectedAttempts)}`;
       yield* enqueueContinuationJob(store, {
         ...(input.actorUserId !== undefined ? { actorUserId: input.actorUserId } : {}),
         delayMs: DEFAULT_JOB_LEASE_MS,
@@ -443,11 +445,12 @@ const executeWorkspaceCascade = (input: {
 
       const wonLease = yield* claimFencedCompletion(
         store,
+        input.workspaceId,
         input.leaseFence.jobId,
         input.leaseFence.expectedAttempts,
       );
       if (!wonLease) {
-        yield* store.cancelJob(continuationJobId).pipe(
+        yield* store.cancelJob(input.workspaceId, continuationJobId).pipe(
           catchAndWarnWorkerFailure({
             entityId: continuationJobId,
             message: "Failed to cancel unused erasure continuation job after lease loss",
@@ -520,12 +523,12 @@ const executeWorkspaceCascade = (input: {
         yield* enqueueContinuationJob(store, {
           ...(input.actorUserId !== undefined ? { actorUserId: input.actorUserId } : {}),
           delayMs: 60_000,
-          jobId: `erase_${input.workspaceId}`,
+          jobId: erasureJobId(input.workspaceId),
           memberUserIds: [...memberUserIds],
           workspaceId: input.workspaceId,
         }).pipe(
           catchAndWarnWorkerFailure({
-            entityId: `erase_${input.workspaceId}`,
+            entityId: erasureJobId(input.workspaceId),
             message: "Failed to enqueue post-purge erasure catch-up retry job",
             operation: "enqueue_erasure_retry",
             worker: "erasure",
@@ -626,15 +629,17 @@ export const runErasureOnce = (
           );
 
           if (parsed === null) {
-            yield* store.failJob(job.id, "Malformed erasure job payload", null, job.attempts).pipe(
-              catchAndWarnWorkerFailure({
-                entityId: job.id,
-                message: "Failed to mark malformed erasure job as failed",
-                operation: "fail_job",
-                worker: "erasure",
-                workspaceId: job.workspaceId,
-              }),
-            );
+            yield* store
+              .failJob(job.workspaceId, job.id, "Malformed erasure job payload", null, job.attempts)
+              .pipe(
+                catchAndWarnWorkerFailure({
+                  entityId: job.id,
+                  message: "Failed to mark malformed erasure job as failed",
+                  operation: "fail_job",
+                  worker: "erasure",
+                  workspaceId: job.workspaceId,
+                }),
+              );
             failedErasures += 1;
 
             return;
@@ -665,6 +670,7 @@ export const runErasureOnce = (
             });
             yield* store
               .failJob(
+                job.workspaceId,
                 job.id,
                 outcome.failure.reason,
                 canRetry ? nowMs + backoffMs : null,
@@ -760,7 +766,13 @@ export const runUserCleanupOnce = (
 
           if (parsed === null) {
             yield* store
-              .failJob(job.id, "Malformed userCleanup job payload", null, job.attempts)
+              .failJob(
+                job.workspaceId,
+                job.id,
+                "Malformed userCleanup job payload",
+                null,
+                job.attempts,
+              )
               .pipe(
                 catchAndWarnWorkerFailure({
                   entityId: job.id,
@@ -796,6 +808,7 @@ export const runUserCleanupOnce = (
             });
             yield* store
               .failJob(
+                job.workspaceId,
                 job.id,
                 outcome.failure.reason,
                 canRetry ? nowMs + backoffMs : null,
@@ -815,7 +828,12 @@ export const runUserCleanupOnce = (
             return;
           }
 
-          const wonLease = yield* claimFencedCompletion(store, job.id, job.attempts).pipe(
+          const wonLease = yield* claimFencedCompletion(
+            store,
+            job.workspaceId,
+            job.id,
+            job.attempts,
+          ).pipe(
             orElseWarnWorkerFailure({
               entityId: job.id,
               fallback: () => false,
@@ -903,7 +921,7 @@ export const ErasureCascadeLive = ErasureNotifier.toLayer(
               yield* store
                 .enqueueJob({
                   fingerprint: null,
-                  id: `erase_${args.workspaceId}`,
+                  id: erasureJobId(args.workspaceId),
                   kind: "erasure",
                   maxAttempts: 5,
                   payloadJson,
@@ -913,7 +931,7 @@ export const ErasureCascadeLive = ErasureNotifier.toLayer(
                 })
                 .pipe(
                   catchAndWarnWorkerFailure({
-                    entityId: `erase_${args.workspaceId}`,
+                    entityId: erasureJobId(args.workspaceId),
                     message: "Failed to enqueue durable erasure retry job",
                     operation: "enqueue_erasure_retry",
                     worker: "erasure",

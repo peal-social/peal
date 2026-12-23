@@ -303,7 +303,13 @@ export const runWebhookDeliveryOnce = (
         Effect.gen(function* () {
           if (payload === null) {
             yield* store
-              .failJob(job.id, "Malformed webhookDelivery payload", null, job.attempts)
+              .failJob(
+                job.workspaceId,
+                job.id,
+                "Malformed webhookDelivery payload",
+                null,
+                job.attempts,
+              )
               .pipe(
                 catchAndWarnWorkerFailure({
                   entityId: job.id,
@@ -325,7 +331,13 @@ export const runWebhookDeliveryOnce = (
               ?.get(payload.endpointId);
             if (secretCiphertext === undefined) {
               yield* store
-                .failJob(job.id, "Webhook endpoint revoked or not found", null, job.attempts)
+                .failJob(
+                  job.workspaceId,
+                  job.id,
+                  "Webhook endpoint revoked or not found",
+                  null,
+                  job.attempts,
+                )
                 .pipe(
                   catchAndWarnWorkerFailure({
                     entityId: job.id,
@@ -355,7 +367,13 @@ export const runWebhookDeliveryOnce = (
               );
               if (decrypted === null) {
                 yield* store
-                  .failJob(job.id, "Failed to decrypt webhook endpoint secret", null, job.attempts)
+                  .failJob(
+                    job.workspaceId,
+                    job.id,
+                    "Failed to decrypt webhook endpoint secret",
+                    null,
+                    job.attempts,
+                  )
                   .pipe(
                     catchAndWarnWorkerFailure({
                       entityId: job.id,
@@ -393,15 +411,17 @@ export const runWebhookDeliveryOnce = (
               worker: "webhook-delivery",
               workspaceId: payload.workspaceId,
             });
-            yield* store.failJob(job.id, "Webhook HMAC signing failed", null, job.attempts).pipe(
-              catchAndWarnWorkerFailure({
-                entityId: job.id,
-                message: "Failed to mark webhookDelivery job failed after signing error",
-                operation: "fail_job",
-                worker: "webhook-delivery",
-                workspaceId: payload.workspaceId,
-              }),
-            );
+            yield* store
+              .failJob(job.workspaceId, job.id, "Webhook HMAC signing failed", null, job.attempts)
+              .pipe(
+                catchAndWarnWorkerFailure({
+                  entityId: job.id,
+                  message: "Failed to mark webhookDelivery job failed after signing error",
+                  operation: "fail_job",
+                  worker: "webhook-delivery",
+                  workspaceId: payload.workspaceId,
+                }),
+              );
             failed += 1;
 
             return;
@@ -448,7 +468,7 @@ export const runWebhookDeliveryOnce = (
                 workspaceId: payload.workspaceId,
               }),
               attemptResult.ok
-                ? store.completeJob(job.id, job.attempts).pipe(
+                ? store.completeJob(job.workspaceId, job.id, job.attempts).pipe(
                     catchAndWarnWorkerFailure({
                       entityId: job.id,
                       message: "Failed to complete delivered webhookDelivery job",
@@ -459,6 +479,7 @@ export const runWebhookDeliveryOnce = (
                   )
                 : store
                     .failJob(
+                      job.workspaceId,
                       job.id,
                       attemptResult.lastError ?? "Webhook delivery failed",
                       nextRetryAtMs,

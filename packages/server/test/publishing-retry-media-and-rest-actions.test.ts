@@ -60,6 +60,7 @@ import { MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
 import { MediaStorageMemory, resolveMediaPublicUrl } from "../src/media/MediaStorage.ts";
 import { makeAdExecutorMemory, makePealRuntimeInMemory } from "../src/runtime/PealRuntime.ts";
 import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
+import { publishJobId } from "../src/workers/JobIds.ts";
 import { PublishDispatcherLive, runPostDispatchOnce } from "../src/workers/PostDispatchWorker.ts";
 
 interface PublishCallRecord {
@@ -386,7 +387,7 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
               }),
               { headers: ownerHeaders },
             );
-            yield* waitForJob(harness.runtime, `pub_${wsId}_${postId}`, true);
+            yield* waitForJob(harness.runtime, publishJobId(wsId, postId).id, true);
             yield* TestClock.adjust("1 minute");
           });
 
@@ -531,7 +532,7 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
             }),
             { headers: ownerHeaders },
           );
-          yield* waitForJob(harness.runtime, `pub_${wsId}_${confirmedPostId}`, true);
+          yield* waitForJob(harness.runtime, publishJobId(wsId, confirmedPostId).id, true);
           yield* TestClock.adjust("1 minute");
 
           // Dispatch once normally to get confirmed fingerprint, then create a fresh reschedule job with attempts=0
@@ -582,7 +583,7 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
             }),
             { headers: ownerHeaders },
           );
-          yield* waitForJob(harness.runtime, `pub_${wsId}_${post2Id}`, true);
+          yield* waitForJob(harness.runtime, publishJobId(wsId, post2Id).id, true);
           yield* TestClock.adjust("1 minute");
 
           const recoverRun = yield* runPostDispatchOnce(10);
@@ -631,7 +632,7 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
             }),
             { headers: ownerHeaders },
           );
-          yield* waitForJob(harness.runtime, `pub_${wsId}_${post3Id}`, true);
+          yield* waitForJob(harness.runtime, publishJobId(wsId, post3Id).id, true);
           yield* TestClock.adjust("1 minute");
 
           const unconfRun = yield* runPostDispatchOnce(10);
@@ -816,7 +817,7 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
               }),
               { headers: ownerHeaders },
             );
-            yield* waitForJob(harness.runtime, `pub_${wsId}_${postId}`);
+            yield* waitForJob(harness.runtime, publishJobId(wsId, postId).id);
 
             const summary = yield* runPostDispatchOnce(10);
             expect(summary.publishedTargets).toBe(1);
@@ -1031,7 +1032,7 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
             }),
             { headers: ownerHeaders },
           );
-          yield* waitForJob(harness.runtime, `pub_${wsId}_${postId}`);
+          yield* waitForJob(harness.runtime, publishJobId(wsId, postId).id);
 
           const summary = yield* runPostDispatchOnce(10);
           expect(summary.publishedTargets).toBe(1);
@@ -1094,7 +1095,7 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
             }),
             { headers: ownerHeaders },
           );
-          yield* waitForJob(harness.runtime, `pub_${wsId}_${missingPostId}`);
+          yield* waitForJob(harness.runtime, publishJobId(wsId, missingPostId).id);
 
           const missingRun = yield* runPostDispatchOnce(10);
           expect(missingRun.publishedTargets).toBe(0);
@@ -1104,7 +1105,7 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
 
           const missingView = yield* peal.WorkspacePosts.get(wsId, { headers: ownerHeaders });
           expect(missingView?.posts[missingPostId]?.status).toBe("failed");
-          const missingJob = yield* store.getJob(`pub_${wsId}_${missingPostId}`);
+          const missingJob = yield* store.getJob(publishJobId(wsId, missingPostId).id);
           expect(missingJob?.status).toBe("failed");
           expect(missingJob?.lastError).toContain("Media asset not found: med_gone_1");
 
@@ -1140,12 +1141,12 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
             }),
             { headers: ownerHeaders },
           );
-          yield* waitForJob(harness.runtime, `pub_${wsId}_${multiMissingPostId}`);
+          yield* waitForJob(harness.runtime, publishJobId(wsId, multiMissingPostId).id);
 
           const multiMissingRun = yield* runPostDispatchOnce(10);
           expect(multiMissingRun.failedTargets).toBe(1);
           expect(harness.calls).toHaveLength(0);
-          const multiMissingJob = yield* store.getJob(`pub_${wsId}_${multiMissingPostId}`);
+          const multiMissingJob = yield* store.getJob(publishJobId(wsId, multiMissingPostId).id);
           expect(multiMissingJob?.lastError).toContain(
             "Media assets not found: med_gone_a, med_gone_b",
           );
@@ -1189,7 +1190,7 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
             }),
             { headers: ownerHeaders },
           );
-          const transientJobId = `pub_${wsId}_${transientPostId}`;
+          const transientJobId = publishJobId(wsId, transientPostId).id;
           yield* waitForJob(harness.runtime, transientJobId);
 
           failMediaRead = true;
@@ -1202,7 +1203,7 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
 
           // Store recovers -> attempt 2 publishes WITH the media!
           failMediaRead = false;
-          yield* store.failJob(transientJobId, "retry now", nowMs - 1_000);
+          yield* store.failJob(wsId, transientJobId, "retry now", nowMs - 1_000);
           const transientAttempt2 = yield* runPostDispatchOnce(10);
           expect(transientAttempt2.publishedTargets).toBe(1);
           expect(harness.calls).toHaveLength(1);
@@ -1230,7 +1231,7 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
             }),
             { headers: ownerHeaders },
           );
-          const exhaustedJobId = `pub_${wsId}_${exhaustedPostId}`;
+          const exhaustedJobId = publishJobId(wsId, exhaustedPostId).id;
           yield* peal.SchedulePost(
             new SchedulePost({
               postId: exhaustedPostId,
@@ -1242,7 +1243,7 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
           );
           yield* waitForJob(harness.runtime, exhaustedJobId);
           // Re-enqueue with maxAttempts = 1 so attempt 1 is the final attempt
-          yield* store.failJob(exhaustedJobId, "prep", null);
+          yield* store.failJob(wsId, exhaustedJobId, "prep", null);
           yield* store.enqueueJob({
             fingerprint: null,
             id: exhaustedJobId,
@@ -1580,7 +1581,7 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
               }),
               { headers: ownerHeaders },
             );
-            yield* waitForJob(harness.runtime, `pub_${wsId}_${postId}`);
+            yield* waitForJob(harness.runtime, publishJobId(wsId, postId).id);
 
             const r1 = yield* runPostDispatchOnce(10);
             expect(r1.publishedTargets).toBe(1);
@@ -1626,7 +1627,7 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
             const scheduledView = yield* peal.WorkspacePosts.get(wsId, { headers: ownerHeaders });
             expect(scheduledView?.posts[postId]?.status).toBe("scheduled");
 
-            const rearmedJob = yield* waitForJob(harness.runtime, `pub_${wsId}_${postId}`);
+            const rearmedJob = yield* waitForJob(harness.runtime, publishJobId(wsId, postId).id);
             expect(rearmedJob?.status).toBe("pending");
 
             // Wait slightly past scheduledAt so job is due, then dispatch Round 2
@@ -1714,7 +1715,7 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
             ).toBe("TARGET_ALREADY_PUBLISHED");
 
             // Verify job still exists in OperationalStore for the completed retry post
-            const completedRetryJob = yield* store.getJob(`pub_${wsId}_${postId}`);
+            const completedRetryJob = yield* store.getJob(publishJobId(wsId, postId).id);
             expect(completedRetryJob?.status).toBe("completed");
           }).pipe(Effect.provide(sharedLayer));
         }).pipe(Effect.scoped);

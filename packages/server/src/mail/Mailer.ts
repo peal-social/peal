@@ -14,6 +14,7 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
+import { compositeKey } from "../shared/CompositeKey.ts";
 
 export const mailDeliveryFailuresTotal = Metric.counter("peal.mail.failures", {
   description: "Total transactional email delivery failures",
@@ -246,7 +247,14 @@ export const ReconnectAlertsLive = ReconnectAlerts.toLayer(
                   reconnectUrl,
                   workspaceName: args.workspaceId,
                 },
-                idempotencyKey: `reconnect-${args.workspaceId}-${args.socialAccountId}-${eventBucket}-${reasonDigest}-${recipient}`,
+                idempotencyKey: compositeKey(
+                  "reconnect",
+                  args.workspaceId,
+                  args.socialAccountId,
+                  eventBucket,
+                  reasonDigest,
+                  recipient,
+                ),
                 to: recipient,
               })
               .pipe(Effect.mapError((err) => new ReconnectAlertFailed({ reason: err.reason }))),

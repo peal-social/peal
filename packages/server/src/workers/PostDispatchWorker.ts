@@ -46,6 +46,15 @@ import {
 import { canPostFirstComment } from "../http/oauth/descriptors.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { MediaStorage, isSafeMediaObjectKey } from "../media/MediaStorage.ts";
+import { compositeKey } from "../shared/CompositeKey.ts";
+import type { JobId } from "./JobIds.ts";
+import {
+  enqueueJobOnce,
+  findJob,
+  liveVerificationJobId,
+  publishJobId,
+  webhookJobId,
+} from "./JobIds.ts";
 import { WEBHOOK_MAX_ATTEMPTS, WebhookDeliveryPayloadSchema } from "./WebhookDeliveryWorker.ts";
 import { enqueueWorkspaceWebhookEvent } from "./WebhookEmitter.ts";
 import {
@@ -349,39 +358,40 @@ const resolveNextWebhookOccurrence = (input: {
   readonly store: OperationalStore["Service"];
   readonly workspaceId: string;
 }): Effect.Effect<
-  { readonly eventId: string; readonly jobId: string; readonly occurrence: number },
+  { readonly eventId: string; readonly jobId: JobId; readonly occurrence: number },
   PublishDispatchFailed
 > =>
   Effect.gen(function* () {
-    const baseJobId = `wh_${input.endpointId}_${input.postId}_${input.eventType}`;
-    const baseEventId = `evt_${input.endpointId}_${input.postId}_${input.eventType}`;
+    const deliveryOf = (occurrence: number, identity: string | undefined) => ({
+      eventId: [
+        "evt",
+        input.endpointId,
+        input.postId,
+        input.eventType,
+        ...(identity === undefined ? [] : [identity]),
+      ].join("_"),
+      jobId: webhookJobId({
+        endpointId: input.endpointId,
+        eventType: input.eventType,
+        ...(identity === undefined ? {} : { identity }),
+        subjectId: input.postId,
+        workspaceId: input.workspaceId,
+      }),
+      occurrence,
+    });
 
     for (let occurrence = 1; occurrence <= MAX_WEBHOOK_OCCURRENCE_SCAN; occurrence += 1) {
-      const suffix = occurrence === 1 ? "" : `_${String(occurrence)}`;
-      const jobId = `${baseJobId}${suffix}`;
-      const eventId = `${baseEventId}${suffix}`;
-      const existing = yield* input.store
-        .getJob(jobId)
-        .pipe(Effect.mapError((err) => new PublishDispatchFailed({ reason: err.reason })));
+      const delivery = deliveryOf(occurrence, occurrence === 1 ? undefined : String(occurrence));
+      const existing = yield* findJob(input.store, input.workspaceId, delivery.jobId).pipe(
+        Effect.mapError((err) => new PublishDispatchFailed({ reason: err.reason })),
+      );
 
-      if (existing === null) {
-        return { eventId, jobId, occurrence };
-      }
-
-      if (
-        existing.workspaceId === input.workspaceId &&
-        (existing.status === "pending" || existing.status === "running")
-      ) {
-        return { eventId, jobId, occurrence };
+      if (existing === null || existing.status === "pending" || existing.status === "running") {
+        return delivery;
       }
     }
 
-    const fallbackSuffix = `_${String(input.nowMs)}`;
-    return {
-      eventId: `${baseEventId}${fallbackSuffix}`,
-      jobId: `${baseJobId}${fallbackSuffix}`,
-      occurrence: MAX_WEBHOOK_OCCURRENCE_SCAN + 1,
-    };
+    return deliveryOf(MAX_WEBHOOK_OCCURRENCE_SCAN + 1, String(input.nowMs));
   });
 
 const WebhookEnvelopePayloadSchema = Schema.fromJsonString(
@@ -499,7 +509,14 @@ const notifyPublishFailure = (input: {
               unconfirmed: input.unconfirmed,
               workspaceName: input.workspaceId,
             },
-            idempotencyKey: `post-failed-${input.postId}-${input.targetId}-${input.unconfirmed ? "u" : "f"}-${to}`,
+            idempotencyKey: compositeKey(
+              "post-failed",
+              input.workspaceId,
+              input.postId,
+              input.targetId,
+              input.unconfirmed ? "u" : "f",
+              to,
+            ),
             to,
           })
           .pipe(
@@ -1161,7 +1178,13 @@ const settleExpiredFinalAttemptJobs = (input: {
         );
         if (parsed === null) {
           yield* input.store
-            .failJob(expiredJob.id, "Malformed publishPost payload", null, expiredJob.attempts)
+            .failJob(
+              expiredJob.workspaceId,
+              expiredJob.id,
+              "Malformed publishPost payload",
+              null,
+              expiredJob.attempts,
+            )
             .pipe(
               catchAndWarnWorkerFailure({
                 entityId: expiredJob.id,
@@ -1199,6 +1222,7 @@ const settleExpiredFinalAttemptJobs = (input: {
         if (postSummary === undefined || postSummary.status !== "publishing") {
           yield* input.store
             .failJob(
+              expiredJob.workspaceId,
               expiredJob.id,
               expiredJob.lastError ?? FINAL_ATTEMPT_LEASE_EXPIRED_ERROR,
               null,
@@ -1248,6 +1272,7 @@ const settleExpiredFinalAttemptJobs = (input: {
         if (outcomes.every((item) => item.settled)) {
           yield* input.store
             .failJob(
+              expiredJob.workspaceId,
               expiredJob.id,
               expiredJob.lastError ?? FINAL_ATTEMPT_LEASE_EXPIRED_ERROR,
               null,
@@ -1363,15 +1388,17 @@ export const runPostDispatchOnce = (
           );
 
           if (parsed === null) {
-            yield* store.failJob(job.id, "Malformed publishPost payload", null, job.attempts).pipe(
-              catchAndWarnWorkerFailure({
-                entityId: job.id,
-                message: "Failed to mark malformed publishPost job as failed",
-                operation: "fail_job",
-                worker: "post-dispatch",
-                workspaceId: job.workspaceId,
-              }),
-            );
+            yield* store
+              .failJob(job.workspaceId, job.id, "Malformed publishPost payload", null, job.attempts)
+              .pipe(
+                catchAndWarnWorkerFailure({
+                  entityId: job.id,
+                  message: "Failed to mark malformed publishPost job as failed",
+                  operation: "fail_job",
+                  worker: "post-dispatch",
+                  workspaceId: job.workspaceId,
+                }),
+              );
 
             return;
           }
@@ -1398,6 +1425,7 @@ export const runPostDispatchOnce = (
             });
             yield* store
               .failJob(
+                job.workspaceId,
                 job.id,
                 `Transient WorkspacePosts.get error: ${String(postsViewResult.failure)}`,
                 canRetry ? nowMs + backoffMs : null,
@@ -1426,6 +1454,7 @@ export const runPostDispatchOnce = (
             const backoffMs = computePostDispatchBackoffMs(job.attempts);
             yield* store
               .failJob(
+                job.workspaceId,
                 job.id,
                 "WorkspacePosts view unavailable for scheduled post",
                 canRetry ? nowMs + backoffMs : null,
@@ -1452,7 +1481,7 @@ export const runPostDispatchOnce = (
 
           // Never publish cancelled, draft, or in-review posts (e.g., cancelled or edited after scheduling).
           if (postSummary !== undefined && postSummary.status === "cancelled") {
-            yield* store.completeJob(job.id, job.attempts).pipe(
+            yield* store.completeJob(job.workspaceId, job.id, job.attempts).pipe(
               catchAndWarnWorkerFailure({
                 entityId: job.id,
                 message: "Failed to complete skipped publishPost job",
@@ -1472,7 +1501,13 @@ export const runPostDispatchOnce = (
           ) {
             // Mark failed (not completed) so a later SchedulePost can re-arm the deterministic job ID.
             yield* store
-              .failJob(job.id, `Skipped publish: post is ${postSummary.status}`, null, job.attempts)
+              .failJob(
+                job.workspaceId,
+                job.id,
+                `Skipped publish: post is ${postSummary.status}`,
+                null,
+                job.attempts,
+              )
               .pipe(
                 catchAndWarnWorkerFailure({
                   entityId: job.id,
@@ -1491,7 +1526,7 @@ export const runPostDispatchOnce = (
             postSummary !== undefined &&
             postSummary.status === "published"
           ) {
-            yield* store.completeJob(job.id, job.attempts).pipe(
+            yield* store.completeJob(job.workspaceId, job.id, job.attempts).pipe(
               catchAndWarnWorkerFailure({
                 entityId: job.id,
                 message: "Failed to complete already-published publishPost job",
@@ -1631,6 +1666,7 @@ export const runPostDispatchOnce = (
               const backoffMs = computePostDispatchBackoffMs(job.attempts);
               yield* store
                 .failJob(
+                  job.workspaceId,
                   job.id,
                   "Post projection not yet visible in WorkspacePosts",
                   nowMs + backoffMs,
@@ -1651,7 +1687,13 @@ export const runPostDispatchOnce = (
             }
 
             yield* store
-              .failJob(job.id, "No publish targets available for post", null, job.attempts)
+              .failJob(
+                job.workspaceId,
+                job.id,
+                "No publish targets available for post",
+                null,
+                job.attempts,
+              )
               .pipe(
                 catchAndWarnWorkerFailure({
                   entityId: job.id,
@@ -1738,7 +1780,13 @@ export const runPostDispatchOnce = (
             const errTag = startResult.failure._tag;
             if (errTag === "HumanSessionRequired") {
               yield* store
-                .failJob(job.id, "Publish requires explicit human approval", null, job.attempts)
+                .failJob(
+                  job.workspaceId,
+                  job.id,
+                  "Publish requires explicit human approval",
+                  null,
+                  job.attempts,
+                )
                 .pipe(
                   catchAndWarnWorkerFailure({
                     entityId: job.id,
@@ -1756,7 +1804,13 @@ export const runPostDispatchOnce = (
               postSummary.status !== "publishing"
             ) {
               yield* store
-                .failJob(job.id, `StartPostPublishing rejected: ${errTag}`, null, job.attempts)
+                .failJob(
+                  job.workspaceId,
+                  job.id,
+                  `StartPostPublishing rejected: ${errTag}`,
+                  null,
+                  job.attempts,
+                )
                 .pipe(
                   catchAndWarnWorkerFailure({
                     entityId: job.id,
@@ -2337,26 +2391,31 @@ export const runPostDispatchOnce = (
                         workspaceId: parsed.workspaceId,
                       }),
                     );
-                    yield* store
-                      .enqueueJob({
+                    yield* enqueueJobOnce(
+                      store,
+                      liveVerificationJobId({
+                        postId: parsed.postId,
+                        targetId: target.targetId,
+                        workspaceId: parsed.workspaceId,
+                      }),
+                      {
                         fingerprint: null,
-                        id: `verify_${parsed.postId}_${target.targetId}`,
                         kind: "liveVerification",
                         maxAttempts: LIVE_VERIFICATION_MAX_ATTEMPTS,
                         payloadJson: verifyPayload,
                         runAtMs: nowMs + LIVE_VERIFICATION_DELAY_MS,
                         targetRef: target.targetId,
                         workspaceId: parsed.workspaceId,
-                      })
-                      .pipe(
-                        catchAndWarnWorkerFailure({
-                          entityId: target.targetId,
-                          message: "Failed to enqueue delayed liveVerification job",
-                          operation: "enqueue_live_verification",
-                          worker: "post-dispatch",
-                          workspaceId: parsed.workspaceId,
-                        }),
-                      );
+                      },
+                    ).pipe(
+                      catchAndWarnWorkerFailure({
+                        entityId: target.targetId,
+                        message: "Failed to enqueue delayed liveVerification job",
+                        operation: "enqueue_live_verification",
+                        worker: "post-dispatch",
+                        workspaceId: parsed.workspaceId,
+                      }),
+                    );
                   }
 
                   return;
@@ -2482,15 +2541,23 @@ export const runPostDispatchOnce = (
             // aggregate to `partialFailure` and drop a recovered sibling's `RecordTargetOutcome`.
             const nowMs = yield* Clock.currentTimeMillis;
             const backoffMs = computePostDispatchBackoffMs(job.attempts);
-            yield* store.failJob(job.id, lastTransientReason, nowMs + backoffMs, job.attempts).pipe(
-              catchAndWarnWorkerFailure({
-                entityId: job.id,
-                message: "Failed to reschedule publishPost job after transient failure",
-                operation: "fail_job",
-                worker: "post-dispatch",
-                workspaceId: parsed.workspaceId,
-              }),
-            );
+            yield* store
+              .failJob(
+                job.workspaceId,
+                job.id,
+                lastTransientReason,
+                nowMs + backoffMs,
+                job.attempts,
+              )
+              .pipe(
+                catchAndWarnWorkerFailure({
+                  entityId: job.id,
+                  message: "Failed to reschedule publishPost job after transient failure",
+                  operation: "fail_job",
+                  worker: "post-dispatch",
+                  workspaceId: parsed.workspaceId,
+                }),
+              );
             retriedJobs += 1;
           } else {
             let jobFailureReason: string | null = null;
@@ -2556,18 +2623,20 @@ export const runPostDispatchOnce = (
               });
             } else if (jobFailureReason !== null) {
               // Leave job in terminal `failed` status (not `completed`) so fixing and re-scheduling
-              // the post can re-arm `pub_${workspaceId}_${postId}` instead of being silently ignored.
-              yield* store.failJob(job.id, jobFailureReason, null, job.attempts).pipe(
-                catchAndWarnWorkerFailure({
-                  entityId: job.id,
-                  message: "Failed to mark publishPost job with target failure as failed",
-                  operation: "fail_job",
-                  worker: "post-dispatch",
-                  workspaceId: parsed.workspaceId,
-                }),
-              );
+              // the post can re-arm `publishJobId(workspaceId, postId)` instead of being silently ignored.
+              yield* store
+                .failJob(job.workspaceId, job.id, jobFailureReason, null, job.attempts)
+                .pipe(
+                  catchAndWarnWorkerFailure({
+                    entityId: job.id,
+                    message: "Failed to mark publishPost job with target failure as failed",
+                    operation: "fail_job",
+                    worker: "post-dispatch",
+                    workspaceId: parsed.workspaceId,
+                  }),
+                );
             } else {
-              yield* store.completeJob(job.id, job.attempts).pipe(
+              yield* store.completeJob(job.workspaceId, job.id, job.attempts).pipe(
                 catchAndWarnWorkerFailure({
                   entityId: job.id,
                   message: "Failed to complete publishPost job",
@@ -2611,9 +2680,11 @@ export const PublishDispatcherLive = PublishDispatcher.toLayer(
 
     return {
       cancelScheduledPublish: Effect.fn(function* (args) {
-        yield* store
-          .cancelJob(`pub_${args.workspaceId}_${args.postId}`)
-          .pipe(Effect.mapError((err) => new PublishDispatchFailed({ reason: err.reason })));
+        const { id, legacyId } = publishJobId(args.workspaceId, args.postId);
+        yield* Effect.forEach([id, legacyId], (jobId) => store.cancelJob(args.workspaceId, jobId), {
+          concurrency: 1,
+          discard: true,
+        }).pipe(Effect.mapError((err) => new PublishDispatchFailed({ reason: err.reason })));
 
         return { cancelled: true };
       }),
@@ -2652,9 +2723,15 @@ export const PublishDispatcherLive = PublishDispatcher.toLayer(
           endpoints,
           (endpoint) => {
             if (eventIdentity !== undefined) {
-              const jobId = `wh_${endpoint.id}_${args.postId}_${args.eventType}_${eventIdentity}`;
+              const jobId = webhookJobId({
+                endpointId: endpoint.id,
+                eventType: args.eventType,
+                identity: eventIdentity,
+                subjectId: args.postId,
+                workspaceId: args.workspaceId,
+              });
               const eventId = `evt_${endpoint.id}_${args.postId}_${args.eventType}_${eventIdentity}`;
-              return store.getJob(jobId).pipe(
+              return findJob(store, args.workspaceId, jobId).pipe(
                 Effect.mapBoth({
                   onFailure: (err) => new PublishDispatchFailed({ reason: err.reason }),
                   onSuccess: (existing) => ({
@@ -2662,7 +2739,7 @@ export const PublishDispatcherLive = PublishDispatcher.toLayer(
                     eventId,
                     jobId,
                     occurrence: 1,
-                    skip: existing !== null && existing.workspaceId === args.workspaceId,
+                    skip: existing !== null,
                   }),
                 }),
               );
@@ -2684,14 +2761,15 @@ export const PublishDispatcherLive = PublishDispatcher.toLayer(
           (highest, item) => Math.max(highest, item.occurrence),
           1,
         );
-        let auditId: string;
-        if (eventIdentity !== undefined) {
-          auditId = `aud_wh_${args.workspaceId}_${args.postId}_${args.eventType}_${eventIdentity}`;
-        } else if (maxOccurrence === 1) {
-          auditId = `aud_wh_${args.workspaceId}_${args.postId}_${args.eventType}`;
-        } else {
-          auditId = `aud_wh_${args.workspaceId}_${args.postId}_${args.eventType}_${String(maxOccurrence)}`;
-        }
+        const auditIdentity =
+          eventIdentity ?? (maxOccurrence === 1 ? undefined : String(maxOccurrence));
+        const auditId = compositeKey(
+          "aud_wh",
+          args.workspaceId,
+          args.postId,
+          args.eventType,
+          ...(auditIdentity === undefined ? [] : [auditIdentity]),
+        );
 
         yield* store
           .recordAuditEvent({
@@ -2753,18 +2831,15 @@ export const PublishDispatcherLive = PublishDispatcher.toLayer(
                 }),
               );
 
-              yield* store
-                .enqueueJob({
-                  fingerprint: null,
-                  id: jobId,
-                  kind: "webhookDelivery",
-                  maxAttempts: WEBHOOK_MAX_ATTEMPTS,
-                  payloadJson: deliveryPayloadJson,
-                  runAtMs: nowMs,
-                  targetRef: endpoint.id,
-                  workspaceId: args.workspaceId,
-                })
-                .pipe(Effect.mapError((err) => new PublishDispatchFailed({ reason: err.reason })));
+              yield* enqueueJobOnce(store, jobId, {
+                fingerprint: null,
+                kind: "webhookDelivery",
+                maxAttempts: WEBHOOK_MAX_ATTEMPTS,
+                payloadJson: deliveryPayloadJson,
+                runAtMs: nowMs,
+                targetRef: endpoint.id,
+                workspaceId: args.workspaceId,
+              }).pipe(Effect.mapError((err) => new PublishDispatchFailed({ reason: err.reason })));
             }),
           { concurrency: 4, discard: true },
         );
@@ -2798,18 +2873,15 @@ export const PublishDispatcherLive = PublishDispatcher.toLayer(
             workspaceId: args.workspaceId,
           }),
         );
-        yield* store
-          .enqueueJob({
-            fingerprint: null,
-            id: `verify_${args.postId}_${args.targetId}`,
-            kind: "liveVerification",
-            maxAttempts: LIVE_VERIFICATION_MAX_ATTEMPTS,
-            payloadJson,
-            runAtMs: nowMs + LIVE_VERIFICATION_DELAY_MS,
-            targetRef: args.targetId,
-            workspaceId: args.workspaceId,
-          })
-          .pipe(Effect.mapError((err) => new PublishDispatchFailed({ reason: err.reason })));
+        yield* enqueueJobOnce(store, liveVerificationJobId(args), {
+          fingerprint: null,
+          kind: "liveVerification",
+          maxAttempts: LIVE_VERIFICATION_MAX_ATTEMPTS,
+          payloadJson,
+          runAtMs: nowMs + LIVE_VERIFICATION_DELAY_MS,
+          targetRef: args.targetId,
+          workspaceId: args.workspaceId,
+        }).pipe(Effect.mapError((err) => new PublishDispatchFailed({ reason: err.reason })));
 
         return { queued: true };
       }),
@@ -2829,18 +2901,15 @@ export const PublishDispatcherLive = PublishDispatcher.toLayer(
           }),
         );
 
-        yield* store
-          .enqueueJob({
-            fingerprint: null,
-            id: `pub_${args.workspaceId}_${args.postId}`,
-            kind: "publishPost",
-            maxAttempts: 3,
-            payloadJson,
-            runAtMs,
-            targetRef: args.postId,
-            workspaceId: args.workspaceId,
-          })
-          .pipe(Effect.mapError((err) => new PublishDispatchFailed({ reason: err.reason })));
+        yield* enqueueJobOnce(store, publishJobId(args.workspaceId, args.postId), {
+          fingerprint: null,
+          kind: "publishPost",
+          maxAttempts: 3,
+          payloadJson,
+          runAtMs,
+          targetRef: args.postId,
+          workspaceId: args.workspaceId,
+        }).pipe(Effect.mapError((err) => new PublishDispatchFailed({ reason: err.reason })));
 
         return { queued: true };
       }),

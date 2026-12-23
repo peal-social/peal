@@ -559,47 +559,55 @@ describe("PR D: domain and REST webhook emitters", () => {
           Record<(typeof ALL_18_NEW_EVENT_TYPES)[number], readonly string[]>
         > = {
           "ad_change.approved": [
-            `wh_${endpointId}_${propRollback}_ad_change.approved_seq_2`,
-            `wh_${endpointId}_${propFail}_ad_change.approved_seq_2`,
+            `wh:${wsId}:${endpointId}:${propRollback}:ad_change.approved:seq_2`,
+            `wh:${wsId}:${endpointId}:${propFail}:ad_change.approved:seq_2`,
           ],
-          "ad_change.failed": [`wh_${endpointId}_${propFail}_ad_change.failed_seq_3`],
+          "ad_change.failed": [`wh:${wsId}:${endpointId}:${propFail}:ad_change.failed:seq_3`],
           "ad_change.proposed": [
-            `wh_${endpointId}_${propRollback}_ad_change.proposed_seq_1`,
-            `wh_${endpointId}_${propFail}_ad_change.proposed_seq_1`,
-            `wh_${endpointId}_${propReject}_ad_change.proposed_seq_1`,
+            `wh:${wsId}:${endpointId}:${propRollback}:ad_change.proposed:seq_1`,
+            `wh:${wsId}:${endpointId}:${propFail}:ad_change.proposed:seq_1`,
+            `wh:${wsId}:${endpointId}:${propReject}:ad_change.proposed:seq_1`,
           ],
-          "ad_change.rejected": [`wh_${endpointId}_${propReject}_ad_change.rejected_seq_2`],
-          "ad_change.rolled_back": [`wh_${endpointId}_${propRollback}_ad_change.rolled_back_seq_5`],
+          "ad_change.rejected": [`wh:${wsId}:${endpointId}:${propReject}:ad_change.rejected:seq_2`],
+          "ad_change.rolled_back": [
+            `wh:${wsId}:${endpointId}:${propRollback}:ad_change.rolled_back:seq_5`,
+          ],
           "ad_change.updated": [
-            `wh_${endpointId}_${propRollback}_ad_change.updated_seq_2`,
-            `wh_${endpointId}_${propRollback}_ad_change.updated_seq_3`,
-            `wh_${endpointId}_${propRollback}_ad_change.updated_seq_4`,
-            `wh_${endpointId}_${propRollback}_ad_change.updated_seq_5`,
-            `wh_${endpointId}_${propFail}_ad_change.updated_seq_2`,
-            `wh_${endpointId}_${propFail}_ad_change.updated_seq_3`,
-            `wh_${endpointId}_${propReject}_ad_change.updated_seq_2`,
+            `wh:${wsId}:${endpointId}:${propRollback}:ad_change.updated:seq_2`,
+            `wh:${wsId}:${endpointId}:${propRollback}:ad_change.updated:seq_3`,
+            `wh:${wsId}:${endpointId}:${propRollback}:ad_change.updated:seq_4`,
+            `wh:${wsId}:${endpointId}:${propRollback}:ad_change.updated:seq_5`,
+            `wh:${wsId}:${endpointId}:${propFail}:ad_change.updated:seq_2`,
+            `wh:${wsId}:${endpointId}:${propFail}:ad_change.updated:seq_3`,
+            `wh:${wsId}:${endpointId}:${propReject}:ad_change.updated:seq_2`,
           ],
-          "ad_change.verified": [`wh_${endpointId}_${propRollback}_ad_change.verified_seq_3`],
-          "connection.connected": [`wh_${endpointId}_${saId}_connection.connected_seq_1`],
+          "ad_change.verified": [
+            `wh:${wsId}:${endpointId}:${propRollback}:ad_change.verified:seq_3`,
+          ],
+          "connection.connected": [`wh:${wsId}:${endpointId}:${saId}:connection.connected:seq_1`],
           "connection.reauth_required": [
-            `wh_${endpointId}_${saId}_connection.reauth_required_seq_2`,
-            `wh_${endpointId}_${saId}_connection.reauth_required_seq_3`,
+            `wh:${wsId}:${endpointId}:${saId}:connection.reauth_required:seq_2`,
+            `wh:${wsId}:${endpointId}:${saId}:connection.reauth_required:seq_3`,
           ],
-          "connection.revoked": [`wh_${endpointId}_${saId}_connection.revoked_seq_4`],
-          "media.ready": [`wh_${endpointId}_${mediaId}_media.ready_ready`],
-          "post.finished": [`wh_${endpointId}_${postId}_post.finished_seq_5`],
-          "post.partial": [`wh_${endpointId}_${postId}_post.partial_seq_5`],
-          "review.batch_created": [`wh_${endpointId}_${batchId}_review.batch_created_seq_1`],
+          "connection.revoked": [`wh:${wsId}:${endpointId}:${saId}:connection.revoked:seq_4`],
+          "media.ready": [`wh:${wsId}:${endpointId}:${mediaId}:media.ready:ready`],
+          "post.finished": [`wh:${wsId}:${endpointId}:${postId}:post.finished:seq_5`],
+          "post.partial": [`wh:${wsId}:${endpointId}:${postId}:post.partial:seq_5`],
+          "review.batch_created": [
+            `wh:${wsId}:${endpointId}:${batchId}:review.batch_created:seq_1`,
+          ],
           "review.decision_recorded": [
-            `wh_${endpointId}_${batchId}_review.decision_recorded_seq_2`,
+            `wh:${wsId}:${endpointId}:${batchId}:review.decision_recorded:seq_2`,
           ],
-          "social_account.connected": [`wh_${endpointId}_${saId}_social_account.connected_seq_1`],
+          "social_account.connected": [
+            `wh:${wsId}:${endpointId}:${saId}:social_account.connected:seq_1`,
+          ],
           "social_account.disconnected": [
-            `wh_${endpointId}_${saId}_social_account.disconnected_seq_4`,
+            `wh:${wsId}:${endpointId}:${saId}:social_account.disconnected:seq_4`,
           ],
           "social_account.reconnect_required": [
-            `wh_${endpointId}_${saId}_social_account.reconnect_required_seq_2`,
-            `wh_${endpointId}_${saId}_social_account.reconnect_required_seq_3`,
+            `wh:${wsId}:${endpointId}:${saId}:social_account.reconnect_required:seq_2`,
+            `wh:${wsId}:${endpointId}:${saId}:social_account.reconnect_required:seq_3`,
           ],
         };
 
@@ -611,7 +619,7 @@ describe("PR D: domain and REST webhook emitters", () => {
           );
           expect(entries.map((entry) => entry.id).toSorted()).toEqual([...expectedIds].toSorted());
           for (const entry of entries) {
-            expect(entry.envelope.event_id).toBe(entry.id.replace(/^wh_/u, "evt_"));
+            expect(entry.envelope.event_id).toBe(`evt_${entry.id.split(":").slice(2).join("_")}`);
             expect(entry.envelope.data.workspaceId).toBe(wsId);
           }
         }
@@ -1578,7 +1586,7 @@ describe("PR D: domain and REST webhook emitters", () => {
       );
 
       const uploadedJob = jobs.find(
-        (j) => j.id === `wh_wh_ep_rest_${uploadedMediaId}_media.ready_ready`,
+        (j) => j.id === `wh:${wsId}:wh_ep_rest:${uploadedMediaId}:media.ready:ready`,
       );
       expect(uploadedJob).toBeDefined();
       if (uploadedJob !== undefined) {
@@ -1586,7 +1594,7 @@ describe("PR D: domain and REST webhook emitters", () => {
       }
 
       const fromUrlJob = jobs.find(
-        (j) => j.id === `wh_wh_ep_rest_${fromUrlMediaId}_media.ready_ready`,
+        (j) => j.id === `wh:${wsId}:wh_ep_rest:${fromUrlMediaId}:media.ready:ready`,
       );
       expect(fromUrlJob).toBeDefined();
       if (fromUrlJob !== undefined) {
