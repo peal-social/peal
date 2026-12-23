@@ -1,5 +1,4 @@
 ---
-import AsciiField from "../primitives/ascii-field.astro";
 import SectionFrame from "./section-frame.astro";
 
 export interface Props {
@@ -11,13 +10,6 @@ const { paragraphs } = Astro.props;
 ---
 
 <SectionFrame innerClass="px-gutter py-[88px] sm:py-[120px] lg:py-[160px]">
-  <Fragment slot="backdrop">
-    <AsciiField variant="manifesto-wings" />
-    <div
-      class="absolute inset-0 bg-[radial-gradient(66%_72%_at_50%_50%,var(--background)_44%,color-mix(in_srgb,var(--background)_70%,transparent)_70%,transparent_100%)]"
-    ></div>
-  </Fragment>
-
   <div class="max-w-[680px] space-y-7 text-[24px] leading-[1.25] font-medium tracking-[-0.025em] sm:space-y-9 sm:text-[34px] lg:mx-auto">
     {paragraphs.map((lines, index) => (
       <p class:list={["text-pretty", index === 0 ? "text-foreground" : "text-muted-foreground"]}>

@@ -11,6 +11,7 @@ import EditorialStatement from "../../components/blocks/editorial-statement.astr
 import FaqSplit from "../../components/blocks/faq-split.astro";
 import FeatureAppWindow from "../../components/blocks/feature-app-window.astro";
 import FeatureSplitBand from "../../components/blocks/feature-split-band.astro";
+import FounderNote from "../../components/blocks/founder-note.astro";
 import HeroShowcase from "../../components/blocks/hero-showcase.astro";
 import LegalHubGrid from "../../components/blocks/legal-hub-grid.astro";
 import PageHero from "../../components/blocks/page-hero.astro";
@@ -300,6 +301,9 @@ const sampleBlogPost = {
         posts={[sampleBlogPost, { ...sampleBlogPost, category: "self-hosting", title: "2-Container Self-Hosting", visual: "self-host" }, { ...sampleBlogPost, category: "mcp", title: "Remote MCP Safety", visual: "mcp" }]}
         cols={3}
       />
+
+      <!-- Off the home page for now. To bring it back, add it to pages/index.astro. -->
+      <FounderNote />
 
       <LegalHubGrid items={legalHubItems} />
 

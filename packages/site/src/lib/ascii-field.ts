@@ -6,11 +6,7 @@ import {
   decodeAsciiField,
 } from "./ascii-field-frames.ts";
 
-export type AsciiFieldVariant =
-  | "horizon"
-  | "manifesto-wings"
-  | "radar-wings"
-  | "subpage-horizon";
+export type AsciiFieldVariant = "horizon" | "radar-wings" | "subpage-horizon";
 
 // Pure Swiss typographic micro-ramp (no chunky @/%/& blobs)
 const GLYPH_RAMP = " ·.:;-~==++***##";
@@ -88,7 +84,7 @@ interface VariantProfile {
   readonly fieldA: AsciiFieldId;
   readonly fieldB: AsciiFieldId;
   readonly intensityScale: number;
-  readonly maskMode: "aperture" | "horizon" | "manifesto";
+  readonly maskMode: "aperture" | "horizon";
   readonly morphSpeed: number;
   readonly startRowFraction: number;
   readonly waveSpeed: number;
@@ -104,16 +100,6 @@ const VARIANT_PROFILES: Readonly<Record<AsciiFieldVariant, VariantProfile>> = {
     morphSpeed: 0.32,
     startRowFraction: 0.34,
     waveSpeed: 1,
-  },
-  "manifesto-wings": {
-    anchorY: "center",
-    fieldA: "orbital-wings",
-    fieldB: "converging-streams",
-    intensityScale: 0.56,
-    maskMode: "manifesto",
-    morphSpeed: 0.22,
-    startRowFraction: 0.04,
-    waveSpeed: 0.72,
   },
   "radar-wings": {
     anchorY: "center",
@@ -229,7 +215,6 @@ const getDecodedField = (id: AsciiFieldId): DecodedAsciiField => {
 const parseVariant = (raw: string | undefined): AsciiFieldVariant => {
   switch (raw) {
     case "horizon":
-    case "manifesto-wings":
     case "radar-wings":
     case "subpage-horizon": {
       return raw;
@@ -340,22 +325,12 @@ const computeSpatialMask = (
     return smoothstep(0.36, 0.56, ny + Math.abs(nx - 0.5) * 0.28);
   }
 
-  if (maskMode === "aperture") {
-    // Keep the central 498px concentric radar aperture serene while wings glow crisply
-    const radial = Math.hypot((nx - 0.5) / 0.24, (ny - 0.5) / 0.42);
-    const centerCarve = smoothstep(0.74, 1.18, radial);
-    const verticalFeather = smoothstep(0, 0.14, ny) * smoothstep(1, 0.78, ny);
+  // Keep the central 498px concentric radar aperture serene while wings glow crisply
+  const radial = Math.hypot((nx - 0.5) / 0.24, (ny - 0.5) / 0.42);
+  const centerCarve = smoothstep(0.74, 1.18, radial);
+  const verticalFeather = smoothstep(0, 0.14, ny) * smoothstep(1, 0.78, ny);
 
-    return centerCarve * verticalFeather;
-  }
-
-  // Whisper-quiet flanking presence leaving the centered statement untouched
-  const flank = smoothstep(0.24, 0.44, Math.abs(nx - 0.5));
-
-  const verticalFeather =
-    smoothstep(0.04, 0.24, ny) * smoothstep(0.96, 0.74, ny);
-
-  return flank * verticalFeather;
+  return centerCarve * verticalFeather;
 };
 
 const computeTone = (
