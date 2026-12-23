@@ -29,7 +29,11 @@ import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { MediaStorage, isSafeMediaObjectKey } from "../media/MediaStorage.ts";
 import { stripTrailingSlashes } from "../shared/ServerHelpers.ts";
-import { ConnectVisitorMetadataSchema, ReviewVisitorMetadataSchema } from "./DomainSync.ts";
+import {
+  ConnectVisitorMetadataSchema,
+  ReviewVisitorMetadataSchema,
+  workspaceMemberMarkKey,
+} from "./DomainSync.ts";
 import {
   randomTokenHex,
   readBoundedJsonBody,
@@ -299,7 +303,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
         const workspaceId = body.workspaceId ?? WorkspaceId.make(`ws_${randomTokenHex(8)}`);
         const timeZone = body.timeZone ?? TimeZone.make("UTC");
 
-        yield* peal
+        const receipt = yield* peal
           .CreateWorkspace(
             new CreateWorkspace({
               name: body.name,
@@ -348,27 +352,44 @@ export const PublicVisitorRoutes = HttpRouter.use(
           resolvedMfaEnabled = human.actor.via.secondFactor;
         }
 
+        const profile = {
+          email: resolvedEmail,
+          mfaEnabled: resolvedMfaEnabled,
+          name: resolvedUserName,
+          userId: human.userId,
+          workspaceId,
+        };
+
+        // Domain sync has normally written the membership by now. This covers a sync that failed,
+        // and only while nothing newer than the creation has been recorded.
         yield* store
-          .upsertMembership({
-            email: resolvedEmail,
-            mfaEnabled: resolvedMfaEnabled,
-            name: resolvedUserName,
-            role: "owner",
-            userId: human.userId,
-            workspaceId,
-          })
+          .applyAtVersion(
+            {
+              key: workspaceMemberMarkKey(workspaceId, human.userId),
+              version: receipt.version,
+              workspaceId,
+            },
+            store.upsertMembership({ ...profile, role: "owner" }),
+          )
           .pipe(Effect.ignore);
 
-        yield* store
-          .upsertWorkspaceBilling({
-            billingEnabled: config.billingEnabled,
-            byoXAppConfigured: false,
-            stripeCustomerId: null,
-            stripeSubscriptionId: null,
-            tier: "free",
-            workspaceId,
-          })
-          .pipe(Effect.ignore);
+        yield* Effect.gen(function* () {
+          const membership = yield* store.getMembership(workspaceId, human.userId);
+          if (membership !== null) {
+            yield* store.upsertMembership({ ...profile, role: membership.role });
+          }
+
+          if ((yield* store.getWorkspaceBilling(workspaceId)) === null) {
+            yield* store.upsertWorkspaceBilling({
+              billingEnabled: config.billingEnabled,
+              byoXAppConfigured: false,
+              stripeCustomerId: null,
+              stripeSubscriptionId: null,
+              tier: "free",
+              workspaceId,
+            });
+          }
+        }).pipe(Effect.ignore);
 
         yield* recordOwnerAudit({
           action: "workspace.bootstrapped",

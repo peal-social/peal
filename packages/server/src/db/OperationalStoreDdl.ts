@@ -29,6 +29,7 @@ export const REQUIRED_OPERATIONAL_RELATIONS: readonly string[] = [
   "peal_workspace_billing",
   "peal_token_health_alerts",
   "peal_media_assets",
+  "peal_domain_sync_marks",
   "idx_peal_enterprise_scim_token",
   "idx_peal_scheduled_jobs_running_lease",
 ];
@@ -46,6 +47,7 @@ export const ensureOperationalTables = (
       execute: () => sql`
         SELECT (
           to_regclass('peal_media_assets') IS NOT NULL
+          AND to_regclass('peal_domain_sync_marks') IS NOT NULL
           AND to_regclass('idx_peal_scheduled_jobs_running_lease') IS NOT NULL
           AND to_regclass('idx_peal_enterprise_scim_token') IS NOT NULL
           AND EXISTS (
@@ -403,6 +405,15 @@ export const ensureOperationalTables = (
       )
     `;
 
+    yield* sql`
+      CREATE TABLE IF NOT EXISTS peal_domain_sync_marks (
+        mark_key TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        version BIGINT NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )
+    `;
+
     // Secondary indexes for high-frequency worker, auth, and audit queries.
     // Partial indexes replace redundant full indexes on peal_scheduled_jobs.
     yield* sql`DROP INDEX IF EXISTS idx_peal_scheduled_jobs_due`;
@@ -419,6 +430,7 @@ export const ensureOperationalTables = (
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_oauth_apps_ws ON peal_oauth_apps (workspace_id)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_webhook_endpoints_ws ON peal_webhook_endpoints (workspace_id, revoked)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_visitor_tokens_ws_res ON peal_visitor_tokens (workspace_id, kind, resource_id)`;
+    yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_domain_sync_marks_ws ON peal_domain_sync_marks (workspace_id)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_media_assets_ws ON peal_media_assets (workspace_id)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_enterprise_scim_token ON peal_enterprise_scim (token_hash) WHERE enabled = true`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_scheduled_jobs_ws ON peal_scheduled_jobs (workspace_id)`;

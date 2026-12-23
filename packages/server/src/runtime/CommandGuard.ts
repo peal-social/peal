@@ -1,0 +1,236 @@
+import * as Domain from "@alchemy.run/domain";
+import type { Any as AnyAggregate, ClientImpl } from "@alchemy.run/domain/Aggregate";
+import { predict, targetOf } from "@alchemy.run/domain/Aggregate";
+import { Internals } from "@alchemy.run/domain/Model";
+import type { Actor } from "@peal/domain";
+import {
+  ApproveAdChange,
+  CurrentActor,
+  Forbidden,
+  HumanSessionRequired,
+  InvalidConnectToken,
+  InvalidReviewToken,
+  NotSignedIn,
+  Peal,
+  requireInteractiveHumanOwner,
+  WorkspaceState,
+} from "@peal/domain";
+import * as Cause from "effect/Cause";
+import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import { sha256Hex } from "../db/OperationalStore.ts";
+
+type Command = Parameters<ClientImpl["send"]>[0];
+
+const isAuthorizationFailure = Schema.is(
+  Schema.Union([
+    Forbidden,
+    HumanSessionRequired,
+    InvalidConnectToken,
+    InvalidReviewToken,
+    NotSignedIn,
+  ]),
+);
+const RefusalSchema = Schema.Struct({ _tag: Schema.String });
+const isRefusal = Schema.is(RefusalSchema);
+const isCommandIdReused = Schema.is(Domain.CommandIdReused);
+const isWorkspaceState = Schema.is(WorkspaceState);
+const isApproveAdChange = Schema.is(ApproveAdChange);
+const encodeInput = Schema.encodeUnknownEffect(
+  Schema.fromJsonString(Schema.toCodecJson(ApproveAdChange)),
+);
+const encodeIdParts = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(Schema.String)));
+
+/**
+ * Who a command id belongs to. A person keeps their ids when they join, leave or change role in a
+ * workspace; an API key and an OAuth client each have their own, even when they act for the same
+ * person. `null` for the server's own calls, whose ids callers cannot reach.
+ */
+const principalOf = (actor: Actor): string | null =>
+  Match.value(actor).pipe(
+    Match.tag("Member", (member) =>
+      Match.value(member.via).pipe(
+        Match.tag("Session", () => `user:${member.userId}`),
+        Match.tag("ApiKey", (via) => `apiKey:${via.apiKeyId}`),
+        Match.tag("OAuthMcp", (via) => `oauth:${via.clientId}:${member.userId}`),
+        Match.exhaustive,
+      ),
+    ),
+    Match.tag("Person", (person) => `user:${person.userId}`),
+    Match.tag("Visitor", (visitor) => `visitor:${visitor.tokenDigest}`),
+    Match.tag("System", () => null),
+    Match.exhaustive,
+  );
+
+/**
+ * The id a caller's command is stored under. Hashing the caller in keeps one caller's id from
+ * answering another's, and keeps every caller away from the ids the library makes up for commands
+ * sent without one.
+ */
+const boundCommandId = (parts: readonly string[]): Effect.Effect<string> =>
+  encodeIdParts(parts).pipe(
+    Effect.orDie,
+    Effect.flatMap(sha256Hex),
+    Effect.map((digest) => `cmd_${digest}`),
+  );
+
+type Receipt = Effect.Success<ReturnType<ClientImpl["send"]>>;
+type SendOptions = Parameters<ClientImpl["send"]>[1];
+
+/** What a refused command fails with. */
+type Refusal = typeof RefusalSchema.Type;
+
+/** The library's client as it is: what `send` fails with is left untyped, though always tagged. */
+interface UntypedSender {
+  readonly send: (
+    command: Command,
+    options?: SendOptions,
+  ) => Effect.Effect<Receipt, NonNullable<Schema.Top["Type"]> | null | undefined>;
+}
+
+const send = (
+  client: UntypedSender,
+  command: Command,
+  options: SendOptions,
+): Effect.Effect<Receipt, Refusal> =>
+  client.send(command, options).pipe(
+    Effect.matchEffect({
+      onFailure: (error) => (isRefusal(error) ? Effect.fail(error) : Effect.die(error)),
+      onSuccess: Effect.succeed,
+    }),
+  );
+
+/**
+ * Refuses a command its caller may not send now, judged by the aggregate's own `decide` on the
+ * current state. The library answers a resent command from its receipt without deciding again, so
+ * nothing else would notice that the caller has since lost access. Only a refusal to authorize
+ * counts: a genuine retry is expected to find its work already done.
+ */
+const authorizeAgainstState = (
+  aggregate: AnyAggregate,
+  client: ClientImpl,
+  command: Command,
+  actor: Actor,
+): Effect.Effect<void, Refusal> =>
+  Effect.gen(function* () {
+    const state = yield* client.get(targetOf(aggregate, command));
+    const now = yield* DateTime.now;
+    const outcome = predict(aggregate, state, command, {
+      context: Context.make(CurrentActor, actor),
+      now,
+    });
+
+    if (outcome._tag === "Unpredictable") {
+      return yield* Effect.die(Cause.squash(outcome.cause));
+    }
+    if (outcome._tag === "Rejected" && isAuthorizationFailure(outcome.rejection)) {
+      return yield* outcome.rejection;
+    }
+  });
+
+/** A decision reads several aggregates, so its access rule is stated here. Unlisted ones are refused. */
+const authorizeDecision = (command: Command, actor: Actor): Effect.Effect<void, Refusal> =>
+  isApproveAdChange(command)
+    ? requireInteractiveHumanOwner(command.workspaceId, "approve an ad change proposal").pipe(
+        Effect.provideService(CurrentActor, actor),
+        Effect.asVoid,
+      )
+    : Effect.fail(new Forbidden({ reason: `${command._tag} cannot be sent with a commandId.` }));
+
+/** Commands that need no workspace role because they are how a person gets one. */
+const MEMBERSHIP_GRANTING_COMMANDS: ReadonlySet<string> = new Set([
+  "AcceptInvitation",
+  "CreateWorkspace",
+]);
+
+/** The receipt of joining a workspace is only for someone who is still in it. */
+const requireStillMember = (
+  workspace: AnyAggregate,
+  client: ClientImpl,
+  command: Command,
+  actor: Actor,
+): Effect.Effect<void, Forbidden> =>
+  Effect.gen(function* () {
+    const state = yield* client.get(targetOf(workspace, command));
+    const members = isWorkspaceState(state) && state._tag === "Active" ? state.members : {};
+    const userId = actor._tag === "Member" || actor._tag === "Person" ? actor.userId : undefined;
+
+    if (userId === undefined || members[userId] === undefined) {
+      return yield* new Forbidden({ reason: "You are no longer a member of this workspace." });
+    }
+  });
+
+const sendAsCaller = (
+  client: ClientImpl,
+  command: Command,
+  actor: Actor,
+  commandId: string,
+  principal: string,
+) =>
+  Effect.gen(function* () {
+    const aggregate = Peal.aggregates.find(
+      (candidate) => targetOf(candidate, command) !== undefined,
+    );
+    yield* aggregate === undefined
+      ? authorizeDecision(command, actor)
+      : authorizeAgainstState(aggregate, client, command, actor);
+
+    // The library checks an aggregate's resends against the first input, but not a decision's.
+    const input = aggregate === undefined ? [yield* encodeInput(command).pipe(Effect.orDie)] : [];
+    const boundId = yield* boundCommandId([principal, commandId, ...input]);
+    const receipt = yield* send(client, command, { commandId: boundId }).pipe(
+      Effect.mapError((error) =>
+        isCommandIdReused(error) ? Domain.CommandIdReused.make({ commandId }) : error,
+      ),
+    );
+
+    if (aggregate !== undefined && MEMBERSHIP_GRANTING_COMMANDS.has(command._tag)) {
+      yield* requireStillMember(aggregate, client, command, actor);
+    }
+
+    return receipt;
+  });
+
+const guardClient = (client: ClientImpl): ClientImpl => ({
+  ...client,
+  send: (command, options) => {
+    const commandId = options?.commandId;
+    if (commandId === undefined) {
+      return send(client, command, options);
+    }
+
+    return Effect.gen(function* () {
+      const actor = yield* Effect.serviceOption(CurrentActor);
+      if (Option.isNone(actor)) {
+        return yield* new NotSignedIn();
+      }
+
+      const principal = principalOf(actor.value);
+
+      return principal === null
+        ? yield* send(client, command, options)
+        : yield* sendAsCaller(client, command, actor.value, commandId, principal);
+    });
+  },
+});
+
+/**
+ * Makes a caller-supplied `commandId` safe to answer from a stored receipt, for every surface that
+ * serves the hosted model (`/v1`, `/rpc`, `/api/mcp` and in-process clients). An id belongs to the
+ * caller who chose it, and a resend is authorized again before the first answer is returned.
+ * Policies send through their aggregate, not through here.
+ */
+export const CommandGuardLive: Layer.Layer<Internals, never, Internals> = Layer.effect(
+  Internals,
+  Effect.map(Internals, (internals) => ({
+    ...internals,
+    commands: new Map(
+      [...internals.commands].map(([tag, client]) => [tag, guardClient(client)] as const),
+    ),
+  })),
+);

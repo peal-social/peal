@@ -562,6 +562,17 @@ export interface OperationalStoreShape {
     record: WebhookEndpointRecord,
   ) => Effect.Effect<void, OperationalStoreError>;
 
+  // Domain sync
+  /**
+   * Runs `apply` and records `mark` together, or does neither. Skips `apply` and answers
+   * `false` when the record already followed the domain to `mark.version` or past it, so an
+   * older state can never replace a newer one.
+   */
+  readonly applyAtVersion: <E>(
+    mark: DomainSyncMark,
+    apply: Effect.Effect<void, E>,
+  ) => Effect.Effect<boolean, E | OperationalStoreError>;
+
   // Durable Visitor Tokens (/review/:token, /connect/:token)
   readonly findVisitorTokenByHash: (
     tokenHash: string,
@@ -630,6 +641,16 @@ export interface OperationalStoreShape {
     readonly cooldownMs: number;
     readonly workspaceId: string;
   }) => Effect.Effect<boolean, OperationalStoreError>;
+}
+
+/**
+ * How far one operational record has followed the domain: the version of the latest commit its
+ * content includes. Kept per record, because one stream (a workspace) feeds several (each member).
+ */
+export interface DomainSyncMark {
+  readonly key: string;
+  readonly version: number;
+  readonly workspaceId: string;
 }
 
 export class OperationalStore extends Context.Service<OperationalStore, OperationalStoreShape>()(

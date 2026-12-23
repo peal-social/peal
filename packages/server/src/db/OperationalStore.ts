@@ -12,6 +12,7 @@ export {
   type AuditEventRecord,
   type ByoXAppRecord,
   type DeveloperLogRecord,
+  type DomainSyncMark,
   type EncryptedOAuthTokenRecord,
   type EnterpriseOAuthAppRecord,
   type EnterpriseSamlRecord,

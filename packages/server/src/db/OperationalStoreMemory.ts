@@ -3,11 +3,13 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
+import * as Semaphore from "effect/Semaphore";
 import type {
   ApiKeyAuthContextRecord,
   AuditEventRecord,
   ByoXAppRecord,
   DeveloperLogRecord,
+  DomainSyncMark,
   EncryptedOAuthTokenRecord,
   EnterpriseOAuthAppRecord,
   EnterpriseSamlRecord,
@@ -225,8 +227,25 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
   OperationalStore,
   Effect.gen(function* () {
     const stateRef = yield* Ref.make<MemoryStoreState>(emptyMemoryState);
+    const syncMarks = new Map<string, DomainSyncMark>();
+    const syncMarkLock = Semaphore.makeUnsafe(1);
 
     return {
+      applyAtVersion: (mark, apply) =>
+        syncMarkLock.withPermits(1)(
+          Effect.suspend(() => {
+            const current = syncMarks.get(mark.key);
+            if (current !== undefined && current.version >= mark.version) {
+              return Effect.succeed(false);
+            }
+
+            return Effect.map(apply, () => {
+              syncMarks.set(mark.key, mark);
+              return true;
+            });
+          }),
+        ),
+
       cancelJob: (jobId) =>
         Ref.update(stateRef, (state) => {
           const entry = state.jobs.get(jobId);
@@ -609,6 +628,12 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
 
       deleteWorkspaceData: (workspaceId) =>
         Ref.modify(stateRef, (state) => {
+          for (const mark of syncMarks.values()) {
+            if (mark.workspaceId === workspaceId) {
+              syncMarks.delete(mark.key);
+            }
+          }
+
           const nextMemberships = new Map(
             Array.from(state.memberships.entries()).filter(
               ([, rec]) => rec.workspaceId !== workspaceId,
@@ -1270,7 +1295,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
                       lastUsedAtIso: record.lastUsedAtIso ?? existing.lastUsedAtIso,
                       name: record.name,
                       prefix: record.prefix,
-                      revoked: record.revoked,
+                      revoked: existing.revoked || record.revoked,
                       role: record.role,
                       scopes: record.scopes,
                       secretHash: record.secretHash,
@@ -1362,7 +1387,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
                       ...existing,
                       expiresAtMs: record.expiresAtMs,
                       metadataJson: record.metadataJson,
-                      revoked: record.revoked,
+                      revoked: existing.revoked || record.revoked,
                     }
                   : record,
               );
@@ -1396,7 +1421,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
                   ? {
                       ...existing,
                       events: record.events,
-                      revoked: record.revoked,
+                      revoked: existing.revoked || record.revoked,
                       secretCiphertext: record.secretCiphertext,
                       url: record.url,
                     }

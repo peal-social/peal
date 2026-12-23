@@ -30,6 +30,8 @@ import { bindDomainSyncServices } from "../http/DomainSync.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
 import { annotatePostHogSession } from "../telemetry/PostHogService.ts";
+import { CommandGuardLive } from "./CommandGuard.ts";
+import { CommittedDomain, CommittedDomainLive } from "./CommittedDomain.ts";
 import {
   PostgresDomainPlatformLayer,
   REQUIRED_DOMAIN_RELATIONS,
@@ -195,12 +197,15 @@ export const makeAdExecutorMemory = () => {
  * Keeps `Model.Internals` in context via `provideMerge` so `toHttpApi`, `toMcp`,
  * RPC HTTP (`/rpc`), and direct `PealApi.Client` calls all share ONE hosted model instance.
  */
-export const PealModelLayer = Peal.layer(PealHandlers);
+export const PealModelLayer = Layer.mergeAll(CommandGuardLive, CommittedDomainLive).pipe(
+  Layer.provideMerge(Peal.layer(PealHandlers)),
+);
 
 const BindDomainSyncClientLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const maybeSession = yield* Effect.serviceOption(Session);
     const peal = yield* PealApi.Client;
+    const committed = yield* CommittedDomain;
     if (Option.isNone(maybeSession)) {
       return;
     }
@@ -212,6 +217,7 @@ const BindDomainSyncClientLayer = Layer.effectDiscard(
     const maybePublicHttp = yield* Effect.serviceOption(PublicHttp);
 
     bindDomainSyncServices(maybeSession.value, {
+      committed,
       config: Option.getOrUndefined(maybeConfig),
       mailer: Option.getOrUndefined(maybeMailer),
       peal,
