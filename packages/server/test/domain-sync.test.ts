@@ -12,6 +12,7 @@ import {
 import { AdAccountId, ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import { TimeZone } from "@peal/shared/TimeZone";
 import * as ConfigProvider from "effect/ConfigProvider";
+import type * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -103,15 +104,6 @@ const postV1 = (handler: WebHandler, command: string, token: string, input: Sche
     ),
   );
 
-const createSyncWorkspace = (handler: WebHandler, slug: string) =>
-  postV1(handler, "CreateWorkspace", "person_token", {
-    name: `Sync ${slug}`,
-    ownerId,
-    slug,
-    timeZone: "America/New_York",
-    workspaceId: wsId,
-  });
-
 const makeFullDomainSyncHarness = (options: {
   readonly config?: Partial<ServerConfigValues>;
   readonly mailerLayer?: Layer.Layer<Mailer>;
@@ -164,6 +156,7 @@ const makeFullDomainSyncHarness = (options: {
   let capturedAuth: AuthServiceShape | undefined;
   let capturedStore: OperationalStoreShape | undefined;
   let capturedMailer: MailerShape | undefined;
+  let capturedPeal: Context.Service.Shape<typeof PealApi.Client> | undefined;
   let capturedVault: TokenVault["Service"] | undefined;
 
   const seedTokens = Layer.effectDiscard(
@@ -172,6 +165,7 @@ const makeFullDomainSyncHarness = (options: {
       capturedAuth = auth;
       capturedStore = yield* OperationalStore;
       capturedMailer = yield* Mailer;
+      capturedPeal = yield* PealApi.Client;
       capturedVault = yield* TokenVault;
       yield* auth.registerSession({ secondFactor: true, token: "person_token", userId: ownerId });
       yield* auth.registerSession({
@@ -190,6 +184,7 @@ const makeFullDomainSyncHarness = (options: {
       capturedAuth === undefined ||
       capturedStore === undefined ||
       capturedMailer === undefined ||
+      capturedPeal === undefined ||
       capturedVault === undefined
     ) {
       throw new Error("Harness services not initialized yet");
@@ -197,6 +192,7 @@ const makeFullDomainSyncHarness = (options: {
     return {
       auth: capturedAuth,
       mailer: capturedMailer,
+      peal: capturedPeal,
       store: capturedStore,
       vault: capturedVault,
     };
@@ -212,6 +208,36 @@ const makeFullDomainSyncHarness = (options: {
     runtimeLayer: runtimeWithAuth,
   };
 };
+
+type FullDomainSyncHarness = ReturnType<typeof makeFullDomainSyncHarness>;
+
+/** Creates a workspace under a known id from inside the server process: HTTP callers can't pick one. */
+const createWorkspaceAs = (
+  harness: FullDomainSyncHarness,
+  handler: WebHandler,
+  token: string,
+  input: { readonly name: string; readonly ownerId: UserId; readonly slug: string },
+  workspaceId: WorkspaceId,
+) =>
+  Effect.gen(function* () {
+    // The first request builds the routes and the services they capture.
+    yield* Effect.promise(() => handler(new Request("https://api.peal.example/healthz")));
+    yield* harness
+      .getCaptured()
+      .peal.CreateWorkspace(
+        new CreateWorkspace({ ...input, timeZone: TimeZone.make("America/New_York"), workspaceId }),
+        { headers: Headers.fromInput({ authorization: `Bearer ${token}` }) },
+      );
+  });
+
+const createSyncWorkspace = (harness: FullDomainSyncHarness, handler: WebHandler, slug: string) =>
+  createWorkspaceAs(
+    harness,
+    handler,
+    "person_token",
+    { name: `Sync ${slug}`, ownerId, slug },
+    wsId,
+  );
 
 const makeMinimalDomainSyncLayer = () => {
   const payments = makePaymentProviderMemory();
@@ -284,8 +310,7 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         );
         yield* Effect.addFinalizer(() => Effect.promise(disposeMail));
 
-        const wsRes = yield* createSyncWorkspace(mailHandler, "mail-best-effort-ws");
-        expect(wsRes.status).toBe(200);
+        yield* createSyncWorkspace(mailHarness, mailHandler, "mail-best-effort-ws");
 
         const inviteRes = yield* postV1(mailHandler, "InviteMember", "owner_token", {
           email: "teammate@strict.example",
@@ -406,8 +431,7 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         );
         yield* Effect.addFinalizer(() => Effect.promise(disposeDefectMail));
 
-        const wsDefectMail = yield* createSyncWorkspace(defectMailHandler, "defect-mail-ws");
-        expect(wsDefectMail.status).toBe(200);
+        yield* createSyncWorkspace(defectMailHarness, defectMailHandler, "defect-mail-ws");
 
         const defectInviteRes = yield* postV1(defectMailHandler, "InviteMember", "owner_token", {
           email: "defect-mail@strict.example",
@@ -441,8 +465,7 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         );
         yield* Effect.addFinalizer(() => Effect.promise(disposeStore));
 
-        const wsStoreRes = yield* createSyncWorkspace(storeHandler, "strict-store-ws");
-        expect(wsStoreRes.status).toBe(200);
+        yield* createSyncWorkspace(storeHarness, storeHandler, "strict-store-ws");
 
         const storeV1Res = yield* postV1(storeHandler, "IssueApiKey", "owner_token", {
           apiKeyId: "key_strict_v1",
@@ -528,8 +551,7 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
           });
           yield* Effect.addFinalizer(() => Effect.promise(dispose));
 
-          const wsRes = yield* createSyncWorkspace(handler, entry.slug);
-          expect(wsRes.status).toBe(200);
+          yield* createSyncWorkspace(harness, handler, entry.slug);
 
           const keyRes = yield* postV1(handler, "IssueApiKey", "owner_token", {
             apiKeyId: `key_${entry.slug}`,
@@ -948,26 +970,24 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
           workspaceId: attackerWsId,
         });
 
-        const victimCreate = yield* postV1(handler, "CreateWorkspace", "victim_person", {
-          name: "Victim Org",
-          ownerId: victimOwnerId,
-          slug: "victim-org-rpc",
-          timeZone: "UTC",
-          workspaceId: victimWsId,
-        });
-        expect(victimCreate.status).toBe(200);
+        yield* createWorkspaceAs(
+          harness,
+          handler,
+          "victim_person",
+          { name: "Victim Org", ownerId: victimOwnerId, slug: "victim-org-rpc" },
+          victimWsId,
+        );
         const victimMembership = yield* store.getMembership(victimWsId, victimOwnerId);
         expect(victimMembership?.name).toBe("victim");
         expect(victimMembership?.mfaEnabled).toBe(false);
 
-        const attackerCreate = yield* postV1(handler, "CreateWorkspace", "attacker_person", {
-          name: "Attacker Org",
-          ownerId: attackerId,
-          slug: "attacker-org-rpc",
-          timeZone: "UTC",
-          workspaceId: attackerWsId,
-        });
-        expect(attackerCreate.status).toBe(200);
+        yield* createWorkspaceAs(
+          harness,
+          handler,
+          "attacker_person",
+          { name: "Attacker Org", ownerId: attackerId, slug: "attacker-org-rpc" },
+          attackerWsId,
+        );
 
         // 1. discard: true on rejected CreateWorkspace, IssueApiKey, and RemoveMember must NEVER sync
         yield* postRpc(
@@ -1088,7 +1108,9 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
           ].join("\n"),
         );
         const attackerNumMembership = yield* store.getMembership(attackerNumWsId, attackerId);
-        expect(attackerNumMembership).not.toBeNull();
+        expect(attackerNumMembership).toBeNull();
+        const attackerWorkspaces = yield* store.listMembershipsForUser(attackerId);
+        expect(attackerWorkspaces.length).toBeGreaterThan(1);
         const victimMembershipAfterNum = yield* store.getMembership(victimWsId, attackerId);
         expect(victimMembershipAfterNum).toBeNull();
 
@@ -1321,8 +1343,7 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         });
         yield* Effect.addFinalizer(() => Effect.promise(dispose));
 
-        const wsRes = yield* createSyncWorkspace(handler, "retry-sync-ws");
-        expect(wsRes.status).toBe(200);
+        yield* createSyncWorkspace(harness, handler, "retry-sync-ws");
 
         // Transient OperationalStore failure recovers on attempt 3
         const issueRes = yield* postV1(handler, "IssueApiKey", "owner_token", {
@@ -1408,8 +1429,7 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         });
         yield* Effect.addFinalizer(() => Effect.promise(dispose));
 
-        const wsRes = yield* createSyncWorkspace(handler, "visitor-sync-ws");
-        expect(wsRes.status).toBe(200);
+        yield* createSyncWorkspace(harness, handler, "visitor-sync-ws");
 
         // 1. /v1/CreateReviewBatch -> public review GET + decision POST -> /v1/RevokeReviewBatch -> 404
         const v1ReviewToken = "rev_v1_visitor_token_123456";
@@ -1713,24 +1733,20 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
           workspaceId: wsAttacker,
         });
 
-        expect(
-          (yield* postV1(handler, "CreateWorkspace", "victim_person", {
-            name: "Victim Workspace",
-            ownerId: victimOwner,
-            slug: "victim-keys",
-            timeZone: "UTC",
-            workspaceId: wsVictim,
-          })).status,
-        ).toBe(200);
-        expect(
-          (yield* postV1(handler, "CreateWorkspace", "attacker_person", {
-            name: "Attacker Workspace",
-            ownerId: attackerOwner,
-            slug: "attacker-keys",
-            timeZone: "UTC",
-            workspaceId: wsAttacker,
-          })).status,
-        ).toBe(200);
+        yield* createWorkspaceAs(
+          harness,
+          handler,
+          "victim_person",
+          { name: "Victim Workspace", ownerId: victimOwner, slug: "victim-keys" },
+          wsVictim,
+        );
+        yield* createWorkspaceAs(
+          harness,
+          handler,
+          "attacker_person",
+          { name: "Attacker Workspace", ownerId: attackerOwner, slug: "attacker-keys" },
+          wsAttacker,
+        );
 
         const victimDigest = yield* sha256Hex("sk_test_synthetic_victim_secret");
         // Victim key created via EnterpriseRoutes (persisted directly in OperationalStore)
@@ -1808,7 +1824,7 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         });
         yield* Effect.addFinalizer(() => Effect.promise(dispose));
 
-        expect((yield* createSyncWorkspace(handler, "uninterruptible-sync")).status).toBe(200);
+        yield* createSyncWorkspace(harness, handler, "uninterruptible-sync");
         const { auth, store } = harness.getCaptured();
         yield* auth.registerSession({
           email: "member@sync.example",
@@ -1928,15 +1944,13 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
           workspaceId: wsAttacker,
         });
 
-        expect(
-          (yield* postV1(handler, "CreateWorkspace", "atk_media_person", {
-            name: "Attacker Media",
-            ownerId: attackerId,
-            slug: "attacker-media",
-            timeZone: "UTC",
-            workspaceId: wsAttacker,
-          })).status,
-        ).toBe(200);
+        yield* createWorkspaceAs(
+          harness,
+          handler,
+          "atk_media_person",
+          { name: "Attacker Media", ownerId: attackerId, slug: "attacker-media" },
+          wsAttacker,
+        );
 
         saveMediaAttempts = 0;
         const foreignReserveRes = yield* postV1(handler, "ReserveMediaUpload", "atk_media_owner", {
@@ -2016,7 +2030,7 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         });
         yield* Effect.addFinalizer(() => Effect.promise(dispose));
 
-        expect((yield* createSyncWorkspace(handler, "review-media-ws")).status).toBe(200);
+        yield* createSyncWorkspace(harness, handler, "review-media-ws");
         const { store } = harness.getCaptured();
 
         // Save referenced media assets, an unrelated workspace asset, and a poisoned foreign-key asset
@@ -2176,7 +2190,7 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         });
         yield* Effect.addFinalizer(() => Effect.promise(dispose));
 
-        expect((yield* createSyncWorkspace(handler, "local-presign-sanitize-ws")).status).toBe(200);
+        yield* createSyncWorkspace(harness, handler, "local-presign-sanitize-ws");
         const { store } = harness.getCaptured();
 
         const rawFilename = "Promo 50% #1?.png";
@@ -2260,7 +2274,7 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         });
         yield* Effect.addFinalizer(() => Effect.promise(dispose));
 
-        expect((yield* createSyncWorkspace(handler, "review-timezone-ws")).status).toBe(200);
+        yield* createSyncWorkspace(harness, handler, "review-timezone-ws");
 
         expect(
           (yield* postV1(handler, "CreatePost", "owner_token", {
@@ -2359,7 +2373,7 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         });
         yield* Effect.addFinalizer(() => Effect.promise(dispose));
 
-        expect((yield* createSyncWorkspace(handler, "review-title-ws")).status).toBe(200);
+        yield* createSyncWorkspace(harness, handler, "review-title-ws");
 
         expect(
           (yield* postV1(handler, "CreatePost", "owner_token", {
@@ -2492,7 +2506,7 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         });
         yield* Effect.addFinalizer(() => Effect.promise(dispose));
 
-        expect((yield* createSyncWorkspace(handler, "webhooks-rpc-guard-ws")).status).toBe(200);
+        yield* createSyncWorkspace(harness, handler, "webhooks-rpc-guard-ws");
 
         const secret = "whsec_synthetic_rpc_never_leak_0123456789";
         const registerRes = yield* postV1(handler, "RegisterWebhookEndpoint", "owner_token", {

@@ -5,6 +5,7 @@ import {
   InitializeBilling,
   PealApi,
   RecordReviewDecision,
+  generateWorkspaceId,
 } from "@peal/domain";
 import { AdNetwork } from "@peal/shared/Ads";
 import { ConnectLinkId, PostId, ReviewBatchId, UserId, WorkspaceId } from "@peal/shared/Ids";
@@ -74,7 +75,6 @@ const BootstrapWorkspaceBodySchema = Schema.Struct({
   name: Schema.NonEmptyString,
   slug: Schema.NonEmptyString,
   timeZone: Schema.optional(TimeZone),
-  workspaceId: Schema.optional(WorkspaceId),
 });
 
 const StartPublicConnectSocialBodySchema = Schema.Struct({
@@ -296,7 +296,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
       Effect.gen(function* () {
         const human = yield* requireSignedInHumanActor(request.headers);
         const body = yield* readBoundedJsonBody(request, BootstrapWorkspaceBodySchema);
-        const workspaceId = body.workspaceId ?? WorkspaceId.make(`ws_${randomTokenHex(8)}`);
+        const workspaceId = generateWorkspaceId();
         const timeZone = body.timeZone ?? TimeZone.make("UTC");
 
         yield* peal

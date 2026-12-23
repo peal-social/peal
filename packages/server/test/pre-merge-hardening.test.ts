@@ -894,12 +894,21 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
               name: "Hardened Corp",
               slug: "hardened-corp",
               timeZone: "UTC",
-              workspaceId: wsA,
             }),
             headers: { authorization: "Bearer hard_person_a", "content-type": "application/json" },
             method: "POST",
           });
           expect(bootRes.status).toBe(201);
+          yield* peal.CreateWorkspace(
+            new CreateWorkspace({
+              name: "Hardened Corp",
+              ownerId: ownerA,
+              slug: "hardened-corp",
+              timeZone: TimeZone.make("UTC"),
+              workspaceId: wsA,
+            }),
+            { headers: Headers.fromInput({ authorization: "Bearer hard_person_a" }) },
+          );
 
           // Free tier blocked from creating Client Connect Links (403)
           const freeConnectLink = yield* req(`/api/workspaces/${wsA}/connect-links`, {
@@ -1738,12 +1747,10 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             token: "tok_reg_owner",
             userId: ownerId,
           });
-          const wsId = WorkspaceId.make("ws_reg_1");
           const bootRes = yield* req("/api/workspaces/bootstrap", {
             body: JSON.stringify({
               name: "Acme Social Corp",
               slug: "acme-social-corp",
-              workspaceId: wsId,
             }),
             headers: {
               cookie: "better-auth.session_token=tok_reg_owner",
@@ -1753,6 +1760,10 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             method: "POST",
           });
           expect(bootRes.status).toBe(201);
+          const bootBody = yield* Effect.promise(() => bootRes.json());
+          const { workspaceId: wsId } = Schema.decodeUnknownSync(
+            Schema.Struct({ workspaceId: WorkspaceId }),
+          )(bootBody);
           yield* runtime.control.drain;
 
           const ownerMembership = yield* store.getMembership(wsId, ownerId);
