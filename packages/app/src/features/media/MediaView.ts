@@ -1,13 +1,14 @@
 import type { MediaKind } from "@peal/shared/Platforms";
 import { mediaKindOf } from "@peal/shared/Platforms";
-import type { PealFilterBarMenu } from "@peal/ui/app";
+import type { PealFilterBarMenu, PealIconNode } from "@peal/ui/app";
 import {
+  formatMediaType,
   formatViewingCount,
   PealBadge,
   PealButton,
-  PealCard,
   PealEmptyState,
   PealFilterSortBar,
+  PealIcon,
   pealIcons,
   PealInput,
   PealSettingsListCard,
@@ -31,6 +32,12 @@ const mediaKindLabels: Readonly<Record<MediaKind, string>> = {
   document: "PDFs",
   image: "Images",
   video: "Video",
+};
+
+const mediaKindIcons: Readonly<Record<MediaKind, PealIconNode>> = {
+  document: pealIcons.fileText,
+  image: pealIcons.image,
+  video: pealIcons.video,
 };
 
 const isMediaFilter = (value: string): value is MediaFilter =>
@@ -78,6 +85,42 @@ const formatMegabytes = (bytes: number): string => {
 
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 };
+
+const renderMediaPreview = <M>(h: Html.H<M>, asset: SampleMediaAsset) => {
+  const kind = mediaKindOf(asset.contentType);
+  const source = asset.publicUrl ?? "";
+  const frame = h.div.class(
+    "flex aspect-video items-center justify-center overflow-hidden border-b border-border bg-gray-50 dark:bg-obsidian-950",
+  );
+
+  if (source.length > 0 && kind === "image") {
+    return frame.children(
+      h.img
+        .attrs({ alt: asset.altText || asset.filename, loading: "lazy", src: source })
+        .class("h-full w-full object-cover"),
+    );
+  }
+
+  if (source.length > 0 && kind === "video") {
+    return frame.children(
+      h.video
+        .attrs({ muted: "", playsinline: "", preload: "metadata", src: source })
+        .class("h-full w-full object-cover"),
+    );
+  }
+
+  return frame.children(
+    PealIcon(h, mediaKindIcons[kind], "h-7 w-7 text-gray-300 dark:text-obsidian-600", 1.25),
+  );
+};
+
+const formatMediaDetails = (asset: SampleMediaAsset): string =>
+  [
+    formatMediaType(asset.contentType),
+    asset.dimensions,
+    ...(asset.durationLabel === null ? [] : [asset.durationLabel]),
+    formatMegabytes(asset.byteSize),
+  ].join(" · ");
 
 /** Zero-recompression Media Library with shared Filter + Display toolbar (Grid / List, Ordering, Properties). */
 export const MediaView = <M>(h: Html.H<M>, options: MediaViewOptions<M>) => {
@@ -217,8 +260,9 @@ export const MediaView = <M>(h: Html.H<M>, options: MediaViewOptions<M>) => {
         description:
           query.length > 0 || options.activeFilter !== "all"
             ? "No media matches the current search or filters."
-            : "Upload MP4, MOV, JPEG, PNG, WebP, or PDF files with zero re-compression.",
-        title: "No media found",
+            : "Upload MP4, MOV, JPEG, PNG, WebP, or PDF files. Peal keeps the original quality.",
+        title:
+          query.length > 0 || options.activeFilter !== "all" ? "No matching media" : "No media yet",
         variant: "media",
       }),
 
@@ -227,87 +271,49 @@ export const MediaView = <M>(h: Html.H<M>, options: MediaViewOptions<M>) => {
       options.layout === "grid" &&
       h.div.class("grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3").children(
         sorted.map((asset) =>
-          PealCard(h, {
-            action: showFileInfo
-              ? [PealBadge(h, { label: asset.contentType, tone: "neutral" })]
-              : [],
-            className: "flex flex-col justify-between",
-            key: asset.id,
-            children: [
-              h.div.class("space-y-3").children(
-                showPreview &&
-                  h.div
-                    .class(
-                      "relative flex h-28 items-center justify-center overflow-hidden rounded-xl border border-gray-200 bg-gray-50 bg-[radial-gradient(#d1d5db_1px,transparent_1px)] [background-size:12px_12px] text-center dark:border-obsidian-700 dark:bg-obsidian-950 dark:bg-[radial-gradient(#27282b_1px,transparent_1px)]",
-                    )
-                    .children(
-                      asset.publicUrl !== undefined &&
-                        asset.publicUrl.length > 0 &&
-                        mediaKindOf(asset.contentType) === "image" &&
-                        h.img
-                          .attrs({
-                            alt: asset.altText || asset.filename,
-                            loading: "lazy",
-                            src: asset.publicUrl,
-                          })
-                          .class("h-full w-full object-cover"),
-                      asset.publicUrl !== undefined &&
-                        asset.publicUrl.length > 0 &&
-                        mediaKindOf(asset.contentType) === "video" &&
-                        h.video
-                          .attrs({
-                            muted: "",
-                            playsinline: "",
-                            preload: "metadata",
-                            src: asset.publicUrl,
-                          })
-                          .class("h-full w-full object-cover"),
-                      (asset.publicUrl === undefined ||
-                        asset.publicUrl.length === 0 ||
-                        mediaKindOf(asset.contentType) === "document") &&
-                        h.div
-                          .class(
-                            "space-y-0.5 rounded-lg border border-border bg-card/90 px-3.5 py-2 shadow-2xs backdrop-blur-xs",
-                          )
-                          .children(
-                            h.p
-                              .class("text-xs font-medium tabular-nums text-foreground")
-                              .children(asset.dimensions),
-                            showFileInfo &&
-                              h.p
-                                .class("font-mono text-[11px] tabular-nums text-muted-foreground")
-                                .children(
-                                  asset.durationLabel === null
-                                    ? formatMegabytes(asset.byteSize)
-                                    : `${asset.durationLabel} · ${formatMegabytes(asset.byteSize)}`,
-                                ),
-                          ),
-                    ),
+          h.article
+            .key(asset.id)
+            .class("flex flex-col overflow-hidden rounded-2xl border border-border bg-card")
+            .children(
+              showPreview && renderMediaPreview(h, asset),
+              h.div.class("flex flex-1 flex-col gap-4 p-5").children(
+                h.div
+                  .class("min-w-0 space-y-1")
+                  .children(
+                    h.h2
+                      .attr("title", asset.filename)
+                      .class("truncate text-sm font-medium text-foreground")
+                      .children(asset.filename),
+                    showFileInfo &&
+                      h.p
+                        .class("truncate text-xs tabular-nums text-muted-foreground")
+                        .children(formatMediaDetails(asset)),
+                  ),
                 showAltText &&
                   PealInput(h, {
                     id: `alt-text-${asset.id}`,
                     label: "Alt text",
                     onInput: (altText) => options.onUpdateAltText(asset.id, altText),
+                    placeholder: "Describe it for screen readers",
                     value: asset.altText,
                   }),
-                h.div.class("flex items-center justify-between gap-2 pt-1").children(
-                  PealButton(h, {
-                    children: ["Delete"],
-                    onPress: options.onDeleteAsset(asset.id),
-                    size: "sm",
-                    variant: "ghost",
-                  }),
+                h.div.class("mt-auto flex items-center gap-1.5").children(
                   PealButton(h, {
                     children: ["Use in post"],
                     onPress: options.onAttachToComposer(asset.id),
                     size: "sm",
                     variant: "secondary",
                   }),
+                  PealButton(h, {
+                    ariaLabel: `Delete ${asset.filename}`,
+                    children: ["Delete"],
+                    onPress: options.onDeleteAsset(asset.id),
+                    size: "sm",
+                    variant: "ghost",
+                  }),
                 ),
               ),
-            ],
-            title: asset.filename,
-          }),
+            ),
         ),
       ),
 
@@ -319,7 +325,7 @@ export const MediaView = <M>(h: Html.H<M>, options: MediaViewOptions<M>) => {
           h.div
             .key(`media-row-${asset.id}`)
             .class(
-              "flex flex-col gap-3 px-5 py-3.5 text-[13px] transition-colors hover:bg-sidebar/50 md:grid md:grid-cols-12 md:items-center md:gap-4",
+              "flex flex-col gap-3 px-5 py-3.5 text-[13px] transition-colors hover:bg-gray-50/60 dark:hover:bg-obsidian-800/40 md:grid md:grid-cols-12 md:items-center md:gap-4",
             )
             .children(
               h.div
@@ -331,9 +337,11 @@ export const MediaView = <M>(h: Html.H<M>, options: MediaViewOptions<M>) => {
                 ),
               h.div
                 .class("md:col-span-2")
-                .children(PealBadge(h, { label: asset.contentType, tone: "neutral" })),
+                .children(
+                  PealBadge(h, { label: formatMediaType(asset.contentType), tone: "neutral" }),
+                ),
               h.div
-                .class("font-mono text-xs tabular-nums text-muted-foreground md:col-span-3")
+                .class("text-xs tabular-nums text-muted-foreground md:col-span-3")
                 .children(
                   showFileInfo
                     ? `${asset.dimensions} · ${formatMegabytes(asset.byteSize)}`

@@ -19,6 +19,7 @@ import {
   isDemoRoute,
   isSettingsRoute,
   navIdOfRoute,
+  pageDescriptionOfRoute,
   pageTitleOfRoute,
   planBadgeLabel,
   planShortName,
@@ -554,13 +555,15 @@ export const App = Html.component({
         label: "Overview",
       },
       {
-        badge: String(workspace.posts.length),
+        ...(workspace.posts.length > 0 ? { badge: String(workspace.posts.length) } : {}),
         href: AppRoute.Publish.href({ params: { workspace: workspace.slug } }),
         id: "publish",
         label: "Publish",
       },
       {
-        badge: String(workspace.mediaAssets.length),
+        ...(workspace.mediaAssets.length > 0
+          ? { badge: String(workspace.mediaAssets.length) }
+          : {}),
         href: AppRoute.Media.href({ params: { workspace: workspace.slug } }),
         id: "media",
         label: "Media",
@@ -738,6 +741,7 @@ export const App = Html.component({
         onToggleMobileMenu: AppMessage.ToggledMobileMenu(),
         onToggleUserMenu: AppMessage.ToggledUserMenu(),
         onToggleWorkspaceMenu: AppMessage.ToggledWorkspaceMenu(),
+        pageDescription: pageDescriptionOfRoute(model.route, workspace),
         pageTitle,
         settingsNavItems,
         sidebarMode,

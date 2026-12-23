@@ -152,92 +152,61 @@ export const formatViewingCount = (
   return `Viewing 1–${String(shown)} of ${String(total)} ${noun}`;
 };
 
+const MEDIA_TYPE_LABELS = new Map<string, string>([
+  ["application/pdf", "PDF"],
+  ["image/jpeg", "JPEG"],
+  ["video/quicktime", "MOV"],
+]);
+
+/** Short file-type name from a MIME type (e.g. `image/jpeg` -> "JPEG", `video/mp4` -> "MP4"). */
+export const formatMediaType = (contentType: string): string =>
+  MEDIA_TYPE_LABELS.get(contentType) ??
+  (contentType.split("/").at(-1) ?? contentType).toUpperCase();
+
 export interface PlatformMeta {
-  readonly badgeClass: string;
-  readonly dotClass: string;
   readonly label: string;
-  readonly shortLabel: string;
 }
 
-const calmPlatformChip =
-  "border-zinc-200/90 bg-zinc-50 text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300";
-
-/** Display labels and calm uniform styling for all 8 supported social networks. */
+/** Display names of all 8 supported social networks. */
 export const socialPlatformMeta: Readonly<Record<SocialPlatform, PlatformMeta>> = {
   bluesky: {
-    badgeClass: calmPlatformChip,
-    dotClass: "bg-[#415eee]",
     label: "Bluesky",
-    shortLabel: "BSKY",
   },
   facebook: {
-    badgeClass: calmPlatformChip,
-    dotClass: "bg-[#2840bd]",
     label: "Facebook",
-    shortLabel: "FB",
   },
   instagram: {
-    badgeClass: calmPlatformChip,
-    dotClass: "bg-[#9278f5]",
     label: "Instagram",
-    shortLabel: "IG",
   },
   linkedin: {
-    badgeClass: calmPlatformChip,
-    dotClass: "bg-[#415eee]",
     label: "LinkedIn",
-    shortLabel: "IN",
   },
   threads: {
-    badgeClass: calmPlatformChip,
-    dotClass: "bg-zinc-900 dark:bg-zinc-100",
     label: "Threads",
-    shortLabel: "TH",
   },
   tiktok: {
-    badgeClass: calmPlatformChip,
-    dotClass: "bg-zinc-900 dark:bg-zinc-100",
     label: "TikTok",
-    shortLabel: "TT",
   },
   x: {
-    badgeClass: calmPlatformChip,
-    dotClass: "bg-zinc-900 dark:bg-zinc-100",
     label: "X",
-    shortLabel: "X",
   },
   youtube: {
-    badgeClass: calmPlatformChip,
-    dotClass: "bg-red-500",
     label: "YouTube",
-    shortLabel: "YT",
   },
 };
 
-/** Display metadata for the 4 supported paid ad networks. */
+/** Display names of the 4 supported paid ad networks. */
 export const adNetworkMeta: Readonly<Record<AdNetwork, PlatformMeta>> = {
   google: {
-    badgeClass: calmPlatformChip,
-    dotClass: "bg-amber-500",
     label: "Google Ads",
-    shortLabel: "GADS",
   },
   meta: {
-    badgeClass: calmPlatformChip,
-    dotClass: "bg-[#9278f5]",
     label: "Meta Ads",
-    shortLabel: "META",
   },
   tiktok: {
-    badgeClass: calmPlatformChip,
-    dotClass: "bg-zinc-900 dark:bg-zinc-100",
     label: "TikTok Ads",
-    shortLabel: "TTADS",
   },
   x: {
-    badgeClass: calmPlatformChip,
-    dotClass: "bg-zinc-900 dark:bg-zinc-100",
     label: "X Ads",
-    shortLabel: "XADS",
   },
 };

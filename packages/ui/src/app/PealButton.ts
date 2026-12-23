@@ -5,35 +5,26 @@ import { cx } from "../tokens/cx.ts";
 
 export type PealButtonVariant =
   | "primary"
-  | "brand"
   | "secondary"
   | "outline"
   | "ghost"
   | "danger"
-  | "dangerSolid"
-  | "lavender"
-  | "yellow";
+  | "dangerSolid";
 export type PealButtonSize = "sm" | "md" | "lg";
 
 const variantClasses: Readonly<Record<PealButtonVariant, string>> = {
-  brand:
-    "border-blue-500 bg-blue-500 text-white shadow-xs hover:bg-blue-600 hover:border-blue-600 focus-visible:ring-blue-500/25 dark:border-blue-500 dark:bg-blue-500 dark:text-white dark:hover:bg-blue-400",
   danger:
-    "border-red-200 bg-white text-red-600 shadow-xs hover:bg-red-50 hover:border-red-300 focus-visible:ring-red-500/25 dark:border-red-500/30 dark:bg-obsidian-800 dark:text-red-400 dark:hover:bg-red-950/60 dark:hover:border-red-500/50",
+    "border-red-200 bg-white text-red-600 shadow-xs hover:bg-red-50 hover:border-red-300 focus-visible:ring-ring dark:border-red-500/30 dark:bg-obsidian-800 dark:text-red-400 dark:hover:bg-red-950/60 dark:hover:border-red-500/50",
   dangerSolid:
-    "border-red-500 bg-red-500 text-white shadow-xs hover:bg-red-400 hover:border-red-400 focus-visible:ring-red-500/25 dark:border-red-600 dark:bg-red-600 dark:text-white dark:hover:bg-red-500",
+    "border-red-600 bg-red-600 text-white shadow-xs hover:bg-red-700 hover:border-red-700 focus-visible:ring-ring dark:border-red-600 dark:bg-red-600 dark:text-white dark:hover:bg-red-500",
   ghost:
-    "border-transparent bg-transparent text-gray-700 hover:bg-gray-200/75 hover:text-black focus-visible:ring-gray-400/25 dark:text-obsidian-200 dark:hover:bg-obsidian-700 dark:hover:text-white",
-  lavender:
-    "border-[#dcd2ff] bg-[#f5f2ff] text-[#5b21b6] hover:bg-[#e8e1ff] focus-visible:ring-[#9278f5]/25 dark:border-[#9278f5]/35 dark:bg-[#9278f5]/15 dark:text-[#dcd2ff] dark:hover:bg-[#9278f5]/25",
+    "border-transparent bg-transparent text-gray-700 hover:bg-gray-200/75 hover:text-black focus-visible:ring-ring dark:text-obsidian-200 dark:hover:bg-obsidian-700 dark:hover:text-white",
   outline:
-    "border-gray-200 bg-transparent text-gray-900 hover:bg-gray-100 hover:border-gray-300 focus-visible:ring-gray-400/25 dark:border-obsidian-700 dark:bg-transparent dark:text-white dark:hover:bg-obsidian-700",
+    "border-gray-200 bg-transparent text-gray-900 hover:bg-gray-100 hover:border-gray-300 focus-visible:ring-ring dark:border-obsidian-700 dark:bg-transparent dark:text-white dark:hover:bg-obsidian-700",
   primary:
-    "border-black bg-black text-white hover:opacity-85 focus-visible:ring-blue-500/25 dark:border-white dark:bg-white dark:text-black dark:hover:opacity-90",
+    "border-black bg-black text-white hover:opacity-85 focus-visible:ring-ring dark:border-white dark:bg-white dark:text-black dark:hover:opacity-90",
   secondary:
-    "border-black/[0.04] bg-gray-100 text-gray-900 hover:bg-gray-200/80 focus-visible:ring-gray-400/25 dark:border-white/[0.06] dark:bg-obsidian-700 dark:text-white dark:hover:bg-obsidian-600",
-  yellow:
-    "border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100 focus-visible:ring-amber-500/25 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200 dark:hover:bg-amber-500/25",
+    "border-black/[0.04] bg-gray-100 text-gray-900 hover:bg-gray-200/80 focus-visible:ring-ring dark:border-white/[0.06] dark:bg-obsidian-700 dark:text-white dark:hover:bg-obsidian-600",
 };
 
 const sizeClasses: Readonly<Record<PealButtonSize, string>> = {
@@ -43,21 +34,21 @@ const sizeClasses: Readonly<Record<PealButtonSize, string>> = {
 };
 
 const shortcutBadgeBase =
-  "inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1.5 font-mono text-[10.5px] font-medium leading-none";
+  "inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1.5 font-mono text-[10.5px] font-medium leading-none pointer-coarse:hidden";
 
 const shortcutBadgeClasses = (variant: PealButtonVariant, disabled: boolean): string => {
   if (disabled) {
     return cx(
       shortcutBadgeBase,
-      "bg-zinc-200/80 text-zinc-400 dark:bg-obsidian-800 dark:text-obsidian-500",
+      "bg-gray-200/80 text-gray-400 dark:bg-obsidian-800 dark:text-obsidian-400",
     );
   }
 
   if (variant === "primary") {
-    return cx(shortcutBadgeBase, "bg-white/15 text-zinc-200 dark:bg-black/15 dark:text-black");
+    return cx(shortcutBadgeBase, "bg-white/15 text-gray-200 dark:bg-black/15 dark:text-black");
   }
 
-  if (variant === "brand" || variant === "dangerSolid") {
+  if (variant === "dangerSolid") {
     return cx(shortcutBadgeBase, "bg-white/20 text-white");
   }
 
@@ -106,7 +97,7 @@ export const PealButton = <M, C extends View.Children<M> = []>(
         "inline-flex shrink-0 items-center justify-center whitespace-nowrap border select-none tracking-[0.01em]",
         "transition-[background-color,border-color,color,opacity,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-3",
         isDisabled
-          ? "cursor-not-allowed border-gray-200 bg-gray-100 text-gray-400 shadow-none focus-visible:ring-gray-400/20 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-obsidian-500"
+          ? "cursor-not-allowed border-gray-200 bg-gray-100 text-gray-500 shadow-none focus-visible:ring-ring dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-obsidian-400"
           : cx("cursor-pointer active:scale-[0.99]", variantClasses[variant]),
         sizeClasses[size],
         options.className,

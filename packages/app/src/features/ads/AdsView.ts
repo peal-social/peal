@@ -1,6 +1,6 @@
 import type { AdNetwork } from "@peal/shared/Ads";
 import { currencyOffset, exceedsSpendCeiling, majorDecimalToMinorUnits } from "@peal/shared/Ads";
-import type { PealAreaChartPoint, PealBadgeTone, PealChartMetricTab } from "@peal/ui/app";
+import type { PealAreaChartPoint, PealChartMetricTab } from "@peal/ui/app";
 import {
   adNetworkMeta,
   cx,
@@ -9,12 +9,15 @@ import {
   formatInteger,
   formatMinorCurrency,
   minorUnitsToInputString,
+  PealAdNetworkLabel,
   PealAreaChart,
   PealBadge,
   PealButton,
   PealCallout,
   PealCard,
   PealEmptyState,
+  PealIcon,
+  pealIcons,
   PealInput,
   PealMeter,
   PealSwitch,
@@ -28,6 +31,12 @@ import type {
   SampleChangeProposal,
   SamplePost,
 } from "../../state/WorkspaceData.ts";
+import {
+  adChangeKindLabel,
+  formatAdToken,
+  formatAdValue,
+  formatAttributionWindow,
+} from "./AdCopy.ts";
 
 type AdsTab = "overview" | "queue" | "accounts";
 type AdsChartRange = "7d" | "14d" | "30d";
@@ -97,13 +106,6 @@ const adsChartMetaByMetric = {
   conversions: { color: "#10b981", title: "Paid conversions" },
   spend: { color: "#9278f5", title: "Daily spend" },
 } as const;
-
-const adNetworkBadgeTone: Readonly<Record<AdNetwork, PealBadgeTone>> = {
-  google: "yellow",
-  meta: "lavender",
-  tiktok: "neutral",
-  x: "neutral",
-};
 
 const adNetworkShortName: Readonly<Record<AdNetwork, string>> = {
   google: "Google",
@@ -268,10 +270,7 @@ const renderProposalCard = <M>(
 
   return PealCard(h, {
     action: [
-      PealBadge(h, {
-        label: adNetworkMeta[proposal.network].label,
-        tone: adNetworkBadgeTone[proposal.network],
-      }),
+      PealAdNetworkLabel(h, { network: proposal.network }),
       PealBadge(h, {
         label: proposalLabel[proposal.status],
         tone: proposalTone[proposal.status],
@@ -279,18 +278,15 @@ const renderProposalCard = <M>(
     ],
     children: [
       h.div.class("space-y-3").children(
-        h.div.class("flex flex-wrap items-center gap-2 text-xs").children(
+        h.p
+          .class("max-w-[75ch] text-[13px] leading-relaxed text-gray-700 dark:text-obsidian-200")
+          .children(proposal.rationale),
+        h.div.children(
           PealBadge(h, {
             label: `Proposed by ${proposal.proposedByLabel}`,
             tone: proposal.proposedByKind === "agent" ? "lavender" : "neutral",
           }),
-          h.span
-            .class("font-mono text-muted-foreground")
-            .children(`${proposal.field}: ${proposal.currentValue} → ${proposal.proposedValue}`),
         ),
-        h.p
-          .class("text-[13px] leading-relaxed text-gray-700 dark:text-obsidian-300")
-          .children(proposal.rationale),
         renderProposalSpendMeter(h, proposal.id, account),
         blocker !== null &&
           isPending &&
@@ -301,40 +297,41 @@ const renderProposalCard = <M>(
           }),
         proposal.verificationNote !== null &&
           h.p
-            .class("text-xs text-emerald-700 dark:text-emerald-400")
-            .children(`✓ ${proposal.verificationNote}`),
-        h.div
-          .class("flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3")
-          .children(
-            isPending &&
-              PealButton(h, {
-                children: ["Reject"],
-                onPress: options.onRejectProposal(proposal.id),
-                size: "sm",
-                variant: "secondary",
-              }),
-            isPending &&
-              PealButton(h, {
-                children: ["Approve"],
-                disabled: blocker !== null,
-                focusableWhenDisabled: true,
-                onPress: options.onApproveProposal(proposal.id),
-                size: "sm",
-                variant: "primary",
-              }),
-            proposal.status === "verified" &&
-              PealButton(h, {
-                children: ["Rollback"],
-                onPress: options.onRollbackProposal(proposal.id),
-                size: "sm",
-                variant: "danger",
-              }),
-          ),
+            .class("flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-400")
+            .children(
+              PealIcon(h, pealIcons.check, "h-3.5 w-3.5 shrink-0"),
+              proposal.verificationNote,
+            ),
+        h.div.class("flex flex-wrap items-center justify-end gap-2").children(
+          isPending &&
+            PealButton(h, {
+              children: ["Reject"],
+              onPress: options.onRejectProposal(proposal.id),
+              size: "sm",
+              variant: "secondary",
+            }),
+          isPending &&
+            PealButton(h, {
+              children: ["Approve"],
+              disabled: blocker !== null,
+              focusableWhenDisabled: true,
+              onPress: options.onApproveProposal(proposal.id),
+              size: "sm",
+              variant: "primary",
+            }),
+          proposal.status === "verified" &&
+            PealButton(h, {
+              children: ["Rollback"],
+              onPress: options.onRollbackProposal(proposal.id),
+              size: "sm",
+              variant: "danger",
+            }),
+        ),
       ),
     ],
-    description: `${proposal.kind} · ${proposal.targetRef}`,
+    description: `${adChangeKindLabel[proposal.kind]} · ${proposal.targetRef}`,
     key: proposal.id,
-    title: `${proposal.field}: ${proposal.currentValue} → ${proposal.proposedValue}`,
+    title: `${formatAdToken(proposal.field)}: ${formatAdValue(proposal.currentValue)} → ${formatAdValue(proposal.proposedValue)}`,
   });
 };
 
@@ -435,14 +432,10 @@ const renderBoostCallout = <M>(
 
 const renderCampaignStatCell = <M>(h: Html.H<M>, label: string, value: string) =>
   h.div
-    .class(
-      "rounded-xl border border-gray-200 bg-gray-50/80 p-3 dark:border-obsidian-700 dark:bg-obsidian-950/60",
-    )
+    .class("min-w-0")
     .children(
-      h.p.class("text-[11px] text-muted-foreground").children(label),
-      h.p
-        .class("mt-0.5 font-mono text-[13px] font-medium tabular-nums text-foreground")
-        .children(value),
+      h.dt.class("text-xs text-muted-foreground").children(label),
+      h.dd.class("mt-1 text-base tabular-nums text-foreground").children(value),
     );
 
 const renderCampaignCard = <M>(
@@ -455,10 +448,7 @@ const renderCampaignCard = <M>(
 
   return PealCard(h, {
     action: [
-      PealBadge(h, {
-        label: adNetworkMeta[campaign.network].label,
-        tone: adNetworkBadgeTone[campaign.network],
-      }),
+      PealAdNetworkLabel(h, { network: campaign.network }),
       ...(status !== null
         ? [
             PealBadge(h, {
@@ -469,45 +459,41 @@ const renderCampaignCard = <M>(
         : []),
     ],
     children: [
-      h.div.class("space-y-4").children(
-        h.div
-          .class(
-            cx(
-              "grid grid-cols-2 gap-2.5",
-              dailyBudgetCents !== null ? "sm:grid-cols-4" : "sm:grid-cols-3",
-            ),
-          )
-          .children(
-            renderCampaignStatCell(
-              h,
-              "Spend",
-              formatMinorCurrency(campaign.spendCents, campaignCurrency),
-            ),
-            dailyBudgetCents !== null &&
+      h.div
+        .class("space-y-4")
+        .children(
+          h.dl
+            .class(
+              cx(
+                "grid grid-cols-2 gap-x-6 gap-y-4 border-y border-border py-4",
+                dailyBudgetCents !== null ? "sm:grid-cols-4" : "sm:grid-cols-3",
+              ),
+            )
+            .children(
               renderCampaignStatCell(
                 h,
-                "Daily budget",
-                formatMinorCurrency(dailyBudgetCents, campaignCurrency),
+                "Spend",
+                formatMinorCurrency(campaign.spendCents, campaignCurrency),
               ),
-            renderCampaignStatCell(h, "Clicks", formatInteger(campaign.clicks)),
-            renderCampaignStatCell(h, "Conversions", String(campaign.conversions)),
-          ),
-        h.div.class("flex flex-wrap items-center gap-1.5 text-xs").children(
-          PealBadge(h, {
-            label: `Attribution: ${campaign.attributionWindow}`,
-            tone: "neutral",
-          }),
-          PealBadge(h, {
-            label: `Action: ${campaign.conversionAction}`,
-            tone: "neutral",
-          }),
-          campaign.linkedPostId !== null &&
-            PealBadge(h, {
-              label: `Linked post: ${campaign.linkedPostId}`,
-              tone: "lavender",
-            }),
+              dailyBudgetCents !== null &&
+                renderCampaignStatCell(
+                  h,
+                  "Daily budget",
+                  formatMinorCurrency(dailyBudgetCents, campaignCurrency),
+                ),
+              renderCampaignStatCell(h, "Clicks", formatInteger(campaign.clicks)),
+              renderCampaignStatCell(h, "Conversions", String(campaign.conversions)),
+            ),
+          h.p
+            .class("text-xs leading-relaxed text-muted-foreground")
+            .children(
+              [
+                `Attribution: ${formatAttributionWindow(campaign.attributionWindow)}`,
+                `Conversion: ${formatAdToken(campaign.conversionAction)}`,
+                ...(campaign.linkedPostId !== null ? ["Boosts one of your posts"] : []),
+              ].join(" · "),
+            ),
         ),
-      ),
     ],
     description: `${formatCompactCount(campaign.impressions)} paid impressions`,
     key: campaign.id,
@@ -615,10 +601,7 @@ const renderAdAccountCard = <M>(
 
   return PealCard(h, {
     action: [
-      PealBadge(h, {
-        label: adNetworkMeta[account.network].label,
-        tone: adNetworkBadgeTone[account.network],
-      }),
+      PealAdNetworkLabel(h, { network: account.network }),
       PealBadge(h, {
         label: writesEnabled ? "Writes approved" : "Read-only",
         tone: writesEnabled ? "blue" : "neutral",
@@ -638,28 +621,26 @@ const renderAdAccountCard = <M>(
           onToggle: (checked) => options.onToggleAccountWrites(account.id, checked),
         }),
         showFooterActions &&
-          h.div
-            .class("flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3")
-            .children(
-              options.onDisconnectAdAccount !== undefined &&
-                PealButton(h, {
-                  children: ["Disconnect"],
-                  onPress: options.onDisconnectAdAccount(account.id),
-                  size: "sm",
-                  variant: "ghost",
-                }),
-              options.onSaveAccountCaps !== undefined &&
-                PealButton(h, {
-                  children: ["Save caps"],
-                  disabled: currencyUnknown,
-                  onPress: options.onSaveAccountCaps(account.id),
-                  size: "sm",
-                  variant: "secondary",
-                }),
-            ),
+          h.div.class("flex flex-wrap items-center justify-end gap-2").children(
+            options.onDisconnectAdAccount !== undefined &&
+              PealButton(h, {
+                children: ["Disconnect"],
+                onPress: options.onDisconnectAdAccount(account.id),
+                size: "sm",
+                variant: "ghost",
+              }),
+            options.onSaveAccountCaps !== undefined &&
+              PealButton(h, {
+                children: ["Save caps"],
+                disabled: currencyUnknown,
+                onPress: options.onSaveAccountCaps(account.id),
+                size: "sm",
+                variant: "secondary",
+              }),
+          ),
       ),
     ],
-    description: account.id,
+    description: `Account ${account.id}`,
     key: account.id,
     title: account.name,
   });
@@ -721,13 +702,6 @@ const renderAdsOverviewTab = <M>(
 
 const renderAdsAccountsTab = <M>(h: Html.H<M>, options: AdsViewOptions<M>) =>
   h.div.class("space-y-4").children(
-    options.onConnectAdNetwork !== undefined &&
-      h.div.class("flex flex-wrap items-center justify-end gap-2").children(
-        ...renderConnectAdNetworkButtons(h, options.onConnectAdNetwork, {
-          primaryFirst: false,
-          showTikTok: options.tiktokAdsConfigured === true,
-        }),
-      ),
     options.accounts.length === 0 &&
       PealEmptyState(h, {
         ...(options.onConnectAdNetwork !== undefined
@@ -845,7 +819,16 @@ export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
         ],
         onSelect: options.onSelectTab,
       }),
-      h.span.class("text-xs text-muted-foreground").children("Read-only by default"),
+      options.activeTab === "accounts" &&
+        options.accounts.length > 0 &&
+        options.onConnectAdNetwork !== undefined
+        ? h.div.class("flex flex-wrap items-center gap-2").children(
+            ...renderConnectAdNetworkButtons(h, options.onConnectAdNetwork, {
+              primaryFirst: false,
+              showTikTok: options.tiktokAdsConfigured === true,
+            }),
+          )
+        : h.span.class("text-xs text-muted-foreground").children("Read-only by default"),
     ),
 
     // Tab 1: Overview

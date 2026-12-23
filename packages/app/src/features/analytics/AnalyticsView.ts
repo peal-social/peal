@@ -9,9 +9,9 @@ import {
   PealCard,
   PealCopyButton,
   PealEmptyState,
+  PealPlatformLabel,
   PealSettingsListCard,
   PealTabs,
-  socialPlatformMeta,
 } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
 import { buildChartDateLabels } from "../../app/AppHelpers.ts";
@@ -32,6 +32,7 @@ interface AnalyticsViewOptions<M> {
   readonly onCopyCsv: M;
   readonly onDownloadCsv?: M;
   readonly onHoverChartPoint: (index: number | null) => M;
+  readonly onOpenConnections?: M;
   readonly onSelectChartRange: (range: AnalyticsChartRange) => M;
   readonly onSelectMetric: (metric: AnalyticsMetricTab) => M;
   readonly onSelectOriginFilter: (filter: AnalyticsOriginFilter) => M;
@@ -211,6 +212,7 @@ export const AnalyticsView = <M>(h: Html.H<M>, options: AnalyticsViewOptions<M>)
       }),
       PealButton(h, {
         children: [options.csvPreviewOpen ? "Hide CSV" : "Export CSV"],
+        disabled: filtered.length === 0 && !options.csvPreviewOpen,
         onPress: options.onToggleCsvPreview,
         size: "sm",
         variant: "secondary",
@@ -260,7 +262,19 @@ export const AnalyticsView = <M>(h: Html.H<M>, options: AnalyticsViewOptions<M>)
       }),
     filtered.length === 0 &&
       PealEmptyState(h, {
-        description: "Add a connection to sync organic metrics.",
+        ...(options.onOpenConnections !== undefined
+          ? {
+              action: [
+                PealButton(h, {
+                  children: ["Add connection"],
+                  onPress: options.onOpenConnections,
+                  size: "sm",
+                  variant: "primary",
+                }),
+              ],
+            }
+          : {}),
+        description: "Connect a channel and Peal starts collecting how its posts perform.",
         title: "No analytics yet",
         variant: "analytics",
       }),
@@ -270,7 +284,7 @@ export const AnalyticsView = <M>(h: Html.H<M>, options: AnalyticsViewOptions<M>)
           h.div
             .key(`${row.postId}-${row.platform}`)
             .class(
-              "flex flex-col gap-2 px-5 py-3.5 text-[13px] transition-colors hover:bg-sidebar/50 md:grid md:grid-cols-12 md:items-center md:gap-4",
+              "flex flex-col gap-2 px-5 py-3.5 text-[13px] transition-colors hover:bg-gray-50/60 dark:hover:bg-obsidian-800/40 md:grid md:grid-cols-12 md:items-center md:gap-4",
             )
             .children(
               h.div
@@ -283,20 +297,7 @@ export const AnalyticsView = <M>(h: Html.H<M>, options: AnalyticsViewOptions<M>)
                 ),
               h.div
                 .class("md:col-span-2")
-                .children(
-                  h.span
-                    .class(
-                      `inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium ${socialPlatformMeta[row.platform].badgeClass}`,
-                    )
-                    .children(
-                      h.span
-                        .attr("aria-hidden", "true")
-                        .class(
-                          `h-1.5 w-1.5 rounded-full ${socialPlatformMeta[row.platform].dotClass}`,
-                        ),
-                      socialPlatformMeta[row.platform].label,
-                    ),
-                ),
+                .children(PealPlatformLabel(h, { platform: row.platform })),
               h.div.class("md:col-span-2").children(
                 PealBadge(h, {
                   label: row.origin === "peal" ? "Peal" : "Native",
@@ -305,34 +306,34 @@ export const AnalyticsView = <M>(h: Html.H<M>, options: AnalyticsViewOptions<M>)
               ),
               h.div
                 .class(
-                  "flex items-center justify-between font-mono text-xs tabular-nums text-foreground md:col-span-1 md:block md:text-right",
+                  "flex items-center justify-between text-[13px] tabular-nums text-foreground md:col-span-1 md:block md:text-right",
                 )
                 .children(
-                  h.span.class("font-sans text-muted-foreground md:hidden").children("Impressions"),
+                  h.span.class("text-muted-foreground md:hidden").children("Impressions"),
                   h.span.children(formatInteger(row.impressions)),
                 ),
               h.div
                 .class(
-                  "flex items-center justify-between font-mono text-xs tabular-nums text-foreground md:col-span-1 md:block md:text-right",
+                  "flex items-center justify-between text-[13px] tabular-nums text-foreground md:col-span-1 md:block md:text-right",
                 )
                 .children(
-                  h.span.class("font-sans text-muted-foreground md:hidden").children("Likes"),
+                  h.span.class("text-muted-foreground md:hidden").children("Likes"),
                   h.span.children(formatInteger(row.likes)),
                 ),
               h.div
                 .class(
-                  "flex items-center justify-between font-mono text-xs tabular-nums text-foreground md:col-span-1 md:block md:text-right",
+                  "flex items-center justify-between text-[13px] tabular-nums text-foreground md:col-span-1 md:block md:text-right",
                 )
                 .children(
-                  h.span.class("font-sans text-muted-foreground md:hidden").children("Comments"),
+                  h.span.class("text-muted-foreground md:hidden").children("Comments"),
                   h.span.children(formatInteger(row.comments)),
                 ),
               h.div
                 .class(
-                  "flex items-center justify-between font-mono text-xs tabular-nums text-foreground md:col-span-1 md:block md:text-right",
+                  "flex items-center justify-between text-[13px] tabular-nums text-foreground md:col-span-1 md:block md:text-right",
                 )
                 .children(
-                  h.span.class("font-sans text-muted-foreground md:hidden").children("Views"),
+                  h.span.class("text-muted-foreground md:hidden").children("Views"),
                   h.span.children(formatInteger(row.views)),
                 ),
             ),

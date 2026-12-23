@@ -27,7 +27,7 @@ export const PealShadowBox = <M, C extends View.Children<M> = []>(
 };
 
 /**
- * 3-column hairline-divided overview widget strip (`rounded-xl border`).
+ * 3-column hairline-divided overview widget strip (`rounded-2xl border`).
  */
 export const PealWidgetRow = <M, C extends View.Children<M> = []>(
   h: Html.H<M>,
@@ -44,7 +44,7 @@ export const PealWidgetRow = <M, C extends View.Children<M> = []>(
   return root
     .class(
       cx(
-        "overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-obsidian-700 dark:bg-obsidian-900",
+        "overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-obsidian-700 dark:bg-obsidian-900",
         options.className,
       ),
     )
@@ -122,7 +122,7 @@ export const PealWidgetLink = <M>(
       type: "button",
     })
     .class(
-      "inline-flex h-7 w-7 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/25 dark:text-obsidian-400 dark:hover:bg-obsidian-800 dark:hover:text-white cursor-pointer",
+      "inline-flex h-7 w-7 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-obsidian-400 dark:hover:bg-obsidian-800 dark:hover:text-white cursor-pointer",
     )
     .on("click", options.onPress)
     .children(PealIcon(h, pealIcons.arrowUpRight, "h-4 w-4"));
@@ -135,29 +135,37 @@ export interface PealListRowOptions<
   readonly children: C;
   readonly key?: string;
   readonly onPress?: M;
+  readonly secondary?: string;
   readonly trailing?: T;
 }
 
-/** Hairline-divided row inside Overview widgets with optional click handler. */
+/** Hairline-divided row inside Overview widgets: one line of content, an optional muted second line. */
 export const PealListRow = <M, C extends View.Children<M> = [], T extends View.Children<M> = []>(
   h: Html.H<M>,
   options: PealListRowOptions<M, C, T>,
 ) => {
   const row = options.key === undefined ? h.div : h.div.key(options.key);
+  const lines = [
+    h.span.class("flex min-w-0 items-center gap-2").children(options.children),
+    options.secondary !== undefined &&
+      h.span
+        .class("truncate text-xs text-gray-500 dark:text-obsidian-400")
+        .children(options.secondary),
+  ];
   const content =
     options.onPress !== undefined
       ? h.button
           .attrs({ type: "button" })
           .class(
-            "flex min-w-0 flex-1 items-baseline gap-2 py-2.5 text-left transition-opacity hover:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/25 cursor-pointer",
+            "flex min-w-0 flex-1 cursor-pointer flex-col gap-0.5 rounded-md py-2.5 text-left transition-opacity hover:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           )
           .on("click", options.onPress)
-          .children(options.children)
-      : h.div.class("flex min-w-0 flex-1 items-baseline gap-2 py-2.5").children(options.children);
+          .children(lines)
+      : h.div.class("flex min-w-0 flex-1 flex-col gap-0.5 py-2.5").children(lines);
 
   return row
     .class(
-      "flex items-baseline justify-between gap-3 border-t border-gray-100 dark:border-obsidian-800",
+      "flex items-center justify-between gap-3 border-t border-gray-100 dark:border-obsidian-800",
     )
     .children(
       content,
@@ -168,6 +176,7 @@ export const PealListRow = <M, C extends View.Children<M> = [], T extends View.C
 export interface PealMonthlyBarItem<M> {
   readonly formatted: string;
   readonly highlighted?: boolean;
+  readonly icon?: View.Content<M, never>;
   readonly key: string;
   readonly label: string;
   readonly onPress?: M;
@@ -215,7 +224,11 @@ export const PealMonthlyBars = <M>(
           .class(
             "flex items-center border-t border-gray-100 py-2.5 text-xs dark:border-obsidian-800",
           )
-          .children(h.span.class(labelColor).children(bar.label)),
+          .children(
+            h.span
+              .class(cx("inline-flex items-center gap-2", labelColor))
+              .children(bar.icon !== undefined && bar.icon, bar.label),
+          ),
         h.div
           .class(
             "flex items-center border-t border-gray-100 px-3.5 py-2.5 dark:border-obsidian-800",
@@ -250,7 +263,7 @@ export const PealMonthlyBars = <M>(
           .key(bar.key)
           .attrs({ type: "button" })
           .class(
-            "col-span-3 grid grid-cols-subgrid text-left transition-opacity hover:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/25 cursor-pointer",
+            "col-span-3 grid grid-cols-subgrid text-left transition-opacity hover:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
           )
           .on("click", bar.onPress)
           .children(...cells);
@@ -381,7 +394,7 @@ export const PealList = <M, C extends View.Children<M> = []>(
     .class(
       cx(
         "flex flex-col divide-y divide-gray-200 overflow-hidden border border-gray-200 bg-white dark:divide-obsidian-700 dark:border-obsidian-700 dark:bg-obsidian-900",
-        options.size === "small" ? "rounded-2xl" : "rounded-3xl",
+        options.size === "small" ? "rounded-xl" : "rounded-2xl",
         options.className,
       ),
     )

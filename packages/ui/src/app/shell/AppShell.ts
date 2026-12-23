@@ -3,7 +3,6 @@ import type { Html } from "effect/ui/html";
 import { cx } from "../../tokens/cx.ts";
 import type { PealIconNode } from "../PealIcon.ts";
 import { PealIcon, pealIcons } from "../PealIcon.ts";
-import { PealKbd } from "../PealKbd.ts";
 import { PealMarkSvg } from "../PealMarkSvg.ts";
 
 /** Top-level workspace navigation items in the Peal dashboard shell. */
@@ -91,6 +90,7 @@ export interface AppShellOptions<
   readonly onToggleMobileMenu: M;
   readonly onToggleUserMenu: M;
   readonly onToggleWorkspaceMenu: M;
+  readonly pageDescription?: string | undefined;
   readonly pageTitle: string;
   readonly settingsNavItems: readonly PealSettingsNavItem[];
   readonly sidebarMode: "workspace" | "settings";
@@ -162,7 +162,7 @@ const renderSidebarLink = <M>(
     .class(
       cx(
         "group relative flex h-9 items-center gap-3 rounded-lg border px-2.5 text-sm font-medium transition-colors duration-75",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/25",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         options.active
           ? "border-gray-200 bg-white text-black shadow-xs dark:border-obsidian-800 dark:bg-obsidian-900 dark:text-white"
           : "border-transparent text-gray-500 hover:text-black dark:text-obsidian-400 dark:hover:text-obsidian-100",
@@ -179,7 +179,7 @@ const renderSidebarLink = <M>(
           "h-4 w-4 shrink-0",
           options.active
             ? "text-blue-500 dark:text-blue-400"
-            : "text-gray-400 group-hover:text-gray-900 dark:text-obsidian-500 dark:group-hover:text-obsidian-100",
+            : "text-gray-500 group-hover:text-gray-900 dark:text-obsidian-400 dark:group-hover:text-obsidian-100",
         ),
       ),
       h.span.class("min-w-0 flex-1 truncate").children(options.label),
@@ -190,7 +190,7 @@ const renderSidebarLink = <M>(
               "text-[11px] font-medium tabular-nums",
               options.badge === "!"
                 ? "text-amber-600 dark:text-amber-400"
-                : "text-gray-400 dark:text-obsidian-500",
+                : "text-gray-500 dark:text-obsidian-400",
             ),
           )
           .children(options.badge),
@@ -219,7 +219,7 @@ const renderSidebarBrandHeader = <M>(
           type: "button",
         })
         .class(
-          "inline-flex items-center gap-2 rounded-lg px-1 py-0.5 text-left transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/25 cursor-pointer",
+          "inline-flex items-center gap-2 rounded-lg px-1 py-0.5 text-left transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
         )
         .on("click", options.onNavigateHome)
         .children(
@@ -238,27 +238,31 @@ const renderSidebarBrandHeader = <M>(
               type: "button",
             })
             .class(
-              "relative inline-flex h-8 w-8 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-gray-200/70 hover:text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/25 dark:text-obsidian-400 dark:hover:bg-obsidian-800 dark:hover:text-white cursor-pointer",
+              "relative inline-flex h-8 w-8 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-gray-200/70 hover:text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-obsidian-400 dark:hover:bg-obsidian-800 dark:hover:text-white cursor-pointer",
             )
             .on("click", options.onOpenConnectionsHealth)
             .children(
-              PealIcon(h, pealIcons.bell, "h-4 w-4"),
-              expiring > 0 &&
-                h.span
-                  .attr("aria-hidden", "true")
-                  .class(
-                    "absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-gray-100 dark:ring-obsidian-950",
-                  ),
+              h.span
+                .attr("aria-hidden", "true")
+                .class("relative inline-flex")
+                .children(
+                  PealIcon(h, pealIcons.bell, "h-4 w-4"),
+                  expiring > 0 &&
+                    h.span.class(
+                      "absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-gray-100 dark:ring-obsidian-950",
+                    ),
+                ),
             ),
         options.onOpenCommandPalette !== undefined &&
           h.button
             .attrs({
               "aria-label": "Search",
               "data-slot": "icon-button",
+              title: "Search (⌘K)",
               type: "button",
             })
             .class(
-              "inline-flex h-8 w-8 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-gray-200/70 hover:text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/25 dark:text-obsidian-400 dark:hover:bg-obsidian-800 dark:hover:text-white cursor-pointer",
+              "inline-flex h-8 w-8 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-gray-200/70 hover:text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-obsidian-400 dark:hover:bg-obsidian-800 dark:hover:text-white cursor-pointer",
             )
             .on("click", options.onOpenCommandPalette)
             .children(PealIcon(h, pealIcons.search, "h-4 w-4")),
@@ -283,7 +287,7 @@ const renderMenuLogoutFooter = <M>(h: Html.H<M>, onSignOut: M) =>
         "flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm text-gray-700 transition-colors hover:bg-gray-50 hover:text-black dark:text-obsidian-200 dark:hover:bg-obsidian-800 cursor-pointer",
       )
       .on("click", onSignOut)
-      .children(PealIcon(h, pealIcons.logOut, "h-4 w-4 shrink-0 text-gray-400"), "Log out"),
+      .children(PealIcon(h, pealIcons.logOut, "h-4 w-4 shrink-0 text-gray-500"), "Log out"),
   );
 
 const renderMenuItemButton = <M>(
@@ -307,7 +311,7 @@ const renderMenuItemButton = <M>(
       h.span
         .class("inline-flex min-w-0 items-center gap-2.5")
         .children(
-          PealIcon(h, options.icon, "h-4 w-4 shrink-0 text-gray-400 dark:text-obsidian-400"),
+          PealIcon(h, options.icon, "h-4 w-4 shrink-0 text-gray-500 dark:text-obsidian-400"),
           h.span.class("truncate").children(options.label),
         ),
       options.trailing !== undefined && options.trailing,
@@ -336,7 +340,7 @@ const renderThemeRow = <M>(
       h.span
         .class("inline-flex items-center gap-2.5 text-sm text-gray-700 dark:text-obsidian-200")
         .children(
-          PealIcon(h, pealIcons.sunMoon, "h-4 w-4 shrink-0 text-gray-400 dark:text-obsidian-400"),
+          PealIcon(h, pealIcons.sunMoon, "h-4 w-4 shrink-0 text-gray-500 dark:text-obsidian-400"),
           "Theme",
         ),
       h.div
@@ -420,7 +424,7 @@ const renderWorkspaceSection = <M>(
           type: "button",
         })
         .class(
-          "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-gray-100 hover:text-black dark:hover:bg-obsidian-800 dark:hover:text-white cursor-pointer",
+          "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-gray-100 hover:text-black dark:hover:bg-obsidian-800 dark:hover:text-white cursor-pointer",
         )
         .on("click", options.onNavigateSettings("general"))
         .children(PealIcon(h, pealIcons.settings, "h-4 w-4 shrink-0")),
@@ -517,7 +521,7 @@ const renderUserSection = <M>(
           type: "button",
         })
         .class(
-          "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-gray-100 hover:text-black dark:hover:bg-obsidian-800 dark:hover:text-white cursor-pointer",
+          "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-gray-100 hover:text-black dark:hover:bg-obsidian-800 dark:hover:text-white cursor-pointer",
         )
         .on("click", options.onNavigateSettings("accountGeneral"))
         .children(PealIcon(h, pealIcons.settings, "h-4 w-4 shrink-0")),
@@ -575,7 +579,7 @@ const renderUnifiedAccountMenu = <M>(
       })
       .class(
         cx(
-          "group flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/25 dark:hover:bg-obsidian-900 cursor-pointer",
+          "group flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:hover:bg-obsidian-900 cursor-pointer",
           options.open && "bg-white shadow-xs dark:bg-obsidian-900",
         ),
       )
@@ -612,7 +616,7 @@ const renderUnifiedAccountMenu = <M>(
         PealIcon(
           h,
           pealIcons.chevronsUpDown,
-          "h-3.5 w-3.5 shrink-0 text-gray-400 dark:text-obsidian-500",
+          "h-3.5 w-3.5 shrink-0 text-gray-500 dark:text-obsidian-400",
         ),
       ),
     options.open &&
@@ -676,7 +680,7 @@ const renderWorkspaceSidebarContent = <M>(
         ),
         h.div.class("space-y-0.5").children(
           h.p
-            .class("px-2.5 pb-1 text-xs font-medium text-gray-400 dark:text-obsidian-500")
+            .class("px-2.5 pb-1 text-xs font-medium text-gray-500 dark:text-obsidian-400")
             .children("Insights"),
           insights.map((item) =>
             renderSidebarLink(h, {
@@ -735,7 +739,7 @@ const renderWorkspaceSidebarContent = <M>(
             PealIcon(
               h,
               pealIcons.arrowUpRight,
-              "h-4 w-4 shrink-0 text-gray-400 dark:text-obsidian-500",
+              "h-4 w-4 shrink-0 text-gray-500 dark:text-obsidian-400",
             ),
             h.span.class("truncate").children("Documentation"),
           ),
@@ -763,7 +767,7 @@ const renderSettingsSidebarContent = <M>(
           .class("space-y-0.5")
           .children(
             h.p
-              .class("px-2.5 pb-0.5 text-xs font-medium text-gray-400 dark:text-obsidian-500")
+              .class("px-2.5 pb-0.5 text-xs font-medium text-gray-500 dark:text-obsidian-400")
               .children(group),
             groupItems.map((item) =>
               renderSidebarLink(h, {
@@ -975,33 +979,25 @@ export const AppShell = <
               )
               .children(
                 h.header
-                  .class(
-                    "flex flex-col gap-y-4 md:flex-row md:items-center md:justify-between md:gap-x-4",
-                  )
+                  .class("flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-3")
                   .children(
-                    h.h1
-                      .class(
-                        "text-2xl font-medium tracking-[-0.02em] text-gray-950 whitespace-nowrap dark:text-white",
-                      )
-                      .children(options.pageTitle),
-                    h.div.class("flex flex-wrap items-center gap-2").children(
-                      options.onOpenCommandPalette !== undefined &&
-                        h.button
-                          .attrs({
-                            "aria-label": "Open command palette",
-                            type: "button",
-                          })
+                    h.div
+                      .class("min-w-0")
+                      .children(
+                        h.h1
                           .class(
-                            "hidden h-9 items-center gap-2 rounded-full border border-gray-200 bg-gray-50 px-3 text-xs font-medium text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900 md:inline-flex dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-obsidian-400 dark:hover:bg-obsidian-700 dark:hover:text-white cursor-pointer",
+                            "truncate text-2xl leading-8 font-medium tracking-[-0.01em] text-gray-950 dark:text-white",
                           )
-                          .on("click", options.onOpenCommandPalette)
-                          .children(
-                            PealIcon(h, pealIcons.search, "h-3.5 w-3.5"),
-                            h.span.children("Search"),
-                            PealKbd(h, { keys: "⌘K" }),
-                          ),
-                      options.headerActions !== undefined && options.headerActions,
-                    ),
+                          .children(options.pageTitle),
+                        options.pageDescription !== undefined &&
+                          h.p
+                            .class("mt-1 text-sm text-gray-500 dark:text-obsidian-400")
+                            .children(options.pageDescription),
+                      ),
+                    options.headerActions !== undefined &&
+                      h.div
+                        .class("flex flex-wrap items-center gap-2")
+                        .children(options.headerActions),
                   ),
                 h.div.class("flex min-w-0 flex-1 flex-col gap-6").children(options.children),
               ),

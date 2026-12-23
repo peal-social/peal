@@ -11,7 +11,7 @@ import { OverviewView } from "../../features/overview/OverviewView.ts";
 import { PublishView } from "../../features/publish/PublishView.ts";
 import { AppRoute } from "../../routes.ts";
 import type { SampleWorkspace } from "../../state/WorkspaceData.ts";
-import { planBadgeLabel } from "../AppHelpers.ts";
+import { isOverviewRoute } from "../AppHelpers.ts";
 import type { AppModel } from "../handlers/shared.ts";
 import { AppMessage, isLiveMutating } from "../handlers/shared.ts";
 import { renderSettingsRoute } from "./AppSettingsRouter.ts";
@@ -33,12 +33,21 @@ export const buildHeaderActions = (
     model.route._tag === "Publish" ||
     model.route._tag === "PublishNew" ||
     model.route._tag === "PublishPost";
+  const onOverview = isOverviewRoute(model.route);
   const reviewCount = workspace.posts.filter((post) => post.status === "inReview").length;
   const showShareReviewAction =
     reviewCount > 0 || workspace.planTier === "agency" || model.onboardingRole === "agency";
 
   return [
-    isPublishRoute &&
+    onOverview &&
+      PealButton(h, {
+        children: ["Queue slots"],
+        key: "hdr-queue-slots",
+        onPress: AppMessage.ChangedPublishViewMode({ view: "queue" }),
+        size: "sm",
+        variant: "secondary",
+      }),
+    (isPublishRoute || onOverview) &&
       showShareReviewAction &&
       PealButton(h, {
         children: ["Share review link"],
@@ -47,7 +56,7 @@ export const buildHeaderActions = (
         size: "sm",
         variant: "secondary",
       }),
-    isPublishRoute &&
+    (isPublishRoute || onOverview) &&
       PealButton(h, {
         children: ["New post"],
         key: "hdr-new-post",
@@ -64,21 +73,12 @@ export const buildHeaderActions = (
         size: "sm",
         variant: "primary",
       }),
-    (model.route._tag === "Analytics" || model.route._tag === "Ads") &&
-      PealButton(h, {
-        children: ["New post"],
-        key: "hdr-quick-post",
-        onPress: AppMessage.OpenedNewPost(),
-        shortcut: "C",
-        size: "sm",
-        variant: "primary",
-      }),
     model.route._tag === "SettingsConnections" &&
       h.button
         .key("hdr-connect-link-icon")
         .attrs({
           "aria-label": "Client connect link",
-          title: "Share zero-login Client Connect Link",
+          title: "Client connect link",
           type: "button",
         })
         .class(
@@ -241,14 +241,11 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
       onOpenAds: AppMessage.NavigatedToSection({ section: "ads" }),
       onOpenAnalytics: AppMessage.NavigatedToSection({ section: "analytics" }),
       onOpenConnections: AppMessage.NavigatedToSettings({ page: "connections" }),
-      onOpenNewPost: AppMessage.OpenedNewPost(),
       onOpenPost: (postId) => AppMessage.OpenedPostInComposer({ postId }),
       onOpenPublish: AppMessage.NavigatedToSection({ section: "publish" }),
       onOpenPublishQueue: AppMessage.ChangedPublishViewMode({ view: "queue" }),
-      onOpenReviewBatch: AppMessage.OpenedReviewBatchPreview(),
       onOpenSecurity: AppMessage.NavigatedToSettings({ page: "security" }),
       onRevokeReviewBatch: (reviewBatchId) => AppMessage.RevokedReviewBatch({ reviewBatchId }),
-      planLabel: planBadgeLabel(workspace),
       workspace,
     });
 
@@ -316,6 +313,7 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
         }),
         onDownloadCsv: AppMessage.DownloadedAnalyticsCsv(),
         onHoverChartPoint: (index) => AppMessage.HoveredChartPoint({ index }),
+        onOpenConnections: AppMessage.NavigatedToSettings({ page: "connections" }),
         onSelectChartRange: (range) => AppMessage.ChangedChartRange({ range }),
         onSelectMetric: (metric) => AppMessage.ChangedAnalyticsMetric({ metric }),
         onSelectOriginFilter: (filter) => AppMessage.ChangedAnalyticsOriginFilter({ filter }),
@@ -360,7 +358,7 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
       PealCard(h, {
         action: [
           PealButton(h, {
-            children: ["Return to Overview"],
+            children: ["Return to overview"],
             onPress: AppMessage.NavigatedToSection({ section: "overview" }),
             size: "sm",
             variant: "primary",

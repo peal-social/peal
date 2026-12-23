@@ -118,7 +118,9 @@ export const ClientConnectView = <M>(h: Html.H<M>, options: ClientConnectViewOpt
                   h.h1
                     .class("text-sm font-medium tracking-[-0.01em] text-gray-950 dark:text-white")
                     .children(`Connect accounts · ${options.workspaceName}`),
-                  h.p.class("text-xs text-gray-500 dark:text-obsidian-500").children(options.token),
+                  h.p
+                    .class("text-xs text-gray-500 dark:text-obsidian-400")
+                    .children("Choose the accounts this workspace may post to."),
                 ),
               ),
             PealBadge(h, {

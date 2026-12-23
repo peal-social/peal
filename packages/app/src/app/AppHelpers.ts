@@ -590,6 +590,22 @@ export const settingsNavIdOfRoute = (route: AppRoute): PealSettingsNavId | undef
     WorkspaceIndex: (): PealSettingsNavId | undefined => undefined,
   });
 
+/** The workspace home: `/`, `/:workspace`, or the `/demo` sandbox. */
+export const isOverviewRoute = (route: AppRoute): boolean =>
+  route._tag === "Index" || route._tag === "Demo" || route._tag === "WorkspaceIndex";
+
+const countLabel = (count: number, singular: string): string =>
+  `${String(count)} ${count === 1 ? singular : `${singular}s`}`;
+
+/** One line under the page title that sums up the workspace on its home. */
+export const pageDescriptionOfRoute = (
+  route: AppRoute,
+  workspace: SampleWorkspace,
+): string | undefined =>
+  isOverviewRoute(route)
+    ? `${countLabel(workspace.connections.length, "channel")} · ${countLabel((workspace.queueSlots ?? []).length, "weekly queue slot")} · ${workspace.timezone}`
+    : undefined;
+
 export const pageTitleOfRoute = (route: AppRoute): string =>
   AppRoute.match(route, {
     AccountSettings: () => "General",

@@ -95,10 +95,10 @@ export const OnboardingWelcomeView = <M>(h: Html.H<M>, options: OnboardingWelcom
           h.div.class("grid grid-cols-1 gap-4 sm:grid-cols-2").children(
             h.section
               .class(
-                "flex flex-col justify-between overflow-hidden rounded-2xl border border-gray-200 bg-white transition-colors hover:border-blue-300 dark:border-obsidian-700 dark:bg-obsidian-900 dark:hover:border-blue-500/50",
+                "flex flex-col justify-between overflow-hidden rounded-2xl border border-gray-200 bg-white transition-colors hover:border-gray-300 dark:border-obsidian-700 dark:bg-obsidian-900 dark:hover:border-obsidian-500",
               )
               .children(
-                h.div.class("space-y-4 p-5").children(
+                h.div.class("flex flex-1 flex-col items-start gap-4 p-5").children(
                   h.div
                     .class(
                       "inline-flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-300",
@@ -113,7 +113,7 @@ export const OnboardingWelcomeView = <M>(h: Html.H<M>, options: OnboardingWelcom
                       h.p
                         .class("text-xs leading-relaxed text-gray-500 dark:text-obsidian-400")
                         .children(
-                          "Plan, schedule, and grow your own connections with unified calendar, Day-1 analytics, and MCP workflows.",
+                          "Plan and schedule your own channels, see how posts perform, and work with AI agents.",
                         ),
                     ),
                   PealButton(h, {
@@ -122,7 +122,7 @@ export const OnboardingWelcomeView = <M>(h: Html.H<M>, options: OnboardingWelcom
                         ? "Setting up workspace…"
                         : "Continue as a creator",
                     ],
-                    className: "w-full",
+                    className: "mt-auto w-full",
                     disabled: options.submitting === true,
                     onPress: options.onSelectCreator,
                     size: "sm",
@@ -133,15 +133,15 @@ export const OnboardingWelcomeView = <M>(h: Html.H<M>, options: OnboardingWelcom
                   .class(
                     "border-t border-gray-100 bg-gray-50 px-5 py-2.5 text-[11px] text-gray-500 dark:border-obsidian-800 dark:bg-obsidian-950/50 dark:text-obsidian-400",
                   )
-                  .children("Single workspace · 1-click OAuth"),
+                  .children("One workspace"),
               ),
 
             h.section
               .class(
-                "flex flex-col justify-between overflow-hidden rounded-2xl border border-gray-200 bg-white transition-colors hover:border-[#b9a6ff] dark:border-obsidian-700 dark:bg-obsidian-900 dark:hover:border-[#9278f5]/60",
+                "flex flex-col justify-between overflow-hidden rounded-2xl border border-gray-200 bg-white transition-colors hover:border-gray-300 dark:border-obsidian-700 dark:bg-obsidian-900 dark:hover:border-obsidian-500",
               )
               .children(
-                h.div.class("space-y-4 p-5").children(
+                h.div.class("flex flex-1 flex-col items-start gap-4 p-5").children(
                   h.div
                     .class(
                       "inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#f5f2ff] text-[#6d28d9] dark:bg-[#9278f5]/20 dark:text-[#dcd2ff]",
@@ -156,7 +156,7 @@ export const OnboardingWelcomeView = <M>(h: Html.H<M>, options: OnboardingWelcom
                       h.p
                         .class("text-xs leading-relaxed text-gray-500 dark:text-obsidian-400")
                         .children(
-                          "Manage client workspaces with zero-login OAuth links, review batches, and unlimited team seats.",
+                          "Run client workspaces with connect links, review links, and unlimited team seats.",
                         ),
                     ),
                   PealButton(h, {
@@ -165,18 +165,18 @@ export const OnboardingWelcomeView = <M>(h: Html.H<M>, options: OnboardingWelcom
                         ? "Setting up workspace…"
                         : "Continue as an agency",
                     ],
-                    className: "w-full",
+                    className: "mt-auto w-full",
                     disabled: options.submitting === true,
                     onPress: options.onSelectAgency,
                     size: "sm",
-                    variant: "brand",
+                    variant: "primary",
                   }),
                 ),
                 h.footer
                   .class(
                     "border-t border-gray-100 bg-gray-50 px-5 py-2.5 text-[11px] text-gray-500 dark:border-obsidian-800 dark:bg-obsidian-950/50 dark:text-obsidian-400",
                   )
-                  .children("Multi-workspace · Client links"),
+                  .children("Several workspaces · Client links"),
               ),
           ),
         ),
@@ -231,7 +231,7 @@ export const OnboardingWelcomeView = <M>(h: Html.H<M>, options: OnboardingWelcom
                         "You can switch between creator and agency workflows or add workspaces anytime from the sidebar switcher.",
                       ),
                     h.p
-                      .class("mt-2 font-mono text-[11px] text-gray-400 dark:text-obsidian-500")
+                      .class("mt-2 font-mono text-[11px] text-gray-500 dark:text-obsidian-400")
                       .children("Self-hosted AGPL-3.0 · $0 · Unlimited seats"),
                   ),
               h.button
@@ -262,17 +262,12 @@ export const OnboardingWelcomeView = <M>(h: Html.H<M>, options: OnboardingWelcom
               "mx-auto w-full max-w-md rounded-3xl border border-gray-200 bg-white p-8 shadow-sm dark:border-obsidian-800 dark:bg-obsidian-950",
             )
             .children(
-              h.p
-                .class("text-xs font-medium uppercase tracking-wider text-blue-500")
-                .children("Setup checklist"),
               h.h2
-                .class("mt-2 text-lg font-medium text-gray-950 dark:text-white")
-                .children("Your social & paid ads control plane"),
+                .class("text-lg font-medium text-gray-950 dark:text-white")
+                .children("Three steps to your first post"),
               h.p
                 .class("mt-1 text-sm text-gray-500 dark:text-obsidian-400")
-                .children(
-                  "Everything runs on one typed domain model across web, CLI, API, and MCP.",
-                ),
+                .children("The same workspace works from the web, the CLI, the API, and MCP."),
               h.ol.class("mt-6 space-y-4").children(
                 onboardingSteps.map((step) =>
                   h.li
@@ -297,7 +292,7 @@ export const OnboardingWelcomeView = <M>(h: Html.H<M>, options: OnboardingWelcom
                             )
                             .children(step.title),
                           h.p
-                            .class("text-xs text-gray-500 dark:text-obsidian-500")
+                            .class("text-xs text-gray-500 dark:text-obsidian-400")
                             .children(step.description),
                         ),
                     ),

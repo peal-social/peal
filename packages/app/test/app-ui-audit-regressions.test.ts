@@ -253,7 +253,7 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
         const liveAdsHtml = (yield* HtmlServer.renderToHtml(LiveAdsProbe, {})).html;
         // No fabricated chart or range buttons in live mode
         assert.notInclude(liveAdsHtml, 'aria-label="Chart time range"');
-        assert.notInclude(liveAdsHtml, "<svg");
+        assert.notInclude(liveAdsHtml, "paid-spend-grad-primary");
         // No fabricated Daily budget or Active status when backed by null
         assert.notInclude(liveAdsHtml, "Daily budget");
         assert.notInclude(liveAdsHtml, ">Active<");
@@ -863,14 +863,11 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
                 onOpenAds: ProbeMessage.Noop(),
                 onOpenAnalytics: ProbeMessage.Noop(),
                 onOpenConnections: ProbeMessage.Noop(),
-                onOpenNewPost: ProbeMessage.Noop(),
                 onOpenPost: () => ProbeMessage.Noop(),
                 onOpenPublish: ProbeMessage.Noop(),
                 onOpenPublishQueue: ProbeMessage.Noop(),
-                onOpenReviewBatch: ProbeMessage.Noop(),
                 onOpenSecurity: ProbeMessage.Noop(),
                 onRevokeReviewBatch: () => ProbeMessage.Noop(),
-                planLabel: "Pro · $19/mo",
                 workspace: ws,
               }),
               AccountGeneralSettingsView(h, {

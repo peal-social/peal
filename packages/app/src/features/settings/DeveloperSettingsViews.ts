@@ -9,6 +9,7 @@ import {
   PealCopyButton,
   PealEmptyState,
   PealFilterSortBar,
+  PealIcon,
   pealIcons,
   PealSettingsFormCard,
   PealSettingsListCard,
@@ -200,9 +201,9 @@ export const DeveloperApiKeysSettingsView = <M>(
             variant: "primary",
           }),
         ],
-        description: "No API keys have been created for this workspace yet.",
+        description: "Create a key to call the Peal API, the CLI, or the SDKs.",
         icon: pealIcons.keyRound,
-        title: "No tokens found",
+        title: "No API keys yet",
         variant: "tokens",
       }),
     options.workspace.apiKeys.length > 0 &&
@@ -211,11 +212,11 @@ export const DeveloperApiKeysSettingsView = <M>(
           h.div
             .key(apiKey.id)
             .class(
-              "flex flex-col gap-3 px-5 py-3.5 text-[13px] transition-colors hover:bg-sidebar/50 md:grid md:grid-cols-12 md:items-center md:gap-4",
+              "flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3.5 text-[13px] transition-colors hover:bg-gray-50/60 dark:hover:bg-obsidian-800/40 md:grid md:grid-cols-12 md:items-center md:gap-4",
             )
             .children(
               h.div
-                .class("min-w-0 md:col-span-2")
+                .class("w-full min-w-0 md:col-span-2 md:w-auto")
                 .children(h.p.class("truncate font-medium text-foreground").children(apiKey.name)),
               h.div.class("flex flex-wrap items-center gap-1 md:col-span-3").children(
                 apiKey.scopes.slice(0, 2).map((scope) =>
@@ -316,7 +317,7 @@ export const DeveloperOAuthAppsSettingsView = <M>(
         ],
         description: "Register an OAuth 2.1 app or connect an MCP client to see it listed here.",
         icon: pealIcons.appWindow,
-        title: "No OAuth applications found",
+        title: "No OAuth apps yet",
         variant: "oauth",
       }),
     options.workspace.oauthApps.length > 0 &&
@@ -325,11 +326,11 @@ export const DeveloperOAuthAppsSettingsView = <M>(
           h.div
             .key(app.id)
             .class(
-              "flex flex-col gap-3 px-5 py-3.5 text-[13px] transition-colors hover:bg-sidebar/50 md:grid md:grid-cols-12 md:items-center md:gap-4",
+              "flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3.5 text-[13px] transition-colors hover:bg-gray-50/60 dark:hover:bg-obsidian-800/40 md:grid md:grid-cols-12 md:items-center md:gap-4",
             )
             .children(
               h.div
-                .class("min-w-0 md:col-span-4")
+                .class("w-full min-w-0 md:col-span-4 md:w-auto")
                 .children(
                   h.p.class("truncate font-medium text-foreground").children(app.name),
                   h.p
@@ -466,14 +467,14 @@ export const DeveloperMcpSettingsView = <M>(h: Html.H<M>, options: DeveloperMcpV
           onCopy: options.onCopyEndpoint,
         }),
       ],
-      footerHint: `Endpoint: ${endpointUrl} · 17 curated domain tools`,
+      footerHint: `Endpoint: ${endpointUrl} · 17 tools`,
       fullWidth: true,
       headerAction: [
         PealBadge(h, { label: "Streamable HTTP", tone: "blue" }),
         PealBadge(h, { label: "OAuth 2.1", tone: "neutral" }),
       ],
       key: "mcp-config-card",
-      title: "Peal Remote MCP Server",
+      title: "Remote MCP server",
     }),
     PealSettingsListCard(h, {
       children: mcpScopes.map((item) =>
@@ -497,8 +498,8 @@ export const DeveloperMcpSettingsView = <M>(h: Html.H<M>, options: DeveloperMcpV
             }),
           ),
       ),
-      listHeader: "MCP OAuth 2.1 Scopes",
-      listHeaderMeta: "Least-privilege defaults",
+      listHeader: "MCP OAuth 2.1 scopes",
+      listHeaderMeta: "Grant only what a client needs",
     }),
   );
 };
@@ -548,7 +549,7 @@ export const DeveloperWebhooksSettingsView = <M>(
         description:
           "Webhooks deliver HMAC-SHA256 signed HTTP events for posts, reviews, social accounts, media, ad changes, and analytics.",
         icon: pealIcons.webhook,
-        title: "Webhooks",
+        title: "No webhooks yet",
         variant: "webhooks",
       }),
     options.workspace.webhooks.length > 0 &&
@@ -557,10 +558,10 @@ export const DeveloperWebhooksSettingsView = <M>(
           h.div
             .key(hook.id)
             .class(
-              "flex flex-col gap-3 px-5 py-3.5 text-[13px] transition-colors hover:bg-sidebar/50 md:grid md:grid-cols-12 md:items-center md:gap-4",
+              "flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3.5 text-[13px] transition-colors hover:bg-gray-50/60 dark:hover:bg-obsidian-800/40 md:grid md:grid-cols-12 md:items-center md:gap-4",
             )
             .children(
-              h.div.class("min-w-0 md:col-span-5").children(
+              h.div.class("w-full min-w-0 md:col-span-5 md:w-auto").children(
                 h.p
                   .class("truncate font-mono text-xs font-medium text-foreground")
                   .children(hook.url),
@@ -756,6 +757,7 @@ export const DeveloperLogsSettingsView = <M>(
   const volumeBars = options.showVolumeChart
     ? buildLogVolumeBars(sorted, timestampById, options.sort === "newest")
     : [];
+  const volumeLabelStride = Math.max(1, Math.ceil(volumeBars.length / 5));
   const maxBar = Math.max(1, ...volumeBars.map((bar) => bar.ok + bar.errors));
   const showMethod = options.displayProps.includes("method");
   const showDuration = options.displayProps.includes("duration");
@@ -879,51 +881,49 @@ export const DeveloperLogsSettingsView = <M>(
       volumeBars.length > 0 &&
       h.div
         .attr("aria-hidden", "true")
-        .class("rounded-xl border border-border bg-card px-5 py-4")
+        .class("rounded-2xl border border-border bg-card px-5 py-5")
         .children(
-          h.div
-            .class("flex h-20 items-end gap-2 border-b border-dashed border-border pb-1")
-            .children(
-              volumeBars.map((bar) => {
-                const rawTotal = bar.ok + bar.errors;
-                const totalHeight =
-                  rawTotal > 0 ? Math.max(6, Math.round((rawTotal / maxBar) * 64)) : 0;
-                const errHeight =
-                  bar.errors > 0
-                    ? Math.min(
-                        totalHeight,
-                        Math.max(4, Math.round((bar.errors / rawTotal) * totalHeight)),
-                      )
-                    : 0;
-                const okHeight = bar.ok > 0 ? Math.max(0, totalHeight - errHeight) : 0;
+          h.div.class("flex h-20 items-end gap-2 border-b border-border").children(
+            volumeBars.map((bar) => {
+              const rawTotal = bar.ok + bar.errors;
+              const totalHeight =
+                rawTotal > 0 ? Math.max(6, Math.round((rawTotal / maxBar) * 64)) : 0;
+              const errHeight =
+                bar.errors > 0
+                  ? Math.min(
+                      totalHeight,
+                      Math.max(4, Math.round((bar.errors / rawTotal) * totalHeight)),
+                    )
+                  : 0;
+              const okHeight = bar.ok > 0 ? Math.max(0, totalHeight - errHeight) : 0;
 
-                return h.div
-                  .key(bar.label)
-                  .class("flex flex-1 flex-col items-center justify-end gap-0.5")
-                  .children(
-                    errHeight > 0 &&
-                      h.div
-                        .attr("style", `height:${String(errHeight)}px`)
-                        .class("w-full max-w-5 rounded-t-xs bg-amber-500/85"),
-                    okHeight > 0 &&
-                      h.div
-                        .attr("style", `height:${String(okHeight)}px`)
-                        .class(
-                          errHeight > 0
-                            ? "w-full max-w-5 bg-emerald-600/85 dark:bg-emerald-500/80"
-                            : "w-full max-w-5 rounded-t-xs bg-emerald-600/85 dark:bg-emerald-500/80",
-                        ),
-                  );
-              }),
+              return h.div
+                .key(bar.label)
+                .class("flex flex-1 flex-col items-center justify-end gap-0.5")
+                .children(
+                  errHeight > 0 &&
+                    h.div
+                      .attr("style", `height:${String(errHeight)}px`)
+                      .class("w-full max-w-5 rounded-t-xs bg-red-500"),
+                  okHeight > 0 &&
+                    h.div
+                      .attr("style", `height:${String(okHeight)}px`)
+                      .class(
+                        errHeight > 0
+                          ? "w-full max-w-5 bg-emerald-500"
+                          : "w-full max-w-5 rounded-t-xs bg-emerald-500",
+                      ),
+                );
+            }),
+          ),
+          h.div.class("mt-2 flex gap-2 text-[11px] tabular-nums text-muted-foreground").children(
+            volumeBars.map((bar, index) =>
+              h.span
+                .key(`vol-label-${bar.label}`)
+                .class("min-w-0 flex-1 text-center whitespace-nowrap")
+                .children(index % volumeLabelStride === 0 ? bar.label : ""),
             ),
-          h.div
-            .class(
-              "mt-2 flex items-center justify-between text-[11px] tabular-nums text-muted-foreground",
-            )
-            .children(
-              h.span.children(volumeBars[0]?.label ?? ""),
-              h.span.children(volumeBars[volumeBars.length - 1]?.label ?? ""),
-            ),
+          ),
         ),
     PealSettingsListCard(h, {
       children: [
@@ -942,12 +942,12 @@ export const DeveloperLogsSettingsView = <M>(
                 type: "button",
               })
               .class(
-                "flex w-full flex-col gap-2 px-5 py-3 text-left text-xs transition-colors hover:bg-sidebar/60 md:grid md:grid-cols-12 md:items-center md:gap-4 cursor-pointer",
+                "flex w-full flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3 text-left text-xs transition-colors hover:bg-gray-50/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:hover:bg-obsidian-800/40 md:grid md:grid-cols-12 md:items-center md:gap-4 cursor-pointer",
               )
               .on("click", options.onToggleExpandLog(entry.id))
               .children(
                 h.span
-                  .class(`truncate font-mono text-foreground ${endpointSpan}`)
+                  .class(`w-full truncate font-mono text-foreground md:w-auto ${endpointSpan}`)
                   .children(entry.endpoint),
                 showMethod &&
                   h.div.class("md:col-span-2").children(
@@ -964,15 +964,19 @@ export const DeveloperLogsSettingsView = <M>(
                 ),
                 showDuration &&
                   h.span
-                    .class("font-mono tabular-nums text-muted-foreground md:col-span-1")
+                    .class("tabular-nums text-muted-foreground md:col-span-1")
                     .children(`${String(entry.latencyMs)}ms`),
                 h.div
                   .class(
-                    "flex items-center justify-between gap-2 tabular-nums text-muted-foreground md:col-span-3 md:justify-end",
+                    "ml-auto flex items-center gap-2 tabular-nums text-muted-foreground md:col-span-3 md:ml-0 md:justify-end",
                   )
                   .children(
                     h.span.children(entry.timestamp),
-                    h.span.attr("aria-hidden", "true").children(expanded ? "▴" : "▾"),
+                    PealIcon(
+                      h,
+                      expanded ? pealIcons.chevronUp : pealIcons.chevronDown,
+                      "h-3.5 w-3.5 shrink-0",
+                    ),
                   ),
               ),
             expanded &&
@@ -984,9 +988,7 @@ export const DeveloperLogsSettingsView = <M>(
                   h.div.class("space-y-1.5").children(
                     h.div.class("flex items-center justify-between gap-2").children(
                       h.p
-                        .class(
-                          "text-[10px] font-medium uppercase tracking-wider text-muted-foreground",
-                        )
+                        .class("text-xs font-medium text-muted-foreground")
                         .children("Request payload"),
                       PealCopyButton(h, {
                         ariaLabel: `Copy request payload for ${entry.id}`,
@@ -1008,9 +1010,7 @@ export const DeveloperLogsSettingsView = <M>(
                   h.div.class("space-y-1.5").children(
                     h.div.class("flex items-center justify-between gap-2").children(
                       h.p
-                        .class(
-                          "text-[10px] font-medium uppercase tracking-wider text-muted-foreground",
-                        )
+                        .class("text-xs font-medium text-muted-foreground")
                         .children("Response body"),
                       PealCopyButton(h, {
                         ariaLabel: `Copy response body for ${entry.id}`,

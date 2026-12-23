@@ -171,7 +171,7 @@ export const PealToastStack = <M>(h: Html.H<M>, options: PealToastStackOptions<M
                   type: "button",
                 })
                 .class(
-                  "inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/15 dark:focus-visible:ring-zinc-400/25 cursor-pointer",
+                  "inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
                 )
                 .on("click", options.onDismiss(toast.id))
                 .children(PealIcon(h, pealIcons.x, "h-3.5 w-3.5")),

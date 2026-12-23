@@ -4,6 +4,7 @@ import { measureText, platformRules, validatePostPart, xLinksIn } from "@peal/sh
 import { xApiCostCents } from "@peal/shared/Pricing";
 import {
   cx,
+  formatMediaType,
   formatUsdCents,
   initialsOf,
   PealBadge,
@@ -12,6 +13,9 @@ import {
   PealCard,
   PealInput,
   PealMeter,
+  PealPlatformIcon,
+  PealPlatformLabel,
+  PealSegmented,
   PealSwitch,
   PealTextarea,
   socialPlatformMeta,
@@ -519,11 +523,11 @@ const renderPreviewTrailingParts = <M>(
     return h.div
       .key(`preview-trailing-${String(idx)}`)
       .class(
-        "mt-3 border-l-2 border-gray-300 pl-3 text-xs text-gray-600 dark:border-obsidian-700 dark:text-obsidian-300",
+        "mt-3 border-t border-gray-200 pt-3 text-xs text-gray-600 dark:border-obsidian-700 dark:text-obsidian-300",
       )
       .children(
         h.p
-          .class("text-[10px] font-medium text-gray-500 dark:text-obsidian-400")
+          .class("text-[11px] font-medium text-gray-500 dark:text-obsidian-400")
           .children(`Self-reply · ${String(partNumber)}/${String(input.previewTotalThreadParts)}`),
         h.p.class("mt-0.5 whitespace-pre-wrap").children(part.text),
         partMedia.length > 0 &&
@@ -831,10 +835,9 @@ export const ComposerStickyFooter = <M>(
                 size: "sm",
                 variant: "secondary",
               }),
-            PealBadge(h, {
-              label: options.timeZone,
-              tone: "neutral",
-            }),
+            h.span
+              .class("px-1 text-xs text-gray-500 dark:text-obsidian-400")
+              .children(options.timeZone),
             PealBadge(h, {
               label:
                 hasBlockingIssues || scheduleBlocked ? formatCheckCountLabel(totalChecks) : "Ready",
@@ -857,7 +860,7 @@ export const ComposerStickyFooter = <M>(
             focusableWhenDisabled: true,
             onPress: options.onSubmitForReview,
             size: "sm",
-            variant: "lavender",
+            variant: "secondary",
           }),
           PealButton(h, {
             children: ["Schedule"],
@@ -987,8 +990,8 @@ export const ComposerView = <M>(
         .children(
           h.div.class("space-y-2").children(
             h.span
-              .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
-              .children("Connections"),
+              .class("block text-[13px] font-medium text-gray-700 dark:text-obsidian-200")
+              .children("Post to"),
             h.div.class("flex flex-wrap gap-1.5").children(
               allSocialPlatforms.map((platform) => {
                 const selected = draft.platforms.includes(platform);
@@ -1007,26 +1010,18 @@ export const ComposerView = <M>(
                   })
                   .class(
                     cx(
-                      "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                      "inline-flex h-8 items-center gap-2 rounded-full border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-11",
                       disabled &&
-                        "cursor-not-allowed opacity-50 border-gray-200 bg-gray-100 text-gray-400 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-obsidian-500",
+                        "cursor-not-allowed opacity-50 border-gray-200 bg-gray-100 text-gray-500 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-obsidian-400",
                       !disabled && "cursor-pointer",
                       !disabled &&
                         (selected
-                          ? "border-[#415eee] bg-[#415eee] text-white shadow-2xs"
+                          ? "border-blue-500 bg-blue-50 text-blue-600 dark:border-blue-400 dark:bg-blue-500/20 dark:text-blue-200"
                           : "border-gray-200 bg-white text-gray-600 hover:border-gray-300 hover:text-gray-950 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-obsidian-300 dark:hover:border-obsidian-600 dark:hover:text-white"),
                     ),
                   )
                   .on("click", options.onTogglePlatform(platform))
-                  .children(
-                    h.span.class(
-                      cx(
-                        "h-1.5 w-1.5 rounded-full",
-                        selected ? "bg-white/90" : socialPlatformMeta[platform].dotClass,
-                      ),
-                    ),
-                    socialPlatformMeta[platform].label,
-                  );
+                  .children(PealPlatformIcon(h, platform), socialPlatformMeta[platform].label);
               }),
             ),
             options.connections.length === 0 &&
@@ -1042,6 +1037,7 @@ export const ComposerView = <M>(
             value: draft.title,
           }),
           PealTextarea(h, {
+            autofocus: true,
             id: "composer-body",
             label: "Post copy",
             onInput: options.onChangeText,
@@ -1091,7 +1087,7 @@ export const ComposerView = <M>(
                         children: ["Move link to self-reply"],
                         onPress: options.onMoveXLinkToReply,
                         size: "sm",
-                        variant: "yellow",
+                        variant: "secondary",
                       }),
                     ],
                   }
@@ -1149,7 +1145,7 @@ export const ComposerView = <M>(
             h.div
               .key("composer-per-target-first-comments")
               .class(
-                "space-y-1 rounded-lg border border-border bg-gray-50 px-3 py-2 text-xs text-gray-700 break-words dark:bg-obsidian-800/80 dark:text-obsidian-200",
+                "space-y-1 rounded-xl bg-gray-50 px-3.5 py-2.5 text-xs text-gray-700 break-words dark:bg-obsidian-800 dark:text-obsidian-200",
               )
               .children(
                 h.p
@@ -1201,36 +1197,36 @@ export const ComposerView = <M>(
               instagramSelected &&
                 h.div.class("space-y-2").children(
                   h.span
-                    .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
+                    .class("block text-[13px] font-medium text-gray-700 dark:text-obsidian-200")
                     .children("Instagram format"),
-                  h.div.class("flex flex-wrap gap-1.5").children(
-                    (["feed", "reel", "story"] as const).map((format) =>
-                      PealButton(h, {
+                  h.div.children(
+                    PealSegmented(h, {
+                      ariaLabel: "Instagram format",
+                      items: (["feed", "reel", "story"] as const).map((format) => ({
                         children: [instagramFormatLabels[format]],
-                        onPress: options.onChangeInstagramFormat(format),
-                        size: "sm",
-                        variant: draft.instagramFormat === format ? "primary" : "secondary",
-                      }),
-                    ),
+                        id: format,
+                      })),
+                      onSelect: options.onChangeInstagramFormat,
+                      size: "md",
+                      value: draft.instagramFormat,
+                    }),
                   ),
                 ),
               tiktokSelected &&
                 h.div.class("space-y-2").children(
                   h.span
-                    .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
+                    .class("block text-[13px] font-medium text-gray-700 dark:text-obsidian-200")
                     .children("TikTok delivery mode"),
-                  h.div.class("flex flex-wrap gap-1.5").children(
-                    PealButton(h, {
-                      children: ["Direct Post"],
-                      onPress: options.onChangeTiktokMode("directPost"),
-                      size: "sm",
-                      variant: draft.tiktokMode === "directPost" ? "primary" : "secondary",
-                    }),
-                    PealButton(h, {
-                      children: ["Draft / Inbox Mode (safe)"],
-                      onPress: options.onChangeTiktokMode("draftInbox"),
-                      size: "sm",
-                      variant: draft.tiktokMode === "draftInbox" ? "primary" : "secondary",
+                  h.div.children(
+                    PealSegmented(h, {
+                      ariaLabel: "TikTok delivery mode",
+                      items: [
+                        { children: ["Direct Post"], id: "directPost" as const },
+                        { children: ["Draft / Inbox Mode"], id: "draftInbox" as const },
+                      ],
+                      onSelect: options.onChangeTiktokMode,
+                      size: "md",
+                      value: draft.tiktokMode,
                     }),
                   ),
                   PealCallout(h, {
@@ -1250,34 +1246,16 @@ export const ComposerView = <M>(
       PealCard(h, {
         action: [
           activePreviewPlatform !== null &&
-            h.div
-              .attrs({ "aria-label": "Preview connection", role: "group" })
-              .class(
-                "inline-flex flex-wrap gap-0.5 rounded-full bg-gray-100 p-0.5 dark:bg-obsidian-800",
-              )
-              .children(
-                draft.platforms.map((platform) => {
-                  const selected = platform === activePreviewPlatform;
-
-                  return h.button
-                    .key(`preview-tab-${platform}`)
-                    .attrs({
-                      "aria-label": `Preview ${socialPlatformMeta[platform].label}`,
-                      "aria-pressed": selected ? "true" : "false",
-                      type: "button",
-                    })
-                    .class(
-                      cx(
-                        "h-6 rounded-full px-2.5 text-[11px] font-medium transition-all cursor-pointer",
-                        selected
-                          ? "bg-white text-gray-950 shadow-2xs dark:bg-obsidian-900 dark:text-white"
-                          : "text-gray-500 hover:text-gray-950 dark:text-obsidian-400 dark:hover:text-white",
-                      ),
-                    )
-                    .on("click", options.onSelectPreviewPlatform(platform))
-                    .children(socialPlatformMeta[platform].shortLabel);
-                }),
-              ),
+            PealSegmented(h, {
+              ariaLabel: "Preview connection",
+              items: draft.platforms.map((platform) => ({
+                ariaLabel: `Preview ${socialPlatformMeta[platform].label}`,
+                children: [PealPlatformIcon(h, platform)],
+                id: platform,
+              })),
+              onSelect: options.onSelectPreviewPlatform,
+              value: activePreviewPlatform,
+            }),
         ],
         children: [
           activePreviewPlatform === null &&
@@ -1285,118 +1263,101 @@ export const ComposerView = <M>(
               .class("text-xs text-gray-500 dark:text-obsidian-400")
               .children("Select a connection to preview."),
           activePreviewPlatform !== null &&
-            h.div
-              .class(
-                "rounded-2xl border border-gray-200 bg-gray-50/70 p-4 dark:border-obsidian-700 dark:bg-obsidian-950/70",
-              )
-              .children(
-                h.div.class("flex items-center justify-between gap-2").children(
-                  h.div.class("flex min-w-0 items-center gap-2.5").children(
-                    h.span
-                      .attr("aria-hidden", "true")
-                      .class(
-                        "flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#415eee] text-[11px] font-semibold text-white",
-                      )
-                      .children(initialsOf(previewConnection?.name ?? "Peal")),
-                    h.div
-                      .class("min-w-0")
-                      .children(
-                        h.p
-                          .class("truncate text-xs font-semibold text-gray-950 dark:text-white")
-                          .children(
-                            previewConnection?.name ??
-                              socialPlatformMeta[activePreviewPlatform].label,
-                          ),
-                        h.p
-                          .class("truncate text-[11px] text-gray-500 dark:text-obsidian-400")
-                          .children(
-                            `${previewConnection?.handle ?? "@workspace"} · ${formatDateTimeInZone(draft.scheduledAt, options.timeZone, draft.scheduledAtLabel)}`,
-                          ),
-                      ),
-                  ),
+            h.div.class("rounded-xl bg-gray-50 p-4 dark:bg-obsidian-950/70").children(
+              h.div.class("flex items-center justify-between gap-2").children(
+                h.div.class("flex min-w-0 items-center gap-2.5").children(
                   h.span
+                    .attr("aria-hidden", "true")
                     .class(
-                      "inline-flex shrink-0 items-center gap-1 rounded-full border border-gray-200 bg-white px-2.5 py-0.5 text-[10px] font-medium text-gray-600 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-obsidian-300",
+                      "flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#415eee] text-[11px] font-semibold text-white",
                     )
-                    .children(
-                      h.span
-                        .attr("aria-hidden", "true")
-                        .class(
-                          `h-1.5 w-1.5 rounded-full ${socialPlatformMeta[activePreviewPlatform].dotClass}`,
-                        ),
-                      socialPlatformMeta[activePreviewPlatform].label,
-                    ),
-                ),
-                h.p
-                  .class(
-                    "mt-3 whitespace-pre-wrap text-[13px] leading-relaxed text-gray-800 dark:text-obsidian-200",
-                  )
-                  .children(
-                    previewText.trim().length > 0 ? previewText : "Start writing your post…",
-                  ),
-                previewMedia.length > 0 &&
+                    .children(initialsOf(previewConnection?.name ?? "Peal")),
                   h.div
-                    .class("mt-3 space-y-1.5")
-                    .children(
-                      previewMedia.map((asset) =>
-                        h.div
-                          .key(`preview-media-${asset.id}`)
-                          .class(
-                            "flex items-center justify-between gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2 text-[11px] dark:border-obsidian-700 dark:bg-obsidian-800",
-                          )
-                          .children(
-                            h.span
-                              .class("truncate font-medium text-gray-800 dark:text-obsidian-200")
-                              .children(asset.filename),
-                            h.span
-                              .class(
-                                "shrink-0 font-mono text-[10px] text-gray-500 dark:text-obsidian-400 tabular-nums",
-                              )
-                              .children(asset.dimensions),
-                          ),
-                      ),
-                    ),
-                previewShowsFirstComment &&
-                  h.div
-                    .class(
-                      "mt-3 space-y-1 border-l-2 border-gray-200 pl-3 text-xs text-gray-600 dark:border-obsidian-700 dark:text-obsidian-300",
-                    )
-                    .children(
-                      hasPerTargetFirstComments
-                        ? firstCommentLines.map((line) =>
-                            h.p.key(`preview-fc-${line.key}`).children(line.formatted),
-                          )
-                        : [
-                            h.p
-                              .key("preview-fc-heading")
-                              .class("text-[10px] font-medium text-gray-500 dark:text-obsidian-400")
-                              .children("First comment"),
-                            h.p
-                              .key("preview-fc-body")
-                              .class("mt-0.5")
-                              .children(firstCommentLines[0]?.text ?? draft.firstComment),
-                          ],
-                    ),
-                previewShowsFollowUp &&
-                  h.div
-                    .class(
-                      "mt-3 border-l-2 border-[#415eee]/40 pl-3 text-xs text-gray-600 dark:border-[#415eee]/50 dark:text-obsidian-300",
-                    )
+                    .class("min-w-0")
                     .children(
                       h.p
-                        .class("text-[10px] font-medium text-gray-500 dark:text-obsidian-400")
-                        .children(`Self-reply · 2/${String(previewTotalThreadParts)}`),
-                      h.p.class("mt-0.5 whitespace-pre-wrap").children(previewFollowUp),
+                        .class("truncate text-xs font-semibold text-gray-950 dark:text-white")
+                        .children(
+                          previewConnection?.name ??
+                            socialPlatformMeta[activePreviewPlatform].label,
+                        ),
+                      h.p
+                        .class("truncate text-[11px] text-gray-500 dark:text-obsidian-400")
+                        .children(
+                          `${previewConnection?.handle ?? "@workspace"} · ${formatDateTimeInZone(draft.scheduledAt, options.timeZone, draft.scheduledAtLabel)}`,
+                        ),
                     ),
-                ...(previewShowsTrailing
-                  ? renderPreviewTrailingParts(h, {
-                      mediaAssets: options.mediaAssets,
-                      previewHasFollowUp,
-                      previewTotalThreadParts,
-                      previewTrailingParts,
-                    })
-                  : []),
+                ),
+                PealPlatformLabel(h, { platform: activePreviewPlatform }),
               ),
+              h.p
+                .class(
+                  "mt-3 whitespace-pre-wrap text-[13px] leading-relaxed text-gray-800 dark:text-obsidian-200",
+                )
+                .children(previewText.trim().length > 0 ? previewText : "Start writing your post…"),
+              previewMedia.length > 0 &&
+                h.div
+                  .class("mt-3 space-y-1.5")
+                  .children(
+                    previewMedia.map((asset) =>
+                      h.div
+                        .key(`preview-media-${asset.id}`)
+                        .class(
+                          "flex items-center justify-between gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2 text-[11px] dark:border-obsidian-700 dark:bg-obsidian-800",
+                        )
+                        .children(
+                          h.span
+                            .class("truncate font-medium text-gray-800 dark:text-obsidian-200")
+                            .children(asset.filename),
+                          h.span
+                            .class(
+                              "shrink-0 font-mono text-[10px] text-gray-500 dark:text-obsidian-400 tabular-nums",
+                            )
+                            .children(asset.dimensions),
+                        ),
+                    ),
+                  ),
+              previewShowsFirstComment &&
+                h.div
+                  .class(
+                    "mt-3 space-y-1 border-t border-gray-200 pt-3 text-xs text-gray-600 dark:border-obsidian-700 dark:text-obsidian-300",
+                  )
+                  .children(
+                    hasPerTargetFirstComments
+                      ? firstCommentLines.map((line) =>
+                          h.p.key(`preview-fc-${line.key}`).children(line.formatted),
+                        )
+                      : [
+                          h.p
+                            .key("preview-fc-heading")
+                            .class("text-[11px] font-medium text-gray-500 dark:text-obsidian-400")
+                            .children("First comment"),
+                          h.p
+                            .key("preview-fc-body")
+                            .class("mt-0.5")
+                            .children(firstCommentLines[0]?.text ?? draft.firstComment),
+                        ],
+                  ),
+              previewShowsFollowUp &&
+                h.div
+                  .class(
+                    "mt-3 border-t border-gray-200 pt-3 text-xs text-gray-600 dark:border-obsidian-700 dark:text-obsidian-300",
+                  )
+                  .children(
+                    h.p
+                      .class("text-[11px] font-medium text-gray-500 dark:text-obsidian-400")
+                      .children(`Self-reply · 2/${String(previewTotalThreadParts)}`),
+                    h.p.class("mt-0.5 whitespace-pre-wrap").children(previewFollowUp),
+                  ),
+              ...(previewShowsTrailing
+                ? renderPreviewTrailingParts(h, {
+                    mediaAssets: options.mediaAssets,
+                    previewHasFollowUp,
+                    previewTotalThreadParts,
+                    previewTrailingParts,
+                  })
+                : []),
+            ),
         ],
         title: "Live preview",
       }),
@@ -1410,7 +1371,7 @@ export const ComposerView = <M>(
         children: [
           h.div.class("space-y-3").children(
             platformValidations.length === 0 &&
-              h.p.class("text-xs text-zinc-500").children("Select at least one connection."),
+              h.p.class("text-xs text-gray-500").children("Select at least one connection."),
             platformValidations.map((entry) =>
               h.div
                 .key(entry.platform)
@@ -1418,19 +1379,19 @@ export const ComposerView = <M>(
                 .children(
                   PealMeter(h, {
                     key: `meter-${entry.platform}`,
-                    label: `${socialPlatformMeta[entry.platform].label} (${entry.unit})`,
+                    label: socialPlatformMeta[entry.platform].label,
                     max: entry.maximum,
                     value: entry.length,
                     valueText: `${String(entry.length)} / ${String(entry.maximum)}`,
                   }),
                   entry.issues.length > 0 &&
                     h.ul
-                      .class("space-y-0.5 text-xs text-red-600")
+                      .class("space-y-0.5 text-xs text-red-600 dark:text-red-400")
                       .children(
                         entry.issues.map((issue, idx) =>
                           h.li
                             .key(`${entry.platform}-issue-${String(idx)}`)
-                            .children(`• ${issue.message}`),
+                            .children(issue.message),
                         ),
                       ),
                 ),
@@ -1444,7 +1405,7 @@ export const ComposerView = <M>(
           options.mediaAssets.length === 0 &&
             h.p
               .class("text-xs text-muted-foreground")
-              .children("No media assets uploaded yet. Upload files in the Media library first."),
+              .children("No media yet. Upload files in Media first."),
           options.mediaAssets.length > 0 &&
             h.div.class("space-y-2").children(
               options.mediaAssets.map((asset) => {
@@ -1458,10 +1419,10 @@ export const ComposerView = <M>(
                   })
                   .class(
                     cx(
-                      "flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-xs transition-colors cursor-pointer",
+                      "flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                       attached
-                        ? "border-zinc-900/20 bg-zinc-50 text-zinc-950 dark:border-zinc-600 dark:bg-zinc-800/80 dark:text-zinc-50"
-                        : "border-zinc-200/80 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300 dark:hover:bg-zinc-900",
+                        ? "border-blue-500 bg-blue-50 text-gray-950 dark:border-blue-400 dark:bg-blue-500/15 dark:text-white"
+                        : "border-gray-200 bg-white text-gray-800 hover:bg-gray-50 dark:border-obsidian-700 dark:bg-obsidian-900 dark:text-obsidian-100 dark:hover:bg-obsidian-800",
                     ),
                   )
                   .on("click", options.onToggleMedia(asset.id))
@@ -1471,8 +1432,8 @@ export const ComposerView = <M>(
                       .children(
                         h.p.class("truncate font-medium").children(asset.filename),
                         h.p
-                          .class("text-[11px] text-zinc-500 dark:text-zinc-400")
-                          .children(`${asset.contentType} · ${asset.dimensions}`),
+                          .class("text-[11px] text-gray-500 dark:text-obsidian-400")
+                          .children(`${formatMediaType(asset.contentType)} · ${asset.dimensions}`),
                       ),
                     PealBadge(h, {
                       label: attached ? "Attached" : "Attach",
@@ -1482,7 +1443,7 @@ export const ComposerView = <M>(
               }),
             ),
         ],
-        description: "Original quality · no re-compression",
+        description: "Files are uploaded as they are, never re-compressed.",
         title: "Media",
       }),
     ),

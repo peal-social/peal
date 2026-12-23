@@ -62,7 +62,7 @@ export const PealActionMenu = <M>(h: Html.H<M>, options: PealActionMenuOptions<M
               })
               .class(
                 cx(
-                  "inline-flex h-7 w-7 items-center justify-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#415eee]/30 cursor-pointer",
+                  "inline-flex h-7 w-7 items-center justify-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
                   options.open
                     ? "border-border bg-muted text-foreground"
                     : "border-transparent text-muted-foreground hover:border-border hover:bg-muted hover:text-foreground",
