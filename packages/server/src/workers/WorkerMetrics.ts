@@ -2,6 +2,7 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Metric from "effect/Metric";
+import { truncateAtWord } from "../shared/ServerHelpers.ts";
 
 export type PealWorkerName =
   | "post-dispatch"
@@ -59,6 +60,8 @@ export const scheduledJobsPrunedTotal = Metric.counter("peal.worker.scheduled_jo
 });
 
 const MAX_REDACTED_REASON_LENGTH = 300;
+// Error text can quote what another server sent, so only its start is read.
+const MAX_SCANNED_REASON_LENGTH = 2000;
 const AUTH_SCHEME_RE = /\b(bearer|basic)\s+[A-Za-z0-9\-._~+/]+=*/giu;
 const QUERY_SECRET_RE =
   /([?&](?:access_token|refresh_token|id_token|token|code|client_secret|api_key|apikey|key|secret|sig|signature)=)[^&\s"'<>]+/giu;
@@ -76,7 +79,8 @@ const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/gu;
  * before writing structured log annotations.
  */
 export const redactWorkerReason = (raw: string): string => {
-  const scrubbed = raw
+  const bounded = truncateAtWord(raw, MAX_SCANNED_REASON_LENGTH);
+  const scrubbed = bounded
     .replace(AUTH_SCHEME_RE, "$1 [redacted]")
     .replace(DISCORD_WEBHOOK_URL_RE, "[redacted-secret]")
     .replace(QUERY_SECRET_RE, "$1[redacted]")
@@ -85,7 +89,7 @@ export const redactWorkerReason = (raw: string): string => {
     .replace(JWT_RE, "[redacted-jwt]")
     .replace(EMAIL_RE, "[redacted-email]");
 
-  return scrubbed.length > MAX_REDACTED_REASON_LENGTH
+  return scrubbed.length > MAX_REDACTED_REASON_LENGTH || bounded.length < raw.length
     ? `${scrubbed.slice(0, MAX_REDACTED_REASON_LENGTH)}...`
     : scrubbed;
 };
