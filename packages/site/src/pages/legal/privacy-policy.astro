@@ -13,7 +13,7 @@ const sections: readonly LegalTocItem[] = [
   { id: "facebook-permissions", label: "Meta, Instagram & Threads Permissions" },
   { id: "tiktok-api-services", label: "TikTok & TikTok Ads" },
   { id: "linkedin-api-services", label: "LinkedIn API Services" },
-  { id: "x-api-services", label: "X API & X Content" },
+  { id: "x-api-services", label: "X API & X Ads" },
   { id: "bluesky-github-services", label: "Bluesky & GitHub Sign-In" },
   { id: "how-we-share-your-information", label: "How We Share Your Information" },
   { id: "sub-processors", label: "Sub-Processors" },
@@ -466,7 +466,8 @@ const sections: readonly LegalTocItem[] = [
     <strong>Settings &amp; Privacy &rarr; Data privacy &rarr; Permitted services</strong>.
   </p>
 
-  <h2 id="x-api-services">X API &amp; X Content</h2>
+  <h2 id="x-api-services">X API &amp; X Ads</h2>
+  <h3>X Organic (OAuth 2.0)</h3>
   <p>
     When you connect X via OAuth 2.0, Peal requests <code>tweet.read</code>,{" "}
     <code>tweet.write</code>, <code>users.read</code>,{" "}
@@ -476,6 +477,24 @@ const sections: readonly LegalTocItem[] = [
     data or X Content to train or fine-tune foundation or frontier AI models.
     Disconnecting an X account immediately deletes the stored token, attempts
     upstream revocation at X, and purges synced X metrics within an hour.
+  </p>
+  <h3>X Ads API v12</h3>
+  <p>
+    When X Ads is configured with approved X Ads partner credentials and you
+    connect an X Ads account via OAuth 1.0a (<code>ads.read</code> and{" "}
+    <code>ads.write</code>; note X retires OAuth 1.0a on March 31, 2027), Peal
+    reads your funding instrument IDs and account currency, campaign list, and
+    month-to-date campaign performance statistics (impressions, clicks, and
+    billed spend in the account&apos;s native currency, retained for up to 90
+    days) and executes explicitly human-approved Ads Change Sheets (daily budget
+    updates, campaign pauses and resumes, paused campaign creation, and 1-click
+    rollbacks) with live read-back verification. X Ads data is strictly isolated
+    per workspace and never used to train or fine-tune AI or machine learning
+    models. Disconnecting an X Ads account in Peal immediately deletes the
+    stored OAuth 1.0a credentials and purges synced campaign results and spend
+    totals within an hour; to revoke the authorization at X as well, remove{" "}
+    <strong>Peal</strong> in X{" "}
+    <strong>Settings &rarr; Security and account access &rarr; Apps and sessions &rarr; Connected apps</strong>.
   </p>
 
   <h2 id="bluesky-github-services">Bluesky &amp; GitHub Sign-In</h2>

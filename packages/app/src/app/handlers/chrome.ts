@@ -610,6 +610,9 @@ export const chromeHandlers = {
       openRowMenuId: null,
       submittingModalWorkspaceId: null,
       userMenuOpen: false,
+      withdrawConsumerEmail: modal === "withdrawContract" ? $.model.snapshot.account.email : "",
+      withdrawConsumerName: modal === "withdrawContract" ? $.model.snapshot.account.name : "",
+      withdrawError: null,
       workspaceMenuOpen: false,
     }),
 

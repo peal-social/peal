@@ -444,11 +444,14 @@ export const renderWorkspaceModals = (h: Html.H<AppMessage>, ctx: WorkspaceRende
     onChangeUploadFilename: (value) => AppMessage.ChangedUploadFilename({ value }),
     onChangeUploadMediaType: (contentType) => AppMessage.ChangedUploadMediaType({ contentType }),
     onChangeWebhookUrl: (url) => AppMessage.ChangedNewWebhookUrl({ url }),
+    onChangeWithdrawEmail: (value) => AppMessage.ChangedWithdrawEmail({ value }),
+    onChangeWithdrawName: (value) => AppMessage.ChangedWithdrawName({ value }),
     onClose: AppMessage.ClosedModal(),
     onConfirmCancelPlan: AppMessage.CancelledSubscription(),
     onConfirmDeleteAccount: AppMessage.DeletedAccount(),
     onConfirmDeleteWorkspace: AppMessage.ErasedWorkspace(),
     onConfirmTwoFactorSetup: AppMessage.ConfirmedTwoFactorSetup(),
+    onConfirmWithdrawContract: AppMessage.ConfirmedWithdrawContract(),
     onConnectPlatform: (platform, loginKind) =>
       AppMessage.ConnectedClientPlatform({
         ...(loginKind !== undefined ? { loginKind } : {}),
@@ -480,6 +483,9 @@ export const renderWorkspaceModals = (h: Html.H<AppMessage>, ctx: WorkspaceRende
     uploadMediaType: model.uploadMediaType,
     webhookEvents: model.newWebhookEvents,
     webhookUrl: model.newWebhookUrl,
+    withdrawConsumerEmail: model.withdrawConsumerEmail,
+    withdrawConsumerName: model.withdrawConsumerName,
+    withdrawError: model.withdrawError,
     workspace,
   });
 };

@@ -25,6 +25,7 @@ import * as Effect from "effect/Effect";
 import * as Headers from "effect/http/Headers";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
@@ -50,6 +51,7 @@ import {
   sha256Hex,
 } from "../src/db/OperationalStore.ts";
 import { PlatformStoreMemory } from "../src/db/PlatformStore.ts";
+import { BillingRoutes } from "../src/http/BillingRoutes.ts";
 import { syncDomainCommandPayload } from "../src/http/DomainSync.ts";
 import { AD_OAUTH_DESCRIPTORS, canPostFirstComment } from "../src/http/oauth/descriptors.ts";
 import { resolveSocialProfile } from "../src/http/oauth/profiles.ts";
@@ -58,12 +60,15 @@ import {
   revokeTikTokOrganicToken,
   revokeXOAuthToken,
 } from "../src/http/oauth/tokenRevocation.ts";
-import { MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
+import { Mailer, MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
 import { MediaStorageMemory } from "../src/media/MediaStorage.ts";
 import { PublicHttp } from "../src/outbound/PublicHttp.ts";
 import type { PublicHttpShape } from "../src/outbound/PublicHttp.ts";
 import { makeAdExecutorMemory, makePealRuntimeInMemory } from "../src/runtime/PealRuntime.ts";
-import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
+import {
+  PostHogServiceMemory,
+  buildCapabilitiesFromConfig,
+} from "../src/telemetry/PostHogService.ts";
 import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
 import {
   PublishDispatcherLive,
@@ -1236,5 +1241,271 @@ describe("Platform compliance backend regressions", () => {
         expect(viewAfterErr?.posts[errPost.postId]?.status).toBe("failed");
       }).pipe(Effect.provide(fullLayer));
     },
+  );
+
+  it("enables X Ads by default in ServerConfig and capabilities when X_ADS_ENABLED is not explicitly disabled", () => {
+    const defaultCfg = makeTestServerConfig();
+    expect(defaultCfg.xAdsEnabled).toBe(true);
+    const caps = buildCapabilitiesFromConfig(defaultCfg);
+    expect(caps.ads.x.flagState).toBe("byo_only");
+  });
+
+  it.effect(
+    "POST /api/billing/:workspaceId/withdraw refunds paid invoices, cancels immediately, sends durable email within 14 days, and blocks after 14 days",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          let subCreatedSec = Math.floor(Date.now() / 1000) - 2 * 24 * 60 * 60;
+          const stripeCalls: Array<{ readonly method: string; readonly url: string }> = [];
+
+          const publicHttp = makeRecordingPublicHttp((url, method) => {
+            stripeCalls.push({ method, url });
+
+            if (method === "GET" && url.includes("/v1/subscriptions/sub_withdraw_1")) {
+              return {
+                body: JSON.stringify({
+                  created: subCreatedSec,
+                  customer: "cus_withdraw_1",
+                  id: "sub_withdraw_1",
+                  object: "subscription",
+                  status: "active",
+                }),
+                status: 200,
+              };
+            }
+
+            if (method === "GET" && url.includes("/v1/invoices")) {
+              return {
+                body: JSON.stringify({
+                  data: [
+                    {
+                      amount_paid: 2900,
+                      currency: "usd",
+                      id: "in_withdraw_1",
+                      object: "invoice",
+                      status: "paid",
+                    },
+                  ],
+                  has_more: false,
+                  object: "list",
+                  url: "/v1/invoices",
+                }),
+                status: 200,
+              };
+            }
+
+            if (method === "GET" && url.includes("/v1/invoice_payments")) {
+              return {
+                body: JSON.stringify({
+                  data: [
+                    {
+                      amount_paid: 2900,
+                      amount_requested: 2900,
+                      created: subCreatedSec,
+                      currency: "usd",
+                      id: "inpay_1",
+                      invoice: "in_withdraw_1",
+                      is_default: true,
+                      livemode: false,
+                      object: "invoice_payment",
+                      payment: {
+                        payment_intent: "pi_withdraw_1",
+                        type: "payment_intent",
+                      },
+                      status: "paid",
+                      status_transitions: { canceled_at: null, paid_at: subCreatedSec },
+                    },
+                  ],
+                  has_more: false,
+                  object: "list",
+                  url: "/v1/invoice_payments",
+                }),
+                status: 200,
+              };
+            }
+
+            if (method === "POST" && url.includes("/v1/refunds")) {
+              return {
+                body: JSON.stringify({
+                  amount: 2900,
+                  currency: "usd",
+                  id: "re_withdraw_1",
+                  object: "refund",
+                  status: "succeeded",
+                }),
+                status: 200,
+              };
+            }
+
+            if (method === "DELETE" && url.includes("/v1/subscriptions/sub_withdraw_1")) {
+              return {
+                body: JSON.stringify({
+                  id: "sub_withdraw_1",
+                  object: "subscription",
+                  status: "canceled",
+                }),
+                status: 200,
+              };
+            }
+
+            return { body: "{}", status: 200 };
+          });
+
+          const publicHttpLayer = Layer.mergeAll(
+            Layer.succeed(PublicHttp, publicHttp),
+            Layer.succeed(HttpClient.HttpClient, publicHttp.client),
+          );
+          const cfg = ServerConfigTest({
+            apiUrl: "https://api.peal.example",
+            appUrl: "https://app.peal.example",
+            billingEnabled: true,
+            stripeApiKey: Option.some(Redacted.make("sk_test_synthetic_withdraw")),
+          });
+          const infra = Layer.mergeAll(
+            cfg,
+            OperationalStoreMemory,
+            PlatformStoreMemory,
+            MailerMemory,
+            publicHttpLayer,
+            Logger.layer([]),
+          );
+          const betterAuth = PealBetterAuthLive.pipe(Layer.provide(infra));
+          const authLayer = AuthServiceLive.pipe(Layer.provide(Layer.mergeAll(infra, betterAuth)));
+          const fullInfra = Layer.mergeAll(infra, betterAuth, authLayer);
+
+          return yield* Effect.gen(function* () {
+            const auth = yield* AuthService;
+            const store = yield* OperationalStore;
+            const mailer = yield* Mailer;
+
+            const { dispose, handler } = HttpRouter.toWebHandler(
+              BillingRoutes.pipe(
+                Layer.provide(
+                  Layer.mergeAll(
+                    cfg,
+                    Layer.succeed(AuthService, auth),
+                    Layer.succeed(OperationalStore, store),
+                    Layer.succeed(Mailer, mailer),
+                    publicHttpLayer,
+                    Logger.layer([]),
+                  ),
+                ),
+              ),
+            );
+
+            try {
+              const wsId = WorkspaceId.make("ws_withdraw_test");
+              const ownerId = UserId.make("usr_withdraw_owner");
+              yield* auth.registerSession({
+                role: "owner",
+                secondFactor: true,
+                token: "tok_owner_withdraw",
+                userId: ownerId,
+                workspaceId: wsId,
+              });
+              yield* store.upsertWorkspaceBilling({
+                billingEnabled: true,
+                byoXAppConfigured: false,
+                stripeCustomerId: "cus_withdraw_1",
+                stripeSubscriptionId: "sub_withdraw_1",
+                tier: "pro",
+                workspaceId: wsId,
+              });
+
+              // 1. Subscription older than 14 days -> 422 and zero refunds/deletes
+              subCreatedSec = Math.floor(Date.now() / 1000) - 20 * 24 * 60 * 60;
+              const expiredRes = yield* Effect.promise(() =>
+                handler(
+                  new Request(`https://api.peal.example/api/billing/${wsId}/withdraw`, {
+                    body: JSON.stringify({
+                      consumerEmail: "claire@example.com",
+                      consumerName: "Claire Martin",
+                    }),
+                    headers: {
+                      authorization: "Bearer tok_owner_withdraw",
+                      "content-type": "application/json",
+                    },
+                    method: "POST",
+                  }),
+                ),
+              );
+              expect(expiredRes.status).toBe(422);
+              expect(
+                stripeCalls.some((c) => c.method === "POST" && c.url.includes("/refunds")),
+              ).toBe(false);
+              expect(stripeCalls.some((c) => c.method === "DELETE")).toBe(false);
+
+              // 2. Invalid email -> 400
+              const badEmailRes = yield* Effect.promise(() =>
+                handler(
+                  new Request(`https://api.peal.example/api/billing/${wsId}/withdraw`, {
+                    body: JSON.stringify({
+                      consumerEmail: "not-an-email",
+                      consumerName: "Claire Martin",
+                    }),
+                    headers: {
+                      authorization: "Bearer tok_owner_withdraw",
+                      "content-type": "application/json",
+                    },
+                    method: "POST",
+                  }),
+                ),
+              );
+              expect(badEmailRes.status).toBe(400);
+
+              // 3. Valid withdrawal within 14 days -> full refund, immediate cancel, free tier, durable email
+              subCreatedSec = Math.floor(Date.now() / 1000) - 3 * 24 * 60 * 60;
+              const okRes = yield* Effect.promise(() =>
+                handler(
+                  new Request(`https://api.peal.example/api/billing/${wsId}/withdraw`, {
+                    body: JSON.stringify({
+                      consumerEmail: "claire@example.com",
+                      consumerName: "Claire Martin",
+                    }),
+                    headers: {
+                      authorization: "Bearer tok_owner_withdraw",
+                      "content-type": "application/json",
+                    },
+                    method: "POST",
+                  }),
+                ),
+              );
+              expect(okRes.status).toBe(200);
+              const rawPayload: unknown = yield* Effect.promise(() => okRes.json());
+              const payload = Schema.decodeUnknownSync(
+                Schema.Struct({
+                  acknowledgedEmail: Schema.String,
+                  emailDelivered: Schema.Boolean,
+                  planTier: Schema.String,
+                  referenceId: Schema.String,
+                  refundedCents: Schema.Finite,
+                  refundIds: Schema.Array(Schema.String),
+                  subscriptionId: Schema.String,
+                  withdrawnAtIso: Schema.String,
+                }),
+              )(rawPayload);
+              expect(payload.acknowledgedEmail).toBe("claire@example.com");
+              expect(payload.emailDelivered).toBe(true);
+              expect(payload.planTier).toBe("free");
+              expect(payload.refundedCents).toBe(2900);
+              expect(payload.refundIds).toEqual(["re_withdraw_1"]);
+              expect(payload.subscriptionId).toBe("sub_withdraw_1");
+
+              const updatedBilling = yield* store.getWorkspaceBilling(wsId);
+              expect(updatedBilling?.tier).toBe("free");
+              expect(updatedBilling?.stripeSubscriptionId).toBeNull();
+
+              const sentEmails = yield* mailer.getSentEmails;
+              expect(sentEmails).toHaveLength(1);
+              expect(sentEmails[0]?.to).toBe("claire@example.com");
+              expect(sentEmails[0]?.email.kind).toBe("contractWithdrawalAcknowledged");
+              expect(sentEmails[0]?.rendered.text).toContain("$29.00 USD");
+              expect(sentEmails[0]?.rendered.text).toContain(payload.referenceId);
+            } finally {
+              yield* Effect.promise(() => dispose());
+            }
+          }).pipe(Effect.provide(fullInfra));
+        }),
+      ),
   );
 });

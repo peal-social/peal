@@ -92,6 +92,7 @@ import {
   signUpWithEmailRemote,
   startAdOAuthRemote,
   startBillingCheckoutRemote,
+  withdrawBillingContractRemote,
   startPublicConnectAdRemote,
   startPublicConnectSocialRemote,
   startSocialOAuthRemote,
@@ -1394,6 +1395,42 @@ export const OpenBillingPortalCommand = Command.make(
       }
 
       return { error: null as string | null, ok: true as const };
+    }),
+);
+
+export const WithdrawBillingContractCommand = Command.make(
+  "WithdrawBillingContract",
+  {
+    args: Schema.Struct({
+      consumerEmail: Schema.String,
+      consumerName: Schema.String,
+      workspaceId: Schema.String,
+    }),
+  },
+  ({ consumerEmail, consumerName, workspaceId }) =>
+    Effect.promise(async () => {
+      const res = await withdrawBillingContractRemote(workspaceId, {
+        consumerEmail: consumerEmail.trim(),
+        consumerName: consumerName.trim(),
+      });
+
+      if (!res.ok) {
+        return {
+          acknowledgedEmail: null as string | null,
+          error: res.error,
+          ok: false as const,
+          referenceId: null as string | null,
+          refundedCents: 0,
+        };
+      }
+
+      return {
+        acknowledgedEmail: res.data.acknowledgedEmail,
+        error: null as string | null,
+        ok: true as const,
+        referenceId: res.data.referenceId,
+        refundedCents: res.data.refundedCents,
+      };
     }),
 );
 

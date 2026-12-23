@@ -11,7 +11,10 @@ import {
   evaluateComposerDraft,
   makeDefaultComposerDraft,
 } from "../src/features/composer/ComposerView.ts";
+import { AppModals } from "../src/features/modals/AppModals.ts";
 import { ClientConnectView } from "../src/features/review/ClientConnectView.ts";
+import { WorkspaceBillingSettingsView } from "../src/features/settings/WorkspaceSettingsViews.ts";
+import { makeDemoWorkspaceSnapshot } from "../src/state/WorkspaceData.ts";
 import type {
   SampleConnection,
   SampleMediaAsset,
@@ -416,6 +419,118 @@ describe("Platform compliance UI and branding invariants", () => {
         const authHiddenHtml = yield* HtmlServer.renderToHtml(AuthHiddenProbe, {});
         assert.notInclude(authHiddenHtml.html, "Sign in with Google");
         assert.notInclude(authHiddenHtml.html, "Sign in with GitHub");
+
+        // Billing page renders French statutory online right-of-withdrawal button & modal confirmation
+        const demoWorkspace = makeDemoWorkspaceSnapshot().workspaces[0];
+        if (demoWorkspace === undefined) {
+          throw new Error("Expected demo workspace");
+        }
+        const paidWorkspace = {
+          ...demoWorkspace,
+          billingCancelled: true,
+          billingEnabled: true,
+          planTier: "pro" as const,
+        };
+        const BillingWithdrawProbe = Html.component({
+          message: ProbeMessage,
+          model: Schema.Null,
+          name: "ComplianceBillingWithdrawProbe",
+        }).make({
+          init: ($) => $.set(null),
+          update: { Noop: ($) => $.model },
+          view: (h) =>
+            WorkspaceBillingSettingsView(h, {
+              onChangePlanTier: () => ProbeMessage.Noop(),
+              onChangeXBillingMode: () => ProbeMessage.Noop(),
+              onChangeXMonthlyCapDollars: () => ProbeMessage.Noop(),
+              onOpenCancelPlanModal: ProbeMessage.Noop(),
+              onOpenWithdrawModal: ProbeMessage.Noop(),
+              onRemovePaymentMethod: ProbeMessage.Noop(),
+              serverBillingEnabled: true,
+              workspace: paidWorkspace,
+            }),
+        });
+        const billingHtml = yield* HtmlServer.renderToHtml(BillingWithdrawProbe, {});
+        assert.include(billingHtml.html, "14-day right of withdrawal");
+        assert.include(billingHtml.html, "Withdraw from contract here");
+
+        const WithdrawModalProbe = Html.component({
+          message: ProbeMessage,
+          model: Schema.Null,
+          name: "ComplianceWithdrawModalProbe",
+        }).make({
+          init: ($) => $.set(null),
+          update: { Noop: ($) => $.model },
+          view: (h) =>
+            h.div.children(
+              AppModals(h, {
+                activeModal: "withdrawContract",
+                apiKeyName: "",
+                apiKeyPreset: "all",
+                apiKeyScopes: [],
+                copiedFieldId: null,
+                deleteAccountConfirm: "",
+                deleteWorkspacePhrase: "",
+                deleteWorkspaceSlugConfirm: "",
+                inviteEmail: "",
+                inviteRole: "editor",
+                newWorkspaceName: "",
+                newWorkspaceSlug: "",
+                oauthAppName: "",
+                oauthRedirectUri: "",
+                onChangeApiKeyName: () => ProbeMessage.Noop(),
+                onChangeDeleteAccountConfirm: () => ProbeMessage.Noop(),
+                onChangeDeleteWorkspacePhrase: () => ProbeMessage.Noop(),
+                onChangeDeleteWorkspaceSlug: () => ProbeMessage.Noop(),
+                onChangeInviteEmail: () => ProbeMessage.Noop(),
+                onChangeInviteRole: () => ProbeMessage.Noop(),
+                onChangeNewWorkspaceName: () => ProbeMessage.Noop(),
+                onChangeNewWorkspaceSlug: () => ProbeMessage.Noop(),
+                onChangeOAuthAppName: () => ProbeMessage.Noop(),
+                onChangeOAuthRedirectUri: () => ProbeMessage.Noop(),
+                onChangeUploadAltText: () => ProbeMessage.Noop(),
+                onChangeUploadFilename: () => ProbeMessage.Noop(),
+                onChangeUploadMediaType: () => ProbeMessage.Noop(),
+                onChangeWebhookUrl: () => ProbeMessage.Noop(),
+                onChangeWithdrawEmail: () => ProbeMessage.Noop(),
+                onChangeWithdrawName: () => ProbeMessage.Noop(),
+                onClose: ProbeMessage.Noop(),
+                onConfirmCancelPlan: ProbeMessage.Noop(),
+                onConfirmDeleteAccount: ProbeMessage.Noop(),
+                onConfirmDeleteWorkspace: ProbeMessage.Noop(),
+                onConfirmWithdrawContract: ProbeMessage.Noop(),
+                onConnectPlatform: () => ProbeMessage.Noop(),
+                onCopyValue: () => ProbeMessage.Noop(),
+                onOpenClientConnectPreview: ProbeMessage.Noop(),
+                onResetClientConnectLink: ProbeMessage.Noop(),
+                onSelectApiKeyPreset: () => ProbeMessage.Noop(),
+                onSubmitCreateApiKey: ProbeMessage.Noop(),
+                onSubmitCreateWebhook: ProbeMessage.Noop(),
+                onSubmitCreateWorkspace: ProbeMessage.Noop(),
+                onSubmitInviteMember: ProbeMessage.Noop(),
+                onSubmitRegisterOAuthApp: ProbeMessage.Noop(),
+                onSubmitUploadMedia: ProbeMessage.Noop(),
+                onToggleApiKeyScope: () => ProbeMessage.Noop(),
+                onToggleWebhookEvent: () => ProbeMessage.Noop(),
+                recoveryCodes: [],
+                revealTokenLabel: "",
+                revealTokenValue: "",
+                uploadAltText: "",
+                uploadFilename: "",
+                uploadMediaType: "image/png",
+                webhookEvents: [],
+                webhookUrl: "",
+                withdrawConsumerEmail: "claire@example.com",
+                withdrawConsumerName: "Claire Martin",
+                withdrawError: null,
+                workspace: paidWorkspace,
+              }),
+            ),
+        });
+        const withdrawModalHtml = yield* HtmlServer.renderToHtml(WithdrawModalProbe, {});
+        assert.include(withdrawModalHtml.html, "Withdraw from contract");
+        assert.include(withdrawModalHtml.html, "Confirm withdrawal");
+        assert.include(withdrawModalHtml.html, "Articles L221-18 and L221-21");
       }),
   );
 });

@@ -1286,6 +1286,7 @@ interface WorkspaceBillingViewOptions<M> {
   readonly onOpenBillingPortal?: M;
   readonly onOpenCancelPlanModal: M;
   readonly onOpenConnectionsSettings?: M;
+  readonly onOpenWithdrawModal?: M;
   readonly onRemoveByoXApp?: M;
   readonly onRemovePaymentMethod: M;
   readonly onSaveByoXApp?: M;
@@ -1779,6 +1780,32 @@ export const WorkspaceBillingSettingsView = <M>(
                     }),
                 ),
               ),
+            workspace.planTier !== "free" &&
+              options.onOpenWithdrawModal !== undefined &&
+              h.div
+                .class(
+                  "flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-sidebar px-4 py-3",
+                )
+                .children(
+                  h.div
+                    .class("space-y-0.5")
+                    .children(
+                      h.p
+                        .class("text-[13.5px] font-medium text-foreground")
+                        .children("14-day right of withdrawal"),
+                      h.p
+                        .class("text-xs text-muted-foreground")
+                        .children(
+                          "Consumers can withdraw within 14 days of subscribing for an immediate end and full refund with no fee (French Consumer Code, Art. L221-18 & L221-21). Cancel plan above stops renewal at period end without refund.",
+                        ),
+                    ),
+                  PealButton(h, {
+                    children: ["Withdraw from contract here"],
+                    onPress: options.onOpenWithdrawModal,
+                    size: "sm",
+                    variant: "secondary",
+                  }),
+                ),
             workspace.invoices.length > 0 &&
               PealSettingsListCard(h, {
                 children: workspace.invoices.map((invoice) =>

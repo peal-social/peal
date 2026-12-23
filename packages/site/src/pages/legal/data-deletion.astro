@@ -17,7 +17,7 @@ const sections: readonly LegalTocItem[] = [
 
 <LegalDocLayout
   title="User Data Deletion Instructions"
-  description="How to disconnect Facebook, Instagram, Threads, Meta Ads, YouTube, Google Ads, TikTok, LinkedIn, X, Bluesky, and other connected accounts or request full deletion of your data from Peal."
+  description="How to disconnect Facebook, Instagram, Threads, Meta Ads, YouTube, Google Ads, TikTok, TikTok Ads, LinkedIn, X, X Ads, Bluesky, and other connected accounts or request full deletion of your data from Peal."
   effectiveDate="December 19, 2026"
   lastUpdated="December 23, 2026"
   sections={sections}
@@ -186,11 +186,15 @@ const sections: readonly LegalTocItem[] = [
       and click <strong>Remove</strong> next to <strong>Peal</strong>.
     </li>
     <li>
-      <strong>X</strong>: Open X{" "}
+      <strong>X &amp; X Ads</strong>: Open X{" "}
       <strong>Settings &rarr; Security and account access &rarr; Apps and sessions &rarr; Connected apps</strong>,
-      select <strong>Peal</strong>, and revoke permissions. Disconnecting in
-      Peal also calls X&apos;s OAuth 2.0 revoke endpoint. To delete a saved BYO
-      X App secret, remove it under <strong>Settings &rarr; Billing</strong>.
+      select <strong>Peal</strong>, and revoke permissions. Disconnecting an
+      organic X account in Peal immediately deletes stored tokens and calls
+      X&apos;s OAuth 2.0 revoke endpoint. Disconnecting an X Ads account in Peal
+      immediately deletes stored OAuth 1.0a credentials and purges synced
+      campaign results and spend totals within an hour (revoke at X Connected
+      apps as well to invalidate the OAuth 1.0a grant upstream). To delete a
+      saved BYO X App secret, remove it under <strong>Settings &rarr; Billing</strong>.
     </li>
     <li>
       <strong>Bluesky</strong>: Delete the Peal App Password in{" "}

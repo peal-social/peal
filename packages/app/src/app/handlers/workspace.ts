@@ -24,6 +24,7 @@ import {
   RenameWorkspaceCommand,
   RevokeInvitationCommand,
   StartBillingCheckoutCommand,
+  WithdrawBillingContractCommand,
 } from "../AppCommands.ts";
 import {
   activeWorkspaceOf,
@@ -320,6 +321,125 @@ export const workspaceHandlers = {
     $: AppUpdate<"ChangedDeleteWorkspaceSlug">,
     { value }: AppMsg<"ChangedDeleteWorkspaceSlug">,
   ) => $.evolve({ deleteWorkspaceSlugConfirm: value }),
+
+  ChangedWithdrawEmail: (
+    $: AppUpdate<"ChangedWithdrawEmail">,
+    { value }: AppMsg<"ChangedWithdrawEmail">,
+  ) => $.evolve({ withdrawConsumerEmail: value, withdrawError: null }),
+
+  ChangedWithdrawName: (
+    $: AppUpdate<"ChangedWithdrawName">,
+    { value }: AppMsg<"ChangedWithdrawName">,
+  ) => $.evolve({ withdrawConsumerName: value, withdrawError: null }),
+
+  ConfirmedWithdrawContract: ($: AppUpdate<"ConfirmedWithdrawContract">) => {
+    const consumerName = $.model.withdrawConsumerName.trim();
+    const consumerEmail = $.model.withdrawConsumerEmail.trim();
+    if (consumerName.length === 0 || consumerEmail.length === 0) {
+      return $.evolve({
+        withdrawError: "Enter your full name and email address to confirm withdrawal.",
+      });
+    }
+
+    const workspace = activeWorkspaceOf($.model.snapshot);
+
+    if (!isLiveMutating($.model)) {
+      const seq = $.model.nextSeq;
+
+      return $.evolve({
+        ...modalClosePatch,
+        nextSeq: seq + 1,
+        snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
+          ...ws,
+          billingCancelled: false,
+          planTier: "free" as const,
+        })),
+        toasts: appendToast(
+          $.model.toasts,
+          seq,
+          `Withdrawal confirmed — acknowledgment sent to ${consumerEmail}`,
+          "success",
+        ),
+      });
+    }
+
+    if ($.model.modalSubmitting) {
+      return $.model;
+    }
+
+    captureAppEvent("subscription_cancelled");
+
+    return $.evolve({
+      modalSubmitting: true,
+      submittingModalWorkspaceId: workspace.id,
+      withdrawError: null,
+    }).run(
+      WithdrawBillingContractCommand.make({
+        consumerEmail,
+        consumerName,
+        workspaceId: workspace.id,
+      }).pipe(
+        Command.map((res) =>
+          AppMessage.ContractWithdrawnRemote({
+            acknowledgedEmail: res.acknowledgedEmail,
+            error: res.error,
+            ok: res.ok,
+            referenceId: res.referenceId,
+            refundedCents: res.refundedCents,
+            workspaceId: workspace.id,
+          }),
+        ),
+      ),
+    );
+  },
+
+  ContractWithdrawnRemote: (
+    $: AppUpdate<"ContractWithdrawnRemote">,
+    {
+      acknowledgedEmail,
+      error,
+      ok,
+      referenceId,
+      refundedCents,
+      workspaceId,
+    }: AppMsg<"ContractWithdrawnRemote">,
+  ) => {
+    const isTargetActive = activeWorkspaceOf($.model.snapshot).id === workspaceId;
+    const clearSubmit = clearModalSubmittingForWorkspace($.model, workspaceId, isTargetActive);
+    if (!ok) {
+      return $.evolve({
+        ...clearSubmit,
+        withdrawError: error ?? "Unable to complete withdrawal request.",
+      });
+    }
+
+    const seq = $.model.nextSeq;
+    const refundSummary =
+      refundedCents > 0 ? ` · $${(refundedCents / 100).toFixed(2)} USD refunded` : "";
+    const refPart = referenceId !== null ? ` (${referenceId})` : "";
+    const emailPart = acknowledgedEmail !== null ? ` — receipt sent to ${acknowledgedEmail}` : "";
+
+    return $.evolve({
+      ...clearSubmit,
+      ...modalClosePatch,
+      nextSeq: seq + 1,
+      snapshot: updateActiveWorkspace($.model.snapshot, (ws) =>
+        ws.id === workspaceId
+          ? {
+              ...ws,
+              billingCancelled: false,
+              planTier: "free" as const,
+            }
+          : ws,
+      ),
+      toasts: appendToast(
+        $.model.toasts,
+        seq,
+        `Withdrawal confirmed${refPart}${refundSummary}${emailPart}`,
+        "success",
+      ),
+    });
+  },
 
   ChangedInviteEmail: (
     $: AppUpdate<"ChangedInviteEmail">,

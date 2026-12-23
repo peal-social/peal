@@ -271,11 +271,13 @@ describe("@peal/site legal operator identity", () => {
     expect(withdrawal).toContain("refund everything you paid");
     expect(withdrawal).not.toMatch(/in proportion|pro[- ]rata/iu);
 
-    // No server route performs a withdrawal, so the terms may only offer email and post.
-    expect(billingRoutes).not.toMatch(/withdraw/iu);
-    expect(withdrawal).not.toMatch(
-      /withdraw (?:online|from contract here)|confirm withdrawal/iu
-    );
+    // Online 14-day right-of-withdrawal function (French Consumer Code, Art. L221-21 & D221-5)
+    expect(billingRoutes).toContain("/api/billing/:workspaceId/withdraw");
+    expect(billingView).toContain('children: ["Withdraw from contract here"]');
+    expect(modals).toContain('children: ["Confirm withdrawal"]');
+    expect(withdrawal).toContain("Withdraw from contract here");
+    expect(withdrawal).toContain("Confirm withdrawal");
+    expect(withdrawal).toContain("timestamped acknowledgment");
     expect(withdrawal).toContain("{legalEntity.email}");
     expect(withdrawal).toContain("{legalEntity.registeredOffice}");
   });
@@ -346,6 +348,8 @@ describe("@peal/site legal operator identity", () => {
     expect(privacy).not.toContain("live edit");
     expect(privacy).toContain("LinkedIn");
     expect(privacy).toContain("X API");
+    expect(privacy).toContain("X Ads API v12");
+    expect(privacy).toContain("ads.read");
     expect(privacy).toContain("Bluesky");
     expect(privacy).toContain("GitHub");
     expect(privacy).toContain("https://myaccount.google.com/permissions");
@@ -359,6 +363,8 @@ describe("@peal/site legal operator identity", () => {
     expect(terms).toContain("https://www.youtube.com/t/terms");
     expect(terms).toContain("https://myaccount.google.com/permissions");
     expect(terms).not.toContain("scheduled publish, or edit");
+    expect(terms).toContain("X Ads");
+    expect(terms).toContain("Meta, Google, TikTok, or X");
     expect(terms).toContain(
       "https://www.tiktok.com/legal/page/global/music-usage-confirmation/en"
     );
@@ -369,6 +375,7 @@ describe("@peal/site legal operator identity", () => {
     expect(deletion).toContain("https://bsky.app/settings/app-passwords");
     expect(deletion).toContain("TikTok");
     expect(deletion).toContain("LinkedIn");
+    expect(deletion).toContain("X Ads");
     expect(deletion).toContain("GitHub");
   });
 });

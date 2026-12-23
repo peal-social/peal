@@ -244,6 +244,17 @@ const BillingUrlResponseSchema = Schema.Struct({
   url: Schema.NullOr(Schema.String),
 });
 
+const BillingWithdrawResponseSchema = Schema.Struct({
+  acknowledgedEmail: Schema.String,
+  emailDelivered: Schema.Boolean,
+  planTier: Schema.String,
+  referenceId: Schema.String,
+  refundedCents: Schema.Finite,
+  refundIds: Schema.Array(Schema.String),
+  subscriptionId: Schema.String,
+  withdrawnAtIso: Schema.String,
+});
+
 export const LinkedInLoginKind = Schema.Literals(["linkedinProfile", "linkedinPage"]);
 export type LinkedInLoginKind = typeof LinkedInLoginKind.Type;
 
@@ -917,6 +928,21 @@ export const openBillingPortalRemote = (
     `/api/billing/${encodeURIComponent(workspaceId)}/portal`,
     BillingUrlResponseSchema,
     returnUrl !== undefined ? { returnUrl } : {},
+  );
+
+export const withdrawBillingContractRemote = (
+  workspaceId: string,
+  body: {
+    readonly consumerEmail: string;
+    readonly consumerName: string;
+  },
+): Promise<RemoteResult<typeof BillingWithdrawResponseSchema.Type>> =>
+  workspaceRequest(
+    "POST",
+    workspaceId,
+    `/api/billing/${encodeURIComponent(workspaceId)}/withdraw`,
+    BillingWithdrawResponseSchema,
+    body,
   );
 
 export const startSocialOAuthRemote = (

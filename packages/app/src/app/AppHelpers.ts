@@ -208,6 +208,9 @@ export const modalClosePatch = {
   revealTokenValue: "",
   twoFactorSetupCode: "",
   twoFactorSetupError: null,
+  withdrawConsumerEmail: "",
+  withdrawConsumerName: "",
+  withdrawError: null,
 };
 
 export const overlayClosePatch = {
