@@ -252,6 +252,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
         consistency: "strong",
         input: {
           adAccountId: "ad_meta_northstar",
+          expectedDailyBudgetCents: 12_000,
           proposalId: "prop_meta_01",
           remainingDaysInMonth: 15,
           workspaceId: "ws_northstar",
@@ -743,6 +744,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
         commandId: "cmd_rollback_prop_meta_01",
         consistency: "strong",
         input: {
+          adAccountId: "ad_meta_northstar",
           proposalId: "prop_meta_01",
           workspaceId: "ws_northstar",
         },

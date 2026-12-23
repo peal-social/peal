@@ -2,9 +2,12 @@ import * as Domain from "@alchemy.run/domain";
 import {
   AdAccountStatus,
   AdChangeKind,
+  AdChangeLimits,
   AdChangeStatus,
   AdNetwork,
+  AdProposalActorKind,
   AdSpendCeiling,
+  describeAdChange,
   Iso4217Currency,
 } from "@peal/shared/Ads";
 import { AdAccountId, UserId, WorkspaceId } from "@peal/shared/Ids";
@@ -21,6 +24,7 @@ import { Session } from "../shared/Session.middleware.ts";
 import {
   AdAccount,
   AdCents,
+  AuthorizeAdAccountWrite,
   ReleaseAdAccountCommittedSpend,
   ScrubDisconnectedAdAccount,
 } from "./AdAccount.aggregate.ts";
@@ -28,22 +32,29 @@ import {
   AdChangeApproved,
   AdChangeExecutionFailed,
   AdChangeProposal,
+  AdChangeProposed,
   AdChangeRollbackRequested,
   ApproveAdChangeDecision,
   MarkAdChangeFailed,
   MarkAdChangeRollbackFailed,
   MarkAdChangeRolledBack,
   MarkAdChangeVerified,
+  RecordAdChangeCurrentBudget,
+  RollbackAdChangeDecision,
 } from "./AdChangeProposal.aggregate.ts";
 import { AdChangeWebhooks, AdChangeWebhooksLive } from "./AdChangeWebhooks.policy.ts";
-import { AdExecutor } from "./AdExecutor.external.ts";
+import { AdExecutionError, AdExecutor } from "./AdExecutor.external.ts";
 
 export { AdExecutionError, AdExecutor } from "./AdExecutor.external.ts";
 
 export class AdChangeExecution extends Domain.Policy("AdChangeExecution", {
   from: AdChangeProposal,
-  on: [AdChangeApproved, AdChangeExecutionFailed, AdChangeRollbackRequested],
+  on: [AdChangeProposed, AdChangeApproved, AdChangeExecutionFailed, AdChangeRollbackRequested],
 }) {}
+
+/** The kinds that act on a campaign the ad network already has. */
+const actsOnExistingCampaign = (kind: AdChangeKind): boolean =>
+  kind === "updateBudget" || kind === "pauseCampaign" || kind === "resumeCampaign";
 
 export const AdChangeExecutionLive = AdChangeExecution.toLayer(
   Effect.gen(function* () {
@@ -84,23 +95,65 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
           }),
         );
 
+    /**
+     * An approval can wait in the queue. Asks the account again right before writing, so nothing
+     * reaches the ad network once the owner turned writes off or lowered the daily cap.
+     */
+    const authorizeWrite = (args: {
+      readonly adAccountId: AdAccountId;
+      readonly dailyBudgetCents: number;
+      readonly workspaceId: WorkspaceId;
+    }) =>
+      accounts.send(new AuthorizeAdAccountWrite(args)).pipe(
+        Effect.asVoid,
+        Effect.provideService(CurrentActor, system("ads-executor")),
+        Effect.catchTags({
+          AdAccountNotApprovedForWrites: () =>
+            Effect.fail(
+              new AdExecutionError({ reason: "Ad writes were turned off before this change ran." }),
+            ),
+          AdAccountNotFound: () =>
+            Effect.fail(new AdExecutionError({ reason: "The ad account is no longer connected." })),
+          AdSpendCeilingExceeded: () =>
+            Effect.fail(
+              new AdExecutionError({
+                reason: "The daily cap was lowered below this budget before the change ran.",
+              }),
+            ),
+          Forbidden: (error) => Effect.fail(new AdExecutionError({ reason: error.reason })),
+        }),
+      );
+
     return Effect.fn(function* ({ event }) {
       yield* Match.value(event).pipe(
         Match.tagsExhaustive({
           AdChangeApproved: Effect.fn(function* (approved) {
-            const outcome = yield* executor
-              .applyAndVerify({
-                adAccountId: approved.adAccountId,
-                field: approved.field,
-                kind: approved.kind,
-                network: approved.network,
-                proposalId: approved.proposalId,
-                proposedDailyBudgetCents: approved.proposedDailyBudgetCents,
-                proposedValue: approved.proposedValue,
-                targetRef: approved.targetRef,
-                workspaceId: approved.workspaceId,
-              })
-              .pipe(Effect.result);
+            const spendsNothing =
+              approved.kind === "pauseCampaign" || approved.kind === "addNegativeKeyword";
+            const outcome = yield* authorizeWrite({
+              adAccountId: approved.adAccountId,
+              dailyBudgetCents: spendsNothing ? 0 : approved.proposedDailyBudgetCents,
+              workspaceId: approved.workspaceId,
+            }).pipe(
+              Effect.andThen(
+                executor.applyAndVerify({
+                  adAccountId: approved.adAccountId,
+                  ...(approved.currentDailyBudgetCents !== undefined &&
+                  approved.currentDailyBudgetCents > 0
+                    ? { currentDailyBudgetCents: approved.currentDailyBudgetCents }
+                    : {}),
+                  field: approved.field,
+                  kind: approved.kind,
+                  network: approved.network,
+                  proposalId: approved.proposalId,
+                  proposedDailyBudgetCents: approved.proposedDailyBudgetCents,
+                  proposedValue: approved.proposedValue,
+                  targetRef: approved.targetRef,
+                  workspaceId: approved.workspaceId,
+                }),
+              ),
+              Effect.result,
+            );
 
             if (outcome._tag === "Success") {
               yield* proposals
@@ -178,22 +231,87 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
               adAccountId: failed.adAccountId,
               expectedTargetDailyBudgetCents: failed.expectedTargetDailyBudgetCents,
               restoredTargetDailyBudgetCents: failed.previousTargetDailyBudgetCents,
-              targetRef: failed.targetRef,
+              targetRef: failed.commitmentRef ?? failed.targetRef,
               workspaceId: failed.workspaceId,
             });
           }),
-          AdChangeRollbackRequested: Effect.fn(function* (rollback) {
-            const outcome = yield* executor
-              .rollbackChange({
-                adAccountId: rollback.adAccountId,
-                field: rollback.field,
-                network: rollback.network,
-                previousValueSnapshot: rollback.previousValueSnapshot,
-                proposalId: rollback.proposalId,
-                targetRef: rollback.targetRef,
-                workspaceId: rollback.workspaceId,
+          AdChangeProposed: Effect.fn(function* (proposed) {
+            if (!actsOnExistingCampaign(proposed.kind)) {
+              return;
+            }
+
+            yield* executor
+              .readCampaignBudget({
+                adAccountId: proposed.adAccountId,
+                network: proposed.network,
+                proposalId: proposed.proposalId,
+                targetRef: proposed.targetRef,
+                workspaceId: proposed.workspaceId,
               })
-              .pipe(Effect.retry(policyRetrySchedule), Effect.result);
+              .pipe(
+                Effect.retry(policyRetrySchedule),
+                Effect.flatMap((campaign) =>
+                  proposals
+                    .send(
+                      new RecordAdChangeCurrentBudget({
+                        budgetRef: campaign.budgetRef,
+                        campaignActive: campaign.active,
+                        currentDailyBudgetCents: campaign.dailyBudgetCents ?? 0,
+                        proposalId: proposed.proposalId,
+                        workspaceId: proposed.workspaceId,
+                      }),
+                    )
+                    .pipe(Effect.provideService(CurrentActor, system("ads-executor"))),
+                ),
+                Effect.asVoid,
+                Effect.catchTags({
+                  // Without a recorded budget the proposal can't be approved if it changes one.
+                  AdExecutionError: (error) =>
+                    Effect.logWarning("AdChangeExecution.readCampaignBudget failed").pipe(
+                      Effect.annotateLogs({
+                        adAccountId: proposed.adAccountId,
+                        proposalId: proposed.proposalId,
+                        reason: error.reason,
+                        workspaceId: proposed.workspaceId,
+                      }),
+                    ),
+                  Forbidden: (error) =>
+                    Effect.logWarning("AdChangeExecution.recordCurrentBudget rejected").pipe(
+                      Effect.annotateLogs({
+                        proposalId: proposed.proposalId,
+                        reason: error.reason,
+                        workspaceId: proposed.workspaceId,
+                      }),
+                    ),
+                  ProposalNotFound: () => Effect.void,
+                }),
+              );
+          }),
+          AdChangeRollbackRequested: Effect.fn(function* (rollback) {
+            const commitmentRef = rollback.commitmentRef ?? rollback.targetRef;
+            const outcome = yield* authorizeWrite({
+              adAccountId: rollback.adAccountId,
+              dailyBudgetCents: 0,
+              workspaceId: rollback.workspaceId,
+            }).pipe(
+              Effect.andThen(
+                executor
+                  .rollbackChange({
+                    adAccountId: rollback.adAccountId,
+                    field: rollback.field,
+                    ...(rollback.maxDailyBudgetCents !== undefined
+                      ? { maxDailyBudgetCents: rollback.maxDailyBudgetCents }
+                      : {}),
+                    network: rollback.network,
+                    previousValueSnapshot: rollback.previousValueSnapshot,
+                    proposalId: rollback.proposalId,
+                    targetRef: rollback.targetRef,
+                    workspaceId: rollback.workspaceId,
+                  })
+                  .pipe(Effect.retry(policyRetrySchedule)),
+              ),
+              Effect.result,
+            );
 
             if (outcome._tag === "Failure") {
               yield* Effect.logWarning(
@@ -229,6 +347,19 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
                     ProposalNotFound: () => Effect.void,
                   }),
                 );
+
+              if (
+                rollback.committedDailyBudgetBeforeCents !== undefined &&
+                rollback.expectedTargetDailyBudgetCents !== undefined
+              ) {
+                yield* releaseCommittedSpend({
+                  adAccountId: rollback.adAccountId,
+                  expectedTargetDailyBudgetCents: rollback.expectedTargetDailyBudgetCents,
+                  restoredTargetDailyBudgetCents: rollback.committedDailyBudgetBeforeCents,
+                  targetRef: commitmentRef,
+                  workspaceId: rollback.workspaceId,
+                });
+              }
               return;
             }
 
@@ -275,7 +406,7 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
                 adAccountId: rollback.adAccountId,
                 expectedTargetDailyBudgetCents: rollback.expectedTargetDailyBudgetCents,
                 restoredTargetDailyBudgetCents: rollback.previousTargetDailyBudgetCents,
-                targetRef: rollback.targetRef,
+                targetRef: commitmentRef,
                 workspaceId: rollback.workspaceId,
               });
             }
@@ -288,6 +419,8 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
 
 const AdAccountSummary = Schema.Struct({
   ceiling: AdSpendCeiling,
+  /** The owner's own limits. Absent means the defaults. */
+  changeLimits: Schema.optionalKey(AdChangeLimits),
   committedDailyBudgetCents: Schema.optionalKey(AdCents),
   currency: Schema.optionalKey(Iso4217Currency),
   currentMonthSpendCents: AdCents,
@@ -299,6 +432,8 @@ const AdAccountSummary = Schema.Struct({
 const ChangeSheetRow = Schema.Struct({
   adAccountId: AdAccountId,
   approvedBy: Schema.optionalKey(Schema.NullOr(UserId)),
+  /** Read from the ad network. Absent until Peal has read it, `0` without a daily budget. */
+  currentDailyBudgetCents: Schema.optionalKey(AdCents),
   currentValue: Schema.String,
   estimatedDailySpendDeltaCents: Schema.optionalKey(Schema.Int),
   field: Schema.String,
@@ -306,6 +441,10 @@ const ChangeSheetRow = Schema.Struct({
   liveVerifiedValue: Schema.optionalKey(Schema.NullOr(Schema.String)),
   network: AdNetwork,
   previousValueSnapshot: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  /** The API key or MCP client that proposed it. Absent for a signed-in person. */
+  proposedByCredentialId: Schema.optionalKey(Schema.String),
+  proposedByKind: Schema.optionalKey(AdProposalActorKind),
+  proposedByUserId: Schema.optionalKey(UserId),
   proposedDailyBudgetCents: Schema.optionalKey(AdCents),
   proposedValue: Schema.String,
   rationale: Schema.String,
@@ -345,6 +484,9 @@ export class WorkspaceAds extends Domain.View("WorkspaceAds", {
               dailyBudgetCapCents: 0,
               monthlySpendCeilingCents: 0,
             },
+            ...(existing?.changeLimits !== undefined
+              ? { changeLimits: existing.changeLimits }
+              : {}),
             ...(existing?.committedDailyBudgetCents !== undefined
               ? { committedDailyBudgetCents: existing.committedDailyBudgetCents }
               : {}),
@@ -418,6 +560,7 @@ export class WorkspaceAds extends Domain.View("WorkspaceAds", {
               [event.adAccountId]: {
                 ...existing,
                 ceiling: event.ceiling,
+                ...(event.changeLimits !== undefined ? { changeLimits: event.changeLimits } : {}),
                 status: event.status,
               },
             },
@@ -440,6 +583,38 @@ export class WorkspaceAds extends Domain.View("WorkspaceAds", {
             },
           };
     },
+    AdChangeCurrentBudgetRead: (view, event) => {
+      const existing = view.proposals[event.proposalId];
+      if (existing === undefined) {
+        return view;
+      }
+
+      const proposedDailyBudgetCents = existing.proposedDailyBudgetCents ?? 0;
+
+      return {
+        ...view,
+        proposals: {
+          ...view.proposals,
+          [event.proposalId]: {
+            ...existing,
+            ...describeAdChange({
+              currency: view.accounts[existing.adAccountId]?.currency,
+              currentDailyBudgetCents: event.currentDailyBudgetCents,
+              kind: existing.kind,
+              proposedDailyBudgetCents,
+              proposedValue: existing.proposedValue,
+            }),
+            currentDailyBudgetCents: event.currentDailyBudgetCents,
+            ...(existing.kind === "updateBudget" && event.currentDailyBudgetCents > 0
+              ? {
+                  estimatedDailySpendDeltaCents:
+                    proposedDailyBudgetCents - event.currentDailyBudgetCents,
+                }
+              : {}),
+          },
+        },
+      };
+    },
     AdChangeExecutionFailed: (view, event) => {
       const existing = view.proposals[event.proposalId];
 
@@ -459,15 +634,26 @@ export class WorkspaceAds extends Domain.View("WorkspaceAds", {
         ...view.proposals,
         [event.proposalId]: {
           adAccountId: event.adAccountId,
-          currentValue: event.currentValue,
+          ...describeAdChange({
+            currency: view.accounts[event.adAccountId]?.currency,
+            kind: event.kind,
+            proposedDailyBudgetCents: event.proposedDailyBudgetCents,
+            proposedValue: event.proposedValue,
+          }),
           estimatedDailySpendDeltaCents: event.estimatedDailySpendDeltaCents,
           field: event.field,
           kind: event.kind,
           liveVerifiedValue: null,
           network: event.network,
           previousValueSnapshot: null,
+          ...(event.proposedByCredentialId !== undefined
+            ? { proposedByCredentialId: event.proposedByCredentialId }
+            : {}),
+          proposedByKind: event.proposedByKind,
+          ...(event.proposedByUserId !== undefined
+            ? { proposedByUserId: event.proposedByUserId }
+            : {}),
           proposedDailyBudgetCents: event.proposedDailyBudgetCents,
-          proposedValue: event.proposedValue,
           rationale: event.rationale,
           status: "pendingApproval" as const,
           targetRef: event.targetRef,
@@ -559,6 +745,7 @@ export class WorkspaceAds extends Domain.View("WorkspaceAds", {
     AdAccountMonthSpendSynced: ({ event }) => event.workspaceId,
     AdAccountWritesConfigured: ({ event }) => event.workspaceId,
     AdChangeApproved: ({ event }) => event.workspaceId,
+    AdChangeCurrentBudgetRead: ({ event }) => event.workspaceId,
     AdChangeExecutionFailed: ({ event }) => event.workspaceId,
     AdChangeProposed: ({ event }) => event.workspaceId,
     AdChangeRejected: ({ event }) => event.workspaceId,
@@ -586,7 +773,7 @@ export const WorkspaceAdsLive = WorkspaceAds.toLayer(
 /** Safety-first Meta & Google Ads control plane: read-only defaults, owner spend caps, Change Sheet approvals, live verification, and 1-click rollback. */
 export class Ads extends Domain.Model("Ads", {
   aggregates: [AdAccount, AdChangeProposal],
-  decisions: [ApproveAdChangeDecision],
+  decisions: [ApproveAdChangeDecision, RollbackAdChangeDecision],
   policies: [AdChangeExecution, AdChangeWebhooks],
   rewrites: [ScrubDisconnectedAdAccount],
   views: [WorkspaceAds],

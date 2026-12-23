@@ -243,6 +243,12 @@ describe("PR D: domain and REST webhook emitters", () => {
                 previousValueSnapshot: "prev",
               };
             }),
+            readCampaignBudget: () =>
+              Effect.succeed({
+                active: false,
+                budgetRef: "synthetic-budget",
+                dailyBudgetCents: 5000,
+              }),
             rollbackChange: () => Effect.succeed({ reverted: true }),
           }),
         ),
@@ -505,12 +511,23 @@ describe("PR D: domain and REST webhook emitters", () => {
           );
         }
 
+        yield* runtime.control.drain;
         yield* peal.ApproveAdChange(
-          new ApproveAdChange({ adAccountId, proposalId: propRollback, workspaceId: wsId }),
+          new ApproveAdChange({
+            adAccountId,
+            expectedDailyBudgetCents: 6000,
+            proposalId: propRollback,
+            workspaceId: wsId,
+          }),
           ownerHeaders,
         );
         yield* peal.ApproveAdChange(
-          new ApproveAdChange({ adAccountId, proposalId: propFail, workspaceId: wsId }),
+          new ApproveAdChange({
+            adAccountId,
+            expectedDailyBudgetCents: 6000,
+            proposalId: propFail,
+            workspaceId: wsId,
+          }),
           ownerHeaders,
         );
         yield* peal.RejectAdChange(
@@ -525,7 +542,7 @@ describe("PR D: domain and REST webhook emitters", () => {
 
         // Now rollback the verified proposal
         yield* peal.RollbackAdChange(
-          new RollbackAdChange({ proposalId: propRollback, workspaceId: wsId }),
+          new RollbackAdChange({ adAccountId, proposalId: propRollback, workspaceId: wsId }),
           ownerHeaders,
         );
         yield* runtime.control.drain;
@@ -559,27 +576,27 @@ describe("PR D: domain and REST webhook emitters", () => {
           Record<(typeof ALL_18_NEW_EVENT_TYPES)[number], readonly string[]>
         > = {
           "ad_change.approved": [
-            `wh_${endpointId}_${propRollback}_ad_change.approved_seq_2`,
-            `wh_${endpointId}_${propFail}_ad_change.approved_seq_2`,
+            `wh_${endpointId}_${propRollback}_ad_change.approved_seq_3`,
+            `wh_${endpointId}_${propFail}_ad_change.approved_seq_3`,
           ],
-          "ad_change.failed": [`wh_${endpointId}_${propFail}_ad_change.failed_seq_3`],
+          "ad_change.failed": [`wh_${endpointId}_${propFail}_ad_change.failed_seq_4`],
           "ad_change.proposed": [
             `wh_${endpointId}_${propRollback}_ad_change.proposed_seq_1`,
             `wh_${endpointId}_${propFail}_ad_change.proposed_seq_1`,
             `wh_${endpointId}_${propReject}_ad_change.proposed_seq_1`,
           ],
-          "ad_change.rejected": [`wh_${endpointId}_${propReject}_ad_change.rejected_seq_2`],
-          "ad_change.rolled_back": [`wh_${endpointId}_${propRollback}_ad_change.rolled_back_seq_5`],
+          "ad_change.rejected": [`wh_${endpointId}_${propReject}_ad_change.rejected_seq_3`],
+          "ad_change.rolled_back": [`wh_${endpointId}_${propRollback}_ad_change.rolled_back_seq_6`],
           "ad_change.updated": [
-            `wh_${endpointId}_${propRollback}_ad_change.updated_seq_2`,
             `wh_${endpointId}_${propRollback}_ad_change.updated_seq_3`,
             `wh_${endpointId}_${propRollback}_ad_change.updated_seq_4`,
             `wh_${endpointId}_${propRollback}_ad_change.updated_seq_5`,
-            `wh_${endpointId}_${propFail}_ad_change.updated_seq_2`,
+            `wh_${endpointId}_${propRollback}_ad_change.updated_seq_6`,
             `wh_${endpointId}_${propFail}_ad_change.updated_seq_3`,
-            `wh_${endpointId}_${propReject}_ad_change.updated_seq_2`,
+            `wh_${endpointId}_${propFail}_ad_change.updated_seq_4`,
+            `wh_${endpointId}_${propReject}_ad_change.updated_seq_3`,
           ],
-          "ad_change.verified": [`wh_${endpointId}_${propRollback}_ad_change.verified_seq_3`],
+          "ad_change.verified": [`wh_${endpointId}_${propRollback}_ad_change.verified_seq_4`],
           "connection.connected": [`wh_${endpointId}_${saId}_connection.connected_seq_1`],
           "connection.reauth_required": [
             `wh_${endpointId}_${saId}_connection.reauth_required_seq_2`,
@@ -1105,8 +1122,14 @@ describe("PR D: domain and REST webhook emitters", () => {
           }),
           ownerHeaders,
         );
+        yield* runtime.control.drain;
         yield* peal.ApproveAdChange(
-          new ApproveAdChange({ adAccountId, proposalId, workspaceId: wsId }),
+          new ApproveAdChange({
+            adAccountId,
+            expectedDailyBudgetCents: 6000,
+            proposalId,
+            workspaceId: wsId,
+          }),
           ownerHeaders,
         );
         yield* runtime.control.drain;
@@ -1244,6 +1267,12 @@ describe("PR D: domain and REST webhook emitters", () => {
                   reason: `Upstream 401 ${bearerSecret} key=${secretToken} ?access_token=topsecret123 contact ${email} ${longSuffix}`,
                 }),
               ),
+            readCampaignBudget: () =>
+              Effect.succeed({
+                active: false,
+                budgetRef: "synthetic-budget",
+                dailyBudgetCents: 5000,
+              }),
             rollbackChange: () => Effect.succeed({ reverted: true }),
           }),
         ),
@@ -1310,8 +1339,14 @@ describe("PR D: domain and REST webhook emitters", () => {
           }),
           ownerHeaders,
         );
+        yield* runtime.control.drain;
         yield* peal.ApproveAdChange(
-          new ApproveAdChange({ adAccountId, proposalId, workspaceId: wsId }),
+          new ApproveAdChange({
+            adAccountId,
+            expectedDailyBudgetCents: 6000,
+            proposalId,
+            workspaceId: wsId,
+          }),
           ownerHeaders,
         );
         yield* runtime.control.drain;

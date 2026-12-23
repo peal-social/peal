@@ -483,6 +483,8 @@ const makeFakeAdRegistryLayer = (state: ExternalPlatformState): Layer.Layer<AdAd
         );
       }),
     network,
+    readCampaignBudget: () =>
+      Effect.succeed({ active: false, budgetRef: "synthetic-budget", dailyBudgetCents: 5000 }),
     rollbackChange: () =>
       Effect.fail(
         new AdAdapterError({

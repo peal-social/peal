@@ -20,6 +20,8 @@ import {
   parseProposedDailyBudgetCents,
   recordAdAdapterErrorMetric,
   requireAdCurrency,
+  requireApprovedCurrentBudget,
+  requireRollbackWithinLimit,
   runAdDistilled,
   validateDailyMetricRange,
 } from "./AdAdapter.ts";
@@ -412,6 +414,12 @@ export const makeGoogleAdsAdapter = (
             });
           }
           previousValueSnapshot = `${budgetResourceName}|${prevMicros}`;
+          yield* requireApprovedCurrentBudget(
+            "google",
+            microsToMinor(prevMicros, currency),
+            input.currentDailyBudgetCents,
+            currency,
+          );
           const cents = yield* parseProposedDailyBudgetCents(
             "google",
             input.proposedDailyBudgetCents,
@@ -546,6 +554,34 @@ export const makeGoogleAdsAdapter = (
       Effect.mapError((err) => classifyAdAdapterError("google", err)),
       Effect.tapError(recordAdAdapterErrorMetric),
     ),
+
+    fetchActiveDailyBudget: Effect.fn(function* (credentials) {
+      const currency = yield* requireAdCurrency("google", credentials.currency);
+      const httpClient = yield* resolveHttpClient();
+      const rows = yield* searchGoogleAdsAllPages({
+        creds: GcpCredentials.fromAccessToken({ accessToken: credentials.accessToken }),
+        customerId: credentials.externalAccountId.replaceAll("-", ""),
+        httpClient,
+        loginCustomerId: credentials.loginCustomerId?.replaceAll("-", ""),
+        query:
+          "SELECT campaign.resource_name, campaign_budget.resource_name, campaign_budget.amount_micros FROM campaign WHERE campaign.status = 'ENABLED' AND campaign.serving_status != 'ENDED'",
+      });
+
+      // Campaigns can share one budget, which Google spends once.
+      const budgets = new Map<string, number>();
+      for (const row of rows) {
+        const budgetRef = row.campaignBudget?.resourceName;
+        if (budgetRef !== undefined) {
+          budgets.set(budgetRef, microsToMinor(row.campaignBudget?.amountMicros, currency));
+        }
+      }
+      let total = 0;
+      for (const dailyBudgetCents of budgets.values()) {
+        total += dailyBudgetCents;
+      }
+
+      return total;
+    }, Effect.tapError(recordAdAdapterErrorMetric)),
 
     fetchAccountCurrency: Effect.fn(function* (credentials) {
       const httpClient = yield* resolveHttpClient();
@@ -713,6 +749,43 @@ export const makeGoogleAdsAdapter = (
 
     network: "google",
 
+    readCampaignBudget: Effect.fn(
+      function* ({ credentials, targetRef }) {
+        const currency = yield* requireAdCurrency("google", credentials.currency);
+        const httpClient = yield* resolveHttpClient();
+        const customerId = credentials.externalAccountId.replaceAll("-", "");
+        const campaignRef = yield* validateOwnedResource(
+          GOOGLE_CAMPAIGN_RESOURCE_RE,
+          targetRef,
+          customerId,
+          "campaign",
+        );
+        const [row] = yield* searchGoogleAdsAllPages({
+          creds: GcpCredentials.fromAccessToken({ accessToken: credentials.accessToken }),
+          customerId,
+          httpClient,
+          loginCustomerId: credentials.loginCustomerId?.replaceAll("-", ""),
+          query: `SELECT campaign.resource_name, campaign.status, campaign_budget.resource_name, campaign_budget.amount_micros FROM campaign WHERE campaign.resource_name = '${campaignRef}'`,
+        });
+        if (row === undefined) {
+          return yield* new AdAdapterError({
+            kind: "invalid_request",
+            network: "google",
+            reason: `Google Ads campaign ${campaignRef} was not found`,
+          });
+        }
+        const dailyBudgetCents = microsToMinor(row.campaignBudget?.amountMicros, currency);
+
+        return {
+          active: row.campaign?.status === "ENABLED",
+          budgetRef: row.campaignBudget?.resourceName ?? campaignRef,
+          dailyBudgetCents: dailyBudgetCents > 0 ? dailyBudgetCents : null,
+        };
+      },
+      Effect.mapError((err) => classifyAdAdapterError("google", err)),
+      Effect.tapError(recordAdAdapterErrorMetric),
+    ),
+
     rollbackChange: Effect.fn(
       function* (input) {
         const httpClient = yield* resolveHttpClient();
@@ -767,6 +840,15 @@ export const makeGoogleAdsAdapter = (
             customerId,
             "campaignBudget",
           );
+          if (input.maxDailyBudgetCents !== undefined) {
+            const currency = yield* requireAdCurrency("google", input.credentials.currency);
+            yield* requireRollbackWithinLimit(
+              "google",
+              microsToMinor(amountMicros, currency),
+              input.maxDailyBudgetCents,
+              currency,
+            );
+          }
 
           yield* runAdDistilled(
             "google",
@@ -797,6 +879,26 @@ export const makeGoogleAdsAdapter = (
             customerId,
             "campaign",
           );
+          if (
+            input.previousValueSnapshot === "ENABLED" &&
+            input.maxDailyBudgetCents !== undefined
+          ) {
+            const currency = yield* requireAdCurrency("google", input.credentials.currency);
+            const [row] = yield* searchGoogleAdsAllPages({
+              creds,
+              customerId,
+              httpClient,
+              loginCustomerId,
+              query: `SELECT campaign.resource_name, campaign_budget.amount_micros FROM campaign WHERE campaign.resource_name = '${campaignRef}'`,
+            });
+            const amountMicros = row?.campaignBudget?.amountMicros;
+            yield* requireRollbackWithinLimit(
+              "google",
+              amountMicros === undefined ? null : microsToMinor(amountMicros, currency),
+              input.maxDailyBudgetCents,
+              currency,
+            );
+          }
 
           yield* runAdDistilled(
             "google",

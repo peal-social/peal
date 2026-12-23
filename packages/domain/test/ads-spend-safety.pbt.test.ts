@@ -1,0 +1,123 @@
+import { describe, expect, it } from "bun:test";
+import { checkProperty, gen } from "@anomaly/tear/pbt";
+import type { AdChangeProposalId } from "@peal/shared/Ids";
+import * as Effect from "effect/Effect";
+import { HOUR_MS, makeAdsWorld } from "./support/adNetwork.ts";
+
+const DAYS_LEFT = 10;
+const MONTHLY_CEILING = 300_000;
+const MAX_DELTA_PCT = 50;
+const CAMPAIGNS = ["camp_1", "camp_2"] as const;
+
+const step = gen.record({
+  campaign: gen.constantFrom(...CAMPAIGNS),
+  dailyBudgetCents: gen.int({ max: 24_000, min: 0 }),
+  hours: gen.int({ max: 30, min: 0 }),
+  kind: gen.constantFrom(
+    "updateBudget",
+    "pauseCampaign",
+    "resumeCampaign",
+    "rollback",
+    "lowerCap",
+    "raiseCap",
+  ),
+});
+
+describe("ad spend safety over any sequence of approvals and rollbacks", () => {
+  it("never raises a budget past the caps or the 24-hour limit", async () => {
+    await checkProperty(
+      { maxRuns: 150 },
+      gen.array(step, { maxLength: 8, minLength: 1 }),
+      (steps) => {
+        const world = makeAdsWorld({
+          camp_1: { active: true, dailyBudgetCents: 10_000 },
+          camp_2: { active: false, dailyBudgetCents: 8000 },
+        });
+
+        return Effect.runPromise(
+          Effect.gen(function* () {
+            let cap = 20_000;
+            let hoursPassed = 0;
+            const verified: AdChangeProposalId[] = [];
+            const history = CAMPAIGNS.map((campaign) => ({
+              at: Number.NEGATIVE_INFINITY,
+              budget: world.network.get(campaign)?.dailyBudgetCents ?? 0,
+              campaign: campaign as string,
+            }));
+            const running = () =>
+              CAMPAIGNS.reduce((total, campaign) => {
+                const live = world.network.get(campaign);
+
+                return total + (live?.active === true ? live.dailyBudgetCents : 0);
+              }, 0);
+
+            yield* world.connect;
+            yield* world.configure({
+              dailyBudgetCapCents: cap,
+              max24hBudgetDeltaPct: MAX_DELTA_PCT,
+              monthlySpendCeilingCents: MONTHLY_CEILING,
+            });
+            yield* world.syncSpend({
+              activeDailyBudgetCents: running(),
+              currentMonthSpendCents: 0,
+            });
+
+            for (const [index, next] of steps.entries()) {
+              yield* world.advance(next.hours * HOUR_MS);
+              hoursPassed += next.hours;
+              const before = CAMPAIGNS.map((id) => ({ ...world.network.get(id) }));
+
+              if (next.kind === "lowerCap" || next.kind === "raiseCap") {
+                cap = next.kind === "lowerCap" ? 9000 : 20_000;
+                yield* world.configure({
+                  dailyBudgetCapCents: cap,
+                  monthlySpendCeilingCents: MONTHLY_CEILING,
+                });
+              } else if (next.kind === "rollback") {
+                const last = verified.pop();
+                if (last !== undefined) {
+                  yield* world.rollback(last);
+                  yield* world.settle;
+                }
+              } else {
+                const done = yield* world.change({
+                  dailyBudgetCents: next.dailyBudgetCents,
+                  id: `prop_${String(index)}`,
+                  kind: next.kind,
+                  targetRef: next.campaign,
+                });
+                if (done.rejected === null) {
+                  verified.push(done.proposalId);
+                }
+              }
+
+              for (const [position, campaign] of CAMPAIGNS.entries()) {
+                const was = before[position];
+                const now = world.network.get(campaign);
+                if (was === undefined || now === undefined) {
+                  continue;
+                }
+                const spentBefore = was.active === true ? (was.dailyBudgetCents ?? 0) : 0;
+                const spendsNow = now.active ? now.dailyBudgetCents : 0;
+                if (spendsNow > spentBefore) {
+                  expect(spendsNow).toBeLessThanOrEqual(cap);
+                  expect(running() * DAYS_LEFT).toBeLessThanOrEqual(MONTHLY_CEILING);
+                }
+                if (now.dailyBudgetCents !== was.dailyBudgetCents) {
+                  const dayAgo = history.findLast(
+                    (entry) => entry.campaign === campaign && entry.at <= hoursPassed - 24,
+                  );
+                  const limit = ((dayAgo?.budget ?? 0) * (100 + MAX_DELTA_PCT)) / 100;
+                  if (now.dailyBudgetCents > (was.dailyBudgetCents ?? 0)) {
+                    expect(now.dailyBudgetCents).toBeLessThanOrEqual(limit);
+                  }
+                  history.push({ at: hoursPassed, budget: now.dailyBudgetCents, campaign });
+                }
+              }
+            }
+          }).pipe(Effect.provide(world.layer)),
+        );
+      },
+    );
+  }, 60_000);
+});

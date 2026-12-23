@@ -403,6 +403,12 @@ describe("Worker observability, retention pruning, and fail-closed Mailer", () =
                     }),
                   ),
                 network: "meta",
+                readCampaignBudget: () =>
+                  Effect.succeed({
+                    active: false,
+                    budgetRef: "synthetic-budget",
+                    dailyBudgetCents: 5000,
+                  }),
                 rollbackChange: () =>
                   Effect.fail(
                     new AdAdapterError({

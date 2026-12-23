@@ -14,7 +14,11 @@ import { SocialAccount } from "./accounts/SocialAccount.aggregate.ts";
 import { TokenExpiryAlerting } from "./accounts/TokenExpiryAlerting.policy.ts";
 import { WorkspaceConnections } from "./accounts/WorkspaceConnections.view.ts";
 import { AdAccount, ScrubDisconnectedAdAccount } from "./ads/AdAccount.aggregate.ts";
-import { AdChangeProposal, ApproveAdChangeDecision } from "./ads/AdChangeProposal.aggregate.ts";
+import {
+  AdChangeProposal,
+  ApproveAdChangeDecision,
+  RollbackAdChangeDecision,
+} from "./ads/AdChangeProposal.aggregate.ts";
 import { AdChangeWebhooks } from "./ads/AdChangeWebhooks.policy.ts";
 import { AdChangeExecution, AdsHandlers, WorkspaceAds } from "./ads/Ads.model.ts";
 import {
@@ -69,7 +73,7 @@ export class Peal extends Domain.Model("Peal", {
     AdCampaignSnapshot,
   ],
   compactions: [CompactPostMetricSnapshot],
-  decisions: [ApproveAdChangeDecision],
+  decisions: [ApproveAdChangeDecision, RollbackAdChangeDecision],
   policies: [
     ErasureCleanup,
     TokenExpiryAlerting,

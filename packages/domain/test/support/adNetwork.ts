@@ -1,0 +1,334 @@
+import * as InMemory from "@alchemy.run/domain/InMemory";
+import type { AdChangeKind } from "@peal/shared/Ads";
+import { AdAccountId, AdChangeProposalId, ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
+import {
+  AdAccount,
+  ConfigureAdAccountWrites,
+  ConnectAdAccount,
+  SyncAdAccountMonthSpend,
+} from "../../src/ads/AdAccount.aggregate.ts";
+import {
+  AdChangeProposal,
+  ApproveAdChange,
+  ApproveAdChangeDecision,
+  ProposeAdChange,
+  RollbackAdChange,
+  RollbackAdChangeDecision,
+} from "../../src/ads/AdChangeProposal.aggregate.ts";
+import {
+  AdExecutionError,
+  AdExecutor,
+  Ads,
+  AdsHandlers,
+  WorkspaceAds,
+} from "../../src/ads/Ads.model.ts";
+import { PublishDispatcher } from "../../src/publishing/PublishDispatcher.external.ts";
+import type { Actor, MemberEntitlements } from "../../src/shared/Actor.ts";
+import { apiKeyMember, humanMember, system } from "../../src/shared/Actor.ts";
+import { CurrentActor } from "../../src/shared/CurrentActor.context.ts";
+
+export const HOUR_MS = 3_600_000;
+export const workspaceId = WorkspaceId.make("ws_ads_approval");
+export const ownerId = UserId.make("usr_ads_owner");
+export const agentKeyId = ApiKeyId.make("key_ads_agent");
+export const adAccountId = AdAccountId.make("ad_acct_1");
+
+const paidPlan: MemberEntitlements = {
+  activeSocialAccountCount: 0,
+  adsWriteApprovalEnabled: true,
+  clientConnectLinksIncluded: true,
+  maxSocialAccounts: null,
+};
+const freePlan: MemberEntitlements = { ...paidPlan, adsWriteApprovalEnabled: false };
+
+/** Ten days are left in the month for every owner decision in these tests. */
+export const owner = humanMember(workspaceId, ownerId, "owner", true, {
+  entitlements: paidPlan,
+  remainingDaysInMonth: 10,
+});
+export const ownerOnFreePlan = humanMember(workspaceId, ownerId, "owner", true, {
+  entitlements: freePlan,
+  remainingDaysInMonth: 10,
+});
+export const agent = apiKeyMember(workspaceId, ownerId, "owner", agentKeyId, [
+  "ads:read",
+  "ads:propose",
+]);
+
+interface FakeCampaign {
+  active: boolean;
+  budgetRef?: string;
+  dailyBudgetCents: number;
+}
+
+/**
+ * Runs the ads model in memory against a pretend ad network, so a test can assert what the network
+ * ends up with instead of which events were recorded.
+ */
+export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
+  const network = new Map<string, FakeCampaign>(Object.entries(campaigns));
+  const applied: string[] = [];
+  const hooks = { failReads: false };
+  let nowMs = Date.UTC(2026, 11, 21, 9);
+  let created = 0;
+
+  const executor = AdExecutor.toLayer(
+    Effect.succeed({
+      applyAndVerify: (args) =>
+        Effect.gen(function* () {
+          applied.push(args.proposalId);
+
+          if (args.kind === "createPausedCampaign" || args.kind === "boostOrganicPost") {
+            created += 1;
+            const id = `created_${String(created)}`;
+            network.set(id, { active: false, dailyBudgetCents: args.proposedDailyBudgetCents });
+
+            return { liveVerifiedValue: `${id}:PAUSED`, previousValueSnapshot: `delete:${id}` };
+          }
+
+          const campaign = network.get(args.targetRef);
+          if (campaign === undefined) {
+            return yield* new AdExecutionError({ reason: "Campaign not found" });
+          }
+
+          if (args.kind === "updateBudget") {
+            const previous = campaign.dailyBudgetCents;
+            if (
+              args.currentDailyBudgetCents !== undefined &&
+              args.currentDailyBudgetCents !== previous
+            ) {
+              return yield* new AdExecutionError({ reason: "The live budget changed" });
+            }
+            campaign.dailyBudgetCents = args.proposedDailyBudgetCents;
+
+            return {
+              liveVerifiedValue: String(args.proposedDailyBudgetCents),
+              previousValueSnapshot: String(previous),
+            };
+          }
+
+          const wasActive = campaign.active;
+          campaign.active = args.kind === "resumeCampaign";
+
+          return {
+            liveVerifiedValue: campaign.active ? "ACTIVE" : "PAUSED",
+            previousValueSnapshot: wasActive ? "ACTIVE" : "PAUSED",
+          };
+        }),
+      readCampaignBudget: (args) =>
+        Effect.gen(function* () {
+          const campaign = network.get(args.targetRef);
+          if (campaign === undefined || hooks.failReads) {
+            return yield* new AdExecutionError({ reason: "Campaign not readable" });
+          }
+
+          return {
+            active: campaign.active,
+            budgetRef: campaign.budgetRef ?? args.targetRef,
+            dailyBudgetCents: campaign.dailyBudgetCents,
+          };
+        }),
+      rollbackChange: (args) =>
+        Effect.sync(() => {
+          const campaign = network.get(args.targetRef);
+          if (campaign === undefined) {
+            return { reverted: true };
+          }
+          if (args.previousValueSnapshot === "ACTIVE" || args.previousValueSnapshot === "PAUSED") {
+            campaign.active = args.previousValueSnapshot === "ACTIVE";
+          } else {
+            campaign.dailyBudgetCents = Number(args.previousValueSnapshot);
+          }
+
+          return { reverted: true };
+        }),
+    }),
+  );
+  const dispatcher = PublishDispatcher.toLayer(
+    Effect.succeed({
+      cancelScheduledPublish: () => Effect.succeed({ cancelled: true }),
+      emitWebhook: () => Effect.succeed({ queued: true }),
+      emitWorkspaceEvent: () => Effect.succeed({ queued: true }),
+      enqueueLiveVerification: () => Effect.succeed({ queued: true }),
+      enqueueScheduledPublish: () => Effect.succeed({ queued: true }),
+    }),
+  );
+  const memory = InMemory.make({ manual: true, now: () => nowMs });
+  const layer = Ads.layer(AdsHandlers).pipe(
+    Layer.provide(Layer.mergeAll(executor, dispatcher, memory.layer)),
+  );
+
+  const as =
+    (actor: Actor) =>
+    <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+      effect.pipe(Effect.provideService(CurrentActor, actor));
+
+  const settle = memory.control.drain;
+
+  const connect = Effect.gen(function* () {
+    const accounts = yield* AdAccount;
+    yield* accounts
+      .send(
+        new ConnectAdAccount({
+          adAccountId,
+          currency: "USD",
+          defaultAttributionWindow: "7d_click",
+          displayName: "Synthetic ads",
+          externalAccountId: "act_1",
+          network: "meta",
+          vaultRef: "vault:ads:1",
+          workspaceId,
+        }),
+      )
+      .pipe(as(owner));
+    yield* settle;
+  });
+
+  const configure = (input: {
+    readonly dailyBudgetCapCents?: number;
+    readonly enableWrites?: boolean;
+    readonly max24hBudgetDeltaPct?: number;
+    readonly maxCampaignsCreatedPer24h?: number;
+    readonly monthlySpendCeilingCents?: number;
+  }) =>
+    Effect.gen(function* () {
+      const accounts = yield* AdAccount;
+      const { dailyBudgetCapCents, enableWrites, monthlySpendCeilingCents, ...limits } = input;
+      yield* accounts
+        .send(
+          new ConfigureAdAccountWrites({
+            adAccountId,
+            dailyBudgetCapCents: dailyBudgetCapCents ?? 100_000,
+            enableWrites: enableWrites ?? true,
+            monthlySpendCeilingCents: monthlySpendCeilingCents ?? 10_000_000,
+            workspaceId,
+            ...limits,
+          }),
+        )
+        .pipe(as(owner));
+      yield* settle;
+    });
+
+  const syncSpend = (input: {
+    readonly activeDailyBudgetCents?: number;
+    readonly currentMonthSpendCents: number;
+  }) =>
+    Effect.gen(function* () {
+      const accounts = yield* AdAccount;
+      yield* accounts
+        .send(new SyncAdAccountMonthSpend({ adAccountId, workspaceId, ...input }))
+        .pipe(as(system("metrics-sync")));
+      yield* settle;
+    });
+
+  const propose = (input: {
+    readonly actor?: Actor;
+    readonly currentValue?: string;
+    readonly dailyBudgetCents: number;
+    readonly id: string;
+    readonly kind: AdChangeKind;
+    readonly proposedValue?: string;
+    readonly targetRef: string;
+  }) =>
+    Effect.gen(function* () {
+      const proposals = yield* AdChangeProposal;
+      const proposalId = AdChangeProposalId.make(input.id);
+      yield* proposals
+        .send(
+          new ProposeAdChange({
+            adAccountId,
+            campaignId: null,
+            currentValue: input.currentValue ?? "unspecified",
+            estimatedDailySpendDeltaCents: 0,
+            field: "campaign",
+            kind: input.kind,
+            linkedPostId: null,
+            network: "meta",
+            proposalId,
+            proposedDailyBudgetCents: input.dailyBudgetCents,
+            proposedValue: input.proposedValue ?? "Synthetic change",
+            rationale: "Synthetic rationale",
+            targetRef: input.targetRef,
+            workspaceId,
+          }),
+        )
+        .pipe(as(input.actor ?? agent));
+      yield* settle;
+
+      return proposalId;
+    });
+
+  /** Approves and waits for the change to run. Returns the rejection's tag, or `null`. */
+  const approve = (
+    proposalId: AdChangeProposalId,
+    options: { readonly actor?: Actor; readonly seenDailyBudgetCents: number },
+  ) =>
+    Effect.gen(function* () {
+      const decision = yield* ApproveAdChangeDecision;
+      const outcome = yield* decision
+        .send(
+          new ApproveAdChange({
+            adAccountId,
+            expectedDailyBudgetCents: options.seenDailyBudgetCents,
+            proposalId,
+            workspaceId,
+          }),
+        )
+        .pipe(as(options.actor ?? owner), Effect.result);
+
+      return Result.isFailure(outcome) ? outcome.failure._tag : null;
+    });
+
+  const rollback = (proposalId: AdChangeProposalId, actor: Actor = owner) =>
+    Effect.gen(function* () {
+      const decision = yield* RollbackAdChangeDecision;
+      const outcome = yield* decision
+        .send(new RollbackAdChange({ adAccountId, proposalId, workspaceId }))
+        .pipe(as(actor), Effect.result);
+
+      return Result.isFailure(outcome) ? outcome.failure._tag : null;
+    });
+
+  /** Proposes, approves with the proposed amount, and runs a change that must succeed. */
+  const change = (input: Parameters<typeof propose>[0]) =>
+    Effect.gen(function* () {
+      const proposalId = yield* propose(input);
+      const rejected = yield* approve(proposalId, {
+        seenDailyBudgetCents: input.dailyBudgetCents,
+      });
+      yield* settle;
+
+      return { proposalId, rejected };
+    });
+
+  const view = Effect.gen(function* () {
+    const ads = yield* WorkspaceAds;
+    const state = yield* ads.get(workspaceId);
+
+    return Option.getOrThrow(state);
+  });
+
+  return {
+    advance: (ms: number) =>
+      Effect.sync(() => {
+        nowMs += ms;
+      }),
+    applied,
+    approve,
+    change,
+    configure,
+    connect,
+    hooks,
+    layer,
+    network,
+    propose,
+    rollback,
+    settle,
+    syncSpend,
+    view,
+  };
+};

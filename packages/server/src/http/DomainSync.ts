@@ -46,6 +46,7 @@ import type { ServerConfigValues } from "../config/ServerConfig.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import type { MediaAssetRecord, OperationalStoreShape } from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
+import { adChangeApprovalEmail } from "../mail/AdChangeEmail.ts";
 import type { MailerShape } from "../mail/Mailer.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { isSafeMediaObjectKey, resolveMediaPublicUrl } from "../media/MediaStorage.ts";
@@ -362,6 +363,7 @@ const whenPresent = <A, E>(
   });
 
 const syncCommandCore = (input: {
+  readonly actor?: Actor;
   readonly actorEmail?: string;
   readonly actorUserId?: string;
   readonly commandName: string;
@@ -966,6 +968,12 @@ const syncCommandCore = (input: {
                   .listOwnerEmails(data.workspaceId)
                   .pipe(Effect.mapError(mapSyncError(commandName, "listOwnerEmails failed"))),
               );
+              const sysHeaders = yield* auth.internalSystemHeaders("domain-sync");
+              // Only for the currency and, if Peal already read it, the current budget. The email
+              // still goes out without them.
+              const adsView = yield* peal.WorkspaceAds.get(data.workspaceId, {
+                headers: sysHeaders,
+              }).pipe(Effect.orElseSucceed(() => null));
               const reviewUrl = `${appBase}/${encodeURIComponent(data.workspaceId)}/ads?proposal=${encodeURIComponent(data.proposalId)}`;
               yield* Effect.forEach(
                 owners,
@@ -976,16 +984,15 @@ const syncCommandCore = (input: {
                     () =>
                       mailer
                         .send({
-                          email: {
-                            currentValue: data.currentValue,
-                            field: data.field,
-                            kind: "adChangePendingApproval",
-                            network: data.network,
-                            proposedValue: data.proposedValue,
-                            rationale: data.rationale,
+                          email: adChangeApprovalEmail({
+                            actor: input.actor,
+                            currency: adsView?.accounts[data.adAccountId]?.currency,
+                            currentDailyBudgetCents:
+                              adsView?.proposals[data.proposalId]?.currentDailyBudgetCents,
+                            proposal: data,
                             reviewUrl,
                             workspaceName: data.workspaceId,
-                          },
+                          }),
                           idempotencyKey: `ad-proposal-${data.proposalId}-${to}`,
                           to,
                         })
@@ -1166,6 +1173,7 @@ export const runSessionDomainSync = (input: {
     const config = binding.config;
     const syncEffect = provideBoundServices(
       syncCommandCore({
+        actor: input.actor,
         ...(actorEmail !== undefined ? { actorEmail } : {}),
         ...(actorUserId !== undefined ? { actorUserId } : {}),
         commandName: input.commandName,

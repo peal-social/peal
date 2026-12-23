@@ -1,9 +1,5 @@
 import type { AdChangeKind, AdNetwork, AttributionWindow, Iso4217Currency } from "@peal/shared/Ads";
-import {
-  currencyOffset,
-  Iso4217Currency as Iso4217CurrencySchema,
-  minorUnitsToMajorDecimal,
-} from "@peal/shared/Ads";
+import { formatMinorUnits, Iso4217Currency as Iso4217CurrencySchema } from "@peal/shared/Ads";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -13,6 +9,9 @@ import * as Metric from "effect/Metric";
 import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+
+/** Formats canonical minor units in the account's native currency for diagnostic error messages. */
+export const formatAdMinorUnits = formatMinorUnits;
 
 const DOLLAR_BUDGET_RE = /^\$\s*(\d+(?:\.\d{1,2})?)(?:\s*(?:\/\s*day|per\s+day|usd))?$/iu;
 const INTEGER_CENTS_RE = /^\d+$/u;
@@ -435,20 +434,6 @@ export const validateDailyMetricRange = (
   return Effect.succeed({ since, until });
 };
 
-/** Formats canonical minor units in the account's native currency for diagnostic error messages. */
-export const formatAdMinorUnits = (minorUnits: number, currency: string): string => {
-  const offset = currencyOffset(currency);
-  let decimals = 2;
-  if (offset === 1) {
-    decimals = 0;
-  } else if (offset === 1000) {
-    decimals = 3;
-  }
-  const major = minorUnitsToMajorDecimal(minorUnits, currency);
-
-  return `${major.toFixed(decimals)} ${currency.toUpperCase()}`;
-};
-
 export interface AdCredentials {
   readonly accessToken: Redacted.Redacted<string>;
   /** Native ISO-4217 currency of the connected ad account (absent when unknown/legacy; writes fail closed). */
@@ -485,6 +470,8 @@ export interface DailyAdCampaignMetricRow extends Omit<
 
 export interface ApplyAdChangeInput {
   readonly credentials: AdCredentials;
+  /** The live daily budget the owner approved the change from. */
+  readonly currentDailyBudgetCents?: number;
   readonly field: string;
   readonly kind: AdChangeKind;
   readonly proposedDailyBudgetCents?: number;
@@ -497,9 +484,63 @@ export interface ApplyAdChangeResult {
   readonly previousValueSnapshot: string;
 }
 
+/** One campaign as the ad network reports it now, in the account's own minor units. */
+export interface LiveCampaignBudget {
+  readonly active: boolean;
+  /** The network's id for the budget itself. Campaigns that share a budget share this. */
+  readonly budgetRef: string;
+  /** `null` when the campaign has no daily budget of its own. */
+  readonly dailyBudgetCents: number | null;
+}
+
+/**
+ * Refuses to change a budget that moved since the owner approved the change, so the budget they saw
+ * is the one that is replaced.
+ */
+export const requireApprovedCurrentBudget = (
+  network: AdNetwork,
+  liveDailyBudgetCents: number,
+  approvedCurrentDailyBudgetCents: number | undefined,
+  currency: string,
+): Effect.Effect<void, AdAdapterError> =>
+  approvedCurrentDailyBudgetCents === undefined ||
+  liveDailyBudgetCents === approvedCurrentDailyBudgetCents
+    ? Effect.void
+    : Effect.fail(
+        new AdAdapterError({
+          kind: "invalid_request",
+          network,
+          reason: `The campaign's daily budget is now ${formatMinorUnits(liveDailyBudgetCents, currency)}, not the ${formatMinorUnits(approvedCurrentDailyBudgetCents, currency)} this change was approved from. Propose it again.`,
+        }),
+      );
+
+/** Refuses a rollback that would leave a campaign running on more than the owner's limits allow. */
+export const requireRollbackWithinLimit = (
+  network: AdNetwork,
+  restoredDailyBudgetCents: number | null,
+  maxDailyBudgetCents: number | undefined,
+  currency: string,
+): Effect.Effect<void, AdAdapterError> => {
+  if (maxDailyBudgetCents === undefined) {
+    return Effect.void;
+  }
+
+  return restoredDailyBudgetCents !== null && restoredDailyBudgetCents <= maxDailyBudgetCents
+    ? Effect.void
+    : Effect.fail(
+        new AdAdapterError({
+          kind: "invalid_request",
+          network,
+          reason: `Refusing to roll back: the campaign would run on ${restoredDailyBudgetCents === null ? "an unknown daily budget" : formatMinorUnits(restoredDailyBudgetCents, currency)}, above the ${formatMinorUnits(maxDailyBudgetCents, currency)} allowed`,
+        }),
+      );
+};
+
 export interface RollbackAdChangeInput {
   readonly credentials: AdCredentials;
   readonly field: string;
+  /** The highest daily budget the campaign may run on afterwards. */
+  readonly maxDailyBudgetCents?: number;
   readonly previousValueSnapshot: string;
   readonly targetRef: string;
 }
@@ -511,6 +552,10 @@ export interface AdNetworkAdapter {
   readonly fetchAccountCurrency?: (
     credentials: AdCredentials,
   ) => Effect.Effect<Iso4217Currency | null, AdAdapterError>;
+  /** Adds up the daily budgets of every campaign that runs now, in minor units. */
+  readonly fetchActiveDailyBudget?: (
+    credentials: AdCredentials,
+  ) => Effect.Effect<number, AdAdapterError>;
   readonly fetchCampaignSnapshots: (input: {
     readonly attributionWindow: AttributionWindow;
     readonly conversionAction: string;
@@ -526,6 +571,10 @@ export interface AdNetworkAdapter {
   readonly network: AdNetwork;
   /** Reads one report row to prove the token still works, without needing the currency. */
   readonly probeReportAccess?: (credentials: AdCredentials) => Effect.Effect<void, AdAdapterError>;
+  readonly readCampaignBudget: (input: {
+    readonly credentials: AdCredentials;
+    readonly targetRef: string;
+  }) => Effect.Effect<LiveCampaignBudget, AdAdapterError>;
   readonly rollbackChange: (
     input: RollbackAdChangeInput,
   ) => Effect.Effect<{ readonly reverted: boolean }, AdAdapterError>;

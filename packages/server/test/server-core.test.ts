@@ -843,9 +843,11 @@ describe("Full 7-model PealRuntimeMemory integration", () => {
           }),
           { headers: ownerHeaders },
         );
+        yield* runtime.control.drain;
         yield* ads.ApproveAdChange(
           new ApproveAdChange({
             adAccountId: adAccId,
+            expectedDailyBudgetCents: 7_500,
             proposalId: propId,
             remainingDaysInMonth: 15,
             workspaceId: wsId,

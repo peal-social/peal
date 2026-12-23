@@ -297,6 +297,7 @@ describe("Peal V2 End-to-End Journeys", () => {
         const approveBody = JSON.stringify({
           input: {
             adAccountId: "ad_meta_1",
+            expectedDailyBudgetCents: 12_000,
             proposalId: "prop_e2e_1",
             remainingDaysInMonth: 10,
             workspaceId: wsId,
@@ -365,6 +366,9 @@ describe("Peal V2 End-to-End Journeys", () => {
 
         expect(configureWritesRes.status).toBe(200);
 
+        // 2d. Peal reads the campaign's live budget before anyone can approve a change to it
+        yield* runtime.control.drain;
+
         // 3. Human owner approves -> AdChangeExecution policy executes & verifies live
         const ownerApproveRes = yield* Effect.promise(
           async () =>
@@ -397,6 +401,7 @@ describe("Peal V2 End-to-End Journeys", () => {
               new Request("https://api.peal.example/v1/RollbackAdChange", {
                 body: JSON.stringify({
                   input: {
+                    adAccountId: "ad_meta_1",
                     proposalId: "prop_e2e_1",
                     workspaceId: wsId,
                   },
@@ -476,10 +481,9 @@ describe("Peal V2 End-to-End Journeys", () => {
         postsScene.click(
           HtmlLocator.role("button", { name: "Propose $50/day boost" })
         );
+        // The approval button names the budget that runs, not the proposer's text.
         postsScene
-          .expect(
-            Locator.text("boostDailyBudgetUsd: $0/day → $50/day · 5 days")
-          )
+          .expect(HtmlLocator.role("button", { name: "Approve $50/day" }))
           .toExist();
         assert.isTrue(true);
       })

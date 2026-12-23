@@ -559,6 +559,8 @@ export const AdChangeSheetDto = Schema.Struct({
   budgetDeltaPct: Schema.NullOr(Schema.Finite),
   createdAt: Schema.NonEmptyString,
   currency: Iso4217Currency,
+  /** Read from the ad network. `null` until Peal has read it or when there is no daily budget. */
+  currentDailyBudgetMinorUnits: Schema.NullOr(Schema.Int),
   currentValue: Schema.String,
   field: Schema.NonEmptyString,
   id: Schema.NonEmptyString,
@@ -566,7 +568,11 @@ export const AdChangeSheetDto = Schema.Struct({
   learningPhaseWarning: Schema.Boolean,
   network: AdNetwork,
   proposedBy: Schema.NonEmptyString,
+  /** The API key or MCP client that sent the proposal. `null` for a signed-in person. */
+  proposedByCredentialId: Schema.NullOr(Schema.String),
   proposedByKind: Schema.Literals(["member", "agent"]),
+  /** The daily budget that runs once approved. */
+  proposedDailyBudgetMinorUnits: Schema.NullOr(Schema.Int),
   proposedValue: Schema.String,
   rationale: Schema.NonEmptyString,
   status: AdChangeStatus,
@@ -576,6 +582,16 @@ export const AdChangeSheetDto = Schema.Struct({
   identifier: "AdChangeSheet",
 });
 export type AdChangeSheetDto = typeof AdChangeSheetDto.Type;
+
+export const ApproveChangeSheetPayload = Schema.Struct({
+  expectedDailyBudgetMinorUnits: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).annotate({
+    description:
+      "The Change Sheet's `proposedDailyBudgetMinorUnits` as you saw it. The approval is refused if it differs.",
+  }),
+}).annotate({
+  description: "The daily budget the owner is approving.",
+  identifier: "ApproveChangeSheetRequest",
+});
 
 export const RejectChangeSheetPayload = Schema.Struct({
   reason: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(1000))),
@@ -847,6 +863,7 @@ export const PublicRestGroup = HttpApiGroup.make("rest")
     HttpApiEndpoint.post("approveAdChangeSheet", "/ads/change-sheets/:changeSheetId/approve", {
       error: CommonApiErrors,
       params: { changeSheetId: Schema.NonEmptyString },
+      payload: ApproveChangeSheetPayload,
       success: Schema.Struct({ data: AdChangeSheetDto }),
     }),
   )

@@ -147,7 +147,10 @@ export interface RecordedAdExecution {
 /**
  * Default in-memory `AdExecutor` ExternalSystem layer for tests and local dev.
  */
-export const makeAdExecutorMemory = () => {
+export const makeAdExecutorMemory = (options?: {
+  /** The live daily budget every campaign reports. Defaults to 10,000 minor units. */
+  readonly currentDailyBudgetCents?: number;
+}) => {
   const executionsRef = Ref.makeUnsafe<readonly RecordedAdExecution[]>([]);
 
   const layer = AdExecutor.toLayer(
@@ -168,6 +171,12 @@ export const makeAdExecutorMemory = () => {
           previousValueSnapshot: `prev:${args.field}`,
         };
       }),
+      readCampaignBudget: (args) =>
+        Effect.succeed({
+          active: false,
+          budgetRef: args.targetRef,
+          dailyBudgetCents: options?.currentDailyBudgetCents ?? 10_000,
+        }),
       rollbackChange: Effect.fn(function* (args) {
         const entry: RecordedAdExecution = {
           adAccountId: args.adAccountId,

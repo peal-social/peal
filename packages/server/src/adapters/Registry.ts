@@ -1,6 +1,7 @@
 import { AdExecutionError, AdExecutor, PublishDispatchFailed } from "@peal/domain";
 import type { AdNetwork } from "@peal/shared/Ads";
 import type { SocialPlatform } from "@peal/shared/Platforms";
+import { entitlementsFor } from "@peal/shared/Pricing";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
@@ -11,6 +12,7 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { ServerConfig } from "../config/ServerConfig.ts";
+import { OperationalStore } from "../db/OperationalStore.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
 import { AdAdapterRegistry, AdCredentialStore } from "./ads/AdAdapter.ts";
 import { makeGoogleAdsAdapter } from "./ads/GoogleAdsAdapter.ts";
@@ -144,10 +146,36 @@ export const AdExecutorLive = AdExecutor.toLayer(
   Effect.gen(function* () {
     const registry = yield* AdAdapterRegistry;
     const credentialsStore = yield* AdCredentialStore;
+    const store = yield* OperationalStore;
+    const config = yield* ServerConfig;
+
+    /** A plan can change between an owner's click and the write, so ask right before writing. */
+    const requireAdWritesInPlan = (workspaceId: string) =>
+      store.getWorkspaceBilling(workspaceId).pipe(
+        Effect.mapError(
+          () =>
+            new AdExecutionError({
+              reason: "Could not check the workspace plan. Nothing was sent.",
+            }),
+        ),
+        Effect.flatMap((billing) => {
+          const billingEnabled = billing?.billingEnabled ?? config.billingEnabled;
+          const tier = billing?.tier ?? (billingEnabled ? "free" : "selfHosted");
+
+          return entitlementsFor(tier, billingEnabled).adsWriteApprovalEnabled
+            ? Effect.void
+            : Effect.fail(
+                new AdExecutionError({
+                  reason: "The workspace plan no longer includes ad changes.",
+                }),
+              );
+        }),
+      );
 
     return {
       applyAndVerify: Effect.fn(
         function* (args) {
+          yield* requireAdWritesInPlan(args.workspaceId);
           const credentials = yield* credentialsStore.resolve(args.adAccountId, {
             network: args.network,
             workspaceId: args.workspaceId,
@@ -155,6 +183,9 @@ export const AdExecutorLive = AdExecutor.toLayer(
           const adapter = registry.get(args.network);
           const result = yield* adapter.applyAndVerify({
             credentials,
+            ...(args.currentDailyBudgetCents !== undefined
+              ? { currentDailyBudgetCents: args.currentDailyBudgetCents }
+              : {}),
             field: args.field,
             kind: args.kind,
             proposedDailyBudgetCents: args.proposedDailyBudgetCents,
@@ -166,8 +197,22 @@ export const AdExecutorLive = AdExecutor.toLayer(
         },
         Effect.mapError((err) => new AdExecutionError({ reason: err.reason })),
       ),
+      readCampaignBudget: Effect.fn(
+        function* (args) {
+          const credentials = yield* credentialsStore.resolve(args.adAccountId, {
+            network: args.network,
+            workspaceId: args.workspaceId,
+          });
+
+          return yield* registry
+            .get(args.network)
+            .readCampaignBudget({ credentials, targetRef: args.targetRef });
+        },
+        Effect.mapError((err) => new AdExecutionError({ reason: err.reason })),
+      ),
       rollbackChange: Effect.fn(
         function* (args) {
+          yield* requireAdWritesInPlan(args.workspaceId);
           const credentials = yield* credentialsStore.resolve(args.adAccountId, {
             network: args.network,
             workspaceId: args.workspaceId,
@@ -176,6 +221,9 @@ export const AdExecutorLive = AdExecutor.toLayer(
           const result = yield* adapter.rollbackChange({
             credentials,
             field: args.field,
+            ...(args.maxDailyBudgetCents !== undefined
+              ? { maxDailyBudgetCents: args.maxDailyBudgetCents }
+              : {}),
             previousValueSnapshot: args.previousValueSnapshot,
             targetRef: args.targetRef,
           });

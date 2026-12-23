@@ -35,6 +35,7 @@ import {
   makePublishDispatcherMemory,
 } from "../src/runtime/PealRuntime.ts";
 import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
+import { waitForCurrentBudget } from "./support/adBudget.ts";
 
 const makeStubHttpClient = (
   handler: (
@@ -423,7 +424,11 @@ describe("PR #8 — Paid Ads safety containment, Option A native currencies, Tik
       // Agent cannot self-approve -> 403 HUMAN_SESSION_REQUIRED
       const approveBlocked = await handler(
         new Request(`http://peal.test/v1/ads/change-sheets/${sheet.data.id}/approve`, {
-          headers: { authorization: "Bearer peal_sk_ads_agent" },
+          body: JSON.stringify({ expectedDailyBudgetMinorUnits: 13_000 }),
+          headers: {
+            authorization: "Bearer peal_sk_ads_agent",
+            "content-type": "application/json",
+          },
           method: "POST",
         }),
       );
@@ -432,11 +437,20 @@ describe("PR #8 — Paid Ads safety containment, Option A native currencies, Tik
         Schema.decodeUnknownSync(ErrorCodeSchema)(await approveBlocked.json()).error.code,
       ).toBe("HUMAN_SESSION_REQUIRED");
 
+      // Peal reads the campaign's live budget before an owner can approve a change to it
+      await waitForCurrentBudget(
+        handler,
+        `http://peal.test/v1/ads/change-sheets/${sheet.data.id}`,
+        "peal_sk_ads_agent",
+      );
+
       // Human owner approves (verified via in-memory AdExecutor) & rolls back
       const approveOk = await handler(
         new Request(`http://peal.test/v1/ads/change-sheets/${sheet.data.id}/approve`, {
+          body: JSON.stringify({ expectedDailyBudgetMinorUnits: 13_000 }),
           headers: {
             authorization: "Bearer sess_owner_ads",
+            "content-type": "application/json",
           },
           method: "POST",
         }),

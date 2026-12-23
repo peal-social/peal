@@ -216,6 +216,8 @@ const StubAdRegistry: Layer.Layer<AdAdapterRegistry> = Layer.succeed(AdAdapterRe
       Effect.fail(new AdAdapterError({ kind: "unknown", network, reason: "unused" })),
     fetchCampaignSnapshots: () => Effect.succeed([]),
     network,
+    readCampaignBudget: () =>
+      Effect.succeed({ active: false, budgetRef: "synthetic-budget", dailyBudgetCents: 5000 }),
     rollbackChange: () =>
       Effect.fail(new AdAdapterError({ kind: "unknown", network, reason: "unused" })),
   }),

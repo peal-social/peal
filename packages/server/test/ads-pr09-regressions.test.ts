@@ -33,6 +33,7 @@ import {
 } from "../src/runtime/PealRuntime.ts";
 import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { syncWorkspaceMetricsOnce } from "../src/workers/MetricsSyncWorker.ts";
+import { waitForCurrentBudget } from "./support/adBudget.ts";
 
 const makeStubHttpClient = (
   handler: (
@@ -1224,7 +1225,7 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
 
         const payments = makePaymentProviderMemory();
         const dispatcher = makePublishDispatcherMemory();
-        const executor = makeAdExecutorMemory();
+        const executor = makeAdExecutorMemory({ currentDailyBudgetCents: 1_000 });
         const runtimeObj = makePealRuntimeInMemory();
 
         const infra = Layer.mergeAll(
@@ -1404,11 +1405,22 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
 
       const approverApprove = await handler(
         new Request(`https://api.peal.example/v1/ads/change-sheets/${sheetId}/approve`, {
-          headers: { authorization: "Bearer sess_sync_approver" },
+          body: JSON.stringify({ expectedDailyBudgetMinorUnits: 1_100 }),
+          headers: {
+            authorization: "Bearer sess_sync_approver",
+            "content-type": "application/json",
+          },
           method: "POST",
         }),
       );
       expect(approverApprove.status).toBe(403);
+
+      // Peal reads the campaign's live budget before an owner can approve a change to it
+      await waitForCurrentBudget(
+        handler,
+        `https://api.peal.example/v1/ads/change-sheets/${sheetId}`,
+        "peal_sk_sync_agent",
+      );
 
       // 5. Owner approves in the web app (/v1/ApproveAdChange) -> REST GET reflects live domain status!
       const appApproveRes = await handler(
@@ -1416,6 +1428,7 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
           body: JSON.stringify({
             input: {
               adAccountId: "ad_sync_1",
+              expectedDailyBudgetCents: 1_100,
               proposalId: sheetId,
               workspaceId: wsId,
             },
@@ -1451,7 +1464,8 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
       // Subsequent REST approve MUST fail with 409 CONFLICT (no double approval / state drift!)
       const dupApprove = await handler(
         new Request(`https://api.peal.example/v1/ads/change-sheets/${sheetId}/approve`, {
-          headers: { authorization: "Bearer sess_sync_owner" },
+          body: JSON.stringify({ expectedDailyBudgetMinorUnits: 1_100 }),
+          headers: { authorization: "Bearer sess_sync_owner", "content-type": "application/json" },
           method: "POST",
         }),
       );

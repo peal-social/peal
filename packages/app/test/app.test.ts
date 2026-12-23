@@ -194,7 +194,7 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
       adsScene.click(HtmlLocator.role("tab", { name: /Approvals/u }));
       adsScene.expect(Locator.text("Account is read-only")).toExist();
 
-      const approveButtons = HtmlLocator.role("button", { name: "Approve" });
+      const approveButtons = HtmlLocator.role("button", { name: /^Approve/u });
       adsScene.click(firstOf(approveButtons));
       adsScene.expect(Locator.text("Live verified")).toExist();
 

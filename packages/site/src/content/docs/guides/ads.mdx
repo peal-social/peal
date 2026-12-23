@@ -24,7 +24,14 @@ To act on campaigns from Peal, an owner on the Pro plan or higher does this once
 1. In **Ads > Accounts**, set a **Daily cap** and a **Monthly ceiling**.
 2. Turn on **Allow approved writes** and select **Save caps**.
 
-Peal refuses any change that would go past either limit, even if an owner approves it.
+Peal refuses any change that would go past either limit, even if an owner approves it. Campaigns that already run count toward the monthly ceiling, including the ones you started outside Peal. Lifetime budgets count only once they're spent.
+
+Two more limits keep changes gradual:
+
+- A daily budget can't move by more than 50% in 24 hours. Several small changes add up.
+- Peal creates at most 10 campaigns per ad account in 24 hours.
+
+An owner can change both through the [API](/docs/api-reference).
 
 <Screenshot
   name="ads-accounts"
@@ -42,11 +49,21 @@ An editor, an owner, or an agent can propose to:
 - add a negative keyword on Google Ads
 - boost a published post on Meta, with **Boost as Meta Ad** in **Publish**
 
-Each proposal is a **Change Sheet**. It shows the current value, the new value, and the reason. Owners get an email when one is waiting.
+Each proposal is a **Change Sheet**. It shows:
+
+- the daily budget now, which Peal reads from the ad network
+- the daily budget after approval, in the ad account's currency
+- the campaign or post it applies to
+- who proposed it: a team member, or an agent and its API key or app
+- the reason the proposer gave
+
+The amounts come from the change itself, so they're what runs, whatever the proposer wrote. Owners get an email with the same details when one is waiting.
 
 ## Approve it
 
-An owner opens **Ads > Approvals** and approves or rejects it. Once approved, Peal makes the change, then reads the campaign back from the ad network to confirm it. The Change Sheet shows **Live verified** when they match.
+An owner opens **Ads > Approvals** and approves or rejects it. The **Approve** button names the daily budget you're agreeing to. Once approved, Peal makes the change, then reads the campaign back from the ad network to confirm it. The Change Sheet shows **Live verified** when they match.
+
+If the budget changed on the ad network after you approved, or an owner turned approved writes off in the meantime, Peal doesn't touch the campaign and marks the Change Sheet as failed.
 
 <Screenshot
   name="ads-approvals"
@@ -60,16 +77,19 @@ If it fails, the Change Sheet says so and nothing else happens.
 
 On a verified change, an owner can select **Rollback**. Peal restores the value it recorded before the change.
 
+A rollback is a change too. Approved writes have to be on, and if it would spend more again, it has to fit today's limits.
+
 ## Why a change may be refused
 
-| You see                            | What to do                                                                                              |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| **Account is read-only**           | Turn on approved writes in **Ads > Accounts**.                                                          |
-| **Exceeds spend ceiling**          | Lower the budget, or have an owner raise the cap.                                                       |
-| **Currency unknown**               | Reconnect the ad account so Peal can read its currency.                                                 |
-| A warning about the learning phase | The budget moves by more than 20%, which can reset the ad network's learning. You can still approve it. |
+| You see                          | What to do                                                            |
+| -------------------------------- | --------------------------------------------------------------------- |
+| **Account is read-only**         | Turn on approved writes in **Ads > Accounts**.                        |
+| **Exceeds spend ceiling**        | Lower the budget, or have an owner raise the cap.                     |
+| **Changes too much in 24 hours** | Propose a smaller step, or have an owner raise the limit.             |
+| **Current budget not confirmed** | Wait a minute. If it stays, reject the proposal and propose it again. |
+| **Currency unknown**             | Reconnect the ad account so Peal can read its currency.               |
 
-Through the API, a budget change of more than 50% is refused.
+Through the API, a change of more than 20% also comes back with `learningPhaseWarning`, because it can reset the ad network's learning. You can still approve it.
 
 ## Agents and ads
 

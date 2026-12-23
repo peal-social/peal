@@ -1,4 +1,5 @@
 import {
+  AdoptAdAccountChangeLimits,
   DisconnectAdAccount,
   PealApi,
   PostMetricKey,
@@ -74,6 +75,56 @@ type AdAccountSyncCurrency =
   | { readonly currency: Iso4217Currency; readonly kind: "resolved" }
   | { readonly error: AdAdapterError; readonly kind: "fetch_failed" }
   | { readonly kind: "unknown" };
+
+/**
+ * Change limits used to be saved in the platform store and never enforced. Hands the ones an owner
+ * set back then to the ad account, which enforces them. Accounts that already have limits keep
+ * them.
+ */
+const adoptSavedChangeLimits = (input: {
+  readonly accountRefId: string;
+  readonly alreadyEnforced: boolean;
+  readonly headers: Headers.Headers;
+  readonly maybePlatformStore: Option.Option<PlatformStore["Service"]>;
+  readonly peal: (typeof PealApi.Client)["Service"];
+  readonly workspaceId: WorkspaceId;
+}): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    if (input.alreadyEnforced || Option.isNone(input.maybePlatformStore)) {
+      return;
+    }
+
+    const saved = yield* input.maybePlatformStore.value.getAdAccountSafety(
+      input.workspaceId,
+      input.accountRefId,
+    );
+    if (Option.isNone(saved)) {
+      return;
+    }
+
+    const { learningPhaseWarnDeltaPct, max24hBudgetDeltaPct, maxCampaignsCreatedPer24h } =
+      saved.value;
+    yield* input.peal.AdoptAdAccountChangeLimits(
+      new AdoptAdAccountChangeLimits({
+        adAccountId: AdAccountId.make(input.accountRefId),
+        changeLimits: {
+          learningPhaseWarnDeltaPct,
+          max24hBudgetDeltaPct,
+          maxCampaignsCreatedPer24h,
+        },
+        workspaceId: input.workspaceId,
+      }),
+      { headers: input.headers },
+    );
+  }).pipe(
+    catchAndWarnWorkerFailure({
+      entityId: input.accountRefId,
+      message: "Failed to hand saved ad change limits to the ad account",
+      operation: "adopt_ad_change_limits",
+      worker: "metrics-sync",
+      workspaceId: input.workspaceId,
+    }),
+  );
 
 const resolveAdAccountSyncCurrency = (input: {
   readonly accountRefId: string;
@@ -1499,12 +1550,40 @@ export const syncWorkspaceMetricsUnserialized = (
             monthSpendCents += clampNonNegInt(row.spendUsdCents);
           }
 
+          // Campaigns that already run spend toward the monthly ceiling too. Keep the last known
+          // total when it can't be read, rather than making room that isn't there.
+          const activeDailyBudgetCents =
+            adapter.fetchActiveDailyBudget === undefined
+              ? null
+              : yield* adapter.fetchActiveDailyBudget(credentialsWithCurrency).pipe(
+                  orElseWarnWorkerFailure({
+                    entityId: storedAd.accountRefId,
+                    fallback: () => null,
+                    message: `Failed to read ${storedAd.network} running daily budgets; keeping the prior total`,
+                    operation: "fetch_active_daily_budget",
+                    worker: "metrics-sync",
+                    workspaceId: input.workspaceId,
+                  }),
+                );
+
+          yield* adoptSavedChangeLimits({
+            accountRefId: storedAd.accountRefId,
+            alreadyEnforced: domainAd === undefined || domainAd.changeLimits !== undefined,
+            headers,
+            maybePlatformStore,
+            peal,
+            workspaceId,
+          });
+
           // `SyncAdAccountMonthSpend` runs FIRST: the `AdAccount` aggregate rejects it for a
           // disconnected or removed account, so a disconnect racing the upstream fetch stops
           // here before any paid campaign row is written (no separate vault re-check needed).
           const spendSynced = yield* peal
             .SyncAdAccountMonthSpend(
               new SyncAdAccountMonthSpend({
+                ...(activeDailyBudgetCents !== null
+                  ? { activeDailyBudgetCents: clampNonNegInt(activeDailyBudgetCents) }
+                  : {}),
                 adAccountId,
                 currency: resolvedCurrency,
                 currentMonthSpendCents: monthSpendCents,

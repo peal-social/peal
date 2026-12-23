@@ -318,20 +318,36 @@ describe("Policy retry guards & pre-upgrade rollback safety", () => {
         ),
         // Rolling back a pre-upgrade proposal omits previousTargetDailyBudgetCents and skips spend release.
         Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
-        Story.when(new RollbackAdChange({ proposalId: rollbackPropId, workspaceId: wsId })),
+        Story.when(
+          new RollbackAdChange({ adAccountId, proposalId: rollbackPropId, workspaceId: wsId }),
+        ),
         Story.then(
           rollbackRef,
           new AdChangeRollbackRequested({
             adAccountId,
+            commitmentRef: "campaign:camp_legacy",
             expectedTargetDailyBudgetCents: 7500,
             field: "dailyBudgetCents",
             kind: "updateBudget",
+            // Nothing recorded what it ran on before, so the rollback may only lower the budget.
+            maxDailyBudgetCents: 7500,
             network: "meta",
             previousValueSnapshot: "$50.00/day",
             proposalId: rollbackPropId,
             requestedBy: ownerId,
             targetRef: "campaign:camp_legacy",
             twoPhase: true,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          AdAccount.ref(adAccountId),
+          new AdAccountCommittedSpendUpdated({
+            adAccountId,
+            budgetChange: { budgetRef: "campaign:camp_legacy", previousDailyBudgetCents: 7500 },
+            committedDailyBudgetCents: 7500,
+            targetDailyBudgetCents: 7500,
+            targetRef: "campaign:camp_legacy",
             workspaceId: wsId,
           }),
         ),
@@ -368,6 +384,7 @@ describe("Policy retry guards & pre-upgrade rollback safety", () => {
           failedRef,
           new AdChangeExecutionFailed({
             adAccountId,
+            commitmentRef: "campaign:camp_legacy",
             errorMessage: "upstream timeout",
             expectedTargetDailyBudgetCents: 7500,
             kind: "updateBudget",

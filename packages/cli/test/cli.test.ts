@@ -92,6 +92,8 @@ const ExternalStubs = Layer.mergeAll(
     Effect.succeed({
       applyAndVerify: () =>
         Effect.succeed({ liveVerifiedValue: "ok", previousValueSnapshot: "prev" }),
+      readCampaignBudget: () =>
+        Effect.succeed({ active: false, budgetRef: "synthetic-budget", dailyBudgetCents: 5000 }),
       rollbackChange: () => Effect.succeed({ reverted: true }),
     }),
   ),

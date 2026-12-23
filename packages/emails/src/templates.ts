@@ -1,4 +1,5 @@
-import type { AdNetwork } from "@peal/shared/Ads";
+import type { AdChangeKind, AdNetwork } from "@peal/shared/Ads";
+import { AD_CHANGE_LABELS } from "@peal/shared/Ads";
 import type { SocialPlatform } from "@peal/shared/Platforms";
 import type { WorkspaceRole } from "@peal/shared/Roles";
 
@@ -53,13 +54,19 @@ export type PealEmail =
       readonly workspaceName: string;
     }
   | {
-      readonly currentValue: string;
-      readonly field: string;
+      readonly changeKind: AdChangeKind;
+      /** What the campaign spends per day now, as an amount. `null` while Peal hasn't read it. */
+      readonly currentDailyBudget: string | null;
+      /** The daily budget the change sets, as an amount. `null` when it sets none. */
+      readonly dailyBudget: string | null;
       readonly kind: "adChangePendingApproval";
       readonly network: AdNetwork;
-      readonly proposedValue: string;
+      readonly proposedBy: string;
       readonly rationale: string;
       readonly reviewUrl: string;
+      readonly targetRef: string;
+      /** The name of a new campaign or the keyword, which run as the proposer wrote them. */
+      readonly writtenValue: string | null;
       readonly workspaceName: string;
     };
 
@@ -224,8 +231,12 @@ export const renderEmail = (email: PealEmail): RenderedEmail => {
         badgeText: `${networkLabel} · Change Sheet Approval`,
         bodyParagraphs: [
           `A proposed ${networkLabel} change in ${email.workspaceName} is waiting for your approval before any ad spend changes.`,
-          `Field: ${email.field} (${email.currentValue} -> ${email.proposedValue})`,
-          `Rationale: ${email.rationale}`,
+          `What it does: ${AD_CHANGE_LABELS[email.changeKind]}${email.writtenValue === null ? "" : ` ("${email.writtenValue}")`}`,
+          `Applies to: ${email.targetRef}`,
+          `Daily budget after approval: ${email.dailyBudget ?? "not changed"}`,
+          `Daily budget now: ${email.currentDailyBudget ?? "see the Change Sheet"}`,
+          `Proposed by: ${email.proposedBy}`,
+          `Reason given: ${email.rationale}`,
         ],
         ctaLabel: "Inspect Change Sheet",
         ctaUrl: email.reviewUrl,
