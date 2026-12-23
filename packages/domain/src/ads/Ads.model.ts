@@ -102,6 +102,13 @@ const dailyBudgetAfter = (
   );
 };
 
+/**
+ * A change can run again when it is delivered again. Each run sends its commands under its own id, or
+ * the account would only repeat its answer to the first run.
+ */
+const commandIdOfRun = (step: "authorize" | "settle", changeId: string) =>
+  Clock.currentTimeMillis.pipe(Effect.map((nowMs) => `${step}:${changeId}:${String(nowMs)}`));
+
 export const AdChangeExecutionLive = AdChangeExecution.toLayer(
   Effect.gen(function* () {
     const accounts = yield* AdAccount;
@@ -142,15 +149,15 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
         );
 
     /** Tells the account that a change ran or failed, and what its campaign counts for now. */
-    const settleChange = (args: {
+    const settleChange = Effect.fn(function* (args: {
       readonly adAccountId: AdAccountId;
       readonly budgetChanged: boolean | undefined;
       readonly changeId: string;
       readonly dailyBudgetCents: number | undefined;
       readonly targetRef: string;
       readonly workspaceId: WorkspaceId;
-    }) =>
-      accounts
+    }) {
+      yield* accounts
         .send(
           new SettleAdAccountChange({
             adAccountId: args.adAccountId,
@@ -162,12 +169,14 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
             targetRef: args.targetRef,
             workspaceId: args.workspaceId,
           }),
+          { commandId: yield* commandIdOfRun("settle", args.changeId) },
         )
         .pipe(
           Effect.asVoid,
           Effect.provideService(CurrentActor, system("ads-executor")),
           Effect.catchTags({
             AdAccountNotFound: () => Effect.void,
+            CommandIdReused: Effect.die,
             Forbidden: (error) =>
               Effect.logWarning("AdChangeExecution.settleChange rejected").pipe(
                 Effect.annotateLogs({
@@ -178,6 +187,7 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
               ),
           }),
         );
+    });
 
     /** Refuses a rollback that would raise a budget from another amount than the limits were checked on. */
     const requireRollbackStart = (rollback: AdChangeRollbackRequested) => {
@@ -236,12 +246,9 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
       readonly dailyBudgetCents: number;
       readonly workspaceId: WorkspaceId;
     }) {
-      const nowMs = yield* Clock.currentTimeMillis;
-
-      // Sent under its own id, or a second run would get the first run's answer instead of asking.
       yield* accounts
         .send(new AuthorizeAdAccountWrite(args), {
-          commandId: `authorize:${args.changeId}:${String(nowMs)}`,
+          commandId: yield* commandIdOfRun("authorize", args.changeId),
         })
         .pipe(
           Effect.asVoid,

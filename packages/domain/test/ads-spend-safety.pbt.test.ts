@@ -23,6 +23,7 @@ const step = gen.record({
     "ran",
     "interrupted",
     "interruptedBefore",
+    "interruptedAfterSettling",
     "noAnswer",
     "refused",
   ),
@@ -130,12 +131,15 @@ describe("ad spend safety over any sequence of approvals, rollbacks, restarts an
                 const [undone] = verified.splice(next.age % Math.max(verified.length, 1), 1);
                 if (undone !== undefined) {
                   world.hooks.interrupt = next.ending === "interrupted";
+                  world.hooks.interruptCommand =
+                    next.ending === "interruptedAfterSettling" ? "MarkAdChangeRolledBack" : "";
                   world.hooks.refusals = next.ending === "refused" ? Number.POSITIVE_INFINITY : 0;
                   yield* world.rollback(undone);
                   yield* world.settle;
                   world.hooks.interrupt = false;
+                  world.hooks.interruptCommand = "";
                   world.hooks.refusals = 0;
-                  if (next.ending === "interrupted") {
+                  if (next.ending === "interrupted" || next.ending === "interruptedAfterSettling") {
                     interrupted.push(undone);
                   }
                 }
@@ -202,6 +206,8 @@ describe("ad spend safety over any sequence of approvals, rollbacks, restarts an
               ) {
                 world.hooks.interrupt = next.ending === "interrupted";
                 world.hooks.interruptBefore = next.ending === "interruptedBefore";
+                world.hooks.interruptCommand =
+                  next.ending === "interruptedAfterSettling" ? "MarkAdChangeVerified" : "";
                 world.hooks.failAfterWrite = next.ending === "noAnswer";
                 world.hooks.refusals = next.ending === "refused" ? 1 : 0;
                 const done = yield* world.change({
@@ -212,6 +218,7 @@ describe("ad spend safety over any sequence of approvals, rollbacks, restarts an
                 });
                 world.hooks.interrupt = false;
                 world.hooks.interruptBefore = false;
+                world.hooks.interruptCommand = "";
                 world.hooks.failAfterWrite = false;
                 world.hooks.refusals = 0;
                 if (done.rejected === null) {
