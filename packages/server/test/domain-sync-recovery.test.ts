@@ -149,11 +149,58 @@ describe("a file registered under a key Peal cannot use", () => {
       const refused = yield* reserve("med_1", "uploads/a.png");
       const corrected = yield* reserve("med_2", `workspaces/${ws}/media/med_2/a.png`);
 
-      expect(refused.status).toBe(422);
+      expect(refused.status).toBe(403);
       expect(refused.text).toContain("storageKey");
       expect(refused.text).toContain(`workspaces/${ws}/`);
       expect(refused.text).not.toContain("same request");
       expect(corrected.status).toBe(200);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("is answered the same way when the id already names an uploaded file", () =>
+    Effect.gen(function* () {
+      const server = yield* startWorkspace();
+      const uploaded = {
+        byteSize: 100,
+        contentType: "image/png",
+        createdAtIso: "2026-12-20T00:00:00.000Z",
+        fileName: "a.png",
+        mediaAssetId: "med_1",
+        objectKey: `workspaces/${ws}/media/med_1/a.png`,
+        publicUrl: "https://cdn.peal.example/a.png",
+        workspaceId: ws,
+      };
+      yield* server.store.saveMediaAsset(uploaded);
+
+      const reserve = server.send(
+        "owner",
+        "ReserveMediaUpload",
+        {
+          byteSize: 9,
+          contentType: "image/png",
+          fileName: "b.png",
+          mediaId: "med_1",
+          storageKey: `workspaces/${ws}/media/med_1/b.png`,
+          workspaceId: ws,
+        },
+        "reserve",
+      );
+      const refused = yield* reserve;
+      const resent = yield* reserve;
+
+      for (const answer of [refused, resent]) {
+        expect(answer.status).toBe(422);
+        expect(answer.text).toContain("names another file");
+        expect(answer.text).not.toContain("same request");
+      }
+      const kept = yield* server.store.getMediaAsset(ws, "med_1");
+      expect(kept).toEqual(uploaded);
+
+      const media = { mediaId: "med_1", workspaceId: ws };
+      expect((yield* server.send("owner", "DeleteMediaAsset", media)).status).toBe(200);
+      yield* reserve;
+      const afterDelete = yield* server.store.getMediaAsset(ws, "med_1");
+      expect(afterDelete).toBeNull();
     }).pipe(Effect.scoped),
   );
 });

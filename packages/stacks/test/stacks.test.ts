@@ -20,6 +20,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import AppStackDefault, { AppStack, appStackProgram } from "../src/app.stack.ts";
 import GlobalStackDefault, { GlobalStack, globalStackProgram } from "../src/global.stack.ts";
 import {
@@ -832,7 +833,19 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
             /^cloudflare\/cloudflared:2026\.2\.0@sha256:[a-f0-9]{64}$/u.test(cfImage),
         );
         const r2Cors = readProp(prodCompiled.resources, "PealMediaBucket", "cors");
-        assert.isTrue(Array.isArray(r2Cors) && r2Cors.length > 0);
+        const uploadRules = Schema.decodeUnknownSync(
+          Schema.Array(
+            Schema.Struct({
+              allowedHeaders: Schema.Array(Schema.String),
+              allowedMethods: Schema.Array(Schema.String),
+            }),
+          ),
+        )(r2Cors).filter((rule) => rule.allowedMethods.includes("PUT"));
+        // The browser asks the bucket about each of these before it sends a file.
+        assert.includeMembers(
+          uploadRules.flatMap((rule) => rule.allowedHeaders),
+          ["content-type", "content-length", "if-none-match"],
+        );
 
         const srvEnv = readProp(prodCompiled.resources, "PealServer", "environment");
         assert.isTrue(Predicate.isObject(srvEnv));

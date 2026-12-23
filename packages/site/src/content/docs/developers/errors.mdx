@@ -75,6 +75,14 @@ Check the ID and the workspace.
 
 A post needs at least one part and one target.
 
+### MediaFileMissing
+
+The post names a file that hasn't been uploaded, or that was deleted. `mediaId` says which one. [Upload it](/docs/developers/upload-media) first, or take it out of the post.
+
+### MediaCheckUnavailable
+
+Peal couldn't reach media storage to check the post's files. Try again in a moment.
+
 ### PostNotEditable
 
 The post is being published, is already live, or was cancelled. Create a new one.
@@ -103,7 +111,7 @@ Your change was saved, but Peal couldn't finish applying it. For example, a memb
 - If you created a workspace without a `commandId`, sending it again creates another workspace.
 - If you accepted an invitation without a `commandId`, Peal answers that the invitation wasn't found. Ask an owner to remove you and invite you again.
 
-With a `422` status, the `reason` tells you what to correct first. For example, a media file reserved with a `storageKey` that isn't the `objectKey` Peal gave you needs the right key and a new `mediaId`.
+With a `422` status, the `reason` tells you what to correct first. For example, if the `mediaId` you reserve already names another file, start a new upload and use the `mediaId` and `objectKey` you get.
 
 ### ConsistencyTimeout
 

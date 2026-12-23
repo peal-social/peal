@@ -3,6 +3,8 @@ title: Upload media
 description: Send images, videos, and PDFs from your server, or give Peal a public URL.
 sources:
   - packages/domain/src/publishing/MediaAsset.aggregate.ts
+  - packages/server/src/media/MediaIngest.ts
+  - packages/server/src/media/MediaStorage.ts
   - packages/shared/src/PostText.ts
 ---
 
@@ -28,7 +30,7 @@ const { data: upload } = await peal.media.initiateUpload({
 
 ### Send the file
 
-Use the address and headers you got back. Don't add your API key to this request. The address works for 15 minutes.
+Send every header you got back, or storage refuses the file. Don't add your API key to this request. The address works for 15 minutes, and for one file: once it's uploaded, that file can't be replaced. To change it, start a new upload.
 
 ```ts
 await fetch(upload.uploadUrl ?? "", {
@@ -44,7 +46,7 @@ await fetch(upload.uploadUrl ?? "", {
 await peal.media.completeUpload(upload.mediaId, {});
 ```
 
-The file is ready. Put its ID in a post's `mediaIds`.
+The file is ready. Put its ID in a post's `mediaIds`. A post can only use files that are already uploaded, so finish this step first.
 
 </StepList>
 
@@ -52,7 +54,7 @@ The file is ready. Put its ID in a post's `mediaIds`.
 
 Above 90 MB, Peal splits the upload into parts and returns `uploadMode: "s3_multipart"`. Set `multipart: true` to get this for a smaller file.
 
-1. Cut the file into pieces of `partSizeBytes`. The last one can be smaller.
+1. Cut the file into pieces of exactly `partSizeBytes`. The last one holds what's left.
 2. `PUT` each piece to its `uploadUrl` from `parts`, and keep the `ETag` header from each response.
 3. Call [`media.completeUpload`](/docs/api-reference/media/complete-upload) with the list:
 
@@ -64,6 +66,8 @@ Above 90 MB, Peal splits the upload into parts and returns `uploadMode: "s3_mult
   ]
 }
 ```
+
+List every part once. If the finished file isn't the `byteSize` you gave at the start, Peal deletes it and you have to start a new upload. If you get a `503`, or your request times out, send the same request again: the parts are kept.
 
 If an address expires before you use it, get a new one with [`media.resignUploadParts`](/docs/api-reference/media/resign-upload-parts). To give up, call [`media.abortUpload`](/docs/api-reference/media/abort-upload).
 
@@ -99,7 +103,9 @@ curl -X POST "https://api.peal.social/v1/media/from-url" \
 
 </CodeGroup>
 
-The address has to be public and use HTTPS. Peal keeps the link and doesn't copy the file, so leave it online until the post is published.
+The address has to be public, use HTTPS, and return the file itself, not a redirect or a web page. Peal downloads the file right away and keeps its own copy, so what you publish doesn't change if the address does later. Images can be up to 50 MB this way, and videos and PDFs 100 MB. [Upload](#upload-a-file) anything larger.
+
+Peal downloads one file at a time for each workspace. Send these requests one after the other: a request that waits more than 10 seconds for its turn gets a `503`.
 
 ## Limits
 

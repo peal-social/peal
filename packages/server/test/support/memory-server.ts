@@ -1,4 +1,4 @@
-import type { Session } from "@peal/domain";
+import type { Session, StoredMedia } from "@peal/domain";
 import { CreateWorkspace, PealApi } from "@peal/domain";
 import { UserId, WorkspaceId } from "@peal/shared/Ids";
 import type { WorkspaceRole } from "@peal/shared/Roles";
@@ -28,7 +28,7 @@ const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Json));
 /** The whole server in memory: its HTTP routes, and the services behind them. */
 export const startMemoryServer = (options?: {
   readonly runtime?: Parameters<typeof makePealRuntimeInMemory>[0];
-  readonly sessionLayer?: Layer.Layer<Session, never, AuthService>;
+  readonly sessionLayer?: Layer.Layer<Session | StoredMedia, never, AuthService>;
   readonly storeLayer?: Layer.Layer<OperationalStore>;
 }) =>
   Effect.gen(function* () {

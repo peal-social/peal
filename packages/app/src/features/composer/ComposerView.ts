@@ -243,6 +243,33 @@ const resolveSelectedMedia = (
   return mediaAssets.filter((asset) => selectedIds.has(asset.id));
 };
 
+/** The files a person can attach or remove. An attached file that was deleted stays removable. */
+const listComposerMedia = (
+  mediaIds: readonly string[],
+  mediaAssets: readonly SampleMediaAsset[],
+): readonly { readonly detail: string; readonly id: string; readonly name: string }[] => {
+  const listedIds = new Set(mediaAssets.map((asset) => asset.id));
+
+  return [
+    ...mediaIds.flatMap((id) =>
+      listedIds.has(id)
+        ? []
+        : [
+            {
+              detail: "Deleted, or too old for this list. Remove it if you can't save the post.",
+              id,
+              name: "File not in this list",
+            },
+          ],
+    ),
+    ...mediaAssets.map((asset) => ({
+      detail: `${formatMediaType(asset.contentType)} · ${asset.dimensions}`,
+      id: asset.id,
+      name: asset.filename,
+    })),
+  ];
+};
+
 const toMediaValidationInputs = (
   assets: readonly SampleMediaAsset[],
   altTextByMediaId?: Readonly<Record<string, string>>,
@@ -1449,6 +1476,7 @@ export const ComposerView = <M>(
           : {}),
       },
     );
+  const composerMedia = listComposerMedia(draft.mediaIds, options.mediaAssets);
   const checkCount = Math.max(1, issueCount + (xLinkBlocked ? 1 : 0));
   const connectedPlatforms = new Set(options.connections.map((item) => item.platform));
 
@@ -2008,9 +2036,9 @@ export const ComposerView = <M>(
             h.p
               .class("text-xs text-muted-foreground")
               .children("No media yet. Upload files in Media first."),
-          options.mediaAssets.length > 0 &&
+          composerMedia.length > 0 &&
             h.div.class("space-y-2").children(
-              options.mediaAssets.map((asset) => {
+              composerMedia.map((asset) => {
                 const attached = draft.mediaIds.includes(asset.id);
 
                 return h.button
@@ -2032,10 +2060,10 @@ export const ComposerView = <M>(
                     h.div
                       .class("min-w-0")
                       .children(
-                        h.p.class("truncate font-medium").children(asset.filename),
+                        h.p.class("truncate font-medium").children(asset.name),
                         h.p
                           .class("text-[11px] text-gray-500 dark:text-obsidian-400")
-                          .children(`${formatMediaType(asset.contentType)} · ${asset.dimensions}`),
+                          .children(asset.detail),
                       ),
                     PealBadge(h, {
                       label: attached ? "Attached" : "Attach",

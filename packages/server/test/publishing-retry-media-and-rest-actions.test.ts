@@ -823,7 +823,9 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
             expect(summary.publishedTargets).toBe(1);
             expect(harness.calls).toHaveLength(1);
             expect(harness.calls[0]?.media).toHaveLength(1);
-            expect(harness.calls[0]?.media[0]?.url).toBe(initBody.data.publicUrl);
+            expect(harness.calls[0]?.media[0]?.url).toBe(
+              `https://cdn.peal.example/${initBody.data.objectKey}`,
+            );
             expect(harness.calls[0]?.media[0]?.mimeType).toBe("image/png");
             expect(harness.calls[0]?.media[0]?.byteSize).toBe(2048);
           }).pipe(Effect.provide(sharedLayer));
@@ -1069,7 +1071,24 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
             workspaceId: "ws_missing_media",
           });
 
-          // 1. Missing single media asset -> fails target, ZERO adapter publish calls!
+          const goneMediaIds = ["med_gone_1", "med_gone_a", "med_gone_b"];
+          yield* Effect.forEach(
+            goneMediaIds,
+            (mediaAssetId) =>
+              store.saveMediaAsset({
+                byteSize: 1024,
+                contentType: "image/png",
+                createdAtIso: "2026-12-20T00:00:00.000Z",
+                fileName: "gone.png",
+                mediaAssetId,
+                objectKey: `workspaces/${wsId}/media/${mediaAssetId}/gone.png`,
+                publicUrl: `https://cdn.peal.local/workspaces/${wsId}/media/${mediaAssetId}/gone.png`,
+                workspaceId: wsId,
+              }),
+            { concurrency: 1 },
+          );
+
+          // 1. Media deleted after the post was written -> fails target, ZERO adapter publish calls!
           const missingPostId = PostId.make("post_missing_media_1");
           yield* peal.CreatePost(
             new CreatePost({
@@ -1087,6 +1106,7 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
             }),
             { headers: ownerHeaders },
           );
+          yield* store.deleteMediaAsset(wsId, "med_gone_1");
           const nowMs = yield* Clock.currentTimeMillis;
           yield* peal.SchedulePost(
             new SchedulePost({
@@ -1134,6 +1154,8 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
             }),
             { headers: ownerHeaders },
           );
+          yield* store.deleteMediaAsset(wsId, "med_gone_a");
+          yield* store.deleteMediaAsset(wsId, "med_gone_b");
           yield* peal.SchedulePost(
             new SchedulePost({
               postId: multiMissingPostId,

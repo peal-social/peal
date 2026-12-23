@@ -45,7 +45,7 @@ import {
 } from "../db/OperationalStore.ts";
 import { canPostFirstComment } from "../http/oauth/descriptors.ts";
 import { Mailer } from "../mail/Mailer.ts";
-import { MediaStorage, isSafeMediaObjectKey } from "../media/MediaStorage.ts";
+import { MediaStorage, resolveMediaDeliveryUrl } from "../media/MediaStorage.ts";
 import { compositeKey } from "../shared/CompositeKey.ts";
 import type { JobId } from "./JobIds.ts";
 import {
@@ -62,6 +62,7 @@ import {
   formatTaggedError,
   isolateWorkerItemDefect,
   orElseWarnWorkerFailure,
+  redactMemberReason,
   warnWorkerFailure,
 } from "./WorkerMetrics.ts";
 
@@ -73,7 +74,6 @@ const LIVE_VERIFICATION_DELAY_MS = 5 * 60 * 1000;
 const LIVE_VERIFICATION_MAX_ATTEMPTS = 6;
 const MAX_WEBHOOK_OCCURRENCE_SCAN = 1000;
 const PRIVATE_MEDIA_PRESIGN_TTL_SECONDS = 900;
-const LOCAL_MEDIA_URL_PREFIX = "/api/media/local/";
 const MAX_POST_DISPATCH_BACKOFF_MS = 30 * 60 * 1000;
 const RECORD_PUBLISHED_OUTCOME_BACKOFF_MS = [50, 150] as const;
 
@@ -121,7 +121,8 @@ interface PostSummarySnapshot {
 type MediaLookupOutcome =
   | { readonly kind: "found"; readonly media: ResolvedPublishMedia }
   | { readonly kind: "missing" }
-  | { readonly kind: "transient_error"; readonly reason: string };
+  | { readonly kind: "transient_error"; readonly reason: string }
+  | { readonly kind: "validation_error"; readonly reason: string };
 
 interface TargetMediaResolution {
   readonly media: readonly ResolvedPublishMedia[];
@@ -142,8 +143,8 @@ const resolvePrimaryPartAttachment = (
   if (outcome === undefined || outcome.kind === "missing") {
     return { kind: "missing" };
   }
-  if (outcome.kind === "transient_error") {
-    return { kind: "transient_error", reason: outcome.reason };
+  if (outcome.kind !== "found") {
+    return outcome;
   }
   if (!isSupportedPublishMediaMimeType(outcome.media.mimeType)) {
     return {
@@ -276,59 +277,55 @@ interface ResolvedPublishTarget {
   readonly xLinkGuardrailApproved?: boolean;
 }
 
-const isLocalMediaUrl = (url: string): boolean => {
-  const trimmed = url.trim();
-  if (trimmed.startsWith(LOCAL_MEDIA_URL_PREFIX)) {
-    return true;
-  }
-
-  try {
-    return new URL(trimmed).pathname.startsWith(LOCAL_MEDIA_URL_PREFIX);
-  } catch {
-    return false;
-  }
-};
-
-const resolveAssetDispatchUrl = (input: {
+const resolveAssetMedia = (input: {
   readonly asset: MediaAssetRecord;
   readonly maybeConfig: Option.Option<ServerConfig["Service"]>;
   readonly maybeMediaStorage: Option.Option<MediaStorage["Service"]>;
-  readonly workspaceId: string;
-}): Effect.Effect<string> =>
-  Effect.gen(function* () {
-    const { asset, maybeConfig, maybeMediaStorage, workspaceId } = input;
-    if (
-      Option.isNone(maybeConfig) ||
-      Option.isNone(maybeMediaStorage) ||
-      isLocalMediaUrl(asset.publicUrl)
-    ) {
-      return asset.publicUrl;
-    }
+}): Effect.Effect<MediaLookupOutcome> => {
+  const { asset, maybeConfig, maybeMediaStorage } = input;
+  if (Option.isNone(maybeConfig)) {
+    return Effect.succeed({
+      kind: "transient_error",
+      reason: `Media storage is not configured while loading ${asset.mediaAssetId}`,
+    });
+  }
 
-    const config = maybeConfig.value;
-    const hasPublicBaseUrl =
-      Option.isSome(config.s3PublicBaseUrl) && config.s3PublicBaseUrl.value.trim().length > 0;
-    const hasPrivateS3 =
-      Option.isSome(config.s3AccessKeyId) &&
-      Option.isSome(config.s3SecretAccessKey) &&
-      !hasPublicBaseUrl;
-    if (!hasPrivateS3 || !isSafeMediaObjectKey(asset.objectKey, workspaceId)) {
-      return asset.publicUrl;
-    }
-
-    return yield* maybeMediaStorage.value
-      .presignDownload(asset.objectKey, PRIVATE_MEDIA_PRESIGN_TTL_SECONDS)
-      .pipe(
-        orElseWarnWorkerFailure({
+  return resolveMediaDeliveryUrl({
+    asset,
+    config: maybeConfig.value,
+    expiresInSeconds: PRIVATE_MEDIA_PRESIGN_TTL_SECONDS,
+    maybeMediaStorage,
+  }).pipe(
+    Effect.map((url): MediaLookupOutcome => ({
+      kind: "found",
+      media: {
+        byteSize: asset.byteSize,
+        fingerprintUrl: asset.publicUrl,
+        mimeType: asset.contentType,
+        url,
+      },
+    })),
+    Effect.catchTags({
+      MediaNotStoredError: (err) =>
+        Effect.succeed<MediaLookupOutcome>({ kind: "validation_error", reason: err.reason }),
+      MediaStorageError: (err) =>
+        warnWorkerFailure({
           entityId: asset.mediaAssetId,
-          fallback: () => asset.publicUrl,
-          message: "Failed to presign media download URL; falling back to stored URL",
+          errorTag: err._tag,
+          message: "Failed to presign media download URL",
           operation: "presign_media_download",
+          reason: err.reason,
           worker: "post-dispatch",
-          workspaceId,
-        }),
-      );
-  });
+          workspaceId: asset.workspaceId,
+        }).pipe(
+          Effect.as<MediaLookupOutcome>({
+            kind: "transient_error",
+            reason: `Media storage unavailable while loading ${asset.mediaAssetId}`,
+          }),
+        ),
+    }),
+  );
+};
 
 export const PublishJobPayloadSchema = Schema.fromJsonString(
   Schema.Struct({
@@ -1629,24 +1626,9 @@ export const runPostDispatchOnce = (
                       return [mediaId, { kind: "missing" } satisfies MediaLookupOutcome] as const;
                     }
 
-                    const dispatchUrl = yield* resolveAssetDispatchUrl({
-                      asset,
-                      maybeConfig,
-                      maybeMediaStorage,
-                      workspaceId: parsed.workspaceId,
-                    });
-
                     return [
                       mediaId,
-                      {
-                        kind: "found",
-                        media: {
-                          byteSize: asset.byteSize,
-                          fingerprintUrl: asset.publicUrl,
-                          mimeType: asset.contentType,
-                          url: dispatchUrl,
-                        },
-                      } satisfies MediaLookupOutcome,
+                      yield* resolveAssetMedia({ asset, maybeConfig, maybeMediaStorage }),
                     ] as const;
                   }),
                 { concurrency: 4 },
@@ -2512,6 +2494,8 @@ export const runPostDispatchOnce = (
 
                 targetPublishPhase = "failed_known";
                 const err = publishResult.failure;
+                // Recorded on the post and emailed, so it must not carry a presigned address.
+                const failureReason = redactMemberReason(err.reason);
                 yield* warnWorkerFailure({
                   entityId: target.targetId,
                   errorTag: err.kind,
@@ -2535,7 +2519,7 @@ export const runPostDispatchOnce = (
                   yield* peal
                     .MarkNeedsReconnect(
                       new MarkNeedsReconnect({
-                        reason: err.reason,
+                        reason: failureReason,
                         socialAccountId,
                         workspaceId,
                       }),
@@ -2554,7 +2538,7 @@ export const runPostDispatchOnce = (
 
                 if (!isPermanentAdapterError(err.kind) && job.attempts < job.maxAttempts) {
                   hadTransientError = true;
-                  lastTransientReason = err.reason;
+                  lastTransientReason = failureReason;
 
                   return;
                 }
@@ -2562,7 +2546,7 @@ export const runPostDispatchOnce = (
                 const unconfirmed = err.kind === "network_error";
                 deferredFailures.push({
                   countInSummary: true,
-                  failureReason: err.reason,
+                  failureReason,
                   platform: target.platform,
                   postPreview: target.text,
                   status: unconfirmed ? "unconfirmed" : "failed",

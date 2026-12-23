@@ -24,6 +24,7 @@ import { makeAdExecutorMemory, makePealRuntimeInMemory } from "../src/runtime/Pe
 import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
 import { PublishDispatcherLive } from "../src/workers/PostDispatchWorker.ts";
+import { withoutS3 } from "./media-harness.ts";
 
 const scope = Scope.makeUnsafe();
 let handler: (request: Request) => Promise<Response>;
@@ -61,6 +62,7 @@ beforeAll(async () => {
       apiUrl: "https://api.peal.example",
       appUrl: "https://app.peal.example",
       posthogPublicKey: Option.some("phc_test_key"),
+      ...withoutS3,
     }),
     fakeHttp,
     OperationalStoreMemory,
@@ -351,11 +353,26 @@ describe("body limit of routes without their own", () => {
 
   it("does not lower the limit of media uploads", async () => {
     const byteSize = 3 * 1024 * 1024;
+    const authorization = "Bearer peal_sk_uploads";
+    const presigned = await send(
+      "POST",
+      "/api/media/presign",
+      JSON.stringify({
+        byteSize,
+        filename: "large.png",
+        mimeType: "image/png",
+        workspaceId: "ws_limits",
+      }),
+      { authorization },
+    );
+    const { mediaAssetId } = Schema.decodeUnknownSync(
+      Schema.Struct({ mediaAssetId: Schema.String }),
+    )(await presigned.json());
     const response = await send(
       "PUT",
-      "/api/media/local/ws_limits/med_large",
+      `/api/media/local/ws_limits/${mediaAssetId}`,
       "a".repeat(byteSize),
-      { authorization: "Bearer peal_sk_uploads", "content-type": "image/png" },
+      { authorization, "content-type": "image/png" },
     );
 
     expect(response.status).toBe(200);

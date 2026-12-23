@@ -20,7 +20,7 @@ S3_ACCESS_KEY_ID=<access-key-id>
 S3_SECRET_ACCESS_KEY=<secret-access-key>
 ```
 
-`S3_PUBLIC_BASE_URL` has to be reachable from the internet, because some networks download your file from it. Browsers upload straight to the bucket, so allow `PUT` requests from your Peal address in its CORS settings.
+`S3_PUBLIC_BASE_URL` has to be reachable from the internet, because some networks download your file from it. Peal's server checks each file at `S3_ENDPOINT` before a post can use it, so that address needs HTTPS and can't be on a private network. Browsers upload straight to the bucket, so allow `PUT` requests from your Peal address in its CORS settings, with the headers `content-type` and `if-none-match`. The second one stops an uploaded file from being replaced, and your storage has to support it. R2, S3, and recent MinIO versions do.
 
 Restart with `docker compose up -d`.
 

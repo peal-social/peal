@@ -623,6 +623,7 @@ export interface OperationalStoreShape {
   ) => Effect.Effect<void, OperationalStoreError>;
 
   // Uploaded media asset metadata
+  /** Hides the file for good. Its row stays, so its id can never name another file. */
   readonly deleteMediaAsset: (
     workspaceId: string,
     mediaAssetId: string,
@@ -635,7 +636,19 @@ export interface OperationalStoreShape {
     workspaceId: string,
     limit?: number,
   ) => Effect.Effect<readonly MediaAssetRecord[], OperationalStoreError>;
-  readonly saveMediaAsset: (record: MediaAssetRecord) => Effect.Effect<void, OperationalStoreError>;
+  /**
+   * Creates the row. Answers `exists` when the id was ever used, also by a file deleted since, and
+   * changes nothing: an id always names the same file.
+   */
+  readonly saveMediaAsset: (
+    record: MediaAssetRecord,
+  ) => Effect.Effect<"exists" | "saved", OperationalStoreError>;
+  /** The size is the one detail learned after an upload; the file itself never changes. */
+  readonly setMediaAssetByteSize: (
+    workspaceId: string,
+    mediaAssetId: string,
+    byteSize: number,
+  ) => Effect.Effect<void, OperationalStoreError>;
 
   // BYO X Developer App credentials & OAuth Connect PKCE states
   readonly consumeOAuthState: (

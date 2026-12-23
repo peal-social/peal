@@ -275,6 +275,7 @@ export const pealMediaAssets = pgTable(
     byteSize: integer("byte_size").notNull(),
     contentType: text("content_type").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
     fileName: text("file_name").notNull(),
     mediaAssetId: text("media_asset_id").notNull(),
     objectKey: text("object_key").notNull(),
@@ -403,6 +404,7 @@ export const pealUploadSessions = pgTable("peal_upload_sessions", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   mediaId: text("media_id").primaryKey(),
   objectKey: text("object_key").notNull(),
+  partSizeBytes: bigint("part_size_bytes", { mode: "number" }),
   publicUrl: text("public_url").notNull(),
   status: text("status").default("open").notNull(), // "open" | "completing" | "completed" | "aborting" | "aborted"
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),

@@ -31,6 +31,7 @@ import { OperationalStore, OperationalStoreMemory, sha256Hex } from "../src/db/O
 import { PlatformStore, PlatformStoreMemory } from "../src/db/PlatformStore.ts";
 import { PealServerRoutes } from "../src/http/PealHttpServer.ts";
 import { MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
+import { PublicHttpFake } from "../src/outbound/PublicHttp.ts";
 import {
   makeAdExecutorMemory,
   makePealRuntimeInMemory,
@@ -88,6 +89,7 @@ const makeHarness = () =>
       Layer.succeed(OperationalStore, opStore),
       MailerMemory,
       PostHogServiceMemory,
+      PublicHttpFake(() => ({ body: "\0\0\0\u0018ftypisom", status: 200 })),
       ServerConfigTest({
         apiUrl: "https://api.peal.example",
         appUrl: "https://app.peal.example",

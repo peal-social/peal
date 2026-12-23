@@ -1025,7 +1025,7 @@ export const PublicHttpLive = (
   );
 
 export interface FakeHttpReply {
-  readonly body?: string;
+  readonly body?: string | Uint8Array<ArrayBuffer>;
   readonly headers?: Readonly<Record<string, string>>;
   readonly status: number;
 }

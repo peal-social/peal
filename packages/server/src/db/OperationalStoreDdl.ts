@@ -85,6 +85,13 @@ export const ensureOperationalTables = (
               AND table_name = 'peal_oauth_tokens'
               AND column_name = 'oauth_client_id'
           )
+          AND EXISTS (
+            SELECT 1
+            FROM information_schema.columns
+            WHERE table_schema = current_schema()
+              AND table_name = 'peal_media_assets'
+              AND column_name = 'deleted_at'
+          )
         ) AS ready
       `,
     });
@@ -401,6 +408,7 @@ export const ensureOperationalTables = (
         object_key TEXT NOT NULL,
         public_url TEXT NOT NULL,
         created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        deleted_at TIMESTAMPTZ,
         PRIMARY KEY (workspace_id, media_asset_id)
       )
     `;
@@ -412,6 +420,11 @@ export const ensureOperationalTables = (
         version BIGINT NOT NULL,
         updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
       )
+    `;
+
+    yield* sql`
+      ALTER TABLE peal_media_assets
+      ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ
     `;
 
     // Secondary indexes for high-frequency worker, auth, and audit queries.

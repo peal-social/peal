@@ -3,6 +3,7 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Docker from "@alchemy.run/docker";
 import { DockerEnvironment } from "@alchemy.run/docker/Docker";
 import * as Stripe from "@alchemy.run/stripe";
+import { mediaUploadHeaders } from "@peal/shared/Platforms";
 import { planRateCard } from "@peal/shared/Pricing";
 import * as Alchemy from "alchemy";
 import type { Input } from "alchemy/Input";
@@ -471,7 +472,7 @@ export const appStackProgram = Effect.gen(function* () {
   const mediaBucket = yield* Cloudflare.R2.Bucket("PealMediaBucket", {
     cors: [
       {
-        allowedHeaders: ["content-type", "content-length", "x-amz-*"],
+        allowedHeaders: [...mediaUploadHeaders, "x-amz-*"],
         allowedMethods: ["GET", "PUT", "HEAD"],
         allowedOrigins: [appUrl, apiUrl],
         exposeHeaders: ["etag"],

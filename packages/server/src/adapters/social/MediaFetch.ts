@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import type * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import { validateOutboundUrl } from "../../outbound/PublicHttp.ts";
-import { SocialAdapterError } from "./SocialAdapter.ts";
+import { describeHttpFailure, SocialAdapterError } from "./SocialAdapter.ts";
 
 export const MAX_SOCIAL_MEDIA_BYTES = MAX_BINARY_UPLOAD_VIDEO_BYTES;
 
@@ -23,6 +23,10 @@ export const registerLocalMediaResolver = (
   registeredLocalMediaResolver = resolver;
   return previous;
 };
+
+/** Whether a file uploaded to this process is still in its memory. */
+export const hasLocalMediaFile = (workspaceId: string, assetId: string): boolean =>
+  (registeredLocalMediaResolver?.(workspaceId, assetId) ?? null) !== null;
 
 const LOCAL_MEDIA_PATH_RE =
   /^\/api\/media\/local\/([A-Za-z0-9][A-Za-z0-9_-]{0,127})\/([A-Za-z0-9][A-Za-z0-9_-]{0,127})(?:\?.*)?$/u;
@@ -58,7 +62,7 @@ export const fetchMediaBytes = (
         return yield* new SocialAdapterError({
           kind: "media_rejected",
           platform,
-          reason: `Local media asset not found for ${url}`,
+          reason: `Local media asset ${localMatch[2]} not found`,
         });
       }
 
@@ -90,7 +94,7 @@ export const fetchMediaBytes = (
           new SocialAdapterError({
             kind: "pre_publish_error",
             platform,
-            reason: `Failed to download media bytes from ${safeUrl.toString()}: ${String(err)}`,
+            reason: `Failed to download media bytes: ${describeHttpFailure(err)}`,
           }),
       ),
     );
@@ -99,7 +103,7 @@ export const fetchMediaBytes = (
       return yield* new SocialAdapterError({
         kind: "media_rejected",
         platform,
-        reason: `Media download returned HTTP ${String(response.status)} for ${safeUrl.toString()}`,
+        reason: `Media download returned HTTP ${String(response.status)}`,
       });
     }
 
@@ -121,7 +125,7 @@ export const fetchMediaBytes = (
           new SocialAdapterError({
             kind: "pre_publish_error",
             platform,
-            reason: `Failed to buffer media response from ${url}: ${String(err)}`,
+            reason: `Failed to buffer media response: ${describeHttpFailure(err)}`,
           }),
       ),
     );
@@ -130,7 +134,7 @@ export const fetchMediaBytes = (
       return yield* new SocialAdapterError({
         kind: "media_rejected",
         platform,
-        reason: `Downloaded empty media payload from ${url}`,
+        reason: "Downloaded empty media payload",
       });
     }
 
@@ -186,7 +190,7 @@ export const uploadBinaryPut = (
           new SocialAdapterError({
             kind: "pre_publish_error",
             platform,
-            reason: `Binary upload PUT failed: ${String(err)}`,
+            reason: `Binary upload PUT failed: ${describeHttpFailure(err)}`,
           }),
       ),
     );

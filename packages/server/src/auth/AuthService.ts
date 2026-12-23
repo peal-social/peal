@@ -1,4 +1,4 @@
-import type { Actor, MemberEntitlements } from "@peal/domain";
+import type { Actor, MemberEntitlements, StoredMedia } from "@peal/domain";
 import {
   CurrentActor,
   NotSignedIn,
@@ -35,6 +35,7 @@ import {
   runSessionDomainSync,
 } from "../http/DomainSync.ts";
 import { Mailer } from "../mail/Mailer.ts";
+import { StoredMediaLive } from "../media/StoredMediaLive.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
 import { AfterCommit } from "../runtime/CommandGuard.ts";
 import { isApiScope, timingSafeEqualString } from "../shared/ServerHelpers.ts";
@@ -660,8 +661,9 @@ const accessOf = (actor: Actor): string =>
  * `@alchemy.run/domain` `Session` RPC middleware backed by `AuthService`.
  * Runs verified post-commit `DomainSync` side effects as soon as a domain command is committed,
  * covering `/rpc`, `/v1/*`, `/api/mcp`, and direct in-process `PealApi.Client` calls.
+ * Comes with `StoredMedia`, which keeps posts from naming files that aren't uploaded.
  */
-export const SessionLive: Layer.Layer<Session, never, AuthService> = Layer.effect(
+export const SessionLive: Layer.Layer<Session | StoredMedia, never, AuthService> = Layer.effect(
   Session,
   Effect.gen(function* () {
     const auth = yield* AuthService;
@@ -742,4 +744,4 @@ export const SessionLive: Layer.Layer<Session, never, AuthService> = Layer.effec
 
     return middleware;
   }),
-);
+).pipe(Layer.merge(StoredMediaLive));

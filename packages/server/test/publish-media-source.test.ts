@@ -1,0 +1,262 @@
+import { describe, expect, it } from "@effect/vitest";
+import { ConnectSocialAccount, CreatePost, PealApi, SchedulePost } from "@peal/domain";
+import { MediaAssetId, PostId, PostTargetId, SocialAccountId } from "@peal/shared/Ids";
+import { TimeZone } from "@peal/shared/TimeZone";
+import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
+import * as Result from "effect/Result";
+import { fetchMediaBytes } from "../src/adapters/social/MediaFetch.ts";
+import type { PublishPostInput } from "../src/adapters/social/SocialAdapter.ts";
+import { SocialAdapterError } from "../src/adapters/social/SocialAdapter.ts";
+import { TokenVault } from "../src/auth/TokenVault.ts";
+import type { MediaAssetRecord } from "../src/db/OperationalStore.ts";
+import { OperationalStore } from "../src/db/OperationalStore.ts";
+import { Mailer } from "../src/mail/Mailer.ts";
+import { PublicHttp, PublicHttpFake } from "../src/outbound/PublicHttp.ts";
+import { publishJobId } from "../src/workers/JobIds.ts";
+import { runPostDispatchOnce } from "../src/workers/PostDispatchWorker.ts";
+import {
+  CDN_ORIGIN,
+  makeMediaServer,
+  S3_BUCKET,
+  S3_ORIGIN,
+  seedWorkspaceWithKey,
+  withoutS3,
+  withS3,
+} from "./media-harness.ts";
+
+/** Publishes one post with one stored asset; answers what the adapter got and what members read. */
+const publishWith = (input: {
+  readonly asset: Partial<MediaAssetRecord>;
+  readonly config: Parameters<typeof makeMediaServer>[0]["config"];
+  readonly onPublish?: (post: PublishPostInput) => Effect.Effect<void, SocialAdapterError>;
+  readonly workspaceId: string;
+}) =>
+  Effect.gen(function* () {
+    const server = yield* makeMediaServer({
+      checkPostMedia: false,
+      config: input.config,
+      ...(input.onPublish !== undefined ? { onPublish: input.onPublish } : {}),
+    });
+
+    return yield* Effect.gen(function* () {
+      const peal = yield* PealApi.Client;
+      const store = yield* OperationalStore;
+      const vault = yield* TokenVault;
+      const { ownerHeaders, wsId } = yield* seedWorkspaceWithKey({
+        scopes: ["workspace:read"],
+        workspaceId: input.workspaceId,
+      });
+      const socialAccountId = SocialAccountId.make(`sa_${input.workspaceId}`);
+      yield* peal.ConnectSocialAccount(
+        new ConnectSocialAccount({
+          displayName: "LinkedIn page",
+          externalAccountId: "ext_li",
+          handle: "@page",
+          loginKind: null,
+          platform: "linkedin",
+          socialAccountId,
+          tokenExpiresAt: null,
+          vaultRef: `vault:${socialAccountId}`,
+          workspaceId: wsId,
+        }),
+        { headers: ownerHeaders },
+      );
+      yield* vault.storeSocialCredential({
+        accountRefId: socialAccountId,
+        credentials: {
+          accessToken: Redacted.make("tok_li_synthetic"),
+          externalAccountId: "ext_li",
+          handle: "@page",
+        },
+        expiresAtMs: null,
+        platform: "linkedin",
+        refreshToken: null,
+        scopes: "w_member_social",
+        workspaceId: wsId,
+        xAnalyticsOptIn: false,
+      });
+      const mediaId = MediaAssetId.make("med_source");
+      yield* store.saveMediaAsset({
+        byteSize: 12,
+        contentType: "image/png",
+        createdAtIso: "2026-12-20T00:00:00.000Z",
+        fileName: "hero.png",
+        mediaAssetId: mediaId,
+        objectKey: `workspaces/${wsId}/media/med_source/hero.png`,
+        publicUrl: `${CDN_ORIGIN}/workspaces/${wsId}/media/med_source/hero.png`,
+        workspaceId: wsId,
+        ...input.asset,
+      });
+      const postId = PostId.make(`post_${input.workspaceId}`);
+      yield* peal.CreatePost(
+        new CreatePost({
+          idempotencyKey: `idem_${input.workspaceId}`,
+          parts: [{ mediaIds: [mediaId], text: "With media" }],
+          postId,
+          targets: [
+            {
+              platform: "linkedin",
+              socialAccountId,
+              targetId: PostTargetId.make(`tgt_${input.workspaceId}`),
+            },
+          ],
+          workspaceId: wsId,
+        }),
+        { headers: ownerHeaders },
+      );
+      const nowMs = yield* Clock.currentTimeMillis;
+      yield* peal.SchedulePost(
+        new SchedulePost({
+          postId,
+          scheduledAt: DateTime.makeUnsafe(nowMs - 1_000),
+          timeZone: TimeZone.make("UTC"),
+          workspaceId: wsId,
+        }),
+        { headers: ownerHeaders },
+      );
+      yield* server.runtime.control.drain;
+      yield* runPostDispatchOnce(10);
+      yield* server.runtime.control.drain;
+      const view = yield* peal.WorkspacePosts.get(wsId, { headers: ownerHeaders });
+      const emails = yield* (yield* Mailer).getSentEmails;
+      const job = yield* store.getJob(publishJobId(wsId, postId).id);
+
+      return {
+        reasons: [
+          ...emails.flatMap(({ email }) =>
+            email.kind === "postPublishFailed" ? [email.failureReason] : [],
+          ),
+          job?.lastError ?? "",
+        ],
+        status: view?.posts[postId]?.status,
+        urls: server.published.flatMap((post) => post.media.map((item) => item.url)),
+      };
+    }).pipe(Effect.provide(server.services));
+  });
+
+describe("publishing reads media from the workspace's own storage", () => {
+  it.live("uses the stored object, not the address kept on the row", () =>
+    Effect.gen(function* () {
+      const { urls } = yield* publishWith({
+        asset: { publicUrl: "https://attacker.example/swapped.png" },
+        config: withS3,
+        workspaceId: "ws_source_owned",
+      });
+      expect(urls).toEqual([`${CDN_ORIGIN}/workspaces/ws_source_owned/media/med_source/hero.png`]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("signs the stored object when the bucket is private", () =>
+    Effect.gen(function* () {
+      const { urls } = yield* publishWith({
+        asset: { publicUrl: "https://attacker.example/swapped.png" },
+        config: { ...withS3, s3PublicBaseUrl: Option.none() },
+        workspaceId: "ws_source_private",
+      });
+      expect(urls[0]).toContain(
+        `${S3_ORIGIN}/${S3_BUCKET}/workspaces/ws_source_private/media/med_source/hero.png?`,
+      );
+    }).pipe(Effect.scoped),
+  );
+
+  for (const [label, asset, config] of [
+    [
+      "was only linked, never copied",
+      { byteSize: 0, publicUrl: "https://attacker.example/swapped.png" },
+      withS3,
+    ],
+    [
+      "has an external address and no storage is set up",
+      { publicUrl: "https://attacker.example/swapped.png" },
+      withoutS3,
+    ],
+    [
+      "imitates a local address on another host",
+      { publicUrl: "https://attacker.example/api/media/local/ws_source_refused/med_source" },
+      withoutS3,
+    ],
+    [
+      "has a key outside the workspace",
+      { objectKey: "workspaces/ws_other/media/med_source/hero.png" },
+      withS3,
+    ],
+  ] as const) {
+    it.live(`refuses a file that ${label}`, () =>
+      Effect.gen(function* () {
+        const { reasons, status, urls } = yield* publishWith({
+          asset,
+          config,
+          workspaceId: "ws_source_refused",
+        });
+        expect(urls).toEqual([]);
+        expect(status).toBe("failed");
+        expect(reasons).toHaveLength(2);
+        for (const reason of reasons) {
+          expect(reason).toContain("Add the file to the post again");
+        }
+      }).pipe(Effect.scoped),
+    );
+  }
+});
+
+describe("post failure reasons", () => {
+  it.live("never carry a presigned signature, in the alert email or the job", () =>
+    Effect.gen(function* () {
+      const signedUrl =
+        "https://s3.peal.example/b/hero.png?X-Amz-Credential=AKIA_TEST&X-Amz-Signature=deadbeef";
+      const { reasons } = yield* publishWith({
+        asset: {},
+        config: withS3,
+        onPublish: () =>
+          Effect.fail(
+            new SocialAdapterError({
+              kind: "media_rejected",
+              platform: "linkedin",
+              reason: `HTTP 403 for ${signedUrl} (${encodeURIComponent(signedUrl)})`,
+            }),
+          ),
+        workspaceId: "ws_reason_clean",
+      });
+
+      expect(reasons).toHaveLength(2);
+      for (const reason of reasons) {
+        expect(reason).toContain("https://s3.peal.example/b/hero.png");
+        expect(reason).not.toContain("AKIA_TEST");
+        expect(reason).not.toContain("deadbeef");
+      }
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("media download errors leave the address out", () =>
+    Effect.gen(function* () {
+      const url = "https://s3.peal.example/b/hero.png?X-Amz-Signature=deadbeef";
+      for (const reply of [{ status: 403 }, { body: "", status: 200 }]) {
+        const outcome = yield* Effect.gen(function* () {
+          const { client } = yield* PublicHttp;
+          return yield* fetchMediaBytes(client, "x", url).pipe(Effect.result);
+        }).pipe(Effect.provide(PublicHttpFake(() => reply)));
+        expect(Result.isFailure(outcome)).toBe(true);
+        if (Result.isFailure(outcome)) {
+          expect(outcome.failure.reason).not.toContain("deadbeef");
+        }
+      }
+      // A transport failure names the request in its own message.
+      const failed = yield* Effect.gen(function* () {
+        const { client } = yield* PublicHttp;
+        return yield* fetchMediaBytes(client, "x", url, { maxBytes: 1 }).pipe(Effect.result);
+      }).pipe(
+        Effect.provide(
+          PublicHttpFake(() => ({ headers: { "content-length": "99999999" }, status: 200 })),
+        ),
+      );
+      expect(Result.isFailure(failed)).toBe(true);
+      if (Result.isFailure(failed)) {
+        expect(failed.failure.reason).not.toContain("deadbeef");
+      }
+    }).pipe(Effect.scoped),
+  );
+});

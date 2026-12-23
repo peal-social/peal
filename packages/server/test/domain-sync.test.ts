@@ -93,6 +93,7 @@ import {
   makePublishDispatcherMemory,
 } from "../src/runtime/PealRuntime.ts";
 import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
+import { SessionWithoutMediaCheck } from "./media-harness.ts";
 
 const wsId = WorkspaceId.make("ws_domain_sync_1");
 const ownerId = UserId.make("usr_domain_sync_owner");
@@ -131,6 +132,7 @@ const postV1 = (handler: WebHandler, command: string, token: string, input: Sche
   );
 
 const makeFullDomainSyncHarness = (options: {
+  readonly checkPostMedia?: boolean;
   readonly config?: Partial<ServerConfigValues>;
   readonly mailerLayer?: Layer.Layer<Mailer>;
   readonly storeLayer?: Layer.Layer<OperationalStore>;
@@ -165,7 +167,7 @@ const makeFullDomainSyncHarness = (options: {
   const infra = Layer.mergeAll(coreInfra, vaultLayer, betterAuthLayer);
 
   const externals = Layer.mergeAll(
-    SessionLive,
+    options.checkPostMedia === false ? SessionWithoutMediaCheck : SessionLive,
     ErasureNotifierLive,
     ReconnectAlertsLive,
     payments.layer,
@@ -2038,21 +2040,12 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
           storageKey: "workspaces/ws_victim/media/med_secret/plan.png",
           workspaceId: wsAttacker,
         });
-        expect(foreignReserveRes.status).toBe(422);
+        expect(foreignReserveRes.status).toBe(403);
         expect(saveMediaAttempts).toBe(0);
         const poisonedAsset = yield* store.getMediaAsset(wsAttacker, "med_poison_1");
         expect(poisonedAsset).toBeNull();
 
         // Pre-existing poisoned row holding a foreign workspace objectKey must fail MarkMediaReady sync and return 404 on /api/media/view
-        const reserveRes = yield* postV1(handler, "ReserveMediaUpload", "atk_media_owner", {
-          byteSize: 2048,
-          contentType: "image/png",
-          fileName: "plan.png",
-          mediaId: "med_preexisting_poison",
-          storageKey: `workspaces/${wsAttacker}/media/med_preexisting_poison/plan.png`,
-          workspaceId: wsAttacker,
-        });
-        expect(reserveRes.status).toBe(200);
         yield* store.saveMediaAsset({
           byteSize: 2048,
           contentType: "image/png",
@@ -2066,6 +2059,16 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         });
 
         saveMediaAttempts = 0;
+        const reserveRes = yield* postV1(handler, "ReserveMediaUpload", "atk_media_owner", {
+          byteSize: 2048,
+          contentType: "image/png",
+          fileName: "plan.png",
+          mediaId: "med_preexisting_poison",
+          storageKey: `workspaces/${wsAttacker}/media/med_preexisting_poison/plan.png`,
+          workspaceId: wsAttacker,
+        });
+        expect(reserveRes.status).toBe(500);
+
         const markReadyPoisonRes = yield* postV1(handler, "MarkMediaReady", "atk_media_owner", {
           byteSize: 4096,
           durationMs: null,
@@ -2097,6 +2100,7 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
     () =>
       Effect.gen(function* () {
         const harness = makeFullDomainSyncHarness({
+          checkPostMedia: false,
           config: {
             s3AccessKeyId: Option.some(Redacted.make("AKIA_TEST_SYNTHETIC_KEY")),
             s3Bucket: "peal-private-bucket",
@@ -2274,14 +2278,12 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         const { store } = harness.getCaptured();
 
         const rawFilename = "Promo 50% #1?.png";
-        const mediaId = "med_local_special_1";
         const presignRes = yield* Effect.promise(() =>
           handler(
             new Request("https://api.peal.example/api/media/presign", {
               body: JSON.stringify({
                 byteSize: 12,
                 filename: rawFilename,
-                mediaAssetId: mediaId,
                 mimeType: "image/png",
                 workspaceId: wsId,
               }),
@@ -2304,6 +2306,7 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
             uploadUrl: Schema.String,
           }),
         )(rawPresigned);
+        const mediaId = presigned.mediaAssetId;
 
         expect(presigned.bucket).toBe("peal-local-media");
         expect(presigned.objectKey).toBe(

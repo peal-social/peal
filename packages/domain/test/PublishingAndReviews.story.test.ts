@@ -76,6 +76,7 @@ import {
   WebhookEndpointRegistered,
   WebhookEndpointRevoked,
 } from "../src/publishing/QueueAndWebhooks.aggregate.ts";
+import { StoredMedia } from "../src/publishing/StoredMedia.middleware.ts";
 import { WorkspaceQueueSlots } from "../src/publishing/WorkspaceQueueSlots.view.ts";
 import {
   WorkspaceWebhooks,
@@ -163,7 +164,7 @@ describe("Publishing & Reviews models", () => {
             contentType: "video/mp4",
             fileName: "launch-clip.mp4",
             mediaId,
-            storageKey: "ws_pub/med_1.mp4",
+            storageKey: "workspaces/ws_pub/media/med_1/launch-clip.mp4",
             workspaceId: wsId,
           }),
         ),
@@ -174,7 +175,7 @@ describe("Publishing & Reviews models", () => {
             contentType: "video/mp4",
             fileName: "launch-clip.mp4",
             mediaId,
-            storageKey: "ws_pub/med_1.mp4",
+            storageKey: "workspaces/ws_pub/media/med_1/launch-clip.mp4",
             workspaceId: wsId,
           }),
         ),
@@ -1304,7 +1305,7 @@ describe("Publishing & Reviews models", () => {
             contentType: "image/png",
             fileName: "banner.png",
             mediaId,
-            storageKey: "ws_pub/banner.png",
+            storageKey: `workspaces/${wsId}/media/${mediaId}/banner.png`,
             workspaceId: wsId,
           }),
         ),
@@ -1315,7 +1316,7 @@ describe("Publishing & Reviews models", () => {
             contentType: "image/png",
             fileName: "banner.png",
             mediaId,
-            storageKey: "ws_pub/banner.png",
+            storageKey: `workspaces/${wsId}/media/${mediaId}/banner.png`,
             workspaceId: wsId,
           }),
         ),
@@ -3282,6 +3283,8 @@ describe("Publishing & Reviews models", () => {
         return Effect.provideService(effect, CurrentActor, actor);
       });
 
+      const testStoredMediaLayer = Layer.succeed(StoredMedia, (effect) => effect);
+
       const testDispatcherLayer = Layer.succeed(PublishDispatcher, {
         cancelScheduledPublish: () => Effect.succeed({ cancelled: true }),
         emitWebhook: () => Effect.succeed({ queued: true }),
@@ -3292,7 +3295,14 @@ describe("Publishing & Reviews models", () => {
 
       const runtimeLayer = PublishingReadAuthApi.layerClientInProcess.pipe(
         Layer.provideMerge(Publishing.layer(PublishingHandlers)),
-        Layer.provide(Layer.mergeAll(Domain.InMemory, testSessionLayer, testDispatcherLayer)),
+        Layer.provide(
+          Layer.mergeAll(
+            Domain.InMemory,
+            testSessionLayer,
+            testStoredMediaLayer,
+            testDispatcherLayer,
+          ),
+        ),
       );
 
       return Effect.gen(function* () {

@@ -64,7 +64,8 @@ interface MemoryStoreState {
     }
   >;
   readonly jobs: ReadonlyMap<string, MemoryJobEntry>;
-  readonly mediaAssets: ReadonlyMap<string, MediaAssetRecord>;
+  /** `null` marks a deleted file: its id is never given to another one. */
+  readonly mediaAssets: ReadonlyMap<string, MediaAssetRecord | null>;
   readonly memberships: ReadonlyMap<string, WorkspaceMembershipRecord>;
   readonly oauthApps: ReadonlyMap<string, EnterpriseOAuthAppRecord>;
   readonly oauthStates: ReadonlyMap<string, OAuthConnectStateRecord>;
@@ -708,7 +709,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           );
           const nextMediaAssets = new Map(
             Array.from(state.mediaAssets.entries()).filter(
-              ([, rec]) => rec.workspaceId !== workspaceId,
+              ([key]) => !key.startsWith(`${workspaceId}:`),
             ),
           );
           const nextSaml = new Map(state.samlConfigs);
@@ -862,7 +863,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
             return state;
           }
           const next = new Map(state.mediaAssets);
-          next.delete(key);
+          next.set(key, null);
 
           return { ...state, mediaAssets: next };
         }),
@@ -878,7 +879,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
             const capped = Math.max(1, Math.min(500, Math.trunc(limit)));
             const items: MediaAssetRecord[] = [];
             for (const record of state.mediaAssets.values()) {
-              if (record.workspaceId === workspaceId) {
+              if (record !== null && record.workspaceId === workspaceId) {
                 items.push(record);
               }
             }
@@ -1372,11 +1373,15 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
         ),
 
       saveMediaAsset: (record) =>
-        Ref.update(stateRef, (state) => {
+        Ref.modify(stateRef, (state) => {
+          const key = `${record.workspaceId}:${record.mediaAssetId}`;
+          if (state.mediaAssets.has(key)) {
+            return ["exists" as const, state];
+          }
           const next = new Map(state.mediaAssets);
-          next.set(`${record.workspaceId}:${record.mediaAssetId}`, record);
+          next.set(key, record);
 
-          return { ...state, mediaAssets: next };
+          return ["saved" as const, { ...state, mediaAssets: next }];
         }),
 
       saveOAuthState: (record) =>
@@ -1457,6 +1462,19 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
             },
           ),
         ),
+
+      setMediaAssetByteSize: (workspaceId, mediaAssetId, byteSize) =>
+        Ref.update(stateRef, (state) => {
+          const key = `${workspaceId}:${mediaAssetId}`;
+          const existing = state.mediaAssets.get(key) ?? null;
+          if (existing === null) {
+            return state;
+          }
+          const next = new Map(state.mediaAssets);
+          next.set(key, { ...existing, byteSize });
+
+          return { ...state, mediaAssets: next };
+        }),
 
       touchApiKeyLastUsed: (id) =>
         Effect.gen(function* () {

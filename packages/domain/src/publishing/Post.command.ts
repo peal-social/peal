@@ -14,6 +14,7 @@ import { FinishedWebhookTarget, LiveVerificationState } from "@peal/shared/Webho
 import * as Schema from "effect/Schema";
 import { Forbidden, HumanSessionRequired } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
+import { StoredMedia } from "./StoredMedia.middleware.ts";
 
 // Posts saved before a limit existed must still load, so the limits are on the commands only
 // (`PostPartsInput`, `PostTargetsInput`), and events and state keep these open schemas.
@@ -205,7 +206,7 @@ export class CreatePost extends Domain.Command("CreatePost", {
     title: Schema.optionalKey(PostTitle),
     workspaceId: WorkspaceId,
   },
-  middleware: [Session],
+  middleware: [Session, StoredMedia],
   rejects: [Forbidden, PostAlreadyExists, EmptyPostParts, EmptyPostTargets],
   reply: { postId: PostId },
 }) {}
@@ -219,7 +220,7 @@ export class UpdatePost extends Domain.Command("UpdatePost", {
     title: Schema.optionalKey(PostTitle),
     workspaceId: WorkspaceId,
   },
-  middleware: [Session],
+  middleware: [Session, StoredMedia],
   rejects: [Forbidden, PostNotFound, PostNotEditable, EmptyPostParts, EmptyPostTargets],
 }) {}
 

@@ -17,12 +17,14 @@ import {
   MediaStorageMemory,
   sanitizeFilename,
 } from "../src/media/MediaStorage.ts";
+import { PublicHttpFake } from "../src/outbound/PublicHttp.ts";
 import {
   makeAdExecutorMemory,
   makePealRuntimeInMemory,
   makePublishDispatcherMemory,
 } from "../src/runtime/PealRuntime.ts";
 import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
+import { JPEG_BYTES } from "./media-harness.ts";
 
 const wsId = WorkspaceId.make("ws_media_1");
 const ownerId = UserId.make("usr_media_owner");
@@ -55,6 +57,7 @@ const makeServerLayer = (onOpStore?: (store: OperationalStore["Service"]) => voi
     OperationalStoreMemory,
     PostHogServiceMemory,
     MediaStorageMemory,
+    PublicHttpFake(() => ({ body: JPEG_BYTES, status: 200 })),
     ServerConfigTest({ apiUrl: "https://api.peal.example", appUrl: "https://app.peal.example" }),
   );
 
@@ -215,8 +218,10 @@ describe("PR #4 Zero-buffering S3 multipart & URL media uploads", () => {
         Effect.gen(function* () {
           const storage = yield* MediaStorage;
           return yield* storage.presignUploadParts({
+            byteSize: 1024,
             objectKey: "workspaces/ws_media_1/../ws_victim/media/secret.mp4",
             partNumbers: [1],
+            partSizeBytes: 5 * 1024 * 1024,
             uploadId: "mpu_1",
           });
         }).pipe(Effect.provide(MediaStorageMemory)),

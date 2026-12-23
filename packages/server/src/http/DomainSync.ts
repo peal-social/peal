@@ -59,7 +59,11 @@ import type { DomainSyncMark, OperationalStoreShape } from "../db/OperationalSto
 import { OperationalStore } from "../db/OperationalStore.ts";
 import type { MailerShape } from "../mail/Mailer.ts";
 import { Mailer } from "../mail/Mailer.ts";
-import { isSafeMediaObjectKey, resolveMediaPublicUrl } from "../media/MediaStorage.ts";
+import {
+  isObjectKeyOfMedia,
+  isSafeMediaObjectKey,
+  resolveMediaPublicUrl,
+} from "../media/MediaStorage.ts";
 import type { PublicHttpShape } from "../outbound/PublicHttp.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
 import type { CommittedDomainShape } from "../runtime/CommittedDomain.ts";
@@ -811,41 +815,61 @@ const syncCommandCore = (input: {
           const existing = yield* store
             .getMediaAsset(workspaceId, mediaId)
             .pipe(step("getMediaAsset"));
-          const objectKeys = [state.storageKey, existing?.objectKey ?? state.storageKey];
-          if (!objectKeys.every((key) => isSafeMediaObjectKey(key, workspaceId))) {
+          const invalidKey = `Invalid storageKey for workspace "${workspaceId}": key belongs to another workspace, belongs to another media or contains unsafe path segments`;
+          if (existing !== null && !isSafeMediaObjectKey(existing.objectKey, workspaceId)) {
+            return yield* new DomainSyncError({ commandName, reason: invalidKey });
+          }
+          // Files registered before keys had to name their media keep the key they already have.
+          if (
+            existing?.objectKey !== state.storageKey &&
+            !isObjectKeyOfMedia(state.storageKey, workspaceId, mediaId)
+          ) {
             return yield* new DomainSyncError({
-              ...(isSafeMediaObjectKey(state.storageKey, workspaceId)
-                ? {}
-                : {
-                    callerReason: `Peal can't use this storageKey. It must be the objectKey you got when you started the upload, which begins with workspaces/${workspaceId}/. Reserve the file again with that key and a new mediaId.`,
-                  }),
+              callerReason: `Peal can't use this storageKey. It must be the objectKey you got when you started the upload, which begins with workspaces/${workspaceId}/. Start a new upload and use the mediaId and objectKey you get.`,
               commandName,
-              reason: `Invalid storageKey for workspace "${workspaceId}": key belongs to another workspace or contains unsafe path segments`,
+              reason: invalidKey,
             });
           }
 
-          yield* follow(
-            store,
-            mark,
-            store
-              .saveMediaAsset({
-                byteSize: state.byteSize,
-                contentType: state.contentType,
-                createdAtIso: existing?.createdAtIso ?? nowIso,
-                fileName: state.fileName,
+          // Posts refer to media by id alone, so an id keeps the file it was first registered with.
+          const namesAnotherFile = new DomainSyncError({
+            callerReason: `Media "${mediaId}" was deleted or names another file. Start a new upload and use the mediaId and objectKey you get.`,
+            commandName,
+            reason: `Media "${mediaId}" was deleted or names another file; use a new mediaId`,
+          });
+          if (existing !== null && existing.objectKey !== state.storageKey) {
+            return yield* namesAnotherFile;
+          }
+
+          const register = store
+            .saveMediaAsset({
+              byteSize: state.byteSize,
+              contentType: state.contentType,
+              createdAtIso: nowIso,
+              fileName: state.fileName,
+              mediaAssetId: mediaId,
+              objectKey: state.storageKey,
+              publicUrl: resolveMediaPublicUrl(config, {
                 mediaAssetId: mediaId,
-                objectKey: state.storageKey,
-                publicUrl:
-                  existing?.publicUrl ??
-                  resolveMediaPublicUrl(config, {
-                    mediaAssetId: mediaId,
-                    storageKey: state.storageKey,
-                    workspaceId,
-                  }),
+                storageKey: state.storageKey,
                 workspaceId,
-              })
-              .pipe(step("saveMediaAsset")),
-          );
+              }),
+              workspaceId,
+            })
+            .pipe(
+              step("saveMediaAsset"),
+              Effect.flatMap((outcome) =>
+                outcome === "saved" ? Effect.void : Effect.fail(namesAnotherFile),
+              ),
+            );
+          // The size is the one detail learned after an upload.
+          const recordSize =
+            state._tag === "Ready"
+              ? store
+                  .setMediaAssetByteSize(workspaceId, mediaId, state.byteSize)
+                  .pipe(step("setMediaAssetByteSize"))
+              : Effect.void;
+          yield* follow(store, mark, existing === null ? register : recordSize);
         }),
       );
 

@@ -28,7 +28,7 @@ import { ServerConfig } from "../config/ServerConfig.ts";
 import type { OperationalStoreShape } from "../db/OperationalStore.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import { Mailer } from "../mail/Mailer.ts";
-import { MediaStorage, isSafeMediaObjectKey } from "../media/MediaStorage.ts";
+import { MediaStorage, resolveMediaDeliveryUrl } from "../media/MediaStorage.ts";
 import { compositeKey } from "../shared/CompositeKey.ts";
 import { stripTrailingSlashes } from "../shared/ServerHelpers.ts";
 import {
@@ -193,20 +193,6 @@ const collectReviewBatchMediaRefs = (
   return { batchAltTextByMediaId, distinctMediaIds, postMediaRefs };
 };
 
-const hasPrivateS3Presign = (
-  config: ServerConfigValues,
-  maybeMediaStorage: Option.Option<MediaStorage["Service"]>,
-): boolean => {
-  const hasPublicBaseUrl =
-    Option.isSome(config.s3PublicBaseUrl) && config.s3PublicBaseUrl.value.trim().length > 0;
-  return (
-    Option.isSome(config.s3AccessKeyId) &&
-    Option.isSome(config.s3SecretAccessKey) &&
-    !hasPublicBaseUrl &&
-    Option.isSome(maybeMediaStorage)
-  );
-};
-
 const resolvePublicReviewMediaMap = (input: {
   readonly config: ServerConfigValues;
   readonly distinctMediaIds: readonly string[];
@@ -215,7 +201,6 @@ const resolvePublicReviewMediaMap = (input: {
   readonly workspaceId: string;
 }): Effect.Effect<Map<string, ResolvedReviewMediaEntry>> =>
   Effect.gen(function* () {
-    const usePresign = hasPrivateS3Presign(input.config, input.maybeMediaStorage);
     const resolvedEntries = yield* Effect.forEach(
       input.distinctMediaIds,
       (mediaId) =>
@@ -223,16 +208,20 @@ const resolvePublicReviewMediaMap = (input: {
           const asset = yield* input.store
             .getMediaAsset(input.workspaceId, mediaId)
             .pipe(Effect.orElseSucceed(() => null));
-          if (asset === null || !isSafeMediaObjectKey(asset.objectKey, input.workspaceId)) {
+          if (asset === null) {
             return null;
           }
 
-          const resolvedUrl =
-            usePresign && Option.isSome(input.maybeMediaStorage)
-              ? yield* input.maybeMediaStorage.value
-                  .presignDownload(asset.objectKey, 900)
-                  .pipe(Effect.orElseSucceed(() => asset.publicUrl))
-              : asset.publicUrl;
+          // The reviewer sees the same stored object that publishing sends.
+          const resolvedUrl = yield* resolveMediaDeliveryUrl({
+            asset,
+            config: input.config,
+            expiresInSeconds: 900,
+            maybeMediaStorage: input.maybeMediaStorage,
+          }).pipe(Effect.orElseSucceed(() => null));
+          if (resolvedUrl === null) {
+            return null;
+          }
 
           return {
             contentType: asset.contentType,

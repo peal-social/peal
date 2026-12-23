@@ -155,7 +155,6 @@ describe("Production dogfooding regressions", () => {
               body: JSON.stringify({
                 byteSize: 128,
                 filename: "hero.png",
-                mediaAssetId: "med_priv_01",
                 mimeType: "image/png",
                 workspaceId: wsId,
               }),
@@ -171,8 +170,9 @@ describe("Production dogfooding regressions", () => {
         const presignJson = yield* Effect.promise(() => presignRes.json());
         const presigned = Schema.decodeUnknownSync(PresignResSchema)(presignJson);
 
+        const mediaId = presigned.mediaAssetId;
         expect(presigned.publicUrl).toBe(
-          `https://api.peal.example/api/media/view/${wsId}/med_priv_01`,
+          `https://api.peal.example/api/media/view/${wsId}/${mediaId}`,
         );
         expect(presigned.uploadUrl).toContain("X-Amz-Signature=");
 
@@ -230,7 +230,7 @@ describe("Production dogfooding regressions", () => {
         expect(listRes.status).toBe(200);
         const listJson = yield* Effect.promise(() => listRes.json());
         const listed = Schema.decodeUnknownSync(MediaListResSchema)(listJson);
-        expect(listed.mediaAssets.map((a) => a.id)).toContain("med_priv_01");
+        expect(listed.mediaAssets.map((a) => a.id)).toContain(mediaId);
         expect(listed.mediaAssets.find((a) => a.id === "med_legacy_02")?.publicUrl).toBe(
           `https://api.peal.example/api/media/view/${wsId}/med_legacy_02`,
         );
@@ -246,7 +246,7 @@ describe("Production dogfooding regressions", () => {
                   byteSize: 128,
                   contentType: "image/png",
                   fileName: "hero.png",
-                  mediaId: "med_priv_01",
+                  mediaId,
                   storageKey: presigned.objectKey,
                   workspaceId: wsId,
                 },
@@ -268,7 +268,7 @@ describe("Production dogfooding regressions", () => {
                 commandId: "cmd_del_01",
                 consistency: "strong",
                 input: {
-                  mediaId: "med_priv_01",
+                  mediaId,
                   workspaceId: wsId,
                 },
               }),
@@ -292,7 +292,7 @@ describe("Production dogfooding regressions", () => {
         );
         const afterJson = yield* Effect.promise(() => listAfterDelete.json());
         const after = Schema.decodeUnknownSync(MediaListResSchema)(afterJson);
-        expect(after.mediaAssets.map((a) => a.id)).not.toContain("med_priv_01");
+        expect(after.mediaAssets.map((a) => a.id)).not.toContain(mediaId);
       }).pipe(Effect.scoped),
   );
 
