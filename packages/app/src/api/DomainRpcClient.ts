@@ -105,6 +105,7 @@ import type {
   SampleWorkspace,
   WorkspaceHydrationSection,
 } from "../state/WorkspaceData.ts";
+import { postLimitError, webhookUrlLimitError } from "./InputLimits.ts";
 import type { BrowserSessionState, RemoteResult } from "./PealBackendClient.ts";
 import {
   apiUrl,
@@ -277,6 +278,8 @@ const statusForRpcTag = (tag: string | undefined): number => {
   return 400;
 };
 
+const rejectedInput = (error: string): RemoteResult<never> => ({ error, ok: false, status: 400 });
+
 const runRpc = <A, E>(
   effect: Effect.Effect<A, E, PealRpcClientService>,
 ): Promise<RemoteResult<A>> => {
@@ -299,6 +302,13 @@ const runRpc = <A, E>(
         status: classified.status,
       });
     }),
+    // A command constructor throws on input its schema refuses. A command that dies closes the
+    // whole app, so the person gets an error to read instead.
+    Effect.catchDefect(() =>
+      Effect.succeed(
+        rejectedInput("Something went wrong. Check what you entered, then try again."),
+      ),
+    ),
   );
 
   return getSharedRpcRuntime().runPromise(program);
@@ -1668,6 +1678,11 @@ export const savePostRpc = (input: {
     });
   }
 
+  const limitError = postLimitError({ parts, targets });
+  if (limitError !== undefined) {
+    return Promise.resolve(rejectedInput(limitError));
+  }
+
   const resolvedTzName = resolveTimeZoneName(input.timeZone);
   let validatedScheduleUtc: DateTime.Utc | null = null;
   if (input.mode === "schedule") {
@@ -2142,6 +2157,12 @@ export const registerWebhookEndpointRpc = (input: {
   readonly url: string;
   readonly workspaceId: string;
 }): Promise<RemoteResult<{ readonly endpointId: string; readonly secret: string }>> => {
+  const url = input.url.trim();
+  const limitError = webhookUrlLimitError(url);
+  if (limitError !== undefined) {
+    return Promise.resolve(rejectedInput(limitError));
+  }
+
   const endpointId = WebhookEndpointId.make(nextOpaqueId("wh"));
   const secret = generateClientWebhookSecret();
 
@@ -2152,7 +2173,7 @@ export const registerWebhookEndpointRpc = (input: {
           endpointId,
           events: [...input.events],
           secret: Redacted.make(secret),
-          url: input.url.trim(),
+          url,
           workspaceId: wsId,
         }),
         { consistency: "strong", headers },
@@ -2184,6 +2205,11 @@ export const rotateWebhookEndpointRpc = (input: {
   readonly url: string;
   readonly workspaceId: string;
 }): Promise<RemoteResult<{ readonly endpointId: string; readonly secret: string }>> => {
+  const limitError = webhookUrlLimitError(input.url);
+  if (limitError !== undefined) {
+    return Promise.resolve(rejectedInput(limitError));
+  }
+
   const nextEndpointId = WebhookEndpointId.make(nextOpaqueId("wh"));
   const nextSecret = generateClientWebhookSecret();
 
