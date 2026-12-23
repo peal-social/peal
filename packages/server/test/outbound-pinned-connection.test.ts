@@ -11,7 +11,12 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Predicate from "effect/Predicate";
-import { PublicHttp, PublicHttpLive, validateOutboundUrl } from "../src/outbound/PublicHttp.ts";
+import {
+  probeTcpAddress,
+  PublicHttp,
+  PublicHttpLive,
+  validateOutboundUrl,
+} from "../src/outbound/PublicHttp.ts";
 
 // Two public addresses that stand for the ones a DNS server gives. The test transport turns the
 // address it is asked to connect to into this machine, and leaves TLS to the runtime.
@@ -109,20 +114,33 @@ afterAll(async () => {
   await rm(certificates, { force: true, recursive: true });
 });
 
-/** Runs a request over the live client, and records each host the transport connects to. */
+/** Runs a request over the live client, and records each host it probes and connects to. */
 const send = async (input: {
   readonly addresses: readonly string[];
   readonly follow?: boolean;
   /** The local port that stands for each address, or none when nothing listens there. */
   readonly ports: Readonly<Record<string, number>>;
   readonly request?: HttpClientRequest.HttpClientRequest;
+  /** The addresses that never answer, neither accepting nor refusing. */
+  readonly silent?: readonly string[];
+  readonly timeoutMs?: number;
 }) => {
   const connectedTo: string[] = [];
+  const probed: string[] = [];
   const transport: typeof globalThis.fetch = Object.assign(
     (target: string | URL | Request, init?: BunFetchRequestInit): Promise<Response> => {
       const url = new URL(target instanceof Request ? target.url : target);
       const host = url.hostname;
       connectedTo.push(host);
+      if (input.silent?.includes(host) === true) {
+        const { promise, reject } = Promise.withResolvers<Response>();
+        init?.signal?.addEventListener("abort", () => {
+          reject(new Error("The request was aborted"));
+        });
+
+        return promise;
+      }
+
       url.hostname = "127.0.0.1";
       // Port 1 is never open, so an address without a port refuses the connection.
       url.port = String(input.ports[host] ?? 1);
@@ -151,13 +169,24 @@ const send = async (input: {
                 family: address.includes(":") ? 6 : 4,
               })),
             ),
+          probeAddress: (address, port) => {
+            probed.push(`${address} ${String(port)}`);
+
+            return input.silent?.includes(address) === true
+              ? Effect.never
+              : probeTcpAddress(
+                  "127.0.0.1",
+                  input.ports[address.includes(":") ? `[${address}]` : address] ?? 1,
+                );
+          },
+          ...(input.timeoutMs !== undefined ? { timeoutMs: input.timeoutMs } : {}),
         }),
       ),
       Effect.provideService(FetchHttpClient.Fetch, transport),
     ),
   );
 
-  return { connectedTo, exit };
+  return { connectedTo, exit, probed };
 };
 
 describe("outbound URL checks", () => {
@@ -197,22 +226,74 @@ describe("outbound requests connect to the address that was checked", () => {
     expect(otherName.seen).toEqual([]);
   });
 
-  it("tries the next checked address when one refuses the connection, IPv4 first", async () => {
-    const { connectedTo, exit } = await send({
-      addresses: [PUBLIC_IPV6, PUBLIC_ADDRESS, OTHER_ADDRESS],
-      ports: { [`[${PUBLIC_IPV6}]`]: hooks.port },
+  it("does not probe a host with a single address", async () => {
+    const { probed } = await send({
+      addresses: [PUBLIC_ADDRESS],
+      ports: { [PUBLIC_ADDRESS]: hooks.port },
     });
 
-    expect(connectedTo).toEqual([PUBLIC_ADDRESS, OTHER_ADDRESS, `[${PUBLIC_IPV6}]`]);
+    expect(probed).toEqual([]);
+  });
+
+  it("connects to the address that accepts when the others refuse, IPv4 first", async () => {
+    const { connectedTo, exit, probed } = await send({
+      addresses: [PUBLIC_IPV6, PUBLIC_ADDRESS, OTHER_ADDRESS],
+      ports: { [OTHER_ADDRESS]: hooks.port },
+    });
+
+    expect(probed).toEqual([`${PUBLIC_ADDRESS} 443`, `${PUBLIC_IPV6} 443`, `${OTHER_ADDRESS} 443`]);
+    expect(connectedTo).toEqual([OTHER_ADDRESS]);
     expect(Exit.isSuccess(exit)).toBe(true);
   });
 
+  it("gets past an address that never answers", async () => {
+    hooks.seen.length = 0;
+    const { connectedTo, exit } = await send({
+      addresses: [PUBLIC_ADDRESS, OTHER_ADDRESS],
+      ports: { [OTHER_ADDRESS]: hooks.port },
+      silent: [PUBLIC_ADDRESS],
+      timeoutMs: 3000,
+    });
+
+    expect(connectedTo).toEqual([OTHER_ADDRESS]);
+    expect(Exit.isSuccess(exit) ? exit.value : exit).toEqual({ body: "ok", status: 200 });
+    expect(hooks.seen).toEqual(["hooks.example.com hooks.example.com"]);
+  });
+
+  it("fails without waiting for the deadline when every address refuses", async () => {
+    const start = performance.now();
+    const { connectedTo, exit } = await send({
+      addresses: [PUBLIC_ADDRESS, OTHER_ADDRESS],
+      ports: {},
+    });
+
+    expect(performance.now() - start).toBeLessThan(5000);
+    expect(connectedTo).toEqual([]);
+    expect(String(exit)).toContain("Could not connect to any address");
+  });
+
+  it("probes a bounded number of addresses", async () => {
+    const addresses = Array.from({ length: 200 }, (_, index) => `93.184.216.${String(index)}`);
+    const { exit, probed } = await send({
+      addresses,
+      ports: {},
+      silent: addresses,
+      timeoutMs: 2500,
+    });
+
+    expect(probed).toHaveLength(8);
+    expect(Exit.isFailure(exit)).toBe(true);
+  });
+
   it("never sends a request twice once a server took the connection", async () => {
-    let connections = 0;
+    let requests = 0;
+    // The probe connects too, but sends nothing, so only connections that carry data count.
     const server = createTcpServer((socket) => {
-      connections += 1;
       socket.on("error", () => undefined);
-      socket.once("data", () => socket.destroy());
+      socket.once("data", () => {
+        requests += 1;
+        socket.destroy();
+      });
     });
     const port = await listen(server);
     const { connectedTo, exit } = await send({
@@ -224,7 +305,7 @@ describe("outbound requests connect to the address that was checked", () => {
     });
     server.close();
 
-    expect(connections).toBe(1);
+    expect(requests).toBe(1);
     expect(connectedTo).toEqual([PUBLIC_ADDRESS]);
     expect(Exit.isFailure(exit)).toBe(true);
   });

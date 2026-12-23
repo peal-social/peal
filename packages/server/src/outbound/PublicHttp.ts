@@ -1,4 +1,5 @@
 import { lookup as dnsLookup } from "node:dns/promises";
+import { connect as connectTcp } from "node:net";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -8,7 +9,6 @@ import * as HttpClientError from "effect/http/HttpClientError";
 import type * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Layer from "effect/Layer";
-import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { stripTrailingDots } from "../shared/ServerHelpers.ts";
@@ -43,6 +43,20 @@ export class OutboundResponseTooLargeError extends Schema.TaggedError<
   url: Schema.String,
 }) {}
 
+export class OutboundConnectError extends Schema.TaggedError<
+  OutboundConnectError,
+  { readonly brand: unique symbol }
+>()("OutboundConnectError", {
+  address: Schema.String,
+  reason: Schema.String,
+}) {}
+
+/** Succeeds once a TCP connection to the address is accepted, and closes it without sending anything. */
+export type OutboundAddressProbe = (
+  address: string,
+  port: number,
+) => Effect.Effect<void, OutboundConnectError>;
+
 export interface OutboundUrlPolicy {
   /** Only enabled in controlled local test harnesses against loopback fake servers. */
   readonly allowInsecureLocalhost?: boolean;
@@ -58,6 +72,8 @@ export interface OutboundUrlPolicy {
   readonly dnsResolver?: (
     hostname: string,
   ) => Promise<readonly { readonly address: string; readonly family: number }[]>;
+  /** Optional replacement for the TCP probe of a host with several addresses, for deterministic tests. */
+  readonly probeAddress?: OutboundAddressProbe;
   /** Request timeout in milliseconds (default 15_000 ms). */
   readonly timeoutMs?: number;
 }
@@ -529,37 +545,79 @@ export const resolveAndValidateOutboundUrl = (
 ): Effect.Effect<URL, SsrfBlockedError | OutboundDnsLookupError> =>
   Effect.map(resolveOutboundTarget(rawUrl, options), (target) => target.url);
 
-// The errors that can only happen while connecting, before a byte of the request is sent, so
-// the next address may be tried without sending the request twice.
-const CONNECT_ERROR_CODES = new Set([
-  "EADDRNOTAVAIL",
-  "ECONNREFUSED",
-  "EHOSTUNREACH",
-  "ENETUNREACH",
-]);
+export const probeTcpAddress: OutboundAddressProbe = (address, port) =>
+  Effect.callback((resume) => {
+    const socket = connectTcp({ host: address, port });
+    socket.once("connect", () => {
+      socket.destroy();
+      resume(Effect.void);
+    });
+    // Stays registered, so an error that arrives after the socket is destroyed is not thrown.
+    socket.on("error", (error) => {
+      resume(Effect.fail(new OutboundConnectError({ address, reason: error.message })));
+    });
 
-const isConnectError = (cause: unknown): boolean =>
-  Predicate.hasProperty(cause, "code") &&
-  Predicate.isString(cause.code) &&
-  CONNECT_ERROR_CODES.has(cause.code);
+    return Effect.sync(() => {
+      socket.destroy();
+    });
+  });
+
+/** How long one address may stay silent before the next one is tried beside it. */
+const PROBE_STAGGER_MS = 250;
+
+/** Most addresses probed for one request, so a DNS answer cannot open many connections at once. */
+const MAX_PROBED_ADDRESSES = 8;
+
+/** Alternates the two families. IPv4 comes first because containers often have no IPv6 route. */
+const orderForProbing = (addresses: readonly string[]): readonly string[] => {
+  const unique = [...new Set(addresses)];
+  const ipv6 = unique.filter((address) => address.includes(":"));
+  const ipv4 = unique.filter((address) => !address.includes(":"));
+  const pairs = Array.from({ length: Math.max(ipv4.length, ipv6.length) }, (_, index) => [
+    ...ipv4.slice(index, index + 1),
+    ...ipv6.slice(index, index + 1),
+  ]);
+
+  return pairs.flat().slice(0, MAX_PROBED_ADDRESSES);
+};
 
 /**
- * Wraps `fetch` so it connects to one of the `addresses` already checked, and never looks the
- * host name up again: a DNS server that changes its answer cannot move the connection. The host
- * name stays in the `Host` header, in the TLS server name (SNI), and in the certificate check.
- *
- * IPv4 comes first because containers often have no IPv6 route.
+ * Chooses which checked address to connect to: the first that accepts a TCP connection. An address
+ * that drops packets gives no error, so waiting for it alone would use up the whole deadline. The
+ * request itself is only ever sent once, to the address chosen here.
+ */
+const chooseReachableAddress = (
+  addresses: readonly string[],
+  port: number,
+  probe: OutboundAddressProbe,
+): Effect.Effect<string, OutboundConnectError> => {
+  const [first, ...others] = orderForProbing(addresses);
+  if (first === undefined) {
+    return Effect.fail(new OutboundConnectError({ address: "", reason: "No address to try" }));
+  }
+
+  return others.length === 0
+    ? Effect.succeed(first)
+    : Effect.raceAll(
+        [first, ...others].map((address, index) =>
+          probe(address, port).pipe(
+            Effect.as(address),
+            Effect.delay(Duration.millis(index * PROBE_STAGGER_MS)),
+          ),
+        ),
+      );
+};
+
+/**
+ * Wraps `fetch` so it connects to an `address` already checked, and never looks the host name up
+ * again: a DNS server that changes its answer cannot move the connection. The host name stays in
+ * the `Host` header, in the TLS server name (SNI), and in the certificate check.
  */
 const makePinnedFetch = (
   baseFetch: typeof globalThis.fetch,
-  addresses: readonly string[],
+  address: string,
 ): typeof globalThis.fetch => {
-  const ordered = [
-    ...addresses.filter((address) => !address.includes(":")),
-    ...addresses.filter((address) => address.includes(":")),
-  ];
-
-  const pinnedFetch = async (
+  const pinnedFetch = (
     input: string | URL | Request,
     init?: BunFetchRequestInit,
   ): Promise<Response> => {
@@ -572,26 +630,9 @@ const makePinnedFetch = (
       headers,
       tls: { serverName: stripTrailingDots(url.hostname) },
     };
-    // A stream can only be sent once.
-    const candidates = init?.body instanceof ReadableStream ? ordered.slice(0, 1) : ordered;
-    let lastError: unknown;
+    url.hostname = address.includes(":") ? `[${address}]` : address;
 
-    for (const address of candidates) {
-      const pinnedUrl = new URL(url);
-      pinnedUrl.hostname = address.includes(":") ? `[${address}]` : address;
-
-      try {
-        return await baseFetch(pinnedUrl, pinnedInit);
-      } catch (error) {
-        if (!isConnectError(error)) {
-          throw error;
-        }
-
-        lastError = error;
-      }
-    }
-
-    throw lastError;
+    return baseFetch(url, pinnedInit);
   };
 
   return Object.assign(pinnedFetch, { preconnect: baseFetch.preconnect });
@@ -760,16 +801,32 @@ const buildGuardedClient = (
             phase: "pre_flight",
           }).pipe(Effect.mapError(mapOutboundValidationError(request, "SSRF blocked")));
 
+          const address =
+            target.addresses === null
+              ? null
+              : yield* chooseReachableAddress(
+                  target.addresses,
+                  Number(target.url.port || "443"),
+                  policy.probeAddress ?? probeTcpAddress,
+                ).pipe(
+                  Effect.mapError(
+                    (cause) =>
+                      new HttpClientError.HttpClientError({
+                        reason: new HttpClientError.TransportError({
+                          cause,
+                          description: `Could not connect to any address of "${target.url.hostname}": ${cause.reason}`,
+                          request,
+                        }),
+                      }),
+                  ),
+                );
           const baseFetch = yield* FetchHttpClient.Fetch;
-          const response = yield* target.addresses === null
+          const response = yield* address === null
             ? scopedBase.execute(request)
             : scopedBase
                 .execute(request)
                 .pipe(
-                  Effect.provideService(
-                    FetchHttpClient.Fetch,
-                    makePinnedFetch(baseFetch, target.addresses),
-                  ),
+                  Effect.provideService(FetchHttpClient.Fetch, makePinnedFetch(baseFetch, address)),
                 );
 
           // The connection went to a checked address. Check the name once more, so a host whose
@@ -897,6 +954,7 @@ const isPolicyEmpty = (policy: OutboundUrlPolicy): boolean =>
   policy.allowInsecureLocalhost === undefined &&
   policy.dnsResolver === undefined &&
   policy.maxBytes === undefined &&
+  policy.probeAddress === undefined &&
   policy.resolveDns === undefined &&
   policy.timeoutMs === undefined;
 
@@ -998,6 +1056,7 @@ export const PublicHttpFake = (
       }),
     );
     const service = makePublicHttpService(rawFake, {
+      probeAddress: () => Effect.void,
       resolveDns: false,
       ...policy,
     });
