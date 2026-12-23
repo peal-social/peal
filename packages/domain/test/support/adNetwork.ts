@@ -74,16 +74,43 @@ interface FakeCampaign {
 export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
   const network = new Map<string, FakeCampaign>(Object.entries(campaigns));
   const applied: string[] = [];
-  /** `interrupt` stops the server right after a write, before anything records it. */
-  const hooks = { failAfterWrite: false, failReads: false, interrupt: false };
+  /**
+   * `interrupt` stops the server right after a write, before anything records it, and
+   * `interruptBefore` right before one. `refusals` is how many runs fail with nothing written, and
+   * `refuseRetries` does so for every later attempt at the same rollback. `interruptCommand` stops
+   * the server when it is about to send that command to an ad account or a proposal.
+   */
+  const hooks = {
+    failAfterWrite: false,
+    failReads: false,
+    interrupt: false,
+    interruptBefore: false,
+    interruptCommand: "",
+    refusals: 0,
+    refuseRetries: false,
+  };
+  const refuse = Effect.suspend(() => {
+    hooks.refusals = Math.max(0, hooks.refusals - 1);
+
+    return Effect.fail(
+      new AdExecutionError({ nothingWritten: true, reason: "Could not check the workspace plan." }),
+    );
+  });
   let nowMs = Date.UTC(2026, 11, 21, 9);
   let created = 0;
+  let rollbackAttempts = 0;
 
   const executor = AdExecutor.toLayer(
     Effect.succeed({
       applyAndVerify: (args) =>
         Effect.gen(function* () {
           applied.push(args.proposalId);
+          if (hooks.interruptBefore) {
+            return yield* Effect.die("the server restarted");
+          }
+          if (hooks.refusals > 0) {
+            return yield* refuse;
+          }
           const interruptAfterWrite = Effect.suspend(() =>
             hooks.interrupt ? Effect.die("the server restarted") : Effect.void,
           );
@@ -129,7 +156,9 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
             };
           }
 
-          const wasActive = campaign.active;
+          // As the real executor: what an earlier run set is not what the campaign was before.
+          const wasActive =
+            args.mayHaveRunBefore === true ? args.kind === "pauseCampaign" : campaign.active;
           campaign.active = args.kind === "resumeCampaign";
           yield* interruptAfterWrite;
 
@@ -153,6 +182,10 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
         }),
       rollbackChange: (args) =>
         Effect.gen(function* () {
+          rollbackAttempts += 1;
+          if (hooks.refusals > 0 || (hooks.refuseRetries && rollbackAttempts > 1)) {
+            return yield* refuse;
+          }
           const campaign = network.get(args.targetRef);
           if (args.previousValueSnapshot.startsWith("delete:")) {
             network.delete(args.previousValueSnapshot.slice("delete:".length));
@@ -209,6 +242,19 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
           platform.model(model).pipe(
             Effect.map((host) => ({
               ...host,
+              aggregate: (aggregate, kit) =>
+                host.aggregate(aggregate, kit).pipe(
+                  Effect.map((store) => ({
+                    ...store,
+                    send: (id, command, meta) =>
+                      Effect.suspend(() =>
+                        hooks.interruptCommand !== "" &&
+                        JSON.stringify(command).includes(`"${hooks.interruptCommand}"`)
+                          ? Effect.die("the server restarted")
+                          : store.send(id, command, meta),
+                      ),
+                  })),
+                ),
               policy: (policy, kit) =>
                 host.policy(policy, kit).pipe(
                   Effect.map((store) => ({
@@ -250,7 +296,8 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
       yield* settle;
     });
 
-  const connect = Effect.gen(function* () {
+  /** Connects the account before any sync read what runs in it. */
+  const connectUnread = Effect.gen(function* () {
     const accounts = yield* AdAccount;
     yield* accounts
       .send(
@@ -338,6 +385,9 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
       const known = network.get(id) ?? { active: false, dailyBudgetCents: 0 };
       network.set(id, { ...known, ...campaign });
     });
+
+  /** Connects the account and lets the first sync read it. */
+  const connect = connectUnread.pipe(Effect.andThen(Effect.suspend(() => sync())));
 
   const propose = (input: {
     readonly actor?: Actor;
@@ -436,6 +486,7 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
     change,
     configure,
     connect,
+    connectUnread,
     deliverAgain,
     hooks,
     layer,

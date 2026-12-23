@@ -67,6 +67,7 @@ import {
   PostHogServiceLive,
   PostHogServiceMemory,
 } from "../src/telemetry/PostHogService.ts";
+import { syncIdleAdAccount } from "./support/adBudget.ts";
 
 describe("PublicHttp SSRF & response guardrails", () => {
   it.effect(
@@ -814,6 +815,7 @@ describe("Full 7-model PealRuntimeMemory integration", () => {
           }),
           { headers: ownerHeaders },
         );
+        yield* syncIdleAdAccount(wsId, adAccId);
         yield* ads.ConfigureAdAccountWrites(
           new ConfigureAdAccountWrites({
             adAccountId: adAccId,

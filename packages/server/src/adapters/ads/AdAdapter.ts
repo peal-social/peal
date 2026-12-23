@@ -542,6 +542,35 @@ export const requireApprovedCurrentBudget = (
       );
 };
 
+/** What each ad network calls a campaign that runs and one that is stopped. */
+const CAMPAIGN_STATUSES: Record<AdNetwork, { readonly off: string; readonly on: string }> = {
+  google: { off: "PAUSED", on: "ENABLED" },
+  meta: { off: "PAUSED", on: "ACTIVE" },
+  tiktok: { off: "DISABLE", on: "ENABLE" },
+  x: { off: "PAUSED", on: "ACTIVE" },
+};
+
+/**
+ * What a rollback puts back after a change that may have run before. An earlier run can have started
+ * or stopped the campaign already, and then the status read before this run is the one it set.
+ */
+export const previousValueBeforeAnyRun = (
+  network: AdNetwork,
+  kind: AdChangeKind,
+  { liveVerifiedValue, previousValueSnapshot }: ApplyAdChangeResult,
+): string => {
+  const { off, on } = CAMPAIGN_STATUSES[network];
+
+  if (previousValueSnapshot !== liveVerifiedValue) {
+    return previousValueSnapshot;
+  }
+  if (kind === "resumeCampaign") {
+    return off;
+  }
+
+  return kind === "pauseCampaign" ? on : previousValueSnapshot;
+};
+
 /** Refuses a rollback that would leave a campaign running on more than the owner's limits allow. */
 export const requireRollbackWithinLimit = (
   network: AdNetwork,

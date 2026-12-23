@@ -28,6 +28,7 @@ import {
   AdCents,
   AuthorizeAdAccountWrite,
   awaitsFirstRun,
+  higherDailyBudget,
   ReleaseAdAccountCommittedSpend,
   ScrubDisconnectedAdAccount,
   SettleAdAccountChange,
@@ -77,6 +78,30 @@ const networkChangedBy = <A>(
   return isFirstRun && outcome.failure.nothingWritten === true ? false : undefined;
 };
 
+/** What the campaign counts for once an approval ran or failed. */
+const dailyBudgetAfter = (
+  approved: AdChangeApproved,
+  networkChanged: boolean | undefined,
+): number | undefined => {
+  if (approved.kind === "addNegativeKeyword") {
+    return undefined;
+  }
+  if (networkChanged === true) {
+    return approved.kind === "pauseCampaign" ? 0 : approved.proposedDailyBudgetCents;
+  }
+
+  if (networkChanged === false || !actsOnExistingCampaign(approved.kind)) {
+    // A new campaign starts paused, so it spends nothing even if it was created.
+    return approved.previousTargetDailyBudgetCents;
+  }
+
+  // Until a sync tells which one runs, the campaign counts for the higher budget.
+  return higherDailyBudget(
+    approved.previousTargetDailyBudgetCents ?? 0,
+    approved.kind === "pauseCampaign" ? 0 : approved.proposedDailyBudgetCents,
+  );
+};
+
 export const AdChangeExecutionLive = AdChangeExecution.toLayer(
   Effect.gen(function* () {
     const accounts = yield* AdAccount;
@@ -116,14 +141,12 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
           }),
         );
 
-    /**
-     * Tells the account that a change ran or failed. Sent before the proposal hears about it, so the
-     * budget is no longer awaited when a failed change gives it back.
-     */
+    /** Tells the account that a change ran or failed, and what its campaign counts for now. */
     const settleChange = (args: {
       readonly adAccountId: AdAccountId;
       readonly budgetChanged: boolean | undefined;
       readonly changeId: string;
+      readonly dailyBudgetCents: number | undefined;
       readonly targetRef: string;
       readonly workspaceId: WorkspaceId;
     }) =>
@@ -133,6 +156,9 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
             adAccountId: args.adAccountId,
             ...(args.budgetChanged !== undefined ? { budgetChanged: args.budgetChanged } : {}),
             changeId: args.changeId,
+            ...(args.dailyBudgetCents !== undefined
+              ? { dailyBudgetCents: args.dailyBudgetCents }
+              : {}),
             targetRef: args.targetRef,
             workspaceId: args.workspaceId,
           }),
@@ -253,9 +279,25 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
       yield* Match.value(event).pipe(
         Match.tagsExhaustive({
           AdChangeApproved: Effect.fn(function* (approved) {
+            const approvedRef = (previousValueSnapshot: string | null) =>
+              commitmentRefOf({
+                commitmentRef: approved.commitmentRef ?? "",
+                kind: approved.kind,
+                previousValueSnapshot,
+                targetRef: approved.targetRef,
+              });
             const proposal = yield* proposals.get(AdChangeProposal.ref(approved.proposalId));
             if (proposal._tag !== "Existing" || proposal.status !== "approved") {
-              // An earlier run of this approval already recorded how it ended.
+              // An earlier run already recorded how it ended. It may have stopped before it told the
+              // account, which then keeps the higher budget and the change in its history.
+              yield* settleChange({
+                adAccountId: approved.adAccountId,
+                budgetChanged: undefined,
+                changeId: approved.proposalId,
+                dailyBudgetCents: dailyBudgetAfter(approved, undefined),
+                targetRef: approvedRef(null),
+                workspaceId: approved.workspaceId,
+              });
               return;
             }
 
@@ -277,6 +319,7 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
                     : {}),
                   field: approved.field,
                   kind: approved.kind,
+                  ...(isFirstRun ? {} : { mayHaveRunBefore: true as const }),
                   network: approved.network,
                   proposalId: approved.proposalId,
                   proposedDailyBudgetCents: approved.proposedDailyBudgetCents,
@@ -289,22 +332,18 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
             );
 
             const networkChanged = networkChangedBy(outcome, isFirstRun);
-
-            yield* settleChange({
-              adAccountId: approved.adAccountId,
-              budgetChanged: networkChanged,
-              changeId: approved.proposalId,
-              targetRef: commitmentRefOf({
-                commitmentRef: approved.commitmentRef ?? "",
-                kind: approved.kind,
-                previousValueSnapshot:
-                  outcome._tag === "Success" ? outcome.success.previousValueSnapshot : null,
-                targetRef: approved.targetRef,
-              }),
-              workspaceId: approved.workspaceId,
-            });
+            const settle = (previousValueSnapshot: string | null) =>
+              settleChange({
+                adAccountId: approved.adAccountId,
+                budgetChanged: networkChanged,
+                changeId: approved.proposalId,
+                dailyBudgetCents: dailyBudgetAfter(approved, networkChanged),
+                targetRef: approvedRef(previousValueSnapshot),
+                workspaceId: approved.workspaceId,
+              });
 
             if (outcome._tag === "Success") {
+              yield* settle(outcome.success.previousValueSnapshot);
               yield* proposals
                 .send(
                   new MarkAdChangeVerified({
@@ -352,10 +391,14 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
                     ProposalNotFound: () => Effect.void,
                   }),
                 );
+              // Only once the proposal failed: before that, the approval could be delivered again and
+              // run after all, with nothing left to count it by.
+              yield* settle(null);
             }
           }),
           AdChangeExecutionFailed: Effect.fn(function* (failed) {
             if (
+              failed.commitmentRef !== undefined ||
               failed.kind === "addNegativeKeyword" ||
               failed.adAccountId === undefined ||
               failed.targetRef === undefined ||
@@ -381,7 +424,7 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
               adAccountId: failed.adAccountId,
               expectedTargetDailyBudgetCents: failed.expectedTargetDailyBudgetCents,
               restoredTargetDailyBudgetCents: failed.previousTargetDailyBudgetCents,
-              targetRef: failed.commitmentRef ?? failed.targetRef,
+              targetRef: failed.targetRef,
               workspaceId: failed.workspaceId,
             });
           }),
@@ -440,7 +483,32 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
           AdChangeRollbackRequested: Effect.fn(function* (rollback) {
             const commitmentRef = rollback.commitmentRef ?? rollback.targetRef;
             const changeId = rollbackChangeId(rollback.proposalId);
+            const settle = (networkChanged: boolean | undefined) =>
+              settleChange({
+                adAccountId: rollback.adAccountId,
+                budgetChanged: networkChanged,
+                changeId,
+                dailyBudgetCents: Match.value(networkChanged).pipe(
+                  Match.when(true, () => rollback.previousTargetDailyBudgetCents),
+                  Match.when(false, () => rollback.committedDailyBudgetBeforeCents),
+                  Match.orElse(() => rollback.expectedTargetDailyBudgetCents),
+                ),
+                targetRef: commitmentRef,
+                workspaceId: rollback.workspaceId,
+              });
+            const proposal = yield* proposals.get(AdChangeProposal.ref(rollback.proposalId));
+            if (
+              rollback.twoPhase === true &&
+              (proposal._tag !== "Existing" || !proposal.rollbackInFlight)
+            ) {
+              // As for an approval: an earlier run already recorded how it ended.
+              yield* settle(undefined);
+              return;
+            }
+
             const isFirstRun = yield* isFirstRunOf(rollback.adAccountId, changeId);
+            // An attempt that can't reach the ad network says so, but an earlier one may have.
+            let mayHaveWritten = false;
             const outcome = yield* authorizeWrite({
               adAccountId: rollback.adAccountId,
               changeId,
@@ -466,20 +534,19 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
                     targetRef: rollback.targetRef,
                     workspaceId: rollback.workspaceId,
                   })
-                  .pipe(Effect.retry(policyRetrySchedule)),
+                  .pipe(
+                    Effect.tapError((error) =>
+                      Effect.sync(() => {
+                        mayHaveWritten ||= error.nothingWritten !== true;
+                      }),
+                    ),
+                    Effect.retry(policyRetrySchedule),
+                  ),
               ),
               Effect.result,
             );
 
-            const networkChanged = networkChangedBy(outcome, isFirstRun);
-
-            yield* settleChange({
-              adAccountId: rollback.adAccountId,
-              budgetChanged: networkChanged,
-              changeId,
-              targetRef: commitmentRef,
-              workspaceId: rollback.workspaceId,
-            });
+            const networkChanged = networkChangedBy(outcome, isFirstRun && !mayHaveWritten);
 
             if (outcome._tag === "Failure") {
               yield* Effect.logWarning(
@@ -515,29 +582,11 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
                     ProposalNotFound: () => Effect.void,
                   }),
                 );
-
-              if (
-                rollback.committedDailyBudgetBeforeCents !== undefined &&
-                rollback.expectedTargetDailyBudgetCents !== undefined
-              ) {
-                yield* releaseCommittedSpend({
-                  adAccountId: rollback.adAccountId,
-                  expectedTargetDailyBudgetCents: rollback.expectedTargetDailyBudgetCents,
-                  // The rollback may have gone through, and then the campaign spends more again.
-                  restoredTargetDailyBudgetCents:
-                    networkChanged === undefined
-                      ? Math.max(
-                          rollback.committedDailyBudgetBeforeCents,
-                          rollback.expectedTargetDailyBudgetCents,
-                        )
-                      : rollback.committedDailyBudgetBeforeCents,
-                  targetRef: commitmentRef,
-                  workspaceId: rollback.workspaceId,
-                });
-              }
+              yield* settle(networkChanged);
               return;
             }
 
+            yield* settle(networkChanged);
             yield* proposals
               .send(
                 new MarkAdChangeRolledBack({
@@ -560,7 +609,9 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
                 }),
               );
 
+            // A rollback from before the account settled it. A new one names what it counts under.
             if (
+              rollback.commitmentRef === undefined &&
               rollback.kind !== "addNegativeKeyword" &&
               rollback.expectedTargetDailyBudgetCents !== undefined
             ) {
@@ -581,7 +632,7 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
                 adAccountId: rollback.adAccountId,
                 expectedTargetDailyBudgetCents: rollback.expectedTargetDailyBudgetCents,
                 restoredTargetDailyBudgetCents: rollback.previousTargetDailyBudgetCents,
-                targetRef: commitmentRef,
+                targetRef: rollback.targetRef,
                 workspaceId: rollback.workspaceId,
               });
             }

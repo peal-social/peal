@@ -665,6 +665,19 @@ const mapDomainAdError = (
         }),
     ),
     Match.when(
+      "AdRunningBudgetsUnread",
+      () =>
+        new ApiConflictError({
+          error: {
+            code: "CONFLICT",
+            hint: "Peal reads them each time it syncs ad results, about every 30 minutes. If it keeps failing, reconnect the ad account.",
+            message:
+              "Peal has not read the daily budgets that already run in this ad account, so a change that adds spend can't go through yet.",
+            retryable: true,
+          },
+        }),
+    ),
+    Match.when(
       "AdBudgetChangeLimitExceeded",
       () =>
         new ApiBadRequestError({

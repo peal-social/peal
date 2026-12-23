@@ -15,7 +15,11 @@ import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
 import type { AdAdapterError } from "./ads/AdAdapter.ts";
-import { AdAdapterRegistry, AdCredentialStore } from "./ads/AdAdapter.ts";
+import {
+  AdAdapterRegistry,
+  AdCredentialStore,
+  previousValueBeforeAnyRun,
+} from "./ads/AdAdapter.ts";
 import { makeGoogleAdsAdapter } from "./ads/GoogleAdsAdapter.ts";
 import { makeMetaAdsAdapter } from "./ads/MetaAdsAdapter.ts";
 import { makeTikTokAdsAdapter } from "./ads/TikTokAdsAdapter.ts";
@@ -201,7 +205,12 @@ export const AdExecutorLive = AdExecutor.toLayer(
           targetRef: args.targetRef,
         });
 
-        return result;
+        return args.mayHaveRunBefore === true
+          ? {
+              ...result,
+              previousValueSnapshot: previousValueBeforeAnyRun(args.network, args.kind, result),
+            }
+          : result;
       }, Effect.mapError(toExecutionError)),
       readCampaignBudget: Effect.fn(function* (args) {
         const credentials = yield* credentialsStore.resolve(args.adAccountId, {

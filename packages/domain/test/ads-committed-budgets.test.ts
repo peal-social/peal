@@ -40,9 +40,9 @@ describe("what an account has committed follows the ad network", () => {
 
     return Effect.gen(function* () {
       yield* world.connect;
-      yield* world.configure(CEILING);
-
+      yield* world.configure({});
       yield* expectChange(world, "prop_1", "updateBudget", "camp_a", 50_000, null);
+      yield* world.configure(CEILING);
       yield* world.sync();
       yield* expectCommitted(world, 90_000);
 

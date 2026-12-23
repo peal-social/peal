@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
+import { AdAccountId, ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import type { ApiScope } from "@peal/shared/Roles";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -18,7 +18,7 @@ import {
   makePublishDispatcherMemory,
 } from "../src/runtime/PealRuntime.ts";
 import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
-import { waitForCurrentBudget } from "./support/adBudget.ts";
+import { syncIdleAdAccount, waitForCurrentBudget } from "./support/adBudget.ts";
 
 const API = "https://api.peal.example";
 const OWNER = "sess_owner_approval";
@@ -103,9 +103,8 @@ const makeHarness = () =>
       makePublishDispatcherMemory().layer,
       executor.layer,
     ).pipe(Layer.provide(infra));
-    const routes = PealServerRoutes.pipe(
-      Layer.provide(Layer.mergeAll(infra, externals, runtime.layer.pipe(Layer.provide(externals)))),
-    );
+    const services = Layer.mergeAll(infra, externals, runtime.layer.pipe(Layer.provide(externals)));
+    const routes = PealServerRoutes.pipe(Layer.provide(services));
     const { dispose, handler } = HttpRouter.toWebHandler(routes);
 
     const call = (path: string, token: string, body?: Schema.Json, method = "POST") =>
@@ -117,7 +116,7 @@ const makeHarness = () =>
         }),
       );
 
-    return { call, dispose, executor, handler, mailer, platformStore };
+    return { call, dispose, executor, handler, mailer, platformStore, services };
   }).pipe(
     Effect.provide([
       AuthServiceMemory,
@@ -130,7 +129,10 @@ const makeHarness = () =>
 
 type Harness = Effect.Success<ReturnType<typeof makeHarness>>;
 
-const withHarness = async (run: (harness: Harness) => Promise<void>): Promise<void> => {
+const withHarness = async (
+  run: (harness: Harness) => Promise<void>,
+  options?: { readonly unread?: true },
+): Promise<void> => {
   const harness = await Effect.runPromise(makeHarness());
   try {
     const connected = await harness.call("/v1/ConnectAdAccount", OWNER, {
@@ -146,6 +148,13 @@ const withHarness = async (run: (harness: Harness) => Promise<void>): Promise<vo
       },
     });
     expect(connected.status).toBe(200);
+    if (options?.unread !== true) {
+      await Effect.runPromise(
+        syncIdleAdAccount(workspaceId, AdAccountId.make("ad_approval")).pipe(
+          Effect.provide(harness.services),
+        ),
+      );
+    }
     for (let attempt = 0; attempt < 50; attempt += 1) {
       const view = await harness.call(`/v1/WorkspaceAds/${workspaceId}`, OWNER, undefined, "GET");
       if ((await view.text()).includes("ad_approval")) {
@@ -254,6 +263,25 @@ describe("ad change approval over HTTP", () => {
       expect(await Effect.runPromise(harness.executor.getExecutions())).toEqual([]);
       expect((await approve(14_000)).status).toBe(200);
     }));
+
+  test("a change that adds spend waits for the first sync of the ad account", () =>
+    withHarness(
+      async (harness) => {
+        await configure(harness);
+        const { id } = await readSheet(await proposeSheet(harness));
+        await waitForCurrentBudget(harness.handler, sheetUrl(id), OWNER);
+        const refused = await harness.call(`/v1/ads/change-sheets/${id}/approve`, OWNER, {
+          expectedDailyBudgetMinorUnits: 14_000,
+        });
+
+        expect(refused.status).toBe(409);
+        expect(await refused.json()).toMatchObject({
+          error: { code: "CONFLICT", retryable: true },
+        });
+        expect(await Effect.runPromise(harness.executor.getExecutions())).toEqual([]);
+      },
+      { unread: true },
+    ));
 
   test("the 24-hour limit holds on the domain route too, with the owner's own percentage", () =>
     withHarness(async (harness) => {

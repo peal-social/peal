@@ -27,16 +27,19 @@ import {
   AdAccountNotApprovedForWrites,
   AdAccountNotFound,
   AdCents,
+  AdRunningBudgetsUnread,
   AdSpendCeilingExceeded,
   budgetBaselineOver24h,
   committedBudgetsOf,
   dailyBudgetBefore,
   dailyBudgetOf,
   exceeds24hBudgetChange,
+  higherDailyBudget,
   isSharedBudget,
   passesMonthlyCeiling,
   reachedCampaignCreationLimit,
-  totalDailyBudgetWith,
+  spendsSharedBudget,
+  totalDailyBudgetWhile,
 } from "./AdAccount.aggregate.ts";
 
 const NullableAdCampaignId = Schema.NullOr(AdCampaignId);
@@ -144,6 +147,7 @@ export class AdChangeVerified extends Domain.Event("AdChangeVerified", {
 
 export class AdChangeExecutionFailed extends Domain.Event("AdChangeExecutionFailed", {
   adAccountId: Schema.optionalKey(AdAccountId),
+  /** Set when the account settles the change itself. Absent on an approval from before it did. */
   commitmentRef: Schema.optionalKey(Schema.NonEmptyString),
   errorMessage: Schema.NonEmptyString,
   expectedTargetDailyBudgetCents: Schema.optionalKey(AdCents),
@@ -157,6 +161,7 @@ export class AdChangeExecutionFailed extends Domain.Event("AdChangeExecutionFail
 
 export class AdChangeRollbackRequested extends Domain.Event("AdChangeRollbackRequested", {
   adAccountId: AdAccountId,
+  /** Set when the account settles the rollback itself. Absent on one from before it did. */
   commitmentRef: Schema.optionalKey(Schema.NonEmptyString),
   /** What to count again if the rollback fails. Set when the rollback raises spend. */
   committedDailyBudgetBeforeCents: Schema.optionalKey(AdCents),
@@ -248,6 +253,7 @@ export class ApproveAdChange extends Domain.Command("ApproveAdChange", {
     ProposalNotPending,
     AdAccountNotApprovedForWrites,
     AdAccountCurrencyUnknown,
+    AdRunningBudgetsUnread,
     AdSpendCeilingExceeded,
     AdChangeAmountMismatch,
     AdBudgetUnverified,
@@ -308,6 +314,7 @@ export class RollbackAdChange extends Domain.Command("RollbackAdChange", {
     AdAccountNotFound,
     AdAccountNotApprovedForWrites,
     AdAccountCurrencyUnknown,
+    AdRunningBudgetsUnread,
     AdSpendCeilingExceeded,
     AdBudgetChangeLimitExceeded,
   ],
@@ -479,7 +486,7 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
       return [
         new AdChangeExecutionFailed({
           adAccountId: state.adAccountId,
-          commitmentRef: commitmentRefOf(state),
+          ...(state.commitmentRef !== "" ? { commitmentRef: commitmentRefOf(state) } : {}),
           errorMessage: cmd.errorMessage,
           expectedTargetDailyBudgetCents,
           kind: state.kind,
@@ -792,11 +799,30 @@ export class ApproveAdChangeDecision extends Domain.Decision(ApproveAdChange, {
       // it under the proposal, so it can never replace what a running campaign has committed.
       const commitmentRef = isNewCampaign ? `proposal:${existingProposal.proposalId}` : existingRef;
       const currentDailyBudgetCents = liveBudget.dailyBudgetCents;
+      const runningDailyBudgetCents =
+        existingProposal.kind === "pauseCampaign" &&
+        spendsSharedBudget(budgets, {
+          budgetRef: liveBudget.budgetRef,
+          targetRef: existingProposal.targetRef,
+        })
+          ? 0
+          : liveBudget.runningDailyBudgetCents;
       // What the campaign counts for if this change fails.
       const previousTargetDailyBudgetCents = dailyBudgetBefore(
         budgets,
         commitmentRef,
-        liveBudget.runningDailyBudgetCents,
+        runningDailyBudgetCents,
+      );
+      // Until the change ran, the campaign counts for the higher budget. The room a pause or a lower
+      // budget makes is only there once the ad network has it.
+      const heldDailyBudgetCents = higherDailyBudget(
+        runningDailyBudgetCents,
+        existingProposal.kind === "pauseCampaign" ? 0 : existingProposal.proposedDailyBudgetCents,
+      );
+      const committedDailyBudgetCents = totalDailyBudgetWhile(
+        budgets,
+        commitmentRef,
+        heldDailyBudgetCents,
       );
 
       const makeApprovedEvent = () =>
@@ -838,8 +864,8 @@ export class ApproveAdChangeDecision extends Domain.Decision(ApproveAdChange, {
             new AdAccountCommittedSpendUpdated({
               adAccountId: existingProposal.adAccountId,
               changeId: cmd.proposalId,
-              committedDailyBudgetCents: totalDailyBudgetWith(budgets, commitmentRef, 0),
-              targetDailyBudgetCents: 0,
+              committedDailyBudgetCents,
+              targetDailyBudgetCents: heldDailyBudgetCents,
               targetRef: commitmentRef,
               workspaceId: cmd.workspaceId,
             }),
@@ -932,22 +958,18 @@ export class ApproveAdChangeDecision extends Domain.Decision(ApproveAdChange, {
         }
       }
 
-      // The new budget replaces what this campaign counted for, while separate campaigns still
-      // accumulate against the account's monthly spend ceiling.
-      const committedDailyBudgetCents = totalDailyBudgetWith(
-        budgets,
-        commitmentRef,
-        existingProposal.proposedDailyBudgetCents,
-      );
-
-      // Lowering the budget of a running campaign never adds spend, so it stays possible when the
-      // campaigns that already run are past the ceiling.
-      const lowersRunningCampaign =
+      // Lowering a budget that counts already never adds spend, so it stays possible when the
+      // campaigns that already run are past the ceiling, or were never read.
+      const lowersCountedBudget =
         existingProposal.kind === "updateBudget" &&
-        existingProposal.proposedDailyBudgetCents < liveBudget.runningDailyBudgetCents;
+        existingProposal.proposedDailyBudgetCents < previousTargetDailyBudgetCents;
+
+      if (!lowersCountedBudget && !connectedAccount.runningBudgetsRead) {
+        return yield* new AdRunningBudgetsUnread();
+      }
 
       if (
-        !lowersRunningCampaign &&
+        !lowersCountedBudget &&
         passesMonthlyCeiling({
           dailyBudgetCents: committedDailyBudgetCents,
           monthlySpendCeilingCents: connectedAccount.ceiling.monthlySpendCeilingCents,
@@ -978,7 +1000,7 @@ export class ApproveAdChangeDecision extends Domain.Decision(ApproveAdChange, {
             ...(isNewCampaign ? { campaignCreated: true as const } : {}),
             changeId: cmd.proposalId,
             committedDailyBudgetCents,
-            targetDailyBudgetCents: existingProposal.proposedDailyBudgetCents,
+            targetDailyBudgetCents: heldDailyBudgetCents,
             targetRef: commitmentRef,
             workspaceId: cmd.workspaceId,
           }),
@@ -1117,10 +1139,19 @@ export class RollbackAdChangeDecision extends Domain.Decision(RollbackAdChange, 
         }
       }
 
-      // Count what the rollback adds while it runs. A budget it lowers is released once it is done.
-      const committedDailyBudgetCents = addsSpend
-        ? totalDailyBudgetWith(budgets, commitmentRef, restoredDailyBudgetCents)
-        : connectedAccount.committedDailyBudgetCents;
+      // Until the rollback ran, the campaign counts for the higher budget, as for an approval.
+      const targetDailyBudgetCents = addsSpend
+        ? higherDailyBudget(dailyBudgetBeforeRollback, restoredDailyBudgetCents)
+        : dailyBudgetBeforeRollback;
+      const committedDailyBudgetCents = totalDailyBudgetWhile(
+        budgets,
+        commitmentRef,
+        targetDailyBudgetCents,
+      );
+
+      if (addsSpend && !connectedAccount.runningBudgetsRead) {
+        return yield* new AdRunningBudgetsUnread();
+      }
 
       if (
         addsSpend &&
@@ -1134,9 +1165,6 @@ export class RollbackAdChangeDecision extends Domain.Decision(RollbackAdChange, 
         return yield* spendRefused;
       }
 
-      const targetDailyBudgetCents = addsSpend
-        ? restoredDailyBudgetCents
-        : dailyBudgetBeforeRollback;
       // A campaign can have been started or stopped since the approval, so what it counted for then
       // doesn't matter. Lowering its budget leaves it on the restored one.
       const dailyBudgetAfterRollback =
@@ -1168,7 +1196,7 @@ export class RollbackAdChangeDecision extends Domain.Decision(RollbackAdChange, 
             workspaceId: cmd.workspaceId,
           }),
         ),
-        ...(changedBudget || addsSpend
+        ...(existingProposal.kind !== "addNegativeKeyword"
           ? [
               account.record(
                 new AdAccountCommittedSpendUpdated({

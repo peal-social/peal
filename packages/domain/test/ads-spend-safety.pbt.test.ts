@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { checkProperty, gen } from "@anomaly/tear/pbt";
 import type { AdChangeProposalId } from "@peal/shared/Ids";
 import * as Effect from "effect/Effect";
-import { HOUR_MS, makeAdsWorld } from "./support/adNetwork.ts";
+import { adAccountId, HOUR_MS, makeAdsWorld } from "./support/adNetwork.ts";
 
 const DAYS_LEFT = 10;
 const MONTHLY_CEILING = 300_000;
@@ -17,7 +17,7 @@ const step = gen.record({
   // Close to the limits, so most changes run and any two campaigns can pass the ceiling together.
   dailyBudgetCents: gen.constantFrom(0, 4000, 9000, 12_000, 15_000, 18_000, 20_000, 24_000),
   // How the server or the ad network lets go of a change after it was written.
-  ending: gen.constantFrom("ran", "ran", "ran", "interrupted", "noAnswer"),
+  ending: gen.constantFrom("ran", "ran", "ran", "interrupted", "noAnswer", "refused"),
   hours: gen.int({ max: 30, min: 0 }),
   kind: gen.constantFrom(
     "updateBudget",
@@ -31,6 +31,7 @@ const step = gen.record({
     "sync",
     "proposeForLater",
     "approveOldest",
+    "freeThenSpend",
     "pausedOutsidePeal",
     "loweredOutsidePeal",
   ),
@@ -131,6 +132,36 @@ describe("ad spend safety over any sequence of approvals, rollbacks, restarts an
                   });
                   waiting.push({ dailyBudgetCents: next.dailyBudgetCents, proposalId });
                 }
+              } else if (next.kind === "freeThenSpend") {
+                // One campaign makes room and another takes it, approved before either of them ran.
+                const both = [
+                  {
+                    dailyBudgetCents: next.dailyBudgetCents > 9000 ? 0 : next.dailyBudgetCents,
+                    kind: next.dailyBudgetCents > 9000 ? "pauseCampaign" : "updateBudget",
+                    targetRef: next.age < 2 ? "camp_1" : "camp_2",
+                  },
+                  {
+                    dailyBudgetCents: next.dailyBudgetCents > 9000 ? next.dailyBudgetCents : 18_000,
+                    kind: "resumeCampaign",
+                    targetRef: next.age < 2 ? "camp_2" : "camp_1",
+                  },
+                ] as const;
+                const proposed = yield* Effect.forEach(
+                  both,
+                  (change) =>
+                    world
+                      .propose({ ...change, id: `prop_${String(index)}_${change.targetRef}` })
+                      .pipe(Effect.map((proposalId) => ({ change, proposalId }))),
+                  { concurrency: 1 },
+                );
+                world.hooks.refusals = next.ending === "refused" ? 1 : 0;
+                for (const { change, proposalId } of proposed) {
+                  yield* world.approve(proposalId, {
+                    seenDailyBudgetCents: change.dailyBudgetCents,
+                  });
+                }
+                yield* world.settle;
+                world.hooks.refusals = 0;
               } else if (next.kind === "approveOldest") {
                 const oldest = waiting.shift();
                 if (oldest !== undefined) {
@@ -146,6 +177,7 @@ describe("ad spend safety over any sequence of approvals, rollbacks, restarts an
               ) {
                 world.hooks.interrupt = next.ending === "interrupted";
                 world.hooks.failAfterWrite = next.ending === "noAnswer";
+                world.hooks.refusals = next.ending === "refused" ? 1 : 0;
                 const done = yield* world.change({
                   dailyBudgetCents: next.dailyBudgetCents,
                   id: `prop_${String(index)}`,
@@ -154,10 +186,17 @@ describe("ad spend safety over any sequence of approvals, rollbacks, restarts an
                 });
                 world.hooks.interrupt = false;
                 world.hooks.failAfterWrite = false;
+                world.hooks.refusals = 0;
                 if (done.rejected === null) {
                   (next.ending === "interrupted" ? interrupted : verified).push(done.proposalId);
                 }
               }
+
+              // Nobody raises a budget outside Peal here, so what runs is never more than what counts.
+              const { accounts } = yield* world.view;
+              expect(accounts[adAccountId]?.committedDailyBudgetCents ?? 0).toBeGreaterThanOrEqual(
+                running(),
+              );
 
               for (const [position, campaign] of CAMPAIGNS.entries()) {
                 const was = before[position];

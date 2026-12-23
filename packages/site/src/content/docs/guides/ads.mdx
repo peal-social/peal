@@ -26,6 +26,10 @@ To act on campaigns from Peal, an owner on the Pro plan or higher does this once
 
 Peal refuses any change that would go past either limit, even if an owner approves it. Campaigns that already run count toward the monthly ceiling, including the ones you started outside Peal. Peal reads their daily budgets each time it syncs your results. Lifetime budgets count only once they're spent, and TikTok GMV Max campaigns aren't read, so leave room for those.
 
+Peal needs that first sync before anyone can approve a change that adds spend. After you connect an account, it can take up to 30 minutes. You can pause a campaign or lower its budget right away.
+
+A pause or a lower budget makes room under the ceiling once the ad network has it, not when you approve it.
+
 Two more limits keep changes gradual:
 
 - A daily budget can't move by more than 50% in 24 hours. Several small changes add up.
@@ -87,6 +91,7 @@ A rollback is a change too. Approved writes have to be on, and if it would spend
 | **Exceeds spend ceiling**        | Lower the budget, or have an owner raise the cap.                                          |
 | **Changes too much in 24 hours** | Propose a smaller step, or have an owner raise the limit.                                  |
 | **Current budget not confirmed** | Wait a minute and refresh the page. If it stays, reject the proposal and propose it again. |
+| **Running campaigns not read**   | Wait for the next sync, up to 30 minutes. If it stays, reconnect the ad account.           |
 | **Currency unknown**             | Reconnect the ad account so Peal can read its currency.                                    |
 
 Through the API, a change of more than 20% also comes back with `learningPhaseWarning`, because it can reset the ad network's learning. You can still approve it.

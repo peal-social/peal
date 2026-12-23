@@ -18,9 +18,9 @@ let dailyCap = 0;
 let monthlyCeiling = 0;
 let status: SheetStatus = "absent";
 let proposedBudget = 0;
-let liveBudget = 1;
-let previousBudget = 1;
-let approvedFrom = 1;
+let liveBudget = 2;
+let previousBudget = 2;
+let approvedFrom = 2;
 let approvedBudget = 0;
 let firstRunStarted = false;
 let everRejected = false;
@@ -30,11 +30,15 @@ let raisedAboveDailyCap = false;
 let ranAnotherAmountThanApproved = false;
 let rolledBackWithoutVerification = false;
 let forgotAWrittenChange = false;
+/** What the campaign counts for in the account. Room for other campaigns is measured from it. */
+let countedBudget = 2;
+let runningBudgetsRead = false;
+let raisedBeforeAnySync = false;
 
 export const updateAdAccountSafety = (
   writes: boolean,
-  nextDailyCap: 0 | 1 | 2,
-  nextMonthlyCeiling: 0 | 1 | 2,
+  nextDailyCap: 0 | 1 | 2 | 3,
+  nextMonthlyCeiling: 0 | 1 | 2 | 3,
 ) => {
   if (nextDailyCap > nextMonthlyCeiling) return;
   enableWrites = writes;
@@ -42,18 +46,28 @@ export const updateAdAccountSafety = (
   monthlyCeiling = nextMonthlyCeiling;
 };
 
-export const proposeAdChange = (budget: 1 | 2) => {
+/** Every sync reads what runs. It doesn't replace a budget whose change still has to run. */
+export const syncRunningBudgets = () => {
+  runningBudgetsRead = true;
+  if (status !== "approved") countedBudget = liveBudget;
+};
+
+export const proposeAdChange = (budget: 1 | 2 | 3) => {
   if (status !== "absent") return;
   status = "pendingApproval";
   proposedBudget = budget;
 };
 
 /** `seenBudget` is `expectedDailyBudgetCents`: the amount on the card the owner approved. */
-export const approveAdChange = (seenBudget: 1 | 2) => {
+export const approveAdChange = (seenBudget: 1 | 2 | 3) => {
   if (status !== "pendingApproval") return;
   if (!enableWrites) return;
   if (seenBudget !== proposedBudget) return;
   if (proposedBudget > dailyCap || proposedBudget > monthlyCeiling) return;
+  if (proposedBudget >= countedBudget && !runningBudgetsRead) return;
+  if (proposedBudget > countedBudget && !runningBudgetsRead) raisedBeforeAnySync = true;
+  // A lower budget makes room once it ran, not now.
+  if (proposedBudget > countedBudget) countedBudget = proposedBudget;
   approvedBudget = seenBudget;
   approvedFrom = liveBudget;
   status = "approved";
@@ -69,6 +83,7 @@ export const executeAdChange = (stopsAfterWriting: boolean) => {
     // Only a first run knows that nothing was written, so only it may give the budget back.
     if (!firstRunStarted && liveBudget !== approvedFrom) forgotAWrittenChange = true;
     status = "failed";
+    if (!firstRunStarted) countedBudget = approvedFrom;
     return;
   }
 
@@ -80,6 +95,7 @@ export const executeAdChange = (stopsAfterWriting: boolean) => {
   previousBudget = liveBudget === proposedBudget ? approvedFrom : liveBudget;
   liveBudget = proposedBudget;
   if (stopsAfterWriting) return;
+  countedBudget = proposedBudget;
   status = "verified";
 };
 
@@ -93,11 +109,13 @@ export const rollbackAdChange = () => {
   if (status !== "verified") return;
   if (!enableWrites) return;
   if (previousBudget > liveBudget && previousBudget > dailyCap) return;
+  if (previousBudget > countedBudget && !runningBudgetsRead) return;
 
   if (!enableWrites) wroteWhileReadOnly = true;
   if (approvedBudget === 0) rolledBackWithoutVerification = true;
   if (previousBudget > liveBudget && previousBudget > dailyCap) raisedAboveDailyCap = true;
   liveBudget = previousBudget;
+  countedBudget = previousBudget;
   status = "rolledBack";
   everRolledBack = true;
 };
@@ -112,3 +130,5 @@ export const noRollbackBeforeVerification = () => !rolledBackWithoutVerification
 export const rollbackReturnsToTheApprovedStart = () =>
   previousBudget === approvedFrom || status === "pendingApproval" || status === "absent";
 export const writtenChangesStayCounted = () => !forgotAWrittenChange;
+export const whatRunsIsAlwaysCounted = () => countedBudget >= liveBudget;
+export const noRaiseBeforeAnySync = () => !raisedBeforeAnySync;

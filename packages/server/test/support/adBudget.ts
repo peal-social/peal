@@ -1,4 +1,25 @@
+import { PealApi, SyncAdAccountMonthSpend } from "@peal/domain";
+import type { AdAccountId, WorkspaceId } from "@peal/shared/Ids";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { AuthService } from "../../src/auth/AuthService.ts";
+
+/** The first metrics sync of an ad account, which finds no campaign running. */
+export const syncIdleAdAccount = (workspaceId: WorkspaceId, adAccountId: AdAccountId) =>
+  Effect.gen(function* () {
+    const auth = yield* AuthService;
+    const peal = yield* PealApi.Client;
+    yield* peal.SyncAdAccountMonthSpend(
+      new SyncAdAccountMonthSpend({
+        adAccountId,
+        currentMonthSpendCents: 0,
+        running: { budgets: [], readAtMs: yield* Clock.currentTimeMillis },
+        workspaceId,
+      }),
+      { headers: yield* auth.internalSystemHeaders("metrics-sync-worker") },
+    );
+  });
 
 const CurrentBudgetEnvelope = Schema.Struct({
   data: Schema.Struct({ currentDailyBudgetMinorUnits: Schema.NullOr(Schema.Finite) }),

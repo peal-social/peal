@@ -26,6 +26,8 @@ export const AdCents = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 export class AdAccountNotFound extends Domain.Rejection("AdAccountNotFound") {}
 export class AdAccountDisconnectedError extends Domain.Rejection("AdAccountDisconnectedError") {}
 export class AdAccountCurrencyUnknown extends Domain.Rejection("AdAccountCurrencyUnknown") {}
+/** No sync has read which daily budgets run, so nobody knows how much room is left. */
+export class AdRunningBudgetsUnread extends Domain.Rejection("AdRunningBudgetsUnread") {}
 export class InvalidSpendCeiling extends Domain.Rejection("InvalidSpendCeiling") {}
 export class AdAccountNotApprovedForWrites extends Domain.Rejection(
   "AdAccountNotApprovedForWrites",
@@ -88,7 +90,10 @@ export class AdAccountCommittedSpendUpdated extends Domain.Event("AdAccountCommi
   ),
   /** Set when the update is for a campaign Peal creates. */
   campaignCreated: Schema.optionalKey(Schema.Literal(true)),
-  /** The approval or rollback that still has to run. Absent when nothing is under way. */
+  /**
+   * The approval or rollback that still has to run. The campaign then counts for at least what it
+   * did before. Absent when nothing is under way.
+   */
   changeId: Schema.optionalKey(Schema.NonEmptyString),
   committedDailyBudgetCents: AdCents,
   targetDailyBudgetCents: AdCents,
@@ -202,11 +207,13 @@ export class ReleaseAdAccountCommittedSpend extends Domain.Command(
 
 /** Sent by the ads executor once an approved change or a rollback ran or failed. */
 export class SettleAdAccountChange extends Domain.Command("SettleAdAccountChange", {
-  events: [AdAccountChangeSettled],
+  events: [AdAccountChangeSettled, AdAccountCommittedSpendUpdated],
   input: {
     adAccountId: AdAccountId,
     budgetChanged: Schema.optionalKey(Schema.Boolean),
     changeId: Schema.NonEmptyString,
+    /** What the campaign counts for from now on. Left out, it keeps what it counted for. */
+    dailyBudgetCents: Schema.optionalKey(AdCents),
     targetRef: Schema.NonEmptyString,
     workspaceId: WorkspaceId,
   },
@@ -246,8 +253,9 @@ export class AdoptAdAccountChangeLimits extends Domain.Command("AdoptAdAccountCh
 }) {}
 
 /**
- * The daily budget Peal gave a campaign. It counts instead of what the ad network reported, until a
- * sync that started after the change was over.
+ * The daily budget a campaign counts for because of Peal. While a change waits to run, that is the
+ * higher of the budget before and after it. It counts instead of what the ad network reported, until
+ * a sync that started after the change was over.
  */
 export const CommittedTargetBudget = Schema.Struct({
   /** The change that still has to run, or empty. No sync replaces the budget before it is over. */
@@ -270,6 +278,9 @@ export const sumCommittedTargetBudgets = (budgets: readonly CommittedTargetBudge
   return total;
 };
 
+/** What a campaign counts for while a change to it waits to run. */
+export const higherDailyBudget = (before: number, after: number): number => Math.max(before, after);
+
 /** The committed total, which is never less than what Peal's own budgets add up to. */
 const coveringTotal = (total: number, budgets: readonly CommittedTargetBudget[]): number => {
   const own = sumCommittedTargetBudgets(budgets);
@@ -288,19 +299,50 @@ export const committedBudgetsOf = (account: CommittedBudgets): CommittedBudgets 
   runningBudgets: account.runningBudgets,
 });
 
-/** What one campaign spends a day: what Peal last gave it, or else what the last sync reported. */
-export const dailyBudgetOf = (account: CommittedBudgets, targetRef: string): number =>
-  (
-    account.committedTargetBudgets.find((entry) => entry.targetRef === targetRef) ??
-    account.runningBudgets.find((entry) => entry.targetRef === targetRef)
-  )?.dailyBudgetCents ?? 0;
+/** What Peal gave a campaign last, or `0` when it is only known from a sync. */
+export const ownDailyBudgetOf = (
+  budgets: readonly CommittedTargetBudget[],
+  targetRef: string,
+): number => {
+  let own = 0;
+
+  for (const entry of budgets) {
+    if (entry.targetRef === targetRef) {
+      own = entry.dailyBudgetCents;
+    }
+  }
+
+  return own;
+};
+
+/**
+ * What one campaign spends a day: what Peal last gave it, or else what the last sync reported. While
+ * a change waits to run, the campaign may still be on either, so the higher one counts.
+ */
+export const dailyBudgetOf = (account: CommittedBudgets, targetRef: string): number => {
+  const own = account.committedTargetBudgets.find((entry) => entry.targetRef === targetRef);
+  const reported =
+    account.runningBudgets.find((entry) => entry.targetRef === targetRef)?.dailyBudgetCents ?? 0;
+
+  if (own === undefined) {
+    return reported;
+  }
+
+  return own.changeId === ""
+    ? own.dailyBudgetCents
+    : higherDailyBudget(own.dailyBudgetCents, reported);
+};
 
 /**
  * Adds up what an account spends a day: what Peal gave its campaigns, and every other budget the
  * last sync saw running.
  */
 export const totalDailyBudget = (account: CommittedBudgets): number => {
-  let total = sumCommittedTargetBudgets(account.committedTargetBudgets);
+  let total = 0;
+
+  for (const entry of account.committedTargetBudgets) {
+    total += dailyBudgetOf(account, entry.targetRef);
+  }
 
   for (const budget of account.runningBudgets) {
     if (!account.committedTargetBudgets.some((entry) => entry.targetRef === budget.targetRef)) {
@@ -324,6 +366,35 @@ export const totalDailyBudgetWith = (
     ],
     runningBudgets: account.runningBudgets,
   });
+
+/** The account's daily total while a change to a campaign waits to run. */
+export const totalDailyBudgetWhile = (
+  account: CommittedBudgets,
+  targetRef: string,
+  dailyBudgetCents: number,
+): number =>
+  totalDailyBudgetWith(
+    account,
+    targetRef,
+    higherDailyBudget(dailyBudgetOf(account, targetRef), dailyBudgetCents),
+  );
+
+/** The account's daily total once a change is over and its campaign counts for this budget. */
+export const totalDailyBudgetOnceSettled = (
+  account: CommittedBudgets,
+  change: { readonly changeId: string; readonly targetRef: string },
+  dailyBudgetCents: number,
+): number =>
+  totalDailyBudgetWith(
+    {
+      committedTargetBudgets: account.committedTargetBudgets.filter(
+        (entry) => entry.changeId !== change.changeId,
+      ),
+      runningBudgets: account.runningBudgets,
+    },
+    change.targetRef,
+    dailyBudgetCents,
+  );
 
 /** The budgets a sync doesn't replace: their change was not over when the ad network was read. */
 export const budgetsNewerThan = (
@@ -375,6 +446,32 @@ export const settleTargetBudget = (
       ];
 };
 
+/**
+ * Whether the end of a change gives a campaign another amount than it counts for now. A change that
+ * was replaced by a later one on the same campaign no longer has an amount of its own. If it ran
+ * after that later one, the campaign counts for at least what it set.
+ */
+export const settlesOnAnotherBudget = (
+  account: CommittedBudgets,
+  change: {
+    readonly budgetChanged: boolean | undefined;
+    readonly changeId: string;
+    readonly targetRef: string;
+  },
+  dailyBudgetCents: number,
+): boolean => {
+  const held = account.committedTargetBudgets.find((entry) => entry.changeId === change.changeId);
+  if (held !== undefined) {
+    return dailyBudgetOf(account, held.targetRef) !== dailyBudgetCents;
+  }
+
+  return (
+    change.budgetChanged === true &&
+    !awaitsChange(account.committedTargetBudgets, change.targetRef) &&
+    dailyBudgetCents > dailyBudgetOf(account, change.targetRef)
+  );
+};
+
 /** Whether a month passes the owner's ceiling when an account spends this much on each day left. */
 export const passesMonthlyCeiling = (month: {
   readonly dailyBudgetCents: number;
@@ -388,6 +485,13 @@ export const passesMonthlyCeiling = (month: {
 export const isSharedBudget = (account: CommittedBudgets, budgetRef: string): boolean =>
   account.runningBudgets.some((entry) => entry.targetRef === budgetRef);
 
+/** Whether what a campaign runs on counts under a budget it shares, and not under the campaign. */
+export const spendsSharedBudget = (
+  account: CommittedBudgets,
+  campaign: { readonly budgetRef: string; readonly targetRef: string },
+): boolean =>
+  campaign.budgetRef !== campaign.targetRef && isSharedBudget(account, campaign.budgetRef);
+
 /** What a campaign counts for again when a change to it fails. */
 export const dailyBudgetBefore = (
   account: CommittedBudgets,
@@ -398,8 +502,10 @@ export const dailyBudgetBefore = (
 /** Whether a sync brings the same running budgets again and replaces none of Peal's own. */
 export const isSameRead = (
   account: CommittedBudgets,
+  wasRead: boolean,
   read: typeof RunningBudgetsRead.Type,
 ): boolean =>
+  wasRead &&
   budgetsNewerThan(account.committedTargetBudgets, read.readAtMs).length ===
     account.committedTargetBudgets.length &&
   account.runningBudgets.length === read.budgets.length &&
@@ -496,7 +602,10 @@ export const rememberBudgetChange = (
   },
 ];
 
-/** Confirms a budget change that ran, and forgets one that didn't. */
+/**
+ * Confirms a budget change that ran, and forgets one that didn't. A rollback can be tried again under
+ * the same id. Only the last try is forgotten then: an earlier one may have run without an answer.
+ */
 export const settleBudgetChange = (
   recent: readonly RecentBudgetChange[],
   changeId: string,
@@ -506,12 +615,26 @@ export const settleBudgetChange = (
     return recent;
   }
 
-  return budgetChanged
-    ? recent.map((change) =>
-        change.changeId === changeId ? { ...change, confirmed: true } : change,
-      )
-    : recent.filter((change) => change.changeId !== changeId || change.confirmed);
+  if (budgetChanged) {
+    return recent.map((change) =>
+      change.changeId === changeId ? { ...change, confirmed: true } : change,
+    );
+  }
+
+  const last = recent.findLastIndex((change) => change.changeId === changeId && !change.confirmed);
+
+  return recent.filter((_, index) => index !== last);
 };
+
+/** Whether the account still waits to hear how a change ended. */
+export const isOpenChange = (
+  account: CommittedBudgets,
+  recent: readonly RecentBudgetChange[],
+  change: { readonly budgetChanged: boolean | undefined; readonly changeId: string },
+): boolean =>
+  account.committedTargetBudgets.some((entry) => entry.changeId === change.changeId) ||
+  (change.budgetChanged !== undefined &&
+    recent.some((earlier) => earlier.changeId === change.changeId && !earlier.confirmed));
 
 /** Adds a campaign creation and forgets the ones older than 24 hours. */
 export const rememberCampaignCreated = (
@@ -547,6 +670,8 @@ export const AdAccountState = Schema.Union([
     runningBudgets: Schema.Array(RunningDailyBudget).pipe(
       Schema.withDecodingDefaultKey(Effect.succeed([])),
     ),
+    /** Whether a sync read `runningBudgets` since the account was connected. */
+    runningBudgetsRead: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
     status: AdAccountStatus,
     vaultRef: Schema.NullOr(Schema.NonEmptyString),
     workspaceId: WorkspaceId,
@@ -769,25 +894,41 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
         return yield* new AdAccountNotFound();
       }
 
-      const isOpen =
-        state.committedTargetBudgets.some((entry) => entry.changeId === cmd.changeId) ||
-        (cmd.budgetChanged !== undefined &&
-          state.recentBudgetChanges.some(
-            (change) => change.changeId === cmd.changeId && !change.confirmed,
-          ));
-
-      if (!isOpen) {
-        return [];
-      }
+      const budgets = committedBudgetsOf(state);
+      const settled = {
+        budgetChanged: cmd.budgetChanged,
+        changeId: cmd.changeId,
+        targetRef: cmd.targetRef,
+      };
 
       return [
-        new AdAccountChangeSettled({
-          adAccountId: cmd.adAccountId,
-          ...(cmd.budgetChanged !== undefined ? { budgetChanged: cmd.budgetChanged } : {}),
-          changeId: cmd.changeId,
-          targetRef: cmd.targetRef,
-          workspaceId: cmd.workspaceId,
-        }),
+        ...(isOpenChange(budgets, state.recentBudgetChanges, settled)
+          ? [
+              new AdAccountChangeSettled({
+                adAccountId: cmd.adAccountId,
+                ...(cmd.budgetChanged !== undefined ? { budgetChanged: cmd.budgetChanged } : {}),
+                changeId: cmd.changeId,
+                targetRef: cmd.targetRef,
+                workspaceId: cmd.workspaceId,
+              }),
+            ]
+          : []),
+        ...(cmd.dailyBudgetCents !== undefined &&
+        settlesOnAnotherBudget(budgets, settled, cmd.dailyBudgetCents)
+          ? [
+              new AdAccountCommittedSpendUpdated({
+                adAccountId: cmd.adAccountId,
+                committedDailyBudgetCents: totalDailyBudgetOnceSettled(
+                  budgets,
+                  settled,
+                  cmd.dailyBudgetCents,
+                ),
+                targetDailyBudgetCents: cmd.dailyBudgetCents,
+                targetRef: cmd.targetRef,
+                workspaceId: cmd.workspaceId,
+              }),
+            ]
+          : []),
       ];
     }),
     SyncAdAccountMonthSpend: Effect.fn(function* (state, cmd) {
@@ -807,7 +948,7 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
       if (
         state.currentMonthSpendCents === cmd.currentMonthSpendCents &&
         (cmd.currency === undefined || state.currency === cmd.currency) &&
-        (running === undefined || isSameRead(budgets, running))
+        (running === undefined || isSameRead(budgets, state.runningBudgetsRead, running))
       ) {
         return [];
       }
@@ -867,7 +1008,14 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
         ...state.committedTargetBudgets.filter((entry) => entry.targetRef !== event.targetRef),
         {
           changeId: event.changeId ?? "",
-          dailyBudgetCents: event.targetDailyBudgetCents,
+          // A change that waits to run doesn't lower what the campaign counted for before.
+          dailyBudgetCents:
+            event.changeId === undefined
+              ? event.targetDailyBudgetCents
+              : higherDailyBudget(
+                  ownDailyBudgetOf(state.committedTargetBudgets, event.targetRef),
+                  event.targetDailyBudgetCents,
+                ),
           settledAtMs: DateTime.toEpochMillis(at),
           started: false,
           targetRef: event.targetRef,
@@ -928,6 +1076,8 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
             monthlySpendCeilingCents: 0,
           },
           ...(resolvedCurrency !== undefined ? { currency: resolvedCurrency } : {}),
+          // Nothing was read while the account was disconnected.
+          runningBudgetsRead: false,
         };
       }
 
@@ -948,6 +1098,7 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
         currentMonthSpendCents: 0,
         recentBudgetChanges: [],
         runningBudgets: [],
+        runningBudgetsRead: false,
       };
     },
     AdAccountDisconnected: (state) =>
@@ -995,6 +1146,7 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
         committedTargetBudgets: nextTargets,
         currentMonthSpendCents: event.currentMonthSpendCents,
         runningBudgets: event.running?.budgets ?? state.runningBudgets,
+        runningBudgetsRead: event.running === undefined ? state.runningBudgetsRead : true,
       };
     },
     AdAccountWriteStarted: (state, event) => {

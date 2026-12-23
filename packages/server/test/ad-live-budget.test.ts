@@ -5,6 +5,7 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import type { AdNetworkAdapter } from "../src/adapters/ads/AdAdapter.ts";
+import { previousValueBeforeAnyRun } from "../src/adapters/ads/AdAdapter.ts";
 import { makeGoogleAdsAdapter } from "../src/adapters/ads/GoogleAdsAdapter.ts";
 import { makeMetaAdsAdapter } from "../src/adapters/ads/MetaAdsAdapter.ts";
 import { makeTikTokAdsAdapter } from "../src/adapters/ads/TikTokAdsAdapter.ts";
@@ -336,6 +337,47 @@ describe.each(
     const first = await apply();
     expect(first.previousValueSnapshot).toBe(network.budgetSnapshot(10_000));
     expect(await apply()).toEqual(first);
+  });
+
+  test("a resume that ran before is rolled back to a paused campaign", async () => {
+    const network = make();
+    // The campaign runs already: an earlier run of the same resume started it.
+    const again = await Effect.runPromise(
+      network.adapter.applyAndVerify({
+        credentials: credentialsFor(network),
+        field: "status",
+        kind: "resumeCampaign",
+        proposedDailyBudgetCents: 10_000,
+        proposedValue: "Active",
+        targetRef: network.targetRef,
+      }),
+    );
+    expect(again.previousValueSnapshot).toBe(network.runningSnapshot);
+    const previousValueSnapshot = previousValueBeforeAnyRun(
+      network.adapter.network,
+      "resumeCampaign",
+      again,
+    );
+    expect(previousValueSnapshot).not.toBe(network.runningSnapshot);
+    expect(
+      previousValueBeforeAnyRun(network.adapter.network, "pauseCampaign", {
+        liveVerifiedValue: previousValueSnapshot,
+        previousValueSnapshot,
+      }),
+    ).toBe(network.runningSnapshot);
+
+    // No limit refuses it: it stops the campaign, and the adapter knows the status by that name.
+    const writes = network.writes();
+    await Effect.runPromise(
+      network.adapter.rollbackChange({
+        credentials: credentialsFor(network),
+        field: "status",
+        maxDailyBudgetCents: 0,
+        previousValueSnapshot,
+        targetRef: network.targetRef,
+      }),
+    );
+    expect(network.writes()).toBe(writes + 1);
   });
 
   test("does not roll back to a budget above the limit it was given", async () => {

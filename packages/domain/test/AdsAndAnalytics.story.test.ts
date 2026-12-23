@@ -155,6 +155,35 @@ const expectRollbackStart = (
   }),
 ];
 
+const nothingRuns = { budgets: [], readAtMs: 0 };
+
+/** The first sync after an account is connected. It finds no campaign running. */
+const expectFirstSync = (
+  adAccountId: AdAccountId,
+  workspaceId: WorkspaceId,
+  currentMonthSpendCents = 0,
+) => [
+  Story.provide(CurrentActor, system("metrics-sync")),
+  Story.when(
+    new SyncAdAccountMonthSpend({
+      adAccountId,
+      currentMonthSpendCents,
+      running: nothingRuns,
+      workspaceId,
+    }),
+  ),
+  Story.then(
+    AdAccount.ref(adAccountId),
+    new AdAccountMonthSpendSynced({
+      activeDailyBudgetCents: 0,
+      adAccountId,
+      currentMonthSpendCents,
+      running: nothingRuns,
+      workspaceId,
+    }),
+  ),
+];
+
 const adsStory = Story.make(Ads, {
   layer: AdsHandlers.pipe(Layer.provide(NoopPublishDispatcher)),
   stub: [AdExecutor],
@@ -217,6 +246,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
           }),
         ),
         Story.replied({ adAccountId }),
+        ...expectFirstSync(adAccountId, wsId),
         // MCP agent with `ads:propose` proposes a budget change
         Story.provide(
           CurrentActor,
@@ -1168,7 +1198,12 @@ describe("Ads Change Sheet & Analytics separation", () => {
           wsId,
           (view) => view.accounts[adAccountId]?.currentMonthSpendCents === 40_000,
         ),
-        // Re-enable writes after reconnect
+        // The next sync reads what runs again, and writes are back on
+        ...expectFirstSync(adAccountId, wsId, 40_000),
+        Story.provide(
+          CurrentActor,
+          humanMember(wsId, ownerId, "owner", false, { remainingDaysInMonth: 20 }),
+        ),
         Story.when(
           new ConfigureAdAccountWrites({
             adAccountId,
@@ -1474,6 +1509,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
         }),
       ),
       Story.replied({ adAccountId }),
+      ...expectFirstSync(adAccountId, wsId),
       // 10 days left in month, $100/day cap, $900/mo ceiling
       Story.provide(
         CurrentActor,
@@ -2012,6 +2048,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
           }),
         ),
         Story.replied({ adAccountId }),
+        ...expectFirstSync(adAccountId, ws),
         Story.provide(
           CurrentActor,
           humanMember(ws, owner, "owner", false, { remainingDaysInMonth: 10 }),
@@ -2653,7 +2690,8 @@ describe("Ads Change Sheet & Analytics separation", () => {
           new AdAccountCommittedSpendUpdated({
             adAccountId,
             changeId: propPauseZeroCap,
-            committedDailyBudgetCents: 5000,
+            // Camp A counts until the pause ran
+            committedDailyBudgetCents: 10_000,
             targetDailyBudgetCents: 0,
             targetRef: "campaign:camp_a",
             workspaceId: ws,
@@ -2685,6 +2723,13 @@ describe("Ads Change Sheet & Analytics separation", () => {
             adAccountId,
             budgetChanged: true,
             changeId: propPauseZeroCap,
+            targetRef: "campaign:camp_a",
+            workspaceId: ws,
+          }),
+          new AdAccountCommittedSpendUpdated({
+            adAccountId,
+            committedDailyBudgetCents: 5000,
+            targetDailyBudgetCents: 0,
             targetRef: "campaign:camp_a",
             workspaceId: ws,
           }),
@@ -2855,15 +2900,18 @@ describe("Ads Change Sheet & Analytics separation", () => {
             adAccountId,
             currency: "JPY",
             currentMonthSpendCents: 12_000,
+            running: nothingRuns,
             workspaceId: ws,
           }),
         ),
         Story.then(
           accountRef,
           new AdAccountMonthSpendSynced({
+            activeDailyBudgetCents: 0,
             adAccountId,
             currency: "JPY",
             currentMonthSpendCents: 12_000,
+            running: nothingRuns,
             workspaceId: ws,
           }),
         ),

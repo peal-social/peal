@@ -243,6 +243,8 @@ const AD_REJECTION_MESSAGES = new Map(
       "This ad account already created as many campaigns as it may in 24 hours.",
     AdChangeAmountMismatch:
       "The daily budget you approved isn't the one this change sets. Refresh the page and check it again.",
+    AdRunningBudgetsUnread:
+      "Peal hasn't read the campaigns that already run in this ad account. Try again after the next sync, within 30 minutes. If it stays, reconnect the account.",
     AdSpendCeilingExceeded: "This goes past the ad account's daily cap or monthly ceiling.",
   }),
 );

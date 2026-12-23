@@ -21,6 +21,8 @@ export class AdExecutor extends Domain.ExternalSystem("AdExecutor", {
       currentDailyBudgetCents: Schema.optionalKey(Schema.Int),
       field: Schema.NonEmptyString,
       kind: AdChangeKind,
+      /** Set when an earlier run may have made this change already, so the live state may be its own. */
+      mayHaveRunBefore: Schema.optionalKey(Schema.Literal(true)),
       network: AdNetwork,
       proposalId: AdChangeProposalId,
       proposedDailyBudgetCents: Schema.Int,

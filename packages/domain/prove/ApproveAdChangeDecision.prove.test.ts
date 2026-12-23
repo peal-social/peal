@@ -11,7 +11,8 @@ import {
   reachedCampaignCreationLimit,
   rememberBudgetChange,
   rememberCampaignCreated,
-  totalDailyBudgetWith,
+  spendsSharedBudget,
+  totalDailyBudgetWhile,
 } from "../src/ads/AdAccount.aggregate.ts";
 import { ApproveAdChangeDecision } from "../src/ads/AdChangeProposal.aggregate.ts";
 import { proofTimeoutMs } from "./proof.ts";
@@ -34,7 +35,8 @@ describe("ApproveAdChangeDecision formal SMT proofs (Prove)", () => {
             reachedCampaignCreationLimit,
             rememberBudgetChange,
             rememberCampaignCreated,
-            totalDailyBudgetWith,
+            spendsSharedBudget,
+            totalDailyBudgetWhile,
           ],
           source: at("src/ads/AdChangeProposal.aggregate.ts"),
         });

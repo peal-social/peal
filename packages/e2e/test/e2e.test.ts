@@ -6,6 +6,7 @@ import {
   makeInitialWorkspaceSnapshot,
   WorkspaceSnapshotQuery,
 } from "@peal/app/workspace-data";
+import { PealApi, SyncAdAccountMonthSpend } from "@peal/domain";
 import {
   AdAdapterRegistryLive,
   AuthService,
@@ -34,7 +35,7 @@ import {
   makePublishDispatcherMemory,
   signStripeWebhookPayload,
 } from "@peal/server";
-import { ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
+import { AdAccountId, ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -127,8 +128,24 @@ const makeServerLayer = () => {
       Layer.provide(runtimeWithAuth)
     ),
     runtime,
+    runtimeWithAuth,
   };
 };
+
+/** The first metrics sync of the ad account, which finds no campaign running. */
+const syncIdleAdAccount = Effect.gen(function* syncIdleAdAccount() {
+  const auth = yield* AuthService;
+  const peal = yield* PealApi.Client;
+  yield* peal.SyncAdAccountMonthSpend(
+    new SyncAdAccountMonthSpend({
+      adAccountId: AdAccountId.make("ad_meta_1"),
+      currentMonthSpendCents: 0,
+      running: { budgets: [], readAtMs: Date.now() },
+      workspaceId: wsId,
+    }),
+    { headers: yield* auth.internalSystemHeaders("metrics-sync-worker") }
+  );
+});
 
 const makeUiLayer = (initialPath: string) =>
   Layer.mergeAll(
@@ -142,7 +159,7 @@ describe("Peal V2 End-to-End Journeys", () => {
     "enforces MCP propose-only Ads Change Sheet -> human owner HTTP approval -> live verification -> 1-click rollback",
     () =>
       Effect.gen(function* runAdsLifecycle() {
-        const { executor, layer, runtime } = makeServerLayer();
+        const { executor, layer, runtime, runtimeWithAuth } = makeServerLayer();
 
         const { dispose, handler } = HttpRouter.toWebHandler(layer, {
           disableLogger: true,
@@ -366,7 +383,9 @@ describe("Peal V2 End-to-End Journeys", () => {
 
         expect(configureWritesRes.status).toBe(200);
 
-        // 2d. Peal reads the campaign's live budget before anyone can approve a change to it
+        // 2d. Peal reads the campaign's live budget, and what runs in the account, before anyone
+        // can approve a change that adds spend
+        yield* syncIdleAdAccount.pipe(Effect.provide(runtimeWithAuth));
         yield* runtime.control.drain;
 
         // 3. Human owner approves -> AdChangeExecution policy executes & verifies live

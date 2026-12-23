@@ -22,10 +22,9 @@ const target = {
   workspaceId,
 };
 
-/** Runs an approved change and a rollback, and returns whether each reached the ad network. */
-const runOnPlan = async (tier: PlanTier) => {
-  const written: string[] = [];
-  const infra = Layer.mergeAll(
+/** The real executor on an ad network that writes down what it was told to do. */
+const makeInfra = (written: string[], billingEnabled = true, liveStatus = "ACTIVE") =>
+  Layer.mergeAll(
     Layer.succeed(RuntimeContext, {
       Type: "Peal.TestRuntimeContext",
       env: {},
@@ -34,7 +33,7 @@ const runOnPlan = async (tier: PlanTier) => {
       set: () => Effect.succeed(""),
     }),
     OperationalStoreMemory,
-    ServerConfigTest({ billingEnabled: true }),
+    ServerConfigTest({ billingEnabled }),
     Layer.succeed(AdCredentialStore, {
       resolve: () =>
         Effect.succeed({ accessToken: Redacted.make("synthetic"), externalAccountId: "act_1" }),
@@ -45,7 +44,7 @@ const runOnPlan = async (tier: PlanTier) => {
           Effect.sync(() => {
             written.push("apply");
 
-            return { liveVerifiedValue: "PAUSED", previousValueSnapshot: "ACTIVE" };
+            return { liveVerifiedValue: "PAUSED", previousValueSnapshot: liveStatus };
           }),
         fetchCampaignSnapshots: () => Effect.succeed([]),
         network: "meta" as const,
@@ -60,6 +59,10 @@ const runOnPlan = async (tier: PlanTier) => {
       }),
     }),
   );
+
+/** Runs an approved change and a rollback, and returns whether each reached the ad network. */
+const runOnPlan = async (tier: PlanTier) => {
+  const written: string[] = [];
   const outcomes = await Effect.runPromise(
     Effect.gen(function* () {
       const store = yield* OperationalStore;
@@ -86,7 +89,7 @@ const runOnPlan = async (tier: PlanTier) => {
         .pipe(Effect.result);
 
       return [Result.isSuccess(applied), Result.isSuccess(rolledBack)];
-    }).pipe(Effect.provide(AdExecutorLive.pipe(Layer.provideMerge(infra)))),
+    }).pipe(Effect.provide(AdExecutorLive.pipe(Layer.provideMerge(makeInfra(written))))),
   );
 
   return { outcomes, written };
@@ -98,4 +101,23 @@ test("an approved change and a rollback don't run once the plan lost ad changes"
     outcomes: [true, true],
     written: ["apply", "rollback"],
   });
+});
+
+test("a pause that may have run before doesn't take its own status for the previous one", async () => {
+  const pause = (rerun: { readonly mayHaveRunBefore?: true }, live: string) =>
+    Effect.runPromise(
+      Effect.flatMap(AdExecutor, (executor) =>
+        executor.applyAndVerify({
+          ...target,
+          ...rerun,
+          kind: "pauseCampaign",
+          proposedDailyBudgetCents: 0,
+          proposedValue: "Paused",
+        }),
+      ).pipe(Effect.provide(AdExecutorLive.pipe(Layer.provideMerge(makeInfra([], false, live))))),
+    );
+
+  expect((await pause({}, "PAUSED")).previousValueSnapshot).toBe("PAUSED");
+  expect((await pause({ mayHaveRunBefore: true }, "PAUSED")).previousValueSnapshot).toBe("ACTIVE");
+  expect((await pause({ mayHaveRunBefore: true }, "ACTIVE")).previousValueSnapshot).toBe("ACTIVE");
 });

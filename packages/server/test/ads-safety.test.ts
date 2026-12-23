@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
+import { AdAccountId, ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
@@ -35,7 +35,7 @@ import {
   makePublishDispatcherMemory,
 } from "../src/runtime/PealRuntime.ts";
 import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
-import { waitForCurrentBudget } from "./support/adBudget.ts";
+import { syncIdleAdAccount, waitForCurrentBudget } from "./support/adBudget.ts";
 
 const makeStubHttpClient = (
   handler: (
@@ -142,7 +142,7 @@ const makeAdsApiHarness = () =>
     const routesLayer = PealServerRoutes.pipe(Layer.provide(runtimeWithAuth));
     const { dispose, handler } = HttpRouter.toWebHandler(routesLayer);
 
-    return { dispose, handler, runtime, workspaceId };
+    return { dispose, handler, runtime, runtimeWithAuth, workspaceId };
   }).pipe(
     Effect.provide([
       AuthServiceMemory,
@@ -296,7 +296,8 @@ describe("PR #8 — Paid Ads safety containment, Option A native currencies, Tik
   });
 
   test("Paid ads REST endpoints enforce HumanSession on approvals/caps, split 20%/50% budget deltas, native ISO-4217 currency, and X Ads feature gate", async () => {
-    const { dispose, handler, runtime, workspaceId } = await Effect.runPromise(makeAdsApiHarness());
+    const { dispose, handler, runtime, runtimeWithAuth, workspaceId } =
+      await Effect.runPromise(makeAdsApiHarness());
     try {
       // Connect ad_eur_1 via HTTP on the shared handler runtime so background policies stay attached
       const connectRes = await handler(
@@ -321,6 +322,11 @@ describe("PR #8 — Paid Ads safety containment, Option A native currencies, Tik
         }),
       );
       expect(connectRes.status).toBe(200);
+      await Effect.runPromise(
+        syncIdleAdAccount(workspaceId, AdAccountId.make("ad_eur_1")).pipe(
+          Effect.provide(runtimeWithAuth),
+        ),
+      );
 
       // API key cannot configure safety ceilings -> 403 HUMAN_SESSION_REQUIRED
       const safetyBlocked = await handler(

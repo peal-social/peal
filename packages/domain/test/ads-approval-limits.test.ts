@@ -287,7 +287,7 @@ describe("new campaigns", () => {
       expect(raise.rejected).toBeNull();
       expect(created.rejected).toBeNull();
       expect(overCeiling.rejected).toBe("AdSpendCeilingExceeded");
-      expect((yield* world.view).accounts[adAccountId]?.committedDailyBudgetCents).toBe(60_000);
+      expect((yield* world.view).accounts[adAccountId]?.committedDailyBudgetCents).toBe(100_000);
     }).pipe(Effect.provide(world.layer));
   });
 });

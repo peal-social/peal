@@ -44,7 +44,7 @@ import {
   makePublishDispatcherMemory,
 } from "../src/runtime/PealRuntime.ts";
 import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
-import { waitForCurrentBudget } from "./support/adBudget.ts";
+import { syncIdleAdAccount, waitForCurrentBudget } from "./support/adBudget.ts";
 
 const ErrorEnvelopeSchema = Schema.Struct({
   error: Schema.Struct({
@@ -778,6 +778,7 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
             }),
             { headers: { authorization: "Bearer sess_owner_a" } },
           );
+          yield* syncIdleAdAccount(wsA, AdAccountId.make("ad_spend_1"));
         }).pipe(Effect.provide(runtimeWithAuth)),
       );
 

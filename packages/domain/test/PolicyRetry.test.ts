@@ -419,7 +419,6 @@ describe("Policy retry guards & pre-upgrade rollback safety", () => {
           failedRef,
           new AdChangeExecutionFailed({
             adAccountId,
-            commitmentRef: "campaign:camp_legacy",
             errorMessage: "upstream timeout",
             expectedTargetDailyBudgetCents: 7500,
             kind: "updateBudget",

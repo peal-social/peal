@@ -33,7 +33,7 @@ import {
 } from "../src/runtime/PealRuntime.ts";
 import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { syncWorkspaceMetricsOnce } from "../src/workers/MetricsSyncWorker.ts";
-import { waitForCurrentBudget } from "./support/adBudget.ts";
+import { syncIdleAdAccount, waitForCurrentBudget } from "./support/adBudget.ts";
 
 const makeStubHttpClient = (
   handler: (
@@ -1180,7 +1180,7 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
     const wsId = WorkspaceId.make("ws_rest_sync");
     const ownerId = UserId.make("usr_rest_owner");
 
-    const { dispose, handler, mailer, runtime } = await Effect.runPromise(
+    const { dispose, handler, mailer, runtime, runtimeWithAuth } = await Effect.runPromise(
       Effect.gen(function* () {
         const auth = yield* AuthService;
         const platformStore = yield* PlatformStore;
@@ -1260,6 +1260,7 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
           handler: web.handler,
           mailer: mailerSvc,
           runtime: runtimeObj,
+          runtimeWithAuth,
         };
       }).pipe(
         Effect.provide([
@@ -1314,6 +1315,11 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
         }),
       );
       expect(connRes.status).toBe(200);
+      await Effect.runPromise(
+        syncIdleAdAccount(wsId, AdAccountId.make("ad_sync_1")).pipe(
+          Effect.provide(runtimeWithAuth),
+        ),
+      );
 
       // Mismatched currency in PATCH /v1/ads/accounts/ad_sync_1 must be rejected with 400
       const wrongCurrencySafety = await handler(

@@ -82,6 +82,7 @@ import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/Post
 import { PublishDispatcherLive } from "../src/workers/PostDispatchWorker.ts";
 import { WebhookDeliveryPayloadSchema } from "../src/workers/WebhookDeliveryWorker.ts";
 import { enqueueWorkspaceWebhookEvent } from "../src/workers/WebhookEmitter.ts";
+import { syncIdleAdAccount } from "./support/adBudget.ts";
 
 const WebhookDeliveryBodyJson = Schema.fromJsonString(WebhookDeliveryBody);
 
@@ -469,6 +470,7 @@ describe("PR D: domain and REST webhook emitters", () => {
           }),
           ownerHeaders,
         );
+        yield* syncIdleAdAccount(wsId, adAccountId);
         yield* peal.ConfigureAdAccountWrites(
           new ConfigureAdAccountWrites({
             adAccountId,
@@ -1093,6 +1095,7 @@ describe("PR D: domain and REST webhook emitters", () => {
           }),
           ownerHeaders,
         );
+        yield* syncIdleAdAccount(wsId, adAccountId);
         yield* peal.ConfigureAdAccountWrites(
           new ConfigureAdAccountWrites({
             adAccountId,
@@ -1310,6 +1313,7 @@ describe("PR D: domain and REST webhook emitters", () => {
           }),
           ownerHeaders,
         );
+        yield* syncIdleAdAccount(wsId, adAccountId);
         yield* peal.ConfigureAdAccountWrites(
           new ConfigureAdAccountWrites({
             adAccountId,
