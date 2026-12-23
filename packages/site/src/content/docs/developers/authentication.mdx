@@ -70,6 +70,13 @@ Approving ad spend, managing members, creating keys, registering webhooks, and b
 
 ## Act for other people
 
-To let other Peal users connect your app to their own workspace, register an OAuth app in **Settings > OAuth**. Peal supports OAuth 2.1 with PKCE, and tokens use the same scopes. The endpoints are listed in the [server metadata](https://api.peal.social/.well-known/oauth-authorization-server).
+Use OAuth to let people connect your app to Peal. Peal supports OAuth 2.1 with PKCE, and tokens use the same scopes. The endpoints are listed in the [server metadata](https://api.peal.social/.well-known/oauth-authorization-server).
+
+- **For members of your workspace:** register the app in **Settings > OAuth**. It works in that workspace only.
+- **For people in other workspaces:** register it through the `registration_endpoint` in the server metadata. The consent page marks its name as unverified.
+
+Each person chooses one workspace on the consent page, and the token works only there. An `x-peal-workspace-id` header for another workspace gets a `401`.
+
+Access ends when the person or a workspace owner revokes it, or when the person leaves the workspace. Requests then get a `401`, and a refresh returns `invalid_grant`. Send the person through consent again.
 
 To connect your customers' social accounts without giving them Peal logins, use [connect sessions](/docs/developers/customer-accounts).
