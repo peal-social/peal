@@ -37,6 +37,10 @@ export class WorkspaceMembers extends Domain.View("WorkspaceMembers", {
         [event.invitationId]: { email: event.email, role: event.role },
       },
     }),
+    MemberProvisioned: (view, event) => ({
+      ...view,
+      members: { ...view.members, [event.userId]: event.role },
+    }),
     MemberRemoved: (view, event) => ({
       ...view,
       members: Record.remove(view.members, event.userId),

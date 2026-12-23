@@ -8,6 +8,7 @@ import * as Schema from "effect/Schema";
 import {
   requireHumanOwner,
   requireSignedInHuman,
+  requireSystem,
   requireWorkspaceAccess,
 } from "../shared/Authorization.ts";
 import { Forbidden } from "../shared/Rejections.ts";
@@ -25,8 +26,10 @@ import {
   MemberAlreadyExists,
   MemberInvited,
   MemberNotFound,
+  MemberProvisioned,
   MemberRemoved,
   MemberRoleChanged,
+  ProvisionMember,
   RemoveMember,
   RenameWorkspace,
   RevokeInvitation,
@@ -131,6 +134,7 @@ export class Workspace extends Domain.Aggregate("Workspace", {
     InviteMember,
     AcceptInvitation,
     RevokeInvitation,
+    ProvisionMember,
     ChangeMemberRole,
     RemoveMember,
     EraseWorkspace,
@@ -255,6 +259,16 @@ export class Workspace extends Domain.Aggregate("Workspace", {
         }),
       ];
     }),
+    ProvisionMember: Effect.fn(function* (state, cmd) {
+      yield* requireSystem("provision workspace members");
+      const active = yield* activeState(state);
+
+      if (hasMember(active.members, cmd.userId)) {
+        return [];
+      }
+
+      return [new MemberProvisioned({ role: cmd.role, userId: cmd.userId })];
+    }),
     RemoveMember: Effect.fn(function* (state, cmd) {
       yield* requireHumanOwner(cmd.workspaceId, "remove members");
       const active = yield* activeState(state);
@@ -312,6 +326,10 @@ export class Workspace extends Domain.Aggregate("Workspace", {
               role: event.role,
             }),
           }
+        : state,
+    MemberProvisioned: (state, event) =>
+      state._tag === "Active"
+        ? { ...state, members: putMemberRole(state.members, event.userId, event.role) }
         : state,
     MemberRemoved: (state, event) =>
       state._tag === "Active"

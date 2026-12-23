@@ -59,6 +59,11 @@ export class InvitationRevoked extends Domain.Event("InvitationRevoked", {
   invitationId: InvitationId,
 }) {}
 
+export class MemberProvisioned extends Domain.Event("MemberProvisioned", {
+  role: WorkspaceRole,
+  userId: UserId,
+}) {}
+
 export class MemberRoleChanged extends Domain.Event("MemberRoleChanged", {
   role: WorkspaceRole,
   userId: UserId,
@@ -138,6 +143,18 @@ export class RevokeInvitation extends Domain.Command("RevokeInvitation", {
   },
   middleware: [Session],
   rejects: [Forbidden, HumanSessionRequired, WorkspaceNotActive, InvitationNotFound],
+}) {}
+
+/** Adds a person from the workspace's directory (SCIM). System-only and never exposed over an API. */
+export class ProvisionMember extends Domain.Command("ProvisionMember", {
+  events: [MemberProvisioned],
+  input: {
+    role: WorkspaceRole,
+    userId: UserId,
+    workspaceId: WorkspaceId,
+  },
+  middleware: [Session],
+  rejects: [Forbidden, WorkspaceNotActive],
 }) {}
 
 export class ChangeMemberRole extends Domain.Command("ChangeMemberRole", {
