@@ -59,6 +59,13 @@ export const ensureOperationalTables = (
             SELECT 1
             FROM information_schema.columns
             WHERE table_schema = current_schema()
+              AND table_name = 'peal_workspace_billing'
+              AND column_name = 'bought_as_business'
+          )
+          AND EXISTS (
+            SELECT 1
+            FROM information_schema.columns
+            WHERE table_schema = current_schema()
               AND table_name = 'peal_publish_fingerprints'
               AND column_name = 'confirmed'
           )
@@ -395,6 +402,11 @@ export const ensureOperationalTables = (
     yield* sql`
       ALTER TABLE peal_workspace_billing
       ADD COLUMN IF NOT EXISTS last_stripe_event_created BIGINT
+    `;
+
+    yield* sql`
+      ALTER TABLE peal_workspace_billing
+      ADD COLUMN IF NOT EXISTS bought_as_business BOOLEAN
     `;
 
     yield* sql`

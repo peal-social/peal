@@ -1852,15 +1852,18 @@ export const WorkspaceBillingSettingsView = <M>(
                       h.p
                         .class("text-xs text-muted-foreground")
                         .children(
-                          "Consumers can withdraw within 14 days of subscribing for an immediate end and full refund with no fee (French Consumer Code, Art. L221-18 & L221-21). Cancel plan above stops renewal at period end without refund.",
+                          workspace.boughtAsBusiness === true
+                            ? "This right is for consumers. You gave a business tax ID when you subscribed, so it doesn't apply to this plan. If you bought it as a consumer, email legal@peal.social."
+                            : "Consumers can withdraw within 14 days of subscribing for an immediate end and full refund with no fee (French Consumer Code, Art. L221-18 & L221-21). Cancel plan above stops renewal at period end without refund.",
                         ),
                     ),
-                  PealButton(h, {
-                    children: ["Withdraw from contract here"],
-                    onPress: options.onOpenWithdrawModal,
-                    size: "sm",
-                    variant: "secondary",
-                  }),
+                  workspace.boughtAsBusiness !== true &&
+                    PealButton(h, {
+                      children: ["Withdraw from contract here"],
+                      onPress: options.onOpenWithdrawModal,
+                      size: "sm",
+                      variant: "secondary",
+                    }),
                 ),
             workspace.invoices.length > 0 &&
               PealSettingsListCard(h, {

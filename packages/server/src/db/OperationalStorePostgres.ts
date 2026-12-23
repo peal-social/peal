@@ -210,6 +210,7 @@ const OAuthStateRowSchema = Schema.Struct({
 
 const WorkspaceBillingRowSchema = Schema.Struct({
   billing_enabled: Schema.Boolean,
+  bought_as_business: Schema.NullOr(Schema.Boolean),
   byo_x_app_configured: Schema.Boolean,
   free_allowance_taken: Schema.Boolean,
   last_stripe_event_created: Schema.NullOr(PgBigIntSchema),
@@ -1880,6 +1881,7 @@ export const OperationalStorePostgres: Layer.Layer<
 
               return mapWorkspaceBillingSnapshot({
                 billingEnabled: row.billing_enabled,
+                boughtAsBusiness: row.bought_as_business === true,
                 byoXAppConfigured: row.byo_x_app_configured,
                 freeAllowanceTaken: row.free_allowance_taken,
                 lastStripeEventCreated: row.last_stripe_event_created,
@@ -2530,12 +2532,14 @@ export const OperationalStorePostgres: Layer.Layer<
         sql`
           INSERT INTO peal_workspace_billing (
             workspace_id, tier, billing_enabled, byo_x_app_configured,
-            stripe_customer_id, stripe_subscription_id, last_stripe_event_created, updated_at
+            stripe_customer_id, stripe_subscription_id, last_stripe_event_created,
+            bought_as_business, updated_at
           )
           VALUES (
             ${snapshot.workspaceId}, ${snapshot.tier}, ${snapshot.billingEnabled},
             ${snapshot.byoXAppConfigured}, ${snapshot.stripeCustomerId},
-            ${snapshot.stripeSubscriptionId}, ${snapshot.lastStripeEventCreated ?? null}, now()
+            ${snapshot.stripeSubscriptionId}, ${snapshot.lastStripeEventCreated ?? null},
+            ${snapshot.boughtAsBusiness ?? null}, now()
           )
           ON CONFLICT (workspace_id) DO UPDATE SET
             tier = excluded.tier,
@@ -2543,6 +2547,10 @@ export const OperationalStorePostgres: Layer.Layer<
             byo_x_app_configured = excluded.byo_x_app_configured,
             stripe_customer_id = excluded.stripe_customer_id,
             stripe_subscription_id = excluded.stripe_subscription_id,
+            bought_as_business = COALESCE(
+              excluded.bought_as_business,
+              peal_workspace_billing.bought_as_business
+            ),
             last_stripe_event_created = GREATEST(
               peal_workspace_billing.last_stripe_event_created,
               excluded.last_stripe_event_created

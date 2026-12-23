@@ -115,6 +115,7 @@ type EnterpriseBackendApiKey = typeof EnterpriseBackendApiKeySchema.Type;
 export const EnterpriseBackendStateSchema = Schema.Struct({
   apiKeys: Schema.optional(Schema.Array(EnterpriseBackendApiKeySchema)),
   auditLogs: Schema.Array(EnterpriseBackendAuditEventSchema),
+  boughtAsBusiness: Schema.optional(Schema.Boolean),
   developerLogs: Schema.Array(EnterpriseBackendDeveloperLogSchema),
   freeAllowanceTaken: Schema.optional(Schema.Boolean),
   oauthApps: Schema.Array(EnterpriseBackendOAuthAppSchema),

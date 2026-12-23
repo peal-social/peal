@@ -252,6 +252,11 @@ const StripeWebhookObjectSchema = Schema.Struct({
   client_reference_id: Schema.optional(Schema.NullOr(Schema.String)),
   currency: Schema.optional(Schema.NullOr(Schema.String)),
   customer: Schema.optional(Schema.NullOr(Schema.String)),
+  customer_details: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({ tax_ids: Schema.optional(Schema.NullOr(Schema.Array(Schema.Unknown))) }),
+    ),
+  ),
   id: Schema.optional(Schema.NullOr(Schema.String)),
   items: Schema.optional(
     Schema.NullOr(
@@ -373,6 +378,19 @@ const isUnpaidOrInactiveSubscriptionStatus = (status: string | null): boolean =>
 
 const isInitialUnpaidStatus = (status: string | null): boolean =>
   status === "incomplete" || status === "incomplete_expired";
+
+/**
+ * Whether the plan was bought as a business, or `undefined` when the event doesn't say. Only a tax ID
+ * given at checkout counts: a wrong "yes" would hide a consumer's legal right to withdraw. The end of
+ * a plan clears it, so it never carries over to the next purchase.
+ */
+const boughtAsBusinessFrom = (type: string, obj: StripeWebhookObject): boolean | undefined => {
+  if (type === "checkout.session.completed") {
+    return (obj.customer_details?.tax_ids?.length ?? 0) > 0;
+  }
+
+  return type === "customer.subscription.deleted" ? false : undefined;
+};
 
 export interface StripeWebhookOutcome {
   readonly deduplicated?: boolean;
@@ -853,9 +871,11 @@ export const processStripeWebhook = (input: {
           }
 
           if (syncedTier !== null) {
+            const boughtAsBusiness = boughtAsBusinessFrom(event.type, obj);
             yield* store
               .upsertWorkspaceBilling({
                 billingEnabled: config.billingEnabled,
+                ...(boughtAsBusiness !== undefined ? { boughtAsBusiness } : {}),
                 byoXAppConfigured: existingBilling?.byoXAppConfigured ?? false,
                 ...(event.created !== undefined ? { lastStripeEventCreated: event.created } : {}),
                 stripeCustomerId: stripeCustomerId ?? existingBilling?.stripeCustomerId ?? null,

@@ -101,6 +101,43 @@ describe.skipIf(!postgresUrl)(
       );
     });
 
+    test("remembers a business purchase until it is told otherwise", async () => {
+      if (postgresUrl === undefined || postgresUrl.length === 0) {
+        return;
+      }
+
+      const workspaceId = `ws_business_${String(Date.now())}`;
+
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const store = yield* OperationalStore;
+          const seen: (boolean | undefined)[] = [];
+          for (const boughtAsBusiness of [undefined, true, undefined, false]) {
+            yield* store.upsertWorkspaceBilling({
+              billingEnabled: true,
+              ...(boughtAsBusiness !== undefined ? { boughtAsBusiness } : {}),
+              byoXAppConfigured: false,
+              stripeCustomerId: null,
+              stripeSubscriptionId: null,
+              tier: "pro",
+              workspaceId,
+            });
+            const saved = yield* store.getWorkspaceBilling(workspaceId);
+            seen.push(saved?.boughtAsBusiness);
+          }
+
+          expect(seen).toEqual([false, true, true, false]);
+        }).pipe(
+          Effect.provide(
+            OperationalStorePostgres.pipe(
+              Layer.provide(makePostgresSqlLayer(Redacted.make(postgresUrl), 2)),
+            ),
+          ),
+          Effect.scoped,
+        ),
+      );
+    });
+
     test("gives the Free allowance to an owner's oldest Free workspace only", async () => {
       if (postgresUrl === undefined || postgresUrl.length === 0) {
         return;

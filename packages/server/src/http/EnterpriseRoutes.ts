@@ -1025,6 +1025,7 @@ export const EnterpriseRoutes = HttpRouter.use(
             scopes: key.scopes,
           })),
           auditLogs: member.isOwner ? auditLogs : [],
+          boughtAsBusiness: billing?.boughtAsBusiness === true,
           developerLogs,
           freeAllowanceTaken: billing?.freeAllowanceTaken === true,
           oauthApps,

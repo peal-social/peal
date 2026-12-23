@@ -387,6 +387,8 @@ export const SampleWorkspace = Schema.Struct({
   byoXConnectionsOnOtherClient: Schema.optional(Schema.Finite),
   cardOnFile: Schema.NullOr(Schema.String),
   changeProposals: Schema.Array(SampleChangeProposal),
+  /** The plan was bought with a tax ID, so the consumer right of withdrawal doesn't apply. */
+  boughtAsBusiness: Schema.optional(Schema.Boolean),
   clientConnectLink: Schema.String,
   connectLinks: Schema.optional(Schema.Array(SampleConnectLink)),
   connections: Schema.Array(SampleConnection),

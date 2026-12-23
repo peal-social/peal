@@ -192,6 +192,11 @@ export interface ScaleSubscriptionRecord {
 
 export interface WorkspaceBillingSnapshot {
   readonly billingEnabled: boolean;
+  /**
+   * The buyer gave a tax ID at checkout, so the consumer right of withdrawal doesn't apply. Leave it
+   * out when saving to keep the stored value.
+   */
+  readonly boughtAsBusiness?: boolean;
   readonly byoXAppConfigured: boolean;
   /** An older Free workspace of the same owner uses the Free allowance. Computed, never stored. */
   readonly freeAllowanceTaken?: boolean;

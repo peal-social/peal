@@ -243,6 +243,7 @@ export const pealOAuthStates = pgTable("peal_oauth_states", {
 /** Materialized workspace billing tier & BYO X status synced from `BillingAccount` for fast entitlement checks. */
 export const pealWorkspaceBilling = pgTable("peal_workspace_billing", {
   billingEnabled: boolean("billing_enabled").default(false).notNull(),
+  boughtAsBusiness: boolean("bought_as_business"),
   byoXAppConfigured: boolean("byo_x_app_configured").default(false).notNull(),
   lastStripeEventCreated: bigint("last_stripe_event_created", { mode: "number" }),
   stripeCustomerId: text("stripe_customer_id"),
