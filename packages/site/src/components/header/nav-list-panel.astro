@@ -1,19 +1,8 @@
 ---
-import type { BrandLogoId } from "@peal/ui/icons";
-import type { PealIconName } from "@peal/ui/tokens";
-
 import BrandLogo from "../primitives/brand-logo.astro";
 import Icon from "../primitives/icon.astro";
-
-interface NavItem {
-  readonly description?: string;
-  readonly external?: boolean;
-  readonly href: string;
-  readonly icon: PealIconName | { readonly logo: BrandLogoId };
-  readonly label: string;
-  /** Opens the support chat. `href` is the email address to use when the chat can't load. */
-  readonly support?: boolean;
-}
+import type { NavItem } from "./nav-link.astro";
+import NavLink from "./nav-link.astro";
 
 export interface NavColumn {
   readonly heading: string;
@@ -37,12 +26,9 @@ const { activeHref, columns } = Astro.props;
       <ul>
         {column.items.map((item) => (
           <li>
-            <a
-              href={item.href}
-              target={item.external === true ? "_blank" : undefined}
-              rel={item.external === true ? "noopener noreferrer" : undefined}
-              data-support-chat={item.support === true ? "" : undefined}
-              aria-current={activeHref === item.href ? "page" : undefined}
+            <NavLink
+              item={item}
+              activeHref={activeHref}
               class="group hover:bg-surface-subtle focus-visible:ring-peal-blue-accent flex items-center gap-3 rounded-[10px] px-2.5 py-2 transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
             >
               <span class="border-border bg-background text-muted-foreground group-hover:text-foreground inline-flex size-9 shrink-0 items-center justify-center rounded-[8px] border transition-colors duration-150">
@@ -62,7 +48,7 @@ const { activeHref, columns } = Astro.props;
                   </span>
                 )}
               </span>
-            </a>
+            </NavLink>
           </li>
         ))}
       </ul>

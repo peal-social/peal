@@ -137,6 +137,8 @@ import Icon from "../primitives/icon.astro";
 </style>
 
 <script>
+  import { setHidden, setText } from "../../lib/dom.ts";
+
   const NEXT_STATE = new Map([
     ["pending", "verified"],
     ["verified", "rolledBack"],
@@ -166,13 +168,8 @@ import Icon from "../primitives/icon.astro";
 
           this.dataset["state"] = state;
 
-          if (refusal !== null) {
-            refusal.hidden = true;
-          }
-
-          if (live !== null) {
-            live.textContent = ANNOUNCEMENT.get(state) ?? "";
-          }
+          setHidden(refusal, true);
+          setText(live, ANNOUNCEMENT.get(state) ?? "");
         },
         { signal }
       );
@@ -180,13 +177,8 @@ import Icon from "../primitives/icon.astro";
       this.querySelector("[data-ads-agent]")?.addEventListener(
         "click",
         () => {
-          if (refusal !== null) {
-            refusal.hidden = false;
-          }
-
-          if (live !== null) {
-            live.textContent = "Refused. An agent can't approve an ad change.";
-          }
+          setHidden(refusal, false);
+          setText(live, "Refused. An agent can't approve an ad change.");
         },
         { signal }
       );

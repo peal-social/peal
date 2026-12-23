@@ -4,7 +4,6 @@ import type { AsciiFieldId } from "../src/lib/ascii-field-frames.ts";
 import {
   ASCII_FIELD_CELLS,
   ASCII_FIELD_COLS,
-  ASCII_FIELD_ENCODED,
   ASCII_FIELD_ROWS,
   decodeAsciiField,
 } from "../src/lib/ascii-field-frames.ts";
@@ -15,12 +14,36 @@ const ALL_FIELD_IDS: readonly AsciiFieldId[] = [
   "orbital-wings",
 ];
 
+type Range = readonly [from: number, to: number];
+
+/** How much of a part of the grid has a glyph. Ranges are shares of its width and height. */
+const filledShare = (id: AsciiFieldId, x: Range, y: Range): number => {
+  const [colStart, colEnd] = x.map((share) =>
+    Math.floor(ASCII_FIELD_COLS * share)
+  );
+
+  const [rowStart = 0, rowEnd = 0] = y.map((share) =>
+    Math.floor(ASCII_FIELD_ROWS * share)
+  );
+
+  const { levels } = decodeAsciiField(id);
+
+  const cells = Array.from({ length: rowEnd - rowStart }, (_, index) => {
+    const offset = (rowStart + index) * ASCII_FIELD_COLS;
+
+    return [
+      ...levels.subarray(offset + (colStart ?? 0), offset + (colEnd ?? 0)),
+    ];
+  }).flat();
+
+  return cells.filter((level) => level > 0).length / cells.length;
+};
+
 describe("unified infrastructure ASCII light-field decoding", () => {
   it("decodes every Nano Banana light-sculpture into bounded luminance and Peal stream tones", () => {
     for (const id of ALL_FIELD_IDS) {
       const decoded = decodeAsciiField(id);
 
-      expect(decoded.id).toBe(id);
       expect(decoded.levels.length).toBe(ASCII_FIELD_CELLS);
       expect(decoded.tones.length).toBe(ASCII_FIELD_CELLS);
 
@@ -46,56 +69,14 @@ describe("unified infrastructure ASCII light-field decoding", () => {
   });
 
   it("preserves open upper-center negative space on horizon fields and open center aperture on orbital wings", () => {
-    const colStart = Math.floor(ASCII_FIELD_COLS * 0.34);
-    const colEnd = Math.floor(ASCII_FIELD_COLS * 0.66);
-    const rowStart = Math.floor(ASCII_FIELD_ROWS * 0.06);
-    const rowEnd = Math.floor(ASCII_FIELD_ROWS * 0.34);
-    const pocketCells = (colEnd - colStart) * (rowEnd - rowStart);
-
+    // The hero's heading sits in this part of the horizon fields.
     for (const id of ["converging-streams", "analytics-terrain"] as const) {
-      const decoded = decodeAsciiField(id);
-      let occupied = 0;
-
-      for (let row = rowStart; row < rowEnd; row += 1) {
-        for (let col = colStart; col < colEnd; col += 1) {
-          if ((decoded.levels[row * ASCII_FIELD_COLS + col] ?? 0) > 0) {
-            occupied += 1;
-          }
-        }
-      }
-
-      expect(occupied / pocketCells).toBeLessThan(0.08);
+      expect(filledShare(id, [0.34, 0.66], [0.06, 0.34])).toBeLessThan(0.08);
     }
 
-    // Orbital wings must keep the central radar aperture calm for CTA copy
-    const wings = decodeAsciiField("orbital-wings");
-    const apColStart = Math.floor(ASCII_FIELD_COLS * 0.4);
-    const apColEnd = Math.floor(ASCII_FIELD_COLS * 0.6);
-    const apRowStart = Math.floor(ASCII_FIELD_ROWS * 0.32);
-    const apRowEnd = Math.floor(ASCII_FIELD_ROWS * 0.68);
-    const apertureCells = (apColEnd - apColStart) * (apRowEnd - apRowStart);
-    let apertureOccupied = 0;
-
-    for (let row = apRowStart; row < apRowEnd; row += 1) {
-      for (let col = apColStart; col < apColEnd; col += 1) {
-        if ((wings.levels[row * ASCII_FIELD_COLS + col] ?? 0) > 0) {
-          apertureOccupied += 1;
-        }
-      }
-    }
-
-    expect(apertureOccupied / apertureCells).toBeLessThan(0.08);
-  });
-
-  it("handles RLE gaps and malformed trailing tokens without throwing", () => {
-    expect(ASCII_FIELD_ENCODED["converging-streams"].length).toBeGreaterThan(0);
-
-    const decoded = decodeAsciiField("converging-streams", "!a.B!5", 20);
-
-    expect(decoded.levels.length).toBe(20);
-    expect(decoded.levels[9]).toBe(0);
-    expect(decoded.levels[10]).toBe(1);
-    expect(decoded.tones[10]).toBe(0);
-    expect(decoded.levels[11]).toBe(0);
+    // The closing call's text sits in the middle of the wings.
+    expect(filledShare("orbital-wings", [0.4, 0.6], [0.32, 0.68])).toBeLessThan(
+      0.08
+    );
   });
 });

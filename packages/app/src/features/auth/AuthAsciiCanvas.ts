@@ -1,10 +1,19 @@
+import type { AsciiCanvasMetrics, AsciiGrid, GlyphBuckets } from "@peal/ui/ascii";
+import {
+  addGlyph,
+  clamp,
+  coverCanvas,
+  createGlyphBuckets,
+  drawGlyphBuckets,
+  sampleAsciiGrid,
+  smoothstep,
+} from "@peal/ui/ascii";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import type { Component } from "effect/ui";
 import { Mount } from "effect/ui";
 import { Html } from "effect/ui/html";
-import type { DecodedAuthAsciiField } from "./authAsciiFieldFrames.ts";
 import {
   AUTH_ASCII_CELL_ASPECT,
   AUTH_ASCII_CELLS,
@@ -13,8 +22,7 @@ import {
   decodeAuthAsciiField,
 } from "./authAsciiFieldFrames.ts";
 
-// Pure Swiss typographic micro-ramp matching Peal's fluid light-sculpture engine
-const GLYPH_RAMP = " ·.:;-~==++***##";
+const AUTH_ASCII_GRID = { cols: AUTH_ASCII_COLS, rows: AUTH_ASCII_ROWS };
 const TARGET_FRAME_INTERVAL_MS = 33;
 const ALPHA_TIERS = 6;
 const TONE_COUNT = 4;
@@ -75,32 +83,10 @@ const LIGHT_PALETTE: readonly string[] = [
   "rgb(172 114 0 / 0.95)",
 ];
 
-interface CanvasMetrics {
-  readonly cellHeight: number;
-  readonly cellWidth: number;
-  readonly dpr: number;
-  readonly fontSize: number;
-  readonly height: number;
-  readonly offsetX: number;
-  readonly offsetY: number;
-  readonly width: number;
-}
-
-interface RenderBuckets {
-  readonly cells: readonly Int32Array[];
-  readonly counts: Int32Array;
-  readonly glyphs: readonly Uint8Array[];
-}
-
 interface PointerState {
   energy: number;
   x: number;
   y: number;
-}
-
-interface BilinearSample {
-  readonly level: number;
-  readonly tone: number;
 }
 
 interface FrameState {
@@ -108,8 +94,8 @@ interface FrameState {
   readonly isStatic: boolean;
   readonly morphWeight: number;
   readonly pulseRadius: number;
-  readonly sceneA: DecodedAuthAsciiField;
-  readonly sceneB: DecodedAuthAsciiField;
+  readonly sceneA: AsciiGrid;
+  readonly sceneB: AsciiGrid;
 }
 
 interface CellEvaluation {
@@ -117,18 +103,9 @@ interface CellEvaluation {
   readonly glyphCode: number;
 }
 
-let cachedScenes: readonly [DecodedAuthAsciiField, DecodedAuthAsciiField] | null = null;
+let cachedScenes: readonly [AsciiGrid, AsciiGrid] | null = null;
 
-const clamp = (value: number, min: number, max: number): number =>
-  Math.max(min, Math.min(max, value));
-
-const smoothstep = (edge0: number, edge1: number, x: number): number => {
-  const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
-
-  return t * t * (3 - 2 * t);
-};
-
-const getDecodedScenes = (): readonly [DecodedAuthAsciiField, DecodedAuthAsciiField] => {
+const getDecodedScenes = (): readonly [AsciiGrid, AsciiGrid] => {
   if (cachedScenes === null) {
     cachedScenes = [decodeAuthAsciiField("agent-aperture"), decodeAuthAsciiField("prism-core")];
   }
@@ -136,38 +113,15 @@ const getDecodedScenes = (): readonly [DecodedAuthAsciiField, DecodedAuthAsciiFi
   return cachedScenes;
 };
 
-const createRenderBuckets = (): RenderBuckets => {
-  const cells: Int32Array[] = [];
-  const glyphs: Uint8Array[] = [];
-
-  for (let index = 0; index < BUCKET_COUNT; index += 1) {
-    cells.push(new Int32Array(AUTH_ASCII_CELLS));
-    glyphs.push(new Uint8Array(AUTH_ASCII_CELLS));
-  }
-
-  return {
-    cells,
-    counts: new Int32Array(BUCKET_COUNT),
-    glyphs,
-  };
-};
-
-const computeMetrics = (width: number, height: number, dpr: number): CanvasMetrics => {
+const computeMetrics = (width: number, height: number, dpr: number): AsciiCanvasMetrics => {
   const safeWidth = Math.max(160, width);
   const safeHeight = Math.max(160, height);
-  const gridAspect = AUTH_ASCII_COLS / (AUTH_ASCII_ROWS * AUTH_ASCII_CELL_ASPECT);
-  const viewAspect = safeWidth / safeHeight;
-
-  let drawWidth = safeWidth;
-  let drawHeight = safeHeight;
-
-  if (viewAspect < gridAspect) {
-    drawHeight = safeHeight;
-    drawWidth = safeHeight * gridAspect;
-  } else {
-    drawWidth = safeWidth;
-    drawHeight = safeWidth / gridAspect;
-  }
+  const { drawHeight, drawWidth } = coverCanvas(
+    AUTH_ASCII_GRID,
+    AUTH_ASCII_CELL_ASPECT,
+    safeWidth,
+    safeHeight,
+  );
 
   const cellWidth = drawWidth / AUTH_ASCII_COLS;
   const cellHeight = drawHeight / AUTH_ASCII_ROWS;
@@ -188,38 +142,6 @@ const computeMetrics = (width: number, height: number, dpr: number): CanvasMetri
   };
 };
 
-const sampleFieldBilinear = (
-  scene: DecodedAuthAsciiField,
-  fx: number,
-  fy: number,
-): BilinearSample => {
-  const cx = clamp(fx, 0, AUTH_ASCII_COLS - 1.001);
-  const cy = clamp(fy, 0, AUTH_ASCII_ROWS - 1.001);
-  const x0 = Math.floor(cx);
-  const y0 = Math.floor(cy);
-  const x1 = Math.min(AUTH_ASCII_COLS - 1, x0 + 1);
-  const y1 = Math.min(AUTH_ASCII_ROWS - 1, y0 + 1);
-  const tx = cx - x0;
-  const ty = cy - y0;
-
-  const row0 = y0 * AUTH_ASCII_COLS;
-  const row1 = y1 * AUTH_ASCII_COLS;
-  const l00 = scene.levels[row0 + x0] ?? 0;
-  const l10 = scene.levels[row0 + x1] ?? 0;
-  const l01 = scene.levels[row1 + x0] ?? 0;
-  const l11 = scene.levels[row1 + x1] ?? 0;
-
-  const top = l00 + (l10 - l00) * tx;
-  const bottom = l01 + (l11 - l01) * tx;
-  const nearX = tx >= 0.5 ? x1 : x0;
-  const nearY = ty >= 0.5 ? y1 : y0;
-
-  return {
-    level: top + (bottom - top) * ty,
-    tone: scene.tones[nearY * AUTH_ASCII_COLS + nearX] ?? 0,
-  };
-};
-
 const computeRadialBoost = (nx: number, ny: number, frame: FrameState): number => {
   if (frame.isStatic) {
     return 0;
@@ -237,7 +159,7 @@ const computeRadialBoost = (nx: number, ny: number, frame: FrameState): number =
 const computePointerBoost = (
   col: number,
   row: number,
-  metrics: CanvasMetrics,
+  metrics: AsciiCanvasMetrics,
   pointer: PointerState,
 ): number => {
   if (pointer.energy <= 0.02) {
@@ -257,15 +179,15 @@ const evaluateCell = (
   nx: number,
   ny: number,
   frame: FrameState,
-  metrics: CanvasMetrics,
+  metrics: AsciiCanvasMetrics,
   pointer: PointerState,
 ): CellEvaluation | undefined => {
   const t = frame.isStatic ? 0 : frame.elapsed * 0.72;
   const waveX = Math.sin(ny * 4.6 - t * 0.58) * 1.45 + Math.cos(nx * 3.4 + t * 0.36) * 0.85;
   const waveY = Math.sin(nx * 4.4 - t * 0.62) * 0.82 + Math.cos(ny * 2.6 + t * 0.42) * 0.46;
 
-  const sampleA = sampleFieldBilinear(frame.sceneA, col + waveX, row + waveY);
-  const sampleB = sampleFieldBilinear(frame.sceneB, col + waveX, row + waveY);
+  const sampleA = sampleAsciiGrid(frame.sceneA, AUTH_ASCII_GRID, col + waveX, row + waveY);
+  const sampleB = sampleAsciiGrid(frame.sceneB, AUTH_ASCII_GRID, col + waveX, row + waveY);
   const blendedLevel = sampleA.level * (1 - frame.morphWeight) + sampleB.level * frame.morphWeight;
   if (blendedLevel < 0.42) {
     return undefined;
@@ -297,9 +219,9 @@ const evaluateCell = (
 };
 
 const fillBuckets = (
-  buckets: RenderBuckets,
+  buckets: GlyphBuckets,
   frame: FrameState,
-  metrics: CanvasMetrics,
+  metrics: AsciiCanvasMetrics,
   pointer: PointerState,
 ): void => {
   buckets.counts.fill(0);
@@ -322,54 +244,7 @@ const fillBuckets = (
         continue;
       }
 
-      const writePos = buckets.counts[evaluated.bucket] ?? 0;
-      const cellBucket = buckets.cells[evaluated.bucket];
-      const glyphBucket = buckets.glyphs[evaluated.bucket];
-      if (cellBucket !== undefined && glyphBucket !== undefined) {
-        cellBucket[writePos] = rowOffset + col;
-        glyphBucket[writePos] = evaluated.glyphCode;
-        buckets.counts[evaluated.bucket] = writePos + 1;
-      }
-    }
-  }
-};
-
-const flushSingleBucket = (
-  ctx: CanvasRenderingContext2D,
-  cellsArr: Int32Array,
-  glyphsArr: Uint8Array,
-  count: number,
-  color: string,
-  metrics: CanvasMetrics,
-): void => {
-  const { cellHeight, cellWidth, offsetX, offsetY } = metrics;
-  ctx.fillStyle = color;
-
-  for (let i = 0; i < count; i += 1) {
-    const idx = cellsArr[i] ?? 0;
-    const col = idx % AUTH_ASCII_COLS;
-    const row = Math.floor(idx / AUTH_ASCII_COLS);
-    const char = GLYPH_RAMP[glyphsArr[i] ?? 0] ?? "·";
-
-    ctx.fillText(char, offsetX + (col + 0.5) * cellWidth, offsetY + (row + 0.5) * cellHeight);
-  }
-};
-
-const flushBuckets = (
-  ctx: CanvasRenderingContext2D,
-  buckets: RenderBuckets,
-  metrics: CanvasMetrics,
-  darkMode: boolean,
-): void => {
-  const palette = darkMode ? DARK_PALETTE : LIGHT_PALETTE;
-
-  for (let bucket = 0; bucket < BUCKET_COUNT; bucket += 1) {
-    const count = buckets.counts[bucket] ?? 0;
-    const cellsArr = buckets.cells[bucket];
-    const glyphsArr = buckets.glyphs[bucket];
-    const color = palette[bucket];
-    if (count > 0 && cellsArr !== undefined && glyphsArr !== undefined && color !== undefined) {
-      flushSingleBucket(ctx, cellsArr, glyphsArr, count, color, metrics);
+      addGlyph(buckets, evaluated.bucket, rowOffset + col, evaluated.glyphCode);
     }
   }
 };
@@ -384,7 +259,7 @@ const startAuthAsciiFieldEngine = (canvas: HTMLCanvasElement): (() => void) => {
   }
 
   const [sceneA, sceneB] = getDecodedScenes();
-  const buckets = createRenderBuckets();
+  const buckets = createGlyphBuckets(BUCKET_COUNT, AUTH_ASCII_CELLS);
   const pointer: PointerState = { energy: 0, x: 0, y: 0 };
   let metrics = computeMetrics(480, 640, 1);
   let rafId = 0;
@@ -424,7 +299,13 @@ const startAuthAsciiFieldEngine = (canvas: HTMLCanvasElement): (() => void) => {
     ctx.textBaseline = "middle";
 
     fillBuckets(buckets, frame, metrics, pointer);
-    flushBuckets(ctx, buckets, metrics, isDarkNow());
+    drawGlyphBuckets(
+      ctx,
+      buckets,
+      isDarkNow() ? DARK_PALETTE : LIGHT_PALETTE,
+      AUTH_ASCII_COLS,
+      metrics,
+    );
   };
 
   const stopLoop = (): void => {

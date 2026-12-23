@@ -1,4 +1,19 @@
-import type { AsciiFieldId, DecodedAsciiField } from "./ascii-field-frames.ts";
+import type {
+  AsciiCanvasMetrics,
+  AsciiGrid,
+  GlyphBuckets,
+} from "@peal/ui/ascii";
+import {
+  addGlyph,
+  clamp,
+  coverCanvas,
+  createGlyphBuckets,
+  drawGlyphBuckets,
+  sampleAsciiGrid,
+  smoothstep,
+} from "@peal/ui/ascii";
+
+import type { AsciiFieldId } from "./ascii-field-frames.ts";
 import {
   ASCII_FIELD_CELLS,
   ASCII_FIELD_COLS,
@@ -8,8 +23,7 @@ import {
 
 export type AsciiFieldVariant = "horizon" | "radar-wings" | "subpage-horizon";
 
-// Pure Swiss typographic micro-ramp (no chunky @/%/& blobs)
-const GLYPH_RAMP = " ·.:;-~==++***##";
+const ASCII_FIELD_GRID = { cols: ASCII_FIELD_COLS, rows: ASCII_FIELD_ROWS };
 const TARGET_FRAME_INTERVAL_MS = 33;
 const ALPHA_TIERS = 6;
 const TONE_COUNT = 4;
@@ -123,17 +137,6 @@ const VARIANT_PROFILES: Readonly<Record<AsciiFieldVariant, VariantProfile>> = {
   },
 };
 
-interface CanvasMetrics {
-  readonly cellHeight: number;
-  readonly cellWidth: number;
-  readonly dpr: number;
-  readonly fontSize: number;
-  readonly height: number;
-  readonly offsetX: number;
-  readonly offsetY: number;
-  readonly width: number;
-}
-
 interface AsciiCanvasHandle {
   readonly cleanup: () => void;
   readonly isConnected: () => boolean;
@@ -142,20 +145,14 @@ interface AsciiCanvasHandle {
   readonly syncPlayback: () => void;
 }
 
-interface RenderBuckets {
-  readonly cells: readonly Int32Array[];
-  readonly counts: Int32Array;
-  readonly glyphs: readonly Uint8Array[];
-}
-
 interface FrameState {
   readonly convergedPhase: number;
   readonly elapsedSeconds: number;
   readonly isStatic: boolean;
   readonly morphWeight: number;
   readonly profile: VariantProfile;
-  readonly sceneA: DecodedAsciiField;
-  readonly sceneB: DecodedAsciiField;
+  readonly sceneA: AsciiGrid;
+  readonly sceneB: AsciiGrid;
 }
 
 interface PointerState {
@@ -164,31 +161,17 @@ interface PointerState {
   readonly y: number;
 }
 
-interface BilinearSample {
-  readonly level: number;
-  readonly tone: number;
-}
-
 interface CellEvaluation {
   readonly bucket: number;
   readonly glyphCode: number;
 }
 
-const decodedCache = new Map<AsciiFieldId, DecodedAsciiField>();
+const decodedCache = new Map<AsciiFieldId, AsciiGrid>();
 const canvasCleanups = new WeakMap<HTMLCanvasElement, () => void>();
 const activeCanvases = new Set<AsciiCanvasHandle>();
 
 let globalController: AbortController | undefined;
 let themeObserver: MutationObserver | undefined;
-
-const clamp = (value: number, min: number, max: number): number =>
-  Math.max(min, Math.min(max, value));
-
-const smoothstep = (edge0: number, edge1: number, x: number): number => {
-  const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
-
-  return t * t * (3 - 2 * t);
-};
 
 const getReducedMotionQuery = (): MediaQueryList =>
   globalThis.matchMedia("(prefers-reduced-motion: reduce)");
@@ -198,7 +181,7 @@ const prefersReducedMotion = (): boolean => getReducedMotionQuery().matches;
 const isDarkTheme = (): boolean =>
   document.documentElement.classList.contains("dark");
 
-const getDecodedField = (id: AsciiFieldId): DecodedAsciiField => {
+const getDecodedField = (id: AsciiFieldId): AsciiGrid => {
   const cached = decodedCache.get(id);
 
   if (cached !== undefined) {
@@ -226,43 +209,21 @@ const parseVariant = (raw: string | undefined): AsciiFieldVariant => {
   }
 };
 
-const createRenderBuckets = (): RenderBuckets => {
-  const cells: Int32Array[] = [];
-  const glyphs: Uint8Array[] = [];
-
-  for (let index = 0; index < BUCKET_COUNT; index += 1) {
-    cells.push(new Int32Array(ASCII_FIELD_CELLS));
-    glyphs.push(new Uint8Array(ASCII_FIELD_CELLS));
-  }
-
-  return {
-    cells,
-    counts: new Int32Array(BUCKET_COUNT),
-    glyphs,
-  };
-};
-
 const computeMetrics = (
   width: number,
   height: number,
   dpr: number,
   anchorY: VariantProfile["anchorY"]
-): CanvasMetrics => {
+): AsciiCanvasMetrics => {
   const safeWidth = Math.max(1, width);
   const safeHeight = Math.max(1, height);
-  const gridAspect = ASCII_FIELD_COLS / (ASCII_FIELD_ROWS * CELL_ASPECT);
-  const viewAspect = safeWidth / safeHeight;
 
-  let drawWidth = safeWidth;
-  let drawHeight = safeHeight;
-
-  if (viewAspect < gridAspect) {
-    drawHeight = safeHeight;
-    drawWidth = safeHeight * gridAspect;
-  } else {
-    drawWidth = safeWidth;
-    drawHeight = safeWidth / gridAspect;
-  }
+  const { drawHeight, drawWidth } = coverCanvas(
+    ASCII_FIELD_GRID,
+    CELL_ASPECT,
+    safeWidth,
+    safeHeight
+  );
 
   const cellWidth = drawWidth / ASCII_FIELD_COLS;
   const cellHeight = drawHeight / ASCII_FIELD_ROWS;
@@ -282,38 +243,6 @@ const computeMetrics = (
     offsetY,
     width: safeWidth,
   };
-};
-
-const sampleFieldBilinear = (
-  scene: DecodedAsciiField,
-  fx: number,
-  fy: number
-): BilinearSample => {
-  const cx = clamp(fx, 0, ASCII_FIELD_COLS - 1.001);
-  const cy = clamp(fy, 0, ASCII_FIELD_ROWS - 1.001);
-  const x0 = Math.floor(cx);
-  const y0 = Math.floor(cy);
-  const x1 = Math.min(ASCII_FIELD_COLS - 1, x0 + 1);
-  const y1 = Math.min(ASCII_FIELD_ROWS - 1, y0 + 1);
-  const tx = cx - x0;
-  const ty = cy - y0;
-
-  const row0 = y0 * ASCII_FIELD_COLS;
-  const row1 = y1 * ASCII_FIELD_COLS;
-  const l00 = scene.levels[row0 + x0] ?? 0;
-  const l10 = scene.levels[row0 + x1] ?? 0;
-  const l01 = scene.levels[row1 + x0] ?? 0;
-  const l11 = scene.levels[row1 + x1] ?? 0;
-
-  const top = l00 + (l10 - l00) * tx;
-  const bottom = l01 + (l11 - l01) * tx;
-  const level = top + (bottom - top) * ty;
-
-  const nearX = tx >= 0.5 ? x1 : x0;
-  const nearY = ty >= 0.5 ? y1 : y0;
-  const tone = scene.tones[nearY * ASCII_FIELD_COLS + nearX] ?? 0;
-
-  return { level, tone };
 };
 
 const computeSpatialMask = (
@@ -389,7 +318,7 @@ const evaluateCell = (
   nx: number,
   ny: number,
   frame: FrameState,
-  metrics: CanvasMetrics,
+  metrics: AsciiCanvasMetrics,
   pointer: PointerState
 ): CellEvaluation | undefined => {
   const { profile } = frame;
@@ -404,11 +333,11 @@ const evaluateCell = (
   const srcX = col + waveX;
   const srcY = row + waveY;
 
-  const sampleA = sampleFieldBilinear(frame.sceneA, srcX, srcY);
+  const sampleA = sampleAsciiGrid(frame.sceneA, ASCII_FIELD_GRID, srcX, srcY);
 
   const sampleB =
     profile.morphSpeed > 0
-      ? sampleFieldBilinear(frame.sceneB, srcX, srcY)
+      ? sampleAsciiGrid(frame.sceneB, ASCII_FIELD_GRID, srcX, srcY)
       : sampleA;
 
   const blendedLevel =
@@ -463,51 +392,76 @@ const evaluateCell = (
   };
 };
 
-const flushBuckets = (
-  context: CanvasRenderingContext2D,
-  buckets: RenderBuckets,
-  metrics: CanvasMetrics,
-  darkMode: boolean
+/** The cells that show on the canvas, first and last included. */
+const visibleCells = (profile: VariantProfile, metrics: AsciiCanvasMetrics) => {
+  const { cellHeight, cellWidth, height, offsetX, offsetY, width } = metrics;
+
+  return {
+    endCol: Math.min(
+      ASCII_FIELD_COLS - 1,
+      Math.ceil((width - offsetX) / cellWidth) + 1
+    ),
+    endRow: Math.min(
+      ASCII_FIELD_ROWS - 1,
+      Math.ceil((height - offsetY) / cellHeight) + 1
+    ),
+    startCol: Math.max(0, Math.floor(-offsetX / cellWidth) - 1),
+    startRow: Math.max(
+      Math.floor(ASCII_FIELD_ROWS * profile.startRowFraction),
+      Math.floor(-offsetY / cellHeight) - 1
+    ),
+  };
+};
+
+const fillBuckets = (
+  buckets: GlyphBuckets,
+  frame: FrameState,
+  metrics: AsciiCanvasMetrics,
+  pointer: PointerState
 ): void => {
-  const palette = darkMode ? DARK_PALETTE : LIGHT_PALETTE;
-  const { cellHeight, cellWidth, offsetX, offsetY } = metrics;
+  const visible = visibleCells(frame.profile, metrics);
 
-  for (let bucket = 0; bucket < BUCKET_COUNT; bucket += 1) {
-    const count = buckets.counts[bucket] ?? 0;
+  buckets.counts.fill(0);
 
-    if (count === 0) {
-      continue;
-    }
+  for (let row = visible.startRow; row <= visible.endRow; row += 1) {
+    const ny = row / (ASCII_FIELD_ROWS - 1);
 
-    const cellsArr = buckets.cells[bucket];
-    const glyphsArr = buckets.glyphs[bucket];
-    const color = palette[bucket];
+    for (let col = visible.startCol; col <= visible.endCol; col += 1) {
+      const nx = col / (ASCII_FIELD_COLS - 1);
+      const cell = evaluateCell(col, row, nx, ny, frame, metrics, pointer);
 
-    if (
-      cellsArr === undefined ||
-      glyphsArr === undefined ||
-      color === undefined
-    ) {
-      continue;
-    }
-
-    context.fillStyle = color;
-
-    for (let i = 0; i < count; i += 1) {
-      const idx = cellsArr[i] ?? 0;
-      const glyphCode = glyphsArr[i] ?? 0;
-      const col = idx % ASCII_FIELD_COLS;
-      const row = Math.floor(idx / ASCII_FIELD_COLS);
-      const char = GLYPH_RAMP[glyphCode] ?? "·";
-
-      context.fillText(
-        char,
-        offsetX + (col + 0.5) * cellWidth,
-        offsetY + (row + 0.5) * cellHeight
-      );
+      if (cell !== undefined) {
+        addGlyph(
+          buckets,
+          cell.bucket,
+          row * ASCII_FIELD_COLS + col,
+          cell.glyphCode
+        );
+      }
     }
   }
 };
+
+const frameAt = (
+  profile: VariantProfile,
+  sceneA: AsciiGrid,
+  sceneB: AsciiGrid,
+  elapsedSeconds: number,
+  isStatic: boolean
+): FrameState => ({
+  convergedPhase: isStatic
+    ? -1
+    : (elapsedSeconds * 0.22 * profile.waveSpeed) % 1.35,
+  elapsedSeconds,
+  isStatic,
+  morphWeight:
+    isStatic || profile.morphSpeed <= 0
+      ? 0
+      : 0.5 - 0.5 * Math.cos(elapsedSeconds * profile.morphSpeed),
+  profile,
+  sceneA,
+  sceneB,
+});
 
 const syncAllPlayback = (): void => {
   for (const handle of activeCanvases) {
@@ -614,7 +568,7 @@ const wireAsciiCanvas = (
   const profile = VARIANT_PROFILES[variant];
   const sceneA = getDecodedField(profile.fieldA);
   const sceneB = getDecodedField(profile.fieldB);
-  const buckets = createRenderBuckets();
+  const buckets = createGlyphBuckets(BUCKET_COUNT, ASCII_FIELD_CELLS);
   const controller = new AbortController();
   const { signal } = controller;
   const hostSection = canvas.parentElement ?? canvas;
@@ -664,9 +618,7 @@ const wireAsciiCanvas = (
   };
 
   const renderFrame = (elapsedSeconds: number, isStatic: boolean): void => {
-    const { cellHeight, cellWidth, height, offsetX, offsetY, width } = metrics;
-
-    context.clearRect(0, 0, width, height);
+    context.clearRect(0, 0, metrics.width, metrics.height);
 
     const targetEnergy = pointerActive && !isStatic ? 1 : 0;
 
@@ -678,76 +630,16 @@ const wireAsciiCanvas = (
       y: pointerY,
     };
 
-    const morphWeight =
-      isStatic || profile.morphSpeed <= 0
-        ? 0
-        : 0.5 - 0.5 * Math.cos(elapsedSeconds * profile.morphSpeed);
+    const frame = frameAt(profile, sceneA, sceneB, elapsedSeconds, isStatic);
 
-    const frame: FrameState = {
-      convergedPhase: isStatic
-        ? -1
-        : (elapsedSeconds * 0.22 * profile.waveSpeed) % 1.35,
-      elapsedSeconds,
-      isStatic,
-      morphWeight,
-      profile,
-      sceneA,
-      sceneB,
-    };
-
-    const startCol = Math.max(0, Math.floor(-offsetX / cellWidth) - 1);
-
-    const endCol = Math.min(
-      ASCII_FIELD_COLS - 1,
-      Math.ceil((width - offsetX) / cellWidth) + 1
+    fillBuckets(buckets, frame, metrics, pointer);
+    drawGlyphBuckets(
+      context,
+      buckets,
+      darkMode ? DARK_PALETTE : LIGHT_PALETTE,
+      ASCII_FIELD_COLS,
+      metrics
     );
-
-    const startRow = Math.max(
-      Math.floor(ASCII_FIELD_ROWS * profile.startRowFraction),
-      Math.floor(-offsetY / cellHeight) - 1
-    );
-
-    const endRow = Math.min(
-      ASCII_FIELD_ROWS - 1,
-      Math.ceil((height - offsetY) / cellHeight) + 1
-    );
-
-    buckets.counts.fill(0);
-
-    for (let row = startRow; row <= endRow; row += 1) {
-      const ny = row / (ASCII_FIELD_ROWS - 1);
-      const rowOffset = row * ASCII_FIELD_COLS;
-
-      for (let col = startCol; col <= endCol; col += 1) {
-        const nx = col / (ASCII_FIELD_COLS - 1);
-
-        const evaluated = evaluateCell(
-          col,
-          row,
-          nx,
-          ny,
-          frame,
-          metrics,
-          pointer
-        );
-
-        if (evaluated === undefined) {
-          continue;
-        }
-
-        const count = buckets.counts[evaluated.bucket] ?? 0;
-        const cellsArr = buckets.cells[evaluated.bucket];
-        const glyphsArr = buckets.glyphs[evaluated.bucket];
-
-        if (cellsArr !== undefined && glyphsArr !== undefined) {
-          cellsArr[count] = rowOffset + col;
-          glyphsArr[count] = evaluated.glyphCode;
-          buckets.counts[evaluated.bucket] = count + 1;
-        }
-      }
-    }
-
-    flushBuckets(context, buckets, metrics, darkMode);
   };
 
   const stopLoop = (): void => {

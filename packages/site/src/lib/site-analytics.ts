@@ -48,9 +48,7 @@ let capturePostHog:
 let hasStarted = false;
 
 /** Previews, staging, and copies of the site measure nothing. */
-export const canMeasure = (host: string, keys: AnalyticsKeys): boolean =>
-  host === PRODUCTION_HOST &&
-  (keys.posthogKey.length > 0 || keys.ga4Id.length > 0);
+export const canMeasure = (host: string): boolean => host === PRODUCTION_HOST;
 
 /** A browser that asks not to be tracked has already answered. */
 export const refusesTracking = (): boolean =>

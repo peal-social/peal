@@ -37,6 +37,33 @@ export type ChatNews =
   | { readonly kind: "closed" | "failed" | "loading" | "opened" }
   | { readonly count: number; readonly kind: "unread" };
 
+/** How the chat button looks after some news. */
+interface ChatButton {
+  readonly isBusy: boolean;
+  readonly isOpen: boolean;
+  readonly label: string;
+  readonly showsReply: boolean;
+}
+
+export const chatButtonAfter = (
+  news: ChatNews,
+  wasOpen: boolean
+): ChatButton => {
+  // An unread count can arrive while the chat is open, and loading doesn't close it.
+  const isOpen =
+    news.kind === "opened" ||
+    (wasOpen && (news.kind === "unread" || news.kind === "loading"));
+
+  const showsReply = news.kind === "unread" && news.count > 0 && !isOpen;
+
+  return {
+    isBusy: news.kind === "loading",
+    isOpen,
+    label: showsReply ? "Chat with us: you have a reply" : "Chat with us",
+    showsReply,
+  };
+};
+
 type ChatState = "failed" | "idle" | "loading" | "ready";
 
 const CONVERSATION_COOKIE = `crisp-client%2Fsession%2F${CRISP_WEBSITE_ID}=`;

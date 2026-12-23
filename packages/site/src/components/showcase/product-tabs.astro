@@ -71,10 +71,7 @@ const tabs: readonly { readonly label: string; readonly product: ProductId }[] =
 </peal-product-tabs>
 
 <script>
-  const TAB_STEP = new Map([
-    ["ArrowLeft", -1],
-    ["ArrowRight", 1],
-  ]);
+  import { wireTabList } from "../../lib/tab-list.ts";
 
   class PealProductTabs extends HTMLElement {
     private controller: AbortController | null = null;
@@ -82,42 +79,7 @@ const tabs: readonly { readonly label: string; readonly product: ProductId }[] =
     connectedCallback(): void {
       this.controller?.abort();
       this.controller = new AbortController();
-      const { signal } = this.controller;
-
-      const tabs = [...this.querySelectorAll<HTMLButtonElement>("[role=tab]")];
-      const panels = [...this.querySelectorAll<HTMLElement>("[role=tabpanel]")];
-
-      const select = (index: number): void => {
-        for (const [idx, tab] of tabs.entries()) {
-          tab.setAttribute("aria-selected", idx === index ? "true" : "false");
-          tab.tabIndex = idx === index ? 0 : -1;
-        }
-
-        for (const [idx, panel] of panels.entries()) {
-          panel.hidden = idx !== index;
-        }
-      };
-
-      for (const [index, tab] of tabs.entries()) {
-        tab.addEventListener("click", () => { select(index); }, { signal });
-
-        tab.addEventListener(
-          "keydown",
-          (event) => {
-            const step = TAB_STEP.get(event.key);
-
-            if (step === undefined) {
-              return;
-            }
-
-            event.preventDefault();
-            const next = (index + step + tabs.length) % tabs.length;
-            select(next);
-            tabs[next]?.focus();
-          },
-          { signal }
-        );
-      }
+      wireTabList(this, this.controller.signal);
     }
 
     disconnectedCallback(): void {

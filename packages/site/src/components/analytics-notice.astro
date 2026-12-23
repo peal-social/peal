@@ -60,65 +60,29 @@ const buttonClass =
 
   class PealAnalyticsNotice extends HTMLElement {
     connectedCallback(): void {
-      const keys = {
-        ga4Id: this.dataset["ga4Id"] ?? "",
-        posthogKey: this.dataset["posthogKey"] ?? "",
-      };
-
-      const measures = canMeasure(window.location.hostname, keys);
+      const measures = canMeasure(window.location.hostname);
 
       // In development the notice shows so it can be checked, and starts nothing.
       if (!measures && this.dataset["preview"] === undefined) {
         return;
       }
 
-      const settingsLinks = document.querySelectorAll<HTMLElement>(
-        "[data-analytics-settings]"
-      );
-
-      for (const link of settingsLinks) {
-        link.hidden = false;
-        link.addEventListener("click", () => {
-          this.hidden = false;
-          this.focus();
-        });
-      }
-
       const start = (): void => {
         if (measures) {
-          startAnalytics(keys);
-        }
-      };
-
-      const choose = (choice: AnalyticsChoice): void => {
-        const previous = readAnalyticsChoice();
-        saveAnalyticsChoice(choice);
-        this.hidden = true;
-
-        if (choice === "accepted") {
-          start();
-        } else if (previous === "accepted") {
-          // Loading the page again is what stops the tools that are running.
-          void forgetAnalytics().finally(() => {
-            window.location.reload();
+          startAnalytics({
+            ga4Id: this.dataset["ga4Id"] ?? "",
+            posthogKey: this.dataset["posthogKey"] ?? "",
           });
         }
       };
 
-      for (const button of this.querySelectorAll<HTMLButtonElement>(
-        "[data-analytics-choice]"
-      )) {
-        button.addEventListener("click", () => {
-          choose(
-            button.dataset["analyticsChoice"] === "accepted"
-              ? "accepted"
-              : "declined"
-          );
-        });
-      }
+      this.wireSettings();
+      this.wireChoices(start);
+      this.resume(readAnalyticsChoice(), start);
+    }
 
-      const choice = readAnalyticsChoice();
-
+    /** Picks up an earlier answer, or asks. */
+    private resume(choice: AnalyticsChoice | null, start: () => void): void {
       if (choice === "accepted") {
         start();
 
@@ -127,6 +91,46 @@ const buttonClass =
 
       void forgetAnalytics();
       this.hidden = choice === "declined" || refusesTracking();
+    }
+
+    /** "Analytics settings" in the footer asks again. */
+    private wireSettings(): void {
+      for (const link of document.querySelectorAll<HTMLElement>(
+        "[data-analytics-settings]"
+      )) {
+        link.hidden = false;
+        link.addEventListener("click", () => {
+          this.hidden = false;
+          this.focus();
+        });
+      }
+    }
+
+    private wireChoices(start: () => void): void {
+      this.querySelector("[data-analytics-choice=accepted]")?.addEventListener(
+        "click",
+        () => {
+          saveAnalyticsChoice("accepted");
+          this.hidden = true;
+          start();
+        }
+      );
+      this.querySelector("[data-analytics-choice=declined]")?.addEventListener(
+        "click",
+        () => {
+          const hadAccepted = readAnalyticsChoice() === "accepted";
+
+          saveAnalyticsChoice("declined");
+          this.hidden = true;
+
+          if (hadAccepted) {
+            // Loading the page again is what stops the tools that are running.
+            void forgetAnalytics().finally(() => {
+              window.location.reload();
+            });
+          }
+        }
+      );
     }
   }
 

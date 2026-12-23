@@ -124,264 +124,205 @@ const rowClass =
 </div>
 
 <script>
+  import { setHidden, setText } from "../../lib/dom.ts";
+
+  type CopyState = "copied" | "error" | "idle";
+
+  const COPIED_FOR_MS = 1800;
+
+  const COPY_LABELS: Readonly<Record<Exclude<CopyState, "idle">, string>> = {
+    copied: "Copied to clipboard",
+    error: "Copy failed",
+  };
+
   const menuCleanups = new WeakMap<Element, () => void>();
 
-  const wireConnectMenu = (root: Element): void => {
-    if (menuCleanups.has(root)) {
-      return;
-    }
+  const holds = (root: Element, target: EventTarget | null): boolean =>
+    target instanceof Node && root.contains(target);
 
-    const trigger = root.querySelector<HTMLButtonElement>(
-      "[data-connect-trigger]"
+  const showCopyState = (button: HTMLElement, state: CopyState): void => {
+    setHidden(button.querySelector("[data-copy-icon]"), state !== "idle");
+    setHidden(button.querySelector("[data-check-icon]"), state !== "copied");
+    setHidden(button.querySelector("[data-error-icon]"), state !== "error");
+    button.setAttribute(
+      "aria-label",
+      state === "idle"
+        ? (button.dataset.connectCopyLabel ?? "Copy")
+        : COPY_LABELS[state]
     );
+  };
 
-    const panel = root.querySelector<HTMLElement>("[data-connect-panel]");
+  const copy = async (text: string): Promise<"copied" | "error"> => {
+    try {
+      await navigator.clipboard.writeText(text);
 
-    if (trigger === null || panel === null) {
-      return;
+      return "copied";
+    } catch {
+      return "error";
     }
+  };
 
-    const controller = new AbortController();
-    const { signal } = controller;
+  /** Copies on click, and shows how it went for a moment. */
+  const wireCopyButton = (
+    button: HTMLButtonElement,
+    status: HTMLElement | null,
+    signal: AbortSignal
+  ): void => {
+    let timer = 0;
 
-    const setOpen = (open: boolean): void => {
-      panel.hidden = !open;
-      trigger.setAttribute("aria-expanded", open ? "true" : "false");
+    const run = async (): Promise<void> => {
+      const state = await copy(button.dataset.connectCopy ?? "");
+
+      globalThis.clearTimeout(timer);
+      showCopyState(button, state);
+      setText(status, "");
+      setText(status, COPY_LABELS[state]);
+      timer = globalThis.setTimeout(() => {
+        showCopyState(button, "idle");
+      }, COPIED_FOR_MS);
     };
 
-    const isOpen = (): boolean => !panel.hidden;
-
-    trigger.addEventListener(
+    button.addEventListener(
       "click",
       () => {
-        setOpen(!isOpen());
+        void run();
       },
       { signal }
     );
+    signal.addEventListener("abort", () => {
+      globalThis.clearTimeout(timer);
+    });
+  };
 
-    document.addEventListener(
-      "click",
-      (event) => {
-        if (!isOpen()) {
-          return;
-        }
+  /** The link to focus after a key, or -1 when the key does nothing here. */
+  const nextLink = (key: string, current: number, count: number): number => {
+    const targets = new Map([
+      ["ArrowDown", (current + 1) % count],
+      ["ArrowUp", (Math.max(current, 0) - 1 + count) % count],
+      ["End", count - 1],
+      ["Home", 0],
+    ]);
 
-        if (event.target instanceof Node && root.contains(event.target)) {
-          return;
-        }
+    return targets.get(key) ?? -1;
+  };
 
-        setOpen(false);
-      },
-      { signal }
-    );
-
-    const statusRegion = root.querySelector<HTMLElement>(
-      "[data-connect-status]"
-    );
+  const wireConnectMenu = (
+    root: Element,
+    trigger: HTMLButtonElement,
+    panel: HTMLElement
+  ): void => {
+    const controller = new AbortController();
+    const { signal } = controller;
 
     const links = [
       ...panel.querySelectorAll<HTMLAnchorElement>("[data-connect-link]"),
     ];
 
-    const moveFocus = (delta: number): void => {
-      if (links.length === 0) {
-        return;
-      }
-
-      const active = document.activeElement;
-
-      const activeIndex =
-        active instanceof HTMLAnchorElement ? links.indexOf(active) : -1;
-
-      let nextIndex: number;
-
-      if (activeIndex === -1) {
-        nextIndex = delta > 0 ? 0 : links.length - 1;
-      } else {
-        nextIndex = (activeIndex + delta + links.length) % links.length;
-      }
-
-      links[nextIndex]?.focus();
+    const setOpen = (open: boolean): void => {
+      panel.hidden = !open;
+      trigger.setAttribute("aria-expanded", String(open));
     };
 
-    const resetTimers = new Map<HTMLButtonElement, number>();
-
-    const clearResetTimer = (copyBtn: HTMLButtonElement): void => {
-      const existing = resetTimers.get(copyBtn);
-
-      if (existing !== undefined) {
-        globalThis.clearTimeout(existing);
-        resetTimers.delete(copyBtn);
-      }
-    };
-
-    const flashCopyState = (
-      copyBtn: HTMLButtonElement,
-      state: "copied" | "error"
-    ): void => {
-      clearResetTimer(copyBtn);
-
-      const copyIcon = copyBtn.querySelector<HTMLElement>("[data-copy-icon]");
-
-      const checkIcon = copyBtn.querySelector<HTMLElement>("[data-check-icon]");
-
-      const errorIcon = copyBtn.querySelector<HTMLElement>("[data-error-icon]");
-
-      const defaultLabel = copyBtn.dataset.connectCopyLabel ?? "Copy";
-      const nextLabel = state === "copied" ? "Copied to clipboard" : "Copy failed";
-
-      if (copyIcon !== null) {
-        copyIcon.hidden = true;
-      }
-
-      if (checkIcon !== null) {
-        checkIcon.hidden = state !== "copied";
-      }
-
-      if (errorIcon !== null) {
-        errorIcon.hidden = state !== "error";
-      }
-
-      copyBtn.dataset.copied = state === "copied" ? "true" : "false";
-      copyBtn.setAttribute("aria-label", nextLabel);
-
-      if (statusRegion !== null) {
-        statusRegion.textContent = "";
-        statusRegion.textContent = nextLabel;
-      }
-
-      const timerId = globalThis.setTimeout(() => {
-        if (copyIcon !== null) {
-          copyIcon.hidden = false;
-        }
-
-        if (checkIcon !== null) {
-          checkIcon.hidden = true;
-        }
-
-        if (errorIcon !== null) {
-          errorIcon.hidden = true;
-        }
-
-        delete copyBtn.dataset.copied;
-        copyBtn.setAttribute("aria-label", defaultLabel);
-        resetTimers.delete(copyBtn);
-      }, 1800);
-
-      resetTimers.set(copyBtn, timerId);
-    };
-
-    root.addEventListener(
-      "focusout",
-      (event) => {
-        if (!isOpen()) {
-          return;
-        }
-
-        if (
-          event instanceof FocusEvent &&
-          event.relatedTarget instanceof Node &&
-          root.contains(event.relatedTarget)
-        ) {
-          return;
-        }
-
-        setOpen(false);
+    trigger.addEventListener(
+      "click",
+      () => {
+        setOpen(panel.hidden);
       },
       { signal }
     );
 
     document.addEventListener(
-      "keydown",
+      "click",
       (event) => {
-        if (!isOpen()) {
-          return;
-        }
-
-        if (event.key === "Escape") {
+        if (!holds(root, event.target)) {
           setOpen(false);
-          trigger.focus();
-
-          return;
-        }
-
-        if (event.key === "ArrowDown") {
-          event.preventDefault();
-          moveFocus(1);
-
-          return;
-        }
-
-        if (event.key === "ArrowUp") {
-          event.preventDefault();
-          moveFocus(-1);
-
-          return;
-        }
-
-        if (event.key === "Home") {
-          event.preventDefault();
-          links[0]?.focus();
-
-          return;
-        }
-
-        if (event.key === "End") {
-          event.preventDefault();
-          links.at(-1)?.focus();
         }
       },
       { signal }
     );
 
-    for (const copyBtn of root.querySelectorAll<HTMLButtonElement>(
+    root.addEventListener(
+      "focusout",
+      (event) => {
+        if (event instanceof FocusEvent && !holds(root, event.relatedTarget)) {
+          setOpen(false);
+        }
+      },
+      { signal }
+    );
+
+    const onKeydown = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") {
+        setOpen(false);
+        trigger.focus();
+
+        return;
+      }
+
+      const { activeElement } = document;
+
+      const current =
+        activeElement instanceof HTMLAnchorElement
+          ? links.indexOf(activeElement)
+          : -1;
+
+      const link = links[nextLink(event.key, current, links.length)];
+
+      if (link !== undefined) {
+        event.preventDefault();
+        link.focus();
+      }
+    };
+
+    document.addEventListener(
+      "keydown",
+      (event) => {
+        if (!panel.hidden) {
+          onKeydown(event);
+        }
+      },
+      { signal }
+    );
+
+    for (const button of root.querySelectorAll<HTMLButtonElement>(
       "[data-connect-copy]"
     )) {
-      copyBtn.addEventListener(
-        "click",
-        () => {
-          const { connectCopy } = copyBtn.dataset;
-
-          if (connectCopy === undefined || connectCopy === "") {
-            return;
-          }
-
-          const copyToClipboard = async (): Promise<void> => {
-            try {
-              await navigator.clipboard.writeText(connectCopy);
-              flashCopyState(copyBtn, "copied");
-            } catch {
-              flashCopyState(copyBtn, "error");
-            }
-          };
-
-          void copyToClipboard();
-        },
-        { signal }
+      wireCopyButton(
+        button,
+        root.querySelector<HTMLElement>("[data-connect-status]"),
+        signal
       );
     }
 
     const cleanup = (): void => {
-      for (const timerId of resetTimers.values()) {
-        globalThis.clearTimeout(timerId);
-      }
-
-      resetTimers.clear();
       controller.abort();
       menuCleanups.delete(root);
     };
 
     menuCleanups.set(root, cleanup);
-
     document.addEventListener("astro:before-swap", cleanup, {
       once: true,
       signal,
     });
   };
 
+  const wireIfComplete = (root: Element): void => {
+    const trigger = root.querySelector<HTMLButtonElement>(
+      "[data-connect-trigger]"
+    );
+
+    const panel = root.querySelector<HTMLElement>("[data-connect-panel]");
+
+    if (trigger !== null && panel !== null) {
+      wireConnectMenu(root, trigger, panel);
+    }
+  };
+
   const bootConnectMenus = (): void => {
     for (const root of document.querySelectorAll("[data-connect-peal-menu]")) {
-      wireConnectMenu(root);
+      if (!menuCleanups.has(root)) {
+        wireIfComplete(root);
+      }
     }
   };
 

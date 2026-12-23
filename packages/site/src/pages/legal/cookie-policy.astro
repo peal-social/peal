@@ -1,6 +1,7 @@
 ---
 import type { LegalTocItem } from "../../components/blocks/legal-doc-layout.astro";
 import LegalDocLayout from "../../components/blocks/legal-doc-layout.astro";
+import LegalTable from "../../components/blocks/legal-table.astro";
 import OperatorIdentity from "../../components/blocks/operator-identity.astro";
 import { legalEntity } from "../../lib/legal-entity.ts";
 
@@ -35,59 +36,48 @@ const sections: readonly LegalTocItem[] = [
   </p>
 
   <h2 id="peal-cookies">Cookies set by Peal on <code>api.peal.social</code></h2>
-  <div class="docs-table-wrap">
-    <table>
-      <thead>
-        <tr>
-          <th>Name</th>
-          <th>Purpose</th>
-          <th>Lifetime</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td><code>__Secure-better-auth.session_token</code></td>
-          <td>Keeps you signed in</td>
-          <td>7 days, renewed while you use Peal</td>
-        </tr>
-        <tr>
-          <td><code>__Secure-better-auth.state</code></td>
-          <td>Protects Google and GitHub sign-in</td>
-          <td>5 minutes</td>
-        </tr>
-        <tr>
-          <td><code>__Secure-better-auth.relay_state</code></td>
-          <td>Protects SAML single sign-on</td>
-          <td>5 minutes</td>
-        </tr>
-        <tr>
-          <td><code>__Secure-better-auth.two_factor</code></td>
-          <td>Holds a sign-in while you enter your second factor</td>
-          <td>10 minutes</td>
-        </tr>
-        <tr>
-          <td><code>__Secure-better-auth.trust_device</code></td>
-          <td>Remembers a device that passed two-factor sign-in</td>
-          <td>30 days</td>
-        </tr>
-        <tr>
-          <td><code>__Secure-better-auth.session_token.oauth_logout_confirmation</code></td>
-          <td>Confirms a sign-out requested by a connected app</td>
-          <td>5 minutes</td>
-        </tr>
-        <tr>
-          <td><code>peal_oauth_state</code></td>
-          <td>Protects the connection of a social or ad account</td>
-          <td>15 minutes</td>
-        </tr>
-        <tr>
-          <td><code>better-auth.last_used_login_method</code></td>
-          <td>Remembers which sign-in method you last used</td>
-          <td>30 days</td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
+  <LegalTable columns={["Name", "Purpose", "Lifetime"]}>
+    <tr>
+      <td><code>__Secure-better-auth.session_token</code></td>
+      <td>Keeps you signed in</td>
+      <td>7 days, renewed while you use Peal</td>
+    </tr>
+    <tr>
+      <td><code>__Secure-better-auth.state</code></td>
+      <td>Protects Google and GitHub sign-in</td>
+      <td>5 minutes</td>
+    </tr>
+    <tr>
+      <td><code>__Secure-better-auth.relay_state</code></td>
+      <td>Protects SAML single sign-on</td>
+      <td>5 minutes</td>
+    </tr>
+    <tr>
+      <td><code>__Secure-better-auth.two_factor</code></td>
+      <td>Holds a sign-in while you enter your second factor</td>
+      <td>10 minutes</td>
+    </tr>
+    <tr>
+      <td><code>__Secure-better-auth.trust_device</code></td>
+      <td>Remembers a device that passed two-factor sign-in</td>
+      <td>30 days</td>
+    </tr>
+    <tr>
+      <td><code>__Secure-better-auth.session_token.oauth_logout_confirmation</code></td>
+      <td>Confirms a sign-out requested by a connected app</td>
+      <td>5 minutes</td>
+    </tr>
+    <tr>
+      <td><code>peal_oauth_state</code></td>
+      <td>Protects the connection of a social or ad account</td>
+      <td>15 minutes</td>
+    </tr>
+    <tr>
+      <td><code>better-auth.last_used_login_method</code></td>
+      <td>Remembers which sign-in method you last used</td>
+      <td>30 days</td>
+    </tr>
+  </LegalTable>
   <p>
     All of these cookies are <code>Secure</code> and <code>SameSite=Lax</code>.
     All are <code>HttpOnly</code> except{" "}
@@ -99,104 +89,81 @@ const sections: readonly LegalTocItem[] = [
   </p>
 
   <h2 id="app-storage">Browser storage in the app (<code>app.peal.social</code>)</h2>
-  <div class="docs-table-wrap">
-    <table>
-      <thead>
-        <tr>
-          <th>Name</th>
-          <th>Storage</th>
-          <th>Purpose</th>
-          <th>Lifetime</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td><code>peal:theme</code></td>
-          <td>local</td>
-          <td>Light, dark or system theme</td>
-          <td>Until cleared</td>
-        </tr>
-        <tr>
-          <td><code>peal:onboarding</code></td>
-          <td>local</td>
-          <td>Creator or agency choice</td>
-          <td>Until cleared</td>
-        </tr>
-        <tr>
-          <td><code>peal:default-workspace</code></td>
-          <td>local</td>
-          <td>Workspace opened first</td>
-          <td>Until cleared</td>
-        </tr>
-        <tr>
-          <td><code>peal:last-login-method</code></td>
-          <td>local</td>
-          <td>Last sign-in method</td>
-          <td>Until cleared</td>
-        </tr>
-        <tr>
-          <td><code>peal:analytics-consent</code></td>
-          <td>local</td>
-          <td>Your answer about analytics, when you gave it, and your user ID</td>
-          <td>Until cleared or your account is deleted. We ask again after 180 days</td>
-        </tr>
-        <tr>
-          <td><code>peal:&lt;user&gt;:&lt;workspace&gt;:*</code></td>
-          <td>local</td>
-          <td>Copy of workspace data so pages open faster</td>
-          <td>Cached reads: 7 days. All removed at sign-out</td>
-        </tr>
-        <tr>
-          <td><code>peal:&lt;user&gt;:&lt;workspace&gt;:meta</code></td>
-          <td>local</td>
-          <td>Media references, post notes, queue slots, review and connect links, webhook addresses without their secrets</td>
-          <td>Removed at sign-out</td>
-        </tr>
-        <tr>
-          <td><code>peal:session:userId</code>, <code>peal:session:workspaceId</code></td>
-          <td>session</td>
-          <td>Select the right local copy</td>
-          <td>Until the tab closes or you sign out</td>
-        </tr>
-        <tr>
-          <td><code>peal.v2.authCookieActive</code></td>
-          <td>session</td>
-          <td>Records that a sign-in cookie is in use</td>
-          <td>Until the tab closes or you sign out</td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
+  <LegalTable columns={["Name", "Storage", "Purpose", "Lifetime"]}>
+    <tr>
+      <td><code>peal:theme</code></td>
+      <td>local</td>
+      <td>Light, dark or system theme</td>
+      <td>Until cleared</td>
+    </tr>
+    <tr>
+      <td><code>peal:onboarding</code></td>
+      <td>local</td>
+      <td>Creator or agency choice</td>
+      <td>Until cleared</td>
+    </tr>
+    <tr>
+      <td><code>peal:default-workspace</code></td>
+      <td>local</td>
+      <td>Workspace opened first</td>
+      <td>Until cleared</td>
+    </tr>
+    <tr>
+      <td><code>peal:last-login-method</code></td>
+      <td>local</td>
+      <td>Last sign-in method</td>
+      <td>Until cleared</td>
+    </tr>
+    <tr>
+      <td><code>peal:analytics-consent</code></td>
+      <td>local</td>
+      <td>Your answer about analytics, when you gave it, and your user ID</td>
+      <td>Until cleared or your account is deleted. We ask again after 180 days</td>
+    </tr>
+    <tr>
+      <td><code>peal:&lt;user&gt;:&lt;workspace&gt;:*</code></td>
+      <td>local</td>
+      <td>Copy of workspace data so pages open faster</td>
+      <td>Cached reads: 7 days. All removed at sign-out</td>
+    </tr>
+    <tr>
+      <td><code>peal:&lt;user&gt;:&lt;workspace&gt;:meta</code></td>
+      <td>local</td>
+      <td>Media references, post notes, queue slots, review and connect links, webhook addresses without their secrets</td>
+      <td>Removed at sign-out</td>
+    </tr>
+    <tr>
+      <td><code>peal:session:userId</code>, <code>peal:session:workspaceId</code></td>
+      <td>session</td>
+      <td>Select the right local copy</td>
+      <td>Until the tab closes or you sign out</td>
+    </tr>
+    <tr>
+      <td><code>peal.v2.authCookieActive</code></td>
+      <td>session</td>
+      <td>Records that a sign-in cookie is in use</td>
+      <td>Until the tab closes or you sign out</td>
+    </tr>
+  </LegalTable>
 
   <h2 id="site-storage">Browser storage on the website (<code>peal.social</code>)</h2>
-  <div class="docs-table-wrap">
-    <table>
-      <thead>
-        <tr>
-          <th>Name</th>
-          <th>Purpose</th>
-          <th>Lifetime</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td><code>peal:theme</code></td>
-          <td>Theme</td>
-          <td>Until cleared</td>
-        </tr>
-        <tr>
-          <td><code>peal:tabs:sdk</code></td>
-          <td>Last code language chosen</td>
-          <td>Until cleared</td>
-        </tr>
-        <tr>
-          <td><code>peal:site-analytics</code></td>
-          <td>Your answer about analytics on the website, and when you gave it</td>
-          <td>Until cleared. We ask again after 180 days</td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
+  <LegalTable columns={["Name", "Purpose", "Lifetime"]}>
+    <tr>
+      <td><code>peal:theme</code></td>
+      <td>Theme</td>
+      <td>Until cleared</td>
+    </tr>
+    <tr>
+      <td><code>peal:tabs:sdk</code></td>
+      <td>Last code language chosen</td>
+      <td>Until cleared</td>
+    </tr>
+    <tr>
+      <td><code>peal:site-analytics</code></td>
+      <td>Your answer about analytics on the website, and when you gave it</td>
+      <td>Until cleared. We ask again after 180 days</td>
+    </tr>
+  </LegalTable>
 
   <h2 id="analytics">Analytics in the app (PostHog EU)</h2>
   <p>
@@ -218,43 +185,31 @@ const sections: readonly LegalTocItem[] = [
     from that browser. Signing out removes them too. Each browser asks
     separately, and we ask again after 180 days.
   </p>
-  <div class="docs-table-wrap">
-    <table>
-      <thead>
-        <tr>
-          <th>Name</th>
-          <th>Storage</th>
-          <th>Purpose</th>
-          <th>Lifetime</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td><code>ph_&lt;project key&gt;_posthog</code></td>
-          <td>cookie on <code>.peal.social</code>, and local storage</td>
-          <td>Identifies the browser and the signed-in user</td>
-          <td>Cookie: 365 days</td>
-        </tr>
-        <tr>
-          <td>
-            <code>ph_&lt;project key&gt;_posthog</code>,{" "}
-            <code>ph_&lt;project key&gt;_window_id</code>,{" "}
-            <code>ph_&lt;project key&gt;_primary_window_exists</code>,{" "}
-            <code>ph_&lt;project key&gt;_session_registered_properties</code>
-          </td>
-          <td>session</td>
-          <td>Groups activity in one tab</td>
-          <td>Until the tab closes</td>
-        </tr>
-        <tr>
-          <td><code>__ph_opt_in_out_&lt;project key&gt;</code></td>
-          <td>local</td>
-          <td>Tells PostHog that you accepted</td>
-          <td>Until you turn analytics off or sign out</td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
+  <LegalTable columns={["Name", "Storage", "Purpose", "Lifetime"]}>
+    <tr>
+      <td><code>ph_&lt;project key&gt;_posthog</code></td>
+      <td>cookie on <code>.peal.social</code>, and local storage</td>
+      <td>Identifies the browser and the signed-in user</td>
+      <td>Cookie: 365 days</td>
+    </tr>
+    <tr>
+      <td>
+        <code>ph_&lt;project key&gt;_posthog</code>,{" "}
+        <code>ph_&lt;project key&gt;_window_id</code>,{" "}
+        <code>ph_&lt;project key&gt;_primary_window_exists</code>,{" "}
+        <code>ph_&lt;project key&gt;_session_registered_properties</code>
+      </td>
+      <td>session</td>
+      <td>Groups activity in one tab</td>
+      <td>Until the tab closes</td>
+    </tr>
+    <tr>
+      <td><code>__ph_opt_in_out_&lt;project key&gt;</code></td>
+      <td>local</td>
+      <td>Tells PostHog that you accepted</td>
+      <td>Until you turn analytics off or sign out</td>
+    </tr>
+  </LegalTable>
 
   <h2 id="site-analytics">Analytics on the website</h2>
   <p>
@@ -275,54 +230,36 @@ const sections: readonly LegalTocItem[] = [
     You can change your answer at any time with “Analytics settings” at the
     bottom of every page. Declining removes the entries below from that browser.
   </p>
-  <div class="docs-table-wrap">
-    <table>
-      <thead>
-        <tr>
-          <th>Name</th>
-          <th>Set for</th>
-          <th>Storage</th>
-          <th>Purpose</th>
-          <th>Lifetime</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td><code>_ga</code></td>
-          <td>Google Analytics</td>
-          <td>cookie on <code>peal.social</code></td>
-          <td>Tells one browser from another</td>
-          <td>180 days</td>
-        </tr>
-        <tr>
-          <td><code>_ga_&lt;measurement ID&gt;</code></td>
-          <td>Google Analytics</td>
-          <td>cookie on <code>peal.social</code></td>
-          <td>Groups the pages of one visit</td>
-          <td>180 days, renewed as you browse</td>
-        </tr>
-        <tr>
-          <td><code>ph_&lt;project key&gt;_posthog</code></td>
-          <td>PostHog</td>
-          <td>local</td>
-          <td>Tells one browser from another</td>
-          <td>Until you decline or clear it</td>
-        </tr>
-        <tr>
-          <td>
-            <code>ph_&lt;project key&gt;_posthog</code>,{" "}
-            <code>ph_&lt;project key&gt;_window_id</code>,{" "}
-            <code>ph_&lt;project key&gt;_primary_window_exists</code>,{" "}
-            <code>ph_&lt;project key&gt;_session_registered_properties</code>
-          </td>
-          <td>PostHog</td>
-          <td>session</td>
-          <td>Groups activity in one tab</td>
-          <td>Until the tab closes</td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
+  <LegalTable columns={["Name", "Set for", "Storage", "Purpose", "Lifetime"]}>
+    <tr>
+      <td><code>_ga</code></td>
+      <td>Google Analytics</td>
+      <td>cookie on <code>peal.social</code></td>
+      <td>Tells one browser from another</td>
+      <td>180 days</td>
+    </tr>
+    <tr>
+      <td><code>_ga_&lt;measurement ID&gt;</code></td>
+      <td>Google Analytics</td>
+      <td>cookie on <code>peal.social</code></td>
+      <td>Groups the pages of one visit</td>
+      <td>180 days, renewed as you browse</td>
+    </tr>
+    <tr>
+      <td><code>ph_&lt;project key&gt;_posthog</code></td>
+      <td>PostHog</td>
+      <td>local</td>
+      <td>Tells one browser from another</td>
+      <td>Until you decline or clear it</td>
+    </tr>
+    <tr>
+      <td>The same <code>ph_&lt;project key&gt;</code> session entries as in the app, above</td>
+      <td>PostHog</td>
+      <td>session</td>
+      <td>Groups activity in one tab</td>
+      <td>Until the tab closes</td>
+    </tr>
+  </LegalTable>
 
   <h2 id="support-chat">Support chat (Crisp)</h2>
   <p>
@@ -332,32 +269,20 @@ const sections: readonly LegalTocItem[] = [
     ask for consent. If you come back while the cookie is still there, the chat
     loads again to show you any reply.
   </p>
-  <div class="docs-table-wrap">
-    <table>
-      <thead>
-        <tr>
-          <th>Name</th>
-          <th>Storage</th>
-          <th>Purpose</th>
-          <th>Lifetime</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td><code>crisp-client/session/&lt;website ID&gt;</code></td>
-          <td>cookie on <code>.peal.social</code>, and local storage</td>
-          <td>Finds your conversation again</td>
-          <td>Cookie: 183 days, renewed when the chat loads</td>
-        </tr>
-        <tr>
-          <td><code>crisp-client/socket/&lt;website ID&gt;</code></td>
-          <td>cookie on <code>.peal.social</code></td>
-          <td>Keeps the chat connected</td>
-          <td>Until you close the browser</td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
+  <LegalTable columns={["Name", "Storage", "Purpose", "Lifetime"]}>
+    <tr>
+      <td><code>crisp-client/session/&lt;website ID&gt;</code></td>
+      <td>cookie on <code>.peal.social</code>, and local storage</td>
+      <td>Finds your conversation again</td>
+      <td>Cookie: 183 days, renewed when the chat loads</td>
+    </tr>
+    <tr>
+      <td><code>crisp-client/socket/&lt;website ID&gt;</code></td>
+      <td>cookie on <code>.peal.social</code></td>
+      <td>Keeps the chat connected</td>
+      <td>Until you close the browser</td>
+    </tr>
+  </LegalTable>
 
   <h2 id="no-ad-trackers">No advertising trackers</h2>
   <p>

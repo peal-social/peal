@@ -2,35 +2,19 @@
 // (0=neutral, 1=blue/social, 2=lavender/ads-agents, 3=gold/analytics)
 // grids extracted from three Nano Banana 16:9 infrastructure light-sculptures.
 
+import type { AsciiGrid } from "@peal/ui/ascii";
+import { decodeAsciiGrid } from "@peal/ui/ascii";
+
 export type AsciiFieldId =
   | "converging-streams"
   | "analytics-terrain"
   | "orbital-wings";
 
-export interface DecodedAsciiField {
-  readonly id: AsciiFieldId;
-  readonly levels: Uint8Array;
-  readonly tones: Uint8Array;
-}
-
 export const ASCII_FIELD_COLS = 160;
 export const ASCII_FIELD_ROWS = 54;
 export const ASCII_FIELD_CELLS = ASCII_FIELD_COLS * ASCII_FIELD_ROWS;
 
-const BASE64_ALPHABET =
-  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-const BASE64_LOOKUP = new Int16Array(128).fill(-1);
-
-for (let index = 0; index < BASE64_ALPHABET.length; index += 1) {
-  const codePoint = BASE64_ALPHABET.codePointAt(index);
-
-  if (codePoint !== undefined && codePoint < BASE64_LOOKUP.length) {
-    BASE64_LOOKUP[codePoint] = index;
-  }
-}
-
-export const ASCII_FIELD_ENCODED: Readonly<Record<AsciiFieldId, string>> = {
+const ASCII_FIELD_ENCODED: Readonly<Record<AsciiFieldId, string>> = {
   "converging-streams":
     "!333.B!49.BBBBBBBBBBBBBBBBBBB!3p.BBBBBBBBBBBBBBBRRRRRRRRRBBBBBBBB!3g.BBBBBBB" +
     "BBBBBBBBBBCCUUTSRRRRRRRRRRRBBBBBB!38.BBBBBBBBBBBCCCCCyyyy011UVWWWWWVVSSRRRRR" +
@@ -201,47 +185,5 @@ export const ASCII_FIELD_ENCODED: Readonly<Record<AsciiFieldId, string>> = {
     "BBBBBBB!21.BBBBBBBBBBBB!1w.BBBBBBB!20.BBBBBBBBBBBB!y.",
 };
 
-export const decodeAsciiField = (
-  id: AsciiFieldId,
-  encoded: string = ASCII_FIELD_ENCODED[id],
-  totalCells: number = ASCII_FIELD_CELLS
-): DecodedAsciiField => {
-  const levels = new Uint8Array(totalCells);
-  const tones = new Uint8Array(totalCells);
-  let cursor = 0;
-  let writeIndex = 0;
-
-  while (cursor < encoded.length && writeIndex < totalCells) {
-    const ch = encoded[cursor];
-
-    if (ch === "!") {
-      const endDot = encoded.indexOf(".", cursor + 1);
-
-      if (endDot === -1) {
-        break;
-      }
-
-      const runLength = Number.parseInt(encoded.slice(cursor + 1, endDot), 36);
-
-      if (Number.isFinite(runLength) && runLength > 0) {
-        writeIndex = Math.min(totalCells, writeIndex + runLength);
-      }
-
-      cursor = endDot + 1;
-      continue;
-    }
-
-    const code = encoded.codePointAt(cursor) ?? 0;
-    const packed = code < BASE64_LOOKUP.length ? (BASE64_LOOKUP[code] ?? 0) : 0;
-
-    if (packed > 0) {
-      levels[writeIndex] = packed % 16;
-      tones[writeIndex] = Math.floor(packed / 16) % 4;
-    }
-
-    writeIndex += 1;
-    cursor += 1;
-  }
-
-  return { id, levels, tones };
-};
+export const decodeAsciiField = (id: AsciiFieldId): AsciiGrid =>
+  decodeAsciiGrid(ASCII_FIELD_ENCODED[id], ASCII_FIELD_CELLS);

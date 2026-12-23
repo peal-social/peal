@@ -288,6 +288,9 @@ const toneClass: Readonly<Record<RowTone, string>> = {
 </style>
 
 <script>
+  import { setText } from "../../lib/dom.ts";
+  import { wireTabList } from "../../lib/tab-list.ts";
+
   const NEXT_STATE = new Map([
     ["hold", "ready"],
     ["ready", "scheduled"],
@@ -298,10 +301,26 @@ const toneClass: Readonly<Record<RowTone, string>> = {
     ["scheduled", "Scheduled."],
   ]);
 
-  const TAB_STEP = new Map([
-    ["ArrowLeft", -1],
-    ["ArrowRight", 1],
-  ]);
+  const INITIAL_STATE = "ready";
+
+  const reset = (panel: HTMLElement): void => {
+    panel.dataset["state"] = panel.dataset["initialState"] ?? INITIAL_STATE;
+  };
+
+  /** Moves the demo one step on, or back to its start after the last one. Says what happened. */
+  const advance = (panel: HTMLElement): string => {
+    const next = NEXT_STATE.get(panel.dataset["state"] ?? INITIAL_STATE);
+
+    if (next === undefined) {
+      reset(panel);
+
+      return "";
+    }
+
+    panel.dataset["state"] = next;
+
+    return ANNOUNCEMENT.get(next) ?? "";
+  };
 
   class PealPublishDemo extends HTMLElement {
     private controller: AbortController | null = null;
@@ -311,57 +330,17 @@ const toneClass: Readonly<Record<RowTone, string>> = {
       this.controller = new AbortController();
       const { signal } = this.controller;
 
-      const tabs = [...this.querySelectorAll<HTMLButtonElement>("[role=tab]")];
-      const panels = [...this.querySelectorAll<HTMLElement>("[role=tabpanel]")];
       const live = this.querySelector<HTMLElement>("[data-demo-live]");
 
-      const select = (index: number): void => {
-        for (const [idx, tab] of tabs.entries()) {
-          tab.setAttribute("aria-selected", idx === index ? "true" : "false");
-          tab.tabIndex = idx === index ? 0 : -1;
-        }
+      wireTabList(this, signal, reset);
 
-        for (const [idx, panel] of panels.entries()) {
-          panel.hidden = idx !== index;
-          panel.dataset["state"] = panel.dataset["initialState"] ?? "ready";
-        }
-      };
-
-      for (const [index, tab] of tabs.entries()) {
-        tab.addEventListener("click", () => { select(index); }, { signal });
-
-        tab.addEventListener(
-          "keydown",
-          (event) => {
-            const step = TAB_STEP.get(event.key);
-
-            if (step === undefined) {
-              return;
-            }
-
-            event.preventDefault();
-            const next = (index + step + tabs.length) % tabs.length;
-            select(next);
-            tabs[next]?.focus();
-          },
-          { signal }
-        );
-      }
-
-      for (const panel of panels) {
+      for (const panel of this.querySelectorAll<HTMLElement>(
+        "[role=tabpanel]"
+      )) {
         panel.querySelector("[data-demo-action]")?.addEventListener(
           "click",
           () => {
-            const state =
-              NEXT_STATE.get(panel.dataset["state"] ?? "") ??
-              panel.dataset["initialState"] ??
-              "ready";
-
-            panel.dataset["state"] = state;
-
-            if (live !== null) {
-              live.textContent = ANNOUNCEMENT.get(state) ?? "";
-            }
+            setText(live, advance(panel));
           },
           { signal }
         );

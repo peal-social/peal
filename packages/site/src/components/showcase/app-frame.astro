@@ -13,15 +13,27 @@ export interface Props {
 
 const { page } = Astro.props;
 
-const mainLinks: readonly { readonly icon: PealIconName; readonly label: string }[] = [
-  { icon: "layoutGrid", label: "Overview" },
-  { icon: "calendar", label: "Publish" },
-  { icon: "image", label: "Media" },
-];
-
-const insightLinks: readonly { readonly icon: PealIconName; readonly label: string }[] = [
-  { icon: "barChart3", label: "Analytics" },
-  { icon: "megaphone", label: "Ads" },
+const linkGroups: readonly {
+  readonly heading?: string;
+  readonly links: readonly {
+    readonly icon: PealIconName;
+    readonly label: string;
+  }[];
+}[] = [
+  {
+    links: [
+      { icon: "layoutGrid", label: "Overview" },
+      { icon: "calendar", label: "Publish" },
+      { icon: "image", label: "Media" },
+    ],
+  },
+  {
+    heading: "Insights",
+    links: [
+      { icon: "barChart3", label: "Analytics" },
+      { icon: "megaphone", label: "Ads" },
+    ],
+  },
 ];
 
 const linkClass = (label: string): string =>
@@ -35,21 +47,20 @@ const linkClass = (label: string): string =>
     <div class="flex items-center gap-1.5 px-2 text-[14px] font-medium">
       <PealMark idPrefix={`frame-${page}`} size={17} decorative /> Peal
     </div>
-    <div class="mt-5 space-y-0.5">
-      {mainLinks.map((link) => (
-        <div class={`flex h-8 items-center gap-2.5 rounded-[7px] px-2 font-medium ${linkClass(link.label)}`}>
-          <Icon name={link.icon} size={15} /> {link.label}
+    {linkGroups.map(({ heading, links }) => (
+      <>
+        {heading !== undefined && (
+          <p class="text-muted-foreground mt-5 px-2 text-[11.5px]">{heading}</p>
+        )}
+        <div class:list={["space-y-0.5", heading === undefined ? "mt-5" : "mt-1.5"]}>
+          {links.map((link) => (
+            <div class={`flex h-8 items-center gap-2.5 rounded-[7px] px-2 font-medium ${linkClass(link.label)}`}>
+              <Icon name={link.icon} size={15} /> {link.label}
+            </div>
+          ))}
         </div>
-      ))}
-    </div>
-    <p class="text-muted-foreground mt-5 px-2 text-[11.5px]">Insights</p>
-    <div class="mt-1.5 space-y-0.5">
-      {insightLinks.map((link) => (
-        <div class={`flex h-8 items-center gap-2.5 rounded-[7px] px-2 font-medium ${linkClass(link.label)}`}>
-          <Icon name={link.icon} size={15} /> {link.label}
-        </div>
-      ))}
-    </div>
+      </>
+    ))}
     <div class="mt-auto flex items-center gap-2.5 px-2">
       <Avatar person="june" size={26} />
       <span class="leading-tight">

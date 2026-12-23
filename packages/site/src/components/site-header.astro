@@ -3,6 +3,7 @@ import { cn } from "@peal/ui/tokens";
 
 import { legalEntity } from "../lib/legal-entity.ts";
 import type { ProductId } from "../lib/products.ts";
+import NavLink from "./header/nav-link.astro";
 import type { NavColumn } from "./header/nav-list-panel.astro";
 import NavListPanel from "./header/nav-list-panel.astro";
 import NavProductPanel from "./header/nav-product-panel.astro";
@@ -368,13 +369,9 @@ const panelClass =
                       <ul>
                         {column.items.map((item) => (
                           <li>
-                            <a
-                              href={item.href}
-                              target={item.external === true ? "_blank" : undefined}
-                              rel={item.external === true ? "noopener noreferrer" : undefined}
-                              data-support-chat={item.support === true ? "" : undefined}
-                              data-slot="sidebar-link"
-                              aria-current={activeHref === item.href ? "page" : undefined}
+                            <NavLink
+                              item={item}
+                              activeHref={activeHref}
                               class="text-foreground hover:bg-surface-subtle focus-visible:ring-peal-blue-accent -mx-2 flex min-h-[46px] items-center gap-3 rounded-[10px] px-2 text-[16px] font-medium tracking-[-0.02em] focus-visible:ring-2 focus-visible:outline-none"
                             >
                               <span class="text-muted-foreground inline-flex w-[26px] justify-center">
@@ -385,7 +382,7 @@ const panelClass =
                                 )}
                               </span>
                               {item.label}
-                            </a>
+                            </NavLink>
                           </li>
                         ))}
                       </ul>

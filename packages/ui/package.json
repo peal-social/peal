@@ -15,6 +15,7 @@
   "exports": {
     "./tokens": "./src/tokens/index.ts",
     "./tokens/*": "./src/tokens/*",
+    "./ascii": "./src/ascii/index.ts",
     "./icons": "./src/icons/index.ts",
     "./marketing": "./src/marketing/index.ts",
     "./app": "./src/app/index.ts"

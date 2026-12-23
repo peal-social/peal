@@ -25,7 +25,11 @@ import {
   normalizeSearchSection,
 } from "../src/lib/search-index.ts";
 import { canMeasure, GA4_MEASUREMENT_ID } from "../src/lib/site-analytics.ts";
-import { CHAT_COOKIE_DAYS, hasConversation } from "../src/lib/support-chat.ts";
+import {
+  CHAT_COOKIE_DAYS,
+  chatButtonAfter,
+  hasConversation,
+} from "../src/lib/support-chat.ts";
 import { testimonials } from "../src/lib/testimonials.ts";
 
 const SearchIndexResponseSchema = Schema.Struct({
@@ -1540,13 +1544,8 @@ describe("@peal/site documentation and marketing invariants", () => {
     }
   });
 
-  it("measures visits on peal.social only, and only with a key", () => {
-    const keys = { ga4Id: "G-EXAMPLE", posthogKey: "" };
-
-    expect(canMeasure("peal.social", keys)).toBe(true);
-    expect(canMeasure("peal.social", { ga4Id: "", posthogKey: "" })).toBe(
-      false
-    );
+  it("measures visits on peal.social only", () => {
+    expect(canMeasure("peal.social")).toBe(true);
 
     for (const host of [
       "localhost",
@@ -1554,7 +1553,34 @@ describe("@peal/site documentation and marketing invariants", () => {
       "pr-1.peal.social",
       "peal.example.com",
     ]) {
-      expect(canMeasure(host, keys), host).toBe(false);
+      expect(canMeasure(host), host).toBe(false);
+    }
+  });
+
+  it("shows a waiting reply on the chat button only while the chat is closed", () => {
+    const reply = { count: 1, kind: "unread" } as const;
+
+    expect(chatButtonAfter(reply, false)).toStrictEqual({
+      isBusy: false,
+      isOpen: false,
+      label: "Chat with us: you have a reply",
+      showsReply: true,
+    });
+    expect(chatButtonAfter(reply, true)).toMatchObject({
+      isOpen: true,
+      showsReply: false,
+    });
+    expect(
+      chatButtonAfter({ count: 0, kind: "unread" }, false).showsReply
+    ).toBe(false);
+    expect(chatButtonAfter({ kind: "loading" }, false)).toMatchObject({
+      isBusy: true,
+      isOpen: false,
+    });
+    expect(chatButtonAfter({ kind: "opened" }, false).isOpen).toBe(true);
+
+    for (const kind of ["closed", "failed"] as const) {
+      expect(chatButtonAfter({ kind }, true).isOpen, kind).toBe(false);
     }
   });
 
