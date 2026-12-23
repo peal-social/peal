@@ -182,12 +182,9 @@ targets:
         versionCompatibility: both
       useTypedDictRequests: true
       streamAbstraction: true
-      # The clients in `custom/python/wrapper.py` replace the generated ones.
       additionalInitExports:
         - from: wrapper
           imports:
-            - Peal
-            - AsyncPeal
             - PealWebhookVerificationError
       followRedirectsByDefault: true
       defaultBytesStreamChunkSize: 65536

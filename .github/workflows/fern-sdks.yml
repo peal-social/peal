@@ -101,3 +101,20 @@ jobs:
           fi
           npx --yes fern-api@5.258.0 generate --target typescript --force --version "$SDK_VERSION"
           npx --yes fern-api@5.258.0 generate --target python --force --version "$SDK_VERSION"
+
+      - name: Warn when the hand-written SDK files differ from their source
+        run: |
+          compare() {
+            if ! curl -fsSL "https://raw.githubusercontent.com/peal-social/$1/main/$3" | diff -q - "packages/sdk/fern/custom/$2" >/dev/null; then
+              echo "::warning title=SDK file out of date::$1/$3 differs from packages/sdk/fern/custom/$2"
+            fi
+          }
+          compare peal-typescript-sdk typescript/.fernignore .fernignore
+          compare peal-typescript-sdk typescript/index.ts.template src/index.ts
+          compare peal-typescript-sdk typescript/PealClient.ts.template src/wrapper/PealClient.ts
+          compare peal-typescript-sdk typescript/webhooks.ts src/wrapper/webhooks.ts
+          compare peal-typescript-sdk typescript/wrapper.test.ts.template tests/unit/custom/wrapper.test.ts
+          compare peal-python-sdk python/.fernignore .fernignore
+          compare peal-python-sdk python/wrapper.py src/peal_social/wrapper.py
+          compare peal-python-sdk python/webhooks_custom.py src/peal_social/webhooks_custom.py
+          compare peal-python-sdk python/test_wrapper.py tests/custom/test_wrapper.py
