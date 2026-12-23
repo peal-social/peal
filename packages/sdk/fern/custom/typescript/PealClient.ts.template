@@ -1,8 +1,5 @@
-// Template copied into `peal-social/peal-typescript-sdk/src/wrapper/PealClient.ts`
-// and preserved via `.fernignore` across Fern SDK regenerations.
-
-import { PealClient as FernPealClient } from "../Client";
-import { WebhooksClient as GeneratedWebhooksClient } from "../api/resources/webhooks/client/Client";
+import { PealClient as GeneratedPealClient } from "../Client";
+import { WebhooksClient } from "../api/resources/webhooks";
 import {
   constructStandardWebhookEvent,
   verifyStandardWebhookSignature,
@@ -11,125 +8,19 @@ import {
   type VerifyWebhookOptions,
 } from "./webhooks";
 
-const readOptionalEnv = (
-  name: "PEAL_API_KEY" | "PEAL_BASE_URL" | "PEAL_API_URL"
-): string | undefined => {
+const readEnv = (name: string): string | undefined => {
   if (typeof process === "undefined") {
     return undefined;
   }
 
-  const raw = process.env?.[name]?.trim();
+  const value = process.env?.[name]?.trim();
 
-  return raw && raw.length > 0 ? raw : undefined;
+  return value ? value : undefined;
 };
 
-/** Typed base error returned by Peal REST API error envelopes. */
-export class PealApiError extends Error {
-  public readonly code: string;
-  public readonly statusCode: number;
-  public readonly retryable: boolean;
-  public readonly hint: string | undefined;
-
-  constructor(input: {
-    readonly code: string;
-    readonly hint?: string | undefined;
-    readonly message: string;
-    readonly retryable?: boolean;
-    readonly statusCode: number;
-  }) {
-    super(input.message);
-    this.name = "PealApiError";
-    this.code = input.code;
-    this.statusCode = input.statusCode;
-    this.retryable = input.retryable ?? false;
-    this.hint = input.hint;
-  }
-}
-
-/** Raised when a multi-target publish partially fails while keeping successful targets live. */
-export class PartialPublishError extends PealApiError {
-  public readonly failedTargetIds: readonly string[];
-
-  constructor(message: string, failedTargetIds: readonly string[]) {
-    super({
-      code: "PARTIAL_PUBLISH_FAILURE",
-      hint: "Retry only the failed target IDs via POST /v1/posts/{postId}/targets/{targetId}/retry.",
-      message,
-      retryable: true,
-      statusCode: 207,
-    });
-    this.name = "PartialPublishError";
-    this.failedTargetIds = failedTargetIds;
-  }
-}
-
-/** Raised when an API key or MCP token attempts a human-session-only approval or cap update. */
-export class HumanApprovalRequiredError extends PealApiError {
-  constructor(message: string, hint?: string) {
-    super({
-      code: "HUMAN_SESSION_REQUIRED",
-      hint:
-        hint ??
-        "Complete this approval in an interactive human browser session.",
-      message,
-      retryable: false,
-      statusCode: 403,
-    });
-    this.name = "HumanApprovalRequiredError";
-  }
-}
-
-/** Raised when an upstream platform or Peal API returns HTTP 429 Too Many Requests. */
-export class RateLimitError extends PealApiError {
-  public readonly retryAfterSeconds: number | undefined;
-
-  constructor(message: string, retryAfterSeconds?: number) {
-    super({
-      code: "RATE_LIMITED",
-      hint:
-        retryAfterSeconds !== undefined
-          ? `Wait ${String(retryAfterSeconds)}s before retrying.`
-          : "Back off exponentially before retrying.",
-      message,
-      retryable: true,
-      statusCode: 429,
-    });
-    this.name = "RateLimitError";
-    this.retryAfterSeconds = retryAfterSeconds;
-  }
-}
-
-/** Generates a random UUIDv4 idempotency key for safe mutation retries. */
-export const generateIdempotencyKey = (): string => globalThis.crypto.randomUUID();
-
-/**
- * Async cursor iterator yielding every item across paginated Peal REST list endpoints.
- */
-export async function* iterateCursorPages<T>(
-  fetchPage: (cursor?: string) => Promise<{
-    readonly data: readonly T[];
-    readonly pagination?: { readonly nextCursor?: string | null };
-  }>
-): AsyncGenerator<T, void, unknown> {
-  let cursor: string | undefined;
-
-  while (true) {
-    const page = await fetchPage(cursor);
-
-    for (const item of page.data) {
-      yield item;
-    }
-
-    const next = page.pagination?.nextCursor;
-    if (!next) {
-      break;
-    }
-
-    cursor = next;
-  }
-}
-
-export class PealWebhooksClient extends GeneratedWebhooksClient {
+/** Webhook endpoints, plus signature checks for the requests Peal sends you. */
+export class PealWebhooksClient extends WebhooksClient {
+  /** Returns whether the signature is valid. Throws if a header is missing or too old. */
   public async verifySignature(
     rawBody: string,
     headers: StandardWebhookHeaders | Headers,
@@ -139,6 +30,10 @@ export class PealWebhooksClient extends GeneratedWebhooksClient {
     return verifyStandardWebhookSignature(rawBody, headers, secret, options);
   }
 
+  /**
+   * Checks the signature and returns the event.
+   * Throws `PealWebhookVerificationError` when the request is not from Peal or is too old.
+   */
   public async constructEvent(
     rawBody: string,
     headers: StandardWebhookHeaders | Headers,
@@ -150,68 +45,37 @@ export class PealWebhooksClient extends GeneratedWebhooksClient {
 }
 
 export declare namespace PealClient {
-  interface Options extends FernPealClient.Options {
-    /**
-     * Workspace API key or OAuth 2.1 token. Defaults to `process.env.PEAL_API_KEY`.
-     */
-    token?: FernPealClient.Options["token"];
-    /**
-     * Self-hosted base URL override. Defaults to `process.env.PEAL_BASE_URL` or `PealEnvironment.Production`.
-     */
-    baseUrl?: FernPealClient.Options["baseUrl"];
-  }
+  export type Options = GeneratedPealClient.Options;
+  export type RequestOptions = GeneratedPealClient.RequestOptions;
 }
 
-export class PealClient extends FernPealClient {
-  private _customWebhooks: PealWebhooksClient | undefined;
+/**
+ * The Peal API client. Reads `PEAL_API_KEY` and `PEAL_BASE_URL` from the environment
+ * when `token`, and `baseUrl` or `environment`, are not passed.
+ */
+export class PealClient extends GeneratedPealClient {
+  private _pealWebhooks: PealWebhooksClient | undefined;
 
   constructor(options: PealClient.Options = {}) {
-    const { baseUrl, token, ...rest } = options;
+    const { baseUrl, environment } = options;
 
-    const explicitBaseUrl =
-      typeof baseUrl === "string" ? baseUrl.trim() : baseUrl;
+    if (baseUrl !== undefined && environment !== undefined) {
+      throw new Error("Pass either baseUrl or environment, not both");
+    }
 
-    if (typeof baseUrl === "string" && explicitBaseUrl === "") {
+    if (typeof baseUrl === "string" && baseUrl.trim() === "") {
       throw new Error("baseUrl must not be empty");
     }
 
-    if (explicitBaseUrl !== undefined && rest.environment !== undefined) {
-      throw new Error("Cannot specify both baseUrl and environment");
-    }
-
-    const explicitToken = typeof token === "string" ? token.trim() : token;
     const envBaseUrl =
-      readOptionalEnv("PEAL_BASE_URL") ?? readOptionalEnv("PEAL_API_URL");
-    const envToken = readOptionalEnv("PEAL_API_KEY");
-    const resolvedBaseUrl =
-      explicitBaseUrl !== undefined
-        ? explicitBaseUrl
-        : rest.environment === undefined
-          ? envBaseUrl
-          : undefined;
-    const resolvedToken =
-      explicitToken !== undefined && explicitToken !== ""
-        ? explicitToken
-        : envToken;
+      baseUrl === undefined && environment === undefined
+        ? readEnv("PEAL_BASE_URL")
+        : undefined;
 
-    const mergedOptions: FernPealClient.Options = { ...rest };
-
-    if (resolvedBaseUrl !== undefined) {
-      mergedOptions.baseUrl = resolvedBaseUrl;
-    }
-
-    if (resolvedToken !== undefined) {
-      mergedOptions.token = resolvedToken;
-    }
-
-    super(mergedOptions);
+    super(envBaseUrl === undefined ? options : { ...options, baseUrl: envBaseUrl });
   }
 
   public override get webhooks(): PealWebhooksClient {
-    if (!this._customWebhooks) {
-      this._customWebhooks = new PealWebhooksClient(this._options);
-    }
-
-    return this._customWebhooks;
+    return (this._pealWebhooks ??= new PealWebhooksClient(this._options));
   }
 }
