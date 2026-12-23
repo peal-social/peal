@@ -129,13 +129,16 @@ export const oauthGrantHandlers = {
 
     return $.set($.model).run(
       RevokeOAuthGrantCommand.make({ grantId, workspaceId }).pipe(
-        Command.map((res) =>
-          AppMessage.OAuthGrantRevokeCompleted({
-            error: res.ok ? null : res.error,
+        Command.map((res) => {
+          // Not found means someone else ended this access first, which is what the person wanted.
+          const ended = res.ok || res.status === 404;
+
+          return AppMessage.OAuthGrantRevokeCompleted({
+            error: ended ? null : res.error,
             grantId,
-            ok: res.ok,
-          }),
-        ),
+            ok: ended,
+          });
+        }),
       ),
     );
   },

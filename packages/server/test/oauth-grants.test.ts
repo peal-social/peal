@@ -45,7 +45,11 @@ const MCP_RESOURCE = `${API}/api/mcp`;
 const REDIRECT = "https://client.example/cb";
 const AGENT_SCOPES = "openid offline_access workspace:read workspace:publish";
 
+/** Better Auth trims `grant_type`, so each of these is a refresh to it. */
+const REFRESH_GRANT_TYPES = ["refresh_token", "refresh_token ", " refresh_token\t"];
+
 const ClientSchema = Schema.Struct({ client_id: Schema.String });
+const OAuthErrorSchema = Schema.Struct({ error: Schema.String });
 const RedirectSchema = Schema.Struct({ url: Schema.String });
 const SignUpSchema = Schema.Struct({ user: Schema.Struct({ id: Schema.String }) });
 const TokenSchema = Schema.Struct({
@@ -150,7 +154,9 @@ const makeHarness = Effect.fn(function* (databaseUrl: string | null) {
     const send = (
       path: string,
       init: {
-        readonly body?: Readonly<Record<string, string | boolean | readonly string[]>>;
+        readonly body?: Readonly<
+          Record<string, string | boolean | number | null | readonly string[]>
+        >;
         readonly cookie?: string;
         readonly form?: Readonly<Record<string, string>>;
         readonly headers?: Readonly<Record<string, string>>;
@@ -258,7 +264,7 @@ const makeHarness = Effect.fn(function* (databaseUrl: string | null) {
     const consent = (
       user: User,
       oauthQuery: string,
-      workspaceId: string | undefined,
+      workspaceId: string | number | null | undefined,
       accept = true,
     ) =>
       send("/api/auth/oauth2/consent", {
@@ -298,15 +304,23 @@ const makeHarness = Effect.fn(function* (databaseUrl: string | null) {
       return yield* json(res, TokenSchema);
     });
 
-    const refresh = (clientId: string, refreshToken: string) =>
+    const refresh = (clientId: string, refreshToken: string, grantType = "refresh_token") =>
       send("/api/auth/oauth2/token", {
         form: {
           client_id: clientId,
-          grant_type: "refresh_token",
+          grant_type: grantType,
           refresh_token: refreshToken,
           resource: MCP_RESOURCE,
         },
       });
+
+    const expectRefreshRefused = Effect.fn(function* (clientId: string, refreshToken: string) {
+      for (const grantType of REFRESH_GRANT_TYPES) {
+        const res = yield* refresh(clientId, refreshToken, grantType);
+        expect(res.status).toBe(400);
+        expect((yield* json(res, OAuthErrorSchema)).error).toBe("invalid_grant");
+      }
+    });
 
     /** Checks which workspace a bearer token acts in. Null means the token is refused. */
     const expectWorkspace = (
@@ -344,6 +358,7 @@ const makeHarness = Effect.fn(function* (databaseUrl: string | null) {
       betterAuth,
       connect,
       consent,
+      expectRefreshRefused,
       expectWorkspace,
       grantsAt,
       join,
@@ -404,8 +419,15 @@ const grantSuite = (
         const clientId = yield* t.registerClient("Synthetic Agent");
         const { oauthQuery } = yield* t.authorize(alice, clientId);
 
-        expect((yield* t.consent(alice, oauthQuery, undefined)).status).toBe(400);
+        for (const missing of [undefined, null, "", 5]) {
+          expect((yield* t.consent(alice, oauthQuery, missing)).status).toBe(400);
+        }
         expect((yield* t.consent(alice, oauthQuery, theirs)).status).toBe(403);
+        // None of the refused approvals left a grant behind, so the page still shows.
+        const grants = yield* t.grantsAt(alice, "/api/oauth-grants");
+        expect(grants).toEqual([]);
+        const { location } = yield* t.authorize(alice, clientId);
+        expect(location.split("?")[0]).toBe(`${APP}/oauth/consent`);
         // Refusing access never needs a workspace.
         expect((yield* t.consent(alice, oauthQuery, undefined, false)).status).toBe(200);
       }),
@@ -428,9 +450,40 @@ const grantSuite = (
         yield* t.store.deleteMembership(left, alice.id);
 
         yield* t.expectWorkspace(null, tokens.access_token);
-        expect((yield* t.refresh(clientId, tokens.refresh_token)).status).toBe(400);
+        yield* t.expectRefreshRefused(clientId, tokens.refresh_token);
       }),
     ),
+  );
+
+  it.live(
+    "keeps a refresh token dead after its consent was removed, also once approved again",
+    run((t) =>
+      Effect.gen(function* () {
+        const alice = yield* t.signUp("alice");
+        const workspaceId = t.ws("mine");
+        yield* t.join(alice, workspaceId, "owner");
+        const clientId = yield* t.registerClient("Synthetic Agent");
+        const before = yield* t.connect(alice, clientId, workspaceId);
+        const [grant] = yield* t.grantsAt(alice, "/api/oauth-grants");
+
+        // Removes the consent alone, so the refresh token's row survives.
+        const removed = yield* t.send("/api/auth/oauth2/delete-consent", {
+          body: { id: grant?.id ?? "" },
+          cookie: alice.cookie,
+        });
+        expect(removed.status).toBe(200);
+        yield* t.expectRefreshRefused(clientId, before.refresh_token);
+
+        yield* Effect.sleep("1100 millis");
+        const after = yield* t.connect(alice, clientId, workspaceId);
+        yield* t.expectRefreshRefused(clientId, before.refresh_token);
+        // The check doesn't get in the way of a current token.
+        expect((yield* t.refresh(clientId, after.refresh_token, "refresh_token ")).status).toBe(
+          200,
+        );
+      }),
+    ),
+    20_000,
   );
 
   it.live(

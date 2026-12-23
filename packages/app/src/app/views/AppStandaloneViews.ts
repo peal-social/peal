@@ -302,10 +302,6 @@ export const renderStandaloneView = (
     return wrap(renderAuthView(h, model));
   }
 
-  if (route._tag === "OAuthConsent") {
-    return wrap(renderOAuthView(h, model, route.search));
-  }
-
   if (route._tag === "Invite") {
     return wrap(
       InviteAcceptView(h, {
@@ -353,6 +349,11 @@ export const renderStandaloneView = (
           "Could not reach the Peal API server. Check your network connection and try again.",
       ),
     );
+  }
+
+  // After the session cards: the page can't load the request or allow access without a session.
+  if (route._tag === "OAuthConsent") {
+    return wrap(renderOAuthView(h, model, route.search));
   }
 
   return null;

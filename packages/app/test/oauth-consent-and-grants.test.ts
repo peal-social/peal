@@ -3,16 +3,20 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { Router } from "effect/ui";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
+import { Menu } from "effect/ui/kit";
 import { Locator, Story } from "effect/ui/testing";
 import type { OAuthConsentDetails, OAuthGrantRemote } from "../src/api/PealBackendClient.ts";
 import { App, AppMessage } from "../src/App.ts";
 import {
+  DeleteOAuthAppCommand,
   LoadBrowserSessionCommand,
+  RevokeOAuthAppCommand,
   RevokeOAuthGrantCommand,
   SubmitOAuthConsentCommand,
 } from "../src/app/AppCommands.ts";
 import { makeAppPersistenceLayer } from "../src/persistence/AppPersistence.ts";
 import { AppRoute } from "../src/routes.ts";
+import type { SampleWorkspace } from "../src/state/WorkspaceData.ts";
 import {
   makeEmptyWorkspaceRecord,
   makeEmptyWorkspaceSnapshot,
@@ -65,31 +69,37 @@ const testLayer = (url: string) =>
     makeAppPersistenceLayer("user_1", "ws_a"),
   );
 
-const openSignedIn = Effect.fn(function* (route: AppRoute, path: string) {
+const signedInSession = (firstWorkspace: SampleWorkspace = wsA) => ({
+  billingEnabled: false,
+  oauthProviders: null,
+  runtimeConfig: null,
+  session: {
+    authenticated: true as const,
+    user: {
+      email: "alex@peal.example",
+      emailVerified: true,
+      id: "user_1",
+      name: "Alex",
+      twoFactorEnabled: false,
+    },
+    workspaces: [
+      { id: "ws_a", role: "owner" as const },
+      { id: "ws_b", role: "owner" as const },
+    ],
+  },
+  sessionError: null,
+  sessions: [],
+  workspaces: [firstWorkspace, wsB],
+});
+
+const openSignedIn = Effect.fn(function* (
+  route: AppRoute,
+  path: string,
+  firstWorkspace?: SampleWorkspace,
+) {
   const scene = yield* HtmlScene.make(App, { route }).pipe(Effect.provide(testLayer(path)));
   scene.loaded("persistedWorkspace", makeEmptyWorkspaceSnapshot());
-  scene.resolve(LoadBrowserSessionCommand.make({}), {
-    billingEnabled: false,
-    oauthProviders: null,
-    runtimeConfig: null,
-    session: {
-      authenticated: true,
-      user: {
-        email: "alex@peal.example",
-        emailVerified: true,
-        id: "user_1",
-        name: "Alex",
-        twoFactorEnabled: false,
-      },
-      workspaces: [
-        { id: "ws_a", role: "owner" },
-        { id: "ws_b", role: "owner" },
-      ],
-    },
-    sessionError: null,
-    sessions: [],
-    workspaces: [wsA, wsB],
-  });
+  scene.resolve(LoadBrowserSessionCommand.make({}), signedInSession(firstWorkspace));
   scene.loaded("persistedWorkspace", makeEmptyWorkspaceSnapshot());
 
   return scene;
@@ -195,6 +205,39 @@ describe("OAuth consent page", () => {
     }),
   );
 
+  it.effect("offers a retry when the session check fails, then shows the request", () =>
+    inBrowser(
+      { pathname: "/oauth/consent", search: `?${CONSENT_QUERY}` },
+      Effect.gen(function* () {
+        const scene = yield* HtmlScene.make(App, { route: consentRoute }).pipe(
+          Effect.provide(testLayer(`/oauth/consent?${CONSENT_QUERY}`)),
+        );
+        scene.loaded("persistedWorkspace", makeEmptyWorkspaceSnapshot());
+        scene.expect(allow).toBeAbsent();
+        scene.resolve(LoadBrowserSessionCommand.make({}), {
+          ...signedInSession(),
+          session: null,
+          sessionError: "Could not reach the Peal API server.",
+          workspaces: [],
+        });
+        scene.expect(Locator.text("Could not reach the Peal API server.")).toExist();
+        scene.expect(allow).toBeAbsent();
+
+        scene.click(HtmlLocator.role("button", { name: "Retry" }));
+        scene.resolve(LoadBrowserSessionCommand.make({}), signedInSession());
+        scene.loaded("persistedWorkspace", makeEmptyWorkspaceSnapshot());
+        scene.subscription(
+          consentKey,
+          AppMessage.OAuthConsentDetailsLoaded({
+            details: details({ workspaceIds: ["ws_a"] }),
+            error: null,
+          }),
+        );
+        scene.expect(allow).toBeDisabled(false);
+      }),
+    ),
+  );
+
   it.effect("keeps access blocked when the request can't be described", () =>
     inBrowser(
       { pathname: "/oauth/consent", search: `?${CONSENT_QUERY}` },
@@ -240,17 +283,25 @@ describe("Connected apps in settings", () => {
         });
         scene.click(revokeB);
         const command = RevokeOAuthGrantCommand.make({ grantId: "grant_2", workspaceId: "" });
-        scene.resolve(command, { error: "Connected app not found", ok: false, status: 404 });
+        scene.resolve(command, { error: "Database unavailable", ok: false, status: 502 });
         scene.expect(revokeB).toExist();
 
         scene.click(revokeB);
         scene.resolve(command, { data: {}, ok: true });
         scene.expect(revokeB).toBeAbsent();
-        scene
-          .expect(
-            HtmlLocator.role("button", { name: "Revoke access for Synthetic Agent, Client A" }),
-          )
-          .toExist();
+
+        // Someone else already ended this one, so there is nothing left to revoke.
+        const revokeA = HtmlLocator.role("button", {
+          name: "Revoke access for Synthetic Agent, Client A",
+        });
+        scene.click(revokeA);
+        scene.resolve(RevokeOAuthGrantCommand.make({ grantId: "grant_1", workspaceId: "" }), {
+          error: "Connected app not found",
+          ok: false,
+          status: 404,
+        });
+        scene.expect(revokeA).toBeAbsent();
+        scene.expect(Locator.text("Connected app not found")).toBeAbsent();
       }),
     ),
   );
@@ -290,4 +341,70 @@ describe("Connected apps in settings", () => {
       }),
     ),
   );
+
+  for (const { command, itemId } of [
+    { command: RevokeOAuthAppCommand, itemId: "revoke" },
+    { command: DeleteOAuthAppCommand, itemId: "delete" },
+  ]) {
+    it.effect(`drops an app's connections once the app itself is gone (${itemId})`, () =>
+      inBrowser(
+        { pathname: "/ws_a/settings/oauth-apps" },
+        Effect.gen(function* () {
+          const scene = yield* openSignedIn(
+            AppRoute.SettingsOAuthApps({ params: { workspace: "ws_a" } }),
+            "/ws_a/settings/oauth-apps",
+            {
+              ...wsA,
+              oauthApps: [
+                {
+                  clientId: "cl_own",
+                  createdAt: "2026-12-17",
+                  id: "oapp_1",
+                  name: "Workspace App",
+                  redirectUri: "https://client.example/cb",
+                  scopes: ["workspace:read"],
+                  status: "active",
+                },
+              ],
+            },
+          );
+          scene.subscription(
+            `oauthGrants:${JSON.stringify("ws_a")}`,
+            AppMessage.OAuthGrantsLoaded({
+              error: null,
+              grants: [
+                grant({ clientId: "cl_own", clientName: "Workspace App", id: "grant_own" }),
+                grant({}),
+              ],
+              workspaceId: "ws_a",
+            }),
+          );
+          const own = HtmlLocator.role("button", {
+            name: "Revoke access for Workspace App, alex@peal.example",
+          });
+          const pick = () =>
+            scene.childEmit(Menu, "action-menu-Actions for Workspace App", {
+              _tag: "Picked",
+              value: itemId,
+            });
+          const args = { appId: "oapp_1", workspaceId: "ws_a" };
+
+          pick();
+          scene.resolve(command.make(args), { error: "Try again", ok: false, state: null });
+          scene.expect(own).toExist();
+
+          pick();
+          scene.resolve(command.make(args), { error: null, ok: true, state: null });
+          scene.expect(own).toBeAbsent();
+          scene
+            .expect(
+              HtmlLocator.role("button", {
+                name: "Revoke access for Synthetic Agent, alex@peal.example",
+              }),
+            )
+            .toExist();
+        }),
+      ),
+    );
+  }
 });

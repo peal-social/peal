@@ -398,6 +398,8 @@ export const AppMessage = UiSchema.TaggedEnum({
     authoritative: Schema.optional(Schema.Boolean),
     error: Schema.optional(Schema.NullOr(Schema.String)),
     notice: Schema.optional(Schema.NullOr(Schema.String)),
+    /** OAuth client whose app was just revoked or deleted, which also ended all its grants. */
+    revokedClientId: Schema.optional(Schema.String),
     state: Schema.Unknown,
     workspaceId: Schema.String,
   },

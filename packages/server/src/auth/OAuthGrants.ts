@@ -57,21 +57,21 @@ const ClientRowSchema = Schema.Struct({
 
 const UserRowSchema = Schema.Struct({ email: Schema.String, id: Schema.String });
 
-const ConsentBodySchema = Schema.Struct({
-  accept: Schema.Literal(true),
-  workspace_id: Schema.optional(Schema.String),
-});
+const ApprovalBodySchema = Schema.Struct({ accept: Schema.Literal(true) });
+const WorkspaceChoiceSchema = Schema.Struct({ workspace_id: Schema.NonEmptyString });
 
-const RefreshBodySchema = Schema.Struct({
-  grant_type: Schema.Literal("refresh_token"),
-  refresh_token: Schema.String,
-});
+/**
+ * Leaves out `grant_type`: hooks see the body before Better Auth trims it, so comparing it here
+ * could miss a request that Better Auth then treats as a refresh.
+ */
+const RefreshBodySchema = Schema.Struct({ refresh_token: Schema.String });
 
 const decodeConsentRow = Schema.decodeUnknownOption(ConsentRowSchema);
 const decodeRefreshTokenRow = Schema.decodeUnknownOption(RefreshTokenRowSchema);
 const decodeClientRow = Schema.decodeUnknownOption(ClientRowSchema);
 const decodeUserRow = Schema.decodeUnknownOption(UserRowSchema);
-const decodeConsentBody = Schema.decodeUnknownOption(ConsentBodySchema);
+const isApprovalBody = Schema.is(ApprovalBodySchema);
+const decodeWorkspaceChoice = Schema.decodeUnknownOption(WorkspaceChoiceSchema);
 const decodeRefreshBody = Schema.decodeUnknownOption(RefreshBodySchema);
 
 export const splitScopes = (scopes: string | readonly string[]): readonly string[] =>
@@ -331,21 +331,22 @@ export const oauthGrants = (store: OperationalStoreShape) =>
       before: [
         {
           handler: createAuthMiddleware(async (ctx) => {
-            const body = decodeConsentBody(ctx.body);
             const request = await getOAuthProviderState();
             const session = await getSessionFromCtx(ctx);
-            if (Option.isNone(body) || request === null || session === null) {
+            // Refusing access needs no workspace. Better Auth rejects the other two cases itself.
+            if (!isApprovalBody(ctx.body) || request === null || session === null) {
               return;
             }
 
-            const workspaceId = body.value.workspace_id ?? "";
-            if (workspaceId.length === 0) {
+            const choice = decodeWorkspaceChoice(ctx.body);
+            if (Option.isNone(choice)) {
               throw new APIError("BAD_REQUEST", {
                 code: "WORKSPACE_REQUIRED",
                 message: "Choose the workspace this app can use.",
               });
             }
 
+            const workspaceId = choice.value.workspace_id;
             const clientId = new URLSearchParams(request.query).get("client_id") ?? "";
             const [membership, workspaceApp] = await Promise.all([
               Effect.runPromise(store.getMembership(workspaceId, session.user.id)),
