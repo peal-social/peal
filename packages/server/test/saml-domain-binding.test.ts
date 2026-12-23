@@ -228,7 +228,12 @@ describe("Confirming an email address", () => {
           return (await browser.session()).authenticated;
         };
 
+        const mailCount = async () => (await app.sentMail()).length;
         expect(await signIn()).toBe(false);
+        expect(await mailCount()).toBe(1);
+        // Links expire, so each refused sign-in sends a new one.
+        expect(await signIn()).toBe(false);
+        expect(await mailCount()).toBe(2);
         const inbox = app.newBrowser();
         await app.openVerificationMail(email, inbox);
         expect((await inbox.session()).user?.email).toBe(email);

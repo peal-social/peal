@@ -406,7 +406,9 @@ export const authHandlers = {
         ...($.model.authStatus === "checking" || $.model.authStatus === "error"
           ? {
               authEmail: $.model.authEmail,
+              authError: $.model.authError,
               authName: $.model.authName,
+              authNotice: $.model.authNotice,
               authPassword: $.model.authPassword,
               authSamlDomain: $.model.authSamlDomain,
             }

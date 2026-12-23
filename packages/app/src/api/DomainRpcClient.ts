@@ -726,7 +726,8 @@ type WebhooksViewData = ViewSuccessOf<
 const mapDomainMemberEntry = (
   userId: string,
   role: SampleTeamMember["role"],
-  existing: SampleTeamMember | undefined,
+  known: { readonly email: string; readonly name: string } | undefined,
+  mfaEnabled: boolean,
   sessionUser: BrowserSessionState["user"],
 ): SampleTeamMember => {
   if (sessionUser !== null && sessionUser.id === userId) {
@@ -740,10 +741,10 @@ const mapDomainMemberEntry = (
   }
 
   return {
-    email: existing?.email ?? `${userId}@member.local`,
+    email: known?.email ?? "",
     id: userId,
-    mfaEnabled: existing?.mfaEnabled ?? false,
-    name: existing?.name ?? userId,
+    mfaEnabled,
+    name: known?.name ?? userId,
     role,
   };
 };
@@ -753,10 +754,18 @@ const applyMembersViewData = (
   baseWorkspace: SampleWorkspace,
   sessionUser: BrowserSessionState["user"],
   membersData: MembersViewData,
+  profiles: EnterpriseStateValue["members"],
 ): SampleWorkspace => {
   const existingById = new Map(baseWorkspace.members.map((item) => [item.id, item]));
+  const profileById = new Map(profiles?.map((item) => [item.id, item]));
   const members: SampleTeamMember[] = Object.entries(membersData.members).map(([userId, role]) =>
-    mapDomainMemberEntry(userId, role, existingById.get(userId), sessionUser),
+    mapDomainMemberEntry(
+      userId,
+      role,
+      profileById.get(userId) ?? existingById.get(userId),
+      existingById.get(userId)?.mfaEnabled ?? false,
+      sessionUser,
+    ),
   );
   const invitations: SampleInvitation[] = Object.entries(membersData.invitations).map(
     ([inviteId, inv]) => ({
@@ -1213,7 +1222,7 @@ export const hydrateLiveWorkspaceDetailed = async (
   };
 
   acc = applyCoreRead(acc, "members", views.membersView, (ws, data) =>
-    applyMembersViewData(ws, baseWorkspace, sessionUser, data),
+    applyMembersViewData(ws, baseWorkspace, sessionUser, data, enterpriseState?.members),
   );
   acc = applyCoreRead(acc, "connections", views.connectionsView, (ws, data) =>
     applyConnectionsViewData(ws, nowMs, data),

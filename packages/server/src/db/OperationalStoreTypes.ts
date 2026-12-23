@@ -365,6 +365,16 @@ export interface OperationalStoreShape {
     userId: string,
     requestedWorkspaceId?: string,
   ) => Effect.Effect<MemberAuthContextRecord | null, OperationalStoreError>;
+  /**
+   * Adds the membership, or updates only the name and address of an existing one. Returns the
+   * role on record: whoever changed it last keeps their change.
+   */
+  readonly saveMemberProfile: (
+    record: WorkspaceMembershipRecord,
+  ) => Effect.Effect<
+    { readonly added: boolean; readonly role: WorkspaceRole },
+    OperationalStoreError
+  >;
   readonly upsertMembership: (
     record: WorkspaceMembershipRecord,
   ) => Effect.Effect<void, OperationalStoreError>;

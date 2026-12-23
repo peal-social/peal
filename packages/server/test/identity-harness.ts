@@ -217,6 +217,9 @@ const makeIdentityFlows = <Server, Adapter>(deps: {
       body: { email, name: "Synthetic Person", password: PASSWORD },
     });
     expect(res.status).toBe(200);
+    if (!(await browser.session()).authenticated) {
+      await openVerificationMail(email, browser);
+    }
     const userId = (await browser.session()).user?.id ?? "";
     expect(userId.length).toBeGreaterThan(0);
 

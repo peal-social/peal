@@ -131,9 +131,9 @@ describe("Second factor on a session", () => {
         expect(await secondFactor(trusted)).toBe(false);
 
         // A verification link signs the person in without asking for a code.
-        const inbox = app.newBrowser();
+        const inbox = account.browser;
         await app.openVerificationMail(email, inbox);
-        expect((await inbox.session()).authenticated).toBe(true);
+        expect((await inbox.session()).user?.emailVerified).toBe(true);
         expect(await secondFactor(inbox)).toBe(false);
       });
     }).pipe(Effect.scoped),

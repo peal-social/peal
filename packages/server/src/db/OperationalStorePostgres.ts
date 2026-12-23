@@ -146,6 +146,11 @@ const MembershipRowSchema = Schema.Struct({
   workspace_id: Schema.String,
 });
 
+const SavedMemberProfileRowSchema = Schema.Struct({
+  added: Schema.Boolean,
+  role: Schema.String,
+});
+
 const SamlRowSchema = Schema.Struct({
   acs_url: Schema.String,
   certificate: Schema.String,
@@ -978,6 +983,29 @@ export const OperationalStorePostgres: Layer.Layer<
       Result: MembershipRowSchema,
       execute: (workspaceId) =>
         sql`SELECT * FROM peal_workspace_memberships WHERE workspace_id = ${workspaceId}`,
+    });
+
+    const saveMemberProfileQuery = SqlSchema.findOne({
+      Request: Schema.Struct({
+        email: Schema.String,
+        mfaEnabled: Schema.Boolean,
+        name: Schema.String,
+        role: Schema.String,
+        userId: Schema.String,
+        workspaceId: Schema.String,
+      }),
+      Result: SavedMemberProfileRowSchema,
+      // A row written by this statement has no `xmax`; one it updated carries its own lock.
+      execute: (record) =>
+        sql`
+          INSERT INTO peal_workspace_memberships (workspace_id, user_id, role, email, name, mfa_enabled, updated_at)
+          VALUES (${record.workspaceId}, ${record.userId}, ${record.role}, ${record.email}, ${record.name}, ${record.mfaEnabled}, now())
+          ON CONFLICT (workspace_id, user_id) DO UPDATE SET
+            email = excluded.email,
+            name = excluded.name,
+            updated_at = now()
+          RETURNING role, (xmax = 0) AS added
+        `,
     });
 
     const listWorkspaceTokensQuery = SqlSchema.findAll({
@@ -2317,6 +2345,17 @@ export const OperationalStorePostgres: Layer.Layer<
           SET x_analytics_opt_in = ${enabled}, updated_at = now()
           WHERE account_ref_id = ${accountRefId} AND workspace_id = ${workspaceId}
         `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+
+      saveMemberProfile: (record) =>
+        saveMemberProfileQuery(record).pipe(
+          Effect.mapBoth({
+            onFailure: (err) => new OperationalStoreError({ reason: err.message }),
+            onSuccess: (row) => ({
+              added: row.added,
+              role: isWorkspaceRole(row.role) ? row.role : ("editor" as const),
+            }),
+          }),
+        ),
 
       upsertMembership: (record) =>
         sql`

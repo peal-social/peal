@@ -110,12 +110,19 @@ const EnterpriseBackendApiKeySchema = Schema.Struct({
   scopes: Schema.Array(Schema.String),
 });
 
+const EnterpriseBackendMemberSchema = Schema.Struct({
+  email: Schema.String,
+  id: Schema.String,
+  name: Schema.String,
+});
+
 type EnterpriseBackendApiKey = typeof EnterpriseBackendApiKeySchema.Type;
 
 export const EnterpriseBackendStateSchema = Schema.Struct({
   apiKeys: Schema.optional(Schema.Array(EnterpriseBackendApiKeySchema)),
   auditLogs: Schema.Array(EnterpriseBackendAuditEventSchema),
   developerLogs: Schema.Array(EnterpriseBackendDeveloperLogSchema),
+  members: Schema.optional(Schema.Array(EnterpriseBackendMemberSchema)),
   oauthApps: Schema.Array(EnterpriseBackendOAuthAppSchema),
   saml: EnterpriseBackendSamlSchema,
   scim: EnterpriseBackendScimSchema,

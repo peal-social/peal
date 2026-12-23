@@ -40,10 +40,10 @@ const VALID_CERT = "-----BEGIN CERTIFICATE-----\nSYNTHETICTESTCERTDATA\n-----END
 
 interface StoreFaultFlags {
   failDeleteMembership: boolean;
-  failGetMembership: boolean;
   failGetSamlConfig: boolean;
   failGetScimConfig: boolean;
   failRevokeApiKey: boolean;
+  failSaveMemberProfile: boolean;
 }
 
 const SsoProviderRowSchema = Schema.Struct({
@@ -105,10 +105,6 @@ const makeFaultableStoreLayer = (flags: StoreFaultFlags) =>
                 new OperationalStoreError({ reason: "injected deleteMembership failure" }),
               )
             : inner.deleteMembership(workspaceId, userId),
-        getMembership: (workspaceId, userId) =>
-          flags.failGetMembership
-            ? Effect.fail(new OperationalStoreError({ reason: "injected getMembership failure" }))
-            : inner.getMembership(workspaceId, userId),
         getSamlConfig: (workspaceId) =>
           flags.failGetSamlConfig
             ? Effect.fail(new OperationalStoreError({ reason: "injected getSamlConfig failure" }))
@@ -121,6 +117,12 @@ const makeFaultableStoreLayer = (flags: StoreFaultFlags) =>
           flags.failRevokeApiKey
             ? Effect.fail(new OperationalStoreError({ reason: "injected revokeApiKey failure" }))
             : inner.revokeApiKey(workspaceId, id),
+        saveMemberProfile: (record) =>
+          flags.failSaveMemberProfile
+            ? Effect.fail(
+                new OperationalStoreError({ reason: "injected saveMemberProfile failure" }),
+              )
+            : inner.saveMemberProfile(record),
       };
 
       return wrapped;
@@ -134,10 +136,10 @@ const buildHarness = (options?: {
   Effect.gen(function* () {
     const flags: StoreFaultFlags = {
       failDeleteMembership: false,
-      failGetMembership: false,
       failGetSamlConfig: false,
       failGetScimConfig: false,
       failRevokeApiKey: false,
+      failSaveMemberProfile: false,
     };
     const dnsTxtByHost = options?.dnsTxtByHost ?? new Map<string, readonly (readonly string[])[]>();
     const fakeHttp = PublicHttpFake(() => ({ body: "{}", status: 200 }));
@@ -820,7 +822,7 @@ describe("Enterprise Auth Security Regressions", () => {
             expect(preservedScim?.tokenHash).toBe(originalScim?.tokenHash);
             expect(preservedScim?.enabled).toBe(true);
 
-            // 3. SCIM reconcile returns 500 on getMembership read error without demoting an existing owner to editor.
+            // 3. SCIM reconcile returns 500 on a membership write error without demoting an existing owner to editor.
             const scimHeaders = {
               authorization: `Bearer ${scimToken}`,
               "content-type": "application/scim+json",
@@ -857,7 +859,7 @@ describe("Enterprise Auth Security Regressions", () => {
               workspaceId,
             });
 
-            flags.failGetMembership = true;
+            flags.failSaveMemberProfile = true;
             const failedPatchRes = yield* Effect.promise(() =>
               handler(
                 new Request(`${API_URL}/api/auth/scim/v2/Users/${scimUser.id}`, {
@@ -872,7 +874,7 @@ describe("Enterprise Auth Security Regressions", () => {
             );
             expect(failedPatchRes.status).toBe(500);
 
-            flags.failGetMembership = false;
+            flags.failSaveMemberProfile = false;
             const membershipAfter = yield* store.getMembership(workspaceId, promotedUserId);
             expect(membershipAfter?.role).toBe("owner");
             expect(membershipAfter?.mfaEnabled).toBe(true);

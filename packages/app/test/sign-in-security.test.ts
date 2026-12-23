@@ -5,15 +5,21 @@ import * as Schema from "effect/Schema";
 import { Router } from "effect/ui";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
+import { hydrateLiveWorkspaceDetailed } from "../src/api/DomainRpcClient.ts";
 import {
   verifyTwoFactorBackupCodeRemote,
   verifyTwoFactorTotpRemote,
 } from "../src/api/PealBackendClient.ts";
 import { App } from "../src/App.ts";
-import { SubmitEmailAuthCommand, VerifyTwoFactorCommand } from "../src/app/AppCommands.ts";
+import {
+  LoadBrowserSessionCommand,
+  SubmitEmailAuthCommand,
+  VerifyTwoFactorCommand,
+} from "../src/app/AppCommands.ts";
 import { makeAppPersistenceLayer } from "../src/persistence/AppPersistence.ts";
 import { AppRoute } from "../src/routes.ts";
 import {
+  makeEmptyWorkspaceRecord,
   makeInitialWorkspaceSnapshot,
   WorkspaceSnapshotQuery,
 } from "../src/state/WorkspaceData.ts";
@@ -24,6 +30,57 @@ const appLayer = (url: string) =>
     WorkspaceSnapshotQuery.layerSample,
     makeAppPersistenceLayer("user_test", "ws_northstar"),
   );
+
+type Fetch = (...args: Parameters<typeof fetch>) => Promise<Response>;
+
+/** Runs the rest of the test as if the app were open in a browser at `path`. */
+const liveBrowser = (path: string, fakeFetch: Fetch) => {
+  const { pathname, search } = new URL(path, "https://app.peal.example");
+  const location = {
+    href: `https://app.peal.example${path}`,
+    origin: "https://app.peal.example",
+    pathname,
+    protocol: "https:",
+    search,
+  };
+  const sessionStorage = {
+    getItem: () => null,
+    removeItem: () => undefined,
+    setItem: () => undefined,
+  };
+
+  return Effect.acquireRelease(
+    Effect.sync(() => {
+      const realFetch = globalThis.fetch;
+      const saved = (["location", "window"] as const).map(
+        (key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const,
+      );
+      globalThis.fetch = Object.assign(fakeFetch, realFetch);
+      Object.defineProperty(globalThis, "location", { configurable: true, value: location });
+      Object.defineProperty(globalThis, "window", {
+        configurable: true,
+        value: { localStorage: sessionStorage, location, sessionStorage },
+      });
+
+      return { realFetch, saved };
+    }),
+    ({ realFetch, saved }) =>
+      Effect.sync(() => {
+        globalThis.fetch = realFetch;
+        for (const [key, descriptor] of saved) {
+          Object.defineProperty(
+            globalThis,
+            key,
+            descriptor ?? { configurable: true, value: undefined, writable: true },
+          );
+        }
+      }),
+  );
+};
+
+const RpcRequest = Schema.fromJsonString(
+  Schema.Struct({ id: Schema.Union([Schema.Finite, Schema.String]), tag: Schema.String }),
+);
 
 const codeRequired = {
   bundle: null,
@@ -90,48 +147,13 @@ describe("Second factor at sign-in", () => {
   it.live("sends the person's choice with both kinds of code", () =>
     Effect.gen(function* () {
       const sent: boolean[] = [];
-      const realFetch = globalThis.fetch;
       const fakeFetch = async (_input: Parameters<typeof fetch>[0], init?: RequestInit) => {
         const text = await new Response(init?.body ?? null).text();
         sent.push(Schema.decodeSync(TrustBody)(text).trustDevice);
 
         return Response.json({ token: "synthetic" });
       };
-      const location = {
-        href: "https://app.peal.example/login",
-        origin: "https://app.peal.example",
-        pathname: "/login",
-        protocol: "https:",
-      };
-      const sessionStorage = {
-        getItem: () => null,
-        removeItem: () => undefined,
-        setItem: () => undefined,
-      };
-      const saved = (["location", "window"] as const).map(
-        (key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const,
-      );
-      yield* Effect.acquireRelease(
-        Effect.sync(() => {
-          globalThis.fetch = Object.assign(fakeFetch, realFetch);
-          Object.defineProperty(globalThis, "location", { configurable: true, value: location });
-          Object.defineProperty(globalThis, "window", {
-            configurable: true,
-            value: { location, sessionStorage },
-          });
-        }),
-        () =>
-          Effect.sync(() => {
-            globalThis.fetch = realFetch;
-            for (const [key, descriptor] of saved) {
-              Object.defineProperty(
-                globalThis,
-                key,
-                descriptor ?? { configurable: true, value: undefined, writable: true },
-              );
-            }
-          }),
-      );
+      yield* liveBrowser("/login", fakeFetch);
       yield* Effect.promise(async () => {
         await verifyTwoFactorTotpRemote("123456");
         await verifyTwoFactorBackupCodeRemote("PEAL-1234-5678");
@@ -140,6 +162,119 @@ describe("Second factor at sign-in", () => {
         await verifyTwoFactorBackupCodeRemote("PEAL-1234-5678", { trustDevice: true });
         expect(sent).toEqual([false, false, true, true]);
       });
+    }).pipe(Effect.scoped),
+  );
+});
+
+describe("Coming back to the sign-in page", () => {
+  const cases = [
+    ["/login?confirm=email", "Enter your password to confirm your email address."],
+    ["/login?error=email_not_verified", "We've sent you a new link."],
+    ["/login?error=email_changed_in_directory", "Sign in with your earlier address."],
+  ] as const;
+  for (const [path, message] of cases) {
+    it.effect(`explains ${path}`, () =>
+      Effect.gen(function* () {
+        yield* liveBrowser(path, () => Promise.reject(new Error("offline")));
+        const scene = yield* HtmlScene.make(App, { route: AppRoute.Login() }).pipe(
+          Effect.provide(appLayer(path)),
+        );
+        scene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+        scene.resolve(LoadBrowserSessionCommand.make({}), {
+          billingEnabled: false,
+          oauthProviders: null,
+          runtimeConfig: null,
+          session: { authenticated: false, user: null, workspaces: [] },
+          sessionError: null,
+          sessions: [],
+          workspaces: [],
+        });
+        scene.expect(Locator.text(message)).toExist();
+      }).pipe(Effect.scoped),
+    );
+  }
+});
+
+describe("Members of a live workspace", () => {
+  it.live("shows owners who each member is, and invents no address for the rest", () =>
+    Effect.gen(function* () {
+      const members = { usr_known: "editor", usr_owner: "owner", usr_unknown: "editor" };
+      const reply = async (...[input, init]: Parameters<typeof fetch>) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (url.includes("/state")) {
+          return Response.json({
+            auditLogs: [],
+            developerLogs: [],
+            members: [
+              { email: "ana@directory.example", id: "usr_known", name: "Ana Synthetic" },
+              { email: "row@directory.example", id: "usr_owner", name: "Row" },
+            ],
+            oauthApps: [],
+            saml: {
+              acsUrl: "",
+              domain: "",
+              domainVerified: false,
+              enabled: false,
+              entityId: "",
+              metadataUrl: "",
+            },
+            scim: {
+              connectionId: "",
+              enabled: true,
+              endpointUrl: "",
+              lastSyncedAt: "",
+              syncedMembersCount: 1,
+              tokenPrefix: "",
+            },
+          });
+        }
+        if (!url.includes("/rpc")) {
+          return Response.json({}, { status: 404 });
+        }
+        const lines = (await new Response(init?.body ?? null).text())
+          .split("\n")
+          .filter((line) => line.includes('"tag"'))
+          .map((line) => Schema.decodeSync(RpcRequest)(line))
+          .map((request) => ({
+            _tag: "Exit",
+            exit: {
+              _tag: "Success",
+              value: request.tag.includes("WorkspaceMembers")
+                ? {
+                    erased: false,
+                    invitations: {},
+                    members,
+                    name: "Northstar",
+                    slug: "northstar",
+                    timeZone: "Europe/Paris",
+                  }
+                : null,
+            },
+            requestId: request.id,
+          }));
+
+        return new Response(lines.map((line) => `${JSON.stringify(line)}\n`).join(""), {
+          headers: { "content-type": "application/ndjson" },
+        });
+      };
+      yield* liveBrowser("/northstar/settings/members", reply);
+      const { workspace } = yield* Effect.promise(() =>
+        hydrateLiveWorkspaceDetailed(
+          "ws_live",
+          makeEmptyWorkspaceRecord({ id: "ws_live", name: "Northstar", slug: "northstar" }),
+          {
+            email: "owner@northstar.example",
+            id: "usr_owner",
+            name: "Owner",
+            twoFactorEnabled: true,
+          },
+        ),
+      );
+      expect(workspace.members.map(({ email, id, name }) => ({ email, id, name }))).toEqual([
+        { email: "ana@directory.example", id: "usr_known", name: "Ana Synthetic" },
+        { email: "owner@northstar.example", id: "usr_owner", name: "Owner" },
+        { email: "", id: "usr_unknown", name: "usr_unknown" },
+      ]);
     }).pipe(Effect.scoped),
   );
 });

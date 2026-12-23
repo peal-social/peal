@@ -1027,6 +1027,31 @@ export const readBrowserSearchParams = (): URLSearchParams => {
   return new URLSearchParams(search);
 };
 
+const signInErrorMessages = new Map([
+  [
+    "account_not_linked",
+    "This sign-in method isn't connected to your account. Confirm your email address first, or sign in another way.",
+  ],
+  [
+    "email_changed_in_directory",
+    "Your address changed in your company's directory. Sign in with your earlier address.",
+  ],
+  ["email_not_verified", "Confirm your email address first. We've sent you a new link."],
+  [
+    "email_outside_saml_domain",
+    "Your email address isn't on the domain your company verified for SAML sign-in.",
+  ],
+]);
+
+/** What a confirmation link or a sign-in provider sent back to the app in its address. */
+export const readSignInReply = (params: URLSearchParams) => ({
+  authError: signInErrorMessages.get(params.get("error") ?? "") ?? null,
+  authNotice:
+    params.get("confirm") === "email"
+      ? "Enter your password to confirm your email address. If you didn't choose one, create the account again with your own."
+      : null,
+});
+
 export const extractPendingOAuthQueryFromWindow = (): string => {
   const raw = (globalThis.window?.location?.search ?? "").replace(/^\?/u, "");
   if (raw.includes("response_type=") || raw.includes("client_id=") || raw.includes("sig=")) {

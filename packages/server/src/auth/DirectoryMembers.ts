@@ -4,6 +4,7 @@ import type { WorkspaceRole } from "@peal/shared/Roles";
 import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
+import type { OperationalStoreShape } from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { AuthService } from "./AuthContext.ts";
 
@@ -33,10 +34,15 @@ export interface DirectoryMember {
 
 /** Changes workspace membership on behalf of the workspace's directory (SCIM). */
 export interface DirectoryMembers {
+  /** Adds the person, or changes nothing if they are a member already. */
   readonly provision: (
     member: DirectoryMember & { readonly role: WorkspaceRole },
   ) => Effect.Effect<void, DirectoryMembersError>;
   readonly remove: (member: DirectoryMember) => Effect.Effect<void, DirectoryMembersError>;
+  /** The role the workspace lists for the person, or null if it lists none. */
+  readonly roleOf: (
+    member: DirectoryMember,
+  ) => Effect.Effect<WorkspaceRole | null, DirectoryMembersError>;
 }
 
 const ADOPT_RETRY = Schedule.exponential("1 second").pipe(Schedule.upTo({ times: 5 }));
@@ -113,8 +119,54 @@ export const makeDirectoryMembers: Effect.Effect<
             ),
           );
       }),
+    roleOf: ({ userId, workspaceId }) =>
+      Effect.gen(function* () {
+        const headers = yield* auth.internalSystemHeaders("scim-provisioning");
+        const view = yield* peal.WorkspaceMembers.get(WorkspaceId.make(workspaceId), {
+          headers,
+        }).pipe(Effect.mapError(unexpected("look up")));
+
+        return view?.members[userId] ?? null;
+      }),
   };
 });
+
+/**
+ * Gives someone in the directory access to the workspace, or updates the name and address of a
+ * member. The row that grants access is written before the Workspace learns about the person: an
+ * owner can only change or remove a listed member, so that change always finds a row to act on.
+ */
+export const syncDirectoryMember = (
+  store: OperationalStoreShape,
+  members: DirectoryMembers,
+  person: DirectoryMember & { readonly email: string; readonly name: string },
+): Effect.Effect<void, DirectoryMembersError> =>
+  Effect.gen(function* () {
+    const { userId, workspaceId } = person;
+    const saved = yield* store.saveMemberProfile({ ...person, mfaEnabled: false, role: "editor" });
+    yield* members
+      .provision({ role: saved.role, userId, workspaceId })
+      .pipe(
+        Effect.onError(() =>
+          saved.added
+            ? store.deleteMembership(workspaceId, userId).pipe(Effect.ignore)
+            : Effect.void,
+        ),
+      );
+    if (!saved.added) {
+      return;
+    }
+
+    // Someone the workspace already listed, without a row, keeps the role it lists.
+    const role = yield* members.roleOf(person);
+    if (role !== null && role !== saved.role) {
+      yield* store.upsertMembership({ ...person, mfaEnabled: false, role });
+    }
+  }).pipe(
+    Effect.catchTag("OperationalStoreError", (err) =>
+      Effect.fail(new DirectoryMembersError({ conflict: false, reason: err.reason })),
+    ),
+  );
 
 /**
  * Members synced by earlier versions exist only as membership rows. Adds the ones that still

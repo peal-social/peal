@@ -1024,19 +1024,23 @@ export const EnterpriseRoutes = HttpRouter.use(
           requiredCapability: "workspace:write",
         });
 
-        const [saml, scimCfg, oauthApps, apiKeys, auditLogs, developerLogs] = yield* Effect.all(
-          [
-            store.getSamlConfig(workspaceId).pipe(Effect.orElseSucceed(() => null)),
-            store.getScimConfig(workspaceId).pipe(Effect.orElseSucceed(() => null)),
-            store.listOAuthApps(workspaceId).pipe(Effect.orElseSucceed(() => [])),
-            store.listApiKeys(workspaceId).pipe(Effect.orElseSucceed(() => [])),
-            member.isOwner
-              ? store.listAuditEvents(workspaceId, 100).pipe(Effect.orElseSucceed(() => []))
-              : Effect.succeed([]),
-            store.listDeveloperLogs(workspaceId, 100).pipe(Effect.orElseSucceed(() => [])),
-          ],
-          { concurrency: 6 },
-        );
+        const [saml, scimCfg, oauthApps, apiKeys, auditLogs, developerLogs, memberships] =
+          yield* Effect.all(
+            [
+              store.getSamlConfig(workspaceId).pipe(Effect.orElseSucceed(() => null)),
+              store.getScimConfig(workspaceId).pipe(Effect.orElseSucceed(() => null)),
+              store.listOAuthApps(workspaceId).pipe(Effect.orElseSucceed(() => [])),
+              store.listApiKeys(workspaceId).pipe(Effect.orElseSucceed(() => [])),
+              member.isOwner
+                ? store.listAuditEvents(workspaceId, 100).pipe(Effect.orElseSucceed(() => []))
+                : Effect.succeed([]),
+              store.listDeveloperLogs(workspaceId, 100).pipe(Effect.orElseSucceed(() => [])),
+              member.isOwner
+                ? store.listWorkspaceMembers(workspaceId).pipe(Effect.orElseSucceed(() => []))
+                : Effect.succeed([]),
+            ],
+            { concurrency: 6 },
+          );
 
         const resolvedSaml = saml ?? defaultSamlConfig(workspaceId, config.apiUrl);
         const resolvedScim = scimCfg ?? defaultScimConfig(workspaceId, config.apiUrl);
@@ -1052,6 +1056,8 @@ export const EnterpriseRoutes = HttpRouter.use(
           })),
           auditLogs: member.isOwner ? auditLogs : [],
           developerLogs,
+          // Names and addresses are for owners, who decide who stays.
+          members: memberships.map(({ email, name, userId }) => ({ email, id: userId, name })),
           oauthApps,
           saml: member.isOwner
             ? resolvedSaml
