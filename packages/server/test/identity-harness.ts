@@ -39,7 +39,7 @@ import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
 import { PublishDispatcherLive } from "../src/workers/PostDispatchWorker.ts";
 
-export const API_URL = "https://api.peal.example";
+const API_URL = "https://api.peal.example";
 export const APP_URL = "https://app.peal.example";
 export const PASSWORD = "SyntheticPassword!2026";
 
