@@ -4,6 +4,7 @@ description: Invite teammates and choose what each of them can do.
 sources:
   - packages/shared/src/Roles.ts
   - packages/domain/src/access/Workspace.aggregate.ts
+  - packages/server/src/mail/UserMail.ts
 ---
 
 Seats are unlimited on every plan, so invite everyone who needs access.
@@ -14,6 +15,8 @@ Seats are unlimited on every plan, so invite everyone who needs access.
 2. Enter their email address and pick a role.
 
 They get an email with a link. Invitations expire after 14 days. You can copy the link or revoke the invitation from the same page.
+
+A workspace on the Free plan can send 20 emails a day to people outside it, and 200 on paid plans or your own server. One address gets at most 10 a day. Over that, the invitation still works, so copy the link and send it yourself.
 
 <Screenshot
   name="members"

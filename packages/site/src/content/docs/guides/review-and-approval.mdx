@@ -3,7 +3,9 @@ title: Review and approval
 description: Have a teammate approve posts in Peal, or send a client a link they can open without an account.
 sources:
   - packages/app/src/features/review/ExternalReviewView.ts
+  - packages/app/src/features/review/PostVersions.ts
   - packages/domain/src/reviews/ReviewBatch.aggregate.ts
+  - packages/server/src/mail/UserMail.ts
 ---
 
 There are two ways to get a post approved. Use team review for people in your workspace, and a review link for everyone else.
@@ -11,9 +13,11 @@ There are two ways to get a post approved. Use team review for people in your wo
 ## Team review
 
 1. In the composer, select **Send for review**. The post moves to **In review**.
-2. An owner or approver opens it, then approves it or asks for changes.
+2. An owner or approver finds it in **Publish**, then approves it or asks for changes.
 
-Approved posts are ready to schedule. If changes are requested, the post goes back to draft. Editing an approved post also sends it back to draft, so what publishes is always what was approved.
+The card shows everything that will go out: the shared text with the accounts that use it, each account's own version, the media, first comments, and network settings. If **Preview** is off in the display options, turn it on to approve. **Approve** stays off while part of the media can't be shown.
+
+Approved posts are ready to schedule. If changes are requested, the post goes back to draft. Editing an approved post also sends it back to draft, so what publishes is always what was approved. If someone edits a post while you're reading it, your answer isn't recorded. Peal shows the new version so you can decide again.
 
 To give someone review rights without letting them edit, invite them as an [approver](/docs/guides/team-and-roles).
 
@@ -22,9 +26,11 @@ To give someone review rights without letting them edit, invite them as an [appr
 1. In **Publish**, open the queue view and select **Create review link**. You can also press `⌘K` and choose **Share review link**.
 2. Copy the link and send it to your client.
 
-They'll see each post with its images and the text for each network. They enter their name, then approve or request changes with a comment. No account needed, and it works on a phone.
+They'll see each post with its media, and the text and settings for every account. They enter their name, then approve or request changes with a comment. No account needed, and it works on a phone.
 
-A link lasts 7 days. When every post has an answer, the batch is complete and closes.
+If a post changes while your client has the page open, their answer isn't recorded. The page loads the new version and asks again.
+
+A link lasts 7 days. When every post has an answer, the batch is complete and closes. Copy the link when you create it: Peal shows it only until you reload the page. If you lose it, create a new one.
 
 <Screenshot
   name="review-batches"
@@ -36,6 +42,10 @@ A link lasts 7 days. When every post has an answer, the batch is complete and cl
   A client's answer is recorded in Peal but doesn't change the post. Read their
   decisions, then schedule or edit the posts yourself.
 </Callout>
+
+## Create a link from the API
+
+[`reviews.createBatch`](/docs/api-reference/reviews/create-batch) returns the link as `reviewUrl`. Agents get the same reply. You choose when it expires, up to 30 days away.
 
 ## Revoke a link
 

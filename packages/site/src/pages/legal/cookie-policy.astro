@@ -141,13 +141,13 @@ const sections: readonly LegalTocItem[] = [
           <td><code>peal:&lt;user&gt;:&lt;workspace&gt;:*</code></td>
           <td>local</td>
           <td>Copy of workspace data so pages open faster</td>
-          <td>Cached reads: 7 days. All removed at sign-out</td>
+          <td>Cached reads: 7 days. All removed at sign-out, or the next time you open Peal after your session ended</td>
         </tr>
         <tr>
           <td><code>peal:&lt;user&gt;:&lt;workspace&gt;:meta</code></td>
           <td>local</td>
-          <td>Media references, post notes, queue slots, review and connect links, webhook addresses without their secrets</td>
-          <td>Removed at sign-out</td>
+          <td>Media references and post notes</td>
+          <td>Removed at sign-out, or the next time you open Peal after your session ended</td>
         </tr>
         <tr>
           <td><code>peal:session:userId</code>, <code>peal:session:workspaceId</code></td>

@@ -161,6 +161,10 @@ export const fieldDescriptions: ReadonlyMap<string, string> = new Map([
   ],
   ["reviewerName", "The name of the person deciding."],
   [
+    "revision",
+    "The version of the post that was reviewed. Read it from the post list.",
+  ],
+  [
     "scheduledAt",
     "When to publish, in UTC, such as `2027-01-12T09:00:00.000Z`.",
   ],
