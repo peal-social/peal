@@ -18,7 +18,7 @@ const { label, logos } = Astro.props;
     {label}
   </p>
   <div class="overflow-hidden">
-    <ul class="-mr-px -mb-px grid grid-cols-4 sm:grid-cols-8">
+    <ul class="-mr-px -mb-px grid grid-cols-5 lg:grid-cols-[repeat(15,minmax(0,1fr))]">
       {logos.map((logo) => (
         <li
           title={brandLogos[logo].name}

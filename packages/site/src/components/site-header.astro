@@ -1,6 +1,7 @@
 ---
 import { cn } from "@peal/ui/tokens";
 
+import { legalEntity } from "../lib/legal-entity.ts";
 import type { ProductId } from "../lib/products.ts";
 import type { NavColumn } from "./header/nav-list-panel.astro";
 import NavListPanel from "./header/nav-list-panel.astro";
@@ -37,19 +38,19 @@ const solutions: readonly NavColumn[] = [
     heading: "Who it's for",
     items: [
       {
-        description: "One calendar for people and agents",
+        description: "Plan posts together, agents included",
         href: "/docs/quickstart",
         icon: "users",
         label: "Marketing teams",
       },
       {
-        description: "Client sign-off from a single link",
+        description: "Clients approve posts from a link",
         href: "/docs/guides/review-and-approval",
         icon: "building2",
         label: "Agencies",
       },
       {
-        description: "Publishing inside your own app",
+        description: "Add publishing to your own app",
         href: "/docs/developers/customer-accounts",
         icon: "appWindow",
         label: "Product teams",
@@ -60,13 +61,13 @@ const solutions: readonly NavColumn[] = [
     heading: "Where it runs",
     items: [
       {
-        description: "We run it. You start for free",
+        description: "We host it, and you can start free",
         href: "/docs/plans-and-limits",
         icon: "globe",
         label: "Peal Cloud",
       },
       {
-        description: "Your server, no limits, no bill",
+        description: "Free on your own server",
         href: "/docs/self-hosting",
         icon: "server",
         label: "Self-hosted",
@@ -97,7 +98,7 @@ const resources: readonly NavColumn[] = [
     heading: "Learn",
     items: [
       {
-        description: "From first post to self-hosting",
+        description: "Set up Peal and learn how it works",
         href: "/docs",
         icon: "bookOpen",
         label: "Docs",
@@ -120,13 +121,13 @@ const resources: readonly NavColumn[] = [
     heading: "What's new",
     items: [
       {
-        description: "Every release, in plain words",
+        description: "What we shipped, and when",
         href: "/changelog",
         icon: "sparkles",
         label: "Changelog",
       },
       {
-        description: "How and why we build Peal",
+        description: "Posts from the team",
         href: "/blog",
         icon: "fileText",
         label: "Blog",
@@ -137,15 +138,21 @@ const resources: readonly NavColumn[] = [
     heading: "Get help",
     items: [
       {
-        description: "Ask us and other users",
+        description: "Ask the team anything",
+        href: `mailto:${legalEntity.email}`,
+        icon: "messageCircle",
+        label: "Chat with us",
+        support: true,
+      },
+      {
+        description: "Suggest an idea or vote on one",
         external: true,
         href: "https://github.com/peal-social/peal/discussions",
         icon: { logo: "github" },
         label: "Discussions",
-        support: true,
       },
       {
-        description: "Chat with the team",
+        description: "Talk with us and other users",
         external: true,
         href: "https://discord.gg/VBZ5pPT9ss",
         icon: { logo: "discord" },
@@ -365,7 +372,7 @@ const panelClass =
                               href={item.href}
                               target={item.external === true ? "_blank" : undefined}
                               rel={item.external === true ? "noopener noreferrer" : undefined}
-                              data-crisp-support={item.support === true ? "" : undefined}
+                              data-support-chat={item.support === true ? "" : undefined}
                               data-slot="sidebar-link"
                               aria-current={activeHref === item.href ? "page" : undefined}
                               class="text-foreground hover:bg-surface-subtle focus-visible:ring-peal-blue-accent -mx-2 flex min-h-[46px] items-center gap-3 rounded-[10px] px-2 text-[16px] font-medium tracking-[-0.02em] focus-visible:ring-2 focus-visible:outline-none"
@@ -505,10 +512,6 @@ const panelClass =
     closeTimer: number | null;
   }
 
-  interface WindowWithCrisp extends Window {
-    $crisp?: unknown[];
-  }
-
   let headerController: AbortController | null = null;
 
   const isFocusableVisible = (el: HTMLElement): boolean => {
@@ -578,24 +581,6 @@ const panelClass =
         menu.querySelector<HTMLElement>("summary")?.focus();
       }
     };
-
-    // Optional Crisp live chat hook when window.$crisp is present
-    for (const supportLink of document.querySelectorAll<HTMLAnchorElement>(
-      "[data-crisp-support]"
-    )) {
-      supportLink.addEventListener(
-        "click",
-        (event) => {
-          const crispWindow: WindowWithCrisp = window;
-
-          if (Array.isArray(crispWindow.$crisp)) {
-            event.preventDefault();
-            crispWindow.$crisp.push(["do", "chat:open"]);
-          }
-        },
-        { signal }
-      );
-    }
 
     // Desktop Dub-style hover + click + keyboard mega menu controller
     if (desktopNav !== null) {

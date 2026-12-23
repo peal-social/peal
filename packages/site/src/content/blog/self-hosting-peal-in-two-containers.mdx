@@ -1,6 +1,6 @@
 ---
 title: "Host Peal yourself with two containers"
-description: "Peal runs on your own server with Docker Compose: one container for the app, one for PostgreSQL. Here's how to set it up, back it up, and keep it current."
+description: "Peal runs on your own server with Docker Compose: one container for the app, one for PostgreSQL. This post covers setup, backups, and upgrades."
 publishedAt: 2026-12-17
 category: "self-hosting"
 tags:
@@ -17,13 +17,13 @@ import Callout from "../../components/primitives/callout.astro";
 import CodeBlock from "../../components/primitives/code-block.astro";
 import CtaBand from "../../components/primitives/cta-band.astro";
 
-Scheduling a few posts shouldn't mean looking after a message broker and a search cluster. Peal needs two containers: the app and a PostgreSQL 18 database.
+To host Peal, you run two containers: the app and a PostgreSQL 18 database. There's no message broker, search cluster, or Redis to look after.
 
 It's the same code we run on Peal Cloud, licensed under AGPL-3.0. On your server it's free, and Peal puts no limits on accounts or teammates.
 
-## What's in the box
+## What each container does
 
-The `peal` container serves the web app, the API, and the MCP server on port `3001`. The `postgres` container stores everything else, including your schedule. There's no Redis to run.
+The `peal` container serves the web app, the API, and the MCP server on port `3001`. The `postgres` container stores everything else, including your schedule.
 
 You'll need a server with Docker, a domain with HTTPS, and a way to sign in. That can be a Resend key for email, or a GitHub or Google app.
 
@@ -93,7 +93,7 @@ The same rules apply here. An agent can draft, schedule, and suggest ad changes.
 
 ## Back up and upgrade
 
-Two commands cover it:
+There's one command for each:
 
 <CodeBlock
   filename="terminal"
@@ -113,9 +113,9 @@ Before you store backups somewhere else, read [Run and maintain Peal](/docs/self
 
 <CtaBand
   variant="inline"
-  title="Ready to install it?"
+  title="Install Peal on your server"
   subtitle="The guide takes you from an empty server to your first post."
-  primaryCta={{ href: "/docs/self-hosting", label: "Install Peal" }}
+  primaryCta={{ href: "/docs/self-hosting", label: "Read the guide" }}
   secondaryCta={{
     href: "/docs/environment-variables",
     label: "See every setting",

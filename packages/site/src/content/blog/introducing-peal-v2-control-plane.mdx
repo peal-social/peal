@@ -1,6 +1,6 @@
 ---
 title: "Introducing Peal V2: turn agents into marketers"
-description: "Peal V2 gives your team and your agents one place to publish to eight social networks and manage Meta and Google Ads. Here's what's in it and why we built it this way."
+description: "With Peal V2, your team and your agents can post to eight social networks and manage Meta and Google Ads. Here's what's in it."
 publishedAt: 2026-12-16
 category: "releases"
 tags:
@@ -18,11 +18,11 @@ import Callout from "../../components/primitives/callout.astro";
 import CodeTabs from "../../components/primitives/code-tabs.astro";
 import CtaBand from "../../components/primitives/cta-band.astro";
 
-Agents are already good at a lot of marketing work. They can draft a week of posts, read a campaign report, and notice which ad has stopped earning its budget. Then they get stuck, because the accounts live somewhere else and handing over the passwords is a bad idea.
+Agents are already good at a lot of marketing work. They can draft a week of posts, read a campaign report, and notice which ad has stopped earning its budget. Then they hand the work back to you, because they can't get into the accounts, and you shouldn't give them your passwords.
 
-Peal V2 is our answer. It's the modern marketing infrastructure for teams and agents: one place to publish, run ads, and see results, whether the work comes from a person or from Claude. It's open source, and you can use it today on Peal Cloud or on your own server.
+We built Peal V2 so they can finish the job. It's the modern marketing infrastructure for teams and agents: you connect your accounts to it once, then you, your teammates, or Claude can publish, run ads, and look at the results. It's open source, and you can use it today on Peal Cloud or on your own server.
 
-## One draft for eight networks
+## Write one post for eight networks
 
 You write a post once and send it to LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, and Bluesky. If a network needs something different, change it there. X can have a shorter hook, and LinkedIn can have a first comment.
 
@@ -38,25 +38,25 @@ Your images, videos, and PDFs go out as you uploaded them. Peal doesn't compress
   host Peal yourself.
 </Callout>
 
-## Ads that wait for a yes
+## Approve every ad change
 
 Ad accounts start as read-only. When someone wants to change a budget, pause a campaign, or boost a post, they write a Change Sheet. It shows the current value, the new one, and the reason.
 
-An agent can write one too. It can't approve it. Only a workspace owner who is signed in to Peal can do that, and Peal refuses anything past the daily and monthly limits set for the account. Once a change is approved, Peal makes it, reads the campaign back from the ad network, and keeps the old value so an owner can roll it back.
+An agent can write one too, but only a workspace owner who is signed in to Peal can approve it, and Peal refuses anything past the daily and monthly limits set for the account. Once a change is approved, Peal makes it, reads the campaign back from the ad network, and keeps the old value so an owner can roll it back.
 
 We wrote more about this in [How we let agents work on ads without letting them spend](/blog/human-approved-ads-change-sheets).
 
-## Your agent, with the permissions you choose
+## Choose what your agent can do
 
 Peal has an MCP server, so any app that supports MCP can use it. That includes Claude, Cursor, Codex, and VS Code. Paste the address, sign in, and ask for what you need.
 
-You decide how far an agent can go. One key can read reports and nothing else. Another can draft all day but never schedule. A few actions always need a person, such as approving ads, connecting accounts, and changing the plan. The server checks this on every request, so a confusing prompt can't talk its way around it.
+You decide how far an agent can go. One key can read reports and nothing else. Another can draft all day but never schedule. A few actions always need a person, such as approving ads, connecting accounts, and changing the plan. The server checks this on every request, whatever the prompt says.
 
 The MCP server comes with every plan, including Free.
 
-## An API for everything else
+## Use the API from your own code
 
-You can use the API from your own code or from the command line, on every plan. Our TypeScript and Python SDKs are licensed under Apache-2.0, so you can use them in a closed-source product.
+Every plan includes the API and the command line. Our TypeScript and Python SDKs are licensed under Apache-2.0, so you can use them in a closed-source product.
 
 <CodeTabs
   ariaLabel="Peal V2 in TypeScript, Python, and MCP"
@@ -148,7 +148,7 @@ You can use the API from your own code or from the command line, on every plan. 
   ]}
 />
 
-## Host it yourself, or let us do it
+## Host it yourself, or use Peal Cloud
 
 Peal is licensed under AGPL-3.0. The version you install with Docker is the one we run, and it has no limits on accounts or teammates. We explain the setup in [Host Peal yourself with two containers](/blog/self-hosting-peal-in-two-containers).
 

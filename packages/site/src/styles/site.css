@@ -1205,3 +1205,40 @@ peal-theme-toggle[data-theme-mode="dark"] [data-theme-icon="dark"] {
     transition: none;
   }
 }
+
+/* On a phone the analytics question and the chat button would overlap, so the question goes first. */
+@media (max-width: 639px) {
+  body:has(.peal-analytics-notice:not([hidden])) .peal-support-launcher {
+    display: none;
+  }
+}
+
+/* Crisp's window takes Peal's blue and Geist. Crisp only offers preset colours, so these replace the
+   variables it sets on its own root. Match its ids and data attributes, never its hashed class names. */
+.crisp-client {
+  --crisp-color-theme-100: 232, 236, 253 !important;
+  --crisp-color-theme-200: 232, 236, 253 !important;
+  --crisp-color-theme-500: 65, 94, 238 !important;
+  --crisp-color-theme-600: 47, 71, 201 !important;
+  --crisp-color-theme-700: 34, 51, 154 !important;
+  --crisp-color-theme-800: 28, 42, 128 !important;
+  --crisp-color-theme-900: 22, 33, 102 !important;
+  --crisp-color-theme-reverse: 255, 255, 255 !important;
+}
+
+.crisp-client #crisp-chatbox,
+.crisp-client #crisp-chatbox * {
+  font-family: var(--font-sans) !important;
+}
+
+/* Above Peal's button on a computer. On a phone Crisp fills the screen. */
+#crisp-chatbox:not([data-full-view="true"], [data-mobile-view="true"])
+  [data-chat-status] {
+  right: 1.25rem !important;
+  bottom: 5rem !important;
+}
+
+/* Peal's button opens and closes the chat, so Crisp's own stays hidden. */
+.crisp-client #crisp-chatbox [role="button"][data-maximized] {
+  display: none !important;
+}

@@ -118,12 +118,12 @@ export const planComparisonRows: readonly ComparisonRow[] = [
 export const marketingFaqItems: readonly FaqEntry[] = [
   {
     answer:
-      "LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, and Bluesky. You can also connect Meta Ads and Google Ads. Their results stay separate from your organic numbers, so nobody gets counted twice.",
+      "LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, and Bluesky. You can also connect Meta Ads and Google Ads. Their results stay separate from the numbers for your posts.",
     question: "Which networks does Peal work with?",
   },
   {
     answer:
-      "Any app that supports MCP, including Claude, Codex, Cursor, VS Code, Grok Bot, and Muse. The MCP server is included on every plan. You choose what each agent can do, from reading reports to scheduling posts.",
+      "Any app that supports MCP, including Claude, Codex, Cursor, Grok Bot, and Muse. Every plan includes the MCP server. You choose what each agent can do, from reading reports to scheduling posts.",
     question: "Which agents can I connect?",
   },
   {
@@ -157,7 +157,7 @@ export const legalHubItems: readonly LegalHubItem[] = [
   {
     href: "/legal/privacy-policy",
     icon: "shieldCheck",
-    meta: "Last updated: December 22, 2026",
+    meta: "Last updated: December 23, 2026",
     title: "Privacy policy",
   },
   {
@@ -175,7 +175,7 @@ export const legalHubItems: readonly LegalHubItem[] = [
   {
     href: "/legal/cookie-policy",
     icon: "sliders",
-    meta: "Last updated: December 22, 2026",
+    meta: "Last updated: December 23, 2026",
     title: "Cookie policy",
   },
   {

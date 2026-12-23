@@ -1,0 +1,135 @@
+---
+// Set at build time from the repository's variables. Both are public: they end up in the page.
+const ga4Id = import.meta.env.PUBLIC_GA4_MEASUREMENT_ID ?? "";
+const posthogKey = import.meta.env.PUBLIC_POSTHOG_KEY ?? "";
+
+// The two lines Google's own snippet starts with, word for word: its tag only reads real `arguments`
+// objects. They fill a list in the page and send nothing. The tag loads if the visitor accepts.
+const googleTagQueue =
+  "window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}";
+
+const buttonClass =
+  "border-border bg-surface-pill text-foreground hover:bg-accent focus-visible:ring-peal-blue-accent inline-flex h-10 flex-1 cursor-pointer items-center justify-center rounded-full border text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none";
+---
+
+<!-- "Decline" and "Accept" look the same on purpose: saying no has to be as easy as saying yes. -->
+<peal-analytics-notice
+  hidden
+  data-ga4-id={ga4Id}
+  data-posthog-key={posthogKey}
+  data-preview={import.meta.env.DEV ? "" : undefined}
+  role="region"
+  aria-label="Analytics"
+  tabindex="-1"
+  class="peal-analytics-notice border-border bg-card text-foreground fixed inset-x-3 bottom-3 z-30 rounded-[16px] border p-5 shadow-xl outline-none sm:right-auto sm:bottom-5 sm:left-5 sm:w-[360px]"
+>
+  <p class="text-[16px] leading-[1.3] font-medium tracking-[-0.02em]">
+    Can we count your visit?
+  </p>
+  <p class="text-muted-foreground mt-2 text-[14px] leading-[1.45] tracking-[-0.01em]">
+    PostHog and Google Analytics would show us which pages people read. They
+    stay off unless you accept, and we never use them for ads.{" "}
+    <a
+      href="/legal/cookie-policy"
+      class="text-foreground focus-visible:ring-peal-blue-accent rounded-xs underline underline-offset-4 focus-visible:ring-2 focus-visible:outline-none"
+    >Cookie policy</a>
+  </p>
+  <div class="mt-4 flex gap-2">
+    <button type="button" data-analytics-choice="declined" class={buttonClass}>
+      Decline
+    </button>
+    <button type="button" data-analytics-choice="accepted" class={buttonClass}>
+      Accept
+    </button>
+  </div>
+</peal-analytics-notice>
+
+<script is:inline set:html={googleTagQueue} />
+
+<script>
+  import type { AnalyticsChoice } from "../lib/analytics-choice.ts";
+  import {
+    canMeasure,
+    forgetAnalytics,
+    readAnalyticsChoice,
+    refusesTracking,
+    saveAnalyticsChoice,
+    startAnalytics,
+  } from "../lib/site-analytics.ts";
+
+  class PealAnalyticsNotice extends HTMLElement {
+    connectedCallback(): void {
+      const keys = {
+        ga4Id: this.dataset["ga4Id"] ?? "",
+        posthogKey: this.dataset["posthogKey"] ?? "",
+      };
+
+      const measures = canMeasure(window.location.hostname, keys);
+
+      // In development the notice shows so it can be checked, and starts nothing.
+      if (!measures && this.dataset["preview"] === undefined) {
+        return;
+      }
+
+      const settingsLinks = document.querySelectorAll<HTMLElement>(
+        "[data-analytics-settings]"
+      );
+
+      for (const link of settingsLinks) {
+        link.hidden = false;
+        link.addEventListener("click", () => {
+          this.hidden = false;
+          this.focus();
+        });
+      }
+
+      const start = (): void => {
+        if (measures) {
+          startAnalytics(keys);
+        }
+      };
+
+      const choose = (choice: AnalyticsChoice): void => {
+        const previous = readAnalyticsChoice();
+        saveAnalyticsChoice(choice);
+        this.hidden = true;
+
+        if (choice === "accepted") {
+          start();
+        } else if (previous === "accepted") {
+          // Loading the page again is what stops the tools that are running.
+          void forgetAnalytics().finally(() => {
+            window.location.reload();
+          });
+        }
+      };
+
+      for (const button of this.querySelectorAll<HTMLButtonElement>(
+        "[data-analytics-choice]"
+      )) {
+        button.addEventListener("click", () => {
+          choose(
+            button.dataset["analyticsChoice"] === "accepted"
+              ? "accepted"
+              : "declined"
+          );
+        });
+      }
+
+      const choice = readAnalyticsChoice();
+
+      if (choice === "accepted") {
+        start();
+
+        return;
+      }
+
+      void forgetAnalytics();
+      this.hidden = choice === "declined" || refusesTracking();
+    }
+  }
+
+  if (customElements.get("peal-analytics-notice") === undefined) {
+    customElements.define("peal-analytics-notice", PealAnalyticsNotice);
+  }
+</script>

@@ -9,7 +9,9 @@ const sections: readonly LegalTocItem[] = [
   { id: "peal-cookies", label: "Cookies set by Peal" },
   { id: "app-storage", label: "Browser storage in the app" },
   { id: "site-storage", label: "Browser storage on the website" },
-  { id: "analytics", label: "Analytics (PostHog EU)" },
+  { id: "analytics", label: "Analytics in the app (PostHog EU)" },
+  { id: "site-analytics", label: "Analytics on the website" },
+  { id: "support-chat", label: "Support chat (Crisp)" },
   { id: "no-ad-trackers", label: "No advertising trackers" },
   { id: "managing-preferences", label: "Managing preferences" },
   { id: "controller", label: "Who is responsible" },
@@ -20,13 +22,14 @@ const sections: readonly LegalTocItem[] = [
   title="Cookie Policy"
   description="Cookies, browser storage, and analytics used across peal.social, app.peal.social, and api.peal.social."
   effectiveDate="December 15, 2026"
-  lastUpdated="December 22, 2026"
+  lastUpdated="December 23, 2026"
   sections={sections}
 >
   <h2 id="overview">Overview</h2>
   <p>
-    The website (<code>peal.social</code>) sets no cookies. It saves a few
-    display preferences in your browser. The app (<code>app.peal.social</code>)
+    The website (<code>peal.social</code>) sets no cookies when you arrive. It
+    saves a few preferences in your browser. If you accept analytics, or open
+    the support chat, it sets the cookies listed below. The app (<code>app.peal.social</code>)
     and its API (<code>api.peal.social</code>) use cookies to sign you in and
     connect accounts. If you accept, the app also uses PostHog for analytics.
   </p>
@@ -186,11 +189,16 @@ const sections: readonly LegalTocItem[] = [
           <td>Last code language chosen</td>
           <td>Until cleared</td>
         </tr>
+        <tr>
+          <td><code>peal:site-analytics</code></td>
+          <td>Your answer about analytics on the website, and when you gave it</td>
+          <td>Until cleared. We ask again after 180 days</td>
+        </tr>
       </tbody>
     </table>
   </div>
 
-  <h2 id="analytics">Analytics (PostHog EU), app only</h2>
+  <h2 id="analytics">Analytics in the app (PostHog EU)</h2>
   <p>
     PostHog runs in the app only if you accept. Until then the app does not load
     it, sends it nothing, and stores nothing for it in your browser. It never
@@ -248,13 +256,122 @@ const sections: readonly LegalTocItem[] = [
     </table>
   </div>
 
+  <h2 id="site-analytics">Analytics on the website</h2>
+  <p>
+    The website asks before it counts your visit. Until you accept, it does not
+    load PostHog or Google Analytics, sends them nothing, and stores nothing for
+    them in your browser. If your browser sends a Global Privacy Control or Do
+    Not Track signal, we treat that as a no and do not ask.
+  </p>
+  <p>
+    If you accept, PostHog, hosted in the EU, and Google Analytics record the
+    pages you open, the page you came from, your clicks on “Start for free”, and
+    whether you opened the support chat. We use this to see which pages help
+    people and which don&apos;t. The website never records your screen. We do not
+    link these visits to your Peal account, and Google&apos;s advertising
+    features are turned off.
+  </p>
+  <p>
+    You can change your answer at any time with “Analytics settings” at the
+    bottom of every page. Declining removes the entries below from that browser.
+  </p>
+  <div class="docs-table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Set for</th>
+          <th>Storage</th>
+          <th>Purpose</th>
+          <th>Lifetime</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>_ga</code></td>
+          <td>Google Analytics</td>
+          <td>cookie on <code>peal.social</code></td>
+          <td>Tells one browser from another</td>
+          <td>180 days</td>
+        </tr>
+        <tr>
+          <td><code>_ga_&lt;measurement ID&gt;</code></td>
+          <td>Google Analytics</td>
+          <td>cookie on <code>peal.social</code></td>
+          <td>Groups the pages of one visit</td>
+          <td>180 days</td>
+        </tr>
+        <tr>
+          <td><code>ph_&lt;project key&gt;_posthog</code></td>
+          <td>PostHog</td>
+          <td>local</td>
+          <td>Tells one browser from another</td>
+          <td>Until you decline or clear it</td>
+        </tr>
+        <tr>
+          <td>
+            <code>ph_&lt;project key&gt;_posthog</code>,{" "}
+            <code>ph_&lt;project key&gt;_window_id</code>,{" "}
+            <code>ph_&lt;project key&gt;_primary_window_exists</code>,{" "}
+            <code>ph_&lt;project key&gt;_session_registered_properties</code>
+          </td>
+          <td>PostHog</td>
+          <td>session</td>
+          <td>Groups activity in one tab</td>
+          <td>Until the tab closes</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="support-chat">Support chat (Crisp)</h2>
+  <p>
+    The chat button on the website is ours and loads nothing. When you open the
+    chat, your browser loads it from Crisp, which sets the entries below so you
+    can find your conversation again. The chat needs them to work, so we do not
+    ask for consent. If you come back while the cookie is still there, the chat
+    loads again to show you any reply.
+  </p>
+  <div class="docs-table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Storage</th>
+          <th>Purpose</th>
+          <th>Lifetime</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>crisp-client/session/&lt;website ID&gt;</code></td>
+          <td>cookie on <code>.peal.social</code>, and local storage</td>
+          <td>Finds your conversation again</td>
+          <td>Cookie: 183 days, renewed when the chat loads</td>
+        </tr>
+        <tr>
+          <td><code>crisp-client/socket/&lt;website ID&gt;</code></td>
+          <td>cookie on <code>.peal.social</code></td>
+          <td>Keeps the chat connected</td>
+          <td>Until you close the browser</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
   <h2 id="no-ad-trackers">No advertising trackers</h2>
   <p>
     <code>peal.social</code> and <code>app.peal.social</code> do not load
     third-party ad-retargeting pixels or cross-site behavioral tracking cookies.
+    Google Analytics runs on the website, if you accept it, with its advertising
+    features and Google signals turned off.
   </p>
 
   <h2 id="managing-preferences">Managing preferences</h2>
+  <p>
+    Use “Analytics settings” at the bottom of the website to change your answer
+    about analytics there. In the app, it is in Account settings, under Privacy.
+  </p>
   <p>
     You can clear cookies or browser storage at any time via your browser
     settings. Clearing <code>peal:theme</code> returns the theme to your system

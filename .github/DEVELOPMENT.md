@@ -51,6 +51,20 @@ to patch `typescript`, `tsrs`, `oxlint`, and `oxlint-tsgolint` with
 editor. Install [`hk`](https://hk.jdx.dev) to run the git hooks configured in
 [`hk.pkl`](../hk.pkl).
 
+## Analytics & Chat on the Site
+
+`packages/site` reads two public values when it builds, from the repository variables
+`POSTHOG_PUBLIC_KEY` and `GA4_MEASUREMENT_ID`:
+
+| Build variable              | Turns on                                  |
+| --------------------------- | ----------------------------------------- |
+| `PUBLIC_POSTHOG_KEY`        | PostHog, for visitors who accept          |
+| `PUBLIC_GA4_MEASUREMENT_ID` | Google Analytics, for visitors who accept |
+
+Without them the site never asks. Either way it only measures `peal.social`, so previews, staging, and
+your machine count nothing. `bun run dev` shows the question so you can check it, and starts nothing.
+If you change what the site loads or stores, update both policies in `src/pages/legal` with it.
+
 ## Browser & DevTools Verification (Web & Site PRs)
 
 Every PR touching `packages/ui`, `packages/app`, or `packages/site` must be

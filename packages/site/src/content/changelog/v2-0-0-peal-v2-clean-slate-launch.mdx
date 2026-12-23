@@ -1,6 +1,6 @@
 ---
-title: "Peal V2: eight networks, safer ads, and room for your agent"
-summary: "Publish to eight social networks from one draft, approve every change to your Meta and Google Ads, and connect Claude, Cursor, or Codex to do the legwork. Use it on Peal Cloud or on your own server."
+title: "Peal V2: post to eight networks, approve ad changes, connect your agent"
+summary: "Publish to eight social networks from one draft, approve every change to your Meta and Google Ads, and connect Claude, Cursor, or Codex. Use it on Peal Cloud or on your own server."
 publishedAt: 2026-12-15
 version: "v2.0.0"
 releaseType: "major"
@@ -39,19 +39,19 @@ minorGroups:
 import Callout from "../../components/primitives/callout.astro";
 import CodeTabs from "../../components/primitives/code-tabs.astro";
 
-Peal V2 is a new app, a new API, and a new MCP server, all built on the same rules. What you can do in one, you'll recognize in the others.
+Peal V2 is a new app, a new API, and a new MCP server. All three follow the same rules.
 
-### One draft, eight networks
+### Write one post for eight networks
 
 Write a post once and send it to LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, and Bluesky. Change the text for any of them. Peal checks length, media, and each network's rules as you write.
 
 On Peal Cloud, X posts can't contain links, because X charges $0.20 for each one. Select **Remove links for X** and the link stays on your other networks. To post links on X, use your own X app or host Peal yourself.
 
-### Ad changes that wait for you
+### Approve every ad change
 
 Anyone who edits, including an agent, can propose a change to a Meta or Google Ads campaign. An owner sees the current value, the new value, and the reason, then approves or rejects it. Peal confirms the change on the ad network and keeps the old value, so an owner can roll it back.
 
-### Client reviews without an account
+### Client reviews from a link
 
 Send a client a link. They open it on their phone, look at each post, and approve it or ask for changes. The link expires after seven days.
 
@@ -64,7 +64,7 @@ Connect Claude, Cursor, Codex, VS Code, or any other app that supports MCP. Choo
   change your plan. The server refuses, whatever the prompt says.
 </Callout>
 
-### Start building
+### Try it from your code
 
 <CodeTabs
   ariaLabel="Peal v2.0.0 in TypeScript, Python, MCP, and the command line"

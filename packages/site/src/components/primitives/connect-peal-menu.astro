@@ -88,10 +88,7 @@ const rowClass =
         data-connect-link
         class={rowClass}
       >
-        <AgentBadge
-          agent={item.agent}
-          class={item.agent === "muse" ? "ring-border ring-1" : undefined}
-        />
+        <AgentBadge agent={item.agent} />
         <span class="flex-1">{item.label}</span>
         <Icon
           name="arrowUpRight"
@@ -110,7 +107,7 @@ const rowClass =
       aria-label="Setup for agents: copy the prompt"
       class={rowClass}
     >
-      <span class="text-muted-foreground inline-flex w-[26px] justify-center">
+      <span class="text-muted-foreground inline-flex w-7 justify-center">
         <span data-copy-icon class="inline-flex"><Icon name="copy" size={16} /></span>
         <span data-check-icon hidden class="text-peal-blue-accent">
           <Icon name="check" size={16} />

@@ -1,4 +1,5 @@
 ---
+import { legalEntity } from "../lib/legal-entity.ts";
 import PealMark from "./peal-mark.astro";
 import BrandLogo from "./primitives/brand-logo.astro";
 import Icon from "./primitives/icon.astro";
@@ -8,9 +9,13 @@ interface FooterLink {
   external?: boolean;
   href: string;
   label: string;
+  /** Opens the support chat. `href` is the email address to use when the chat can't load. */
+  support?: boolean;
 }
 
 interface FooterColumn {
+  /** Adds the button that reopens the analytics question. */
+  analyticsSettings?: boolean;
   heading: string;
   links: readonly FooterLink[];
 }
@@ -36,9 +41,15 @@ const columns: readonly FooterColumn[] = [
       { href: "/blog", label: "Blog" },
       { external: true, href: "https://status.peal.social", label: "Status" },
       { href: "/llms.txt", label: "llms.txt" },
+      {
+        href: `mailto:${legalEntity.email}`,
+        label: "Chat with us",
+        support: true,
+      },
     ],
   },
   {
+    analyticsSettings: true,
     heading: "Legal",
     links: [
       { href: "/legal/legal-notice", label: "Legal notice" },
@@ -63,6 +74,9 @@ const iconLinks = [
     logo: "discord",
   },
 ] as const;
+
+const linkClass =
+  "text-muted-foreground hover:text-foreground focus-visible:ring-offset-background inline-flex py-2.5 rounded-sm text-[15.04px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:ring-peal-blue-accent focus-visible:ring-offset-2 focus-visible:outline-none";
 ---
 
 <footer class="bg-background w-full">
@@ -70,9 +84,9 @@ const iconLinks = [
     <!-- Band 1: Stay-in-the-loop Updates Strip -->
     <div class="flex flex-col gap-10 p-gutter md:flex-row md:items-center md:justify-between ">
       <h2 class="max-w-[460px] text-[20px] leading-[1.2] font-medium tracking-[-0.02em]">
-        <span class="text-foreground">Stay in the loop.</span>{" "}
+        <span class="text-foreground">See what we ship.</span>{" "}
         <span class="text-muted-foreground">
-          Get new releases and posts in your RSS reader.
+          Get releases and blog posts in your RSS reader.
         </span>
       </h2>
 
@@ -139,12 +153,25 @@ const iconLinks = [
                     href={link.href}
                     target={link.external ? "_blank" : undefined}
                     rel={link.external ? "noopener noreferrer" : undefined}
-                    class="text-muted-foreground hover:text-foreground focus-visible:ring-offset-background inline-flex py-2.5 rounded-sm text-[15.04px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:ring-peal-blue-accent focus-visible:ring-offset-2 focus-visible:outline-none"
+                    data-support-chat={link.support === true ? "" : undefined}
+                    class={linkClass}
                   >
                     {link.label}
                   </a>
                 </li>
               ))}
+              {column.analyticsSettings === true && (
+                <li>
+                  <button
+                    type="button"
+                    hidden
+                    data-analytics-settings
+                    class={`${linkClass} cursor-pointer [&[hidden]]:hidden`}
+                  >
+                    Analytics settings
+                  </button>
+                </li>
+              )}
             </ul>
           </div>
         ))}

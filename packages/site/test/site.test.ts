@@ -13,12 +13,19 @@ import {
 import { Schema } from "effect";
 
 import { cleanRawMarkdown } from "../src/lib/agent-markdown.ts";
+import {
+  ANALYTICS_CHOICE_DAYS,
+  decodeAnalyticsChoice,
+  encodeAnalyticsChoice,
+} from "../src/lib/analytics-choice.ts";
 import { mcpToolCount, planComparisonRows } from "../src/lib/marketing-data.ts";
 import { northstarPeople } from "../src/lib/northstar.ts";
 import {
   classifyDocsSearchSection,
   normalizeSearchSection,
 } from "../src/lib/search-index.ts";
+import { canMeasure } from "../src/lib/site-analytics.ts";
+import { CHAT_COOKIE_DAYS, hasConversation } from "../src/lib/support-chat.ts";
 import { testimonials } from "../src/lib/testimonials.ts";
 
 const SearchIndexResponseSchema = Schema.Struct({
@@ -1303,6 +1310,11 @@ describe("@peal/site documentation and marketing invariants", () => {
       /localStorage\.getItem\("(?<key>[^"]+)"\)/gu
     );
 
+    const siteAnalyticsKeys = extractRegexKeys(
+      readRepo("packages/site/src/lib/site-analytics.ts"),
+      /\bconst\s+[A-Z0-9_]+_STORAGE_KEY\s*=\s*"(?<key>[^"]+)"/gu
+    );
+
     const siteTabKeys = collectProductionSyncKeys(
       path.join(siteRoot, "src"),
       path.join(siteRoot, "src/pages/dev")
@@ -1311,6 +1323,7 @@ describe("@peal/site documentation and marketing invariants", () => {
     expect(themeToggleKeys.length).toBeGreaterThanOrEqual(1);
     expect(baseLayoutKeys.length).toBeGreaterThanOrEqual(1);
     expect(siteTabKeys.length).toBeGreaterThanOrEqual(1);
+    expect(siteAnalyticsKeys.length).toBeGreaterThanOrEqual(1);
 
     const allDiscoveredKeys = [
       ...new Set([
@@ -1320,6 +1333,7 @@ describe("@peal/site documentation and marketing invariants", () => {
         ...themeToggleKeys,
         ...baseLayoutKeys,
         ...siteTabKeys,
+        ...siteAnalyticsKeys,
       ]),
     ];
 
@@ -1353,6 +1367,7 @@ describe("@peal/site documentation and marketing invariants", () => {
       path.join(siteRoot, "src/components/primitives/code-tabs.astro"),
       path.join(siteRoot, "src/components/primitives/theme-toggle.astro"),
       path.join(siteRoot, "src/layouts/base-layout.astro"),
+      path.join(siteRoot, "src/lib/site-analytics.ts"),
     ]);
 
     const ignoredDirs = new Set([path.join(siteRoot, "src/pages/dev")]);
@@ -1496,7 +1511,90 @@ describe("@peal/site documentation and marketing invariants", () => {
     );
   });
 
-  it("keeps posthog-js isolated to PostHogClient.ts and keeps packages/site free of tracking scripts or third-party embeds", () => {
+  it("asks again about analytics after 180 days, and reads anything else as no answer", () => {
+    const day = 24 * 60 * 60 * 1000;
+    const now = 1_800_000_000_000;
+
+    for (const choice of ["accepted", "declined"] as const) {
+      const stored = encodeAnalyticsChoice(choice, now);
+
+      expect(decodeAnalyticsChoice(stored, now)).toBe(choice);
+      expect(
+        decodeAnalyticsChoice(stored, now + ANALYTICS_CHOICE_DAYS * day - 1)
+      ).toBe(choice);
+      expect(
+        decodeAnalyticsChoice(stored, now + ANALYTICS_CHOICE_DAYS * day)
+      ).toBeNull();
+      expect(decodeAnalyticsChoice(stored, now - 1)).toBeNull();
+    }
+
+    for (const raw of [
+      null,
+      "",
+      "accepted",
+      "accepted:",
+      "accepted:soon",
+      `yes:${String(now)}`,
+    ]) {
+      expect(decodeAnalyticsChoice(raw, now), String(raw)).toBeNull();
+    }
+  });
+
+  it("measures visits on peal.social only, and only with a key", () => {
+    const keys = { ga4Id: "G-EXAMPLE", posthogKey: "" };
+
+    expect(canMeasure("peal.social", keys)).toBe(true);
+    expect(canMeasure("peal.social", { ga4Id: "", posthogKey: "" })).toBe(
+      false
+    );
+
+    for (const host of [
+      "localhost",
+      "staging.peal.social",
+      "pr-1.peal.social",
+      "peal.example.com",
+    ]) {
+      expect(canMeasure(host, keys), host).toBe(false);
+    }
+  });
+
+  it("loads the support chat by itself only when its cookie names a conversation", () => {
+    const cookie =
+      "crisp-client%2Fsession%2F4d7aa8f1-6f97-4c6a-bcd8-79850beab6dc";
+
+    expect(hasConversation("")).toBe(false);
+    expect(hasConversation("other=1")).toBe(false);
+    expect(hasConversation(`${cookie}=`)).toBe(false);
+    expect(hasConversation("crisp-client%2Fsession%2Fanother=session_1")).toBe(
+      false
+    );
+    expect(hasConversation(`other=1; ${cookie}=session_1`)).toBe(true);
+  });
+
+  it("states the real lifetimes of analytics and chat in the policies", () => {
+    const cookiePolicy = normalizeMarkupText(
+      readRepo("packages/site/src/pages/legal/cookie-policy.astro")
+    );
+
+    const analytics = readRepo("packages/site/src/lib/site-analytics.ts");
+
+    expect(cookiePolicy).toContain(
+      `We ask again after ${String(ANALYTICS_CHOICE_DAYS)} days`
+    );
+    expect(cookiePolicy).toContain(`Cookie: ${String(CHAT_COOKIE_DAYS)} days`);
+    expect(cookiePolicy).toContain("advertising features are turned off");
+    expect(cookiePolicy).toContain("The website never records your screen");
+
+    // What those sentences promise.
+    expect(analytics).toContain("allow_google_signals: false");
+    expect(analytics).toContain("allow_ad_personalization_signals: false");
+    expect(analytics).toContain('ad_storage: "denied"');
+    expect(analytics).toContain("disable_session_recording: true");
+    expect(analytics).toContain('persistence: "localStorage"');
+    expect(analytics).not.toContain("identify(");
+  });
+
+  it("starts analytics and the support chat from one place each, never from a page's own markup", () => {
     const walkSourceFiles = (dir: string): string[] => {
       const files: string[] = [];
 
@@ -1513,57 +1611,49 @@ describe("@peal/site documentation and marketing invariants", () => {
       return files;
     };
 
-    const allowedPostHogImport = path.join(
-      repoRoot,
-      "packages/app/src/telemetry/PostHogClient.ts"
+    const siteSource = path.join(siteRoot, "src");
+
+    const filesMatching = (
+      dirs: readonly string[],
+      pattern: RegExp
+    ): string[] =>
+      dirs
+        .flatMap(walkSourceFiles)
+        .flatMap((filePath) =>
+          pattern.test(readFileSync(filePath, "utf-8"))
+            ? [path.relative(repoRoot, filePath)]
+            : []
+        )
+        .toSorted();
+
+    expect(
+      filesMatching(
+        [path.join(repoRoot, "packages/app/src"), siteSource],
+        /(?:(?:from|import)\s+["']posthog-js(?:\/[^"']*)?["']|import\(\s*["']posthog-js(?:\/[^"']*)?["']\s*\))/u
+      )
+    ).toStrictEqual([
+      "packages/app/src/telemetry/PostHogClient.ts",
+      "packages/site/src/lib/site-analytics.ts",
+    ]);
+
+    expect(filesMatching([siteSource], /googletagmanager\.com/u)).toStrictEqual(
+      ["packages/site/src/lib/site-analytics.ts"]
     );
 
-    const unexpectedPostHogImports: string[] = [];
+    expect(filesMatching([siteSource], /client\.crisp\.chat/u)).toStrictEqual([
+      "packages/site/src/lib/support-chat.ts",
+    ]);
 
-    for (const filePath of [
-      ...walkSourceFiles(path.join(repoRoot, "packages/app/src")),
-      ...walkSourceFiles(path.join(siteRoot, "src")),
-    ]) {
-      const content = readFileSync(filePath, "utf-8");
+    // Only the notice starts analytics, after it has read or heard an answer.
+    expect(filesMatching([siteSource], /\bstartAnalytics\(/u)).toStrictEqual([
+      "packages/site/src/components/analytics-notice.astro",
+    ]);
 
-      if (
-        /(?:(?:from|import)\s+["']posthog-js(?:\/[^"']*)?["']|import\(\s*["']posthog-js(?:\/[^"']*)?["']\s*\))/u.test(
-          content
-        ) &&
-        filePath !== allowedPostHogImport
-      ) {
-        unexpectedPostHogImports.push(path.relative(repoRoot, filePath));
-      }
-    }
-
-    expect(unexpectedPostHogImports).toStrictEqual([]);
-
-    const docsDir = path.join(siteRoot, "src/content/docs");
-    const legalDir = path.join(siteRoot, "src/pages/legal");
-    const unexpectedSitePostHogRefs: string[] = [];
-    const externalScriptOrIframeRefs: string[] = [];
-
-    for (const filePath of walkSourceFiles(path.join(siteRoot, "src"))) {
-      const content = readFileSync(filePath, "utf-8");
-
-      const isDocsOrLegalProse =
-        filePath.startsWith(`${docsDir}${path.sep}`) ||
-        filePath.startsWith(`${legalDir}${path.sep}`);
-
-      if (!isDocsOrLegalProse && /\bposthog\b/iu.test(content)) {
-        unexpectedSitePostHogRefs.push(path.relative(repoRoot, filePath));
-      }
-
-      if (
-        /<(?:script|iframe)\b[^>]*\bsrc\s*=\s*["'](?:https?:)?\/\//iu.test(
-          content
-        )
-      ) {
-        externalScriptOrIframeRefs.push(path.relative(repoRoot, filePath));
-      }
-    }
-
-    expect(unexpectedSitePostHogRefs).toStrictEqual([]);
-    expect(externalScriptOrIframeRefs).toStrictEqual([]);
+    expect(
+      filesMatching(
+        [siteSource],
+        /<(?:script|iframe)\b[^>]*\bsrc\s*=\s*["'](?:https?:)?\/\//iu
+      )
+    ).toStrictEqual([]);
   });
 });

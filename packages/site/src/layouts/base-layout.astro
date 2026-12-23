@@ -1,9 +1,11 @@
 ---
 import { Font } from "astro:assets";
 
+import AnalyticsNotice from "../components/analytics-notice.astro";
 import CommandSearch from "../components/primitives/command-search.astro";
 import SiteFooter from "../components/site-footer.astro";
 import SiteHeader from "../components/site-header.astro";
+import SupportChat from "../components/support-chat.astro";
 
 import "../styles/site.css";
 
@@ -115,6 +117,8 @@ const fullTitle =
     </main>
     <SiteFooter />
     <CommandSearch />
+    <SupportChat />
+    <AnalyticsNotice />
     <script>
       import { initPealAsciiFields } from "../lib/ascii-field.ts";
       import { initPealReveals } from "../lib/motion.ts";

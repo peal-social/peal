@@ -1,4 +1,5 @@
 ---
+import { legalEntity } from "../../lib/legal-entity.ts";
 import type { FaqEntry } from "../../lib/marketing-data.ts";
 import Icon from "../primitives/icon.astro";
 import SectionFrame from "./section-frame.astro";
@@ -44,6 +45,14 @@ const faqSchemaJson = JSON.stringify({
         <h2 class="text-foreground-soft max-w-[300px] text-[30px] leading-[1.2] font-medium tracking-[-0.02em] sm:text-[35.2px]">
           {title}
         </h2>
+        <p class="text-muted-foreground text-base leading-6 tracking-[-0.02em]">
+          Didn't find yours?{" "}
+          <a
+            href={`mailto:${legalEntity.email}`}
+            data-support-chat
+            class="tap text-foreground focus-visible:ring-peal-blue-accent rounded-xs font-medium whitespace-nowrap underline underline-offset-4 focus-visible:ring-2 focus-visible:outline-none"
+          >Chat with us</a>
+        </p>
       </div>
     </div>
 
