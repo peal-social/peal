@@ -20,12 +20,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Installs and runs the package versions the branch proposes, before anyone has
+  # reviewed them. This job must never receive a credential.
   sync:
     if: github.repository == 'peal-social/peal'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     permissions:
-      contents: write
+      contents: read
+    outputs:
+      changed: ${{ steps.sync.outputs.changed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -37,17 +41,62 @@ jobs:
           no-cache: true
       - run: bun install --frozen-lockfile --filter peal --filter @peal/utils --ignore-scripts
       - name: Sync vendored subtrees
+        id: sync
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          before="$(git rev-parse HEAD)"
           bun run subtrees
-          after="$(git rev-parse HEAD)"
-          if [ "$before" != "$after" ]; then
-            git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" \
-              push origin "HEAD:${GITHUB_REF_NAME}"
+          if [ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          git bundle create "$RUNNER_TEMP/subtrees.bundle" "${GITHUB_SHA}..HEAD"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+      - if: steps.sync.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: subtrees
+          path: ${{ runner.temp }}/subtrees.bundle
+          if-no-files-found: error
+          retention-days: 1
+
+  # Holds the push token and runs git only: nothing from the branch is executed.
+  push:
+    needs: sync
+    if: needs.sync.outputs.changed == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    permissions:
+      actions: read # Download the bundle this run produced
+      contents: write # Push the subtree commits to the branch
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          sparse-checkout: .github
+          sparse-checkout-cone-mode: true
+      - name: Download the subtree commits
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name subtrees --dir "$RUNNER_TEMP"
+      - name: Push the subtree commits
         env:
           # Prefer a dedicated PAT/App token (`SUBTREES_TOKEN`) so pushed subtree sync commits
           # trigger CI checks on Dependabot PRs; fall back to `github.token` when unset.
           GH_TOKEN: ${{ secrets.SUBTREES_TOKEN || github.token }}
+        run: |
+          git fetch "$RUNNER_TEMP/subtrees.bundle" HEAD
+          synced="$(git rev-parse FETCH_HEAD)"
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" "$synced"; then
+            echo "::error title=Unexpected subtree commits::The synced commits do not continue from ${GITHUB_SHA}." >&2
+            exit 1
+          fi
+          outside="$(git diff --no-renames --name-only "$GITHUB_SHA" "$synced" -- . ':(exclude,top).repos/vendor')"
+          if [ -n "$outside" ]; then
+            echo "::error title=Unexpected subtree changes::The subtree sync may only change .repos/vendor, but also changed:" >&2
+            printf '%s\n' "$outside" >&2
+            exit 1
+          fi
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" \
+            push origin "${synced}:refs/heads/${GITHUB_REF_NAME}"

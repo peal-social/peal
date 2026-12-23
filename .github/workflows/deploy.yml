@@ -1,6 +1,8 @@
 name: Deploy
 
-# Staged Alchemy CD promotion pipeline (`plan` -> `staging` -> `production`):
+# Staged Alchemy CD promotion pipeline (`plan` -> `staging` -> `production`).
+# The commit must be part of `main`, and each step waits for the owner to approve
+# its GitHub Environment (`stacks-plan`, `staging`, `production`):
 # - `push` to `main` (site paths): promotes `site` through `staging.peal.social`
 #   to `peal.social` behind the `production` GitHub Environment approval gate.
 # - `push` of `tags: ["v*"]`: resolves the immutable multi-arch GHCR `@sha256:`
@@ -60,6 +62,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 35
     permissions:
+      attestations: read # Verify where the app image was built
       checks: read # Verify Trivy CVE scan check run before v* app deploys
       contents: read
       packages: read # Read GHCR OCI manifest index digests
@@ -69,6 +72,17 @@ jobs:
       plan_stage: ${{ steps.resolve.outputs.plan_stage }}
       image_digest: ${{ steps.digest.outputs.image_digest }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          filter: blob:none
+          persist-credentials: false
+          sparse-checkout: |
+            .github
+            packages
+          sparse-checkout-cone-mode: true
+
+      - uses: ./.github/actions/verify-on-main
+
       - name: Resolve deployment target
         id: resolve
         env:
@@ -284,17 +298,22 @@ jobs:
             esac
           fi
 
+          # Any workflow that can write packages can push an image. Accept only one that
+          # app-images.yml built and attested from main or a release tag.
+          signer='^https://github\.com/peal-social/peal/\.github/workflows/app-images\.yml@refs/(heads/main|tags/v[^/]+)$'
+          attempt=1
+          until gh attestation verify "oci://${resolved_digest}" --repo "$REPO" --cert-identity-regex "$signer" >/dev/null; do
+            # The attestation is published moments after the image itself.
+            if [ "$attempt" -ge 8 ]; then
+              echo "::error title=Image provenance not verified::${resolved_digest} was not built by app-images.yml from main or a release tag." >&2
+              exit 1
+            fi
+            attempt=$((attempt + 1))
+            sleep 15
+          done
+
           echo "Resolved immutable app image: ${resolved_digest}"
           echo "image_digest=${resolved_digest}" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          filter: blob:none
-          persist-credentials: false
-          sparse-checkout: |
-            .github
-            packages
-          sparse-checkout-cone-mode: true
 
       - uses: ./.github/actions/setup-peal
 
@@ -310,7 +329,7 @@ jobs:
           ssh-known-hosts: ${{ secrets.SSH_KNOWN_HOSTS || vars.SSH_KNOWN_HOSTS }}
           ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
 
-      - name: Run Alchemy plan (--detailed)
+      - name: Run Alchemy plan
         env:
           AXIOM_ALERT_WEBHOOK_SECRET: ${{ secrets.AXIOM_ALERT_WEBHOOK_SECRET }}
           AXIOM_ALERT_WEBHOOK_URL: ${{ secrets.AXIOM_ALERT_WEBHOOK_URL }}
@@ -403,11 +422,9 @@ jobs:
               ;;
             app)
               [ -n "${STRIPE_API_KEY:-}" ] || missing+=(STRIPE_API_KEY)
-              if [ "$PLAN_STAGE" = "prod" ] || [ -n "${PEAL_DOCKER_SSH_HOST:-}" ]; then
-                [ -n "${PEAL_POSTGRES_PASSWORD:-}" ] || missing+=(PEAL_POSTGRES_PASSWORD)
-                [ -n "${BETTER_AUTH_SECRET:-}" ] || missing+=(BETTER_AUTH_SECRET)
-                [ -n "${PEAL_ENCRYPTION_KEY:-}" ] || missing+=(PEAL_ENCRYPTION_KEY)
-              fi
+              [ -n "${PEAL_POSTGRES_PASSWORD:-}" ] || missing+=(PEAL_POSTGRES_PASSWORD)
+              [ -n "${BETTER_AUTH_SECRET:-}" ] || missing+=(BETTER_AUTH_SECRET)
+              [ -n "${PEAL_ENCRYPTION_KEY:-}" ] || missing+=(PEAL_ENCRYPTION_KEY)
               if [ "$PLAN_STAGE" = "prod" ]; then
                 [ -n "${RESEND_API_KEY:-}" ] || missing+=(RESEND_API_KEY)
                 [ -n "${PEAL_DOCKER_SSH_HOST:-}" ] || missing+=(PEAL_DOCKER_SSH_HOST)
@@ -431,28 +448,27 @@ jobs:
                 echo "- **Immutable image:** \`${PEAL_SERVER_IMAGE}\`"
               fi
               echo "- **Plan stage:** \`${PLAN_STAGE}\`"
-              echo "- **Note:** Skipped pre-plan in \`stacks-plan\` because stage-scoped secrets (\`${missing_list}\`) are isolated to the target deployment environment. Each deploy job runs \`alchemy plan --detailed\` before applying and fails closed if any required credential is missing."
+              echo "- **Note:** Skipped pre-plan in \`stacks-plan\` because stage-scoped secrets (\`${missing_list}\`) are isolated to the target deployment environment. Each deploy job runs \`alchemy plan\` before applying and fails closed if any required credential is missing."
             } >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
 
           raw_log="$RUNNER_TEMP/deploy-plan.raw.log"
-          clean_log="$RUNNER_TEMP/deploy-plan.log"
+          plan_lines="$RUNNER_TEMP/deploy-plan.lines.log"
 
+          # Never pass --detailed here: it prints property values.
           set +e
-          bun run --silent --cwd packages/stacks "plan:${STACK}" -- --stage "$PLAN_STAGE" --detailed --no-input > "$raw_log" 2>&1
+          bun run --silent --cwd packages/stacks "plan:${STACK}" -- --stage "$PLAN_STAGE" --no-input > "$raw_log" 2>&1
           rc=$?
           set -e
 
-          sed -E $'s/\x1b\\[[0-9;?]*[ -/]*[@-~]//g' "$raw_log" > "$clean_log"
-          parsed_log="$RUNNER_TEMP/deploy-plan.parsed.log"
-          sed -E 's/^\[[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}\][[:space:]]+[A-Z]+:[[:space:]]*//' "$clean_log" > "$parsed_log"
-          cat "$clean_log"
+          cat "$raw_log"
+          .github/scripts/plan-lines.sh < "$raw_log" > "$plan_lines"
 
           {
             echo "### Deployment Plan Preview (\`${STACK}\` -> \`${TARGET}\`)"
             echo ""
-            if grep -Eq '(^Plan:.*\b[1-9][0-9]* to (delete|replace)\b|^\[[^]]+\][[:space:]]+(delete|replace)([[:space:]]|$))' "$parsed_log"; then
+            if grep -Eq '(^Plan:.*\b[1-9][0-9]* to (delete|replace)\b|^\[[^]]+\][[:space:]]+(delete|replace)([[:space:]]|$))' "$plan_lines"; then
               echo "> [!WARNING]"
               echo "> **Destructive changes (\`delete\` or \`replace\`) detected in plan.** Verify before approving production promotion."
               echo ""
@@ -467,7 +483,7 @@ jobs:
             echo "<summary>Alchemy plan output (<code>${STACK}</code> / <code>${PLAN_STAGE}</code>)</summary>"
             echo ""
             echo "\`\`\`text"
-            head -c 30000 "$clean_log"
+            head -c 30000 "$plan_lines"
             echo ""
             echo "\`\`\`"
             echo "</details>"
@@ -663,9 +679,10 @@ jobs:
             exit 1
           fi
 
-          plan_log="$RUNNER_TEMP/staging-plan.log"
-          bun run --silent --cwd packages/stacks "plan:${STACK}" -- --stage staging --detailed --no-input \
-            | sed -E $'s/\x1b\\[[0-9;?]*[ -/]*[@-~]//g' | tee "$plan_log"
+          plan_lines="$RUNNER_TEMP/staging-plan.lines.log"
+          bun run --silent --cwd packages/stacks "plan:${STACK}" -- --stage staging --no-input \
+            | tee "$RUNNER_TEMP/staging-plan.raw.log"
+          .github/scripts/plan-lines.sh < "$RUNNER_TEMP/staging-plan.raw.log" > "$plan_lines"
 
           {
             echo "### Staging Deploy (\`${STACK}\` / stage \`staging\`)"
@@ -681,7 +698,7 @@ jobs:
             echo "<summary>Pre-deploy plan (<code>${STACK}</code> / <code>staging</code>)</summary>"
             echo ""
             echo "\`\`\`text"
-            head -c 20000 "$plan_log"
+            head -c 20000 "$plan_lines"
             echo ""
             echo "\`\`\`"
             echo "</details>"
@@ -971,9 +988,10 @@ jobs:
             exit 1
           fi
 
-          plan_log="$RUNNER_TEMP/prod-plan.log"
-          bun run --silent --cwd packages/stacks "plan:${STACK}" -- --stage prod --detailed --no-input \
-            | sed -E $'s/\x1b\\[[0-9;?]*[ -/]*[@-~]//g' | tee "$plan_log"
+          plan_lines="$RUNNER_TEMP/prod-plan.lines.log"
+          bun run --silent --cwd packages/stacks "plan:${STACK}" -- --stage prod --no-input \
+            | tee "$RUNNER_TEMP/prod-plan.raw.log"
+          .github/scripts/plan-lines.sh < "$RUNNER_TEMP/prod-plan.raw.log" > "$plan_lines"
 
           {
             echo "### Production Deploy (\`${STACK}\` / stage \`prod\`)"
@@ -989,7 +1007,7 @@ jobs:
             echo "<summary>Pre-deploy plan (<code>${STACK}</code> / <code>prod</code>)</summary>"
             echo ""
             echo "\`\`\`text"
-            head -c 20000 "$plan_log"
+            head -c 20000 "$plan_lines"
             echo ""
             echo "\`\`\`"
             echo "</details>"

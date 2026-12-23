@@ -1,8 +1,10 @@
 name: Stacks Plan
 
-# Runs read-only `alchemy plan --detailed` previews for same-repo pull requests
-# touching `packages/stacks`, container build inputs, or this workflow, and
-# upserts a single sticky PR comment highlighting any `delete`/`replace` actions.
+# Runs read-only `alchemy plan` previews for same-repo pull requests touching
+# `packages/stacks`, container build inputs, or this workflow, and upserts a
+# single sticky PR comment highlighting any `delete`/`replace` actions. Each run
+# waits for the owner to approve the `stacks-plan` environment. The comment and
+# the job summary list resource actions only, never property values.
 on:
   pull_request:
     branches: [main]
@@ -297,11 +299,9 @@ jobs:
                 ;;
               app)
                 [ -n "${STRIPE_API_KEY:-}" ] || missing+=(STRIPE_API_KEY)
-                if [ "$stage" = "prod" ] || [ -n "${PEAL_DOCKER_SSH_HOST:-}" ]; then
-                  [ -n "${PEAL_POSTGRES_PASSWORD:-}" ] || missing+=(PEAL_POSTGRES_PASSWORD)
-                  [ -n "${BETTER_AUTH_SECRET:-}" ] || missing+=(BETTER_AUTH_SECRET)
-                  [ -n "${PEAL_ENCRYPTION_KEY:-}" ] || missing+=(PEAL_ENCRYPTION_KEY)
-                fi
+                [ -n "${PEAL_POSTGRES_PASSWORD:-}" ] || missing+=(PEAL_POSTGRES_PASSWORD)
+                [ -n "${BETTER_AUTH_SECRET:-}" ] || missing+=(BETTER_AUTH_SECRET)
+                [ -n "${PEAL_ENCRYPTION_KEY:-}" ] || missing+=(PEAL_ENCRYPTION_KEY)
                 if [ "$stage" = "prod" ]; then
                   [ -n "${RESEND_API_KEY:-}" ] || missing+=(RESEND_API_KEY)
                   [ -n "${PEAL_DOCKER_SSH_HOST:-}" ] || missing+=(PEAL_DOCKER_SSH_HOST)
@@ -336,7 +336,7 @@ jobs:
                 echo "<details>"
                 echo "<summary><code>${stack}</code> (${stage}) — ${skip_status} (credentials not configured)</summary>"
                 echo ""
-                echo "Configure the following secrets/variables in the \`stacks-plan\` GitHub Environment to enable automated planning for \`${stack}\`:"
+                echo "Plan \`${stack}\` locally before merging. These values are not in the \`stacks-plan\` environment, and production secrets do not belong there:"
                 echo ""
                 echo "\`${missing_list}\`"
                 echo "</details>"
@@ -345,34 +345,33 @@ jobs:
             fi
 
             raw_log="$RUNNER_TEMP/plan-${stack}.raw.log"
-            clean_log="$RUNNER_TEMP/plan-${stack}.log"
-            parsed_log="$RUNNER_TEMP/plan-${stack}.parsed.log"
+            plan_lines="$RUNNER_TEMP/plan-${stack}.lines.log"
 
+            # Never pass --detailed here: it prints property values.
             set +e
-            bun run --silent --cwd packages/stacks "plan:${stack}" -- --stage "$stage" --detailed --no-input > "$raw_log" 2>&1
+            bun run --silent --cwd packages/stacks "plan:${stack}" -- --stage "$stage" --no-input > "$raw_log" 2>&1
             rc=$?
             set -e
 
-            sed -E $'s/\x1b\\[[0-9;?]*[ -/]*[@-~]//g' "$raw_log" > "$clean_log"
-            sed -E 's/^\[[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}\][[:space:]]+[A-Z]+:[[:space:]]*//' "$clean_log" > "$parsed_log"
-            cat "$clean_log"
+            cat "$raw_log"
+            .github/scripts/plan-lines.sh < "$raw_log" > "$plan_lines"
 
-            plan_line="$(grep -E '^Plan:' "$parsed_log" | tail -n 1 || true)"
+            plan_line="$(grep -E '^Plan:' "$plan_lines" | tail -n 1 || true)"
             open_attr=""
 
             if [ "$rc" -ne 0 ]; then
               failed_count=$((failed_count + 1))
               status_label="Failed (exit ${rc})"
-              notes="See workflow logs and plan output below"
+              notes="See the workflow run logs"
               open_attr=" open"
             else
               planned_count=$((planned_count + 1))
-              if grep -Eq '(^Plan:.*\b[1-9][0-9]* to (delete|replace)\b|^\[[^]]+\][[:space:]]+(delete|replace)([[:space:]]|$))' "$parsed_log"; then
+              if grep -Eq '(^Plan:.*\b[1-9][0-9]* to (delete|replace)\b|^\[[^]]+\][[:space:]]+(delete|replace)([[:space:]]|$))' "$plan_lines"; then
                 destructive_stacks+=("$stack")
                 status_label="Destructive (delete/replace)"
                 notes="${plan_line:-Delete or replace planned}"
                 open_attr=" open"
-              elif grep -Eq '^Plan:[[:space:]]+no (changes|resources)$' "$parsed_log"; then
+              elif grep -Eq '^Plan:[[:space:]]+no (changes|resources)$' "$plan_lines"; then
                 status_label="Planned (no changes)"
                 notes="${plan_line:-No changes}"
               else
@@ -384,11 +383,11 @@ jobs:
             safe_notes="$(printf '%s' "$notes" | tr '|' '/' | tr '\n' ' ')"
             printf "| \`%s\` | \`%s\` | %s | %s |\n" "$stack" "$stage" "$status_label" "$safe_notes" >> "$table_file"
 
-            # Keep per-stack diff bounded so the combined sticky PR comment never exceeds GitHub's 65,536-char limit.
-            diff_body="$(head -c 12000 "$clean_log")"
+            # Keep each stack bounded so the combined sticky PR comment never exceeds GitHub's 65,536-char limit.
+            diff_body="$(head -c 12000 "$plan_lines")"
             truncated_note=""
-            if [ "$(wc -c < "$clean_log" | tr -d '[:space:]')" -gt 12000 ]; then
-              truncated_note=$'\n\n_Plan output truncated for PR comment size; inspect the workflow run logs for the complete diff._'
+            if [ "$(wc -c < "$plan_lines" | tr -d '[:space:]')" -gt 12000 ]; then
+              truncated_note=$'\n\n_Plan output truncated for PR comment size; inspect the workflow run logs for the complete list._'
             fi
 
             {
@@ -417,17 +416,17 @@ jobs:
               skipped_changed_list="$(IFS=', '; printf '%s' "${skipped_changed_stacks[*]}")"
               echo "> [!WARNING]"
               echo "> **Changed stack(s) were NOT planned (skipped):** \`${skipped_changed_list}\`."
-              echo "> Required credentials are not configured in the \`stacks-plan\` environment; run \`alchemy plan --detailed\` manually before merging."
+              echo "> Required credentials are not configured in the \`stacks-plan\` environment; run \`alchemy plan --detailed\` locally before merging."
               echo ""
             fi
             if [ "${#destructive_stacks[@]}" -gt 0 ]; then
               destructive_list="$(IFS=', '; printf '%s' "${destructive_stacks[*]}")"
               echo "> [!WARNING]"
               echo "> **Destructive infrastructure changes detected (\`delete\` or \`replace\`)** in stack(s): \`${destructive_list}\`."
-              echo "> Review every resource diff below before approving or merging."
+              echo "> Review every resource listed below before approving or merging."
               echo ""
             fi
-            echo "Read-only \`alchemy plan --detailed\` preview for commit \`${short_sha}\` ([workflow run](${run_url})). No infrastructure was mutated."
+            echo "Read-only \`alchemy plan\` preview for commit \`${short_sha}\` ([workflow run](${run_url})). No infrastructure was mutated. Property values are left out; run \`alchemy plan --detailed\` locally to see them."
             echo ""
             echo "| Stack | Stage | Status | Summary |"
             echo "| --- | --- | --- | --- |"
@@ -485,7 +484,7 @@ jobs:
             exit 1
           fi
           if [ -n "${SKIPPED_CHANGED_STACKS:-}" ]; then
-            echo "::warning title=Changed Alchemy stack(s) not planned::Changed stack(s) (${SKIPPED_CHANGED_STACKS}) were skipped because required credentials are not configured in the stacks-plan environment. Review the PR plan comment and run alchemy plan --detailed manually before merging."
+            echo "::warning title=Changed Alchemy stack(s) not planned::Changed stack(s) (${SKIPPED_CHANGED_STACKS}) were skipped because required credentials are not configured in the stacks-plan environment. Review the PR plan comment and run alchemy plan --detailed locally before merging."
           elif [ "$PLANNED_COUNT" -eq 0 ] && [ "$SKIPPED_COUNT" -gt 0 ]; then
             echo "::notice title=Stacks plan skipped::No stacks had required credentials configured in the stacks-plan environment."
           fi

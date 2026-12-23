@@ -62,8 +62,11 @@ jobs:
           filter: blob:none
           persist-credentials: false
           sparse-checkout: |
+            .github
             packages
           sparse-checkout-cone-mode: true
+
+      - uses: ./.github/actions/verify-on-main
 
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -97,12 +100,22 @@ jobs:
             esac
           fi
 
+          # A release is built from its own sources, never from the shared layer cache.
+          cache_args=(--no-cache)
+          case "$GIT_REF" in
+            refs/heads/main)
+              cache_args=(
+                --cache-from "type=registry,ref=ghcr.io/peal-social/peal:buildcache-${ARCH}"
+                --cache-to "type=registry,ref=ghcr.io/peal-social/peal:buildcache-${ARCH},mode=max"
+              )
+              ;;
+          esac
+
           docker buildx create --use
           docker buildx build \
             --platform "$PLATFORM" \
             --push \
-            --cache-from "type=registry,ref=ghcr.io/peal-social/peal:buildcache-${ARCH}" \
-            --cache-to "type=registry,ref=ghcr.io/peal-social/peal:buildcache-${ARCH},mode=max" \
+            "${cache_args[@]}" \
             --label "org.opencontainers.image.title=Peal" \
             --label "org.opencontainers.image.description=Open-source social media scheduling and Meta/Google Ads control plane" \
             --label "org.opencontainers.image.source=https://github.com/peal-social/peal" \
