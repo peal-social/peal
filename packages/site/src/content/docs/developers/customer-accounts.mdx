@@ -109,3 +109,7 @@ Bluesky also accepts a handle and an app password, so you can build the form you
 ## Plan limits
 
 Each connected account counts toward your [plan](/docs/plans-and-limits). [`billing.getUsage`](/docs/api-reference/billing/get-usage) tells you how many you're using.
+
+Scale has no limit, so your product can keep growing on it. It includes 100 accounts, and each one after that costs $1 a month: 500 accounts cost $499. When a customer leaves, disconnect their accounts so you stop paying for them.
+
+If you move to a plan that covers fewer accounts, Peal pauses the extra ones. Posts to a paused account fail with a message that says so. In [`connections.get`](/docs/api-reference/connections/get), those accounts have `paused: true`. [What happens to paused accounts](/docs/plans-and-limits#when-your-plan-gets-smaller)

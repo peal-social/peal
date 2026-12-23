@@ -1138,7 +1138,7 @@ export const EnterpriseRoutes = HttpRouter.use(
           requiredCapability: "workspace:write",
         });
 
-        const [saml, scimCfg, oauthApps, apiKeys, auditLogs, developerLogs, memberships] =
+        const [saml, scimCfg, oauthApps, apiKeys, auditLogs, developerLogs, memberships, billing] =
           yield* Effect.all(
             [
               store.getSamlConfig(workspaceId).pipe(Effect.orElseSucceed(() => null)),
@@ -1152,8 +1152,9 @@ export const EnterpriseRoutes = HttpRouter.use(
               member.isOwner
                 ? store.listWorkspaceMembers(workspaceId).pipe(Effect.orElseSucceed(() => []))
                 : Effect.succeed([]),
+              store.getWorkspaceBilling(workspaceId).pipe(Effect.orElseSucceed(() => null)),
             ],
-            { concurrency: 6 },
+            { concurrency: 8 },
           );
 
         const resolvedSaml = saml ?? defaultSamlConfig(workspaceId, config.apiUrl);
@@ -1169,7 +1170,9 @@ export const EnterpriseRoutes = HttpRouter.use(
             scopes: key.scopes,
           })),
           auditLogs: member.isOwner ? auditLogs : [],
+          boughtAsBusiness: billing?.boughtAsBusiness === true,
           developerLogs,
+          freeAllowanceTaken: billing?.freeAllowanceTaken === true,
           // Names and addresses are for owners, who decide who stays.
           members: memberships.map(({ email, name, userId }) => ({ email, id: userId, name })),
           oauthApps,

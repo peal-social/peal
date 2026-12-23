@@ -18,6 +18,7 @@ import { ChangePlanTier, PealApi, StripeId } from "@peal/domain";
 import { SingleEmailAddress } from "@peal/shared/EmailAddress";
 import { WorkspaceId } from "@peal/shared/Ids";
 import type { PlanTier } from "@peal/shared/Pricing";
+import { planSubscriptionQuantity } from "@peal/shared/Pricing";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -57,6 +58,12 @@ const CheckoutRequestSchema = Schema.Struct({
   cancelUrl: Schema.optional(Schema.String),
   successUrl: Schema.optional(Schema.String),
   tier: PaidPlanTierSchema,
+});
+
+const KeepAccountsRequestSchema = Schema.Struct({
+  accountIds: Schema.Array(Schema.String.check(Schema.isMaxLength(128))).check(
+    Schema.isMaxLength(1000),
+  ),
 });
 
 const PortalRequestSchema = Schema.Struct({
@@ -900,6 +907,7 @@ const tryStartPlanSwitchPortalSession = (input: {
   readonly grantedTier: PlanTier | undefined;
   readonly ownerUserId: string;
   readonly publicHttp: PublicHttp["Service"];
+  readonly quantity: number;
   readonly store: OperationalStore["Service"];
   readonly stripeCredsLayer: Layer.Layer<StripeCredentials.Credentials>;
   readonly successUrl: string;
@@ -979,7 +987,7 @@ const tryStartPlanSwitchPortalSession = (input: {
             type: "redirect",
           },
           subscription_update_confirm: {
-            items: [{ id: firstItem.id, price: input.targetPriceId, quantity: 1 }],
+            items: [{ id: firstItem.id, price: input.targetPriceId, quantity: input.quantity }],
             subscription: input.existingSubscriptionId,
           },
           type: "subscription_update_confirm",
@@ -1096,6 +1104,17 @@ export const BillingRoutes = HttpRouter.use(
         const billing = yield* loadWorkspaceBillingOr500(store, workspaceId);
         const existingCustomerId = nonEmptyOrNull(billing?.stripeCustomerId);
         const existingSubscriptionId = nonEmptyOrNull(billing?.stripeSubscriptionId);
+        const connectedAccounts = yield* store
+          .countWorkspaceTokens(workspaceId, "social")
+          .pipe(
+            Effect.mapError((err) =>
+              HttpServerResponse.jsonUnsafe(
+                { error: `Failed to count connected accounts: ${err.reason}` },
+                { status: 500 },
+              ),
+            ),
+          );
+        const quantity = planSubscriptionQuantity(body.tier, connectedAccounts);
 
         // When a workspace already has a non-terminal Stripe subscription, NEVER create a second
         // Checkout subscription (which would double-bill). Open a Stripe-hosted Billing Portal
@@ -1110,6 +1129,7 @@ export const BillingRoutes = HttpRouter.use(
             grantedTier: billing?.tier,
             ownerUserId: owner.userId,
             publicHttp,
+            quantity,
             store,
             stripeCredsLayer: activeStripeCreds,
             successUrl,
@@ -1127,7 +1147,10 @@ export const BillingRoutes = HttpRouter.use(
           cancel_url: cancelUrl,
           client_reference_id: workspaceId,
           ...(existingCustomerId !== null ? { customer: existingCustomerId } : {}),
-          line_items: [{ price: priceIdOpt.value, quantity: 1 }],
+          line_items: [{ price: priceIdOpt.value, quantity }],
+          // Stripe is the merchant of record: it charges, files and pays sales tax and VAT in 80+
+          // countries. It sets the currency, tax and address options, and refuses them from us.
+          managed_payments: { enabled: true },
           metadata: {
             planTier: body.tier,
             workspaceId,
@@ -1165,6 +1188,40 @@ export const BillingRoutes = HttpRouter.use(
           sessionId: session.id,
           url: session.url,
         });
+      }).pipe(
+        Effect.catch((res) => Effect.succeed(res)),
+        withServices,
+      ),
+    );
+
+    // Saves which accounts stay active if the plan shrinks. `AccountLimitsWorker` applies it.
+    yield* router.add("POST", "/api/billing/:workspaceId/keep-accounts", (request) =>
+      Effect.gen(function* () {
+        const { workspaceId = "" } = yield* HttpRouter.params;
+        const owner = yield* requireHumanOwnerActor(request.headers, workspaceId);
+        const body = yield* readBoundedJsonBody(request, KeepAccountsRequestSchema);
+
+        yield* store
+          .setKeptAccounts(workspaceId, body.accountIds)
+          .pipe(
+            Effect.mapError((err) =>
+              HttpServerResponse.jsonUnsafe(
+                { error: `Failed to save the accounts to keep: ${err.reason}` },
+                { status: 500 },
+              ),
+            ),
+          );
+        yield* recordOwnerAudit({
+          action: "billing.kept_accounts_chosen",
+          category: "workspace",
+          metadata: { count: String(body.accountIds.length) },
+          store,
+          targetId: workspaceId,
+          userId: owner.userId,
+          workspaceId,
+        });
+
+        return HttpServerResponse.jsonUnsafe({ ok: true });
       }).pipe(
         Effect.catch((res) => Effect.succeed(res)),
         withServices,
@@ -1260,6 +1317,21 @@ export const BillingRoutes = HttpRouter.use(
           const nowIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
 
           const preBilling = yield* loadWorkspaceBillingOr500(store, workspaceId);
+
+          // The right of withdrawal belongs to consumers (Code de la consommation, article liminaire
+          // and L. 221-18). L. 221-3 extends it to small businesses only for contracts signed in person.
+          if (preBilling?.boughtAsBusiness === true) {
+            return yield* Effect.fail(
+              HttpServerResponse.jsonUnsafe(
+                {
+                  error:
+                    "This plan was bought with a business tax ID, so the consumer right of withdrawal doesn't apply. If you bought it as a consumer, email legal@peal.social.",
+                },
+                { status: 422 },
+              ),
+            );
+          }
+
           const pending = yield* findPendingWithdrawalRequest(store, workspaceId);
           const target = yield* resolveWithdrawalTarget({
             nowIso,
@@ -1340,6 +1412,7 @@ export const BillingRoutes = HttpRouter.use(
           yield* store
             .updateWorkspaceBilling({
               ...target.billing,
+              boughtAsBusiness: false,
               stripeSubscriptionId: null,
               tier: "free",
             })

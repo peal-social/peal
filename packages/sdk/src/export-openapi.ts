@@ -324,7 +324,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/ConfigureXGuardrail",
     {
       description:
-        "Chooses what happens after the plan's X posts are used up, and sets the monthly cap for extra ones.",
+        "Chooses whether X posts use the plan's monthly number or your own X app.",
       group: "billing",
       method: "configureXGuardrail",
       summary: "Set X spending",
@@ -789,6 +789,17 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
       responseExample: commandReceiptExample,
       summary: "Schedule a post",
       tag: "Posts",
+    },
+  ],
+  [
+    "/v1/ResumeSocialAccount",
+    {
+      description:
+        "Puts a paused account back to work. Accounts are paused when a workspace has more than its plan covers. If the plan has no room, you get a 403. On Scale, each account past 100 costs $1 a month.",
+      group: "connections",
+      method: "resumeSocialAccount",
+      summary: "Resume a paused account",
+      tag: "Connections",
     },
   ],
   [

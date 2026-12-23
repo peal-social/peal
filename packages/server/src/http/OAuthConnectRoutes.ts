@@ -15,7 +15,7 @@ import {
   WorkspaceId,
 } from "@peal/shared/Ids";
 import { SocialLoginKind, SocialPlatform } from "@peal/shared/Platforms";
-import { entitlementsFor } from "@peal/shared/Pricing";
+import { accountLimitReason } from "@peal/shared/Pricing";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -34,6 +34,7 @@ import { queryTikTokCreatorInfo } from "../adapters/social/TikTokAdapter.ts";
 import { AuthService } from "../auth/AuthService.ts";
 import type { StoredByoXAppCredentials } from "../auth/TokenVault.ts";
 import { TokenVault } from "../auth/TokenVault.ts";
+import { workspaceAccountLimit } from "../billing/AccountLimit.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import type {
   ConnectedToken,
@@ -431,9 +432,8 @@ const resolveMaxSocialAccounts = (input: {
     const billing = yield* input.store
       .getWorkspaceBilling(input.workspaceId)
       .pipe(Effect.orElseSucceed(() => null));
-    const billingEnabled = billing?.billingEnabled ?? input.config.billingEnabled;
 
-    return entitlementsFor(billing?.tier ?? "free", billingEnabled).maxSocialAccounts;
+    return workspaceAccountLimit(billing, input.config.billingEnabled);
   });
 
 /**
@@ -1912,7 +1912,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
           maxSocialAccounts,
           peal,
           platform: platformResult.value,
-          planLimitErrorMessage: `Plan limit reached (${String(maxSocialAccounts)} connected social accounts). Upgrade plan to connect more accounts.`,
+          planLimitErrorMessage: accountLimitReason(maxSocialAccounts ?? 0),
           ...(body.reconnectAccountId !== undefined
             ? { reconnectAccountId: body.reconnectAccountId }
             : {}),
@@ -2450,7 +2450,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
               Match.when({ kind: "plan_limit_reached" }, ({ maxSocialAccounts }) =>
                 HttpServerResponse.jsonUnsafe(
                   {
-                    error: `Plan limit reached (${String(maxSocialAccounts)} connected social accounts). Upgrade plan to connect more accounts.`,
+                    error: accountLimitReason(maxSocialAccounts ?? 0),
                   },
                   { status: 403 },
                 ),

@@ -1,9 +1,15 @@
 import * as Domain from "@alchemy.run/domain";
 import { ProfileId, SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
 import { SocialLoginKind, SocialPlatform } from "@peal/shared/Platforms";
+import { accountLimitReason } from "@peal/shared/Pricing";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { requireHumanOwner, requireWorkspaceAccess } from "../shared/Authorization.ts";
+import type { Actor } from "../shared/Actor.ts";
+import {
+  requireHumanOwner,
+  requireSystem,
+  requireWorkspaceAccess,
+} from "../shared/Authorization.ts";
 import { Forbidden } from "../shared/Rejections.ts";
 import {
   AccountMarkedNeedsReconnect,
@@ -16,10 +22,14 @@ import {
   ExternalAccountId,
   MarkNeedsReconnect,
   MarkTokenExpiringSoon,
+  PauseSocialAccount,
   RefreshSocialAccountToken,
+  ResumeSocialAccount,
   SetXAnalyticsOptIn,
   SocialAccountConnected,
   SocialAccountDisconnected,
+  SocialAccountPaused,
+  SocialAccountResumed,
   SocialAccountTokenRefreshed,
   TokenMarkedExpiringSoon,
   VaultRef,
@@ -34,6 +44,8 @@ export const SocialAccountState = Schema.Union([
     externalAccountId: ExternalAccountId,
     handle: DisplayHandle,
     loginKind: Schema.NullOr(SocialLoginKind),
+    /** Over the plan limit: keeps its login but doesn't publish. Missing on accounts from before. */
+    paused: Schema.optionalKey(Schema.Boolean),
     platform: SocialPlatform,
     profileId: Schema.optionalKey(ProfileId),
     socialAccountId: SocialAccountId,
@@ -56,6 +68,19 @@ const connectedInWorkspace = (
     ? Effect.succeed(state)
     : Effect.fail(new ConnectionNotFound());
 
+/** Rejects a member when the plan has no room for one more active account. */
+const requireFreeAccountSlot = (actor: Actor): Effect.Effect<void, Forbidden> =>
+  actor._tag === "Member" &&
+  actor.entitlements !== undefined &&
+  actor.entitlements.maxSocialAccounts !== null &&
+  actor.entitlements.activeSocialAccountCount >= actor.entitlements.maxSocialAccounts
+    ? Effect.fail(
+        new Forbidden({
+          reason: accountLimitReason(actor.entitlements.maxSocialAccounts),
+        }),
+      )
+    : Effect.void;
+
 export class SocialAccount extends Domain.Aggregate("SocialAccount", {
   commands: [
     ConnectSocialAccount,
@@ -63,6 +88,8 @@ export class SocialAccount extends Domain.Aggregate("SocialAccount", {
     MarkTokenExpiringSoon,
     MarkNeedsReconnect,
     DisconnectSocialAccount,
+    PauseSocialAccount,
+    ResumeSocialAccount,
     SetXAnalyticsOptIn,
   ],
   decide: {
@@ -77,16 +104,8 @@ export class SocialAccount extends Domain.Aggregate("SocialAccount", {
 
       const reconnected = state._tag === "Connected" && state.status !== "disconnected";
 
-      if (
-        !reconnected &&
-        actor._tag === "Member" &&
-        actor.entitlements !== undefined &&
-        actor.entitlements.maxSocialAccounts !== null &&
-        actor.entitlements.activeSocialAccountCount >= actor.entitlements.maxSocialAccounts
-      ) {
-        return yield* new Forbidden({
-          reason: `Plan limit reached (${String(actor.entitlements.maxSocialAccounts)} connected social accounts). Upgrade your plan to connect more accounts.`,
-        });
+      if (!reconnected) {
+        yield* requireFreeAccountSlot(actor);
       }
 
       return [
@@ -166,6 +185,46 @@ export class SocialAccount extends Domain.Aggregate("SocialAccount", {
         }),
       ];
     }),
+    PauseSocialAccount: Effect.fn(function* (state, cmd) {
+      yield* requireSystem("pause a social account");
+      const connection = yield* connectedInWorkspace(state, cmd.workspaceId);
+
+      if (connection.status === "disconnected") {
+        return yield* new ConnectionDisconnected();
+      }
+
+      if (connection.paused === true) {
+        return [];
+      }
+
+      return [
+        new SocialAccountPaused({
+          socialAccountId: cmd.socialAccountId,
+          workspaceId: cmd.workspaceId,
+        }),
+      ];
+    }),
+    ResumeSocialAccount: Effect.fn(function* (state, cmd) {
+      const actor = yield* requireHumanOwner(cmd.workspaceId, "resume a social account");
+      const connection = yield* connectedInWorkspace(state, cmd.workspaceId);
+
+      if (connection.status === "disconnected") {
+        return yield* new ConnectionDisconnected();
+      }
+
+      if (connection.paused !== true) {
+        return [];
+      }
+
+      yield* requireFreeAccountSlot(actor);
+
+      return [
+        new SocialAccountResumed({
+          socialAccountId: cmd.socialAccountId,
+          workspaceId: cmd.workspaceId,
+        }),
+      ];
+    }),
     RefreshSocialAccountToken: Effect.fn(function* (state, cmd) {
       yield* requireWorkspaceAccess(cmd.workspaceId, "connections:manage");
       const connection = yield* connectedInWorkspace(state, cmd.workspaceId);
@@ -217,6 +276,8 @@ export class SocialAccount extends Domain.Aggregate("SocialAccount", {
       externalAccountId: event.externalAccountId,
       handle: event.handle,
       loginKind: event.loginKind,
+      // Signing in again must not bring a paused account back past the limit.
+      paused: event.reconnected && state._tag === "Connected" && state.paused === true,
       platform: event.platform,
       ...(event.profileId !== undefined ? { profileId: event.profileId } : {}),
       socialAccountId: event.socialAccountId,
@@ -234,12 +295,17 @@ export class SocialAccount extends Domain.Aggregate("SocialAccount", {
             displayName: DisplayHandle.make("Disconnected account"),
             externalAccountId: ExternalAccountId.make("disconnected"),
             handle: DisplayHandle.make("@disconnected"),
+            paused: false,
             status: "disconnected" as const,
             tokenExpiresAt: null,
             vaultRef: null,
             xAnalyticsOptIn: false,
           }
         : state,
+    SocialAccountPaused: (state) =>
+      state._tag === "Connected" ? { ...state, paused: true } : state,
+    SocialAccountResumed: (state) =>
+      state._tag === "Connected" ? { ...state, paused: false } : state,
     SocialAccountTokenRefreshed: (state, event) =>
       state._tag === "Connected"
         ? {

@@ -1,7 +1,6 @@
 import type { StripeOpError } from "@distilled.cloud/stripe";
 import * as StripeCredentials from "@distilled.cloud/stripe/Credentials";
 import {
-  CreateInvoiceitem,
   CreatePaymentMethodDetach,
   GetCustomerPaymentMethods,
   GetSubscription,
@@ -105,37 +104,13 @@ export const StripePaymentProviderLive = PaymentProvider.toLayer(
 
         return { canceled: true };
       }),
-      createInvoiceItem: Effect.fn(function* (args) {
-        if (!config.billingEnabled && Option.isNone(config.stripeApiKey)) {
-          return { invoiceItemId: `ii_selfhosted_${args.idempotencyKey}` };
-        }
-
-        const creds = yield* requireStripeLayer();
-        const item = yield* CreateInvoiceitem({
-          amount: args.amountCents,
-          currency: "usd",
-          customer: args.stripeCustomerId,
-          description: args.description,
-          idempotencyKey: args.idempotencyKey,
-          metadata: {
-            ...(args.usageMonth !== undefined ? { usageMonth: args.usageMonth } : {}),
-            workspaceId: args.workspaceId,
-          },
-        }).pipe(
-          Effect.provide(creds),
-          Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.mapError((err) => new PaymentSyncFailed({ reason: String(err) })),
-        );
-
-        return { invoiceItemId: item.id };
-      }),
       detachPaymentMethods: Effect.fn(function* (args) {
         if (!config.billingEnabled && Option.isNone(config.stripeApiKey)) {
           return { detachedCount: 0 };
         }
 
         const creds = yield* requireStripeLayer();
-        // Once the card is gone nothing can collect the X usage billed so far.
+        // Once the card is gone nothing can collect what is still due, such as extra Scale accounts.
         yield* settleStripeBalance({
           customerId: args.stripeCustomerId,
           endedSubscription: null,
@@ -185,9 +160,7 @@ export const StripePaymentProviderLive = PaymentProvider.toLayer(
 );
 
 export interface RecordedPaymentAction {
-  readonly amountCents?: number;
-  readonly idempotencyKey?: string;
-  readonly kind: "cancelSubscription" | "createInvoiceItem" | "detachPaymentMethods";
+  readonly kind: "cancelSubscription" | "detachPaymentMethods";
   readonly targetId: string;
   readonly workspaceId: string;
 }
@@ -209,18 +182,6 @@ export const makePaymentProviderMemory = () => {
         yield* Ref.update(actionsRef, (items) => [...items, entry]);
 
         return { canceled: true };
-      }),
-      createInvoiceItem: Effect.fn(function* (args) {
-        const entry: RecordedPaymentAction = {
-          amountCents: args.amountCents,
-          idempotencyKey: args.idempotencyKey,
-          kind: "createInvoiceItem",
-          targetId: args.stripeCustomerId,
-          workspaceId: args.workspaceId,
-        };
-        yield* Ref.update(actionsRef, (items) => [...items, entry]);
-
-        return { invoiceItemId: `ii_mem_${args.idempotencyKey}` };
       }),
       detachPaymentMethods: Effect.fn(function* (args) {
         const entry: RecordedPaymentAction = {

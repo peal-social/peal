@@ -26,6 +26,7 @@ import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
 import * as RpcSchema from "effect/rpc/RpcSchema";
+import { workspaceAccountLimit } from "../billing/AccountLimit.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import type { WorkspaceBillingSnapshot } from "../db/OperationalStore.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
@@ -349,7 +350,7 @@ export const AuthServiceLive: Layer.Layer<AuthService, never, OperationalStore |
           activeSocialAccountCount,
           adsWriteApprovalEnabled: limits.adsWriteApprovalEnabled,
           clientConnectLinksIncluded: limits.clientConnectLinksIncluded,
-          maxSocialAccounts: limits.maxSocialAccounts,
+          maxSocialAccounts: workspaceAccountLimit(billing, defaultBillingEnabled),
         };
       };
 

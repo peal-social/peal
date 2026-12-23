@@ -1,7 +1,7 @@
 import { allSocialPlatforms } from "@peal/shared/Platforms";
 import { platformRules } from "@peal/shared/PostText";
 import type { PlanTier } from "@peal/shared/Pricing";
-import { planRateCard } from "@peal/shared/Pricing";
+import { planRateCard, scaleAccountPricing } from "@peal/shared/Pricing";
 import type { PealIconName } from "../tokens/index.ts";
 import {
   adNetworkMeta,
@@ -11,7 +11,12 @@ import {
 } from "../tokens/index.ts";
 
 export { measureText, platformRules, xLinksIn } from "@peal/shared/PostText";
-export { planRateCard, xApiCostCents } from "@peal/shared/Pricing";
+export {
+  monthlyPlanUsdCents,
+  planRateCard,
+  scaleAccountPricing,
+  xApiCostCents,
+} from "@peal/shared/Pricing";
 export {
   adNetworkMeta,
   formatInteger,
@@ -113,7 +118,7 @@ const tierCopy: Readonly<
     badge: "For many brands",
     ctaHref: "https://app.peal.social/onboarding/welcome?plan=scale",
     ctaLabel: `Start Scale (${formatUsdCents(planRateCard.scale.monthlyPriceUsdCents)}/mo)`,
-    description: `${String(planRateCard.scale.maxSocialAccounts ?? 0)} social accounts, ${formatInteger(planRateCard.scale.includedMonthlyStandardXPosts ?? 0)} X posts a month, and links your clients use to connect their own.`,
+    description: `${String(scaleAccountPricing.includedSocialAccounts)} social accounts, then ${formatUsdCents(scaleAccountPricing.extraSocialAccountUsdCents)} a month for each one more, ${formatInteger(planRateCard.scale.includedMonthlyStandardXPosts ?? 0)} X posts a month, and links your clients use to connect their own.`,
     featured: false,
     name: "Scale",
     shortBadgeLabel: null,
@@ -142,17 +147,25 @@ const xAllowanceHighlight = (included: number | null): string => {
     : `${formatInteger(included)} X posts a month, without links`;
 };
 
+const accountAllowanceHighlight = (tier: PlanTier): string => {
+  const { extraSocialAccountUsdCents, includedSocialAccounts } = planRateCard[tier];
+  if (includedSocialAccounts === null) {
+    return "Unlimited social accounts";
+  }
+
+  return extraSocialAccountUsdCents === null
+    ? `Up to ${String(includedSocialAccounts)} social accounts`
+    : `${String(includedSocialAccounts)} social accounts, then ${formatUsdCents(extraSocialAccountUsdCents)} a month each`;
+};
+
 const orderedTiers: readonly PlanTier[] = ["free", "pro", "agency", "scale", "selfHosted"];
 
-/** Flat USD pricing cards derived directly from `@peal/shared/Pricing` (`planRateCard`). */
+/** USD pricing cards derived directly from `@peal/shared/Pricing` (`planRateCard`). */
 export const marketingPricingCards: readonly MarketingPricingCard[] = orderedTiers.map((tier) => {
   const ent = planRateCard[tier];
   const copy = tierCopy[tier];
   const isSelfHosted = tier === "selfHosted";
-  const accountsText =
-    ent.maxSocialAccounts === null
-      ? "Unlimited social accounts"
-      : `Up to ${String(ent.maxSocialAccounts)} social accounts`;
+  const accountsText = accountAllowanceHighlight(tier);
   const xAllowanceText = xAllowanceHighlight(ent.includedMonthlyStandardXPosts);
 
   const highlightItems: MarketingPricingHighlight[] = [

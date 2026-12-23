@@ -1,6 +1,6 @@
 import { xLinksIn } from "@peal/shared/PostText";
 import type { PlanTier } from "@peal/shared/Pricing";
-import { planRateCard } from "@peal/shared/Pricing";
+import { monthlyPlanUsdCents } from "@peal/shared/Pricing";
 import type { PealNavId, PealSettingsNavId, PealToastItem, PealToastTone } from "@peal/ui/app";
 import { formatUsdCents } from "@peal/ui/app";
 import * as Clock from "effect/Clock";
@@ -19,7 +19,7 @@ import type {
   SampleWorkspace,
   WorkspaceSnapshot,
 } from "../state/WorkspaceData.ts";
-import { makeEmptyWorkspaceRecord } from "../state/WorkspaceData.ts";
+import { activeConnections, makeEmptyWorkspaceRecord } from "../state/WorkspaceData.ts";
 import {
   dayOfWeekInZone,
   daysInCalendarMonth,
@@ -692,13 +692,11 @@ export const planShortName: Readonly<Record<PlanTier, string>> = {
 };
 
 export const planBadgeLabel = (workspace: SampleWorkspace): string => {
-  const entitlement = planRateCard[workspace.planTier];
-
   if (workspace.planTier === "selfHosted") {
     return "Self-hosted · $0";
   }
 
-  return `${planShortName[workspace.planTier]} · ${formatUsdCents(entitlement.monthlyPriceUsdCents)}/mo`;
+  return `${planShortName[workspace.planTier]} · ${formatUsdCents(monthlyPlanUsdCents(workspace.planTier, activeConnections(workspace).length))}/mo`;
 };
 
 export const derivePostTitle = (text: string, fallback = "Untitled post"): string =>
@@ -859,6 +857,10 @@ export const mergeEnterpriseStateIntoWorkspace = (
 
   return {
     ...ws,
+    ...(remote.boughtAsBusiness !== undefined ? { boughtAsBusiness: remote.boughtAsBusiness } : {}),
+    ...(remote.freeAllowanceTaken !== undefined
+      ? { freeAllowanceTaken: remote.freeAllowanceTaken }
+      : {}),
     apiKeys:
       remoteApiKeys !== undefined && (remoteApiKeys.length > 0 || authoritative)
         ? remoteApiKeys.map((key) => ({

@@ -25,7 +25,7 @@ import * as Schema from "effect/Schema";
 /** Marks the invoices Peal creates here, so an interrupted settlement can be finished later. */
 const SETTLEMENT_METADATA_KEY = "pealFinalSettlement";
 
-/** Stripe puts at most 250 pending items on one invoice, so this covers 5,000 X posts per try. */
+/** Stripe puts at most 250 pending items on one invoice, so this covers 5,000 charges per try. */
 const MAX_SETTLEMENT_INVOICES = 20;
 
 /** The customer has more pending items than one try invoices. The next try continues from there. */
@@ -239,7 +239,10 @@ const sortUnpaidInvoices =
     return { due, neverGranted };
   };
 
-/** Adds up the X usage on an invoice. Everything else on it bills the plan. */
+/**
+ * Adds up the X usage on an invoice, from when Peal sold extra X posts. Everything else on it bills
+ * the plan.
+ */
 const usageCentsOn = (invoiceId: string) =>
   Effect.gen(function* () {
     let usageCents = 0;
@@ -264,9 +267,10 @@ const usageCentsOn = (invoiceId: string) =>
   });
 
 /**
- * Charges what a customer still owes before Peal lets go of the subscription or the card:
- * pending X usage, unpaid invoices of `endedSubscription`, and earlier settlements that were
- * interrupted. The default card is charged first, then the other saved cards when it is declined.
+ * Charges what a customer still owes before Peal lets go of the subscription or the card: pending
+ * charges such as extra Scale accounts, unpaid invoices of `endedSubscription`, and earlier
+ * settlements that were interrupted. The default card is charged first, then the other saved cards
+ * when it is declined.
  *
  * Safe to repeat: Stripe puts a pending item on one invoice only and never charges a paid invoice
  * again, and invoices left half done are picked up again. Fails only when a later try can work. A

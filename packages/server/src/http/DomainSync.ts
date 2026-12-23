@@ -1,4 +1,4 @@
-import type { Actor, Session } from "@peal/domain";
+import type { Actor, Session, SocialAccountState } from "@peal/domain";
 import {
   AcceptInvitation,
   ChangeMemberRole,
@@ -12,11 +12,13 @@ import {
   InviteMember,
   IssueApiKey,
   MarkMediaReady,
+  PauseSocialAccount,
   PealApi,
   ProposeAdChange,
   RegisterWebhookEndpoint,
   RemoveMember,
   ReserveMediaUpload,
+  ResumeSocialAccount,
   RevokeApiKey,
   RevokeConnectLink,
   RevokeReviewBatch,
@@ -37,6 +39,7 @@ import type {
   WorkspaceId,
 } from "@peal/shared/Ids";
 import { SocialPlatform } from "@peal/shared/Platforms";
+import { accountLimitReason } from "@peal/shared/Pricing";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -53,6 +56,11 @@ import type { PealBetterAuthShape } from "../auth/EnterpriseAuth.ts";
 import { PealBetterAuth } from "../auth/EnterpriseAuth.ts";
 import type { TokenVaultShape } from "../auth/TokenVault.ts";
 import { encryptSecret, TokenVault } from "../auth/TokenVault.ts";
+import {
+  followAccountPause,
+  socialAccountMarkKey,
+  workspaceAccountLimit,
+} from "../billing/AccountLimit.ts";
 import type { ServerConfigValues } from "../config/ServerConfig.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import type { DomainSyncMark, OperationalStoreShape } from "../db/OperationalStore.ts";
@@ -102,6 +110,7 @@ export const SYNCED_DOMAIN_COMMANDS: ReadonlySet<string> = new Set([
   "IssueApiKey",
   "RevokeApiKey",
   "SetXAnalyticsOptIn",
+  "ResumeSocialAccount",
   "DisconnectSocialAccount",
   "DisconnectAdAccount",
   "ReserveMediaUpload",
@@ -315,6 +324,7 @@ const RemoveMemberSchemas = commandSchemas(RemoveMember);
 const IssueApiKeySchemas = commandSchemas(IssueApiKey);
 const RevokeApiKeySchemas = commandSchemas(RevokeApiKey);
 const SetXAnalyticsOptInSchemas = commandSchemas(SetXAnalyticsOptIn);
+const ResumeSocialAccountSchemas = commandSchemas(ResumeSocialAccount);
 const DisconnectSocialAccountSchemas = commandSchemas(DisconnectSocialAccount);
 const DisconnectAdAccountSchemas = commandSchemas(DisconnectAdAccount);
 const ReserveMediaUploadSchemas = commandSchemas(ReserveMediaUpload);
@@ -711,6 +721,76 @@ const syncCommandCore = (input: {
         }),
       );
 
+    /** Pauses an account the domain resumed without room for it, and says why to the caller. */
+    const refuseResume = (
+      store: OperationalStoreShape,
+      account: { readonly socialAccountId: SocialAccountId; readonly workspaceId: WorkspaceId },
+      limit: number,
+    ) =>
+      Effect.gen(function* () {
+        const headers = yield* auth.internalSystemHeaders("domain-sync");
+        yield* retryTransientSync(() =>
+          peal.PauseSocialAccount(new PauseSocialAccount(account), { headers }).pipe(
+            step("PauseSocialAccount"),
+            Effect.flatMap(({ version: pausedAt }) =>
+              followAccountPause(store, { ...account, paused: true, version: pausedAt }).pipe(
+                step("followAccountPause"),
+              ),
+            ),
+          ),
+        );
+
+        return yield* new DomainSyncError({
+          callerReason: accountLimitReason(limit),
+          commandName,
+          reason: `Social account "${account.socialAccountId}" is over the plan limit`,
+        });
+      });
+
+    /**
+     * The domain checks a resume against a count read before it decided, so accounts resumed at the
+     * same time can all pass there. The store counts them one at a time, and has the last word.
+     */
+    const syncConnectedAccount = (
+      store: OperationalStoreShape,
+      vault: TokenVaultShape,
+      mark: DomainSyncMark,
+      state: Extract<SocialAccountState, { readonly _tag: "Connected" }>,
+    ) =>
+      Effect.gen(function* () {
+        const { socialAccountId, workspaceId } = state;
+        const billing = yield* retryTransientSync(() =>
+          store.getWorkspaceBilling(workspaceId).pipe(step("getWorkspaceBilling")),
+        );
+        const limit = workspaceAccountLimit(billing, config.billingEnabled);
+        let hasRoom = true;
+        const syncPause =
+          state.paused === true
+            ? store.setTokenPaused(workspaceId, socialAccountId, true).pipe(step("setTokenPaused"))
+            : store.resumeToken(workspaceId, socialAccountId, limit).pipe(
+                step("resumeToken"),
+                Effect.map((resumed) => {
+                  hasRoom = resumed;
+                }),
+              );
+        yield* retryTransientSync(() =>
+          follow(
+            store,
+            mark,
+            syncPause.pipe(
+              Effect.andThen(
+                vault
+                  .updateXAnalyticsOptIn(workspaceId, socialAccountId, state.xAnalyticsOptIn)
+                  .pipe(step("updateXAnalyticsOptIn")),
+              ),
+            ),
+          ),
+        );
+        if (!hasRoom && limit !== null) {
+          return yield* refuseResume(store, { socialAccountId, workspaceId }, limit);
+        }
+      });
+
     const syncSocialAccount = (socialAccountId: SocialAccountId) =>
       whenPresent(Option.all([maybeStore, maybeVault]), ([store, vault]) =>
         Effect.gen(function* () {
@@ -721,19 +801,14 @@ const syncCommandCore = (input: {
 
           const { workspaceId } = state;
           const mark = {
-            allowSameVersion: state.status === "disconnected",
-            key: `SocialAccount/${socialAccountId}`,
+            // The login only repeats what the domain says, so a resend may finish what failed here.
+            allowSameVersion: true,
+            key: socialAccountMarkKey(socialAccountId),
             version,
             workspaceId,
           };
           if (state.status !== "disconnected") {
-            yield* follow(
-              store,
-              mark,
-              vault
-                .updateXAnalyticsOptIn(workspaceId, socialAccountId, state.xAnalyticsOptIn)
-                .pipe(step("updateXAnalyticsOptIn")),
-            );
+            yield* syncConnectedAccount(store, vault, mark, state);
             return;
           }
 
@@ -1145,6 +1220,13 @@ const syncCommandCore = (input: {
         "SetXAnalyticsOptIn",
         () =>
           Effect.flatMap(decoded(SetXAnalyticsOptInSchemas), ({ socialAccountId }) =>
+            syncSocialAccount(socialAccountId),
+          ),
+      ],
+      [
+        "ResumeSocialAccount",
+        () =>
+          Effect.flatMap(decoded(ResumeSocialAccountSchemas), ({ socialAccountId }) =>
             syncSocialAccount(socialAccountId),
           ),
       ],

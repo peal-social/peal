@@ -8,7 +8,7 @@ import {
   Iso4217Currency,
 } from "@peal/shared/Ads";
 import { MediaType, SocialLoginKind, SocialPlatform } from "@peal/shared/Platforms";
-import { PlanTier, XBillingMode } from "@peal/shared/Pricing";
+import { PlanTier, socialAccountLimit, XBillingMode } from "@peal/shared/Pricing";
 import { TikTokPrivacyLevelSchema, YouTubePrivacySchema } from "@peal/shared/TargetOptions";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -26,6 +26,8 @@ export const SampleConnection = Schema.Struct({
   id: Schema.String,
   loginKind: Schema.optional(Schema.NullOr(SocialLoginKind)),
   name: Schema.String,
+  /** Over the plan limit: connected, but not publishing. */
+  paused: Schema.optional(Schema.Boolean),
   platform: SocialPlatform,
   xAnalyticsOptIn: Schema.Boolean,
 });
@@ -392,10 +394,14 @@ export const SampleWorkspace = Schema.Struct({
   byoXConnectionsOnOtherClient: Schema.optional(Schema.Finite),
   cardOnFile: Schema.NullOr(Schema.String),
   changeProposals: Schema.Array(SampleChangeProposal),
+  /** The plan was bought with a tax ID, so the consumer right of withdrawal doesn't apply. */
+  boughtAsBusiness: Schema.optional(Schema.Boolean),
   clientConnectLink: Schema.String,
   connectLinks: Schema.optional(Schema.Array(SampleConnectLink)),
   connections: Schema.Array(SampleConnection),
   developerLogs: Schema.Array(SampleDeveloperLog),
+  /** The owner's older Free workspace uses the Free allowance, so this one can't use accounts. */
+  freeAllowanceTaken: Schema.optional(Schema.Boolean),
   id: Schema.String,
   invitations: Schema.Array(SampleInvitation),
   invoices: Schema.Array(SampleInvoice),
@@ -430,6 +436,23 @@ export const SampleWorkspace = Schema.Struct({
   xPostsUsedThisMonth: Schema.Finite,
 });
 export type SampleWorkspace = typeof SampleWorkspace.Type;
+
+/** Accounts that can publish: every connection except the ones paused by the plan limit. */
+export const activeConnections = (
+  workspace: Pick<SampleWorkspace, "connections">,
+): readonly SampleConnection[] =>
+  workspace.connections.filter((connection) => connection.paused !== true);
+
+/** How many accounts this workspace could use on a plan, or `null` for no limit. */
+export const accountLimitOnPlan = (
+  workspace: Pick<SampleWorkspace, "freeAllowanceTaken">,
+  tier: PlanTier,
+): number | null =>
+  socialAccountLimit({
+    billingEnabled: tier !== "selfHosted",
+    freeAllowanceTaken: workspace.freeAllowanceTaken,
+    tier,
+  });
 
 export const WorkspaceSnapshot = Schema.Struct({
   account: SampleAccountProfile,

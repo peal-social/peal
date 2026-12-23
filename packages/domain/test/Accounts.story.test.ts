@@ -1,6 +1,7 @@
 import { Story } from "@alchemy.run/domain/Story";
 import { describe, expect, it } from "@effect/vitest";
 import { ConnectLinkId, SocialAccountId, UserId, WorkspaceId } from "@peal/shared/Ids";
+import { accountLimitReason } from "@peal/shared/Pricing";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -27,9 +28,13 @@ import {
   DisconnectSocialAccount,
   MarkNeedsReconnect,
   MarkTokenExpiringSoon,
+  PauseSocialAccount,
+  ResumeSocialAccount,
   SetXAnalyticsOptIn,
   SocialAccountConnected,
   SocialAccountDisconnected,
+  SocialAccountPaused,
+  SocialAccountResumed,
   TokenMarkedExpiringSoon,
   XAnalyticsOptInUpdated,
   XPlatformOnly,
@@ -397,9 +402,84 @@ describe("Accounts model", () => {
         ),
         Story.rejected(
           new Forbidden({
-            reason:
-              "Plan limit reached (3 connected social accounts). Upgrade your plan to connect more accounts.",
+            reason: accountLimitReason(3),
           }),
+        ),
+      );
+    },
+  );
+
+  it.effect(
+    "keeps a paused account paused after a new sign-in, and resumes it only with room",
+    () => {
+      const accountId = SocialAccountId.make("sa_paused_1");
+      const accountRef = SocialAccount.ref(accountId);
+      const owner = (activeSocialAccountCount: number) =>
+        humanMember(wsId, ownerId, "owner", false, {
+          entitlements: {
+            activeSocialAccountCount,
+            adsWriteApprovalEnabled: false,
+            clientConnectLinksIncluded: false,
+            maxSocialAccounts: 3,
+          },
+        });
+      const connect = new ConnectSocialAccount({
+        displayName: "Northstar",
+        externalAccountId: "ext_paused",
+        handle: "@northstar",
+        loginKind: null,
+        platform: "bluesky",
+        socialAccountId: accountId,
+        tokenExpiresAt: null,
+        vaultRef: "vault:paused",
+        workspaceId: wsId,
+      });
+      const connected = (reconnected: boolean) =>
+        new SocialAccountConnected({
+          displayName: "Northstar",
+          externalAccountId: "ext_paused",
+          handle: "@northstar",
+          loginKind: null,
+          platform: "bluesky",
+          reconnected,
+          socialAccountId: accountId,
+          tokenExpiresAt: null,
+          vaultRef: "vault:paused",
+          workspaceId: wsId,
+        });
+      const pause = new PauseSocialAccount({ socialAccountId: accountId, workspaceId: wsId });
+      const resume = new ResumeSocialAccount({ socialAccountId: accountId, workspaceId: wsId });
+
+      return story(
+        Story.provide(CurrentActor, owner(0)),
+        Story.when(connect),
+        Story.then(accountRef, connected(false)),
+        Story.replied({ socialAccountId: accountId }),
+        ...expectAccountWebhooks(accountId),
+        // Only the server pauses accounts.
+        Story.when(pause),
+        Story.rejected(
+          new Forbidden({ reason: "Only system workers may pause a social account." }),
+        ),
+        Story.provide(CurrentActor, system("account-limits")),
+        Story.when(pause),
+        Story.then(
+          accountRef,
+          new SocialAccountPaused({ socialAccountId: accountId, workspaceId: wsId }),
+        ),
+        // Signing in again at the limit refreshes the login and nothing else.
+        Story.provide(CurrentActor, owner(3)),
+        Story.when(connect),
+        Story.then(accountRef, connected(true)),
+        Story.replied({ socialAccountId: accountId }),
+        ...expectAccountWebhooks(accountId),
+        Story.when(resume),
+        Story.rejected(new Forbidden({ reason: accountLimitReason(3) })),
+        Story.provide(CurrentActor, owner(2)),
+        Story.when(resume),
+        Story.then(
+          accountRef,
+          new SocialAccountResumed({ socialAccountId: accountId, workspaceId: wsId }),
         ),
       );
     },
@@ -544,8 +624,7 @@ describe("Accounts model", () => {
         ),
         Story.rejected(
           new Forbidden({
-            reason:
-              "Plan limit reached (3 connected social accounts). Upgrade your plan to connect more accounts.",
+            reason: accountLimitReason(3),
           }),
         ),
         // Below quota, reconnecting the disconnected account succeeds with `reconnected: false`

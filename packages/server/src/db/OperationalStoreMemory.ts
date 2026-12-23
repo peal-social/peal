@@ -102,7 +102,9 @@ const withToken = (
   next.set(record.accountRefId, {
     ...record,
     currency: record.currency ?? existing?.currency ?? null,
+    keepOnDowngrade: existing?.keepOnDowngrade ?? false,
     oauthClientId: record.oauthClientId ?? existing?.oauthClientId ?? null,
+    paused: existing?.paused ?? false,
     providerUserId: record.providerUserId ?? existing?.providerUserId ?? null,
   });
 
@@ -277,9 +279,11 @@ const withWorkspaceBilling = (
     nextWatermark = incomingWatermark ?? existingWatermark;
   }
 
+  const boughtAsBusiness = snapshot.boughtAsBusiness ?? existing?.boughtAsBusiness;
   const next = new Map(state.workspaceBilling);
   next.set(snapshot.workspaceId, {
     billingEnabled: snapshot.billingEnabled,
+    ...(boughtAsBusiness !== undefined ? { boughtAsBusiness } : {}),
     byoXAppConfigured: snapshot.byoXAppConfigured,
     ...(nextWatermark !== null ? { lastStripeEventCreated: nextWatermark } : {}),
     stripeCustomerId: snapshot.stripeCustomerId,
@@ -323,6 +327,51 @@ const firstMembershipOf = (
   }
 
   return first;
+};
+
+const isActiveSocialToken = (token: EncryptedOAuthTokenRecord, workspaceId: string): boolean =>
+  token.workspaceId === workspaceId && token.accountKind === "social" && token.paused !== true;
+
+/** Memberships keep insertion order, which stands in for `created_at`. */
+const founderOf = (state: MemoryStoreState, workspaceId: string): string | undefined =>
+  Array.from(state.memberships.values()).find(
+    (membership) => membership.workspaceId === workspaceId && membership.role === "owner",
+  )?.userId;
+
+const isFreeAllowanceTaken = (state: MemoryStoreState, workspaceId: string): boolean => {
+  const founder = founderOf(state, workspaceId);
+  if (founder === undefined) {
+    return false;
+  }
+
+  for (const membership of state.memberships.values()) {
+    if (membership.workspaceId === workspaceId && membership.userId === founder) {
+      return false;
+    }
+
+    const billing = state.workspaceBilling.get(membership.workspaceId);
+    if (
+      membership.userId === founder &&
+      billing?.billingEnabled === true &&
+      billing.tier === "free" &&
+      founderOf(state, membership.workspaceId) === founder
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const billingSnapshotOf = (
+  state: MemoryStoreState,
+  workspaceId: string,
+): WorkspaceBillingSnapshot | null => {
+  const billing = state.workspaceBilling.get(workspaceId);
+
+  return billing === undefined
+    ? null
+    : { ...billing, freeAllowanceTaken: isFreeAllowanceTaken(state, workspaceId) };
 };
 
 /**
@@ -644,7 +693,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
               token.workspaceId === record.workspaceId &&
               token.accountKind === record.accountKind
             ) {
-              activeCount += 1;
+              activeCount += token.paused === true ? 0 : 1;
               if (
                 previous === null &&
                 token.platform === record.platform &&
@@ -694,7 +743,11 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
             let count = 0;
 
             for (const token of state.tokens.values()) {
-              if (token.workspaceId === workspaceId && token.accountKind === accountKind) {
+              if (
+                token.workspaceId === workspaceId &&
+                token.accountKind === accountKind &&
+                token.paused !== true
+              ) {
                 count += 1;
               }
             }
@@ -1089,9 +1142,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
         Ref.get(stateRef).pipe(Effect.map((state) => state.scimConfigs.get(workspaceId) ?? null)),
 
       getWorkspaceBilling: (workspaceId) =>
-        Ref.get(stateRef).pipe(
-          Effect.map((state) => state.workspaceBilling.get(workspaceId) ?? null),
-        ),
+        Ref.get(stateRef).pipe(Effect.map((state) => billingSnapshotOf(state, workspaceId))),
 
       isBehindVersion: (mark) => Effect.sync(() => isBehindVersion(mark)),
 
@@ -1151,6 +1202,49 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
 
           return Array.from(workspaceIds);
         }),
+      ),
+
+      listAccountAllowances: Ref.get(stateRef).pipe(
+        Effect.map((state) =>
+          Array.from(state.workspaceBilling.values()).flatMap((billing) => {
+            const social = Array.from(state.tokens.values()).filter(
+              (token) =>
+                token.workspaceId === billing.workspaceId && token.accountKind === "social",
+            );
+
+            return billing.billingEnabled && social.length > 0
+              ? [
+                  {
+                    activeAccounts: social.filter((token) => token.paused !== true).length,
+                    freeAllowanceTaken: isFreeAllowanceTaken(state, billing.workspaceId),
+                    pausedAccounts: social.filter((token) => token.paused === true).length,
+                    tier: billing.tier,
+                    workspaceId: billing.workspaceId,
+                  },
+                ]
+              : [];
+          }),
+        ),
+      ),
+
+      listScaleSubscriptions: Ref.get(stateRef).pipe(
+        Effect.map((state) =>
+          Array.from(state.workspaceBilling.values()).flatMap((billing) =>
+            billing.tier === "scale" &&
+            billing.billingEnabled &&
+            billing.stripeSubscriptionId !== null
+              ? [
+                  {
+                    connectedAccounts: Array.from(state.tokens.values()).filter((token) =>
+                      isActiveSocialToken(token, billing.workspaceId),
+                    ).length,
+                    stripeSubscriptionId: billing.stripeSubscriptionId,
+                    workspaceId: billing.workspaceId,
+                  },
+                ]
+              : [],
+          ),
+        ),
       ),
 
       listExpiringTokens: (withinMs) =>
@@ -1386,7 +1480,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
             let activeSocialAccountCount = 0;
 
             for (const token of state.tokens.values()) {
-              if (token.workspaceId === foundKey.workspaceId && token.accountKind === "social") {
+              if (isActiveSocialToken(token, foundKey.workspaceId)) {
                 activeSocialAccountCount += 1;
               }
             }
@@ -1394,7 +1488,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
             return {
               activeSocialAccountCount,
               apiKey: foundKey,
-              billing: state.workspaceBilling.get(foundKey.workspaceId) ?? null,
+              billing: billingSnapshotOf(state, foundKey.workspaceId),
               membershipRole: membership.role,
             };
           }),
@@ -1416,14 +1510,14 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
             let activeSocialAccountCount = 0;
 
             for (const token of state.tokens.values()) {
-              if (token.workspaceId === membership.workspaceId && token.accountKind === "social") {
+              if (isActiveSocialToken(token, membership.workspaceId)) {
                 activeSocialAccountCount += 1;
               }
             }
 
             return {
               activeSocialAccountCount,
-              billing: state.workspaceBilling.get(membership.workspaceId) ?? null,
+              billing: billingSnapshotOf(state, membership.workspaceId),
               membership,
             };
           }),
@@ -1779,6 +1873,61 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
 
           const next = new Map(state.tokens);
           next.set(accountRefId, { ...existing, currency });
+
+          return { ...state, tokens: next };
+        }),
+
+      setKeptAccounts: (workspaceId, accountRefIds) =>
+        Ref.update(stateRef, (state) => {
+          const kept = new Set(accountRefIds);
+          const next = new Map(state.tokens);
+          for (const [id, token] of state.tokens) {
+            if (token.workspaceId === workspaceId && token.accountKind === "social") {
+              next.set(id, { ...token, keepOnDowngrade: kept.has(id) });
+            }
+          }
+
+          return { ...state, tokens: next };
+        }),
+
+      resumeToken: (workspaceId, accountRefId, maxAccounts) =>
+        Ref.modify(stateRef, (state): readonly [boolean, MemoryStoreState] => {
+          const existing = state.tokens.get(accountRefId);
+          if (
+            existing === undefined ||
+            existing.workspaceId !== workspaceId ||
+            existing.accountKind !== "social" ||
+            existing.paused !== true
+          ) {
+            return [true, state];
+          }
+
+          const activeCount = Array.from(state.tokens.values()).filter((token) =>
+            isActiveSocialToken(token, workspaceId),
+          ).length;
+          if (maxAccounts !== null && activeCount >= maxAccounts) {
+            return [false, state];
+          }
+
+          const next = new Map(state.tokens);
+          next.set(accountRefId, { ...existing, paused: false });
+
+          return [true, { ...state, tokens: next }];
+        }),
+
+      setTokenPaused: (workspaceId, accountRefId, paused) =>
+        Ref.update(stateRef, (state) => {
+          const existing = state.tokens.get(accountRefId);
+          if (
+            existing === undefined ||
+            existing.workspaceId !== workspaceId ||
+            existing.accountKind !== "social"
+          ) {
+            return state;
+          }
+
+          const next = new Map(state.tokens);
+          next.set(accountRefId, { ...existing, paused });
 
           return { ...state, tokens: next };
         }),

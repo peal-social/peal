@@ -14,7 +14,7 @@ import {
 import { WorkspaceBillingSettingsView } from "../src/features/settings/WorkspaceSettingsViews.ts";
 import { makeAppPersistenceLayer } from "../src/persistence/AppPersistence.ts";
 import { AppRoute } from "../src/routes.ts";
-import type { SampleWorkspace } from "../src/state/WorkspaceData.ts";
+import type { SampleConnection, SampleWorkspace } from "../src/state/WorkspaceData.ts";
 import {
   makeEmptyWorkspaceRecord,
   makeInitialWorkspaceSnapshot,
@@ -36,8 +36,8 @@ const renderBilling = (workspace: SampleWorkspace, serverBillingEnabled = true) 
           onChangeByoXClientSecret: noop,
           onChangePlanTier: noop,
           onChangeXBillingMode: noop,
-          onChangeXMonthlyCapDollars: noop,
           onOpenCancelPlanModal: noop(),
+          onOpenWithdrawModal: noop(),
           onRemovePaymentMethod: noop(),
           onSaveByoXApp: noop(),
           serverBillingEnabled,
@@ -47,6 +47,15 @@ const renderBilling = (workspace: SampleWorkspace, serverBillingEnabled = true) 
     {},
   ).pipe(Effect.map(({ html }) => html.replaceAll("&#39;", "'").replaceAll("&#x27;", "'")));
 
+const connection: SampleConnection = {
+  expiresInDays: null,
+  handle: "northstar.bsky.social",
+  health: "connected",
+  id: "conn_0",
+  name: "Northstar Bluesky",
+  platform: "bluesky",
+  xAnalyticsOptIn: false,
+};
 const free = makeEmptyWorkspaceRecord({ id: "ws_free", name: "Free", slug: "free" });
 
 describe("X posts on the Free plan", () => {
@@ -88,6 +97,121 @@ describe("X posts on the Free plan", () => {
         assert.notInclude(selfHosted, "Not included in");
         assert.notInclude(selfHosted, "X OAuth 2.0 Client ID");
       }),
+  );
+
+  it.effect("offers the withdrawal button to consumers, and explains why a business has none", () =>
+    Effect.gen(function* () {
+      const button = "Withdraw from contract here";
+      const paid: SampleWorkspace = { ...free, planTier: "pro" };
+      for (const workspace of [paid, { ...paid, boughtAsBusiness: false }]) {
+        const consumer = yield* renderBilling(workspace);
+        assert.include(consumer, button);
+      }
+
+      const business = yield* renderBilling({ ...paid, boughtAsBusiness: true });
+      assert.notInclude(business, button);
+      assert.include(business, "legal@peal.social");
+    }),
+  );
+
+  it.effect("shows what accounts past 100 cost on Scale", () =>
+    Effect.gen(function* () {
+      const scaleWith = (count: number): SampleWorkspace => ({
+        ...free,
+        connections: Array.from({ length: count }, (_, index) => ({
+          ...connection,
+          id: `conn_${String(index)}`,
+        })),
+        planTier: "scale",
+      });
+
+      const within = yield* renderBilling(scaleWith(40));
+      assert.include(within, "60 remaining of 100, then $1/mo each");
+      assert.include(within, "Scale · $99/mo");
+
+      const past = yield* renderBilling(scaleWith(134));
+      assert.include(past, "100 included, 34 extra for $34/mo");
+      assert.include(past, "Scale · $133/mo");
+      assert.include(past, "width:100%");
+    }),
+  );
+
+  it.effect("asks which accounts to keep before a smaller plan, then pauses the others", () =>
+    Effect.gen(function* () {
+      const snapshot = makeInitialWorkspaceSnapshot();
+      const base = snapshot.workspaces[0];
+      assert.isDefined(base);
+      const s = yield* Story.make(App, {
+        route: AppRoute.SettingsBilling({ params: { workspace: base.slug } }),
+      }).pipe(
+        Effect.provide([
+          Router.memory({ routes: AppRoute, url: `/${base.slug}/settings/billing` }),
+          WorkspaceSnapshotQuery.layerSample,
+          makeAppPersistenceLayer("user_test", base.id),
+        ]),
+      );
+      s.loaded("persistedWorkspace", snapshot);
+      s.send(AppMessage.ChangedPlanTier({ tier: "free" }));
+      assert.equal(s.model.activeModal, "keepAccounts");
+      assert.equal(s.model.keptAccountIds.length, 3);
+      assert.equal(s.model.snapshot.workspaces[0]?.planTier, base.planTier);
+
+      const swapped = base.connections.at(-1);
+      const dropped = s.model.keptAccountIds[0];
+      assert.isDefined(swapped);
+      assert.isDefined(dropped);
+      s.send(AppMessage.ToggledKeptAccount({ connectionId: dropped }));
+      s.send(AppMessage.ToggledKeptAccount({ connectionId: swapped.id }));
+      s.send(AppMessage.ConfirmedKeptAccounts());
+
+      const after = s.model.snapshot.workspaces[0];
+      assert.equal(s.model.activeModal, "none");
+      assert.equal(after?.planTier, "free");
+      const active = after?.connections.filter((item) => item.paused !== true) ?? [];
+      assert.equal(active.length, 3);
+      assert.isTrue(active.some((item) => item.id === swapped.id));
+      assert.isFalse(active.some((item) => item.id === dropped));
+
+      // A bigger plan needs no question.
+      s.send(AppMessage.ChangedPlanTier({ tier: "scale" }));
+      assert.equal(s.model.activeModal, "none");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("says every account will be paused when another Free workspace uses the accounts", () =>
+    Effect.gen(function* () {
+      const snapshot = makeInitialWorkspaceSnapshot();
+      const base = snapshot.workspaces[0];
+      assert.isDefined(base);
+      const second = { ...base, boughtAsBusiness: true, freeAllowanceTaken: true };
+      const s = yield* Story.make(App, {
+        route: AppRoute.SettingsBilling({ params: { workspace: base.slug } }),
+      }).pipe(
+        Effect.provide([
+          Router.memory({ routes: AppRoute, url: `/${base.slug}/settings/billing` }),
+          WorkspaceSnapshotQuery.layerSample,
+          makeAppPersistenceLayer("user_test", base.id),
+        ]),
+      );
+      s.loaded("persistedWorkspace", snapshot);
+      s.send(
+        AppMessage.WorkspaceHydratedRemote({
+          error: null,
+          hydrationSeq: 0,
+          loadedSections: ["enterprise"],
+          syncDrafts: false,
+          workspace: second,
+        }),
+      );
+      assert.isTrue(s.model.snapshot.workspaces[0]?.boughtAsBusiness);
+      s.send(AppMessage.ChangedPlanTier({ tier: "free" }));
+      assert.equal(s.model.activeModal, "cancelPlan");
+      assert.equal(s.model.snapshot.workspaces[0]?.planTier, base.planTier);
+
+      const billing = yield* renderBilling({ ...second, connections: [], planTier: "free" });
+      assert.include(billing, "None here: your other Free workspace uses the Free accounts");
+      assert.notInclude(billing, "3 remaining of 3");
+    }).pipe(Effect.scoped),
   );
 
   it("blocks only X in the composer, whether or not the post has a link", () => {
@@ -139,6 +263,14 @@ describe("X posts on the Free plan", () => {
           );
           s.loaded("persistedWorkspace", snapshot);
           s.send(AppMessage.ChangedPlanTier({ tier: planTier }));
+          if (s.model.activeModal === "keepAccounts") {
+            const xAccount = base.connections.find((item) => item.platform === "x");
+            assert.isDefined(xAccount);
+            for (const connectionId of [...s.model.keptAccountIds, xAccount.id]) {
+              s.send(AppMessage.ToggledKeptAccount({ connectionId }));
+            }
+            s.send(AppMessage.ConfirmedKeptAccounts());
+          }
           if (ownXApp) {
             s.send(AppMessage.ChangedByoXClientId({ value: "x_client_free" }));
             s.send(AppMessage.ChangedByoXClientSecret({ value: "secret_synthetic_value" }));

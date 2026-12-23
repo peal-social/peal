@@ -12,14 +12,17 @@ import {
 } from "../src/Ids.ts";
 import type { PlanTier, XBillingMode } from "../src/Pricing.ts";
 import {
-  canUseAtCostCappedX,
+  accountLimitReason,
   computeXPostUsageChargeCents,
   effectiveMonthlyXUsage,
   entitlementsFor,
   hasUsageMonthAdvanced,
   isXLinkPostBlocked,
   isXPostingUnavailableOnPlan,
+  monthlyPlanUsdCents,
   planRateCard,
+  planSubscriptionQuantity,
+  socialAccountLimit,
   utcYearMonth,
   xApiCostCents,
 } from "../src/Pricing.ts";
@@ -115,7 +118,8 @@ describe("Flat USD pricing and role permissions", () => {
     expect(planRateCard.agency.clientConnectLinksIncluded).toBe(true);
 
     expect(planRateCard.scale.monthlyPriceUsdCents).toBe(9900);
-    expect(planRateCard.scale.maxSocialAccounts).toBe(100);
+    expect(planRateCard.scale.includedSocialAccounts).toBe(100);
+    expect(planRateCard.scale.maxSocialAccounts).toBeNull();
 
     const selfHosted = entitlementsFor("free", false);
 
@@ -123,6 +127,35 @@ describe("Flat USD pricing and role permissions", () => {
     expect(selfHosted.maxSocialAccounts).toBeNull();
     expect(selfHosted.adsWriteApprovalEnabled).toBe(true);
     expect(xApiCostCents.linkPost).toBe(20);
+  });
+
+  it("charges $1 for each Scale account past 100 and nothing extra on other plans", () => {
+    expect([0, 100, 101, 150, 500].map((count) => monthlyPlanUsdCents("scale", count))).toEqual([
+      9900, 9900, 10_000, 14_900, 49_900,
+    ]);
+    expect(monthlyPlanUsdCents("agency", 500)).toBe(4900);
+    expect(monthlyPlanUsdCents("selfHosted", 500)).toBe(0);
+
+    // Stripe multiplies a flat price by the quantity, so only Scale may go above 1.
+    expect([0, 100, 101].map((count) => planSubscriptionQuantity("scale", count))).toEqual([
+      1, 1, 101,
+    ]);
+    expect(planSubscriptionQuantity("pro", 500)).toBe(1);
+  });
+
+  it("takes the accounts away from a second Free workspace, and from nothing else", () => {
+    const limit = (tier: PlanTier, freeAllowanceTaken?: boolean, billingEnabled = true) =>
+      socialAccountLimit({ billingEnabled, freeAllowanceTaken, tier });
+
+    expect(limit("free")).toBe(3);
+    expect(limit("free", false)).toBe(3);
+    expect(limit("free", true)).toBe(0);
+    expect(limit("pro", true)).toBe(10);
+    expect(limit("scale", true)).toBeNull();
+    expect(limit("free", true, false)).toBeNull();
+
+    expect(accountLimitReason(0)).toContain("already have a Free workspace");
+    expect(accountLimitReason(10)).toContain("Plan limit reached (10 connected social accounts)");
   });
 
   it("restricts ad spend approvals and spend-cap changes exclusively to workspace owners", () => {
@@ -205,35 +238,6 @@ describe("Standard Webhooks catalogue", () => {
     expect(
       isXLinkPostBlocked({
         billingEnabled: false,
-        tier: "pro",
-        xBillingMode: "includedAllowance",
-      }),
-    ).toBe(false);
-
-    expect(
-      canUseAtCostCappedX({
-        hasPaymentMethod: true,
-        tier: "pro",
-        xBillingMode: "atCostCapped",
-      }),
-    ).toBe(true);
-    expect(
-      canUseAtCostCappedX({
-        hasPaymentMethod: true,
-        tier: "free",
-        xBillingMode: "atCostCapped",
-      }),
-    ).toBe(false);
-    expect(
-      canUseAtCostCappedX({
-        hasPaymentMethod: false,
-        tier: "pro",
-        xBillingMode: "atCostCapped",
-      }),
-    ).toBe(false);
-    expect(
-      canUseAtCostCappedX({
-        hasPaymentMethod: true,
         tier: "pro",
         xBillingMode: "includedAllowance",
       }),

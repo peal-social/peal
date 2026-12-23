@@ -297,6 +297,8 @@ export const App = Html.component({
       deleteAccountPassword: "",
       deleteWorkspacePhrase: "",
       deleteWorkspaceSlugConfirm: "",
+      keepAccountsTier: "free",
+      keptAccountIds: [],
       withdrawConsumerEmail: "",
       withdrawConsumerName: "",
       withdrawError: null,
@@ -421,7 +423,6 @@ export const App = Html.component({
       wsNameDraft: activeWorkspace.name,
       wsSlugDraft: activeWorkspace.slug,
       wsTimezoneDraft: activeWorkspace.timezone,
-      xMonthlyCapDraft: String(Math.round(activeWorkspace.xMonthlyCapCents / 100)),
     };
 
     if (demoMode) {

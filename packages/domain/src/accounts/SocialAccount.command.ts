@@ -65,6 +65,16 @@ export class SocialAccountDisconnected extends Domain.Event("SocialAccountDiscon
   workspaceId: WorkspaceId,
 }) {}
 
+export class SocialAccountPaused extends Domain.Event("SocialAccountPaused", {
+  socialAccountId: SocialAccountId,
+  workspaceId: WorkspaceId,
+}) {}
+
+export class SocialAccountResumed extends Domain.Event("SocialAccountResumed", {
+  socialAccountId: SocialAccountId,
+  workspaceId: WorkspaceId,
+}) {}
+
 export class XAnalyticsOptInUpdated extends Domain.Event("XAnalyticsOptInUpdated", {
   enabled: Schema.Boolean,
   socialAccountId: SocialAccountId,
@@ -132,6 +142,28 @@ export class DisconnectSocialAccount extends Domain.Command("DisconnectSocialAcc
   },
   middleware: [Session],
   rejects: [Forbidden, HumanSessionRequired, ConnectionNotFound],
+}) {}
+
+/** Stops an account over the plan limit from publishing, without dropping its login. Server only. */
+export class PauseSocialAccount extends Domain.Command("PauseSocialAccount", {
+  events: [SocialAccountPaused],
+  input: {
+    socialAccountId: SocialAccountId,
+    workspaceId: WorkspaceId,
+  },
+  middleware: [Session],
+  rejects: [Forbidden, ConnectionNotFound, ConnectionDisconnected],
+}) {}
+
+/** Puts a paused account back to work, as long as the plan has room for it. */
+export class ResumeSocialAccount extends Domain.Command("ResumeSocialAccount", {
+  events: [SocialAccountResumed],
+  input: {
+    socialAccountId: SocialAccountId,
+    workspaceId: WorkspaceId,
+  },
+  middleware: [Session],
+  rejects: [Forbidden, HumanSessionRequired, ConnectionNotFound, ConnectionDisconnected],
 }) {}
 
 export class SetXAnalyticsOptIn extends Domain.Command("SetXAnalyticsOptIn", {

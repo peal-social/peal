@@ -502,7 +502,7 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
     {
       defaultDisplay: "—",
       purpose:
-        "Stripe secret key for flat USD plans (`$29 / $49 / $99`), 1-click cancel, and card removal (redacted).",
+        "Stripe secret key for USD plans (`$29 / $49 / $99`), extra Scale accounts, 1-click cancel, and card removal (redacted).",
       requiredDisplay: "Only if `PEAL_BILLING_ENABLED=true`",
       section: "integrations",
     },
@@ -522,7 +522,7 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
     {
       defaultDisplay: "—",
       purpose:
-        "Optional Stripe Billing Portal Configuration ID (`bpc_...`) used when a subscriber switches to the Agency plan. It must list the Agency price and use the `always_invoice` proration behavior, so an upgrade is paid when it starts.",
+        "Optional Stripe Billing Portal Configuration ID (`bpc_...`) used when a subscriber switches to the Agency plan. It must list the Agency price, allow a quantity of 1, and use the `always_invoice` proration behavior, so an upgrade is paid when it starts.",
       requiredDisplay: "No",
       section: "integrations",
     },
@@ -532,7 +532,7 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
     {
       defaultDisplay: "—",
       purpose:
-        "Optional Stripe Billing Portal Configuration ID (`bpc_...`) used when a subscriber switches to the Pro plan. It must list the Pro price and use the `always_invoice` proration behavior, so an upgrade is paid when it starts.",
+        "Optional Stripe Billing Portal Configuration ID (`bpc_...`) used when a subscriber switches to the Pro plan. It must list the Pro price, allow a quantity of 1, and use the `always_invoice` proration behavior, so an upgrade is paid when it starts.",
       requiredDisplay: "No",
       section: "integrations",
     },
@@ -542,7 +542,7 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
     {
       defaultDisplay: "—",
       purpose:
-        "Optional Stripe Billing Portal Configuration ID (`bpc_...`) used when a subscriber switches to the Scale plan. It must list the Scale price and use the `always_invoice` proration behavior, so an upgrade is paid when it starts.",
+        "Optional Stripe Billing Portal Configuration ID (`bpc_...`) used when a subscriber switches to the Scale plan. It must list the Scale price, allow quantity changes, and use the `always_invoice` proration behavior, so an upgrade is paid when it starts.",
       requiredDisplay: "No",
       section: "integrations",
     },
@@ -569,7 +569,8 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
     "STRIPE_PRICE_SCALE",
     {
       defaultDisplay: "—",
-      purpose: "Stripe recurring USD Price ID for the Scale plan (`$99/mo`).",
+      purpose:
+        "Stripe recurring USD Price ID for the Scale plan. It must be a graduated tiered price: `$99/mo` flat for up to 100 units, then `$1` per unit. Peal sets the subscription quantity to the connected account count, and never raises it on a flat price.",
       requiredDisplay: "Only if `PEAL_BILLING_ENABLED=true`",
       section: "integrations",
     },
@@ -1457,7 +1458,9 @@ const buildPlansRegion = (): string => {
         (plan) => `$${String(plan.monthlyPriceUsdCents / 100)}`
       ),
       row("Connected social accounts", (plan) =>
-        formatLimit(plan.maxSocialAccounts)
+        plan.extraSocialAccountUsdCents === null
+          ? formatLimit(plan.includedSocialAccounts)
+          : `${formatLimit(plan.includedSocialAccounts)}, then $${String(plan.extraSocialAccountUsdCents / 100)} each`
       ),
       row("X posts per month", (plan) =>
         formatLimit(plan.includedMonthlyStandardXPosts)

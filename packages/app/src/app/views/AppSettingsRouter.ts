@@ -173,8 +173,6 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
         onChangeByoXClientSecret: (value) => AppMessage.ChangedByoXClientSecret({ value }),
         onChangePlanTier: (tier) => AppMessage.ChangedPlanTier({ tier }),
         onChangeXBillingMode: (mode) => AppMessage.ChangedXBillingMode({ mode }),
-        onChangeXMonthlyCapDollars: (dollars) => AppMessage.ChangedXMonthlyCapDollars({ dollars }),
-        onCommitXMonthlyCap: AppMessage.CommittedXMonthlyCap(),
         onOpenBillingPortal: AppMessage.OpenedBillingPortal(),
         onOpenCancelPlanModal: AppMessage.OpenedModal({ modal: "cancelPlan" }),
         onOpenConnectionsSettings: AppMessage.NavigatedToSettings({ page: "connections" }),
@@ -184,7 +182,6 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
         onSaveByoXApp: AppMessage.SavedByoXApp(),
         serverBillingEnabled: model.serverBillingEnabled,
         workspace,
-        xMonthlyCapDraft: model.xMonthlyCapDraft,
       }),
     SettingsConnections: () =>
       WorkspaceConnectionsSettingsView(h, {
@@ -212,6 +209,8 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
         onOpenFilterCategory: (categoryId) => AppMessage.OpenedFilterCategory({ categoryId }),
         onReconnectConnection: (connectionId) => AppMessage.ReconnectedConnection({ connectionId }),
         onResetDisplay: AppMessage.ResetConnectionsDisplay(),
+        onResumeConnections: (connectionIds) => AppMessage.ResumedConnections({ connectionIds }),
+        onSeePlans: AppMessage.NavigatedToSettings({ page: "billing" }),
         onRevokeConnectLink: (connectLinkId) => AppMessage.RevokedConnectLink({ connectLinkId }),
         onToggleDisplayProp: (propId) => AppMessage.ToggledConnectionsDisplayProp({ propId }),
         onToggleFilterBarMenu: (menu) => AppMessage.ToggledFilterBarMenu({ menu }),

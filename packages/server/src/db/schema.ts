@@ -60,8 +60,10 @@ export const pealOAuthTokens = pgTable("peal_oauth_tokens", {
   expiresAt: timestamp("expires_at", { withTimezone: true }),
   externalAccountId: text("external_account_id").notNull(),
   handle: text("handle").notNull(),
+  keepOnDowngrade: boolean("keep_on_downgrade").default(false).notNull(),
   loginCustomerId: text("login_customer_id"),
   oauthClientId: text("oauth_client_id"),
+  paused: boolean("paused").default(false).notNull(), // over the plan limit: connected, not publishing
   platform: text("platform").notNull(),
   providerUserId: text("provider_user_id"),
   refreshTokenCiphertext: text("refresh_token_ciphertext"),
@@ -264,6 +266,7 @@ export const pealOAuthStates = pgTable("peal_oauth_states", {
 /** Materialized workspace billing tier & BYO X status synced from `BillingAccount` for fast entitlement checks. */
 export const pealWorkspaceBilling = pgTable("peal_workspace_billing", {
   billingEnabled: boolean("billing_enabled").default(false).notNull(),
+  boughtAsBusiness: boolean("bought_as_business"),
   byoXAppConfigured: boolean("byo_x_app_configured").default(false).notNull(),
   lastStripeEventCreated: bigint("last_stripe_event_created", { mode: "number" }),
   stripeCustomerId: text("stripe_customer_id"),

@@ -1,37 +1,52 @@
 ---
 title: Billing
-description: Upgrade, control X spending, cancel, remove your card, or delete your workspace.
+description: Upgrade, add accounts past 100, understand tax and currency, cancel, remove your card, or delete your workspace.
 sources:
   - packages/server/src/http/BillingRoutes.ts
   - packages/server/src/billing/StripeSettlement.ts
+  - packages/server/src/workers/AccountBillingWorker.ts
+  - packages/server/src/workers/AccountLimitsWorker.ts
   - packages/domain/src/billing/BillingAccount.aggregate.ts
 ---
 
-Owners manage all of this in **Settings > Billing**. Prices are in US dollars, billed monthly. [Compare plans](/docs/plans-and-limits)
+Owners manage all of this in **Settings > Billing**. Prices are in US dollars, billed monthly, and don't include tax. [Compare plans](/docs/plans-and-limits)
 
 ## Upgrade
 
 Pick a plan and pay with a card. The new limits apply as soon as the payment goes through. Already on a paid plan? Pick another one and confirm the change in Stripe. When you move up, Stripe charges the price difference for the rest of the period right away, and the higher limits apply once it's paid. If an earlier invoice is still unpaid, Stripe opens your billing page so you can pay it first, then you can switch plans. Invoices and payment details are under **Manage in Stripe**.
 
-## Limit what you spend on X
+## Tax and currency
 
-X is the only thing that can cost more than your plan, and only if you turn it on. Choose one of three modes:
+[Link](https://link.com), a Stripe company, takes payments for Peal. It works out the sales tax or VAT from your billing address, shows the total before you pay, and emails your invoice. Your card statement shows **LINK.COM**\* followed by Peal.
 
-- **Included allowance:** X posts stop when you've used the ones in your plan. This is the default. The Free plan has none.
-- **At-cost (capped):** on a paid plan, keep posting at 2 cents per extra post, up to the monthly cap you set.
-- **BYO X App:** publish through your own X developer app, on any plan. X bills you.
+- **Business:** select **I'm purchasing as a business** at checkout and enter your tax ID.
+- **Currency:** outside the US, checkout can show your own currency, which adds a conversion fee. Switch it to US dollars to avoid the fee.
 
-[More about X costs](/docs/guides/x-links-and-costs)
+## Go past 100 accounts on Scale
+
+Scale includes 100 connected accounts. Keep connecting after that, and each extra account adds $1 a month. There's nothing to turn on. **Settings > Billing** shows how many extra accounts you have and what they add up to.
+
+Stripe prorates accounts you connect or disconnect during the month and puts the difference on your next invoice. Accounts that clients connect through your [connect links](/docs/guides/client-connect-links) count too. [See examples](/docs/plans-and-limits#when-you-reach-the-account-limit)
+
+## Post more on X
+
+X posts stop when you've used the ones in your plan, so X never adds to your bill. To post more, choose a bigger plan, or publish through your own X developer app on any plan. X then bills you directly. [Set up your own X app](/docs/guides/x-links-and-costs#use-your-own-x-app)
+
+## Move to a smaller plan
+
+If the new plan covers fewer accounts than you have, Peal asks which ones to keep and pauses the others. Paused accounts stay connected, so upgrading brings them back. [What happens to paused accounts](/docs/plans-and-limits#when-your-plan-gets-smaller)
 
 ## Cancel or withdraw
 
-Select **Cancel plan** and confirm to stop renewal at the end of the period you've paid for. Your workspace then moves to Free and keeps its posts and drafts. Extra X posts you haven't been billed for yet are charged when the plan ends.
+Select **Cancel plan** and confirm to stop renewal at the end of the period you've paid for. Your workspace then moves to Free and keeps its posts and drafts. Free covers 3 accounts, so any others are paused. Extra Scale accounts you haven't been billed for yet are charged when the plan ends.
 
-If you subscribed as a consumer, you can exercise your 14-day right of withdrawal directly in **Settings > Billing**: select **Withdraw from contract here**, enter your name and email address, and select **Confirm withdrawal**. Peal ends the paid plan immediately, moves the workspace to Free, refunds everything you paid for the subscription to your original payment method with no fee, cancels any unpaid invoice or extra X post charge from it, and emails you a timestamped acknowledgment. [Full withdrawal terms](/legal/terms-of-service#right-of-withdrawal)
+If you subscribed as a consumer, you can exercise your 14-day right of withdrawal directly in **Settings > Billing**: select **Withdraw from contract here**, enter your name and email address, and select **Confirm withdrawal**. Peal ends the paid plan immediately, moves the workspace to Free, refunds everything you paid for the subscription to your original payment method with no fee, cancels any unpaid invoice or extra account charge from it, and emails you a timestamped acknowledgment. [Full withdrawal terms](/legal/terms-of-service#right-of-withdrawal)
+
+This right is for consumers, so you won't see the button if you gave a business tax ID at checkout. If you bought the plan as a consumer, email [legal@peal.social](mailto:legal@peal.social).
 
 ## Remove your card
 
-Select **Remove card**. If you have an active subscription, cancel it first. If you still owe for extra X posts, Peal charges them before removing it. It uses your default card, then any other saved card if that one is declined.
+Select **Remove card**. If you have an active subscription, cancel it first. If you still owe for extra Scale accounts, Peal charges them before removing it. It uses your default card, then any other saved card if that one is declined.
 
 ## Delete your workspace
 
@@ -39,4 +54,4 @@ Go to **Settings > General** and select **Delete workspace**. You'll type the wo
 
 This permanently deletes its posts, media, analytics, and connected account tokens, and it can't be undone. Posts that are already live stay on the networks.
 
-If you're on a paid plan, it ends at once, and Peal charges your card for any extra X posts or plan change you haven't been billed for yet, plus any renewal that wasn't paid. If you already cancelled your plan, Peal charges what's still unpaid on it. It uses your default card, then any other saved card if that one is declined. If you tried to move to a higher plan and the payment failed, you aren't charged for that plan. A declined card doesn't stop the deletion.
+If you're on a paid plan, it ends at once, and Peal charges your card for any extra Scale accounts or plan change you haven't been billed for yet, plus any renewal that wasn't paid. If you already cancelled your plan, Peal charges what's still unpaid on it. It uses your default card, then any other saved card if that one is declined. If you tried to move to a higher plan and the payment failed, you aren't charged for that plan. A declined card doesn't stop the deletion.

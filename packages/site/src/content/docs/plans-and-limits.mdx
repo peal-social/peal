@@ -4,22 +4,23 @@ description: What each Peal plan includes, and what happens when you reach a lim
 sources:
   - packages/shared/src/Pricing.ts
   - packages/domain/src/billing/WorkspaceEntitlements.view.ts
+  - packages/server/src/workers/AccountLimitsWorker.ts
 ---
 
-Prices are per workspace, per month, in US dollars. Every plan includes unlimited teammates, client review links, the API, and the MCP server.
+Prices are per workspace, per month, in US dollars, [before tax](/docs/guides/billing#tax-and-currency). Every plan includes unlimited teammates, client review links, the API, and the MCP server.
 
 {/* generated:plans */}
 
-|                           | Free      | Pro       | Agency    | Scale     |
-| ------------------------- | --------- | --------- | --------- | --------- |
-| Price per month           | $0        | $29       | $49       | $99       |
-| Connected social accounts | 3         | 10        | 30        | 100       |
-| X posts per month         | 0         | 200       | 500       | 1,000     |
-| See ad results            | Yes       | Yes       | Yes       | Yes       |
-| Change ads from Peal      | No        | Yes       | Yes       | Yes       |
-| Client connect links      | No        | No        | Yes       | Yes       |
-| API, CLI, and MCP server  | Yes       | Yes       | Yes       | Yes       |
-| Teammates                 | Unlimited | Unlimited | Unlimited | Unlimited |
+|                           | Free      | Pro       | Agency    | Scale             |
+| ------------------------- | --------- | --------- | --------- | ----------------- |
+| Price per month           | $0        | $29       | $49       | $99               |
+| Connected social accounts | 3         | 10        | 30        | 100, then $1 each |
+| X posts per month         | 0         | 200       | 500       | 1,000             |
+| See ad results            | Yes       | Yes       | Yes       | Yes               |
+| Change ads from Peal      | No        | Yes       | Yes       | Yes               |
+| Client connect links      | No        | No        | Yes       | Yes               |
+| API, CLI, and MCP server  | Yes       | Yes       | Yes       | Yes               |
+| Teammates                 | Unlimited | Unlimited | Unlimited | Unlimited         |
 
 {/* end generated:plans */}
 
@@ -27,7 +28,34 @@ Self-hosting is free, with no limits from Peal. You run it on your own server wi
 
 ## When you reach the account limit
 
-You can't connect another account until you upgrade or disconnect one. Accounts you've already connected keep working.
+On Free, Pro, and Agency, you can't connect another account until you upgrade or disconnect one.
+
+Scale has no limit. The first 100 accounts are included, and each one after that costs $1 a month:
+
+| Connected accounts | Scale costs |
+| ------------------ | ----------- |
+| 100                | $99         |
+| 150                | $149        |
+| 500                | $499        |
+
+If you connect or disconnect an account partway through the month, Stripe prorates it on your next invoice. Accounts that need reconnecting still count until you disconnect them.
+
+## When your plan gets smaller
+
+If you have more accounts than your new plan covers, Peal pauses the extra ones. This happens when you move to a smaller plan, when a cancelled plan ends, and when a payment keeps failing.
+
+When you pick a smaller plan, Peal asks which accounts to keep. If you don't choose, it keeps the ones with the most scheduled and recent posts, and emails the owners.
+
+A paused account stays connected and keeps its history, but it doesn't publish or collect new analytics. If one of its posts comes due, the post is marked as failed and kept, so you can schedule it again later. Peal never sends it late on its own.
+
+To bring paused accounts back:
+
+- **Upgrade.** If your new plan covers all of them, they start working again within a minute. On Scale, accounts past 100 cost extra, so you resume those yourself in **Settings > Connections**.
+- **Make room.** Disconnect an account you no longer use, then select **Resume** on the one you want.
+
+## One Free workspace per person
+
+You can create as many workspaces as you like, but only one of your Free workspaces can use social accounts: the oldest one. The others can use accounts once they're on a paid plan. Workspaces you were invited to don't count.
 
 ## When you use up your X posts
 
@@ -35,7 +63,7 @@ X charges for each post sent through its API, so paid plans include a monthly nu
 
 Each part of a thread counts as one post. The count resets on the first of the month, UTC.
 
-After that, X posts stop publishing until the month ends, unless you turn on paid overage and set a cap. Posts to other networks aren't affected. [X links and costs](/docs/guides/x-links-and-costs)
+After that, X posts stop publishing until the month ends. Posts to other networks aren't affected. [X links and costs](/docs/guides/x-links-and-costs)
 
 ## File sizes
 

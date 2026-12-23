@@ -1361,7 +1361,10 @@ export const syncWorkspaceMetricsUnserialized = (
       (stored) =>
         Effect.gen(function* () {
           const domainConnection = connectionsView?.connections[stored.accountRefId];
-          if (connectionsView !== null && domainConnection === undefined) {
+          if (
+            stored.paused === true ||
+            (connectionsView !== null && domainConnection === undefined)
+          ) {
             return;
           }
 

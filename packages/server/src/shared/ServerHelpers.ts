@@ -129,7 +129,9 @@ const toNullableNumber = (value: number | string | null | undefined): number | n
 
 export const mapWorkspaceBillingSnapshot = (row: {
   readonly billingEnabled: boolean;
+  readonly boughtAsBusiness?: boolean;
   readonly byoXAppConfigured: boolean;
+  readonly freeAllowanceTaken?: boolean;
   readonly lastStripeEventCreated?: number | string | null | undefined;
   readonly stripeCustomerId: string | null;
   readonly stripeSubscriptionId: string | null;
@@ -140,7 +142,9 @@ export const mapWorkspaceBillingSnapshot = (row: {
 
   return {
     billingEnabled: row.billingEnabled,
+    ...(row.boughtAsBusiness !== undefined ? { boughtAsBusiness: row.boughtAsBusiness } : {}),
     byoXAppConfigured: row.byoXAppConfigured,
+    ...(row.freeAllowanceTaken !== undefined ? { freeAllowanceTaken: row.freeAllowanceTaken } : {}),
     ...(lastStripeEventCreated !== null ? { lastStripeEventCreated } : {}),
     stripeCustomerId: row.stripeCustomerId,
     stripeSubscriptionId: row.stripeSubscriptionId,

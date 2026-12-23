@@ -22,6 +22,8 @@ import type { MediaStorage } from "../media/MediaStorage.ts";
 import type { PublicHttp } from "../outbound/PublicHttp.ts";
 import { prunePostgresDomainRetentionOnce } from "../runtime/PostgresClusterRuntime.ts";
 import type { PostHogService } from "../telemetry/PostHogService.ts";
+import { runAccountBillingOnce } from "./AccountBillingWorker.ts";
+import { runAccountLimitsOnce } from "./AccountLimitsWorker.ts";
 import { pruneDomainOrganicMetricsOnce } from "./DomainAnalyticsRetention.ts";
 import { pruneDomainPaidDataOnce } from "./DomainPaidRetention.ts";
 import { runErasureOnce, runUserCleanupOnce } from "./ErasureWorker.ts";
@@ -90,6 +92,8 @@ export interface WorkerCycleMetrics {
 }
 
 export interface WorkerIntervals {
+  readonly accountBillingInterval?: Duration.Input;
+  readonly accountLimitsInterval?: Duration.Input;
   readonly erasureInterval?: Duration.Input;
   readonly liveVerificationInterval?: Duration.Input;
   readonly metricsSyncInterval?: Duration.Input;
@@ -515,6 +519,38 @@ export const makePealWorkersLive = (
           processed: cleanup.cleanedUsers,
           retried: 0,
         }));
+        yield* register(
+          "account-limits",
+          intervals.accountLimitsInterval ?? "60 seconds",
+          runAccountLimitsOnce,
+          (summary) => ({
+            annotations: {
+              accountsPaused: summary.paused,
+              accountsResumed: summary.resumed,
+              workspacesOverLimitFailed: summary.failed,
+            },
+            expired: 0,
+            failed: summary.failed,
+            processed: summary.paused + summary.resumed,
+            retried: 0,
+          }),
+        );
+        yield* register(
+          "account-billing",
+          intervals.accountBillingInterval ?? "60 seconds",
+          runAccountBillingOnce,
+          (summary) => ({
+            annotations: {
+              accountBillingFailed: summary.failed,
+              accountBillingScanned: summary.scanned,
+              accountBillingUpdated: summary.updated,
+            },
+            expired: 0,
+            failed: summary.failed,
+            processed: summary.updated,
+            retried: 0,
+          }),
+        );
         yield* register(
           "scheduled-job-prune",
           intervals.scheduledJobPruneInterval ?? "1 hour",

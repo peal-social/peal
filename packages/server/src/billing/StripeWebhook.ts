@@ -44,6 +44,8 @@ export const stripeWebhookErrorsCounter = Metric.counter("peal.billing.webhook_e
 });
 
 const STRIPE_ALERT_EVENT_TYPES = new Set([
+  // Stripe can't work out the tax, usually a bad address: the invoice is never charged.
+  "invoice.finalization_failed",
   "invoice.payment_failed",
   "invoice.payment_action_required",
   "charge.dispute.created",
@@ -255,6 +257,11 @@ const StripeWebhookObjectSchema = Schema.Struct({
   client_reference_id: Schema.optional(Schema.NullOr(Schema.String)),
   currency: Schema.optional(Schema.NullOr(Schema.String)),
   customer: Schema.optional(Schema.NullOr(Schema.String)),
+  customer_details: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({ tax_ids: Schema.optional(Schema.NullOr(Schema.Array(Schema.Unknown))) }),
+    ),
+  ),
   id: Schema.optional(Schema.NullOr(Schema.String)),
   items: Schema.optional(
     Schema.NullOr(
@@ -381,6 +388,19 @@ export const paidTierRank = (tier: PlanTier | undefined): number =>
 
 const isInitialUnpaidStatus = (status: string | null): boolean =>
   status === "incomplete" || status === "incomplete_expired";
+
+/**
+ * Whether the plan was bought as a business, or `undefined` when the event doesn't say. Only a tax ID
+ * given at checkout counts: a wrong "yes" would hide a consumer's legal right to withdraw. The end of
+ * a plan clears it, so it never carries over to the next purchase.
+ */
+const boughtAsBusinessFrom = (type: string, obj: StripeWebhookObject): boolean | undefined => {
+  if (type === "checkout.session.completed") {
+    return (obj.customer_details?.tax_ids?.length ?? 0) > 0;
+  }
+
+  return type === "customer.subscription.deleted" ? false : undefined;
+};
 
 export interface StripeWebhookOutcome {
   readonly deduplicated?: boolean;
@@ -897,7 +917,7 @@ export const processStripeWebhook = (input: {
               };
             }
 
-            // No later invoice will pick up the X usage billed since the last one.
+            // No later invoice will pick up the extra Scale accounts billed since the last one.
             if (effectiveCustomerId !== null && callStripe !== null) {
               yield* callStripe(
                 settleStripeBalance({
@@ -1025,8 +1045,10 @@ export const processStripeWebhook = (input: {
           }
 
           if (syncedTier !== null) {
+            const boughtAsBusiness = boughtAsBusinessFrom(event.type, obj);
             const snapshot = {
               billingEnabled: config.billingEnabled,
+              ...(boughtAsBusiness !== undefined ? { boughtAsBusiness } : {}),
               byoXAppConfigured: existingBilling?.byoXAppConfigured ?? false,
               ...(event.created !== undefined ? { lastStripeEventCreated: event.created } : {}),
               stripeCustomerId: stripeCustomerId ?? existingBilling?.stripeCustomerId ?? null,

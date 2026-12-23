@@ -22,6 +22,7 @@ import type {
   SampleReviewDecision,
   SampleWorkspace,
 } from "../../state/WorkspaceData.ts";
+import { activeConnections } from "../../state/WorkspaceData.ts";
 import { captureAppEvent } from "../../telemetry/PostHogClient.ts";
 import {
   CancelPostCommand,
@@ -469,7 +470,7 @@ const buildSavedPostRecord = (input: {
   );
   const targetIdByKey = collectTargetIdByKeyForSavedPost(
     draft.platforms,
-    targetWorkspace?.connections ?? [],
+    targetWorkspace === undefined ? [] : activeConnections(targetWorkspace),
     existingPost?.targetIdByKey,
     targetFirstComments,
   );
@@ -528,7 +529,7 @@ export const dismissComposerOrWarn = (
     });
   }
 
-  const freshDraft = makeDefaultComposerDraft(workspace.connections, workspace.timezone);
+  const freshDraft = makeDefaultComposerDraft(activeConnections(workspace), workspace.timezone);
 
   return $.evolve({
     composerBaselineDraft: freshDraft,
@@ -621,7 +622,7 @@ export const publishHandlers = {
     const workspace = activeWorkspaceOf($.model.snapshot);
     const startingFresh = $.model.composerDraft.editingPostId !== null;
     const baseDraft = startingFresh
-      ? makeDefaultComposerDraft(workspace.connections, workspace.timezone)
+      ? makeDefaultComposerDraft(activeConnections(workspace), workspace.timezone)
       : $.model.composerDraft;
     const exists = baseDraft.mediaIds.includes(assetId);
     const nextMediaIds = exists ? baseDraft.mediaIds : [...baseDraft.mediaIds, assetId];
@@ -850,7 +851,7 @@ export const publishHandlers = {
 
   ClosedComposer: ($: AppUpdate<"ClosedComposer">) => {
     const workspace = activeWorkspaceOf($.model.snapshot);
-    const freshDraft = makeDefaultComposerDraft(workspace.connections, workspace.timezone);
+    const freshDraft = makeDefaultComposerDraft(activeConnections(workspace), workspace.timezone);
 
     return $.evolve({
       composerBaselineDraft: freshDraft,
@@ -950,7 +951,7 @@ export const publishHandlers = {
         SavePostCommand.make(
           buildSavePostCommandArgs({
             altTextByMediaId,
-            connections: workspace.connections,
+            connections: activeConnections(workspace),
             editingPostId: null,
             firstComment: copy.firstComment,
             instagramFormat: copy.instagramFormat,
@@ -1003,7 +1004,7 @@ export const publishHandlers = {
 
   OpenedNewPost: ($: AppUpdate<"OpenedNewPost">) => {
     const workspace = activeWorkspaceOf($.model.snapshot);
-    const freshDraft = makeDefaultComposerDraft(workspace.connections, workspace.timezone);
+    const freshDraft = makeDefaultComposerDraft(activeConnections(workspace), workspace.timezone);
     const tiktokLoad = prepareTikTokCreatorInfoForDraft($.model, workspace, freshDraft);
     const navCmd = AppNavigation.PublishNew.push({
       params: { workspace: workspace.slug },
@@ -1015,7 +1016,7 @@ export const publishHandlers = {
       commandQuery: "",
       composerBaselineDraft: freshDraft,
       composerDraft: freshDraft,
-      composerPreviewPlatform: workspace.connections[0]?.platform ?? null,
+      composerPreviewPlatform: activeConnections(workspace)[0]?.platform ?? null,
       composerSavedNotice: null,
       ...tiktokLoad.patch,
     });
@@ -1028,7 +1029,7 @@ export const publishHandlers = {
     { date }: AppMsg<"OpenedNewPostForDate">,
   ) => {
     const workspace = activeWorkspaceOf($.model.snapshot);
-    const base = makeDefaultComposerDraft(workspace.connections, workspace.timezone);
+    const base = makeDefaultComposerDraft(activeConnections(workspace), workspace.timezone);
     const schedule = scheduleForDateInZone(date, workspace.timezone);
     const nextDraft = {
       ...base,
@@ -1668,7 +1669,7 @@ export const publishHandlers = {
         draft,
         workspace.mediaAssets,
         xLinkPostsBlockedOnCloud,
-        workspace.connections,
+        activeConnections(workspace),
         isYouTubeFirstCommentEnabled($.model.oauthProviders),
         isXPostingUnavailableOnPlan(xBilling),
         activeTikTok.creatorInfo,
@@ -1754,7 +1755,7 @@ export const publishHandlers = {
         SavePostCommand.make(
           buildSavePostCommandArgs({
             altTextByMediaId,
-            connections: workspace.connections,
+            connections: activeConnections(workspace),
             editingPostId: draftWithPendingId.editingPostId,
             existingTargetIdByKey: editingPost?.targetIdByKey,
             firstComment: draftWithPendingId.firstComment,
@@ -1965,7 +1966,7 @@ export const publishHandlers = {
     const isSelected = current.includes(platform);
 
     // Guard unconnected platform toggle-on
-    if (!isSelected && !workspace.connections.some((item) => item.platform === platform)) {
+    if (!isSelected && !activeConnections(workspace).some((item) => item.platform === platform)) {
       const seq = $.model.nextSeq;
 
       return $.evolve({

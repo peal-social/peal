@@ -1,7 +1,13 @@
 import type { SocialPlatform } from "@peal/shared/Platforms";
 import { allSocialPlatforms } from "@peal/shared/Platforms";
 import type { PlanTier, XBillingMode } from "@peal/shared/Pricing";
-import { isXPostingUnavailableOnPlan, planRateCard, xApiCostCents } from "@peal/shared/Pricing";
+import {
+  extraSocialAccounts,
+  isXPostingUnavailableOnPlan,
+  monthlyPlanUsdCents,
+  planRateCard,
+  xApiCostCents,
+} from "@peal/shared/Pricing";
 import type { PealFilterBarMenu, PealSelectOption } from "@peal/ui/app";
 import {
   cx,
@@ -41,6 +47,7 @@ import type {
   SampleTeamMember,
   SampleWorkspace,
 } from "../../state/WorkspaceData.ts";
+import { accountLimitOnPlan, activeConnections } from "../../state/WorkspaceData.ts";
 
 type ConnectionsHealthFilter = "all" | ConnectionHealth;
 type ConnectionsPlatformFilter = "all" | SocialPlatform;
@@ -101,7 +108,7 @@ const cloudTiers: readonly PlanTier[] = ["free", "pro", "agency", "scale"];
 /** Position in the cloud plan ladder, so only an upgrade reads as the primary choice. */
 const planRank = (tier: PlanTier): number => cloudTiers.indexOf(tier);
 
-const planDisplayName: Readonly<Record<PlanTier, string>> = {
+export const planDisplayName: Readonly<Record<PlanTier, string>> = {
   agency: "Agency",
   free: "Free",
   pro: "Pro",
@@ -179,6 +186,10 @@ const connectionPlatformLabel = (connection: SampleConnection): string => {
 };
 
 const connectionBadgeLabel = (connection: SampleConnection): string => {
+  if (connection.paused === true) {
+    return "Paused";
+  }
+
   if (connection.health === "connected") {
     return "Connected";
   }
@@ -306,10 +317,6 @@ const resolveXUsageSummary = (input: {
 const xModeLabel = (mode: XBillingMode): string => {
   if (mode === "includedAllowance") {
     return "Included allowance";
-  }
-
-  if (mode === "atCostCapped") {
-    return "At-cost (capped)";
   }
 
   return "BYO X App";
@@ -637,6 +644,8 @@ interface WorkspaceConnectionsViewOptions<M> {
   readonly onToggleXAnalyticsOptIn: (connectionId: string, enabled: boolean) => M;
   readonly onlyExpiring: boolean;
   readonly openFilterBarMenu: PealFilterBarMenu | null;
+  readonly onResumeConnections: (connectionIds: readonly string[]) => M;
+  readonly onSeePlans: M;
   readonly openRowMenuId: string | null;
   readonly platformFilter: ConnectionsPlatformFilter;
   readonly searchQuery: string;
@@ -644,6 +653,47 @@ interface WorkspaceConnectionsViewOptions<M> {
   readonly sort: ConnectionsSort;
   readonly workspace: SampleWorkspace;
 }
+
+/** Explains why accounts are paused, or why this Free workspace can't use any. */
+const accountLimitNotice = (input: {
+  readonly activeCount: number;
+  readonly limit: number | null;
+  readonly pausedCount: number;
+  readonly workspace: SampleWorkspace;
+}): { readonly body: string; readonly title: string } | null => {
+  const { activeCount, limit, pausedCount, workspace } = input;
+
+  if (limit === 0) {
+    return {
+      body: "Only one of your Free workspaces can use social accounts. Choose a paid plan to use them here.",
+      title: "You already have a Free workspace",
+    };
+  }
+
+  if (pausedCount === 0) {
+    return null;
+  }
+
+  const title = `${String(pausedCount)} ${pausedCount === 1 ? "account is" : "accounts are"} paused`;
+  if (limit !== null) {
+    return {
+      body: `${planDisplayName[workspace.planTier]} covers ${String(limit)}. Paused accounts stay connected but don't publish. Upgrade to bring them back, or disconnect an active one to make room.`,
+      title,
+    };
+  }
+
+  const extraCents =
+    monthlyPlanUsdCents(workspace.planTier, activeCount + pausedCount) -
+    monthlyPlanUsdCents(workspace.planTier, activeCount);
+
+  return {
+    body:
+      extraCents > 0
+        ? `They stay connected but don't publish. Resuming all of them adds ${formatUsdCents(extraCents)} a month.`
+        : "They stay connected but don't publish. Your plan covers them, so you can resume them now.",
+    title,
+  };
+};
 
 /** `/:workspace/settings/connections` — Filterable/sortable social account connections table. */
 export const WorkspaceConnectionsSettingsView = <M>(
@@ -707,7 +757,36 @@ export const WorkspaceConnectionsSettingsView = <M>(
   const healthCount = (health: ConnectionHealth): number =>
     workspace.connections.filter((c) => c.health === health).length;
 
+  const paused = workspace.connections.filter((connection) => connection.paused === true);
+  const activeCount = activeConnections(workspace).length;
+  const limit = accountLimitOnPlan(workspace, workspace.planTier);
+  const canResume = limit === null || activeCount < limit;
+  const canResumeAll = limit === null || workspace.connections.length <= limit;
+  const notice = accountLimitNotice({ activeCount, limit, pausedCount: paused.length, workspace });
+
   return h.div.class("space-y-4").children(
+    notice !== null &&
+      PealCallout(h, {
+        action: [
+          canResumeAll && paused.length > 0
+            ? PealButton(h, {
+                children: ["Resume all"],
+                onPress: options.onResumeConnections(paused.map((connection) => connection.id)),
+                size: "sm",
+                variant: "primary",
+              })
+            : PealButton(h, {
+                children: ["See plans"],
+                onPress: options.onSeePlans,
+                size: "sm",
+                variant: "primary",
+              }),
+        ],
+        body: notice.body,
+        key: "account-limit-notice",
+        title: notice.title,
+        tone: "warning",
+      }),
     PealFilterSortBar(h, {
       activeFilterCategory: options.activeFilterCategory,
       display: {
@@ -866,11 +945,12 @@ export const WorkspaceConnectionsSettingsView = <M>(
                 .children(
                   PealBadge(h, {
                     label: connectionBadgeLabel(connection),
-                    tone: healthTone[connection.health],
+                    tone: connection.paused === true ? "neutral" : healthTone[connection.health],
                   }),
                   showRenewal &&
                     connection.expiresInDays !== null &&
                     connection.health === "connected" &&
+                    connection.paused !== true &&
                     h.span
                       .class("text-xs tabular-nums text-muted-foreground")
                       .children(
@@ -906,6 +986,15 @@ export const WorkspaceConnectionsSettingsView = <M>(
                       name: `x-analytics-${connection.id}`,
                       onToggle: (enabled) =>
                         options.onToggleXAnalyticsOptIn(connection.id, enabled),
+                    }),
+                  connection.paused === true &&
+                    canResume &&
+                    PealButton(h, {
+                      ariaLabel: `Resume ${connection.name}`,
+                      children: ["Resume"],
+                      onPress: options.onResumeConnections([connection.id]),
+                      size: "sm",
+                      variant: "secondary",
                     }),
                   connection.health !== "connected" &&
                     PealButton(h, {
@@ -1278,8 +1367,6 @@ interface WorkspaceBillingViewOptions<M> {
   readonly onChangeByoXClientSecret?: (value: string) => M;
   readonly onChangePlanTier: (tier: PlanTier) => M;
   readonly onChangeXBillingMode: (mode: XBillingMode) => M;
-  readonly onChangeXMonthlyCapDollars: (dollars: string) => M;
-  readonly onCommitXMonthlyCap?: M;
   readonly onOpenBillingPortal?: M;
   readonly onOpenCancelPlanModal: M;
   readonly onOpenConnectionsSettings?: M;
@@ -1289,7 +1376,6 @@ interface WorkspaceBillingViewOptions<M> {
   readonly onSaveByoXApp?: M;
   readonly serverBillingEnabled?: boolean | null;
   readonly workspace: SampleWorkspace;
-  readonly xMonthlyCapDraft?: string;
 }
 
 const byoXReconnectBannerCopy = (count: number) => ({
@@ -1511,7 +1597,36 @@ const renderUsageStat = <M>(
     h.p.class("mt-2 text-xs tabular-nums text-muted-foreground").children(stat.caption),
   );
 
-/** `/:workspace/settings/billing` — Clean 2-column usage cards, flat USD plans (or self-hosted $0 view), and upfront X caps. */
+const accountAllowanceFeature = (tier: PlanTier): string => {
+  const { extraSocialAccountUsdCents, includedSocialAccounts } = planRateCard[tier];
+  if (includedSocialAccounts === null) {
+    return "Unlimited social accounts";
+  }
+
+  return extraSocialAccountUsdCents === null
+    ? `${String(includedSocialAccounts)} social accounts`
+    : `${String(includedSocialAccounts)} social accounts, then ${formatUsdCents(extraSocialAccountUsdCents)} each`;
+};
+
+const accountUsageCaption = (tier: PlanTier, connectedAccounts: number): string => {
+  const { extraSocialAccountUsdCents, includedSocialAccounts } = planRateCard[tier];
+  if (includedSocialAccounts === null) {
+    return "Unlimited connected accounts";
+  }
+
+  const extraAccounts = extraSocialAccounts(tier, connectedAccounts);
+  if (extraAccounts > 0 && extraSocialAccountUsdCents !== null) {
+    return `${String(includedSocialAccounts)} included, ${String(extraAccounts)} extra for ${formatUsdCents(extraAccounts * extraSocialAccountUsdCents)}/mo`;
+  }
+
+  const remaining = `${String(Math.max(0, includedSocialAccounts - connectedAccounts))} remaining of ${String(includedSocialAccounts)}`;
+
+  return extraSocialAccountUsdCents === null
+    ? remaining
+    : `${remaining}, then ${formatUsdCents(extraSocialAccountUsdCents)}/mo each`;
+};
+
+/** `/:workspace/settings/billing` — Clean 2-column usage cards, USD plans (or self-hosted $0 view), and upfront X caps. */
 export const WorkspaceBillingSettingsView = <M>(
   h: Html.H<M>,
   options: WorkspaceBillingViewOptions<M>,
@@ -1521,12 +1636,11 @@ export const WorkspaceBillingSettingsView = <M>(
     options.serverBillingEnabled === false || workspace.planTier === "selfHosted";
   const effectiveTier: PlanTier = isSelfHosted ? "selfHosted" : workspace.planTier;
   const current = planRateCard[effectiveTier];
-  const accountLimit = current.maxSocialAccounts ?? 100;
+  const connectedAccounts = activeConnections(workspace).length;
   const accountsPct =
-    current.maxSocialAccounts === null
+    current.includedSocialAccounts === null
       ? 0
-      : Math.min(100, Math.round((workspace.connections.length / accountLimit) * 100));
-  const accountsRemaining = Math.max(0, accountLimit - workspace.connections.length);
+      : Math.min(100, Math.round((connectedAccounts / current.includedSocialAccounts) * 100));
   const { includedModeCopy, showByoXAppSection, xPct, xUsageCaption } = resolveXUsageSummary({
     byoXAppConfigured: workspace.byoXAppConfigured,
     effectiveTier,
@@ -1535,8 +1649,6 @@ export const WorkspaceBillingSettingsView = <M>(
     xIncluded: current.includedMonthlyStandardXPosts,
     xPostsUsedThisMonth: workspace.xPostsUsedThisMonth,
   });
-  const xCapValue =
-    options.xMonthlyCapDraft ?? String(Math.round(workspace.xMonthlyCapCents / 100));
 
   return h.div.class("space-y-6").children(
     // 1. Current Plan & 2-Column Usage Summary Cards
@@ -1546,12 +1658,12 @@ export const WorkspaceBillingSettingsView = <M>(
           h.div.class("grid grid-cols-1 gap-x-10 gap-y-6 sm:grid-cols-2").children(
             renderUsageStat(h, {
               caption:
-                current.maxSocialAccounts === null
-                  ? "Unlimited connected accounts"
-                  : `${String(accountsRemaining)} remaining of ${String(current.maxSocialAccounts)}`,
+                accountLimitOnPlan(workspace, effectiveTier) === 0
+                  ? "None here: your other Free workspace uses the Free accounts"
+                  : accountUsageCaption(effectiveTier, connectedAccounts),
               label: "Connected accounts",
               percent: accountsPct,
-              value: String(workspace.connections.length),
+              value: String(connectedAccounts),
             }),
             renderUsageStat(h, {
               caption: xUsageCaption,
@@ -1571,7 +1683,7 @@ export const WorkspaceBillingSettingsView = <M>(
       ],
       description: isSelfHosted
         ? "Running self-hosted AGPL-3.0 mode with $0 Peal subscription charges and unlimited seats."
-        : "A flat monthly price in USD, with unlimited team seats.",
+        : "Billed monthly in USD, plus tax where it applies. Unlimited team seats.",
       fullWidth: true,
       headerAction: [
         PealBadge(h, {
@@ -1582,7 +1694,7 @@ export const WorkspaceBillingSettingsView = <M>(
 
             return workspace.billingCancelled
               ? "Cancelled (period end)"
-              : `${planDisplayName[effectiveTier]} · ${formatUsdCents(current.monthlyPriceUsdCents)}/mo`;
+              : `${planDisplayName[effectiveTier]} · ${formatUsdCents(monthlyPlanUsdCents(effectiveTier, connectedAccounts))}/mo`;
           })(),
           tone: workspace.billingCancelled ? "yellow" : "blue",
         }),
@@ -1600,7 +1712,7 @@ export const WorkspaceBillingSettingsView = <M>(
               const ent = planRateCard[tier];
               const isCurrent = workspace.planTier === tier;
               const features: readonly string[] = [
-                `${String(ent.maxSocialAccounts ?? "Unlimited")} social accounts`,
+                accountAllowanceFeature(tier),
                 xAllowanceFeature(ent.includedMonthlyStandardXPosts),
                 "Unlimited team seats",
                 ent.clientConnectLinksIncluded
@@ -1670,36 +1782,16 @@ export const WorkspaceBillingSettingsView = <M>(
           h.div.children(
             PealSegmented(h, {
               ariaLabel: "How this workspace pays for X posts",
-              items: (["includedAllowance", "atCostCapped", "byoApp"] as const).map((mode) => ({
+              items: (["includedAllowance", "byoApp"] as const).map((mode) => ({
                 children: [xModeLabel(mode)],
                 id: mode,
               })),
               onSelect: options.onChangeXBillingMode,
               size: "md",
-              value: workspace.xBillingMode,
+              value: workspace.xBillingMode === "byoApp" ? "byoApp" : "includedAllowance",
             }),
           ),
-          workspace.xBillingMode === "atCostCapped" &&
-            h.div.class("flex flex-wrap items-end gap-2").children(
-              h.div.class("min-w-0 flex-1").children(
-                PealInput(h, {
-                  hint: `Hard monthly ceiling (${formatUsdCents(workspace.xMonthlyCapCents)}/mo) for over-allowance standard X posts ($0.015/post). Outbound link posts ($0.20) remain blocked on Peal Cloud.`,
-                  id: "x-monthly-cap",
-                  label: "Monthly X pass-through cap (USD)",
-                  onInput: options.onChangeXMonthlyCapDollars,
-                  type: "number",
-                  value: xCapValue,
-                }),
-              ),
-              options.onCommitXMonthlyCap !== undefined &&
-                PealButton(h, {
-                  children: ["Save cap"],
-                  onPress: options.onCommitXMonthlyCap,
-                  size: "sm",
-                  variant: "secondary",
-                }),
-            ),
-          workspace.xBillingMode === "includedAllowance" &&
+          workspace.xBillingMode !== "byoApp" &&
             h.p.class("text-xs text-muted-foreground").children(includedModeCopy),
           showByoXAppSection && renderByoXAppSection(h, options),
         ),
@@ -1772,15 +1864,18 @@ export const WorkspaceBillingSettingsView = <M>(
                       h.p
                         .class("text-xs text-muted-foreground")
                         .children(
-                          "Consumers can withdraw within 14 days of subscribing for an immediate end and full refund with no fee (French Consumer Code, Art. L221-18 & L221-21). Cancel plan above stops renewal at period end without refund.",
+                          workspace.boughtAsBusiness === true
+                            ? "This right is for consumers. You gave a business tax ID when you subscribed, so it doesn't apply to this plan. If you bought it as a consumer, email legal@peal.social."
+                            : "Consumers can withdraw within 14 days of subscribing for an immediate end and full refund with no fee (French Consumer Code, Art. L221-18 & L221-21). Cancel plan above stops renewal at period end without refund.",
                         ),
                     ),
-                  PealButton(h, {
-                    children: ["Withdraw from contract here"],
-                    onPress: options.onOpenWithdrawModal,
-                    size: "sm",
-                    variant: "secondary",
-                  }),
+                  workspace.boughtAsBusiness !== true &&
+                    PealButton(h, {
+                      children: ["Withdraw from contract here"],
+                      onPress: options.onOpenWithdrawModal,
+                      size: "sm",
+                      variant: "secondary",
+                    }),
                 ),
             workspace.invoices.length > 0 &&
               PealSettingsListCard(h, {

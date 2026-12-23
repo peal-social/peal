@@ -64,6 +64,7 @@ const accessByOperation = new Map<string, ApiAccess>([
   ["Peal.RemovePaymentMethod", owner],
   ["Peal.RenameWorkspace", owner],
   ["Peal.ReserveMediaUpload", write],
+  ["Peal.ResumeSocialAccount", owner],
   ["Peal.ReviewPost", { kind: "session", who: "an owner or an approver" }],
   ["Peal.RevokeApiKey", owner],
   ["Peal.RevokeConnectLink", owner],

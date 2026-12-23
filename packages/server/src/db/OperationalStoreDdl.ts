@@ -63,6 +63,13 @@ export const ensureOperationalTables = (
             SELECT 1
             FROM information_schema.columns
             WHERE table_schema = current_schema()
+              AND table_name = 'peal_workspace_billing'
+              AND column_name = 'bought_as_business'
+          )
+          AND EXISTS (
+            SELECT 1
+            FROM information_schema.columns
+            WHERE table_schema = current_schema()
               AND table_name = 'peal_publish_fingerprints'
               AND column_name = 'confirmed'
           )
@@ -86,6 +93,13 @@ export const ensureOperationalTables = (
             WHERE table_schema = current_schema()
               AND table_name = 'peal_oauth_tokens'
               AND column_name = 'oauth_client_id'
+          )
+          AND EXISTS (
+            SELECT 1
+            FROM information_schema.columns
+            WHERE table_schema = current_schema()
+              AND table_name = 'peal_oauth_tokens'
+              AND column_name = 'keep_on_downgrade'
           )
           AND EXISTS (
             SELECT 1
@@ -184,6 +198,16 @@ export const ensureOperationalTables = (
     yield* sql`
       ALTER TABLE peal_oauth_tokens
       ADD COLUMN IF NOT EXISTS oauth_client_id TEXT
+    `;
+
+    yield* sql`
+      ALTER TABLE peal_oauth_tokens
+      ADD COLUMN IF NOT EXISTS paused BOOLEAN NOT NULL DEFAULT false
+    `;
+
+    yield* sql`
+      ALTER TABLE peal_oauth_tokens
+      ADD COLUMN IF NOT EXISTS keep_on_downgrade BOOLEAN NOT NULL DEFAULT false
     `;
 
     yield* sql`
@@ -415,6 +439,11 @@ export const ensureOperationalTables = (
     yield* sql`
       ALTER TABLE peal_workspace_billing
       ADD COLUMN IF NOT EXISTS last_stripe_event_created BIGINT
+    `;
+
+    yield* sql`
+      ALTER TABLE peal_workspace_billing
+      ADD COLUMN IF NOT EXISTS bought_as_business BOOLEAN
     `;
 
     yield* sql`

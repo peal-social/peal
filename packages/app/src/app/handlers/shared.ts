@@ -41,6 +41,7 @@ import type {
   WorkspaceSnapshotQuery,
 } from "../../state/WorkspaceData.ts";
 import {
+  activeConnections,
   ComposerTikTokOptions,
   ComposerYouTubeOptions,
   makeEmptyWorkspaceSnapshot,
@@ -111,6 +112,7 @@ const ActiveModalLiteral = Schema.Literals([
   "deleteWorkspace",
   "deleteAccount",
   "cancelPlan",
+  "keepAccounts",
   "withdrawContract",
   "recoveryCodes",
   "twoFactorSetup",
@@ -307,6 +309,10 @@ export const AppMessage = UiSchema.TaggedEnum({
   ChangedNewWorkspaceSlug: { slug: Schema.String },
   ChangedOnboardingWorkspaceName: { name: Schema.String },
   ChangedPlanTier: { tier: PlanTier },
+  ConfirmedKeptAccounts: {},
+  KeptAccountsSaved: { error: Schema.NullOr(Schema.String), ok: Schema.Boolean },
+  ResumedConnections: { connectionIds: Schema.Array(Schema.String) },
+  ToggledKeptAccount: { connectionId: Schema.String },
   ChangedPreviewPlatform: { platform: SocialPlatform },
   ChangedPublishDensity: { density: Schema.Literals(["cards", "rows"]) },
   ChangedPublishPlatformFilter: {
@@ -349,7 +355,6 @@ export const AppMessage = UiSchema.TaggedEnum({
   ChangedWorkspaceSlugDraft: { slug: Schema.String },
   ChangedWorkspaceTimezoneDraft: { timezone: Schema.String },
   ChangedXBillingMode: { mode: XBillingMode },
-  ChangedXMonthlyCapDollars: { dollars: Schema.String },
   ChoseAnalyticsConsent: { choice: Schema.Literals(["granted", "declined"]) },
   ClearedAuditFilters: {},
   ClearedConnectionsFilters: {},
@@ -366,7 +371,6 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClosedComposer: {},
   ClosedModal: {},
   ClosedOverlays: {},
-  CommittedXMonthlyCap: {},
   ConfirmedTwoFactorSetup: {},
   ConfirmedWithdrawContract: {},
   ConnectedClientAdNetwork: { network: AdNetwork },
@@ -823,6 +827,8 @@ export const AppModel = Schema.Struct({
   deleteAccountPassword: Schema.String,
   deleteWorkspacePhrase: Schema.String,
   deleteWorkspaceSlugConfirm: Schema.String,
+  keepAccountsTier: PlanTier,
+  keptAccountIds: Schema.Array(Schema.String),
   withdrawConsumerEmail: Schema.String,
   withdrawConsumerName: Schema.String,
   withdrawError: Schema.NullOr(Schema.String),
@@ -939,7 +945,6 @@ export const AppModel = Schema.Struct({
   wsNameDraft: Schema.String,
   wsSlugDraft: Schema.String,
   wsTimezoneDraft: Schema.String,
-  xMonthlyCapDraft: Schema.String,
 });
 
 export type AppModel = typeof AppModel.Type;
@@ -981,7 +986,8 @@ export const resolveActiveTikTokCreatorInfo = (
   },
   workspace: SampleWorkspace,
 ) => {
-  const activeTikTokId = workspace.connections.find((c) => c.platform === "tiktok")?.id ?? null;
+  const activeTikTokId =
+    activeConnections(workspace).find((c) => c.platform === "tiktok")?.id ?? null;
   if (activeTikTokId === null || model.composerTikTokCreatorInfoAccountId !== activeTikTokId) {
     return {
       creatorInfo: null,
@@ -1015,7 +1021,7 @@ export const prepareTikTokCreatorInfoForDraft = (
     readonly isLiveOverride?: boolean;
   },
 ) => {
-  const tiktokConn = workspace.connections.find((c) => c.platform === "tiktok");
+  const tiktokConn = activeConnections(workspace).find((c) => c.platform === "tiktok");
   const isLive = options?.isLiveOverride ?? isLiveMutating(model);
 
   if (!draft.platforms.includes("tiktok") || tiktokConn === undefined || !isLive) {
@@ -1073,8 +1079,8 @@ export const resolveMatchingActiveTikTokAccountId = (
     return null;
   }
   const activeTikTokId =
-    activeWorkspaceOf(model.snapshot).connections.find((conn) => conn.platform === "tiktok")?.id ??
-    null;
+    activeConnections(activeWorkspaceOf(model.snapshot)).find((conn) => conn.platform === "tiktok")
+      ?.id ?? null;
   if (
     activeTikTokId === null ||
     (socialAccountId !== undefined && socialAccountId !== activeTikTokId)
@@ -1673,7 +1679,13 @@ const applyLoadedEnterpriseSections = (
       ...next,
       apiKeys: incoming.apiKeys,
       auditLogs: incoming.auditLogs,
+      ...(incoming.boughtAsBusiness !== undefined
+        ? { boughtAsBusiness: incoming.boughtAsBusiness }
+        : {}),
       developerLogs: incoming.developerLogs,
+      ...(incoming.freeAllowanceTaken !== undefined
+        ? { freeAllowanceTaken: incoming.freeAllowanceTaken }
+        : {}),
       oauthApps: incoming.oauthApps,
       samlSso: incoming.samlSso,
       scim: incoming.scim,
@@ -1808,7 +1820,6 @@ export const syncDraftsForWorkspace = (workspace: SampleWorkspace) => ({
   wsNameDraft: workspace.name,
   wsSlugDraft: workspace.slug,
   wsTimezoneDraft: workspace.timezone,
-  xMonthlyCapDraft: String(Math.round(workspace.xMonthlyCapCents / 100)),
 });
 
 /**
@@ -1900,7 +1911,6 @@ export const resetSessionStatePatch = (model: AppModel) => ({
   wsNameDraft: "",
   wsSlugDraft: "",
   wsTimezoneDraft: "",
-  xMonthlyCapDraft: "0",
 });
 
 export const activateWorkspaceSideEffects = (

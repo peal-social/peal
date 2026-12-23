@@ -1,8 +1,10 @@
 import {
   formatInteger,
   formatUsdCents,
+  monthlyPlanUsdCents,
   pealMediaUploadLimits,
   planRateCard,
+  scaleAccountPricing,
 } from "@peal/ui/marketing";
 import type { PealIconName } from "@peal/ui/tokens";
 
@@ -52,11 +54,17 @@ export const planComparisonRows: readonly ComparisonRow[] = [
   {
     category: "workspace",
     feature: "Connected social accounts",
-    values: perPlan((plan) =>
-      plan.maxSocialAccounts === null
-        ? "Unlimited"
-        : formatInteger(plan.maxSocialAccounts)
-    ),
+    values: perPlan((plan) => {
+      if (plan.includedSocialAccounts === null) {
+        return "Unlimited";
+      }
+
+      const included = formatInteger(plan.includedSocialAccounts);
+
+      return plan.extraSocialAccountUsdCents === null
+        ? included
+        : `${included}, then ${formatUsdCents(plan.extraSocialAccountUsdCents)} each`;
+    }),
   },
   {
     category: "workspace",
@@ -132,8 +140,12 @@ export const marketingFaqItems: readonly FaqEntry[] = [
     question: "Can an agent spend my ad budget?",
   },
   {
-    answer: `No. You pay one price per workspace, from ${formatUsdCents(planRateCard.free.monthlyPriceUsdCents)} to ${formatUsdCents(planRateCard.scale.monthlyPriceUsdCents)} a month, and invite as many people as you like. Every plan includes the API and the MCP server.`,
+    answer: `No. You pay per workspace and invite as many people as you like. Plans run from ${formatUsdCents(planRateCard.free.monthlyPriceUsdCents)} to ${formatUsdCents(planRateCard.scale.monthlyPriceUsdCents)} a month. Every plan includes the API and the MCP server.`,
     question: "Do you charge per teammate?",
+  },
+  {
+    answer: `The Scale plan covers ${formatInteger(scaleAccountPricing.includedSocialAccounts)}. After that, each connected account costs ${formatUsdCents(scaleAccountPricing.extraSocialAccountUsdCents)} a month, prorated when you connect or disconnect it. With 500 accounts you pay ${formatUsdCents(monthlyPlanUsdCents("scale", 500))} a month.`,
+    question: `What if I need more than ${formatInteger(scaleAccountPricing.includedSocialAccounts)} accounts?`,
   },
   {
     answer:

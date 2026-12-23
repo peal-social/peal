@@ -6,23 +6,21 @@ import { BillingAccount } from "./BillingAccount.aggregate.ts";
 import {
   BillingAccountClosed,
   PaymentMethodRemoved,
-  StripeId,
   SubscriptionCanceled,
-  XPostUsageRecorded,
 } from "./BillingAccount.command.ts";
 import { PaymentProvider } from "./PaymentProvider.external.ts";
 
-/** Syncs 1-click subscription cancellation, card removal, account closure, and X overage invoice items to Stripe. */
+/** Syncs 1-click subscription cancellation, card removal, and account closure to Stripe. */
 export class BillingSync extends Domain.Policy("BillingSync", {
   from: BillingAccount,
-  on: [SubscriptionCanceled, PaymentMethodRemoved, BillingAccountClosed, XPostUsageRecorded],
+  on: [SubscriptionCanceled, PaymentMethodRemoved, BillingAccountClosed],
 }) {}
 
 export const BillingSyncLive = BillingSync.toLayer(
   Effect.gen(function* () {
     const payments = yield* PaymentProvider;
 
-    return Effect.fn(function* ({ envelope, event }) {
+    return Effect.fn(function* ({ event }) {
       yield* Match.value(event).pipe(
         Match.tagsExhaustive({
           BillingAccountClosed: Effect.fn(function* (closed) {
@@ -90,35 +88,6 @@ export const BillingSyncLive = BillingSync.toLayer(
                     workspaceId: canceled.workspaceId,
                   }),
                 ),
-          XPostUsageRecorded: (recorded) => {
-            const customerId =
-              recorded.stripeCustomerId !== undefined &&
-              recorded.stripeCustomerId !== null &&
-              recorded.stripeCustomerId.length > 0
-                ? StripeId.make(recorded.stripeCustomerId)
-                : null;
-
-            return recorded.billedCents <= 0 || customerId === null
-              ? Effect.void
-              : retryPolicyDeliveryOrDie(
-                  "BillingSync.createInvoiceItem",
-                  {
-                    billedCents: String(recorded.billedCents),
-                    stripeCustomerId: customerId,
-                    workspaceId: recorded.workspaceId,
-                  },
-                  payments.createInvoiceItem({
-                    amountCents: recorded.billedCents,
-                    description: `Peal X API overage (${recorded.usageMonth ?? "current"} UTC)`,
-                    idempotencyKey: `x-overage:${recorded.workspaceId}:${String(envelope.seq)}`,
-                    stripeCustomerId: customerId,
-                    ...(recorded.usageMonth !== undefined
-                      ? { usageMonth: recorded.usageMonth }
-                      : {}),
-                    workspaceId: recorded.workspaceId,
-                  }),
-                );
-          },
         }),
       );
     });

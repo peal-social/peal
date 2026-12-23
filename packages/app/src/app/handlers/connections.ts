@@ -13,6 +13,7 @@ import {
   DisconnectSocialAccountCommand,
   RevokeConnectLinkCommand,
   SaveByoXAppCommand,
+  ResumeSocialAccountsCommand,
   SetXAnalyticsOptInCommand,
   StartAdOAuthCommand,
   StartPublicConnectAdCommand,
@@ -530,6 +531,43 @@ export const connectionsHandlers = {
     }
 
     return next;
+  },
+
+  ResumedConnections: (
+    $: AppUpdate<"ResumedConnections">,
+    { connectionIds }: AppMsg<"ResumedConnections">,
+  ) => {
+    const seq = $.model.nextSeq;
+    const workspace = activeWorkspaceOf($.model.snapshot);
+    const resumed = new Set(connectionIds);
+    const previous = workspace.connections;
+    const next = $.evolve({
+      nextSeq: seq + 1,
+      openRowMenuId: null,
+      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
+        ...ws,
+        connections: previous.map((connection) =>
+          resumed.has(connection.id) ? { ...connection, paused: false } : connection,
+        ),
+      })),
+    });
+
+    return isLiveMutating($.model)
+      ? next.run(
+          ResumeSocialAccountsCommand.make({
+            socialAccountIds: connectionIds,
+            workspaceId: workspace.id,
+          }).pipe(
+            Command.map((res) =>
+              AppMessage.RemoteActionCompleted({
+                error: res.ok ? null : res.error,
+                ok: res.ok,
+                successMessage: res.ok ? "Resumed" : null,
+              }),
+            ),
+          ),
+        )
+      : next;
   },
 
   OpenedClientConnectPreview: ($: AppUpdate<"OpenedClientConnectPreview">) => {

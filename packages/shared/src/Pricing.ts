@@ -3,9 +3,10 @@ import * as DateTime from "effect/DateTime";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
-/** Flat, transparent USD plan tiers (zero feature meters or per-seat add-ons). */
+/** USD plan tiers. Scale adds a monthly price for each social account past the ones it includes. */
 export const PlanTier = Schema.Literals(["free", "pro", "agency", "scale", "selfHosted"]).annotate({
-  description: "Peal billing tier: free, pro ($29), agency ($49), scale ($99), or selfHosted ($0).",
+  description:
+    "Peal billing tier: free, pro ($29), agency ($49), scale ($99 plus $1 per account past 100), or selfHosted ($0).",
   identifier: "PlanTier",
 });
 export type PlanTier = typeof PlanTier.Type;
@@ -16,7 +17,7 @@ export const XBillingMode = Schema.Literals([
   "byoApp",
 ]).annotate({
   description:
-    "How a workspace handles X API publishing costs beyond its included monthly standard-post allowance.",
+    "How a workspace publishes to X: includedAllowance uses the plan's monthly posts, byoApp uses its own X app. atCostCapped is retired and behaves like includedAllowance.",
   identifier: "XBillingMode",
 });
 export type XBillingMode = typeof XBillingMode.Type;
@@ -24,7 +25,12 @@ export type XBillingMode = typeof XBillingMode.Type;
 export interface PlanEntitlements {
   readonly adsWriteApprovalEnabled: boolean;
   readonly clientConnectLinksIncluded: boolean;
+  /** Monthly price of each account past `includedSocialAccounts`; `null` when the plan sells none. */
+  readonly extraSocialAccountUsdCents: number | null;
   readonly includedMonthlyStandardXPosts: number | null;
+  /** Accounts covered by `monthlyPriceUsdCents`; `null` when every account is. */
+  readonly includedSocialAccounts: number | null;
+  /** Hard limit on connected accounts; `null` when the plan has none. */
   readonly maxSocialAccounts: number | null;
   readonly mcpAndApiIncluded: boolean;
   readonly monthlyPriceUsdCents: number;
@@ -45,12 +51,20 @@ export const xApiCostCents = {
   standardPost: 1.5,
 } as const;
 
-/** Canonical flat USD pricing table (`$0 / $29 / $49 / $99` + `$0` AGPL self-hosted). */
+/** Scale covers this many accounts, then charges this much a month for each one after them. */
+export const scaleAccountPricing = {
+  extraSocialAccountUsdCents: 100,
+  includedSocialAccounts: 100,
+} as const;
+
+/** Canonical USD pricing table (`$0 / $29 / $49 / $99` + `$0` AGPL self-hosted). */
 export const planRateCard: Readonly<Record<PlanTier, PlanEntitlements>> = {
   agency: {
     adsWriteApprovalEnabled: true,
     clientConnectLinksIncluded: true,
+    extraSocialAccountUsdCents: null,
     includedMonthlyStandardXPosts: 500,
+    includedSocialAccounts: 30,
     maxSocialAccounts: 30,
     mcpAndApiIncluded: true,
     monthlyPriceUsdCents: 4900,
@@ -60,7 +74,9 @@ export const planRateCard: Readonly<Record<PlanTier, PlanEntitlements>> = {
   free: {
     adsWriteApprovalEnabled: false,
     clientConnectLinksIncluded: false,
+    extraSocialAccountUsdCents: null,
     includedMonthlyStandardXPosts: 0,
+    includedSocialAccounts: 3,
     maxSocialAccounts: 3,
     mcpAndApiIncluded: true,
     monthlyPriceUsdCents: 0,
@@ -70,7 +86,9 @@ export const planRateCard: Readonly<Record<PlanTier, PlanEntitlements>> = {
   pro: {
     adsWriteApprovalEnabled: true,
     clientConnectLinksIncluded: false,
+    extraSocialAccountUsdCents: null,
     includedMonthlyStandardXPosts: 200,
+    includedSocialAccounts: 10,
     maxSocialAccounts: 10,
     mcpAndApiIncluded: true,
     monthlyPriceUsdCents: 2900,
@@ -80,8 +98,10 @@ export const planRateCard: Readonly<Record<PlanTier, PlanEntitlements>> = {
   scale: {
     adsWriteApprovalEnabled: true,
     clientConnectLinksIncluded: true,
+    extraSocialAccountUsdCents: scaleAccountPricing.extraSocialAccountUsdCents,
     includedMonthlyStandardXPosts: 1000,
-    maxSocialAccounts: 100,
+    includedSocialAccounts: scaleAccountPricing.includedSocialAccounts,
+    maxSocialAccounts: null,
     mcpAndApiIncluded: true,
     monthlyPriceUsdCents: 9900,
     tier: "scale",
@@ -90,7 +110,9 @@ export const planRateCard: Readonly<Record<PlanTier, PlanEntitlements>> = {
   selfHosted: {
     adsWriteApprovalEnabled: true,
     clientConnectLinksIncluded: true,
+    extraSocialAccountUsdCents: null,
     includedMonthlyStandardXPosts: null,
+    includedSocialAccounts: null,
     maxSocialAccounts: null,
     mcpAndApiIncluded: true,
     monthlyPriceUsdCents: 0,
@@ -102,6 +124,52 @@ export const planRateCard: Readonly<Record<PlanTier, PlanEntitlements>> = {
 /** Returns flat entitlements for `tier`; when billing is disabled (self-hosted), returns unlimited. */
 export const entitlementsFor = (tier: PlanTier, billingEnabled = true): PlanEntitlements =>
   billingEnabled ? planRateCard[tier] : planRateCard.selfHosted;
+
+/**
+ * How many social accounts a workspace can use, or `null` for no limit. An owner's Free allowance
+ * covers their oldest Free workspace only, so splitting accounts across Free workspaces gains nothing.
+ */
+export const socialAccountLimit = (input: {
+  readonly billingEnabled: boolean;
+  readonly freeAllowanceTaken?: boolean | undefined;
+  readonly tier: PlanTier;
+}): number | null =>
+  input.billingEnabled && input.tier === "free" && input.freeAllowanceTaken === true
+    ? 0
+    : entitlementsFor(input.tier, input.billingEnabled).maxSocialAccounts;
+
+/** Why a workspace can't connect or resume another account. */
+export const accountLimitReason = (limit: number): string =>
+  limit === 0
+    ? "You already have a Free workspace, and only one can use accounts. Choose a paid plan for this one."
+    : `Plan limit reached (${String(limit)} connected social accounts). Upgrade your plan, or disconnect an account you no longer use.`;
+
+/** Connected accounts billed on top of the plan price. Always 0 on plans that sell no extra accounts. */
+export const extraSocialAccounts = (tier: PlanTier, connectedAccounts: number): number => {
+  const { extraSocialAccountUsdCents, includedSocialAccounts } = planRateCard[tier];
+
+  return extraSocialAccountUsdCents === null || includedSocialAccounts === null
+    ? 0
+    : Math.max(0, Math.trunc(connectedAccounts) - includedSocialAccounts);
+};
+
+/** Full monthly price of a plan with this many connected accounts, before X usage and tax. */
+export const monthlyPlanUsdCents = (tier: PlanTier, connectedAccounts: number): number => {
+  const { extraSocialAccountUsdCents, monthlyPriceUsdCents } = planRateCard[tier];
+
+  return extraSocialAccountUsdCents === null
+    ? monthlyPriceUsdCents
+    : monthlyPriceUsdCents +
+        extraSocialAccounts(tier, connectedAccounts) * extraSocialAccountUsdCents;
+};
+
+/**
+ * Quantity for the plan's Stripe subscription item. It is the account count once extra accounts are
+ * billed, and 1 otherwise: Pro and Agency are flat prices that Stripe would multiply, and the first
+ * tier of Scale costs the same for any quantity up to the accounts it includes.
+ */
+export const planSubscriptionQuantity = (tier: PlanTier, connectedAccounts: number): number =>
+  extraSocialAccounts(tier, connectedAccounts) > 0 ? Math.trunc(connectedAccounts) : 1;
 
 /**
  * On Peal Cloud (`billingEnabled` and `tier !== "selfHosted"`), X posts and self-replies containing
@@ -133,22 +201,6 @@ export const isXPostingUnavailableOnPlan = (input: {
     isXLinkPostBlocked(input),
     entitlementsFor(input.tier, input.billingEnabled).includedMonthlyStandardXPosts === 0,
   );
-
-/**
- * Returns `true` when a workspace is eligible to bill X overages under `atCostCapped`:
- * the workspace must be on a paid plan (`tier !== "free"`) with a saved payment method
- * (`hasPaymentMethod === true`) and have `xBillingMode === "atCostCapped"`.
- */
-export const canUseAtCostCappedX = (input: {
-  readonly hasPaymentMethod: boolean;
-  readonly tier: PlanTier;
-  readonly xBillingMode: XBillingMode;
-}): boolean =>
-  Boolean.every([
-    input.xBillingMode === "atCostCapped",
-    input.tier !== "free",
-    input.hasPaymentMethod,
-  ]);
 
 /** Returns the UTC calendar month key (`YYYY-MM`) for a `DateTime.Utc` or epoch millisecond timestamp. */
 export const utcYearMonth = (now: DateTime.Utc | number): string => {
@@ -212,7 +264,8 @@ const agencyStandardXAllowance = planRateCard.agency.includedMonthlyStandardXPos
 const scaleStandardXAllowance = planRateCard.scale.includedMonthlyStandardXPosts ?? 0;
 
 /**
- * Computes the whole-cent pass-through charge for publishing `postCount` standard X posts
+ * Computes what `postCount` standard X posts past the plan's allowance would cost Peal, in whole
+ * cents. Peal doesn't sell them, so anything above 0 means the posts are blocked
  * (e.g. a single post or multi-part X thread) starting from `standardPostsUsed`.
  * Uses integer cent ceilings (`Math.ceil(1.5) = 2` cents per over-allowance standard post);
  * Cloud link posts are hard-blocked via `isXLinkPostBlocked` before reaching this calculation.

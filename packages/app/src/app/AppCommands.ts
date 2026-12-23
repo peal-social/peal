@@ -40,6 +40,7 @@ import {
   rollbackAdChangeRpc,
   rotateWebhookEndpointRpc,
   savePostRpc,
+  resumeSocialAccountsRpc,
   setXAnalyticsOptInRpc,
 } from "../api/DomainRpcClient.ts";
 import type {
@@ -92,6 +93,7 @@ import {
   signOutRemote,
   signUpWithEmailRemote,
   startAdOAuthRemote,
+  saveKeptAccountsRemote,
   startBillingCheckoutRemote,
   withdrawBillingContractRemote,
   startPublicConnectAdRemote,
@@ -1304,6 +1306,20 @@ export const StartAdOAuthCommand = Command.make(
     }),
 );
 
+/** Saves the accounts to keep. The plan change only starts once this has worked. */
+export const SaveKeptAccountsCommand = Command.make(
+  "SaveKeptAccounts",
+  {
+    args: Schema.Struct({ accountIds: Schema.Array(Schema.String), workspaceId: Schema.String }),
+  },
+  ({ accountIds, workspaceId }) =>
+    Effect.promise(async () => {
+      const res = await saveKeptAccountsRemote(workspaceId, accountIds);
+
+      return { error: res.ok ? null : res.error, ok: res.ok };
+    }),
+);
+
 export const StartBillingCheckoutCommand = Command.make(
   "StartBillingCheckout",
   {
@@ -1491,6 +1507,18 @@ export const DisconnectSocialAccountCommand = Command.make(
   { args: Schema.Struct({ socialAccountId: Schema.String, workspaceId: Schema.String }) },
   ({ socialAccountId, workspaceId }) =>
     Effect.promise(() => disconnectSocialAccountRpc(workspaceId, socialAccountId)),
+);
+
+export const ResumeSocialAccountsCommand = Command.make(
+  "ResumeSocialAccounts",
+  {
+    args: Schema.Struct({
+      socialAccountIds: Schema.Array(Schema.String),
+      workspaceId: Schema.String,
+    }),
+  },
+  ({ socialAccountIds, workspaceId }) =>
+    Effect.promise(() => resumeSocialAccountsRpc(workspaceId, socialAccountIds)),
 );
 
 export const SetXAnalyticsOptInCommand = Command.make(

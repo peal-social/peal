@@ -53,7 +53,7 @@ import {
   validatePostPart,
   validateTikTokDisclosures,
 } from "@peal/shared/PostText";
-import { isXPostingUnavailableOnPlan } from "@peal/shared/Pricing";
+import { accountLimitReason, isXPostingUnavailableOnPlan } from "@peal/shared/Pricing";
 import type { ApiScope } from "@peal/shared/Roles";
 import { roleHasCapability } from "@peal/shared/Roles";
 import type { TargetOptions } from "@peal/shared/TargetOptions";
@@ -199,7 +199,7 @@ const mapBlueskyConnectError = (err: BlueskyConnectFlowError) =>
         new ApiForbiddenError({
           error: {
             code: "FORBIDDEN_SCOPE",
-            message: `Plan limit reached (${String(maxSocialAccounts)} connected social accounts). Upgrade plan to connect more accounts.`,
+            message: accountLimitReason(maxSocialAccounts),
             retryable: false,
           },
         }),

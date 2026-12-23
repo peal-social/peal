@@ -14,7 +14,6 @@ import { SocialPlatform } from "@peal/shared/Platforms";
 import { rulesFor } from "@peal/shared/PostText";
 import type { PlanTier } from "@peal/shared/Pricing";
 import {
-  canUseAtCostCappedX,
   isXLinkPostBlocked,
   isXPostingUnavailableOnPlan,
   xApiCostCents,
@@ -70,6 +69,9 @@ export { WebhookDeliveryPayloadSchema };
 
 /** 23-hour anti-duplicate fingerprint window preventing accidental double-posting across retries. */
 export const PUBLISH_DEDUPE_WINDOW_MS = 23 * 60 * 60 * 1000;
+/** Shown on a post whose account is over the plan limit. The post is kept, so it can be sent later. */
+export const PAUSED_ACCOUNT_REASON =
+  "This account is paused because your plan has reached its limit. Resume it in Settings > Connections, then schedule the post again.";
 const LIVE_VERIFICATION_DELAY_MS = 5 * 60 * 1000;
 const LIVE_VERIFICATION_MAX_ATTEMPTS = 6;
 const MAX_WEBHOOK_OCCURRENCE_SCAN = 1000;
@@ -495,7 +497,8 @@ const notifyPublishFailure = (input: {
 }): Effect.Effect<void, never, OperationalStore> =>
   Effect.gen(function* () {
     const maybeMailer = yield* Effect.serviceOption(Mailer);
-    if (Option.isNone(maybeMailer)) {
+    // Owners get one email when their accounts are paused, not one for every post that was waiting.
+    if (Option.isNone(maybeMailer) || input.failureReason === PAUSED_ACCOUNT_REASON) {
       return;
     }
 
@@ -792,13 +795,6 @@ const resolveEffectiveXBillingMode = (
     entitlements.billingEnabled &&
     byoXResult._tag === "ok" &&
     byoXResult.byoXApp === null
-  ) {
-    return "includedAllowance";
-  }
-  if (
-    entitlements.xBillingMode === "atCostCapped" &&
-    entitlements.billingEnabled &&
-    !canUseAtCostCappedX(entitlements)
   ) {
     return "includedAllowance";
   }
@@ -2213,6 +2209,23 @@ export const runPostDispatchOnce = (
 
                 const storedCred = storedCredResult.success;
 
+                if (storedCred.paused === true) {
+                  yield* releasePublishLocks(
+                    "Failed to release publish fingerprint for a paused account",
+                  );
+                  deferredFailures.push({
+                    countInSummary: true,
+                    failureReason: PAUSED_ACCOUNT_REASON,
+                    platform: target.platform,
+                    postPreview: target.text,
+                    status: "failed",
+                    targetId,
+                    targetIdRaw: target.targetId,
+                    unconfirmed: false,
+                  });
+                  return;
+                }
+
                 // Close BYO X cost leak and fail closed on Cloud billing/BYO lookup failures:
                 // never publish an X target with an unverified or mismatched client on Cloud.
                 const xPrecheck = evaluateXPublishPrecheck({
@@ -2249,7 +2262,7 @@ export const runPostDispatchOnce = (
                   return;
                 }
 
-                // Pre-check X monthly standard-post allowance & spend cap on Peal Cloud BEFORE calling X API
+                // Pre-check X monthly standard-post allowance on Peal Cloud BEFORE calling X API
                 // so exhausted workspaces never incur unbilled X API usage (rolling over automatically on
                 // new UTC calendar months and counting every tweet in a multi-part thread).
                 if (
@@ -2273,19 +2286,13 @@ export const runPostDispatchOnce = (
                         tier: entitlements.tier,
                         xBillingMode: effectiveXBillingMode,
                       });
-                  const effectiveCap =
-                    effectiveXBillingMode === "atCostCapped" ? entitlements.xMonthlyCapCents : 0;
 
-                  if (
-                    !isLinkPost &&
-                    projectedCharge > 0 &&
-                    usage.xMonthSpendCents + projectedCharge > effectiveCap
-                  ) {
+                  if (!isLinkPost && projectedCharge > 0) {
                     yield* releasePublishLocks(
-                      "Failed to release publish fingerprint after X cap block",
+                      "Failed to release publish fingerprint after X allowance block",
                     );
                     const reason =
-                      "X monthly standard-post allowance / spend cap exceeded. Upgrade plan, raise cap, or connect a BYO X Developer App.";
+                      "This workspace has used its X posts for the month. Choose a bigger plan, or add your own X app in Settings → Billing.";
                     deferredFailures.push({
                       countInSummary: true,
                       failureReason: reason,

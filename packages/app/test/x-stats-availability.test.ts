@@ -53,6 +53,8 @@ const connectionsScene = (workspace: SampleWorkspace, serverBillingEnabled = tru
           onOpenFilterCategory: noop,
           onReconnectConnection: noop,
           onResetDisplay: noop(),
+          onResumeConnections: noop,
+          onSeePlans: noop(),
           onToggleDisplayProp: noop,
           onToggleFilterBarMenu: noop,
           onToggleOnlyExpiring: noop,

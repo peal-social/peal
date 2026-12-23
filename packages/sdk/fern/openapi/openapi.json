@@ -2161,7 +2161,7 @@
           }
         },
         "summary": "Set X spending",
-        "description": "Chooses what happens after the plan's X posts are used up, and sets the monthly cap for extra ones.",
+        "description": "Chooses whether X posts use the plan's monthly number or your own X app.",
         "x-fern-sdk-group-name": "billing",
         "x-fern-sdk-method-name": "configureXGuardrail"
       }
@@ -5878,6 +5878,91 @@
         "x-fern-sdk-method-name": "reserveUpload"
       }
     },
+    "/v1/ResumeSocialAccount": {
+      "post": {
+        "tags": [
+          "Connections"
+        ],
+        "operationId": "Peal.ResumeSocialAccount",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResumeSocialAccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Command accepted and committed to the event log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandReceipt"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NotSignedIn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotSignedInEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden | HumanSessionRequired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ForbiddenEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HumanSessionRequiredEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "ConnectionNotFound | ConnectionDisconnected | ConsistencyTimeout | CommandIdReused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConnectionNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConnectionDisconnectedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConsistencyTimeoutEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CommandIdReusedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "summary": "Resume a paused account",
+        "description": "Puts a paused account back to work. Accounts are paused when a workspace has more than its plan covers. If the plan has no room, you get a 403. On Scale, each account past 100 costs $1 a month.",
+        "x-fern-sdk-group-name": "connections",
+        "x-fern-sdk-method-name": "resumeSocialAccount"
+      }
+    },
     "/v1/ReviewPost": {
       "post": {
         "tags": [
@@ -8160,6 +8245,9 @@
                                   }
                                 ]
                               },
+                              "paused": {
+                                "type": "boolean"
+                              },
                               "platform": {
                                 "$ref": "#/components/schemas/SocialPlatform"
                               },
@@ -8339,6 +8427,9 @@
                                         "type": "null"
                                       }
                                     ]
+                                  },
+                                  "paused": {
+                                    "type": "boolean"
                                   },
                                   "platform": {
                                     "$ref": "#/components/schemas/SocialPlatform"
@@ -14001,7 +14092,7 @@
           "atCostCapped",
           "byoApp"
         ],
-        "description": "How a workspace handles X API publishing costs beyond its included monthly standard-post allowance."
+        "description": "How a workspace publishes to X: includedAllowance uses the plan's monthly posts, byoApp uses its own X app. atCostCapped is retired and behaves like includedAllowance."
       },
       "PlanTier": {
         "type": "string",
@@ -14012,7 +14103,7 @@
           "scale",
           "selfHosted"
         ],
-        "description": "Peal billing tier: free, pro ($29), agency ($49), scale ($99), or selfHosted ($0)."
+        "description": "Peal billing tier: free, pro ($29), agency ($49), scale ($99 plus $1 per account past 100), or selfHosted ($0)."
       },
       "SocialLoginKind": {
         "type": "string",
@@ -17921,6 +18012,64 @@
           "stream",
           "version",
           "commits"
+        ],
+        "type": "object"
+      },
+      "ResumeSocialAccountInput": {
+        "type": "object",
+        "properties": {
+          "socialAccountId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+          },
+          "workspaceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+          }
+        },
+        "required": [
+          "socialAccountId",
+          "workspaceId"
+        ],
+        "additionalProperties": false
+      },
+      "ResumeSocialAccountRequest": {
+        "additionalProperties": false,
+        "description": "Resume a paused account",
+        "properties": {
+          "commandId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
+          },
+          "consistency": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConsistencyMode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
+          },
+          "input": {
+            "$ref": "#/components/schemas/ResumeSocialAccountInput",
+            "description": "The fields for this action."
+          }
+        },
+        "required": [
+          "input"
         ],
         "type": "object"
       },

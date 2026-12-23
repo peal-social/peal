@@ -33,6 +33,7 @@ import {
   RevokeWebhookEndpoint,
   RollbackAdChange,
   SchedulePost,
+  ResumeSocialAccount,
   SetXAnalyticsOptIn,
   SubmitPostForReview,
   UpdatePost,
@@ -969,6 +970,7 @@ const applyConnectionsViewData = (
         id,
         ...(conn.loginKind !== undefined ? { loginKind: conn.loginKind } : {}),
         name: conn.displayName,
+        paused: conn.paused === true,
         platform: conn.platform,
         xAnalyticsOptIn: conn.xAnalyticsOptIn,
       };
@@ -2131,6 +2133,26 @@ export const disconnectSocialAccountRpc = (
         }),
         { commandId, headers },
       ),
+    ),
+  );
+
+/** Resumes accounts one at a time, so the plan limit is checked against an up-to-date count. */
+export const resumeSocialAccountsRpc = (
+  workspaceId: string,
+  socialAccountIds: readonly string[],
+): Promise<RemoteResult<void>> =>
+  runWorkspaceRpc(workspaceId, (client, wsId, headers) =>
+    Effect.forEach(
+      socialAccountIds,
+      (socialAccountId) =>
+        client.ResumeSocialAccount(
+          new ResumeSocialAccount({
+            socialAccountId: SocialAccountId.make(socialAccountId),
+            workspaceId: wsId,
+          }),
+          { headers },
+        ),
+      { concurrency: 1, discard: true },
     ),
   );
 

@@ -1,4 +1,5 @@
 import { SingleEmailAddress } from "@peal/shared/EmailAddress";
+import type { PlanTier } from "@peal/shared/Pricing";
 import { initialsOf } from "@peal/ui/app";
 import * as Schema from "effect/Schema";
 import { Command } from "effect/ui";
@@ -13,6 +14,7 @@ import {
   savePersistedSessionScope,
 } from "../../persistence/AppPersistence.ts";
 import type { SampleWorkspace, WorkspaceSnapshot } from "../../state/WorkspaceData.ts";
+import { accountLimitOnPlan } from "../../state/WorkspaceData.ts";
 import { captureAppEvent, groupAppWorkspace } from "../../telemetry/PostHogClient.ts";
 import {
   BootstrapWorkspaceCommand,
@@ -25,6 +27,7 @@ import {
   RemovePaymentMethodCommand,
   RenameWorkspaceCommand,
   RevokeInvitationCommand,
+  SaveKeptAccountsCommand,
   StartBillingCheckoutCommand,
   WithdrawBillingContractCommand,
 } from "../AppCommands.ts";
@@ -45,7 +48,7 @@ import {
   parseUtcDateTime,
   utcToLocalDateTimeInput,
 } from "../ScheduleTime.ts";
-import type { AppMsg, AppUpdate } from "./shared.ts";
+import type { AppModel, AppMsg, AppUpdate } from "./shared.ts";
 import {
   activateWorkspaceSideEffects,
   allocateWorkspaceHydration,
@@ -110,7 +113,6 @@ const postErasureDraftsFor = (nextWs: SampleWorkspace | undefined) => {
     wsNameDraft: "",
     wsSlugDraft: "",
     wsTimezoneDraft: "",
-    xMonthlyCapDraft: "0",
   };
 };
 
@@ -282,6 +284,69 @@ const shouldInitHydratedComposerPlatforms = (
   draft.platforms.length === 0 &&
   merged.connections.length > 0;
 
+const cancelAtPeriodEnd = (workspaceId: string, successMessage: string | null) =>
+  CancelSubscriptionCommand.make({ cancelImmediately: false, workspaceId }).pipe(
+    Command.map((res) =>
+      AppMessage.RemoteActionCompleted({
+        error: res.ok ? null : res.error,
+        ok: res.ok,
+        successMessage: res.ok ? successMessage : null,
+      }),
+    ),
+  );
+
+/** Starts Stripe Checkout or a cancellation. In the demo it switches the plan on the spot. */
+const changePlan = <Tag extends "ChangedPlanTier" | "ConfirmedKeptAccounts" | "KeptAccountsSaved">(
+  $: AppUpdate<Tag>,
+  tier: PlanTier,
+  patch: Partial<Pick<AppModel, "activeModal" | "modalSubmitting" | "snapshot">> = {},
+) => {
+  const seq = $.model.nextSeq;
+  const workspace = activeWorkspaceOf($.model.snapshot);
+
+  if (isLiveMutating($.model)) {
+    if (tier === "pro" || tier === "agency" || tier === "scale") {
+      return $.evolve({ ...patch, nextSeq: seq + 1 }).run(
+        StartBillingCheckoutCommand.make({
+          tier,
+          workspaceId: workspace.id,
+          workspaceSlug: workspace.slug,
+        }).pipe(
+          Command.map((res) =>
+            AppMessage.RemoteActionCompleted({
+              error: res.ok ? null : res.error,
+              ok: res.ok,
+              successMessage: res.ok ? "Redirecting to Stripe Checkout…" : null,
+            }),
+          ),
+        ),
+      );
+    }
+
+    if (tier === "free") {
+      return $.evolve({ ...patch, nextSeq: seq + 1 }).run(
+        cancelAtPeriodEnd(workspace.id, "Subscription set to cancel at period end"),
+      );
+    }
+  }
+
+  return $.evolve({
+    ...patch,
+    nextSeq: seq + 1,
+    snapshot: updateActiveWorkspace(patch.snapshot ?? $.model.snapshot, (ws) => ({
+      ...ws,
+      billingCancelled: false,
+      planTier: tier,
+    })),
+    toasts: appendToast(
+      $.model.toasts,
+      seq,
+      `Switched plan to ${tier.charAt(0).toUpperCase()}${tier.slice(1)}`,
+      "success",
+    ),
+  });
+};
+
 export const workspaceHandlers = {
   CancelledSubscription: ($: AppUpdate<"CancelledSubscription">) => {
     captureAppEvent("subscription_cancelled");
@@ -299,20 +364,7 @@ export const workspaceHandlers = {
     });
 
     if (isLiveMutating($.model)) {
-      return next.run(
-        CancelSubscriptionCommand.make({
-          cancelImmediately: false,
-          workspaceId: workspace.id,
-        }).pipe(
-          Command.map((res) =>
-            AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              successMessage: null,
-            }),
-          ),
-        ),
-      );
+      return next.run(cancelAtPeriodEnd(workspace.id, null));
     }
 
     return next;
@@ -516,61 +568,91 @@ export const workspaceHandlers = {
   ) => $.evolve({ onboardingWorkspaceName: name }),
 
   ChangedPlanTier: ($: AppUpdate<"ChangedPlanTier">, { tier }: AppMsg<"ChangedPlanTier">) => {
-    const seq = $.model.nextSeq;
     const workspace = activeWorkspaceOf($.model.snapshot);
+    const { connections } = workspace;
+    const limit = accountLimitOnPlan(workspace, tier);
 
-    if (isLiveMutating($.model)) {
-      if (tier === "pro" || tier === "agency" || tier === "scale") {
-        return $.evolve({ nextSeq: seq + 1 }).run(
-          StartBillingCheckoutCommand.make({
-            tier,
-            workspaceId: workspace.id,
-            workspaceSlug: workspace.slug,
-          }).pipe(
-            Command.map((res) =>
-              AppMessage.RemoteActionCompleted({
-                error: res.ok ? null : res.error,
-                ok: res.ok,
-                successMessage: res.ok ? "Redirecting to Stripe Checkout…" : null,
-              }),
-            ),
-          ),
-        );
-      }
+    if (limit === null || connections.length <= limit) {
+      return changePlan($, tier);
+    }
 
-      if (tier === "free") {
-        return $.evolve({ nextSeq: seq + 1 }).run(
-          CancelSubscriptionCommand.make({
-            cancelImmediately: false,
-            workspaceId: workspace.id,
-          }).pipe(
-            Command.map((res) =>
-              AppMessage.RemoteActionCompleted({
-                error: res.ok ? null : res.error,
-                ok: res.ok,
-                successMessage: res.ok ? "Subscription set to cancel at period end" : null,
-              }),
-            ),
-          ),
-        );
-      }
+    // No account can stay, so there is nothing to choose. The cancel screen says so.
+    if (limit === 0) {
+      return $.evolve({ activeModal: "cancelPlan" as const });
     }
 
     return $.evolve({
-      nextSeq: seq + 1,
+      activeModal: "keepAccounts" as const,
+      keepAccountsTier: tier,
+      keptAccountIds: connections
+        .filter((connection) => connection.paused !== true)
+        .slice(0, limit)
+        .map((connection) => connection.id),
+    });
+  },
+
+  ConfirmedKeptAccounts: ($: AppUpdate<"ConfirmedKeptAccounts">) => {
+    if ($.model.modalSubmitting) {
+      return $.model;
+    }
+
+    if (isLiveMutating($.model)) {
+      return $.evolve({ modalSubmitting: true }).run(
+        SaveKeptAccountsCommand.make({
+          accountIds: $.model.keptAccountIds,
+          workspaceId: activeWorkspaceOf($.model.snapshot).id,
+        }).pipe(Command.map((res) => AppMessage.KeptAccountsSaved(res))),
+      );
+    }
+
+    const kept = new Set($.model.keptAccountIds);
+
+    return changePlan($, $.model.keepAccountsTier, {
+      activeModal: "none" as const,
       snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
         ...ws,
-        billingCancelled: false,
-        planTier: tier,
+        connections: ws.connections.map((connection) => ({
+          ...connection,
+          paused: !kept.has(connection.id),
+        })),
       })),
+    });
+  },
+
+  KeptAccountsSaved: (
+    $: AppUpdate<"KeptAccountsSaved">,
+    { error, ok }: AppMsg<"KeptAccountsSaved">,
+  ) => {
+    if (ok) {
+      return changePlan($, $.model.keepAccountsTier, {
+        activeModal: "none" as const,
+        modalSubmitting: false,
+      });
+    }
+
+    const seq = $.model.nextSeq;
+
+    return $.evolve({
+      modalSubmitting: false,
+      nextSeq: seq + 1,
       toasts: appendToast(
         $.model.toasts,
         seq,
-        `Switched plan to ${tier.charAt(0).toUpperCase()}${tier.slice(1)}`,
-        "success",
+        error ?? "Couldn't save the accounts to keep. Try again.",
+        "danger",
       ),
     });
   },
+
+  ToggledKeptAccount: (
+    $: AppUpdate<"ToggledKeptAccount">,
+    { connectionId }: AppMsg<"ToggledKeptAccount">,
+  ) =>
+    $.evolve({
+      keptAccountIds: $.model.keptAccountIds.includes(connectionId)
+        ? $.model.keptAccountIds.filter((id) => id !== connectionId)
+        : [...$.model.keptAccountIds, connectionId],
+    }),
 
   ChangedWorkspaceLogoColorDraft: (
     $: AppUpdate<"ChangedWorkspaceLogoColorDraft">,

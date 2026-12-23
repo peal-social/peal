@@ -3,7 +3,6 @@ import { describe, expect, it } from "@effect/vitest";
 import {
   ChangePlanTier,
   CloseBillingAccount,
-  ConfigureXGuardrail,
   ConnectSocialAccount,
   CreateWorkspace,
   Forbidden,
@@ -1162,69 +1161,6 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
           expect(res2.failedTargets).toBe(1);
           // X adapter must NOT have been called when thread length exceeds remaining monthly allowance
           expect(xPublishCalls).toBe(1);
-
-          // 3. Save a payment method, configure atCostCapped with exact 2-cent cap,
-          //    use up Pro's 200/200 allowance, and publish a single X post without threadParts
-          //    (hits exact cap 2 === 2, must succeed!)
-          yield* peal.ChangePlanTier(
-            new ChangePlanTier({
-              hasPaymentMethod: true,
-              stripeCustomerId: "cus_x_thread_cap",
-              stripeSubscriptionId: "sub_x_thread_cap",
-              tier: "pro",
-              workspaceId: wsId,
-            }),
-            { headers: sysHeaders },
-          );
-          yield* auth.registerSession({
-            role: "owner",
-            secondFactor: true,
-            token: "x_thread_owner_ws",
-            userId: ownerId,
-            workspaceId: wsId,
-          });
-          yield* peal.ConfigureXGuardrail(
-            new ConfigureXGuardrail({
-              mode: "atCostCapped",
-              monthlyCapCents: 2,
-              workspaceId: wsId,
-            }),
-            { headers: Headers.fromInput({ authorization: "Bearer x_thread_owner_ws" }) },
-          );
-          yield* peal.RecordXPostUsage(
-            new RecordXPostUsage({ hasLink: false, postCount: 2, workspaceId: wsId }),
-            { headers: sysHeaders },
-          );
-          yield* runtime.control.drain;
-
-          const post3Payload = yield* Schema.encodeEffect(PublishJobPayloadSchema)({
-            postId: PostId.make("post_x_single_exact_cap"),
-            targets: [
-              {
-                media: [],
-                platform: "x",
-                socialAccountId: accId,
-                targetId: PostTargetId.make("tgt_x_3"),
-                text: "Single standard X post at exact cap",
-              },
-            ],
-            workspaceId: wsId,
-          });
-          yield* store.enqueueJob({
-            fingerprint: null,
-            id: "pub_x_single_exact_cap",
-            kind: "publishPost",
-            maxAttempts: 1,
-            payloadJson: post3Payload,
-            runAtMs: 0,
-            targetRef: "post_x_single_exact_cap",
-            workspaceId: wsId,
-          });
-
-          const res3 = yield* runPostDispatchOnce();
-          yield* runtime.control.drain;
-          expect(res3.publishedTargets).toBe(1);
-          expect(xPublishCalls).toBe(2);
         }).pipe(Effect.provide(fullLayer));
       }),
   );
@@ -1669,14 +1605,10 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
   );
 
   it.effect(
-    "treats 400 update on an already-canceled subscription as idempotent via GetSubscription, fails if active, and sends idempotent Stripe invoice items",
+    "treats 400 update on an already-canceled subscription as idempotent via GetSubscription, and fails if active",
     () =>
       Effect.gen(function* () {
         let fetchedStatus: "canceled" | "active" = "canceled";
-        const invoiceItemRequests = yield* Ref.make<
-          readonly { readonly body: string; readonly idempotencyKey: string | undefined }[]
-        >([]);
-
         const fakeHttp = PublicHttpFake((req) =>
           Effect.gen(function* () {
             if (req.url.includes("api.stripe.com/v1/subscriptions/sub_400_check")) {
@@ -1703,27 +1635,6 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
                   status: 200,
                 };
               }
-            }
-
-            if (req.url.includes("api.stripe.com/v1/invoiceitems") && req.method === "POST") {
-              yield* Ref.update(invoiceItemRequests, (items) => [
-                ...items,
-                {
-                  body: readRequestBody(req.body),
-                  idempotencyKey: req.headers["idempotency-key"],
-                },
-              ]);
-
-              return {
-                body: JSON.stringify({
-                  amount: 4,
-                  currency: "usd",
-                  customer: "cus_ii_1",
-                  id: "ii_live_1",
-                  object: "invoiceitem",
-                }),
-                status: 200,
-              };
             }
 
             return { body: "{}", status: 200 };
@@ -1767,25 +1678,6 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
             }),
           );
           expect(Exit.isFailure(failExit)).toBe(true);
-
-          // 3. createInvoiceItem sends amount, currency=usd, customer, and Idempotency-Key header
-          const iiRes = yield* payments.createInvoiceItem({
-            amountCents: 4,
-            description: "Peal X API overage (2026-12 UTC)",
-            idempotencyKey: "x-overage:ws_400_check:7",
-            stripeCustomerId: "cus_ii_1",
-            usageMonth: "2026-12",
-            workspaceId: wsId,
-          });
-          expect(iiRes.invoiceItemId).toBe("ii_live_1");
-
-          const iiCalls = yield* Ref.get(invoiceItemRequests);
-          expect(iiCalls.length).toBe(1);
-          expect(iiCalls[0]?.idempotencyKey).toBe("x-overage:ws_400_check:7");
-          const params = new URLSearchParams(iiCalls[0]?.body ?? "");
-          expect(params.get("amount")).toBe("4");
-          expect(params.get("currency")).toBe("usd");
-          expect(params.get("customer")).toBe("cus_ii_1");
         }).pipe(Effect.provide([infra, paymentLayer]), StripeRetry.none);
       }),
   );

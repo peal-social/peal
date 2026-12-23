@@ -149,7 +149,9 @@ type EnterpriseBackendApiKey = typeof EnterpriseBackendApiKeySchema.Type;
 export const EnterpriseBackendStateSchema = Schema.Struct({
   apiKeys: Schema.optional(Schema.Array(EnterpriseBackendApiKeySchema)),
   auditLogs: Schema.Array(EnterpriseBackendAuditEventSchema),
+  boughtAsBusiness: Schema.optional(Schema.Boolean),
   developerLogs: Schema.Array(EnterpriseBackendDeveloperLogSchema),
+  freeAllowanceTaken: Schema.optional(Schema.Boolean),
   members: Schema.optional(Schema.Array(EnterpriseBackendMemberSchema)),
   oauthApps: Schema.Array(EnterpriseBackendOAuthAppSchema),
   saml: EnterpriseBackendSamlSchema,
@@ -987,6 +989,18 @@ export const startBillingCheckoutRemote = (
     `/api/billing/${encodeURIComponent(workspaceId)}/checkout`,
     BillingUrlResponseSchema,
     body,
+  );
+
+export const saveKeptAccountsRemote = (
+  workspaceId: string,
+  accountIds: readonly string[],
+): Promise<RemoteResult<unknown>> =>
+  workspaceRequest(
+    "POST",
+    workspaceId,
+    `/api/billing/${encodeURIComponent(workspaceId)}/keep-accounts`,
+    OkAckSchema,
+    { accountIds },
   );
 
 export const openBillingPortalRemote = (
