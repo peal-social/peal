@@ -61,9 +61,9 @@ WHERE kind = 'publishPost' AND status IN ('pending', 'running') AND run_at <= no
 
 Use `failed`, not `cancelled`: Peal reads a status it does not know as `pending`. Check each post on its network with the workspace before rescheduling it.
 
-## 6. List deletions made since the backup
+## 6. List what was deleted or withdrawn since the backup
 
-The restore brought back erased workspaces, disconnected accounts and withdrawn X consent. In Axiom, list spans on `peal-prod-traces` after the backup time whose `domain.command` is `EraseWorkspace`, `DisconnectSocialAccount`, `DisconnectAdAccount`, `SetXAnalyticsOptIn`, `DeleteMediaAsset`, `RemoveMember`, `RevokeApiKey`, `RevokeOAuthConsent` or `RevokeWebhookEndpoint`. The object is in `domain.id`:
+The restore brought back erased workspaces, disconnected accounts, withdrawn X consent, removed members, old roles, and revoked keys, links and invitations. In Axiom, list the commands on `peal-prod-traces` after the backup time. The object is in `domain.id`; for members, roles and invitations it is the workspace:
 
 ```apl
 ['peal-prod-traces']
@@ -78,9 +78,14 @@ The restore brought back erased workspaces, disconnected accounts and withdrawn 
     "DisconnectAdAccount",
     "SetXAnalyticsOptIn",
     "DeleteMediaAsset",
+    "ConfigureAdAccountWrites",
     "RemoveMember",
+    "ChangeMemberRole",
+    "RevokeInvitation",
     "RevokeApiKey",
     "RevokeOAuthConsent",
+    "RevokeReviewBatch",
+    "RevokeConnectLink",
     "RevokeWebhookEndpoint"
   )
 | project _time, domain_command, domain_aggregate, domain_id
@@ -89,13 +94,54 @@ The restore brought back erased workspaces, disconnected accounts and withdrawn 
 
 Check deleted user accounts and Meta deletion callbacks in the server logs (`peal-prod-logs`) as well.
 
-**Before starting Peal**, delete the restored tokens of every disconnected account and erased workspace, so nothing syncs or publishes for them:
+## 7. Withdraw that access again, before Peal starts
+
+Once the server is up, every restored key and link works. Run this section on `peal` while it is still stopped.
+
+End every session, agent connection, review link and connect link. People sign in again, agents ask for access again, and workspaces send new links:
+
+```sql
+BEGIN;
+DELETE FROM "session";
+DELETE FROM "verification";
+DELETE FROM "oauthAccessToken";
+DELETE FROM "oauthRefreshToken";
+DELETE FROM "oauthConsent";
+UPDATE peal_visitor_tokens SET revoked = true WHERE NOT revoked;
+COMMIT;
+```
+
+Then apply the list from step 6:
 
 ```sql
 DELETE FROM peal_oauth_tokens WHERE account_ref_id IN (…) OR workspace_id IN (…);
+UPDATE peal_api_keys SET revoked = true WHERE id IN (…);
+UPDATE peal_webhook_endpoints SET revoked = true WHERE id IN (…);
+UPDATE peal_ad_account_safety SET enable_writes = false WHERE ad_account_id IN (…);
 ```
 
-## 7. Start Peal and the sidecar
+If the traces are missing or incomplete, revoke every API key: `UPDATE peal_api_keys SET revoked = true;`.
+
+The traces do not say which member was removed or changed. Run these in both `peal` and `peal_damaged`, and compare:
+
+```sql
+SELECT workspace_id, user_id, email, role FROM peal_workspace_memberships ORDER BY 1, 2;
+SELECT "userId", md5("password") FROM "account" WHERE "password" IS NOT NULL ORDER BY 1;
+SELECT workspace_id, token_prefix, enabled FROM peal_enterprise_scim ORDER BY 1;
+```
+
+Make `peal` match for everyone who lost access:
+
+```sql
+DELETE FROM peal_workspace_memberships WHERE workspace_id = '…' AND user_id = '…';
+UPDATE peal_workspace_memberships SET role = '…' WHERE workspace_id = '…' AND user_id = '…';
+UPDATE "account" SET "password" = NULL WHERE "password" IS NOT NULL AND "userId" IN (…);
+UPDATE peal_enterprise_scim SET enabled = false WHERE workspace_id IN (…);
+```
+
+A user whose password you cleared sets a new one from the reset email. If `peal_damaged` cannot be read, ask an owner of each workspace listed for `RemoveMember` or `ChangeMemberRole`, and delete its other memberships until they answer.
+
+## 8. Start Peal and the sidecar
 
 ```sh
 docker --context peal-prod-host start peal-prod-server peal-prod-postgres-backup
@@ -103,11 +149,11 @@ docker --context peal-prod-host start peal-prod-server peal-prod-postgres-backup
 
 Check `https://api.peal.social/readyz`, sign in, and open a workspace.
 
-## 8. Repeat deletions and replay billing events
+## 9. Repeat the commands and replay billing events
 
-Repeat the deletions of step 6 in Peal, the same day. Then resend Stripe events created since the backup from the Stripe dashboard.
+The SQL of step 7 closes access but does not reach the domain log. Repeat every command of step 6 in Peal, the same day. Start with `RevokeInvitation`: a revoked invitation works again until then, for the person it was sent to. Then resend Stripe events created since the backup from the Stripe dashboard.
 
-## 9. Take a new backup
+## 10. Take a new backup
 
 ```sh
 docker --context peal-prod-host exec peal-prod-postgres-backup peal-backup once
@@ -115,7 +161,7 @@ docker --context peal-prod-host exec peal-prod-postgres-backup peal-backup once
 
 Analytics refill within about 30 minutes.
 
-## 10. Drop the damaged database within 24 hours
+## 11. Drop the damaged database within 24 hours
 
 It still holds YouTube and X metrics up to 29 days old, and nothing purges them there.
 
@@ -125,7 +171,7 @@ DROP DATABASE peal_damaged;
 
 ## New server
 
-Deploy the App stack first (`plan`, then `deploy`), with the same `PEAL_ENCRYPTION_KEY` and `PEAL_BACKUP_ENCRYPTION_KEY`. Then follow steps 1 to 9. In step 4 the empty database takes the name `peal_damaged`; drop it.
+Deploy the App stack first (`plan`, then `deploy`), with the same `PEAL_ENCRYPTION_KEY` and `PEAL_BACKUP_ENCRYPTION_KEY`. Then follow steps 1 to 10. In step 4 the empty database takes the name `peal_damaged`; drop it.
 
 ## Without Peal's tools
 
