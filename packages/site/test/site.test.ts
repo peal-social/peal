@@ -1197,6 +1197,16 @@ describe("@peal/site documentation and marketing invariants", () => {
 
     expect(oauthCookieKeys.length).toBeGreaterThanOrEqual(1);
 
+    const confirmationCookieKeys = extractRegexKeys(
+      readFileSync(
+        path.join(repoRoot, "packages/server/src/auth/EmailConfirmation.ts"),
+        "utf-8"
+      ),
+      /\bconst\s+[A-Z0-9_]+_COOKIE_NAME\s*=\s*"(?<key>[^"]+)"/gu
+    );
+
+    expect(confirmationCookieKeys.length).toBeGreaterThanOrEqual(2);
+
     const themeToggleKeys = extractRegexKeys(
       readFileSync(
         path.join(siteRoot, "src/components/primitives/theme-toggle.astro"),
@@ -1227,6 +1237,7 @@ describe("@peal/site documentation and marketing invariants", () => {
         ...appPersistenceKeys,
         ...backendClientKeys,
         ...oauthCookieKeys,
+        ...confirmationCookieKeys.map((key) => `__Secure-better-auth.${key}`),
         ...themeToggleKeys,
         ...baseLayoutKeys,
         ...siteTabKeys,
