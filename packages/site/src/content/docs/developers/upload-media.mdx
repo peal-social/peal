@@ -46,7 +46,7 @@ await fetch(upload.uploadUrl ?? "", {
 await peal.media.completeUpload(upload.mediaId, {});
 ```
 
-The file is ready. Put its ID in a post's `mediaIds`.
+The file is ready. Put its ID in a post's `mediaIds`. A post can only use files that are already uploaded, so finish this step first.
 
 </StepList>
 
@@ -67,7 +67,7 @@ Above 90 MB, Peal splits the upload into parts and returns `uploadMode: "s3_mult
 }
 ```
 
-List every part once. If the finished file isn't the `byteSize` you gave at the start, Peal deletes it and you have to start a new upload.
+List every part once. If the finished file isn't the `byteSize` you gave at the start, Peal deletes it and you have to start a new upload. If you get a `503`, storage didn't confirm the file: send the same request again, the parts are kept.
 
 If an address expires before you use it, get a new one with [`media.resignUploadParts`](/docs/api-reference/media/resign-upload-parts). To give up, call [`media.abortUpload`](/docs/api-reference/media/abort-upload).
 
@@ -104,6 +104,8 @@ curl -X POST "https://api.peal.social/v1/media/from-url" \
 </CodeGroup>
 
 The address has to be public, use HTTPS, and return the file itself, not a redirect or a web page. Peal downloads the file right away and keeps its own copy, so what you publish doesn't change if the address does later. Images can be up to 50 MB this way, and videos and PDFs 100 MB. [Upload](#upload-a-file) anything larger.
+
+Peal downloads one file at a time for each workspace. Send these requests one after the other: a request that waits more than 10 seconds for its turn gets a `503`.
 
 ## Limits
 

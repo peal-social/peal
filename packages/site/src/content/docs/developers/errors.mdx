@@ -75,6 +75,14 @@ Check the ID and the workspace.
 
 A post needs at least one part and one target.
 
+### MediaFileMissing
+
+The post names a file that hasn't been uploaded, or that was deleted. `mediaId` says which one. [Upload it](/docs/developers/upload-media) first, or take it out of the post.
+
+### MediaCheckUnavailable
+
+Peal couldn't reach media storage to check the post's files. Try again in a moment.
+
 ### PostNotEditable
 
 The post is being published, is already live, or was cancelled. Create a new one.
