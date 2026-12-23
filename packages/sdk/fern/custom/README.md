@@ -7,19 +7,20 @@ Fern generates [`peal-typescript-sdk`](https://github.com/peal-social/peal-types
 
 Each SDK repository lists its copies in `.fernignore`, so Fern leaves them alone.
 
-| File here                            | File in the SDK repository           |
-| ------------------------------------ | ------------------------------------ |
-| `typescript/.fernignore`             | `.fernignore`                        |
-| `typescript/AGENTS.md.template`      | `AGENTS.md`                          |
-| `typescript/index.ts.template`       | `src/index.ts`                       |
-| `typescript/PealClient.ts.template`  | `src/wrapper/PealClient.ts`          |
-| `typescript/webhooks.ts`             | `src/wrapper/webhooks.ts`            |
-| `typescript/client.test.ts.template` | `tests/custom/client.test.ts`        |
-| `python/.fernignore`                 | `.fernignore`                        |
-| `python/AGENTS.md.template`          | `AGENTS.md`                          |
-| `python/client.py`                   | `src/peal_social/client.py`          |
-| `python/webhooks_custom.py`          | `src/peal_social/webhooks_custom.py` |
-| `python/test_client.py`              | `tests/custom/test_client.py`        |
+| File here                             | File in the SDK repository              |
+| ------------------------------------- | --------------------------------------- |
+| `typescript/.fernignore`              | `.fernignore`                           |
+| `typescript/AGENTS.md.template`       | `AGENTS.md`                             |
+| `typescript/index.ts.template`        | `src/index.ts`                          |
+| `typescript/PealClient.ts.template`   | `src/wrapper/PealClient.ts`             |
+| `typescript/webhooks.ts`              | `src/wrapper/webhooks.ts`               |
+| `typescript/client.test.ts.template`  | `tests/custom/client.test.ts`           |
+| `python/.fernignore`                  | `.fernignore`                           |
+| `python/AGENTS.md.template`           | `AGENTS.md`                             |
+| `python/client.py`                    | `src/peal_social/client.py`             |
+| `python/webhooks_custom.py`           | `src/peal_social/webhooks_custom.py`    |
+| `python/test_client.py`               | `tests/custom/test_client.py`           |
+| `python/python-versions.yml.template` | `.github/workflows/python-versions.yml` |
 
 ## Change one
 

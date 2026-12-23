@@ -2,6 +2,7 @@
 # Their source is packages/sdk/fern/custom/python in peal-social/peal.
 
 .fernignore
+.github/workflows/python-versions.yml
 AGENTS.md
 LICENSE
 src/peal_social/client.py

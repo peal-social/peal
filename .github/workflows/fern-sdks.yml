@@ -120,3 +120,4 @@ jobs:
           compare peal-python-sdk python/webhooks_custom.py src/peal_social/webhooks_custom.py
           compare peal-python-sdk python/test_client.py tests/custom/test_client.py
           compare peal-python-sdk python/AGENTS.md.template AGENTS.md
+          compare peal-python-sdk python/python-versions.yml.template .github/workflows/python-versions.yml
