@@ -14,7 +14,7 @@
   "sideEffects": false,
   "scripts": {
     "build": "tsrs --noEmit --fast -p tsconfig.json",
-    "fern:check": "npx --yes fern-api@5.250.0 check",
+    "fern:check": "npx --yes fern-api@5.258.0 check",
     "openapi:export": "bun src/export-openapi.ts",
     "test": "bun test",
     "typecheck": "tsrs --noEmit --fast -p tsconfig.json"
