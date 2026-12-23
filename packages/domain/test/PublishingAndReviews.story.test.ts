@@ -160,6 +160,39 @@ describe("Publishing & Reviews models", () => {
           CurrentActor,
           mcpMember(wsId, ownerId, "editor", "claude", ["workspace:read", "workspace:write"]),
         ),
+        // A key names the file of one media in one workspace, so no other one is accepted.
+        Story.when(
+          new ReserveMediaUpload({
+            byteSize: 4_200_000,
+            contentType: "video/mp4",
+            fileName: "launch-clip.mp4",
+            mediaId,
+            storageKey: "workspaces/ws_other/media/med_1/launch-clip.mp4",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.rejected(
+          new Forbidden({
+            reason:
+              "storageKey must be the objectKey Peal gave out together with this mediaId, which begins with workspaces/ws_pub/media/med_1/.",
+          }),
+        ),
+        Story.when(
+          new ReserveMediaUpload({
+            byteSize: 4_200_000,
+            contentType: "video/mp4",
+            fileName: "launch-clip.mp4",
+            mediaId,
+            storageKey: "workspaces/ws_pub/media/med_2/launch-clip.mp4",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.rejected(
+          new Forbidden({
+            reason:
+              "storageKey must be the objectKey Peal gave out together with this mediaId, which begins with workspaces/ws_pub/media/med_1/.",
+          }),
+        ),
         Story.when(
           new ReserveMediaUpload({
             byteSize: 4_200_000,
