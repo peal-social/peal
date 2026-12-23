@@ -2,7 +2,6 @@
 import { initialsOf } from "@peal/ui/tokens";
 
 import BlogPostGrid from "../components/blocks/blog-post-grid.astro";
-import CornerNodes from "../components/blocks/corner-nodes.astro";
 import SectionFrame from "../components/blocks/section-frame.astro";
 import type { BlogAuthor } from "../components/blog/author-byline.astro";
 import type {
@@ -13,7 +12,8 @@ import SeriesBanner from "../components/blog/series-banner.astro";
 import type { SeriesEntry } from "../components/blog/series-banner.astro";
 import Icon from "../components/primitives/icon.astro";
 import PageActions from "../components/primitives/page-actions.astro";
-import IsoVisual from "../components/visuals/iso-visual.astro";
+import AsciiArt from "../components/primitives/ascii-art.astro";
+import { editorialArt } from "../lib/docs-art.ts";
 import { formatBlogCategory } from "../lib/site-content.ts";
 import BaseLayout from "./base-layout.astro";
 
@@ -125,11 +125,11 @@ const articleJsonLd = JSON.stringify({
     borderBottom={false}
     innerClass="pt-[120px] pb-[110px]"
   >
-    <div class="mx-auto flex w-full max-w-[600px] flex-col items-start gap-[30px] px-[30px]">
+    <div class="mx-auto flex w-full max-w-[600px] flex-col items-start gap-[30px] px-gutter">
       <div class="text-muted-foreground flex min-h-[30px] flex-wrap items-center gap-[10px] text-[15.04px] leading-none font-medium tracking-[-0.02em] tabular-nums">
         <a
           href="/blog"
-          class="hover:text-foreground focus-visible:ring-peal-blue-accent inline-flex h-[30px] items-center gap-[2px] rounded-sm transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none"
+          class="tap hover:text-foreground focus-visible:ring-peal-blue-accent inline-flex h-[30px] items-center gap-[2px] rounded-sm transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none"
         >
           <span class="inline-flex size-5 shrink-0 items-center justify-center">
             <Icon name="chevronLeft" size={16} />
@@ -142,7 +142,7 @@ const articleJsonLd = JSON.stringify({
         ></span>
         <a
           href={`/blog/category/${category}`}
-          class="hover:text-foreground focus-visible:ring-peal-blue-accent rounded-sm transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none"
+          class="tap hover:text-foreground focus-visible:ring-peal-blue-accent rounded-sm transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none"
         >
           {categoryLabel}
         </a>
@@ -178,7 +178,7 @@ const articleJsonLd = JSON.stringify({
             const chipProps = hasUrl
               ? {
                   class:
-                    "text-foreground hover:bg-surface-subtle focus-visible:ring-peal-blue-accent inline-flex items-center gap-[10px] rounded-full py-1 pr-3 pl-1 text-[15.04px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none",
+                    "tap text-foreground hover:bg-surface-subtle focus-visible:ring-peal-blue-accent inline-flex items-center gap-[10px] rounded-full py-1 pr-3 pl-1 text-[15.04px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none",
                   href: author.url,
                   rel: "noopener noreferrer",
                   target: "_blank",
@@ -257,25 +257,18 @@ const articleJsonLd = JSON.stringify({
     </div>
   </SectionFrame>
 
-  <!-- 2. Full-Width Cover Visual Band (1180px rail, 820x488 inner bordered frame, corner nodes) -->
-  <SectionFrame borderTop borderBottom corners>
+  <!-- 2. Full-Width Cover Visual Band (1180px rail, 820x488 inner bordered frame) -->
+  <SectionFrame borderTop borderBottom>
     <div
-      aria-hidden="true"
-      class="peal-blog-grid-fade monitor-grid-bg pointer-events-none absolute inset-0 opacity-80"
-    ></div>
-    <div
-      data-iso-hover-target
       class="border-border bg-surface-subtle relative z-[1] mx-auto flex aspect-[820/488] w-full max-w-[820px] items-center justify-center overflow-hidden sm:border-x"
     >
-      <div class="relative z-[1] w-full max-w-[560px] px-6">
-        <IsoVisual visual={visual} />
-      </div>
+      <AsciiArt art={editorialArt[visual]} size="clamp(5px, 1.5vw, 11px)" />
     </div>
   </SectionFrame>
 
   <!-- 3. Centered 540px Editorial Reading Column (Monitor 600px outer, 30px padding) -->
   <SectionFrame borderBottom={false}>
-    <div class="mx-auto max-w-[600px] px-[30px] py-[80px]">
+    <div class="mx-auto max-w-[600px] px-gutter py-[80px]">
       <article class="editorial-prose peal-blog-prose">
         <slot />
       </article>
@@ -306,7 +299,6 @@ const articleJsonLd = JSON.stringify({
               aria-hidden="true"
               class="pointer-events-none opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100"
             >
-              <CornerNodes />
             </span>
             <span class="flex max-w-[420px] flex-col items-start gap-[10px]">
               <span class="text-muted-foreground group-hover:text-foreground inline-flex items-center gap-[2px] text-[15.04px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)]">
@@ -331,7 +323,6 @@ const articleJsonLd = JSON.stringify({
               aria-hidden="true"
               class="pointer-events-none opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100"
             >
-              <CornerNodes />
             </span>
             <span class="flex max-w-[420px] flex-col items-end gap-[10px]">
               <span class="text-muted-foreground group-hover:text-foreground inline-flex items-center gap-[2px] text-[15.04px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)]">
@@ -353,7 +344,7 @@ const articleJsonLd = JSON.stringify({
   <!-- 5. Monitor Keep Reading 2-Col Hairline Grid -->
   {relatedPosts.length > 0 && (
     <BlogPostGrid
-      heading="Keep Reading"
+      heading="Keep reading"
       viewAllHref="/blog"
       posts={relatedPosts}
       cols={2}

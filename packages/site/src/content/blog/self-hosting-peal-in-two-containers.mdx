@@ -1,14 +1,12 @@
 ---
-title: "Self-Hosting Peal V2 in Two Containers (Zero Redis, Zero Temporal)"
-description: "Deploy Peal V2 under AGPL-3.0-only on your own VPS with just postgres:18 and the unified peal container—complete with encrypted secrets, SigV4 media storage, and Streamable HTTP Remote MCP."
+title: "Host Peal yourself with two containers"
+description: "Peal runs on your own server with Docker Compose: one container for the app, one for PostgreSQL. This post covers setup, backups, and upgrades."
 publishedAt: 2026-12-17
 category: "self-hosting"
 tags:
   - "self-hosting"
   - "docker"
-  - "postgres-18"
-  - "mcp"
-  - "agpl"
+  - "postgres"
 authors:
   - "peal-team"
 featured: false
@@ -18,170 +16,108 @@ visual: "self-host"
 import Callout from "../../components/primitives/callout.astro";
 import CodeBlock from "../../components/primitives/code-block.astro";
 import CtaBand from "../../components/primitives/cta-band.astro";
-import Steps from "../../components/primitives/steps.astro";
 
-Self-hosting a scheduling and ads control plane should not require babysitting a message broker, a separate workflow cluster, and a search index just to publish a Tuesday morning post.
+To host Peal, you run two containers: the app and a PostgreSQL 18 database. There's no message broker, search cluster, or Redis to look after.
 
-Peal V2 is licensed under **AGPL-3.0-only** and ships with a root `docker-compose.yaml` containing **exactly two containers**: `postgres:18` and `peal`. There is no Redis, no Temporal, no Elasticsearch, and no root `.env.example` file to keep in sync.
+It's the same code we run on Peal Cloud, licensed under AGPL-3.0. On your server it's free, and Peal puts no limits on accounts or teammates.
 
-## What Runs Inside the Two Containers
+## What each container does
 
-- **`postgres` (`postgres:18`):** Stores durable domain events, projections, scheduled publish jobs, and Better Auth sessions inside a single persistent volume (`peal_postgres_data`).
-- **`peal` (`ghcr.io/peal-social/peal:latest`):** Non-root (`bun`) container serving the Effect 4 API (`/v1`), the Effect UI web application, the CLI RPC endpoint (`/rpc`), the Streamable HTTP Remote MCP server (`/api/mcp`), the `/healthz` liveness probe, and the `/readyz` readiness probe on port `3001`.
+The `peal` container serves the web app, the API, and the MCP server on port `3001`. The `postgres` container stores everything else, including your schedule.
 
-<Callout tone="tip" title="Zero paywalled self-hosting gates">
-  <code>PEAL_BILLING_ENABLED</code> defaults to <code>false</code> in{" "}
-  <code>docker-compose.yaml</code>. Self-hosted instances include unlimited
-  social connections, unlimited workspace seats, zero-login mobile agency review
-  links, and Remote MCP at <strong>$0</strong> out of the box.
-</Callout>
+You'll need a server with Docker, a domain with HTTPS, and a way to sign in. That can be a Resend key for email, or a GitHub or Google app.
 
-## Step-by-Step Deployment
+## Set it up
 
-<Steps>
-  <li>
-    <p>
-      <strong>
-        Clone the repository and persist unique secrets in <code>.env</code>.
-      </strong>{" "}
-      Generate fresh keys for <code>BETTER_AUTH_SECRET</code>,{" "}
-      <code>PEAL_ENCRYPTION_KEY</code>, and <code>POSTGRES_PASSWORD</code>, and
-      save them to a <code>chmod 600 .env</code> file (never committed to Git)
-      so restarts and upgrades preserve encrypted OAuth tokens.
-    </p>
-  </li>
-  <li>
-    <p>
-      <strong>Configure sign-in and boot Compose.</strong> Set{" "}
-      <code>PEAL_APP_URL</code> and <code>PEAL_API_URL</code> to your HTTPS
-      origin, add <code>RESEND_API_KEY</code> and <code>PEAL_EMAIL_FROM</code>{" "}
-      for production email/password verification (or configure GitHub/Google
-      OAuth sign-in instead), and start both services with{" "}
-      <code>docker compose up -d</code>.
-    </p>
-  </li>
-  <li>
-    <p>
-      <strong>Verify container readiness and terminate TLS.</strong> Confirm{" "}
-      <code>http://127.0.0.1:3001/readyz</code> returns HTTP 200 (verifying
-      PostgreSQL connectivity and schema readiness; <code>/healthz</code> serves
-      lightweight liveness), then put Caddy or Cloudflare Tunnel in front of
-      port <code>3001</code> so OAuth callbacks and Remote MCP run over HTTPS.
-    </p>
-  </li>
-  <li>
-    <p>
-      <strong>Add optional media and alert integrations incrementally.</strong>{" "}
-      Text-only scheduling works immediately. When you are ready for
-      original-byte SigV4 media uploads, add <code>S3_BUCKET</code>,{" "}
-      <code>S3_ENDPOINT</code>, <code>S3_PUBLIC_BASE_URL</code>,{" "}
-      <code>S3_ACCESS_KEY_ID</code>, and <code>S3_SECRET_ACCESS_KEY</code> (R2,
-      S3, or MinIO) to <code>.env</code>. With <code>RESEND_API_KEY</code> and{" "}
-      <code>PEAL_EMAIL_FROM</code> set, team invites and 7-day / 3-day OAuth
-      token-expiry reminders also work out of the box.
-    </p>
-  </li>
-</Steps>
+Clone the repository, create a `.env` file with fresh secrets, and start it. Replace the addresses, the Resend key, and the sender first.
 
 <CodeBlock
-  filename="deploy.sh"
+  filename="terminal"
   frame="terminal"
   lang="bash"
   code={`git clone https://github.com/peal-social/peal.git
 cd peal
-
-# Generate and persist unique secrets in .env (automatically loaded by docker compose)
 
 umask 077
 cat <<EOF > .env
 POSTGRES_PASSWORD=$(openssl rand -hex 24)
 BETTER_AUTH_SECRET=$(openssl rand -hex 32)
 PEAL_ENCRYPTION_KEY=$(openssl rand -hex 32)
-PEAL_APP_URL=https://peal.yourdomain.com
-PEAL_API_URL=https://peal.yourdomain.com
-
-# Required for email/password sign-in in production (NODE_ENV=production requires email verification).
-
-# Omit only if you configure GitHub or Google OAuth sign-in in .env instead.
-
+PEAL_APP_URL=https://peal.example.com
+PEAL_API_URL=https://peal.example.com
 RESEND_API_KEY=<your-resend-api-key>
-PEAL_EMAIL_FROM="Peal <no-reply@yourdomain.com>"
+PEAL_EMAIL_FROM="Peal <no-reply@example.com>"
 EOF
 chmod 600 .env
 
-# Start postgres:18 and the unified peal container
-
 docker compose up -d
 
-# Verify readiness (PostgreSQL connectivity & schema readiness; /healthz is lightweight liveness)
+# Answers 200 once the app and the database are ready
 
 curl -sf http://127.0.0.1:3001/readyz`}
 />
 
-The Docker image runs with `NODE_ENV=production`, which requires email verification for email/password sign-in: keep `RESEND_API_KEY` (and `PEAL_EMAIL_FROM`) in `.env` so verification emails send, or configure GitHub/Google OAuth sign-in (`GITHUB_CLIENT_ID`/`GITHUB_CLIENT_SECRET` or `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`). All optional OAuth, S3, and email variables are already forwarded in `docker-compose.yaml` using `${VAR:-}` syntax—add them to `.env` or pass `--env-file` without editing the Compose file. See the full [Environment Variables reference](/docs/environment-variables) for every accepted key.
+Then point your domain at port `3001` through a reverse proxy that handles HTTPS, such as Caddy. Social networks only send people back to secure addresses, so don't skip this.
 
-## Protecting Encrypted Tokens with `PEAL_ENCRYPTION_KEY`
+If you sign in with GitHub or Google, you can leave out the Resend key. The [setup guide](/docs/self-hosting) covers both.
 
-Peal encrypts stored social OAuth tokens, Meta and Google Ads credentials, and webhook signing secrets at rest inside PostgreSQL using `PEAL_ENCRYPTION_KEY`. Because the database backup alone is useless without the key, a leaked SQL dump cannot be replayed against your connected accounts.
-
-<Callout tone="warning" title="Store PEAL_ENCRYPTION_KEY outside the database">
-  Keep <code>PEAL_ENCRYPTION_KEY</code> and <code>BETTER_AUTH_SECRET</code> in
-  your host secret manager (never commit them to Git and never store them inside
-  your PostgreSQL backup bucket). Losing <code>PEAL_ENCRYPTION_KEY</code>{" "}
-  invalidates encrypted OAuth tokens and requires reconnecting social and ad
-  accounts.
+<Callout tone="warning" title="Keep a copy of PEAL_ENCRYPTION_KEY">
+  It protects the tokens of your connected accounts, and it isn't stored in the
+  database. If you lose it, you'll have to connect every account again. Save
+  your `.env` file somewhere other than the server.
 </Callout>
 
-## Connecting Remote MCP Over Streamable HTTP
+## Connect your networks
 
-Your self-hosted server exposes the exact same Streamable HTTP Remote MCP endpoint at `https://peal.yourdomain.com/api/mcp`, together with RFC 9728 OAuth 2.1 discovery at `https://peal.yourdomain.com/.well-known/oauth-protected-resource`. Agents connecting to your self-hosted workspace (`ws_northstar`) inherit the identical 17-tool allowlist and 7 structurally omitted human-only ad and billing mutations.
+Each network needs its own app, registered in your name. You only need the ones you plan to use, and [the guide](/docs/self-hosting/platform-apps) walks through each one. Images and video also need S3-compatible storage, such as Cloudflare R2 or MinIO.
+
+Because you use your own X app, links in X posts work without any extra setting. X bills you for them directly.
+
+## Connect your agent
+
+Your server has its own MCP address. Add it to your agent the way you'd add ours:
 
 <CodeBlock
-  filename="mcp.json"
+  filename=".cursor/mcp.json"
   lang="json"
   code={`{
   "mcpServers": {
-    "peal-self-hosted": {
-      "type": "http",
-      "url": "https://peal.yourdomain.com/api/mcp"
+    "peal": {
+      "url": "https://peal.example.com/api/mcp"
     }
   }
 }`}
 />
 
-For headless CI workflows or non-OAuth MCP runners, issue a scoped API key (`peal_sk_...`) from Workspace Settings and pass `Authorization: Bearer $PEAL_API_KEY`. Remember that `workspace:write` does not grant `workspace:publish`, and `ApproveAdChange` always requires a human browser session.
+The same rules apply here. An agent can draft, schedule, and suggest ad changes. Approving an ad change still takes an owner who is signed in.
 
-## Backups and Zero-Drama Upgrades
+## Back up and upgrade
 
-Because all durable state lives in PostgreSQL 18 (with media bytes in your own S3/R2 bucket), backups and upgrades stay single-line operations:
+There's one command for each:
 
 <CodeBlock
-  filename="backup-and-upgrade.sh"
+  filename="terminal"
   frame="terminal"
   lang="bash"
-  code={`# Logical backup of PostgreSQL 18 state
+  code={`# Back up the database
 docker compose exec -T postgres pg_dump -U "\${POSTGRES_USER:-peal}" "\${POSTGRES_DB:-peal}" > "peal-backup-$(date +%F).sql"
 
-# Pull latest release image and restart with automatic schema migration
+# Upgrade to the latest version
 
 docker compose pull && docker compose up -d`}
 />
 
-Pin `PEAL_IMAGE` to a specific version tag (for example `ghcr.io/peal-social/peal:v2.0.0`) if you prefer controlled upgrades, or set `DATABASE_URL` to point the `peal` container at an existing managed PostgreSQL 18 instance.
+Peal updates the database when it starts. If you'd rather choose when to upgrade, set `PEAL_IMAGE` to a specific release.
+
+Before you store backups somewhere else, read [Run and maintain Peal](/docs/self-hosting/operate). It explains how to encrypt them, and how long you can keep data from YouTube and X.
 
 <CtaBand
   variant="inline"
-  tone="default"
-  eyebrow="Self-host reference"
-  title="Explore every environment variable and MCP scope"
-  subtitle="Review the generated variable catalog and configure only the social, ads, and storage integrations your team needs."
-  primaryCta={{
-    href: "/docs/environment-variables",
-    label: "Environment variables",
-  }}
+  title="Install Peal on your server"
+  subtitle="The guide takes you from an empty server to your first post."
+  primaryCta={{ href: "/docs/self-hosting", label: "Read the guide" }}
   secondaryCta={{
-    href: "/docs/mcp",
-    label: "Remote MCP docs",
+    href: "/docs/environment-variables",
+    label: "See every setting",
   }}
-  footnotes={["2 containers", "postgres:18", "Zero Redis or Temporal"]}
 />

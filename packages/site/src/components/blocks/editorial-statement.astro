@@ -2,23 +2,21 @@
 import SectionFrame from "./section-frame.astro";
 
 export interface Props {
-  eyebrow: string;
-  leadText: string;
-  mutedText: string;
+  /** Paragraphs, each a list of lines. The first paragraph is the brightest. */
+  paragraphs: readonly (readonly string[])[];
 }
 
-const { eyebrow, leadText, mutedText } = Astro.props;
+const { paragraphs } = Astro.props;
 ---
 
-<SectionFrame innerClass="px-[30px] py-[160px] sm:py-[200px]">
-  <div class="mx-auto flex max-w-[500px] flex-col items-start gap-[30px]">
-    <span class="border-border text-foreground inline-flex h-[30px] items-center rounded-full border bg-transparent px-3 text-[14px] leading-[1.4] font-normal tracking-[-0.02em]">
-      {eyebrow}
-    </span>
-
-    <p class="text-[24px] leading-[1.2] font-medium tracking-[-0.02em]">
-      <span class="text-foreground">{leadText}</span>{" "}
-      <span class="text-muted-foreground">{mutedText}</span>
-    </p>
+<SectionFrame innerClass="px-gutter py-[88px] sm:py-[120px] lg:py-[160px]">
+  <div class="max-w-[680px] space-y-7 text-[24px] leading-[1.25] font-medium tracking-[-0.025em] sm:space-y-9 sm:text-[34px] lg:mx-auto">
+    {paragraphs.map((lines, index) => (
+      <p class:list={["text-pretty", index === 0 ? "text-foreground" : "text-muted-foreground"]}>
+        {lines.map((line) => (
+          <><span class="sm:block">{line}</span>{" "}</>
+        ))}
+      </p>
+    ))}
   </div>
 </SectionFrame>

@@ -1,0 +1,78 @@
+---
+import type { Testimonial } from "../../lib/testimonials.ts";
+import SectionFrame from "./section-frame.astro";
+import SectionHeader from "./section-header.astro";
+
+export interface Props {
+  items: readonly Testimonial[];
+  title?: string;
+}
+
+const { items, title = "What it's like to work with Peal" } = Astro.props;
+
+// With three or more, the first quote takes two columns and two rows beside the next two.
+const hasLead = items.length >= 3;
+
+const gridClass = [
+  "grid-cols-1",
+  items.length > 1 && "md:grid-cols-2",
+  hasLead && "lg:grid-cols-3",
+];
+---
+
+<SectionFrame id="testimonials" innerClass="pt-16 sm:pt-[84px]">
+  <div class="px-gutter pb-12 sm:pb-[72px]">
+    <SectionHeader title={title} />
+  </div>
+
+  <div class="border-border overflow-hidden border-t">
+    <div class:list={["-mr-px -mb-px grid", gridClass]}>
+      {items.map((item, index) => {
+        const isLead = index === 0 && items.length !== 2;
+
+        return (
+          <figure
+            class:list={[
+              "border-border flex flex-col justify-between gap-10 border-r border-b p-gutter",
+              isLead && hasLead && "md:col-span-2 lg:row-span-2",
+              isLead && "min-h-[320px]",
+            ]}
+          >
+            <blockquote
+              class:list={[
+                "text-foreground tracking-[-0.025em] text-pretty",
+                isLead
+                  ? "max-w-[660px] text-[24px] leading-[1.3] font-medium lg:text-[30px]"
+                  : "text-[17px] leading-[1.5]",
+              ]}
+            >
+              “{item.quote}”
+            </blockquote>
+            <figcaption class="text-[14.5px] leading-[1.35] tracking-[-0.015em]">
+              <span class="flex items-center gap-3">
+                <img
+                  src={item.photo}
+                  alt=""
+                  width="80"
+                  height="80"
+                  loading="lazy"
+                  decoding="async"
+                  class:list={[
+                    "rounded-full object-cover",
+                    isLead ? "size-[52px]" : "size-10",
+                  ]}
+                />
+                <span>
+                  <span class="text-foreground block font-medium">{item.name}</span>
+                  <span class="text-muted-foreground block">
+                    {item.role}, {item.company}
+                  </span>
+                </span>
+              </span>
+            </figcaption>
+          </figure>
+        );
+      })}
+    </div>
+  </div>
+</SectionFrame>

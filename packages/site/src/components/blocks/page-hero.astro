@@ -1,10 +1,13 @@
 ---
 import { cn } from "@peal/ui/tokens";
 
+import AsciiField from "../primitives/ascii-field.astro";
 import SectionFrame from "./section-frame.astro";
 
 export interface Props {
+  ascii?: boolean;
   class?: string;
+  compact?: boolean;
   eyebrow?: string;
   maxWidth?: "narrow" | "wide";
   metaLines?: readonly string[];
@@ -13,7 +16,9 @@ export interface Props {
 }
 
 const {
+  ascii = true,
   class: className,
+  compact = false,
   eyebrow,
   maxWidth = "narrow",
   metaLines = [],
@@ -26,13 +31,27 @@ const stackMaxWidthClass =
 ---
 
 <SectionFrame
-  grid="radial"
   borderBottom={false}
   innerClass={cn(
-    "px-[20px] py-[112px] text-center sm:px-[30px] sm:py-[140px] lg:py-[160px]",
+    compact
+      ? "px-gutter pt-[44px] pb-[20px] text-center  sm:pt-[52px] sm:pb-[20px]"
+      : "px-gutter py-[112px] text-center  sm:py-[140px] lg:py-[160px]",
     className
   )}
 >
+  {ascii && (
+    <Fragment slot="backdrop">
+      <AsciiField variant="subpage-horizon" />
+      <div
+        class={cn(
+          "absolute inset-0",
+          compact
+            ? "bg-[radial-gradient(96%_88%_at_50%_46%,var(--background)_64%,color-mix(in_srgb,var(--background)_90%,transparent)_82%,transparent_100%)]"
+            : "bg-[radial-gradient(64%_76%_at_50%_46%,var(--background)_42%,color-mix(in_srgb,var(--background)_76%,transparent)_68%,transparent_100%)]"
+        )}
+      ></div>
+    </Fragment>
+  )}
   <div
     class={cn(
       "mx-auto flex flex-col items-center gap-4",
@@ -50,7 +69,7 @@ const stackMaxWidthClass =
     </h1>
 
     {subtitle !== undefined && (
-      <p class="text-muted-foreground mx-auto max-w-[440px] text-[18.08px] leading-[1.3] font-normal tracking-[-0.02em]">
+      <p class="text-muted-foreground mx-auto max-w-[440px] text-balance text-[18.08px] leading-[1.3] font-normal tracking-[-0.02em]">
         {subtitle}
       </p>
     )}

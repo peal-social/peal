@@ -1,204 +1,210 @@
 ---
-import type { PealIconName } from "@peal/ui/tokens";
 import { cn } from "@peal/ui/tokens";
 
-import CornerNodes from "./blocks/corner-nodes.astro";
-import HeaderMobileLink from "./header-mobile-link.astro";
+import { legalEntity } from "../lib/legal-entity.ts";
+import type { ProductId } from "../lib/products.ts";
+import NavLink from "./header/nav-link.astro";
+import type { NavColumn } from "./header/nav-list-panel.astro";
+import NavListPanel from "./header/nav-list-panel.astro";
+import NavProductPanel from "./header/nav-product-panel.astro";
 import PealMark from "./peal-mark.astro";
+import BrandLogo from "./primitives/brand-logo.astro";
 import ButtonLink from "./primitives/button-link.astro";
 import Icon from "./primitives/icon.astro";
+import ProductMark from "./primitives/product-mark.astro";
 
 interface Props {
   currentPath?: string;
 }
 
-interface NavCoreProduct {
-  description: string;
-  href: string;
-  icon: PealIconName;
-  id: "publish" | "analytics" | "api";
-  label: string;
-}
-
-interface NavCompactItem {
-  badge?: string;
-  description: string;
-  external?: boolean;
-  href: string;
-  icon: PealIconName;
-  label: string;
-  support?: boolean;
-}
-
 const { currentPath = "/" } = Astro.props;
 const normalizedPath = currentPath.replace(/\/+$/u, "") || "/";
 
-const productCore: readonly NavCoreProduct[] = [
+const signUpHref = "https://app.peal.social/onboarding/welcome";
+const logInHref = "https://app.peal.social/login";
+
+const mobileProducts: readonly {
+  readonly href: string;
+  readonly label: string;
+  readonly product: ProductId;
+}[] = [
+  { href: "/#publish", label: "Peal Publish", product: "publish" },
+  { href: "/#ads", label: "Peal Ads", product: "ads" },
+  { href: "/#analytics", label: "Peal Analytics", product: "analytics" },
+  { href: "/#agents", label: "Peal Agents", product: "agents" },
+];
+
+const solutions: readonly NavColumn[] = [
   {
-    description: "Schedule and pre-flight validate posts across 8 social networks",
-    href: "/#publish",
-    icon: "calendar",
-    id: "publish",
-    label: "Peal Publish",
+    heading: "Who it's for",
+    items: [
+      {
+        description: "Plan posts together, agents included",
+        href: "/docs/quickstart",
+        icon: "users",
+        label: "Marketing teams",
+      },
+      {
+        description: "Clients approve posts from a link",
+        href: "/docs/guides/review-and-approval",
+        icon: "building2",
+        label: "Agencies",
+      },
+      {
+        description: "Add publishing to your own app",
+        href: "/docs/developers/customer-accounts",
+        icon: "appWindow",
+        label: "Product teams",
+      },
+    ],
   },
   {
-    description: "Organic metrics and human-approved Meta and Google Ads control",
-    href: "/#analytics",
-    icon: "barChart3",
-    id: "analytics",
-    label: "Peal Analytics",
+    heading: "Where it runs",
+    items: [
+      {
+        description: "We host it, and you can start free",
+        href: "/docs/plans-and-limits",
+        icon: "globe",
+        label: "Peal Cloud",
+      },
+      {
+        description: "Free on your own server",
+        href: "/docs/self-hosting",
+        icon: "server",
+        label: "Self-hosted",
+      },
+    ],
   },
   {
-    description: "OpenAPI HTTP control plane, CLI, and Apache-2.0 SDKs",
-    href: "/docs/sdk-and-api",
-    icon: "code",
-    id: "api",
-    label: "Peal API",
+    heading: "Build with it",
+    items: [
+      { href: "/docs/mcp", icon: "bot", label: "MCP server" },
+      {
+        href: "/docs/developers/typescript",
+        icon: { logo: "typescript" },
+        label: "TypeScript",
+      },
+      {
+        href: "/docs/developers/python",
+        icon: { logo: "python" },
+        label: "Python",
+      },
+      { href: "/docs/developers/cli", icon: "terminal", label: "Command line" },
+    ],
   },
 ];
 
-const productSmall: readonly NavCompactItem[] = [
+const resources: readonly NavColumn[] = [
   {
-    description: "8 social networks, Meta and Google Ads v26, and S3/R2 storage",
-    href: "/docs/platforms",
-    icon: "layers",
-    label: "Peal Integrations",
+    heading: "Learn",
+    items: [
+      {
+        description: "Set up Peal and learn how it works",
+        href: "/docs",
+        icon: "bookOpen",
+        label: "Docs",
+      },
+      {
+        description: "Every endpoint, with examples",
+        href: "/docs/api-reference",
+        icon: "code",
+        label: "API reference",
+      },
+      {
+        description: "What each network allows",
+        href: "/docs/platforms",
+        icon: "layers",
+        label: "Platform limits",
+      },
+    ],
   },
   {
-    badge: "MCP",
-    description: "Remote MCP server and Agent Skills for AI workflows",
-    href: "/docs/mcp",
-    icon: "bot",
-    label: "Peal Agents (MCP)",
-  },
-];
-
-const solutionsStage: readonly NavCompactItem[] = [
-  {
-    description: "Scheduling and pre-flight checks starting at $0/mo",
-    href: "/pricing",
-    icon: "user",
-    label: "Creator",
-  },
-  {
-    description: "Zero-login /review and /connect links for client approvals",
-    href: "/#features",
-    icon: "users",
-    label: "Agency",
+    heading: "What's new",
+    items: [
+      {
+        description: "What we shipped, and when",
+        href: "/changelog",
+        icon: "sparkles",
+        label: "Changelog",
+      },
+      {
+        description: "Posts from the team",
+        href: "/blog",
+        icon: "fileText",
+        label: "Blog",
+      },
+    ],
   },
   {
-    description: "2-container Docker self-host (AGPL-3.0) or flat Scale USD",
-    href: "/docs/self-hosting",
-    icon: "building2",
-    label: "Enterprise",
-  },
-];
-
-const solutionsSdk: readonly NavCompactItem[] = [
-  {
-    badge: "Apache-2.0",
-    description: "@peal-social/sdk typed client",
-    href: "/docs/developers/typescript",
-    icon: "fileCode",
-    label: "TypeScript",
-  },
-  {
-    badge: "Apache-2.0",
-    description: "peal-social typed Python client",
-    href: "/docs/developers/python",
-    icon: "terminal",
-    label: "Python",
-  },
-];
-
-const resourcesLinks: readonly NavCompactItem[] = [
-  {
-    description: "Quickstarts, API reference, and self-hosting guides",
-    href: "/docs",
-    icon: "bookOpen",
-    label: "Docs",
-  },
-  {
-    description: "Engineering deep dives, product stories, and guides",
-    href: "/blog",
-    icon: "fileText",
-    label: "Blog",
-  },
-  {
-    description: "Product announcements and version releases",
-    href: "/changelog",
-    icon: "megaphone",
-    label: "Changelog",
-  },
-  {
-    badge: "Crisp",
-    description: "Live technical help and community support",
-    external: true,
-    href: "https://github.com/peal-social/peal/discussions",
-    icon: "shieldCheck",
-    label: "Support",
-    support: true,
+    heading: "Get help",
+    items: [
+      {
+        description: "Ask the team anything",
+        href: `mailto:${legalEntity.email}`,
+        icon: "messageCircle",
+        label: "Chat with us",
+        support: true,
+      },
+      {
+        description: "Suggest an idea or vote on one",
+        external: true,
+        href: "https://github.com/peal-social/peal/discussions",
+        icon: { logo: "github" },
+        label: "Discussions",
+      },
+      {
+        description: "Talk with us and other users",
+        external: true,
+        href: "https://discord.gg/VBZ5pPT9ss",
+        icon: { logo: "discord" },
+        label: "Discord",
+      },
+      {
+        description: "Is Peal up right now?",
+        external: true,
+        href: "https://status.peal.social",
+        icon: "circleCheck",
+        label: "Status",
+      },
+    ],
   },
 ];
 
-const allTrackedHrefs: readonly string[] = [
-  "/pricing",
-  ...productCore.map((item) => item.href),
-  ...productSmall.map((item) => item.href),
-  ...solutionsStage.map((item) => item.href),
-  ...solutionsSdk.map((item) => item.href),
-  ...resourcesLinks.map((item) => item.href),
-];
+const listMenus = [
+  { columns: solutions, id: "solutions", label: "Solutions" },
+  { columns: resources, id: "resources", label: "Resources" },
+] as const;
 
-// Longest exact-segment prefix match ensures at most one active nav item per route.
-let activeHref: string | null = null;
-let activeLength = -1;
+const hrefsOf = (columns: readonly NavColumn[]): readonly string[] =>
+  columns.flatMap((column) => column.items.map((item) => item.href));
 
-for (const href of allTrackedHrefs) {
-  if (
-    href === "/" ||
-    href.startsWith("/#") ||
-    href.startsWith("http") ||
-    href.includes("#")
-  ) {
-    continue;
-  }
+// The longest matching path wins, so at most one link is marked as the current page.
+const activeHref =
+  ["/pricing", "/docs/sdk-and-api", ...hrefsOf(solutions), ...hrefsOf(resources)]
+    .filter(
+      (href) =>
+        href.startsWith("/") &&
+        (normalizedPath === href || normalizedPath.startsWith(`${href}/`))
+    )
+    .toSorted((left, right) => right.length - left.length)[0] ?? null;
 
-  const target = href.replace(/\/+$/u, "");
+const isActiveIn = (columns: readonly NavColumn[]): boolean =>
+  activeHref !== null && hrefsOf(columns).includes(activeHref);
 
-  const matches =
-    normalizedPath === target || normalizedPath.startsWith(`${target}/`);
+const triggerClass =
+  "text-muted-foreground hover:text-foreground aria-expanded:bg-surface-pill aria-expanded:text-foreground focus-visible:ring-peal-blue-accent inline-flex h-[34px] cursor-pointer items-center gap-1 rounded-full px-3 text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none";
 
-  if (matches && target.length > activeLength) {
-    activeHref = href;
-    activeLength = target.length;
-  }
-}
-
-const isProductActive =
-  activeHref === "/docs/sdk-and-api" ||
-  activeHref === "/docs/platforms" ||
-  activeHref === "/docs/mcp";
-
-const isSolutionsActive =
-  activeHref === "/docs/self-hosting" ||
-  activeHref === "/docs/developers/typescript" ||
-  activeHref === "/docs/developers/python";
-
-const isResourcesActive =
-  activeHref === "/docs" ||
-  activeHref === "/blog" ||
-  activeHref === "/changelog";
-
-const isPricingActive = activeHref === "/pricing";
+// Every menu opens in the same place at the same size. The transparent strip above keeps it open
+// while the pointer travels from the trigger to the panel.
+const panelClass =
+  "peal-nav-panel border-border bg-card absolute inset-x-[30px] top-[calc(100%+8px)] z-50 rounded-[16px] border p-3 before:absolute before:inset-x-0 before:-top-[27px] before:h-[27px] before:content-['']";
 ---
 
 <header class="peal-site-header border-border bg-background/80 sticky top-0 z-40 h-[70px] border-b backdrop-blur-[20px]">
-  <div class="border-border relative mx-auto flex h-full max-w-[1180px] items-center justify-between gap-5 border-x px-[20px] sm:px-[30px]">
-    <!-- Brand lockup -->
+  <div class="border-border relative mx-auto flex h-full max-w-[1180px] items-center justify-between gap-5 border-x px-gutter ">
     <a
       href="/"
-      class="focus-visible:ring-peal-blue-accent focus-visible:ring-offset-background flex shrink-0 items-center gap-1 rounded-full focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
+      class="tap focus-visible:ring-peal-blue-accent focus-visible:ring-offset-background flex shrink-0 items-center gap-1 rounded-full focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none lg:w-[230px]"
     >
       <PealMark idPrefix="header" size={20} decorative />
       <span class="text-foreground text-[20px] leading-none font-medium tracking-[-0.04em]">
@@ -206,13 +212,11 @@ const isPricingActive = activeHref === "/pricing";
       </span>
     </a>
 
-    <!-- Desktop Dub-structured Mega Navbar in Monitor Obsidian styling -->
     <nav
       aria-label="Primary navigation"
       data-desktop-mega-nav
-      class="relative hidden items-center gap-5 lg:flex"
+      class="hidden items-center gap-0.5 lg:flex"
     >
-      <!-- PRODUCT -->
       <div data-nav-group="product">
         <button
           type="button"
@@ -220,405 +224,83 @@ const isPricingActive = activeHref === "/pricing";
           data-slot="button"
           aria-expanded="false"
           aria-controls="nav-panel-product"
-          class={cn(
-            "inline-flex h-[34px] cursor-pointer items-center gap-1 rounded-full px-0 text-[15.04px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)]",
-            "focus-visible:ring-peal-blue-accent focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-offset-4 focus-visible:outline-none",
-            isProductActive
-              ? "text-foreground"
-              : "text-muted-foreground hover:text-foreground aria-expanded:text-foreground"
-          )}
+          class={triggerClass}
         >
-          <span>Product</span>
+          Product
           <Icon
             name="chevronDown"
             size={14}
-            class="transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] [[aria-expanded='true']_&]:rotate-180"
+            class="transition-transform duration-200 [[aria-expanded='true']_&]:rotate-180"
           />
         </button>
-
         <div
           id="nav-panel-product"
           data-nav-panel="product"
           data-open="false"
           hidden
-          class="peal-nav-panel border-border bg-background/95 absolute top-[calc(100%+18px)] left-1/2 z-50 w-[780px] -translate-x-1/2 border backdrop-blur-[20px] before:absolute before:inset-x-0 before:-top-[19px] before:h-[19px] before:content-['']"
+          class={panelClass}
         >
-          <CornerNodes />
-          <!-- Top 3 Core Cards (Dub 3-col visual cards in Monitor hairline grid) -->
-          <div class="divide-border grid grid-cols-3 divide-x">
-            {productCore.map((item) => {
-              const active = activeHref === item.href;
-
-              return (
-                <a
-                  href={item.href}
-                  aria-current={active ? "page" : undefined}
-                  class="group hover:bg-surface-subtle focus-visible:ring-peal-blue-accent relative flex flex-col justify-between gap-4 p-5 transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
-                >
-                  <div class="space-y-3">
-                    <span class="border-border text-muted-foreground group-hover:text-foreground inline-flex size-8 items-center justify-center rounded-[6px] border bg-[var(--monitor-surface-glass,var(--monitor-surface-subtle))] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)]">
-                      <Icon name={item.icon} size={16} />
-                    </span>
-                    <div>
-                      <span
-                        class={cn(
-                          "block text-[15.04px] leading-[1.3] font-medium tracking-[-0.02em]",
-                          active ? "text-peal-blue-accent" : "text-foreground"
-                        )}
-                      >
-                        {item.label}
-                      </span>
-                      <span class="text-muted-foreground mt-1 block text-xs leading-relaxed tracking-[-0.02em]">
-                        {item.description}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Compact miniature UI telemetry preview per core product */}
-                  <div class="border-border bg-sidebar/90 relative h-20 overflow-hidden border p-3">
-                    {item.id === "publish" && (
-                      <div class="space-y-1 font-mono text-[11px] tracking-[-0.02em] tabular-nums">
-                        <div class="border-border flex items-center justify-between border-b pb-1">
-                          <span class="text-foreground-soft">8/8 networks</span>
-                          <span class="peal-nav-status-ready">Ready</span>
-                        </div>
-                        <div class="text-muted-foreground flex items-center justify-between">
-                          <span>LinkedIn · PDF</span>
-                          <span class="text-foreground">42 MB</span>
-                        </div>
-                        <div class="text-muted-foreground flex items-center justify-between">
-                          <span>X · Guardrail</span>
-                          <span class="text-peal-yellow-accent">$0.20 safe</span>
-                        </div>
-                      </div>
-                    )}
-                    {item.id === "analytics" && (
-                      <div class="flex h-full flex-col justify-between">
-                        <div class="flex items-baseline justify-between">
-                          <span class="text-foreground font-mono text-xs font-medium tracking-[-0.02em] tabular-nums">
-                            Read-only
-                          </span>
-                          <span class="text-muted-foreground font-mono text-[11px] tracking-[-0.02em]">
-                            1d_view_7d_click
-                          </span>
-                        </div>
-                        <svg
-                          viewBox="0 0 180 42"
-                          aria-hidden="true"
-                          class="h-10 w-full"
-                        >
-                          <path
-                            d="M0 36 L28 30 L56 32 L86 20 L118 22 L148 10 L180 6"
-                            fill="none"
-                            stroke="var(--peal-blue-accent)"
-                            stroke-width="1.5"
-                          />
-                          <path
-                            d="M0 36 L28 30 L56 32 L86 20 L118 22 L148 10 L180 6 L180 42 L0 42 Z"
-                            fill="rgb(65 94 238 / 0.14)"
-                          />
-                        </svg>
-                      </div>
-                    )}
-                    {item.id === "api" && (
-                      <div class="space-y-1 font-mono text-[11px] leading-snug tracking-[-0.02em]">
-                        <div class="text-muted-foreground">
-                          <span class="text-peal-blue-accent">POST</span>{" "}
-                          /v1/CreatePost
-                        </div>
-                        <div class="text-muted-foreground">
-                          <span class="text-foreground-soft">import</span>{" "}
-                          &#123; PealClient &#125;
-                        </div>
-                        <div class="text-muted-foreground">
-                          workspace_id: &quot;ws_northstar&quot;
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </a>
-              );
-            })}
-          </div>
-
-          <!-- Bottom 2 Compact Cards (Integrations + Agents MCP) -->
-          <div class="border-border divide-border grid grid-cols-2 divide-x border-t">
-            {productSmall.map((item) => {
-              const active = activeHref === item.href;
-
-              return (
-                <a
-                  href={item.href}
-                  aria-current={active ? "page" : undefined}
-                  class="group hover:bg-surface-subtle focus-visible:ring-peal-blue-accent flex items-center justify-between gap-4 px-5 py-4 transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
-                >
-                  <div class="min-w-0">
-                    <span class="flex items-center gap-2">
-                      <span
-                        class={cn(
-                          "text-[15.04px] leading-none font-medium tracking-[-0.02em]",
-                          active ? "text-peal-blue-accent" : "text-foreground"
-                        )}
-                      >
-                        {item.label}
-                      </span>
-                      {item.badge !== undefined && (
-                        <span class="text-foreground-soft inline-flex h-[21px] items-center rounded-[12px] bg-[var(--monitor-surface-glass,var(--monitor-surface-pill))] px-1.5 font-mono text-[11px] leading-none font-medium tracking-[-0.02em]">
-                          {item.badge}
-                        </span>
-                      )}
-                    </span>
-                    <span class="text-muted-foreground mt-1.5 block text-xs leading-snug tracking-[-0.02em]">
-                      {item.description}
-                    </span>
-                  </div>
-                  <span class="border-border text-muted-foreground group-hover:text-foreground inline-flex size-9 shrink-0 items-center justify-center rounded-[6px] border bg-[var(--monitor-surface-glass,var(--monitor-surface-subtle))] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)]">
-                    <Icon name={item.icon} size={16} />
-                  </span>
-                </a>
-              );
-            })}
-          </div>
+          <NavProductPanel />
         </div>
       </div>
 
-      <!-- SOLUTIONS (Stage + SDK) -->
-      <div data-nav-group="solutions" class="relative">
-        <button
-          type="button"
-          data-nav-trigger="solutions"
-          data-slot="button"
-          aria-expanded="false"
-          aria-controls="nav-panel-solutions"
-          class={cn(
-            "inline-flex h-[34px] cursor-pointer items-center gap-1 rounded-full px-0 text-[15.04px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)]",
-            "focus-visible:ring-peal-blue-accent focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-offset-4 focus-visible:outline-none",
-            isSolutionsActive
-              ? "text-foreground"
-              : "text-muted-foreground hover:text-foreground aria-expanded:text-foreground"
-          )}
-        >
-          <span>Solutions</span>
-          <Icon
-            name="chevronDown"
-            size={14}
-            class="transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] [[aria-expanded='true']_&]:rotate-180"
-          />
-        </button>
-
-        <div
-          id="nav-panel-solutions"
-          data-nav-panel="solutions"
-          data-open="false"
-          hidden
-          class="peal-nav-panel border-border bg-background/95 absolute top-[calc(100%+18px)] left-1/2 z-50 w-[560px] -translate-x-1/2 border backdrop-blur-[20px] before:absolute before:inset-x-0 before:-top-[19px] before:h-[19px] before:content-['']"
-        >
-          <CornerNodes />
-          <div class="divide-border grid grid-cols-[1.35fr_1fr] divide-x">
-            <div class="p-4">
-              <p class="text-muted-foreground px-2 pb-2 text-xs font-medium tracking-[-0.02em]">
-                Stage
-              </p>
-              <div class="space-y-1">
-                {solutionsStage.map((item) => {
-                  const active = activeHref === item.href;
-
-                  return (
-                    <a
-                      href={item.href}
-                      aria-current={active ? "page" : undefined}
-                      class="group hover:bg-surface-subtle focus-visible:ring-peal-blue-accent flex items-start gap-3 p-2 transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none"
-                    >
-                      <span class="border-border text-muted-foreground group-hover:text-foreground mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-[6px] border bg-[var(--monitor-surface-glass,var(--monitor-surface-subtle))] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)]">
-                        <Icon name={item.icon} size={16} />
-                      </span>
-                      <span>
-                        <span
-                          class={cn(
-                            "block text-sm font-medium tracking-[-0.02em]",
-                            active ? "text-peal-blue-accent" : "text-foreground"
-                          )}
-                        >
-                          {item.label}
-                        </span>
-                        <span class="text-muted-foreground mt-0.5 block text-xs leading-snug tracking-[-0.02em]">
-                          {item.description}
-                        </span>
-                      </span>
-                    </a>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div class="p-4">
-              <p class="text-muted-foreground px-2 pb-2 text-xs font-medium tracking-[-0.02em]">
-                SDK
-              </p>
-              <div class="space-y-1">
-                {solutionsSdk.map((item) => (
-                  <a
-                    href={item.href}
-                    class="group hover:bg-surface-subtle focus-visible:ring-peal-blue-accent flex items-start gap-3 p-2 transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none"
-                  >
-                    <span class="border-border text-muted-foreground group-hover:text-foreground mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-[6px] border bg-[var(--monitor-surface-glass,var(--monitor-surface-subtle))] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)]">
-                      <Icon name={item.icon} size={16} />
-                    </span>
-                    <span>
-                      <span class="text-foreground flex items-center gap-2 text-sm font-medium tracking-[-0.02em]">
-                        <span>{item.label}</span>
-                      </span>
-                      <span class="text-muted-foreground mt-0.5 block font-mono text-xs tracking-[-0.02em]">
-                        {item.description}
-                      </span>
-                    </span>
-                  </a>
-                ))}
-              </div>
-            </div>
+      {listMenus.map((menu) => (
+        <div data-nav-group={menu.id}>
+          <button
+            type="button"
+            data-nav-trigger={menu.id}
+            data-slot="button"
+            aria-expanded="false"
+            aria-controls={`nav-panel-${menu.id}`}
+            class={cn(triggerClass, isActiveIn(menu.columns) && "text-foreground")}
+          >
+            {menu.label}
+            <Icon
+              name="chevronDown"
+              size={14}
+              class="transition-transform duration-200 [[aria-expanded='true']_&]:rotate-180"
+            />
+          </button>
+          <div
+            id={`nav-panel-${menu.id}`}
+            data-nav-panel={menu.id}
+            data-open="false"
+            hidden
+            class={panelClass}
+          >
+            <NavListPanel columns={menu.columns} activeHref={activeHref} />
           </div>
         </div>
-      </div>
+      ))}
 
-      <!-- RESOURCES (Minimalist: Docs, Blog, Changelog, Support/Crisp) -->
-      <div data-nav-group="resources" class="relative">
-        <button
-          type="button"
-          data-nav-trigger="resources"
-          data-slot="button"
-          aria-expanded="false"
-          aria-controls="nav-panel-resources"
-          class={cn(
-            "inline-flex h-[34px] cursor-pointer items-center gap-1 rounded-full px-0 text-[15.04px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)]",
-            "focus-visible:ring-peal-blue-accent focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-offset-4 focus-visible:outline-none",
-            isResourcesActive
-              ? "text-foreground"
-              : "text-muted-foreground hover:text-foreground aria-expanded:text-foreground"
-          )}
-        >
-          <span>Resources</span>
-          <Icon
-            name="chevronDown"
-            size={14}
-            class="transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] [[aria-expanded='true']_&]:rotate-180"
-          />
-        </button>
-
-        <div
-          id="nav-panel-resources"
-          data-nav-panel="resources"
-          data-open="false"
-          hidden
-          class="peal-nav-panel border-border bg-background/95 absolute top-[calc(100%+18px)] left-1/2 z-50 w-[480px] -translate-x-1/2 border backdrop-blur-[20px] before:absolute before:inset-x-0 before:-top-[19px] before:h-[19px] before:content-['']"
-        >
-          <CornerNodes />
-          <div class="divide-border grid grid-cols-2 divide-x divide-y">
-            {resourcesLinks.map((item) => {
-              const active = activeHref === item.href;
-
-              return (
-                <a
-                  href={item.href}
-                  target={item.external ? "_blank" : undefined}
-                  rel={item.external ? "noopener noreferrer" : undefined}
-                  data-crisp-support={item.support ? "true" : undefined}
-                  aria-current={active ? "page" : undefined}
-                  class="group hover:bg-surface-subtle focus-visible:ring-peal-blue-accent flex items-start gap-3 p-4 transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
-                >
-                  <span class="border-border text-muted-foreground group-hover:text-foreground mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-[6px] border bg-[var(--monitor-surface-glass,var(--monitor-surface-subtle))] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)]">
-                    <Icon name={item.icon} size={16} />
-                  </span>
-                  <span class="min-w-0">
-                    <span class="flex items-center gap-2">
-                      <span
-                        class={cn(
-                          "text-sm font-medium tracking-[-0.02em]",
-                          active ? "text-peal-blue-accent" : "text-foreground"
-                        )}
-                      >
-                        {item.label}
-                      </span>
-                      {item.badge !== undefined && (
-                        <span class="text-foreground-soft inline-flex h-[21px] items-center rounded-[12px] bg-[var(--monitor-surface-glass,var(--monitor-surface-pill))] px-1.5 font-mono text-[11px] leading-none font-medium tracking-[-0.02em]">
-                          {item.badge}
-                        </span>
-                      )}
-                    </span>
-                    <span class="text-muted-foreground mt-0.5 block text-xs leading-snug tracking-[-0.02em]">
-                      {item.description}
-                    </span>
-                  </span>
-                </a>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-
-      <!-- PRICING -->
       <a
         href="/pricing"
-        aria-current={isPricingActive ? "page" : undefined}
-        class={cn(
-          "inline-flex h-[34px] items-center rounded-full px-0 text-[15.04px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)]",
-          "focus-visible:ring-peal-blue-accent focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-offset-4 focus-visible:outline-none",
-          isPricingActive
-            ? "text-foreground"
-            : "text-muted-foreground hover:text-foreground"
-        )}
+        aria-current={activeHref === "/pricing" ? "page" : undefined}
+        class={cn(triggerClass, activeHref === "/pricing" && "text-foreground")}
       >
         Pricing
       </a>
     </nav>
 
-    <!-- Desktop Right Actions -->
-    <div class="hidden items-center gap-4 lg:flex">
-      <button
-        type="button"
-        data-search-trigger
-        data-slot="icon-button"
-        aria-keyshortcuts="Meta+K Control+K"
-        title="Search (⌘K)"
-        class="border-border bg-surface-subtle text-muted-foreground hover:border-border-node hover:text-foreground focus-visible:ring-peal-blue-accent focus-visible:ring-offset-background inline-flex h-[34px] cursor-pointer items-center gap-2 rounded-full border px-3 text-xs font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
-      >
-        <Icon name="search" size={14} />
-        <span class="sr-only">Search documentation and site</span>
-        <kbd
-          aria-hidden="true"
-          class="text-muted-foreground font-mono text-xs leading-none"
-        >
-          ⌘K
-        </kbd>
-      </button>
-
-      <a
-        href="https://app.peal.social/login"
-        class="text-muted-foreground hover:text-foreground focus-visible:ring-peal-blue-accent focus-visible:ring-offset-background inline-flex h-[34px] items-center rounded-full px-1 text-[15.04px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:ring-offset-4 focus-visible:outline-none"
-      >
+    <div class="hidden items-center justify-end gap-2 lg:flex lg:w-[230px]">
+      <ButtonLink href={logInHref} variant="secondary" size="sm" class="text-[15px]">
         Log in
-      </a>
-
-      <ButtonLink
-        href="https://app.peal.social/onboarding/welcome"
-        variant="primary"
-        size="sm"
-        class="h-[34px] gap-[6px] border-0 px-4 text-[15.04px] leading-none font-medium tracking-[-0.02em]"
-      >
+      </ButtonLink>
+      <ButtonLink href={signUpHref} variant="primary" size="sm" class="text-[15px]">
         Start for free
       </ButtonLink>
     </div>
 
     <!-- Mobile Controls -->
-    <div class="flex items-center gap-1 lg:hidden">
-      <button
-        type="button"
-        data-search-trigger
-        data-slot="icon-button"
-        aria-label="Search documentation and site"
-        class="border-border bg-surface-subtle text-muted-foreground hover:text-foreground focus-visible:ring-peal-blue-accent relative inline-flex size-9 cursor-pointer items-center justify-center rounded-full border transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] after:absolute after:-inset-1.5 after:content-[''] focus-visible:ring-2 focus-visible:outline-none"
+    <div class="group/mobile -mr-2.5 flex items-center gap-1.5 lg:hidden">
+      <ButtonLink
+        href={signUpHref}
+        variant="primary"
+        size="sm"
+        class="text-[15px] group-has-[[data-mobile-menu][open]]/mobile:invisible"
       >
-        <Icon name="search" size={16} />
-      </button>
+        Start for free
+      </ButtonLink>
 
       <details data-mobile-menu class="peal-mobile-menu static">
         <summary
@@ -640,118 +322,91 @@ const isPricingActive = activeHref === "/pricing";
         <div
           id="mobile-nav-drawer"
           data-mobile-drawer
-          class="peal-mobile-drawer border-border bg-background/95 absolute inset-x-0 top-full z-50 flex h-[calc(100dvh-70px)] flex-col justify-between overflow-y-auto border-b px-[30px] pt-4 pb-6 backdrop-blur-[20px]"
+          class="peal-mobile-drawer border-border bg-background absolute inset-x-0 top-full z-50 flex h-[calc(100dvh-70px)] flex-col justify-between overflow-y-auto border-b px-gutter pt-4 pb-6"
         >
-          <nav aria-label="Mobile navigation" class="space-y-2.5">
+          <nav aria-label="Mobile navigation" class="divide-border divide-y">
             <details open class="group">
-              <summary class="text-muted-foreground hover:text-foreground group-open:text-foreground focus-visible:ring-peal-blue-accent flex min-h-[44px] cursor-pointer list-none items-center justify-between rounded-sm text-[24px] leading-[1.2] font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
-                <span>Product</span>
+              <summary class="text-muted-foreground hover:text-foreground group-open:text-foreground focus-visible:ring-peal-blue-accent flex min-h-[52px] cursor-pointer list-none items-center justify-between rounded-sm text-[22px] leading-[1.2] font-medium tracking-[-0.03em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
+                Product
                 <Icon
                   name="chevronDown"
                   size={18}
-                  class="text-muted-foreground transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-open:rotate-180"
+                  class="transition-transform duration-200 group-open:rotate-180"
                 />
               </summary>
-              <div class="border-border mt-1 space-y-1 border-l pb-3 pl-4">
-                {[...productCore, ...productSmall].map((item) => (
-                  <HeaderMobileLink
-                    href={item.href}
-                    icon={item.icon}
-                    label={item.label}
-                    description={item.description}
-                    active={activeHref === item.href}
-                  />
+              <ul class="grid grid-cols-1 gap-1 pb-4">
+                {mobileProducts.map((item) => (
+                  <li>
+                    <a
+                      href={item.href}
+                      data-slot="sidebar-link"
+                      class="text-foreground hover:bg-surface-subtle focus-visible:ring-peal-blue-accent -mx-2 flex min-h-[46px] items-center gap-3 rounded-[10px] px-2 text-[16px] font-medium tracking-[-0.02em] focus-visible:ring-2 focus-visible:outline-none"
+                    >
+                      <ProductMark product={item.product} />
+                      {item.label}
+                    </a>
+                  </li>
                 ))}
-              </div>
+              </ul>
             </details>
 
-            <details class="group">
-              <summary class="text-muted-foreground hover:text-foreground group-open:text-foreground focus-visible:ring-peal-blue-accent flex min-h-[44px] cursor-pointer list-none items-center justify-between rounded-sm text-[24px] leading-[1.2] font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
-                <span>Solutions</span>
-                <Icon
-                  name="chevronDown"
-                  size={18}
-                  class="text-muted-foreground transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-open:rotate-180"
-                />
-              </summary>
-              <div class="border-border mt-1 space-y-1 border-l pb-3 pl-4">
-                <p class="text-muted-foreground px-2 pt-2 text-xs font-medium tracking-[-0.02em]">
-                  Stage
-                </p>
-                {solutionsStage.map((item) => (
-                  <HeaderMobileLink
-                    href={item.href}
-                    icon={item.icon}
-                    label={item.label}
-                    active={activeHref === item.href}
+            {listMenus.map((menu) => (
+              <details class="group">
+                <summary class="text-muted-foreground hover:text-foreground group-open:text-foreground focus-visible:ring-peal-blue-accent flex min-h-[52px] cursor-pointer list-none items-center justify-between rounded-sm text-[22px] leading-[1.2] font-medium tracking-[-0.03em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
+                  {menu.label}
+                  <Icon
+                    name="chevronDown"
+                    size={18}
+                    class="transition-transform duration-200 group-open:rotate-180"
                   />
-                ))}
-                <p class="text-muted-foreground px-2 pt-3 text-xs font-medium tracking-[-0.02em]">
-                  SDK
-                </p>
-                {solutionsSdk.map((item) => (
-                  <HeaderMobileLink
-                    href={item.href}
-                    icon={item.icon}
-                    label={item.label}
-                  />
-                ))}
-              </div>
-            </details>
-
-            <details class="group">
-              <summary class="text-muted-foreground hover:text-foreground group-open:text-foreground focus-visible:ring-peal-blue-accent flex min-h-[44px] cursor-pointer list-none items-center justify-between rounded-sm text-[24px] leading-[1.2] font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
-                <span>Resources</span>
-                <Icon
-                  name="chevronDown"
-                  size={18}
-                  class="text-muted-foreground transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-open:rotate-180"
-                />
-              </summary>
-              <div class="border-border mt-1 space-y-1 border-l pb-3 pl-4">
-                {resourcesLinks.map((item) => (
-                  <HeaderMobileLink
-                    href={item.href}
-                    icon={item.icon}
-                    label={item.label}
-                    external={item.external}
-                    support={item.support}
-                    active={activeHref === item.href}
-                  />
-                ))}
-              </div>
-            </details>
+                </summary>
+                <div class="space-y-4 pb-5">
+                  {menu.columns.map((column) => (
+                    <div>
+                      <p class="text-muted-foreground pb-1 text-[13px] leading-none tracking-[-0.01em]">
+                        {column.heading}
+                      </p>
+                      <ul>
+                        {column.items.map((item) => (
+                          <li>
+                            <NavLink
+                              item={item}
+                              activeHref={activeHref}
+                              class="text-foreground hover:bg-surface-subtle focus-visible:ring-peal-blue-accent -mx-2 flex min-h-[46px] items-center gap-3 rounded-[10px] px-2 text-[16px] font-medium tracking-[-0.02em] focus-visible:ring-2 focus-visible:outline-none"
+                            >
+                              <span class="text-muted-foreground inline-flex w-[26px] justify-center">
+                                {typeof item.icon === "string" ? (
+                                  <Icon name={item.icon} size={17} />
+                                ) : (
+                                  <BrandLogo logo={item.icon.logo} size={17} />
+                                )}
+                              </span>
+                              {item.label}
+                            </NavLink>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+              </details>
+            ))}
 
             <a
               href="/pricing"
               data-slot="sidebar-link"
-              aria-current={isPricingActive ? "page" : undefined}
-              class={cn(
-                "focus-visible:ring-peal-blue-accent flex min-h-[44px] items-center rounded-sm text-[24px] leading-[1.2] font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none",
-                isPricingActive
-                  ? "text-foreground"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
+              aria-current={activeHref === "/pricing" ? "page" : undefined}
+              class="text-muted-foreground hover:text-foreground aria-[current]:text-foreground focus-visible:ring-peal-blue-accent flex min-h-[52px] items-center rounded-sm text-[22px] leading-[1.2] font-medium tracking-[-0.03em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
             >
               Pricing
             </a>
           </nav>
 
-          <div class="border-border mt-6 grid grid-cols-1 gap-2.5 border-t pt-5 sm:grid-cols-2">
-            <ButtonLink
-              href="https://app.peal.social/login"
-              variant="secondary"
-              size="md"
-              class="h-[40px] w-full gap-[6px] border-0 text-[15.04px] leading-none font-medium tracking-[-0.02em]"
-            >
+          <div class="border-border mt-6 grid grid-cols-2 gap-2.5 border-t pt-5">
+            <ButtonLink href={logInHref} variant="secondary" size="md" class="w-full">
               Log in
             </ButtonLink>
-            <ButtonLink
-              href="https://app.peal.social/onboarding/welcome"
-              variant="primary"
-              size="md"
-              class="h-[40px] w-full gap-[6px] border-0 text-[15.04px] leading-none font-medium tracking-[-0.02em]"
-            >
+            <ButtonLink href={signUpHref} variant="primary" size="md" class="w-full">
               Start for free
             </ButtonLink>
           </div>
@@ -773,15 +428,6 @@ const isPricingActive = activeHref === "/pricing";
   .peal-nav-panel[data-open="true"] {
     animation: peal-nav-panel-in 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
-
-  .peal-nav-status-ready {
-    color: #047857;
-  }
-
-  :global(.dark) .peal-nav-status-ready {
-    color: #4cc38a;
-  }
-
   .peal-hamburger-bar {
     position: absolute;
     right: 0;
@@ -863,10 +509,6 @@ const isPricingActive = activeHref === "/pricing";
     closeTimer: number | null;
   }
 
-  interface WindowWithCrisp extends Window {
-    $crisp?: unknown[];
-  }
-
   let headerController: AbortController | null = null;
 
   const isFocusableVisible = (el: HTMLElement): boolean => {
@@ -903,10 +545,6 @@ const isPricingActive = activeHref === "/pricing";
       "[data-desktop-mega-nav]"
     );
 
-    const searchTriggers = document.querySelectorAll<HTMLButtonElement>(
-      "[data-search-trigger]"
-    );
-
     let savedOverflow = "";
 
     const syncMenuState = (): void => {
@@ -940,35 +578,6 @@ const isPricingActive = activeHref === "/pricing";
         menu.querySelector<HTMLElement>("summary")?.focus();
       }
     };
-
-    for (const trigger of searchTriggers) {
-      trigger.addEventListener(
-        "click",
-        () => {
-          closeMobileMenu(false);
-          window.dispatchEvent(new CustomEvent("peal:open-search"));
-        },
-        { signal }
-      );
-    }
-
-    // Optional Crisp live chat hook when window.$crisp is present
-    for (const supportLink of document.querySelectorAll<HTMLAnchorElement>(
-      "[data-crisp-support]"
-    )) {
-      supportLink.addEventListener(
-        "click",
-        (event) => {
-          const crispWindow: WindowWithCrisp = window;
-
-          if (Array.isArray(crispWindow.$crisp)) {
-            event.preventDefault();
-            crispWindow.$crisp.push(["do", "chat:open"]);
-          }
-        },
-        { signal }
-      );
-    }
 
     // Desktop Dub-style hover + click + keyboard mega menu controller
     if (desktopNav !== null) {

@@ -38,7 +38,7 @@ const categoryTabs: readonly BlogCategoryTab[] = [
 
 <BaseLayout
   title="Blog"
-  description="Read announcements, engineering deep dives, and self-hosting guides from the Peal team."
+  description="What the Peal team is building, and why."
 >
   <Fragment slot="head">
     <link
@@ -51,8 +51,8 @@ const categoryTabs: readonly BlogCategoryTab[] = [
 
   <PageHero
     title="Blog"
-    subtitle="Read announcements, engineering deep dives, and technical guides from the Peal team."
-    class="pt-20 pb-24 sm:pt-[90px] sm:pb-[140px]"
+    subtitle="What we're building at Peal, and why."
+    class="pt-16 pb-14 sm:pt-[68px] sm:pb-[64px] lg:pt-[72px] lg:pb-[64px]"
   >
     <BlogRssPill />
   </PageHero>
@@ -60,7 +60,7 @@ const categoryTabs: readonly BlogCategoryTab[] = [
   {featuredSummary !== undefined && <BlogFeaturedCard post={featuredSummary} />}
 
   <BlogPostGrid
-    heading="All Posts"
+    heading="All posts"
     categories={categoryTabs}
     posts={summaries}
     cols={3}

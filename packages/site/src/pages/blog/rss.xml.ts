@@ -13,8 +13,7 @@ export const GET = async (context: APIContext) => {
     );
 
   return await rss({
-    description:
-      "Engineering posts, release notes, and self-hosting guides from the Peal team.",
+    description: "News from the Peal team, and how we build it.",
     items: entries.map((entry) => ({
       categories: [entry.data.category, ...entry.data.tags],
       description: entry.data.description,
@@ -23,7 +22,7 @@ export const GET = async (context: APIContext) => {
       title: entry.data.title,
     })),
     site: context.site ?? "https://peal.social",
-    title: "Peal Blog",
+    title: "Peal blog",
     trailingSlash: false,
   });
 };

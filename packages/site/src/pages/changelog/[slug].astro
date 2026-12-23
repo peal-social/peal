@@ -2,7 +2,6 @@
 import { getCollection, render } from "astro:content";
 
 import ChangelogFeedRow from "../../components/blocks/changelog-feed-row.astro";
-import CornerNodes from "../../components/blocks/corner-nodes.astro";
 import PageHero from "../../components/blocks/page-hero.astro";
 import SectionFrame from "../../components/blocks/section-frame.astro";
 import Icon from "../../components/primitives/icon.astro";
@@ -31,7 +30,7 @@ export const getStaticPaths = async () => {
             ? undefined
             : {
                 href: `/changelog/${newer.id}`,
-                label: `${newer.data.version} — ${newer.data.title}`,
+                label: `${newer.data.version}: ${newer.data.title}`,
                 section: "Newer release",
               },
         prev:
@@ -39,7 +38,7 @@ export const getStaticPaths = async () => {
             ? undefined
             : {
                 href: `/changelog/${older.id}`,
-                label: `${older.data.version} — ${older.data.title}`,
+                label: `${older.data.version}: ${older.data.title}`,
                 section: "Previous release",
               },
       },
@@ -56,7 +55,7 @@ const editUrl = `https://github.com/peal-social/peal/blob/main/packages/site/src
 ---
 
 <BaseLayout
-  title={`${entry.data.version} — ${entry.data.title}`}
+  title={`${entry.data.version}: ${entry.data.title}`}
   description={entry.data.summary}
   ogType="article"
 >
@@ -76,15 +75,15 @@ const editUrl = `https://github.com/peal-social/peal/blob/main/packages/site/src
   </Fragment>
 
   <PageHero
-    title="Updates"
-    subtitle="Product announcements, changes, and feature updates across Peal Cloud and self-hosted deployments."
+    title="Changelog"
+    subtitle="What's new in Peal, on the cloud and on your own server."
     class="pt-[110px] pb-[120px] sm:pt-[110px] sm:pb-[160px]"
   />
 
   <SectionFrame
     borderTop
     borderBottom={false}
-    innerClass="flex flex-wrap items-center justify-between gap-3 px-[30px] py-4"
+    innerClass="flex flex-wrap items-center justify-between gap-3 px-gutter py-4"
   >
     <a
       href="/changelog"
@@ -125,13 +124,12 @@ const editUrl = `https://github.com/peal-social/peal/blob/main/packages/site/src
         aria-label="Release navigation"
         class="border-border relative grid min-h-[130px] grid-cols-1 border-t sm:grid-cols-2"
       >
-        <CornerNodes />
 
         {prev !== undefined ? (
           <a
             href={prev.href}
             rel="prev"
-            class="border-border hover:bg-surface-subtle focus-visible:ring-peal-blue-accent flex flex-col items-start justify-center gap-2.5 border-b px-[30px] py-6 text-left transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset sm:border-r sm:border-b-0"
+            class="border-border hover:bg-surface-subtle focus-visible:ring-peal-blue-accent flex flex-col items-start justify-center gap-2.5 border-b px-gutter py-6 text-left transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset sm:border-r sm:border-b-0"
           >
             <span class="text-muted-foreground inline-flex items-center gap-1 text-[15px] leading-none font-medium tracking-[-0.02em]">
               <Icon name="chevronLeft" size={16} class="shrink-0" />
@@ -152,7 +150,7 @@ const editUrl = `https://github.com/peal-social/peal/blob/main/packages/site/src
           <a
             href={next.href}
             rel="next"
-            class="hover:bg-surface-subtle focus-visible:ring-peal-blue-accent flex flex-col items-end justify-center gap-2.5 px-[30px] py-6 text-right transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+            class="hover:bg-surface-subtle focus-visible:ring-peal-blue-accent flex flex-col items-end justify-center gap-2.5 px-gutter py-6 text-right transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
           >
             <span class="text-muted-foreground inline-flex items-center gap-1 text-[15px] leading-none font-medium tracking-[-0.02em]">
               <span>Next</span>

@@ -1,0 +1,86 @@
+---
+import { artLayersFor } from "../../lib/docs-art.ts";
+
+export interface Props {
+  /** Key of an artwork in `docs-art.json`, such as `agents/permissions`. */
+  art: string;
+  class?: string;
+  /** CSS font size of one glyph. The artwork is 60 glyphs wide and 36 rows tall. */
+  size?: string;
+}
+
+const { art, class: className, size = "6px" } = Astro.props;
+const layers = artLayersFor(art);
+
+if (layers.length === 0) {
+  throw new Error(`No ASCII artwork named "${art}" in docs-art.json`);
+}
+---
+
+<div
+  class:list={["peal-ascii-art", className]}
+  style={`--peal-art-size: ${size}`}
+  aria-hidden="true"
+>
+  {layers.map((layer) => (
+    <div class="peal-ascii-art-layer" data-tone={layer.tone} data-glyphs={layer.text}></div>
+  ))}
+</div>
+
+<style>
+  /* The grid keeps the four tone layers on top of each other. */
+  .peal-ascii-art {
+    display: grid;
+    width: 60ch;
+    height: calc(36 * 1.01em);
+    flex-shrink: 0;
+    font-family: var(--font-mono);
+    font-size: var(--peal-art-size);
+    font-weight: 500;
+    line-height: 1.01;
+    letter-spacing: 0;
+    user-select: none;
+  }
+
+  .peal-ascii-art-layer {
+    grid-area: 1 / 1;
+    white-space: pre;
+  }
+
+  /* Drawn by CSS, so the glyphs never count as page text for search, screen readers, or agents. */
+  .peal-ascii-art-layer::before {
+    content: attr(data-glyphs);
+  }
+
+  .peal-ascii-art-layer[data-tone="silver"] {
+    color: #1e243a;
+  }
+
+  .peal-ascii-art-layer[data-tone="blue"] {
+    color: #415eee;
+  }
+
+  .peal-ascii-art-layer[data-tone="lavender"] {
+    color: #9278f5;
+  }
+
+  .peal-ascii-art-layer[data-tone="gold"] {
+    color: #e3a800;
+  }
+
+  :global(.dark) .peal-ascii-art-layer[data-tone="silver"] {
+    color: #f8f9ff;
+  }
+
+  :global(.dark) .peal-ascii-art-layer[data-tone="blue"] {
+    color: #6c83f3;
+  }
+
+  :global(.dark) .peal-ascii-art-layer[data-tone="lavender"] {
+    color: #b9a6ff;
+  }
+
+  :global(.dark) .peal-ascii-art-layer[data-tone="gold"] {
+    color: #ffca00;
+  }
+</style>

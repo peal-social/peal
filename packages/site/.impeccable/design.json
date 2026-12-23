@@ -1,0 +1,569 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-20T18:35:00.000Z",
+  "title": "Design System: Peal",
+  "extensions": {
+    "colorMeta": {
+      "obsidian-canvas": {
+        "role": "neutral",
+        "displayName": "Obsidian Canvas",
+        "canonical": "#000000",
+        "tonalRamp": [
+          "#000000",
+          "#08080a",
+          "#141416",
+          "#1c1c1c",
+          "#2e2e2e",
+          "#52525b",
+          "#8a8a8a",
+          "#f4f4f5"
+        ]
+      },
+      "obsidian-card": {
+        "role": "neutral",
+        "displayName": "Obsidian Card",
+        "canonical": "#08080a",
+        "tonalRamp": [
+          "#000000",
+          "#08080a",
+          "#0d0d0d",
+          "#18181b",
+          "#27272a",
+          "#3f3f46",
+          "#71717a",
+          "#e4e4e7"
+        ]
+      },
+      "obsidian-surface": {
+        "role": "neutral",
+        "displayName": "Obsidian Surface",
+        "canonical": "#0d0d0d",
+        "tonalRamp": [
+          "#000000",
+          "#0d0d0d",
+          "#18181b",
+          "#27272a",
+          "#3f3f46",
+          "#71717a",
+          "#a1a1aa",
+          "#f4f4f5"
+        ]
+      },
+      "obsidian-pill": {
+        "role": "neutral",
+        "displayName": "Obsidian Pill",
+        "canonical": "#1f1f1f",
+        "tonalRamp": [
+          "#0a0a0a",
+          "#171717",
+          "#1f1f1f",
+          "#2e2e2e",
+          "#525252",
+          "#737373",
+          "#d4d4d4",
+          "#f5f5f5"
+        ]
+      },
+      "obsidian-hairline": {
+        "role": "neutral",
+        "displayName": "Obsidian Hairline",
+        "canonical": "#1c1c1c",
+        "tonalRamp": [
+          "#0d0d0d",
+          "#1c1c1c",
+          "#2e2e2e",
+          "#404040",
+          "#666666",
+          "#a3a3a3",
+          "#e5e5e5",
+          "#fafafa"
+        ]
+      },
+      "obsidian-hairline-hover": {
+        "role": "neutral",
+        "displayName": "Obsidian Hairline Hover",
+        "canonical": "#2e2e2e",
+        "tonalRamp": [
+          "#141414",
+          "#2e2e2e",
+          "#454545",
+          "#666666",
+          "#8a8a8a",
+          "#cccccc",
+          "#e5e5e5",
+          "#fafafa"
+        ]
+      },
+      "obsidian-ink": {
+        "role": "neutral",
+        "displayName": "Obsidian Ink",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#18181b",
+          "#3f3f46",
+          "#71717a",
+          "#a1a1aa",
+          "#d4d4d8",
+          "#e4e4e7",
+          "#f4f4f5",
+          "#ffffff"
+        ]
+      },
+      "obsidian-ink-muted": {
+        "role": "neutral",
+        "displayName": "Obsidian Ink Muted",
+        "canonical": "#8a8a8a",
+        "tonalRamp": [
+          "#1c1c1c",
+          "#3a3a3a",
+          "#5c5c5c",
+          "#8a8a8a",
+          "#a8a8a8",
+          "#cccccc",
+          "#e5e5e5",
+          "#f5f5f5"
+        ]
+      },
+      "paper-canvas": {
+        "role": "neutral",
+        "displayName": "Paper Canvas",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#18181b",
+          "#3f3f46",
+          "#71717a",
+          "#a1a1aa",
+          "#d4d4d8",
+          "#e5e5e5",
+          "#fafafa",
+          "#ffffff"
+        ]
+      },
+      "paper-surface": {
+        "role": "neutral",
+        "displayName": "Paper Surface",
+        "canonical": "#fafafa",
+        "tonalRamp": [
+          "#18181b",
+          "#3f3f46",
+          "#71717a",
+          "#a1a1aa",
+          "#d4d4d8",
+          "#e5e5e5",
+          "#f4f4f5",
+          "#fafafa"
+        ]
+      },
+      "paper-pill": {
+        "role": "neutral",
+        "displayName": "Paper Pill",
+        "canonical": "#f0f0f2",
+        "tonalRamp": [
+          "#18181b",
+          "#3f3f46",
+          "#666666",
+          "#94949c",
+          "#c7c7ce",
+          "#e2e2e6",
+          "#f0f0f2",
+          "#fafafa"
+        ]
+      },
+      "paper-hairline": {
+        "role": "neutral",
+        "displayName": "Paper Hairline",
+        "canonical": "#e5e5e5",
+        "tonalRamp": [
+          "#1c1c1c",
+          "#404040",
+          "#666666",
+          "#8a8a8a",
+          "#b3b3b3",
+          "#cccccc",
+          "#e5e5e5",
+          "#f5f5f5"
+        ]
+      },
+      "paper-ink": {
+        "role": "neutral",
+        "displayName": "Paper Ink",
+        "canonical": "#09090b",
+        "tonalRamp": [
+          "#09090b",
+          "#18181b",
+          "#27272a",
+          "#3f3f46",
+          "#666666",
+          "#a1a1aa",
+          "#d4d4d8",
+          "#f4f4f5"
+        ]
+      },
+      "paper-ink-muted": {
+        "role": "neutral",
+        "displayName": "Paper Ink Muted",
+        "canonical": "#666666",
+        "tonalRamp": [
+          "#18181b",
+          "#333333",
+          "#4d4d4d",
+          "#666666",
+          "#8a8a8a",
+          "#b3b3b3",
+          "#d9d9d9",
+          "#f4f4f5"
+        ]
+      },
+      "signal-cobalt": {
+        "role": "primary",
+        "displayName": "Signal Cobalt",
+        "canonical": "#415eee",
+        "tonalRamp": [
+          "#152266",
+          "#1f3194",
+          "#2840bd",
+          "#415eee",
+          "#6c83f3",
+          "#9cb0f8",
+          "#dbe2fd",
+          "#eef1fe"
+        ]
+      },
+      "signal-cobalt-bright": {
+        "role": "primary",
+        "displayName": "Signal Cobalt Bright",
+        "canonical": "#6c83f3",
+        "tonalRamp": [
+          "#152266",
+          "#1f3194",
+          "#2840bd",
+          "#415eee",
+          "#6c83f3",
+          "#9cb0f8",
+          "#dbe2fd",
+          "#eef1fe"
+        ]
+      },
+      "signal-cobalt-deep": {
+        "role": "primary",
+        "displayName": "Signal Cobalt Deep",
+        "canonical": "#2840bd",
+        "tonalRamp": [
+          "#152266",
+          "#1f3194",
+          "#2840bd",
+          "#415eee",
+          "#6c83f3",
+          "#9cb0f8",
+          "#dbe2fd",
+          "#eef1fe"
+        ]
+      },
+      "signal-cobalt-tint": {
+        "role": "primary",
+        "displayName": "Signal Cobalt Tint",
+        "canonical": "#eef1fe",
+        "tonalRamp": [
+          "#152266",
+          "#1f3194",
+          "#2840bd",
+          "#415eee",
+          "#6c83f3",
+          "#9cb0f8",
+          "#dbe2fd",
+          "#eef1fe"
+        ]
+      },
+      "agent-lavender": {
+        "role": "secondary",
+        "displayName": "Agent Lavender",
+        "canonical": "#9278f5",
+        "tonalRamp": [
+          "#281866",
+          "#43289e",
+          "#6747d6",
+          "#9278f5",
+          "#b9a6ff",
+          "#cbbdff",
+          "#e8e1ff",
+          "#f5f2ff"
+        ]
+      },
+      "agent-lavender-bright": {
+        "role": "secondary",
+        "displayName": "Agent Lavender Bright",
+        "canonical": "#b9a6ff",
+        "tonalRamp": [
+          "#281866",
+          "#43289e",
+          "#6747d6",
+          "#9278f5",
+          "#b9a6ff",
+          "#cbbdff",
+          "#e8e1ff",
+          "#f5f2ff"
+        ]
+      },
+      "agent-lavender-tint": {
+        "role": "secondary",
+        "displayName": "Agent Lavender Tint",
+        "canonical": "#f5f2ff",
+        "tonalRamp": [
+          "#281866",
+          "#43289e",
+          "#6747d6",
+          "#9278f5",
+          "#b9a6ff",
+          "#cbbdff",
+          "#e8e1ff",
+          "#f5f2ff"
+        ]
+      },
+      "telemetry-gold": {
+        "role": "tertiary",
+        "displayName": "Telemetry Gold",
+        "canonical": "#ffca00",
+        "tonalRamp": [
+          "#523a00",
+          "#856000",
+          "#b88600",
+          "#e3a800",
+          "#ffca00",
+          "#ffd84d",
+          "#fff3c4",
+          "#fffbeb"
+        ]
+      },
+      "telemetry-gold-deep": {
+        "role": "tertiary",
+        "displayName": "Telemetry Gold Deep",
+        "canonical": "#e3a800",
+        "tonalRamp": [
+          "#523a00",
+          "#856000",
+          "#b88600",
+          "#e3a800",
+          "#ffca00",
+          "#ffd84d",
+          "#fff3c4",
+          "#fffbeb"
+        ]
+      },
+      "status-live-dark": {
+        "role": "semantic",
+        "displayName": "Status Live (Dark)",
+        "canonical": "#4cc38a",
+        "tonalRamp": [
+          "#043d2b",
+          "#065f46",
+          "#047857",
+          "#10b981",
+          "#4cc38a",
+          "#6ee7b7",
+          "#a7f3d0",
+          "#ecfdf5"
+        ]
+      },
+      "status-live-light": {
+        "role": "semantic",
+        "displayName": "Status Live (Light)",
+        "canonical": "#047857",
+        "tonalRamp": [
+          "#043d2b",
+          "#065f46",
+          "#047857",
+          "#10b981",
+          "#4cc38a",
+          "#6ee7b7",
+          "#a7f3d0",
+          "#ecfdf5"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Hero H1 headlines rendered immediately at opacity 1."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Section headers and closing Radar CTA titles."
+      },
+      "headline-sm": {
+        "displayName": "Headline Small",
+        "purpose": "Mobile section headers and compact subpage titles."
+      },
+      "title-lg": {
+        "displayName": "Title Large",
+        "purpose": "Editorial manifesto statements and featured card titles."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Feature split headings and footer update banners."
+      },
+      "body": {
+        "displayName": "Body Lead",
+        "purpose": "Hero subtitles and primary section lead copy."
+      },
+      "body-base": {
+        "displayName": "Body Base",
+        "purpose": "Standard body prose, feature descriptions, and FAQ answers."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Primary navbar items, pill CTAs, and action links."
+      },
+      "body-sm": {
+        "displayName": "Body Small",
+        "purpose": "Compact card copy, dropdown descriptions, and footer links."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Secondary metadata, proof strip captions, and menu subtitles."
+      },
+      "mono-telemetry": {
+        "displayName": "Telemetry Mono",
+        "purpose": "Badges, MCP endpoints, CLI commands, and tabular metrics."
+      },
+      "mono-sm": {
+        "displayName": "Telemetry Mono Small",
+        "purpose": "Compact status tags, rate-card badges, and ASCII glyph rows."
+      },
+      "mono-xs": {
+        "displayName": "Telemetry Mono Micro",
+        "purpose": "Uppercase dropdown section eyebrows and micro chips."
+      }
+    },
+    "shadows": [
+      {
+        "name": "popover-dark",
+        "value": "0 24px 64px rgb(0 0 0 / 0.65)",
+        "purpose": "Floating mega-navbar panels and Connect Peal dropdown in Dark Mode."
+      },
+      {
+        "name": "popover-light",
+        "value": "0 24px 64px rgb(0 0 0 / 0.14)",
+        "purpose": "Floating mega-navbar panels and Connect Peal dropdown in Light Mode."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-peal",
+        "value": "cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "Reveal transitions, chevron rotations, and menu motion."
+      },
+      {
+        "name": "ease-monitor",
+        "value": "cubic-bezier(0.44, 0, 0.56, 1)",
+        "purpose": "Navbar hover transitions and pill button color shifts."
+      }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "split", "value": "810px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "matrix", "value": "1200px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Pill Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "High-contrast monochrome primary pill CTA for Start for free and Dashboard.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\">Start for free</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 16px; border: 0; border-radius: 9999px; background: #ffffff; color: #000000; font-family: Geist, ui-sans-serif, system-ui, sans-serif; font-size: 15px; font-weight: 500; letter-spacing: -0.02em; cursor: pointer; transition: opacity 200ms cubic-bezier(0.44, 0, 0.56, 1), transform 150ms ease; } .ds-btn-primary:hover { opacity: 0.9; } .ds-btn-primary:active { transform: scale(0.98); } .ds-btn-primary:focus-visible { outline: 2px solid #6c83f3; outline-offset: 2px; }"
+    },
+    {
+      "name": "Secondary Pill Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Quiet neutral pill companion button.",
+      "html": "<button class=\"ds-btn-secondary\" type=\"button\">Explore docs</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 16px; border: 0; border-radius: 9999px; background: #1f1f1f; color: #ffffff; font-family: Geist, ui-sans-serif, system-ui, sans-serif; font-size: 15px; font-weight: 500; letter-spacing: -0.02em; cursor: pointer; transition: background-color 200ms cubic-bezier(0.44, 0, 0.56, 1), transform 150ms ease; } .ds-btn-secondary:hover { background: #2a2a2a; } .ds-btn-secondary:active { transform: scale(0.98); } .ds-btn-secondary:focus-visible { outline: 2px solid #6c83f3; outline-offset: 2px; }"
+    },
+    {
+      "name": "Brand Accent Button",
+      "kind": "button",
+      "refersTo": "button-brand",
+      "description": "Signal Cobalt action pill for emphasized publishing flows.",
+      "html": "<button class=\"ds-btn-brand\" type=\"button\">Publish now</button>",
+      "css": ".ds-btn-brand { display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 16px; border: 0; border-radius: 9999px; background: #415eee; color: #ffffff; font-family: Geist, ui-sans-serif, system-ui, sans-serif; font-size: 15px; font-weight: 500; letter-spacing: -0.02em; cursor: pointer; transition: background-color 200ms cubic-bezier(0.44, 0, 0.56, 1), transform 150ms ease; } .ds-btn-brand:hover { background: #2840bd; } .ds-btn-brand:active { transform: scale(0.98); } .ds-btn-brand:focus-visible { outline: 2px solid #6c83f3; outline-offset: 2px; }"
+    },
+    {
+      "name": "Connect Peal Trigger",
+      "kind": "custom",
+      "refersTo": "connect-trigger",
+      "description": "Signature hero pill trigger with stacked Claude, Cursor, OpenAI, and Gemini micro-logos.",
+      "html": "<button class=\"ds-connect-trigger\" type=\"button\"><span class=\"ds-agent-stack\"><span class=\"ds-agent-dot ds-claude\"><svg width=\"11\" height=\"11\" viewBox=\"0 0 24 24\" fill=\"currentColor\"><path d=\"M12 1.5l1.6 7.1 5.9-4.2-4.2 5.9 7.2 1.7-7.2 1.7 4.2 5.9-5.9-4.2-1.6 7.1-1.6-7.1-5.9 4.2 4.2-5.9L1.5 12l7.2-1.7-4.2-5.9 5.9 4.2z\"/></svg></span><span class=\"ds-agent-dot\"><svg width=\"10\" height=\"10\" viewBox=\"0 0 24 24\" fill=\"currentColor\"><path d=\"M12 1.75L21.25 7v10L12 22.25 2.75 17V7L12 1.75z\"/></svg></span><span class=\"ds-agent-dot ds-gemini\"><svg width=\"10\" height=\"10\" viewBox=\"0 0 24 24\" fill=\"currentColor\"><path d=\"M12 1.5c.8 6.1 4.4 9.7 10.5 10.5-6.1.8-9.7 4.4-10.5 10.5-.8-6.1-4.4-9.7-10.5-10.5C7.6 11.2 11.2 7.6 12 1.5z\"/></svg></span></span><span>Connect Peal</span></button>",
+      "css": ".ds-connect-trigger { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px 0 10px; border: 0; border-radius: 9999px; background: #1f1f1f; color: #ffffff; font-family: Geist, ui-sans-serif, system-ui, sans-serif; font-size: 15px; font-weight: 500; letter-spacing: -0.02em; cursor: pointer; transition: background-color 200ms ease; } .ds-connect-trigger:hover { background: #2a2a2a; } .ds-connect-trigger:focus-visible { outline: 2px solid #6c83f3; outline-offset: 2px; } .ds-agent-stack { display: inline-flex; align-items: center; } .ds-agent-dot { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin-left: -6px; border-radius: 9999px; border: 1px solid #1c1c1c; background: #000000; color: #ffffff; } .ds-agent-dot:first-child { margin-left: 0; } .ds-claude { color: #d97757; } .ds-gemini { color: #6c83f3; }"
+    },
+    {
+      "name": "Connect Peal Menu Card",
+      "kind": "card",
+      "refersTo": "connect-panel",
+      "description": "Floating 14px-radius agent MCP directory card with 1-click copy rows.",
+      "html": "<div class=\"ds-connect-card\"><p class=\"ds-connect-eyebrow\">CONNECT TO AI AGENTS</p><div class=\"ds-connect-row\"><span class=\"ds-connect-ico\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"currentColor\"><path d=\"M12 1.5l1.6 7.1 5.9-4.2-4.2 5.9 7.2 1.7-7.2 1.7 4.2 5.9-5.9-4.2-1.6 7.1-1.6-7.1-5.9 4.2 4.2-5.9L1.5 12l7.2-1.7-4.2-5.9 5.9 4.2z\"/></svg></span><div class=\"ds-connect-meta\"><div class=\"ds-connect-title\">Claude <span class=\"ds-connect-tag\">MCP</span></div><div class=\"ds-connect-sub\">Claude Code &amp; Desktop</div></div></div></div>",
+      "css": ".ds-connect-card { width: 300px; padding: 8px; border-radius: 14px; border: 1px solid #1c1c1c; background: #08080a; color: #ffffff; font-family: Geist, ui-sans-serif, system-ui, sans-serif; box-shadow: 0 24px 64px rgb(0 0 0 / 0.65); } .ds-connect-eyebrow { margin: 0; padding: 4px 10px 6px; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 10px; letter-spacing: 0.06em; color: #8a8a8a; } .ds-connect-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; transition: background-color 150ms ease; } .ds-connect-row:hover { background: #0d0d0d; } .ds-connect-ico { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 7px; border: 1px solid #1c1c1c; background: #000000; color: #d97757; } .ds-connect-title { font-size: 13.5px; font-weight: 500; letter-spacing: -0.02em; display: flex; align-items: center; gap: 6px; } .ds-connect-tag { display: inline-flex; align-items: center; height: 17px; padding: 0 6px; border-radius: 9999px; background: #1f1f1f; color: #8a8a8a; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 10px; } .ds-connect-sub { margin-top: 2px; font-size: 11.5px; color: #8a8a8a; }"
+    },
+    {
+      "name": "Eyebrow & Telemetry Chip",
+      "kind": "chip",
+      "refersTo": "badge-eyebrow",
+      "description": "Full-pill section eyebrow and semantic signal badge.",
+      "html": "<span class=\"ds-eyebrow\"><span class=\"ds-eyebrow-dot\"></span>Why Peal</span>",
+      "css": ".ds-eyebrow { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border-radius: 9999px; border: 1px solid #1c1c1c; background: transparent; color: #ffffff; font-family: Geist, ui-sans-serif, system-ui, sans-serif; font-size: 14px; font-weight: 400; letter-spacing: -0.02em; } .ds-eyebrow-dot { width: 6px; height: 6px; border-radius: 9999px; background: #6c83f3; }"
+    },
+    {
+      "name": "Header Icon Action",
+      "kind": "nav",
+      "refersTo": "icon-button",
+      "description": "Circular 34px hairline icon button used for GitHub and Discord in the top navbar.",
+      "html": "<a class=\"ds-icon-btn\" href=\"#\" aria-label=\"GitHub\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"currentColor\"><path d=\"M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61-.546-1.385-1.335-1.755-1.335-1.755-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12\"/></svg></a>",
+      "css": ".ds-icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 9999px; border: 1px solid #1c1c1c; background: #0d0d0d; color: #8a8a8a; text-decoration: none; transition: border-color 200ms ease, color 200ms ease; } .ds-icon-btn:hover { border-color: #2e2e2e; color: #ffffff; } .ds-icon-btn:focus-visible { outline: 2px solid #6c83f3; outline-offset: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Obsidian Control Plane",
+    "overview": "Peal's public site speaks as calm, Swiss-engineered marketing infrastructure for teams and AI agents. Every surface is built on absolute chromatic honesty—pure pitch-black (#000000) in Dark Mode and pure crisp paper (#ffffff) in Light Mode—framed inside a continuous 1180px hairline rail (1px structural borders) with generous negative space so headlines, typed contracts, and real product telemetry breathe without visual friction.\n\nColor and motion are treated as live telemetry, never wallpaper. Roughly ninety percent of every viewport stays austere monochrome, reserving Peal's three signature brand signals—Signal Cobalt (Social publishing), Agent Lavender (AI agents, MCP & Ads Change Sheets), and Telemetry Gold (analytics crests & pre-flight guardrails)—for fluid volumetric ASCII light-fields, still ASCII artwork, and interactive focus/status cues.\n\nDecorative clutter is explicitly banned: no 10×10px corner registration squares, no 71px dashed background grid squares, no dark checkerboard moiré in Light Mode, no literal clipart icons inside ASCII fields, and no fabricated testimonials or customer logos.",
+    "keyCharacteristics": [
+      "Continuous 1180px architectural border-x rail unifying header, hero, feature stages, grids, and footer.",
+      "Strict polarity between zero-radius (0px) structural grid cells and full-pill (9999px) interactive controls.",
+      "True dark/light inversion with vivid Peal Blue, Lavender, and Gold ASCII light-fields and artwork calibrated independently for #000000 and #ffffff.",
+      "Crisp Geist Weight 500 typography paired with JetBrains Mono (tabular-nums) for contracts, commands, and telemetry.",
+      "Zero-dependency, IntersectionObserver-paused fluid ASCII canvases and vanilla motion reveals honoring prefers-reduced-motion: reduce."
+    ],
+    "rules": [
+      {
+        "name": "The Signal-Not-Wallpaper Rule",
+        "body": "Keep ~90% of every section pure monochrome (#000000/#ffffff + neutral hairlines) and apply Signal Cobalt, Agent Lavender, and Telemetry Gold only to encode domain meaning—Social, Agents/Ads, and Analytics/Guardrails.",
+        "section": "colors"
+      },
+      {
+        "name": "The Pure Canvas Parity Rule",
+        "body": "Light Mode is never an inverted afterthought with dark mud or low-opacity dark gradients: replace dark obsidian prisms and dark checkerboard dithers with airy brand washes (#eef1fe, #f5f2ff, #fffbeb) and full-saturation Peal brand inks (#415eee, #9278f5, #e3a800) on #ffffff.",
+        "section": "colors"
+      },
+      {
+        "name": "The Hairline-Over-Drop-Shadow Rule",
+        "body": "Never add drop shadows or floating rounded cards inside the 1180px grid; reserve elevation shadows strictly for transient interactive overlays (mega-nav dropdowns and Connect Peal).",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do keep every section framed inside the 1180px border-x hairline rail with 0px-radius structural cells and 9999px full-pill interactive controls.",
+      "Do preserve pure #000000 Dark Mode and pure #ffffff Light Mode breathing space behind hero headlines (opacity: 1 immediately for zero LCP regression).",
+      "Do use Peal's three canonical signals semantically in both themes—Signal Cobalt (#415eee / #6c83f3) for Social, Agent Lavender (#9278f5 / #b9a6ff) for Agents & Ads, and Telemetry Gold (#e3a800 / #ffca00) for Analytics & Guardrails.",
+      "Do use IntersectionObserver pausing, prefers-reduced-motion: reduce static fallbacks, and live Light/Dark theme reactivity on every ASCII light-field canvas.",
+      "Do keep the Connect Peal dropdown cleanly unclipped above adjacent sections by clipping only the decorative background wrapper (overflow-hidden) while leaving the interactive hero stage overflow-visible."
+    ],
+    "donts": [
+      "Don't add 10×10px corner registration squares (CornerNodes / .monitor-corner-node) or 71px dashed background grid squares (.monitor-grid-*) anywhere on the site.",
+      "Don't render dark checkerboard dither masks (.monitor-dither-mask) or dark navy linear gradients in Light Mode—use airy white-tinted Peal washes instead.",
+      "Don't use chunky/noisy ASCII characters (@, %, &, x) or literal cartoon clipart icons inside ASCII light-fields.",
+      "Don't add fabricated testimonials, customer logos, search triggers in the top navbar, or unverified claims.",
+      "Don't place ASCII background animations behind dense data tables, pricing comparison matrices, docs prose, or legal pages."
+    ]
+  }
+}

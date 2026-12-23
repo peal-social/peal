@@ -1,8 +1,4 @@
 ---
-import {
-  marketingPlatformSpecs,
-  pealMediaUploadLimits,
-} from "@peal/ui/marketing";
 import type { PealIconName } from "@peal/ui/tokens";
 import { pealIcons } from "@peal/ui/tokens";
 
@@ -15,17 +11,17 @@ import EditorialStatement from "../../components/blocks/editorial-statement.astr
 import FaqSplit from "../../components/blocks/faq-split.astro";
 import FeatureAppWindow from "../../components/blocks/feature-app-window.astro";
 import FeatureSplitBand from "../../components/blocks/feature-split-band.astro";
+import FounderNote from "../../components/blocks/founder-note.astro";
 import HeroShowcase from "../../components/blocks/hero-showcase.astro";
 import LegalHubGrid from "../../components/blocks/legal-hub-grid.astro";
 import PageHero from "../../components/blocks/page-hero.astro";
-import PlatformMatrixGrid from "../../components/blocks/platform-matrix-grid.astro";
 import PricingTiersGrid from "../../components/blocks/pricing-tiers-grid.astro";
 import RadarCta from "../../components/blocks/radar-cta.astro";
 import SectionFrame from "../../components/blocks/section-frame.astro";
 import SectionHeader from "../../components/blocks/section-header.astro";
-import StatsGrid from "../../components/blocks/stats-grid.astro";
-import StepsGrid from "../../components/blocks/steps-grid.astro";
+import TestimonialsWall from "../../components/blocks/testimonials-wall.astro";
 import Accordion from "../../components/primitives/accordion.astro";
+import AsciiArt from "../../components/primitives/ascii-art.astro";
 import Badge from "../../components/primitives/badge.astro";
 import BeforeAfter from "../../components/primitives/before-after.astro";
 import ButtonLink from "../../components/primitives/button-link.astro";
@@ -35,13 +31,10 @@ import CodeTabs from "../../components/primitives/code-tabs.astro";
 import CopyButton from "../../components/primitives/copy-button.astro";
 import Icon from "../../components/primitives/icon.astro";
 import ThemeToggle from "../../components/primitives/theme-toggle.astro";
-import IsoAdsChangeSheet from "../../components/visuals/iso-ads-change-sheet.astro";
-import IsoAgencyReview from "../../components/visuals/iso-agency-review.astro";
-import IsoMcpBridge from "../../components/visuals/iso-mcp-bridge.astro";
-import IsoMediaVault from "../../components/visuals/iso-media-vault.astro";
-import IsoPublishingStack from "../../components/visuals/iso-publishing-stack.astro";
-import IsoSelfHostContainers from "../../components/visuals/iso-self-host-containers.astro";
 import BaseLayout from "../../layouts/base-layout.astro";
+import { editorialArt } from "../../lib/docs-art.ts";
+import { northstarPeople } from "../../lib/northstar.ts";
+import type { Testimonial } from "../../lib/testimonials.ts";
 import {
   legalHubItems,
   marketingFaqItems,
@@ -56,12 +49,41 @@ export const getStaticPaths = () => {
 
   return [
     { params: { slug: "components" } },
+    { params: { slug: "testimonials" } },
     { params: { slug: "tokens" } },
   ];
 };
 
 const { slug } = Astro.params;
 const isTokensPage = slug === "tokens";
+
+// Placeholder people and words, to check the design before there are real customers to quote.
+const placeholderTestimonials: readonly Testimonial[] = [
+  {
+    company: "Company name",
+    name: "Rosa Placeholder",
+    photo: northstarPeople.rosa.photo,
+    quote:
+      "This is the big one. Pick the customer with the clearest before and after, and let them say in two sentences what changed once their agent could do the work.",
+    role: "Head of marketing",
+  },
+  {
+    company: "Company name",
+    name: "Sami Placeholder",
+    photo: northstarPeople.sami.photo,
+    quote:
+      "A shorter quote about one thing they like, such as approving ad changes from their phone.",
+    role: "Founder",
+  },
+  {
+    company: "Company name",
+    name: "Anika Placeholder",
+    photo: northstarPeople.anika.photo,
+    quote:
+      "Another short one, from a different kind of team, so readers can find someone like them.",
+    role: "Social media manager",
+  },
+];
 
 // SAFETY: Object.keys(pealIcons) returns only keys of the statically defined pealIcons record.
 const allIconNames = Object.keys(pealIcons).toSorted() as PealIconName[];
@@ -77,38 +99,30 @@ const sampleBlogPost = {
   ],
   category: "releases",
   description:
-    "How Peal combines 8-network pre-flight publishing, human-approved Ads Change Sheets, and Remote MCP in one open-source stack.",
+    "What's in Peal V2 and why we built it this way.",
   publishedAt: new Date("2026-12-16T00:00:00Z"),
   readingMinutes: 5,
   slug: "introducing-peal-v2-control-plane",
   tags: ["releases", "mcp", "ads"],
-  title: "Introducing Peal V2: Social & Ads Control Plane",
+  title: "Introducing Peal V2: turn agents into marketers",
   visual: "ads" as const,
 };
 
-const samplePlatformIcons = new Map<string, PealIconName>([
-  ["bluesky", "globe"],
-  ["facebook", "users"],
-  ["instagram", "camera"],
-  ["linkedin", "building2"],
-  ["threads", "hash"],
-  ["tiktok", "megaphone"],
-  ["x", "terminal"],
-  ["youtube", "appWindow"],
-]);
 ---
 
 <BaseLayout
   title={isTokensPage ? "Design Tokens Workbench (Dev)" : "Pluggable Blocks Workbench (Dev)"}
-  description="Dev-only visual workbench showcasing Peal's Monitor-pattern plug-anywhere marketing blocks, primitives, and isometric visuals."
+  description="Dev-only visual workbench showcasing Peal's Monitor-pattern plug-anywhere marketing blocks, primitives, and ASCII artwork."
   noindex={true}
 >
-  {isTokensPage ? (
+  {slug === "testimonials" ? (
+    <TestimonialsWall items={placeholderTestimonials} />
+  ) : isTokensPage ? (
     <>
       <PageHero
         eyebrow="Dev Workbench · Not Emitted In Prod"
         title="Monitor Obsidian Tokens"
-        subtitle="Geist Medium typography, #000000 obsidian surfaces, #1c1c1c 1180px architectural rails, corner nodes, and WCAG AA Peal Blue / Lavender / Yellow accents."
+        subtitle="Geist Medium typography, #000000 obsidian surfaces, #1c1c1c 1180px architectural rails, and WCAG AA Peal Blue / Lavender / Yellow accents."
       >
         <div class="flex flex-wrap items-center justify-center gap-3">
           <ButtonLink href="/dev/components" variant="primary" size="sm">
@@ -118,7 +132,7 @@ const samplePlatformIcons = new Map<string, PealIconName>([
         </div>
       </PageHero>
 
-      <SectionFrame corners innerClass="p-8 space-y-10">
+      <SectionFrame innerClass="p-8 space-y-10">
         <div>
           <SectionHeader
             align="left"
@@ -211,56 +225,33 @@ const samplePlatformIcons = new Map<string, PealIconName>([
       <HeroShowcase
         announcement={{
           badge: "BLOCK",
-          href: "#blocks-stats",
-          label: "HeroShowcase — Prismatic Grid + 6-Cell Strip",
+          href: "/dev/tokens",
+          label: "HeroShowcase",
         }}
         title="Plug-anywhere hero showcase block."
         subtitle="Drop into any product or campaign page with custom announcement pill, CTAs, and 6-column proof bar."
         primaryCta={{ href: "/pricing", label: "Start for free" }}
         secondaryCta={{ href: "/docs", label: "Read docs" }}
-        proofLabel="Block: components/blocks/hero-showcase.astro"
-        proofItems={[
-          { icon: "globe", label: "8 Networks" },
-          { icon: "barChart3", label: "Ads Safety" },
-          { icon: "bot", label: "MCP" },
-          { icon: "fileCode", label: "SDKs" },
-          { icon: "server", label: "Docker" },
-          { icon: "shieldCheck", label: "AGPL-3.0" },
-        ]}
       />
 
       <EditorialStatement
-        eyebrow="Block: editorial-statement.astro"
-        leadText="Two-tone architectural statement."
-        mutedText="White high-contrast opening transitioning into Monitor #8a8a8a calm copy."
+        paragraphs={[["Block: editorial-statement.astro"], ["Quieter paragraphs follow the first one."]]}
       />
-
-      <div id="blocks-stats">
-        <StatsGrid
-          items={[
-            { icon: "globe", label: "Social networks", value: "8" },
-            { icon: "barChart3", label: "Ad networks", value: "2" },
-            { icon: "bot", label: "MCP tools", value: "17" },
-            { icon: "users", label: "Per-seat tax", value: "$0" },
-          ]}
-        />
-      </div>
 
       <BenefitsGrid
         eyebrow="Block: benefits-grid.astro"
         title="4-column hairline benefits"
         items={[
-          { description: "Validate 8 platforms pre-flight.", icon: "layers", title: "Pre-flight" },
-          { description: "Human-approved Ads Change Sheets.", icon: "shieldCheck", title: "Ads Safety" },
-          { description: "Remote MCP & Apache-2.0 SDKs.", icon: "bot", title: "Agent Ready" },
-          { description: "2-container Docker self-host.", icon: "server", title: "Self-Host" },
+          { art: "guides/write-and-schedule", description: "Validate 8 platforms pre-flight.", href: "/docs", linkLabel: "Read more", title: "Pre-flight" },
+          { art: "agents/permissions", description: "Human-approved Ads Change Sheets.", href: "/docs", linkLabel: "Read more", title: "Ads Safety" },
+          { art: "agent-quickstart", description: "Remote MCP & Apache-2.0 SDKs.", href: "/docs", linkLabel: "Read more", title: "Agent Ready" },
+          { art: "self-hosting", description: "2-container Docker self-host.", href: "/docs", linkLabel: "Read more", title: "Self-Host" },
         ]}
       />
 
       <SectionFrame>
         <FeatureSplitBand
           align="window-right"
-          prism={1}
           title="Block: feature-split-band.astro"
           description="360px architectural-grid text column paired with an 820px dithered Peal chromatic prism hosting FeatureAppWindow."
           ctaLabel="Inspect code"
@@ -280,28 +271,6 @@ const samplePlatformIcons = new Map<string, PealIconName>([
         </FeatureSplitBand>
       </SectionFrame>
 
-      <PlatformMatrixGrid
-        eyebrow="Block: platform-matrix-grid.astro"
-        title="4×2 flush platform matrix"
-        items={marketingPlatformSpecs.map((spec) => ({
-          badge: spec.textLimit,
-          description: `${spec.followUps} · Max ${spec.maxMedia} media`,
-          icon: samplePlatformIcons.get(spec.id) ?? "globe",
-          title: spec.label,
-        }))}
-        footnote={`Upload caps: ${String(pealMediaUploadLimits.imageMb)} MB / ${String(pealMediaUploadLimits.pdfMb)} MB / ${String(pealMediaUploadLimits.videoGb)} GB`}
-      />
-
-      <StepsGrid
-        eyebrow="Block: steps-grid.astro"
-        title="3-column numbered steps"
-        items={[
-          { description: "Connect profiles or send /connect/:token.", number: "1", title: "Connect" },
-          { description: "Pre-flight validate or propose Change Sheets.", number: "2", title: "Validate" },
-          { description: "Publish, verify read-back, or roll back.", number: "3", title: "Ship" },
-        ]}
-      />
-
       <PricingTiersGrid />
 
       <ComparisonTable
@@ -314,7 +283,7 @@ const samplePlatformIcons = new Map<string, PealIconName>([
         <ChangelogFeedRow
           slug="v2-0-0-peal-v2-clean-slate-launch"
           title="Block: changelog-feed-row.astro"
-          summary="Sticky 360px architectural left rail paired with framed animated isometric visual and release notes."
+          summary="Sticky 360px architectural left rail paired with framed ASCII artwork and release notes."
           publishedAt={new Date("2026-12-15T00:00:00Z")}
           version="v2.0.0"
           categories={["new"]}
@@ -333,6 +302,9 @@ const samplePlatformIcons = new Map<string, PealIconName>([
         cols={3}
       />
 
+      <!-- Off the home page for now. To bring it back, add it to pages/index.astro. -->
+      <FounderNote />
+
       <LegalHubGrid items={legalHubItems} />
 
       <FaqSplit items={marketingFaqItems} emitJsonLd={false} />
@@ -348,22 +320,19 @@ const samplePlatformIcons = new Map<string, PealIconName>([
         ]}
       />
 
-      <!-- Isometric Wireframes + Shared Primitives Reference -->
-      <SectionFrame corners innerClass="p-8 space-y-10">
+      <!-- ASCII artwork + shared primitives reference -->
+      <SectionFrame innerClass="p-8 space-y-10">
         <SectionHeader
           align="left"
-          eyebrow="Minimalist Isometric Wireframes (motion)"
-          title="6 animated SVG scenes"
-          mutedTitle="theme-reactive."
+          eyebrow="ascii-art.astro"
+          title="ASCII artwork"
+          mutedTitle="from docs-art.json."
         />
 
         <div class="border-border divide-border grid grid-cols-1 divide-y border md:grid-cols-3 md:divide-x">
-          <div data-iso-hover-target class="p-5"><IsoPublishingStack compact /></div>
-          <div data-iso-hover-target class="p-5"><IsoAdsChangeSheet compact /></div>
-          <div data-iso-hover-target class="p-5"><IsoMcpBridge compact /></div>
-          <div data-iso-hover-target class="p-5"><IsoMediaVault compact /></div>
-          <div data-iso-hover-target class="p-5"><IsoSelfHostContainers compact /></div>
-          <div data-iso-hover-target class="p-5"><IsoAgencyReview compact /></div>
+          {Object.values(editorialArt).map((art) => (
+            <div class="flex justify-center p-5"><AsciiArt art={art} /></div>
+          ))}
         </div>
 
         <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">

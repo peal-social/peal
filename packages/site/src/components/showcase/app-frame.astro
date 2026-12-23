@@ -1,0 +1,81 @@
+---
+import type { PealIconName } from "@peal/ui/tokens";
+
+import PealMark from "../peal-mark.astro";
+import Avatar from "../primitives/avatar.astro";
+import Icon from "../primitives/icon.astro";
+
+type AppPage = "Ads" | "Analytics" | "Publish";
+
+export interface Props {
+  page: AppPage;
+}
+
+const { page } = Astro.props;
+
+const linkGroups: readonly {
+  readonly heading?: string;
+  readonly links: readonly {
+    readonly icon: PealIconName;
+    readonly label: string;
+  }[];
+}[] = [
+  {
+    links: [
+      { icon: "layoutGrid", label: "Overview" },
+      { icon: "calendar", label: "Publish" },
+      { icon: "image", label: "Media" },
+    ],
+  },
+  {
+    heading: "Insights",
+    links: [
+      { icon: "barChart3", label: "Analytics" },
+      { icon: "megaphone", label: "Ads" },
+    ],
+  },
+];
+
+const linkClass = (label: string): string =>
+  label === page
+    ? "bg-surface-pill text-foreground"
+    : "text-muted-foreground";
+---
+
+<div class="bg-surface-subtle text-foreground grid text-left lg:grid-cols-[186px_1fr]">
+  <div class="hidden flex-col px-3 pt-4 pb-4 text-[13px] tracking-[-0.01em] lg:flex">
+    <div class="flex items-center gap-1.5 px-2 text-[14px] font-medium">
+      <PealMark idPrefix={`frame-${page}`} size={17} decorative /> Peal
+    </div>
+    {linkGroups.map(({ heading, links }) => (
+      <>
+        {heading !== undefined && (
+          <p class="text-muted-foreground mt-5 px-2 text-[11.5px]">{heading}</p>
+        )}
+        <div class:list={["space-y-0.5", heading === undefined ? "mt-5" : "mt-1.5"]}>
+          {links.map((link) => (
+            <div class={`flex h-8 items-center gap-2.5 rounded-[7px] px-2 font-medium ${linkClass(link.label)}`}>
+              <Icon name={link.icon} size={15} /> {link.label}
+            </div>
+          ))}
+        </div>
+      </>
+    ))}
+    <div class="mt-auto flex items-center gap-2.5 px-2">
+      <Avatar person="june" size={26} />
+      <span class="leading-tight">
+        <span class="block font-medium">June Park</span>
+        <span class="text-muted-foreground block text-[11.5px]">Northstar Coffee</span>
+      </span>
+    </div>
+  </div>
+  <div class="border-border bg-background m-2 min-h-[396px] min-w-0 rounded-[10px] border lg:ml-0">
+    <div class="flex h-[60px] items-center justify-between px-4 sm:px-6">
+      <p class="text-[18px] font-medium tracking-[-0.03em]">{page}</p>
+      <div class="flex items-center gap-2 text-[12.5px] font-medium">
+        <slot name="actions" />
+      </div>
+    </div>
+    <slot />
+  </div>
+</div>

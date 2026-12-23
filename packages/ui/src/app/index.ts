@@ -24,6 +24,7 @@ export {
   type PealAreaChartPoint,
   type PealChartMetricTab,
 } from "./PealAreaChart.ts";
+export { PealBrandLogo, type PealBrandLogoOptions } from "./PealBrandLogo.ts";
 export { PealBadge, type PealBadgeOptions, type PealBadgeTone } from "./PealBadge.ts";
 export {
   PealButton,

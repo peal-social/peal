@@ -16,7 +16,7 @@ with [Effect 4](https://effect.website) and Alchemy (`@alchemy.run/*`):
 | [`packages/sdk`](../packages/sdk)       | Fern SDK config ([`packages/sdk/fern/generators.yml`](../packages/sdk/fern/generators.yml), `org: peal`), OpenAPI 3.1 exporter, and contract suite generating external Apache-2.0 TypeScript & Python SDK repos |
 | [`packages/domain`](../packages/domain) | 7 lean `@alchemy.run/domain` models (`access`, `accounts`, `publishing`, `reviews`, `ads`, `analytics`, `billing`)                                                                                              |
 | [`packages/server`](../packages/server) | Effect HTTP API, Effect Cluster, Drizzle (Effect), Better Auth, 8 social + 2 ads adapters, curated 17-tool Remote MCP, PostHog server capture                                                                   |
-| [`packages/ui`](../packages/ui)         | Split subpath exports: `./tokens`, `./marketing` (Astro), `./app` (Effect UI primitives + shadcn-style shell)                                                                                                   |
+| [`packages/ui`](../packages/ui)         | Split subpath exports: `./tokens`, `./icons`, `./ascii`, `./marketing` (Astro), `./app` (Effect UI primitives + shadcn-style shell)                                                                             |
 | [`packages/app`](../packages/app)       | Effect UI webapp (Vite 8 + `@effect/ui-devtools` + `@alchemy.run/domain/EffectUI` persistence + PostHog)                                                                                                        |
 | [`packages/cli`](../packages/cli)       | Official CLI (`@peal-social/cli`)                                                                                                                                                                               |
 | [`packages/emails`](../packages/emails) | Core transactional email templates                                                                                                                                                                              |
@@ -50,6 +50,16 @@ to patch `typescript`, `tsrs`, `oxlint`, and `oxlint-tsgolint` with
 `@effect/tsgo` so Effect diagnostics run directly in the compiler, linter, and
 editor. Install [`hk`](https://hk.jdx.dev) to run the git hooks configured in
 [`hk.pkl`](../hk.pkl).
+
+## Analytics & Chat on the Site
+
+`packages/site` measures visits with PostHog and Google Analytics, for visitors who accept. The Google
+Analytics ID is in `src/lib/site-analytics.ts`, so every deploy has it. The PostHog key comes from the
+repository variable `POSTHOG_PUBLIC_KEY`, which the deploy passes on as `PUBLIC_POSTHOG_KEY`.
+
+The site only measures `peal.social`, so previews, staging, and your machine count nothing. The dev
+server shows the question so you can check it, and starts nothing. If you change what the site loads or
+stores, update both policies in `src/pages/legal` with it.
 
 ## Browser & DevTools Verification (Web & Site PRs)
 

@@ -1,22 +1,24 @@
 import type { AdNetwork } from "@peal/shared/Ads";
 import type { SocialPlatform } from "@peal/shared/Platforms";
 import type { Html } from "effect/ui/html";
+import type { BrandLogoId } from "../icons/index.ts";
 import { cx } from "../tokens/cx.ts";
 import { adNetworkMeta, socialPlatformMeta } from "../tokens/format.ts";
-import { adNetworkGlyphs, socialPlatformGlyphs } from "../tokens/platform-glyphs.ts";
+import { PealBrandLogo } from "./PealBrandLogo.ts";
 
-const renderGlyph = <M>(h: Html.H<M>, path: string, className: string) =>
-  h.svg
-    .class(className)
-    .attrs({ "aria-hidden": "true", fill: "currentColor", viewBox: "0 0 24 24" })
-    .children(h.path.attrs({ d: path }));
+const adNetworkLogos: Readonly<Record<AdNetwork, BrandLogoId>> = {
+  google: "google-ads",
+  meta: "meta",
+  tiktok: "tiktok",
+  x: "x",
+};
 
 /** Monochrome mark of a social network. Decorative: pair it with a visible or accessible name. */
 export const PealPlatformIcon = <M>(
   h: Html.H<M>,
   platform: SocialPlatform,
   className = "h-3.5 w-3.5 shrink-0",
-) => renderGlyph(h, socialPlatformGlyphs[platform], className);
+) => PealBrandLogo(h, { className, logo: platform });
 
 export interface PealPlatformAvatarOptions {
   readonly className?: string;
@@ -63,7 +65,7 @@ export const PealAdNetworkLabel = <M>(
   return root
     .class(chipClass)
     .children(
-      renderGlyph(h, adNetworkGlyphs[options.network], "h-3 w-3 shrink-0"),
+      PealBrandLogo(h, { className: "h-3 w-3", logo: adNetworkLogos[options.network] }),
       adNetworkMeta[options.network].label,
     );
 };

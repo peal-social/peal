@@ -1,0 +1,94 @@
+---
+import type { ProductId } from "../../lib/products.ts";
+import ProductMark from "../primitives/product-mark.astro";
+import AdsPane from "./ads-pane.astro";
+import AnalyticsBoard from "./analytics-board.astro";
+import AppFrame from "./app-frame.astro";
+import PublishPane from "./publish-pane.astro";
+
+const tabs: readonly { readonly label: string; readonly product: ProductId }[] =
+  [
+    { label: "Publish", product: "publish" },
+    { label: "Ads", product: "ads" },
+    { label: "Analytics", product: "analytics" },
+  ];
+---
+
+<peal-product-tabs class="block">
+  <div
+    role="tablist"
+    aria-label="Peal in action"
+    class="mx-auto flex w-fit justify-center gap-2"
+  >
+    {tabs.map((tab, index) => (
+      <button
+        type="button"
+        role="tab"
+        id={`product-tab-${tab.product}`}
+        aria-controls={`product-panel-${tab.product}`}
+        aria-selected={index === 0 ? "true" : "false"}
+        tabindex={index === 0 ? 0 : -1}
+        class="border-border bg-background text-muted-foreground hover:text-foreground aria-selected:border-border-hover aria-selected:bg-surface-pill aria-selected:text-foreground focus-visible:ring-peal-blue-accent inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border pr-3.5 pl-2.5 text-[14px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
+      >
+        <ProductMark product={tab.product} size="sm" />
+        {tab.label}
+      </button>
+    ))}
+  </div>
+
+  <div class="border-border bg-surface-subtle mt-5 h-[420px] sm:h-[440px] overflow-hidden rounded-t-[14px] border border-b-0">
+    <div
+      role="tabpanel"
+      id="product-panel-publish"
+      aria-labelledby="product-tab-publish"
+    >
+      <PublishPane />
+    </div>
+    <div
+      role="tabpanel"
+      id="product-panel-ads"
+      aria-labelledby="product-tab-ads"
+      hidden
+    >
+      <AdsPane />
+    </div>
+    <div
+      role="tabpanel"
+      id="product-panel-analytics"
+      aria-labelledby="product-tab-analytics"
+      hidden
+    >
+      <AppFrame page="Analytics">
+        <Fragment slot="actions">
+          <span class="border-border rounded-full border px-3 py-2 leading-none">
+            Export CSV
+          </span>
+        </Fragment>
+        <AnalyticsBoard />
+      </AppFrame>
+    </div>
+  </div>
+</peal-product-tabs>
+
+<script>
+  import { wireTabList } from "../../lib/tab-list.ts";
+
+  class PealProductTabs extends HTMLElement {
+    private controller: AbortController | null = null;
+
+    connectedCallback(): void {
+      this.controller?.abort();
+      this.controller = new AbortController();
+      wireTabList(this, this.controller.signal);
+    }
+
+    disconnectedCallback(): void {
+      this.controller?.abort();
+      this.controller = null;
+    }
+  }
+
+  if (customElements.get("peal-product-tabs") === undefined) {
+    customElements.define("peal-product-tabs", PealProductTabs);
+  }
+</script>

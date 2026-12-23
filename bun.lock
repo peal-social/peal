@@ -188,6 +188,7 @@
         "@tailwindcss/vite": "4.3.5",
         "astro": "7.5.2",
         "motion": "15.0.3",
+        "posthog-js": "1.467.1",
         "rehype-autolink-headings": "7.1.0",
         "tailwindcss": "4.3.5",
       },

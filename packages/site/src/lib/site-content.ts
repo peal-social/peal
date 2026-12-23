@@ -99,12 +99,12 @@ export interface PillNavItem {
 export const SITE_ORIGIN = "https://peal.social";
 
 const BLOG_CATEGORY_LABELS = new Map<string, string>([
-  ["ads-control", "Ads Control"],
-  ["ai-mcp", "AI & MCP"],
+  ["ads-control", "Ads"],
+  ["ai-mcp", "Agents"],
   ["engineering", "Engineering"],
   ["guides", "Guides"],
   ["releases", "Releases"],
-  ["self-hosting", "Self-Hosting"],
+  ["self-hosting", "Self-hosting"],
 ]);
 
 /** Deterministic human label for a blog category slug (preserves hyphens and acronyms). */
@@ -142,10 +142,10 @@ const estimateReadingMinutes = (markdownBody: string): number => {
 };
 
 export const FALLBACK_BLOG_AUTHOR: BlogAuthor = {
-  bio: "Building an open-source social publishing and Meta/Google Ads control plane for teams and AI agents.",
+  bio: "The team that builds Peal, the modern marketing infrastructure for teams and agents.",
   id: "peal-team",
-  name: "Peal Engineering",
-  role: "Core Maintainers",
+  name: "The Peal team",
+  role: "Maintainers",
 };
 
 interface LoadedBlogSummaries {

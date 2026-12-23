@@ -8,10 +8,10 @@ const API_TABS: ReadonlySet<string> = new Set([
   "developers",
 ]);
 
-const RAW_SECTION_MAP: ReadonlyMap<
+const RAW_SECTION_MAP: ReadonlyMap<string, SearchSection> = new Map<
   string,
-  Exclude<SearchFilterScope, "all">
-> = new Map([
+  SearchSection
+>([
   ["api", "api"],
   ["sdk", "api"],
   ["mcp", "api"],
@@ -24,6 +24,7 @@ const RAW_SECTION_MAP: ReadonlyMap<
   ["docs", "docs"],
   ["guides", "docs"],
   ["reference", "docs"],
+  ["site", "site"],
 ]);
 
 /** Files agent, developer, and API pages under "API" in the command search, the rest under "Docs". */
@@ -39,7 +40,7 @@ const isApiHref = (href: string): boolean =>
     "/docs/developers/",
   ].some((prefix) => href.startsWith(prefix));
 
-const sectionFromHref = (href: string): Exclude<SearchFilterScope, "all"> => {
+const sectionFromHref = (href: string): SearchSection => {
   if (href.startsWith("/changelog")) {
     return "changelog";
   }
@@ -48,16 +49,18 @@ const sectionFromHref = (href: string): Exclude<SearchFilterScope, "all"> => {
     return "blog";
   }
 
+  if (!href.startsWith("/docs")) {
+    return "site";
+  }
+
   return isApiHref(href) ? "api" : "docs";
 };
 
-/**
- * Normalizes a raw search-index section + href into one of the four UI filter scopes.
- */
+/** Normalizes a raw search-index section and href into one of the result labels. */
 export const normalizeSearchSection = (
   raw: string | undefined,
   href: string
-): Exclude<SearchFilterScope, "all"> => {
+): SearchSection => {
   const mapped =
     raw === undefined
       ? undefined

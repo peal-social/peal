@@ -1,0 +1,110 @@
+---
+import { legalEntity } from "../lib/legal-entity.ts";
+import Icon from "./primitives/icon.astro";
+---
+
+<!-- Any link on the page with `data-support-chat` opens the same chat. Its `href` is an email address, for
+     when the chat can't load. -->
+<peal-support-chat class="contents">
+  <a
+    href={`mailto:${legalEntity.email}`}
+    data-support-chat
+    data-support-launcher
+    role="button"
+    aria-expanded="false"
+    aria-label="Chat with us"
+    class="peal-support-launcher group border-border-node bg-surface-pill text-foreground hover:bg-accent focus-visible:ring-peal-blue-accent focus-visible:ring-offset-background fixed right-4 bottom-4 z-30 inline-flex size-12 items-center justify-center rounded-full border transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none aria-busy:animate-pulse sm:right-5 sm:bottom-5"
+  >
+    <Icon name="messageCircle" size={20} class="group-aria-expanded:hidden" />
+    <Icon name="chevronDown" size={20} class="hidden group-aria-expanded:block" />
+    <span
+      data-support-unread
+      hidden
+      class="border-background bg-peal-blue-accent absolute top-0 right-0 size-3 rounded-full border-2"
+    ></span>
+  </a>
+</peal-support-chat>
+
+<script>
+  import type { ChatNews } from "../lib/support-chat.ts";
+  import { setHidden } from "../lib/dom.ts";
+  import {
+    chatButtonAfter,
+    closeSupportChat,
+    connectSupportChat,
+    openSupportChat,
+  } from "../lib/support-chat.ts";
+
+  const openerOf = (target: EventTarget | null): Element | null =>
+    target instanceof Element ? target.closest("[data-support-chat]") : null;
+
+  class PealSupportChat extends HTMLElement {
+    private isOpen = false;
+
+    connectedCallback(): void {
+      const launcher = this.querySelector<HTMLAnchorElement>(
+        "[data-support-launcher]"
+      );
+
+      if (launcher === null) {
+        return;
+      }
+
+      connectSupportChat((news) => {
+        this.hear(launcher, news);
+      });
+      document.addEventListener("click", (event) => {
+        const opener = openerOf(event.target);
+
+        if (opener !== null) {
+          event.preventDefault();
+          this.press(opener === launcher);
+        }
+      });
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && this.isOpen) {
+          closeSupportChat();
+          launcher.focus();
+        }
+      });
+      // A link that acts as a button also answers to the space bar.
+      launcher.addEventListener("keydown", (event) => {
+        if (event.key === " ") {
+          event.preventDefault();
+          launcher.click();
+        }
+      });
+    }
+
+    private press(isLauncher: boolean): void {
+      if (this.isOpen && isLauncher) {
+        closeSupportChat();
+      } else {
+        openSupportChat();
+        window.dispatchEvent(new Event("peal:support-chat-open"));
+      }
+    }
+
+    private hear(launcher: HTMLAnchorElement, news: ChatNews): void {
+      const button = chatButtonAfter(news, this.isOpen);
+
+      this.isOpen = button.isOpen;
+      launcher.setAttribute("aria-busy", String(button.isBusy));
+      launcher.setAttribute("aria-expanded", String(button.isOpen));
+      launcher.setAttribute("aria-label", button.label);
+      setHidden(
+        launcher.querySelector("[data-support-unread]"),
+        !button.showsReply
+      );
+
+      if (news.kind === "failed") {
+        // A blocker stopped the chat, so write an email instead.
+        window.location.href = launcher.href;
+      }
+    }
+  }
+
+  if (customElements.get("peal-support-chat") === undefined) {
+    customElements.define("peal-support-chat", PealSupportChat);
+  }
+</script>

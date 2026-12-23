@@ -1,14 +1,13 @@
 ---
-title: "Human-Approved Ads Change Sheets: Safe Paid Media for AI Agents"
-description: "Why Peal blocks autonomous ad spend mutations with HumanSessionRequired, verifies live read-back on Meta and Google Ads v26, and keeps 1-click rollback armed."
+title: "How we let agents work on ads without letting them spend"
+description: "Agents are good at spotting what to change in an ad account. In Peal they can suggest a change, and an owner approves it or doesn't."
 publishedAt: 2026-12-18
 category: "ads-control"
 tags:
   - ads
-  - mcp
-  - safety
-  - google-ads
+  - agents
   - meta-ads
+  - google-ads
 authors:
   - peal-team
 featured: false
@@ -20,39 +19,33 @@ import Callout from "../../components/primitives/callout.astro";
 import CodeTabs from "../../components/primitives/code-tabs.astro";
 import CtaBand from "../../components/primitives/cta-band.astro";
 
-Giving an AI agent direct write credentials to a live Meta Ads or Google Ads account is an operational hazard. A single hallucinated budget digit or misplaced decimal can drain a monthly spend cap before a human notices.
+If an agent can write to your ad account, an extra zero in a budget costs you real money before anyone notices. If it can't even read the account, it isn't much help. So in Peal, an agent can read your campaigns and suggest a change, and a person decides whether to make it.
 
-Peal treats paid media as a **human-approved control plane**: agents can read organic and paid telemetry, draft typed **Change Sheets**, and explain why a budget or targeting change makes sense—while live mutations remain structurally locked behind `HumanSessionRequired`.
+## Change Sheets
 
-## Read-only by default, Change Sheets for every mutation
-
-When you connect Meta Ads or Google Ads API v26 to a Peal workspace, every API token, CLI session, and Remote MCP client receives read-only telemetry access first. Organic metrics and paid metrics are never silently blended, and attribution windows such as `1d_view_7d_click` stay explicit on every query.
-
-<Callout tone="ai" title="Structurally omitted from Remote MCP">
-  The 7 live ad-spend mutation endpoints are never exposed in Peal's 17-tool
-  Remote MCP catalog and return `403 HumanSessionRequired` when invoked with an
-  agent bearer token.
-</Callout>
+Every ad change in Peal is written down first, in what we call a Change Sheet. It works the same for people and agents. The sheet has the current value, the new value, and the reason. Nothing in the ad account changes until an owner approves it.
 
 <BeforeAfter
-  beforeLabel="Unchecked agent script"
-  afterLabel="Peal Change Sheet flow"
+  beforeLabel="A script with write access"
+  afterLabel="A Change Sheet in Peal"
 >
   <ul slot="before" class="space-y-2 text-sm">
-    <li>Direct OAuth write tokens shared with autonomous loops</li>
-    <li>Silent budget updates with no hard per-account spend cap</li>
-    <li>Manual cleanup in ad managers when a bad edit lands</li>
+    <li>The change is live as soon as the script runs</li>
+    <li>Whatever number it sends is the number you pay</li>
+    <li>You find the old value in the ad manager's history</li>
   </ul>
   <ul slot="after" class="space-y-2 text-sm">
-    <li>Agents propose a typed Change Sheet (`$120 → $150/day`)</li>
-    <li>Workspace owner approves in a human browser session</li>
-    <li>Live read-back verification + 1-click rollback snapshot</li>
+    <li>The change waits, and owners get an email</li>
+    <li>Peal refuses it if it goes past your limits</li>
+    <li>Peal keeps the old value so you can roll back</li>
   </ul>
 </BeforeAfter>
 
-## Proposing a Change Sheet from SDK or MCP
+You can propose a new budget, pause or resume a campaign, or create a campaign that starts paused. On Google Ads you can add negative keywords, and on Meta you can boost a post you've already published.
 
-Whether an engineer writes a scheduled script or an AI agent calls `Peal_ProposeAdChange_send`, the payload is validated against the ad account's hard daily spend cap (in its native ISO-4217 currency) before an owner ever sees the review card.
+## What it looks like in code
+
+An agent uses the `Peal_ProposeAdChange_send` tool. From your own code, it's one call:
 
 <CodeTabs
   syncKey="sdk"
@@ -60,60 +53,60 @@ Whether an engineer writes a scheduled script or an AI agent calls `Peal_Propose
   tabs={[
     {
       id: "py",
-      label: "Python SDK",
+      label: "Python",
       lang: "python",
-      filename: "propose_budget.py",
+      filename: "suggest_budget.py",
       code: [
-        "from peal_social import Peal, PealEnvironment",
+        "from peal_social import Peal",
         "",
-        "client = Peal(environment=PealEnvironment.PRODUCTION)",
+        "client = Peal()  # reads PEAL_API_KEY",
         "",
         "proposal = client.ads.propose_change(",
         "    input={",
         '        "workspace_id": "ws_northstar",',
-        '        "proposal_id": "prop_meta_01",',
+        '        "proposal_id": "prop_winter_budget",',
         '        "ad_account_id": "ad_meta_northstar",',
-        '        "campaign_id": "cmp_launch_q4",',
+        '        "campaign_id": "cmp_winter_retargeting",',
         '        "linked_post_id": None,',
         '        "network": "meta",',
         '        "kind": "updateBudget",',
         '        "field": "dailyBudget",',
         '        "current_value": "$120/day",',
-        '        "proposed_value": "$150/day",',
-        '        "proposed_daily_budget_cents": 15000,',
-        '        "estimated_daily_spend_delta_cents": 3000,',
-        '        "target_ref": "adset_q4_retarg",',
-        '        "rationale": "7-day click ROAS held above 3.6x with steady CPA.",',
+        '        "proposed_value": "$140/day",',
+        '        "proposed_daily_budget_cents": 14000,',
+        '        "estimated_daily_spend_delta_cents": 2000,',
+        '        "target_ref": "cmp_winter_retargeting",',
+        '        "rationale": "Cost per order has stayed under $14 for two weeks.",',
         "    }",
         ")",
       ].join("\n"),
     },
     {
       id: "ts",
-      label: "TypeScript SDK",
+      label: "TypeScript",
       lang: "typescript",
-      filename: "propose-budget.ts",
+      filename: "suggest-budget.ts",
       code: [
-        'import { PealClient, PealEnvironment } from "@peal-social/sdk";',
+        'import { PealClient } from "@peal-social/sdk";',
         "",
-        "const client = new PealClient({ environment: PealEnvironment.Production });",
+        "const peal = new PealClient(); // reads PEAL_API_KEY",
         "",
-        "const proposal = await client.ads.proposeChange({",
+        "await peal.ads.proposeChange({",
         "  input: {",
         '    workspaceId: "ws_northstar",',
-        '    proposalId: "prop_google_01",',
+        '    proposalId: "prop_search_budget",',
         '    adAccountId: "ad_google_northstar",',
-        '    campaignId: "cmp_search_q4",',
+        '    campaignId: "cmp_search_winter",',
         "    linkedPostId: null,",
         '    network: "google",',
         '    kind: "updateBudget",',
         '    field: "dailyBudget",',
         '    currentValue: "$180/day",',
-        '    proposedValue: "$220/day",',
-        "    proposedDailyBudgetCents: 22000,",
-        "    estimatedDailySpendDeltaCents: 4000,",
-        '    targetRef: "budget_search_q4",',
-        '    rationale: "Non-brand search CPA stayed below target for 14 days.",',
+        '    proposedValue: "$210/day",',
+        "    proposedDailyBudgetCents: 21000,",
+        "    estimatedDailySpendDeltaCents: 3000,",
+        '    targetRef: "cmp_search_winter",',
+        '    rationale: "Searches for winter coffee are up, and the budget runs out by 4 pm.",',
         "  },",
         "});",
       ].join("\n"),
@@ -121,15 +114,29 @@ Whether an engineer writes a scheduled script or an AI agent calls `Peal_Propose
   ]}
 />
 
-## Live read-back and 1-click rollback
+## What the server refuses
 
-When a human workspace owner approves a Change Sheet, Peal snapshots the prior remote campaign configuration, executes the bounded update against Meta Marketing API or Google Ads API v26, and immediately performs a live read-back check to confirm the remote state matches what was approved. If anything diverges, 1-click rollback restores the exact prior state.
+We didn't want safety to depend on a well-written prompt, so these rules live on the server:
+
+- **Agents can't approve.** There is no approval tool in the MCP server. If an agent calls the API with its key instead, it gets `403 HumanSessionRequired`. The same goes for rejecting a change, rolling one back, or raising a limit.
+- **New accounts are read-only.** An owner has to set a daily cap and a monthly ceiling, then allow approved changes. Until then, nobody can change anything.
+- **Limits apply to owners too.** Peal checks both limits when an owner approves. If the change would go past either one, the approval fails.
+
+<Callout tone="ai" title="When you reject a change">
+  There's nothing to undo. Peal sends a change to Meta or Google only after an
+  owner approves it.
+</Callout>
+
+## After you approve
+
+Peal saves the current value, makes the change, and then reads the campaign back from Meta or Google. If the live value matches, the Change Sheet says **Live verified**. If the ad network refuses, the Change Sheet says that instead.
+
+An owner can select **Rollback** on a verified change to put the old value back.
 
 <CtaBand
   variant="inline"
-  eyebrow="Safety-first control plane"
-  title="Explore Peal's MCP and Ads safety contract"
-  subtitle="Inspect all 17 Remote MCP tools, scope rules, and self-hosting docs."
-  primaryCta={{ href: "/docs/mcp", label: "Read MCP docs" }}
-  secondaryCta={{ href: "/pricing", label: "Compare plans" }}
+  title="Try it on your own account"
+  subtitle="Seeing results is free on every plan. Making changes starts with Pro."
+  primaryCta={{ href: "/docs/guides/ads", label: "Set up ads" }}
+  secondaryCta={{ href: "/pricing", label: "See pricing" }}
 />

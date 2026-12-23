@@ -20,12 +20,11 @@ const sections: readonly LegalTocItem[] = [
 >
   <h2 id="architecture">Security Architecture</h2>
   <p>
-    Peal is designed from day one as an auditable control plane where AI agents
-    and external integrations operate under least privilege. Every API and MCP
-    mutation validates workspace membership, capability scopes, and deterministic
-    domain invariants inside <code>@peal/domain</code>. Connected social and
-    advertising data is strictly isolated per workspace and never pooled or
-    benchmarked across independent customers.
+    People, API keys, and agents get only the permissions they need. For every
+    change made through the API or MCP, Peal checks that the caller belongs to
+    the workspace and has the right role and scope. Data from connected
+    social and ad accounts is strictly isolated per workspace. We never pool or
+    benchmark it across independent customers.
   </p>
 
   <h2 id="human-session-gate">HumanSessionRequired Gate</h2>

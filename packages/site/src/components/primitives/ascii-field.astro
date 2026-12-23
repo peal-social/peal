@@ -1,0 +1,18 @@
+---
+import { cn } from "@peal/ui/tokens";
+
+import type { AsciiFieldVariant } from "../../lib/ascii-field.ts";
+
+export interface Props {
+  class?: string;
+  variant: AsciiFieldVariant;
+}
+
+const { class: className, variant } = Astro.props;
+---
+
+<canvas
+  aria-hidden="true"
+  data-ascii-field={variant}
+  class={cn("pointer-events-none absolute inset-0 h-full w-full", className)}
+></canvas>

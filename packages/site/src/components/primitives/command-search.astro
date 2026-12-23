@@ -54,7 +54,7 @@ const scopeFilters = [
         data-slot="icon-button"
         aria-label="Close search"
         class={cn(
-          "border-border bg-surface-subtle text-muted-foreground hover:text-foreground inline-flex h-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[6px] border px-2 font-mono text-xs tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)]",
+          "border-border bg-surface-subtle text-muted-foreground hover:text-foreground relative inline-flex h-[28px] shrink-0 cursor-pointer items-center justify-center rounded-[6px] border px-2 font-mono text-xs tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] after:absolute after:-inset-2 after:content-[''] sm:after:inset-0",
           "focus-visible:ring-peal-blue-accent focus-visible:ring-2 focus-visible:outline-none"
         )}
       >
@@ -102,20 +102,25 @@ const scopeFilters = [
 
     <div class="border-border bg-surface-subtle text-muted-foreground flex items-center justify-between gap-3 border-t px-4 py-2 text-xs">
       <span data-search-count class="font-mono tabular-nums"></span>
-      <span class="font-mono">↑↓ move · ↵ open · Esc close</span>
+      <span class="hidden font-mono sm:inline">
+        ↑↓ move · ↵ open · Esc close
+      </span>
     </div>
   </dialog>
 </peal-search>
 
 <script>
-  import { normalizeSearchSection } from '../../lib/search-index.ts';
-import type { SearchFilterScope as SearchScope } from '../../lib/search-index.ts';
+  import { normalizeSearchSection } from "../../lib/search-index.ts";
+  import type {
+    SearchFilterScope as SearchScope,
+    SearchSection,
+  } from "../../lib/search-index.ts";
 
   interface SearchEntry {
     description: string;
     href: string;
     keywords: readonly string[];
-    section: Exclude<SearchScope, "all">;
+    section: SearchSection;
     title: string;
   }
 
@@ -379,13 +384,13 @@ import type { SearchFilterScope as SearchScope } from '../../lib/search-index.ts
     return parsed;
   };
 
-  const SECTION_LABELS: Readonly<Record<Exclude<SearchScope, "all">, string>> =
-    {
-      api: "API",
-      blog: "Blog",
-      changelog: "Changelog",
-      docs: "Docs",
-    };
+  const SECTION_LABELS: Readonly<Record<SearchSection, string>> = {
+    api: "API",
+    blog: "Blog",
+    changelog: "Changelog",
+    docs: "Docs",
+    site: "Site",
+  };
 
   const scoreEntry = (entry: SearchEntry, query: string): number => {
     if (query.length === 0) {
@@ -640,7 +645,24 @@ import type { SearchFilterScope as SearchScope } from '../../lib/search-index.ts
         }
       };
 
-      const openDialog = (): void => {
+      const setScope = (nextScope: SearchScope): void => {
+        this.activeScope = nextScope;
+
+        for (const btn of scopeButtons) {
+          btn.setAttribute(
+            "aria-pressed",
+            parseScope(btn.dataset["searchScope"]) === nextScope
+              ? "true"
+              : "false"
+          );
+        }
+      };
+
+      const openDialog = (initialScope?: SearchScope): void => {
+        if (initialScope !== undefined) {
+          setScope(initialScope);
+        }
+
         if (!dialog.open) {
           dialog.showModal();
         }
@@ -659,8 +681,13 @@ import type { SearchFilterScope as SearchScope } from '../../lib/search-index.ts
 
       window.addEventListener(
         "peal:open-search",
-        () => {
-          openDialog();
+        (event) => {
+          const requestedScope =
+            event instanceof CustomEvent && isString(event.detail)
+              ? parseScope(event.detail)
+              : undefined;
+
+          openDialog(requestedScope);
         },
         { signal }
       );
@@ -782,15 +809,7 @@ import type { SearchFilterScope as SearchScope } from '../../lib/search-index.ts
         scopeButton.addEventListener(
           "click",
           () => {
-            this.activeScope = parseScope(scopeButton.dataset["searchScope"]);
-
-            for (const btn of scopeButtons) {
-              btn.setAttribute(
-                "aria-pressed",
-                btn === scopeButton ? "true" : "false"
-              );
-            }
-
+            setScope(parseScope(scopeButton.dataset["searchScope"]));
             render();
             input.focus();
           },

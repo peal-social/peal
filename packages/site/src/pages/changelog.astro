@@ -28,7 +28,7 @@ const renderedEntries = await Promise.all(
 
 <BaseLayout
   title="Changelog"
-  description="Product announcements, changes, and feature updates for Peal across the web app, HTTP API, Remote MCP, SDKs, CLI, and self-hosting stack."
+  description="What's new in Peal: the app, the API, the MCP server, and self-hosting."
 >
   <Fragment slot="head">
     <link
@@ -40,28 +40,28 @@ const renderedEntries = await Promise.all(
   </Fragment>
 
   <PageHero
-    title="Updates"
-    subtitle="Product announcements, changes, and feature updates across Peal Cloud and self-hosted deployments."
+    title="Changelog"
+    subtitle="What's new in Peal Cloud and in the version you host."
     class="pt-[110px] pb-[120px] sm:pt-[110px] sm:pb-[160px]"
   >
     <div class="flex flex-wrap items-center justify-center gap-2">
       <a
         href="/rss.xml"
-        class="border-border bg-surface-subtle text-muted-foreground hover:border-border-node hover:text-foreground focus-visible:ring-peal-blue-accent inline-flex h-[31px] items-center rounded-full border px-3 text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
+        class="tap border-border bg-surface-subtle text-muted-foreground hover:border-border-node hover:text-foreground focus-visible:ring-peal-blue-accent inline-flex h-[31px] items-center rounded-full border px-3 text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
       >
-        RSS Feed
+        RSS feed
       </a>
       <a
         href="/changelog/feed.json"
-        class="border-border bg-surface-subtle text-muted-foreground hover:border-border-node hover:text-foreground focus-visible:ring-peal-blue-accent inline-flex h-[31px] items-center rounded-full border px-3 text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
+        class="tap border-border bg-surface-subtle text-muted-foreground hover:border-border-node hover:text-foreground focus-visible:ring-peal-blue-accent inline-flex h-[31px] items-center rounded-full border px-3 text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
       >
-        JSON Feed
+        JSON feed
       </a>
     </div>
   </PageHero>
 
   <!-- Filter Bar Strip inside continuous 1180px rail -->
-  <SectionFrame borderTop borderBottom={false} innerClass="px-[30px] py-5">
+  <SectionFrame borderTop borderBottom={false} innerClass="px-gutter py-5">
     <ChangelogFilterBar totalCount={renderedEntries.length} />
   </SectionFrame>
 

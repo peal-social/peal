@@ -92,6 +92,11 @@ const resolvedAriaLabel = isIconOnly ? (ariaLabel ?? label) : ariaLabel;
         size={14}
         class="peal-copy-icon-copied absolute inset-0 m-auto text-emerald-600 dark:text-emerald-400"
       />
+      <Icon
+        name="circleAlert"
+        size={14}
+        class="peal-copy-icon-error absolute inset-0 m-auto text-amber-600 dark:text-amber-400"
+      />
     </span>
     {
       !isIconOnly && (
@@ -100,6 +105,7 @@ const resolvedAriaLabel = isIconOnly ? (ariaLabel ?? label) : ariaLabel;
             {hasDefaultSlot ? <slot /> : label}
           </span>
           <span class="peal-copy-label-copied">{copiedLabel}</span>
+          <span class="peal-copy-label-error">Copy failed</span>
         </>
       )
     }
@@ -163,16 +169,44 @@ const resolvedAriaLabel = isIconOnly ? (ariaLabel ?? label) : ariaLabel;
       };
 
       const handleCopy = async (): Promise<void> => {
+        const showError = (): void => {
+          clearTimer();
+          delete this.dataset["copied"];
+          delete trigger.dataset["copied"];
+          this.dataset["copyError"] = "true";
+          trigger.dataset["copyError"] = "true";
+
+          if (status !== null) {
+            status.textContent = "";
+            status.textContent = "Copy failed";
+          }
+
+          this.resetTimer = window.setTimeout(() => {
+            delete this.dataset["copyError"];
+            delete trigger.dataset["copyError"];
+
+            if (status !== null) {
+              status.textContent = "";
+            }
+
+            this.resetTimer = null;
+          }, RESET_DELAY_MS);
+        };
+
         try {
           const payload = await resolveText();
 
           if (payload === null) {
+            showError();
+
             return;
           }
 
           await navigator.clipboard.writeText(payload);
 
           clearTimer();
+          delete this.dataset["copyError"];
+          delete trigger.dataset["copyError"];
           this.dataset["copied"] = "true";
           trigger.dataset["copied"] = "true";
 
@@ -192,9 +226,7 @@ const resolvedAriaLabel = isIconOnly ? (ariaLabel ?? label) : ariaLabel;
             this.resetTimer = null;
           }, RESET_DELAY_MS);
         } catch {
-          if (status !== null) {
-            status.textContent = "Copy failed";
-          }
+          showError();
         }
       };
 

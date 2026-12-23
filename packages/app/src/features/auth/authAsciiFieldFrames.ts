@@ -2,29 +2,15 @@
 // (0=silver-white crest, 1=Peal Blue, 2=Peal Lavender, 3=Peal Gold)
 // grids extracted from bespoke 3:4 Nano Banana optical light-sculptures.
 
-type AuthAsciiFieldId = "agent-aperture" | "prism-core";
+import type { AsciiGrid } from "@peal/ui/ascii";
+import { decodeAsciiGrid } from "@peal/ui/ascii";
 
-export interface DecodedAuthAsciiField {
-  readonly id: AuthAsciiFieldId;
-  readonly levels: Uint8Array;
-  readonly tones: Uint8Array;
-}
+type AuthAsciiFieldId = "agent-aperture" | "prism-core";
 
 export const AUTH_ASCII_COLS = 108;
 export const AUTH_ASCII_ROWS = 86;
 export const AUTH_ASCII_CELLS = AUTH_ASCII_COLS * AUTH_ASCII_ROWS;
 export const AUTH_ASCII_CELL_ASPECT = 1.68;
-
-const BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-const BASE64_LOOKUP = new Int16Array(128).fill(-1);
-
-for (let index = 0; index < BASE64_ALPHABET.length; index += 1) {
-  const codePoint = BASE64_ALPHABET.codePointAt(index);
-
-  if (codePoint !== undefined && codePoint < BASE64_LOOKUP.length) {
-    BASE64_LOOKUP[codePoint] = index;
-  }
-}
 
 const AUTH_ASCII_ENCODED: Readonly<Record<AuthAsciiFieldId, string>> = {
   "agent-aperture":
@@ -115,58 +101,5 @@ const AUTH_ASCII_ENCODED: Readonly<Record<AuthAsciiFieldId, string>> = {
     ".RRRRRRRRRRRRRR!1km.",
 };
 
-interface RunToken {
-  readonly nextCursor: number;
-  readonly skipCount: number;
-}
-
-const parseZeroRun = (encoded: string, cursor: number): RunToken | null => {
-  const endDot = encoded.indexOf(".", cursor + 1);
-  if (endDot === -1) {
-    return null;
-  }
-
-  const runLength = Number.parseInt(encoded.slice(cursor + 1, endDot), 36);
-
-  return {
-    nextCursor: endDot + 1,
-    skipCount: Number.isFinite(runLength) && runLength > 0 ? runLength : 0,
-  };
-};
-
-export const decodeAuthAsciiField = (
-  id: AuthAsciiFieldId,
-  encoded: string = AUTH_ASCII_ENCODED[id],
-  totalCells: number = AUTH_ASCII_CELLS,
-): DecodedAuthAsciiField => {
-  const levels = new Uint8Array(totalCells);
-  const tones = new Uint8Array(totalCells);
-  let cursor = 0;
-  let writeIndex = 0;
-
-  while (cursor < encoded.length && writeIndex < totalCells) {
-    if (encoded[cursor] === "!") {
-      const token = parseZeroRun(encoded, cursor);
-      if (token === null) {
-        break;
-      }
-
-      writeIndex = Math.min(totalCells, writeIndex + token.skipCount);
-      cursor = token.nextCursor;
-      continue;
-    }
-
-    const code = encoded.codePointAt(cursor) ?? 0;
-    const packed = code < BASE64_LOOKUP.length ? (BASE64_LOOKUP[code] ?? 0) : 0;
-
-    if (packed > 0) {
-      levels[writeIndex] = packed % 16;
-      tones[writeIndex] = Math.floor(packed / 16) % 4;
-    }
-
-    writeIndex += 1;
-    cursor += 1;
-  }
-
-  return { id, levels, tones };
-};
+export const decodeAuthAsciiField = (id: AuthAsciiFieldId): AsciiGrid =>
+  decodeAsciiGrid(AUTH_ASCII_ENCODED[id], AUTH_ASCII_CELLS);

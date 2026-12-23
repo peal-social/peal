@@ -1,9 +1,11 @@
 ---
 import { Font } from "astro:assets";
 
+import AnalyticsNotice from "../components/analytics-notice.astro";
 import CommandSearch from "../components/primitives/command-search.astro";
 import SiteFooter from "../components/site-footer.astro";
 import SiteHeader from "../components/site-header.astro";
+import SupportChat from "../components/support-chat.astro";
 
 import "../styles/site.css";
 
@@ -16,7 +18,7 @@ interface Props {
 }
 
 const {
-  description = "Open-source social media scheduling across 8 networks and safety-first Meta & Google Ads control plane for teams and AI agents.",
+  description = "Peal is the modern marketing infrastructure for teams and agents. Publish to eight social networks, manage Meta and Google Ads, and see what worked.",
   noindex = false,
   ogImage,
   ogType = "website",
@@ -32,7 +34,7 @@ const resolvedOgImage =
 
 const fullTitle =
   title === "Peal"
-    ? "Peal — Social Scheduling & Ads Control Plane"
+    ? "Peal: Turn agents into marketers"
     : `${title} · Peal`;
 ---
 
@@ -115,11 +117,15 @@ const fullTitle =
     </main>
     <SiteFooter />
     <CommandSearch />
+    <SupportChat />
+    <AnalyticsNotice />
     <script>
-      import { initPealIsometricMotion } from "../lib/motion.ts";
+      import { initPealAsciiFields } from "../lib/ascii-field.ts";
+      import { initPealReveals } from "../lib/motion.ts";
 
       const bootPealMotion = (): void => {
-        initPealIsometricMotion();
+        initPealAsciiFields();
+        initPealReveals();
       };
 
       if (document.readyState === "loading") {
