@@ -118,7 +118,8 @@ groups:
         output:
           location: npm
           package-name: "@peal-social/sdk"
-          token: ${NPM_TOKEN}
+          # Trusted publishing: the SDK repository signs in to npm, with no stored token.
+          token: OIDC
         github:
           repository: peal-social/peal-typescript-sdk
           mode: pull-request
@@ -148,8 +149,8 @@ groups:
         output:
           location: pypi
           package-name: peal-social
-          username: ${PYPI_USERNAME}
-          password: ${PYPI_PASSWORD}
+          # Trusted publishing: the SDK repository signs in to PyPI, with no stored token.
+          token: OIDC
           metadata:
             description: Official Peal SDK for scheduling social media posts and managing Meta and Google Ads.
             keywords: [peal, social-media, scheduler, meta-ads, google-ads]
