@@ -57,7 +57,9 @@ export const BillingSyncLive = BillingSync.toLayer(
                   )
                 : Effect.void;
 
-            yield* Effect.all([cancelEffect, detachEffect], { concurrency: 2, discard: true });
+            // The final invoice needs the saved card, so cards are detached last.
+            yield* cancelEffect;
+            yield* detachEffect;
           }),
           PaymentMethodRemoved: (removed) =>
             removed.stripeCustomerId === null

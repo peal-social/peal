@@ -14,7 +14,7 @@ import type * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { AuthService } from "../auth/AuthService.ts";
-import { isStripeAlreadyGoneError } from "../billing/StripePaymentProvider.ts";
+import { isStripeAlreadyGoneError } from "../billing/StripeSettlement.ts";
 import type { ServerConfigValues } from "../config/ServerConfig.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";

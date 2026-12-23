@@ -1,7 +1,6 @@
 import * as StripeCredentials from "@distilled.cloud/stripe/Credentials";
 import {
   CreatePaymentMethodDetach,
-  DeleteSubscription,
   GetCustomerPaymentMethods,
 } from "@distilled.cloud/stripe/stripe";
 import { ErasureDeliveryFailed, ErasureNotifier } from "@peal/domain";
@@ -14,7 +13,11 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { SqlClient } from "effect/sql/SqlClient";
 import { PealBetterAuth } from "../auth/EnterpriseAuth.ts";
-import { isStripeAlreadyGoneError } from "../billing/StripePaymentProvider.ts";
+import {
+  cancelStripeSubscriptionNow,
+  isStripeAlreadyGoneError,
+  settleStripeBalance,
+} from "../billing/StripeSettlement.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import type { OperationalStoreError } from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
@@ -59,8 +62,14 @@ export interface ErasureRunSummary {
   readonly purgedTablesTotal: number;
 }
 
+/**
+ * Ends the subscription, collects what the workspace still owes, then detaches its cards, in that
+ * order. On the last attempt a settlement Stripe keeps failing is given up, so money owed to Peal
+ * never outweighs the right to erasure.
+ */
 const cancelWorkspaceStripeBilling = (
   workspaceId: string,
+  isLastAttempt: boolean,
   store: OperationalStore["Service"],
   maybeConfig: Option.Option<ServerConfig["Service"]>,
   maybePublicHttp: Option.Option<PublicHttp["Service"]>,
@@ -87,18 +96,44 @@ const cancelWorkspaceStripeBilling = (
 
     const cancelSub =
       billing.stripeSubscriptionId !== null && billing.stripeSubscriptionId.length > 0
-        ? DeleteSubscription({
-            subscription_exposed_id: billing.stripeSubscriptionId,
-          }).pipe(
+        ? cancelStripeSubscriptionNow(billing.stripeSubscriptionId).pipe(
             Effect.provide(creds),
             Effect.provideService(HttpClient.HttpClient, client),
-            Effect.asVoid,
-            Effect.catchIf(isStripeAlreadyGoneError, () => Effect.void),
             Effect.mapError(
               (err) =>
                 new ErasureDeliveryFailed({
                   reason: `Stripe subscription cancellation failed for ${billing.stripeSubscriptionId}: ${String(err)}`,
                 }),
+            ),
+          )
+        : Effect.void;
+
+    const customerId = billing.stripeCustomerId ?? "";
+    const settle =
+      customerId.length > 0
+        ? settleStripeBalance({
+            customerId,
+            subscriptionId: billing.stripeSubscriptionId,
+            workspaceId,
+          }).pipe(
+            Effect.provide(creds),
+            Effect.provideService(HttpClient.HttpClient, client),
+            Effect.catch((err) =>
+              isLastAttempt
+                ? warnWorkerFailure({
+                    entityId: workspaceId,
+                    errorTag: err._tag,
+                    message: "Erasing the workspace without its final Stripe settlement",
+                    operation: "settle_stripe_balance",
+                    reason: String(err),
+                    worker: "erasure",
+                    workspaceId,
+                  })
+                : Effect.fail(
+                    new ErasureDeliveryFailed({
+                      reason: `Stripe final settlement failed: ${String(err)}`,
+                    }),
+                  ),
             ),
           )
         : Effect.void;
@@ -142,7 +177,9 @@ const cancelWorkspaceStripeBilling = (
           )
         : Effect.void;
 
-    yield* Effect.all([cancelSub, detachMethods], { concurrency: 2, discard: true });
+    yield* cancelSub;
+    yield* settle;
+    yield* detachMethods;
   });
 
 const escapeLikePattern = (value: string): string =>
@@ -287,6 +324,7 @@ const purgePlatformStoreIfNeeded = (input: {
 
 const executeWorkspaceCascade = (input: {
   readonly actorUserId?: string;
+  readonly isLastAttempt?: boolean;
   readonly leaseFence?: { readonly expectedAttempts: number; readonly jobId: string };
   readonly memberUserIds?: readonly string[];
   readonly workspaceId: string;
@@ -350,7 +388,13 @@ const executeWorkspaceCascade = (input: {
     // 2-4. Cancel Stripe billing, delete S3/R2 workspace media, and purge Better Auth workspace data concurrently.
     const [, firstPassMedia] = yield* Effect.all(
       [
-        cancelWorkspaceStripeBilling(input.workspaceId, store, maybeConfig, maybePublicHttp),
+        cancelWorkspaceStripeBilling(
+          input.workspaceId,
+          input.isLastAttempt === true,
+          store,
+          maybeConfig,
+          maybePublicHttp,
+        ),
         deleteMedia(),
         deleteBetterAuth(),
       ],
@@ -567,7 +611,7 @@ const executeWorkspaceCascade = (input: {
 /**
  * Full GDPR cascade erasure across:
  * 1. Snapshot all workspace member user IDs BEFORE deleting operational rows
- * 2. Active Stripe subscription cancellation + payment method detachment
+ * 2. Active Stripe subscription cancellation, final settlement, then payment method detachment
  * 3. S3/R2 workspace media prefix deletion (`workspaces/${workspaceId}/`)
  * 4. Better Auth workspace SSO providers & OAuth 2.1 clients/tokens
  * 5. `alchemy_domain_objects` workspace event/snapshot rows (when Postgres SqlClient is active)
@@ -658,6 +702,7 @@ export const runErasureOnce = (
 
           const outcome = yield* executeWorkspaceCascade({
             ...(parsed.actorUserId !== undefined ? { actorUserId: parsed.actorUserId } : {}),
+            isLastAttempt: job.attempts >= job.maxAttempts,
             leaseFence: { expectedAttempts: job.attempts, jobId: job.id },
             ...(parsed.memberUserIds !== undefined ? { memberUserIds: parsed.memberUserIds } : {}),
             workspaceId: parsed.workspaceId,
@@ -695,6 +740,24 @@ export const runErasureOnce = (
                   workspaceId: parsed.workspaceId,
                 }),
               );
+            if (!canRetry) {
+              // An erasure request never expires: start a new round once this one ran out.
+              yield* enqueueContinuationJob(store, {
+                ...(parsed.actorUserId !== undefined ? { actorUserId: parsed.actorUserId } : {}),
+                delayMs: MAX_ERASURE_BACKOFF_MS,
+                jobId: job.id,
+                memberUserIds: parsed.memberUserIds ?? [],
+                workspaceId: parsed.workspaceId,
+              }).pipe(
+                catchAndWarnWorkerFailure({
+                  entityId: job.id,
+                  message: "Failed to schedule another round of erasure attempts",
+                  operation: "enqueue_erasure_retry",
+                  worker: "erasure",
+                  workspaceId: parsed.workspaceId,
+                }),
+              );
+            }
             failedErasures += 1;
 
             return;
