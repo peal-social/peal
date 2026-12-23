@@ -2,7 +2,9 @@
 # Their source is packages/sdk/fern/custom/python in peal-social/peal.
 
 .fernignore
-src/peal_social/webhooks_custom.py
-src/peal_social/wrapper.py
-tests/custom/
+.github/workflows/python-versions.yml
+AGENTS.md
 LICENSE
+src/peal_social/client.py
+src/peal_social/webhooks_custom.py
+tests/custom/

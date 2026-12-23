@@ -1005,7 +1005,8 @@
             "name": "limit",
             "in": "query",
             "schema": {
-              "type": "string"
+              "minimum": 1,
+              "type": "integer"
             },
             "required": false
           },
@@ -1013,7 +1014,7 @@
             "name": "platform",
             "in": "query",
             "schema": {
-              "type": "string"
+              "$ref": "#/components/schemas/SocialPlatform"
             },
             "required": false
           },
@@ -1131,7 +1132,8 @@
             "name": "limit",
             "in": "query",
             "schema": {
-              "type": "string"
+              "minimum": 1,
+              "type": "integer"
             },
             "required": false
           },
@@ -1139,7 +1141,7 @@
             "name": "network",
             "in": "query",
             "schema": {
-              "type": "string"
+              "$ref": "#/components/schemas/AdNetwork"
             },
             "required": false
           },
@@ -1257,7 +1259,8 @@
             "name": "limit",
             "in": "query",
             "schema": {
-              "type": "string"
+              "minimum": 1,
+              "type": "integer"
             },
             "required": false
           },
@@ -1392,7 +1395,8 @@
             "name": "limit",
             "in": "query",
             "schema": {
-              "type": "string"
+              "minimum": 1,
+              "type": "integer"
             },
             "required": false
           },
@@ -1400,7 +1404,7 @@
             "name": "platform",
             "in": "query",
             "schema": {
-              "type": "string"
+              "$ref": "#/components/schemas/SocialPlatform"
             },
             "required": false
           },
@@ -4627,7 +4631,8 @@
             "name": "limit",
             "in": "query",
             "schema": {
-              "type": "string"
+              "minimum": 1,
+              "type": "integer"
             },
             "required": false
           }
@@ -7337,214 +7342,187 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "id": {
+                    "state": {
                       "anyOf": [
                         {
-                          "type": "string"
+                          "type": "object",
+                          "properties": {
+                            "accounts": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "object",
+                                "properties": {
+                                  "ceiling": {
+                                    "$ref": "#/components/schemas/AdSpendCeiling"
+                                  },
+                                  "committedDailyBudgetCents": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "currency": {
+                                    "$ref": "#/components/schemas/Iso4217Currency"
+                                  },
+                                  "currentMonthSpendCents": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "displayName": {
+                                    "type": "string"
+                                  },
+                                  "network": {
+                                    "$ref": "#/components/schemas/AdNetwork"
+                                  },
+                                  "status": {
+                                    "$ref": "#/components/schemas/AdAccountStatus"
+                                  }
+                                },
+                                "required": [
+                                  "ceiling",
+                                  "currentMonthSpendCents",
+                                  "displayName",
+                                  "network",
+                                  "status"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "proposals": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "object",
+                                "properties": {
+                                  "adAccountId": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 128,
+                                    "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+                                  },
+                                  "approvedBy": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 128,
+                                        "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "currentValue": {
+                                    "type": "string"
+                                  },
+                                  "estimatedDailySpendDeltaCents": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "field": {
+                                    "type": "string"
+                                  },
+                                  "kind": {
+                                    "$ref": "#/components/schemas/AdChangeKind"
+                                  },
+                                  "liveVerifiedValue": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "network": {
+                                    "$ref": "#/components/schemas/AdNetwork"
+                                  },
+                                  "previousValueSnapshot": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "proposedDailyBudgetCents": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "proposedValue": {
+                                    "type": "string"
+                                  },
+                                  "rationale": {
+                                    "type": "string"
+                                  },
+                                  "status": {
+                                    "$ref": "#/components/schemas/AdChangeStatus"
+                                  },
+                                  "targetRef": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "adAccountId",
+                                  "currentValue",
+                                  "field",
+                                  "kind",
+                                  "network",
+                                  "proposedValue",
+                                  "rationale",
+                                  "status"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "accounts",
+                            "proposals"
+                          ],
+                          "additionalProperties": false
                         },
                         {
                           "type": "null"
                         }
                       ]
                     },
-                    "event": {
-                      "type": "string"
+                    "cursor": {
+                      "type": "number"
                     },
-                    "data": {
-                      "type": "string",
-                      "contentMediaType": "application/json",
-                      "contentSchema": {
-                        "type": "object",
-                        "properties": {
-                          "state": {
-                            "anyOf": [
-                              {
-                                "type": "object",
-                                "properties": {
-                                  "accounts": {
-                                    "type": "object",
-                                    "additionalProperties": {
-                                      "type": "object",
-                                      "properties": {
-                                        "ceiling": {
-                                          "$ref": "#/components/schemas/AdSpendCeiling"
-                                        },
-                                        "committedDailyBudgetCents": {
-                                          "type": "integer",
-                                          "minimum": 0,
-                                          "maximum": 9007199254740991
-                                        },
-                                        "currency": {
-                                          "$ref": "#/components/schemas/Iso4217Currency"
-                                        },
-                                        "currentMonthSpendCents": {
-                                          "type": "integer",
-                                          "minimum": 0,
-                                          "maximum": 9007199254740991
-                                        },
-                                        "displayName": {
-                                          "type": "string"
-                                        },
-                                        "network": {
-                                          "$ref": "#/components/schemas/AdNetwork"
-                                        },
-                                        "status": {
-                                          "$ref": "#/components/schemas/AdAccountStatus"
-                                        }
-                                      },
-                                      "required": [
-                                        "ceiling",
-                                        "currentMonthSpendCents",
-                                        "displayName",
-                                        "network",
-                                        "status"
-                                      ],
-                                      "additionalProperties": false
-                                    }
-                                  },
-                                  "proposals": {
-                                    "type": "object",
-                                    "additionalProperties": {
-                                      "type": "object",
-                                      "properties": {
-                                        "adAccountId": {
-                                          "type": "string",
-                                          "minLength": 1,
-                                          "maxLength": 128,
-                                          "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
-                                        },
-                                        "approvedBy": {
-                                          "anyOf": [
-                                            {
-                                              "type": "string",
-                                              "minLength": 1,
-                                              "maxLength": 128,
-                                              "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
-                                            },
-                                            {
-                                              "type": "null"
-                                            }
-                                          ]
-                                        },
-                                        "currentValue": {
-                                          "type": "string"
-                                        },
-                                        "estimatedDailySpendDeltaCents": {
-                                          "type": "integer",
-                                          "minimum": -9007199254740991,
-                                          "maximum": 9007199254740991
-                                        },
-                                        "field": {
-                                          "type": "string"
-                                        },
-                                        "kind": {
-                                          "$ref": "#/components/schemas/AdChangeKind"
-                                        },
-                                        "liveVerifiedValue": {
-                                          "anyOf": [
-                                            {
-                                              "type": "string"
-                                            },
-                                            {
-                                              "type": "null"
-                                            }
-                                          ]
-                                        },
-                                        "network": {
-                                          "$ref": "#/components/schemas/AdNetwork"
-                                        },
-                                        "previousValueSnapshot": {
-                                          "anyOf": [
-                                            {
-                                              "type": "string"
-                                            },
-                                            {
-                                              "type": "null"
-                                            }
-                                          ]
-                                        },
-                                        "proposedDailyBudgetCents": {
-                                          "type": "integer",
-                                          "minimum": 0,
-                                          "maximum": 9007199254740991
-                                        },
-                                        "proposedValue": {
-                                          "type": "string"
-                                        },
-                                        "rationale": {
-                                          "type": "string"
-                                        },
-                                        "status": {
-                                          "$ref": "#/components/schemas/AdChangeStatus"
-                                        },
-                                        "targetRef": {
-                                          "type": "string"
-                                        }
-                                      },
-                                      "required": [
-                                        "adAccountId",
-                                        "currentValue",
-                                        "field",
-                                        "kind",
-                                        "network",
-                                        "proposedValue",
-                                        "rationale",
-                                        "status"
-                                      ],
-                                      "additionalProperties": false
-                                    }
-                                  }
-                                },
-                                "required": [
-                                  "accounts",
-                                  "proposals"
-                                ],
-                                "additionalProperties": false
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
+                    "position": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "stream": {
+                              "type": "string"
+                            },
+                            "seq": {
+                              "type": "number"
+                            }
                           },
-                          "cursor": {
-                            "type": "number"
-                          },
-                          "position": {
-                            "anyOf": [
-                              {
-                                "type": "object",
-                                "properties": {
-                                  "stream": {
-                                    "type": "string"
-                                  },
-                                  "seq": {
-                                    "type": "number"
-                                  }
-                                },
-                                "required": [
-                                  "stream",
-                                  "seq"
-                                ],
-                                "additionalProperties": false
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
+                          "required": [
+                            "stream",
+                            "seq"
+                          ],
+                          "additionalProperties": false
                         },
-                        "required": [
-                          "state",
-                          "cursor",
-                          "position"
-                        ],
-                        "additionalProperties": false
-                      }
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
-                    "event",
-                    "data"
+                    "state",
+                    "cursor",
+                    "position"
                   ],
                   "additionalProperties": false
                 },
@@ -8130,176 +8108,149 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "id": {
+                    "state": {
                       "anyOf": [
                         {
-                          "type": "string"
+                          "type": "object",
+                          "properties": {
+                            "connectLinks": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "object",
+                                "properties": {
+                                  "expiresAt": {
+                                    "type": "string"
+                                  },
+                                  "label": {
+                                    "type": "string"
+                                  },
+                                  "maxUses": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "uses": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "expiresAt",
+                                  "label",
+                                  "maxUses",
+                                  "uses"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "connections": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "object",
+                                "properties": {
+                                  "displayName": {
+                                    "type": "string"
+                                  },
+                                  "handle": {
+                                    "type": "string"
+                                  },
+                                  "loginKind": {
+                                    "anyOf": [
+                                      {
+                                        "$ref": "#/components/schemas/SocialLoginKind"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "platform": {
+                                    "$ref": "#/components/schemas/SocialPlatform"
+                                  },
+                                  "profileId": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 128,
+                                    "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+                                  },
+                                  "status": {
+                                    "type": "string",
+                                    "enum": [
+                                      "active",
+                                      "expiringSoon",
+                                      "needsReconnect",
+                                      "disconnected"
+                                    ]
+                                  },
+                                  "tokenExpiresAt": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "xAnalyticsOptIn": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "displayName",
+                                  "handle",
+                                  "platform",
+                                  "status",
+                                  "tokenExpiresAt",
+                                  "xAnalyticsOptIn"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "connectLinks",
+                            "connections"
+                          ],
+                          "additionalProperties": false
                         },
                         {
                           "type": "null"
                         }
                       ]
                     },
-                    "event": {
-                      "type": "string"
+                    "cursor": {
+                      "type": "number"
                     },
-                    "data": {
-                      "type": "string",
-                      "contentMediaType": "application/json",
-                      "contentSchema": {
-                        "type": "object",
-                        "properties": {
-                          "state": {
-                            "anyOf": [
-                              {
-                                "type": "object",
-                                "properties": {
-                                  "connectLinks": {
-                                    "type": "object",
-                                    "additionalProperties": {
-                                      "type": "object",
-                                      "properties": {
-                                        "expiresAt": {
-                                          "type": "string"
-                                        },
-                                        "label": {
-                                          "type": "string"
-                                        },
-                                        "maxUses": {
-                                          "type": "integer",
-                                          "minimum": -9007199254740991,
-                                          "maximum": 9007199254740991
-                                        },
-                                        "uses": {
-                                          "type": "integer",
-                                          "minimum": -9007199254740991,
-                                          "maximum": 9007199254740991
-                                        }
-                                      },
-                                      "required": [
-                                        "expiresAt",
-                                        "label",
-                                        "maxUses",
-                                        "uses"
-                                      ],
-                                      "additionalProperties": false
-                                    }
-                                  },
-                                  "connections": {
-                                    "type": "object",
-                                    "additionalProperties": {
-                                      "type": "object",
-                                      "properties": {
-                                        "displayName": {
-                                          "type": "string"
-                                        },
-                                        "handle": {
-                                          "type": "string"
-                                        },
-                                        "loginKind": {
-                                          "anyOf": [
-                                            {
-                                              "$ref": "#/components/schemas/SocialLoginKind"
-                                            },
-                                            {
-                                              "type": "null"
-                                            }
-                                          ]
-                                        },
-                                        "platform": {
-                                          "$ref": "#/components/schemas/SocialPlatform"
-                                        },
-                                        "profileId": {
-                                          "type": "string",
-                                          "minLength": 1,
-                                          "maxLength": 128,
-                                          "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
-                                        },
-                                        "status": {
-                                          "type": "string",
-                                          "enum": [
-                                            "active",
-                                            "expiringSoon",
-                                            "needsReconnect",
-                                            "disconnected"
-                                          ]
-                                        },
-                                        "tokenExpiresAt": {
-                                          "anyOf": [
-                                            {
-                                              "type": "string"
-                                            },
-                                            {
-                                              "type": "null"
-                                            }
-                                          ]
-                                        },
-                                        "xAnalyticsOptIn": {
-                                          "type": "boolean"
-                                        }
-                                      },
-                                      "required": [
-                                        "displayName",
-                                        "handle",
-                                        "platform",
-                                        "status",
-                                        "tokenExpiresAt",
-                                        "xAnalyticsOptIn"
-                                      ],
-                                      "additionalProperties": false
-                                    }
-                                  }
-                                },
-                                "required": [
-                                  "connectLinks",
-                                  "connections"
-                                ],
-                                "additionalProperties": false
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
+                    "position": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "stream": {
+                              "type": "string"
+                            },
+                            "seq": {
+                              "type": "number"
+                            }
                           },
-                          "cursor": {
-                            "type": "number"
-                          },
-                          "position": {
-                            "anyOf": [
-                              {
-                                "type": "object",
-                                "properties": {
-                                  "stream": {
-                                    "type": "string"
-                                  },
-                                  "seq": {
-                                    "type": "number"
-                                  }
-                                },
-                                "required": [
-                                  "stream",
-                                  "seq"
-                                ],
-                                "additionalProperties": false
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
+                          "required": [
+                            "stream",
+                            "seq"
+                          ],
+                          "additionalProperties": false
                         },
-                        "required": [
-                          "state",
-                          "cursor",
-                          "position"
-                        ],
-                        "additionalProperties": false
-                      }
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
-                    "event",
-                    "data"
+                    "state",
+                    "cursor",
+                    "position"
                   ],
                   "additionalProperties": false
                 },
@@ -9273,41 +9224,107 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "id": {
+                    "state": {
                       "anyOf": [
                         {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "event": {
-                      "type": "string"
-                    },
-                    "data": {
-                      "type": "string",
-                      "contentMediaType": "application/json",
-                      "contentSchema": {
-                        "type": "object",
-                        "properties": {
-                          "state": {
-                            "anyOf": [
-                              {
+                          "type": "object",
+                          "properties": {
+                            "posts": {
+                              "type": "object",
+                              "additionalProperties": {
                                 "type": "object",
                                 "properties": {
-                                  "posts": {
-                                    "type": "object",
-                                    "additionalProperties": {
+                                  "partCount": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "parts": {
+                                    "type": "array",
+                                    "items": {
                                       "type": "object",
                                       "properties": {
-                                        "partCount": {
-                                          "type": "integer",
-                                          "minimum": -9007199254740991,
-                                          "maximum": 9007199254740991
+                                        "altTextByMediaId": {
+                                          "type": "object",
+                                          "additionalProperties": {
+                                            "type": "string"
+                                          }
                                         },
-                                        "parts": {
+                                        "mediaIds": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 128,
+                                            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+                                          }
+                                        },
+                                        "text": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "mediaIds",
+                                        "text"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "previewText": {
+                                    "type": "string"
+                                  },
+                                  "publishedAt": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "scheduledAt": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "status": {
+                                    "type": "string",
+                                    "enum": [
+                                      "draft",
+                                      "inReview",
+                                      "approved",
+                                      "scheduled",
+                                      "publishing",
+                                      "published",
+                                      "partialFailure",
+                                      "failed",
+                                      "unconfirmed",
+                                      "cancelled"
+                                    ]
+                                  },
+                                  "targetCount": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "targets": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "firstComment": {
+                                          "type": "string"
+                                        },
+                                        "options": {
+                                          "$ref": "#/components/schemas/TargetOptions"
+                                        },
+                                        "overrideParts": {
                                           "type": "array",
                                           "items": {
                                             "type": "object",
@@ -9338,201 +9355,108 @@
                                             "additionalProperties": false
                                           }
                                         },
-                                        "previewText": {
-                                          "type": "string"
+                                        "platform": {
+                                          "$ref": "#/components/schemas/SocialPlatform"
                                         },
-                                        "publishedAt": {
-                                          "anyOf": [
-                                            {
-                                              "type": "string"
-                                            },
-                                            {
-                                              "type": "null"
-                                            }
-                                          ]
+                                        "socialAccountId": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 128,
+                                          "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
                                         },
-                                        "scheduledAt": {
-                                          "anyOf": [
-                                            {
-                                              "type": "string"
-                                            },
-                                            {
-                                              "type": "null"
-                                            }
-                                          ]
+                                        "targetId": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 128,
+                                          "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
                                         },
                                         "status": {
                                           "type": "string",
                                           "enum": [
-                                            "draft",
-                                            "inReview",
-                                            "approved",
-                                            "scheduled",
-                                            "publishing",
+                                            "pending",
                                             "published",
-                                            "partialFailure",
                                             "failed",
                                             "unconfirmed",
                                             "cancelled"
                                           ]
-                                        },
-                                        "targetCount": {
-                                          "type": "integer",
-                                          "minimum": -9007199254740991,
-                                          "maximum": 9007199254740991
-                                        },
-                                        "targets": {
-                                          "type": "array",
-                                          "items": {
-                                            "type": "object",
-                                            "properties": {
-                                              "firstComment": {
-                                                "type": "string"
-                                              },
-                                              "options": {
-                                                "$ref": "#/components/schemas/TargetOptions"
-                                              },
-                                              "overrideParts": {
-                                                "type": "array",
-                                                "items": {
-                                                  "type": "object",
-                                                  "properties": {
-                                                    "altTextByMediaId": {
-                                                      "type": "object",
-                                                      "additionalProperties": {
-                                                        "type": "string"
-                                                      }
-                                                    },
-                                                    "mediaIds": {
-                                                      "type": "array",
-                                                      "items": {
-                                                        "type": "string",
-                                                        "minLength": 1,
-                                                        "maxLength": 128,
-                                                        "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
-                                                      }
-                                                    },
-                                                    "text": {
-                                                      "type": "string"
-                                                    }
-                                                  },
-                                                  "required": [
-                                                    "mediaIds",
-                                                    "text"
-                                                  ],
-                                                  "additionalProperties": false
-                                                }
-                                              },
-                                              "platform": {
-                                                "$ref": "#/components/schemas/SocialPlatform"
-                                              },
-                                              "socialAccountId": {
-                                                "type": "string",
-                                                "minLength": 1,
-                                                "maxLength": 128,
-                                                "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
-                                              },
-                                              "targetId": {
-                                                "type": "string",
-                                                "minLength": 1,
-                                                "maxLength": 128,
-                                                "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
-                                              },
-                                              "status": {
-                                                "type": "string",
-                                                "enum": [
-                                                  "pending",
-                                                  "published",
-                                                  "failed",
-                                                  "unconfirmed",
-                                                  "cancelled"
-                                                ]
-                                              }
-                                            },
-                                            "required": [
-                                              "platform",
-                                              "socialAccountId",
-                                              "targetId"
-                                            ],
-                                            "additionalProperties": false
-                                          }
-                                        },
-                                        "timeZone": {
-                                          "anyOf": [
-                                            {
-                                              "type": "string"
-                                            },
-                                            {
-                                              "type": "null"
-                                            }
-                                          ]
-                                        },
-                                        "title": {
-                                          "type": "string",
-                                          "maxLength": 200,
-                                          "description": "Internal title shown in Peal and on client review links. Never published to a platform. Omit on update to keep the current title; send an empty string to clear it."
                                         }
                                       },
                                       "required": [
-                                        "partCount",
-                                        "previewText",
-                                        "scheduledAt",
-                                        "status",
-                                        "targetCount"
+                                        "platform",
+                                        "socialAccountId",
+                                        "targetId"
                                       ],
                                       "additionalProperties": false
                                     }
-                                  }
-                                },
-                                "required": [
-                                  "posts"
-                                ],
-                                "additionalProperties": false
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "cursor": {
-                            "type": "number"
-                          },
-                          "position": {
-                            "anyOf": [
-                              {
-                                "type": "object",
-                                "properties": {
-                                  "stream": {
-                                    "type": "string"
                                   },
-                                  "seq": {
-                                    "type": "number"
+                                  "timeZone": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "title": {
+                                    "type": "string",
+                                    "maxLength": 200,
+                                    "description": "Internal title shown in Peal and on client review links. Never published to a platform. Omit on update to keep the current title; send an empty string to clear it."
                                   }
                                 },
                                 "required": [
-                                  "stream",
-                                  "seq"
+                                  "partCount",
+                                  "previewText",
+                                  "scheduledAt",
+                                  "status",
+                                  "targetCount"
                                 ],
                                 "additionalProperties": false
-                              },
-                              {
-                                "type": "null"
                               }
-                            ]
-                          }
+                            }
+                          },
+                          "required": [
+                            "posts"
+                          ],
+                          "additionalProperties": false
                         },
-                        "required": [
-                          "state",
-                          "cursor",
-                          "position"
-                        ],
-                        "additionalProperties": false
-                      }
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "cursor": {
+                      "type": "number"
+                    },
+                    "position": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "stream": {
+                              "type": "string"
+                            },
+                            "seq": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "stream",
+                            "seq"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
-                    "event",
-                    "data"
+                    "state",
+                    "cursor",
+                    "position"
                   ],
                   "additionalProperties": false
                 },

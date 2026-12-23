@@ -34,8 +34,9 @@ Methods are grouped by what they act on, and every one is listed in the [API ref
 ```python
 view = client.posts.get("ws_northstar")
 
-for post_id, post in view.posts.items():
-    print(post_id, post.status, post.preview_text)
+if view:
+    for post_id, post in view.posts.items():
+        print(post_id, post.status, post.preview_text)
 ```
 
 ## Use it with asyncio
@@ -49,7 +50,7 @@ from peal_social import AsyncPeal
 async def main() -> None:
     client = AsyncPeal()
     view = await client.posts.get("ws_northstar")
-    print(len(view.posts))
+    print(len(view.posts) if view else 0)
 
 
 asyncio.run(main())

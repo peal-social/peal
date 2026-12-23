@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       sdk_version:
-        description: "Optional SDK version override (defaults to tag version on v* tags, otherwise packages/sdk/fern/sdk-config.yml sdkVersion)"
+        description: "Optional SDK version override (defaults to tag version on v* tags, otherwise the version in packages/sdk/package.json)"
         required: false
         default: ""
 
@@ -66,7 +66,7 @@ jobs:
                 sdk_version="${GIT_REF_NAME#v}"
                 ;;
               *)
-                sdk_version="$(bun -e 'const cfg = Bun.YAML.parse(await Bun.file("packages/sdk/fern/sdk-config.yml").text()); console.log(cfg.sdkVersion);')"
+                sdk_version="$(jq -r .version packages/sdk/package.json)"
                 ;;
             esac
           fi
@@ -99,8 +99,8 @@ jobs:
             echo "FERN_TOKEN secret is not configured on non-canonical ref; skipping external SDK generation."
             exit 0
           fi
-          npx --yes fern-api@5.258.0 generate --target typescript --force --version "$SDK_VERSION"
-          npx --yes fern-api@5.258.0 generate --target python --force --version "$SDK_VERSION"
+          npx --yes fern-api@5.258.0 generate --group typescript --force --version "$SDK_VERSION"
+          npx --yes fern-api@5.258.0 generate --group python --force --version "$SDK_VERSION"
 
       - name: Warn when the hand-written SDK files differ from their source
         run: |
@@ -113,8 +113,12 @@ jobs:
           compare peal-typescript-sdk typescript/index.ts.template src/index.ts
           compare peal-typescript-sdk typescript/PealClient.ts.template src/wrapper/PealClient.ts
           compare peal-typescript-sdk typescript/webhooks.ts src/wrapper/webhooks.ts
-          compare peal-typescript-sdk typescript/wrapper.test.ts.template tests/unit/custom/wrapper.test.ts
+          compare peal-typescript-sdk typescript/client.test.ts.template tests/custom/client.test.ts
+          compare peal-typescript-sdk typescript/AGENTS.md.template AGENTS.md
+          compare peal-typescript-sdk typescript/rename-to-esm-files.js.template scripts/rename-to-esm-files.js
           compare peal-python-sdk python/.fernignore .fernignore
-          compare peal-python-sdk python/wrapper.py src/peal_social/wrapper.py
+          compare peal-python-sdk python/client.py src/peal_social/client.py
           compare peal-python-sdk python/webhooks_custom.py src/peal_social/webhooks_custom.py
-          compare peal-python-sdk python/test_wrapper.py tests/custom/test_wrapper.py
+          compare peal-python-sdk python/test_client.py tests/custom/test_client.py
+          compare peal-python-sdk python/AGENTS.md.template AGENTS.md
+          compare peal-python-sdk python/python-versions.yml.template .github/workflows/python-versions.yml

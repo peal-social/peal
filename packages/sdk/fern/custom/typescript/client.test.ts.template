@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PealClient, PealEnvironment, PealWebhookVerificationError } from "../../../src";
+import { PealClient, PealEnvironment, PealWebhookVerificationError } from "../../src/index";
 
 const secret = `whsec_${btoa("peal_sdk_test_secret")}`;
 
@@ -94,5 +94,24 @@ describe("webhooks", () => {
 
   it("keeps the generated endpoints", () => {
     expect(new PealClient({ token: "test" }).webhooks.register).toBeTypeOf("function");
+  });
+});
+
+describe("streams", () => {
+  it("yield the new state", async () => {
+    const client = new PealClient({
+      token: "test",
+      fetch: async () =>
+        new Response('event: message\ndata: {"state":{"posts":{}},"cursor":1,"position":null}\n\n', {
+          headers: { "content-type": "text/event-stream" },
+        }),
+    });
+    const states = [];
+
+    for await (const event of await client.posts.watch("ws_northstar")) {
+      states.push(event.state);
+    }
+
+    expect(states).toEqual([{ posts: {} }]);
   });
 });

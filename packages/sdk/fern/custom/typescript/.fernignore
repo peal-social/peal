@@ -2,7 +2,10 @@
 # Their source is packages/sdk/fern/custom/typescript in peal-social/peal.
 
 .fernignore
+AGENTS.md
+LICENSE
+# Fern's copy has a redundant escape that CodeQL reports.
+scripts/rename-to-esm-files.js
 src/index.ts
 src/wrapper/
-tests/unit/custom/
-LICENSE
+tests/custom/
