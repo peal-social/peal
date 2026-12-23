@@ -1,0 +1,23 @@
+---
+import type { NorthstarPerson } from "../../lib/northstar.ts";
+import { northstarPeople } from "../../lib/northstar.ts";
+
+export interface Props {
+  class?: string;
+  person: NorthstarPerson;
+  size?: number;
+}
+
+const { class: className, person, size = 24 } = Astro.props;
+---
+
+<img
+  src={northstarPeople[person].photo}
+  alt=""
+  width={size}
+  height={size}
+  loading="lazy"
+  decoding="async"
+  class:list={["shrink-0 rounded-full object-cover", className]}
+  style={`width: ${String(size)}px; height: ${String(size)}px`}
+/>

@@ -1,0 +1,57 @@
+---
+import BrandLogo from "../primitives/brand-logo.astro";
+
+const metrics = [
+  { label: "Impressions", value: "48.2K" },
+  { label: "Engagements", value: "3,140" },
+  { label: "Views", value: "12.9K" },
+  { label: "Posts", value: "18" },
+] as const;
+
+const posts = [
+  { engagements: "1,204", impressions: "18.4K", logo: "instagram", origin: "Peal", title: "Our winter blend is back" },
+  { engagements: "861", impressions: "11.7K", logo: "tiktok", origin: "Peal", title: "Three minutes, no rush" },
+  { engagements: "412", impressions: "7.9K", logo: "linkedin", origin: "Native", title: "We're hiring a roaster" },
+] as const;
+---
+
+<div class="px-6 pb-6">
+  <div class="border-border overflow-hidden rounded-[10px] border">
+    <div class="divide-border border-border grid grid-cols-4 divide-x border-b">
+      {metrics.map((metric, index) => (
+        <div class={`px-4 py-3.5 ${index === 0 ? "bg-surface-subtle" : ""}`}>
+          <p class="text-muted-foreground text-[12px] leading-none">{metric.label}</p>
+          <p class="mt-2.5 text-[22px] leading-none font-medium tracking-[-0.03em] tabular-nums">
+            {metric.value}
+          </p>
+        </div>
+      ))}
+    </div>
+    <svg
+      viewBox="0 0 760 170"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+      class="block h-[150px] w-full text-[#415eee] dark:text-[#6c83f3]"
+    >
+      <path d="M0 130C52 128 70 104 126 108C182 112 204 78 254 84C306 90 322 118 380 104C438 90 450 52 508 56C560 60 584 78 634 58C684 40 712 30 760 22V170H0Z" fill="currentColor" opacity="0.1"></path>
+      <path d="M0 130C52 128 70 104 126 108C182 112 204 78 254 84C306 90 322 118 380 104C438 90 450 52 508 56C560 60 584 78 634 58C684 40 712 30 760 22" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"></path>
+      <path d="M0 158C80 156 120 150 200 152C290 154 340 146 430 148C520 150 600 142 760 140" fill="none" stroke="var(--muted-foreground)" stroke-width="1.5" vector-effect="non-scaling-stroke"></path>
+    </svg>
+  </div>
+  <div class="border-border mt-3 rounded-[10px] border text-[12.5px] tracking-[-0.01em]">
+    <div class="text-muted-foreground border-border grid grid-cols-[1fr_90px_100px_100px] gap-3 border-b px-4 py-2.5 leading-none">
+      <span>Post</span><span>From</span><span class="text-right">Impressions</span><span class="text-right">Engagements</span>
+    </div>
+    {posts.map((post) => (
+      <div class="border-border grid grid-cols-[1fr_90px_100px_100px] items-center gap-3 border-b px-4 py-3 leading-none last:border-b-0">
+        <span class="flex min-w-0 items-center gap-2.5 font-medium">
+          <BrandLogo logo={post.logo} size={13} class="text-muted-foreground" />
+          <span class="truncate leading-[1.3]">{post.title}</span>
+        </span>
+        <span class="text-muted-foreground">{post.origin}</span>
+        <span class="text-right tabular-nums">{post.impressions}</span>
+        <span class="text-right tabular-nums">{post.engagements}</span>
+      </div>
+    ))}
+  </div>
+</div>

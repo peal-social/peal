@@ -1,0 +1,99 @@
+---
+import type { BrandLogoId } from "@peal/ui/icons";
+
+import BrandLogo from "../primitives/brand-logo.astro";
+import AppFrame from "./app-frame.astro";
+
+type PostStatus = "In review" | "Published" | "Scheduled";
+
+interface CalendarPost {
+  readonly logos: readonly BrandLogoId[];
+  readonly status: PostStatus;
+  readonly time: string;
+  readonly title: string;
+}
+
+const days: readonly {
+  readonly day: string;
+  readonly posts: readonly CalendarPost[];
+}[] = [
+  {
+    day: "Mon 11",
+    posts: [
+      { logos: ["linkedin", "x", "bluesky"], status: "Published", time: "09:00", title: "Meet the farm behind the blend" },
+      { logos: ["instagram"], status: "Published", time: "17:30", title: "First cups of the year" },
+    ],
+  },
+  {
+    day: "Tue 12",
+    posts: [
+      { logos: ["linkedin", "instagram", "x", "threads"], status: "Scheduled", time: "09:00", title: "Our winter blend is back" },
+    ],
+  },
+  {
+    day: "Wed 13",
+    posts: [
+      { logos: ["instagram", "tiktok"], status: "Scheduled", time: "08:30", title: "Three minutes, no rush" },
+      { logos: ["facebook"], status: "Scheduled", time: "18:00", title: "Late opening on Thursday" },
+    ],
+  },
+  {
+    day: "Thu 14",
+    posts: [
+      { logos: ["youtube"], status: "In review", time: "12:00", title: "How we roast, start to finish" },
+    ],
+  },
+  {
+    day: "Fri 15",
+    posts: [
+      { logos: ["facebook", "threads", "bluesky"], status: "Scheduled", time: "10:00", title: "Roasting day" },
+      { logos: ["linkedin"], status: "In review", time: "15:00", title: "We're hiring a roaster" },
+    ],
+  },
+];
+
+const dotClass: Readonly<Record<PostStatus, string>> = {
+  "In review": "bg-[#9278f5] dark:bg-[#b9a6ff]",
+  Published: "bg-emerald-600 dark:bg-[#4cc38a]",
+  Scheduled: "bg-[#415eee] dark:bg-[#6c83f3]",
+};
+---
+
+<AppFrame page="Publish">
+  <Fragment slot="actions">
+    <span class="border-border rounded-full border px-3 py-2 leading-none">
+      Create review link
+    </span>
+    <span class="bg-foreground text-background rounded-full px-3 py-2 leading-none">
+      New post
+    </span>
+  </Fragment>
+  <div class="border-border mx-6 grid grid-cols-5 border-t border-l">
+    {days.map((column) => (
+      <div class="border-border min-h-[300px] border-r border-b">
+        <p class="border-border text-muted-foreground border-b px-3 py-2.5 text-[12px] leading-none font-medium tabular-nums">
+          {column.day}
+        </p>
+        <div class="space-y-2 p-2">
+          {column.posts.map((post) => (
+            <div class="border-border bg-surface-subtle rounded-[8px] border p-2.5">
+              <p class="text-muted-foreground flex items-center gap-1.5 text-[11px] leading-none">
+                <span class={`size-1.5 rounded-full ${dotClass[post.status]}`}></span>
+                {post.status}
+              </p>
+              <p class="mt-2 text-[13px] leading-[1.3] font-medium tracking-[-0.015em]">
+                {post.title}
+              </p>
+              <p class="text-muted-foreground mt-3 flex items-center justify-between text-[11px] leading-none tabular-nums">
+                {post.time}
+                <span class="flex items-center gap-1.5">
+                  {post.logos.map((logo) => <BrandLogo logo={logo} size={11} />)}
+                </span>
+              </p>
+            </div>
+          ))}
+        </div>
+      </div>
+    ))}
+  </div>
+</AppFrame>

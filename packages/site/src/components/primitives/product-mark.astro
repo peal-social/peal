@@ -1,0 +1,24 @@
+---
+import type { ProductId } from "../../lib/products.ts";
+import { products } from "../../lib/products.ts";
+import Icon from "./icon.astro";
+
+export interface Props {
+  product: ProductId;
+  size?: "sm" | "md";
+}
+
+const { product, size = "md" } = Astro.props;
+const { icon, tone } = products[product];
+---
+
+<span
+  aria-hidden="true"
+  class:list={[
+    "inline-flex shrink-0 items-center justify-center",
+    size === "md" ? "size-[26px] rounded-[7px]" : "size-[18px] rounded-[5px]",
+    tone,
+  ]}
+>
+  <Icon name={icon} size={size === "md" ? 14 : 11} strokeWidth={2.25} />
+</span>

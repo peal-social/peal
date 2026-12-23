@@ -19,6 +19,7 @@ import RadarCta from "../components/blocks/radar-cta.astro";
 import SectionFrame from "../components/blocks/section-frame.astro";
 import ConnectPealMenu from "../components/primitives/connect-peal-menu.astro";
 import AdsChangeSheetWindow from "../components/showcase/ads-change-sheet-window.astro";
+import AnalyticsBoard from "../components/showcase/analytics-board.astro";
 import McpLedgerWindow from "../components/showcase/mcp-ledger-window.astro";
 import ProductTabs from "../components/showcase/product-tabs.astro";
 import PublishWindow from "../components/showcase/publish-window.astro";
@@ -193,7 +194,7 @@ const homeFaqItems = marketingFaqItems.slice(0, 4);
       id="publish"
       align="window-right"
       prism={1}
-      eyebrow="Peal Publish"
+      product="publish"
       title="One draft, eight networks"
       description="Write it once and adjust it for each network. Peal checks the rules as you type, so you can fix a problem before anyone sees it."
       ctaLabel="Explore publishing"
@@ -209,7 +210,7 @@ const homeFaqItems = marketingFaqItems.slice(0, 4);
       id="ads"
       align="window-left"
       prism={2}
-      eyebrow="Peal Ads"
+      product="ads"
       title="Every change gets a yes first"
       description="Your team and your agents suggest changes to Meta and Google Ads. An owner sees what would change and why, then decides."
       ctaLabel="Explore ads"
@@ -225,7 +226,7 @@ const homeFaqItems = marketingFaqItems.slice(0, 4);
       id="analytics"
       align="window-right"
       prism={1}
-      eyebrow="Peal Analytics"
+      product="analytics"
       title="See what worked"
       description="Impressions, engagements, and views from every connected account, on one page. When a network doesn't share a number, we leave it blank."
       ctaLabel="Explore analytics"
@@ -237,19 +238,10 @@ const homeFaqItems = marketingFaqItems.slice(0, 4);
         align="right"
         flush
         url="app.peal.social/analytics"
-        workspaceTag="Northstar Robotics"
+        workspaceTag="Northstar Coffee"
       >
-        <!-- Crops the app's sidebar, which takes 19.5% of the screenshot -->
-        <div class="aspect-[1030/640] overflow-hidden">
-          <img
-            src="/docs/screenshots/analytics-dark.webp"
-            alt="Impressions, engagements, and views in Peal, with a two-week chart"
-            width="1280"
-            height="800"
-            loading="lazy"
-            decoding="async"
-            class="-ml-[24.3%] w-[124.3%] max-w-none"
-          />
+        <div class="dark text-foreground pt-6">
+          <AnalyticsBoard />
         </div>
       </FeatureAppWindow>
     </FeatureSplitBand>
@@ -260,7 +252,7 @@ const homeFaqItems = marketingFaqItems.slice(0, 4);
       id="agents"
       align="window-left"
       prism={3}
-      eyebrow="Peal Agents"
+      product="agents"
       title="Give your agent the keys. Just not all of them."
       description="Ask for what you need in your own words. Your agent does the work with the permissions you gave it, and some things always wait for a person."
       ctaLabel="Connect your agent"

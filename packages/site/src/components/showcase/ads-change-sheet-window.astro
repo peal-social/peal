@@ -1,12 +1,9 @@
 ---
 import FeatureAppWindow from "../blocks/feature-app-window.astro";
+import Avatar from "../primitives/avatar.astro";
+import BrandLogo from "../primitives/brand-logo.astro";
 import Icon from "../primitives/icon.astro";
 
-const rows = [
-  { label: "Campaign", value: "Warehouse demo" },
-  { label: "Suggested by", value: "Claude" },
-  { label: "Daily cap on this account", value: "$500" },
-] as const;
 ---
 
 <FeatureAppWindow
@@ -14,12 +11,12 @@ const rows = [
   flush
   class="min-h-[400px]"
   url="app.peal.social/ads"
-  workspaceTag="Northstar Robotics"
+  workspaceTag="Northstar Coffee"
 >
   <peal-ads-demo class="block" data-state="pending">
     <div class="flex items-center justify-between gap-3 border-b border-[#1c1c1c] px-4 py-3.5 sm:px-5">
-      <span class="text-[13px] leading-none font-medium tracking-[-0.01em] text-white">
-        Meta Ads
+      <span class="flex items-center gap-2 text-[13px] leading-none font-medium tracking-[-0.01em] text-white">
+        <BrandLogo logo="meta" size={15} /> Winter retargeting
       </span>
       <span class="peal-ads-status rounded-full border px-2.5 py-1 text-[11px] leading-none font-medium">
         <span data-show="pending">Pending approval</span>
@@ -35,20 +32,28 @@ const rows = [
         <Icon name="arrowRight" size={18} class="text-[#8a8a8a]" />
         <span class="peal-ads-proposed">$140</span>
       </p>
-      <p class="mt-4 max-w-[440px] text-[14px] leading-[1.5] tracking-[-0.01em] text-white/80">
-        “Cost per booked demo fell 24% this week, and the campaign runs out of
-        budget by early evening.”
-      </p>
+      <div class="mt-5 flex items-start gap-3">
+        <span class="inline-flex size-7 shrink-0 items-center justify-center rounded-full border border-[#2e2e2e]">
+          <BrandLogo logo="claude" size={14} class="text-[#d97757]" />
+        </span>
+        <p class="max-w-[440px] text-[14px] leading-[1.5] tracking-[-0.01em] text-white/80">
+          “Cost per order has stayed under $14 for two weeks, and the budget
+          runs out by early evening.”
+        </p>
+      </div>
     </div>
 
-    <dl class="divide-y divide-[#1c1c1c] text-[13px] tracking-[-0.01em]">
-      {rows.map((row) => (
-        <div class="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
-          <dt class="text-[#8a8a8a]">{row.label}</dt>
-          <dd class="text-white tabular-nums">{row.value}</dd>
-        </div>
-      ))}
-    </dl>
+    <div class="flex items-center gap-3 px-4 py-4 sm:px-5">
+      <Avatar person="marcus" size={28} />
+      <p class="text-[13.5px] leading-[1.4] tracking-[-0.01em] text-white">
+        <span data-show="pending">Waiting for Marcus Bell, the owner</span>
+        <span data-show="verified">Marcus Bell approved it</span>
+        <span data-show="rolledBack">Marcus Bell rolled it back</span>
+        <span class="block text-[12.5px] text-[#8a8a8a]">
+          The limit on this account is $500 a day
+        </span>
+      </p>
+    </div>
 
     <p
       data-ads-refusal

@@ -1,82 +1,75 @@
 ---
-import { cn } from "@peal/ui/tokens";
+import type { ProductId } from "../../lib/products.ts";
+import ProductMark from "../primitives/product-mark.astro";
+import AdsPane from "./ads-pane.astro";
+import AnalyticsBoard from "./analytics-board.astro";
+import AppFrame from "./app-frame.astro";
+import PublishPane from "./publish-pane.astro";
 
-interface ProductView {
-  readonly alt: string;
-  readonly label: string;
-  /** File name in `public/docs/screenshots`, without `-light.webp` or `-dark.webp`. */
-  readonly screenshot: string;
-}
-
-const views: readonly ProductView[] = [
-  {
-    alt: "The Peal overview, with reach, upcoming posts, connected accounts, ad spend, and approvals",
-    label: "Overview",
-    screenshot: "overview",
-  },
-  {
-    alt: "A week of posts in the Peal calendar, each with its networks and status",
-    label: "Publish",
-    screenshot: "calendar",
-  },
-  {
-    alt: "Two ad changes waiting for approval, one suggested by an agent and one by a teammate",
-    label: "Ads",
-    screenshot: "ads-approvals",
-  },
-  {
-    alt: "Impressions, engagements, and views in Peal, with a chart and a table of posts",
-    label: "Analytics",
-    screenshot: "analytics",
-  },
-];
+const tabs: readonly { readonly label: string; readonly product: ProductId }[] =
+  [
+    { label: "Publish", product: "publish" },
+    { label: "Ads", product: "ads" },
+    { label: "Analytics", product: "analytics" },
+  ];
 ---
 
 <peal-product-tabs class="block">
   <div
     role="tablist"
-    aria-label="Peal screens"
-    class="border-border bg-background mx-auto flex w-fit justify-center gap-1 rounded-full border p-1"
+    aria-label="Peal in action"
+    class="mx-auto flex w-fit justify-center gap-2"
   >
-    {views.map((view, index) => (
+    {tabs.map((tab, index) => (
       <button
         type="button"
         role="tab"
-        id={`product-tab-${view.screenshot}`}
-        aria-controls={`product-panel-${view.screenshot}`}
+        id={`product-tab-${tab.product}`}
+        aria-controls={`product-panel-${tab.product}`}
         aria-selected={index === 0 ? "true" : "false"}
         tabindex={index === 0 ? 0 : -1}
-        class="text-muted-foreground hover:text-foreground aria-selected:bg-surface-pill aria-selected:text-foreground focus-visible:ring-peal-blue-accent cursor-pointer rounded-full px-3.5 py-2 text-[14px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
+        class="border-border bg-background text-muted-foreground hover:text-foreground aria-selected:border-border-hover aria-selected:bg-surface-pill aria-selected:text-foreground focus-visible:ring-peal-blue-accent inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border pr-3.5 pl-2.5 text-[14px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
       >
-        {view.label}
+        <ProductMark product={tab.product} size="sm" />
+        {tab.label}
       </button>
     ))}
   </div>
 
-  <div class="border-border bg-background mt-5 overflow-hidden rounded-t-[14px] border border-b-0">
-    {views.map((view, index) => (
-      <div
-        role="tabpanel"
-        id={`product-panel-${view.screenshot}`}
-        aria-labelledby={`product-tab-${view.screenshot}`}
-        hidden={index !== 0}
-      >
-        {(["light", "dark"] as const).map((theme) => (
-          <img
-            src={`/docs/screenshots/${view.screenshot}-${theme}.webp`}
-            alt={view.alt}
-            width="1280"
-            height="560"
-            loading="lazy"
-            decoding="async"
-            class={cn(
-              "aspect-[1280/560] w-full object-cover object-top",
-              theme === "light" ? "dark:hidden" : "hidden dark:block"
-            )}
-          />
-        ))}
-      </div>
-    ))}
+  <div class="border-border bg-surface-subtle mt-5 h-[440px] overflow-hidden rounded-t-[14px] border border-b-0">
+    <div
+      role="tabpanel"
+      id="product-panel-publish"
+      aria-labelledby="product-tab-publish"
+      class="min-w-[700px] sm:min-w-[900px]"
+    >
+      <PublishPane />
+    </div>
+    <div
+      role="tabpanel"
+      id="product-panel-ads"
+      aria-labelledby="product-tab-ads"
+      class="sm:min-w-[900px]"
+      hidden
+    >
+      <AdsPane />
+    </div>
+    <div
+      role="tabpanel"
+      id="product-panel-analytics"
+      aria-labelledby="product-tab-analytics"
+      class="min-w-[700px] sm:min-w-[900px]"
+      hidden
+    >
+      <AppFrame page="Analytics">
+        <Fragment slot="actions">
+          <span class="border-border rounded-full border px-3 py-2 leading-none">
+            Export CSV
+          </span>
+        </Fragment>
+        <AnalyticsBoard />
+      </AppFrame>
+    </div>
   </div>
 </peal-product-tabs>
 

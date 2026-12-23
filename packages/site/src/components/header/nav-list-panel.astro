@@ -1,0 +1,71 @@
+---
+import type { BrandLogoId } from "@peal/ui/icons";
+import type { PealIconName } from "@peal/ui/tokens";
+
+import BrandLogo from "../primitives/brand-logo.astro";
+import Icon from "../primitives/icon.astro";
+
+interface NavItem {
+  readonly description?: string;
+  readonly external?: boolean;
+  readonly href: string;
+  readonly icon: PealIconName | { readonly logo: BrandLogoId };
+  readonly label: string;
+  /** Opens the live chat instead, when it's on the page. */
+  readonly support?: boolean;
+}
+
+export interface NavColumn {
+  readonly heading: string;
+  readonly items: readonly NavItem[];
+}
+
+export interface Props {
+  activeHref: string | null;
+  columns: readonly NavColumn[];
+}
+
+const { activeHref, columns } = Astro.props;
+---
+
+<div class="divide-border grid grid-cols-3 divide-x">
+  {columns.map((column) => (
+    <div class="px-3 pt-4 pb-3 first:pl-1.5 last:pr-1.5">
+      <p class="text-muted-foreground px-2.5 pb-2.5 text-[13px] leading-none tracking-[-0.01em]">
+        {column.heading}
+      </p>
+      <ul>
+        {column.items.map((item) => (
+          <li>
+            <a
+              href={item.href}
+              target={item.external === true ? "_blank" : undefined}
+              rel={item.external === true ? "noopener noreferrer" : undefined}
+              data-crisp-support={item.support === true ? "" : undefined}
+              aria-current={activeHref === item.href ? "page" : undefined}
+              class="group hover:bg-surface-subtle focus-visible:ring-peal-blue-accent flex items-center gap-3 rounded-[10px] px-2.5 py-2 transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
+            >
+              <span class="border-border bg-background text-muted-foreground group-hover:text-foreground inline-flex size-9 shrink-0 items-center justify-center rounded-[8px] border transition-colors duration-150">
+                {typeof item.icon === "string" ? (
+                  <Icon name={item.icon} size={16} />
+                ) : (
+                  <BrandLogo logo={item.icon.logo} />
+                )}
+              </span>
+              <span class="min-w-0">
+                <span class="text-foreground block text-[14.5px] leading-[1.25] font-medium tracking-[-0.02em]">
+                  {item.label}
+                </span>
+                {item.description !== undefined && (
+                  <span class="text-muted-foreground mt-0.5 block text-[13px] leading-[1.35] tracking-[-0.01em]">
+                    {item.description}
+                  </span>
+                )}
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  ))}
+</div>
