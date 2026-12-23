@@ -1,3 +1,4 @@
+import type { StripeOpError } from "@distilled.cloud/stripe";
 import * as StripeCredentials from "@distilled.cloud/stripe/Credentials";
 import {
   CreatePaymentMethodDetach,
@@ -13,9 +14,13 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { SqlClient } from "effect/sql/SqlClient";
 import { PealBetterAuth } from "../auth/EnterpriseAuth.ts";
-import type { EndedStripeSubscription } from "../billing/StripeSettlement.ts";
+import type {
+  EndedStripeSubscription,
+  StripeSettlementUnfinished,
+} from "../billing/StripeSettlement.ts";
 import {
   cancelStripeSubscriptionNow,
+  findStripeSubscriptionToSettle,
   isStripeAlreadyGoneError,
   settleStripeBalance,
 } from "../billing/StripeSettlement.ts";
@@ -95,21 +100,55 @@ const cancelWorkspaceStripeBilling = (
     });
     const client = maybePublicHttp.value.client;
 
-    const endSubscription =
-      billing.stripeSubscriptionId !== null && billing.stripeSubscriptionId.length > 0
-        ? cancelStripeSubscriptionNow(billing.stripeSubscriptionId).pipe(
+    const customerId = billing.stripeCustomerId ?? "";
+    const giveUpOnLastAttempt = (err: StripeOpError | StripeSettlementUnfinished) =>
+      isLastAttempt
+        ? warnWorkerFailure({
+            entityId: workspaceId,
+            errorTag: err._tag,
+            message: "Erasing the workspace without its final Stripe settlement",
+            operation: "settle_stripe_balance",
+            reason: String(err),
+            worker: "erasure",
+            workspaceId,
+          })
+        : Effect.fail(
+            new ErasureDeliveryFailed({
+              reason: `Stripe final settlement failed: ${String(err)}`,
+            }),
+          );
+
+    // Ending the subscription makes Stripe send a webhook that clears it from the billing row, so a
+    // retry finds it through the customer.
+    const findSubscription = Effect.gen(function* () {
+      if (billing.stripeSubscriptionId !== null && billing.stripeSubscriptionId.length > 0) {
+        return billing.stripeSubscriptionId;
+      }
+      if (customerId.length === 0) {
+        return null;
+      }
+
+      return yield* findStripeSubscriptionToSettle(customerId).pipe(
+        Effect.provide(creds),
+        Effect.provideService(HttpClient.HttpClient, client),
+        Effect.catch((err) => giveUpOnLastAttempt(err).pipe(Effect.as(null))),
+      );
+    });
+
+    const endSubscription = (id: string | null) =>
+      id !== null
+        ? cancelStripeSubscriptionNow(id).pipe(
             Effect.provide(creds),
             Effect.provideService(HttpClient.HttpClient, client),
             Effect.mapError(
               (err) =>
                 new ErasureDeliveryFailed({
-                  reason: `Stripe subscription cancellation failed for ${billing.stripeSubscriptionId}: ${String(err)}`,
+                  reason: `Stripe subscription cancellation failed for ${id}: ${String(err)}`,
                 }),
             ),
           )
         : Effect.succeed(null);
 
-    const customerId = billing.stripeCustomerId ?? "";
     const settle = (ended: EndedStripeSubscription | null) =>
       customerId.length > 0
         ? settleStripeBalance({
@@ -119,23 +158,7 @@ const cancelWorkspaceStripeBilling = (
           }).pipe(
             Effect.provide(creds),
             Effect.provideService(HttpClient.HttpClient, client),
-            Effect.catch((err) =>
-              isLastAttempt
-                ? warnWorkerFailure({
-                    entityId: workspaceId,
-                    errorTag: err._tag,
-                    message: "Erasing the workspace without its final Stripe settlement",
-                    operation: "settle_stripe_balance",
-                    reason: String(err),
-                    worker: "erasure",
-                    workspaceId,
-                  })
-                : Effect.fail(
-                    new ErasureDeliveryFailed({
-                      reason: `Stripe final settlement failed: ${String(err)}`,
-                    }),
-                  ),
-            ),
+            Effect.catch(giveUpOnLastAttempt),
           )
         : Effect.void;
 
@@ -178,7 +201,8 @@ const cancelWorkspaceStripeBilling = (
           )
         : Effect.void;
 
-    const endedSubscription = yield* endSubscription;
+    const subscriptionId = yield* findSubscription;
+    const endedSubscription = yield* endSubscription(subscriptionId);
     yield* settle(endedSubscription);
     yield* detachMethods;
   });

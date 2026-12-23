@@ -121,6 +121,28 @@ export const cancelStripeSubscriptionNow = (
     Effect.catchIf(isStripeAlreadyGoneError, () => Effect.succeed(null)),
   );
 
+/**
+ * Finds the subscription of a customer whose billing row names none. The webhook that reports the
+ * end of a subscription clears the row, even when the settlement after that end was interrupted.
+ *
+ * Returns `null` when there is none, and when Stripe ended it over failed or disputed payments: that
+ * bill stays with Stripe.
+ */
+export const findStripeSubscriptionToSettle = (
+  customerId: string,
+): Effect.Effect<string | null, StripeOpError, StripeOpContext> =>
+  GetSubscriptions({ customer: customerId, limit: 1, status: "all" }).pipe(
+    Effect.map((listed) => {
+      const latest = listed.data?.[0];
+      const reason = latest?.cancellation_details?.reason;
+
+      return latest === undefined || reason === "payment_failed" || reason === "payment_disputed"
+        ? null
+        : latest.id;
+    }),
+    Effect.catchIf(isStripeAlreadyGoneError, () => Effect.succeed(null)),
+  );
+
 /** The invoices of a subscription, newest first. */
 const listSubscriptionInvoices = (subscriptionId: string) =>
   GetInvoices({ limit: 100, subscription: subscriptionId }).pipe(
@@ -130,29 +152,42 @@ const listSubscriptionInvoices = (subscriptionId: string) =>
 const isUnpaid = (invoice: Invoice): boolean =>
   invoice.status !== "paid" && invoice.status !== "void";
 
-/** A first payment or a renewal the customer paid in full, whatever happened before it. */
+/**
+ * A first payment or a renewal the customer paid in full, whatever happened before it. One that a
+ * Stripe credit helped to pay does not count, because the credit can be for a plan never paid.
+ */
 const startsPaidPeriod = (invoice: Invoice): boolean =>
   invoice.status === "paid" &&
   invoice.amount_paid > 0 &&
+  invoice.amount_paid >= invoice.total &&
   (invoice.billing_reason === "subscription_create" ||
     invoice.billing_reason === "subscription_cycle");
 
 /**
- * Whether the customer paid for the plan a subscription is on now: its newest invoice is paid, and
- * so is every other one since the last paid period began. The status alone does not say so. Stripe
- * reports `active` while a charge is still running, and again after a credit for a plan that was
- * never paid.
+ * - `owing`: an invoice since the last paid period began is unpaid.
+ * - `nothingOwed`: none is, but the newest was voided, so nobody paid for the plan it billed.
+ * - `paidUp`: the customer paid for the plan the subscription is on now.
  */
-export const isStripeSubscriptionPaidUp = (
+type StripeInvoiceStanding = "nothingOwed" | "owing" | "paidUp";
+
+/**
+ * Tells from its invoices where a subscription stands. The subscription status alone does not say
+ * so. Stripe reports `active` while a charge is still running, and again after a credit for a plan
+ * that was never paid.
+ */
+export const readStripeInvoiceStanding = (
   subscriptionId: string,
-): Effect.Effect<boolean, StripeOpError, StripeOpContext> =>
+): Effect.Effect<StripeInvoiceStanding, StripeOpError, StripeOpContext> =>
   listSubscriptionInvoices(subscriptionId).pipe(
     Effect.map((invoices) => {
       const [newest] = invoices;
       const paidPeriod = invoices.findIndex(startsPaidPeriod);
       const current = paidPeriod === -1 ? invoices : invoices.slice(0, paidPeriod);
+      if (current.some(isUnpaid)) {
+        return "owing";
+      }
 
-      return newest === undefined || (newest.status === "paid" && !current.some(isUnpaid));
+      return newest?.status === "void" ? "nothingOwed" : "paidUp";
     }),
   );
 
@@ -164,8 +199,8 @@ interface SortedUnpaidInvoices {
 /**
  * Sorts the unpaid invoices of an ended subscription, oldest first.
  *
- * Peal never grants an upgrade whose invoice is unpaid. That invoice is not due, and neither is
- * anything Stripe billed for the higher plan until the customer paid a whole period or the
+ * Peal never grants a first plan or an upgrade whose invoice is unpaid. That invoice is not due, and
+ * neither is anything Stripe billed for that plan until the customer paid a whole period or the
  * subscription ended.
  */
 const sortUnpaidInvoices =
@@ -174,16 +209,20 @@ const sortUnpaidInvoices =
     const endedAt = subscriptionEndedAt ?? Number.POSITIVE_INFINITY;
     const due: Invoice[] = [];
     const neverGranted: Invoice[] = [];
-    let isUpgradeHeld = false;
+    let isPlanHeld = false;
 
     for (const invoice of newestFirst.toReversed()) {
       if (invoice.created >= endedAt || startsPaidPeriod(invoice)) {
-        isUpgradeHeld = false;
-      } else if (invoice.billing_reason === "subscription_update" && isUnpaid(invoice)) {
-        isUpgradeHeld = true;
+        isPlanHeld = false;
+      } else if (
+        (invoice.billing_reason === "subscription_create" ||
+          invoice.billing_reason === "subscription_update") &&
+        isUnpaid(invoice)
+      ) {
+        isPlanHeld = true;
       }
       if (invoice.status === "draft" || invoice.status === "open") {
-        (isUpgradeHeld ? neverGranted : due).push(invoice);
+        (isPlanHeld ? neverGranted : due).push(invoice);
       }
     }
 

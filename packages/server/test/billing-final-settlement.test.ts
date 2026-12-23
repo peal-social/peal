@@ -58,6 +58,8 @@ interface FakeInvoice {
   readonly amount: number;
   readonly billing_reason: string;
   readonly created: number;
+  /** The part of `amount` that a Stripe credit pays. */
+  readonly creditCents: number;
   /** The card set on the invoice itself. */
   readonly defaultCard: string | null;
   readonly id: string;
@@ -89,6 +91,7 @@ const makeFakeStripe = () => {
     cardDeclined: false,
     /** Newest first, as Stripe lists them. */
     cards: ["pm_settle"],
+    cancellationReason: null as string | null,
     /** The cards that paid an invoice, in order. */
     chargedCards: [] as string[],
     collectedCents: 0,
@@ -127,7 +130,7 @@ const makeFakeStripe = () => {
   const listOf = (data: readonly Schema.Json[]) =>
     reply({ data, has_more: false, object: "list", url: "/v1/list" });
   const toJson = (invoice: FakeInvoice) => ({
-    amount_paid: invoice.status === "paid" ? invoice.amount : 0,
+    amount_paid: invoice.status === "paid" ? Math.max(0, invoice.amount - invoice.creditCents) : 0,
     billing_reason: invoice.billing_reason,
     created: invoice.created,
     customer: CUSTOMER,
@@ -143,9 +146,11 @@ const makeFakeStripe = () => {
         ? null
         : { subscription_details: { subscription: invoice.subscription } },
     status: invoice.status,
+    total: invoice.amount,
   });
   const addInvoice = (
     invoice: Pick<FakeInvoice, "amount" | "billing_reason" | "status" | "subscription"> & {
+      readonly creditCents?: number;
       readonly defaultCard?: string | null;
       readonly metadata?: Record<string, string>;
       readonly usageCents?: number;
@@ -153,6 +158,7 @@ const makeFakeStripe = () => {
   ): FakeInvoice => {
     state.nowSec += 1;
     const added: FakeInvoice = {
+      creditCents: 0,
       defaultCard: null,
       metadata: {},
       usageCents: 0,
@@ -166,6 +172,7 @@ const makeFakeStripe = () => {
   };
   const subscriptionJson = () => ({
     cancel_at_period_end: false,
+    cancellation_details: { reason: state.cancellationReason },
     customer: CUSTOMER,
     default_payment_method: state.planCard,
     ended_at: state.endedAt,
@@ -212,6 +219,7 @@ const makeFakeStripe = () => {
         });
       }
       state.subscriptionStatus = "canceled";
+      state.cancellationReason = "cancellation_requested";
       state.nowSec += 1;
       state.endedAt = state.nowSec;
       if (params.get("invoice_now") === "true" && state.pendingProrationCents > 0) {
@@ -747,6 +755,25 @@ describe("Final Stripe settlement", () => {
     }).pipe(Effect.provide(layer), StripeRetry.none);
   });
 
+  it.effect("charges nothing for a first plan that was never paid", () => {
+    const { addInvoice, addUsage, layer, state } = makeHarness();
+
+    return Effect.gen(function* () {
+      addInvoice({
+        amount: 2_900,
+        billing_reason: "subscription_create",
+        status: "open",
+        subscription: SUBSCRIPTION,
+      });
+      addUsage(640);
+
+      yield* cancelNow;
+
+      expect(state.collectedCents).toBe(640);
+      expect(state.invoices.map((invoice) => invoice.status)).toEqual(["void", "paid"]);
+    }).pipe(Effect.provide(layer), StripeRetry.none);
+  });
+
   for (const cards of [
     ["pm_frozen", "pm_settle"],
     ["pm_settle", "pm_frozen"],
@@ -863,6 +890,118 @@ describe("Workspace erasure and Stripe", () => {
       expect(billing).toBeNull();
     }).pipe(Effect.provide(layer), StripeRetry.none);
   });
+
+  it.effect("collects everything when Stripe reports the end between two attempts", () => {
+    const { addInvoice, layer, state } = makeHarness();
+
+    return Effect.gen(function* () {
+      const store = yield* OperationalStore;
+      yield* seedPlan("scale");
+      yield* enqueueErasure;
+      addInvoice({
+        amount: 9_900,
+        billing_reason: "subscription_cycle",
+        status: "open",
+        subscription: SUBSCRIPTION,
+      });
+      // Billed on the final invoice of the subscription.
+      state.pendingProrationCents = 640;
+
+      state.outage = (request) => request.endsWith("/finalize") || request.endsWith("/pay");
+      expect((yield* runErasureOnce()).failedErasures).toBe(1);
+      expect(state.subscriptionStatus).toBe("canceled");
+      state.outage = () => false;
+      const outcome = yield* deliverSubscriptionDeleted("evt_own_end");
+      expect(outcome.handled).toBe(true);
+      expect((yield* store.getWorkspaceBilling(wsId))?.stripeSubscriptionId).toBeNull();
+      expect(state.collectedCents).toBe(0);
+
+      yield* TestClock.adjust("1 hour");
+      // The lookup itself can fail too, and the cards stay until it works.
+      state.outage = (request) => request === "GET /v1/subscriptions";
+      expect((yield* runErasureOnce()).failedErasures).toBe(1);
+      expect(state.cards).toEqual(["pm_settle"]);
+      state.outage = () => false;
+      yield* TestClock.adjust("1 hour");
+      expect((yield* runErasureOnce()).erasedWorkspaces).toBe(1);
+
+      expect(state.collectedCents).toBe(10_540);
+      expect(state.invoices.map((invoice) => invoice.status)).toEqual(["paid", "paid"]);
+      expect(state.cards).toEqual([]);
+    }).pipe(Effect.provide(layer), StripeRetry.none);
+  });
+
+  it.effect("ends a live subscription the billing row does not name", () => {
+    const { layer, state } = makeHarness();
+
+    return Effect.gen(function* () {
+      const store = yield* OperationalStore;
+      yield* store.upsertWorkspaceBilling({
+        ...proBilling,
+        stripeSubscriptionId: null,
+        tier: "free",
+      });
+      yield* enqueueErasure;
+
+      expect((yield* runErasureOnce()).erasedWorkspaces).toBe(1);
+
+      expect(state.subscriptionStatus).toBe("canceled");
+      expect(state.cards).toEqual([]);
+    }).pipe(Effect.provide(layer), StripeRetry.none);
+  });
+
+  it.effect("goes ahead on the last attempt when the subscription cannot be looked up", () => {
+    const { layer, state } = makeHarness();
+
+    return Effect.gen(function* () {
+      const store = yield* OperationalStore;
+      yield* store.upsertWorkspaceBilling({
+        ...proBilling,
+        stripeSubscriptionId: null,
+        tier: "free",
+      });
+      yield* enqueueErasure;
+      state.outage = (request) => request === "GET /v1/subscriptions";
+
+      for (let attempt = 1; attempt < 5; attempt += 1) {
+        expect((yield* runErasureOnce()).failedErasures).toBe(1);
+        yield* TestClock.adjust("1 hour");
+      }
+      expect((yield* runErasureOnce()).erasedWorkspaces).toBe(1);
+
+      expect(state.cards).toEqual([]);
+    }).pipe(Effect.provide(layer), StripeRetry.none);
+  });
+
+  for (const reason of ["payment_failed", "payment_disputed"]) {
+    it.effect(`leaves the renewal of a plan Stripe ended alone (${reason})`, () => {
+      const { addInvoice, addUsage, layer, state } = makeHarness();
+
+      return Effect.gen(function* () {
+        const store = yield* OperationalStore;
+        yield* store.upsertWorkspaceBilling({
+          ...proBilling,
+          stripeSubscriptionId: null,
+          tier: "free",
+        });
+        yield* enqueueErasure;
+        addInvoice({
+          amount: 2_900,
+          billing_reason: "subscription_cycle",
+          status: "open",
+          subscription: SUBSCRIPTION,
+        });
+        addUsage(640);
+        state.subscriptionStatus = "canceled";
+        state.cancellationReason = reason;
+
+        expect((yield* runErasureOnce()).erasedWorkspaces).toBe(1);
+
+        expect(state.collectedCents).toBe(640);
+        expect(state.invoices.map((invoice) => invoice.status)).toEqual(["open", "paid"]);
+      }).pipe(Effect.provide(layer), StripeRetry.none);
+    });
+  }
 
   it.effect("goes ahead when the card is declined", () => {
     const { addUsage, layer, state } = makeHarness();
@@ -1180,6 +1319,14 @@ const deliverSubscriptionUpdate = (
     status: state.subscriptionStatus,
   });
 
+const deliverSubscriptionDeleted = (id: string) =>
+  deliverWebhook(id, "customer.subscription.deleted", {
+    customer: CUSTOMER,
+    id: SUBSCRIPTION,
+    metadata: { workspaceId: wsId },
+    status: "canceled",
+  });
+
 const deliverInvoicePaid = (id: string) =>
   deliverWebhook(id, "invoice.paid", {
     customer: CUSTOMER,
@@ -1357,6 +1504,57 @@ describe("Plan upgrades", () => {
     }).pipe(Effect.provide(layer), StripeRetry.none);
   });
 
+  it.effect("does not take a renewal a credit helped to pay as a paid period", () => {
+    const { addInvoice, drain, layer, state } = makeHarness();
+
+    return Effect.gen(function* () {
+      yield* seedPlan("pro");
+      yield* drain;
+      addInvoice(paidMonth);
+      const upgrade = addInvoice({ ...upgradeBill, status: "open" });
+      addInvoice({ ...upgradeBill, amount: -2_500, status: "paid" });
+      addInvoice({
+        ...paidMonth,
+        amount: 4_900,
+        billing_reason: "subscription_cycle",
+        creditCents: 2_500,
+      });
+      state.priceId = "price_agency";
+      yield* deliverInvoicePaid("evt_credited_renewal");
+      yield* drain;
+      const credited = yield* tierNow;
+      expect(credited).toEqual({ account: "pro", row: "pro" });
+
+      upgrade.status = "paid";
+      yield* deliverInvoicePaid("evt_upgrade_paid");
+      yield* drain;
+      const paid = yield* tierNow;
+      expect(paid).toEqual({ account: "agency", row: "agency" });
+    }).pipe(Effect.provide(layer), StripeRetry.none);
+  });
+
+  it.effect("grants a plan whose renewal a credit helped to pay when nothing is unpaid", () => {
+    const { addInvoice, drain, layer, state } = makeHarness();
+
+    return Effect.gen(function* () {
+      yield* seedPlan("pro");
+      yield* drain;
+      addInvoice(paidMonth);
+      addInvoice({
+        ...paidMonth,
+        amount: 4_900,
+        billing_reason: "subscription_cycle",
+        creditCents: 1_000,
+      });
+      state.priceId = "price_agency";
+      yield* deliverInvoicePaid("evt_goodwill_credit");
+      yield* drain;
+
+      const tier = yield* tierNow;
+      expect(tier).toEqual({ account: "agency", row: "agency" });
+    }).pipe(Effect.provide(layer), StripeRetry.none);
+  });
+
   it.effect("keeps a new workspace on Free until its first invoice is paid", () => {
     const { addInvoice, drain, layer, state } = makeHarness();
 
@@ -1376,6 +1574,28 @@ describe("Plan upgrades", () => {
       expect(paid).toEqual({ account: "pro", row: "pro" });
     }).pipe(Effect.provide(layer), StripeRetry.none);
   });
+
+  for (const { flow, priceId } of [
+    { flow: "subscription_update_confirm", priceId: "price_pro" },
+    // Nobody paid for Scale, so Stripe would credit money it never received.
+    { flow: null, priceId: "price_scale" },
+  ]) {
+    it.effect(`opens ${flow ?? "the homepage"} after a voided upgrade on ${priceId}`, () => {
+      const { addInvoice, layer, state } = makeHarness();
+
+      return Effect.gen(function* () {
+        yield* seedPlan("pro");
+        addInvoice(paidMonth);
+        addInvoice({ ...upgradeBill, status: "void" });
+        state.priceId = priceId;
+
+        const status = yield* requestPlan("agency");
+
+        expect(status).toBe(200);
+        expect(state.portalFlows).toEqual([flow]);
+      }).pipe(Effect.provide(layer), StripeRetry.none);
+    });
+  }
 
   for (const status of ["active", "past_due", "unpaid"]) {
     it.effect(`opens the portal homepage while an invoice is unpaid (${status})`, () => {

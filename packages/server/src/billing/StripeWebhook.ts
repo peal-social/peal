@@ -29,7 +29,7 @@ import { timingSafeEqualHex } from "../shared/ServerHelpers.ts";
 import { PostHogService } from "../telemetry/PostHogService.ts";
 import {
   isStripeAlreadyGoneError,
-  isStripeSubscriptionPaidUp,
+  readStripeInvoiceStanding,
   settleStripeBalance,
 } from "./StripeSettlement.ts";
 
@@ -327,7 +327,7 @@ const extractWorkspaceId = (obj: StripeWebhookObject): string | null =>
 const extractPriceIdFromObject = (obj: StripeWebhookObject): string | null =>
   nonEmpty(obj.items?.data?.[0]?.price?.id);
 
-const tierFromPriceId = (
+export const tierFromPriceId = (
   priceId: string | null | undefined,
   config: Pick<ServerConfigValues, "stripePriceAgency" | "stripePricePro" | "stripePriceScale">,
 ): PlanTier | null => {
@@ -376,7 +376,7 @@ const isUnpaidOrInactiveSubscriptionStatus = (status: string | null): boolean =>
 
 const PAID_TIERS_LOW_TO_HIGH: readonly PlanTier[] = ["pro", "agency", "scale"];
 
-const paidTierRank = (tier: PlanTier | undefined): number =>
+export const paidTierRank = (tier: PlanTier | undefined): number =>
   tier === undefined ? -1 : PAID_TIERS_LOW_TO_HIGH.indexOf(tier);
 
 const isInitialUnpaidStatus = (status: string | null): boolean =>
@@ -616,7 +616,8 @@ export const processStripeWebhook = (input: {
             );
 
           const isPlanPaid = (call: NonNullable<typeof callStripe>, subscriptionId: string) =>
-            call(isStripeSubscriptionPaidUp(subscriptionId)).pipe(
+            call(readStripeInvoiceStanding(subscriptionId)).pipe(
+              Effect.map((standing) => standing === "paidUp"),
               Effect.catch((err) =>
                 failStripeWebhook(
                   500,

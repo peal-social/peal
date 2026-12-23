@@ -6,6 +6,7 @@ import {
   DeleteSubscription,
   GetSubscription,
 } from "@distilled.cloud/stripe/stripe";
+import type { PlanTier } from "@peal/shared/Pricing";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -16,8 +17,9 @@ import * as Schema from "effect/Schema";
 import { AuthService } from "../auth/AuthService.ts";
 import {
   isStripeAlreadyGoneError,
-  isStripeSubscriptionPaidUp,
+  readStripeInvoiceStanding,
 } from "../billing/StripeSettlement.ts";
+import { paidTierRank, tierFromPriceId } from "../billing/StripeWebhook.ts";
 import type { ServerConfigValues } from "../config/ServerConfig.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
@@ -104,6 +106,7 @@ const tryStartPlanSwitchPortalSession = (input: {
   readonly config: ServerConfigValues;
   readonly existingCustomerId: string;
   readonly existingSubscriptionId: string;
+  readonly grantedTier: PlanTier | undefined;
   readonly ownerUserId: string;
   readonly publicHttp: PublicHttp["Service"];
   readonly store: OperationalStore["Service"];
@@ -155,13 +158,20 @@ const tryStartPlanSwitchPortalSession = (input: {
 
     const firstItem = existingSub.items?.data?.[0];
     const isOtherPlan = firstItem !== undefined && firstItem.price?.id !== input.targetPriceId;
+    const currentTier = tierFromPriceId(firstItem?.price?.id, input.config);
+    const isOnGrantedPlan =
+      currentTier === null || paidTierRank(currentTier) <= paidTierRank(input.grantedTier);
     // Stripe credits the rest of the old plan at its full price, even when nobody paid for it. The
-    // owner pays the open invoice on the portal homepage before switching again.
+    // owner pays the open invoice on the portal homepage before switching again. A voided invoice
+    // leaves nothing to pay, so it only blocks the switch away from a plan Peal never granted.
     const isPlanChange =
       isOtherPlan &&
       existingSub.status !== "past_due" &&
       existingSub.status !== "unpaid" &&
-      (yield* isStripeSubscriptionPaidUp(input.existingSubscriptionId).pipe(
+      (yield* readStripeInvoiceStanding(input.existingSubscriptionId).pipe(
+        Effect.map(
+          (standing) => standing === "paidUp" || (standing === "nothingOwed" && isOnGrantedPlan),
+        ),
         Effect.provide(input.stripeCredsLayer),
         Effect.provideService(HttpClient.HttpClient, input.publicHttp.client),
         Effect.mapError((err) =>
@@ -313,6 +323,7 @@ export const BillingRoutes = HttpRouter.use(
             config,
             existingCustomerId,
             existingSubscriptionId,
+            grantedTier: billing?.tier,
             ownerUserId: owner.userId,
             publicHttp,
             store,
