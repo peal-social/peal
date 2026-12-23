@@ -150,8 +150,8 @@ export const addGlyph = (
   level: number,
 ): void => {
   const count = buckets.counts[bucket] ?? 0;
-  const cells = buckets.cells[bucket];
-  const glyphs = buckets.glyphs[bucket];
+  const cells = buckets.cells.at(bucket);
+  const glyphs = buckets.glyphs.at(bucket);
 
   if (cells !== undefined && glyphs !== undefined) {
     cells[count] = cell;
@@ -186,8 +186,8 @@ export const drawGlyphBuckets = (
 ): void => {
   for (const [bucket, color] of palette.entries()) {
     const count = buckets.counts[bucket] ?? 0;
-    const cells = buckets.cells[bucket];
-    const glyphs = buckets.glyphs[bucket];
+    const cells = buckets.cells.at(bucket);
+    const glyphs = buckets.glyphs.at(bucket);
 
     if (count > 0 && cells !== undefined && glyphs !== undefined) {
       context.fillStyle = color;
