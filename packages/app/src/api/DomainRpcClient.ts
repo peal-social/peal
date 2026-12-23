@@ -18,6 +18,7 @@ import {
   InviteMember,
   MarkMediaReady,
   maxPostTitleLength,
+  maxRpcCallsPerRequest,
   PealApi,
   ProposeAdChange,
   RegisterWebhookEndpoint,
@@ -150,7 +151,7 @@ const makeBatchedRpcClientLayer = (url: string) =>
   PealApi.layerClient.pipe(
     Layer.provide(
       RpcClient.layerProtocolHttp({
-        batch: { maxSize: 16, window: "2 millis" },
+        batch: { maxSize: maxRpcCallsPerRequest, window: "2 millis" },
         url,
       }),
     ),

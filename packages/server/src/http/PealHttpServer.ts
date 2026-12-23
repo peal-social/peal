@@ -4,6 +4,7 @@ import {
   PealApi,
   PealHttp,
   PealPublicHttpApi,
+  maxRpcCallsPerRequest,
   pealRpcExpose,
   Session,
 } from "@peal/domain";
@@ -444,16 +445,12 @@ const RPC_CALLS: ReadonlySet<string> = new Set(pealRpcExpose);
 const isRpcCall = Schema.is(Schema.Struct({ tag: Schema.Unknown }));
 
 /**
- * The calls named in an `/rpc` body, read with the parser the RPC server uses on it, or `null`
- * when it does not parse.
+ * The messages of an `/rpc` body, read with the parser the RPC server uses on it, or `null` when
+ * it does not parse.
  */
-const rpcCallsOf = (body: string): readonly string[] | null => {
+const rpcMessagesOf = (body: string): readonly unknown[] | null => {
   try {
-    return RpcSerialization.ndjson
-      .makeUnsafe()
-      .decode(`${body}\n`)
-      .filter(isRpcCall)
-      .map((message) => String(message.tag));
+    return RpcSerialization.ndjson.makeUnsafe().decode(`${body}\n`);
   } catch {
     return null;
   }
@@ -462,7 +459,7 @@ const rpcCallsOf = (body: string): readonly string[] | null => {
 /**
  * Effect RPC HTTP transport at `/rpc` consumed by `@peal-social/cli` (`Domain.protocolHttp`)
  * and Effect UI browser clients — backed by the exact same hosted `PealApi` instance, and
- * limited to the calls in `pealRpcExpose`.
+ * limited to the calls in `pealRpcExpose`, at most `maxRpcCallsPerRequest` of them at a time.
  */
 const PealRpcRoute = HttpRouter.use(
   Effect.fn(function* (router) {
@@ -479,12 +476,24 @@ const PealRpcRoute = HttpRouter.use(
           );
         }
 
-        const calls = yield* request.text.pipe(Effect.option, Effect.map(Option.map(rpcCallsOf)));
-        if (Option.isNone(calls) || calls.value === null) {
+        const messages = yield* request.text.pipe(
+          Effect.option,
+          Effect.map(Option.map(rpcMessagesOf)),
+        );
+        if (Option.isNone(messages) || messages.value === null) {
           return HttpServerResponse.jsonUnsafe({ error: "Malformed RPC request" }, { status: 400 });
         }
 
-        const refused = calls.value.find((call) => !RPC_CALLS.has(call));
+        if (messages.value.length > maxRpcCallsPerRequest) {
+          return HttpServerResponse.jsonUnsafe(
+            { error: `Send at most ${String(maxRpcCallsPerRequest)} calls in one request to /rpc` },
+            { status: 413 },
+          );
+        }
+
+        const refused = messages.value
+          .filter(isRpcCall)
+          .find((message) => !RPC_CALLS.has(String(message.tag)));
 
         return refused === undefined
           ? yield* server.fetch

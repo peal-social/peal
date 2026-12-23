@@ -157,6 +157,12 @@ export const pealRpcExpose = [
 ] as const satisfies readonly DomainCli.Exposable<typeof PealApi>[];
 
 /**
+ * How many calls one `/rpc` request may hold: what the web app sends together at most. The server
+ * runs them all at once and keeps every answer in memory until it is read.
+ */
+export const maxRpcCallsPerRequest = 16;
+
+/**
  * Explicit allowlist of MCP tools exposed to AI agents via `@alchemy.run/domain/Ai` (`toMcp`).
  *
  * Safety invariant: human-owner-only ad approval/rollback/write-config commands and

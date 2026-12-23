@@ -1,6 +1,6 @@
 import { operationsOf } from "@alchemy.run/domain/ReadRpcs";
 import { describe, expect, it } from "@effect/vitest";
-import { PealApi, pealRpcExpose, SetByoXAppConfigured } from "@peal/domain";
+import { maxRpcCallsPerRequest, PealApi, pealRpcExpose, SetByoXAppConfigured } from "@peal/domain";
 import { WorkspaceId } from "@peal/shared/Ids";
 import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
@@ -10,10 +10,10 @@ const ws = "ws_rpc";
 const served: ReadonlySet<string> = new Set(pealRpcExpose);
 const everyCall = operationsOf(PealApi.serves).map((operation) => operation.rpc._tag);
 
-const request = (tag: string, payload: Schema.JsonObject): Schema.JsonObject => ({
+const request = (tag: string, payload: Schema.JsonObject, id = tag): Schema.JsonObject => ({
   _tag: "Request",
   headers: [],
-  id: tag,
+  id,
   payload,
   tag,
 });
@@ -70,6 +70,42 @@ describe("/rpc", () => {
       expect(view.status).toBe(200);
       expect(view.text).toContain("usr_owner");
       expect(view.text).not.toContain("commandId");
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("answers as many calls as the web app sends together", () =>
+    Effect.gen(function* () {
+      const server = yield* startWithWorkspace;
+      const response = yield* server.rpc(
+        "owner",
+        Array.from({ length: maxRpcCallsPerRequest }, (_, index) =>
+          request("WorkspaceMembers.get", { key: ws }, String(index)),
+        ),
+      );
+
+      expect(response.status).toBe(200);
+      expect(response.text.match(/"_tag":"Success"/gu)).toHaveLength(maxRpcCallsPerRequest);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("runs none of the calls of a request that holds too many messages", () =>
+    Effect.gen(function* () {
+      const server = yield* startWithWorkspace;
+      const rename = request("RenameWorkspace", {
+        input: { name: "Renamed", timeZone: "UTC", workspaceId: ws },
+      });
+      const read = request("WorkspaceMembers.get", { key: ws });
+
+      // A message that names no call counts as well.
+      for (const message of [read, { _tag: "Ping" }, 1]) {
+        const others = Array.from({ length: maxRpcCallsPerRequest }, () => message);
+        const response = yield* server.rpc("owner", [rename, ...others]);
+        expect(response.status).toBe(413);
+      }
+
+      const view = yield* server.rpc("owner", [read]);
+      expect(view.text).toContain('"RPC"');
+      expect(view.text).not.toContain("Renamed");
     }).pipe(Effect.scoped),
   );
 
