@@ -3,6 +3,7 @@ title: Billing
 description: Upgrade, control X spending, cancel, remove your card, or delete your workspace.
 sources:
   - packages/server/src/http/BillingRoutes.ts
+  - packages/server/src/billing/StripeSettlement.ts
   - packages/domain/src/billing/BillingAccount.aggregate.ts
 ---
 
@@ -10,7 +11,7 @@ Owners manage all of this in **Settings > Billing**. Prices are in US dollars, b
 
 ## Upgrade
 
-Pick a plan and pay with a card. The new limits apply as soon as the payment goes through. Already on a paid plan? Pick another one and confirm the change in Stripe. Invoices and payment details are under **Manage in Stripe**.
+Pick a plan and pay with a card. The new limits apply as soon as the payment goes through. Already on a paid plan? Pick another one and confirm the change in Stripe. When you move up, Stripe charges the price difference for the rest of the period right away, and the higher limits apply once it's paid. If an earlier invoice is still unpaid, Stripe opens your billing page so you can pay it first, then you can switch plans. Invoices and payment details are under **Manage in Stripe**.
 
 ## Limit what you spend on X
 
@@ -24,16 +25,18 @@ X is the only thing that can cost more than your plan, and only if you turn it o
 
 ## Cancel or withdraw
 
-Select **Cancel plan** and confirm to stop renewal at the end of the period you've paid for. Your workspace then moves to Free and keeps its posts and drafts.
+Select **Cancel plan** and confirm to stop renewal at the end of the period you've paid for. Your workspace then moves to Free and keeps its posts and drafts. Extra X posts you haven't been billed for yet are charged when the plan ends.
 
-If you subscribed as a consumer, you can exercise your 14-day right of withdrawal directly in **Settings > Billing**: select **Withdraw from contract here**, enter your name and email address, and select **Confirm withdrawal**. Peal ends the paid plan immediately, moves the workspace to Free, refunds everything you paid for the subscription to your original payment method with no fee, and emails you a timestamped acknowledgment. [Full withdrawal terms](/legal/terms-of-service#right-of-withdrawal)
+If you subscribed as a consumer, you can exercise your 14-day right of withdrawal directly in **Settings > Billing**: select **Withdraw from contract here**, enter your name and email address, and select **Confirm withdrawal**. Peal ends the paid plan immediately, moves the workspace to Free, refunds everything you paid for the subscription to your original payment method with no fee, cancels any unpaid invoice or extra X post charge from it, and emails you a timestamped acknowledgment. [Full withdrawal terms](/legal/terms-of-service#right-of-withdrawal)
 
 ## Remove your card
 
-Select **Remove card**. If you have an active subscription, cancel it first.
+Select **Remove card**. If you have an active subscription, cancel it first. If you still owe for extra X posts, Peal charges them before removing it. It uses your default card, then any other saved card if that one is declined.
 
 ## Delete your workspace
 
 Go to **Settings > General** and select **Delete workspace**. You'll type the workspace's URL slug to confirm.
 
 This permanently deletes its posts, media, analytics, and connected account tokens, and it can't be undone. Posts that are already live stay on the networks.
+
+If you're on a paid plan, it ends at once, and Peal charges your card for any extra X posts or plan change you haven't been billed for yet, plus any renewal that wasn't paid. If you already cancelled your plan, Peal charges what's still unpaid on it. It uses your default card, then any other saved card if that one is declined. If you tried to move to a higher plan and the payment failed, you aren't charged for that plan. A declined card doesn't stop the deletion.

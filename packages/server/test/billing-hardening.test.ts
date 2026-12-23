@@ -1847,7 +1847,7 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
 
         // Close billing account and purge all DB tables for the erased workspace
         yield* peal.CloseBillingAccount(new CloseBillingAccount({ workspaceId: wsId }), {
-          headers: Headers.fromInput({ authorization: "Bearer erased_owner" }),
+          headers: sysHeaders,
         });
         yield* env.runtime.control.drain;
         yield* eraseWorkspaceCascade({ workspaceId: wsId });

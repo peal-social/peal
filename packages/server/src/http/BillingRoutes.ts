@@ -16,6 +16,7 @@ import {
 } from "@distilled.cloud/stripe/stripe";
 import { ChangePlanTier, PealApi, StripeId } from "@peal/domain";
 import { WorkspaceId } from "@peal/shared/Ids";
+import type { PlanTier } from "@peal/shared/Pricing";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -28,7 +29,12 @@ import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import { AuthService } from "../auth/AuthService.ts";
-import { isStripeAlreadyGoneError } from "../billing/StripePaymentProvider.ts";
+import {
+  dropStripeBalance,
+  isStripeAlreadyGoneError,
+  readStripeInvoiceStanding,
+} from "../billing/StripeSettlement.ts";
+import { paidTierRank, tierFromPriceId } from "../billing/StripeWebhook.ts";
 import type { ServerConfigValues } from "../config/ServerConfig.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import type { WorkspaceBillingSnapshot } from "../db/OperationalStore.ts";
@@ -586,7 +592,11 @@ const verifyEligibleWithdrawalSubscription = (input: {
       );
     }
 
-    return { alreadyCanceledInStripe: existingSub.status === "canceled" };
+    return {
+      alreadyCanceledInStripe: existingSub.status === "canceled",
+      customerId: extractStripeObjectId(existingSub.customer),
+      subscribedAt: existingSub.created,
+    };
   });
 
 const syncDowngradedBillingDomain = (input: {
@@ -890,6 +900,7 @@ const tryStartPlanSwitchPortalSession = (input: {
   readonly config: ServerConfigValues;
   readonly existingCustomerId: string;
   readonly existingSubscriptionId: string;
+  readonly grantedTier: PlanTier | undefined;
   readonly ownerUserId: string;
   readonly publicHttp: PublicHttp["Service"];
   readonly store: OperationalStore["Service"];
@@ -940,7 +951,30 @@ const tryStartPlanSwitchPortalSession = (input: {
     }
 
     const firstItem = existingSub.items?.data?.[0];
-    const isPlanChange = firstItem !== undefined && firstItem.price?.id !== input.targetPriceId;
+    const isOtherPlan = firstItem !== undefined && firstItem.price?.id !== input.targetPriceId;
+    const currentTier = tierFromPriceId(firstItem?.price?.id, input.config);
+    const isOnGrantedPlan =
+      currentTier === null || paidTierRank(currentTier) <= paidTierRank(input.grantedTier);
+    // Stripe credits the rest of the old plan at its full price, even when nobody paid for it. The
+    // owner pays the open invoice on the portal homepage before switching again. A voided invoice
+    // leaves nothing to pay, so it only blocks the switch away from a plan Peal never granted.
+    const isPlanChange =
+      isOtherPlan &&
+      existingSub.status !== "past_due" &&
+      existingSub.status !== "unpaid" &&
+      (yield* readStripeInvoiceStanding(input.existingSubscriptionId).pipe(
+        Effect.map(
+          (standing) => standing === "paidUp" || (standing === "nothingOwed" && isOnGrantedPlan),
+        ),
+        Effect.provide(input.stripeCredsLayer),
+        Effect.provideService(HttpClient.HttpClient, input.publicHttp.client),
+        Effect.mapError((err) =>
+          HttpServerResponse.jsonUnsafe(
+            { error: `Failed to verify existing Stripe invoices: ${String(err)}` },
+            { status: 502 },
+          ),
+        ),
+      ));
     const flowData: CreateBillingPortalSessionRequestFlowData | undefined = isPlanChange
       ? {
           after_completion: {
@@ -1069,13 +1103,14 @@ export const BillingRoutes = HttpRouter.use(
         // When a workspace already has a non-terminal Stripe subscription, NEVER create a second
         // Checkout subscription (which would double-bill). Open a Stripe-hosted Billing Portal
         // confirmation flow (`subscription_update_confirm`) for plan changes, or the general
-        // portal homepage when already on the target price.
+        // portal homepage when already on the target price or when an invoice is still unpaid.
         if (existingCustomerId !== null && existingSubscriptionId !== null) {
           const planSwitch = yield* tryStartPlanSwitchPortalSession({
             cancelUrl,
             config,
             existingCustomerId,
             existingSubscriptionId,
+            grantedTier: billing?.tier,
             ownerUserId: owner.userId,
             publicHttp,
             store,
@@ -1253,12 +1288,13 @@ export const BillingRoutes = HttpRouter.use(
             });
           }
 
-          const { alreadyCanceledInStripe } = yield* verifyEligibleWithdrawalSubscription({
-            declarationTimeMs: target.declarationTimeMs,
-            existingSubscriptionId: target.existingSubscriptionId,
-            publicHttp,
-            stripeCredsLayer: activeStripeCreds,
-          });
+          const { alreadyCanceledInStripe, customerId, subscribedAt } =
+            yield* verifyEligibleWithdrawalSubscription({
+              declarationTimeMs: target.declarationTimeMs,
+              existingSubscriptionId: target.existingSubscriptionId,
+              publicHttp,
+              stripeCredsLayer: activeStripeCreds,
+            });
 
           const { refundedCents, refundIds } = yield* refundSubscriptionPaidInvoices({
             publicHttp,
@@ -1267,6 +1303,25 @@ export const BillingRoutes = HttpRouter.use(
             subscriptionId: target.existingSubscriptionId,
             workspaceId,
           });
+
+          // A withdrawal is free, so nothing may be left for the settlement that follows the end of
+          // the subscription.
+          if (customerId !== null) {
+            yield* dropStripeBalance({
+              customerId,
+              subscribedAt,
+              subscriptionId: target.existingSubscriptionId,
+            }).pipe(
+              Effect.provide(activeStripeCreds),
+              Effect.provideService(HttpClient.HttpClient, publicHttp.client),
+              Effect.mapError((err) =>
+                HttpServerResponse.jsonUnsafe(
+                  { error: `Failed to cancel unpaid Stripe charges: ${String(err)}` },
+                  { status: 502 },
+                ),
+              ),
+            );
+          }
 
           if (!alreadyCanceledInStripe) {
             yield* DeleteSubscription({
@@ -1284,8 +1339,9 @@ export const BillingRoutes = HttpRouter.use(
             );
           }
 
+          // Never inserts, so a workspace erased while Stripe answered stays erased.
           yield* store
-            .upsertWorkspaceBilling({
+            .updateWorkspaceBilling({
               ...target.billing,
               stripeSubscriptionId: null,
               tier: "free",

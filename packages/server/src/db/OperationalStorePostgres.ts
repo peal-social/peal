@@ -36,6 +36,7 @@ import type {
 import {
   CONNECT_SESSION_CLAIM_MS,
   DEFAULT_JOB_LEASE_MS,
+  ERASURE_ROUND_DELAY_MS,
   FINAL_ATTEMPT_LEASE_EXPIRED_ERROR,
   foreignJobIdError,
   OperationalStore,
@@ -645,6 +646,18 @@ export const OperationalStorePostgres: Layer.Layer<
         `,
     });
 
+    // An erasure request never expires, so its job starts a new round of attempts instead of failing.
+    const settleExpiredFinalAttempt = sql`
+      status = CASE WHEN kind = 'erasure' THEN 'pending' ELSE 'failed' END,
+      attempts = CASE WHEN kind = 'erasure' THEN 0 ELSE attempts END,
+      run_at = CASE
+        WHEN kind = 'erasure' THEN now() + (${ERASURE_ROUND_DELAY_MS} * interval '1 millisecond')
+        ELSE run_at
+      END,
+      lease_expires_at = NULL,
+      last_error = COALESCE(last_error, ${FINAL_ATTEMPT_LEASE_EXPIRED_ERROR})
+    `;
+
     const reapExpiredFinalAttemptJobsQuery = SqlSchema.findAll({
       Request: Schema.Struct({ kind: Schema.String, limit: Schema.Finite }),
       Result: ScheduledJobRowSchema,
@@ -652,9 +665,7 @@ export const OperationalStorePostgres: Layer.Layer<
         sql`
           UPDATE peal_scheduled_jobs
           SET
-            status = 'failed',
-            lease_expires_at = NULL,
-            last_error = COALESCE(last_error, ${FINAL_ATTEMPT_LEASE_EXPIRED_ERROR}),
+            ${settleExpiredFinalAttempt},
             updated_at = now()
           WHERE id IN (
             SELECT id FROM peal_scheduled_jobs
@@ -1566,16 +1577,14 @@ export const OperationalStorePostgres: Layer.Layer<
 
           return yield* sql.withTransaction(
             Effect.gen(function* () {
-              // Dead-letter expired final-attempt running rows so they cannot linger forever.
+              // Settle expired final-attempt running rows so they cannot linger forever.
               // `publishPost` is excluded so `reapExpiredFinalAttemptJobs` always settles domain
               // outcomes before transitioning rows to `failed`.
               if (kind !== "publishPost") {
                 yield* sql`
                   UPDATE peal_scheduled_jobs
                   SET
-                    status = 'failed',
-                    lease_expires_at = NULL,
-                    last_error = COALESCE(last_error, ${FINAL_ATTEMPT_LEASE_EXPIRED_ERROR}),
+                    ${settleExpiredFinalAttempt},
                     updated_at = now()
                   WHERE kind = ${kind}
                     AND status = 'running'
@@ -1909,6 +1918,22 @@ export const OperationalStorePostgres: Layer.Layer<
             WHERE id = ${jobId} AND workspace_id = ${workspaceId} AND status <> 'completed'
           `;
         }).pipe(Effect.mapError(mapSqlError)),
+
+      restartJob: (workspaceId, jobId, reason, runAtMs, expectedAttempts) =>
+        sql`
+          UPDATE peal_scheduled_jobs
+          SET
+            status = 'pending',
+            attempts = 0,
+            run_at = ${isoFromMs(runAtMs)}::timestamptz,
+            last_error = ${reason},
+            lease_expires_at = NULL,
+            updated_at = now()
+          WHERE id = ${jobId}
+            AND workspace_id = ${workspaceId}
+            AND status = 'running'
+            AND attempts = ${expectedAttempts}
+        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
 
       findApiKeyByHash: (secretHash) =>
         findApiKeyByHashQuery(secretHash).pipe(
@@ -2709,6 +2734,30 @@ export const OperationalStorePostgres: Layer.Layer<
             byo_x_app_configured = excluded.byo_x_app_configured,
             updated_at = now()
         `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+
+      updateWorkspaceBilling: (snapshot) =>
+        sql`
+          UPDATE peal_workspace_billing
+          SET
+            tier = ${snapshot.tier},
+            billing_enabled = ${snapshot.billingEnabled},
+            byo_x_app_configured = ${snapshot.byoXAppConfigured},
+            stripe_customer_id = ${snapshot.stripeCustomerId},
+            stripe_subscription_id = ${snapshot.stripeSubscriptionId},
+            last_stripe_event_created = GREATEST(
+              last_stripe_event_created,
+              ${snapshot.lastStripeEventCreated ?? null}::bigint
+            ),
+            updated_at = now()
+          WHERE workspace_id = ${snapshot.workspaceId}
+            AND COALESCE(${snapshot.lastStripeEventCreated ?? null}::bigint >= last_stripe_event_created, TRUE)
+          RETURNING workspace_id
+        `.pipe(
+          Effect.mapBoth({
+            onFailure: mapSqlError,
+            onSuccess: (rows) => rows.length > 0,
+          }),
+        ),
 
       upsertWorkspaceBilling: (snapshot) =>
         sql`

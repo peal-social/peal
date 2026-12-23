@@ -1944,12 +1944,12 @@ describe("Platform compliance backend regressions", () => {
                 }
                 return baseStore.recordAuditEvent(entry);
               },
-              upsertWorkspaceBilling: (snapshot) => {
+              updateWorkspaceBilling: (snapshot) => {
                 if (snapshot.tier === "free" && failStoreOnce) {
                   failStoreOnce = false;
                   return Effect.fail(new OperationalStoreError({ reason: "transient DB error" }));
                 }
-                return baseStore.upsertWorkspaceBilling(snapshot);
+                return baseStore.updateWorkspaceBilling(snapshot);
               },
             })),
           ).pipe(Layer.provide(OperationalStoreMemory));

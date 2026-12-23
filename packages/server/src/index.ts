@@ -16,6 +16,7 @@ export * from "./auth/AuthService.ts";
 export * from "./auth/EnterpriseAuth.ts";
 export * from "./auth/TokenVault.ts";
 export * from "./billing/StripePaymentProvider.ts";
+export * from "./billing/StripeSettlement.ts";
 export * from "./billing/StripeWebhook.ts";
 export * from "./config/ServerConfig.ts";
 export {

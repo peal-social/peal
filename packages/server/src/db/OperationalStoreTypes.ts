@@ -239,6 +239,8 @@ export const foreignJobIdError = (jobId: string): OperationalStoreError =>
   new OperationalStoreError({ reason: `Job "${jobId}" belongs to another workspace` });
 
 export const FINAL_ATTEMPT_LEASE_EXPIRED_ERROR = "Job lease expired on final attempt";
+/** How long an erasure job that used up its attempts waits before a new round of attempts. */
+export const ERASURE_ROUND_DELAY_MS = 60 * 60 * 1000;
 
 const StringArrayJson = Schema.fromJsonString(Schema.Array(Schema.String));
 
@@ -516,6 +518,14 @@ export interface OperationalStoreShape {
     retryAtMs: number | null,
     expectedAttempts?: number,
   ) => Effect.Effect<void, OperationalStoreError>;
+  /** Gives a running job a full set of attempts again, starting at `runAtMs`. */
+  readonly restartJob: (
+    workspaceId: string,
+    jobId: string,
+    reason: string,
+    runAtMs: number,
+    expectedAttempts: number,
+  ) => Effect.Effect<void, OperationalStoreError>;
   readonly getJob: (
     jobId: string,
   ) => Effect.Effect<ScheduledJobRecord | null, OperationalStoreError>;
@@ -663,6 +673,10 @@ export interface OperationalStoreShape {
     workspaceId: string,
     configured: boolean,
   ) => Effect.Effect<void, OperationalStoreError>;
+  /** Like `upsertWorkspaceBilling`, but never inserts. Returns whether the row was updated. */
+  readonly updateWorkspaceBilling: (
+    snapshot: WorkspaceBillingSnapshot,
+  ) => Effect.Effect<boolean, OperationalStoreError>;
   readonly upsertWorkspaceBilling: (
     snapshot: WorkspaceBillingSnapshot,
   ) => Effect.Effect<void, OperationalStoreError>;

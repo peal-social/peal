@@ -573,7 +573,8 @@ export const appStackProgram = Effect.gen(function* () {
           defaultAllowedUpdates: ["price"],
           enabled: true,
           products: [{ prices: [price.id], product: product.id }],
-          prorationBehavior: "create_prorations",
+          // The new plan applies at once, so its price difference is charged at once too.
+          prorationBehavior: "always_invoice",
         },
       },
       name: `${portalName}: switch to ${planName}`,

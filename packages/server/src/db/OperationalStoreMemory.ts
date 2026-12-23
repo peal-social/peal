@@ -31,6 +31,7 @@ import type {
 import {
   CONNECT_SESSION_CLAIM_MS,
   DEFAULT_JOB_LEASE_MS,
+  ERASURE_ROUND_DELAY_MS,
   FINAL_ATTEMPT_LEASE_EXPIRED_ERROR,
   foreignJobIdError,
   OperationalStore,
@@ -222,12 +223,19 @@ const isExpiredFinalAttemptEntry = (
   entry.leaseExpiresAtMs <= now &&
   entry.job.attempts >= entry.job.maxAttempts;
 
-const deadLetterExpiredEntry = (entry: MemoryJobEntry, now: number) => {
-  const updated: ScheduledJobRecord = {
-    ...entry.job,
-    lastError: entry.job.lastError ?? FINAL_ATTEMPT_LEASE_EXPIRED_ERROR,
-    status: "failed",
-  };
+const settleExpiredEntry = (entry: MemoryJobEntry, now: number) => {
+  const lastError = entry.job.lastError ?? FINAL_ATTEMPT_LEASE_EXPIRED_ERROR;
+  // An erasure request never expires, so its job starts a new round of attempts instead.
+  const updated: ScheduledJobRecord =
+    entry.job.kind === "erasure"
+      ? {
+          ...entry.job,
+          attempts: 0,
+          lastError,
+          runAtMs: now + ERASURE_ROUND_DELAY_MS,
+          status: "pending",
+        }
+      : { ...entry.job, lastError, status: "failed" };
   const nextEntry: MemoryJobEntry = {
     job: updated,
     leaseExpiresAtMs: null,
@@ -237,6 +245,44 @@ const deadLetterExpiredEntry = (entry: MemoryJobEntry, now: number) => {
     entry: nextEntry,
     job: updated,
   };
+};
+
+/** Stores a billing snapshot, or returns `state` unchanged when a newer Stripe event is stored. */
+const withWorkspaceBilling = (
+  state: MemoryStoreState,
+  snapshot: WorkspaceBillingSnapshot,
+): MemoryStoreState => {
+  const existing = state.workspaceBilling.get(snapshot.workspaceId);
+  const existingWatermark = existing?.lastStripeEventCreated ?? null;
+  const incomingWatermark = snapshot.lastStripeEventCreated ?? null;
+  if (
+    existing !== undefined &&
+    existingWatermark !== null &&
+    incomingWatermark !== null &&
+    incomingWatermark < existingWatermark
+  ) {
+    return state;
+  }
+
+  let nextWatermark: number | null;
+  if (existingWatermark !== null && incomingWatermark !== null) {
+    nextWatermark = Math.max(existingWatermark, incomingWatermark);
+  } else {
+    nextWatermark = incomingWatermark ?? existingWatermark;
+  }
+
+  const next = new Map(state.workspaceBilling);
+  next.set(snapshot.workspaceId, {
+    billingEnabled: snapshot.billingEnabled,
+    byoXAppConfigured: snapshot.byoXAppConfigured,
+    ...(nextWatermark !== null ? { lastStripeEventCreated: nextWatermark } : {}),
+    stripeCustomerId: snapshot.stripeCustomerId,
+    stripeSubscriptionId: snapshot.stripeSubscriptionId,
+    tier: snapshot.tier,
+    workspaceId: snapshot.workspaceId,
+  });
+
+  return { ...state, workspaceBilling: next };
 };
 
 const compareDueJobsAsc = (left: MemoryJobEntry, right: MemoryJobEntry): number => {
@@ -391,9 +437,9 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
                 });
                 reaped.push(updated);
               } else {
-                const dead = deadLetterExpiredEntry(item, now);
-                next.set(dead.job.id, dead.entry);
-                reaped.push(dead.job);
+                const settled = settleExpiredEntry(item, now);
+                next.set(settled.job.id, settled.entry);
+                reaped.push(settled.job);
               }
             }
 
@@ -420,11 +466,11 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
                 continue;
               }
 
-              // Dead-letter expired final-attempt running jobs so they cannot remain zombie rows.
+              // Settle expired final-attempt running jobs so they cannot remain zombie rows.
               // `publishPost` is excluded so `reapExpiredFinalAttemptJobs` always settles domain
               // outcomes before transitioning rows to `failed`.
               if (kind !== "publishPost" && isExpiredFinalAttemptEntry(entry, kind, now)) {
-                next.set(id, deadLetterExpiredEntry(entry, now).entry);
+                next.set(id, settleExpiredEntry(entry, now).entry);
                 continue;
               }
 
@@ -903,6 +949,27 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
                 runAtMs: shouldRetry ? retryAtMs : job.runAtMs,
                 status: shouldRetry ? "pending" : "failed",
               },
+              leaseExpiresAtMs: null,
+              updatedAtMs: now,
+            });
+
+            return { ...state, jobs: next };
+          });
+        }),
+
+      restartJob: (workspaceId, jobId, reason, runAtMs, expectedAttempts) =>
+        Effect.gen(function* () {
+          const now = yield* Clock.currentTimeMillis;
+
+          yield* Ref.update(stateRef, (state) => {
+            const job = findWorkspaceJob(state, workspaceId, jobId)?.job;
+            if (job?.status !== "running" || job.attempts !== expectedAttempts) {
+              return state;
+            }
+
+            const next = new Map(state.jobs);
+            next.set(jobId, {
+              job: { ...job, attempts: 0, lastError: reason, runAtMs, status: "pending" },
               leaseExpiresAtMs: null,
               updatedAtMs: now,
             });
@@ -1748,40 +1815,19 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           return { ...state, scimConfigs: next };
         }),
 
-      upsertWorkspaceBilling: (snapshot) =>
-        Ref.update(stateRef, (state) => {
-          const existing = state.workspaceBilling.get(snapshot.workspaceId);
-          const existingWatermark = existing?.lastStripeEventCreated ?? null;
-          const incomingWatermark = snapshot.lastStripeEventCreated ?? null;
-          if (
-            existing !== undefined &&
-            existingWatermark !== null &&
-            incomingWatermark !== null &&
-            incomingWatermark < existingWatermark
-          ) {
-            return state;
+      updateWorkspaceBilling: (snapshot) =>
+        Ref.modify(stateRef, (state) => {
+          if (!state.workspaceBilling.has(snapshot.workspaceId)) {
+            return [false, state] as const;
           }
 
-          let nextWatermark: number | null;
-          if (existingWatermark !== null && incomingWatermark !== null) {
-            nextWatermark = Math.max(existingWatermark, incomingWatermark);
-          } else {
-            nextWatermark = incomingWatermark ?? existingWatermark;
-          }
+          const nextState = withWorkspaceBilling(state, snapshot);
 
-          const next = new Map(state.workspaceBilling);
-          next.set(snapshot.workspaceId, {
-            billingEnabled: snapshot.billingEnabled,
-            byoXAppConfigured: snapshot.byoXAppConfigured,
-            ...(nextWatermark !== null ? { lastStripeEventCreated: nextWatermark } : {}),
-            stripeCustomerId: snapshot.stripeCustomerId,
-            stripeSubscriptionId: snapshot.stripeSubscriptionId,
-            tier: snapshot.tier,
-            workspaceId: snapshot.workspaceId,
-          });
-
-          return { ...state, workspaceBilling: next };
+          return [nextState !== state, nextState] as const;
         }),
+
+      upsertWorkspaceBilling: (snapshot) =>
+        Ref.update(stateRef, (state) => withWorkspaceBilling(state, snapshot)),
     };
   }),
 );

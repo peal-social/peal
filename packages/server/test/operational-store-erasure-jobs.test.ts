@@ -1,0 +1,155 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Redacted from "effect/Redacted";
+import {
+  OperationalStore,
+  OperationalStoreMemory,
+  OperationalStorePostgres,
+} from "../src/db/OperationalStore.ts";
+import {
+  ERASURE_ROUND_DELAY_MS,
+  FINAL_ATTEMPT_LEASE_EXPIRED_ERROR,
+} from "../src/db/OperationalStoreTypes.ts";
+import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
+
+const postgresUrl = process.env["PEAL_TEST_POSTGRES_URL"] ?? "";
+
+const stores = [
+  { layer: OperationalStoreMemory, name: "memory", skip: false },
+  {
+    layer: OperationalStorePostgres.pipe(
+      Layer.provide(makePostgresSqlLayer(Redacted.make(postgresUrl), 4)),
+      Layer.orDie,
+    ),
+    name: "PostgreSQL",
+    skip: postgresUrl === "",
+  },
+];
+
+for (const { layer, name, skip } of stores) {
+  describe.skipIf(skip)(`Erasure jobs and billing rows (${name})`, () => {
+    /** Enqueues a job that is on its only attempt, with a lease that has already run out. */
+    const claimOnlyAttempt = (kind: "erasure" | "userCleanup") =>
+      Effect.gen(function* () {
+        const store = yield* OperationalStore;
+        const nowMs = yield* Clock.currentTimeMillis;
+        const id = `${kind}_${crypto.randomUUID()}`;
+        const workspaceId = `ws_${id}`;
+        yield* store.enqueueJob({
+          fingerprint: null,
+          id,
+          kind,
+          maxAttempts: 1,
+          payloadJson: "{}",
+          runAtMs: nowMs - 60_000,
+          targetRef: id,
+          workspaceId,
+        });
+        const claimed = yield* store.claimDueJobs(kind, 1_000, 0);
+        expect(claimed.find((job) => job.id === id)?.attempts).toBe(1);
+
+        return { id, nowMs, workspaceId };
+      });
+
+    it.live("gives an erasure job a new round when its last lease runs out", () =>
+      Effect.gen(function* () {
+        const store = yield* OperationalStore;
+        const { id, nowMs, workspaceId } = yield* claimOnlyAttempt("erasure");
+
+        const claimed = yield* store.claimDueJobs("erasure", 1_000, 0);
+
+        expect(claimed.find((job) => job.id === id)).toBeUndefined();
+        const job = yield* store.getJob(id);
+        expect(job).toMatchObject({
+          attempts: 0,
+          lastError: FINAL_ATTEMPT_LEASE_EXPIRED_ERROR,
+          status: "pending",
+        });
+        expect(job?.runAtMs).toBeGreaterThan(nowMs + ERASURE_ROUND_DELAY_MS / 2);
+        yield* store.cancelJob(workspaceId, id);
+      }).pipe(Effect.provide(layer)),
+    );
+
+    it.live("still fails other jobs when their last lease runs out", () =>
+      Effect.gen(function* () {
+        const store = yield* OperationalStore;
+        const { id } = yield* claimOnlyAttempt("userCleanup");
+
+        yield* store.claimDueJobs("userCleanup", 1_000, 0);
+
+        const job = yield* store.getJob(id);
+        expect(job?.status).toBe("failed");
+        expect(job?.attempts).toBe(1);
+      }).pipe(Effect.provide(layer)),
+    );
+
+    it.live("restarts a job only for the worker that holds it", () =>
+      Effect.gen(function* () {
+        const store = yield* OperationalStore;
+        const { id, nowMs, workspaceId } = yield* claimOnlyAttempt("erasure");
+
+        yield* store.restartJob(workspaceId, id, "stale", nowMs + 60_000, 7);
+        yield* store.restartJob(`${workspaceId}x`, id, "another workspace", nowMs + 60_000, 1);
+        const untouched = yield* store.getJob(id);
+        expect(untouched?.status).toBe("running");
+        yield* store.restartJob(workspaceId, id, "Stripe is down", nowMs + 60_000, 1);
+
+        const job = yield* store.getJob(id);
+        expect(job).toMatchObject({
+          attempts: 0,
+          lastError: "Stripe is down",
+          runAtMs: nowMs + 60_000,
+          status: "pending",
+        });
+        yield* store.cancelJob(workspaceId, id);
+      }).pipe(Effect.provide(layer)),
+    );
+
+    it.live("updates a billing row but never creates one", () =>
+      Effect.gen(function* () {
+        const store = yield* OperationalStore;
+        const workspaceId = `ws_${crypto.randomUUID()}`;
+        const billing = {
+          billingEnabled: true,
+          byoXAppConfigured: false,
+          lastStripeEventCreated: 5_000,
+          stripeCustomerId: "cus_update",
+          stripeSubscriptionId: null,
+          tier: "free" as const,
+          workspaceId,
+        };
+
+        const created = yield* store.updateWorkspaceBilling(billing);
+        expect(created).toBe(false);
+        const missing = yield* store.getWorkspaceBilling(workspaceId);
+        expect(missing).toBeNull();
+
+        yield* store.upsertWorkspaceBilling({ ...billing, tier: "pro" });
+        const updated = yield* store.updateWorkspaceBilling(billing);
+        expect(updated).toBe(true);
+        const updatedByOlderEvent = yield* store.updateWorkspaceBilling({
+          ...billing,
+          lastStripeEventCreated: 4_000,
+          tier: "scale",
+        });
+        expect(updatedByOlderEvent).toBe(false);
+        const { lastStripeEventCreated: _created, ...withoutEvent } = billing;
+        const updatedWithoutEvent = yield* store.updateWorkspaceBilling({
+          ...withoutEvent,
+          stripeCustomerId: "cus_other",
+        });
+        expect(updatedWithoutEvent).toBe(true);
+
+        const stored = yield* store.getWorkspaceBilling(workspaceId);
+        expect(stored).toMatchObject({
+          lastStripeEventCreated: 5_000,
+          stripeCustomerId: "cus_other",
+          tier: "free",
+        });
+        yield* store.deleteWorkspaceData(workspaceId);
+      }).pipe(Effect.provide(layer)),
+    );
+  });
+}
