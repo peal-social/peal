@@ -95,7 +95,11 @@ You reused a key with different content. Use a new key for each new request. `ID
 
 ### DomainSyncError
 
-Your change was saved, but Peal couldn't finish applying it. Send the same request again with the same `commandId` to finish it.
+Your change was saved, but Peal couldn't finish applying it. For example, a member you removed may still have access. Send the same request again to finish it:
+
+- If you gave a `commandId`, use the same one.
+- If you didn't, removing, revoking, disconnecting, and changing a role are still safe to send again.
+- If Peal answers that it already exists, create it again under a new ID.
 
 ### ConsistencyTimeout
 

@@ -450,11 +450,19 @@ const syncCommandCore = (input: {
         Effect.gen(function* () {
           const state = yield* committed.workspace(workspaceId);
           const role = state._tag === "Active" ? state.members[userId] : undefined;
-          const existing = yield* store
-            .getMembership(workspaceId, userId)
-            .pipe(step("getMembership"));
+          const membership = store.getMembership(workspaceId, userId).pipe(step("getMembership"));
+          const mayAdd = role === undefined || Option.isSome(newMember);
+          // The sync that adds this member may still be writing the role from before this commit.
+          const existing =
+            (yield* membership) ??
+            (mayAdd
+              ? null
+              : yield* membership.pipe(
+                  Effect.delay("50 millis"),
+                  Effect.repeat({ times: 3, until: (found) => found !== null }),
+                ));
 
-          if (role !== undefined && existing === null && Option.isNone(newMember)) {
+          if (existing === null && !mayAdd) {
             yield* Effect.logWarning(
               `DomainSync ${commandName} skipped role sync: membership not found for workspace "${workspaceId}" and user "${userId}"`,
             );
@@ -758,11 +766,17 @@ const syncCommandCore = (input: {
           }
 
           const { workspaceId } = state;
+          const mark = { key: `ReviewBatch/${reviewBatchId}`, version, workspaceId };
           // Revoking a finished batch closes its link too, though the batch itself records nothing.
           if (state.status === "revoked" || commandName === "RevokeReviewBatch") {
-            yield* store
-              .revokeVisitorTokenByResource(workspaceId, "review", reviewBatchId)
-              .pipe(step("revokeVisitorTokenByResource"));
+            yield* follow(
+              store,
+              mark,
+              store
+                .revokeVisitorTokenByResource(workspaceId, "review", reviewBatchId)
+                .pipe(step("revokeVisitorTokenByResource")),
+            );
+            return;
           }
 
           const metadataJson = yield* Schema.encodeEffect(ReviewVisitorMetadataSchema)({
@@ -771,7 +785,7 @@ const syncCommandCore = (input: {
           }).pipe(step("encode ReviewVisitorMetadata"));
           yield* follow(
             store,
-            { key: `ReviewBatch/${reviewBatchId}`, version, workspaceId },
+            mark,
             state.status === "open"
               ? store
                   .saveVisitorToken({

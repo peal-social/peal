@@ -259,8 +259,9 @@ export class Workspace extends Domain.Aggregate("Workspace", {
       yield* requireHumanOwner(cmd.workspaceId, "remove members");
       const active = yield* activeState(state);
 
+      // Accepted, so that removing someone again finishes a removal whose sync failed.
       if (!hasMember(active.members, cmd.userId)) {
-        return yield* new MemberNotFound();
+        return [];
       }
 
       if (memberHasRole(active.members, cmd.userId, "owner") && ownerCount(active.members) <= 1) {

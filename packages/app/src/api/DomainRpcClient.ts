@@ -72,6 +72,7 @@ import * as Redacted from "effect/Redacted";
 import * as RpcClient from "effect/rpc/RpcClient";
 import * as RpcClientError from "effect/rpc/RpcClientError";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import { derivePostTitle, mergeEnterpriseStateIntoWorkspace } from "../app/AppHelpers.ts";
 import { formatMediaDimensions } from "../app/MediaProbe.ts";
@@ -2112,17 +2113,32 @@ export const changeMemberRoleRpc = (
     ),
   );
 
+/**
+ * A removal can be saved while the member's access is still open, and the member is then gone from
+ * the list the owner would remove them from. Removing someone twice is safe, so this keeps trying.
+ */
 export const removeMemberRpc = (workspaceId: string, userId: string): Promise<RemoteResult<void>> =>
   runWorkspaceRpc(workspaceId, (client, wsId, headers) =>
-    Effect.asVoid(
-      client.RemoveMember(
+    client
+      .RemoveMember(
         new RemoveMember({
           userId: UserId.make(userId),
           workspaceId: wsId,
         }),
         { headers },
+      )
+      .pipe(
+        Effect.retry({
+          schedule: Schedule.exponential("500 millis"),
+          times: 4,
+          while: (err) => {
+            const { status } = classifyRpcFailure(err);
+
+            return status === 0 || status >= 500;
+          },
+        }),
+        Effect.asVoid,
       ),
-    ),
   );
 
 export const eraseWorkspaceRpc = (workspaceId: string): Promise<RemoteResult<void>> =>
