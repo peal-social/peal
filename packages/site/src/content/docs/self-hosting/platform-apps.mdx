@@ -32,7 +32,18 @@ The callback address has to match `PEAL_API_URL` exactly, including `https://`.
 | TikTok    | [developers.tiktok.com](https://developers.tiktok.com)              | `/api/oauth/social/tiktok/callback`    | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`    |
 | YouTube   | [console.cloud.google.com](https://console.cloud.google.com)        | `/api/oauth/social/youtube/callback`   | `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`   |
 
-If LinkedIn gives you a second app for company pages, put its keys in `LINKEDIN_PAGES_CLIENT_ID` and `LINKEDIN_PAGES_CLIENT_SECRET`.
+LinkedIn requires **two separate developer apps**: one for personal profiles (`LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`) with OpenID Connect and Share on LinkedIn, and a separate app containing only the Community Management API for company pages (`LINKEDIN_PAGES_CLIENT_ID`, `LINKEDIN_PAGES_CLIENT_SECRET`).
+
+Threads also uses its own Threads App ID and Threads App Secret (`THREADS_APP_ID`, `THREADS_APP_SECRET`) from the **Access the Threads API** use case in Meta's developer portal — do not reuse `META_APP_ID`.
+
+## Compliance callback URLs (Meta & Threads)
+
+Meta requires Privacy Policy, Terms of Service, Data Deletion, and Deauthorize/Uninstall URLs before your app can go live:
+
+| App     | Data deletion callback        | Deauthorize / Uninstall callback          |
+| ------- | ----------------------------- | ----------------------------------------- |
+| Meta    | `/api/data-deletion/facebook` | `/api/data-deletion/facebook/deauthorize` |
+| Threads | `/api/data-deletion/threads`  | `/api/data-deletion/threads/deauthorize`  |
 
 ## Permissions to request
 
@@ -47,19 +58,19 @@ If LinkedIn gives you a second app for company pages, put its keys in `LINKEDIN_
 | TikTok         | `user.info.basic`, `user.info.profile`, `video.publish`, `video.upload`, `video.list`                                                                |
 | YouTube        | `youtube.upload`, `youtube.readonly`, and `youtube.force-ssl` if you set `YOUTUBE_FIRST_COMMENT_ENABLED=true`                                        |
 
-Some networks review your app before it can post publicly or connect accounts other than yours. That can take days or weeks, so start early. Until TikTok has reviewed yours, posts may stay private.
+Some networks review your app before it can post publicly or connect accounts other than yours. That can take days or weeks, so start early. Until TikTok has reviewed yours, posts stay private (`SELF_ONLY`). Until Google's YouTube API Services Compliance Audit approves your project, YouTube locks API-uploaded videos to `private`.
 
 ## Ad networks
 
-| Network    | Callback address                 | Settings                                           |
-| ---------- | -------------------------------- | -------------------------------------------------- |
-| Meta Ads   | `/api/oauth/ads/meta/callback`   | `META_APP_ID`, `META_APP_SECRET`                   |
-| Google Ads | `/api/oauth/ads/google/callback` | `GOOGLE_ADS_CLIENT_ID`, `GOOGLE_ADS_CLIENT_SECRET` |
-| TikTok Ads | `/api/oauth/ads/tiktok/callback` | `TIKTOK_ADS_APP_ID`, `TIKTOK_ADS_APP_SECRET`       |
+| Network    | Callback address                 | Permissions                                         | Settings                                           |
+| ---------- | -------------------------------- | --------------------------------------------------- | -------------------------------------------------- |
+| Meta Ads   | `/api/oauth/ads/meta/callback`   | `ads_read`, `ads_management`                        | `META_APP_ID`, `META_APP_SECRET`                   |
+| Google Ads | `/api/oauth/ads/google/callback` | `https://www.googleapis.com/auth/adwords`           | `GOOGLE_ADS_CLIENT_ID`, `GOOGLE_ADS_CLIENT_SECRET` |
+| TikTok Ads | `/api/oauth/ads/tiktok/callback` | Ad Account Management, Ads Management and Reporting | `TIKTOK_ADS_APP_ID`, `TIKTOK_ADS_APP_SECRET`       |
 
-For Google Ads, turn on the Google Ads API in your Google Cloud project and check its access level there. You no longer need a developer token. If you already have one, you can still set `GOOGLE_ADS_DEVELOPER_TOKEN`.
+For Google Ads, turn on the Google Ads API in your Google Cloud project and check its access level there. Google requires passkey authentication on the Google account when creating new refresh tokens. You no longer need a developer token. If you already have one, you can still set `GOOGLE_ADS_DEVELOPER_TOKEN`.
 
-TikTok Ads uses a different app from TikTok posting. Create it in [TikTok API for Business](https://business-api.tiktok.com/portal/apps), add the callback address as an advertiser redirect URL, and request Ad Account Management, Ads Management and Reporting. **Connect TikTok Ads** appears in **Ads > Accounts** once both settings are in place.
+TikTok Ads uses a different app from TikTok posting. Create it in [TikTok API for Business](https://business-api.tiktok.com/portal/apps) (completing Business Verification, domain/URL verification for your website, Privacy Policy, and Terms of Service, and an end-to-end demo video), add the callback address as an advertiser redirect URL, and request Ad Account Management, Ads Management and Reporting. **Connect TikTok Ads** appears in **Ads > Accounts** once both settings are in place.
 
 ## Check that it worked
 

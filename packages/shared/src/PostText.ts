@@ -508,6 +508,7 @@ export const platformRules: Readonly<Record<SocialPlatform, PlatformRules>> = {
         "image/webp": blueskyImage,
         "video/mp4": { maxByteSize: MAX_BINARY_UPLOAD_VIDEO_BYTES, maxDurationMs: 3 * minute },
       },
+      maxAltTextLength: 2000,
       maxVideos: 1,
       mixesKinds: false,
       showsAltText: true,
@@ -539,7 +540,7 @@ export const platformRules: Readonly<Record<SocialPlatform, PlatformRules>> = {
   instagram: {
     followUps: firstComment([{ maximum: 2200, unit: "codePoints" }]),
     maxHashtags: 30,
-    maxMedia: 20,
+    maxMedia: 10,
     maxMentions: 20,
     media: {
       formats: {
@@ -1110,7 +1111,8 @@ export interface TikTokDisclosureIssue {
   readonly code:
     | "tiktok_branded_content_cannot_be_private"
     | "tiktok_commercial_disclosure_incomplete"
-    | "tiktok_photo_title_too_long";
+    | "tiktok_photo_title_too_long"
+    | "tiktok_privacy_level_required";
   readonly message: string;
 }
 
@@ -1121,6 +1123,14 @@ export const validateTikTokDisclosures = (
   options: TikTokOptions,
 ): readonly TikTokDisclosureIssue[] => {
   const issues: TikTokDisclosureIssue[] = [];
+
+  if (options.deliveryMode !== "draftInbox" && options.privacyLevel === undefined) {
+    issues.push({
+      code: "tiktok_privacy_level_required",
+      message:
+        "TikTok Direct Post requires an explicit privacyLevel selection (TikTok UX Guidelines forbid pre-selecting a default audience).",
+    });
+  }
 
   if (options.brandContent === true && options.privacyLevel === "SELF_ONLY") {
     issues.push({

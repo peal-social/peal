@@ -868,7 +868,10 @@ describe("Wave 5 — Adapter & PostDispatchWorker bug regressions", () => {
             media: [
               { byteSize: 1000, mimeType: "video/mp4", url: "https://cdn.example.com/v.mp4" },
             ],
-            targetOptions: { platform: "tiktok" as const },
+            targetOptions: {
+              platform: "tiktok" as const,
+              privacyLevel: "PUBLIC_TO_EVERYONE" as const,
+            },
             text: "Hello TikTok",
           };
 

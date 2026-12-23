@@ -110,6 +110,20 @@ const toConnectSessionDto = (session: ConnectSessionRecord): typeof ConnectSessi
   updatedAt: session.updatedAt,
 });
 
+const makeXAdsDisabledError = (xAdsEnabled: boolean) =>
+  new ApiForbiddenError({
+    error: {
+      code: "FEATURE_DISABLED",
+      hint: xAdsEnabled
+        ? "Set X_ADS_CONSUMER_KEY and X_ADS_CONSUMER_SECRET to enable X Ads."
+        : "Set X_ADS_ENABLED=true with approved X Ads partner credentials to enable X Ads.",
+      message: xAdsEnabled
+        ? "X Ads v12 is not configured on this deployment."
+        : "X Ads v12 is disabled on this deployment.",
+      retryable: false,
+    },
+  });
+
 const mapBlueskyConnectError = (err: BlueskyConnectFlowError) =>
   Match.value(err).pipe(
     Match.when(
@@ -2339,12 +2353,28 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             payload.targets.some((target) => target.platform === "x") &&
             (yield* isXUnavailableForWorkspace(workspaceId, request.headers));
 
+          const xTextKey = payload.parts.map((part) => part.text.trim()).join("\n");
+          const xTargetIds = payload.targets
+            .filter((target) => target.platform === "x")
+            .map((target) => target.targetId);
+          const duplicateXTargetIds = new Set(xTextKey.length > 0 ? xTargetIds.slice(1) : []);
+
           for (const target of payload.targets) {
             if (target.platform === "x" && xTargetsUnavailable) {
               issues.push({
                 code: "X_POSTS_NOT_INCLUDED",
                 message:
                   "The Free plan doesn't include X posts. Upgrade, or add your own X app in Settings → Billing.",
+                partIndex: 0,
+                platform: target.platform,
+                targetId: target.targetId,
+              });
+            }
+            if (duplicateXTargetIds.has(target.targetId)) {
+              issues.push({
+                code: "X_CROSS_ACCOUNT_DUPLICATE",
+                message:
+                  "Multiple X targets share identical copy. X Automation Rules prohibit posting identical content across multiple X accounts; tailor each X target's copy.",
                 partIndex: 0,
                 platform: target.platform,
                 targetId: target.targetId,
@@ -2909,15 +2939,8 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             requiredCapability: "connections:manage",
           });
 
-          if (payload.network === "x" && !config.xAdsEnabled) {
-            return yield* new ApiForbiddenError({
-              error: {
-                code: "FEATURE_DISABLED",
-                hint: "Set X_ADS_ENABLED=true with approved X Ads partner credentials to enable X Ads.",
-                message: "X Ads v12 is disabled on this deployment.",
-                retryable: false,
-              },
-            });
+          if (payload.network === "x" && resolveAdAppCredentials(config, "x") === null) {
+            return yield* makeXAdsDisabledError(config.xAdsEnabled);
           }
 
           if (payload.network === "tiktok" && resolveAdAppCredentials(config, "tiktok") === null) {
@@ -3126,14 +3149,8 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             requiredCapability: "ads:propose",
           });
 
-          if (payload.network === "x" && !config.xAdsEnabled) {
-            return yield* new ApiForbiddenError({
-              error: {
-                code: "FEATURE_DISABLED",
-                message: "X Ads v12 is disabled on this deployment.",
-                retryable: false,
-              },
-            });
+          if (payload.network === "x" && resolveAdAppCredentials(config, "x") === null) {
+            return yield* makeXAdsDisabledError(config.xAdsEnabled);
           }
 
           return yield* withIdempotency(

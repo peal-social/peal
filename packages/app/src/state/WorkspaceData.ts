@@ -9,6 +9,7 @@ import {
 } from "@peal/shared/Ads";
 import { MediaType, SocialLoginKind, SocialPlatform } from "@peal/shared/Platforms";
 import { PlanTier, XBillingMode } from "@peal/shared/Pricing";
+import { TikTokPrivacyLevelSchema, YouTubePrivacySchema } from "@peal/shared/TargetOptions";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Query } from "effect/ui";
@@ -46,6 +47,23 @@ export const TargetFirstComment = Schema.Struct({
 });
 export type TargetFirstComment = typeof TargetFirstComment.Type;
 
+export const ComposerTikTokOptions = Schema.Struct({
+  allowComment: Schema.optional(Schema.Boolean),
+  allowDuet: Schema.optional(Schema.Boolean),
+  allowStitch: Schema.optional(Schema.Boolean),
+  brandContent: Schema.optional(Schema.Boolean),
+  brandOrganic: Schema.optional(Schema.Boolean),
+  commercialContent: Schema.optional(Schema.Boolean),
+  privacyLevel: Schema.optional(Schema.Union([Schema.Literal(""), TikTokPrivacyLevelSchema])),
+});
+export type ComposerTikTokOptions = typeof ComposerTikTokOptions.Type;
+
+export const ComposerYouTubeOptions = Schema.Struct({
+  madeForKids: Schema.optional(Schema.Boolean),
+  privacy: Schema.optional(YouTubePrivacySchema),
+});
+export type ComposerYouTubeOptions = typeof ComposerYouTubeOptions.Type;
+
 export const SamplePost = Schema.Struct({
   altTextByMediaId: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   canRetry: Schema.optional(Schema.Boolean),
@@ -72,12 +90,14 @@ export const SamplePost = Schema.Struct({
   text: Schema.String,
   threadFollowUp: Schema.String,
   tiktokMode: Schema.Literals(["directPost", "draftInbox"]),
+  tiktokOptions: Schema.optional(ComposerTikTokOptions),
   title: Schema.String,
   titleDerived: Schema.optional(Schema.Boolean),
   titleSynced: Schema.optional(Schema.Boolean),
   xOverrideText: Schema.String,
   xReplyRemoved: Schema.optional(Schema.Boolean),
   xThreadFollowUpOverride: Schema.optional(Schema.String),
+  youtubeOptions: Schema.optional(ComposerYouTubeOptions),
 });
 export type SamplePost = typeof SamplePost.Type;
 

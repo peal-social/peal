@@ -96,4 +96,24 @@ describe("Peal transactional emails", () => {
       }
     }
   });
+
+  it("renders timestamped durable acknowledgment email for 14-day contract withdrawal", () => {
+    const rendered = renderEmail({
+      consumerEmail: "claire@example.com",
+      consumerName: "Claire Martin",
+      kind: "contractWithdrawalAcknowledged",
+      planTier: "pro",
+      referenceId: "wdr_20261223_abc123",
+      refundedUsd: "$29.00 USD",
+      settingsUrl: "https://app.peal.social/ws_1/settings/billing",
+      withdrawnAtIso: "2026-12-23T12:00:00.000Z",
+      workspaceName: "Northwind Studio",
+    });
+
+    expect(rendered.subject).toContain("wdr_20261223_abc123");
+    expect(rendered.text).toContain("2026-12-23T12:00:00.000Z");
+    expect(rendered.text).toContain("Claire Martin");
+    expect(rendered.text).toContain("$29.00 USD");
+    expect(rendered.html).toContain("Articles L221-18 and L221-21");
+  });
 });

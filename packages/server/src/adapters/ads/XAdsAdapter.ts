@@ -64,7 +64,7 @@ const featureDisabledError = () =>
   new AdAdapterError({
     kind: "invalid_request",
     network: "x",
-    reason: `FEATURE_DISABLED: X Ads API v12 is disabled by default (OAuth 1.0a sunsets ${X_ADS_OAUTH1A_SUNSET_ISO}). Set X_ADS_ENABLED=true with approved X Ads partner credentials to enable.`,
+    reason: `FEATURE_DISABLED: X Ads API v12 is disabled via X_ADS_ENABLED=false (OAuth 1.0a sunsets ${X_ADS_OAUTH1A_SUNSET_ISO}). Set X_ADS_ENABLED=true with approved X Ads partner credentials to enable.`,
   });
 
 const XAdsMetricValueSchema = Schema.Union([
@@ -143,7 +143,7 @@ const buildUtcMonthWindowChunks = (
 
 /**
  * Conditional X Ads API `v12` adapter powered by Effect-native `@distilled.cloud/x-ads`:
- * - Strictly fail-closed (`FEATURE_DISABLED`) unless `X_ADS_ENABLED=true`
+ * - Fails closed (`FEATURE_DISABLED`) when `X_ADS_ENABLED=false` or when `X_ADS_CONSUMER_KEY`/`X_ADS_CONSUMER_SECRET` are missing
  * - Uses `@distilled.cloud/x-ads` (`listFundingInstruments`, `createCampaign`, `getCampaign`,
  *   `updateCampaign`, `listCampaigns`, `getStats`) with RFC 5849 OAuth 1.0a HMAC-SHA1 signing
  * - Micros budget conversion via `minorUnitsToMicros` / `microsToMinorUnits`
@@ -238,7 +238,7 @@ export const makeXAdsAdapter = (
         "x",
         input.proposedDailyBudgetCents,
         input.proposedValue,
-      ).pipe(Effect.orElseSucceed(() => 5000));
+      );
       const budgetMicros = minorUnitsToMicros(budgetMinor, currency);
       const fundingInstrumentId = yield* resolveFundingInstrumentId(
         credsLayer,

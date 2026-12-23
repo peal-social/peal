@@ -244,6 +244,17 @@ const BillingUrlResponseSchema = Schema.Struct({
   url: Schema.NullOr(Schema.String),
 });
 
+const BillingWithdrawResponseSchema = Schema.Struct({
+  acknowledgedEmail: Schema.String,
+  emailDelivered: Schema.Boolean,
+  planTier: Schema.String,
+  referenceId: Schema.String,
+  refundedCents: Schema.Finite,
+  refundIds: Schema.Array(Schema.String),
+  subscriptionId: Schema.String,
+  withdrawnAtIso: Schema.String,
+});
+
 export const LinkedInLoginKind = Schema.Literals(["linkedinProfile", "linkedinPage"]);
 export type LinkedInLoginKind = typeof LinkedInLoginKind.Type;
 
@@ -919,6 +930,21 @@ export const openBillingPortalRemote = (
     returnUrl !== undefined ? { returnUrl } : {},
   );
 
+export const withdrawBillingContractRemote = (
+  workspaceId: string,
+  body: {
+    readonly consumerEmail: string;
+    readonly consumerName: string;
+  },
+): Promise<RemoteResult<typeof BillingWithdrawResponseSchema.Type>> =>
+  workspaceRequest(
+    "POST",
+    workspaceId,
+    `/api/billing/${encodeURIComponent(workspaceId)}/withdraw`,
+    BillingWithdrawResponseSchema,
+    body,
+  );
+
 export const startSocialOAuthRemote = (
   workspaceId: string,
   platform: SocialPlatform,
@@ -1485,4 +1511,30 @@ export const sendTestWebhookRemote = (
     `/v1/webhooks/endpoints/${encodeURIComponent(endpointId)}/test`,
     TestWebhookDeliveryResponseSchema,
     { eventType },
+  );
+
+export const TikTokCreatorInfoSchema = Schema.Struct({
+  canPost: Schema.Boolean,
+  cannotPostReason: Schema.optional(Schema.NullOr(Schema.String)),
+  commentDisabled: Schema.Boolean,
+  creatorNickname: Schema.NullOr(Schema.String),
+  creatorUsername: Schema.NullOr(Schema.String),
+  duetDisabled: Schema.Boolean,
+  maxVideoPostDurationSec: Schema.NullOr(Schema.Finite),
+  privacyLevelOptions: Schema.Array(Schema.String),
+  stitchDisabled: Schema.Boolean,
+});
+const TikTokCreatorInfoResponseSchema = Schema.Struct({
+  creatorInfo: TikTokCreatorInfoSchema,
+});
+
+export const fetchTikTokCreatorInfoRemote = (
+  workspaceId: string,
+  socialAccountId: string,
+): Promise<RemoteResult<typeof TikTokCreatorInfoResponseSchema.Type>> =>
+  workspaceRequest(
+    "GET",
+    workspaceId,
+    `/api/oauth/${encodeURIComponent(workspaceId)}/social/${encodeURIComponent(socialAccountId)}/tiktok/creator-info`,
+    TikTokCreatorInfoResponseSchema,
   );

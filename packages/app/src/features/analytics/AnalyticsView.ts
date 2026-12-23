@@ -130,17 +130,8 @@ const buildOrganicSeries = (
 
 const chartMetaFor = (metric: AnalyticsMetricTab) => chartMetaByMetric[metric];
 
-/**
- * Calm Day-1 organic analytics with an integrated metric-tabbed SVG area chart,
- * `Peal` + `Native` origin filtering, and 1-click RFC 4180 CSV export (strictly separate from paid spend).
- */
-export const AnalyticsView = <M>(h: Html.H<M>, options: AnalyticsViewOptions<M>) => {
-  const filtered =
-    options.originFilter === "all"
-      ? options.metrics
-      : options.metrics.filter((row) => row.origin === options.originFilter);
-
-  const totals = filtered.reduce(
+const sumOrganicMetrics = (rows: readonly SampleOrganicMetric[]) =>
+  rows.reduce(
     (acc, row) => ({
       comments: acc.comments + row.comments,
       impressions: acc.impressions + row.impressions,
@@ -151,6 +142,139 @@ export const AnalyticsView = <M>(h: Html.H<M>, options: AnalyticsViewOptions<M>)
     { comments: 0, impressions: 0, likes: 0, shares: 0, views: 0 },
   );
 
+const resolveOrganicChartTitle = (
+  hasMixedYouTube: boolean,
+  isDemoMode: boolean,
+  activeTitle: string,
+): string => {
+  if (hasMixedYouTube) {
+    return isDemoMode
+      ? `${activeTitle} (excl. YouTube)`
+      : "Organic analytics totals (excl. YouTube)";
+  }
+
+  return isDemoMode ? activeTitle : "Organic analytics totals";
+};
+
+const renderYouTubeMetricsCard = <M>(
+  h: Html.H<M>,
+  videoCount: number,
+  youtubeTotals: ReturnType<typeof sumOrganicMetrics>,
+) =>
+  PealCard(h, {
+    action: [PealBadge(h, { label: "YouTube Data API v3", tone: "neutral" })],
+    children: [
+      h.div
+        .class("grid grid-cols-2 gap-3 sm:grid-cols-4")
+        .children(
+          h.div
+            .class("rounded-lg border border-border bg-sidebar/40 px-3 py-2.5")
+            .children(
+              h.p.class("text-[11px] text-muted-foreground").children("Video views"),
+              h.p
+                .class("mt-0.5 font-mono text-base font-semibold tabular-nums text-foreground")
+                .children(formatCompactCount(youtubeTotals.views)),
+            ),
+          h.div
+            .class("rounded-lg border border-border bg-sidebar/40 px-3 py-2.5")
+            .children(
+              h.p.class("text-[11px] text-muted-foreground").children("YouTube likes"),
+              h.p
+                .class("mt-0.5 font-mono text-base font-semibold tabular-nums text-foreground")
+                .children(formatInteger(youtubeTotals.likes)),
+            ),
+          h.div
+            .class("rounded-lg border border-border bg-sidebar/40 px-3 py-2.5")
+            .children(
+              h.p.class("text-[11px] text-muted-foreground").children("YouTube comments"),
+              h.p
+                .class("mt-0.5 font-mono text-base font-semibold tabular-nums text-foreground")
+                .children(formatInteger(youtubeTotals.comments)),
+            ),
+          h.div
+            .class("rounded-lg border border-border bg-sidebar/40 px-3 py-2.5")
+            .children(
+              h.p.class("text-[11px] text-muted-foreground").children("YouTube videos"),
+              h.p
+                .class("mt-0.5 font-mono text-base font-semibold tabular-nums text-foreground")
+                .children(String(videoCount)),
+            ),
+        ),
+      h.p
+        .class("mt-2.5 text-[11px] text-muted-foreground")
+        .children(
+          "YouTube metrics are sourced via YouTube Data API v3 and displayed separately from non-YouTube networks.",
+        ),
+    ],
+    title: "YouTube metrics",
+  });
+
+const buildOrganicMetricTabs = <M>(input: {
+  readonly activeMetric: AnalyticsMetricTab;
+  readonly chartSourceCount: number;
+  readonly engagements: number;
+  readonly engagementRate: string;
+  readonly hasMixedYouTube: boolean;
+  readonly onSelectMetric: (metric: AnalyticsMetricTab) => M;
+  readonly totals: ReturnType<typeof sumOrganicMetrics>;
+}): readonly PealChartMetricTab<M>[] => [
+  {
+    active: input.activeMetric === "impressions",
+    color: "#415eee",
+    detail: input.hasMixedYouTube ? "Excl. YouTube" : "Organic only",
+    id: "impressions",
+    label: "Impressions",
+    onSelect: input.onSelectMetric("impressions"),
+    value: formatCompactCount(input.totals.impressions),
+  },
+  {
+    active: input.activeMetric === "engagements",
+    badge: input.engagementRate,
+    color: "#9278f5",
+    detail: `${formatInteger(input.totals.likes)} likes · ${formatInteger(input.totals.comments)} comments`,
+    id: "engagements",
+    label: "Engagements",
+    onSelect: input.onSelectMetric("engagements"),
+    value: formatCompactCount(input.engagements),
+  },
+  {
+    active: input.activeMetric === "views",
+    badge: `${formatInteger(input.totals.shares)} shares`,
+    color: "#10b981",
+    detail: input.hasMixedYouTube ? "Non-YouTube views" : "Video views",
+    id: "views",
+    label: "Views",
+    onSelect: input.onSelectMetric("views"),
+    value: formatCompactCount(input.totals.views),
+  },
+  {
+    color: "#71717a",
+    detail: input.hasMixedYouTube ? "Non-YouTube posts" : "Peal + native",
+    id: "posts",
+    label: "Posts",
+    value: String(input.chartSourceCount),
+  },
+];
+
+/**
+ * Calm Day-1 organic analytics with an integrated metric-tabbed SVG area chart,
+ * `Peal` + `Native` origin filtering, and 1-click RFC 4180 CSV export (strictly separate from paid spend).
+ */
+export const AnalyticsView = <M>(h: Html.H<M>, options: AnalyticsViewOptions<M>) => {
+  const filtered =
+    options.originFilter === "all"
+      ? options.metrics
+      : options.metrics.filter((row) => row.origin === options.originFilter);
+
+  const youtubeRows = filtered.filter((row) => row.platform === "youtube");
+  const nonYoutubeRows = filtered.filter((row) => row.platform !== "youtube");
+  const hasMixedYouTube = youtubeRows.length > 0 && nonYoutubeRows.length > 0;
+  const isYouTubeOnly = youtubeRows.length > 0 && nonYoutubeRows.length === 0;
+  const chartSourceRows = hasMixedYouTube ? nonYoutubeRows : filtered;
+
+  const totals = sumOrganicMetrics(chartSourceRows);
+  const youtubeTotals = sumOrganicMetrics(youtubeRows);
+
   const engagements = totals.likes + totals.comments + totals.shares;
   const engagementRate =
     totals.impressions > 0 ? `${((engagements / totals.impressions) * 100).toFixed(1)}%` : "0%";
@@ -158,44 +282,17 @@ export const AnalyticsView = <M>(h: Html.H<M>, options: AnalyticsViewOptions<M>)
   const activeMeta = chartMetaFor(options.activeMetric);
   const isDemoMode = options.isDemoMode === true;
 
-  const metricTabs: readonly PealChartMetricTab<M>[] = [
-    {
-      active: options.activeMetric === "impressions",
-      color: "#415eee",
-      detail: "Organic only",
-      id: "impressions",
-      label: "Impressions",
-      onSelect: options.onSelectMetric("impressions"),
-      value: formatCompactCount(totals.impressions),
-    },
-    {
-      active: options.activeMetric === "engagements",
-      badge: engagementRate,
-      color: "#9278f5",
-      detail: `${formatInteger(totals.likes)} likes · ${formatInteger(totals.comments)} comments`,
-      id: "engagements",
-      label: "Engagements",
-      onSelect: options.onSelectMetric("engagements"),
-      value: formatCompactCount(engagements),
-    },
-    {
-      active: options.activeMetric === "views",
-      badge: `${formatInteger(totals.shares)} shares`,
-      color: "#10b981",
-      detail: "Video views",
-      id: "views",
-      label: "Views",
-      onSelect: options.onSelectMetric("views"),
-      value: formatCompactCount(totals.views),
-    },
-    {
-      color: "#71717a",
-      detail: "Peal + native",
-      id: "posts",
-      label: "Posts",
-      value: String(filtered.length),
-    },
-  ];
+  const metricTabs = buildOrganicMetricTabs({
+    activeMetric: options.activeMetric,
+    chartSourceCount: chartSourceRows.length,
+    engagementRate,
+    engagements,
+    hasMixedYouTube,
+    onSelectMetric: options.onSelectMetric,
+    totals,
+  });
+
+  const chartTitle = resolveOrganicChartTitle(hasMixedYouTube, isDemoMode, activeMeta.title);
 
   return h.div.class("space-y-5").children(
     h.div.class("flex flex-wrap items-center justify-between gap-3").children(
@@ -216,23 +313,25 @@ export const AnalyticsView = <M>(h: Html.H<M>, options: AnalyticsViewOptions<M>)
         variant: "secondary",
       }),
     ),
-    PealAreaChart(h, {
-      activeRange: options.chartRange,
-      hidePlot: !isDemoMode,
-      hoveredIndex: options.hoveredChartIndex,
-      idPrefix: `organic-${options.activeMetric}`,
-      onHoverPoint: options.onHoverChartPoint,
-      onSelectRange: options.onSelectChartRange,
-      points: isDemoMode
-        ? buildOrganicSeries(filtered, options.activeMetric, options.chartRange, true)
-        : [],
-      primaryColor: activeMeta.color,
-      primaryLabel: "Peal",
-      secondaryColor: "#a1a1aa",
-      secondaryLabel: "Native",
-      tabs: metricTabs,
-      title: isDemoMode ? activeMeta.title : "Organic analytics totals",
-    }),
+    !isYouTubeOnly &&
+      PealAreaChart(h, {
+        activeRange: options.chartRange,
+        hidePlot: !isDemoMode,
+        hoveredIndex: options.hoveredChartIndex,
+        idPrefix: `organic-${options.activeMetric}`,
+        onHoverPoint: options.onHoverChartPoint,
+        onSelectRange: options.onSelectChartRange,
+        points: isDemoMode
+          ? buildOrganicSeries(chartSourceRows, options.activeMetric, options.chartRange, true)
+          : [],
+        primaryColor: activeMeta.color,
+        primaryLabel: "Peal",
+        secondaryColor: "#a1a1aa",
+        secondaryLabel: "Native",
+        tabs: metricTabs,
+        title: chartTitle,
+      }),
+    youtubeRows.length > 0 && renderYouTubeMetricsCard(h, youtubeRows.length, youtubeTotals),
     options.csvPreviewOpen &&
       PealCard(h, {
         action: [

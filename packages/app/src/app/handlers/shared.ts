@@ -17,6 +17,7 @@ import {
   LinkedInLoginKind,
   OAuthProvidersResponseSchema as OAuthProvidersModelSchema,
   setActiveBackendWorkspaceId,
+  TikTokCreatorInfoSchema,
 } from "../../api/PealBackendClient.ts";
 import { ComposerDraft, makeDefaultComposerDraft } from "../../features/composer/ComposerView.ts";
 import {
@@ -32,6 +33,8 @@ import type {
   WorkspaceSnapshotQuery,
 } from "../../state/WorkspaceData.ts";
 import {
+  ComposerTikTokOptions,
+  ComposerYouTubeOptions,
   makeEmptyWorkspaceSnapshot,
   PostStatus,
   SampleReviewDecision,
@@ -43,7 +46,11 @@ import {
 } from "../../state/WorkspaceData.ts";
 import { AnalyticsConsent } from "../../telemetry/AnalyticsConsent.ts";
 import { groupAppWorkspace } from "../../telemetry/PostHogClient.ts";
-import { HydrateWorkspaceCommand, LoadBrowserSessionCommand } from "../AppCommands.ts";
+import {
+  HydrateWorkspaceCommand,
+  LoadBrowserSessionCommand,
+  LoadTikTokCreatorInfoCommand,
+} from "../AppCommands.ts";
 import {
   activeWorkspaceOf,
   derivePostTitle,
@@ -95,6 +102,7 @@ const ActiveModalLiteral = Schema.Literals([
   "deleteWorkspace",
   "deleteAccount",
   "cancelPlan",
+  "withdrawContract",
   "recoveryCodes",
   "twoFactorSetup",
 ]);
@@ -253,8 +261,10 @@ export const AppMessage = UiSchema.TaggedEnum({
   ChangedComposerText: { value: Schema.String },
   ChangedComposerThreadFollowUp: { value: Schema.String },
   ChangedComposerTiktokMode: { mode: Schema.Literals(["directPost", "draftInbox"]) },
+  ChangedComposerTiktokOptions: { options: ComposerTikTokOptions },
   ChangedComposerTitle: { value: Schema.String },
   ChangedComposerXOverride: { value: Schema.String },
+  ChangedComposerYoutubeOptions: { options: ComposerYouTubeOptions },
   ChangedConnectionsHealthFilter: {
     filter: Schema.Literals(["all", "connected", "expiringSoon", "reconnectRequired"]),
   },
@@ -326,6 +336,8 @@ export const AppMessage = UiSchema.TaggedEnum({
   ChangedUploadAltText: { value: Schema.String },
   ChangedUploadFilename: { value: Schema.String },
   ChangedUploadMediaType: { contentType: MediaType },
+  ChangedWithdrawEmail: { value: Schema.String },
+  ChangedWithdrawName: { value: Schema.String },
   ChangedWorkspaceLogoColorDraft: { color: Schema.String },
   ChangedWorkspaceNameDraft: { name: Schema.String },
   ChangedWorkspaceSlugDraft: { slug: Schema.String },
@@ -350,10 +362,20 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClosedOverlays: {},
   CommittedXMonthlyCap: {},
   ConfirmedTwoFactorSetup: {},
+  ConfirmedWithdrawContract: {},
   ConnectedClientAdNetwork: { network: AdNetwork },
   ConnectedClientPlatform: {
     loginKind: Schema.optional(LinkedInLoginKind),
     platform: SocialPlatform,
+  },
+  ContractWithdrawnRemote: {
+    acknowledgedEmail: Schema.NullOr(Schema.String),
+    emailDelivered: Schema.Boolean,
+    error: Schema.NullOr(Schema.String),
+    ok: Schema.Boolean,
+    referenceId: Schema.NullOr(Schema.String),
+    refundedCents: Schema.Finite,
+    workspaceId: Schema.String,
   },
   CopiedValue: { fieldId: Schema.String, label: Schema.String, value: Schema.String },
   CreatedApiKey: {},
@@ -564,6 +586,7 @@ export const AppMessage = UiSchema.TaggedEnum({
     decision: Schema.Literals(["approved", "changesRequested"]),
     postId: Schema.String,
   },
+  RetriedTikTokCreatorInfo: {},
   RevokedAllOtherSessions: {},
   RevokedApiKey: { keyId: Schema.String },
   RevokedConnectLink: { connectLinkId: Schema.String },
@@ -623,6 +646,13 @@ export const AppMessage = UiSchema.TaggedEnum({
   SwitchedWelcomeAccount: {},
   ToggledAccountMfa: { enabled: Schema.Boolean },
   ToggledAccountNotification: { enabled: Schema.Boolean, key: NotificationKeyLiteral },
+  TikTokCreatorInfoLoaded: {
+    creatorInfo: Schema.NullOr(TikTokCreatorInfoSchema),
+    error: Schema.optional(Schema.NullOr(Schema.String)),
+    ok: Schema.optional(Schema.Boolean),
+    socialAccountId: Schema.optional(Schema.String),
+    workspaceId: Schema.String,
+  },
   ToggledAccountOAuthProvider: { provider: Schema.Literals(["google", "github"]) },
   ToggledAdAccountWrites: { accountId: Schema.String, enableWrites: Schema.Boolean },
   ToggledAnalyticsCsvPreview: {},
@@ -745,6 +775,10 @@ export const AppModel = Schema.Struct({
   composerDraft: ComposerDraft,
   composerPreviewPlatform: Schema.NullOr(SocialPlatform),
   composerSavedNotice: Schema.NullOr(Schema.String),
+  composerTikTokCreatorInfo: Schema.NullOr(TikTokCreatorInfoSchema),
+  composerTikTokCreatorInfoAccountId: Schema.NullOr(Schema.String),
+  composerTikTokCreatorInfoError: Schema.NullOr(Schema.String),
+  composerTikTokCreatorInfoStatus: Schema.Literals(["idle", "loading", "loaded", "error"]),
   connectionsDisplayProps: Schema.Array(Schema.String),
   connectionsHealthFilter: Schema.Literals([
     "all",
@@ -761,6 +795,9 @@ export const AppModel = Schema.Struct({
   deleteAccountPassword: Schema.String,
   deleteWorkspacePhrase: Schema.String,
   deleteWorkspaceSlugConfirm: Schema.String,
+  withdrawConsumerEmail: Schema.String,
+  withdrawConsumerName: Schema.String,
+  withdrawError: Schema.NullOr(Schema.String),
   devLogKindFilter: Schema.Literals(["all", "api", "webhook"]),
   devLogSearch: Schema.String,
   devLogSort: Schema.Literals(["newest", "latency"]),
@@ -885,6 +922,148 @@ export type AppUpdate<Tag extends AppMessage["_tag"]> = Component.Update<
 >;
 
 export type AppMsg<Tag extends AppMessage["_tag"]> = Extract<AppMessage, { readonly _tag: Tag }>;
+
+export const resetTikTokCreatorInfoPatch = {
+  composerTikTokCreatorInfo: null,
+  composerTikTokCreatorInfoAccountId: null,
+  composerTikTokCreatorInfoError: null,
+  composerTikTokCreatorInfoStatus: "idle" as const,
+};
+
+/**
+ * Resolves the active TikTok creator info strictly scoped to the active workspace's connected
+ * TikTok account ID so creator settings can never leak across workspaces or accounts.
+ */
+export const resolveActiveTikTokCreatorInfo = (
+  model: {
+    readonly composerTikTokCreatorInfo: typeof TikTokCreatorInfoSchema.Type | null;
+    readonly composerTikTokCreatorInfoAccountId: string | null;
+    readonly composerTikTokCreatorInfoError: string | null;
+    readonly composerTikTokCreatorInfoStatus: "idle" | "loading" | "loaded" | "error";
+  },
+  workspace: SampleWorkspace,
+) => {
+  const activeTikTokId = workspace.connections.find((c) => c.platform === "tiktok")?.id ?? null;
+  if (activeTikTokId === null || model.composerTikTokCreatorInfoAccountId !== activeTikTokId) {
+    return {
+      creatorInfo: null,
+      creatorInfoError: null,
+      creatorInfoStatus: "idle" as const,
+    };
+  }
+
+  return {
+    creatorInfo: model.composerTikTokCreatorInfo,
+    creatorInfoError: model.composerTikTokCreatorInfoError,
+    creatorInfoStatus: model.composerTikTokCreatorInfoStatus,
+  };
+};
+
+/**
+ * Single helper coordinating TikTok `creator_info` hydration and reset across every path that
+ * activates a live draft (new post, open post, route change, session/workspace hydration,
+ * workspace switch, media attach, platform toggle, and explicit retry).
+ */
+export const prepareTikTokCreatorInfoForDraft = (
+  model: {
+    readonly composerTikTokCreatorInfoAccountId: string | null;
+    readonly composerTikTokCreatorInfoStatus: "idle" | "loading" | "loaded" | "error";
+    readonly isDemoMode: boolean;
+  },
+  workspace: SampleWorkspace,
+  draft: ComposerDraft,
+  options?: {
+    readonly forceReload?: boolean;
+    readonly isLiveOverride?: boolean;
+  },
+) => {
+  const tiktokConn = workspace.connections.find((c) => c.platform === "tiktok");
+  const isLive = options?.isLiveOverride ?? isLiveMutating(model);
+
+  if (!draft.platforms.includes("tiktok") || tiktokConn === undefined || !isLive) {
+    return {
+      cmd: null,
+      patch: resetTikTokCreatorInfoPatch,
+    };
+  }
+
+  const sameAccount = model.composerTikTokCreatorInfoAccountId === tiktokConn.id;
+  if (
+    options?.forceReload !== true &&
+    sameAccount &&
+    (model.composerTikTokCreatorInfoStatus === "loaded" ||
+      model.composerTikTokCreatorInfoStatus === "loading")
+  ) {
+    return {
+      cmd: null,
+      patch: {},
+    };
+  }
+
+  const cmd = LoadTikTokCreatorInfoCommand.make({
+    socialAccountId: tiktokConn.id,
+    workspaceId: workspace.id,
+  }).pipe(
+    Command.map((res) =>
+      AppMessage.TikTokCreatorInfoLoaded({
+        creatorInfo: res.ok ? res.data.creatorInfo : null,
+        error: res.ok ? null : res.error,
+        ok: res.ok,
+        socialAccountId: tiktokConn.id,
+        workspaceId: workspace.id,
+      }),
+    ),
+  );
+
+  return {
+    cmd,
+    patch: {
+      composerTikTokCreatorInfo: null,
+      composerTikTokCreatorInfoAccountId: tiktokConn.id,
+      composerTikTokCreatorInfoError: null,
+      composerTikTokCreatorInfoStatus: "loading" as const,
+    },
+  };
+};
+
+export const resolveMatchingActiveTikTokAccountId = (
+  model: { readonly isDemoMode: boolean; readonly snapshot: WorkspaceSnapshot },
+  workspaceId: string,
+  socialAccountId: string | undefined,
+): string | null => {
+  if (!isTargetWorkspaceActive(model, workspaceId)) {
+    return null;
+  }
+  const activeTikTokId =
+    activeWorkspaceOf(model.snapshot).connections.find((conn) => conn.platform === "tiktok")?.id ??
+    null;
+  if (
+    activeTikTokId === null ||
+    (socialAccountId !== undefined && socialAccountId !== activeTikTokId)
+  ) {
+    return null;
+  }
+
+  return activeTikTokId;
+};
+
+export const maybePrepareTikTokCreatorInfoForDraft = (
+  enabled: boolean,
+  model: {
+    readonly composerTikTokCreatorInfoAccountId: string | null;
+    readonly composerTikTokCreatorInfoStatus: "idle" | "loading" | "loaded" | "error";
+    readonly isDemoMode: boolean;
+  },
+  workspace: SampleWorkspace,
+  draft: ComposerDraft,
+  options?: {
+    readonly forceReload?: boolean;
+    readonly isLiveOverride?: boolean;
+  },
+) =>
+  enabled
+    ? prepareTikTokCreatorInfoForDraft(model, workspace, draft, options)
+    : { cmd: null, patch: {} };
 
 export const isLiveMutating = (model: { readonly isDemoMode: boolean }): boolean =>
   isLiveBrowserSession() && !model.isDemoMode;
@@ -1602,6 +1781,10 @@ export const resetSessionStatePatch = (model: AppModel) => ({
   composerDraft: makeDefaultComposerDraft([]),
   composerPreviewPlatform: null,
   composerSavedNotice: null,
+  composerTikTokCreatorInfo: null,
+  composerTikTokCreatorInfoAccountId: null,
+  composerTikTokCreatorInfoError: null,
+  composerTikTokCreatorInfoStatus: "idle" as const,
   copiedFieldId: null,
   deleteAccountPassword: "",
   erasureCompleted: false,
@@ -1724,6 +1907,14 @@ const targetFirstCommentsEqual = (
   );
 };
 
+const isComposerPlatformOptionsDirty = (current: ComposerDraft, baseline: ComposerDraft): boolean =>
+  current.instagramFormat !== baseline.instagramFormat ||
+  current.tiktokMode !== baseline.tiktokMode ||
+  JSON.stringify(current.tiktokOptions ?? null) !==
+    JSON.stringify(baseline.tiktokOptions ?? null) ||
+  JSON.stringify(current.youtubeOptions ?? null) !==
+    JSON.stringify(baseline.youtubeOptions ?? null);
+
 export const isComposerDraftDirty = (current: ComposerDraft, baseline: ComposerDraft): boolean =>
   current.text !== baseline.text ||
   current.title !== baseline.title ||
@@ -1732,8 +1923,7 @@ export const isComposerDraftDirty = (current: ComposerDraft, baseline: ComposerD
   current.threadFollowUp !== baseline.threadFollowUp ||
   current.xOverrideText !== baseline.xOverrideText ||
   (current.xThreadFollowUpOverride ?? null) !== (baseline.xThreadFollowUpOverride ?? null) ||
-  current.instagramFormat !== baseline.instagramFormat ||
-  current.tiktokMode !== baseline.tiktokMode ||
+  isComposerPlatformOptionsDirty(current, baseline) ||
   (current.scheduledAt ?? null) !== (baseline.scheduledAt ?? null) ||
   (current.scheduledAtLocal ?? "") !== (baseline.scheduledAtLocal ?? "") ||
   !arraysEqual(current.mediaIds, baseline.mediaIds) ||

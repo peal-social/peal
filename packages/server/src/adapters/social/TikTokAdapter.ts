@@ -1,6 +1,3 @@
-import * as TikTokBusinessCredentials from "@distilled.cloud/tiktok-business/Credentials";
-import * as TikTokBusinessRetry from "@distilled.cloud/tiktok-business/Retry";
-import { createBusinessComment } from "@distilled.cloud/tiktok-business/tiktok-business";
 import * as TikTokCredentials from "@distilled.cloud/tiktok/Credentials";
 import * as TikTokRetry from "@distilled.cloud/tiktok/Retry";
 import {
@@ -17,6 +14,8 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Predicate from "effect/Predicate";
+import type * as Redacted from "effect/Redacted";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import type { PublicHttpShape } from "../../outbound/PublicHttp.ts";
 import { stripTrailingSlashes } from "../../shared/ServerHelpers.ts";
@@ -456,8 +455,102 @@ const evaluateTikTokLiveVerification = (input: {
  * - Direct Post (`initVideoPublish`) and Draft/Inbox (`initInboxVideoPublish`) modes
  * - 5-minute live public-visibility verification (`fetchPublishStatus`) catching private quarantine
  * - Organic video analytics (`listVideos`) with nullable unsupported metrics
- * - Optional pinned first comment via `@distilled.cloud/tiktok-business` (`createBusinessComment`)
+ * - Strict TikTok Content Posting API UX & disclosure enforcement
  */
+export interface TikTokCreatorInfoSummary {
+  readonly canPost: boolean;
+  readonly cannotPostReason?: string | null;
+  readonly commentDisabled: boolean;
+  readonly creatorNickname: string | null;
+  readonly creatorUsername: string | null;
+  readonly duetDisabled: boolean;
+  readonly maxVideoPostDurationSec: number | null;
+  readonly privacyLevelOptions: readonly string[];
+  readonly stitchDisabled: boolean;
+}
+
+export const TIKTOK_CREATOR_CANNOT_POST_MESSAGES = {
+  reached_active_user_cap:
+    "TikTok's active user posting limit has been reached for this creator account. Please try again later.",
+  spam_risk_too_many_posts:
+    "This TikTok creator account has reached TikTok's daily posting limit and cannot Direct Post right now.",
+  spam_risk_user_banned_from_posting:
+    "This TikTok creator account is currently restricted from posting on TikTok.",
+} as const satisfies Readonly<Record<string, string>>;
+
+const matchTikTokCreatorCannotPostReason = (err: TikTokTaggedErrorLike): string | null => {
+  const detail = formatTikTokErrorDetail(err).toLowerCase();
+  const tag = (err._tag ?? "").toLowerCase();
+
+  for (const [code, message] of Object.entries(TIKTOK_CREATOR_CANNOT_POST_MESSAGES)) {
+    if (detail.includes(code) || tag.includes(code)) {
+      return message;
+    }
+  }
+
+  return null;
+};
+
+/**
+ * Queries TikTok Content Posting API `/v2/post/publish/creator_info/query/` so the Composer UI
+ * can render creator nickname, allowed privacy levels, disabled interaction toggles, max video
+ * duration, and posting eligibility before the user schedules a Direct Post.
+ *
+ * Maps TikTok posting-limit errors (`spam_risk_too_many_posts`, `reached_active_user_cap`,
+ * `spam_risk_user_banned_from_posting`) into `{ canPost: false, cannotPostReason }` so the
+ * Composer stops and informs the creator immediately per TikTok's Content Sharing UX Guidelines.
+ */
+export const queryTikTokCreatorInfo = (
+  httpClient: HttpClient.HttpClient,
+  accessToken: Redacted.Redacted<string>,
+): Effect.Effect<TikTokCreatorInfoSummary, SocialAdapterError> =>
+  Effect.gen(function* () {
+    const ttCreds = TikTokCredentials.fromAccessToken({ accessToken });
+    const res = yield* queryCreatorInfo({}).pipe(
+      TikTokRetry.none,
+      Effect.provide(ttCreds),
+      Effect.provideService(HttpClient.HttpClient, httpClient),
+      Effect.result,
+    );
+
+    if (Result.isFailure(res)) {
+      const cannotPostReason = matchTikTokCreatorCannotPostReason(res.failure);
+      if (cannotPostReason !== null) {
+        return {
+          canPost: false,
+          cannotPostReason,
+          commentDisabled: true,
+          creatorNickname: null,
+          creatorUsername: null,
+          duetDisabled: true,
+          maxVideoPostDurationSec: null,
+          privacyLevelOptions: [],
+          stitchDisabled: true,
+        };
+      }
+
+      return yield* asPrePublishError(mapTikTokSdkError(res.failure, "creator_info query"));
+    }
+
+    const data = res.success.data;
+    const privacyLevelOptions = data?.privacy_level_options ?? [];
+    const canPost = privacyLevelOptions.length > 0;
+
+    return {
+      canPost,
+      cannotPostReason: canPost
+        ? null
+        : "TikTok did not return any allowed privacy options for this creator account right now.",
+      commentDisabled: data?.comment_disabled === true,
+      creatorNickname: data?.creator_nickname ?? null,
+      creatorUsername: data?.creator_username ?? null,
+      duetDisabled: data?.duet_disabled === true,
+      maxVideoPostDurationSec: data?.max_video_post_duration_sec ?? null,
+      privacyLevelOptions: [...privacyLevelOptions],
+      stitchDisabled: data?.stitch_disabled === true,
+    };
+  });
+
 export const makeTikTokAdapter = (
   publicHttp: PublicHttpShape,
   httpClient: HttpClient.HttpClient,
@@ -538,7 +631,16 @@ export const makeTikTokAdapter = (
     }
 
     const mode = tiktokOptions?.deliveryMode === "draftInbox" ? "draftInbox" : "direct";
-    const privacyLevel = tiktokOptions?.privacyLevel ?? "PUBLIC_TO_EVERYONE";
+    const privacyLevel = tiktokOptions?.privacyLevel;
+
+    if (mode === "direct" && privacyLevel === undefined) {
+      return yield* new SocialAdapterError({
+        kind: "content_rejected",
+        platform: "tiktok",
+        reason:
+          "TikTok Direct Post requires an explicit privacyLevel selection (TikTok UX Guidelines forbid pre-selecting a default audience).",
+      });
+    }
 
     if (mode === "direct" && privacyLevel === "SELF_ONLY" && tiktokOptions?.brandContent === true) {
       return yield* new SocialAdapterError({
@@ -564,15 +666,16 @@ export const makeTikTokAdapter = (
       | {
           readonly comment_disabled?: boolean | undefined;
           readonly duet_disabled?: boolean | undefined;
+          readonly max_video_post_duration_sec?: number | undefined;
           readonly privacy_level_options?: readonly string[] | undefined;
           readonly stitch_disabled?: boolean | undefined;
         }
       | undefined;
 
     // TikTok Content Posting API audit requires querying creator_info before Direct Post
-    // to confirm posting eligibility, allowed privacy_level_options, and interaction restrictions.
+    // to confirm posting eligibility, allowed privacy_level_options, max duration, and interaction restrictions.
     // Draft/Inbox (`/inbox/video/init/`) uses `video.upload` and does not accept post_info.
-    if (mode === "direct") {
+    if (mode === "direct" && privacyLevel !== undefined) {
       const creatorInfoRes = yield* queryCreatorInfo({}).pipe(
         TikTokRetry.none,
         Effect.provide(ttCreds),
@@ -581,6 +684,20 @@ export const makeTikTokAdapter = (
       );
 
       creatorInfo = creatorInfoRes.data;
+      const maxDurationSec = creatorInfo?.max_video_post_duration_sec;
+      if (
+        maxDurationSec !== undefined &&
+        maxDurationSec > 0 &&
+        firstVideo.durationMs !== undefined &&
+        firstVideo.durationMs > maxDurationSec * 1000
+      ) {
+        return yield* new SocialAdapterError({
+          kind: "media_rejected",
+          platform: "tiktok",
+          reason: `Video duration (${String(Math.ceil(firstVideo.durationMs / 1000))}s) exceeds TikTok creator limit of ${String(maxDurationSec)}s`,
+        });
+      }
+
       const allowedPrivacyLevels = creatorInfo?.privacy_level_options;
       if (allowedPrivacyLevels !== undefined) {
         if (allowedPrivacyLevels.length === 0) {
@@ -604,14 +721,15 @@ export const makeTikTokAdapter = (
     const directPostInfo = {
       brand_content_toggle: tiktokOptions?.brandContent ?? false,
       brand_organic_toggle: tiktokOptions?.brandOrganic ?? false,
+      // TikTok Content Posting API UX Guidelines Point 2: interaction toggles must be OFF by default.
       disable_comment:
-        creatorInfo?.comment_disabled === true ? true : (tiktokOptions?.disableComment ?? false),
+        creatorInfo?.comment_disabled === true ? true : (tiktokOptions?.disableComment ?? true),
       disable_duet:
-        creatorInfo?.duet_disabled === true ? true : (tiktokOptions?.disableDuet ?? false),
+        creatorInfo?.duet_disabled === true ? true : (tiktokOptions?.disableDuet ?? true),
       disable_stitch:
-        creatorInfo?.stitch_disabled === true ? true : (tiktokOptions?.disableStitch ?? false),
+        creatorInfo?.stitch_disabled === true ? true : (tiktokOptions?.disableStitch ?? true),
       ...(tiktokOptions?.aiGenerated !== undefined ? { is_aigc: tiktokOptions.aiGenerated } : {}),
-      privacy_level: privacyLevel,
+      privacy_level: privacyLevel ?? "SELF_ONLY",
       title: input.text.slice(0, 2200),
       ...(tiktokOptions?.videoCoverTimestampMs !== undefined
         ? { video_cover_timestamp_ms: tiktokOptions.videoCoverTimestampMs }
@@ -783,37 +901,10 @@ export const makeTikTokAdapter = (
       }
     }
 
-    let firstCommentId: string | undefined;
-    if (
-      mode === "direct" &&
-      input.firstComment !== undefined &&
-      input.firstComment.trim().length > 0
-    ) {
-      const ttBusinessCreds = TikTokBusinessCredentials.fromAccessToken({
-        accessToken: input.credentials.accessToken,
-      });
-
-      const commentRes = yield* createBusinessComment({
-        business_id: input.credentials.externalAccountId,
-        text: input.firstComment.trim(),
-        video_id: publishId,
-      }).pipe(
-        TikTokBusinessRetry.none,
-        Effect.provide(ttBusinessCreds),
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.option,
-      );
-
-      if (commentRes._tag === "Some" && commentRes.value.data?.comment_id !== undefined) {
-        firstCommentId = commentRes.value.data.comment_id;
-      }
-    }
-
     const handleSlug = input.credentials.handle.replace(/^@/, "");
 
     return {
       externalPostId: publishId,
-      ...(firstCommentId !== undefined ? { firstCommentId } : {}),
       // Direct posts require the 5-minute public visibility check before marking liveVerified=true.
       liveVerified: false,
       mode,

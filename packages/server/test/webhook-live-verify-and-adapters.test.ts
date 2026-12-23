@@ -750,6 +750,18 @@ describe("Webhook retries/dedup, live verification visibility, LinkedIn escaping
           if (url.hostname === "graph.threads.net" && url.pathname.endsWith("/threads_publish")) {
             return { body: JSON.stringify({ id: "180000008888" }), status: 200 };
           }
+          if (
+            url.hostname === "graph.threads.net" &&
+            req.method === "GET" &&
+            url.pathname.endsWith("/th_user_1/threads")
+          ) {
+            return {
+              body: JSON.stringify({
+                data: [{ id: "180000001111", shortcode: "CthreadNative1" }],
+              }),
+              status: 200,
+            };
+          }
           if (url.hostname === "graph.threads.net" && url.pathname.endsWith("/threads")) {
             return { body: JSON.stringify({ id: "th_c_1" }), status: 200 };
           }
@@ -758,14 +770,6 @@ describe("Webhook retries/dedup, live verification visibility, LinkedIn escaping
               body: JSON.stringify({
                 id: "180000008888",
                 shortcode: "CthreadShort88",
-              }),
-              status: 200,
-            };
-          }
-          if (url.hostname === "graph.threads.net" && url.pathname.endsWith("/profile_posts")) {
-            return {
-              body: JSON.stringify({
-                data: [{ id: "180000001111", shortcode: "CthreadNative1" }],
               }),
               status: 200,
             };

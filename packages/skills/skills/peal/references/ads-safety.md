@@ -1,6 +1,6 @@
 # Paid Ads Safety Containment & Change Sheets
 
-Peal supports 4 paid ad networks: **Meta Ads** (Graph API v27), **Google Ads** (v26+), **TikTok Ads** (Marketing API v1.3), and gated **X Ads** (v12, fail-closed unless `X_ADS_ENABLED=true`).
+Peal supports 4 paid ad networks: **Meta Ads** (Graph API v27), **Google Ads** (v26+), **TikTok Ads** (Marketing API v1.3), and **X Ads** (v12, enabled by default when `X_ADS_CONSUMER_KEY` / `X_ADS_CONSUMER_SECRET` are configured; set `X_ADS_ENABLED=false` to disable).
 
 ## Core Safety Invariants
 

@@ -511,7 +511,10 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
                     entry.platform === "linkedin" ? "urn:li:person:1" : "acct_1",
                   ),
                   media: entry.media,
-                  targetOptions: { platform: entry.platform },
+                  targetOptions:
+                    entry.platform === "tiktok"
+                      ? { platform: "tiktok", privacyLevel: "PUBLIC_TO_EVERYONE" }
+                      : { platform: entry.platform },
                   text: "Non-idempotent publish safety test",
                 })
                 .pipe(Effect.result);

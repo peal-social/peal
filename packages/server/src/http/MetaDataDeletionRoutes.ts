@@ -52,13 +52,27 @@ const MetaSignedRequestBodySchema = Schema.fromJsonString(
 
 const MetaComplianceAuditMetadataJson = Schema.fromJsonString(
   Schema.Struct({
+    accountKind: Schema.optional(Schema.Literals(["ad", "social"])),
     action: Schema.Literals(["data_deletion", "deauthorize"]),
+    asidHash: Schema.optional(Schema.String),
     confirmationCode: Schema.optional(Schema.String),
-    externalUserId: Schema.String,
     platform: Schema.String,
     provider: Schema.Literals(["facebook", "threads"]),
   }),
 );
+
+const computeKeyedAsidHash = (
+  secret: string,
+  provider: MetaComplianceProvider,
+  userId: string,
+): Effect.Effect<string> =>
+  Effect.gen(function* () {
+    const mac = yield* Mac.Mac;
+    const key = yield* Mac.key(Mac.hmacSha256, utf8Encoder.encode(secret));
+    const tag = yield* mac.sign(key, utf8Encoder.encode(`${provider}:asid:${userId}`));
+
+    return bytesToHex(tag);
+  }).pipe(Effect.provide(MetaCryptoLayer), Effect.orDie);
 
 export class MetaSignedRequestError extends Schema.TaggedError<
   MetaSignedRequestError,
@@ -384,20 +398,11 @@ const tokenMatchesMetaUser = (
     token.accountKind === "social" &&
     (token.platform === "facebook" || token.platform === "instagram")
   ) {
-    return providerUserId.length > 0
-      ? providerUserId === userId
-      : token.externalAccountId === userId;
+    return providerUserId.length > 0 && providerUserId === userId;
   }
 
   if (token.accountKind === "ad" && token.platform === "meta") {
-    if (providerUserId.length > 0) {
-      return providerUserId === userId;
-    }
-
-    const normalizedTokenId = token.externalAccountId.replace(/^act_/u, "");
-    const normalizedUserId = userId.replace(/^act_/u, "");
-
-    return token.externalAccountId === userId || normalizedTokenId === normalizedUserId;
+    return providerUserId.length > 0 && providerUserId === userId;
   }
 
   return false;
@@ -407,9 +412,7 @@ const resolveProviderSecret = (
   config: ServerConfig["Service"],
   provider: MetaComplianceProvider,
 ): Option.Option<Redacted.Redacted<string>> =>
-  provider === "threads"
-    ? Option.orElse(config.threadsAppSecret, () => config.metaAppSecret)
-    : config.metaAppSecret;
+  provider === "threads" ? config.threadsAppSecret : config.metaAppSecret;
 
 const resolveComplianceAuditAction = (
   provider: MetaComplianceProvider,
@@ -425,9 +428,9 @@ const generateConfirmationCode = (provider: MetaComplianceProvider): Effect.Effe
   Effect.gen(function* () {
     const random = yield* SecureRandom.SecureRandom;
     const bytes = yield* random.randomBytes(12);
-    const prefix = provider === "threads" ? "del_th" : "del_fb";
+    const prefix = provider === "threads" ? "delth" : "delfb";
 
-    return `${prefix}_${bytesToHex(bytes)}`;
+    return `${prefix}${bytesToHex(bytes)}`;
   }).pipe(Effect.provide(SecureRandom.layerWebCrypto), Effect.orDie);
 
 /**
@@ -506,8 +509,86 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
         return matched;
       });
 
+    const matchDeauthorizedAuditEvent = (
+      event: { readonly metadataJson: string; readonly targetId: string | null },
+      workspaceId: string,
+      provider: MetaComplianceProvider,
+      asidHash: string,
+    ) => {
+      if (event.targetId === null || event.targetId.length === 0) {
+        return null;
+      }
+      const parsed = Schema.decodeOption(MetaComplianceAuditMetadataJson)(event.metadataJson);
+      if (Option.isNone(parsed)) {
+        return null;
+      }
+      const meta = parsed.value;
+      if (
+        meta.action !== "deauthorize" ||
+        meta.provider !== provider ||
+        meta.asidHash !== asidHash
+      ) {
+        return null;
+      }
+
+      return {
+        accountKind: meta.accountKind ?? ("social" as const),
+        accountRefId: event.targetId,
+        platform: meta.platform,
+        workspaceId,
+      };
+    };
+
+    const collectPreviouslyDeauthorizedAccounts = (input: {
+      readonly alreadyHandledKeys: ReadonlySet<string>;
+      readonly asidHash: string;
+      readonly provider: MetaComplianceProvider;
+    }): Effect.Effect<
+      readonly {
+        readonly accountKind: "ad" | "social";
+        readonly accountRefId: string;
+        readonly platform: string;
+        readonly workspaceId: string;
+      }[],
+      HttpServerResponse.HttpServerResponse
+    > =>
+      Effect.gen(function* () {
+        const workspaceIds = yield* store.listDistinctWorkspaces.pipe(
+          Effect.orElseSucceed(() => [] as readonly string[]),
+        );
+        const found: {
+          readonly accountKind: "ad" | "social";
+          readonly accountRefId: string;
+          readonly platform: string;
+          readonly workspaceId: string;
+        }[] = [];
+        const seen = new Set(input.alreadyHandledKeys);
+
+        for (const workspaceId of workspaceIds) {
+          const events = yield* store
+            .listAuditEvents(workspaceId, 500)
+            .pipe(Effect.orElseSucceed(() => []));
+          for (const event of events) {
+            const matched = matchDeauthorizedAuditEvent(
+              event,
+              workspaceId,
+              input.provider,
+              input.asidHash,
+            );
+            const dedupeKey = matched !== null ? `${workspaceId}:${matched.accountRefId}` : null;
+            if (matched !== null && dedupeKey !== null && !seen.has(dedupeKey)) {
+              seen.add(dedupeKey);
+              found.push(matched);
+            }
+          }
+        }
+
+        return found;
+      });
+
     const revokeMatchedCredentials = (input: {
       readonly action: "data_deletion" | "deauthorize";
+      readonly asidHash: string;
       readonly confirmationCode?: string;
       readonly provider: MetaComplianceProvider;
       readonly userId: string;
@@ -518,7 +599,19 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
     > =>
       Effect.gen(function* () {
         const matched = yield* collectMatchedTokens(input);
-        if (matched.length === 0) {
+        const handledKeys = new Set(
+          matched.map((token) => `${token.workspaceId}:${token.accountRefId}`),
+        );
+        const priorDeauthorized =
+          input.action === "data_deletion"
+            ? yield* collectPreviouslyDeauthorizedAccounts({
+                alreadyHandledKeys: handledKeys,
+                asidHash: input.asidHash,
+                provider: input.provider,
+              })
+            : [];
+
+        if (matched.length === 0 && priorDeauthorized.length === 0) {
           return 0;
         }
 
@@ -534,6 +627,50 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
           input.provider === "threads"
             ? "Revoked via Threads deauthorize callback"
             : "Revoked via Meta deauthorize callback";
+
+        const recordComplianceAudit = (entry: {
+          readonly accountKind: "ad" | "social";
+          readonly accountRefId: string;
+          readonly platform: string;
+          readonly workspaceId: string;
+        }) =>
+          Effect.gen(function* () {
+            const metadataJson = yield* Schema.encodeEffect(MetaComplianceAuditMetadataJson)({
+              accountKind: entry.accountKind,
+              action: input.action,
+              ...(input.action === "deauthorize" ? { asidHash: input.asidHash } : {}),
+              ...(input.confirmationCode !== undefined
+                ? { confirmationCode: input.confirmationCode }
+                : {}),
+              platform: entry.platform,
+              provider: input.provider,
+            }).pipe(Effect.orElseSucceed(() => "{}"));
+
+            const randomBytes = yield* SecureRandom.SecureRandom.pipe(
+              Effect.flatMap((rng) => rng.randomBytes(8)),
+              Effect.provide(SecureRandom.layerWebCrypto),
+              Effect.orDie,
+            );
+
+            yield* store
+              .recordAuditEvent({
+                action: auditAction,
+                actorId: `system:${input.provider}-compliance`,
+                actorKind: "system",
+                actorLabel:
+                  input.provider === "threads"
+                    ? "Threads Compliance Callback"
+                    : "Meta Compliance Callback",
+                category: "connections",
+                createdAtIso,
+                id: `aud_meta_${bytesToHex(randomBytes)}`,
+                ipAddress: `${input.provider}-callback`,
+                metadataJson,
+                targetId: entry.accountRefId,
+                workspaceId: entry.workspaceId,
+              })
+              .pipe(Effect.ignore);
+          });
 
         let deletionFailures = 0;
 
@@ -582,40 +719,38 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
               .pipe(Effect.ignore);
           }
 
-          const metadataJson = yield* Schema.encodeEffect(MetaComplianceAuditMetadataJson)({
-            action: input.action,
-            ...(input.confirmationCode !== undefined
-              ? { confirmationCode: input.confirmationCode }
-              : {}),
-            externalUserId: input.userId,
+          yield* recordComplianceAudit({
+            accountKind: token.accountKind,
+            accountRefId: token.accountRefId,
             platform: token.platform,
-            provider: input.provider,
-          }).pipe(Effect.orElseSucceed(() => "{}"));
+            workspaceId: token.workspaceId,
+          });
+        }
 
-          const randomBytes = yield* SecureRandom.SecureRandom.pipe(
-            Effect.flatMap((rng) => rng.randomBytes(8)),
-            Effect.provide(SecureRandom.layerWebCrypto),
-            Effect.orDie,
-          );
+        for (const prior of priorDeauthorized) {
+          if (prior.accountKind === "social") {
+            yield* peal
+              .DisconnectSocialAccount(
+                new DisconnectSocialAccount({
+                  socialAccountId: SocialAccountId.make(prior.accountRefId),
+                  workspaceId: WorkspaceId.make(prior.workspaceId),
+                }),
+                { headers: sysHeaders },
+              )
+              .pipe(Effect.ignore);
+          } else {
+            yield* peal
+              .DisconnectAdAccount(
+                new DisconnectAdAccount({
+                  adAccountId: AdAccountId.make(prior.accountRefId),
+                  workspaceId: WorkspaceId.make(prior.workspaceId),
+                }),
+                { headers: sysHeaders },
+              )
+              .pipe(Effect.ignore);
+          }
 
-          yield* store
-            .recordAuditEvent({
-              action: auditAction,
-              actorId: `system:${input.provider}-compliance`,
-              actorKind: "system",
-              actorLabel:
-                input.provider === "threads"
-                  ? "Threads Compliance Callback"
-                  : "Meta Compliance Callback",
-              category: "connections",
-              createdAtIso,
-              id: `aud_meta_${bytesToHex(randomBytes)}`,
-              ipAddress: `${input.provider}-callback`,
-              metadataJson,
-              targetId: token.accountRefId,
-              workspaceId: token.workspaceId,
-            })
-            .pipe(Effect.ignore);
+          yield* recordComplianceAudit(prior);
         }
 
         if (deletionFailures > 0) {
@@ -627,7 +762,7 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
           );
         }
 
-        return matched.length;
+        return matched.length + priorDeauthorized.length;
       });
 
     const handleSignedPost = (
@@ -642,26 +777,26 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
             {
               error:
                 provider === "threads"
-                  ? "THREADS_APP_SECRET or META_APP_SECRET is not configured on this server"
+                  ? "THREADS_APP_SECRET is not configured on this server"
                   : "META_APP_SECRET is not configured on this server",
             },
             { status: 401 },
           );
         }
 
+        const rawSecret = Redacted.value(secretOpt.value);
         const rawSignedRequest = yield* extractSignedRequestFromBody(request);
-        const verified = yield* verifyMetaSignedRequest(
-          rawSignedRequest,
-          Redacted.value(secretOpt.value),
-        ).pipe(
+        const verified = yield* verifyMetaSignedRequest(rawSignedRequest, rawSecret).pipe(
           Effect.mapError((err) =>
             HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: err.status }),
           ),
         );
+        const asidHash = yield* computeKeyedAsidHash(rawSecret, provider, verified.userId);
 
         if (action === "deauthorize") {
           const affectedCount = yield* revokeMatchedCredentials({
             action: "deauthorize",
+            asidHash,
             provider,
             userId: verified.userId,
           });
@@ -675,6 +810,7 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
         const confirmationCode = yield* generateConfirmationCode(provider);
         const affectedCount = yield* revokeMatchedCredentials({
           action: "data_deletion",
+          asidHash,
           confirmationCode,
           provider,
           userId: verified.userId,
