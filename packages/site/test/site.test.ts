@@ -254,36 +254,11 @@ describe("@peal/site documentation and marketing invariants", () => {
     expect(youtubeSpec?.notes).not.toContain("1 GB");
   });
 
-  it("keeps homepage SDK snippets runnable and preview tabs keyboard-accessible", () => {
-    const indexSource = readFileSync(
-      path.join(siteRoot, "src/pages/index.astro"),
-      "utf-8"
-    );
-
+  it("keeps code tabs keyboard-accessible", () => {
     const codeTabsSource = readFileSync(
       path.join(siteRoot, "src/components/primitives/code-tabs.astro"),
       "utf-8"
     );
-
-    // Python snippet uses the SDK's snake_case keys inside `input={...}`
-    expect(indexSource).toContain("input={");
-    expect(indexSource).toContain('"workspace_id": "ws_northstar"');
-    expect(indexSource).toContain('"proposed_daily_budget_cents": 14000');
-    expect(indexSource).not.toContain('"attribution_window"');
-
-    // TypeScript snippet uses the real CreatePost and SchedulePost inputs
-    expect(indexSource).toContain('postId: "post_winter_blend"');
-    expect(indexSource).toContain('idempotencyKey: "winter_blend"');
-    expect(indexSource).toContain('timeZone: "Europe/London"');
-    expect(indexSource).not.toContain('platforms: ["linkedin"');
-
-    // CLI snippet uses real commands from pealCliExpose
-    expect(indexSource).toContain("peal schedule-post");
-    expect(indexSource).toContain(
-      "peal workspace-posts get --key ws_northstar"
-    );
-    expect(indexSource).not.toContain("auth login");
-    expect(indexSource).not.toContain("posts create");
 
     // Code tabs implement roving tabindex and ArrowLeft/ArrowRight/Home/End navigation
     expect(codeTabsSource).toContain('tabindex={isFirst ? "0" : "-1"}');
@@ -337,6 +312,21 @@ describe("@peal/site documentation and marketing invariants", () => {
 
       expect(docsRow, tool).toContain(`\`${scope}\``);
     }
+  });
+
+  it("gives agents the same plans and prices as the pricing page", () => {
+    const pricingMd = readFileSync(
+      path.join(siteRoot, "dist/pricing.md"),
+      "utf-8"
+    );
+
+    for (const card of marketingPricingCards) {
+      expect(pricingMd).toContain(`**${card.name}** (${card.priceLabel})`);
+    }
+
+    expect(
+      readFileSync(path.join(siteRoot, "dist/llms.txt"), "utf-8")
+    ).toContain("https://peal.social/pricing.md");
   });
 
   it("shows plan features only where the server enforces them", () => {

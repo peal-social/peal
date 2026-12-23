@@ -1,0 +1,142 @@
+---
+import { cn } from "@peal/ui/tokens";
+
+interface ProductView {
+  readonly alt: string;
+  readonly label: string;
+  /** File name in `public/docs/screenshots`, without `-light.webp` or `-dark.webp`. */
+  readonly screenshot: string;
+}
+
+const views: readonly ProductView[] = [
+  {
+    alt: "The Peal overview, with reach, upcoming posts, connected accounts, ad spend, and approvals",
+    label: "Overview",
+    screenshot: "overview",
+  },
+  {
+    alt: "A week of posts in the Peal calendar, each with its networks and status",
+    label: "Publish",
+    screenshot: "calendar",
+  },
+  {
+    alt: "Two ad changes waiting for approval, one suggested by an agent and one by a teammate",
+    label: "Ads",
+    screenshot: "ads-approvals",
+  },
+  {
+    alt: "Impressions, engagements, and views in Peal, with a chart and a table of posts",
+    label: "Analytics",
+    screenshot: "analytics",
+  },
+];
+---
+
+<peal-product-tabs class="block">
+  <div
+    role="tablist"
+    aria-label="Peal screens"
+    class="border-border bg-background mx-auto flex w-fit justify-center gap-1 rounded-full border p-1"
+  >
+    {views.map((view, index) => (
+      <button
+        type="button"
+        role="tab"
+        id={`product-tab-${view.screenshot}`}
+        aria-controls={`product-panel-${view.screenshot}`}
+        aria-selected={index === 0 ? "true" : "false"}
+        tabindex={index === 0 ? 0 : -1}
+        class="text-muted-foreground hover:text-foreground aria-selected:bg-surface-pill aria-selected:text-foreground focus-visible:ring-peal-blue-accent cursor-pointer rounded-full px-3.5 py-2 text-[14px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
+      >
+        {view.label}
+      </button>
+    ))}
+  </div>
+
+  <div class="border-border bg-background mt-5 overflow-hidden rounded-t-[14px] border border-b-0">
+    {views.map((view, index) => (
+      <div
+        role="tabpanel"
+        id={`product-panel-${view.screenshot}`}
+        aria-labelledby={`product-tab-${view.screenshot}`}
+        hidden={index !== 0}
+      >
+        {(["light", "dark"] as const).map((theme) => (
+          <img
+            src={`/docs/screenshots/${view.screenshot}-${theme}.webp`}
+            alt={view.alt}
+            width="1280"
+            height="560"
+            loading="lazy"
+            decoding="async"
+            class={cn(
+              "aspect-[1280/560] w-full object-cover object-top",
+              theme === "light" ? "dark:hidden" : "hidden dark:block"
+            )}
+          />
+        ))}
+      </div>
+    ))}
+  </div>
+</peal-product-tabs>
+
+<script>
+  const TAB_STEP = new Map([
+    ["ArrowLeft", -1],
+    ["ArrowRight", 1],
+  ]);
+
+  class PealProductTabs extends HTMLElement {
+    private controller: AbortController | null = null;
+
+    connectedCallback(): void {
+      this.controller?.abort();
+      this.controller = new AbortController();
+      const { signal } = this.controller;
+
+      const tabs = [...this.querySelectorAll<HTMLButtonElement>("[role=tab]")];
+      const panels = [...this.querySelectorAll<HTMLElement>("[role=tabpanel]")];
+
+      const select = (index: number): void => {
+        for (const [idx, tab] of tabs.entries()) {
+          tab.setAttribute("aria-selected", idx === index ? "true" : "false");
+          tab.tabIndex = idx === index ? 0 : -1;
+        }
+
+        for (const [idx, panel] of panels.entries()) {
+          panel.hidden = idx !== index;
+        }
+      };
+
+      for (const [index, tab] of tabs.entries()) {
+        tab.addEventListener("click", () => { select(index); }, { signal });
+
+        tab.addEventListener(
+          "keydown",
+          (event) => {
+            const step = TAB_STEP.get(event.key);
+
+            if (step === undefined) {
+              return;
+            }
+
+            event.preventDefault();
+            const next = (index + step + tabs.length) % tabs.length;
+            select(next);
+            tabs[next]?.focus();
+          },
+          { signal }
+        );
+      }
+    }
+
+    disconnectedCallback(): void {
+      this.controller?.abort();
+      this.controller = null;
+    }
+  }
+
+  if (customElements.get("peal-product-tabs") === undefined) {
+    customElements.define("peal-product-tabs", PealProductTabs);
+  }
+</script>

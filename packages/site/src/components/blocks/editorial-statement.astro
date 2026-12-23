@@ -3,12 +3,11 @@ import AsciiField from "../primitives/ascii-field.astro";
 import SectionFrame from "./section-frame.astro";
 
 export interface Props {
-  eyebrow: string;
-  leadText: string;
-  mutedText: string;
+  /** Paragraphs, each a list of lines. The first paragraph is the brightest. */
+  paragraphs: readonly (readonly string[])[];
 }
 
-const { eyebrow, leadText, mutedText } = Astro.props;
+const { paragraphs } = Astro.props;
 ---
 
 <SectionFrame innerClass="px-[24px] py-[132px] sm:px-[30px] sm:py-[176px]">
@@ -19,24 +18,13 @@ const { eyebrow, leadText, mutedText } = Astro.props;
     ></div>
   </Fragment>
 
-  <div class="mx-auto flex max-w-[760px] flex-col items-start gap-[26px]">
-    <div class="flex items-center gap-3">
-      <span
-        aria-hidden="true"
-        class="inline-flex h-[3px] w-12 overflow-hidden rounded-full"
-      >
-        <span class="h-full flex-1 bg-[#415eee] dark:bg-[#6c83f3]"></span>
-        <span class="h-full flex-1 bg-[#9278f5] dark:bg-[#b9a6ff]"></span>
-        <span class="h-full flex-1 bg-[#e3a800] dark:bg-[#ffca00]"></span>
-      </span>
-      <span class="border-border text-foreground inline-flex h-[30px] items-center rounded-full border bg-transparent px-3 text-[13.5px] leading-[1.4] font-normal tracking-[-0.02em]">
-        {eyebrow}
-      </span>
-    </div>
-
-    <p class="text-[26px] leading-[1.18] font-medium tracking-[-0.025em] text-balance sm:text-[34px]">
-      <span class="text-foreground">{leadText}</span>{" "}
-      <span class="text-muted-foreground">{mutedText}</span>
-    </p>
+  <div class="mx-auto max-w-[680px] space-y-9 text-[26px] leading-[1.25] font-medium tracking-[-0.025em] sm:text-[34px]">
+    {paragraphs.map((lines, index) => (
+      <p class={index === 0 ? "text-foreground" : "text-muted-foreground"}>
+        {lines.map((line) => (
+          <span class="block text-balance">{line}</span>
+        ))}
+      </p>
+    ))}
   </div>
 </SectionFrame>

@@ -252,12 +252,13 @@ Austere pure-black and pure-white structural surfaces punctuated surgically by t
 - **Title** (`500`, `20px–24px`, `1.2` line-height, `-0.02em` tracking): Feature split headings, two-tone editorial statements, and footer update banners.
 - **Body** (`400`, `18px` hero/lead / `16px` standard, `1.3–1.5` line-height, `-0.02em` tracking): Hero subtitles, feature descriptions, and FAQ answers.
 - **Label** (`500`, `15.04px`, `1.0` line-height, `-0.02em` tracking): Primary nav items, pill CTAs, and action links.
-- **Telemetry Mono** (`500`, `10px–13px`, `1.4` line-height, `tabular-nums`): Badges, agent execution ledger rows, proof strip labels, and ASCII canvas glyphs (`9.5px–12.5px`).
+- **Telemetry Mono** (`500`, `10px–13px`, `1.4` line-height, `tabular-nums`): Badges, agent execution ledger rows, and ASCII canvas glyphs (`9.5px–12.5px`).
 
 ## Layout
 
 - **Architectural Rail:** Every section sits inside a centered `max-w-[1180px]` container bounded by continuous `1px` `border-x` hairlines (`#1c1c1c` dark / `#e5e5e5` light) and separated horizontally by `1px` `border-b` rules. Keep `overflow-x-clip` on `<main>` and `<section>` so `position: sticky` works reliably without horizontal scroll.
-- **Header & Fold Geometry:** `70px` sticky blurred header (`backdrop-blur-[20px]`), `710px` desktop (`640px` mobile) hero stage with `148px` top padding (`96px` mobile), anchored by a flush `90px` 6-cell proof strip (`lg:grid-cols-[360px_1fr]`).
+- **Header & Fold Geometry:** `70px` sticky blurred header, then a centered hero with `120px` top padding (`84px` mobile). Real app screenshots sit under the buttons in four tabs (`product-tabs.astro`), cropped to `1280×560`, and the ASCII horizon fills the top `780px` behind them.
+- **Home Page Order:** hero, logo strip, statement, one chapter per product (Publish, Ads, Analytics, Agents), trust, FAQ, closing call. Each chapter has a product name, a promise, one demo, and three short points. One idea per screen: detail belongs in the docs and in `llms.txt`.
 - **Feature Split Bands:** Alternating `1180×500px` split bands (`min-[810px]:grid-cols-[360px_1fr]` for `window-right`, flipped to `grid-cols-[1fr_360px]` for `window-left`) pairing a sticky `300px` copy column with an `820px` fluid ASCII stage and flush pure-black app window.
 - **Section Rhythm:** Standard interior cell padding is `30px` (`20px` on small viewports), section headers breathe with `100px` vertical padding, and editorial manifesto statements open up to `160px–200px` vertical padding.
 - **Breakpoints:** `640px` (`sm`), `768px` (`md`), `810px` (feature split & 3-column card threshold), `1024px` (`lg`, desktop mega-navbar), `1200px` (full 4-column comparison table).
@@ -270,7 +271,7 @@ Depth comes from crisp `1px` hairline divisions, translucent blurred overlays (`
 
 - **Mega-Nav & Popover Elevation (Dark):** `0 24px 64px rgb(0 0 0 / 0.65)` — used exclusively on floating header mega-panels and the `Connect Peal` dropdown over obsidian canvases.
 - **Mega-Nav & Popover Elevation (Light):** `0 24px 64px rgb(0 0 0 / 0.14)` — soft architectural lift for floating menus on pure white.
-- **Flat Structural Cells:** `box-shadow: none` — all grid cells, proof tiles, stats, pricing columns, and FAQ rows sit completely flat inside `1px` hairlines.
+- **Flat Structural Cells:** `box-shadow: none` — all grid cells, pricing columns, and FAQ rows sit completely flat inside `1px` hairlines.
 
 ### Named Rules
 
@@ -278,7 +279,7 @@ Depth comes from crisp `1px` hairline divisions, translucent blurred overlays (`
 
 ## Shapes
 
-- **Structural Cells (`0px` radius):** All section containers, proof tiles, stats cells, benefit columns, platform matrix tiles, and FAQ accordion rows meet at sharp `0px` right angles along shared `1px` borders.
+- **Structural Cells (`0px` radius):** All section containers, feature points, trust columns, and FAQ accordion rows meet at sharp `0px` right angles along shared `1px` borders.
 - **Interactive Controls (`9999px` full pill):** Every button, announcement badge, eyebrow pill, icon button (GitHub, Discord), and segmented theme toggle uses full-pill geometry (`rounded-full`).
 - **Floating Panels & Mini Badges (`6px–14px` radius):** Icon badges inside menus use `6px–7px` corners, menu item hover rows use `8px`, and floating `Connect Peal` dropdown containers use `14px` rounded frames.
 - **Flush App Windows (`16px` inner corner only):** Feature preview windows clip flush against their outer stage rail, rounding only the single interior corner (`rounded-tl-[16px]` when right-aligned, `rounded-tr-[16px]` when left-aligned).
@@ -299,7 +300,7 @@ Depth comes from crisp `1px` hairline divisions, translucent blurred overlays (`
 - The headline is **Turn agents into marketers**. The line under it is **Peal is the modern marketing infrastructure for teams and agents.** Use both word for word.
 - Write to one reader, as "you". Say what they can do, then how Peal helps. Short, plain sentences in sentence case.
 - Use the words on the screen ("Rollback", "Live verified", "Remove links for X"). Keep code names such as `HumanSessionRequired` for docs, code samples, and the demos that show them.
-- Check every claim in the code that does the work before you publish it. If a number can come from `@peal/ui/marketing`, import it. Example data is invented and uses Northstar Coffee.
+- Check every claim in the code that does the work before you publish it. If a number can come from `@peal/ui/marketing`, import it. Example data is invented and uses Northstar Robotics, like the app's demo workspace.
 - No customer quotes, logos, usage numbers, or rankings that don't exist.
 
 ## Do's and Don'ts

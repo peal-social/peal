@@ -2,11 +2,8 @@
 import { getCollection } from "astro:content";
 
 import {
-  formatInteger,
   formatUsdCents,
-  marketingAdNetworks,
   marketingPlatformSpecs,
-  pealMediaUploadLimits,
   planRateCard,
 } from "@peal/ui/marketing";
 
@@ -14,24 +11,16 @@ import type { BenefitItem } from "../components/blocks/benefits-grid.astro";
 import BenefitsGrid from "../components/blocks/benefits-grid.astro";
 import EditorialStatement from "../components/blocks/editorial-statement.astro";
 import FaqSplit from "../components/blocks/faq-split.astro";
+import FeatureAppWindow from "../components/blocks/feature-app-window.astro";
 import FeatureSplitBand from "../components/blocks/feature-split-band.astro";
-import type { HeroProofItem } from "../components/blocks/hero-showcase.astro";
 import HeroShowcase from "../components/blocks/hero-showcase.astro";
-import type { PlatformMatrixItem } from "../components/blocks/platform-matrix-grid.astro";
-import PlatformMatrixGrid from "../components/blocks/platform-matrix-grid.astro";
-import type { RadarPillar } from "../components/blocks/radar-cta.astro";
+import LogoStrip from "../components/blocks/logo-strip.astro";
 import RadarCta from "../components/blocks/radar-cta.astro";
 import SectionFrame from "../components/blocks/section-frame.astro";
-import SectionHeader from "../components/blocks/section-header.astro";
-import type { StatItem } from "../components/blocks/stats-grid.astro";
-import StatsGrid from "../components/blocks/stats-grid.astro";
-import type { StepCardItem } from "../components/blocks/steps-grid.astro";
-import StepsGrid from "../components/blocks/steps-grid.astro";
-import type { CodeTabItem } from "../components/primitives/code-tabs.astro";
-import CodeTabs from "../components/primitives/code-tabs.astro";
 import ConnectPealMenu from "../components/primitives/connect-peal-menu.astro";
 import AdsChangeSheetWindow from "../components/showcase/ads-change-sheet-window.astro";
 import McpLedgerWindow from "../components/showcase/mcp-ledger-window.astro";
+import ProductTabs from "../components/showcase/product-tabs.astro";
 import PublishWindow from "../components/showcase/publish-window.astro";
 import BaseLayout from "../layouts/base-layout.astro";
 import { marketingFaqItems, mcpToolCount } from "../lib/marketing-data.ts";
@@ -45,92 +34,108 @@ const [latestRelease] = [...rawChangelog].toSorted(
 
 const signUpHref = "https://app.peal.social/onboarding/welcome";
 
-const proofItems: readonly HeroProofItem[] = [
-  { icon: "globe", label: "8 networks" },
-  { icon: { logo: "meta" }, label: "Meta Ads" },
-  { icon: { logo: "google-ads" }, label: "Google Ads" },
-  { icon: "bot", label: "MCP server" },
-  { icon: "code", label: "API and SDKs" },
-  { icon: { logo: "github" }, label: "Open source" },
-];
-
-const stats: readonly StatItem[] = [
+const publishFeatures = [
   {
-    label: "social networks to publish to from one draft",
-    value: String(marketingPlatformSpecs.length),
+    description: "Send a link. Clients approve from their phone, without an account.",
+    href: "/docs/guides/review-and-approval",
+    title: "Client reviews",
   },
   {
-    label: "tools your agent gets when it connects over MCP",
-    value: String(mcpToolCount),
-  },
-  {
-    label: "ad changes made without an owner's approval",
-    value: "0",
-  },
-  {
-    label: "for each extra teammate, on every plan",
-    value: "$0",
-  },
-];
-
-const benefits: readonly BenefitItem[] = [
-  {
-    art: "guides/write-and-schedule",
-    description:
-      "Start with one draft and adjust it for each network. Peal checks the length, the media, and the rules while you write.",
+    description: "Pick your weekly times once, then drop posts into the next free slot.",
     href: "/docs/guides/write-and-schedule",
-    linkLabel: "Write and schedule",
-    title: "Write once, post everywhere",
+    title: "A weekly queue",
   },
   {
-    art: "agent-quickstart",
-    description:
-      "Connect Claude, Cursor, or Codex and ask for a post, a report, or a budget idea. It can only do what you allow.",
-    href: "/docs/agent-quickstart",
-    linkLabel: "Connect your agent",
-    title: "Give your agent a real job",
+    description: "Images, videos, and PDFs go out exactly as you uploaded them.",
+    href: "/docs/guides/media",
+    title: "Your files, untouched",
   },
+] as const;
+
+const adsFeatures = [
   {
-    art: "agents/permissions",
-    description:
-      "Anyone who edits can suggest an ad change. Only an owner can approve it, and Peal refuses anything past your limits.",
+    description: "Set a daily and a monthly cap for each account. Peal won't go past them.",
     href: "/docs/guides/ads",
-    linkLabel: "Manage ads",
-    title: "Stay in charge of the budget",
+    title: "Limits you choose",
   },
   {
-    art: "self-hosting",
-    description:
-      "Peal is open source. Install it on your own server with Docker Compose, with no limits on accounts or teammates.",
-    href: "/docs/self-hosting",
-    linkLabel: "Host it yourself",
-    title: "Run it where you want",
+    description: "After each change, Peal reads the campaign back to confirm it.",
+    href: "/docs/guides/ads",
+    title: "Checked on the network",
+  },
+  {
+    description: "Changed your mind? An owner can put the old value back.",
+    href: "/docs/guides/ads",
+    title: "Easy to undo",
+  },
+] as const;
+
+const analyticsFeatures = [
+  {
+    description: "Posts you published somewhere else show up too.",
+    href: "/docs/guides/analytics",
+    title: "Your whole history",
+  },
+  {
+    description: "Ad results stay in their own place, so your posts don't look better than they are.",
+    href: "/docs/guides/analytics",
+    title: "Honest numbers",
+  },
+  {
+    description: "Download a CSV, or sync everything through the API.",
+    href: "/docs/developers/sync-analytics",
+    title: "Yours to keep",
+  },
+] as const;
+
+const agentFeatures = [
+  {
+    description: `Claude, Cursor, Codex, and VS Code get ${String(mcpToolCount)} tools as soon as you connect them.`,
+    href: "/docs/mcp",
+    title: "Works with your agent",
+  },
+  {
+    description: "Let it only read, only draft, or run the calendar.",
+    href: "/docs/agents/permissions",
+    title: "Permissions you pick",
+  },
+  {
+    description: "SDKs for TypeScript and Python, a command line, and webhooks.",
+    href: "/docs/sdk-and-api",
+    title: "An API for the rest",
+  },
+] as const;
+
+const trustItems: readonly BenefitItem[] = [
+  {
+    art: "api-quickstart",
+    description: "Peal is open source. See for yourself what it does with your accounts.",
+    href: "https://github.com/peal-social/peal",
+    linkLabel: "Open GitHub",
+    title: "Read the code",
+  },
+  {
+    art: "developers/authentication",
+    description: "The access your accounts give us is encrypted before we store it.",
+    href: "/legal/security",
+    linkLabel: "How we protect it",
+    title: "Your keys stay locked",
+  },
+  {
+    art: "developers/live-updates",
+    description: "Our status page is public, so you can check it any time.",
+    href: "https://status.peal.social",
+    linkLabel: "See the status",
+    title: "Know if we're down",
+  },
+  {
+    art: "guides/team-and-roles",
+    description: "Peal is a company registered in France, with a name and an address.",
+    href: "/legal/legal-notice",
+    linkLabel: "Who runs Peal",
+    title: "Know who we are",
   },
 ];
-
-const describePlatform = (
-  spec: (typeof marketingPlatformSpecs)[number]
-): string => `${spec.textLimit}. ${spec.notes}`;
-
-const platformItems: readonly PlatformMatrixItem[] = marketingPlatformSpecs.map(
-  (spec) => ({
-    art: `platforms/${spec.id}`,
-    description: describePlatform(spec),
-    href: `/docs/platforms/${spec.id}`,
-    logo: spec.id,
-    title: spec.label,
-  })
-);
-
-const adItems: readonly PlatformMatrixItem[] = marketingAdNetworks.map(
-  (network) => ({
-    art: `platforms/${network.id}-ads`,
-    description: network.description,
-    href: `/docs/platforms/${network.id}-ads`,
-    logo: network.id === "google" ? "google-ads" : network.id,
-    title: network.label,
-  })
-);
 
 const googleScopes = [
   {
@@ -155,150 +160,12 @@ const googleScopes = [
   },
 ] as const;
 
-const steps: readonly StepCardItem[] = [
-  {
-    art: "guides/connect-accounts",
-    description:
-      "Sign in to each network once. Add your ad accounts too if you run ads. They start as read-only.",
-    number: "1",
-    title: "Connect your accounts",
-  },
-  {
-    art: "agents/skill",
-    description:
-      "Paste one address into Claude, Cursor, or Codex and sign in. Then ask for what you need in your own words.",
-    number: "2",
-    title: "Bring in your agent",
-  },
-  {
-    art: "guides/review-and-approval",
-    description:
-      "Go over the drafts with your team, or send your client a link. Peal publishes on schedule and shows you how each network went.",
-    number: "3",
-    title: "Approve and publish",
-  },
-];
-
-const tsSdkCode = `import { PealClient } from "@peal-social/sdk";
-
-const peal = new PealClient(); // reads PEAL_API_KEY
-
-await peal.posts.create({
-  input: {
-    workspaceId: "ws_northstar",
-    postId: "post_winter_blend",
-    idempotencyKey: "winter_blend",
-    parts: [{ text: "Our winter blend is back.", mediaIds: [] }],
-    targets: [
-      {
-        targetId: "tgt_linkedin",
-        platform: "linkedin",
-        socialAccountId: "conn_li_northstar",
-      },
-    ],
-  },
-});
-
-await peal.posts.schedule({
-  input: {
-    workspaceId: "ws_northstar",
-    postId: "post_winter_blend",
-    scheduledAt: "2027-01-12T09:00:00.000Z",
-    timeZone: "Europe/London",
-  },
-});`;
-
-const pythonSdkCode = `from peal_social import Peal
-
-client = Peal()  # reads PEAL_API_KEY
-
-client.ads.propose_change(
-    input={
-        "workspace_id": "ws_northstar",
-        "proposal_id": "prop_winter_budget",
-        "ad_account_id": "ad_meta_northstar",
-        "campaign_id": "cmp_winter_retargeting",
-        "linked_post_id": None,
-        "network": "meta",
-        "kind": "updateBudget",
-        "field": "dailyBudget",
-        "current_value": "$120/day",
-        "proposed_value": "$140/day",
-        "proposed_daily_budget_cents": 14000,
-        "estimated_daily_spend_delta_cents": 2000,
-        "target_ref": "cmp_winter_retargeting",
-        "rationale": "Cost per order has stayed under $14 for two weeks.",
-    }
-)`;
-
-const cliCode = `npm install -g @peal-social/cli
-export PEAL_API_KEY="peal_sk_..."
-
-# See which accounts are connected
-peal workspace-connections get --key ws_northstar
-
-# Schedule a post you've already drafted
-peal schedule-post \\
-  --workspace-id ws_northstar \\
-  --post-id post_winter_blend \\
-  --scheduled-at 2027-01-12T09:00:00.000Z \\
-  --time-zone Europe/London
-
-# Check on it
-peal workspace-posts get --key ws_northstar`;
-
-const mcpCode = `{
-  "mcpServers": {
-    "peal": {
-      "url": "https://api.peal.social/api/mcp"
-    }
-  }
-}`;
-
-const sdkTabs: readonly CodeTabItem[] = [
-  {
-    code: tsSdkCode,
-    filename: "schedule-post.ts",
-    id: "ts",
-    label: "TypeScript",
-    lang: "typescript",
-  },
-  {
-    code: pythonSdkCode,
-    filename: "suggest_budget.py",
-    id: "py",
-    label: "Python",
-    lang: "python",
-  },
-  {
-    code: cliCode,
-    filename: "terminal",
-    id: "cli",
-    label: "Command line",
-    lang: "bash",
-  },
-  {
-    code: mcpCode,
-    filename: ".cursor/mcp.json",
-    id: "mcp",
-    label: "MCP",
-    lang: "json",
-  },
-];
-
-const radarPillars: readonly RadarPillar[] = [
-  {
-    icon: "globe",
-    label: `${formatInteger(planRateCard.free.maxSocialAccounts ?? 0)} social accounts and unlimited teammates on the Free plan`,
-  },
-  { icon: "bot", label: "The API and the MCP server on every plan" },
-  { icon: "server", label: "Open source, so you can also host it yourself" },
-];
+const homeFaqItems = marketingFaqItems.slice(0, 4);
 ---
 
 <BaseLayout
   title="Peal"
-  description="Peal is the modern marketing infrastructure for teams and agents. Publish to eight social networks, manage Meta and Google Ads, and see what worked."
+  description="Peal is the modern marketing infrastructure for teams and agents. Publish posts, run ads, and see what worked, all in one place."
 >
   <HeroShowcase
     announcement={
@@ -311,222 +178,225 @@ const radarPillars: readonly RadarPillar[] = [
           }
     }
     title="Turn agents into marketers"
-    subtitle="Peal is the modern marketing infrastructure for teams and agents."
+    subtitle="Peal is the modern marketing infrastructure for teams and agents. Publish posts, run ads, and see what worked, all in one place."
     primaryCta={{ href: signUpHref, label: "Start for free" }}
-    proofLabel="Posts, ads, and results in one place"
-    proofItems={proofItems}
   >
     <ConnectPealMenu slot="secondary-cta" />
+    <ProductTabs slot="product" />
   </HeroShowcase>
 
+  <LogoStrip
+    label="Works with the networks and agents you already use"
+    logos={[
+      ...marketingPlatformSpecs.map((spec) => spec.id),
+      "meta",
+      "google-ads",
+      "claude",
+      "cursor",
+      "openai",
+      "vscode",
+    ]}
+  />
+
   <EditorialStatement
-    eyebrow="Why Peal"
-    leadText="Your agent can write the post, read the numbers, and spot the campaign that needs more budget."
-    mutedText="Peal connects it to the accounts where that work happens. Your team sees every draft on the same calendar, and people keep the final say."
+    paragraphs={[
+      ["Your agents can already write the post.", "Now they can publish it."],
+      [
+        "Peal brings social publishing, ads, and analytics together, for the people on your team and the agents they work with.",
+      ],
+      [
+        "It's open source. It's one price for the whole team. And it never changes an ad without asking.",
+      ],
+      ["Because your agents deserve real work.", "And you deserve the final say."],
+    ]}
   />
 
-  <StatsGrid items={stats} />
-
-  <BenefitsGrid
-    id="features"
-    eyebrow="What you get"
-    title="Marketing your whole team can run"
-    items={benefits}
-  />
-
-  <SectionFrame innerClass="pt-[84px]">
-    <div class="px-[30px] pb-[72px]">
-      <SectionHeader
-        eyebrow="Try it"
-        title="See how it works"
-        subtitle="The coffee company is made up. The rules are the ones Peal enforces."
-      />
-    </div>
-
+  <SectionFrame>
     <FeatureSplitBand
       id="publish"
       align="window-right"
       prism={1}
-      title="Catch problems before they go live"
-      description="Every network counts characters its own way and has its own rules. Peal checks your post against all of them as you write, so you can fix a problem while the draft is still open."
-      ctaLabel="Write and schedule posts"
+      eyebrow="Peal Publish"
+      title="One draft, eight networks"
+      description="Write it once and adjust it for each network. Peal checks the rules as you type, so you can fix a problem before anyone sees it."
+      ctaLabel="Explore publishing"
       ctaHref="/docs/guides/write-and-schedule"
+      features={publishFeatures}
     >
       <PublishWindow slot="window" />
     </FeatureSplitBand>
+  </SectionFrame>
 
+  <SectionFrame>
     <FeatureSplitBand
-      id="analytics"
+      id="ads"
       align="window-left"
       prism={2}
-      title="Change ads without holding your breath"
-      description="An owner sees the current value, the new one, and the reason behind it. After approval, Peal reads the campaign back from the ad network to confirm it. If you change your mind, roll it back."
-      ctaLabel="Manage ads"
+      eyebrow="Peal Ads"
+      title="Every change gets a yes first"
+      description="Your team and your agents suggest changes to Meta and Google Ads. An owner sees what would change and why, then decides."
+      ctaLabel="Explore ads"
       ctaHref="/docs/guides/ads"
+      features={adsFeatures}
     >
       <AdsChangeSheetWindow slot="window" />
     </FeatureSplitBand>
+  </SectionFrame>
 
+  <SectionFrame>
+    <FeatureSplitBand
+      id="analytics"
+      align="window-right"
+      prism={1}
+      eyebrow="Peal Analytics"
+      title="See what worked"
+      description="Impressions, engagements, and views from every connected account, on one page. When a network doesn't share a number, we leave it blank."
+      ctaLabel="Explore analytics"
+      ctaHref="/docs/guides/analytics"
+      features={analyticsFeatures}
+    >
+      <FeatureAppWindow
+        slot="window"
+        align="right"
+        flush
+        url="app.peal.social/analytics"
+        workspaceTag="Northstar Robotics"
+      >
+        <!-- Crops the app's sidebar, which takes 19.5% of the screenshot -->
+        <div class="aspect-[1030/640] overflow-hidden">
+          <img
+            src="/docs/screenshots/analytics-dark.webp"
+            alt="Impressions, engagements, and views in Peal, with a two-week chart"
+            width="1280"
+            height="800"
+            loading="lazy"
+            decoding="async"
+            class="-ml-[24.3%] w-[124.3%] max-w-none"
+          />
+        </div>
+      </FeatureAppWindow>
+    </FeatureSplitBand>
+  </SectionFrame>
+
+  <SectionFrame>
     <FeatureSplitBand
       id="agents"
-      align="window-right"
+      align="window-left"
       prism={3}
-      title="Ask for it in your own words"
-      description="Your agent picks the right tools and uses them within the permissions you gave it. Let it draft all day without publishing, or let it run the whole calendar."
-      ctaLabel="Set agent permissions"
-      ctaHref="/docs/agents/permissions"
+      eyebrow="Peal Agents"
+      title="Give your agent the keys. Just not all of them."
+      description="Ask for what you need in your own words. Your agent does the work with the permissions you gave it, and some things always wait for a person."
+      ctaLabel="Connect your agent"
+      ctaHref="/docs/agent-quickstart"
+      features={agentFeatures}
     >
       <McpLedgerWindow slot="window" />
     </FeatureSplitBand>
   </SectionFrame>
 
-  <PlatformMatrixGrid
-    id="platforms"
-    eyebrow="Networks"
-    title="Post where your audience is"
-    subtitle="Eight social networks for your posts, and two ad networks for your campaigns."
-    items={platformItems}
-    adItems={adItems}
-    footnote={`Upload images up to ${String(pealMediaUploadLimits.imageMb)} MB, PDFs up to ${String(pealMediaUploadLimits.pdfMb)} MB, and videos up to ${String(pealMediaUploadLimits.videoGb)} GB. Peal sends your original file and never compresses it.`}
+  <BenefitsGrid
+    id="trust"
+    title="Don't take our word for it"
+    items={trustItems}
   />
 
-  <StepsGrid
-    id="how-it-works"
-    eyebrow="Get started"
-    title="Three steps to your first post"
-    items={steps}
-  />
-
-  <SectionFrame id="developers" innerClass="pt-[84px]">
-    <div class="px-[30px] pb-[72px]">
-      <SectionHeader
-        eyebrow="For developers"
-        title="Build Peal into your product"
-        subtitle="Use the API to publish from your own app, connect your customers' accounts, or pull results into your warehouse. The SDKs are Apache-2.0."
-      />
-    </div>
-
-    <div class="border-border relative border-t px-[20px] py-[40px] sm:px-[30px]">
-      <div class="mx-auto max-w-[900px]">
-        <CodeTabs
-          tabs={sdkTabs}
-          syncKey="sdk"
-          surface="dark"
-          ariaLabel="Peal in TypeScript, Python, the command line, and MCP"
-        />
-      </div>
-    </div>
-  </SectionFrame>
-
-  <!-- Google and YouTube API disclosures, including Limited Use -->
-  <SectionFrame id="google-api-compliance" innerClass="pt-[84px]">
-    <div class="px-[30px] pb-[72px]">
-      <SectionHeader
-        eyebrow="Your data"
-        title="How Peal uses Google and YouTube data"
-        subtitle="Peal's use and transfer to any other app of information received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements."
-      />
-    </div>
-
-    <div class="border-border border-t">
-      <div class="divide-border grid grid-cols-1 divide-y lg:grid-cols-2 lg:divide-x lg:divide-y-0">
-        <div class="relative space-y-4 p-[30px]">
-          <h3 class="text-foreground text-[18px] leading-[1.3] font-normal tracking-[-0.02em]">
-            The Google permissions Peal asks for
-          </h3>
-          <ul class="space-y-3 text-sm leading-relaxed">
-            {googleScopes.map((entry) => (
-              <li class="space-y-1">
-                <code class="border-border bg-surface-subtle text-foreground inline-block rounded border px-1.5 py-0.5 font-mono text-xs break-all">
-                  {entry.scope}
-                </code>
-                <p class="text-muted-foreground tracking-[-0.02em]">{entry.purpose}</p>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <div class="relative flex flex-col justify-between gap-6 p-[30px]">
-          <div class="space-y-3 text-sm leading-relaxed">
-            <h3 class="text-foreground text-[18px] leading-[1.3] font-normal tracking-[-0.02em]">
-              YouTube always needs a person
-            </h3>
-            <p class="text-muted-foreground tracking-[-0.02em]">
-              A signed-in person approves or schedules every YouTube video. An
-              agent, an API key, or an MCP app can prepare one, but Peal
-              refuses to schedule it until someone has approved it.
-              Peal does not reply to, moderate or
-              automatically generate YouTube comments. The only comment it posts
-              is the optional first comment on your own video, which a person
-              approves together with the video.
-            </p>
-            <p class="text-muted-foreground tracking-[-0.02em]">
-              Peal never sells Google or YouTube user data and never uses it to
-              train AI or machine learning models. By connecting a YouTube
-              channel, you agree to the{" "}
-              <a
-                href="https://www.youtube.com/t/terms"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="text-foreground underline underline-offset-4"
-              >
-                YouTube Terms of Service
-              </a>{" "}
-              and{" "}
-              <a
-                href="https://policies.google.com/privacy"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="text-foreground underline underline-offset-4"
-              >
-                Google Privacy policy
-              </a>
-              .
-            </p>
-          </div>
-
-          <div class="border-border flex flex-wrap gap-x-5 gap-y-2 border-t pt-4 text-xs">
-            <a
-              href="/legal/privacy-policy"
-              class="text-foreground hover:text-peal-blue-accent underline underline-offset-4 transition-colors"
-            >
-              Privacy policy
-            </a>
-            <a
-              href="/legal/data-deletion"
-              class="text-foreground hover:text-peal-blue-accent underline underline-offset-4 transition-colors"
-            >
-              Delete your data
-            </a>
-            <a
-              href="https://developers.google.com/terms/api-services-user-data-policy"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="text-foreground hover:text-peal-blue-accent underline underline-offset-4 transition-colors"
-            >
-              Google API data policy
-            </a>
-            <a
-              href="https://myaccount.google.com/permissions"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="text-foreground hover:text-peal-blue-accent underline underline-offset-4 transition-colors"
-            >
-              Remove Peal from your Google account
-            </a>
-          </div>
-        </div>
-      </div>
-    </div>
-  </SectionFrame>
-
-  <FaqSplit id="faq" items={marketingFaqItems} />
+  <FaqSplit id="faq" items={homeFaqItems} />
 
   <RadarCta
     title="Put your agent to work"
-    subtitle={`Start for free. When you need more, paid plans begin at ${formatUsdCents(planRateCard.pro.monthlyPriceUsdCents)} a month for the whole workspace.`}
+    subtitle={`Start for free. Paid plans begin at ${formatUsdCents(planRateCard.pro.monthlyPriceUsdCents)} a month, for the whole team.`}
     primaryCta={{ href: signUpHref, label: "Start for free" }}
     secondaryCta={{ href: "/pricing", label: "See pricing" }}
-    pillars={radarPillars}
   />
+
+  <!-- Google and YouTube API disclosures, including Limited Use -->
+  <SectionFrame id="google-api-compliance" innerClass="px-[24px] py-[48px] sm:px-[30px]">
+    <div class="text-muted-foreground mx-auto max-w-[760px] space-y-4 text-[14px] leading-[1.55] tracking-[-0.01em]">
+      <h2 class="text-foreground text-[16px] leading-[1.3] font-medium">
+        How Peal uses Google and YouTube data
+      </h2>
+      <p>
+        Peal's use and transfer to any other app of information received from
+        Google APIs adheres to the{" "}
+        <a
+          href="https://developers.google.com/terms/api-services-user-data-policy"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="text-foreground underline underline-offset-4"
+        >
+          Google API Services User Data Policy
+        </a>
+        , including the Limited Use requirements. Peal never sells Google or
+        YouTube user data and never uses it to train AI or machine learning
+        models.
+      </p>
+      <p>
+        A signed-in person approves or schedules every YouTube video. An agent,
+        an API key, or an MCP app can prepare one, but Peal refuses to schedule
+        it until someone has approved it. Peal does not reply to, moderate or
+        automatically generate YouTube comments. The only comment it posts is
+        the optional first comment on your own video, which a person approves
+        together with the video.
+      </p>
+      <details class="group">
+        <summary class="text-foreground focus-visible:ring-peal-blue-accent cursor-pointer rounded-xs font-medium focus-visible:ring-2 focus-visible:outline-none">
+          The Google permissions Peal asks for
+        </summary>
+        <ul class="mt-4 space-y-3">
+          {googleScopes.map((entry) => (
+            <li>
+              <code class="text-foreground font-mono text-xs break-all">
+                {entry.scope}
+              </code>
+              <p>{entry.purpose}</p>
+            </li>
+          ))}
+        </ul>
+      </details>
+      <p>
+        By connecting a YouTube channel, you agree to the{" "}
+        <a
+          href="https://www.youtube.com/t/terms"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="text-foreground underline underline-offset-4"
+        >
+          YouTube Terms of Service
+        </a>{" "}
+        and the{" "}
+        <a
+          href="https://policies.google.com/privacy"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="text-foreground underline underline-offset-4"
+        >
+          Google Privacy Policy
+        </a>
+        . You can{" "}
+        <a
+          href="https://myaccount.google.com/permissions"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="text-foreground underline underline-offset-4"
+        >
+          remove Peal from your Google account
+        </a>{" "}
+        at any time, or{" "}
+        <a
+          href="/legal/data-deletion"
+          class="text-foreground underline underline-offset-4"
+        >
+          delete your data
+        </a>
+        . Read our{" "}
+        <a
+          href="/legal/privacy-policy"
+          class="text-foreground underline underline-offset-4"
+        >
+          privacy policy
+        </a>
+        .
+      </p>
+    </div>
+  </SectionFrame>
 </BaseLayout>

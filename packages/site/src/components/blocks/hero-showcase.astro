@@ -1,20 +1,11 @@
 ---
-import type { PealIconName } from "@peal/ui/tokens";
-
-import type { BrandLogoId } from "@peal/ui/icons";
 import AsciiField from "../primitives/ascii-field.astro";
-import BrandLogo from "../primitives/brand-logo.astro";
 import ButtonLink from "../primitives/button-link.astro";
 import Icon from "../primitives/icon.astro";
 
 interface HeroAction {
   external?: boolean;
   href: string;
-  label: string;
-}
-
-export interface HeroProofItem {
-  icon: PealIconName | { readonly logo: BrandLogoId };
   label: string;
 }
 
@@ -25,8 +16,6 @@ export interface Props {
     label: string;
   };
   primaryCta: HeroAction;
-  proofItems: readonly HeroProofItem[];
-  proofLabel: string;
   secondaryCta?: HeroAction;
   subtitle: string;
   title: string;
@@ -35,43 +24,16 @@ export interface Props {
 const {
   announcement,
   primaryCta,
-  proofItems,
-  proofLabel,
   secondaryCta,
   subtitle,
   title,
 } = Astro.props;
-
-const totalProof = proofItems.length;
-const mobileLastRow = totalProof - (totalProof % 2 === 0 ? 2 : 1);
-
-const tabletLastRow =
-  totalProof - (totalProof % 3 === 0 ? 3 : totalProof % 3);
-
-const proofCells = proofItems.map((item, idx) => {
-  const isLast = idx === totalProof - 1;
-
-  const borderClasses = [
-    idx % 2 === 0 && !isLast ? "border-r" : "border-r-0",
-    idx < mobileLastRow ? "border-b" : "border-b-0",
-    idx % 3 !== 2 && !isLast ? "sm:border-r" : "sm:border-r-0",
-    idx < tabletLastRow ? "sm:border-b" : "sm:border-b-0",
-    isLast ? "lg:border-r-0" : "lg:border-r",
-    "lg:border-b-0",
-  ].join(" ");
-
-  return {
-    cellClass: `border-border flex h-[90px] flex-col items-center justify-center gap-1.5 px-3 transition-colors ${borderClasses}`,
-    icon: item.icon,
-    label: item.label,
-  };
-});
 ---
 
 <section class="border-border bg-background relative w-full overflow-x-clip border-b">
   <div class="border-border relative mx-auto max-w-[1180px] border-x">
     <!-- Upper Hero Stage (Monitor 870px total fold w/ 70px sticky header: 710px stage + 90px strip) -->
-    <div class="relative z-20 flex min-h-[640px] flex-col items-center justify-start px-5 pt-[96px] pb-[88px] text-center sm:min-h-[710px] sm:pt-[148px] sm:pb-[88px]">
+    <div class="relative z-20 flex min-h-[640px] flex-col items-center justify-start px-5 pt-[84px] text-center sm:min-h-[710px] sm:pt-[120px]">
       <!-- Clipped decorative background stage so interactive popovers above never clip -->
       <div
         aria-hidden="true"
@@ -81,7 +43,9 @@ const proofCells = proofItems.map((item, idx) => {
         <div class="monitor-hero-prism absolute inset-0 opacity-30"></div>
 
         <!-- Fluid ASCII light-field: Social, Ads & Analytics streams converging into one infrastructure horizon -->
-        <AsciiField variant="horizon" />
+        <div class="absolute inset-x-0 top-0 h-[780px]">
+          <AsciiField variant="horizon" />
+        </div>
 
         <!-- Soft headline & CTA readability pocket kept above the lower horizon so the ASCII waves stay crisp -->
         <div
@@ -149,30 +113,12 @@ const proofCells = proofItems.map((item, idx) => {
           )}
         </div>
       </div>
-    </div>
 
-    <!-- Flush Bottom 90px Hairline Proof Strip (1:1 Monitor geometry, no top corner nodes) -->
-    <div class="border-border bg-background relative grid grid-cols-1 border-t lg:grid-cols-[360px_1fr]">
-      <div class="border-border flex min-h-[84px] items-center justify-center border-b px-[30px] py-[24px] text-center lg:h-[90px] lg:border-r lg:border-b-0 lg:py-0">
-        <p class="text-muted-foreground text-[16px] leading-6 font-normal tracking-[-0.02em] text-balance">
-          {proofLabel}
-        </p>
-      </div>
-
-      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">
-        {proofCells.map((cell) => (
-          <div title={cell.label} class={cell.cellClass}>
-            {typeof cell.icon === "string" ? (
-              <Icon name={cell.icon} size={22} class="text-foreground" />
-            ) : (
-              <BrandLogo logo={cell.icon.logo} size={22} class="text-foreground" />
-            )}
-            <span class="text-muted-foreground font-mono text-[11px] leading-none tracking-[-0.02em]">
-              {cell.label}
-            </span>
-          </div>
-        ))}
-      </div>
+      {Astro.slots.has("product") && (
+        <div class="relative z-[5] mt-[72px] w-full max-w-[1000px] sm:mt-[88px]">
+          <slot name="product" />
+        </div>
+      )}
     </div>
   </div>
 </section>

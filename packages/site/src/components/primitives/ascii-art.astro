@@ -23,7 +23,7 @@ if (layers.length === 0) {
   aria-hidden="true"
 >
   {layers.map((layer) => (
-    <div class="peal-ascii-art-layer" data-tone={layer.tone} set:text={layer.text} />
+    <div class="peal-ascii-art-layer" data-tone={layer.tone} data-glyphs={layer.text}></div>
   ))}
 </div>
 
@@ -45,6 +45,11 @@ if (layers.length === 0) {
   .peal-ascii-art-layer {
     grid-area: 1 / 1;
     white-space: pre;
+  }
+
+  /* Drawn by CSS, so the glyphs never count as page text for search, screen readers, or agents. */
+  .peal-ascii-art-layer::before {
+    content: attr(data-glyphs);
   }
 
   .peal-ascii-art-layer[data-tone="silver"] {
