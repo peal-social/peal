@@ -341,6 +341,7 @@ const PublicReviewPartSchema = Schema.Struct({
 });
 
 const PublicReviewPostSchema = Schema.Struct({
+  contentDigest: Schema.optional(Schema.String),
   media: Schema.optional(Schema.Array(PublicReviewMediaSchema)),
   partCount: Schema.Finite,
   parts: Schema.optional(Schema.Array(PublicReviewPartSchema)),
@@ -352,7 +353,11 @@ const PublicReviewPostSchema = Schema.Struct({
   targets: Schema.optional(
     Schema.Array(
       Schema.Struct({
+        accountHandle: Schema.optional(Schema.String),
+        accountName: Schema.optional(Schema.String),
         firstComment: Schema.optional(Schema.String),
+        // Read without a schema, so a setting this version doesn't know is still shown.
+        options: Schema.optional(Schema.Record(Schema.String, Schema.Json)),
         overrideParts: Schema.optional(Schema.Array(PublicReviewPartSchema)),
         platform: SocialPlatform,
         socialAccountId: Schema.String,
@@ -1037,6 +1042,7 @@ export const submitPublicReviewDecisionRemote = (
   token: string,
   body: {
     readonly comment?: string | null;
+    readonly contentDigest: string;
     readonly decision: "approved" | "changesRequested";
     readonly postId: string;
     readonly reviewerName: string;

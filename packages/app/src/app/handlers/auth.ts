@@ -4,6 +4,7 @@ import { isLiveBrowserSession, setActiveBackendWorkspaceId } from "../../api/Pea
 import { makeDefaultComposerDraft } from "../../features/composer/ComposerView.ts";
 import { clearAnalyticsConsentRecord } from "../../persistence/AppPersistence.ts";
 import {
+  clearAllUserPersistence,
   clearPersistedSessionScope,
   clearUserPersistence,
   readDefaultWorkspaceSlug,
@@ -391,6 +392,8 @@ export const authHandlers = {
     }
 
     if (!authenticated || userId === null) {
+      // The session ended elsewhere, so nobody signs out here to clear what it left behind.
+      clearAllUserPersistence();
       clearPersistedSessionScope();
       setActiveBackendWorkspaceId("");
       const emptySnapshot = makeEmptyWorkspaceSnapshot();

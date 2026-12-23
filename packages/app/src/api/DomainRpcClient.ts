@@ -89,6 +89,8 @@ import {
   overridePartsForTarget,
   rebuildTail,
 } from "../state/PreservedPostParts.ts";
+import type { ReviewContent } from "../state/ReviewContent.ts";
+import { toReviewPart, toReviewTarget } from "../state/ReviewContent.ts";
 import type {
   ConnectionHealth,
   PostStatus,
@@ -266,7 +268,12 @@ const statusForRpcTag = (tag: string | undefined): number => {
     return 404;
   }
 
-  if (tag === "Conflict" || tag === "WorkspaceNotActive" || tag.endsWith("AlreadyExists")) {
+  if (
+    tag === "Conflict" ||
+    tag === "PostContentChanged" ||
+    tag === "WorkspaceNotActive" ||
+    tag.endsWith("AlreadyExists")
+  ) {
     return 409;
   }
 
@@ -367,6 +374,7 @@ type DomainPostSummaryEntry = {
     readonly text: string;
   }>;
   readonly previewText: string;
+  readonly revision?: number;
   readonly scheduledAt: DateTime.Utc | null;
   readonly status: string;
   readonly targets?: ReadonlyArray<{
@@ -375,7 +383,7 @@ type DomainPostSummaryEntry = {
       readonly deliveryMode?: string;
       readonly format?: string;
       readonly platform: string;
-    };
+    } & object;
     readonly overrideParts?: ReadonlyArray<{
       readonly altTextByMediaId?: Readonly<Record<string, string>> | undefined;
       readonly mediaIds: readonly string[];
@@ -605,6 +613,16 @@ const optionalPostSyncFlags = (
   ...(xThreadFollowUpOverride !== undefined ? { xThreadFollowUpOverride } : {}),
 });
 
+/** The server's copy of a post, when the view holds all of it (posts saved by old versions don't). */
+const reviewContentOf = (summary: DomainPostSummaryEntry): ReviewContent | undefined =>
+  summary.parts !== undefined && summary.targets !== undefined
+    ? {
+        parts: summary.parts.map(toReviewPart),
+        revision: summary.revision ?? 0,
+        targets: summary.targets.map(toReviewTarget),
+      }
+    : undefined;
+
 const mapDomainPostEntry = (
   id: string,
   summary: DomainPostSummaryEntry,
@@ -625,8 +643,10 @@ const mapDomainPostEntry = (
     summary.parts !== undefined
       ? collectPreservedPostParts({ parts: summary.parts, targets })
       : existing?.preservedParts;
+  const reviewContent = reviewContentOf(summary);
 
   return {
+    ...(reviewContent !== undefined ? { reviewContent } : {}),
     ...(preservedParts !== undefined ? { preservedParts } : {}),
     ...optionalPostSyncFlags(
       summary,
@@ -1700,8 +1720,22 @@ export const savePostRpc = (input: {
 
   return runWorkspaceRpc(input.workspaceId, (client, wsId, headers) =>
     Effect.gen(function* () {
+      const updatePost = Effect.map(
+        client.UpdatePost(
+          new UpdatePost({
+            parts,
+            postId,
+            targets,
+            ...titleField,
+            workspaceId: wsId,
+          }),
+          { headers },
+        ),
+        (receipt) => receipt.reply.revision,
+      );
+      let revision = 0;
       if (input.editingPostId === null) {
-        yield* client
+        revision = yield* client
           .CreatePost(
             new CreatePost({
               idempotencyKey: `idem_${postId}`,
@@ -1714,30 +1748,11 @@ export const savePostRpc = (input: {
             { headers },
           )
           .pipe(
-            Effect.catchIf(isPostAlreadyExists, () =>
-              client.UpdatePost(
-                new UpdatePost({
-                  parts,
-                  postId,
-                  targets,
-                  ...titleField,
-                  workspaceId: wsId,
-                }),
-                { headers },
-              ),
-            ),
+            Effect.as(0),
+            Effect.catchIf(isPostAlreadyExists, () => updatePost),
           );
       } else {
-        yield* client.UpdatePost(
-          new UpdatePost({
-            parts,
-            postId,
-            targets,
-            ...titleField,
-            workspaceId: wsId,
-          }),
-          { headers },
-        );
+        revision = yield* updatePost;
       }
 
       if (input.mode === "review") {
@@ -1752,6 +1767,7 @@ export const savePostRpc = (input: {
         yield* client.SchedulePost(
           new SchedulePost({
             postId,
+            revision,
             scheduledAt: validatedScheduleUtc,
             timeZone: resolvedTz,
             workspaceId: wsId,
@@ -2286,6 +2302,7 @@ export const reviewPostRpc = (input: {
   readonly decision: "approved" | "changesRequested";
   readonly postId: string;
   readonly reviewerName: string;
+  readonly revision: number;
   readonly workspaceId: string;
 }): Promise<RemoteResult<void>> =>
   runWorkspaceRpc(input.workspaceId, (client, wsId, headers) =>
@@ -2296,6 +2313,7 @@ export const reviewPostRpc = (input: {
           decision: input.decision,
           postId: PostId.make(input.postId),
           reviewerName: input.reviewerName.trim() || "Workspace Reviewer",
+          revision: input.revision,
           workspaceId: wsId,
         }),
         { headers },

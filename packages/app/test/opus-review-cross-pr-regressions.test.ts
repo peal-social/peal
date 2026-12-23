@@ -1220,7 +1220,9 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               value: {
                 commandId: "cmd_ok",
                 commits: [{ stream: "post", version: 1 }],
-                reply: req.tag.includes("CreatePost") ? { postId: decoded.postId } : null,
+                reply: req.tag.includes("CreatePost")
+                  ? { postId: decoded.postId }
+                  : { revision: 1 },
                 stream: "post",
                 version: 1,
               },
@@ -1584,7 +1586,9 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               value: {
                 commandId: "cmd_ok",
                 commits: [{ stream: "post", version: 1 }],
-                reply: req.tag.includes("CreatePost") ? { postId: decoded.postId } : null,
+                reply: req.tag.includes("CreatePost")
+                  ? { postId: decoded.postId }
+                  : { revision: 1 },
                 stream: "post",
                 version: 1,
               },

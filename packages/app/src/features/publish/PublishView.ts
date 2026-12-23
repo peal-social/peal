@@ -31,9 +31,11 @@ import {
   scheduledEpochMsOf,
   zonedPartsOfEpochMs,
 } from "../../app/ScheduleTime.ts";
+import type { ReviewPart, ReviewTarget } from "../../state/ReviewContent.ts";
 import type {
   PostStatus,
   SampleConnection,
+  SampleMediaAsset,
   SamplePost,
   SampleQueueSlot,
   SampleReviewBatchSummary,
@@ -44,6 +46,9 @@ import {
   ComposerView,
   evaluateComposerDraft,
 } from "../composer/ComposerView.ts";
+import { resolveReviewParts } from "../review/ExternalReviewView.ts";
+import type { ReviewMediaItem } from "../review/PostVersions.ts";
+import { missingReviewMedia, renderPostVersions } from "../review/PostVersions.ts";
 import { formatFirstCommentLines } from "./FirstCommentDisplay.ts";
 
 export type PublishViewMode = "list" | "calendar" | "queue";
@@ -455,6 +460,7 @@ const renderPostCardActions = <M>(
   post: SamplePost,
   showSchedule: boolean,
   menuItems: readonly PealActionMenuItem<M>[],
+  review: PostReview | null,
 ) => {
   const canBoost =
     post.status === "published" &&
@@ -476,9 +482,20 @@ const renderPostCardActions = <M>(
         variant: "brand",
       }),
     reviewHandler !== undefined &&
+      review !== null &&
       PealButton(h, {
         children: ["Approve"],
+        disabled: review.missingMedia.length > 0,
+        focusableWhenDisabled: true,
         onPress: reviewHandler(post.id, "approved"),
+        size: "sm",
+        variant: "brand",
+      }),
+    reviewHandler !== undefined &&
+      review === null &&
+      PealButton(h, {
+        children: ["Review"],
+        onPress: options.onOpenPost(post.id),
         size: "sm",
         variant: "brand",
       }),
@@ -505,6 +522,55 @@ const renderPostCardActions = <M>(
     }),
   );
 };
+
+interface PostReview {
+  readonly mediaById: ReadonlyMap<string, ReviewMediaItem>;
+  readonly missingMedia: readonly string[];
+  readonly shared: readonly ReviewPart[];
+  readonly targets: readonly ReviewTarget[] | undefined;
+}
+
+/** Everything a reviewer has to see on the card of a post waiting for review. */
+const resolvePostReview = (
+  post: SamplePost,
+  connections: readonly SampleConnection[],
+  mediaAssets: readonly SampleMediaAsset[],
+): PostReview => {
+  const mediaById = new Map<string, ReviewMediaItem>(
+    mediaAssets.map((asset) => [asset.id, { ...asset, fileName: asset.filename }]),
+  );
+  const handles = new Map(connections.map((connection) => [connection.id, connection.handle]));
+  const targets = post.reviewContent?.targets.map((target) => {
+    const handle = handles.get(target.accountId);
+
+    return handle !== undefined ? { ...target, accountLabel: handle } : target;
+  });
+  const shared = resolveReviewParts(post, post.reviewContent?.parts);
+
+  return {
+    mediaById,
+    missingMedia: targets !== undefined ? missingReviewMedia(shared, targets, mediaById) : [],
+    shared,
+    targets,
+  };
+};
+
+const renderPostCardReview = <M>(h: Html.H<M>, post: SamplePost, review: PostReview) =>
+  h.div.class("space-y-2 sm:ml-11").children(
+    renderPostVersions(h, {
+      keyPrefix: `card-${post.id}`,
+      mediaById: review.mediaById,
+      post,
+      shared: review.shared,
+      targets: review.targets,
+    }),
+    review.missingMedia.length > 0 &&
+      h.p
+        .class("text-xs text-red-700 dark:text-red-300")
+        .children(
+          "Some media in this post can't be shown here, so it can't be approved yet. Check it in Media.",
+        ),
+  );
 
 const renderPostCardFirstComment = <M>(
   h: Html.H<M>,
@@ -629,6 +695,11 @@ const renderPostCardRow = <M>(
     post,
     flags.showVerification,
   );
+  // Approving needs the whole post on screen, so a card without previews opens the post instead.
+  const review =
+    post.status === "inReview" && flags.showPreview
+      ? resolvePostReview(post, options.composer.connections, options.composer.mediaAssets)
+      : null;
 
   return h.article
     .key(post.id)
@@ -667,11 +738,20 @@ const renderPostCardRow = <M>(
                   PealBadge(h, { label: "Meta Ad", tone: "lavender" }),
               ),
               flags.showPreview &&
+                review === null &&
                 h.p.class("line-clamp-1 text-[13px] text-muted-foreground").children(post.text),
             ),
         ),
-        renderPostCardActions(h, options, post, flags.showSchedule, flags.buildMenuItems(post)),
+        renderPostCardActions(
+          h,
+          options,
+          post,
+          flags.showSchedule,
+          flags.buildMenuItems(post),
+          review,
+        ),
       ),
+      review !== null && renderPostCardReview(h, post, review),
       renderPostCardFirstComment(h, post, options.composer.connections),
       renderPostCardFooterMeta(h, post, flags.showPlatforms, flags.showVerification),
       renderPostCardFailure(h, options, post),

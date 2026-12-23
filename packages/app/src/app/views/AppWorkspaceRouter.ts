@@ -237,7 +237,6 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
 
   const renderOverview = () =>
     OverviewView(h, {
-      onApprovePost: (postId) => AppMessage.ReviewedPost({ decision: "approved", postId }),
       onOpenAds: AppMessage.NavigatedToSection({ section: "ads" }),
       onOpenAnalytics: AppMessage.NavigatedToSection({ section: "analytics" }),
       onOpenConnections: AppMessage.NavigatedToSettings({ page: "connections" }),

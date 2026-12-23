@@ -1009,7 +1009,7 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
       "user_1",
       "ws_1",
       {
-        clientConnectLink: "https://app.peal.social/connect/con_real",
+        logoColor: "#415eee",
       },
       memoryStorage,
     );
@@ -1019,7 +1019,7 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
     assert.notInclude(rawSavedMeta, "webhooks");
 
     const loaded = readWorkspaceLocalMeta("user_1", "ws_1", memoryStorage);
-    assert.equal(loaded?.clientConnectLink, "https://app.peal.social/connect/con_real");
+    assert.equal(loaded?.logoColor, "#415eee");
     assert.isFalse("webhooks" in (loaded ?? {}));
     assert.isNull(readWorkspaceLocalMeta("user_2", "ws_1", memoryStorage));
 
@@ -1030,6 +1030,7 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
       "peal:user_1:ws_legacy:meta",
       JSON.stringify({
         clientConnectLink: "https://app.peal.social/connect/con_legacy",
+        logoColor: "#ffca00",
         webhooks: [
           {
             active: true,
@@ -1043,7 +1044,9 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
       }),
     );
     const loadedLegacy = readWorkspaceLocalMeta("user_1", "ws_legacy", memoryStorage);
-    assert.equal(loadedLegacy?.clientConnectLink, "https://app.peal.social/connect/con_legacy");
+    assert.equal(loadedLegacy?.logoColor, "#ffca00");
+    assert.isFalse("clientConnectLink" in (loadedLegacy ?? {}));
+    assert.notInclude(memoryStorage.getItem("peal:user_1:ws_legacy:meta") ?? "", "con_legacy");
     assert.isFalse("webhooks" in (loadedLegacy ?? {}));
     assert.notInclude(memoryStorage.getItem("peal:user_1:ws_legacy:meta") ?? "", legacySecret);
     assert.notInclude(memoryStorage.getItem("peal:user_1:ws_legacy:meta") ?? "", "signingSecret");

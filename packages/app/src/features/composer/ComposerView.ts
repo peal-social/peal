@@ -34,6 +34,12 @@ import {
   formatFirstCommentLines,
   hasDistinctOrSubsetTargetComments,
 } from "../publish/FirstCommentDisplay.ts";
+import type { ReviewMediaItem } from "../review/PostVersions.ts";
+import {
+  renderMediaAttachment,
+  renderOwnVersion,
+  reviewTargetLabel,
+} from "../review/PostVersions.ts";
 
 export const ComposerDraft = Schema.Struct({
   dayOfWeek: Schema.Literals(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]),
@@ -548,6 +554,40 @@ const renderPreviewTrailingParts = <M>(
           ),
       );
   });
+
+/** The versions of the previewed network that the preview itself doesn't show. */
+const renderOtherVersions = <M>(
+  h: Html.H<M>,
+  input: {
+    readonly connections: readonly SampleConnection[];
+    readonly mediaAssets: readonly SampleMediaAsset[];
+    readonly platform: SocialPlatform;
+    readonly versions: ReturnType<typeof platformVersionSummary>["ownVersions"];
+  },
+) => {
+  const mediaById = new Map<string, ReviewMediaItem>(
+    input.mediaAssets.map((asset) => [asset.id, { ...asset, fileName: asset.filename }]),
+  );
+
+  return input.versions.map((version) => {
+    const handle = input.connections.find((item) => item.id === version.accountId)?.handle;
+    const label = reviewTargetLabel({
+      accountId: version.accountId,
+      ...(handle !== undefined ? { accountLabel: handle } : {}),
+      platform: input.platform,
+    });
+
+    return renderOwnVersion(h, {
+      heading: `Own version for ${label}`,
+      keyPrefix: `preview-own-${version.accountId}`,
+      network: socialPlatformMeta[input.platform].label,
+      parts: version.parts,
+      renderMedia: (mediaId, key, altText) =>
+        renderMediaAttachment(h, mediaId, mediaById.get(mediaId), key, altText),
+      shared: [],
+    });
+  });
+};
 
 const formatCheckCountLabel = (count: number): string =>
   count === 1 ? "1 check" : `${String(count)} checks`;
@@ -1397,6 +1437,16 @@ export const ComposerView = <M>(
                     })
                   : []),
               ),
+          ...(activePreviewPlatform !== null && previewSummary !== null
+            ? renderOtherVersions(h, {
+                connections: options.connections,
+                mediaAssets: options.mediaAssets,
+                platform: activePreviewPlatform,
+                versions: previewSummary.ownVersions.filter(
+                  (version) => version !== previewOwnVersion,
+                ),
+              })
+            : []),
         ],
         title: "Live preview",
       }),

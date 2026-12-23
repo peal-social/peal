@@ -25,6 +25,12 @@ import {
   saveWorkspaceLocalMeta,
 } from "../../persistence/AppPersistence.ts";
 import { AppRoute } from "../../routes.ts";
+import {
+  ReviewPart,
+  ReviewTarget,
+  toReviewPart,
+  toReviewTarget,
+} from "../../state/ReviewContent.ts";
 import type {
   SampleMediaAsset,
   SamplePost,
@@ -43,7 +49,11 @@ import {
 } from "../../state/WorkspaceData.ts";
 import { AnalyticsConsent } from "../../telemetry/AnalyticsConsent.ts";
 import { groupAppWorkspace } from "../../telemetry/PostHogClient.ts";
-import { HydrateWorkspaceCommand, LoadBrowserSessionCommand } from "../AppCommands.ts";
+import {
+  HydrateWorkspaceCommand,
+  LoadBrowserSessionCommand,
+  LoadPublicReviewCommand,
+} from "../AppCommands.ts";
 import {
   activeWorkspaceOf,
   derivePostTitle,
@@ -106,11 +116,6 @@ const ToastItemSchema = Schema.Struct({
   tone: Schema.Literals(["success", "info", "warning", "danger"]),
 });
 
-const PublicReviewPartSchema = Schema.Struct({
-  mediaIds: Schema.Array(Schema.String),
-  text: Schema.String,
-});
-
 const NormalizedPublicReviewMediaSchema = Schema.Struct({
   altText: Schema.optional(Schema.String),
   contentType: Schema.optional(Schema.String),
@@ -121,18 +126,20 @@ const NormalizedPublicReviewMediaSchema = Schema.Struct({
 });
 
 const PublicReviewPostItemSchema = Schema.Struct({
+  contentDigest: Schema.optional(Schema.String),
   firstComment: Schema.optional(Schema.String),
   id: Schema.String,
   media: Schema.optional(Schema.Array(NormalizedPublicReviewMediaSchema)),
-  parts: Schema.optional(Schema.Array(PublicReviewPartSchema)),
+  parts: Schema.optional(Schema.Array(ReviewPart)),
   platforms: Schema.Array(SocialPlatform),
   scheduledAt: Schema.optional(Schema.NullOr(Schema.String)),
   scheduledAtLabel: Schema.String,
   targetFirstComments: Schema.optional(Schema.Array(TargetFirstComment)),
   targetIdByKey: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  targets: Schema.optional(Schema.Array(ReviewTarget)),
   text: Schema.String,
   title: Schema.String,
-  xOverrideParts: Schema.optional(Schema.Array(PublicReviewPartSchema)),
+  xOverrideParts: Schema.optional(Schema.Array(ReviewPart)),
   xOverrideText: Schema.optional(Schema.String),
   xReplyRemoved: Schema.optional(Schema.Boolean),
   xThreadFollowUpOverride: Schema.optional(Schema.String),
@@ -480,6 +487,8 @@ export const AppMessage = UiSchema.TaggedEnum({
     token: Schema.String,
   },
   PublicReviewDecisionCompleted: {
+    /** The post changed after the page was loaded, so the page has to load it again. */
+    contentChanged: Schema.optional(Schema.Boolean),
     error: Schema.NullOr(Schema.String),
     ok: Schema.Boolean,
     postId: Schema.String,
@@ -1078,11 +1087,9 @@ export const persistWorkspaceLocalMeta = (userId: string, workspace: SampleWorks
   }
 
   saveWorkspaceLocalMeta(userId, workspace.id, {
-    clientConnectLink: workspace.clientConnectLink,
     logoColor: workspace.logoColor,
     mediaAssets: [...workspace.mediaAssets],
     postMetaById,
-    reviewShareLink: workspace.reviewShareLink,
   });
 };
 
@@ -1444,18 +1451,10 @@ const mergeLoadedWorkspaceSections = (
 
   return {
     ...withAll,
-    clientConnectLink: firstNonEmptyString(
-      incoming.clientConnectLink,
-      base.clientConnectLink,
-      persisted?.clientConnectLink,
-    ),
+    clientConnectLink: firstNonEmptyString(incoming.clientConnectLink, base.clientConnectLink),
     logoColor: mergedLogoColor,
     ...mergeHydratedQueueSlots(existing, incoming),
-    reviewShareLink: firstNonEmptyString(
-      incoming.reviewShareLink,
-      base.reviewShareLink,
-      persisted?.reviewShareLink,
-    ),
+    reviewShareLink: firstNonEmptyString(incoming.reviewShareLink, base.reviewShareLink),
     ...(hasCoreLoaded ? { summaryOnly: false } : {}),
     ...mergeHydratedWebhooks(existing, incoming),
   };
@@ -1525,21 +1524,13 @@ export const mergeHydratedWorkspace = (
 
   return {
     ...incoming,
-    clientConnectLink: firstNonEmptyString(
-      incoming.clientConnectLink,
-      existing?.clientConnectLink,
-      persisted?.clientConnectLink,
-    ),
+    clientConnectLink: firstNonEmptyString(incoming.clientConnectLink, existing?.clientConnectLink),
     logoColor: mergedLogoColor,
     mediaAssets: [...mergeHydratedMediaAssets(existing, persisted, incoming)],
     posts: mergeHydratedPostsList(existing, persisted, incoming),
     ...(mergedPostsSynced !== undefined ? { postsSynced: mergedPostsSynced } : {}),
     ...mergeHydratedQueueSlots(existing, incoming),
-    reviewShareLink: firstNonEmptyString(
-      incoming.reviewShareLink,
-      existing?.reviewShareLink,
-      persisted?.reviewShareLink,
-    ),
+    reviewShareLink: firstNonEmptyString(incoming.reviewShareLink, existing?.reviewShareLink),
     ...mergeHydratedWebhooks(existing, incoming),
   };
 };
@@ -1873,10 +1864,7 @@ const mapPublicReviewPostItem = (
 ) => {
   const normalizedParts =
     post.parts !== undefined && post.parts.length > 0
-      ? post.parts.map((part) => ({
-          mediaIds: [...part.mediaIds],
-          text: part.text,
-        }))
+      ? post.parts.map(toReviewPart)
       : [{ mediaIds: [] as string[], text: post.previewText }];
   const primaryText = normalizedParts[0]?.text ?? post.previewText;
   const sharedSelfReply = normalizedParts[1]?.text ?? "";
@@ -1893,6 +1881,8 @@ const mapPublicReviewPostItem = (
 
   return {
     ...extractPublicReviewTargetExtras(targets, sharedSelfReply),
+    ...(post.contentDigest !== undefined ? { contentDigest: post.contentDigest } : {}),
+    ...(targets.length > 0 ? { targets: targets.map(toReviewTarget) } : {}),
     id: post.postId,
     ...media,
     parts: normalizedParts,
@@ -1912,6 +1902,22 @@ export const mapPublicReviewPayload = (token: string, payload: PublicReviewBatch
   title: payload.title,
   token,
 });
+
+export const loadPublicReviewCmd = (token: string) =>
+  LoadPublicReviewCommand.make({ token }).pipe(
+    Command.map((res) =>
+      res.ok
+        ? AppMessage.PublicReviewLoaded(mapPublicReviewPayload(token, res.data))
+        : AppMessage.PublicReviewLoaded({
+            error: res.error,
+            ok: false,
+            posts: [],
+            reviewBatchId: "",
+            title: "Post Review",
+            token,
+          }),
+    ),
+  );
 
 export const mapPublicConnectPayload = (
   token: string,
