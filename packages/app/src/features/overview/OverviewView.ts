@@ -554,17 +554,21 @@ export const OverviewView = <M>(h: Html.H<M>, options: OverviewViewOptions<M>) =
                       ],
                       key: `ov-batch-${batch.id}`,
                       trailing: [
-                        batch.status === "open"
-                          ? PealButton(h, {
+                        h.div.class("flex items-center gap-2").children(
+                          batch.status !== "open" &&
+                            PealBadge(h, {
+                              label: batch.status === "completed" ? "Completed" : "Revoked",
+                              tone: batch.status === "completed" ? "success" : "neutral",
+                            }),
+                          // A completed batch's link still opens until it expires.
+                          batch.status !== "revoked" &&
+                            PealButton(h, {
                               children: ["Revoke"],
                               onPress: options.onRevokeReviewBatch(batch.id),
                               size: "sm",
                               variant: "ghost",
-                            })
-                          : PealBadge(h, {
-                              label: batch.status === "completed" ? "Completed" : "Revoked",
-                              tone: batch.status === "completed" ? "success" : "neutral",
                             }),
+                        ),
                       ],
                     }),
                   ),

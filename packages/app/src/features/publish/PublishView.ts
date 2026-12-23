@@ -1556,7 +1556,8 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
                             label: batch.status,
                             tone: batchToneMap[batch.status],
                           }),
-                          batch.status === "open" &&
+                          // A completed batch's link still opens until it expires.
+                          batch.status !== "revoked" &&
                             options.onRevokeReviewBatch !== undefined &&
                             PealButton(h, {
                               children: ["Revoke"],
