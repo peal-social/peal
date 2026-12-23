@@ -12,7 +12,6 @@ import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import type * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Predicate from "effect/Predicate";
 import * as Ref from "effect/Ref";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import {
@@ -63,24 +62,15 @@ export const StripePaymentProviderLive = PaymentProvider.toLayer(
         const creds = yield* requireStripeLayer();
         if (args.cancelImmediately) {
           yield* cancelStripeSubscriptionNow(args.stripeSubscriptionId).pipe(
-            // A canceled subscription can still be read, so a retry finds its customer again.
-            Effect.andThen(
-              GetSubscription({ subscription_exposed_id: args.stripeSubscriptionId }).pipe(
-                Effect.catchIf(isStripeAlreadyGoneError, () => Effect.succeed(null)),
-              ),
-            ),
-            Effect.flatMap((ended) => {
-              const customer = ended?.customer;
-              const customerId = Predicate.isString(customer) ? customer : customer?.id;
-
-              return customerId === undefined
+            Effect.flatMap((ended) =>
+              ended === null || ended.customerId === null
                 ? Effect.void
                 : settleStripeBalance({
-                    customerId,
-                    subscriptionId: args.stripeSubscriptionId,
+                    customerId: ended.customerId,
+                    endedSubscription: ended,
                     workspaceId: args.workspaceId,
-                  });
-            }),
+                  }),
+            ),
             Effect.provide(creds),
             Effect.provideService(HttpClient.HttpClient, httpClient),
             Effect.mapError((err) => new PaymentSyncFailed({ reason: String(err) })),
@@ -148,7 +138,7 @@ export const StripePaymentProviderLive = PaymentProvider.toLayer(
         // Once the card is gone nothing can collect the X usage billed so far.
         yield* settleStripeBalance({
           customerId: args.stripeCustomerId,
-          subscriptionId: null,
+          endedSubscription: null,
           workspaceId: args.workspaceId,
         }).pipe(
           Effect.provide(creds),

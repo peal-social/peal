@@ -13,6 +13,7 @@ import { RuntimeContext } from "alchemy/RuntimeContext";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import type * as HttpBody from "effect/http/HttpBody";
+import type * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
@@ -30,6 +31,7 @@ import {
   makePealRuntimeInMemory,
   makePublishDispatcherMemory,
 } from "../src/runtime/PealRuntime.ts";
+import type { PostHogService } from "../src/telemetry/PostHogService.ts";
 import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { runErasureOnce } from "../src/workers/ErasureWorker.ts";
 
@@ -39,45 +41,81 @@ const WEBHOOK_SECRET = "whsec_settle";
 const wsId = WorkspaceId.make("ws_settle");
 const utf8Decoder = new TextDecoder();
 
+const routeOf = (req: HttpClientRequest.HttpClientRequest): string =>
+  `${req.method} ${new URL(req.url).pathname}`;
+
 const readBody = (body: HttpBody.HttpBody): string =>
   body._tag === "Uint8Array" ? utf8Decoder.decode(body.body) : "";
 
 interface FakeInvoice {
   readonly amount: number;
+  readonly billing_reason: string;
+  readonly created: number;
   readonly id: string;
   readonly metadata: Record<string, string>;
   status: "draft" | "open" | "paid";
   readonly subscription: string | null;
 }
 
+interface FakeReply {
+  readonly body: string;
+  readonly status: number;
+}
+
+const MAX_ITEMS_PER_INVOICE = 250;
+
 /**
  * Small Stripe model: a card, one subscription, pending invoice items and invoices.
+ * One invoice takes at most 250 pending items, oldest first, and any answer to an idempotency key,
+ * server errors included, is replayed for that key.
  * Ending the subscription drops pending plan-change charges unless `invoice_now` is set, and
  * leaves usage pending on the customer, as Stripe documents.
  */
 const makeFakeStripe = () => {
   const state = {
+    /** Runs before each answer, so a test can act while a request is on its way. */
+    before: (_request: string): Effect.Effect<void> => Effect.void,
     cardDeclined: false,
     cards: ["pm_settle"],
     collectedCents: 0,
+    endedAt: null as number | null,
     invoices: [] as FakeInvoice[],
+    nowSec: 1_000,
     /** Answers `503` for the requests it matches. */
     outage: (_request: string): boolean => false,
+    pendingItems: [] as { readonly amount: number; readonly id: string }[],
     pendingProrationCents: 0,
-    pendingUsageCents: 0,
     priceId: "price_pro",
     requests: [] as string[],
+    /** Overrides the answer to the requests it matches. The answer is stored for its key. */
+    respond: (_request: string): FakeReply | null => null,
     subscriptionStatus: "active",
   };
-  const idempotent = new Map<string, FakeInvoice>();
+  const idempotent = new Map<string, FakeReply>();
+  let itemCount = 0;
 
-  const reply = (value: Schema.Json, status = 200) => ({ body: JSON.stringify(value), status });
+  const addUsage = (amount: number, count = 1) => {
+    for (let index = 0; index < count; index += 1) {
+      itemCount += 1;
+      state.pendingItems.push({ amount, id: `ii_${String(itemCount)}` });
+    }
+  };
+  const reply = (value: Schema.Json, status = 200): FakeReply => ({
+    body: JSON.stringify(value),
+    status,
+  });
   const refuse = (status: number, error: Record<string, string>) => reply({ error }, status);
   const listOf = (data: readonly Schema.Json[]) =>
     reply({ data, has_more: false, object: "list", url: "/v1/list" });
   const toJson = (invoice: FakeInvoice) => ({
+    billing_reason: invoice.billing_reason,
+    created: invoice.created,
     customer: CUSTOMER,
     id: invoice.id,
+    lines: {
+      data: invoice.amount > 0 ? [{ amount: invoice.amount, id: `il_${invoice.id}` }] : [],
+      has_more: false,
+    },
     metadata: invoice.metadata,
     object: "invoice",
     parent:
@@ -86,38 +124,55 @@ const makeFakeStripe = () => {
         : { subscription_details: { subscription: invoice.subscription } },
     status: invoice.status,
   });
-  const addDraft = (amount: number, subscription: string | null, metadata = {}): FakeInvoice => {
-    const invoice: FakeInvoice = {
-      amount,
+  const addInvoice = (
+    invoice: Pick<FakeInvoice, "amount" | "billing_reason" | "status" | "subscription"> & {
+      readonly metadata?: Record<string, string>;
+    },
+  ): FakeInvoice => {
+    state.nowSec += 1;
+    const added: FakeInvoice = {
+      metadata: {},
+      ...invoice,
+      created: state.nowSec,
       id: `in_${String(state.invoices.length + 1)}`,
-      metadata,
-      status: "draft",
-      subscription,
     };
-    state.invoices.push(invoice);
+    state.invoices.push(added);
 
-    return invoice;
+    return added;
   };
   const subscriptionJson = () => ({
     cancel_at_period_end: false,
     customer: CUSTOMER,
+    ended_at: state.endedAt,
     id: SUBSCRIPTION,
     items: { data: [{ id: "si_1", price: { id: state.priceId } }] },
     object: "subscription",
     status: state.subscriptionStatus,
   });
 
-  const layer = PublicHttpFake((req) => {
+  const answer = (req: HttpClientRequest.HttpClientRequest): FakeReply => {
     const url = new URL(req.url);
     const params = new URLSearchParams([
       ...url.searchParams,
       ...new URLSearchParams(readBody(req.body)),
     ]);
-    const route = `${req.method} ${url.pathname}`;
+    const route = routeOf(req);
     state.requests.push(route);
 
     if (state.outage(route)) {
       return refuse(503, { message: "Stripe temporarily unavailable" });
+    }
+
+    const key = req.headers["idempotency-key"] ?? "";
+    const stored = idempotent.get(key);
+    if (stored !== undefined) {
+      return stored;
+    }
+    const override = state.respond(route);
+    if (override !== null) {
+      idempotent.set(key, override);
+
+      return override;
     }
 
     if (url.pathname === `/v1/subscriptions/${SUBSCRIPTION}`) {
@@ -132,8 +187,15 @@ const makeFakeStripe = () => {
         });
       }
       state.subscriptionStatus = "canceled";
+      state.nowSec += 1;
+      state.endedAt = state.nowSec;
       if (params.get("invoice_now") === "true" && state.pendingProrationCents > 0) {
-        addDraft(state.pendingProrationCents, SUBSCRIPTION);
+        addInvoice({
+          amount: state.pendingProrationCents,
+          billing_reason: "subscription_update",
+          status: "draft",
+          subscription: SUBSCRIPTION,
+        });
       }
       state.pendingProrationCents = 0;
 
@@ -141,11 +203,7 @@ const makeFakeStripe = () => {
     }
 
     if (route === "GET /v1/invoiceitems") {
-      return listOf(
-        state.pendingUsageCents > 0
-          ? [{ amount: state.pendingUsageCents, id: `ii_${String(state.invoices.length)}` }]
-          : [],
-      );
+      return listOf(state.pendingItems.toReversed().slice(0, Number(params.get("limit"))));
     }
 
     if (route === "GET /v1/invoices") {
@@ -155,24 +213,27 @@ const makeFakeStripe = () => {
     }
 
     if (route === "POST /v1/invoices") {
-      const key = req.headers["idempotency-key"] ?? "";
-      const invoice =
-        idempotent.get(key) ??
-        addDraft(
-          state.pendingUsageCents,
-          null,
-          Object.fromEntries(
-            [...params].flatMap(([name, value]) => {
-              const field = /^metadata\[(.+)\]$/u.exec(name)?.[1];
+      const taken = state.pendingItems.splice(0, MAX_ITEMS_PER_INVOICE);
+      const created = reply(
+        toJson(
+          addInvoice({
+            amount: taken.reduce((sum, item) => sum + item.amount, 0),
+            billing_reason: "manual",
+            metadata: Object.fromEntries(
+              [...params].flatMap(([name, value]) => {
+                const field = /^metadata\[(.+)\]$/u.exec(name)?.[1];
 
-              return field === undefined ? [] : [[field, value]];
-            }),
-          ),
-        );
-      idempotent.set(key, invoice);
-      state.pendingUsageCents = 0;
+                return field === undefined ? [] : [[field, value]];
+              }),
+            ),
+            status: "draft",
+            subscription: null,
+          }),
+        ),
+      );
+      idempotent.set(key, created);
 
-      return reply(toJson(invoice));
+      return created;
     }
 
     const [, invoiceId, action] =
@@ -207,9 +268,13 @@ const makeFakeStripe = () => {
     }
 
     return reply({});
-  });
+  };
 
-  return { layer, state };
+  const layer = PublicHttpFake((req) =>
+    Effect.suspend(() => state.before(routeOf(req))).pipe(Effect.map(() => answer(req))),
+  );
+
+  return { addInvoice, addUsage, layer, state };
 };
 
 const makeHarness = () => {
@@ -320,17 +385,17 @@ const cancelNow = Effect.gen(function* () {
 
 describe("Final Stripe settlement", () => {
   it.effect("charges pending usage and plan changes when a subscription ends immediately", () => {
-    const { layer, state } = makeHarness();
+    const { addUsage, layer, state } = makeHarness();
 
     return Effect.gen(function* () {
-      state.pendingUsageCents = 640;
+      addUsage(640);
       state.pendingProrationCents = 7000;
 
       yield* cancelNow;
 
       expect(state.subscriptionStatus).toBe("canceled");
       expect(state.collectedCents).toBe(7640);
-      expect(state.pendingUsageCents).toBe(0);
+      expect(state.pendingItems).toEqual([]);
     }).pipe(Effect.provide(layer), StripeRetry.none);
   });
 
@@ -346,10 +411,10 @@ describe("Final Stripe settlement", () => {
   });
 
   it.effect("finishes an interrupted settlement on retry without charging twice", () => {
-    const { layer, state } = makeHarness();
+    const { addUsage, layer, state } = makeHarness();
 
     return Effect.gen(function* () {
-      state.pendingUsageCents = 640;
+      addUsage(640);
       state.pendingProrationCents = 7000;
 
       state.outage = (request) => request.endsWith("/finalize");
@@ -366,10 +431,10 @@ describe("Final Stripe settlement", () => {
   });
 
   it.effect("leaves the invoice open and still cancels when the card is declined", () => {
-    const { layer, state } = makeHarness();
+    const { addUsage, layer, state } = makeHarness();
 
     return Effect.gen(function* () {
-      state.pendingUsageCents = 640;
+      addUsage(640);
       state.cardDeclined = true;
 
       expect((yield* cancelNow).canceled).toBe(true);
@@ -380,18 +445,12 @@ describe("Final Stripe settlement", () => {
   });
 
   it.effect("charges pending usage before saved cards are detached", () => {
-    const { layer, state } = makeHarness();
+    const { addInvoice, addUsage, layer, state } = makeHarness();
 
     return Effect.gen(function* () {
       const payments = yield* PaymentProvider;
-      state.pendingUsageCents = 640;
-      state.invoices.push({
-        amount: 2900,
-        id: "in_unrelated",
-        metadata: {},
-        status: "open",
-        subscription: null,
-      });
+      addUsage(640);
+      addInvoice({ amount: 2900, billing_reason: "manual", status: "open", subscription: null });
 
       yield* payments.detachPaymentMethods({ stripeCustomerId: CUSTOMER, workspaceId: wsId });
 
@@ -401,13 +460,123 @@ describe("Final Stripe settlement", () => {
     }).pipe(Effect.provide(layer), StripeRetry.none);
   });
 
+  it.effect("invoices and charges every pending item, however many there are", () => {
+    const { addUsage, layer, state } = makeHarness();
+
+    return Effect.gen(function* () {
+      const payments = yield* PaymentProvider;
+      addUsage(2, 2_000);
+
+      yield* payments.detachPaymentMethods({ stripeCustomerId: CUSTOMER, workspaceId: wsId });
+
+      expect(state.pendingItems).toEqual([]);
+      expect(state.collectedCents).toBe(4_000);
+      expect(state.cards).toEqual([]);
+    }).pipe(Effect.provide(layer), StripeRetry.none);
+  });
+
+  it.effect("keeps the card until a very long list of pending items is charged", () => {
+    const { addUsage, layer, state } = makeHarness();
+
+    return Effect.gen(function* () {
+      const payments = yield* PaymentProvider;
+      const detach = payments.detachPaymentMethods({
+        stripeCustomerId: CUSTOMER,
+        workspaceId: wsId,
+      });
+      addUsage(2, 6_000);
+
+      expect((yield* Effect.exit(detach))._tag).toBe("Failure");
+      expect(state.cards).toEqual(["pm_settle"]);
+      expect(state.collectedCents).toBe(10_000);
+      yield* TestClock.adjust("1 minute");
+      yield* detach;
+
+      expect(state.collectedCents).toBe(12_000);
+      expect(state.cards).toEqual([]);
+    }).pipe(Effect.provide(layer), StripeRetry.none);
+  });
+
+  it.effect("stops when Stripe leaves the pending items off a new invoice", () => {
+    const { addUsage, layer, state } = makeHarness();
+
+    return Effect.gen(function* () {
+      addUsage(0, 300);
+
+      yield* cancelNow;
+
+      expect(state.invoices).toHaveLength(1);
+    }).pipe(Effect.provide(layer), StripeRetry.none);
+  });
+
+  for (const { code, status } of [
+    { code: "idempotency_key_in_use", status: 409 },
+    { code: "lock_timeout", status: 429 },
+  ]) {
+    it.effect(`retries when another request holds the invoice (${code})`, () => {
+      const { addUsage, layer, state } = makeHarness();
+
+      return Effect.gen(function* () {
+        const payments = yield* PaymentProvider;
+        const detach = payments.detachPaymentMethods({
+          stripeCustomerId: CUSTOMER,
+          workspaceId: wsId,
+        });
+        addUsage(640);
+        state.respond = (request) =>
+          request === "POST /v1/invoices"
+            ? {
+                body: JSON.stringify({
+                  error: { code, message: "Busy", type: "invalid_request_error" },
+                }),
+                status,
+              }
+            : null;
+
+        expect((yield* Effect.exit(detach))._tag).toBe("Failure");
+        expect(state.cards).toEqual(["pm_settle"]);
+        state.respond = () => null;
+        yield* TestClock.adjust("1 minute");
+        yield* detach;
+
+        expect(state.collectedCents).toBe(640);
+      }).pipe(Effect.provide(layer), StripeRetry.none);
+    });
+  }
+
+  it.effect("charges an unpaid renewal but not an upgrade that was never granted", () => {
+    const { addInvoice, addUsage, layer, state } = makeHarness();
+
+    return Effect.gen(function* () {
+      const unpaid = { status: "open" as const, subscription: SUBSCRIPTION };
+      addInvoice({ ...unpaid, amount: 2_900, billing_reason: "subscription_cycle" });
+      addInvoice({ ...unpaid, amount: 7_000, billing_reason: "subscription_update" });
+      // A renewal at the price of the plan the workspace never got.
+      addInvoice({ ...unpaid, amount: 9_900, billing_reason: "subscription_cycle" });
+      addUsage(640);
+      state.pendingProrationCents = 100;
+
+      yield* cancelNow;
+      yield* cancelNow;
+
+      expect(state.collectedCents).toBe(2_900 + 640 + 100);
+      expect(state.invoices.map((invoice) => invoice.status)).toEqual([
+        "paid",
+        "open",
+        "open",
+        "paid",
+        "paid",
+      ]);
+    }).pipe(Effect.provide(layer), StripeRetry.none);
+  });
+
   it.effect("settles before detaching cards when a billing account is closed", () => {
-    const { drain, layer, state } = makeHarness();
+    const { addUsage, drain, layer, state } = makeHarness();
 
     return Effect.gen(function* () {
       const peal = yield* PealApi.Client;
       const headers = yield* seedPlan("scale");
-      state.pendingUsageCents = 640;
+      addUsage(640);
       state.pendingProrationCents = 7000;
 
       yield* peal.CloseBillingAccount(new CloseBillingAccount({ workspaceId: wsId }), { headers });
@@ -424,12 +593,12 @@ describe("Final Stripe settlement", () => {
   });
 
   it.effect("charges usage left pending when a cancelled plan reaches its end", () => {
-    const { drain, layer, state } = makeHarness();
+    const { addUsage, drain, layer, state } = makeHarness();
 
     return Effect.gen(function* () {
       yield* seedPlan("pro");
       yield* drain;
-      state.pendingUsageCents = 640;
+      addUsage(640);
       state.subscriptionStatus = "canceled";
 
       const ended = {
@@ -454,13 +623,13 @@ describe("Final Stripe settlement", () => {
 
 describe("Workspace erasure and Stripe", () => {
   it.effect("settles what is owed before it detaches cards", () => {
-    const { layer, state } = makeHarness();
+    const { addUsage, layer, state } = makeHarness();
 
     return Effect.gen(function* () {
       const store = yield* OperationalStore;
       yield* seedPlan("scale");
       yield* enqueueErasure;
-      state.pendingUsageCents = 640;
+      addUsage(640);
       state.pendingProrationCents = 7000;
 
       expect((yield* runErasureOnce()).erasedWorkspaces).toBe(1);
@@ -473,12 +642,12 @@ describe("Workspace erasure and Stripe", () => {
   });
 
   it.effect("goes ahead when the card is declined", () => {
-    const { layer, state } = makeHarness();
+    const { addUsage, layer, state } = makeHarness();
 
     return Effect.gen(function* () {
       yield* seedPlan("scale");
       yield* enqueueErasure;
-      state.pendingUsageCents = 640;
+      addUsage(640);
       state.cardDeclined = true;
 
       expect((yield* runErasureOnce()).erasedWorkspaces).toBe(1);
@@ -490,12 +659,12 @@ describe("Workspace erasure and Stripe", () => {
   });
 
   it.effect("retries a failing settlement, then erases without it on the last attempt", () => {
-    const { layer, state } = makeHarness();
+    const { addUsage, layer, state } = makeHarness();
 
     return Effect.gen(function* () {
       yield* seedPlan("scale");
       yield* enqueueErasure;
-      state.pendingUsageCents = 640;
+      addUsage(640);
       state.outage = (request) => request.includes("/v1/invoice");
 
       for (let attempt = 1; attempt < 5; attempt += 1) {
@@ -530,6 +699,121 @@ describe("Workspace erasure and Stripe", () => {
       expect((yield* runErasureOnce()).erasedWorkspaces).toBe(1);
 
       expect(state.subscriptionStatus).toBe("canceled");
+    }).pipe(Effect.provide(layer), StripeRetry.none);
+  });
+
+  it.effect("collects usage after Stripe stored a server error for the first try", () => {
+    const { addUsage, layer, state } = makeHarness();
+
+    return Effect.gen(function* () {
+      yield* seedPlan("scale");
+      yield* enqueueErasure;
+      addUsage(640);
+      state.respond = (request) =>
+        request === "POST /v1/invoices"
+          ? {
+              body: JSON.stringify({ error: { message: "Server error", type: "api_error" } }),
+              status: 500,
+            }
+          : null;
+
+      expect((yield* runErasureOnce()).failedErasures).toBe(1);
+      state.respond = () => null;
+      yield* TestClock.adjust("1 minute");
+      expect((yield* runErasureOnce()).erasedWorkspaces).toBe(1);
+
+      expect(state.collectedCents).toBe(640);
+    }).pipe(Effect.provide(layer), StripeRetry.none);
+  });
+
+  it.effect("starts a new round when the worker stops during its last attempt", () => {
+    const { layer, state } = makeHarness();
+
+    return Effect.gen(function* () {
+      const store = yield* OperationalStore;
+      yield* seedPlan("scale");
+      yield* enqueueErasure;
+      state.outage = () => true;
+      for (let attempt = 1; attempt < 5; attempt += 1) {
+        expect((yield* runErasureOnce()).failedErasures).toBe(1);
+        yield* TestClock.adjust("1 hour");
+      }
+
+      // The fifth attempt is claimed, then its worker disappears.
+      expect((yield* store.claimDueJobs("erasure", 1))[0]?.attempts).toBe(5);
+      state.outage = () => false;
+      yield* TestClock.adjust("5 minutes");
+      expect((yield* runErasureOnce()).erasedWorkspaces).toBe(0);
+      expect((yield* store.getJob(`erase_${wsId}`))?.status).toBe("pending");
+      yield* TestClock.adjust("1 hour");
+      expect((yield* runErasureOnce()).erasedWorkspaces).toBe(1);
+
+      expect(state.subscriptionStatus).toBe("canceled");
+      expect(state.cards).toEqual([]);
+    }).pipe(Effect.provide(layer), StripeRetry.none);
+  });
+
+  it.effect("stores nothing when the workspace is erased while a webhook settles", () => {
+    const { addUsage, layer, state } = makeHarness();
+
+    return Effect.gen(function* () {
+      const store = yield* OperationalStore;
+      const context = yield* Effect.context<OperationalStore | PostHogService>();
+      yield* seedPlan("pro");
+      yield* enqueueErasure;
+      addUsage(640);
+
+      let erased = 0;
+      let started = false;
+      state.before = (request) => {
+        if (started || request !== "POST /v1/invoices") {
+          return Effect.void;
+        }
+        started = true;
+
+        return runErasureOnce().pipe(
+          Effect.map((summary) => {
+            erased = summary.erasedWorkspaces;
+          }),
+          Effect.provideContext(context),
+        );
+      };
+      const outcome = yield* deliverWebhook("evt_race", "customer.subscription.deleted", {
+        customer: CUSTOMER,
+        id: SUBSCRIPTION,
+        metadata: { workspaceId: wsId },
+        status: "canceled",
+      });
+
+      expect(erased).toBe(1);
+      expect(outcome.handled).toBe(false);
+      const billing = yield* store.getWorkspaceBilling(wsId);
+      const audits = yield* store.listAuditEvents(wsId);
+      const logs = yield* store.listDeveloperLogs(wsId);
+      expect(billing).toBeNull();
+      expect(audits).toEqual([]);
+      expect(logs).toEqual([]);
+      expect(state.collectedCents).toBe(640);
+    }).pipe(Effect.provide(layer), StripeRetry.none);
+  });
+
+  it.effect("ignores a late subscription update when no billing exists", () => {
+    const { layer, state } = makeHarness();
+
+    return Effect.gen(function* () {
+      const store = yield* OperationalStore;
+      state.subscriptionStatus = "canceled";
+
+      const outcome = yield* deliverWebhook("evt_late_update", "customer.subscription.updated", {
+        customer: CUSTOMER,
+        id: SUBSCRIPTION,
+        metadata: { workspaceId: wsId },
+        status: "active",
+      });
+
+      expect(outcome.handled).toBe(false);
+      const billing = yield* store.getWorkspaceBilling(wsId);
+      expect(billing).toBeNull();
     }).pipe(Effect.provide(layer), StripeRetry.none);
   });
 

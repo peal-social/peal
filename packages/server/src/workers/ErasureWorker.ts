@@ -13,6 +13,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { SqlClient } from "effect/sql/SqlClient";
 import { PealBetterAuth } from "../auth/EnterpriseAuth.ts";
+import type { EndedStripeSubscription } from "../billing/StripeSettlement.ts";
 import {
   cancelStripeSubscriptionNow,
   isStripeAlreadyGoneError,
@@ -21,7 +22,7 @@ import {
 import { ServerConfig } from "../config/ServerConfig.ts";
 import type { OperationalStoreError } from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
-import { DEFAULT_JOB_LEASE_MS } from "../db/OperationalStoreTypes.ts";
+import { DEFAULT_JOB_LEASE_MS, ERASURE_ROUND_DELAY_MS } from "../db/OperationalStoreTypes.ts";
 import { PlatformStore } from "../db/PlatformStore.ts";
 import { PLATFORM_STORE_TABLE_COUNT } from "../db/PlatformStoreDdl.ts";
 import { MediaStorage } from "../media/MediaStorage.ts";
@@ -94,7 +95,7 @@ const cancelWorkspaceStripeBilling = (
     });
     const client = maybePublicHttp.value.client;
 
-    const cancelSub =
+    const endSubscription =
       billing.stripeSubscriptionId !== null && billing.stripeSubscriptionId.length > 0
         ? cancelStripeSubscriptionNow(billing.stripeSubscriptionId).pipe(
             Effect.provide(creds),
@@ -106,14 +107,14 @@ const cancelWorkspaceStripeBilling = (
                 }),
             ),
           )
-        : Effect.void;
+        : Effect.succeed(null);
 
     const customerId = billing.stripeCustomerId ?? "";
-    const settle =
+    const settle = (ended: EndedStripeSubscription | null) =>
       customerId.length > 0
         ? settleStripeBalance({
             customerId,
-            subscriptionId: billing.stripeSubscriptionId,
+            endedSubscription: ended,
             workspaceId,
           }).pipe(
             Effect.provide(creds),
@@ -177,8 +178,8 @@ const cancelWorkspaceStripeBilling = (
           )
         : Effect.void;
 
-    yield* cancelSub;
-    yield* settle;
+    const endedSubscription = yield* endSubscription;
+    yield* settle(endedSubscription);
     yield* detachMethods;
   });
 
@@ -724,40 +725,25 @@ export const runErasureOnce = (
               worker: "erasure",
               workspaceId: parsed.workspaceId,
             });
-            yield* store
-              .failJob(
-                job.id,
-                outcome.failure.reason,
-                canRetry ? nowMs + backoffMs : null,
-                job.attempts,
-              )
-              .pipe(
-                catchAndWarnWorkerFailure({
-                  entityId: job.id,
-                  message: "Failed to update failed erasure job state",
-                  operation: "fail_job",
-                  worker: "erasure",
-                  workspaceId: parsed.workspaceId,
-                }),
-              );
-            if (!canRetry) {
-              // An erasure request never expires: start a new round once this one ran out.
-              yield* enqueueContinuationJob(store, {
-                ...(parsed.actorUserId !== undefined ? { actorUserId: parsed.actorUserId } : {}),
-                delayMs: MAX_ERASURE_BACKOFF_MS,
-                jobId: job.id,
-                memberUserIds: parsed.memberUserIds ?? [],
+            // An erasure request never expires: a job that ran out of attempts starts a new round.
+            yield* (
+              canRetry
+                ? store.failJob(job.id, outcome.failure.reason, nowMs + backoffMs, job.attempts)
+                : store.restartJob(
+                    job.id,
+                    outcome.failure.reason,
+                    nowMs + ERASURE_ROUND_DELAY_MS,
+                    job.attempts,
+                  )
+            ).pipe(
+              catchAndWarnWorkerFailure({
+                entityId: job.id,
+                message: "Failed to update failed erasure job state",
+                operation: "fail_job",
+                worker: "erasure",
                 workspaceId: parsed.workspaceId,
-              }).pipe(
-                catchAndWarnWorkerFailure({
-                  entityId: job.id,
-                  message: "Failed to schedule another round of erasure attempts",
-                  operation: "enqueue_erasure_retry",
-                  worker: "erasure",
-                  workspaceId: parsed.workspaceId,
-                }),
-              );
-            }
+              }),
+            );
             failedErasures += 1;
 
             return;

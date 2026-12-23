@@ -701,6 +701,19 @@ export const processStripeWebhook = (input: {
             const currentEntitlements = yield* peal.WorkspaceEntitlements.get(workspaceId, {
               headers,
             }).pipe(Effect.orElseSucceed(() => null));
+            // No billing is stored for this workspace, so it was erased and has no plan to end.
+            if (
+              existingBilling === null &&
+              currentEntitlements === null &&
+              isUnpaidOrInactiveSubscriptionStatus(status)
+            ) {
+              return {
+                eventId: event.id,
+                eventType: event.type,
+                handled: false,
+                workspaceId,
+              };
+            }
             const existingPaidTier: PlanTier =
               currentEntitlements !== null &&
               (currentEntitlements.tier === "pro" ||
@@ -836,7 +849,7 @@ export const processStripeWebhook = (input: {
             ) {
               yield* settleStripeBalance({
                 customerId: effectiveCustomerId,
-                subscriptionId: null,
+                endedSubscription: null,
                 workspaceId,
               }).pipe(
                 Effect.provide(
@@ -923,28 +936,41 @@ export const processStripeWebhook = (input: {
           }
 
           if (syncedTier !== null) {
-            yield* store
-              .upsertWorkspaceBilling({
-                billingEnabled: config.billingEnabled,
-                byoXAppConfigured: existingBilling?.byoXAppConfigured ?? false,
-                ...(event.created !== undefined ? { lastStripeEventCreated: event.created } : {}),
-                stripeCustomerId: stripeCustomerId ?? existingBilling?.stripeCustomerId ?? null,
-                stripeSubscriptionId:
-                  event.type === "customer.subscription.deleted"
-                    ? null
-                    : (stripeSubscriptionId ?? existingBilling?.stripeSubscriptionId ?? null),
-                tier: syncedTier,
-                workspaceId,
-              })
-              .pipe(
-                Effect.catch((err) =>
-                  failStripeWebhook(
-                    500,
-                    "billing_store",
-                    `Failed to persist workspace billing snapshot: ${err.reason}`,
-                  ),
+            const snapshot = {
+              billingEnabled: config.billingEnabled,
+              byoXAppConfigured: existingBilling?.byoXAppConfigured ?? false,
+              ...(event.created !== undefined ? { lastStripeEventCreated: event.created } : {}),
+              stripeCustomerId: stripeCustomerId ?? existingBilling?.stripeCustomerId ?? null,
+              stripeSubscriptionId:
+                event.type === "customer.subscription.deleted"
+                  ? null
+                  : (stripeSubscriptionId ?? existingBilling?.stripeSubscriptionId ?? null),
+              tier: syncedTier,
+              workspaceId,
+            };
+            const stored = yield* (
+              existingBilling === null
+                ? store.upsertWorkspaceBilling(snapshot).pipe(Effect.as(true))
+                : store.updateWorkspaceBilling(snapshot)
+            ).pipe(
+              Effect.catch((err) =>
+                failStripeWebhook(
+                  500,
+                  "billing_store",
+                  `Failed to persist workspace billing snapshot: ${err.reason}`,
                 ),
-              );
+              ),
+            );
+            // The row is gone when the workspace was erased while Stripe answered. Nothing may be
+            // stored for it again.
+            if (!stored) {
+              return {
+                eventId: event.id,
+                eventType: event.type,
+                handled: false,
+                workspaceId,
+              };
+            }
           }
 
           if (handled) {

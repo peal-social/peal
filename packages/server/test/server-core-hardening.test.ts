@@ -1578,23 +1578,24 @@ describe("StripeWebhook hardening (payment_method.detached, upsert propagation, 
           OperationalStore,
           Effect.gen(function* () {
             const inner = yield* OperationalStore;
+            const beforeBillingWrite = Effect.gen(function* () {
+              if (pauseUpsertEntered !== null && pauseUpsertGate !== null) {
+                yield* Deferred.succeed(pauseUpsertEntered, undefined);
+                yield* Deferred.await(pauseUpsertGate);
+              }
+              if (failUpsertBilling) {
+                return yield* new OperationalStoreError({
+                  reason: "Simulated billing upsert PG error",
+                });
+              }
+            });
 
             return {
               ...inner,
+              updateWorkspaceBilling: (snapshot) =>
+                Effect.andThen(beforeBillingWrite, inner.updateWorkspaceBilling(snapshot)),
               upsertWorkspaceBilling: (snapshot) =>
-                Effect.gen(function* () {
-                  if (pauseUpsertEntered !== null && pauseUpsertGate !== null) {
-                    yield* Deferred.succeed(pauseUpsertEntered, undefined);
-                    yield* Deferred.await(pauseUpsertGate);
-                  }
-                  if (failUpsertBilling) {
-                    return yield* new OperationalStoreError({
-                      reason: "Simulated billing upsert PG error",
-                    });
-                  }
-
-                  return yield* inner.upsertWorkspaceBilling(snapshot);
-                }),
+                Effect.andThen(beforeBillingWrite, inner.upsertWorkspaceBilling(snapshot)),
             };
           }),
         ).pipe(Layer.provide(OperationalStoreMemory));
