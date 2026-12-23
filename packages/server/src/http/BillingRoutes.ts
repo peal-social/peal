@@ -14,7 +14,10 @@ import type * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { AuthService } from "../auth/AuthService.ts";
-import { isStripeAlreadyGoneError } from "../billing/StripeSettlement.ts";
+import {
+  isStripeAlreadyGoneError,
+  isStripeSubscriptionPaidUp,
+} from "../billing/StripeSettlement.ts";
 import type { ServerConfigValues } from "../config/ServerConfig.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
@@ -151,7 +154,23 @@ const tryStartPlanSwitchPortalSession = (input: {
     }
 
     const firstItem = existingSub.items?.data?.[0];
-    const isPlanChange = firstItem !== undefined && firstItem.price?.id !== input.targetPriceId;
+    const isOtherPlan = firstItem !== undefined && firstItem.price?.id !== input.targetPriceId;
+    // Stripe credits the rest of the old plan at its full price, even when nobody paid for it. The
+    // owner pays the open invoice on the portal homepage before switching again.
+    const isPlanChange =
+      isOtherPlan &&
+      existingSub.status !== "past_due" &&
+      existingSub.status !== "unpaid" &&
+      (yield* isStripeSubscriptionPaidUp(input.existingSubscriptionId).pipe(
+        Effect.provide(input.stripeCredsLayer),
+        Effect.provideService(HttpClient.HttpClient, input.publicHttp.client),
+        Effect.mapError((err) =>
+          HttpServerResponse.jsonUnsafe(
+            { error: `Failed to verify existing Stripe invoices: ${String(err)}` },
+            { status: 502 },
+          ),
+        ),
+      ));
     const flowData: CreateBillingPortalSessionRequestFlowData | undefined = isPlanChange
       ? {
           after_completion: {
@@ -287,7 +306,7 @@ export const BillingRoutes = HttpRouter.use(
         // When a workspace already has a non-terminal Stripe subscription, NEVER create a second
         // Checkout subscription (which would double-bill). Open a Stripe-hosted Billing Portal
         // confirmation flow (`subscription_update_confirm`) for plan changes, or the general
-        // portal homepage when already on the target price.
+        // portal homepage when already on the target price or when an invoice is still unpaid.
         if (existingCustomerId !== null && existingSubscriptionId !== null) {
           const planSwitch = yield* tryStartPlanSwitchPortalSession({
             cancelUrl,

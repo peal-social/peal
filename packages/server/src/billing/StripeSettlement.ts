@@ -4,12 +4,17 @@ import type { Invoice } from "@distilled.cloud/stripe/stripe";
 import {
   CreateInvoice,
   CreateInvoiceFinalize,
+  CreateInvoiceitem,
   CreateInvoicePay,
+  CreateInvoiceVoid,
   DeleteSubscription,
+  GetCustomer,
   GetCustomerPaymentMethods,
   GetInvoiceitems,
+  GetInvoiceLines,
   GetInvoices,
   GetSubscription,
+  GetSubscriptions,
 } from "@distilled.cloud/stripe/stripe";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -78,8 +83,13 @@ const isWorthRetrying = (error: StripeOpError): boolean => {
   );
 };
 
+const idOf = (reference: string | { readonly id: string } | null | undefined): string | null =>
+  Predicate.isString(reference) ? reference : (reference?.id ?? null);
+
 export interface EndedStripeSubscription {
   readonly customerId: string | null;
+  /** The card that paid for the plan. */
+  readonly defaultCardId: string | null;
   /** When the subscription ended, in seconds since the Unix epoch. */
   readonly endedAt: number | null;
   readonly id: string;
@@ -103,53 +113,116 @@ export const cancelStripeSubscriptionNow = (
       GetSubscription({ subscription_exposed_id: subscriptionId }),
     ),
     Effect.map((ended) => ({
-      customerId: Predicate.isString(ended.customer)
-        ? ended.customer
-        : (ended.customer?.id ?? null),
+      customerId: idOf(ended.customer),
+      defaultCardId: idOf(ended.default_payment_method),
       endedAt: ended.ended_at,
       id: subscriptionId,
     })),
     Effect.catchIf(isStripeAlreadyGoneError, () => Effect.succeed(null)),
   );
 
-const invoiceSubscriptionId = (invoice: Invoice): string | null => {
-  const subscription = invoice.parent?.subscription_details?.subscription;
+/** The invoices of a subscription, newest first. */
+const listSubscriptionInvoices = (subscriptionId: string) =>
+  GetInvoices({ limit: 100, subscription: subscriptionId }).pipe(
+    Effect.map((listed): readonly Invoice[] => listed.data ?? []),
+  );
 
-  return Predicate.isString(subscription) ? subscription : (subscription?.id ?? null);
-};
+const isUnpaid = (invoice: Invoice): boolean =>
+  invoice.status !== "paid" && invoice.status !== "void";
+
+/** A first payment or a renewal the customer paid in full, whatever happened before it. */
+const startsPaidPeriod = (invoice: Invoice): boolean =>
+  invoice.status === "paid" &&
+  invoice.amount_paid > 0 &&
+  (invoice.billing_reason === "subscription_create" ||
+    invoice.billing_reason === "subscription_cycle");
 
 /**
- * Picks the unpaid invoices of an ended subscription that pay for service Peal gave.
- *
- * Peal never grants an upgrade whose invoice is unpaid, so that invoice is not due. Neither is
- * anything Stripe billed for the higher plan between it and the end of the subscription.
+ * Whether the customer paid for the plan a subscription is on now: its newest invoice is paid, and
+ * so is every other one since the last paid period began. The status alone does not say so. Stripe
+ * reports `active` while a charge is still running, and again after a credit for a plan that was
+ * never paid.
  */
-const invoicesDueFor = (
-  subscription: EndedStripeSubscription,
-  unpaidInvoices: readonly Invoice[],
-): readonly Invoice[] => {
-  const invoices = unpaidInvoices.filter(
-    (invoice) => invoiceSubscriptionId(invoice) === subscription.id,
-  );
-  const endedAt = subscription.endedAt ?? Number.POSITIVE_INFINITY;
-  const unpaidUpgradeAt = invoices
-    .filter((invoice) => invoice.billing_reason === "subscription_update")
-    .reduce((earliest, invoice) => Math.min(earliest, invoice.created), endedAt);
+export const isStripeSubscriptionPaidUp = (
+  subscriptionId: string,
+): Effect.Effect<boolean, StripeOpError, StripeOpContext> =>
+  listSubscriptionInvoices(subscriptionId).pipe(
+    Effect.map((invoices) => {
+      const [newest] = invoices;
+      const paidPeriod = invoices.findIndex(startsPaidPeriod);
+      const current = paidPeriod === -1 ? invoices : invoices.slice(0, paidPeriod);
 
-  return invoices.filter(
-    (invoice) => !(invoice.created >= unpaidUpgradeAt && invoice.created < endedAt),
+      return newest === undefined || (newest.status === "paid" && !current.some(isUnpaid));
+    }),
   );
-};
+
+interface SortedUnpaidInvoices {
+  readonly due: readonly Invoice[];
+  readonly neverGranted: readonly Invoice[];
+}
+
+/**
+ * Sorts the unpaid invoices of an ended subscription, oldest first.
+ *
+ * Peal never grants an upgrade whose invoice is unpaid. That invoice is not due, and neither is
+ * anything Stripe billed for the higher plan until the customer paid a whole period or the
+ * subscription ended.
+ */
+const sortUnpaidInvoices =
+  (subscriptionEndedAt: number | null) =>
+  (newestFirst: readonly Invoice[]): SortedUnpaidInvoices => {
+    const endedAt = subscriptionEndedAt ?? Number.POSITIVE_INFINITY;
+    const due: Invoice[] = [];
+    const neverGranted: Invoice[] = [];
+    let isUpgradeHeld = false;
+
+    for (const invoice of newestFirst.toReversed()) {
+      if (invoice.created >= endedAt || startsPaidPeriod(invoice)) {
+        isUpgradeHeld = false;
+      } else if (invoice.billing_reason === "subscription_update" && isUnpaid(invoice)) {
+        isUpgradeHeld = true;
+      }
+      if (invoice.status === "draft" || invoice.status === "open") {
+        (isUpgradeHeld ? neverGranted : due).push(invoice);
+      }
+    }
+
+    return { due, neverGranted };
+  };
+
+/** Adds up the X usage on an invoice. Everything else on it bills the plan. */
+const usageCentsOn = (invoiceId: string) =>
+  Effect.gen(function* () {
+    let usageCents = 0;
+    let startingAfter: string | undefined;
+
+    do {
+      const page = yield* GetInvoiceLines({
+        invoice: invoiceId,
+        limit: 100,
+        ...(startingAfter !== undefined ? { starting_after: startingAfter } : {}),
+      });
+      const lines = page.data ?? [];
+      for (const line of lines) {
+        if (line.parent?.invoice_item_details?.proration === false) {
+          usageCents += line.amount;
+        }
+      }
+      startingAfter = page.has_more ? lines.at(-1)?.id : undefined;
+    } while (startingAfter !== undefined);
+
+    return usageCents;
+  });
 
 /**
  * Charges what a customer still owes before Peal lets go of the subscription or the card:
  * pending X usage, unpaid invoices of `endedSubscription`, and earlier settlements that were
- * interrupted.
+ * interrupted. The default card is charged first, then the other saved cards when it is declined.
  *
  * Safe to repeat: Stripe puts a pending item on one invoice only and never charges a paid invoice
  * again, and invoices left half done are picked up again. Fails only when a later try can work. A
- * declined card leaves the invoice open in Stripe, so an unpaid bill never blocks a cancellation, a
- * card removal or an erasure.
+ * bill every card declines stays open in Stripe, so it never blocks a cancellation, a card removal
+ * or an erasure.
  */
 export const settleStripeBalance = (input: {
   readonly customerId: string;
@@ -166,6 +239,36 @@ export const settleStripeBalance = (input: {
             workspaceId: input.workspaceId,
           }),
         );
+
+  /** The cards to try, in order: the one that pays the plan, the customer's default, the others. */
+  const listCards = Effect.gen(function* () {
+    const saved = yield* GetCustomerPaymentMethods({ customer: input.customerId, limit: 100 });
+    const savedIds = (saved.data ?? []).map((card) => card.id);
+    if (savedIds.length <= 1) {
+      return savedIds;
+    }
+
+    const [customer, subscriptions] = yield* Effect.all(
+      [
+        GetCustomer({ customer: input.customerId }),
+        GetSubscriptions({ customer: input.customerId, limit: 1, status: "all" }),
+      ],
+      { concurrency: 2 },
+    );
+    const planCardId =
+      input.endedSubscription === null
+        ? idOf(subscriptions.data?.[0]?.default_payment_method)
+        : input.endedSubscription.defaultCardId;
+    const customerCardId =
+      "invoice_settings" in customer
+        ? idOf(customer.invoice_settings?.default_payment_method)
+        : null;
+    const defaults = [planCardId, customerCardId].filter(
+      (cardId): cardId is string => cardId !== null && savedIds.includes(cardId),
+    );
+
+    return [...new Set([...defaults, ...savedIds])];
+  });
 
   /** Returns `false` when items are still pending after the most invoices one try may create. */
   const invoicePendingItems = (cardId: string) =>
@@ -211,7 +314,35 @@ export const settleStripeBalance = (input: {
       }
     });
 
-  const collect = (invoice: Invoice, cardId: string) =>
+  /**
+   * Cancels the bill for a plan Peal never gave. The X usage Stripe put on it is owed all the same,
+   * so it goes back to the pending items first.
+   */
+  const releaseNeverGranted = (invoice: Invoice) =>
+    Effect.gen(function* () {
+      const invoiceId = invoice.id;
+      if (invoiceId === undefined) {
+        return;
+      }
+
+      const usageCents = yield* usageCentsOn(invoiceId);
+      if (usageCents > 0) {
+        yield* CreateInvoiceitem({
+          amount: usageCents,
+          currency: "usd",
+          customer: input.customerId,
+          description: "Peal X API overage",
+          idempotencyKey: `unpaid-upgrade-usage:${invoiceId}`,
+          metadata: { workspaceId: input.workspaceId },
+        });
+      }
+      if (invoice.status === "draft") {
+        yield* CreateInvoiceFinalize({ auto_advance: false, invoice: invoiceId });
+      }
+      yield* CreateInvoiceVoid({ invoice: invoiceId });
+    }).pipe(Effect.catch(leaveUnpaid(invoice.id ?? null)));
+
+  const collect = (invoice: Invoice, cardIds: readonly string[]) =>
     Effect.gen(function* () {
       const invoiceId = invoice.id;
       if (invoiceId === undefined) {
@@ -224,23 +355,42 @@ export const settleStripeBalance = (input: {
         return;
       }
 
-      yield* CreateInvoicePay({ invoice: invoiceId }).pipe(
-        // Without a default card on the invoice or its subscription, charge the saved one.
-        Effect.catchIf(
-          (error) => error._tag === "InvalidRequestError" && !isWorthRetrying(error),
-          () => CreateInvoicePay({ invoice: invoiceId, payment_method: cardId }),
-        ),
-      );
+      let refusal: StripeOpError | null = null;
+      for (const cardId of cardIds) {
+        refusal = yield* CreateInvoicePay({ invoice: invoiceId, payment_method: cardId }).pipe(
+          Effect.as(null),
+          Effect.catchIf(Predicate.not(isWorthRetrying), (error) => Effect.succeed(error)),
+        );
+        if (refusal === null) {
+          return;
+        }
+      }
+      if (refusal !== null) {
+        yield* leaveUnpaid(invoiceId)(refusal);
+      }
     }).pipe(Effect.catch(leaveUnpaid(invoice.id ?? null)));
 
   const settle = Effect.gen(function* () {
-    const cards = yield* GetCustomerPaymentMethods({ customer: input.customerId, limit: 1 });
-    const cardId = cards.data?.[0]?.id;
-    if (cardId === undefined) {
+    const cardIds = yield* listCards;
+    const [firstCardId] = cardIds;
+    if (firstCardId === undefined) {
       return true;
     }
 
-    const allInvoiced = yield* invoicePendingItems(cardId);
+    const { due, neverGranted } =
+      input.endedSubscription === null
+        ? { due: [], neverGranted: [] }
+        : yield* listSubscriptionInvoices(input.endedSubscription.id).pipe(
+            Effect.map(sortUnpaidInvoices(input.endedSubscription.endedAt)),
+          );
+    // Newest first: the unpaid upgrade itself goes last, because it marks the others when an
+    // interrupted settlement starts again.
+    yield* Effect.forEach(neverGranted.toReversed(), releaseNeverGranted, {
+      concurrency: 1,
+      discard: true,
+    });
+
+    const allInvoiced = yield* invoicePendingItems(firstCardId);
 
     const [drafts, open] = yield* Effect.all(
       [
@@ -249,17 +399,13 @@ export const settleStripeBalance = (input: {
       ],
       { concurrency: 2 },
     );
-    const unpaid = [...(drafts.data ?? []), ...(open.data ?? [])];
-    yield* Effect.forEach(
-      [
-        ...unpaid.filter((invoice) => invoice.metadata?.[SETTLEMENT_METADATA_KEY] !== undefined),
-        ...(input.endedSubscription === null
-          ? []
-          : invoicesDueFor(input.endedSubscription, unpaid)),
-      ],
-      (invoice) => collect(invoice, cardId),
-      { concurrency: 1, discard: true },
+    const settlements = [...(drafts.data ?? []), ...(open.data ?? [])].filter(
+      (invoice) => invoice.metadata?.[SETTLEMENT_METADATA_KEY] !== undefined,
     );
+    yield* Effect.forEach([...settlements, ...due], (invoice) => collect(invoice, cardIds), {
+      concurrency: 1,
+      discard: true,
+    });
 
     return allInvoiced;
   }).pipe(

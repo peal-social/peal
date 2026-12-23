@@ -1,3 +1,4 @@
+import type { StripeOpContext } from "@distilled.cloud/stripe";
 import * as StripeCredentials from "@distilled.cloud/stripe/Credentials";
 import { GetSubscription } from "@distilled.cloud/stripe/stripe";
 import {
@@ -26,7 +27,11 @@ import { OperationalStore } from "../db/OperationalStore.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
 import { timingSafeEqualHex } from "../shared/ServerHelpers.ts";
 import { PostHogService } from "../telemetry/PostHogService.ts";
-import { isStripeAlreadyGoneError, settleStripeBalance } from "./StripeSettlement.ts";
+import {
+  isStripeAlreadyGoneError,
+  isStripeSubscriptionPaidUp,
+  settleStripeBalance,
+} from "./StripeSettlement.ts";
 
 export const stripeWebhookAlertsCounter = Metric.counter("peal.billing.webhook_alerts", {
   description: "Total Stripe webhook billing alerts (payment failures, disputes, refunds)",
@@ -371,24 +376,8 @@ const isUnpaidOrInactiveSubscriptionStatus = (status: string | null): boolean =>
 
 const PAID_TIERS_LOW_TO_HIGH: readonly PlanTier[] = ["pro", "agency", "scale"];
 
-/**
- * Stripe reports `past_due` when the invoice for a change was not paid. A workspace then keeps the
- * plan it already paid for, and gets the higher one when Stripe reports the payment.
- */
-const holdUnpaidUpgrade = (
-  status: string | null,
-  currentTier: PlanTier | undefined,
-  nextTier: PlanTier,
-): PlanTier => {
-  const currentRank = currentTier === undefined ? -1 : PAID_TIERS_LOW_TO_HIGH.indexOf(currentTier);
-
-  return currentTier !== undefined &&
-    currentRank >= 0 &&
-    status === "past_due" &&
-    PAID_TIERS_LOW_TO_HIGH.indexOf(nextTier) > currentRank
-    ? currentTier
-    : nextTier;
-};
+const paidTierRank = (tier: PlanTier | undefined): number =>
+  tier === undefined ? -1 : PAID_TIERS_LOW_TO_HIGH.indexOf(tier);
 
 const isInitialUnpaidStatus = (status: string | null): boolean =>
   status === "incomplete" || status === "incomplete_expired";
@@ -421,6 +410,16 @@ export const processStripeWebhook = (input: {
     const maybePostHog = yield* Effect.serviceOption(PostHogService);
     const maybePublicHttp = yield* Effect.serviceOption(PublicHttp);
     const nowMs = yield* Clock.currentTimeMillis;
+    const stripeApiKey = Option.getOrNull(config.stripeApiKey);
+    const stripeHttp = Option.getOrNull(maybePublicHttp);
+    const callStripe =
+      stripeApiKey !== null && stripeHttp !== null
+        ? <A, E>(request: Effect.Effect<A, E, StripeOpContext>) =>
+            request.pipe(
+              Effect.provide(StripeCredentials.credentials({ apiKey: stripeApiKey })),
+              Effect.provideService(HttpClient.HttpClient, stripeHttp.client),
+            )
+        : null;
 
     if (Option.isNone(config.stripeWebhookSecret)) {
       return yield* failStripeWebhook(
@@ -593,6 +592,89 @@ export const processStripeWebhook = (input: {
             subscriptionIdRaw !== null ? StripeId.make(subscriptionIdRaw) : null;
           let cancelAtPeriodEnd = obj.cancel_at_period_end === true;
 
+          const skipped: StripeWebhookOutcome = {
+            eventId: event.id,
+            eventType: event.type,
+            handled: false,
+            workspaceId,
+          };
+
+          /** Reads the subscription as it is now, or `null` when Stripe no longer knows it. */
+          const readLiveSubscription = (
+            call: NonNullable<typeof callStripe>,
+            subscriptionId: string,
+          ) =>
+            call(GetSubscription({ subscription_exposed_id: subscriptionId })).pipe(
+              Effect.catchIf(isStripeAlreadyGoneError, () => Effect.succeed(null)),
+              Effect.catch((err) =>
+                failStripeWebhook(
+                  500,
+                  "stripe_fetch",
+                  `Failed to fetch authoritative Stripe subscription ${subscriptionId}: ${String(err)}`,
+                ),
+              ),
+            );
+
+          const isPlanPaid = (call: NonNullable<typeof callStripe>, subscriptionId: string) =>
+            call(isStripeSubscriptionPaidUp(subscriptionId)).pipe(
+              Effect.catch((err) =>
+                failStripeWebhook(
+                  500,
+                  "stripe_fetch",
+                  `Failed to fetch the invoices of Stripe subscription ${subscriptionId}: ${String(err)}`,
+                ),
+              ),
+            );
+
+          /**
+           * Stores the plan, or returns `false` when the workspace is erased. Erasure deletes the
+           * billing account, and a new one would never be cleaned up, so an account is only created
+           * for a workspace that still exists.
+           */
+          const changePlan = (
+            plan: Pick<
+              ChangePlanTier,
+              | "cancelAtPeriodEnd"
+              | "hasPaymentMethod"
+              | "stripeCustomerId"
+              | "stripeSubscriptionId"
+              | "tier"
+            >,
+          ) =>
+            Effect.gen(function* () {
+              const change = peal.ChangePlanTier(new ChangePlanTier({ ...plan, workspaceId }), {
+                headers,
+              });
+              const createAndChange = peal
+                .InitializeBilling(
+                  new InitializeBilling({ billingEnabled: config.billingEnabled, workspaceId }),
+                  { headers },
+                )
+                .pipe(Effect.ignore, Effect.andThen(change), Effect.as(true));
+              if (existingBilling === null) {
+                return yield* createAndChange;
+              }
+
+              return yield* change.pipe(
+                Effect.as(true),
+                Effect.catchTag("BillingNotActive", () =>
+                  Effect.gen(function* () {
+                    const workspace = yield* peal.WorkspaceMembers.get(workspaceId, { headers });
+
+                    return workspace === null || workspace.erased ? false : yield* createAndChange;
+                  }),
+                ),
+              );
+            }).pipe(
+              Effect.catch((err) =>
+                failStripeWebhook(
+                  500,
+                  "domain_sync",
+                  `Failed to apply Stripe tier update: ${String(err)}`,
+                ),
+              ),
+            );
+
           let handled = false;
           let syncedTier: PlanTier | null = null;
           let emittedFunnelEvent: "plan_upgraded" | "plan_canceled" | null = null;
@@ -630,26 +712,9 @@ export const processStripeWebhook = (input: {
               (event.type === "customer.subscription.created" ||
                 event.type === "customer.subscription.updated") &&
               subscriptionIdRaw !== null &&
-              Option.isSome(config.stripeApiKey) &&
-              Option.isSome(maybePublicHttp)
+              callStripe !== null
             ) {
-              const stripeCredsLayer = StripeCredentials.credentials({
-                apiKey: config.stripeApiKey.value,
-              });
-              const liveSub = yield* GetSubscription({
-                subscription_exposed_id: subscriptionIdRaw,
-              }).pipe(
-                Effect.provide(stripeCredsLayer),
-                Effect.provideService(HttpClient.HttpClient, maybePublicHttp.value.client),
-                Effect.catchIf(isStripeAlreadyGoneError, () => Effect.succeed(null)),
-                Effect.catch((err) =>
-                  failStripeWebhook(
-                    500,
-                    "stripe_fetch",
-                    `Failed to fetch authoritative Stripe subscription ${subscriptionIdRaw}: ${String(err)}`,
-                  ),
-                ),
-              );
+              const liveSub = yield* readLiveSubscription(callStripe, subscriptionIdRaw);
 
               if (liveSub === null) {
                 status = "canceled";
@@ -722,48 +787,38 @@ export const processStripeWebhook = (input: {
                 ? currentEntitlements.tier
                 : "pro";
 
-            const tier =
+            const nextTier =
               isUnpaidOrInactiveSubscriptionStatus(status) || isCheckoutUnpaid
                 ? "free"
-                : holdUnpaidUpgrade(
-                    status,
-                    currentEntitlements?.tier,
-                    extractTier(obj, config, authoritativePriceId, existingPaidTier),
-                  );
+                : extractTier(obj, config, authoritativePriceId, existingPaidTier);
+            const currentTier = currentEntitlements?.tier ?? existingBilling?.tier;
+            const isUpgrade =
+              config.billingEnabled && paidTierRank(nextTier) > paidTierRank(currentTier);
+            const isUnpaidUpgrade =
+              isUpgrade &&
+              event.type !== "checkout.session.completed" &&
+              (status === "past_due" ||
+                (callStripe !== null &&
+                  subscriptionIdRaw !== null &&
+                  !(yield* isPlanPaid(callStripe, subscriptionIdRaw))));
+            // Until a higher plan is paid, the workspace keeps the one it has. `invoice.paid`
+            // grants the higher one later.
+            const heldTier =
+              currentTier !== undefined && paidTierRank(currentTier) >= 0 ? currentTier : "free";
+            const tier = isUnpaidUpgrade ? heldTier : nextTier;
             const effectiveHasPaymentMethod =
               tier !== "free" ? true : (currentEntitlements?.hasPaymentMethod ?? false);
 
-            yield* peal
-              .InitializeBilling(
-                new InitializeBilling({
-                  billingEnabled: config.billingEnabled,
-                  workspaceId,
-                }),
-                { headers },
-              )
-              .pipe(Effect.ignore);
-
-            yield* peal
-              .ChangePlanTier(
-                new ChangePlanTier({
-                  cancelAtPeriodEnd,
-                  hasPaymentMethod: effectiveHasPaymentMethod,
-                  stripeCustomerId,
-                  stripeSubscriptionId,
-                  tier,
-                  workspaceId,
-                }),
-                { headers },
-              )
-              .pipe(
-                Effect.catch((err) =>
-                  failStripeWebhook(
-                    500,
-                    "domain_sync",
-                    `Failed to apply Stripe tier update: ${String(err)}`,
-                  ),
-                ),
-              );
+            const isStored = yield* changePlan({
+              cancelAtPeriodEnd,
+              hasPaymentMethod: effectiveHasPaymentMethod,
+              stripeCustomerId,
+              stripeSubscriptionId,
+              tier,
+            });
+            if (!isStored) {
+              return skipped;
+            }
             syncedTier = config.billingEnabled ? tier : "selfHosted";
             if (tier !== "free" && existingBilling?.tier !== syncedTier) {
               emittedFunnelEvent = "plan_upgraded";
@@ -842,20 +897,14 @@ export const processStripeWebhook = (input: {
             }
 
             // No later invoice will pick up the X usage billed since the last one.
-            if (
-              effectiveCustomerId !== null &&
-              Option.isSome(config.stripeApiKey) &&
-              Option.isSome(maybePublicHttp)
-            ) {
-              yield* settleStripeBalance({
-                customerId: effectiveCustomerId,
-                endedSubscription: null,
-                workspaceId,
-              }).pipe(
-                Effect.provide(
-                  StripeCredentials.credentials({ apiKey: config.stripeApiKey.value }),
-                ),
-                Effect.provideService(HttpClient.HttpClient, maybePublicHttp.value.client),
+            if (effectiveCustomerId !== null && callStripe !== null) {
+              yield* callStripe(
+                settleStripeBalance({
+                  customerId: effectiveCustomerId,
+                  endedSubscription: null,
+                  workspaceId,
+                }),
+              ).pipe(
                 Effect.catch((err) =>
                   failStripeWebhook(
                     500,
@@ -888,6 +937,45 @@ export const processStripeWebhook = (input: {
             yield* peal
               .ResetBillingPeriod(new ResetBillingPeriod({ workspaceId }), { headers })
               .pipe(Effect.ignore);
+
+            // A held upgrade is paid now. Stripe sends no subscription event when the subscription
+            // was already active, for example when a bank debit takes days.
+            if (
+              config.billingEnabled &&
+              callStripe !== null &&
+              stripeSubscriptionId !== null &&
+              existingBilling?.stripeSubscriptionId === stripeSubscriptionId
+            ) {
+              const liveSub = yield* readLiveSubscription(callStripe, stripeSubscriptionId);
+              const paidTier = tierFromPriceId(liveSub?.items?.data?.[0]?.price?.id, config);
+              const entitlements = yield* peal.WorkspaceEntitlements.get(workspaceId, {
+                headers,
+              }).pipe(Effect.orElseSucceed(() => null));
+              if (
+                liveSub !== null &&
+                paidTier !== null &&
+                !isUnpaidOrInactiveSubscriptionStatus(nonEmpty(liveSub.status)) &&
+                paidTierRank(paidTier) > paidTierRank(entitlements?.tier ?? existingBilling.tier) &&
+                (yield* isPlanPaid(callStripe, stripeSubscriptionId))
+              ) {
+                const isStored = yield* changePlan({
+                  cancelAtPeriodEnd: liveSub.cancel_at_period_end === true,
+                  hasPaymentMethod: true,
+                  stripeCustomerId:
+                    stripeCustomerId ??
+                    (existingBilling.stripeCustomerId !== null
+                      ? StripeId.make(existingBilling.stripeCustomerId)
+                      : null),
+                  stripeSubscriptionId,
+                  tier: paidTier,
+                });
+                if (!isStored) {
+                  return skipped;
+                }
+                syncedTier = paidTier;
+                emittedFunnelEvent = "plan_upgraded";
+              }
+            }
             handled = true;
           } else if (isAlertEvent) {
             yield* recordAlertSignal(workspaceId, obj);
