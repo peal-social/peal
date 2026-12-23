@@ -25,6 +25,10 @@ export const PEAL_EU_RESIDENCY = {
  */
 export const pealCloudState = () => Cloudflare.state();
 
+/** Earlier versions of this public file generated these values for local stages, so anyone knows them. */
+const PUBLISHED_STAGE_SECRET =
+  /^local-.+-(?:postgres-password|better-auth-secret|encryption-key)-0123456789/u;
+
 const makeProductionSecretSchema = (minLength: number) =>
   Schema.String.pipe(
     Schema.check(
@@ -39,7 +43,8 @@ const makeProductionSecretSchema = (minLength: number) =>
           trimmed === "peal" ||
           trimmed.includes("dev-only") ||
           trimmed.includes("replace-in-production") ||
-          trimmed.includes("replace-me")
+          trimmed.includes("replace-me") ||
+          PUBLISHED_STAGE_SECRET.test(trimmed)
         ) {
           return "Secret must not use a development placeholder value";
         }
@@ -171,22 +176,16 @@ const DockerHostEndpointSchema = Schema.String.pipe(
 );
 
 /**
- * Reads a stage secret fail-closed in `prod` or remote deployments (rejecting unset, short,
- * or placeholder values) while preserving an explicit local-only fallback when unset.
+ * Reads a stage secret, rejecting unset, short, or placeholder values in every stage: each stage
+ * is reachable through its Cloudflare Tunnel, wherever its containers run.
  */
 export const resolveStageSecret = (input: {
-  readonly devDefault: string;
-  readonly isProd: boolean;
   readonly minLength?: number;
   readonly name: string;
 }): Config.Config<Redacted.Redacted<string>> =>
-  input.isProd
-    ? Config.schema(makeProductionSecretSchema(input.minLength ?? 32), input.name).pipe(
-        Config.map((value) => Redacted.make(value.trim())),
-      )
-    : optionalConfigRedacted(input.name).pipe(
-        Config.map(Option.getOrElse(() => Redacted.make(input.devDefault))),
-      );
+  Config.schema(makeProductionSecretSchema(input.minLength ?? 32), input.name).pipe(
+    Config.map((value) => Redacted.make(value.trim())),
+  );
 
 /**
  * Reads an external provider credential that is required in `prod` and optional in non-`prod` stages.

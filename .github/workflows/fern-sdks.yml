@@ -38,6 +38,9 @@ jobs:
             packages
           sparse-checkout-cone-mode: true
 
+      - if: startsWith(github.ref, 'refs/tags/')
+        uses: ./.github/actions/verify-on-main
+
       - uses: ./.github/actions/setup-peal
         with:
           install-args: "--frozen-lockfile --filter peal --filter @peal/sdk --filter @peal/server --ignore-scripts"

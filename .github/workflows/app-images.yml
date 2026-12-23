@@ -56,14 +56,20 @@ jobs:
     permissions:
       contents: read
       packages: write
+    outputs:
+      digest_amd64: ${{ steps.build.outputs.digest_amd64 }}
+      digest_arm64: ${{ steps.build.outputs.digest_arm64 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           filter: blob:none
           persist-credentials: false
           sparse-checkout: |
+            .github
             packages
           sparse-checkout-cone-mode: true
+
+      - uses: ./.github/actions/verify-on-main
 
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -71,7 +77,8 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
 
-      - name: Build and push native ${{ matrix.arch }} image
+      - id: build
+        name: Build and push native ${{ matrix.arch }} image
         env:
           ARCH: ${{ matrix.arch }}
           GIT_REF: ${{ github.ref }}
@@ -97,12 +104,22 @@ jobs:
             esac
           fi
 
+          # A published image never reads a layer cache: any workflow that can write
+          # packages can replace the registry one. main only writes it, to speed up
+          # the smoke build in ci.yml, which publishes nothing.
+          cache_args=(--no-cache)
+          case "$GIT_REF" in
+            refs/heads/main)
+              cache_args+=(--cache-to "type=registry,ref=ghcr.io/peal-social/peal:buildcache-${ARCH},mode=max")
+              ;;
+          esac
+
           docker buildx create --use
           docker buildx build \
             --platform "$PLATFORM" \
             --push \
-            --cache-from "type=registry,ref=ghcr.io/peal-social/peal:buildcache-${ARCH}" \
-            --cache-to "type=registry,ref=ghcr.io/peal-social/peal:buildcache-${ARCH},mode=max" \
+            "${cache_args[@]}" \
+            --metadata-file "$RUNNER_TEMP/image.json" \
             --label "org.opencontainers.image.title=Peal" \
             --label "org.opencontainers.image.description=Open-source social media scheduling and Meta/Google Ads control plane" \
             --label "org.opencontainers.image.source=https://github.com/peal-social/peal" \
@@ -111,6 +128,9 @@ jobs:
             --label "org.opencontainers.image.version=${version}" \
             -t "ghcr.io/peal-social/peal:${version}-${ARCH}" \
             .
+
+          digest="$(jq -r '."containerimage.digest"' "$RUNNER_TEMP/image.json")"
+          echo "digest_${ARCH}=${digest}" >> "$GITHUB_OUTPUT"
 
   merge:
     if: github.repository == 'peal-social/peal' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
@@ -137,6 +157,8 @@ jobs:
       - id: manifest
         name: Create multi-arch OCI manifest index
         env:
+          DIGEST_AMD64: ${{ needs.build.outputs.digest_amd64 }}
+          DIGEST_ARM64: ${{ needs.build.outputs.digest_arm64 }}
           EVENT_NAME: ${{ github.event_name }}
           GIT_REF: ${{ github.ref }}
           GIT_REF_NAME: ${{ github.ref_name }}
@@ -177,13 +199,31 @@ jobs:
           if [ "$tag_latest" = "true" ]; then
             tags+=(-t "${repo}:latest")
           fi
+          # Name both images by the digest their build reported: another workflow can move a tag.
+          for digest in "$DIGEST_AMD64" "$DIGEST_ARM64"; do
+            if ! printf '%s' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$'; then
+              echo "A build reported no valid image digest: ${digest}" >&2
+              exit 1
+            fi
+          done
           docker buildx imagetools create "${tags[@]}" \
-            "${repo}:${version}-amd64" \
-            "${repo}:${version}-arm64"
+            "${repo}@${DIGEST_AMD64}" \
+            "${repo}@${DIGEST_ARM64}"
 
           digest="$(docker buildx imagetools inspect "${repo}:${version}" --format '{{.Manifest.Digest}}')"
           if ! printf '%s' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$'; then
             echo "Failed to resolve valid multi-arch manifest digest: ${digest}" >&2
+            exit 1
+          fi
+
+          manifests_of() {
+            for ref in "$@"; do
+              docker buildx imagetools inspect --raw "${repo}@${ref}" | jq -r '.manifests[].digest'
+            done | sort
+          }
+          built="$(manifests_of "$DIGEST_AMD64" "$DIGEST_ARM64")"
+          if [ -z "$built" ] || [ "$(manifests_of "$digest")" != "$built" ]; then
+            echo "::error title=Image changed after the build::${repo}:${version} does not hold the two images this run built." >&2
             exit 1
           fi
           image_digest="${repo}@${digest}"

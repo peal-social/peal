@@ -64,6 +64,28 @@ The site only measures `peal.social`, so previews, staging, and your machine cou
 server shows the question so you can check it, and starts nothing. If you change what the site loads or
 stores, update both policies in `src/pages/legal` with it.
 
+## Approvals & Releases
+
+Jobs that hold a Cloudflare, npm, or server credential wait for the owner to
+approve their GitHub Environment. The environments and rulesets are declared in
+[`packages/stacks/src/global.stack.ts`](../packages/stacks/src/global.stack.ts).
+
+| Environment    | Used by                                             | Gate                           |
+| -------------- | --------------------------------------------------- | ------------------------------ |
+| `site-preview` | Pull request site previews, and their cleanup       | Owner approval                 |
+| `stacks-plan`  | Pull request plans, and the plan of each deployment | Owner approval                 |
+| `staging`      | Staging deployments                                 | Owner approval, `main` or `v*` |
+| `production`   | Production deployments                              | Owner approval, `main` or `v*` |
+| `npm-release`  | npm packages                                        | Owner approval, `v*` only      |
+| `stacks-drift` | Daily drift checks                                  | `main` only, no approval       |
+
+A preview or plan runs the pull request's own code with that credential, so read
+the diff, dependencies included, before you approve it.
+
+Only repository admins can create, move, or delete a `v*` tag, and its commit
+must already be on `main`. The plan comment on a pull request lists resource
+actions only. To see the property changes, run `alchemy plan --detailed` locally.
+
 ## Browser & DevTools Verification (Web & Site PRs)
 
 Every PR touching `packages/ui`, `packages/app`, or `packages/site` must be

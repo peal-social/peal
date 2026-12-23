@@ -61,9 +61,9 @@ WHERE kind = 'publishPost' AND status IN ('pending', 'running') AND run_at <= no
 
 Use `failed`, not `cancelled`: Peal reads a status it does not know as `pending`. Check each post on its network with the workspace before rescheduling it.
 
-## 6. List deletions made since the backup
+## 6. List what was deleted or withdrawn since the backup
 
-The restore brought back erased workspaces, disconnected accounts and withdrawn X consent. In Axiom, list spans on `peal-prod-traces` after the backup time whose `domain.command` is `EraseWorkspace`, `DisconnectSocialAccount`, `DisconnectAdAccount`, `SetXAnalyticsOptIn`, `DeleteMediaAsset`, `RemoveMember`, `RevokeApiKey`, `RevokeOAuthConsent` or `RevokeWebhookEndpoint`. The object is in `domain.id`:
+The restore brought back erased workspaces, disconnected accounts, withdrawn X consent, removed members, old roles, and revoked keys, links and invitations. In Axiom, list the commands on `peal-prod-traces` after the backup time and save the list. The object is in `domain.id`; for members, roles and invitations it is the workspace:
 
 ```apl
 ['peal-prod-traces']
@@ -78,24 +78,184 @@ The restore brought back erased workspaces, disconnected accounts and withdrawn 
     "DisconnectAdAccount",
     "SetXAnalyticsOptIn",
     "DeleteMediaAsset",
+    "ConfigureAdAccountWrites",
     "RemoveMember",
+    "ChangeMemberRole",
+    "RevokeInvitation",
     "RevokeApiKey",
     "RevokeOAuthConsent",
+    "RevokeReviewBatch",
+    "RevokeConnectLink",
     "RevokeWebhookEndpoint"
   )
 | project _time, domain_command, domain_aggregate, domain_id
 | order by _time asc
 ```
 
+This list is not complete. Revoking an API key or an OAuth app in Peal, and changing single sign-on, SCIM or a password, sends no command, so none of it is in the traces. Step 7 finds those in the database.
+
+**Cross out every command that was the damage itself, or that an intruder ran.** You apply the others in step 7 and repeat them in step 9. A crossed-out command would erase the same workspace again, or put an accomplice back as owner. The audit events in step 7 show who ran some of them. If you are not sure about a command, ask someone who was an owner in the backup before you go on, above all for `EraseWorkspace`.
+
 Check deleted user accounts and Meta deletion callbacks in the server logs (`peal-prod-logs`) as well.
 
-**Before starting Peal**, delete the restored tokens of every disconnected account and erased workspace, so nothing syncs or publishes for them:
+## 7. Withdraw that access again, before Peal starts
+
+Once the server is up, every restored key and link works. Run this section on `peal` while it is still stopped.
+
+End every session, agent connection, review link and connect link. People sign in again, agents ask for access again, and workspaces send new links:
+
+```sql
+BEGIN;
+DELETE FROM "session";
+DELETE FROM "verification";
+DELETE FROM "oauthAccessToken";
+DELETE FROM "oauthRefreshToken";
+DELETE FROM "oauthConsent";
+UPDATE peal_visitor_tokens SET revoked = true WHERE NOT revoked;
+COMMIT;
+```
+
+### Compare with the damaged database
+
+`access.sql` prints, for each thing that gives access, the statement that takes it away:
+
+```sh
+psql_peal() {
+  docker --context peal-prod-host exec -i peal-prod-postgres \
+    psql -X -qAt -v ON_ERROR_STOP=1 -U peal -d "$1" -1 -f -
+}
+
+cat > access.sql <<'SQL'
+SELECT regexp_replace(statement, '[\r\n]+', ' ', 'g') FROM (
+  SELECT format('UPDATE peal_api_keys SET revoked = true WHERE id = %L;', id) AS statement
+    FROM peal_api_keys WHERE NOT revoked
+  UNION ALL
+  SELECT format('UPDATE peal_webhook_endpoints SET revoked = true WHERE id = %L;', id)
+    FROM peal_webhook_endpoints WHERE NOT revoked
+  UNION ALL
+  SELECT format('DELETE FROM peal_oauth_tokens WHERE account_ref_id = %L;', account_ref_id)
+    FROM peal_oauth_tokens
+  UNION ALL
+  SELECT format('UPDATE peal_oauth_tokens SET x_analytics_opt_in = false WHERE account_ref_id = %L;', account_ref_id)
+    FROM peal_oauth_tokens WHERE x_analytics_opt_in
+  UNION ALL
+  SELECT format('UPDATE peal_ad_account_safety SET enable_writes = false WHERE workspace_id = %L AND ad_account_id = %L;', workspace_id, ad_account_id)
+    FROM peal_ad_account_safety WHERE enable_writes
+  UNION ALL
+  SELECT format('DELETE FROM peal_workspace_memberships WHERE workspace_id = %L AND user_id = %L;', workspace_id, user_id)
+    FROM peal_workspace_memberships
+  UNION ALL
+  SELECT format('DELETE FROM "account" WHERE id = %L;', id)
+    FROM "account"
+  UNION ALL
+  SELECT format('UPDATE "account" SET "password" = NULL WHERE id = %L; -- %s', id, md5("password"))
+    FROM "account" WHERE "password" IS NOT NULL
+  UNION ALL
+  SELECT format('UPDATE peal_oauth_apps SET status = %L WHERE id = %L;', 'revoked', id)
+    FROM peal_oauth_apps WHERE status <> 'revoked'
+  UNION ALL
+  SELECT format('UPDATE "oauthClient" SET disabled = true WHERE "clientId" = %L;', "clientId")
+    FROM "oauthClient" WHERE disabled IS NOT TRUE
+  UNION ALL
+  SELECT format('UPDATE peal_enterprise_saml SET enabled = false WHERE workspace_id = %L; -- %s', workspace_id,
+      md5(concat_ws('|', domain, domain_verified, entity_id, entry_point, issuer, certificate)))
+    FROM peal_enterprise_saml WHERE enabled
+  UNION ALL
+  SELECT format('DELETE FROM "ssoProvider" WHERE "providerId" = %L; -- %s', "providerId",
+      md5(concat_ws('|', "domain", "domainVerified", "issuer", "samlConfig")))
+    FROM "ssoProvider"
+  UNION ALL
+  SELECT format('UPDATE peal_enterprise_scim SET enabled = false WHERE workspace_id = %L; -- %s', workspace_id, md5(token_hash))
+    FROM peal_enterprise_scim WHERE enabled
+) AS access;
+SQL
+
+cat > roles.sql <<'SQL'
+SELECT regexp_replace(format('UPDATE peal_workspace_memberships SET role = %L WHERE workspace_id = %L AND user_id = %L;', role, workspace_id, user_id), '[\r\n]+', ' ', 'g')
+  FROM peal_workspace_memberships;
+SQL
+```
+
+Now print both databases and keep the differences. `withdraw.txt` gets the statements that only `peal` prints. `roles.txt` gets the roles in `peal_damaged` that are not the same in `peal`:
+
+```sh
+psql_peal peal < access.sql > restored.txt
+psql_peal peal_damaged < access.sql > damaged.txt
+psql_peal peal < roles.sql > restored-roles.txt
+psql_peal peal_damaged < roles.sql > damaged-roles.txt
+grep -Fxv -f damaged.txt restored.txt > withdraw.txt
+grep -Fxv -f restored-roles.txt damaged-roles.txt > roles.txt
+```
+
+If a command on `peal_damaged` prints an error, stop and use "If `peal_damaged` cannot be compared" instead.
+
+### Take out what the damage did
+
+**Do not apply the files yet.** The comparison cannot tell why a row is different. People may have withdrawn that access, or the damage may have deleted or changed the row. If it was the damage, its line deletes the data you are restoring, or gives an intruder's role back.
+
+Count the lines for each table. Many lines for one table usually mean the damage reached it:
+
+```sh
+cut -d' ' -f1-3 withdraw.txt roles.txt | sort | uniq -c
+```
+
+Then look for the reason for each line, in the step 6 traces and in the audit events of `peal_damaged`:
+
+```sql
+SELECT created_at, workspace_id, actor_id, action, target_id FROM peal_audit_events
+WHERE created_at >= '<backup-started-at-utc>' AND category IN ('auth', 'keys', 'connections')
+ORDER BY created_at;
+```
+
+API keys, OAuth apps, single sign-on and SCIM settings are in the audit events. Accounts, webhooks, ad writes, members and roles are in the traces. Passwords, sign-in accounts and members removed by SCIM are in neither.
+
+| What you find | What to do |
+| --- | --- |
+| Someone withdrew it, and they were allowed to | Keep the line |
+| The damage did it, or an intruder did | Delete the line from the file, and cross its command out in the step 6 list |
+| No reason, and the line is in `roles.txt` or starts with `DELETE` | Delete the line, and ask an owner of the workspace before step 8 |
+| No reason, and the line is in `withdraw.txt` and starts with `UPDATE` | Keep the line. It only switches access off, and people can set it up again |
+| Too many lines to check, or the damage reached the audit events too | Delete both files and use the next section |
+
+If an owner confirms a line you deleted, put it back, and its command in the step 6 list too. When both files are right, apply them:
+
+```sh
+cat withdraw.txt roles.txt | psql_peal peal
+```
+
+Run the six commands of the comparison again. The files must now hold only the lines you deleted, and in `roles.txt` the members who joined after the backup: they are not in `peal`, so their lines change nothing. Then delete the `.txt` files.
+
+A user whose password you cleared sets a new one from the reset email. Single sign-on or SCIM that changed since the backup is now off, so ask the owner to set it up again.
+
+### If `peal_damaged` cannot be compared
+
+Do this when `peal_damaged` cannot be read, when the damage reached too much of it to check, and on a new server, where it is empty. Nothing else records which API keys, OAuth apps, sign-on settings and passwords were withdrawn, so end them all, even if the traces look complete:
+
+```sql
+BEGIN;
+UPDATE peal_api_keys SET revoked = true;
+UPDATE peal_oauth_apps SET status = 'revoked';
+UPDATE "oauthClient" SET disabled = true WHERE "clientId" IN (SELECT client_id FROM peal_oauth_apps);
+UPDATE peal_enterprise_saml SET enabled = false;
+DELETE FROM "ssoProvider";
+UPDATE peal_enterprise_scim SET enabled = false;
+UPDATE "account" SET "password" = NULL;
+COMMIT;
+```
+
+Then apply the commands of step 6 that are not crossed out. Read the audit events if you still can. If you cannot, ask an owner from the backup about each `EraseWorkspace`, `DisconnectSocialAccount`, `DisconnectAdAccount` and `RemoveMember`, because these statements delete rows:
 
 ```sql
 DELETE FROM peal_oauth_tokens WHERE account_ref_id IN (…) OR workspace_id IN (…);
+UPDATE peal_oauth_tokens SET x_analytics_opt_in = false WHERE account_ref_id IN (…);
+UPDATE peal_webhook_endpoints SET revoked = true WHERE id IN (…);
+UPDATE peal_ad_account_safety SET enable_writes = false WHERE ad_account_id IN (…);
+DELETE FROM peal_workspace_memberships WHERE workspace_id IN (…);
 ```
 
-## 7. Start Peal and the sidecar
+The traces do not say which member was removed or changed. They also miss members that SCIM removed. Ask an owner of each workspace still listed for `RemoveMember` or `ChangeMemberRole`, and of each workspace in `peal_enterprise_scim`, and delete its other memberships until they answer. Save those rows first, so you can put back the members they confirm. If the traces are missing too, do this for every workspace, and ask what else they withdrew.
+
+## 8. Start Peal and the sidecar
 
 ```sh
 docker --context peal-prod-host start peal-prod-server peal-prod-postgres-backup
@@ -103,11 +263,15 @@ docker --context peal-prod-host start peal-prod-server peal-prod-postgres-backup
 
 Check `https://api.peal.social/readyz`, sign in, and open a workspace.
 
-## 8. Repeat deletions and replay billing events
+## 9. Repeat the commands and replay billing events
 
-Repeat the deletions of step 6 in Peal, the same day. Then resend Stripe events created since the backup from the Stripe dashboard.
+The SQL of step 7 closes access but does not reach the domain log. Repeat in Peal, the same day, every command of step 6 that is not crossed out. **Never repeat a crossed-out command.** It would do the damage again. Start with `RevokeInvitation`: a revoked invitation works again until then, for the person it was sent to.
 
-## 9. Take a new backup
+If you can read `peal_damaged`, its audit events show what else owners changed. Run the query of step 7 again, leave out what the damage or an intruder did, and tell them what they need to set up again.
+
+Then resend Stripe events created since the backup from the Stripe dashboard.
+
+## 10. Take a new backup
 
 ```sh
 docker --context peal-prod-host exec peal-prod-postgres-backup peal-backup once
@@ -115,7 +279,7 @@ docker --context peal-prod-host exec peal-prod-postgres-backup peal-backup once
 
 Analytics refill within about 30 minutes.
 
-## 10. Drop the damaged database within 24 hours
+## 11. Drop the damaged database within 24 hours
 
 It still holds YouTube and X metrics up to 29 days old, and nothing purges them there.
 
@@ -125,7 +289,7 @@ DROP DATABASE peal_damaged;
 
 ## New server
 
-Deploy the App stack first (`plan`, then `deploy`), with the same `PEAL_ENCRYPTION_KEY` and `PEAL_BACKUP_ENCRYPTION_KEY`. Then follow steps 1 to 9. In step 4 the empty database takes the name `peal_damaged`; drop it.
+Deploy the App stack first (`plan`, then `deploy`), with the same `PEAL_ENCRYPTION_KEY` and `PEAL_BACKUP_ENCRYPTION_KEY`. Then follow steps 1 to 10. In step 4 the empty database takes the name `peal_damaged`; drop it. In step 7 there is nothing to compare with, so end all access as described there.
 
 ## Without Peal's tools
 

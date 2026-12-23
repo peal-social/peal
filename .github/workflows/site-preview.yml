@@ -3,6 +3,8 @@ name: Site Preview
 # Deploys an ephemeral Cloudflare preview stage (`https://pr-<N>.peal.social`)
 # for same-repo pull requests touching the marketing/docs site or its stack,
 # runs live runtime smoke checks against it, and destroys the stage on close.
+# Both jobs run pull request code with a Cloudflare token, so each one waits for
+# the owner to approve the `site-preview` environment.
 on:
   pull_request:
     types: [opened, synchronize, reopened, closed]
@@ -17,7 +19,9 @@ permissions: {}
 
 concurrency:
   group: site-preview-${{ github.event.pull_request.number }}
-  cancel-in-progress: false
+  # A run waiting for approval must not block a newer commit or the cleanup. Alchemy
+  # recovers a stage left half deployed on the next deploy or destroy.
+  cancel-in-progress: true
 
 env:
   DO_NOT_TRACK: "1"

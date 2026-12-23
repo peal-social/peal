@@ -128,7 +128,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           filter: blob:none
           persist-credentials: false
           sparse-checkout: |
@@ -136,13 +135,7 @@ jobs:
             packages
           sparse-checkout-cone-mode: true
 
-      - name: Verify release tag commit is an ancestor of origin/main
-        run: |
-          git fetch --no-tags --filter=blob:none origin "+refs/heads/main:refs/remotes/origin/main"
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-            echo "::error title=Release tag not on main::Refusing to publish ${GITHUB_REF_NAME}: commit ${GITHUB_SHA} is not an ancestor of origin/main." >&2
-            exit 1
-          fi
+      - uses: ./.github/actions/verify-on-main
 
       - uses: ./.github/actions/setup-peal
         with:

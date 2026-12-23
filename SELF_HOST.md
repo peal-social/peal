@@ -81,3 +81,5 @@ docker compose start peal
 ```
 
 Restore `peal.dump` with `pg_restore`, then load `domain-objects.copy` into `alchemy_domain_objects` with `\copy`. Peal syncs the metrics again. YouTube also requires a user's data to be gone within 7 days of a deletion request, backups included.
+
+**A restore undoes what you withdrew since the backup.** Removed members, revoked API keys, and revoked links work again. [Restore](./packages/site/src/content/docs/self-hosting/operate.mdx#restore) shows how to end that access before you start Peal.
