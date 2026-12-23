@@ -107,6 +107,13 @@ export class AdAccountChangeSettled extends Domain.Event("AdAccountChangeSettled
   workspaceId: WorkspaceId,
 }) {}
 
+/** The first run of a change is about to write to the ad network. A later run can't tell what it did. */
+export class AdAccountWriteStarted extends Domain.Event("AdAccountWriteStarted", {
+  adAccountId: AdAccountId,
+  changeId: Schema.NonEmptyString,
+  workspaceId: WorkspaceId,
+}) {}
+
 export class AdAccountDisconnected extends Domain.Event("AdAccountDisconnected", {
   adAccountId: AdAccountId,
   workspaceId: WorkspaceId,
@@ -212,9 +219,10 @@ export class SettleAdAccountChange extends Domain.Command("SettleAdAccountChange
  * while the owner still allows writes and the budget still fits the daily cap.
  */
 export class AuthorizeAdAccountWrite extends Domain.Command("AuthorizeAdAccountWrite", {
-  events: [],
+  events: [AdAccountWriteStarted],
   input: {
     adAccountId: AdAccountId,
+    changeId: Schema.NonEmptyString,
     dailyBudgetCents: AdCents,
     workspaceId: WorkspaceId,
   },
@@ -246,6 +254,8 @@ export const CommittedTargetBudget = Schema.Struct({
   changeId: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
   dailyBudgetCents: AdCents,
   settledAtMs: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
+  /** Whether a run of that change may have written to the ad network already. */
+  started: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
   targetRef: Schema.NonEmptyString,
 });
 export type CommittedTargetBudget = typeof CommittedTargetBudget.Type;
@@ -310,7 +320,7 @@ export const totalDailyBudgetWith = (
   totalDailyBudget({
     committedTargetBudgets: [
       ...account.committedTargetBudgets.filter((entry) => entry.targetRef !== targetRef),
-      { changeId: "", dailyBudgetCents, settledAtMs: 0, targetRef },
+      { changeId: "", dailyBudgetCents, settledAtMs: 0, started: false, targetRef },
     ],
     runningBudgets: account.runningBudgets,
   });
@@ -327,6 +337,19 @@ export const awaitsChange = (
   budgets: readonly CommittedTargetBudget[],
   targetRef: string,
 ): boolean => budgets.some((entry) => entry.targetRef === targetRef && entry.changeId !== "");
+
+/** Whether a change still waits for its first run, so the ad network can't know about it yet. */
+export const awaitsFirstRun = (
+  budgets: readonly CommittedTargetBudget[],
+  changeId: string,
+): boolean => budgets.some((entry) => entry.changeId === changeId && !entry.started);
+
+/** Remembers that a change may have been written to the ad network. */
+export const startTargetBudget = (
+  budgets: readonly CommittedTargetBudget[],
+  changeId: string,
+): readonly CommittedTargetBudget[] =>
+  budgets.map((entry) => (entry.changeId === changeId ? { ...entry, started: true } : entry));
 
 /** Marks what a change gave a campaign as over, under the campaign's own id. */
 export const settleTargetBudget = (
@@ -346,6 +369,7 @@ export const settleTargetBudget = (
           changeId: "",
           dailyBudgetCents: settled.dailyBudgetCents,
           settledAtMs: atMs,
+          started: false,
           targetRef: change.targetRef,
         },
       ];
@@ -582,7 +606,15 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
         });
       }
 
-      return [];
+      return awaitsFirstRun(state.committedTargetBudgets, cmd.changeId)
+        ? [
+            new AdAccountWriteStarted({
+              adAccountId: cmd.adAccountId,
+              changeId: cmd.changeId,
+              workspaceId: cmd.workspaceId,
+            }),
+          ]
+        : [];
     }),
     ConfigureAdAccountWrites: Effect.fn(function* (state, cmd) {
       const actor = yield* requireHumanOwner(
@@ -837,6 +869,7 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
           changeId: event.changeId ?? "",
           dailyBudgetCents: event.targetDailyBudgetCents,
           settledAtMs: DateTime.toEpochMillis(at),
+          started: false,
           targetRef: event.targetRef,
         },
       ];
@@ -962,6 +995,19 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
         committedTargetBudgets: nextTargets,
         currentMonthSpendCents: event.currentMonthSpendCents,
         runningBudgets: event.running?.budgets ?? state.runningBudgets,
+      };
+    },
+    AdAccountWriteStarted: (state, event) => {
+      if (state._tag !== "Connected") {
+        return state;
+      }
+
+      const nextTargets = startTargetBudget(state.committedTargetBudgets, event.changeId);
+
+      return {
+        ...state,
+        committedDailyBudgetCents: coveringTotal(state.committedDailyBudgetCents, nextTargets),
+        committedTargetBudgets: nextTargets,
       };
     },
     AdAccountWritesConfigured: (state, event) =>

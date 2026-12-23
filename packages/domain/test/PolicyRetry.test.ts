@@ -30,6 +30,7 @@ import {
   AdAccountCommittedSpendUpdated,
   AdAccountConnected,
   AdAccountWritesConfigured,
+  AdAccountWriteStarted,
 } from "../src/ads/AdAccount.aggregate.ts";
 import {
   AdChangeApproved,
@@ -382,6 +383,11 @@ describe("Policy retry guards & pre-upgrade rollback safety", () => {
         Story.succeed(AdExecutor.rollbackChange, { reverted: true }),
         Story.then(
           AdAccount.ref(adAccountId),
+          new AdAccountWriteStarted({
+            adAccountId,
+            changeId: rollbackChangeId(rollbackPropId),
+            workspaceId: wsId,
+          }),
           new AdAccountChangeSettled({
             adAccountId,
             budgetChanged: true,

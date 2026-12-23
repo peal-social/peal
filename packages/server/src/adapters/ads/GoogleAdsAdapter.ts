@@ -414,13 +414,16 @@ export const makeGoogleAdsAdapter = (
               reason: `Could not resolve live Google Ads campaign_budget amountMicros for ${campaignRef}`,
             });
           }
-          previousValueSnapshot = `${budgetResourceName}|${prevMicros}`;
-          yield* requireApprovedCurrentBudget(
+          const liveCents = microsToMinor(prevMicros, currency);
+          const startCents = yield* requireApprovedCurrentBudget(
             "google",
-            microsToMinor(prevMicros, currency),
-            input.currentDailyBudgetCents,
+            liveCents,
+            input,
             currency,
           );
+          const startMicros =
+            startCents === liveCents ? prevMicros : minorToMicrosString(startCents, currency);
+          previousValueSnapshot = `${budgetResourceName}|${startMicros}`;
           const cents = yield* parseProposedDailyBudgetCents(
             "google",
             input.proposedDailyBudgetCents,

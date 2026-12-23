@@ -11,15 +11,20 @@ const MAX_DELTA_PCT = 25;
 const CAMPAIGNS = ["camp_1", "camp_2", "created_1"] as const;
 
 const step = gen.record({
+  /** Which verified change a rollback undoes. */
+  age: gen.int({ max: 3, min: 0 }),
   campaign: gen.constantFrom(...CAMPAIGNS),
   // Close to the limits, so most changes run and any two campaigns can pass the ceiling together.
   dailyBudgetCents: gen.constantFrom(0, 4000, 9000, 12_000, 15_000, 18_000, 20_000, 24_000),
+  // How the server or the ad network lets go of a change after it was written.
+  ending: gen.constantFrom("ran", "ran", "ran", "interrupted", "noAnswer"),
   hours: gen.int({ max: 30, min: 0 }),
   kind: gen.constantFrom(
     "updateBudget",
     "pauseCampaign",
     "resumeCampaign",
     "rollback",
+    "deliverAgain",
     "createPausedCampaign",
     "lowerCap",
     "raiseCap",
@@ -31,10 +36,10 @@ const step = gen.record({
   ),
 });
 
-describe("ad spend safety over any sequence of approvals, rollbacks and syncs", () => {
+describe("ad spend safety over any sequence of approvals, rollbacks, restarts and syncs", () => {
   it("never raises a budget past the caps or the 24-hour limit", async () => {
     await checkProperty(
-      { maxRuns: 400 },
+      { maxRuns: 600 },
       gen.array(step, { maxLength: 12, minLength: 1 }),
       (steps) => {
         const world = makeAdsWorld({
@@ -47,6 +52,7 @@ describe("ad spend safety over any sequence of approvals, rollbacks and syncs", 
             let cap = 20_000;
             let hoursPassed = 0;
             const verified: AdChangeProposalId[] = [];
+            const interrupted: AdChangeProposalId[] = [];
             const waiting: {
               readonly dailyBudgetCents: number;
               readonly proposalId: AdChangeProposalId;
@@ -98,10 +104,20 @@ describe("ad spend safety over any sequence of approvals, rollbacks and syncs", 
                   monthlySpendCeilingCents: MONTHLY_CEILING,
                 });
               } else if (next.kind === "rollback") {
-                const last = verified.pop();
-                if (last !== undefined) {
-                  yield* world.rollback(last);
+                const [undone] = verified.splice(next.age % Math.max(verified.length, 1), 1);
+                if (undone !== undefined) {
+                  world.hooks.interrupt = next.ending === "interrupted";
+                  yield* world.rollback(undone);
                   yield* world.settle;
+                  world.hooks.interrupt = false;
+                  if (next.ending === "interrupted") {
+                    interrupted.push(undone);
+                  }
+                }
+              } else if (next.kind === "deliverAgain") {
+                const again = interrupted.shift();
+                if (again !== undefined) {
+                  yield* world.deliverAgain(again);
                 }
               } else if (next.kind === "sync") {
                 yield* world.sync();
@@ -128,14 +144,18 @@ describe("ad spend safety over any sequence of approvals, rollbacks and syncs", 
                 next.kind !== "loweredOutsidePeal" &&
                 (next.kind === "createPausedCampaign" || world.network.has(next.campaign))
               ) {
+                world.hooks.interrupt = next.ending === "interrupted";
+                world.hooks.failAfterWrite = next.ending === "noAnswer";
                 const done = yield* world.change({
                   dailyBudgetCents: next.dailyBudgetCents,
                   id: `prop_${String(index)}`,
                   kind: next.kind,
                   targetRef: next.campaign,
                 });
+                world.hooks.interrupt = false;
+                world.hooks.failAfterWrite = false;
                 if (done.rejected === null) {
-                  verified.push(done.proposalId);
+                  (next.ending === "interrupted" ? interrupted : verified).push(done.proposalId);
                 }
               }
 

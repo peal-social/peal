@@ -178,6 +178,55 @@ describe("what an account has committed follows the ad network", () => {
   });
 });
 
+describe("a budget rolled back while its campaign runs", () => {
+  // The first change was approved while campaign A was paused, so it counted for nothing then.
+  const rollBackAfterStart = <E, R>(start: (world: World) => Effect.Effect<void, E, R>) => {
+    const world = makeAdsWorld({
+      camp_a: { active: false, dailyBudgetCents: 50_000 },
+      camp_b: { active: false, dailyBudgetCents: 60_000 },
+    });
+
+    return Effect.gen(function* () {
+      yield* world.connect;
+      yield* world.configure(CEILING);
+      const raised = yield* world.change({
+        dailyBudgetCents: 60_000,
+        id: "prop_raise",
+        kind: "updateBudget",
+        targetRef: "camp_a",
+      });
+      yield* world.sync();
+      yield* start(world);
+      yield* world.sync();
+      yield* expectCommitted(world, 60_000);
+
+      const refused = yield* world.rollback(raised.proposalId);
+      yield* world.settle;
+      expect(refused).toBeNull();
+      expect(world.network.get("camp_a")).toMatchObject({ active: true, dailyBudgetCents: 50_000 });
+      yield* expectCommitted(world, 50_000);
+      yield* expectChange(
+        world,
+        "prop_b",
+        "resumeCampaign",
+        "camp_b",
+        60_000,
+        "AdSpendCeilingExceeded",
+      );
+    }).pipe(Effect.provide(world.layer));
+  };
+
+  it.effect("still counts for the restored budget after Peal started it", () =>
+    rollBackAfterStart((world) =>
+      expectChange(world, "prop_go", "resumeCampaign", "camp_a", 60_000, null),
+    ),
+  );
+
+  it.effect("still counts for the restored budget after someone else started it", () =>
+    rollBackAfterStart((world) => world.outsidePeal("camp_a", { active: true })),
+  );
+});
+
 describe("campaigns Peal created", () => {
   it.effect("count once when they are resumed, before and after a sync", () => {
     const world = makeAdsWorld({ camp_other: { active: false, dailyBudgetCents: 30_000 } });

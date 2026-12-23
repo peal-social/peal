@@ -22,29 +22,41 @@ interface PretendNetwork {
   readonly running: readonly { readonly dailyBudgetCents: number; readonly targetRef: string }[];
   readonly runningSnapshot: string;
   readonly targetRef: string;
+  /** The next budget the network is told to set. Until then its budgets don't move. */
+  readonly takeBudget: (minorUnits: number) => void;
   readonly writes: () => number;
 }
 
-const stub = (respond: (url: string, isWrite: boolean) => unknown) => {
+/** `live` is the budget of the campaign the tests change, in minor units. */
+const stub = (respond: (url: string, isWrite: boolean, live: number) => unknown) => {
   let writes = 0;
+  let live = 10_000;
+  let next = live;
   const client = HttpClient.make((request) =>
     Effect.sync(() => {
       const search = request.url.includes(":search") || request.url.includes("/get/");
       const isWrite = request.method !== "GET" && !search;
       writes += isWrite ? 1 : 0;
+      live = isWrite ? next : live;
 
       return HttpClientResponse.fromWeb(
         request,
-        Response.json(respond(request.url, isWrite), { status: 200 }),
+        Response.json(respond(request.url, isWrite, live), { status: 200 }),
       );
     }),
   );
 
-  return { client, writes: () => writes };
+  return {
+    client,
+    takeBudget: (minorUnits: number) => {
+      next = minorUnits;
+    },
+    writes: () => writes,
+  };
 };
 
 const pretendMeta = (): PretendNetwork => {
-  const http = stub((url) => {
+  const http = stub((url, _isWrite, live) => {
     if (url.includes("/adsets")) {
       return {
         data: [
@@ -58,7 +70,7 @@ const pretendMeta = (): PretendNetwork => {
       return { data: [{ daily_budget: "10000", id: "camp_1" }, { id: "camp_set_budget" }] };
     }
 
-    return { account_id: "555", daily_budget: "10000", id: "camp_1", status: "ACTIVE" };
+    return { account_id: "555", daily_budget: String(live), id: "camp_1", status: "ACTIVE" };
   });
 
   return {
@@ -73,6 +85,7 @@ const pretendMeta = (): PretendNetwork => {
     ],
     runningSnapshot: "ACTIVE",
     targetRef: "camp_1",
+    takeBudget: http.takeBudget,
     writes: http.writes,
   };
 };
@@ -82,11 +95,11 @@ const pretendGoogle = (): PretendNetwork => {
     campaign: { resourceName: `customers/123/campaigns/${id}`, status: "ENABLED" },
     campaignBudget: { amountMicros, resourceName: `customers/123/campaignBudgets/${budget}` },
   });
-  const http = stub(() => ({
+  const http = stub((_url, _isWrite, live) => ({
     results: [
-      campaign("1", "7", "100000000"),
+      campaign("1", "7", String(live * 10_000)),
       // Shares the first campaign's budget, so Google spends it once.
-      campaign("2", "7", "100000000"),
+      campaign("2", "7", String(live * 10_000)),
       campaign("3", "8", "50000000"),
     ],
   }));
@@ -104,6 +117,7 @@ const pretendGoogle = (): PretendNetwork => {
     ],
     runningSnapshot: "ENABLED",
     targetRef: "customers/123/campaigns/1",
+    takeBudget: http.takeBudget,
     writes: http.writes,
   };
 };
@@ -129,15 +143,15 @@ const pretendTikTok = (): PretendNetwork => {
     operation_status: status,
     secondary_status: secondaryStatus,
   });
-  const smartPlus = [
-    row("tt_1", 100, "BUDGET_MODE_DAY", "ENABLE"),
+  const smartPlus = (live: number) => [
+    row("tt_1", live / 100, "BUDGET_MODE_DAY", "ENABLE"),
     row("tt_2", 50, "BUDGET_MODE_DYNAMIC_DAILY_BUDGET", "ENABLE"),
     row("tt_paused", 70, "BUDGET_MODE_DAY", "DISABLE"),
     row("tt_lifetime", 900, "BUDGET_MODE_TOTAL", "ENABLE"),
   ];
-  const lists = (url: string) => {
+  const lists = (url: string, live: number) => {
     if (url.includes("/smart_plus/campaign/get/")) {
-      return smartPlus;
+      return smartPlus(live);
     }
     if (url.includes("/campaign/get/")) {
       return [
@@ -161,9 +175,9 @@ const pretendTikTok = (): PretendNetwork => {
       adGroup("group_of_paused", "tt_paused", 30),
     ];
   };
-  const http = stub((url, isWrite) => ({
+  const http = stub((url, isWrite, live) => ({
     code: 0,
-    data: isWrite ? {} : { list: lists(url), page_info: { page: 1, total_page: 1 } },
+    data: isWrite ? {} : { list: lists(url, live), page_info: { page: 1, total_page: 1 } },
     message: "OK",
   }));
 
@@ -181,27 +195,48 @@ const pretendTikTok = (): PretendNetwork => {
     ],
     runningSnapshot: "ENABLE",
     targetRef: "tt_1",
+    takeBudget: http.takeBudget,
     writes: http.writes,
   };
 };
 
 const pretendX = (): PretendNetwork => {
-  const campaign = (id: string, micros: number, status: string) => ({
+  const campaign = (id: string, micros: number | null, status: string) => ({
     daily_budget_amount_local_micro: micros,
     entity_status: status,
     id,
   });
-  const http = stub((url) =>
-    /campaigns\/x_1/u.test(url)
-      ? { data: campaign("x_1", 100_000_000, "ACTIVE") }
-      : {
-          data: [
-            campaign("x_1", 100_000_000, "ACTIVE"),
-            campaign("x_2", 50_000_000, "ACTIVE"),
-            campaign("x_paused", 70_000_000, "PAUSED"),
-          ],
-        },
-  );
+  const lineItem = (campaignId: string, micros: number | null, status = "ACTIVE") => ({
+    ...campaign(`item_of_${campaignId}`, micros, status),
+    campaign_id: campaignId,
+  });
+  const http = stub((url, _isWrite, live) => {
+    if (/campaigns\/x_1/u.test(url)) {
+      return { data: campaign("x_1", live * 10_000, "ACTIVE") };
+    }
+    if (url.includes("/line_items")) {
+      return {
+        data: [
+          lineItem("x_line_items", 20_000_000),
+          lineItem("x_line_items", 10_000_000),
+          lineItem("x_line_items", 40_000_000, "PAUSED"),
+          lineItem("x_line_items", null),
+          // Its campaign has a daily budget of its own, which caps it.
+          lineItem("x_2", 30_000_000),
+          lineItem("x_paused", 30_000_000),
+        ],
+      };
+    }
+
+    return {
+      data: [
+        campaign("x_1", 100_000_000, "ACTIVE"),
+        campaign("x_2", 50_000_000, "ACTIVE"),
+        campaign("x_line_items", null, "ACTIVE"),
+        campaign("x_paused", 70_000_000, "PAUSED"),
+      ],
+    };
+  });
 
   return {
     adapter: makeXAdsAdapter(http.client, {
@@ -216,9 +251,11 @@ const pretendX = (): PretendNetwork => {
     running: [
       { dailyBudgetCents: 10_000, targetRef: "x_1" },
       { dailyBudgetCents: 5000, targetRef: "x_2" },
+      { dailyBudgetCents: 3000, targetRef: "x_line_items" },
     ],
     runningSnapshot: "ACTIVE",
     targetRef: "x_1",
+    takeBudget: http.takeBudget,
     writes: http.writes,
   };
 };
@@ -278,6 +315,27 @@ describe.each(
     );
     expect(Result.isFailure(outcome) ? outcome.failure.nothingWritten : undefined).toBe(true);
     expect(network.writes()).toBe(0);
+  });
+
+  test("answers the same when a change it already made is delivered again", async () => {
+    const network = make();
+    network.takeBudget(12_000);
+    const apply = () =>
+      Effect.runPromise(
+        network.adapter.applyAndVerify({
+          credentials: credentialsFor(network),
+          currentDailyBudgetCents: 10_000,
+          field: "daily_budget",
+          kind: "updateBudget",
+          proposedDailyBudgetCents: 12_000,
+          proposedValue: "120.00 USD/day",
+          targetRef: network.targetRef,
+        }),
+      );
+
+    const first = await apply();
+    expect(first.previousValueSnapshot).toBe(network.budgetSnapshot(10_000));
+    expect(await apply()).toEqual(first);
   });
 
   test("does not roll back to a budget above the limit it was given", async () => {
@@ -375,4 +433,39 @@ test("a TikTok listing that fails leaves no partial total", async () => {
       ? false
       : Result.isFailure(await Effect.runPromise(Effect.result(running))),
   ).toBe(true);
+});
+
+test("X does not resume a campaign whose budget is on its line items", async () => {
+  const client = HttpClient.make((request) =>
+    Effect.sync(() => {
+      expect(request.method).toBe("GET");
+
+      return HttpClientResponse.fromWeb(
+        request,
+        Response.json({
+          data: { daily_budget_amount_local_micro: 0, entity_status: "PAUSED", id: "x_1" },
+        }),
+      );
+    }),
+  );
+  const outcome = await Effect.runPromise(
+    makeXAdsAdapter(client, {
+      consumerKey: "synthetic",
+      consumerSecret: "synthetic",
+      enabled: true,
+    })
+      .applyAndVerify({
+        credentials: credentialsFor(pretendX()),
+        field: "status",
+        kind: "resumeCampaign",
+        proposedDailyBudgetCents: 5000,
+        proposedValue: "ACTIVE",
+        targetRef: "x_1",
+      })
+      .pipe(Effect.result),
+  );
+
+  expect(Result.isFailure(outcome) ? outcome.failure.reason : "").toContain(
+    "could not verify live daily budget",
+  );
 });

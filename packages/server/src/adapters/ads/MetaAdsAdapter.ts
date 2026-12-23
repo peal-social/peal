@@ -446,12 +446,8 @@ const applyExistingMetaCampaignUpdate = (
           reason: `Could not resolve live Meta campaign daily_budget for ${input.targetRef}`,
         });
       }
-      yield* requireApprovedCurrentBudget(
-        "meta",
-        metaAmountToMinorUnits(Number.parseInt(before.daily_budget, 10), currency),
-        input.currentDailyBudgetCents,
-        currency,
-      );
+      const liveCents = metaAmountToMinorUnits(Number.parseInt(before.daily_budget, 10), currency);
+      const startCents = yield* requireApprovedCurrentBudget("meta", liveCents, input, currency);
       const safeCents = yield* parseProposedDailyBudgetCents(
         "meta",
         input.proposedDailyBudgetCents,
@@ -471,7 +467,10 @@ const applyExistingMetaCampaignUpdate = (
 
       return {
         expectedValue: String(metaAmount),
-        previousValueSnapshot: before.daily_budget,
+        previousValueSnapshot:
+          startCents === liveCents
+            ? before.daily_budget
+            : String(minorUnitsToMetaAmount(startCents, currency)),
       };
     }
 

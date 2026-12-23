@@ -1,0 +1,210 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import { adAccountId, HOUR_MS, makeAdsWorld } from "./support/adNetwork.ts";
+
+type World = ReturnType<typeof makeAdsWorld>;
+
+const expectCommitted = (world: World, dailyBudgetCents: number) =>
+  world.view.pipe(
+    Effect.map((ads) => {
+      expect(ads.accounts[adAccountId]?.committedDailyBudgetCents).toBe(dailyBudgetCents);
+    }),
+  );
+
+/** Approves a new budget, and stops the server right after the ad network took it. */
+const interruptedChange = (world: World, id: string, dailyBudgetCents: number) =>
+  Effect.gen(function* () {
+    world.hooks.interrupt = true;
+    const change = yield* world.change({
+      dailyBudgetCents,
+      id,
+      kind: "updateBudget",
+      targetRef: "camp_1",
+    });
+    world.hooks.interrupt = false;
+    expect(change.rejected).toBeNull();
+    expect(world.network.get("camp_1")?.dailyBudgetCents).toBe(dailyBudgetCents);
+    expect((yield* world.view).proposals[change.proposalId]?.status).toBe("approved");
+
+    return change.proposalId;
+  });
+
+const expectLimited = (world: World, id: string, dailyBudgetCents: number) =>
+  world.change({ dailyBudgetCents, id, kind: "updateBudget", targetRef: "camp_1" }).pipe(
+    Effect.map((next) => {
+      expect(next.rejected).toBe("AdBudgetChangeLimitExceeded");
+    }),
+  );
+
+describe("a change that is delivered again after it ran", () => {
+  it.live("is verified, and still counts for the 24-hour limit and the total", () => {
+    const world = makeAdsWorld({ camp_1: { active: true, dailyBudgetCents: 10_000 } });
+
+    return Effect.gen(function* () {
+      yield* world.connect;
+      yield* world.configure({});
+      yield* world.sync();
+      const proposalId = yield* interruptedChange(world, "prop_twice", 15_000);
+      yield* world.deliverAgain(proposalId);
+
+      expect((yield* world.view).proposals[proposalId]?.status).toBe("verified");
+      yield* expectCommitted(world, 15_000);
+      yield* expectLimited(world, "prop_next", 22_500);
+
+      // It can be rolled back to the budget it was approved from.
+      yield* world.advance(48 * HOUR_MS);
+      const refused = yield* world.rollback(proposalId);
+      yield* world.settle;
+      expect(refused).toBeNull();
+      expect(world.network.get("camp_1")?.dailyBudgetCents).toBe(10_000);
+    }).pipe(Effect.provide(world.layer));
+  });
+
+  it.live("still counts when writes were turned off before it was delivered again", () => {
+    const world = makeAdsWorld({ camp_1: { active: true, dailyBudgetCents: 10_000 } });
+
+    return Effect.gen(function* () {
+      yield* world.connect;
+      yield* world.configure({});
+      yield* world.sync();
+      const proposalId = yield* interruptedChange(world, "prop_off", 15_000);
+      yield* world.configure({ enableWrites: false });
+      yield* world.deliverAgain(proposalId);
+
+      expect(world.applied).toEqual([proposalId]);
+      expect((yield* world.view).proposals[proposalId]?.status).toBe("failed");
+      yield* expectCommitted(world, 15_000);
+
+      yield* world.configure({});
+      yield* expectLimited(world, "prop_next", 22_500);
+    }).pipe(Effect.provide(world.layer));
+  });
+
+  it.live("still counts when someone changed the budget in between", () => {
+    const world = makeAdsWorld({ camp_1: { active: true, dailyBudgetCents: 10_000 } });
+
+    return Effect.gen(function* () {
+      yield* world.connect;
+      yield* world.configure({});
+      yield* world.sync();
+      const proposalId = yield* interruptedChange(world, "prop_between", 15_000);
+      yield* world.outsidePeal("camp_1", { dailyBudgetCents: 14_000 });
+      yield* world.deliverAgain(proposalId);
+
+      expect(world.network.get("camp_1")?.dailyBudgetCents).toBe(14_000);
+      expect((yield* world.view).proposals[proposalId]?.status).toBe("failed");
+      yield* expectLimited(world, "prop_next", 21_000);
+    }).pipe(Effect.provide(world.layer));
+  });
+
+  it.live("doesn't run a second time once it is verified", () => {
+    const world = makeAdsWorld({ camp_1: { active: true, dailyBudgetCents: 10_000 } });
+
+    return Effect.gen(function* () {
+      yield* world.connect;
+      yield* world.configure({});
+      const paused = yield* world.change({
+        dailyBudgetCents: 0,
+        id: "prop_pause",
+        kind: "pauseCampaign",
+        targetRef: "camp_1",
+      });
+      yield* world.outsidePeal("camp_1", { active: true });
+      yield* world.deliverAgain(paused.proposalId);
+
+      expect(world.network.get("camp_1")?.active).toBe(true);
+      expect(world.applied).toEqual([paused.proposalId]);
+    }).pipe(Effect.provide(world.layer));
+  });
+
+  it.live("a rollback that ran twice leaves the budget and the total it restored", () => {
+    const world = makeAdsWorld({ camp_1: { active: true, dailyBudgetCents: 10_000 } });
+
+    return Effect.gen(function* () {
+      yield* world.connect;
+      yield* world.configure({});
+      yield* world.sync();
+      const { proposalId } = yield* world.change({
+        dailyBudgetCents: 15_000,
+        id: "prop_back",
+        kind: "updateBudget",
+        targetRef: "camp_1",
+      });
+      world.hooks.interrupt = true;
+      const refused = yield* world.rollback(proposalId);
+      yield* world.settle;
+      world.hooks.interrupt = false;
+      expect(refused).toBeNull();
+      yield* world.deliverAgain(proposalId);
+
+      expect(world.network.get("camp_1")?.dailyBudgetCents).toBe(10_000);
+      expect((yield* world.view).proposals[proposalId]?.status).toBe("rolledBack");
+      yield* expectCommitted(world, 10_000);
+    }).pipe(Effect.provide(world.layer));
+  });
+});
+
+describe("a change that failed without a clear answer", () => {
+  // Rolling back retries on the real clock before it gives up.
+  it.live("counts for the budget a rollback may have raised it to", () => {
+    const world = makeAdsWorld({ camp_1: { active: true, dailyBudgetCents: 20_000 } });
+
+    return Effect.gen(function* () {
+      yield* world.connect;
+      yield* world.configure({});
+      yield* world.sync();
+      const { proposalId } = yield* world.change({
+        dailyBudgetCents: 12_000,
+        id: "prop_lowered",
+        kind: "updateBudget",
+        targetRef: "camp_1",
+      });
+      yield* expectCommitted(world, 12_000);
+
+      world.hooks.failAfterWrite = true;
+      const refused = yield* world.rollback(proposalId);
+      yield* world.settle;
+      world.hooks.failAfterWrite = false;
+      expect(refused).toBeNull();
+      expect(world.network.get("camp_1")?.dailyBudgetCents).toBe(20_000);
+      yield* expectCommitted(world, 20_000);
+    }).pipe(Effect.provide(world.layer));
+  });
+
+  it.effect("counts for the higher budget until a sync reads what runs", () => {
+    const world = makeAdsWorld({
+      camp_1: { active: true, dailyBudgetCents: 50_000 },
+      camp_2: { active: false, dailyBudgetCents: 40_000 },
+    });
+    const resume = (id: string) =>
+      world.change({
+        dailyBudgetCents: 40_000,
+        id,
+        kind: "resumeCampaign",
+        targetRef: "camp_2",
+      });
+
+    return Effect.gen(function* () {
+      yield* world.connect;
+      // Ten days left: this allows 100,000 a day in total.
+      yield* world.configure({ monthlySpendCeilingCents: 1_000_000 });
+      yield* world.sync();
+      world.hooks.failAfterWrite = true;
+      yield* world.change({
+        dailyBudgetCents: 70_000,
+        id: "prop_unclear",
+        kind: "updateBudget",
+        targetRef: "camp_1",
+      });
+      world.hooks.failAfterWrite = false;
+
+      yield* expectCommitted(world, 70_000);
+      expect((yield* resume("prop_over")).rejected).toBe("AdSpendCeilingExceeded");
+
+      yield* world.outsidePeal("camp_1", { dailyBudgetCents: 50_000 });
+      yield* world.sync();
+      yield* expectCommitted(world, 50_000);
+      expect((yield* resume("prop_fits")).rejected).toBeNull();
+    }).pipe(Effect.provide(world.layer));
+  });
+});

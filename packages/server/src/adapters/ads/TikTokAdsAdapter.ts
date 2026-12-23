@@ -429,11 +429,10 @@ export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwo
     currency: string,
   ) =>
     Effect.gen(function* () {
-      const prevMinor = majorDecimalToMinorUnits(beforeBudget ?? 0, currency);
-      yield* requireApprovedCurrentBudget(
+      const prevMinor = yield* requireApprovedCurrentBudget(
         "tiktok",
-        prevMinor,
-        input.currentDailyBudgetCents,
+        majorDecimalToMinorUnits(beforeBudget ?? 0, currency),
+        input,
         currency,
       );
       const nextMinor = yield* parseProposedDailyBudgetCents(

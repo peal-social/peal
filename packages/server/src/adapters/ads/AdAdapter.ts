@@ -514,26 +514,33 @@ export interface LiveCampaignBudget {
 }
 
 /**
- * Refuses to change a budget that moved since the owner approved the change, so the budget they saw
- * is the one that is replaced.
+ * Returns the budget a change starts from, and refuses to change one that moved since the owner
+ * approved it, so the budget they saw is the one that is replaced. A change can be delivered again
+ * after it ran. The live budget is then the one it set, and it still started from the approved one.
  */
 export const requireApprovedCurrentBudget = (
   network: AdNetwork,
   liveDailyBudgetCents: number,
-  approvedCurrentDailyBudgetCents: number | undefined,
+  change: Pick<ApplyAdChangeInput, "currentDailyBudgetCents" | "proposedDailyBudgetCents">,
   currency: string,
-): Effect.Effect<void, AdAdapterError> =>
-  approvedCurrentDailyBudgetCents === undefined ||
-  liveDailyBudgetCents === approvedCurrentDailyBudgetCents
-    ? Effect.void
+): Effect.Effect<number, AdAdapterError> => {
+  const approvedCents = change.currentDailyBudgetCents;
+
+  if (approvedCents === undefined || liveDailyBudgetCents === approvedCents) {
+    return Effect.succeed(liveDailyBudgetCents);
+  }
+
+  return liveDailyBudgetCents === change.proposedDailyBudgetCents
+    ? Effect.succeed(approvedCents)
     : Effect.fail(
         new AdAdapterError({
           kind: "invalid_request",
           network,
           nothingWritten: true,
-          reason: `The campaign's daily budget is now ${formatMinorUnits(liveDailyBudgetCents, currency)}, not the ${formatMinorUnits(approvedCurrentDailyBudgetCents, currency)} this change was approved from. Propose it again.`,
+          reason: `The campaign's daily budget is now ${formatMinorUnits(liveDailyBudgetCents, currency)}, not the ${formatMinorUnits(approvedCents, currency)} this change was approved from. Propose it again.`,
         }),
       );
+};
 
 /** Refuses a rollback that would leave a campaign running on more than the owner's limits allow. */
 export const requireRollbackWithinLimit = (

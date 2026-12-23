@@ -7,6 +7,7 @@ import {
   getStats,
   listCampaigns,
   listFundingInstruments,
+  listLineItems,
   updateCampaign,
 } from "@distilled.cloud/x-ads/x-ads";
 import { microsToMinorUnits, minorUnitsToMicros } from "@peal/shared/Ads";
@@ -319,8 +320,12 @@ export const makeXAdsAdapter = (
   ) =>
     Effect.gen(function* () {
       const campId = input.targetRef;
-      const prevMinor = microsToMinorUnits(beforeMicros, currency);
-      yield* requireApprovedCurrentBudget("x", prevMinor, input.currentDailyBudgetCents, currency);
+      const prevMinor = yield* requireApprovedCurrentBudget(
+        "x",
+        microsToMinorUnits(beforeMicros, currency),
+        input,
+        currency,
+      );
       const nextMinor = yield* parseProposedDailyBudgetCents(
         "x",
         input.proposedDailyBudgetCents,
@@ -378,7 +383,8 @@ export const makeXAdsAdapter = (
       // Verify live daily budget before resuming so a hidden high-budget campaign cannot bypass caps.
       if (input.kind === "resumeCampaign" && input.proposedDailyBudgetCents !== undefined) {
         const currency = yield* requireAdCurrency("x", input.credentials.currency);
-        if (beforeMicros === undefined || !Number.isFinite(beforeMicros)) {
+        // Without a budget of its own, the campaign spends what its line items are set to.
+        if (beforeMicros === undefined || !(beforeMicros > 0)) {
           return yield* new AdAdapterError({
             kind: "invalid_request",
             network: "x",
@@ -534,27 +540,50 @@ export const makeXAdsAdapter = (
     fetchRunningBudgets: Effect.fn(function* (credentials) {
       const credsLayer = yield* buildCredentialsLayer(credentials.accessToken);
       const currency = yield* requireAdCurrency("x", credentials.currency);
-      const pages = yield* listCampaigns
-        .pages({ account_id: credentials.externalAccountId, count: 1000 })
-        .pipe(
-          Stream.runCollect,
-          Effect.provide(credsLayer),
-          Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.mapError((err) => classifyAdAdapterError("x", err)),
-        );
-
-      return runningBudgetsOf(
-        pages
-          .flatMap((page) => page.data ?? [])
-          .filter((campaign) => campaign.entity_status === "ACTIVE")
-          .map((campaign) => ({
-            dailyBudgetCents: microsToMinorUnits(
-              campaign.daily_budget_amount_local_micro ?? 0,
-              currency,
-            ),
-            targetRef: campaign.id ?? "unknown",
-          })),
+      const request = { account_id: credentials.externalAccountId, count: 1000 };
+      const [campaignPages, lineItemPages] = yield* Effect.all(
+        [
+          Stream.runCollect(listCampaigns.pages(request)),
+          Stream.runCollect(listLineItems.pages(request)),
+        ],
+        { concurrency: 2 },
+      ).pipe(
+        Effect.provide(credsLayer),
+        Effect.provideService(HttpClient.HttpClient, httpClient),
+        Effect.mapError((err) => classifyAdAdapterError("x", err)),
       );
+      const campaigns = campaignPages
+        .flatMap((page) => page.data ?? [])
+        .filter((campaign) => campaign.entity_status === "ACTIVE")
+        .map((campaign) => ({
+          dailyBudgetCents: microsToMinorUnits(
+            campaign.daily_budget_amount_local_micro ?? 0,
+            currency,
+          ),
+          targetRef: campaign.id ?? "unknown",
+        }));
+      // A campaign without a daily budget of its own spends the ones of its line items.
+      const budgetedByLineItem = new Set(
+        campaigns
+          .filter((campaign) => campaign.dailyBudgetCents === 0)
+          .map((campaign) => campaign.targetRef),
+      );
+      const lineItems = lineItemPages
+        .flatMap((page) => page.data ?? [])
+        .filter(
+          (lineItem) =>
+            lineItem.entity_status === "ACTIVE" &&
+            budgetedByLineItem.has(lineItem.campaign_id ?? "unknown"),
+        )
+        .map((lineItem) => ({
+          dailyBudgetCents: microsToMinorUnits(
+            lineItem.daily_budget_amount_local_micro ?? 0,
+            currency,
+          ),
+          targetRef: lineItem.campaign_id ?? "unknown",
+        }));
+
+      return runningBudgetsOf([...campaigns, ...lineItems]);
     }, Effect.tapError(recordAdAdapterErrorMetric)),
 
     fetchAccountCurrency: Effect.fn(function* (credentials) {

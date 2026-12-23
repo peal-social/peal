@@ -1,4 +1,6 @@
 import * as InMemory from "@alchemy.run/domain/InMemory";
+import type { Delivery, PolicyStore } from "@alchemy.run/domain/Platform";
+import { Platform } from "@alchemy.run/domain/Platform";
 import type { AdChangeKind } from "@peal/shared/Ads";
 import { AdAccountId, AdChangeProposalId, ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import * as Effect from "effect/Effect";
@@ -72,7 +74,8 @@ interface FakeCampaign {
 export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
   const network = new Map<string, FakeCampaign>(Object.entries(campaigns));
   const applied: string[] = [];
-  const hooks = { failAfterWrite: false, failReads: false };
+  /** `interrupt` stops the server right after a write, before anything records it. */
+  const hooks = { failAfterWrite: false, failReads: false, interrupt: false };
   let nowMs = Date.UTC(2026, 11, 21, 9);
   let created = 0;
 
@@ -81,6 +84,9 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
       applyAndVerify: (args) =>
         Effect.gen(function* () {
           applied.push(args.proposalId);
+          const interruptAfterWrite = Effect.suspend(() =>
+            hooks.interrupt ? Effect.die("the server restarted") : Effect.void,
+          );
 
           if (args.kind === "createPausedCampaign" || args.kind === "boostOrganicPost") {
             created += 1;
@@ -96,7 +102,12 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
           }
 
           if (args.kind === "updateBudget") {
-            const previous = campaign.dailyBudgetCents;
+            // The adapters answer the same way when a change they already made is delivered again.
+            const live = campaign.dailyBudgetCents;
+            const previous =
+              live === args.proposedDailyBudgetCents
+                ? (args.currentDailyBudgetCents ?? live)
+                : live;
             if (
               args.currentDailyBudgetCents !== undefined &&
               args.currentDailyBudgetCents !== previous
@@ -107,6 +118,7 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
               });
             }
             campaign.dailyBudgetCents = args.proposedDailyBudgetCents;
+            yield* interruptAfterWrite;
             if (hooks.failAfterWrite) {
               return yield* new AdExecutionError({ reason: "The network did not answer" });
             }
@@ -119,6 +131,7 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
 
           const wasActive = campaign.active;
           campaign.active = args.kind === "resumeCampaign";
+          yield* interruptAfterWrite;
 
           return {
             liveVerifiedValue: campaign.active ? "ACTIVE" : "PAUSED",
@@ -162,6 +175,12 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
           } else {
             campaign.dailyBudgetCents = restored;
           }
+          if (hooks.interrupt) {
+            return yield* Effect.die("the server restarted");
+          }
+          if (hooks.failAfterWrite) {
+            return yield* new AdExecutionError({ reason: "The network did not answer" });
+          }
 
           return { reverted: true };
         }),
@@ -177,8 +196,39 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
     }),
   );
   const memory = InMemory.make({ manual: true, now: () => nowMs });
+  const deliveries = new Map<string, { readonly delivery: Delivery; readonly to: PolicyStore }>();
+  /** Keeps what the ads policy was given, so a test can deliver it again like a real host does. */
+  const remembering = Layer.effect(
+    Platform,
+    Effect.gen(function* () {
+      const platform = yield* Platform;
+
+      return Platform.of({
+        ...platform,
+        model: (model) =>
+          platform.model(model).pipe(
+            Effect.map((host) => ({
+              ...host,
+              policy: (policy, kit) =>
+                host.policy(policy, kit).pipe(
+                  Effect.map((store) => ({
+                    receive: (delivery: Delivery) =>
+                      Effect.suspend(() => {
+                        if (kit.name === "AdChangeExecution") {
+                          deliveries.set(delivery.source, { delivery, to: store });
+                        }
+
+                        return store.receive(delivery);
+                      }),
+                  })),
+                ),
+            })),
+          ),
+      });
+    }),
+  ).pipe(Layer.provideMerge(memory.layer));
   const layer = Ads.layer(AdsHandlers).pipe(
-    Layer.provide(Layer.mergeAll(executor, dispatcher, memory.layer)),
+    Layer.provide(Layer.mergeAll(executor, dispatcher, remembering)),
   );
 
   const as =
@@ -187,6 +237,18 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
       effect.pipe(Effect.provideService(CurrentActor, actor));
 
   const settle = memory.control.drain;
+
+  /** Delivers the last approval or rollback of a proposal again, a moment later. */
+  const deliverAgain = (proposalId: AdChangeProposalId) =>
+    Effect.gen(function* () {
+      const last = deliveries.get(`AdChangeProposal/${proposalId}`);
+      if (last === undefined) {
+        return yield* Effect.die(`Nothing was delivered for ${proposalId}`);
+      }
+      yield* Effect.promise(() => Bun.sleep(2));
+      yield* last.to.receive(last.delivery);
+      yield* settle;
+    });
 
   const connect = Effect.gen(function* () {
     const accounts = yield* AdAccount;
@@ -374,6 +436,7 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
     change,
     configure,
     connect,
+    deliverAgain,
     hooks,
     layer,
     network,

@@ -11,6 +11,7 @@ import {
   Iso4217Currency,
 } from "@peal/shared/Ads";
 import { AdAccountId, UserId, WorkspaceId } from "@peal/shared/Ids";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Match from "effect/Match";
@@ -26,6 +27,7 @@ import {
   AdAccount,
   AdCents,
   AuthorizeAdAccountWrite,
+  awaitsFirstRun,
   ReleaseAdAccountCommittedSpend,
   ScrubDisconnectedAdAccount,
   SettleAdAccountChange,
@@ -60,13 +62,19 @@ export class AdChangeExecution extends Domain.Policy("AdChangeExecution", {
 const actsOnExistingCampaign = (kind: AdChangeKind): boolean =>
   kind === "updateBudget" || kind === "pauseCampaign" || kind === "resumeCampaign";
 
-/** Whether a budget really changed. `undefined` when a write may or may not have gone through. */
-const budgetChangedBy = <A>(outcome: Result.Result<A, AdExecutionError>): boolean | undefined => {
+/**
+ * Whether the ad network was changed. `undefined` when that isn't certain: a change can be delivered
+ * again after it was interrupted, and then an earlier run may have written before this one failed.
+ */
+const networkChangedBy = <A>(
+  outcome: Result.Result<A, AdExecutionError>,
+  isFirstRun: boolean,
+): boolean | undefined => {
   if (Result.isSuccess(outcome)) {
     return true;
   }
 
-  return outcome.failure.nothingWritten === true ? false : undefined;
+  return isFirstRun && outcome.failure.nothingWritten === true ? false : undefined;
 };
 
 export const AdChangeExecutionLive = AdChangeExecution.toLayer(
@@ -180,53 +188,83 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
             );
     };
 
+    /** Whether no earlier run of this change can have reached the ad network. */
+    const isFirstRunOf = (adAccountId: AdAccountId, changeId: string) =>
+      accounts
+        .get(AdAccount.ref(adAccountId))
+        .pipe(
+          Effect.map(
+            (account) =>
+              account._tag === "Connected" &&
+              awaitsFirstRun(account.committedTargetBudgets, changeId),
+          ),
+        );
+
     /**
      * An approval can wait in the queue. Asks the account again right before writing, so nothing
      * reaches the ad network once the owner turned writes off or lowered the daily cap.
      */
-    const authorizeWrite = (args: {
+    const authorizeWrite = Effect.fn(function* (args: {
       readonly adAccountId: AdAccountId;
+      readonly changeId: string;
       readonly dailyBudgetCents: number;
       readonly workspaceId: WorkspaceId;
-    }) =>
-      accounts.send(new AuthorizeAdAccountWrite(args)).pipe(
-        Effect.asVoid,
-        Effect.provideService(CurrentActor, system("ads-executor")),
-        Effect.catchTags({
-          AdAccountNotApprovedForWrites: () =>
-            Effect.fail(
-              new AdExecutionError({
-                nothingWritten: true,
-                reason: "Ad writes were turned off before this change ran.",
-              }),
-            ),
-          AdAccountNotFound: () =>
-            Effect.fail(
-              new AdExecutionError({
-                nothingWritten: true,
-                reason: "The ad account is no longer connected.",
-              }),
-            ),
-          AdSpendCeilingExceeded: () =>
-            Effect.fail(
-              new AdExecutionError({
-                nothingWritten: true,
-                reason: "The daily cap was lowered below this budget before the change ran.",
-              }),
-            ),
-          Forbidden: (error) =>
-            Effect.fail(new AdExecutionError({ nothingWritten: true, reason: error.reason })),
-        }),
-      );
+    }) {
+      const nowMs = yield* Clock.currentTimeMillis;
+
+      // Sent under its own id, or a second run would get the first run's answer instead of asking.
+      yield* accounts
+        .send(new AuthorizeAdAccountWrite(args), {
+          commandId: `authorize:${args.changeId}:${String(nowMs)}`,
+        })
+        .pipe(
+          Effect.asVoid,
+          Effect.provideService(CurrentActor, system("ads-executor")),
+          Effect.catchTags({
+            CommandIdReused: Effect.die,
+            AdAccountNotApprovedForWrites: () =>
+              Effect.fail(
+                new AdExecutionError({
+                  nothingWritten: true,
+                  reason: "Ad writes were turned off before this change ran.",
+                }),
+              ),
+            AdAccountNotFound: () =>
+              Effect.fail(
+                new AdExecutionError({
+                  nothingWritten: true,
+                  reason: "The ad account is no longer connected.",
+                }),
+              ),
+            AdSpendCeilingExceeded: () =>
+              Effect.fail(
+                new AdExecutionError({
+                  nothingWritten: true,
+                  reason: "The daily cap was lowered below this budget before the change ran.",
+                }),
+              ),
+            Forbidden: (error) =>
+              Effect.fail(new AdExecutionError({ nothingWritten: true, reason: error.reason })),
+          }),
+        );
+    });
 
     return Effect.fn(function* ({ event }) {
       yield* Match.value(event).pipe(
         Match.tagsExhaustive({
           AdChangeApproved: Effect.fn(function* (approved) {
+            const proposal = yield* proposals.get(AdChangeProposal.ref(approved.proposalId));
+            if (proposal._tag !== "Existing" || proposal.status !== "approved") {
+              // An earlier run of this approval already recorded how it ended.
+              return;
+            }
+
+            const isFirstRun = yield* isFirstRunOf(approved.adAccountId, approved.proposalId);
             const spendsNothing =
               approved.kind === "pauseCampaign" || approved.kind === "addNegativeKeyword";
             const outcome = yield* authorizeWrite({
               adAccountId: approved.adAccountId,
+              changeId: approved.proposalId,
               dailyBudgetCents: spendsNothing ? 0 : approved.proposedDailyBudgetCents,
               workspaceId: approved.workspaceId,
             }).pipe(
@@ -250,9 +288,11 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
               Effect.result,
             );
 
+            const networkChanged = networkChangedBy(outcome, isFirstRun);
+
             yield* settleChange({
               adAccountId: approved.adAccountId,
-              budgetChanged: budgetChangedBy(outcome),
+              budgetChanged: networkChanged,
               changeId: approved.proposalId,
               targetRef: commitmentRefOf({
                 commitmentRef: approved.commitmentRef ?? "",
@@ -293,6 +333,7 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
                 .send(
                   new MarkAdChangeFailed({
                     errorMessage: outcome.failure.reason,
+                    ...(networkChanged === undefined ? { mayHaveRun: true as const } : {}),
                     proposalId: approved.proposalId,
                     workspaceId: approved.workspaceId,
                   }),
@@ -398,8 +439,11 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
           }),
           AdChangeRollbackRequested: Effect.fn(function* (rollback) {
             const commitmentRef = rollback.commitmentRef ?? rollback.targetRef;
+            const changeId = rollbackChangeId(rollback.proposalId);
+            const isFirstRun = yield* isFirstRunOf(rollback.adAccountId, changeId);
             const outcome = yield* authorizeWrite({
               adAccountId: rollback.adAccountId,
+              changeId,
               // Only a rollback that spends more again has to fit the daily cap.
               dailyBudgetCents:
                 rollback.committedDailyBudgetBeforeCents === undefined
@@ -427,10 +471,12 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
               Effect.result,
             );
 
+            const networkChanged = networkChangedBy(outcome, isFirstRun);
+
             yield* settleChange({
               adAccountId: rollback.adAccountId,
-              budgetChanged: budgetChangedBy(outcome),
-              changeId: rollbackChangeId(rollback.proposalId),
+              budgetChanged: networkChanged,
+              changeId,
               targetRef: commitmentRef,
               workspaceId: rollback.workspaceId,
             });
@@ -477,7 +523,14 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
                 yield* releaseCommittedSpend({
                   adAccountId: rollback.adAccountId,
                   expectedTargetDailyBudgetCents: rollback.expectedTargetDailyBudgetCents,
-                  restoredTargetDailyBudgetCents: rollback.committedDailyBudgetBeforeCents,
+                  // The rollback may have gone through, and then the campaign spends more again.
+                  restoredTargetDailyBudgetCents:
+                    networkChanged === undefined
+                      ? Math.max(
+                          rollback.committedDailyBudgetBeforeCents,
+                          rollback.expectedTargetDailyBudgetCents,
+                        )
+                      : rollback.committedDailyBudgetBeforeCents,
                   targetRef: commitmentRef,
                   workspaceId: rollback.workspaceId,
                 });

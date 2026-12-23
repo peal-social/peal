@@ -20,13 +20,16 @@ let status: SheetStatus = "absent";
 let proposedBudget = 0;
 let liveBudget = 1;
 let previousBudget = 1;
+let approvedFrom = 1;
 let approvedBudget = 0;
+let firstRunStarted = false;
 let everRejected = false;
 let everRolledBack = false;
 let wroteWhileReadOnly = false;
 let raisedAboveDailyCap = false;
 let ranAnotherAmountThanApproved = false;
 let rolledBackWithoutVerification = false;
+let forgotAWrittenChange = false;
 
 export const updateAdAccountSafety = (
   writes: boolean,
@@ -52,13 +55,19 @@ export const approveAdChange = (seenBudget: 1 | 2) => {
   if (seenBudget !== proposedBudget) return;
   if (proposedBudget > dailyCap || proposedBudget > monthlyCeiling) return;
   approvedBudget = seenBudget;
+  approvedFrom = liveBudget;
   status = "approved";
 };
 
-/** `AuthorizeAdAccountWrite` asks the account again right before the network is written to. */
-export const executeAdChange = () => {
+/**
+ * `AuthorizeAdAccountWrite` asks the account again right before the network is written to. An
+ * approval is delivered at least once: when the server stops after the write, it runs again.
+ */
+export const executeAdChange = (stopsAfterWriting: boolean) => {
   if (status !== "approved") return;
   if (!enableWrites || proposedBudget > dailyCap) {
+    // Only a first run knows that nothing was written, so only it may give the budget back.
+    if (!firstRunStarted && liveBudget !== approvedFrom) forgotAWrittenChange = true;
     status = "failed";
     return;
   }
@@ -66,8 +75,11 @@ export const executeAdChange = () => {
   if (!enableWrites) wroteWhileReadOnly = true;
   if (proposedBudget !== approvedBudget) ranAnotherAmountThanApproved = true;
   if (proposedBudget > liveBudget && proposedBudget > dailyCap) raisedAboveDailyCap = true;
-  previousBudget = liveBudget;
+  firstRunStarted = true;
+  // The live budget is the proposed one when an earlier run wrote it already.
+  previousBudget = liveBudget === proposedBudget ? approvedFrom : liveBudget;
   liveBudget = proposedBudget;
+  if (stopsAfterWriting) return;
   status = "verified";
 };
 
@@ -97,3 +109,6 @@ export const onlyTheApprovedAmountRuns = () => !ranAnotherAmountThanApproved;
 export const rejectedStaysRejected = () => !everRejected || status === "rejected";
 export const rolledBackStaysRolledBack = () => !everRolledBack || status === "rolledBack";
 export const noRollbackBeforeVerification = () => !rolledBackWithoutVerification;
+export const rollbackReturnsToTheApprovedStart = () =>
+  previousBudget === approvedFrom || status === "pendingApproval" || status === "absent";
+export const writtenChangesStayCounted = () => !forgotAWrittenChange;

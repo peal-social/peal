@@ -283,6 +283,8 @@ export class MarkAdChangeFailed extends Domain.Command("MarkAdChangeFailed", {
   events: [AdChangeExecutionFailed],
   input: {
     errorMessage: Schema.NonEmptyString,
+    /** Set when the ad network may have made the change anyway. */
+    mayHaveRun: Schema.optionalKey(Schema.Literal(true)),
     proposalId: AdChangeProposalId,
     workspaceId: WorkspaceId,
   },
@@ -471,17 +473,26 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
         return [];
       }
 
+      const expectedTargetDailyBudgetCents =
+        state.kind === "pauseCampaign" ? 0 : state.proposedDailyBudgetCents;
+
       return [
         new AdChangeExecutionFailed({
           adAccountId: state.adAccountId,
           commitmentRef: commitmentRefOf(state),
           errorMessage: cmd.errorMessage,
-          expectedTargetDailyBudgetCents:
-            state.kind === "pauseCampaign" ? 0 : state.proposedDailyBudgetCents,
+          expectedTargetDailyBudgetCents,
           kind: state.kind,
           network: state.network,
           ...(state.previousTargetDailyBudgetCents !== undefined
-            ? { previousTargetDailyBudgetCents: state.previousTargetDailyBudgetCents }
+            ? {
+                // Until a sync tells which one runs, the campaign counts for the higher budget. A
+                // new campaign starts paused, so it spends nothing either way.
+                previousTargetDailyBudgetCents:
+                  cmd.mayHaveRun === true && !createsCampaign(state.kind)
+                    ? Math.max(state.previousTargetDailyBudgetCents, expectedTargetDailyBudgetCents)
+                    : state.previousTargetDailyBudgetCents,
+              }
             : {}),
           proposalId: cmd.proposalId,
           targetRef: state.targetRef,
@@ -1126,6 +1137,12 @@ export class RollbackAdChangeDecision extends Domain.Decision(RollbackAdChange, 
       const targetDailyBudgetCents = addsSpend
         ? restoredDailyBudgetCents
         : dailyBudgetBeforeRollback;
+      // A campaign can have been started or stopped since the approval, so what it counted for then
+      // doesn't matter. Lowering its budget leaves it on the restored one.
+      const dailyBudgetAfterRollback =
+        changedBudget || addsSpend
+          ? restoredDailyBudgetCents
+          : existingProposal.previousTargetDailyBudgetCents;
 
       return [
         proposal.record(
@@ -1139,12 +1156,9 @@ export class RollbackAdChangeDecision extends Domain.Decision(RollbackAdChange, 
             kind: existingProposal.kind,
             maxDailyBudgetCents: restoredDailyBudgetCents,
             network: existingProposal.network,
-            ...(existingProposal.previousTargetDailyBudgetCents !== undefined
-              ? {
-                  previousTargetDailyBudgetCents: addsSpend
-                    ? targetDailyBudgetCents
-                    : existingProposal.previousTargetDailyBudgetCents,
-                }
+            ...(existingProposal.previousTargetDailyBudgetCents !== undefined &&
+            dailyBudgetAfterRollback !== undefined
+              ? { previousTargetDailyBudgetCents: dailyBudgetAfterRollback }
               : {}),
             previousValueSnapshot,
             proposalId: cmd.proposalId,
