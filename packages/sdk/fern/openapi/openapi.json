@@ -443,6 +443,16 @@
             "required": true
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveChangeSheetRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Success",
@@ -1523,6 +1533,7 @@
                 "consistency": "strong",
                 "input": {
                   "adAccountId": "ad_meta_northstar",
+                  "expectedDailyBudgetCents": 12000,
                   "proposalId": "prop_meta_01",
                   "remainingDaysInMonth": 15,
                   "workspaceId": "ws_northstar"
@@ -1584,7 +1595,7 @@
             }
           },
           "422": {
-            "description": "AdAccountNotFound | ProposalNotFound | ProposalNotPending | AdAccountNotApprovedForWrites | AdAccountCurrencyUnknown | AdSpendCeilingExceeded | ConsistencyTimeout | CommandIdReused",
+            "description": "AdAccountNotFound | ProposalNotFound | ProposalNotPending | AdAccountNotApprovedForWrites | AdAccountCurrencyUnknown | AdRunningBudgetsUnread | AdSpendCeilingExceeded | AdChangeAmountMismatch | AdBudgetUnverified | AdBudgetChangeLimitExceeded | AdCampaignCreationLimitReached | ConsistencyTimeout | CommandIdReused",
             "content": {
               "application/json": {
                 "schema": {
@@ -1605,7 +1616,22 @@
                       "$ref": "#/components/schemas/AdAccountCurrencyUnknownEncoded"
                     },
                     {
+                      "$ref": "#/components/schemas/AdRunningBudgetsUnreadEncoded"
+                    },
+                    {
                       "$ref": "#/components/schemas/AdSpendCeilingExceededEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdChangeAmountMismatchEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdBudgetUnverifiedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdBudgetChangeLimitExceededEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdCampaignCreationLimitReachedEncoded"
                     },
                     {
                       "$ref": "#/components/schemas/ConsistencyTimeoutEncoded"
@@ -2745,7 +2771,6 @@
                   "expiresAt": "2026-12-30T23:59:59.000Z",
                   "label": "Northstar Q4 Client Onboarding",
                   "maxUses": 5,
-                  "tokenDigest": "sha256_demo_digest_northstar_q4",
                   "workspaceId": "ws_northstar"
                 }
               }
@@ -2769,10 +2794,23 @@
                       "version": 1
                     }
                   ],
-                  "reply": null,
+                  "reply": {
+                    "connectLinkId": "lnk_northstar_q4",
+                    "connectUrl": "https://app.peal.social/connect/con_demo"
+                  },
                   "sig": null,
                   "stream": "post:ws_northstar:post_q4_launch",
                   "version": 1
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ShareLinkExpiryOutOfRange",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareLinkExpiryOutOfRangeEncoded"
                 }
               }
             }
@@ -2826,7 +2864,7 @@
           }
         },
         "summary": "Create a client connect link",
-        "description": "Creates a link where a client can connect their accounts to your workspace without a Peal login.",
+        "description": "Creates a link where a client can connect their accounts to your workspace without a Peal login. Peal makes the link and returns it once, as `connectUrl`. `expiresAt` can be at most 30 days away.",
         "x-fern-sdk-group-name": "connections",
         "x-fern-sdk-method-name": "createConnectLink"
       }
@@ -2930,7 +2968,7 @@
             }
           },
           "422": {
-            "description": "PostAlreadyExists | EmptyPostParts | EmptyPostTargets | ConsistencyTimeout | CommandIdReused",
+            "description": "PostAlreadyExists | EmptyPostParts | EmptyPostTargets | ConsistencyTimeout | CommandIdReused | MediaFileMissing",
             "content": {
               "application/json": {
                 "schema": {
@@ -2949,8 +2987,21 @@
                     },
                     {
                       "$ref": "#/components/schemas/CommandIdReusedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MediaFileMissingEncoded"
                     }
                   ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "MediaCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaCheckUnavailableEncoded"
                 }
               }
             }
@@ -2984,7 +3035,6 @@
                   ],
                   "reviewBatchId": "rev_wk51_northstar",
                   "title": "Week of Dec 15–21",
-                  "tokenDigest": "sha256_demo_review_wk51",
                   "workspaceId": "ws_northstar"
                 }
               }
@@ -3008,10 +3058,23 @@
                       "version": 1
                     }
                   ],
-                  "reply": null,
+                  "reply": {
+                    "reviewBatchId": "rev_wk51_northstar",
+                    "reviewUrl": "https://app.peal.social/review/rev_demo"
+                  },
                   "sig": null,
                   "stream": "post:ws_northstar:post_q4_launch",
                   "version": 1
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ShareLinkExpiryOutOfRange",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareLinkExpiryOutOfRangeEncoded"
                 }
               }
             }
@@ -3061,7 +3124,7 @@
           }
         },
         "summary": "Create a review batch",
-        "description": "Groups posts into a review link that a client can open without an account. You choose the link's secret token and send its SHA-256 hash as `tokenDigest`. The link is `https://app.peal.social/review/` followed by the token.",
+        "description": "Groups up to 100 posts into a review link that a client can open without an account. Peal makes the link and returns it once, as `reviewUrl`. `expiresAt` can be at most 30 days away.",
         "x-fern-sdk-group-name": "reviews",
         "x-fern-sdk-method-name": "createBatch"
       }
@@ -3143,7 +3206,7 @@
           }
         },
         "summary": "Create a workspace",
-        "description": "Creates a workspace owned by the signed-in person.",
+        "description": "Creates a workspace owned by the signed-in person. Peal generates its id and returns it in `reply.workspaceId`. If you send a `workspaceId`, it is ignored. Send a `commandId` so a retry returns the same workspace. Without one, each request creates another.",
         "x-fern-sdk-group-name": "workspaces",
         "x-fern-sdk-method-name": "create"
       }
@@ -4299,6 +4362,16 @@
             "required": true
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovePostRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Success",
@@ -4381,7 +4454,7 @@
           }
         },
         "summary": "Approve a post",
-        "description": "Approves a post so it can be scheduled. YouTube posts created by an agent or an API key need this first.",
+        "description": "Approves a post so it can be scheduled. YouTube posts created by an agent or an API key need this first. Send the `revision` you reviewed. If the post changed since, the call returns `409`.",
         "x-fern-sdk-group-name": "posts",
         "x-fern-sdk-method-name": "approve",
         "x-fern-ignore": true
@@ -5210,8 +5283,18 @@
               }
             }
           },
+          "409": {
+            "description": "PostContentChanged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostContentChangedEncoded"
+                }
+              }
+            }
+          },
           "422": {
-            "description": "ReviewBatchNotFound | ReviewBatchClosed | ReviewBatchExpired | InvalidReviewToken | PostNotInReviewBatch | ConsistencyTimeout | CommandIdReused",
+            "description": "ReviewBatchNotFound | ReviewBatchClosed | ReviewBatchExpired | InvalidReviewToken | PostNotInReviewBatch | PostNotFound | ConsistencyTimeout | CommandIdReused",
             "content": {
               "application/json": {
                 "schema": {
@@ -5232,6 +5315,9 @@
                       "$ref": "#/components/schemas/PostNotInReviewBatchEncoded"
                     },
                     {
+                      "$ref": "#/components/schemas/PostNotFoundEncoded"
+                    },
+                    {
                       "$ref": "#/components/schemas/ConsistencyTimeoutEncoded"
                     },
                     {
@@ -5244,7 +5330,7 @@
           }
         },
         "summary": "Record a review decision",
-        "description": "Records whether a reviewer approved a post in a batch or asked for changes. The post itself doesn't change.",
+        "description": "Records whether a reviewer approved a post in a batch or asked for changes. Send the `revision` the reviewer saw. If the post changed since, the call returns `PostContentChanged`. The post itself doesn't change.",
         "x-fern-sdk-group-name": "reviews",
         "x-fern-sdk-method-name": "recordDecision"
       }
@@ -5504,16 +5590,13 @@
             }
           },
           "422": {
-            "description": "WorkspaceNotActive | MemberNotFound | LastOwnerRequired | ConsistencyTimeout | CommandIdReused",
+            "description": "WorkspaceNotActive | LastOwnerRequired | ConsistencyTimeout | CommandIdReused",
             "content": {
               "application/json": {
                 "schema": {
                   "anyOf": [
                     {
                       "$ref": "#/components/schemas/WorkspaceNotActiveEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/MemberNotFoundEncoded"
                     },
                     {
                       "$ref": "#/components/schemas/LastOwnerRequiredEncoded"
@@ -5716,7 +5799,7 @@
                   "contentType": "video/mp4",
                   "fileName": "warehouse-reel-v3-original.mp4",
                   "mediaId": "med_reel_q4",
-                  "storageKey": "ws_northstar/med_reel_q4/warehouse-reel-v3-original.mp4",
+                  "storageKey": "workspaces/ws_northstar/media/med_reel_q4/warehouse-reel-v3-original.mp4",
                   "workspaceId": "ws_northstar"
                 }
               }
@@ -5850,6 +5933,16 @@
               }
             }
           },
+          "409": {
+            "description": "PostContentChanged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostContentChangedEncoded"
+                }
+              }
+            }
+          },
           "422": {
             "description": "PostNotFound | PostNotEditable | ConsistencyTimeout | CommandIdReused",
             "content": {
@@ -5875,7 +5968,7 @@
           }
         },
         "summary": "Review a post",
-        "description": "Approves a post, or sends it back to draft with a comment.",
+        "description": "Approves a post, or sends it back to draft with a comment. Send the `revision` you reviewed. If the post changed since, the call returns `PostContentChanged`.",
         "x-fern-sdk-group-name": "posts",
         "x-fern-sdk-method-name": "review"
       }
@@ -6303,6 +6396,7 @@
                 "commandId": "cmd_rollback_prop_meta_01",
                 "consistency": "strong",
                 "input": {
+                  "adAccountId": "ad_meta_northstar",
                   "proposalId": "prop_meta_01",
                   "workspaceId": "ws_northstar"
                 }
@@ -6363,7 +6457,7 @@
             }
           },
           "422": {
-            "description": "ProposalNotFound | ProposalNotVerified | ConsistencyTimeout | CommandIdReused",
+            "description": "ProposalNotFound | ProposalNotVerified | AdAccountNotFound | AdAccountNotApprovedForWrites | AdAccountCurrencyUnknown | AdRunningBudgetsUnread | AdSpendCeilingExceeded | AdBudgetChangeLimitExceeded | ConsistencyTimeout | CommandIdReused",
             "content": {
               "application/json": {
                 "schema": {
@@ -6373,6 +6467,24 @@
                     },
                     {
                       "$ref": "#/components/schemas/ProposalNotVerifiedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdAccountNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdAccountNotApprovedForWritesEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdAccountCurrencyUnknownEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdRunningBudgetsUnreadEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdSpendCeilingExceededEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdBudgetChangeLimitExceededEncoded"
                     },
                     {
                       "$ref": "#/components/schemas/ConsistencyTimeoutEncoded"
@@ -6466,6 +6578,16 @@
                       "$ref": "#/components/schemas/HumanSessionRequiredEncoded"
                     }
                   ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "PostContentChanged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostContentChangedEncoded"
                 }
               }
             }
@@ -6689,7 +6811,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CommandReceipt"
+                  "$ref": "#/components/schemas/UpdatePostResponse"
                 }
               }
             }
@@ -6715,7 +6837,7 @@
             }
           },
           "422": {
-            "description": "PostNotFound | PostNotEditable | EmptyPostParts | EmptyPostTargets | ConsistencyTimeout | CommandIdReused",
+            "description": "PostNotFound | PostNotEditable | EmptyPostParts | EmptyPostTargets | ConsistencyTimeout | CommandIdReused | MediaFileMissing",
             "content": {
               "application/json": {
                 "schema": {
@@ -6737,15 +6859,28 @@
                     },
                     {
                       "$ref": "#/components/schemas/CommandIdReusedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MediaFileMissingEncoded"
                     }
                   ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "MediaCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaCheckUnavailableEncoded"
                 }
               }
             }
           }
         },
         "summary": "Update a post",
-        "description": "Replaces a post's text, media, and targets. A scheduled or approved post goes back to draft.",
+        "description": "Replaces a post's text, media, and targets, and returns its new `revision`. A scheduled or approved post goes back to draft.",
         "x-fern-sdk-group-name": "posts",
         "x-fern-sdk-method-name": "update"
       }
@@ -7137,6 +7272,9 @@
                               "ceiling": {
                                 "$ref": "#/components/schemas/AdSpendCeiling"
                               },
+                              "changeLimits": {
+                                "$ref": "#/components/schemas/AdChangeLimits"
+                              },
                               "committedDailyBudgetCents": {
                                 "type": "integer",
                                 "minimum": 0,
@@ -7194,6 +7332,11 @@
                                   }
                                 ]
                               },
+                              "currentDailyBudgetCents": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
                               "currentValue": {
                                 "type": "string"
                               },
@@ -7230,6 +7373,18 @@
                                     "type": "null"
                                   }
                                 ]
+                              },
+                              "proposedByCredentialId": {
+                                "type": "string"
+                              },
+                              "proposedByKind": {
+                                "$ref": "#/components/schemas/AdProposalActorKind"
+                              },
+                              "proposedByUserId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 128,
+                                "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
                               },
                               "proposedDailyBudgetCents": {
                                 "type": "integer",
@@ -7355,6 +7510,9 @@
                                   "ceiling": {
                                     "$ref": "#/components/schemas/AdSpendCeiling"
                                   },
+                                  "changeLimits": {
+                                    "$ref": "#/components/schemas/AdChangeLimits"
+                                  },
                                   "committedDailyBudgetCents": {
                                     "type": "integer",
                                     "minimum": 0,
@@ -7412,6 +7570,11 @@
                                       }
                                     ]
                                   },
+                                  "currentDailyBudgetCents": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
                                   "currentValue": {
                                     "type": "string"
                                   },
@@ -7448,6 +7611,18 @@
                                         "type": "null"
                                       }
                                     ]
+                                  },
+                                  "proposedByCredentialId": {
+                                    "type": "string"
+                                  },
+                                  "proposedByKind": {
+                                    "$ref": "#/components/schemas/AdProposalActorKind"
+                                  },
+                                  "proposedByUserId": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 128,
+                                    "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
                                   },
                                   "proposedDailyBudgetCents": {
                                     "type": "integer",
@@ -7870,7 +8045,7 @@
           }
         },
         "summary": "Get workspace analytics",
-        "description": "Returns post results and ad results for the workspace, kept separate.",
+        "description": "Returns post results and ad results for the workspace, kept separate. Needs the `ads:read` scope.",
         "x-fern-sdk-group-name": "analytics",
         "x-fern-sdk-method-name": "get"
       }
@@ -8901,6 +9076,197 @@
         "x-fern-sdk-method-name": "getMembers"
       }
     },
+    "/v1/WorkspaceOrganicAnalytics/{key}": {
+      "get": {
+        "tags": [
+          "Analytics"
+        ],
+        "operationId": "Peal.WorkspaceOrganicAnalytics.get",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+            },
+            "required": true,
+            "description": "Your workspace's ID, such as `ws_northstar`."
+          },
+          {
+            "name": "stream",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "description": "The `stream` from a write's receipt. Send it with `version` to be sure the result includes that write."
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "schema": {
+              "description": "The `version` from a write's receipt.",
+              "type": "integer"
+            },
+            "required": false,
+            "description": "The `version` from a write's receipt."
+          },
+          {
+            "name": "sig",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "description": "The `sig` from a write's receipt, if it has one."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "organicPosts": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "object",
+                            "properties": {
+                              "comments": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "impressions": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "likes": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "platform": {
+                                "$ref": "#/components/schemas/SocialPlatform"
+                              },
+                              "postId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 128,
+                                    "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "saves": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "shares": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "socialAccountId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 128,
+                                "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+                              },
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "peal",
+                                  "native"
+                                ]
+                              },
+                              "syncedAt": {
+                                "type": "string"
+                              },
+                              "views": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "comments",
+                              "impressions",
+                              "likes",
+                              "platform",
+                              "postId",
+                              "saves",
+                              "shares",
+                              "source",
+                              "views"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "organicPosts"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NotSignedIn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotSignedInEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "ConsistencyTimeout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsistencyTimeoutEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get workspace post results",
+        "description": "Returns post results for the workspace, without any ad results.",
+        "x-fern-sdk-group-name": "analytics",
+        "x-fern-sdk-method-name": "getOrganic"
+      }
+    },
     "/v1/WorkspacePosts/{key}": {
       "get": {
         "tags": [
@@ -9012,6 +9378,12 @@
                                     "type": "null"
                                   }
                                 ]
+                              },
+                              "revision": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991,
+                                "description": "Revision of the post's content: `0` when created, one more after each update. Peal always sends it. Send it back when you approve the post."
                               },
                               "scheduledAt": {
                                 "anyOf": [
@@ -9282,6 +9654,12 @@
                                         "type": "null"
                                       }
                                     ]
+                                  },
+                                  "revision": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991,
+                                    "description": "Revision of the post's content: `0` when created, one more after each update. Peal always sends it. Send it back when you approve the post."
                                   },
                                   "scheduledAt": {
                                     "anyOf": [
@@ -9832,6 +10210,16 @@
                           "additionalProperties": {
                             "type": "object",
                             "properties": {
+                              "answeredRevisions": {
+                                "type": "object",
+                                "additionalProperties": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991,
+                                  "description": "Revision of the post's content: `0` when created, one more after each update. Read it from `WorkspacePosts` and send back the one you reviewed."
+                                },
+                                "description": "The revision each post had when it was answered, by post id. If the post's revision is now higher, the post changed since and the answer is out of date."
+                              },
                               "decidedCount": {
                                 "type": "integer",
                                 "minimum": -9007199254740991,
@@ -10358,6 +10746,18 @@
           "currency": {
             "$ref": "#/components/schemas/Iso4217Currency"
           },
+          "currentDailyBudgetMinorUnits": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "currentValue": {
             "type": "string"
           },
@@ -10382,11 +10782,33 @@
             "type": "string",
             "minLength": 1
           },
+          "proposedByCredentialId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "proposedByKind": {
             "type": "string",
             "enum": [
               "member",
               "agent"
+            ]
+          },
+          "proposedDailyBudgetMinorUnits": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "proposedValue": {
@@ -10410,6 +10832,7 @@
           "budgetDeltaPct",
           "createdAt",
           "currency",
+          "currentDailyBudgetMinorUnits",
           "currentValue",
           "field",
           "id",
@@ -10417,7 +10840,9 @@
           "learningPhaseWarning",
           "network",
           "proposedBy",
+          "proposedByCredentialId",
           "proposedByKind",
+          "proposedDailyBudgetMinorUnits",
           "proposedValue",
           "rationale",
           "status",
@@ -10475,6 +10900,22 @@
         },
         "additionalProperties": false,
         "description": "Optional reason when rejecting a proposed Change Sheet."
+      },
+      "ApproveChangeSheetRequest": {
+        "type": "object",
+        "properties": {
+          "expectedDailyBudgetMinorUnits": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "The Change Sheet's `proposedDailyBudgetMinorUnits` as you saw it. The approval is refused if it differs."
+          }
+        },
+        "required": [
+          "expectedDailyBudgetMinorUnits"
+        ],
+        "additionalProperties": false,
+        "description": "The daily budget the owner is approving."
       },
       "ProposeChangeSheetRequest": {
         "type": "object",
@@ -11738,6 +12179,22 @@
         "additionalProperties": false,
         "description": "Interactive human approval confirmation for a YouTube or review-gated post."
       },
+      "ApprovePostRequest": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Revision of the post's content: `0` when created, one more after each update. Read it from `WorkspacePosts` and send back the one you reviewed."
+          }
+        },
+        "required": [
+          "revision"
+        ],
+        "additionalProperties": false,
+        "description": "The revision of the post you reviewed. A post that changed since is refused."
+      },
       "RetryPostTargetResponse": {
         "type": "object",
         "properties": {
@@ -11801,7 +12258,8 @@
                 "targetId"
               ],
               "additionalProperties": false
-            }
+            },
+            "description": "What would stop the post, at most the first 500."
           },
           "valid": {
             "type": "boolean"
@@ -11840,7 +12298,8 @@
                 "targetId"
               ],
               "additionalProperties": false
-            }
+            },
+            "description": "What to check before publishing, at most the first 500."
           }
         },
         "required": [
@@ -11865,7 +12324,8 @@
                     "type": "object",
                     "properties": {
                       "altText": {
-                        "type": "string"
+                        "type": "string",
+                        "maxLength": 5000
                       },
                       "byteSize": {
                         "type": "integer",
@@ -11896,10 +12356,12 @@
                       "contentType"
                     ],
                     "additionalProperties": false
-                  }
+                  },
+                  "maxItems": 35
                 },
                 "text": {
-                  "type": "string"
+                  "type": "string",
+                  "maxLength": 65536
                 }
               },
               "required": [
@@ -11907,7 +12369,8 @@
               ],
               "additionalProperties": false
             },
-            "minItems": 1
+            "minItems": 1,
+            "maxItems": 25
           },
           "targets": {
             "type": "array",
@@ -11922,7 +12385,8 @@
                 },
                 "targetId": {
                   "type": "string",
-                  "minLength": 1
+                  "minLength": 1,
+                  "maxLength": 256
                 }
               },
               "required": [
@@ -11931,7 +12395,8 @@
               ],
               "additionalProperties": false
             },
-            "minItems": 1
+            "minItems": 1,
+            "maxItems": 100
           }
         },
         "required": [
@@ -12579,7 +13044,8 @@
               "properties": {
                 "etag": {
                   "type": "string",
-                  "minLength": 1
+                  "minLength": 1,
+                  "maxLength": 256
                 },
                 "partNumber": {
                   "type": "integer",
@@ -12592,7 +13058,8 @@
                 "partNumber"
               ],
               "additionalProperties": false
-            }
+            },
+            "maxItems": 1000
           },
           "sha256": {
             "type": "string",
@@ -12612,7 +13079,8 @@
               "minimum": 1,
               "maximum": 9007199254740991
             },
-            "minItems": 1
+            "minItems": 1,
+            "maxItems": 1000
           }
         },
         "required": [
@@ -12963,9 +13431,11 @@
             "type": "array",
             "items": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "maxLength": 256
             },
-            "minItems": 1
+            "minItems": 1,
+            "maxItems": 500
           }
         },
         "required": [
@@ -13004,8 +13474,10 @@
             "type": "array",
             "items": {
               "type": "string",
-              "minLength": 1
-            }
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "maxItems": 100
           },
           "ttlSeconds": {
             "type": "integer",
@@ -13452,6 +13924,14 @@
         "additionalProperties": false,
         "description": "Synced paid ad campaign metrics with explicit attribution window and conversion action metadata."
       },
+      "AdProposalActorKind": {
+        "type": "string",
+        "enum": [
+          "member",
+          "agent"
+        ],
+        "description": "Whether a human team member or an AI/MCP agent proposed the ad change."
+      },
       "AdAccountStatus": {
         "type": "string",
         "enum": [
@@ -13462,17 +13942,9 @@
         ],
         "description": "Operational and write-approval state of a connected ad account."
       },
-      "AdSpendCeiling": {
+      "AdChangeLimits": {
         "type": "object",
         "properties": {
-          "currency": {
-            "$ref": "#/components/schemas/Iso4217Currency"
-          },
-          "dailyBudgetCapCents": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
-          },
           "learningPhaseWarnDeltaPct": {
             "type": "integer",
             "minimum": 1,
@@ -13484,6 +13956,26 @@
             "maximum": 500
           },
           "maxCampaignsCreatedPer24h": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "learningPhaseWarnDeltaPct",
+          "max24hBudgetDeltaPct",
+          "maxCampaignsCreatedPer24h"
+        ],
+        "additionalProperties": false,
+        "description": "How far a budget may move and how many campaigns Peal may create within 24 hours on an ad account."
+      },
+      "AdSpendCeiling": {
+        "type": "object",
+        "properties": {
+          "currency": {
+            "$ref": "#/components/schemas/Iso4217Currency"
+          },
+          "dailyBudgetCapCents": {
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991
@@ -13500,7 +13992,7 @@
           "monthlySpendCeilingCents"
         ],
         "additionalProperties": false,
-        "description": "Owner-set hard daily and monthly spend caps and delta guardrails on an ad account."
+        "description": "Owner-set hard daily and monthly spend caps on an ad account."
       },
       "XBillingMode": {
         "type": "string",
@@ -13553,6 +14045,32 @@
         ],
         "description": "A workspace member's role: owner, editor, or approver."
       },
+      "PostContentChangedEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "PostContentChanged"
+            ]
+          },
+          "currentRevision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Revision of the post's content: `0` when created, one more after each update. Read it from `WorkspacePosts` and send back the one you reviewed."
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag",
+          "currentRevision",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
       "CommandIdReusedEncoded": {
         "type": "object",
         "properties": {
@@ -13572,200 +14090,13 @@
         ],
         "additionalProperties": false
       },
-      "AdSpendCeilingExceededEncoded": {
+      "PostNotFoundEncoded": {
         "type": "object",
         "properties": {
           "_tag": {
             "type": "string",
             "enum": [
-              "AdSpendCeilingExceeded"
-            ]
-          },
-          "dailyBudgetCapCents": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
-          },
-          "monthlySpendCeilingCents": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
-          },
-          "proposedDailyBudgetCents": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
-          }
-        },
-        "required": [
-          "_tag",
-          "dailyBudgetCapCents",
-          "monthlySpendCeilingCents",
-          "proposedDailyBudgetCents"
-        ],
-        "additionalProperties": false
-      },
-      "AdAccountCurrencyUnknownEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "AdAccountCurrencyUnknown"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "AdAccountNotApprovedForWritesEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "AdAccountNotApprovedForWrites"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "ProposalNotPendingEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "ProposalNotPending"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "ProposalNotFoundEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "ProposalNotFound"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "AdAccountNotFoundEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "AdAccountNotFound"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "HumanSessionRequiredEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "HumanSessionRequired"
-            ]
-          },
-          "action": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "_tag",
-          "action"
-        ],
-        "additionalProperties": false
-      },
-      "ProposalNotVerifiedEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "ProposalNotVerified"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "ProposalAlreadyExistsEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "ProposalAlreadyExists"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "InvalidSpendCeilingEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "InvalidSpendCeiling"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "AdAccountDisconnectedErrorEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "AdAccountDisconnectedError"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "ReviewBatchNotFoundEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "ReviewBatchNotFound"
+              "PostNotFound"
             ]
           }
         },
@@ -13831,6 +14162,332 @@
         },
         "required": [
           "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ReviewBatchNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ReviewBatchNotFound"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "AdBudgetChangeLimitExceededEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "AdBudgetChangeLimitExceeded"
+            ]
+          },
+          "baselineDailyBudgetCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "max24hBudgetDeltaPct": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "proposedDailyBudgetCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "_tag",
+          "baselineDailyBudgetCents",
+          "max24hBudgetDeltaPct",
+          "proposedDailyBudgetCents"
+        ],
+        "additionalProperties": false
+      },
+      "AdSpendCeilingExceededEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "AdSpendCeilingExceeded"
+            ]
+          },
+          "dailyBudgetCapCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "monthlySpendCeilingCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "proposedDailyBudgetCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "_tag",
+          "dailyBudgetCapCents",
+          "monthlySpendCeilingCents",
+          "proposedDailyBudgetCents"
+        ],
+        "additionalProperties": false
+      },
+      "AdRunningBudgetsUnreadEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "AdRunningBudgetsUnread"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "AdAccountCurrencyUnknownEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "AdAccountCurrencyUnknown"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "AdAccountNotApprovedForWritesEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "AdAccountNotApprovedForWrites"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "AdAccountNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "AdAccountNotFound"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ProposalNotVerifiedEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ProposalNotVerified"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ProposalNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ProposalNotFound"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "HumanSessionRequiredEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "HumanSessionRequired"
+            ]
+          },
+          "action": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag",
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "AdCampaignCreationLimitReachedEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "AdCampaignCreationLimitReached"
+            ]
+          },
+          "maxCampaignsCreatedPer24h": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "_tag",
+          "maxCampaignsCreatedPer24h"
+        ],
+        "additionalProperties": false
+      },
+      "AdBudgetUnverifiedEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "AdBudgetUnverified"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "AdChangeAmountMismatchEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "AdChangeAmountMismatch"
+            ]
+          },
+          "proposedDailyBudgetCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "_tag",
+          "proposedDailyBudgetCents"
+        ],
+        "additionalProperties": false
+      },
+      "ProposalNotPendingEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ProposalNotPending"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ProposalAlreadyExistsEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ProposalAlreadyExists"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "InvalidSpendCeilingEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "InvalidSpendCeiling"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "AdAccountDisconnectedErrorEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "AdAccountDisconnectedError"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "ShareLinkExpiryOutOfRangeEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ShareLinkExpiryOutOfRange"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag",
+          "reason"
         ],
         "additionalProperties": false
       },
@@ -13909,21 +14566,6 @@
         ],
         "additionalProperties": false
       },
-      "PostNotFoundEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "PostNotFound"
-            ]
-          }
-        },
-        "required": [
-          "_tag"
-        ],
-        "additionalProperties": false
-      },
       "PostCannotScheduleEncoded": {
         "type": "object",
         "properties": {
@@ -13951,6 +14593,51 @@
         },
         "required": [
           "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "MediaCheckUnavailableEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "MediaCheckUnavailable"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "MediaFileMissingEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "MediaFileMissing"
+            ]
+          },
+          "mediaId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag",
+          "mediaId",
+          "reason"
         ],
         "additionalProperties": false
       },
@@ -14454,6 +15141,11 @@
             "maxLength": 128,
             "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
+          "expectedDailyBudgetCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
           "proposalId": {
             "type": "string",
             "minLength": 1,
@@ -14474,6 +15166,7 @@
         },
         "required": [
           "adAccountId",
+          "expectedDailyBudgetCents",
           "proposalId",
           "workspaceId"
         ],
@@ -14709,6 +15402,21 @@
           },
           "enableWrites": {
             "type": "boolean"
+          },
+          "learningPhaseWarnDeltaPct": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "max24hBudgetDeltaPct": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500
+          },
+          "maxCampaignsCreatedPer24h": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
           },
           "monthlySpendCeilingCents": {
             "type": "integer",
@@ -15262,11 +15970,6 @@
             "minimum": 1,
             "maximum": 50
           },
-          "tokenDigest": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 256
-          },
           "workspaceId": {
             "type": "string",
             "minLength": 1,
@@ -15281,7 +15984,6 @@
           "expiresAt",
           "label",
           "maxUses",
-          "tokenDigest",
           "workspaceId"
         ],
         "additionalProperties": false
@@ -15341,6 +16043,10 @@
                 "minLength": 1,
                 "maxLength": 128,
                 "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+              },
+              "connectUrl": {
+                "type": "string",
+                "description": "The private link to send to the client. Shown only in this reply."
               }
             },
             "required": [
@@ -15404,7 +16110,8 @@
                   }
                 },
                 "text": {
-                  "type": "string"
+                  "type": "string",
+                  "maxLength": 65536
                 }
               },
               "required": [
@@ -15412,7 +16119,9 @@
                 "text"
               ],
               "additionalProperties": false
-            }
+            },
+            "description": "At most 25 parts. Each has at most 35 files, with at most 5000 characters of alt text for each file.",
+            "maxItems": 25
           },
           "postId": {
             "type": "string",
@@ -15484,7 +16193,9 @@
                 "targetId"
               ],
               "additionalProperties": false
-            }
+            },
+            "description": "At most 100 accounts. The `overrideParts` of an account have the same limits as `parts`, and its `firstComment` has at most 65536 characters.",
+            "maxItems": 100
           },
           "title": {
             "type": "string",
@@ -15610,7 +16321,8 @@
               "minLength": 1,
               "maxLength": 128,
               "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
-            }
+            },
+            "maxItems": 100
           },
           "reviewBatchId": {
             "type": "string",
@@ -15620,12 +16332,8 @@
           },
           "title": {
             "type": "string",
-            "minLength": 1
-          },
-          "tokenDigest": {
-            "type": "string",
             "minLength": 1,
-            "maxLength": 256
+            "maxLength": 200
           },
           "workspaceId": {
             "type": "string",
@@ -15639,7 +16347,6 @@
           "postIds",
           "reviewBatchId",
           "title",
-          "tokenDigest",
           "workspaceId"
         ],
         "additionalProperties": false
@@ -15699,6 +16406,10 @@
                 "minLength": 1,
                 "maxLength": 128,
                 "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+              },
+              "reviewUrl": {
+                "type": "string",
+                "description": "The private link to send to the reviewer. Shown only in this reply."
               }
             },
             "required": [
@@ -15757,17 +16468,14 @@
           },
           "workspaceId": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+            "description": "Ignored. Peal generates the workspace's id and returns it in `reply.workspaceId`."
           }
         },
         "required": [
           "name",
           "ownerId",
           "slug",
-          "timeZone",
-          "workspaceId"
+          "timeZone"
         ],
         "additionalProperties": false
       },
@@ -16091,8 +16799,9 @@
         "properties": {
           "email": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 320
+            "maxLength": 254,
+            "pattern": "^(?!\\.)(?!.*\\.\\.)[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}(?<!\\.)@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+[A-Za-z](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])$",
+            "description": "One email address, such as `dana@client.example`"
           },
           "invitationId": {
             "type": "string",
@@ -16594,7 +17303,8 @@
           "comment": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 5000
               },
               {
                 "type": "null"
@@ -16622,7 +17332,14 @@
           },
           "reviewerName": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 320
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Revision of the post's content: `0` when created, one more after each update. Read it from `WorkspacePosts` and send back the one you reviewed."
           },
           "tokenDigest": {
             "anyOf": [
@@ -16642,6 +17359,7 @@
           "postId",
           "reviewBatchId",
           "reviewerName",
+          "revision",
           "tokenDigest"
         ],
         "additionalProperties": false
@@ -16729,7 +17447,8 @@
           },
           "url": {
             "type": "string",
-            "pattern": "^https:\\/\\/.+"
+            "pattern": "^https:\\/\\/.+",
+            "maxLength": 2048
           },
           "workspaceId": {
             "type": "string",
@@ -17211,7 +17930,8 @@
           "comment": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 5000
               },
               {
                 "type": "null"
@@ -17233,7 +17953,14 @@
           },
           "reviewerName": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 320
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Revision of the post's content: `0` when created, one more after each update. Read it from `WorkspacePosts` and send back the one you reviewed."
           },
           "workspaceId": {
             "type": "string",
@@ -17247,6 +17974,7 @@
           "decision",
           "postId",
           "reviewerName",
+          "revision",
           "workspaceId"
         ],
         "additionalProperties": false
@@ -17579,6 +18307,12 @@
       "RollbackAdChangeInput": {
         "type": "object",
         "properties": {
+          "adAccountId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+          },
           "proposalId": {
             "type": "string",
             "minLength": 1,
@@ -17593,6 +18327,7 @@
           }
         },
         "required": [
+          "adAccountId",
           "proposalId",
           "workspaceId"
         ],
@@ -17642,6 +18377,12 @@
             "minLength": 1,
             "maxLength": 128,
             "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Revision of the post's content: `0` when created, one more after each update. Read it from `WorkspacePosts` and send back the one you reviewed."
           },
           "scheduledAt": {
             "type": "string"
@@ -17844,7 +18585,8 @@
                   }
                 },
                 "text": {
-                  "type": "string"
+                  "type": "string",
+                  "maxLength": 65536
                 }
               },
               "required": [
@@ -17852,7 +18594,9 @@
                 "text"
               ],
               "additionalProperties": false
-            }
+            },
+            "description": "At most 25 parts. Each has at most 35 files, with at most 5000 characters of alt text for each file.",
+            "maxItems": 25
           },
           "postId": {
             "type": "string",
@@ -17924,7 +18668,9 @@
                 "targetId"
               ],
               "additionalProperties": false
-            }
+            },
+            "description": "At most 100 accounts. The `overrideParts` of an account have the same limits as `parts`, and its `firstComment` has at most 65536 characters.",
+            "maxItems": 100
           },
           "title": {
             "type": "string",
@@ -17979,6 +18725,60 @@
         },
         "required": [
           "input"
+        ],
+        "type": "object"
+      },
+      "UpdatePostResponse": {
+        "additionalProperties": false,
+        "description": "Commit receipt and typed reply returned by UpdatePost.",
+        "properties": {
+          "commits": {
+            "description": "All event streams touched by this command.",
+            "items": {
+              "$ref": "#/components/schemas/StreamCommit"
+            },
+            "type": "array"
+          },
+          "reply": {
+            "type": "object",
+            "properties": {
+              "revision": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "Revision of the post's content: `0` when created, one more after each update. Read it from `WorkspacePosts` and send back the one you reviewed."
+              }
+            },
+            "required": [
+              "revision"
+            ],
+            "additionalProperties": false
+          },
+          "sig": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional signed consistency token."
+          },
+          "stream": {
+            "description": "Primary aggregate stream identifier.",
+            "type": "string"
+          },
+          "version": {
+            "description": "Committed monotonic stream version.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "reply",
+          "stream",
+          "version",
+          "commits"
         ],
         "type": "object"
       }
