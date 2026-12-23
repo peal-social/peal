@@ -44,7 +44,7 @@ client:
   responseHeaders: false
   respectOptionalRequestBody: true
   # Path parameters are positional: `client.posts.get("ws_northstar")`, as the docs show.
-  pathParameterStyle: inline
+  pathParameterStyle: wrapped
 
 package:
   description: Official Peal SDK for social media scheduling (8 networks) and Meta/Google Ads control plane.
