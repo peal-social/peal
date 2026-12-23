@@ -638,7 +638,6 @@ describe("@peal/site documentation and marketing invariants", () => {
     ];
 
     for (const token of requiredGoogleUrls) {
-      expect(builtIndexHtml).toContain(token);
       expect(privacyHtml).toContain(token);
     }
 
@@ -647,8 +646,14 @@ describe("@peal/site documentation and marketing invariants", () => {
     }
 
     expect(privacyHtml).toContain("Facebook permissions we request");
+
+    // The home page has no Google data notice, so its footer must lead to the policy that does
+    expect(builtIndexHtml).toContain('href="/legal/privacy-policy"');
+    expect(privacyHtml).toContain('id="google-youtube-api-services"');
+    expect(normalizeMarkupText(privacyHtml)).toContain(
+      "including the Limited Use requirements"
+    );
     expect(privacyHtml).not.toContain("pages_read_user_engagement");
-    expect(builtIndexHtml).not.toContain("youtubeAnalytics_v2");
     expect(privacyHtml).not.toContain("youtubeAnalytics_v2");
     expect(termsHtml).toContain("https://www.youtube.com/t/terms");
 
@@ -1118,7 +1123,6 @@ describe("@peal/site documentation and marketing invariants", () => {
       "https://www.googleapis.com/auth/youtube.force-ssl",
     ]) {
       expect(descriptorsSource).toContain(scope);
-      expect(indexSource).toContain(scope);
       expect(privacySource).toContain(scope);
     }
 
@@ -1140,7 +1144,6 @@ describe("@peal/site documentation and marketing invariants", () => {
     expect(youtubeSource).toContain("youtube.force-ssl");
 
     for (const sourceText of [
-      normalizeMarkupText(indexSource),
       normalizeMarkupText(privacySource),
       normalizedTermsText,
       youtubeSource,
