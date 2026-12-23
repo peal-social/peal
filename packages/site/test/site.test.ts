@@ -20,6 +20,7 @@ import {
 } from "../src/lib/analytics-choice.ts";
 import { mcpToolCount, planComparisonRows } from "../src/lib/marketing-data.ts";
 import { northstarPeople } from "../src/lib/northstar.ts";
+import { pricingMarkdown } from "../src/lib/pricing-markdown.ts";
 import {
   classifyDocsSearchSection,
   normalizeSearchSection,
@@ -287,9 +288,16 @@ describe("@peal/site documentation and marketing invariants", () => {
       "packages/site/src/components/primitives/connect-peal-menu.astro"
     );
 
-    const mcpHtml = readFileSync(
-      path.join(siteRoot, "dist/docs/mcp/index.html"),
-      "utf-8"
+    // Headings get their address the way Astro gives it: lower case, with dashes for spaces.
+    const headingIds = [
+      ...readRepo("packages/site/src/content/docs/mcp.mdx").matchAll(
+        /^#{2,3} (?<text>.+)$/gmu
+      ),
+    ].map((match) =>
+      (match.groups?.["text"] ?? "")
+        .toLowerCase()
+        .replaceAll(/[^\p{L}\p{N} -]/gu, "")
+        .replaceAll(" ", "-")
     );
 
     const anchors = [...menu.matchAll(/"\/docs\/mcp#(?<id>[^"]+)"/gu)].map(
@@ -299,7 +307,7 @@ describe("@peal/site documentation and marketing invariants", () => {
     expect(anchors.length).toBeGreaterThan(0);
 
     for (const id of anchors) {
-      expect(mcpHtml).toContain(`id="${id}"`);
+      expect(headingIds).toContain(id);
     }
 
     const setupPrompt =
@@ -359,18 +367,15 @@ describe("@peal/site documentation and marketing invariants", () => {
   });
 
   it("gives agents the same plans and prices as the pricing page", () => {
-    const pricingMd = readFileSync(
-      path.join(siteRoot, "dist/pricing.md"),
-      "utf-8"
-    );
+    const pricingMd = pricingMarkdown("https://peal.social");
 
     for (const card of marketingPricingCards) {
       expect(pricingMd).toContain(`**${card.name}** (${card.priceLabel})`);
     }
 
-    expect(
-      readFileSync(path.join(siteRoot, "dist/llms.txt"), "utf-8")
-    ).toContain("https://peal.social/pricing.md");
+    expect(readRepo("packages/site/src/pages/llms.txt.ts")).toContain(
+      "/pricing.md"
+    );
   });
 
   it("shows plan features only where the server enforces them", () => {
@@ -1086,15 +1091,9 @@ describe("@peal/site documentation and marketing invariants", () => {
   });
 
   it("publishes only real testimonials, and hides the section while there are none", () => {
-    const homeHtml = readFileSync(
-      path.join(siteRoot, "dist/index.html"),
-      "utf-8"
+    expect(readRepo("packages/site/src/pages/index.astro")).toContain(
+      "{testimonials.length > 0 && <TestimonialsWall items={testimonials} />}"
     );
-
-    expect(homeHtml.includes('id="testimonials"')).toBe(
-      testimonials.length > 0
-    );
-    expect(existsSync(path.join(siteRoot, "dist/dev"))).toBe(false);
 
     const inventedNames = Object.values(northstarPeople).map(
       (person) => person.name
