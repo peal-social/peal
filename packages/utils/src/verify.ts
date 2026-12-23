@@ -815,11 +815,11 @@ const parseVerifyCli = (argv: readonly string[]): ParsedVerifyCli => {
   };
 };
 
-// Phase 1: fast static checks (concurrency 2)
+// Phase 1: static checks, one at a time because both write the Astro types of `packages/site`
 // Phase 2: bounded parallel suites (concurrency 3 to prevent CPU saturation timeouts)
 // Phase 3: sequential browser model + diff-scoped mutation gate with clean CPU headroom
 const PHASE_CONCURRENCY: readonly (readonly [1 | 2 | 3, number])[] = [
-  [1, 2],
+  [1, 1],
   [2, 3],
   [3, 1],
 ];
