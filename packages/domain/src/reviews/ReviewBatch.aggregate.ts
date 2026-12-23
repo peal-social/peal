@@ -189,16 +189,16 @@ export class ReviewBatch extends Domain.Aggregate("ReviewBatch", {
         return yield* new ReviewBatchNotFound();
       }
 
-      if (state.status === "revoked" || state.status === "completed") {
-        return yield* new ReviewBatchClosed();
-      }
-
       if (actor._tag === "Visitor") {
         if (!matchesReviewToken(state.tokenDigest, cmd.tokenDigest, actor.tokenDigest)) {
           return yield* new InvalidReviewToken();
         }
       } else {
         yield* requireWorkspaceAccess(state.workspaceId, "posts:review");
+      }
+
+      if (state.status === "revoked" || state.status === "completed") {
+        return yield* new ReviewBatchClosed();
       }
 
       const now = yield* DateTime.now;

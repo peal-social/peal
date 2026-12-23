@@ -2,6 +2,7 @@
 title: Live updates
 description: Keep a screen in sync with Peal by streaming changes as they happen.
 sources:
+  - packages/server/src/auth/AuthService.ts
   - packages/server/src/http/PealHttpServer.ts
 ---
 
@@ -53,5 +54,7 @@ The first event is the full current state, so you don't need to load it separate
 ## Reconnect when it drops
 
 Connections close from time to time, for example when a laptop sleeps. Open a new one; its first event brings you up to date.
+
+Peal also checks your access every few seconds while a stream is open. If the API key is revoked, the member is removed, or their role changes, the stream ends with `NotSignedIn`. Open a new one if you still have access.
 
 Streams use Server-Sent Events. Don't open one directly from a web page, because your API key would be visible. Connect from your server and pass the updates on.

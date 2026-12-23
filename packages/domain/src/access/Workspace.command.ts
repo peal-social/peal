@@ -236,7 +236,7 @@ export class RemoveMember extends Domain.Command("RemoveMember", {
     workspaceId: WorkspaceId,
   },
   middleware: [Session],
-  rejects: [Forbidden, HumanSessionRequired, WorkspaceNotActive, MemberNotFound, LastOwnerRequired],
+  rejects: [Forbidden, HumanSessionRequired, WorkspaceNotActive, LastOwnerRequired],
 }) {}
 
 export class EraseWorkspace extends Domain.Command("EraseWorkspace", {

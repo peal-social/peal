@@ -213,6 +213,14 @@ export const pealVisitorTokens = pgTable("peal_visitor_tokens", {
   workspaceId: text("workspace_id").notNull(),
 });
 
+/** Domain stream version each synced operational record has followed, so an older state never replaces a newer one. */
+export const pealDomainSyncMarks = pgTable("peal_domain_sync_marks", {
+  markKey: text("mark_key").primaryKey(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  version: bigint("version", { mode: "number" }).notNull(),
+  workspaceId: text("workspace_id").notNull(),
+});
+
 /** Deduplication log of processed Stripe webhook `event.id`s. */
 export const pealStripeEvents = pgTable("peal_stripe_events", {
   eventId: text("event_id").primaryKey(),

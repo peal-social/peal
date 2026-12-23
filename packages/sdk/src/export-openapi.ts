@@ -663,7 +663,8 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
           contentType: "video/mp4",
           fileName: "warehouse-reel-v3-original.mp4",
           mediaId: "med_reel_q4",
-          storageKey: "ws_northstar/med_reel_q4/warehouse-reel-v3-original.mp4",
+          storageKey:
+            "workspaces/ws_northstar/media/med_reel_q4/warehouse-reel-v3-original.mp4",
           workspaceId: "ws_northstar",
         },
       },

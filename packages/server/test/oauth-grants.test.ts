@@ -587,6 +587,15 @@ const grantSuite = (
         yield* t.expectWorkspace(team, owners.access_token);
         const again = yield* t.connect(alice, clientId, team);
         yield* t.expectWorkspace(team, again.access_token);
+
+        // A removal whose operational record was still there when they rejoined.
+        yield* removeAlice;
+        yield* t.join(alice, team, "editor");
+        const survived = yield* t.storeGrant(alice.id, clientId, team);
+        yield* t.expectWorkspace(team, survived.access_token);
+        yield* joinTeam(t.ws("inv_3"));
+        yield* t.expectWorkspace(null, survived.access_token);
+        yield* t.expectRefreshRefused(clientId, survived.refresh_token);
       }),
     ),
     20_000,

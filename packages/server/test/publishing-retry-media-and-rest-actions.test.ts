@@ -908,6 +908,7 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
               storageKey: `workspaces/${wsId}/media/${preRegId}/pre.jpg`,
               workspaceId: wsId,
             },
+            version: 1,
           });
           const preserved = yield* store.getMediaAsset(wsId, preRegId);
           expect(preserved?.publicUrl).toBe(preRegUrl);
@@ -925,6 +926,7 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
               width: null,
               workspaceId: wsId,
             },
+            version: 1,
           });
 
           // Verify resolveMediaPublicUrl across CDN, private S3, endpoint-only, and local configs

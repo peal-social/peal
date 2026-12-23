@@ -5,7 +5,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { SqlClient } from "effect/sql/SqlClient";
-import type * as SqlError from "effect/sql/SqlError";
+import * as SqlError from "effect/sql/SqlError";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import { isWorkspaceRole, mapWorkspaceBillingSnapshot, toMs } from "../shared/ServerHelpers.ts";
 import { ensureOperationalTables } from "./OperationalStoreDdl.ts";
@@ -1126,7 +1126,7 @@ export const OperationalStorePostgres: Layer.Layer<
             prefix = excluded.prefix,
             secret_hash = excluded.secret_hash,
             scopes_json = excluded.scopes_json,
-            revoked = excluded.revoked,
+            revoked = peal_api_keys.revoked OR excluded.revoked,
             last_used_at = COALESCE(excluded.last_used_at, peal_api_keys.last_used_at)
           WHERE peal_api_keys.workspace_id = excluded.workspace_id
           RETURNING id
@@ -1210,7 +1210,7 @@ export const OperationalStorePostgres: Layer.Layer<
           )
           ON CONFLICT (token_hash) DO UPDATE SET
             metadata_json = excluded.metadata_json,
-            revoked = excluded.revoked,
+            revoked = peal_visitor_tokens.revoked OR excluded.revoked,
             expires_at = excluded.expires_at
           WHERE peal_visitor_tokens.workspace_id = excluded.workspace_id
           RETURNING token_hash
@@ -1235,13 +1235,57 @@ export const OperationalStorePostgres: Layer.Layer<
             url = excluded.url,
             secret_ciphertext = excluded.secret_ciphertext,
             events_json = excluded.events_json,
-            revoked = excluded.revoked
+            revoked = peal_webhook_endpoints.revoked OR excluded.revoked
           WHERE peal_webhook_endpoints.workspace_id = excluded.workspace_id
           RETURNING id
         `,
     });
 
+    const advanceSyncMarkQuery = SqlSchema.findOneOption({
+      Request: Schema.Struct({
+        allowSameVersion: Schema.Boolean,
+        key: Schema.String,
+        version: Schema.Finite,
+        workspaceId: Schema.String,
+      }),
+      Result: Schema.Struct({ mark_key: Schema.String }),
+      execute: (mark) => sql`
+        INSERT INTO peal_domain_sync_marks (mark_key, workspace_id, version)
+        VALUES (${mark.key}, ${mark.workspaceId}, ${mark.version})
+        ON CONFLICT (mark_key) DO UPDATE SET
+          version = excluded.version,
+          workspace_id = excluded.workspace_id,
+          updated_at = now()
+        WHERE peal_domain_sync_marks.version < excluded.version
+          OR (${mark.allowSameVersion}::boolean AND peal_domain_sync_marks.version = excluded.version)
+        RETURNING mark_key
+      `,
+    });
+
     return {
+      // The mark's row lock orders concurrent syncs of one record; the transaction keeps the
+      // mark and the writes together, so a failed write leaves nothing behind and can be retried.
+      applyAtVersion: (mark, apply) =>
+        sql
+          .withTransaction(
+            Effect.gen(function* () {
+              const advanced = yield* advanceSyncMarkQuery({
+                allowSameVersion: mark.allowSameVersion ?? false,
+                key: mark.key,
+                version: mark.version,
+                workspaceId: mark.workspaceId,
+              }).pipe(Effect.mapError(mapSqlError));
+              if (Option.isNone(advanced)) {
+                return false;
+              }
+
+              yield* apply;
+
+              return true;
+            }),
+          )
+          .pipe(Effect.mapError((err) => (SqlError.isSqlError(err) ? mapSqlError(err) : err))),
+
       cancelJob: (workspaceId, jobId) =>
         sql`
           DELETE FROM peal_scheduled_jobs
@@ -1557,6 +1601,7 @@ export const OperationalStorePostgres: Layer.Layer<
               yield* sql`DELETE FROM peal_token_health_alerts WHERE workspace_id = ${workspaceId}`;
               yield* sql`DELETE FROM peal_media_assets WHERE workspace_id = ${workspaceId}`;
               yield* sql`DELETE FROM peal_workspace_memberships WHERE workspace_id = ${workspaceId}`;
+              yield* sql`DELETE FROM peal_domain_sync_marks WHERE workspace_id = ${workspaceId}`;
               yield* deletePlatformWorkspaceTables(sql, workspaceId);
 
               return { purgedTables: 18 + PLATFORM_STORE_TABLE_COUNT };

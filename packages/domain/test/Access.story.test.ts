@@ -168,6 +168,9 @@ describe("Access model", () => {
       Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
       Story.when(new RemoveMember({ userId: ownerId, workspaceId: wsId })),
       Story.rejected(new LastOwnerRequired()),
+      // Removing someone who is not a member is accepted and records nothing.
+      Story.when(new RemoveMember({ userId: UserId.make("usr_gone"), workspaceId: wsId })),
+      Story.then(wsRef),
       Story.when(new ChangeMemberRole({ role: "editor", userId: ownerId, workspaceId: wsId })),
       Story.rejected(new LastOwnerRequired()),
       Story.when(new ChangeMemberRole({ role: "approver", userId: editorId, workspaceId: wsId })),

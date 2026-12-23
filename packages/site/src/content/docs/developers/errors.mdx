@@ -93,9 +93,21 @@ You tried to retry a target that's already live. There's nothing to do.
 
 You reused a key with different content. Use a new key for each new request. `IDEMPOTENCY_KEY_CONFLICT` with `retryable: true` means the first request is still running, so wait a moment.
 
+### DomainSyncError
+
+Your change was saved, but Peal couldn't finish applying it. For example, a member you removed may still have access. Send the same request again to finish it:
+
+- If you gave a `commandId`, use the same one.
+- If you didn't, removing, revoking, disconnecting, and changing a role are still safe to send again.
+- If Peal answers that it already exists, create it again under a new ID.
+- If you created a workspace without a `commandId`, sending it again creates another workspace.
+- If you accepted an invitation without a `commandId`, Peal answers that the invitation wasn't found. Ask an owner to remove you and invite you again.
+
+With a `422` status, the `reason` tells you what to correct first. For example, a media file reserved with a `storageKey` that isn't the `objectKey` Peal gave you needs the right key and a new `mediaId`.
+
 ### ConsistencyTimeout
 
-Your write was saved, but Peal stopped waiting for the lists to catch up. Read again in a moment, and don't send the write again.
+Your write was saved and is in effect, but Peal stopped waiting for the lists to catch up. Read again in a moment, and don't send the write again.
 
 ## Accounts and customers
 
