@@ -97,16 +97,20 @@ const assertValidStripeBillingPortals = (
   stageLabel: string,
   resources: Record<string, Alchemy.ResourceLike>,
 ) => {
-  const expectedPriceIds = ["PealAgencyPrice", "PealProPrice", "PealScalePrice"] as const;
-  // Managed Payments refuses to sell a product without an eligible tax code.
-  assert.equal(readProp(resources, "PealCloudProduct", "taxCode"), "txcd_10103001");
+  const expectedPriceIds = [
+    "PealAgencyPlanPrice",
+    "PealProPlanPrice",
+    "PealScalePlanPrice",
+  ] as const;
 
   for (const priceId of expectedPriceIds) {
-    assert.deepEqual(
-      upstreamResourceIds(readProp(resources, priceId, "product")),
-      ["PealCloudProduct"],
-      `${stageLabel}: ${priceId} must still reference PealCloudProduct`,
-    );
+    const planName = priceId.slice("Peal".length, -"PlanPrice".length);
+    const productId = `Peal${planName}Product`;
+    assert.deepEqual(upstreamResourceIds(readProp(resources, priceId, "product")), [productId]);
+    // Buyers see this at checkout, so it has to say which plan they are paying for.
+    assert.equal(readProp(resources, productId, "description"), `${planName} plan`);
+    // Managed Payments refuses to sell a product without an eligible tax code.
+    assert.equal(readProp(resources, productId, "taxCode"), "txcd_10103001");
     assert.equal(
       readProp(resources, priceId, "taxBehavior"),
       "exclusive",
@@ -115,9 +119,9 @@ const assertValidStripeBillingPortals = (
   }
 
   // The server raises the Scale quantity to the account count, so a flat unit price would overcharge.
-  assert.isUndefined(readProp(resources, "PealScalePrice", "unitAmount"));
-  assert.equal(readProp(resources, "PealScalePrice", "tiersMode"), "graduated");
-  assert.deepEqual(readProp(resources, "PealScalePrice", "tiers"), [
+  assert.isUndefined(readProp(resources, "PealScalePlanPrice", "unitAmount"));
+  assert.equal(readProp(resources, "PealScalePlanPrice", "tiersMode"), "graduated");
+  assert.deepEqual(readProp(resources, "PealScalePlanPrice", "tiers"), [
     { flatAmount: 9900, unitAmount: 0, upTo: 100 },
     { unitAmount: 100, upTo: "inf" },
   ]);
@@ -215,9 +219,9 @@ const assertValidStripeBillingPortals = (
   assert.deepEqual(
     enabledPortalCoveredPrices.toSorted(),
     [
-      "PealSwitchToAgencyPortal:PealAgencyPrice",
-      "PealSwitchToProPortal:PealProPrice",
-      "PealSwitchToScalePortal:PealScalePrice",
+      "PealSwitchToAgencyPortal:PealAgencyPlanPrice",
+      "PealSwitchToProPortal:PealProPlanPrice",
+      "PealSwitchToScalePortal:PealScalePlanPrice",
     ],
     `${stageLabel}: enabled plan-switch portals must each point at their matching paid plan price`,
   );

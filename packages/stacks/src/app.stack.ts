@@ -518,40 +518,47 @@ export const appStackProgram = Effect.gen(function* () {
       })
     : undefined;
 
-  const product = yield* Stripe.Product("PealCloudProduct", {
-    description:
-      "Peal V2 cloud workspace: 8 social networks, Remote MCP, and Meta/Google Ads Change Sheets.",
-    name: isProd ? "Peal Cloud" : `Peal Cloud (${stage})`,
-    statementDescriptor: "PEAL SOCIAL",
-    // Software as a service, business use. Managed Payments only sells products with an eligible code.
-    taxCode: "txcd_10103001",
-  });
+  // Buyers read the name and description at checkout. Stripe keeps the description on the product,
+  // so each plan needs its own product to say which plan it is.
+  const planProduct = (logicalId: string, planName: string) =>
+    Stripe.Product(logicalId, {
+      description: `${planName} plan`,
+      name: isProd ? "Peal Cloud" : `Peal Cloud (${stage})`,
+      statementDescriptor: "PEAL SOCIAL",
+      // Software as a service, business use. Managed Payments only sells products with an eligible code.
+      taxCode: "txcd_10103001",
+    });
+  const proProduct = yield* planProduct("PealProProduct", "Pro");
+  const agencyProduct = yield* planProduct("PealAgencyProduct", "Agency");
+  const scaleProduct = yield* planProduct("PealScaleProduct", "Scale");
 
-  const proPrice = yield* Stripe.Price("PealProPrice", {
+  // A Stripe price can't move to another product, and Alchemy fails when asked to: to change a
+  // price's product, give the price a new logical ID.
+  const proPrice = yield* Stripe.Price("PealProPlanPrice", {
     currency: "usd",
     lookupKey: `peal_${stage}_pro_monthly`,
     nickname: "Pro ($29/mo · 10 connections)",
-    product,
+    product: proProduct,
     recurring: { interval: "month" },
     taxBehavior: "exclusive",
     unitAmount: planRateCard.pro.monthlyPriceUsdCents,
   });
 
-  const agencyPrice = yield* Stripe.Price("PealAgencyPrice", {
+  const agencyPrice = yield* Stripe.Price("PealAgencyPlanPrice", {
     currency: "usd",
     lookupKey: `peal_${stage}_agency_monthly`,
     nickname: "Agency ($49/mo · 30 connections + client links)",
-    product,
+    product: agencyProduct,
     recurring: { interval: "month" },
     taxBehavior: "exclusive",
     unitAmount: planRateCard.agency.monthlyPriceUsdCents,
   });
 
-  const scalePrice = yield* Stripe.Price("PealScalePrice", {
+  const scalePrice = yield* Stripe.Price("PealScalePlanPrice", {
     currency: "usd",
     lookupKey: `peal_${stage}_scale_monthly`,
     nickname: "Scale ($99/mo · 100 connections, then $1 each)",
-    product,
+    product: scaleProduct,
     recurring: { interval: "month" },
     taxBehavior: "exclusive",
     // The server sets the subscription quantity to the connected account count.
@@ -593,7 +600,12 @@ export const appStackProgram = Effect.gen(function* () {
   // The server picks the quantity in each switch link: the account count for Scale, 1 otherwise.
   // Links may change it because "quantity" is allowed below. Don't make it adjustable: customers
   // could then edit it, and Stripe refuses a maximum of 1.
-  const planSwitchPortal = (logicalId: string, planName: string, price: Stripe.Price) =>
+  const planSwitchPortal = (
+    logicalId: string,
+    planName: string,
+    product: Stripe.Product,
+    price: Stripe.Price,
+  ) =>
     Stripe.BillingPortalConfiguration(logicalId, {
       ...portalDefaults,
       features: {
@@ -608,13 +620,24 @@ export const appStackProgram = Effect.gen(function* () {
       name: `${portalName}: switch to ${planName}`,
     });
 
-  const proSwitchPortal = yield* planSwitchPortal("PealSwitchToProPortal", "Pro", proPrice);
+  const proSwitchPortal = yield* planSwitchPortal(
+    "PealSwitchToProPortal",
+    "Pro",
+    proProduct,
+    proPrice,
+  );
   const agencySwitchPortal = yield* planSwitchPortal(
     "PealSwitchToAgencyPortal",
     "Agency",
+    agencyProduct,
     agencyPrice,
   );
-  const scaleSwitchPortal = yield* planSwitchPortal("PealSwitchToScalePortal", "Scale", scalePrice);
+  const scaleSwitchPortal = yield* planSwitchPortal(
+    "PealSwitchToScalePortal",
+    "Scale",
+    scaleProduct,
+    scalePrice,
+  );
 
   const webhook = yield* Stripe.WebhookEndpoint("PealStripeWebhook", {
     description: `Peal ${stage} billing lifecycle webhook`,
