@@ -1239,6 +1239,32 @@ export const OperationalStorePostgres: Layer.Layer<
         `,
     });
 
+    const insertMediaAssetQuery = SqlSchema.findAll({
+      Request: Schema.Struct({
+        byteSize: Schema.Finite,
+        contentType: Schema.String,
+        createdAtIso: Schema.String,
+        fileName: Schema.String,
+        mediaAssetId: Schema.String,
+        objectKey: Schema.String,
+        publicUrl: Schema.String,
+        workspaceId: Schema.String,
+      }),
+      Result: Schema.Struct({ media_asset_id: Schema.String }),
+      execute: (record) =>
+        sql`
+          INSERT INTO peal_media_assets (
+            workspace_id, media_asset_id, file_name, content_type, byte_size, object_key, public_url, created_at
+          )
+          VALUES (
+            ${record.workspaceId}, ${record.mediaAssetId}, ${record.fileName}, ${record.contentType},
+            ${record.byteSize}, ${record.objectKey}, ${record.publicUrl}, ${record.createdAtIso}::timestamptz
+          )
+          ON CONFLICT (workspace_id, media_asset_id) DO NOTHING
+          RETURNING media_asset_id
+        `,
+    });
+
     return {
       cancelJob: (jobId) =>
         sql`
@@ -2202,21 +2228,12 @@ export const OperationalStorePostgres: Layer.Layer<
         ),
 
       saveMediaAsset: (record) =>
-        sql`
-          INSERT INTO peal_media_assets (
-            workspace_id, media_asset_id, file_name, content_type, byte_size, object_key, public_url, created_at
-          )
-          VALUES (
-            ${record.workspaceId}, ${record.mediaAssetId}, ${record.fileName}, ${record.contentType},
-            ${record.byteSize}, ${record.objectKey}, ${record.publicUrl}, ${record.createdAtIso}::timestamptz
-          )
-          ON CONFLICT (workspace_id, media_asset_id) DO UPDATE SET
-            file_name = excluded.file_name,
-            content_type = excluded.content_type,
-            byte_size = excluded.byte_size,
-            object_key = excluded.object_key,
-            public_url = excluded.public_url
-        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+        insertMediaAssetQuery(record).pipe(
+          Effect.mapBoth({
+            onFailure: mapSqlError,
+            onSuccess: (rows) => (rows.length > 0 ? ("saved" as const) : ("exists" as const)),
+          }),
+        ),
 
       saveOAuthState: (record) =>
         sql`
@@ -2273,6 +2290,13 @@ export const OperationalStorePostgres: Layer.Layer<
             Schema.is(OperationalStoreError)(err) ? err : mapSqlError(err),
           ),
         ),
+
+      setMediaAssetByteSize: (workspaceId, mediaAssetId, byteSize) =>
+        sql`
+          UPDATE peal_media_assets
+          SET byte_size = ${byteSize}
+          WHERE workspace_id = ${workspaceId} AND media_asset_id = ${mediaAssetId}
+        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
 
       touchApiKeyLastUsed: (id) =>
         sql`UPDATE peal_api_keys SET last_used_at = now() WHERE id = ${id}`.pipe(

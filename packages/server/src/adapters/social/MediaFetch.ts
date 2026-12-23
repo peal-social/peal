@@ -2,6 +2,7 @@ import type { SocialPlatform } from "@peal/shared/Platforms";
 import { MAX_BINARY_UPLOAD_VIDEO_BYTES } from "@peal/shared/PostText";
 import * as Effect from "effect/Effect";
 import type * as HttpClient from "effect/http/HttpClient";
+import type { HttpClientError } from "effect/http/HttpClientError";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import { validateOutboundUrl } from "../../outbound/PublicHttp.ts";
 import { SocialAdapterError } from "./SocialAdapter.ts";
@@ -23,6 +24,10 @@ export const registerLocalMediaResolver = (
   registeredLocalMediaResolver = resolver;
   return previous;
 };
+
+/** What went wrong, without the request address: that can carry a presigned storage signature. */
+const describeHttpFailure = (err: HttpClientError): string =>
+  err.reason.description ?? err.reason._tag;
 
 const LOCAL_MEDIA_PATH_RE =
   /^\/api\/media\/local\/([A-Za-z0-9][A-Za-z0-9_-]{0,127})\/([A-Za-z0-9][A-Za-z0-9_-]{0,127})(?:\?.*)?$/u;
@@ -58,7 +63,7 @@ export const fetchMediaBytes = (
         return yield* new SocialAdapterError({
           kind: "media_rejected",
           platform,
-          reason: `Local media asset not found for ${url}`,
+          reason: `Local media asset ${localMatch[2]} not found`,
         });
       }
 
@@ -90,7 +95,7 @@ export const fetchMediaBytes = (
           new SocialAdapterError({
             kind: "pre_publish_error",
             platform,
-            reason: `Failed to download media bytes from ${safeUrl.toString()}: ${String(err)}`,
+            reason: `Failed to download media bytes: ${describeHttpFailure(err)}`,
           }),
       ),
     );
@@ -99,7 +104,7 @@ export const fetchMediaBytes = (
       return yield* new SocialAdapterError({
         kind: "media_rejected",
         platform,
-        reason: `Media download returned HTTP ${String(response.status)} for ${safeUrl.toString()}`,
+        reason: `Media download returned HTTP ${String(response.status)}`,
       });
     }
 
@@ -121,7 +126,7 @@ export const fetchMediaBytes = (
           new SocialAdapterError({
             kind: "pre_publish_error",
             platform,
-            reason: `Failed to buffer media response from ${url}: ${String(err)}`,
+            reason: `Failed to buffer media response: ${describeHttpFailure(err)}`,
           }),
       ),
     );
@@ -130,7 +135,7 @@ export const fetchMediaBytes = (
       return yield* new SocialAdapterError({
         kind: "media_rejected",
         platform,
-        reason: `Downloaded empty media payload from ${url}`,
+        reason: "Downloaded empty media payload",
       });
     }
 

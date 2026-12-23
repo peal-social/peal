@@ -655,6 +655,7 @@ const makeBoundaryLayers = (
       }),
     presignUploadParts: () =>
       Effect.fail(new MediaStorageError({ reason: "Unused in erasure test" })),
+    storeObject: () => Effect.fail(new MediaStorageError({ reason: "Unused in erasure test" })),
   });
 
   const betterAuthLayer: Layer.Layer<PealBetterAuth, never, OperationalStore> = Layer.effect(

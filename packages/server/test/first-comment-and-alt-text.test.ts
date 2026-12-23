@@ -263,8 +263,8 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
           createdAtIso: "2026-12-20T00:00:00Z",
           fileName: "hero.jpg",
           mediaAssetId: mediaRoot,
-          objectKey: `${wsId}/${mediaRoot}.jpg`,
-          publicUrl: "https://cdn.peal.example/hero.jpg",
+          objectKey: `workspaces/${wsId}/media/${mediaRoot}/hero.jpg`,
+          publicUrl: `https://cdn.peal.example/workspaces/${wsId}/media/${mediaRoot}/hero.jpg`,
           workspaceId: wsId,
         });
         yield* store.saveMediaAsset({
@@ -273,8 +273,8 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
           createdAtIso: "2026-12-20T00:00:00Z",
           fileName: "chart.png",
           mediaAssetId: mediaSecond,
-          objectKey: `${wsId}/${mediaSecond}.png`,
-          publicUrl: "https://cdn.peal.example/chart.png",
+          objectKey: `workspaces/${wsId}/media/${mediaSecond}/chart.png`,
+          publicUrl: `https://cdn.peal.example/workspaces/${wsId}/media/${mediaSecond}/chart.png`,
           workspaceId: wsId,
         });
 
@@ -364,8 +364,14 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
         expect(liCall?.threadParts).toBeUndefined();
         // Part-2 media must NOT be flattened onto part 0; blank altText must be omitted.
         expect(liCall?.media.map((m) => ({ altText: m.altText, url: m.url }))).toEqual([
-          { altText: "Hero lidar enclosure in daylight", url: "https://cdn.peal.example/hero.jpg" },
-          { altText: undefined, url: "https://cdn.peal.example/chart.png" },
+          {
+            altText: "Hero lidar enclosure in daylight",
+            url: `https://cdn.peal.example/workspaces/${wsId}/media/${mediaRoot}/hero.jpg`,
+          },
+          {
+            altText: undefined,
+            url: `https://cdn.peal.example/workspaces/${wsId}/media/${mediaSecond}/chart.png`,
+          },
         ]);
 
         const igCall = harness.calls.find((c) => c.platform === "instagram");
@@ -377,7 +383,10 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
         expect(xCall?.firstComment).toBeUndefined();
         expect(xCall?.threadParts).toEqual(["X thread reply 2/2"]);
         expect(xCall?.media.map((m) => ({ altText: m.altText, url: m.url }))).toEqual([
-          { altText: "Concise X alt text", url: "https://cdn.peal.example/hero.jpg" },
+          {
+            altText: "Concise X alt text",
+            url: `https://cdn.peal.example/workspaces/${wsId}/media/${mediaRoot}/hero.jpg`,
+          },
         ]);
       }).pipe(Effect.provide(harness.fullLayer));
     },
@@ -1037,8 +1046,8 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
           createdAtIso: "2026-12-22T00:00:00Z",
           fileName: "yt-launch.mp4",
           mediaAssetId: videoAssetId,
-          objectKey: `${wsId}/${videoAssetId}.mp4`,
-          publicUrl: `https://cdn.peal.example/${wsId}/${videoAssetId}.mp4`,
+          objectKey: `workspaces/${wsId}/media/${videoAssetId}/yt-launch.mp4`,
+          publicUrl: `https://cdn.peal.example/workspaces/${wsId}/media/${videoAssetId}/yt-launch.mp4`,
           workspaceId: wsId,
         });
 

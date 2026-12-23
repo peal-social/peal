@@ -959,6 +959,8 @@ describe("Background workers hardening (PostDispatch, Erasure, LiveVerification,
             Effect.fail(new MediaStorageError({ reason: "Unused in erasure test" })),
           presignUploadParts: () =>
             Effect.fail(new MediaStorageError({ reason: "Unused in erasure test" })),
+          storeObject: () =>
+            Effect.fail(new MediaStorageError({ reason: "Unused in erasure test" })),
         });
 
         const s3FailLayer = Layer.mergeAll(
@@ -2171,6 +2173,7 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
           presignDownload: () => Effect.succeed("https://cdn.peal.example/file"),
           presignUpload: () => Effect.fail(new MediaStorageError({ reason: "unused" })),
           presignUploadParts: () => Effect.fail(new MediaStorageError({ reason: "unused" })),
+          storeObject: () => Effect.fail(new MediaStorageError({ reason: "unused" })),
         });
         const storeLayer = OperationalStoreMemory;
         const deps = Layer.mergeAll(storeLayer, PostHogServiceMemory, failingMedia);

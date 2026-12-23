@@ -73,6 +73,7 @@ import {
 import { PealServerRoutes } from "../src/http/PealHttpServer.ts";
 import { Mailer, MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
 import { MediaStorageMemory } from "../src/media/MediaStorage.ts";
+import { PublicHttpFake } from "../src/outbound/PublicHttp.ts";
 import {
   makeAdExecutorMemory,
   makePealRuntimeInMemory,
@@ -82,6 +83,7 @@ import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/Post
 import { PublishDispatcherLive } from "../src/workers/PostDispatchWorker.ts";
 import { WebhookDeliveryPayloadSchema } from "../src/workers/WebhookDeliveryWorker.ts";
 import { enqueueWorkspaceWebhookEvent } from "../src/workers/WebhookEmitter.ts";
+import { PNG_BYTES } from "./media-harness.ts";
 
 const WebhookDeliveryBodyJson = Schema.fromJsonString(WebhookDeliveryBody);
 
@@ -1425,6 +1427,7 @@ describe("PR D: domain and REST webhook emitters", () => {
       OperationalStoreMemory,
       PostHogServiceMemory,
       MediaStorageMemory,
+      PublicHttpFake(() => ({ body: PNG_BYTES, status: 200 })),
       ServerConfigTest({ apiUrl: "https://api.peal.example", appUrl: "https://app.peal.example" }),
       Logger.layer([]),
     );
@@ -1537,7 +1540,7 @@ describe("PR D: domain and REST webhook emitters", () => {
       const fromUrlJson = Schema.decodeUnknownSync(MediaIdResponseSchema)(await fromUrlRes.json());
       const fromUrlMediaId = fromUrlJson.data.mediaId;
 
-      // 3. REST from-url (save fails) -> request still succeeds, NO media.ready emitted!
+      // 3. REST from-url (save fails) -> retryable 503, NO media.ready emitted!
       shouldFailSave = true;
       const failedSaveRes = await handler(
         new Request("https://api.peal.example/v1/media/from-url", {
@@ -1550,10 +1553,7 @@ describe("PR D: domain and REST webhook emitters", () => {
           method: "POST",
         }),
       );
-      expect(failedSaveRes.status).toBe(200);
-      const failedSaveJson = Schema.decodeUnknownSync(MediaIdResponseSchema)(
-        await failedSaveRes.json(),
-      );
+      expect(failedSaveRes.status).toBe(503);
       shouldFailSave = false;
 
       // 4. sendTestWebhook -> includes event_id + timestamp (Unix int) alongside eventId + occurredAt
@@ -1593,8 +1593,7 @@ describe("PR D: domain and REST webhook emitters", () => {
         expect(decodeJobEnvelope(fromUrlJob.payloadJson).envelope.type).toBe("media.ready");
       }
 
-      const unsavedJob = jobs.find((j) => j.id.includes(failedSaveJson.data.mediaId));
-      expect(unsavedJob).toBeUndefined();
+      expect(jobs.filter((j) => j.id.endsWith("_media.ready_ready"))).toHaveLength(2);
 
       const testJob = jobs.find((j) => j.id === testWhJson.data.deliveryId);
       expect(testJob).toBeDefined();
@@ -1653,6 +1652,7 @@ describe("PR D: domain and REST webhook emitters", () => {
       OperationalStoreMemory,
       PostHogServiceMemory,
       MediaStorageMemory,
+      PublicHttpFake(() => ({ body: PNG_BYTES, status: 200 })),
       ServerConfigTest({ apiUrl: "https://api.peal.example", appUrl: "https://app.peal.example" }),
       Logger.layer([captureLogger], { mergeWithExisting: false }),
     );

@@ -26,6 +26,13 @@ export const revertFailedComplete = () => {
   dbStatus = "open";
 };
 
+/** The joined object isn't the declared size: it is deleted and the upload ends. */
+export const rejectWrongSize = () => {
+  if (dbStatus !== "completing") return;
+  s3State = "aborted";
+  dbStatus = "aborted";
+};
+
 export const claimAbort = () => {
   if (dbStatus !== "open") return;
   dbStatus = "aborting";

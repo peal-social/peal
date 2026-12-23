@@ -52,7 +52,6 @@ import type * as Headers from "effect/http/Headers";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
-import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { AuthService } from "../auth/AuthService.ts";
 import { TokenVault } from "../auth/TokenVault.ts";
@@ -65,6 +64,8 @@ import type {
 } from "../db/PlatformStore.ts";
 import { makeMemoryPlatformStore, PlatformStore } from "../db/PlatformStore.ts";
 import { Mailer } from "../mail/Mailer.ts";
+import { downloadMedia, withIngestSlot } from "../media/MediaIngest.ts";
+import type { MultipartPlan } from "../media/MediaStorage.ts";
 import {
   MediaStorage,
   MediaStorageMemory,
@@ -109,6 +110,13 @@ const toConnectSessionDto = (session: ConnectSessionRecord): typeof ConnectSessi
   status: session.status,
   updatedAt: session.updatedAt,
 });
+
+const STORAGE_TIMEOUT_MS = 120_000;
+
+const mediaUnavailable = (message: string) =>
+  new ApiServiceUnavailableError({
+    error: { code: "UPSTREAM_UNAVAILABLE", message, retryable: true },
+  });
 
 const mapBlueskyConnectError = (err: BlueskyConnectFlowError) =>
   Match.value(err).pipe(
@@ -904,6 +912,20 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
     const fallbackMedia = yield* Effect.provide(MediaStorage, MediaStorageMemory);
     const store = Option.isSome(maybePlatformStore) ? maybePlatformStore.value : fallbackStore;
     const mediaStorage = Option.isSome(maybeMediaStorage) ? maybeMediaStorage.value : fallbackMedia;
+    // Reading a stored object's size or storing one outlasts the limits kept for third-party calls.
+    const storageHttpClient = Option.match(maybePublicHttp, {
+      onNone: () => maybeHttpClient,
+      onSome: (publicHttp) =>
+        Option.some(
+          publicHttp.clientWithPolicy({
+            maxBytes: Number.MAX_SAFE_INTEGER,
+            timeoutMs: STORAGE_TIMEOUT_MS,
+          }),
+        ),
+    });
+    const storageClientInput = Option.isSome(storageHttpClient)
+      ? { httpClient: storageHttpClient.value }
+      : {};
 
     const withIdempotency = <A, E>(
       input: {
@@ -1164,25 +1186,42 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       );
     };
 
+    /** The sizes a multipart upload was started with; they bound every part and the whole file. */
+    const multipartPlanOf = (
+      pending: UploadSessionRecord,
+    ): Effect.Effect<MultipartPlan, ApiConflictError> =>
+      pending.byteSize !== undefined && pending.partSizeBytes !== undefined
+        ? Effect.succeed({ byteSize: pending.byteSize, partSizeBytes: pending.partSizeBytes })
+        : Effect.fail(
+            new ApiConflictError({
+              error: {
+                code: "CONFLICT",
+                message: `Media upload "${pending.mediaId}" was started before part sizes were recorded. Start a new upload.`,
+                retryable: false,
+              },
+            }),
+          );
+
     const persistCompletedUploadAsset = (
       pending: UploadSessionRecord,
       workspaceId: string,
-    ): Effect.Effect<void, ApiServiceUnavailableError> =>
+    ): Effect.Effect<void, ApiConflictError | ApiServiceUnavailableError> =>
       Option.match(maybeOpStore, {
         onNone: () => Effect.void,
         onSome: (opStore) =>
           Effect.gen(function* () {
             const nowMs = yield* Clock.currentTimeMillis;
             const now = DateTime.makeUnsafe(nowMs);
+            const byteSize = pending.byteSize ?? 0;
             const fallbackFileName = pending.objectKey.split("/").pop() ?? "asset.bin";
             const fileName = pending.fileName ?? fallbackFileName;
             const contentType =
               pending.mimeType ??
               inferMediaMimeTypeFromName(fileName) ??
               "application/octet-stream";
-            yield* opStore
+            const saved = yield* opStore
               .saveMediaAsset({
-                byteSize: pending.byteSize ?? 0,
+                byteSize,
                 contentType,
                 createdAtIso: DateTime.formatIso(now),
                 fileName,
@@ -1192,6 +1231,11 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 workspaceId,
               })
               .pipe(
+                Effect.flatMap((outcome) =>
+                  outcome === "exists"
+                    ? opStore.getMediaAsset(workspaceId, pending.mediaId)
+                    : Effect.succeed(null),
+                ),
                 Effect.tapError(() =>
                   pending.uploadId === undefined
                     ? store
@@ -1214,6 +1258,17 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                     }),
                 ),
               );
+
+            // The id may already be registered for this same upload, never for another file.
+            if (saved !== null && saved.objectKey !== pending.objectKey) {
+              return yield* new ApiConflictError({
+                error: {
+                  code: "CONFLICT",
+                  message: `Media "${pending.mediaId}" already names another file. Start a new upload.`,
+                  retryable: false,
+                },
+              });
+            }
 
             yield* emitMediaReadyWebhookBestEffort({
               contentType,
@@ -1866,7 +1921,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               .initiateMultipartUpload({
                 byteSize: payload.byteSize,
                 filename: payload.fileName,
-                ...(Option.isSome(maybeHttpClient) ? { httpClient: maybeHttpClient.value } : {}),
+                ...storageClientInput,
                 mediaAssetId: mediaId,
                 mimeType: payload.mimeType,
                 ...(payload.partSizeBytes !== undefined
@@ -1890,6 +1945,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 mediaId,
                 mimeType: payload.mimeType,
                 objectKey: signed.objectKey,
+                partSizeBytes: signed.partSizeBytes,
                 publicUrl: signed.publicUrl,
                 uploadId: signed.uploadId,
                 workspaceId,
@@ -2016,8 +2072,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             });
           }
 
+          const plan = yield* multipartPlanOf(pending);
           const parts = yield* mediaStorage
             .presignUploadParts({
+              ...plan,
               objectKey: pending.objectKey,
               partNumbers: payload.partNumbers,
               uploadId: pending.uploadId,
@@ -2077,30 +2135,53 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
 
           const pending = claimed.session;
           if (pending.uploadId !== undefined) {
-            yield* mediaStorage
-              .completeMultipartUpload({
-                ...(Option.isSome(maybeHttpClient) ? { httpClient: maybeHttpClient.value } : {}),
-                objectKey: pending.objectKey,
-                parts: payload.parts ?? [],
-                uploadId: pending.uploadId,
-              })
-              .pipe(
-                Effect.tapError(() =>
-                  store
-                    .finalizeUploadSession({
-                      mediaId: params.mediaId,
-                      nextStatus: "open",
-                      workspaceId,
-                    })
-                    .pipe(Effect.ignore),
-                ),
-                Effect.mapError(
-                  (err) =>
-                    new ApiBadRequestError({
-                      error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-                    }),
-                ),
-              );
+            const { objectKey, uploadId } = pending;
+            const outcome = yield* Effect.gen(function* () {
+              const plan = yield* multipartPlanOf(pending);
+
+              return yield* mediaStorage
+                .completeMultipartUpload({
+                  ...plan,
+                  ...storageClientInput,
+                  objectKey,
+                  parts: payload.parts ?? [],
+                  uploadId,
+                })
+                .pipe(
+                  Effect.mapError(
+                    (err) =>
+                      new ApiBadRequestError({
+                        error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
+                      }),
+                  ),
+                );
+            }).pipe(
+              Effect.tapError(() =>
+                store
+                  .finalizeUploadSession({
+                    mediaId: params.mediaId,
+                    nextStatus: "open",
+                    workspaceId,
+                  })
+                  .pipe(Effect.ignore),
+              ),
+            );
+            if (outcome === "rejected") {
+              yield* store
+                .finalizeUploadSession({
+                  mediaId: params.mediaId,
+                  nextStatus: "aborted",
+                  workspaceId,
+                })
+                .pipe(Effect.ignore);
+              return yield* new ApiBadRequestError({
+                error: {
+                  code: "INVALID_REQUEST",
+                  message: `The uploaded file couldn't be confirmed as ${String(pending.byteSize ?? 0)} bytes, so it was deleted. Start a new upload with the file's exact byteSize.`,
+                  retryable: false,
+                },
+              });
+            }
           }
 
           yield* persistCompletedUploadAsset(pending, workspaceId);
@@ -2168,7 +2249,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
           if (pending.uploadId !== undefined) {
             yield* mediaStorage
               .abortMultipartUpload({
-                ...(Option.isSome(maybeHttpClient) ? { httpClient: maybeHttpClient.value } : {}),
+                ...storageClientInput,
                 objectKey: pending.objectKey,
                 uploadId: pending.uploadId,
               })
@@ -2278,38 +2359,70 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 resolvedMimeType = inferred;
               }
 
-              const mediaId = `med_${randomTokenHex(10)}`;
-              const safeName = sanitizeFilename(payload.fileName);
-              const objectKey = `workspaces/${workspaceId}/media/${mediaId}/${safeName}`;
-              const publicUrl = safeUrl.value.toString();
-
-              if (Option.isSome(maybeOpStore)) {
-                const nowMs = yield* Clock.currentTimeMillis;
-                const now = DateTime.makeUnsafe(nowMs);
-                const nowIso = DateTime.formatIso(now);
-                const saveResult = yield* maybeOpStore.value
-                  .saveMediaAsset({
-                    byteSize: 0,
-                    contentType: resolvedMimeType,
-                    createdAtIso: nowIso,
-                    fileName: safeName,
-                    mediaAssetId: mediaId,
-                    objectKey,
-                    publicUrl,
-                    workspaceId,
-                  })
-                  .pipe(Effect.result);
-
-                if (Result.isSuccess(saveResult)) {
-                  yield* emitMediaReadyWebhookBestEffort({
-                    contentType: resolvedMimeType,
-                    mediaId,
-                    occurredAt: now,
-                    opStore: maybeOpStore.value,
-                    workspaceId,
-                  });
-                }
+              if (Option.isNone(maybePublicHttp) || Option.isNone(maybeOpStore)) {
+                return yield* mediaUnavailable("Adding media by URL is not configured here.");
               }
+              const opStore = maybeOpStore.value;
+              const mediaId = MediaAssetId.make(`med_${randomTokenHex(10)}`);
+              const { byteSize, mimeType, objectKey, publicUrl } = yield* withIngestSlot(
+                Effect.gen(function* () {
+                  const file = yield* downloadMedia({
+                    expectedMimeType: resolvedMimeType,
+                    publicHttp: maybePublicHttp.value,
+                    sourceUrl: safeUrl.value.toString(),
+                  }).pipe(
+                    Effect.mapError(
+                      (err) =>
+                        new ApiBadRequestError({
+                          error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
+                        }),
+                    ),
+                  );
+                  const stored = yield* mediaStorage
+                    .storeObject({
+                      ...file,
+                      ...storageClientInput,
+                      filename: payload.fileName,
+                      mediaAssetId: mediaId,
+                      workspaceId: WorkspaceId.make(workspaceId),
+                    })
+                    .pipe(
+                      Effect.tapError((err) =>
+                        Effect.logWarning("Failed to store media added by URL").pipe(
+                          Effect.annotateLogs({ reason: err.reason, workspaceId }),
+                        ),
+                      ),
+                      Effect.mapError(() => mediaUnavailable("Peal couldn't store the file.")),
+                    );
+
+                  return {
+                    ...stored,
+                    byteSize: file.bytes.byteLength,
+                    mimeType: file.mimeType,
+                  };
+                }),
+              );
+              const nowMs = yield* Clock.currentTimeMillis;
+              const now = DateTime.makeUnsafe(nowMs);
+              yield* opStore
+                .saveMediaAsset({
+                  byteSize,
+                  contentType: mimeType,
+                  createdAtIso: DateTime.formatIso(now),
+                  fileName: sanitizeFilename(payload.fileName),
+                  mediaAssetId: mediaId,
+                  objectKey,
+                  publicUrl,
+                  workspaceId,
+                })
+                .pipe(Effect.mapError(() => mediaUnavailable("Peal couldn't register the file.")));
+              yield* emitMediaReadyWebhookBestEffort({
+                contentType: mimeType,
+                mediaId,
+                occurredAt: now,
+                opStore,
+                workspaceId,
+              });
 
               return {
                 data: {

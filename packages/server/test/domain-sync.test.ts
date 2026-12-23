@@ -2180,14 +2180,12 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         const { store } = harness.getCaptured();
 
         const rawFilename = "Promo 50% #1?.png";
-        const mediaId = "med_local_special_1";
         const presignRes = yield* Effect.promise(() =>
           handler(
             new Request("https://api.peal.example/api/media/presign", {
               body: JSON.stringify({
                 byteSize: 12,
                 filename: rawFilename,
-                mediaAssetId: mediaId,
                 mimeType: "image/png",
                 workspaceId: wsId,
               }),
@@ -2210,6 +2208,7 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
             uploadUrl: Schema.String,
           }),
         )(rawPresigned);
+        const mediaId = presigned.mediaAssetId;
 
         expect(presigned.bucket).toBe("peal-local-media");
         expect(presigned.objectKey).toBe(

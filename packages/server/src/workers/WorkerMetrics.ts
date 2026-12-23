@@ -62,6 +62,9 @@ const MAX_REDACTED_REASON_LENGTH = 300;
 const AUTH_SCHEME_RE = /\b(bearer|basic)\s+[A-Za-z0-9\-._~+/]+=*/giu;
 const QUERY_SECRET_RE =
   /([?&](?:access_token|refresh_token|id_token|token|code|client_secret|api_key|apikey|key|secret|sig|signature)=)[^&\s"'<>]+/giu;
+/** Presigned storage addresses, also when a network echoes them percent-encoded. */
+const PRESIGNED_PARAM_RE =
+  /(x-amz-(?:credential|security-token|signature)(?:=|%3D))[^&\s"'<>\\]+/giu;
 const KEY_VALUE_SECRET_RE =
   /\b(authorization|access_token|refresh_token|client_secret|api_key|apikey|password|secret|token)\s*[:=]\s*["']?[^\s"',;}]+/giu;
 const DISCORD_WEBHOOK_URL_RE =
@@ -80,6 +83,7 @@ export const redactWorkerReason = (raw: string): string => {
     .replace(AUTH_SCHEME_RE, "$1 [redacted]")
     .replace(DISCORD_WEBHOOK_URL_RE, "[redacted-secret]")
     .replace(QUERY_SECRET_RE, "$1[redacted]")
+    .replace(PRESIGNED_PARAM_RE, "$1[redacted]")
     .replace(KEY_VALUE_SECRET_RE, "$1=[redacted]")
     .replace(KNOWN_SECRET_PREFIX_RE, "[redacted-secret]")
     .replace(JWT_RE, "[redacted-jwt]")

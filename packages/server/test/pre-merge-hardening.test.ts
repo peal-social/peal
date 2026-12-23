@@ -2058,7 +2058,6 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             body: JSON.stringify({
               byteSize: 12,
               filename: "photo.png",
-              mediaAssetId: "med_reg_1",
               mimeType: "image/png",
               workspaceId: wsId,
             }),
@@ -2072,7 +2071,11 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(presignRes.status).toBe(200);
           const presignJson = yield* Effect.promise(() => presignRes.json());
           const presigned = Schema.decodeUnknownSync(
-            Schema.Struct({ publicUrl: Schema.String, uploadUrl: Schema.String }),
+            Schema.Struct({
+              mediaAssetId: MediaAssetId,
+              publicUrl: Schema.String,
+              uploadUrl: Schema.String,
+            }),
           )(presignJson);
           const putMedia = yield* req(presigned.uploadUrl, {
             body: new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]),
@@ -2081,7 +2084,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           });
           expect(putMedia.status).toBe(200);
 
-          const savedAsset = yield* store.getMediaAsset(wsId, "med_reg_1");
+          const savedAsset = yield* store.getMediaAsset(wsId, presigned.mediaAssetId);
           expect(savedAsset?.publicUrl).toBe(presigned.publicUrl);
 
           // Cross-workspace local media fetch MUST fail closed!
@@ -2103,7 +2106,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           );
           expect(sameTenantBytes.byteLength).toBe(12);
 
-          // Scheduled post with bare `mediaIds: ["med_reg_1"]` resolves & uploads media via PostDispatchWorker!
+          // Scheduled post with bare `mediaIds` resolves & uploads media via PostDispatchWorker!
           const xAccId = SocialAccountId.make("soc_x_reg_1");
           const ownerHeaders = Headers.fromInput({
             cookie: "better-auth.session_token=tok_reg_owner",
@@ -2152,7 +2155,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           yield* peal.CreatePost(
             new CreatePost({
               idempotencyKey: "reg_media_1",
-              parts: [{ mediaIds: [MediaAssetId.make("med_reg_1")], text: "With uploaded PNG" }],
+              parts: [{ mediaIds: [presigned.mediaAssetId], text: "With uploaded PNG" }],
               postId: mediaPostId,
               targets: [
                 {
@@ -3210,7 +3213,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
   );
 
   it.effect(
-    "presigns private S3/R2 media downloads in PostDispatchWorker while preserving 23h dedupe determinism and falling back cleanly for public CDN, local media, and cross-tenant keys",
+    "presigns private S3/R2 media downloads in PostDispatchWorker while preserving 23h dedupe determinism and using the CDN or local store when set, and refusing cross-tenant keys",
     () =>
       Effect.gen(function* () {
         const runScenario = (input: {
@@ -3747,7 +3750,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
               }
               const dispatchCross = { publishedTargets: maliciousPublished };
 
-              // Local media asset (/api/media/local/...) MUST fall back to asset.publicUrl without S3 presigning
+              // Local media asset (/api/media/local/...) MUST keep its own address without S3 presigning
               yield* store.saveMediaAsset({
                 byteSize: 16,
                 contentType: "image/png",
@@ -3814,7 +3817,8 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
         expect(privateRes.dispatch1.publishedTargets).toBe(2);
         expect(privateRes.dispatchDup.deduplicatedTargets).toBe(2);
         expect(privateRes.dispatchDup.publishedTargets).toBe(0);
-        expect(privateRes.dispatchCross.publishedTargets).toBe(8);
+        // Only the file in Peal's own local store publishes; the 7 keys outside the workspace don't.
+        expect(privateRes.dispatchCross.publishedTargets).toBe(1);
         expect(privateRes.dispatchLocal.publishedTargets).toBe(1);
 
         const ttPrivateVideoUrl = privateRes.ttVideoUrls[0] ?? "";
@@ -3838,31 +3842,22 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
         expect(xPrivateFetchUrl).toContain("X-Amz-Expires=900");
         expect(xPrivateFetchUrl).toContain("X-Amz-Signature=");
 
-        // All 8 malicious / non-workspace / traversal / untrimmed / absolute-local keys MUST NOT be presigned!
-        const expectedFallbacks = [
-          "https://cdn.peal.example/safe-fallback.png",
-          "https://cdn.peal.example/dot-fallback.png",
-          "https://cdn.peal.example/nonws-fallback.png",
-          "https://cdn.peal.example/pct-fallback.png",
-          "https://cdn.peal.example/query-fallback.png",
-          "https://cdn.peal.example/crlf-fallback.png",
-          "https://cdn.peal.example/padded-fallback.png",
+        // Malicious / non-workspace / traversal / untrimmed keys are neither presigned nor replaced
+        // by the address kept on the row: publishing refuses them.
+        const absoluteLocalUrl = privateRes.igMediaUrls[1] ?? "";
+        expect(absoluteLocalUrl).toBe(
           "https://api.peal.example/api/media/local/ws_s3_priv/med_abs_local_1?exp=9999999999999&sig=ok",
-        ] as const;
-        for (const [idx, expected] of expectedFallbacks.entries()) {
-          const observed = privateRes.igMediaUrls[idx + 1] ?? "";
-          expect(observed).toBe(expected);
-          expect(observed).not.toContain("X-Amz-Signature=");
-        }
+        );
+        expect(privateRes.igMediaUrls.some((url) => url.includes("-fallback.png"))).toBe(false);
 
         // Local media asset stayed on /api/media/local/... without S3 presigning
-        const igLocalUrl = privateRes.igMediaUrls[9] ?? "";
+        const igLocalUrl = privateRes.igMediaUrls[2] ?? "";
         expect(igLocalUrl).toBe(
           "/api/media/local/ws_s3_priv/med_local_fallback_1?exp=9999999999999&sig=ok",
         );
         expect(igLocalUrl).not.toContain("X-Amz-Signature=");
 
-        // 2. Public CDN bucket (S3_PUBLIC_BASE_URL set): passes asset.publicUrl directly without presigning
+        // 2. Public CDN bucket (S3_PUBLIC_BASE_URL set): passes the object's CDN address without presigning
         const publicRes = yield* runScenario({
           s3PublicBaseUrl: Option.some("https://cdn.peal.example"),
           workspaceId: WorkspaceId.make("ws_s3_pub"),

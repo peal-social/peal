@@ -822,7 +822,9 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
             expect(summary.publishedTargets).toBe(1);
             expect(harness.calls).toHaveLength(1);
             expect(harness.calls[0]?.media).toHaveLength(1);
-            expect(harness.calls[0]?.media[0]?.url).toBe(initBody.data.publicUrl);
+            expect(harness.calls[0]?.media[0]?.url).toBe(
+              `https://cdn.peal.example/${initBody.data.objectKey}`,
+            );
             expect(harness.calls[0]?.media[0]?.mimeType).toBe("image/png");
             expect(harness.calls[0]?.media[0]?.byteSize).toBe(2048);
           }).pipe(Effect.provide(sharedLayer));

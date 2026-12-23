@@ -73,6 +73,7 @@ import { makeAdExecutorMemory, makePealRuntimeInMemory } from "../src/runtime/Pe
 import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { PublishDispatcherLive, runPostDispatchOnce } from "../src/workers/PostDispatchWorker.ts";
 import { runWebhookDeliveryOnce } from "../src/workers/WebhookDeliveryWorker.ts";
+import { JPEG_BYTES } from "./media-harness.ts";
 
 const makeTestRuntimeContext = (id: string) =>
   Layer.succeed(RuntimeContext, {
@@ -1551,6 +1552,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
     () => {
       let publishCalls = 0;
       const harness = makeHarness({
+        fakeHttpLayer: PublicHttpFake(() => ({ body: JPEG_BYTES, status: 200 })),
         socialAdapters: {
           linkedin: {
             fetchNativePosts: () => Effect.succeed([]),
@@ -1594,7 +1596,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
           createdAtIso: "2026-12-22T00:00:00.000Z",
           fileName: "slide.png",
           mediaAssetId: imgId,
-          objectKey: `${wsId}/${imgId}.png`,
+          objectKey: `workspaces/${wsId}/media/${imgId}/slide.png`,
           publicUrl: "https://cdn.peal.example/slide.png",
           workspaceId: wsId,
         });
@@ -1604,7 +1606,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
           createdAtIso: "2026-12-22T00:00:00.000Z",
           fileName: "mystery.bin",
           mediaAssetId: octetId,
-          objectKey: `${wsId}/${octetId}.bin`,
+          objectKey: `workspaces/${wsId}/media/${octetId}/mystery.bin`,
           publicUrl: "https://cdn.peal.example/mystery.bin",
           workspaceId: wsId,
         });

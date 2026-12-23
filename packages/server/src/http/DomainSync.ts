@@ -419,32 +419,44 @@ const syncCommandCore = (input: {
           reason: `Invalid storageKey for workspace "${data.workspaceId}": key belongs to another workspace or contains unsafe path segments`,
         });
       }
-      yield* syncMediaAsset(data.workspaceId, data.mediaId, (store, existing) => {
-        const publicUrl =
-          existing?.publicUrl ??
-          resolveMediaPublicUrl(config, {
-            mediaAssetId: data.mediaId,
-            storageKey: data.storageKey,
-            workspaceId: data.workspaceId,
-          });
-        const createdAtIso =
-          existing?.createdAtIso ?? DateTime.formatIso(DateTime.makeUnsafe(nowMs));
+      yield* whenPresent(maybeStore, (store) =>
+        Effect.gen(function* () {
+          const outcome = yield* retryTransientSync(() =>
+            store
+              .saveMediaAsset({
+                byteSize: data.byteSize,
+                contentType: data.contentType,
+                createdAtIso: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
+                fileName: data.fileName,
+                mediaAssetId: data.mediaId,
+                objectKey: data.storageKey,
+                publicUrl: resolveMediaPublicUrl(config, {
+                  mediaAssetId: data.mediaId,
+                  storageKey: data.storageKey,
+                  workspaceId: data.workspaceId,
+                }),
+                workspaceId: data.workspaceId,
+              })
+              .pipe(Effect.mapError(mapSyncError(commandName, "saveMediaAsset failed"))),
+          );
+          if (outcome === "saved") {
+            return;
+          }
 
-        return retryTransientSync(() =>
-          store
-            .saveMediaAsset({
-              byteSize: data.byteSize,
-              contentType: data.contentType,
-              createdAtIso,
-              fileName: data.fileName,
-              mediaAssetId: data.mediaId,
-              objectKey: data.storageKey,
-              publicUrl,
-              workspaceId: data.workspaceId,
-            })
-            .pipe(Effect.mapError(mapSyncError(commandName, "saveMediaAsset failed"))),
-        );
-      });
+          // An id already registered keeps its file: posts refer to media by id alone.
+          const existing = yield* retryTransientSync(() =>
+            store
+              .getMediaAsset(data.workspaceId, data.mediaId)
+              .pipe(Effect.mapError(mapSyncError(commandName, "getMediaAsset failed"))),
+          );
+          if (existing?.objectKey !== data.storageKey) {
+            return yield* new DomainSyncError({
+              commandName,
+              reason: `Media "${data.mediaId}" already names another file; use a new mediaId`,
+            });
+          }
+        }),
+      );
       return;
     }
 
@@ -468,11 +480,8 @@ const syncCommandCore = (input: {
 
         return retryTransientSync(() =>
           store
-            .saveMediaAsset({
-              ...existing,
-              byteSize: data.byteSize,
-            })
-            .pipe(Effect.mapError(mapSyncError(commandName, "saveMediaAsset failed"))),
+            .setMediaAssetByteSize(data.workspaceId, data.mediaId, data.byteSize)
+            .pipe(Effect.mapError(mapSyncError(commandName, "setMediaAssetByteSize failed"))),
         );
       });
       return;

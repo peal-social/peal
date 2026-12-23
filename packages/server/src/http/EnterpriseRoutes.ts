@@ -23,6 +23,7 @@ import type {
   EnterpriseScimRecord,
 } from "../db/OperationalStore.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
+import { makeMemoryPlatformStore, PlatformStore } from "../db/PlatformStore.ts";
 import {
   ALLOWED_MEDIA_MIME_TYPES,
   MediaStorage,
@@ -210,9 +211,7 @@ const verifyLocalMediaSignature = (
   });
 
 const putLocalMediaObject = (key: string, entry: LocalMediaObject): void => {
-  if (localMediaObjects.has(key)) {
-    localMediaObjects.delete(key);
-  } else if (localMediaObjects.size >= MAX_LOCAL_MEDIA_ENTRIES) {
+  if (localMediaObjects.size >= MAX_LOCAL_MEDIA_ENTRIES) {
     const oldestKey = localMediaObjects.keys().next().value;
 
     if (oldestKey !== undefined) {
@@ -222,6 +221,14 @@ const putLocalMediaObject = (key: string, entry: LocalMediaObject): void => {
 
   localMediaObjects.set(key, entry);
 };
+
+const ALREADY_UPLOADED = { error: "This media was already uploaded; start a new upload" };
+
+const uploadNotReserved = (err: { readonly reason: string }) =>
+  HttpServerResponse.jsonUnsafe(
+    { error: `Media upload could not be recorded: ${err.reason}` },
+    { status: 503 },
+  );
 
 const toWebRequest = (
   request: HttpServerRequest.HttpServerRequest,
@@ -323,7 +330,6 @@ const CreateApiKeyBodySchema = Schema.Struct({
 const PresignMediaBodySchema = Schema.Struct({
   byteSize: Schema.Finite,
   filename: Schema.String,
-  mediaAssetId: Schema.optional(Schema.String),
   mimeType: Schema.String,
   workspaceId: Schema.String,
 });
@@ -381,10 +387,13 @@ export const EnterpriseRoutes = HttpRouter.use(
     const betterAuth = yield* PealBetterAuth;
     const store = yield* OperationalStore;
     const mediaStorage = yield* MediaStorage;
+    const fallbackUploadSessions = yield* makeMemoryPlatformStore;
     const auth = yield* AuthService;
     const peal = yield* PealApi.Client;
     const maybePublicHttp = yield* Effect.serviceOption(PublicHttp);
     const maybePostHog = yield* Effect.serviceOption(PostHogService);
+    const maybePlatformStore = yield* Effect.serviceOption(PlatformStore);
+    const uploadSessions = Option.getOrElse(maybePlatformStore, () => fallbackUploadSessions);
 
     const withRouteServices = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
       effect.pipe(
@@ -590,13 +599,6 @@ export const EnterpriseRoutes = HttpRouter.use(
           requiredCapability: "media:write",
         });
 
-        if (body.mediaAssetId !== undefined && !isSafeIdentifier(body.mediaAssetId)) {
-          return HttpServerResponse.jsonUnsafe(
-            { error: "Invalid mediaAssetId: must match [A-Za-z0-9][A-Za-z0-9_-]{0,127}" },
-            { status: 400 },
-          );
-        }
-
         const validationError = yield* validateMediaUpload({
           byteSize: body.byteSize,
           mimeType: body.mimeType,
@@ -609,7 +611,8 @@ export const EnterpriseRoutes = HttpRouter.use(
           return HttpServerResponse.jsonUnsafe({ error: validationError }, { status: 400 });
         }
 
-        const assetId = MediaAssetId.make(body.mediaAssetId ?? `med_${randomTokenHex(8)}`);
+        // Always a new id: posts refer to media by id, so a caller must not be able to pick one.
+        const assetId = MediaAssetId.make(`med_${randomTokenHex(10)}`);
         const hasS3Credentials =
           Option.isSome(config.s3AccessKeyId) && Option.isSome(config.s3SecretAccessKey);
         const apiBase = config.apiUrl.replace(/\/+$/u, "");
@@ -650,7 +653,7 @@ export const EnterpriseRoutes = HttpRouter.use(
               publicUrl: browserPublicUrl,
               workspaceId: body.workspaceId,
             })
-            .pipe(Effect.ignore);
+            .pipe(Effect.mapError(uploadNotReserved));
 
           return HttpServerResponse.jsonUnsafe({
             mediaAssetId: assetId,
@@ -701,7 +704,19 @@ export const EnterpriseRoutes = HttpRouter.use(
             publicUrl,
             workspaceId: body.workspaceId,
           })
-          .pipe(Effect.ignore);
+          .pipe(Effect.mapError(uploadNotReserved));
+        yield* uploadSessions
+          .createUploadSession({
+            byteSize: declaredBytes,
+            fileName: body.filename,
+            mediaId: assetId,
+            mimeType: body.mimeType,
+            objectKey,
+            publicUrl,
+            uploadId: undefined,
+            workspaceId: body.workspaceId,
+          })
+          .pipe(Effect.mapError(uploadNotReserved));
 
         return HttpServerResponse.jsonUnsafe({
           bucket: "peal-local-media",
@@ -753,6 +768,19 @@ export const EnterpriseRoutes = HttpRouter.use(
           });
         }
 
+        const reserved = yield* uploadSessions
+          .getUploadSession(workspaceId, assetId)
+          .pipe(Effect.mapError(uploadNotReserved));
+        if (Option.isNone(reserved)) {
+          return HttpServerResponse.jsonUnsafe(
+            { error: "No upload was started for this media" },
+            { status: 404 },
+          );
+        }
+        if (reserved.value.status !== "open") {
+          return HttpServerResponse.jsonUnsafe(ALREADY_UPLOADED, { status: 409 });
+        }
+
         const contentType = request.headers["content-type"] ?? "application/octet-stream";
 
         if (!ALLOWED_MEDIA_MIME_TYPES.has(contentType)) {
@@ -762,30 +790,42 @@ export const EnterpriseRoutes = HttpRouter.use(
           );
         }
 
-        if (
-          sigCheck.valid &&
-          sigCheck.mimeType !== undefined &&
-          sigCheck.mimeType !== contentType
-        ) {
+        const declaredType = sigCheck.mimeType ?? reserved.value.mimeType;
+        if (declaredType !== undefined && declaredType !== contentType) {
           return HttpServerResponse.jsonUnsafe(
             {
-              error: `Content-Type "${contentType}" does not match signed upload type "${sigCheck.mimeType}"`,
+              error: `Content-Type "${contentType}" does not match signed upload type "${declaredType}"`,
             },
             { status: 400 },
           );
         }
 
-        const maxAllowedBytes =
-          sigCheck.valid && sigCheck.maxBytes !== undefined
-            ? Math.min(sigCheck.maxBytes, MAX_LOCAL_MEDIA_BYTES)
-            : MAX_LOCAL_MEDIA_BYTES;
+        const maxAllowedBytes = Math.min(
+          sigCheck.maxBytes ?? reserved.value.byteSize ?? MAX_LOCAL_MEDIA_BYTES,
+          MAX_LOCAL_MEDIA_BYTES,
+        );
         const bytes = yield* readBoundedRequestBytes(request, maxAllowedBytes);
 
         if (bytes.byteLength === 0) {
           return HttpServerResponse.jsonUnsafe({ error: "Empty media body" }, { status: 400 });
         }
 
+        // One request wins the open upload, so a stored file is never written twice.
+        const claimed = yield* uploadSessions
+          .claimUploadSessionTransition({
+            mediaId: assetId,
+            targetStatus: "completing",
+            workspaceId,
+          })
+          .pipe(Effect.mapError(uploadNotReserved));
+        if (claimed.kind !== "claimed") {
+          return HttpServerResponse.jsonUnsafe(ALREADY_UPLOADED, { status: 409 });
+        }
+
         putLocalMediaObject(`${workspaceId}/${assetId}`, { bytes, contentType });
+        yield* uploadSessions
+          .finalizeUploadSession({ mediaId: assetId, nextStatus: "completed", workspaceId })
+          .pipe(Effect.ignore);
 
         return HttpServerResponse.jsonUnsafe({
           byteSize: bytes.byteLength,

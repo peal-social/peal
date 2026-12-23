@@ -604,7 +604,16 @@ export interface OperationalStoreShape {
     workspaceId: string,
     limit?: number,
   ) => Effect.Effect<readonly MediaAssetRecord[], OperationalStoreError>;
-  readonly saveMediaAsset: (record: MediaAssetRecord) => Effect.Effect<void, OperationalStoreError>;
+  /** Creates the row. An existing row is left untouched, so an id always names the same file. */
+  readonly saveMediaAsset: (
+    record: MediaAssetRecord,
+  ) => Effect.Effect<"exists" | "saved", OperationalStoreError>;
+  /** The size is the one detail learned after an upload; the file itself never changes. */
+  readonly setMediaAssetByteSize: (
+    workspaceId: string,
+    mediaAssetId: string,
+    byteSize: number,
+  ) => Effect.Effect<void, OperationalStoreError>;
 
   // BYO X Developer App credentials & OAuth Connect PKCE states
   readonly consumeOAuthState: (

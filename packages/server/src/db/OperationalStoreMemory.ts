@@ -1322,11 +1322,15 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
         ),
 
       saveMediaAsset: (record) =>
-        Ref.update(stateRef, (state) => {
+        Ref.modify(stateRef, (state) => {
+          const key = `${record.workspaceId}:${record.mediaAssetId}`;
+          if (state.mediaAssets.has(key)) {
+            return ["exists" as const, state];
+          }
           const next = new Map(state.mediaAssets);
-          next.set(`${record.workspaceId}:${record.mediaAssetId}`, record);
+          next.set(key, record);
 
-          return { ...state, mediaAssets: next };
+          return ["saved" as const, { ...state, mediaAssets: next }];
         }),
 
       saveOAuthState: (record) =>
@@ -1407,6 +1411,19 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
             },
           ),
         ),
+
+      setMediaAssetByteSize: (workspaceId, mediaAssetId, byteSize) =>
+        Ref.update(stateRef, (state) => {
+          const key = `${workspaceId}:${mediaAssetId}`;
+          const existing = state.mediaAssets.get(key);
+          if (existing === undefined) {
+            return state;
+          }
+          const next = new Map(state.mediaAssets);
+          next.set(key, { ...existing, byteSize });
+
+          return { ...state, mediaAssets: next };
+        }),
 
       touchApiKeyLastUsed: (id) =>
         Effect.gen(function* () {

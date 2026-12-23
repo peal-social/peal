@@ -132,6 +132,13 @@ export const ensurePlatformTables = (
               AND column_name = 'byte_size'
               AND data_type = 'bigint'
           )
+          AND EXISTS (
+            SELECT 1
+            FROM information_schema.columns
+            WHERE table_schema = current_schema()
+              AND table_name = 'peal_upload_sessions'
+              AND column_name = 'part_size_bytes'
+          )
         ) AS ready
       `,
     });
@@ -259,6 +266,7 @@ export const ensurePlatformTables = (
             file_name TEXT,
             mime_type TEXT,
             byte_size BIGINT,
+            part_size_bytes BIGINT,
             status TEXT NOT NULL DEFAULT 'open',
             created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
             updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -268,7 +276,8 @@ export const ensurePlatformTables = (
           ALTER TABLE peal_upload_sessions
           ADD COLUMN IF NOT EXISTS file_name TEXT,
           ADD COLUMN IF NOT EXISTS mime_type TEXT,
-          ADD COLUMN IF NOT EXISTS byte_size BIGINT
+          ADD COLUMN IF NOT EXISTS byte_size BIGINT,
+          ADD COLUMN IF NOT EXISTS part_size_bytes BIGINT
         `;
         yield* sql`
           CREATE TABLE IF NOT EXISTS peal_ad_account_safety (
