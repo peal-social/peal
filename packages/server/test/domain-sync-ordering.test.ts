@@ -40,12 +40,13 @@ const startWithStore = (override: (inner: Store) => Partial<Store>) =>
 
     return {
       ...server,
-      accept: server.send("guest", "AcceptInvitation", {
-        email,
-        invitationId: "inv_guest",
-        userId: guest,
-        workspaceId: ws,
-      }),
+      accept: (commandId?: string) =>
+        server.send(
+          "guest",
+          "AcceptInvitation",
+          { email, invitationId: "inv_guest", userId: guest, workspaceId: ws },
+          commandId,
+        ),
       invite: (role: WorkspaceRole) =>
         server
           .send("owner", "InviteMember", {
@@ -71,7 +72,7 @@ describe("removing a member again", () => {
           ),
       }));
       yield* server.invite("editor");
-      expect((yield* server.accept).status).toBe(200);
+      expect((yield* server.accept()).status).toBe(200);
       const remove = server.send("owner", "RemoveMember", { userId: guest, workspaceId: ws });
 
       expect((yield* remove).status).toBe(500);
@@ -89,7 +90,7 @@ describe("removing a member again", () => {
     Effect.gen(function* () {
       const server = yield* startWithStore(() => ({}));
       yield* server.invite("editor");
-      expect((yield* server.accept).status).toBe(200);
+      expect((yield* server.accept()).status).toBe(200);
       yield* server.signIn("guest", guest, { id: ws, role: "editor" });
 
       const refused = yield* server.send("guest", "RemoveMember", {
@@ -98,6 +99,60 @@ describe("removing a member again", () => {
       });
 
       expect(refused.status).toBe(403);
+    }).pipe(Effect.scoped),
+  );
+});
+
+describe("accepting an invitation again", () => {
+  const startWithFailingAccept = Effect.gen(function* () {
+    const store = { failing: false };
+    const server = yield* startWithStore((inner) => ({
+      upsertMembership: (membership) =>
+        Effect.suspend(() =>
+          store.failing
+            ? Effect.fail(new OperationalStoreError({ reason: "synthetic" }))
+            : inner.upsertMembership(membership),
+        ),
+    }));
+    yield* server.invite("editor");
+    store.failing = true;
+
+    return { ...server, recover: Effect.sync(() => (store.failing = false)) };
+  });
+
+  it.live("lets the person in after a failed sync, under the same commandId", () =>
+    Effect.gen(function* () {
+      const server = yield* startWithFailingAccept;
+      expect((yield* server.accept("accept_inv_guest")).status).toBe(500);
+      const shutOut = yield* server.store.getMembership(ws, guest);
+      expect(shutOut).toBeNull();
+      yield* server.recover;
+
+      const again = yield* server.accept("accept_inv_guest");
+
+      expect(again.status).toBe(200);
+      expect((yield* server.store.getMembership(ws, guest))?.role).toBe("editor");
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("says how to get in without a commandId, and that way works", () =>
+    Effect.gen(function* () {
+      const server = yield* startWithFailingAccept;
+      const failed = yield* server.accept();
+      expect(failed.status).toBe(500);
+      expect(failed.text).toContain("ask an owner to remove you and invite you again");
+      yield* server.recover;
+      expect((yield* server.accept()).text).toContain("InvitationNotFound");
+
+      const removed = yield* server.send("owner", "RemoveMember", {
+        userId: guest,
+        workspaceId: ws,
+      });
+      yield* server.invite("editor");
+
+      expect(removed.status).toBe(200);
+      expect((yield* server.accept()).status).toBe(200);
+      expect((yield* server.store.getMembership(ws, guest))?.role).toBe("editor");
     }).pipe(Effect.scoped),
   );
 });
@@ -179,7 +234,7 @@ describe("two commands synced at once", () => {
       }));
       yield* server.invite("owner");
 
-      const accepting = yield* server.accept.pipe(Effect.forkChild);
+      const accepting = yield* server.accept().pipe(Effect.forkChild);
       yield* Deferred.await(addReady);
       const changed = yield* server.send("owner", "ChangeMemberRole", {
         role: "editor",

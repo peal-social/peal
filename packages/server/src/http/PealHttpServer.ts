@@ -491,17 +491,23 @@ const PealRpcRoute = HttpRouter.use(
  * The caller learns that the change was kept and how to finish it, or what to correct when their
  * own input stands in the way and sending it again cannot help.
  */
-const buildStrictSyncErrorResponse = (err: DomainSyncError) =>
-  HttpServerResponse.jsonUnsafe(
+const buildStrictSyncErrorResponse = (err: DomainSyncError) => {
+  const ifRefused =
+    err.commandName === "AcceptInvitation"
+      ? "If Peal then says the invitation wasn't found, ask an owner to remove you and invite you again."
+      : "If Peal then says it already exists, create it again under a new ID.";
+
+  return HttpServerResponse.jsonUnsafe(
     {
       commandName: err.commandName,
       error: "DomainSyncError",
       reason:
         err.callerReason ??
-        "Your change was saved, but Peal couldn't finish applying it. Send the same request again, with the same commandId if you gave one. If Peal then says it already exists, create it again under a new ID.",
+        `Your change was saved, but Peal couldn't finish applying it. Send the same request again, with the same commandId if you gave one. ${ifRefused}`,
     },
     { status: err.callerReason === undefined ? 500 : 422 },
   );
+};
 
 /**
  * Global split-origin CORS (`PEAL_APP_URL` <-> `PEAL_API_URL`), CSRF protection on cookie-authenticated

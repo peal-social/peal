@@ -326,6 +326,29 @@ const runWorkspaceRpc = <A, E>(
   );
 };
 
+/**
+ * Sends a command again when the server could not finish it, for changes to who has access. Such a
+ * change can be saved while the old access is still open, and what it closes is then gone from the
+ * list a person would close it from. Every attempt carries the same `commandId`, so a repeat
+ * finishes the first one and cannot undo what someone else did in between.
+ */
+const sendUntilFinished = <A, E>(
+  send: (commandId: string) => Effect.Effect<A, E>,
+  commandId = nextOpaqueId("cmd"),
+): Effect.Effect<void, E> =>
+  send(commandId).pipe(
+    Effect.retry({
+      schedule: Schedule.exponential("500 millis"),
+      times: 4,
+      while: (err) => {
+        const { status } = classifyRpcFailure(err);
+
+        return status === 0 || status >= 500;
+      },
+    }),
+    Effect.asVoid,
+  );
+
 const normalizePostStatus = (raw: string): PostStatus => {
   if (
     raw === "draft" ||
@@ -1810,13 +1833,13 @@ export const disconnectSocialAccountRpc = (
   socialAccountId: string,
 ): Promise<RemoteResult<void>> =>
   runWorkspaceRpc(workspaceId, (client, wsId, headers) =>
-    Effect.asVoid(
+    sendUntilFinished((commandId) =>
       client.DisconnectSocialAccount(
         new DisconnectSocialAccount({
           socialAccountId: SocialAccountId.make(socialAccountId),
           workspaceId: wsId,
         }),
-        { headers },
+        { commandId, headers },
       ),
     ),
   );
@@ -1961,13 +1984,13 @@ export const disconnectAdAccountRpc = (
   adAccountId: string,
 ): Promise<RemoteResult<void>> =>
   runWorkspaceRpc(workspaceId, (client, wsId, headers) =>
-    Effect.asVoid(
+    sendUntilFinished((commandId) =>
       client.DisconnectAdAccount(
         new DisconnectAdAccount({
           adAccountId: AdAccountId.make(adAccountId),
           workspaceId: wsId,
         }),
-        { headers },
+        { commandId, headers },
       ),
     ),
   );
@@ -2059,6 +2082,7 @@ export const inviteMemberRpc = (input: {
   );
 };
 
+/** The id is the invitation's own, so accepting again, even after a reload, finishes the first try. */
 export const acceptInvitationRpc = (input: {
   readonly email: string;
   readonly invitationId: string;
@@ -2066,16 +2090,18 @@ export const acceptInvitationRpc = (input: {
   readonly workspaceId: string;
 }): Promise<RemoteResult<void>> =>
   runWorkspaceRpc(input.workspaceId, (client, wsId, headers) =>
-    Effect.asVoid(
-      client.AcceptInvitation(
-        new AcceptInvitation({
-          email: input.email.trim(),
-          invitationId: InvitationId.make(input.invitationId),
-          userId: UserId.make(input.userId),
-          workspaceId: wsId,
-        }),
-        { headers },
-      ),
+    sendUntilFinished(
+      (commandId) =>
+        client.AcceptInvitation(
+          new AcceptInvitation({
+            email: input.email.trim(),
+            invitationId: InvitationId.make(input.invitationId),
+            userId: UserId.make(input.userId),
+            workspaceId: wsId,
+          }),
+          { commandId, headers },
+        ),
+      `accept_${input.invitationId}`,
     ),
   );
 
@@ -2101,44 +2127,29 @@ export const changeMemberRoleRpc = (
   role: WorkspaceRole,
 ): Promise<RemoteResult<void>> =>
   runWorkspaceRpc(workspaceId, (client, wsId, headers) =>
-    Effect.asVoid(
+    sendUntilFinished((commandId) =>
       client.ChangeMemberRole(
         new ChangeMemberRole({
           role,
           userId: UserId.make(userId),
           workspaceId: wsId,
         }),
-        { headers },
+        { commandId, headers },
       ),
     ),
   );
 
-/**
- * A removal can be saved while the member's access is still open, and the member is then gone from
- * the list the owner would remove them from. Removing someone twice is safe, so this keeps trying.
- */
 export const removeMemberRpc = (workspaceId: string, userId: string): Promise<RemoteResult<void>> =>
   runWorkspaceRpc(workspaceId, (client, wsId, headers) =>
-    client
-      .RemoveMember(
+    sendUntilFinished((commandId) =>
+      client.RemoveMember(
         new RemoveMember({
           userId: UserId.make(userId),
           workspaceId: wsId,
         }),
-        { headers },
-      )
-      .pipe(
-        Effect.retry({
-          schedule: Schedule.exponential("500 millis"),
-          times: 4,
-          while: (err) => {
-            const { status } = classifyRpcFailure(err);
-
-            return status === 0 || status >= 500;
-          },
-        }),
-        Effect.asVoid,
+        { commandId, headers },
       ),
+    ),
   );
 
 export const eraseWorkspaceRpc = (workspaceId: string): Promise<RemoteResult<void>> =>
@@ -2183,13 +2194,13 @@ export const revokeWebhookEndpointRpc = (
   endpointId: string,
 ): Promise<RemoteResult<void>> =>
   runWorkspaceRpc(workspaceId, (client, wsId, headers) =>
-    Effect.asVoid(
+    sendUntilFinished((commandId) =>
       client.RevokeWebhookEndpoint(
         new RevokeWebhookEndpoint({
           endpointId: WebhookEndpointId.make(endpointId),
           workspaceId: wsId,
         }),
-        { consistency: "strong", headers },
+        { commandId, consistency: "strong", headers },
       ),
     ),
   );
@@ -2215,15 +2226,15 @@ export const rotateWebhookEndpointRpc = (input: {
         }),
         { consistency: "strong", headers },
       );
-      yield* client
-        .RevokeWebhookEndpoint(
+      yield* sendUntilFinished((commandId) =>
+        client.RevokeWebhookEndpoint(
           new RevokeWebhookEndpoint({
             endpointId: WebhookEndpointId.make(input.oldEndpointId),
             workspaceId: wsId,
           }),
-          { consistency: "strong", headers },
-        )
-        .pipe(Effect.ignore);
+          { commandId, consistency: "strong", headers },
+        ),
+      ).pipe(Effect.ignore);
 
       return { endpointId: nextEndpointId, secret: nextSecret };
     }),
@@ -2354,13 +2365,13 @@ export const revokeConnectLinkRpc = (
   connectLinkId: string,
 ): Promise<RemoteResult<void>> =>
   runWorkspaceRpc(workspaceId, (client, wsId, headers) =>
-    Effect.asVoid(
+    sendUntilFinished((commandId) =>
       client.RevokeConnectLink(
         new RevokeConnectLink({
           connectLinkId: ConnectLinkId.make(connectLinkId),
           workspaceId: wsId,
         }),
-        { headers },
+        { commandId, headers },
       ),
     ),
   );
@@ -2370,13 +2381,13 @@ export const revokeReviewBatchRpc = (
   reviewBatchId: string,
 ): Promise<RemoteResult<void>> =>
   runWorkspaceRpc(workspaceId, (client, wsId, headers) =>
-    Effect.asVoid(
+    sendUntilFinished((commandId) =>
       client.RevokeReviewBatch(
         new RevokeReviewBatch({
           reviewBatchId: ReviewBatchId.make(reviewBatchId),
           workspaceId: wsId,
         }),
-        { headers },
+        { commandId, headers },
       ),
     ),
   );
