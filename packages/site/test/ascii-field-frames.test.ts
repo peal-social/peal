@@ -13,7 +13,6 @@ const ALL_FIELD_IDS: readonly AsciiFieldId[] = [
   "converging-streams",
   "analytics-terrain",
   "orbital-wings",
-  "diagonal-stream",
 ];
 
 describe("unified infrastructure ASCII light-field decoding", () => {

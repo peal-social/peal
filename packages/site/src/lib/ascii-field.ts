@@ -10,9 +10,6 @@ export type AsciiFieldVariant =
   | "horizon"
   | "manifesto-wings"
   | "radar-wings"
-  | "stream-ads"
-  | "stream-agents"
-  | "stream-social"
   | "subpage-horizon";
 
 // Pure Swiss typographic micro-ramp (no chunky @/%/& blobs)
@@ -87,19 +84,13 @@ const LIGHT_PALETTE: readonly string[] = [
 ];
 
 interface VariantProfile {
-  readonly anchorY: "bottom" | "center" | "top";
+  readonly anchorY: "bottom" | "center";
   readonly fieldA: AsciiFieldId;
   readonly fieldB: AsciiFieldId;
   readonly intensityScale: number;
-  readonly maskMode: "aperture" | "horizon" | "manifesto" | "stream";
-  readonly mirrorX: boolean;
+  readonly maskMode: "aperture" | "horizon" | "manifesto";
   readonly morphSpeed: number;
   readonly startRowFraction: number;
-  readonly toneMode:
-    | "ads-gold-lavender"
-    | "agents-lavender-blue"
-    | "social-blue"
-    | "tri-stream";
   readonly waveSpeed: number;
 }
 
@@ -110,10 +101,8 @@ const VARIANT_PROFILES: Readonly<Record<AsciiFieldVariant, VariantProfile>> = {
     fieldB: "analytics-terrain",
     intensityScale: 1,
     maskMode: "horizon",
-    mirrorX: false,
     morphSpeed: 0.32,
     startRowFraction: 0.34,
-    toneMode: "tri-stream",
     waveSpeed: 1,
   },
   "manifesto-wings": {
@@ -122,10 +111,8 @@ const VARIANT_PROFILES: Readonly<Record<AsciiFieldVariant, VariantProfile>> = {
     fieldB: "converging-streams",
     intensityScale: 0.56,
     maskMode: "manifesto",
-    mirrorX: false,
     morphSpeed: 0.22,
     startRowFraction: 0.04,
-    toneMode: "tri-stream",
     waveSpeed: 0.72,
   },
   "radar-wings": {
@@ -134,47 +121,9 @@ const VARIANT_PROFILES: Readonly<Record<AsciiFieldVariant, VariantProfile>> = {
     fieldB: "orbital-wings",
     intensityScale: 0.92,
     maskMode: "aperture",
-    mirrorX: false,
     morphSpeed: 0,
     startRowFraction: 0,
-    toneMode: "tri-stream",
     waveSpeed: 0.85,
-  },
-  "stream-ads": {
-    anchorY: "top",
-    fieldA: "diagonal-stream",
-    fieldB: "analytics-terrain",
-    intensityScale: 0.84,
-    maskMode: "stream",
-    mirrorX: true,
-    morphSpeed: 0.26,
-    startRowFraction: 0,
-    toneMode: "ads-gold-lavender",
-    waveSpeed: 0.9,
-  },
-  "stream-agents": {
-    anchorY: "top",
-    fieldA: "diagonal-stream",
-    fieldB: "converging-streams",
-    intensityScale: 0.86,
-    maskMode: "stream",
-    mirrorX: false,
-    morphSpeed: 0.28,
-    startRowFraction: 0,
-    toneMode: "agents-lavender-blue",
-    waveSpeed: 0.95,
-  },
-  "stream-social": {
-    anchorY: "top",
-    fieldA: "diagonal-stream",
-    fieldB: "diagonal-stream",
-    intensityScale: 0.84,
-    maskMode: "stream",
-    mirrorX: false,
-    morphSpeed: 0,
-    startRowFraction: 0,
-    toneMode: "social-blue",
-    waveSpeed: 0.9,
   },
   "subpage-horizon": {
     anchorY: "bottom",
@@ -182,10 +131,8 @@ const VARIANT_PROFILES: Readonly<Record<AsciiFieldVariant, VariantProfile>> = {
     fieldB: "analytics-terrain",
     intensityScale: 0.44,
     maskMode: "horizon",
-    mirrorX: false,
     morphSpeed: 0.24,
     startRowFraction: 0.56,
-    toneMode: "tri-stream",
     waveSpeed: 0.78,
   },
 };
@@ -284,9 +231,6 @@ const parseVariant = (raw: string | undefined): AsciiFieldVariant => {
     case "horizon":
     case "manifesto-wings":
     case "radar-wings":
-    case "stream-ads":
-    case "stream-agents":
-    case "stream-social":
     case "subpage-horizon": {
       return raw;
     }
@@ -339,13 +283,7 @@ const computeMetrics = (
   const cellHeight = drawHeight / ASCII_FIELD_ROWS;
   const offsetX = (safeWidth - drawWidth) * 0.5;
 
-  let offsetY = safeHeight - drawHeight;
-
-  if (anchorY === "top") {
-    offsetY = 0;
-  } else if (anchorY === "center") {
-    offsetY = (safeHeight - drawHeight) * 0.5;
-  }
+  const offsetY = (safeHeight - drawHeight) * (anchorY === "center" ? 0.5 : 1);
 
   const fontSize = Math.max(9.5, Math.min(12.5, cellHeight * 0.8));
 
@@ -411,47 +349,20 @@ const computeSpatialMask = (
     return centerCarve * verticalFeather;
   }
 
-  if (maskMode === "manifesto") {
-    // Whisper-quiet flanking presence leaving the centered 500px statement untouched
-    const flank = smoothstep(0.24, 0.44, Math.abs(nx - 0.5));
+  // Whisper-quiet flanking presence leaving the centered statement untouched
+  const flank = smoothstep(0.24, 0.44, Math.abs(nx - 0.5));
 
-    const verticalFeather =
-      smoothstep(0.04, 0.24, ny) * smoothstep(0.96, 0.74, ny);
+  const verticalFeather =
+    smoothstep(0.04, 0.24, ny) * smoothstep(0.96, 0.74, ny);
 
-    return flank * verticalFeather;
-  }
-
-  // Stream mode behind flush feature windows: soft top/edge feather
-  return smoothstep(1, 0.86, ny);
+  return flank * verticalFeather;
 };
 
 const computeTone = (
   nx: number,
-  ny: number,
   sampledTone: number,
-  level: number,
-  toneMode: VariantProfile["toneMode"]
+  level: number
 ): number => {
-  if (toneMode === "social-blue") {
-    return level > 11.5 ? 0 : 1;
-  }
-
-  if (toneMode === "ads-gold-lavender") {
-    if (level > 12.2) {
-      return 0;
-    }
-
-    return nx + ny * 0.35 > 0.72 ? 3 : 2;
-  }
-
-  if (toneMode === "agents-lavender-blue") {
-    if (level > 12.2) {
-      return 0;
-    }
-
-    return nx * 0.8 + ny * 0.4 < 0.52 ? 1 : 2;
-  }
-
   if (sampledTone > 0) {
     return sampledTone;
   }
@@ -481,13 +392,6 @@ const computePulseBoost = (
   }
 
   const { maskMode } = frame.profile;
-
-  if (maskMode === "stream") {
-    const diagPhase = frame.profile.mirrorX ? 1 - nx + ny * 0.5 : nx + ny * 0.5;
-    const dist = Math.abs((diagPhase % 1.4) - frame.convergedPhase);
-
-    return dist < 0.18 ? (1 - dist / 0.18) * 1.9 : 0;
-  }
 
   // Symmetrical inward telemetry pulse: Social (left) + Analytics (right) -> Ads & Agents (center)
   const distFromEdge = nx < 0.5 ? nx * 2 : (1 - nx) * 2;
@@ -522,8 +426,7 @@ const evaluateCell = (
   const waveY =
     Math.sin(nx * 4.8 - t * 0.66) * 0.92 + Math.cos(nx * 2.3 + t * 0.41) * 0.52;
 
-  const sampleCol = profile.mirrorX ? ASCII_FIELD_COLS - 1 - col : col;
-  const srcX = sampleCol + waveX;
+  const srcX = col + waveX;
   const srcY = row + waveY;
 
   const sampleA = sampleFieldBilinear(frame.sceneA, srcX, srcY);
@@ -571,13 +474,7 @@ const evaluateCell = (
 
   const primaryTone = frame.morphWeight < 0.5 ? sampleA.tone : sampleB.tone;
 
-  const tone = computeTone(
-    nx,
-    ny,
-    primaryTone,
-    effectiveLevel,
-    profile.toneMode
-  );
+  const tone = computeTone(nx, primaryTone, effectiveLevel);
 
   const alphaTier = clamp(
     Math.floor((clampedLevel / 15.2) * ALPHA_TIERS),

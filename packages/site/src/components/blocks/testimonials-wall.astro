@@ -1,7 +1,5 @@
 ---
-import { products } from "../../lib/products.ts";
 import type { Testimonial } from "../../lib/testimonials.ts";
-import ProductMark from "../primitives/product-mark.astro";
 import SectionFrame from "./section-frame.astro";
 import SectionHeader from "./section-header.astro";
 
@@ -50,7 +48,7 @@ const gridClass = [
             >
               “{item.quote}”
             </blockquote>
-            <figcaption class="flex items-end justify-between gap-4 text-[14.5px] leading-[1.35] tracking-[-0.015em]">
+            <figcaption class="text-[14.5px] leading-[1.35] tracking-[-0.015em]">
               <span class="flex items-center gap-3">
                 <img
                   src={item.photo}
@@ -69,15 +67,6 @@ const gridClass = [
                   <span class="text-muted-foreground block">
                     {item.role}, {item.company}
                   </span>
-                </span>
-              </span>
-              <span
-                class="text-muted-foreground flex shrink-0 items-center gap-2 text-[13px]"
-                title={products[item.product].name}
-              >
-                <ProductMark product={item.product} size="sm" />
-                <span class={isLead ? "" : "sr-only"}>
-                  {products[item.product].name}
                 </span>
               </span>
             </figcaption>
