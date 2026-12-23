@@ -983,7 +983,7 @@ const extractClientEnvVars = (rootDir: string): readonly string[] => {
   );
 
   const pySdkSource = readFileSync(
-    path.join(rootDir, "packages/sdk/fern/custom/python/client.py"),
+    path.join(rootDir, "packages/sdk/fern/custom/python/wrapper.py"),
     "utf-8"
   );
 
@@ -995,13 +995,11 @@ const extractClientEnvVars = (rootDir: string): readonly string[] => {
         ),
       ].map((match) => match.groups?.["varName"] ?? ""),
       ...[
-        ...tsSdkSource.matchAll(
-          /readOptionalEnv\("(?<varName>[A-Z][A-Z0-9_]+)"\)/gu
-        ),
+        ...tsSdkSource.matchAll(/readEnv\("(?<varName>[A-Z][A-Z0-9_]+)"\)/gu),
       ].map((match) => match.groups?.["varName"] ?? ""),
       ...[
         ...pySdkSource.matchAll(
-          /os\.getenv\("(?<varName>[A-Z][A-Z0-9_]+)"\)/gu
+          /os\.environ\.get\("(?<varName>[A-Z][A-Z0-9_]+)"/gu
         ),
       ].map((match) => match.groups?.["varName"] ?? ""),
     ]),

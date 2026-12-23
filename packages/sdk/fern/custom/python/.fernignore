@@ -1,8 +1,8 @@
-# Files owned by Peal and preserved across `fern generate --target python` runs
+# Files owned by Peal, kept when Fern regenerates this repository.
+# Their source is packages/sdk/fern/custom/python in peal-social/peal.
 
-src/peal_social/client.py
+.fernignore
 src/peal_social/webhooks_custom.py
+src/peal_social/wrapper.py
 tests/custom/
-README.md
 LICENSE
-NOTICE

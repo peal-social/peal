@@ -1,8 +1,8 @@
-# Files owned by Peal and preserved across `fern generate --target typescript` runs
+# Files owned by Peal, kept when Fern regenerates this repository.
+# Their source is packages/sdk/fern/custom/typescript in peal-social/peal.
 
-src/wrapper/
+.fernignore
 src/index.ts
-tests/custom/
-README.md
+src/wrapper/
+tests/unit/custom/
 LICENSE
-NOTICE

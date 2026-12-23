@@ -18,6 +18,15 @@ source:
 api:
   baseUrl: https://api.peal.social
   defaultEnvironment: Production
+  environments:
+    - name: Production
+      urls:
+        - name: Production
+          url: https://api.peal.social
+    - name: Local
+      urls:
+        - name: Local
+          url: http://127.0.0.1:4000
   auth:
     schemes:
       - id: bearerAuth
@@ -34,6 +43,8 @@ client:
   # `true` wraps every Python result in `PealResponse`; `.with_raw_response` still gives headers.
   responseHeaders: false
   respectOptionalRequestBody: true
+  # Path parameters are positional: `client.posts.get("ws_northstar")`, as the docs show.
+  pathParameterStyle: wrapped
 
 package:
   description: Official Peal SDK for social media scheduling (8 networks) and Meta/Google Ads control plane.
@@ -113,7 +124,7 @@ docs:
         content: |
           Peal signs every outbound webhook delivery using Standard Webhooks headers (`webhook-id`, `webhook-timestamp`, `webhook-signature` with `v1,<base64>` HMAC-SHA256 over `${webhookId}.${webhookTimestamp}.${rawBody}`).
 
-          Use `client.webhooks.constructEvent(rawBody, headers, secret)` (TypeScript) or `client.webhooks.construct_event(raw_body, headers, secret)` (Python) from the `.fernignore`d SDK wrapper (`packages/sdk/fern/custom/`) to verify signatures with constant-time comparison and 5-minute replay protection.
+          Use `client.webhooks.constructEvent(rawBody, headers, secret)` (TypeScript) or `client.webhooks.construct_event(raw_body, headers, secret)` (Python) to check the signature. Both reject requests more than five minutes old.
       - title: Human-in-the-Loop Ads Safety
         content: |
           AI agents and scoped API keys may call `ads.proposeChange` to create structured Meta/Google Ads Change Sheets, while `ads.approveChange`, `ads.rejectChange`, `ads.rollbackChange`, `ads.configureWrites`, `billing.cancelSubscription`, `billing.removePaymentMethod`, and `workspaces.erase` require a human owner session (returning `403 HumanSessionRequired` for non-human keys).
@@ -171,6 +182,10 @@ targets:
         versionCompatibility: both
       useTypedDictRequests: true
       streamAbstraction: true
+      additionalInitExports:
+        - from: wrapper
+          imports:
+            - PealWebhookVerificationError
       followRedirectsByDefault: true
       defaultBytesStreamChunkSize: 65536
       wireTests:

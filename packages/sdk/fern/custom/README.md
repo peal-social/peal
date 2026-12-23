@@ -1,19 +1,29 @@
-# Custom SDK Wrappers (`.fernignore` Blueprints)
+# Hand-written SDK files
 
-Peal generates its external Apache-2.0 TypeScript (`peal-social/peal-typescript-sdk`) and Python (`peal-social/peal-python-sdk`) SDKs with Fern from `packages/sdk/fern/sdk-config.yml` and `packages/sdk/fern/openapi/openapi.json`.
+Fern generates [`peal-typescript-sdk`](https://github.com/peal-social/peal-typescript-sdk) and [`peal-python-sdk`](https://github.com/peal-social/peal-python-sdk) from `sdk-config.yml` and `openapi/openapi.json`. The files here add what Fern can't generate:
 
-To match best-in-class Fern SDK ergonomics (clean resource namespaces, `PEAL_API_KEY` and `PEAL_BASE_URL` environment fallbacks, `maxRetries`, `timeoutInSeconds`, `abortSignal`, `.withRawResponse()`, SSE `Stream`/`AsyncStream` iterators, sync `Peal` + async `AsyncPeal` Python clients, and zero-dependency Standard Webhooks HMAC-SHA256 verification), each external SDK repository layers a tiny `.fernignore`d wrapper over Fern's generated client:
+- signature checks for webhooks (`constructEvent`, `construct_event`)
+- the `PEAL_BASE_URL` environment variable
+- a TypeScript client that needs no options
 
-## TypeScript (`@peal-social/sdk`)
+Each SDK repository lists its copies in `.fernignore`, so Fern leaves them alone.
 
-- `typescript/.fernignore` — protects `src/wrapper/`, `src/index.ts`, `tests/custom/`, `LICENSE`, `NOTICE`.
-- `typescript/webhooks.ts` — pure Web Crypto API Standard Webhooks HMAC-SHA256 verification (`verifyStandardWebhookSignature`, `constructStandardWebhookEvent`) compatible with Node 18+, Bun, Deno, and Cloudflare Workers.
-- `typescript/PealClient.ts.template` — extends Fern's generated `PealClient` with `PEAL_API_KEY` + `PEAL_BASE_URL` fallbacks and `client.webhooks.constructEvent(...)`.
+| File here                             | File in the SDK repository           |
+| ------------------------------------- | ------------------------------------ |
+| `typescript/.fernignore`              | `.fernignore`                        |
+| `typescript/index.ts.template`        | `src/index.ts`                       |
+| `typescript/PealClient.ts.template`   | `src/wrapper/PealClient.ts`          |
+| `typescript/webhooks.ts`              | `src/wrapper/webhooks.ts`            |
+| `typescript/wrapper.test.ts.template` | `tests/unit/custom/wrapper.test.ts`  |
+| `python/.fernignore`                  | `.fernignore`                        |
+| `python/wrapper.py`                   | `src/peal_social/wrapper.py`         |
+| `python/webhooks_custom.py`           | `src/peal_social/webhooks_custom.py` |
+| `python/test_wrapper.py`              | `tests/custom/test_wrapper.py`       |
 
-## Python (`peal-social`)
+## Change one
 
-- `python/.fernignore` — protects `src/peal_social/client.py`, `src/peal_social/webhooks_custom.py`, `tests/custom/`, `LICENSE`, `NOTICE`.
-- `python/webhooks_custom.py` — stdlib-only (`hmac`, `hashlib`, `base64`) Standard Webhooks verification using `hmac.compare_digest`.
-- `python/client.py` — `Peal(BasePeal)` and `AsyncPeal(AsyncBasePeal)` with `PEAL_API_KEY` + `PEAL_BASE_URL` fallbacks and `client.webhooks.construct_event(...)`.
+Edit the file here, then open a pull request in the SDK repository with the same change. The "Generate Fern SDKs" workflow warns while the two copies differ.
 
-Both verifiers are cryptographically tested against `@peal/server`'s `signStandardWebhook` implementation in `packages/sdk/test/fern-sdk-contract.test.ts`.
+The generated Python `__init__.py` exports the clients from `wrapper.py`, through `additionalInitExports` in `sdk-config.yml`.
+
+`packages/sdk/test/fern-sdk-contract.test.ts` checks both signature helpers against the signatures `@peal/server` sends. The two wrapper tests run in the SDK repositories, against the real generated clients.
