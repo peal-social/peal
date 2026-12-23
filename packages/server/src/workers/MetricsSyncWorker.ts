@@ -990,6 +990,11 @@ const recordDomainOrganicPosts = (input: {
     return syncedCount;
   });
 
+/** Ceiling per account and sweep, above what any adapter is asked for. */
+const MAX_ORGANIC_POSTS_PER_ACCOUNT = 100;
+/** One slow platform server must not hold up the sweep for everyone else. */
+const FETCH_ORGANIC_POSTS_TIMEOUT = "2 minutes";
+
 const verifySocialConnectionAfterFetch = (input: {
   readonly accountRefId: string;
   readonly fallbackProfileId: ProfileId | undefined;
@@ -1310,6 +1315,8 @@ export const syncWorkspaceMetricsUnserialized = (
           const posts = yield* adapter
             .fetchNativePosts(stored.credentials, 25, { xAnalyticsOptIn: effectiveXOptIn })
             .pipe(
+              Effect.timeout(FETCH_ORGANIC_POSTS_TIMEOUT),
+              Effect.map((rows) => rows.slice(0, MAX_ORGANIC_POSTS_PER_ACCOUNT)),
               orElseWarnWorkerFailure({
                 entityId: stored.accountRefId,
                 fallback: () => null,

@@ -425,7 +425,8 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
           },
           {
             commitPattern: /com\.atproto\.repo\.createRecord/,
-            makeAdapter: (_p, h) => makeBlueskyAdapter(h),
+            makeAdapter: (_p, h) =>
+              makeBlueskyAdapter({ apiClient: h, mediaClient: h, uploadClient: h }),
             media: [],
             name: "bluesky",
             platform: "bluesky",

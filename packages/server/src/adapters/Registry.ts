@@ -29,6 +29,8 @@ import { isUnverifiedTikTokPullUrl, makeTikTokAdapter } from "./social/TikTokAda
 import { makeXAdapter } from "./social/XAdapter.ts";
 import { makeYouTubeAdapter } from "./social/YouTubeAdapter.ts";
 
+const BLUESKY_REPLY_MAX_BYTES = 2 * 1024 * 1024;
+
 /**
  * Provides all 8 Effect-native `@distilled.cloud/*` social platform adapters wired through `PublicHttp`.
  */
@@ -70,7 +72,19 @@ export const SocialAdapterRegistryLive: Layer.Layer<
     );
     const youtube = makeYouTubeAdapter(mediaHttpClient);
     const threads = makeThreadsAdapter(httpClient);
-    const bluesky = makeBlueskyAdapter(mediaHttpClient);
+    // The account's own server answers Bluesky calls, and anyone can run one. Its replies are
+    // short JSON, so they never get the media budget. Uploads only get more time.
+    const bluesky = makeBlueskyAdapter({
+      apiClient: publicHttp.clientWithPolicy({
+        maxBytes: BLUESKY_REPLY_MAX_BYTES,
+        timeoutMs: 15_000,
+      }),
+      mediaClient: mediaHttpClient,
+      uploadClient: publicHttp.clientWithPolicy({
+        maxBytes: BLUESKY_REPLY_MAX_BYTES,
+        timeoutMs: 120_000,
+      }),
+    });
 
     const get = (platform: SocialPlatform) =>
       Match.value(platform).pipe(
