@@ -162,7 +162,7 @@ export const fieldDescriptions: ReadonlyMap<string, string> = new Map([
   ["reviewerName", "The name of the person deciding."],
   [
     "revision",
-    "The version of the post that was reviewed. Read it from the post list.",
+    "The version of the post that was reviewed. It's `0` until the first edit, then goes up by one with each update. Read it from the post list.",
   ],
   [
     "scheduledAt",

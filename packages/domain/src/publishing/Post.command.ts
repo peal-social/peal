@@ -4,6 +4,7 @@ import { SocialPlatform } from "@peal/shared/Platforms";
 import { TargetOptionsSchema } from "@peal/shared/TargetOptions";
 import { TimeZone } from "@peal/shared/TimeZone";
 import { FinishedWebhookTarget, LiveVerificationState } from "@peal/shared/WebhookEvents";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Forbidden, HumanSessionRequired } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
@@ -27,6 +28,12 @@ export const PostRevision = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).a
   description:
     "Revision of the post's content: `0` when created, one more after each update. Read it from `WorkspacePosts` and send back the one you reviewed.",
 });
+
+/** `PostRevision` in stored state: posts stored before revisions existed are at revision 0. */
+export const StoredPostRevision = PostRevision.annotate({
+  description:
+    "Revision of the post's content: `0` when created, one more after each update. Peal always sends it. Send it back when you approve the post.",
+}).pipe(Schema.withDecodingDefaultKey(Effect.succeed(0)));
 
 export const PostTargetSpec = Schema.Struct({
   firstComment: Schema.optionalKey(Schema.String),

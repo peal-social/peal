@@ -57,7 +57,7 @@ const decide = (server: ReviewServer, token: string, postId: string, contentDige
     body: { contentDigest, decision: "approved", postId, reviewerName: "Client" },
   });
 
-const readPosts = (server: ReviewServer) =>
+const readPosts = (server: ReviewServer, done: (posts: typeof PostsView.Type.posts) => boolean) =>
   Effect.gen(function* () {
     const res = yield* server.request(
       `/v1/WorkspacePosts/${reviewWorkspaceId}`,
@@ -66,8 +66,9 @@ const readPosts = (server: ReviewServer) =>
     );
     expect(res.status).toBe(200);
 
-    return res.text;
-  });
+    // The view is null until it has caught up with the first post.
+    return (yield* decodeJson(Schema.NullOr(PostsView), res.text))?.posts ?? {};
+  }).pipe(untilViewsCaughtUp(done));
 
 describe("review approvals are tied to the content that was reviewed", () => {
   it.live("refuses a public approval when the post changed after the page was loaded", () =>
@@ -240,6 +241,36 @@ describe("review approvals are tied to the content that was reviewed", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.live("lists the revision of a post that was never edited, and approves with it", () =>
+    Effect.gen(function* () {
+      const server = yield* makeReviewServer();
+      yield* server.createPost("post_a", "First copy");
+      yield* server.createPost("post_b", "Second copy");
+      const posts = yield* readPosts(server, (listed) => listed["post_b"] !== undefined);
+      expect(posts).toMatchObject({ post_a: { revision: 0 }, post_b: { revision: 0 } });
+
+      const reviewed = yield* server.v1("ReviewPost", "owner_token", {
+        comment: null,
+        decision: "approved",
+        postId: "post_a",
+        reviewerName: "Owner",
+        revision: posts["post_a"]?.revision ?? null,
+        workspaceId: reviewWorkspaceId,
+      });
+      expect({ status: reviewed.status, text: reviewed.text }).toMatchObject({ status: 200 });
+
+      const approved = yield* server.request(
+        "/v1/posts/post_b/approve",
+        {
+          body: { revision: posts["post_b"]?.revision ?? null },
+          headers: { "x-peal-workspace-id": reviewWorkspaceId },
+        },
+        "owner_token",
+      );
+      expect({ status: approved.status, text: approved.text }).toMatchObject({ status: 200 });
+    }).pipe(Effect.scoped),
+  );
+
   it.live("refuses an in-app approval of an older revision", () =>
     Effect.gen(function* () {
       const server = yield* makeReviewServer();
@@ -261,9 +292,8 @@ describe("review approvals are tied to the content that was reviewed", () => {
         });
 
       expect((yield* approve(0)).status).toBe(409);
-      const postsText = yield* readPosts(server);
-      const view = yield* decodeJson(PostsView, postsText);
-      expect(view.posts["post_a"]).toEqual({
+      const posts = yield* readPosts(server, (listed) => listed["post_a"]?.revision === 1);
+      expect(posts["post_a"]).toEqual({
         revision: 1,
         status: "inReview",
       });
@@ -401,11 +431,9 @@ describe("review links stay under the workspace's control", () => {
       const server = yield* makeReviewServer();
       yield* server.createPost("post_a", "Private draft");
       const batch = yield* shareBatch(server, ["post_a"]);
-      const view = yield* server.request(
-        `/v1/WorkspaceReviews/${reviewWorkspaceId}`,
-        undefined,
-        "owner_token",
-      );
+      const view = yield* server
+        .request(`/v1/WorkspaceReviews/${reviewWorkspaceId}`, undefined, "owner_token")
+        .pipe(untilViewsCaughtUp((res) => res.text.includes(batch.reviewBatchId)));
       expect(view.status).toBe(200);
       expect(view.text).toContain(batch.reviewBatchId);
       expect(view.text).not.toContain(batch.token);

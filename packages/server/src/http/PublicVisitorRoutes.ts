@@ -109,7 +109,7 @@ interface ReviewPostTargetRef {
 
 interface ReviewPostSummaryRef {
   readonly parts?: readonly ReviewPostPartRef[] | undefined;
-  readonly revision?: number | undefined;
+  readonly revision: number;
   readonly targets?: readonly ReviewPostTargetRef[] | undefined;
 }
 
@@ -140,7 +140,7 @@ const reviewContentDigest = (
 ): Effect.Effect<string> =>
   Schema.encodeEffect(ContentDigestJson)([
     postId,
-    summary.revision ?? 0,
+    summary.revision,
     mediaIds.map((mediaId) => [mediaId, mediaById.get(mediaId)?.identity ?? null] as const),
   ]).pipe(Effect.orDie, Effect.flatMap(sha256Hex));
 
@@ -888,7 +888,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
                 postId: body.postId,
                 reviewBatchId: ReviewBatchId.make(record.resourceId),
                 reviewerName: body.reviewerName,
-                revision: summary.revision ?? 0,
+                revision: summary.revision,
                 tokenDigest: tokenHash,
               }),
               { headers: visitorHeaders },

@@ -31,6 +31,7 @@ import {
   UpdatePost,
 } from "../src/publishing/Post.command.ts";
 import {
+  PostSummary,
   PublishDispatcher,
   Publishing,
   PublishingHandlers,
@@ -340,6 +341,25 @@ describe("approvals name the revision that was reviewed", () => {
         JSON.stringify(stored),
       );
       expect(decoded).toMatchObject({ postId: "post_old", revision: 0 });
+    }),
+  );
+
+  it.effect("lists posts stored before revisions existed at revision 0", () =>
+    Effect.gen(function* () {
+      const stored = {
+        partCount: 1,
+        parts: [{ mediaIds: [], text: "Old copy" }],
+        previewText: "Old copy",
+        scheduledAt: null,
+        status: "inReview",
+        targetCount: 0,
+        targets: [],
+        timeZone: null,
+      };
+      const summary = yield* Schema.decodeEffect(Schema.fromJsonString(PostSummary))(
+        JSON.stringify(stored),
+      );
+      expect(Schema.encodeSync(PostSummary)(summary)).toEqual({ ...stored, revision: 0 });
     }),
   );
 });
