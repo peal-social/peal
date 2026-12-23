@@ -588,7 +588,7 @@ export const makeGoogleAdsAdapter = (
       // Run true month-to-date (`THIS_MONTH`) traffic/cost query and optional conversion-action
       // query concurrently (GAQL prohibits combining both in one SELECT).
       const mainQuery = searchPages(
-        "SELECT campaign.id, campaign.name, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions, metrics.conversions_value FROM campaign WHERE segments.date DURING THIS_MONTH",
+        "SELECT campaign.id, campaign.name, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions, metrics.conversions_value, metrics.all_conversions FROM campaign WHERE segments.date DURING THIS_MONTH",
       );
 
       const convQuery =
@@ -673,7 +673,7 @@ export const makeGoogleAdsAdapter = (
         searchGoogleAdsAllPages({ creds, customerId, httpClient, loginCustomerId, query });
 
       const mainQuery = searchPages(
-        `SELECT campaign.id, campaign.name, segments.date, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions, metrics.conversions_value FROM campaign WHERE segments.date BETWEEN '${range.since}' AND '${range.until}'`,
+        `SELECT campaign.id, campaign.name, segments.date, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions, metrics.conversions_value, metrics.all_conversions FROM campaign WHERE segments.date BETWEEN '${range.since}' AND '${range.until}'`,
       );
 
       const convQuery =

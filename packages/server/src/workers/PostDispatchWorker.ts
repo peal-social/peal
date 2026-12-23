@@ -246,6 +246,7 @@ const PublishTargetPayloadSchema = Schema.Struct({
 interface ResolvedPublishMedia {
   readonly altText?: string;
   readonly byteSize?: number;
+  readonly durationMs?: number;
   readonly fingerprintUrl: string;
   readonly mimeType: string;
   readonly url: string;
@@ -401,6 +402,31 @@ const isPermanentAdapterError = (kind: SocialAdapterErrorKind): boolean =>
 
 const textContainsExternalUrl = (text: string): boolean => xLinksIn(text).length > 0;
 
+const normalizeFingerprintThreadParts = (threadParts?: readonly string[]): readonly string[] =>
+  (threadParts ?? []).map((part) => part.trim()).filter((part) => part.length > 0);
+
+/**
+ * Computes a workspace-scoped X content fingerprint (independent of `socialAccountId`) to block
+ * simultaneous or repeated identical cross-account X posts ("copypasta"), which violates X
+ * Automation Rules.
+ */
+export const computeXCrossAccountFingerprint = (input: {
+  readonly text: string;
+  readonly threadParts?: readonly string[];
+  readonly workspaceId: string;
+}): Effect.Effect<string> => {
+  const normalizedThreadParts = normalizeFingerprintThreadParts(input.threadParts);
+
+  return sha256Hex(
+    JSON.stringify({
+      kind: "x_cross_account",
+      t: input.text.trim(),
+      ...(normalizedThreadParts.length > 0 ? { tp: normalizedThreadParts } : {}),
+      w: input.workspaceId,
+    }),
+  );
+};
+
 /**
  * Computes a deterministic SHA-256 fingerprint for `(workspace, account, platform, text, firstComment, threadParts, media)`
  * enforced across a 23-hour sliding window to eliminate duplicate posts.
@@ -414,9 +440,7 @@ export const computePublishFingerprint = (input: {
   readonly threadParts?: readonly string[];
   readonly workspaceId: string;
 }): Effect.Effect<string> => {
-  const normalizedThreadParts = (input.threadParts ?? [])
-    .map((part) => part.trim())
-    .filter((part) => part.length > 0);
+  const normalizedThreadParts = normalizeFingerprintThreadParts(input.threadParts);
   const normalizedFirstComment = input.firstComment?.trim() ?? "";
 
   return sha256Hex(
@@ -1988,6 +2012,90 @@ export const runPostDispatchOnce = (
                   return;
                 }
 
+                let crossAccountFingerprint: string | null = null;
+                if (target.platform === "x" && target.text.trim().length > 0) {
+                  const xFp = yield* computeXCrossAccountFingerprint({
+                    text: target.text,
+                    ...(target.threadParts !== undefined
+                      ? { threadParts: target.threadParts }
+                      : {}),
+                    workspaceId: parsed.workspaceId,
+                  });
+                  const crossAccountDedupe = yield* store
+                    .checkAndRecordFingerprint({
+                      fingerprint: xFp,
+                      postId: parsed.postId,
+                      targetId: target.socialAccountId,
+                      ttlMs: PUBLISH_DEDUPE_WINDOW_MS,
+                      workspaceId: parsed.workspaceId,
+                    })
+                    .pipe(Effect.result);
+
+                  if (Result.isFailure(crossAccountDedupe)) {
+                    yield* store.releaseFingerprint(fingerprint, parsed.postId).pipe(Effect.ignore);
+                    const reason = `X cross-account dedupe check unavailable for ${target.targetId}: ${crossAccountDedupe.failure.reason}`;
+                    if (job.attempts < job.maxAttempts) {
+                      hadTransientError = true;
+                      lastTransientReason = reason;
+                    } else {
+                      deferredFailures.push({
+                        countInSummary: true,
+                        failureReason: reason,
+                        platform: target.platform,
+                        postPreview: target.text,
+                        status: "failed",
+                        targetId,
+                        targetIdRaw: target.targetId,
+                        unconfirmed: false,
+                      });
+                    }
+                    return;
+                  }
+
+                  if (
+                    crossAccountDedupe.success.duplicate &&
+                    crossAccountDedupe.success.existingTargetId !== target.socialAccountId
+                  ) {
+                    yield* store.releaseFingerprint(fingerprint, parsed.postId).pipe(Effect.ignore);
+                    const reason =
+                      "Blocked duplicate X post across multiple X accounts (X Automation Rules forbid posting identical content across accounts). Edit the copy for each X account.";
+                    deferredFailures.push({
+                      countInSummary: true,
+                      failureReason: reason,
+                      platform: target.platform,
+                      postPreview: target.text,
+                      status: "failed",
+                      targetId,
+                      targetIdRaw: target.targetId,
+                      unconfirmed: false,
+                    });
+                    return;
+                  }
+
+                  if (!crossAccountDedupe.success.duplicate) {
+                    crossAccountFingerprint = xFp;
+                  }
+                }
+
+                const releasePublishLocks = (message: string) =>
+                  Effect.all(
+                    [
+                      store.releaseFingerprint(fingerprint, parsed.postId),
+                      ...(crossAccountFingerprint !== null
+                        ? [store.releaseFingerprint(crossAccountFingerprint, parsed.postId)]
+                        : []),
+                    ],
+                    { concurrency: 2 },
+                  ).pipe(
+                    catchAndWarnWorkerFailure({
+                      entityId: parsed.postId,
+                      message,
+                      operation: "release_fingerprint",
+                      worker: "post-dispatch",
+                      workspaceId: parsed.workspaceId,
+                    }),
+                  );
+
                 const storedCredResult = yield* vault
                   .getSocialCredential(target.socialAccountId, {
                     platform: target.platform,
@@ -2007,15 +2115,8 @@ export const runPostDispatchOnce = (
                     workspaceId: parsed.workspaceId,
                   });
 
-                  yield* store.releaseFingerprint(fingerprint, parsed.postId).pipe(
-                    catchAndWarnWorkerFailure({
-                      entityId: parsed.postId,
-                      message:
-                        "Failed to release publish fingerprint after credential load failure",
-                      operation: "release_fingerprint",
-                      worker: "post-dispatch",
-                      workspaceId: parsed.workspaceId,
-                    }),
+                  yield* releasePublishLocks(
+                    "Failed to release publish fingerprint after credential load failure",
                   );
 
                   if (!isPermanentVaultCredentialError(credError)) {
@@ -2087,15 +2188,8 @@ export const runPostDispatchOnce = (
                   storedOAuthClientId: storedCred.oauthClientId,
                 });
                 if (xPrecheck.kind !== "allow") {
-                  yield* store.releaseFingerprint(fingerprint, parsed.postId).pipe(
-                    catchAndWarnWorkerFailure({
-                      entityId: parsed.postId,
-                      message:
-                        "Failed to release publish fingerprint after X publish precheck block",
-                      operation: "release_fingerprint",
-                      worker: "post-dispatch",
-                      workspaceId: parsed.workspaceId,
-                    }),
+                  yield* releasePublishLocks(
+                    "Failed to release publish fingerprint after X publish precheck block",
                   );
                   if (xPrecheck.kind === "transient" && job.attempts < job.maxAttempts) {
                     hadTransientError = true;
@@ -2147,14 +2241,8 @@ export const runPostDispatchOnce = (
                     projectedCharge > 0 &&
                     usage.xMonthSpendCents + projectedCharge > effectiveCap
                   ) {
-                    yield* store.releaseFingerprint(fingerprint, parsed.postId).pipe(
-                      catchAndWarnWorkerFailure({
-                        entityId: parsed.postId,
-                        message: "Failed to release publish fingerprint after X cap block",
-                        operation: "release_fingerprint",
-                        worker: "post-dispatch",
-                        workspaceId: parsed.workspaceId,
-                      }),
+                    yield* releasePublishLocks(
+                      "Failed to release publish fingerprint after X cap block",
                     );
                     const reason =
                       "X monthly standard-post allowance / spend cap exceeded. Upgrade plan, raise cap, or connect a BYO X Developer App.";
@@ -2212,6 +2300,7 @@ export const runPostDispatchOnce = (
                     media: target.media.map((m) => ({
                       ...(m.altText !== undefined ? { altText: m.altText } : {}),
                       byteSize: m.byteSize ?? 1,
+                      ...(m.durationMs !== undefined ? { durationMs: m.durationMs } : {}),
                       mimeType: m.mimeType,
                       url: m.url,
                     })),
@@ -2378,14 +2467,8 @@ export const runPostDispatchOnce = (
                 // the request (nothing was published), so retries succeed and users can fix & re-publish.
                 // Keep the lock only on ambiguous `network_error` where the remote platform may have accepted it.
                 if (err.kind !== "network_error") {
-                  yield* store.releaseFingerprint(fingerprint, parsed.postId).pipe(
-                    catchAndWarnWorkerFailure({
-                      entityId: parsed.postId,
-                      message: "Failed to release publish fingerprint after adapter rejection",
-                      operation: "release_fingerprint",
-                      worker: "post-dispatch",
-                      workspaceId: parsed.workspaceId,
-                    }),
+                  yield* releasePublishLocks(
+                    "Failed to release publish fingerprint after adapter rejection",
                   );
                 }
 

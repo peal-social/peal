@@ -41,6 +41,7 @@ export interface SocialCredentials {
 export interface SocialMediaAttachment {
   readonly altText?: string;
   readonly byteSize: number;
+  readonly durationMs?: number;
   readonly mimeType: string;
   readonly url: string;
 }

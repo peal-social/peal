@@ -22,6 +22,23 @@ const switchLayoutClass = (rightAligned: boolean, described: boolean): string =>
   return cx("inline-flex gap-2.5 select-none", described ? "items-start" : "items-center");
 };
 
+const renderSwitchCopy = <M>(
+  h: Html.H<M>,
+  options: Pick<PealSwitchOptions<M>, "description" | "label">,
+  rightAligned: boolean,
+) =>
+  h.span
+    .class(cx("space-y-0.5", rightAligned && "min-w-0 flex-1"))
+    .children(
+      h.span
+        .class("block text-[13px] font-medium text-gray-950 dark:text-white")
+        .children(options.label),
+      options.description !== undefined &&
+        h.span
+          .class("block text-xs text-gray-500 dark:text-obsidian-400")
+          .children(options.description),
+    );
+
 /** Calm effectcn-style toggle switch built on `effect/ui/kit`'s `Switch`. */
 export const PealSwitch = <M>(h: Html.H<M>, options: PealSwitchOptions<M>) => {
   const rightAligned = options.align === "right";
@@ -59,17 +76,7 @@ export const PealSwitch = <M>(h: Html.H<M>, options: PealSwitchOptions<M>) => {
           ),
         );
 
-      const copy = h.span
-        .class(cx("space-y-0.5", rightAligned && "min-w-0 flex-1"))
-        .children(
-          h.span
-            .class("block text-[13px] font-medium text-gray-950 dark:text-white")
-            .children(options.label),
-          described &&
-            h.span
-              .class("block text-xs text-gray-500 dark:text-obsidian-400")
-              .children(options.description),
-        );
+      const copy = renderSwitchCopy(h, options, rightAligned);
 
       return h.label
         .class(

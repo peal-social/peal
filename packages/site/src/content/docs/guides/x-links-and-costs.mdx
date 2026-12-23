@@ -22,8 +22,8 @@ You can also point people to the link in your X profile.
 
 If you have an X developer account, Peal can publish through it. This works on every plan, including Free, and it allows links. X then bills you directly, and your plan's monthly number no longer applies.
 
-1. Create an app in the [X developer portal](https://developer.x.com) and copy its client ID and secret.
-2. In Peal, go to **Settings > Billing**, enter them under **X API usage and billing mode**, and select **Save BYO X App**. Peal switches to your app.
+1. Create an app in the [X developer portal](https://developer.x.com) configured as a confidential Web App (`Read and write` permissions, callback URL `https://api.peal.social/api/oauth/social/x/callback` on Peal Cloud, scopes `tweet.read`, `tweet.write`, `users.read`, `media.write`, `offline.access`) and copy its OAuth 2.0 client ID and secret.
+2. In Peal, go to **Settings > Billing**, enter them under **X API usage and billing mode**, and select **Save BYO X App**. Peal saves your app credentials for this workspace.
 3. Connect or reconnect your X accounts in **Settings > Connections**, so they sign in through your app. An account that was connected through Peal's app can't publish through yours.
 
 If you change or remove the app later, reconnect the accounts that used it.

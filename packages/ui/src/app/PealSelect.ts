@@ -4,6 +4,7 @@ import { PealFieldLabel } from "./PealFieldLabel.ts";
 import { PealIcon, pealIcons } from "./PealIcon.ts";
 
 export interface PealSelectOption {
+  readonly disabled?: boolean;
   readonly label: string;
   readonly value: string;
 }
@@ -57,7 +58,7 @@ export const PealSelect = <M>(h: Html.H<M>, options: PealSelectOptions<M>) => {
             options.options.map((option) =>
               h.option
                 .key(option.value)
-                .attr("value", option.value)
+                .attrs({ disabled: option.disabled === true ? "" : undefined, value: option.value })
                 .class("bg-white text-gray-950 dark:bg-obsidian-800 dark:text-white")
                 .children(option.label),
             ),

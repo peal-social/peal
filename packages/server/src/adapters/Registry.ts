@@ -57,7 +57,13 @@ export const SocialAdapterRegistryLive: Layer.Layer<
           : [];
     }
 
-    const linkedin = makeLinkedInAdapter(mediaHttpClient);
+    const linkedinApiVersion = Option.isSome(maybeConfig)
+      ? maybeConfig.value.linkedinApiVersion
+      : undefined;
+    const linkedin = makeLinkedInAdapter(
+      mediaHttpClient,
+      linkedinApiVersion !== undefined ? { apiVersion: linkedinApiVersion } : undefined,
+    );
     const x = makeXAdapter(mediaHttpClient);
     const instagram = makeInstagramAdapter(httpClient);
     const facebook = makeFacebookAdapter(httpClient);

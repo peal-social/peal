@@ -90,6 +90,8 @@ import {
   rebuildTail,
 } from "../state/PreservedPostParts.ts";
 import type {
+  ComposerTikTokOptions,
+  ComposerYouTubeOptions,
   ConnectionHealth,
   PostStatus,
   SampleAdAccount,
@@ -372,9 +374,19 @@ type DomainPostSummaryEntry = {
   readonly targets?: ReadonlyArray<{
     readonly firstComment?: string;
     readonly options?: {
+      readonly brandContent?: boolean;
+      readonly brandOrganic?: boolean;
+      readonly commercialContent?: boolean;
       readonly deliveryMode?: string;
+      readonly disableComment?: boolean;
+      readonly disableDuet?: boolean;
+      readonly disableStitch?: boolean;
       readonly format?: string;
+      readonly madeForKids?: boolean;
       readonly platform: string;
+      readonly privacy?: string;
+      readonly privacyLevel?: string;
+      readonly title?: string;
     };
     readonly overrideParts?: ReadonlyArray<{
       readonly altTextByMediaId?: Readonly<Record<string, string>> | undefined;
@@ -419,6 +431,72 @@ const resolveTiktokDeliveryMode = (
     return "draftInbox";
   }
   return existing?.tiktokMode ?? "directPost";
+};
+
+const resolveTiktokOptions = (
+  targets: NonNullable<DomainPostSummaryEntry["targets"]>,
+  existing: SamplePost | undefined,
+): ComposerTikTokOptions | undefined => {
+  const opts = targets.find((target) => target.platform === "tiktok")?.options;
+  if (opts?.platform !== "tiktok") {
+    return existing?.tiktokOptions;
+  }
+
+  const rawPrivacy = opts.privacyLevel;
+  const privacyLevel =
+    rawPrivacy === "PUBLIC_TO_EVERYONE" ||
+    rawPrivacy === "MUTUAL_FOLLOW_FRIENDS" ||
+    rawPrivacy === "FOLLOWER_OF_CREATOR" ||
+    rawPrivacy === "SELF_ONLY"
+      ? rawPrivacy
+      : existing?.tiktokOptions?.privacyLevel;
+
+  const resolved: ComposerTikTokOptions = {
+    ...(opts.disableComment !== undefined ? { allowComment: !opts.disableComment } : {}),
+    ...(opts.disableDuet !== undefined ? { allowDuet: !opts.disableDuet } : {}),
+    ...(opts.disableStitch !== undefined ? { allowStitch: !opts.disableStitch } : {}),
+    ...(opts.brandContent !== undefined ? { brandContent: opts.brandContent } : {}),
+    ...(opts.brandOrganic !== undefined ? { brandOrganic: opts.brandOrganic } : {}),
+    ...(opts.commercialContent !== undefined ? { commercialContent: opts.commercialContent } : {}),
+    ...(privacyLevel !== undefined ? { privacyLevel } : {}),
+  };
+
+  return Object.keys(resolved).length > 0 ? resolved : existing?.tiktokOptions;
+};
+
+const resolveYoutubeOptions = (
+  targets: NonNullable<DomainPostSummaryEntry["targets"]>,
+  existing: SamplePost | undefined,
+): ComposerYouTubeOptions | undefined => {
+  const opts = targets.find((target) => target.platform === "youtube")?.options;
+  if (opts?.platform !== "youtube") {
+    return existing?.youtubeOptions;
+  }
+
+  const privacy =
+    opts.privacy === "public" || opts.privacy === "unlisted" || opts.privacy === "private"
+      ? opts.privacy
+      : existing?.youtubeOptions?.privacy;
+
+  const resolved: ComposerYouTubeOptions = {
+    ...(opts.madeForKids !== undefined ? { madeForKids: opts.madeForKids } : {}),
+    ...(privacy !== undefined ? { privacy } : {}),
+  };
+
+  return Object.keys(resolved).length > 0 ? resolved : existing?.youtubeOptions;
+};
+
+const resolveOptionalPostPlatformOptions = (
+  targets: NonNullable<DomainPostSummaryEntry["targets"]>,
+  existing: SamplePost | undefined,
+) => {
+  const tiktokOptions = resolveTiktokOptions(targets, existing);
+  const youtubeOptions = resolveYoutubeOptions(targets, existing);
+
+  return {
+    ...(tiktokOptions !== undefined ? { tiktokOptions } : {}),
+    ...(youtubeOptions !== undefined ? { youtubeOptions } : {}),
+  };
 };
 
 const resolveXOverrides = (
@@ -636,6 +714,7 @@ const mapDomainPostEntry = (
       targetIdByKey,
       xOverrides.xThreadFollowUpOverride,
     ),
+    ...resolveOptionalPostPlatformOptions(targets, existing),
     canRetry: summary.status !== "unconfirmed",
     dayOfWeek: schedule.dayOfWeek,
     draftPreservedOnFailure: existing?.draftPreservedOnFailure ?? true,
@@ -1356,26 +1435,75 @@ const buildAttachedAltTextField = (
   return Object.keys(normalized).length > 0 ? { altTextByMediaId: normalized } : {};
 };
 
+const buildTikTokTargetOptions = (
+  tiktokMode: "directPost" | "draftInbox",
+  tiktokOptions?: ComposerTikTokOptions,
+) => {
+  if (tiktokMode === "draftInbox") {
+    return {
+      deliveryMode: "draftInbox" as const,
+      platform: "tiktok" as const,
+    };
+  }
+
+  const privacyLevel =
+    tiktokOptions?.privacyLevel !== undefined && tiktokOptions.privacyLevel !== ""
+      ? tiktokOptions.privacyLevel
+      : undefined;
+
+  return {
+    ...(tiktokOptions?.brandContent !== undefined
+      ? { brandContent: tiktokOptions.brandContent }
+      : {}),
+    ...(tiktokOptions?.brandOrganic !== undefined
+      ? { brandOrganic: tiktokOptions.brandOrganic }
+      : {}),
+    ...(tiktokOptions?.commercialContent !== undefined
+      ? { commercialContent: tiktokOptions.commercialContent }
+      : {}),
+    deliveryMode: "directPost" as const,
+    disableComment: tiktokOptions?.allowComment !== true,
+    disableDuet: tiktokOptions?.allowDuet !== true,
+    disableStitch: tiktokOptions?.allowStitch !== true,
+    platform: "tiktok" as const,
+    ...(privacyLevel !== undefined ? { privacyLevel } : {}),
+  };
+};
+
+const buildYouTubeTargetOptions = (youtubeOptions?: ComposerYouTubeOptions, title?: string) => {
+  const trimmedTitle = title?.trim() ?? "";
+
+  return {
+    ...(youtubeOptions?.madeForKids !== undefined
+      ? { madeForKids: youtubeOptions.madeForKids }
+      : {}),
+    platform: "youtube" as const,
+    ...(youtubeOptions?.privacy !== undefined ? { privacy: youtubeOptions.privacy } : {}),
+    ...(trimmedTitle.length > 0 ? { title: trimmedTitle } : {}),
+  };
+};
+
 const buildTargetPlatformOptions = (
   platform: SocialPlatform,
   instagramFormat: "feed" | "reel" | "story",
   tiktokMode: "directPost" | "draftInbox",
-):
-  | { readonly format?: "feed" | "story"; readonly platform: "instagram" }
-  | { readonly deliveryMode?: "directPost" | "draftInbox"; readonly platform: "tiktok" }
-  | undefined => {
+  tiktokOptions?: ComposerTikTokOptions,
+  youtubeOptions?: ComposerYouTubeOptions,
+  title?: string,
+) => {
   if (platform === "instagram") {
     return {
-      format: instagramFormat === "story" ? "story" : "feed",
-      platform: "instagram",
+      format: instagramFormat === "story" ? ("story" as const) : ("feed" as const),
+      platform: "instagram" as const,
     };
   }
 
   if (platform === "tiktok") {
-    return {
-      deliveryMode: tiktokMode,
-      platform: "tiktok",
-    };
+    return buildTikTokTargetOptions(tiktokMode, tiktokOptions);
+  }
+
+  if (platform === "youtube") {
+    return buildYouTubeTargetOptions(youtubeOptions, title);
   }
 
   return undefined;
@@ -1574,8 +1702,11 @@ const buildPostPartsAndTargets = (input: {
   readonly text: string;
   readonly threadFollowUp: string;
   readonly tiktokMode: "directPost" | "draftInbox";
+  readonly tiktokOptions?: ComposerTikTokOptions | undefined;
+  readonly title?: string | undefined;
   readonly xOverrideText: string;
   readonly xThreadFollowUpOverride: string | null;
+  readonly youtubeOptions?: ComposerYouTubeOptions | undefined;
 }) => {
   const safeMediaIds = input.mediaIds.map((id) => MediaAssetId.make(id));
   const altTextField = buildAttachedAltTextField(safeMediaIds, input.altTextByMediaId);
@@ -1600,7 +1731,14 @@ const buildPostPartsAndTargets = (input: {
     );
 
     return accountIds.map((accountId) => {
-      const options = buildTargetPlatformOptions(platform, input.instagramFormat, input.tiktokMode);
+      const options = buildTargetPlatformOptions(
+        platform,
+        input.instagramFormat,
+        input.tiktokMode,
+        input.tiktokOptions,
+        input.youtubeOptions,
+        input.title,
+      );
       const targetFirstComment = resolveTargetFirstComment(
         platform,
         accountId,
@@ -1653,11 +1791,13 @@ export const savePostRpc = (input: {
   readonly text: string;
   readonly threadFollowUp: string;
   readonly tiktokMode: "directPost" | "draftInbox";
+  readonly tiktokOptions?: ComposerTikTokOptions | undefined;
   readonly timeZone: string;
   readonly title?: string | undefined;
   readonly workspaceId: string;
   readonly xOverrideText: string;
   readonly xThreadFollowUpOverride: string | null;
+  readonly youtubeOptions?: ComposerYouTubeOptions | undefined;
 }): Promise<RemoteResult<{ readonly postId: string }>> => {
   const { parts, targets } = buildPostPartsAndTargets(input);
   if (targets.length === 0) {

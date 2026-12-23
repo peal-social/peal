@@ -269,7 +269,7 @@ describe("OAuth production readiness: scopes, LinkedIn split, API versions, and 
             );
             expect(xUrl.searchParams.get("code_challenge_method")).toBe("S256");
 
-            // TikTok includes user.info.profile (for username) and video.upload (for Draft/Inbox)
+            // TikTok Login Kit for Web uses confidential flow (client_key + client_secret + state, no Base64URL PKCE)
             const ttRes = yield* req(`/api/oauth/${wsId}/social/tiktok/start`, {
               body: "{}",
               headers: ownerAuth,
@@ -282,7 +282,7 @@ describe("OAuth production readiness: scopes, LinkedIn split, API versions, and 
             expect(ttUrl.searchParams.get("scope")).toBe(
               "user.info.basic,user.info.profile,video.publish,video.upload,video.list",
             );
-            expect(ttUrl.searchParams.get("code_challenge_method")).toBe("S256");
+            expect(ttUrl.searchParams.get("code_challenge_method")).toBeNull();
 
             // Facebook, Instagram, and Meta Ads OAuth URLs match @distilled.cloud/meta-business version (v27.0)
             for (const path of [
@@ -518,15 +518,17 @@ describe("OAuth production readiness: scopes, LinkedIn split, API versions, and 
     expect(canPostFirstComment("youtube", "youtube.force-ssl")).toBe(false);
     expect(canPostFirstComment("youtube", "")).toBe(false);
 
+    // Instagram requires exact instagram_manage_comments token
+    expect(canPostFirstComment("instagram", "instagram_basic,instagram_manage_comments")).toBe(
+      true,
+    );
+    expect(canPostFirstComment("instagram", "instagram_basic,instagram_content_publish")).toBe(
+      false,
+    );
+    expect(canPostFirstComment("instagram", "")).toBe(false);
+
     // All other platforms are not gated by this helper
-    for (const platform of [
-      "linkedin",
-      "instagram",
-      "x",
-      "bluesky",
-      "threads",
-      "tiktok",
-    ] as const) {
+    for (const platform of ["linkedin", "x", "bluesky", "threads", "tiktok"] as const) {
       expect(canPostFirstComment(platform, "")).toBe(true);
       expect(canPostFirstComment(platform, "publish")).toBe(true);
     }
@@ -778,22 +780,12 @@ describe("OAuth production readiness: scopes, LinkedIn split, API versions, and 
   );
 
   it.effect(
-    "falls back to LINKEDIN_CLIENT_ID/SECRET for linkedinPage when LINKEDIN_PAGES_* is unset and fails closed when no administered org is returned",
+    "fails closed for linkedinPage when LINKEDIN_PAGES_* is unset (separate app required) and when no administered org is returned",
     () =>
       Effect.gen(function* () {
         const fakeEmptyOrgHttp = PublicHttpFake((req) => {
           if (req.url.includes("/rest/organizationAcls")) {
             return { body: JSON.stringify({ elements: [] }), status: 200 };
-          }
-          if (req.url === "https://www.linkedin.com/oauth/v2/accessToken") {
-            const params = new URLSearchParams(decodeRequestBody(req));
-            return {
-              body: JSON.stringify({
-                access_token: `fallback_refreshed_${params.get("client_id") ?? ""}`,
-                expires_in: 3600,
-              }),
-              status: 200,
-            };
           }
           return { body: "{}", status: 404 };
         });
@@ -823,7 +815,8 @@ describe("OAuth production readiness: scopes, LinkedIn split, API versions, and 
           ).pipe(Effect.flip);
           expect(err.code).toBe("no_linkedin_organization");
 
-          const refreshed = yield* refreshSocialOAuthToken({
+          // Must NOT fall back to LINKEDIN_CLIENT_ID when refreshing an organization token.
+          const refreshErr = yield* refreshSocialOAuthToken({
             accountRefId: "soc_li_org_fallback",
             credentials: {
               accessToken: Redacted.make("old_tok"),
@@ -836,8 +829,8 @@ describe("OAuth production readiness: scopes, LinkedIn split, API versions, and 
             scopes: LINKEDIN_PAGE_SCOPES,
             workspaceId: "ws_fallback",
             xAnalyticsOptIn: false,
-          });
-          expect(Redacted.value(refreshed.accessToken)).toBe("fallback_refreshed_li_shared_cid");
+          }).pipe(Effect.flip);
+          expect(refreshErr.code).toBe("unconfigured_credentials");
         }).pipe(Effect.provide(layer));
       }),
   );
@@ -920,6 +913,7 @@ describe("OAuth production readiness: scopes, LinkedIn split, API versions, and 
                 },
                 expiresAtMs: null,
                 platform: item.platform,
+                providerUserId: item.extId,
                 refreshToken: Redacted.make(`ref_${item.id}`),
                 scopes: "pages_manage_posts",
                 workspaceId: item.ws,
@@ -949,6 +943,7 @@ describe("OAuth production readiness: scopes, LinkedIn split, API versions, and 
               },
               expiresAtMs: null,
               network: "meta",
+              providerUserId: "meta_uid_100",
               refreshToken: Redacted.make("ref_ad_meta"),
               workspaceId: wsTarget,
             });
@@ -1039,7 +1034,7 @@ describe("OAuth production readiness: scopes, LinkedIn split, API versions, and 
             });
             expect(fbDelRes.status).toBe(200);
             const fbDel = yield* readJsonAs(fbDelRes, DeletionRespSchema);
-            expect(fbDel.confirmation_code).toMatch(/^del_fb_[0-9a-f]{24}$/u);
+            expect(fbDel.confirmation_code).toMatch(/^delfb[0-9a-f]{24}$/u);
             expect(fbDel.url).toBe(
               `https://peal.social/legal/data-deletion?code=${fbDel.confirmation_code}`,
             );
@@ -1091,6 +1086,32 @@ describe("OAuth production readiness: scopes, LinkedIn split, API versions, and 
             });
             expect(afterDeauthConns?.connections[fbDeauthId]?.status).toBe("needsReconnect");
 
+            // 4b. Deauthorize audit event must never store raw ASID, and a subsequent Data Deletion
+            //     callback for the same user MUST still disconnect the previously deauthorized account.
+            const deauthAuditEvents = yield* store.listAuditEvents(wsTarget);
+            const deauthEvent = deauthAuditEvents.find(
+              (evt) => evt.action === "compliance.meta.deauthorized" && evt.targetId === fbDeauthId,
+            );
+            expect(deauthEvent).toBeDefined();
+            expect(deauthEvent?.metadataJson).not.toContain("meta_uid_deauth_300");
+
+            const followUpDelReq = yield* signMetaSignedRequest(
+              { user_id: "meta_uid_deauth_300" },
+              metaSecret,
+            );
+            const followUpDelRes = yield* req("/api/data-deletion/facebook", {
+              body: JSON.stringify({ signed_request: followUpDelReq }),
+              headers: { "content-type": "application/json" },
+              method: "POST",
+            });
+            expect(followUpDelRes.status).toBe(200);
+            yield* runtime.control.drain;
+
+            const afterFollowUpDelConns = yield* peal.WorkspaceConnections.get(wsTarget, {
+              headers: Headers.fromInput({ authorization: "Bearer metatarget_owner" }),
+            });
+            expect(afterFollowUpDelConns?.connections[fbDeauthId]).toBeUndefined();
+
             // 5. Valid Threads data deletion (JSON) with THREADS_APP_SECRET revokes matching Threads account
             const validThreadsDel = yield* signMetaSignedRequest(
               { user_id: "threads_uid_200" },
@@ -1103,7 +1124,7 @@ describe("OAuth production readiness: scopes, LinkedIn split, API versions, and 
             });
             expect(threadsDelRes.status).toBe(200);
             const threadsDel = yield* readJsonAs(threadsDelRes, DeletionRespSchema);
-            expect(threadsDel.confirmation_code).toMatch(/^del_th_[0-9a-f]{24}$/u);
+            expect(threadsDel.confirmation_code).toMatch(/^delth[0-9a-f]{24}$/u);
             expect(threadsDel.url).toBe(
               `https://peal.social/legal/data-deletion?code=${threadsDel.confirmation_code}`,
             );
@@ -1149,14 +1170,14 @@ describe("OAuth production readiness: scopes, LinkedIn split, API versions, and 
             });
             expect(probeRes.status).toBe(200);
             const probeBody = yield* readJsonAs(probeRes, DeletionRespSchema);
-            expect(probeBody.confirmation_code).toMatch(/^del_fb_/u);
+            expect(probeBody.confirmation_code).toMatch(/^delfb/u);
           }).pipe(Effect.provide(sharedLayer));
         }),
       ),
   );
 
   it.live(
-    "fails closed with 401 when META_APP_SECRET is unconfigured and falls back to META_APP_SECRET on Threads when THREADS_APP_SECRET is unset",
+    "fails closed with 401 when META_APP_SECRET or THREADS_APP_SECRET is unconfigured (no cross-app fallback)",
     () =>
       Effect.scoped(
         Effect.gen(function* () {
@@ -1183,7 +1204,7 @@ describe("OAuth production readiness: scopes, LinkedIn split, API versions, and 
           });
           expect(uncfgThreads.status).toBe(401);
 
-          // Case B: only META_APP_SECRET configured -> Threads falls back to META_APP_SECRET
+          // Case B: only META_APP_SECRET configured -> Threads MUST NOT fall back to META_APP_SECRET
           const fallbackSecret = "shared_meta_secret_for_threads_fallback";
           const fallbackHarness = yield* makeHarness({
             config: {
@@ -1202,11 +1223,7 @@ describe("OAuth production readiness: scopes, LinkedIn split, API versions, and 
             headers: { "content-type": "application/x-www-form-urlencoded" },
             method: "POST",
           });
-          expect(threadsFallbackRes.status).toBe(200);
-          const fallbackBody = yield* readJsonAs(threadsFallbackRes, DeletionRespSchema);
-          expect(fallbackBody.url).toBe(
-            `https://staging.peal.social/legal/data-deletion?code=${fallbackBody.confirmation_code}`,
-          );
+          expect(threadsFallbackRes.status).toBe(401);
 
           // Direct helper verification: round-trip verify + staging/prod/self-hosted origin resolution
           const verified = yield* verifyMetaSignedRequest(signedFallback, fallbackSecret);
@@ -1610,7 +1627,7 @@ describe("OAuth production readiness: scopes, LinkedIn split, API versions, and 
             });
             expect(delRes.status).toBe(200);
             const delBody = yield* readJsonAs(delRes, DeletionRespSchema);
-            expect(delBody.confirmation_code).toMatch(/^del_fb_/u);
+            expect(delBody.confirmation_code).toMatch(/^delfb/u);
             yield* runtime.control.drain;
 
             const fb999AfterDel = yield* store.getEncryptedToken(fb999Id);

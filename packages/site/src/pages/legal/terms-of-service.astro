@@ -102,12 +102,19 @@ const sections: readonly LegalTocItem[] = [
     you subscribe for business purposes.
   </p>
   <p>
-    To withdraw, tell us clearly before the 14 days end. Email{" "}
-    <a href={`mailto:${legalEntity.email}`}>{legalEntity.email}</a> or write to{" "}
-    {legalEntity.name}, {legalEntity.registeredOffice}. You can use the form
-    below, but you do not have to. <strong>Cancel plan</strong> in the app is
-    not a withdrawal: it ends the plan at the end of the billing period and does
-    not refund it.
+    To withdraw online at any time during those 14 days (French Consumer Code,
+    Articles L221-21 and D221-5), open{" "}
+    <strong>Settings &gt; Billing</strong> in your workspace, select{" "}
+    <strong>Withdraw from contract here</strong>, enter your name and email
+    address, and select <strong>Confirm withdrawal</strong>. Peal immediately
+    sends a timestamped acknowledgment to your email address on a durable
+    medium, ends the paid plan, moves your workspace to Free (keeping your posts
+    and drafts), and issues a full refund. You can also withdraw by emailing{" "}
+    <a href={`mailto:${legalEntity.email}`}>{legalEntity.email}</a> or writing
+    to {legalEntity.name}, {legalEntity.registeredOffice} (using the model form
+    below if you wish). <strong>Cancel plan</strong> in the app is not a
+    withdrawal: it ends the plan at the end of the billing period and does not
+    refund it.
   </p>
   <p>
     We then end the plan and refund everything you paid for it, at the latest 14
@@ -143,8 +150,8 @@ const sections: readonly LegalTocItem[] = [
   <p>
     Content published through Peal must comply with the terms and developer
     policies of each connected network (LinkedIn, X, Instagram, Facebook,
-    TikTok, YouTube, Threads, Bluesky, Meta Ads, Google Ads, and TikTok Ads).
-    Peal Cloud blocks $0.20 external-link X posts by default unless you
+    TikTok, YouTube, Threads, Bluesky, Meta Ads, Google Ads, TikTok Ads, and
+    X Ads). Peal Cloud blocks $0.20 external-link X posts by default unless you
     configure your own X App or self-host.
   </p>
   <p>
@@ -165,15 +172,77 @@ const sections: readonly LegalTocItem[] = [
     >
       Google Privacy Policy
     </a>
-    . Every YouTube upload, scheduled publish, or edit requires explicit prior
-    human approval in a signed-in Peal session; unattended API/MCP
-    auto-publishing is disabled. Peal does not reply to, moderate or
+    . You can revoke Peal&apos;s Google and YouTube access at any time in your{" "}
+    <a
+      href="https://myaccount.google.com/permissions"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      Google Account Security Settings
+    </a>
+    . Every YouTube upload or scheduled publish requires explicit prior human
+    approval in a signed-in Peal session; unattended API/MCP auto-publishing is
+    disabled. Peal does not reply to, moderate or
     automatically generate YouTube comments; the only comment it posts is the
     optional first comment on your own video, which a person approves together
     with the video. See our{" "}
     <a href="/legal/privacy-policy">Privacy Policy</a> and{" "}
     <a href="/legal/data-deletion">User Data Deletion Instructions</a> for full
     details on platform data handling and access revocation.
+  </p>
+  <p>
+    <strong>Meta (Facebook, Instagram, Threads &amp; Meta Ads):</strong>{" "}
+    Connecting Meta platforms is subject to the{" "}
+    <a
+      href="https://developers.facebook.com/terms/"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      Meta Platform Terms
+    </a>{" "}
+    and Meta Advertising Standards. Advertisers remain solely responsible for
+    declaring applicable Special Ad Categories and EU Digital Services Act (DSA)
+    beneficiary and payor details.
+  </p>
+  <p>
+    <strong>TikTok &amp; TikTok Ads:</strong> Publishing to TikTok requires your
+    explicit selection of privacy, interaction, and commercial content settings
+    and agreement to{" "}
+    <a
+      href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      TikTok&apos;s Music Usage Confirmation
+    </a>{" "}
+    (and, for branded content,{" "}
+    <a
+      href="https://www.tiktok.com/legal/bc-policy"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      TikTok&apos;s Branded Content Policy
+    </a>
+    ). Connecting TikTok Ads is subject to TikTok For Business Commercial Terms
+    and Developer Terms.
+  </p>
+  <p>
+    <strong>LinkedIn, X &amp; X Ads:</strong> You may use Peal only for
+    user-initiated publishing, reporting, and advertising management authorized
+    by the account or organization owner. Connecting X Ads (API v12) is subject
+    to the X Ads Terms and X Developer Terms. You must not use Peal, its API, or
+    Remote MCP to scrape feeds, post identical or substantially similar content
+    across multiple X accounts (violating{" "}
+    <a
+      href="https://help.x.com/en/rules-and-policies/x-automation"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      X Automation Rules
+    </a>
+    ), automate unsolicited replies or spam, or train or fine-tune AI or
+    foundation models on data retrieved from LinkedIn, X, X Ads, Meta, Google,
+    or TikTok.
   </p>
 
   <h2 id="ads-safety">Ads Guardrails &amp; Responsibility</h2>
@@ -182,7 +251,7 @@ const sections: readonly LegalTocItem[] = [
     monthly spending limits in each ad account&apos;s own currency, and 1-click
     rollback to reduce paid-media risk, but workspace owners remain solely
     responsible for reviewing and approving every live campaign mutation and all
-    ad spend billed directly by Meta, Google, or TikTok.
+    ad spend billed directly by Meta, Google, TikTok, or X.
   </p>
 
   <h2 id="open-source-licensing">Open-Source Licensing</h2>

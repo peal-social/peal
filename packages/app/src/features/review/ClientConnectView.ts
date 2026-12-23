@@ -166,6 +166,13 @@ export const ClientConnectView = <M>(h: Html.H<M>, options: ClientConnectViewOpt
                     badgeTone = "success";
                   }
 
+                  let connectButtonLabel = "Connect";
+                  if (connected) {
+                    connectButtonLabel = "Reconnect";
+                  } else if (option.platform === "tiktok") {
+                    connectButtonLabel = "Continue with TikTok";
+                  }
+
                   return PealCard(h, {
                     action: [
                       PealBadge(h, {
@@ -179,7 +186,7 @@ export const ClientConnectView = <M>(h: Html.H<M>, options: ClientConnectViewOpt
                           .class("text-xs text-gray-500 dark:text-obsidian-400")
                           .children(connected ? "Connected" : option.description),
                         PealButton(h, {
-                          children: [connected ? "Reconnect" : "Connect"],
+                          children: [connectButtonLabel],
                           disabled: !option.configured,
                           onPress: options.onConnectPlatform(option.platform, option.loginKind),
                           size: "sm",
@@ -212,7 +219,9 @@ export const ClientConnectView = <M>(h: Html.H<M>, options: ClientConnectViewOpt
                         h.div.class("flex items-center justify-between gap-2").children(
                           h.span
                             .class("text-xs text-gray-500 dark:text-obsidian-400")
-                            .children("Connects in read-only mode ($0 caps)"),
+                            .children(
+                              "Connects in read-only mode (0 spend caps in account currency)",
+                            ),
                           PealButton(h, {
                             children: [connected ? "Reconnect" : "Connect"],
                             onPress: onConnectAd(network),
@@ -227,6 +236,72 @@ export const ClientConnectView = <M>(h: Html.H<M>, options: ClientConnectViewOpt
                   }),
                 );
               })(),
+            h.footer
+              .class(
+                "space-y-1.5 rounded-xl border border-gray-200/80 bg-white/80 px-4 py-3 text-[11px] leading-relaxed text-gray-500 dark:border-obsidian-800 dark:bg-obsidian-900/70 dark:text-obsidian-400",
+              )
+              .children(
+                h.p.children(
+                  "By connecting an account you agree to Peal's ",
+                  h.a
+                    .attrs({
+                      href: "https://peal.social/legal/terms-of-service",
+                      rel: "noopener noreferrer",
+                      target: "_blank",
+                    })
+                    .class("underline hover:text-gray-900 dark:hover:text-white")
+                    .children("Terms of Service"),
+                  ", ",
+                  h.a
+                    .attrs({
+                      href: "https://peal.social/legal/privacy-policy",
+                      rel: "noopener noreferrer",
+                      target: "_blank",
+                    })
+                    .class("underline hover:text-gray-900 dark:hover:text-white")
+                    .children("Privacy Policy"),
+                  ", and ",
+                  h.a
+                    .attrs({
+                      href: "https://peal.social/legal/data-deletion",
+                      rel: "noopener noreferrer",
+                      target: "_blank",
+                    })
+                    .class("underline hover:text-gray-900 dark:hover:text-white")
+                    .children("User Data Deletion"),
+                  " instructions.",
+                ),
+                h.p.children(
+                  "YouTube and Google Ads connections are also governed by the ",
+                  h.a
+                    .attrs({
+                      href: "https://www.youtube.com/t/terms",
+                      rel: "noopener noreferrer",
+                      target: "_blank",
+                    })
+                    .class("underline hover:text-gray-900 dark:hover:text-white")
+                    .children("YouTube Terms of Service"),
+                  " and ",
+                  h.a
+                    .attrs({
+                      href: "https://policies.google.com/privacy",
+                      rel: "noopener noreferrer",
+                      target: "_blank",
+                    })
+                    .class("underline hover:text-gray-900 dark:hover:text-white")
+                    .children("Google Privacy Policy"),
+                  ". Revoke Google access anytime in ",
+                  h.a
+                    .attrs({
+                      href: "https://myaccount.google.com/permissions",
+                      rel: "noopener noreferrer",
+                      target: "_blank",
+                    })
+                    .class("underline hover:text-gray-900 dark:hover:text-white")
+                    .children("Google Security Settings"),
+                  ".",
+                ),
+              ),
           ),
       ),
     );

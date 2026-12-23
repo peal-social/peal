@@ -44,7 +44,7 @@ interface AuthViewOptions<M> {
 const renderGoogleIcon = <M>(h: Html.H<M>) =>
   h.svg
     .attrs({ "aria-hidden": "true", fill: "none", viewBox: "0 0 18 18" })
-    .class("h-4 w-4 shrink-0")
+    .class("h-5 w-5 shrink-0")
     .children(
       h.path.attrs({
         d: "M17.64 9.205c0-.639-.057-1.252-.164-1.841H9v3.481h4.844a4.14 4.14 0 0 1-1.796 2.716v2.259h2.908c1.702-1.567 2.684-3.875 2.684-6.615Z",
@@ -175,35 +175,36 @@ const oauthPillClass = (featured: boolean): string =>
 
 const renderProviderStack = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
   const last = options.lastLoginMethod ?? null;
-  const googleFeatured = last === "google" || last === null;
-  const githubFeatured = last === "github";
+  const googleFeatured = options.googleEnabled && (last === "google" || last === null);
+  const githubFeatured =
+    options.githubEnabled && (last === "github" || (!options.googleEnabled && last === null));
   const samlFeatured = last === "saml";
   const verb = options.mode === "signup" ? "Sign up" : "Sign in";
 
   return h.div.class("space-y-2.5").children(
-    h.button
-      .attrs({
-        ...(options.authSubmitting ? { disabled: "" } : {}),
-        type: "button",
-      })
-      .class(oauthPillClass(googleFeatured))
-      .on("click", options.onStartSocialAuth("google"))
-      .children(
-        renderGoogleIcon(h),
-        h.span.children(`${verb} with Google`),
+    options.googleEnabled &&
+      h.div.class("relative").children(
+        h.button
+          .attrs({
+            ...(options.authSubmitting ? { disabled: "" } : {}),
+            type: "button",
+          })
+          .class(oauthPillClass(googleFeatured))
+          .on("click", options.onStartSocialAuth("google"))
+          .children(renderGoogleIcon(h), h.span.children(`${verb} with Google`)),
         last === "google" && renderLastUsedPill(h),
       ),
 
-    h.button
-      .attrs({
-        ...(options.authSubmitting ? { disabled: "" } : {}),
-        type: "button",
-      })
-      .class(oauthPillClass(githubFeatured))
-      .on("click", options.onStartSocialAuth("github"))
-      .children(
-        renderGitHubIcon(h),
-        h.span.children(`${verb} with GitHub`),
+    options.githubEnabled &&
+      h.div.class("relative").children(
+        h.button
+          .attrs({
+            ...(options.authSubmitting ? { disabled: "" } : {}),
+            type: "button",
+          })
+          .class(oauthPillClass(githubFeatured))
+          .on("click", options.onStartSocialAuth("github"))
+          .children(renderGitHubIcon(h), h.span.children(`${verb} with GitHub`)),
         last === "github" && renderLastUsedPill(h),
       ),
 

@@ -1,6 +1,12 @@
 import type { SocialPlatform } from "@peal/shared/Platforms";
 import { allSocialPlatforms } from "@peal/shared/Platforms";
-import { measureText, platformRules, validatePostPart, xLinksIn } from "@peal/shared/PostText";
+import {
+  measureText,
+  platformRules,
+  validatePostPart,
+  validateTikTokDisclosures,
+  xLinksIn,
+} from "@peal/shared/PostText";
 import { xApiCostCents } from "@peal/shared/Pricing";
 import {
   cx,
@@ -16,6 +22,7 @@ import {
   PealPlatformIcon,
   PealPlatformLabel,
   PealSegmented,
+  PealSelect,
   PealSwitch,
   PealTextarea,
   socialPlatformMeta,
@@ -33,7 +40,11 @@ import {
 import type { PreservedPostPart } from "../../state/PreservedPostParts.ts";
 import { platformVersionSummary, PreservedPostParts } from "../../state/PreservedPostParts.ts";
 import type { SampleConnection, SampleMediaAsset } from "../../state/WorkspaceData.ts";
-import { TargetFirstComment } from "../../state/WorkspaceData.ts";
+import {
+  ComposerTikTokOptions,
+  ComposerYouTubeOptions,
+  TargetFirstComment,
+} from "../../state/WorkspaceData.ts";
 import {
   formatFirstCommentLines,
   hasDistinctOrSubsetTargetComments,
@@ -67,10 +78,12 @@ export const ComposerDraft = Schema.Struct({
   text: Schema.String,
   threadFollowUp: Schema.String,
   tiktokMode: Schema.Literals(["directPost", "draftInbox"]),
+  tiktokOptions: Schema.optional(ComposerTikTokOptions),
   title: Schema.String,
   xLinkCapConfirmed: Schema.Boolean,
   xOverrideText: Schema.String,
   xThreadFollowUpOverride: Schema.optional(Schema.NullOr(Schema.String)),
+  youtubeOptions: Schema.optional(ComposerYouTubeOptions),
 });
 export type ComposerDraft = typeof ComposerDraft.Type;
 
@@ -121,6 +134,26 @@ export const makeDefaultComposerDraft = (
   };
 };
 
+interface TikTokCreatorInfo {
+  readonly canPost: boolean;
+  readonly cannotPostReason?: string | null | undefined;
+  readonly commentDisabled: boolean;
+  readonly creatorNickname: string | null;
+  readonly creatorUsername: string | null;
+  readonly duetDisabled: boolean;
+  readonly maxVideoPostDurationSec: number | null;
+  readonly privacyLevelOptions: readonly string[];
+  readonly stitchDisabled: boolean;
+}
+
+type TikTokCreatorInfoStatus = "idle" | "loading" | "loaded" | "error";
+
+interface ComposerEvaluationContext {
+  readonly isLiveMode?: boolean;
+  readonly tiktokCreatorInfoError?: string | null;
+  readonly tiktokCreatorInfoStatus?: TikTokCreatorInfoStatus;
+}
+
 export interface ComposerViewOptions<M> {
   readonly connections: readonly SampleConnection[];
   readonly draft: ComposerDraft;
@@ -131,11 +164,14 @@ export interface ComposerViewOptions<M> {
   readonly onChangeText: (value: string) => M;
   readonly onChangeThreadFollowUp: (value: string) => M;
   readonly onChangeTiktokMode: (mode: "directPost" | "draftInbox") => M;
+  readonly onChangeTiktokOptions?: (options: ComposerTikTokOptions) => M;
   readonly onChangeTitle: (value: string) => M;
   readonly onChangeXOverride: (value: string) => M;
+  readonly onChangeYoutubeOptions?: (options: ComposerYouTubeOptions) => M;
   readonly onMoveXLinkToReply: M;
   readonly onPickNextQueueSlot?: M;
   readonly onRemoveXLinksForCloud: M;
+  readonly onRetryTikTokCreatorInfo?: M;
   readonly onSaveDraft: M;
   readonly onSchedulePost: M;
   readonly onSelectPreviewPlatform: (platform: SocialPlatform) => M;
@@ -143,8 +179,12 @@ export interface ComposerViewOptions<M> {
   readonly onToggleMedia: (mediaId: string) => M;
   readonly onTogglePlatform: (platform: SocialPlatform) => M;
   readonly onToggleXLinkCapConfirmed: (confirmed: boolean) => M;
+  readonly isLiveMode?: boolean;
   readonly previewPlatform: SocialPlatform | null;
   readonly savedNotice: string | null;
+  readonly tiktokCreatorInfo?: TikTokCreatorInfo | null;
+  readonly tiktokCreatorInfoError?: string | null;
+  readonly tiktokCreatorInfoStatus?: TikTokCreatorInfoStatus;
   readonly timeZone: string;
   /** True on Peal Cloud unless the workspace uses BYO X App (`byoApp`) or self-hosted mode. */
   readonly xLinkPostsBlockedOnCloud: boolean;
@@ -439,9 +479,7 @@ const validatePlatformVariant = (input: {
   readonly primaryLimit:
     | { readonly maximum: number; readonly unit: Parameters<typeof measureText>[1] }
     | undefined;
-  readonly targetOptions:
-    | { readonly format: "feed" | "story"; readonly platform: "instagram" }
-    | undefined;
+  readonly targetOptions: Parameters<typeof validatePostPart>[3];
   readonly variant: PlatformValidationVariant;
   readonly xLinkPostsBlockedOnCloud: boolean;
 }) => {
@@ -648,13 +686,495 @@ const resolveFirstCommentViewState = (input: {
   };
 };
 
+const buildTikTokValidationTargetOptions = (draft: ComposerDraft) => {
+  const tiktokOpts = draft.tiktokOptions;
+  const privacyLevel =
+    tiktokOpts?.privacyLevel !== undefined && tiktokOpts.privacyLevel !== ""
+      ? tiktokOpts.privacyLevel
+      : undefined;
+
+  return {
+    ...(tiktokOpts?.brandContent !== undefined ? { brandContent: tiktokOpts.brandContent } : {}),
+    ...(tiktokOpts?.brandOrganic !== undefined ? { brandOrganic: tiktokOpts.brandOrganic } : {}),
+    ...(tiktokOpts?.commercialContent !== undefined
+      ? { commercialContent: tiktokOpts.commercialContent }
+      : {}),
+    deliveryMode: draft.tiktokMode,
+    platform: "tiktok" as const,
+    ...(privacyLevel !== undefined ? { privacyLevel } : {}),
+  };
+};
+
+const buildYouTubeValidationTargetOptions = (draft: ComposerDraft) => ({
+  ...(draft.youtubeOptions?.madeForKids !== undefined
+    ? { madeForKids: draft.youtubeOptions.madeForKids }
+    : {}),
+  platform: "youtube" as const,
+  ...(draft.youtubeOptions?.privacy !== undefined ? { privacy: draft.youtubeOptions.privacy } : {}),
+  ...(draft.title.trim().length > 0 ? { title: draft.title.trim() } : {}),
+});
+
+const buildDraftValidationTargetOptions = (
+  draft: ComposerDraft,
+  platform: SocialPlatform,
+): Parameters<typeof validatePostPart>[3] => {
+  if (platform === "instagram") {
+    return {
+      format: draft.instagramFormat === "story" ? "story" : "feed",
+      platform: "instagram",
+    };
+  }
+
+  if (platform === "tiktok") {
+    return buildTikTokValidationTargetOptions(draft);
+  }
+
+  if (platform === "youtube") {
+    return buildYouTubeValidationTargetOptions(draft);
+  }
+
+  return undefined;
+};
+
+const findSelectedVideoDurationMs = (
+  selectedMedia: readonly SampleMediaAsset[],
+): number | undefined => {
+  const video = selectedMedia.find(
+    (asset) => asset.contentType === "video/mp4" || asset.contentType === "video/quicktime",
+  );
+  if (video === undefined) {
+    return undefined;
+  }
+
+  if (video.durationMs !== undefined) {
+    return video.durationMs;
+  }
+
+  return video.durationLabel !== null ? parseDurationLabelMs(video.durationLabel) : undefined;
+};
+
+const evaluateMissingTikTokCreatorInfoIssue = (
+  context?: ComposerEvaluationContext,
+): { readonly code: string; readonly message: string } | null => {
+  if (context?.isLiveMode !== true) {
+    return null;
+  }
+
+  const status = context.tiktokCreatorInfoStatus ?? "idle";
+  if (status === "loading" || status === "idle") {
+    return {
+      code: "tiktok_creator_info_loading",
+      message: "Loading TikTok creator posting settings. Wait before scheduling Direct Post.",
+    };
+  }
+
+  return {
+    code: "tiktok_creator_info_unavailable",
+    message:
+      context.tiktokCreatorInfoError ??
+      "Unable to load TikTok creator posting settings. Reconnect or retry before scheduling Direct Post.",
+  };
+};
+
+const evaluateTikTokDirectPostIssues = (
+  draft: ComposerDraft,
+  targetOptions: Parameters<typeof validatePostPart>[3],
+  selectedMedia: readonly SampleMediaAsset[],
+  creatorInfo?: TikTokCreatorInfo | null,
+  context?: ComposerEvaluationContext,
+): readonly { readonly code: string; readonly message: string }[] => {
+  if (targetOptions?.platform !== "tiktok") {
+    return [];
+  }
+
+  const issues: { readonly code: string; readonly message: string }[] = [
+    ...validateTikTokDisclosures(targetOptions),
+  ];
+  if (draft.tiktokMode !== "directPost") {
+    return issues;
+  }
+
+  if (creatorInfo === undefined || creatorInfo === null) {
+    const missingIssue = evaluateMissingTikTokCreatorInfoIssue(context);
+    if (missingIssue !== null) {
+      issues.push(missingIssue);
+    }
+
+    return issues;
+  }
+
+  if (!creatorInfo.canPost) {
+    issues.push({
+      code: "tiktok_creator_cannot_post",
+      message:
+        creatorInfo.cannotPostReason ??
+        "This TikTok creator account has reached its posting limit and cannot Direct Post right now.",
+    });
+  }
+  if (
+    targetOptions.privacyLevel !== undefined &&
+    creatorInfo.privacyLevelOptions.length > 0 &&
+    !creatorInfo.privacyLevelOptions.includes(targetOptions.privacyLevel)
+  ) {
+    issues.push({
+      code: "tiktok_privacy_not_allowed",
+      message: `Selected TikTok audience "${targetOptions.privacyLevel}" is not allowed for this creator account.`,
+    });
+  }
+  const maxSec = creatorInfo.maxVideoPostDurationSec;
+  const durationMs =
+    maxSec !== null && maxSec > 0 ? findSelectedVideoDurationMs(selectedMedia) : undefined;
+  if (maxSec !== null && durationMs !== undefined && durationMs > maxSec * 1000) {
+    issues.push({
+      code: "tiktok_video_exceeds_creator_duration",
+      message: `Attached video (${String(Math.ceil(durationMs / 1000))}s) exceeds this TikTok creator's maximum duration of ${String(maxSec)}s.`,
+    });
+  }
+
+  return issues;
+};
+
+const ALL_TIKTOK_PRIVACY_OPTIONS = [
+  "PUBLIC_TO_EVERYONE",
+  "MUTUAL_FOLLOW_FRIENDS",
+  "FOLLOWER_OF_CREATOR",
+  "SELF_ONLY",
+] as const;
+
+const TIKTOK_PRIVACY_LABELS: Readonly<Record<string, string>> = {
+  FOLLOWER_OF_CREATOR: "Followers only",
+  MUTUAL_FOLLOW_FRIENDS: "Friends (mutual followers)",
+  PUBLIC_TO_EVERYONE: "Public to everyone",
+  SELF_ONLY: "Only me (Private)",
+};
+
+const parseTikTokPrivacyChoice = (
+  value: string,
+): "" | "FOLLOWER_OF_CREATOR" | "MUTUAL_FOLLOW_FRIENDS" | "PUBLIC_TO_EVERYONE" | "SELF_ONLY" =>
+  value === "PUBLIC_TO_EVERYONE" ||
+  value === "MUTUAL_FOLLOW_FRIENDS" ||
+  value === "FOLLOWER_OF_CREATOR" ||
+  value === "SELF_ONLY"
+    ? value
+    : "";
+
+const resolveTikTokCommercialNotice = (
+  commercialOn: boolean,
+  brandOrganicOn: boolean,
+  brandContentOn: boolean,
+): string | null => {
+  if (!commercialOn) {
+    return null;
+  }
+  if (brandContentOn) {
+    return "Your photo/video will be labeled as 'Paid partnership'.";
+  }
+  if (brandOrganicOn) {
+    return "Your photo/video will be labeled as 'Promotional content'.";
+  }
+
+  return "You need to indicate if your content promotes yourself, a third party, or both.";
+};
+
+const renderTikTokPrivacySelect = <M>(
+  h: Html.H<M>,
+  input: {
+    readonly allowedOptions: readonly string[];
+    readonly brandContentOn: boolean;
+    readonly onUpdateTikTok: (options: ComposerTikTokOptions) => M;
+    readonly tiktokOptions: ComposerTikTokOptions;
+  },
+) =>
+  PealSelect(h, {
+    id: "composer-tiktok-privacy",
+    label: "TikTok audience (required)",
+    onChange: (value) =>
+      input.onUpdateTikTok({
+        ...input.tiktokOptions,
+        privacyLevel: parseTikTokPrivacyChoice(value),
+      }),
+    options: [
+      { label: "Select TikTok audience (required)", value: "" },
+      ...input.allowedOptions.map((option) => {
+        const disabled = option === "SELF_ONLY" && input.brandContentOn;
+
+        return {
+          disabled,
+          label: disabled
+            ? "Only me (unavailable for branded content)"
+            : (TIKTOK_PRIVACY_LABELS[option] ?? option),
+          value: option,
+        };
+      }),
+    ],
+    value: input.tiktokOptions.privacyLevel ?? "",
+  });
+
+const renderTikTokInteractionSwitches = <M>(
+  h: Html.H<M>,
+  input: {
+    readonly creatorInfo: TikTokCreatorInfo | null;
+    readonly onUpdateTikTok: (options: ComposerTikTokOptions) => M;
+    readonly tiktokOptions: ComposerTikTokOptions;
+  },
+) => {
+  const commentDisabled = input.creatorInfo?.commentDisabled === true;
+  const duetDisabled = input.creatorInfo?.duetDisabled === true;
+  const stitchDisabled = input.creatorInfo?.stitchDisabled === true;
+
+  return h.div.class("space-y-1.5").children(
+    h.span
+      .class("block text-[13px] font-medium text-gray-700 dark:text-obsidian-200")
+      .children("Allow viewers to (off by default)"),
+    h.div.class("flex flex-wrap gap-3").children(
+      PealSwitch(h, {
+        checked: !commentDisabled && input.tiktokOptions.allowComment === true,
+        disabled: commentDisabled,
+        label: commentDisabled ? "Comment (disabled in TikTok)" : "Comment",
+        name: "tiktok-allow-comment",
+        onToggle: (checked) =>
+          input.onUpdateTikTok({ ...input.tiktokOptions, allowComment: checked }),
+      }),
+      PealSwitch(h, {
+        checked: !duetDisabled && input.tiktokOptions.allowDuet === true,
+        disabled: duetDisabled,
+        label: duetDisabled ? "Duet (disabled in TikTok)" : "Duet",
+        name: "tiktok-allow-duet",
+        onToggle: (checked) => input.onUpdateTikTok({ ...input.tiktokOptions, allowDuet: checked }),
+      }),
+      PealSwitch(h, {
+        checked: !stitchDisabled && input.tiktokOptions.allowStitch === true,
+        disabled: stitchDisabled,
+        label: stitchDisabled ? "Stitch (disabled in TikTok)" : "Stitch",
+        name: "tiktok-allow-stitch",
+        onToggle: (checked) =>
+          input.onUpdateTikTok({ ...input.tiktokOptions, allowStitch: checked }),
+      }),
+    ),
+  );
+};
+
+const renderTikTokCommercialDisclosure = <M>(
+  h: Html.H<M>,
+  input: {
+    readonly onUpdateTikTok: (options: ComposerTikTokOptions) => M;
+    readonly tiktokOptions: ComposerTikTokOptions;
+  },
+) => {
+  const commercialOn = input.tiktokOptions.commercialContent === true;
+  const brandOrganicOn = input.tiktokOptions.brandOrganic === true;
+  const brandContentOn = input.tiktokOptions.brandContent === true;
+  const notice = resolveTikTokCommercialNotice(commercialOn, brandOrganicOn, brandContentOn);
+
+  return h.div.class("space-y-2 border-t border-border/70 pt-2.5").children(
+    PealSwitch(h, {
+      checked: commercialOn,
+      label: "Disclose commercial content",
+      name: "tiktok-commercial-content",
+      onToggle: (checked) =>
+        input.onUpdateTikTok({
+          ...input.tiktokOptions,
+          ...(checked ? {} : { brandContent: false, brandOrganic: false }),
+          commercialContent: checked,
+        }),
+    }),
+    commercialOn &&
+      h.div.class("space-y-2 pl-2").children(
+        PealSwitch(h, {
+          checked: brandOrganicOn,
+          label: "Your brand (promotional content for your own business)",
+          name: "tiktok-brand-organic",
+          onToggle: (checked) =>
+            input.onUpdateTikTok({ ...input.tiktokOptions, brandOrganic: checked }),
+        }),
+        PealSwitch(h, {
+          checked: brandContentOn,
+          label: "Branded content (paid partnership with a third party)",
+          name: "tiktok-brand-content",
+          onToggle: (checked) =>
+            input.onUpdateTikTok({
+              ...input.tiktokOptions,
+              brandContent: checked,
+              ...(checked && input.tiktokOptions.privacyLevel === "SELF_ONLY"
+                ? { privacyLevel: "" }
+                : {}),
+            }),
+        }),
+        notice !== null &&
+          h.p
+            .class(
+              brandOrganicOn || brandContentOn
+                ? "text-[11px] font-medium text-foreground"
+                : "text-[11px] text-amber-700 dark:text-amber-400",
+            )
+            .children(notice),
+      ),
+  );
+};
+
+const renderTikTokConsentNotice = <M>(h: Html.H<M>, includeBrandedPolicy: boolean) =>
+  h.p.class("text-[11px] leading-relaxed text-muted-foreground").children(
+    "By posting, you agree to TikTok's ",
+    ...(includeBrandedPolicy
+      ? [
+          h.a
+            .attrs({
+              href: "https://www.tiktok.com/legal/bc-policy",
+              rel: "noopener noreferrer",
+              target: "_blank",
+            })
+            .class("underline hover:text-foreground")
+            .children("Branded Content Policy"),
+          " and ",
+        ]
+      : []),
+    h.a
+      .attrs({
+        href: "https://www.tiktok.com/legal/page/global/music-usage-confirmation/en",
+        rel: "noopener noreferrer",
+        target: "_blank",
+      })
+      .class("underline hover:text-foreground")
+      .children("Music Usage Confirmation"),
+    ". After posting, it may take a few minutes for TikTok to process your video before it appears on your profile.",
+  );
+
+const renderTikTokCreatorStatusCallout = <M>(
+  h: Html.H<M>,
+  input: {
+    readonly creatorInfo: TikTokCreatorInfo | null;
+    readonly creatorInfoError?: string | null;
+    readonly creatorInfoStatus?: TikTokCreatorInfoStatus;
+    readonly isLiveMode?: boolean;
+    readonly onRetry?: M;
+  },
+) => {
+  if (input.creatorInfo !== null) {
+    if (!input.creatorInfo.canPost) {
+      return PealCallout(h, {
+        body:
+          input.creatorInfo.cannotPostReason ??
+          "This TikTok creator account has reached its posting limit and cannot Direct Post right now.",
+        title: "TikTok posting limit reached",
+        tone: "danger",
+      });
+    }
+
+    return null;
+  }
+
+  if (input.isLiveMode !== true) {
+    return null;
+  }
+
+  if (input.creatorInfoStatus === "error") {
+    return h.div.class("space-y-2").children(
+      PealCallout(h, {
+        body:
+          input.creatorInfoError ??
+          "Could not query TikTok creator settings. Reconnect TikTok or retry before Direct Posting.",
+        title: "TikTok creator settings unavailable",
+        tone: "danger",
+      }),
+      input.onRetry !== undefined &&
+        PealButton(h, {
+          children: ["Retry loading TikTok settings"],
+          onPress: input.onRetry,
+          size: "sm",
+          variant: "secondary",
+        }),
+    );
+  }
+
+  return PealCallout(h, {
+    body: "Loading allowed audiences, duration limits, and interaction settings from TikTok…",
+    title: "Loading TikTok creator settings",
+    tone: "info",
+  });
+};
+
+const renderTikTokDirectPostPanel = <M>(
+  h: Html.H<M>,
+  input: {
+    readonly connections: readonly SampleConnection[];
+    readonly creatorInfo: TikTokCreatorInfo | null;
+    readonly creatorInfoError?: string | null;
+    readonly creatorInfoStatus?: TikTokCreatorInfoStatus;
+    readonly isLiveMode?: boolean;
+    readonly onRetryCreatorInfo?: M;
+    readonly onUpdateTikTok: (options: ComposerTikTokOptions) => M;
+    readonly tiktokOptions: ComposerTikTokOptions;
+  },
+) => {
+  const {
+    connections,
+    creatorInfo,
+    creatorInfoError,
+    creatorInfoStatus,
+    isLiveMode,
+    onRetryCreatorInfo,
+    onUpdateTikTok,
+    tiktokOptions,
+  } = input;
+  const tiktokConn = connections.find((conn) => conn.platform === "tiktok");
+  const creatorLabel =
+    creatorInfo?.creatorNickname ??
+    creatorInfo?.creatorUsername ??
+    tiktokConn?.name ??
+    tiktokConn?.handle ??
+    "TikTok creator";
+  let allowedOptions: readonly string[] = ALL_TIKTOK_PRIVACY_OPTIONS;
+  if (creatorInfo !== null) {
+    allowedOptions = creatorInfo.privacyLevelOptions;
+  } else if (isLiveMode === true) {
+    allowedOptions = [];
+  }
+  const maxDurationSec = creatorInfo?.maxVideoPostDurationSec ?? null;
+  const includeBrandedPolicy =
+    tiktokOptions.commercialContent === true && tiktokOptions.brandContent === true;
+
+  return h.div
+    .class("space-y-4 rounded-xl bg-gray-50 p-4 text-xs dark:bg-obsidian-800/60")
+    .children(
+      h.div
+        .class("flex flex-wrap items-center justify-between gap-2")
+        .children(
+          h.p
+            .class("text-xs font-medium text-foreground")
+            .children(`Posting to TikTok as ${creatorLabel}`),
+          maxDurationSec !== null &&
+            h.span
+              .class("text-[11px] tabular-nums text-muted-foreground")
+              .children(`Max video duration: ${String(maxDurationSec)}s`),
+        ),
+      renderTikTokCreatorStatusCallout(h, {
+        creatorInfo,
+        ...(creatorInfoError !== undefined ? { creatorInfoError } : {}),
+        ...(creatorInfoStatus !== undefined ? { creatorInfoStatus } : {}),
+        ...(isLiveMode !== undefined ? { isLiveMode } : {}),
+        ...(onRetryCreatorInfo !== undefined ? { onRetry: onRetryCreatorInfo } : {}),
+      }),
+      renderTikTokPrivacySelect(h, {
+        allowedOptions,
+        brandContentOn: tiktokOptions.brandContent === true,
+        onUpdateTikTok,
+        tiktokOptions,
+      }),
+      renderTikTokInteractionSwitches(h, { creatorInfo, onUpdateTikTok, tiktokOptions }),
+      renderTikTokCommercialDisclosure(h, { onUpdateTikTok, tiktokOptions }),
+      renderTikTokConsentNotice(h, includeBrandedPolicy),
+    );
+};
+
 export const evaluateComposerDraft = (
   draft: ComposerDraft,
   mediaAssets: readonly SampleMediaAsset[],
   xLinkPostsBlockedOnCloud = true,
   connections?: readonly SampleConnection[],
-  youtubeFirstCommentEnabled = true,
+  youtubeFirstCommentEnabled = false,
   xPostsUnavailableOnPlan = false,
+  tiktokCreatorInfo?: TikTokCreatorInfo | null,
+  context?: ComposerEvaluationContext,
 ) => {
   const selectedMedia = resolveSelectedMedia(draft.mediaIds, mediaAssets);
   const selectedMediaInputs = toMediaValidationInputs(selectedMedia);
@@ -690,13 +1210,7 @@ export const evaluateComposerDraft = (
     const rules = platformRules[platform];
     const primaryLimit = rules.textLimits[0];
     const maximum = primaryLimit?.maximum ?? 3000;
-    const targetOptions =
-      platform === "instagram"
-        ? ({
-            format: draft.instagramFormat === "story" ? "story" : "feed",
-            platform: "instagram",
-          } as const)
-        : undefined;
+    const targetOptions = buildDraftValidationTargetOptions(draft, platform);
     const variants = buildPlatformValidationVariants({
       connections,
       draft,
@@ -717,9 +1231,16 @@ export const evaluateComposerDraft = (
       }),
     );
     const length = variantResults.reduce((maxLen, item) => Math.max(maxLen, item.length), 0);
-    const allIssues: { readonly code: string; readonly message: string }[] = variantResults.flatMap(
-      (item) => item.issues,
-    );
+    const allIssues: { readonly code: string; readonly message: string }[] = [
+      ...variantResults.flatMap((item) => item.issues),
+      ...evaluateTikTokDirectPostIssues(
+        draft,
+        targetOptions,
+        selectedMedia,
+        tiktokCreatorInfo,
+        context,
+      ),
+    ];
 
     if (platform === "x" && xPlanBlocked) {
       allIssues.push({
@@ -798,6 +1319,16 @@ export const ComposerStickyFooter = <M>(
       options.connections,
       options.youtubeFirstCommentEnabled,
       options.xPostsUnavailableOnPlan,
+      options.tiktokCreatorInfo,
+      {
+        ...(options.isLiveMode !== undefined ? { isLiveMode: options.isLiveMode } : {}),
+        ...(options.tiktokCreatorInfoError !== undefined
+          ? { tiktokCreatorInfoError: options.tiktokCreatorInfoError }
+          : {}),
+        ...(options.tiktokCreatorInfoStatus !== undefined
+          ? { tiktokCreatorInfoStatus: options.tiktokCreatorInfoStatus }
+          : {}),
+      },
     );
   const scheduleInputValue =
     draft.scheduledAtLocal ?? utcToLocalDateTimeInput(draft.scheduledAt, options.timeZone);
@@ -907,13 +1438,26 @@ export const ComposerView = <M>(
       options.connections,
       options.youtubeFirstCommentEnabled,
       options.xPostsUnavailableOnPlan,
+      options.tiktokCreatorInfo,
+      {
+        ...(options.isLiveMode !== undefined ? { isLiveMode: options.isLiveMode } : {}),
+        ...(options.tiktokCreatorInfoError !== undefined
+          ? { tiktokCreatorInfoError: options.tiktokCreatorInfoError }
+          : {}),
+        ...(options.tiktokCreatorInfoStatus !== undefined
+          ? { tiktokCreatorInfoStatus: options.tiktokCreatorInfoStatus }
+          : {}),
+      },
     );
   const checkCount = Math.max(1, issueCount + (xLinkBlocked ? 1 : 0));
   const connectedPlatforms = new Set(options.connections.map((item) => item.platform));
 
-  const youtubeFirstCommentEnabled = options.youtubeFirstCommentEnabled ?? true;
+  const youtubeFirstCommentEnabled = options.youtubeFirstCommentEnabled ?? false;
   const instagramSelected = draft.platforms.includes("instagram");
   const tiktokSelected = draft.platforms.includes("tiktok");
+  const youtubeSelected = draft.platforms.includes("youtube");
+  const tiktokOptions = draft.tiktokOptions ?? {};
+  const youtubeOptions = draft.youtubeOptions ?? {};
   const supportsThread = draft.platforms.includes("x") || draft.platforms.includes("bluesky");
   const activePreviewPlatform: SocialPlatform | null =
     options.previewPlatform !== null && draft.platforms.includes(options.previewPlatform)
@@ -1190,7 +1734,7 @@ export const ComposerView = <M>(
               tone: "info",
             }),
         ),
-      (instagramSelected || tiktokSelected) &&
+      (instagramSelected || tiktokSelected || youtubeSelected) &&
         PealCard(h, {
           children: [
             h.div.class("space-y-4").children(
@@ -1213,28 +1757,86 @@ export const ComposerView = <M>(
                   ),
                 ),
               tiktokSelected &&
-                h.div.class("space-y-2").children(
-                  h.span
-                    .class("block text-[13px] font-medium text-gray-700 dark:text-obsidian-200")
-                    .children("TikTok delivery mode"),
-                  h.div.children(
-                    PealSegmented(h, {
-                      ariaLabel: "TikTok delivery mode",
-                      items: [
-                        { children: ["Direct Post"], id: "directPost" as const },
-                        { children: ["Draft / Inbox Mode"], id: "draftInbox" as const },
-                      ],
-                      onSelect: options.onChangeTiktokMode,
-                      size: "md",
-                      value: draft.tiktokMode,
-                    }),
+                h.div.class("space-y-4").children(
+                  h.div.class("space-y-2").children(
+                    h.span
+                      .class("block text-[13px] font-medium text-gray-700 dark:text-obsidian-200")
+                      .children("TikTok delivery mode"),
+                    h.div.children(
+                      PealSegmented(h, {
+                        ariaLabel: "TikTok delivery mode",
+                        items: [
+                          { children: ["Direct Post"], id: "directPost" as const },
+                          { children: ["Draft / Inbox Mode"], id: "draftInbox" as const },
+                        ],
+                        onSelect: options.onChangeTiktokMode,
+                        size: "md",
+                        value: draft.tiktokMode,
+                      }),
+                    ),
                   ),
+                  draft.tiktokMode === "directPost" &&
+                    options.onChangeTiktokOptions !== undefined &&
+                    renderTikTokDirectPostPanel(h, {
+                      connections: options.connections,
+                      creatorInfo: options.tiktokCreatorInfo ?? null,
+                      ...(options.tiktokCreatorInfoError !== undefined
+                        ? { creatorInfoError: options.tiktokCreatorInfoError }
+                        : {}),
+                      ...(options.tiktokCreatorInfoStatus !== undefined
+                        ? { creatorInfoStatus: options.tiktokCreatorInfoStatus }
+                        : {}),
+                      ...(options.isLiveMode !== undefined
+                        ? { isLiveMode: options.isLiveMode }
+                        : {}),
+                      ...(options.onRetryTikTokCreatorInfo !== undefined
+                        ? { onRetryCreatorInfo: options.onRetryTikTokCreatorInfo }
+                        : {}),
+                      onUpdateTikTok: options.onChangeTiktokOptions,
+                      tiktokOptions,
+                    }),
                   PealCallout(h, {
-                    body: "Upload un-watermarked video. Direct posts are checked for public visibility after 5 min.",
-                    title: "TikTok visibility check",
+                    body: "Upload un-watermarked video. Direct posts require an explicit audience choice and are verified after publishing.",
+                    title: "TikTok publishing requirements",
                     tone: "info",
                   }),
                 ),
+              youtubeSelected &&
+                options.onChangeYoutubeOptions !== undefined &&
+                (() => {
+                  const onUpdateYouTube = options.onChangeYoutubeOptions;
+                  const currentPrivacy = youtubeOptions.privacy ?? "public";
+                  const youtubePrivacyLabels = {
+                    private: "Private",
+                    public: "Public",
+                    unlisted: "Unlisted",
+                  } as const;
+
+                  return h.div.class("space-y-2.5").children(
+                    h.span
+                      .class("block text-[13px] font-medium text-gray-700 dark:text-obsidian-200")
+                      .children("YouTube visibility"),
+                    h.div.children(
+                      PealSegmented(h, {
+                        ariaLabel: "YouTube visibility",
+                        items: (["public", "unlisted", "private"] as const).map((privacy) => ({
+                          children: [youtubePrivacyLabels[privacy]],
+                          id: privacy,
+                        })),
+                        onSelect: (privacy) => onUpdateYouTube({ ...youtubeOptions, privacy }),
+                        size: "md",
+                        value: currentPrivacy,
+                      }),
+                    ),
+                    PealSwitch(h, {
+                      checked: youtubeOptions.madeForKids === true,
+                      label: "Made for kids (COPPA audience setting)",
+                      name: "youtube-made-for-kids",
+                      onToggle: (checked) =>
+                        onUpdateYouTube({ ...youtubeOptions, madeForKids: checked }),
+                    }),
+                  );
+                })(),
             ),
           ],
           title: "Format options",

@@ -152,6 +152,7 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
         onOpenBillingPortal: AppMessage.OpenedBillingPortal(),
         onOpenCancelPlanModal: AppMessage.OpenedModal({ modal: "cancelPlan" }),
         onOpenConnectionsSettings: AppMessage.NavigatedToSettings({ page: "connections" }),
+        onOpenWithdrawModal: AppMessage.OpenedModal({ modal: "withdrawContract" }),
         onRemoveByoXApp: AppMessage.RemovedByoXApp(),
         onRemovePaymentMethod: AppMessage.RemovedPaymentMethod(),
         onSaveByoXApp: AppMessage.SavedByoXApp(),

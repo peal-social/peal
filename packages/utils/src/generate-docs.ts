@@ -647,7 +647,7 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
     {
       defaultDisplay: "—",
       purpose:
-        "BYO approved X Ads OAuth 1.0a Consumer Key (only active when `X_ADS_ENABLED=true`; note OAuth 1.0a retires `2027-03-31`).",
+        "BYO approved X Ads OAuth 1.0a Consumer Key (active unless `X_ADS_ENABLED=false`; note OAuth 1.0a retires `2027-03-31`).",
       requiredDisplay: "No",
       section: "socialAndAds",
     },
@@ -657,7 +657,7 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
     {
       defaultDisplay: "—",
       purpose:
-        "BYO approved X Ads OAuth 1.0a Consumer Secret (redacted; only active when `X_ADS_ENABLED=true`).",
+        "BYO approved X Ads OAuth 1.0a Consumer Secret (redacted; active unless `X_ADS_ENABLED=false`).",
       requiredDisplay: "No",
       section: "socialAndAds",
     },
@@ -665,9 +665,9 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
   [
     "X_ADS_ENABLED",
     {
-      defaultDisplay: "`false`",
+      defaultDisplay: "`true`",
       purpose:
-        "Fail-closed feature gate for conditional X Ads REST v12 integration (`true` enables BYO OAuth 1.0a X Ads routes and adapter).",
+        "Feature gate for X Ads REST v12 integration (enabled by default; requires `X_ADS_CONSUMER_KEY` and `X_ADS_CONSUMER_SECRET`; set `false` to disable).",
       requiredDisplay: "No",
       section: "socialAndAds",
     },

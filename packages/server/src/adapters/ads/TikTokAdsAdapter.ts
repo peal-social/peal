@@ -344,7 +344,7 @@ export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwo
         "tiktok",
         input.proposedDailyBudgetCents,
         input.proposedValue,
-      ).pipe(Effect.orElseSucceed(() => 5000));
+      );
       const budgetDecimal = minorUnitsToMajorDecimal(budgetMinor, currency);
       const raw = yield* runTikTokDistilled(
         creds,

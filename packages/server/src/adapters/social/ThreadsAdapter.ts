@@ -2,9 +2,10 @@ import * as ThreadsCredentials from "@distilled.cloud/meta-threads/Credentials";
 import {
   createUserThreads,
   createUserThreadsPublish,
+  getContainer,
   getMedia,
   getMediaInsights,
-  listProfilePosts,
+  listUserThreads,
 } from "@distilled.cloud/meta-threads/meta-threads";
 import * as ThreadsRetry from "@distilled.cloud/meta-threads/Retry";
 import * as Clock from "effect/Clock";
@@ -52,10 +53,10 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
       "threads",
       creds,
       httpClient,
-      listProfilePosts({
+      listUserThreads({
         fields: ["id", "permalink", "shortcode", "timestamp"],
         limit,
-        username: credentials.handle.replace(/^@/, ""),
+        threads_user_id: credentials.externalAccountId,
       }),
     );
 
@@ -131,32 +132,42 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
 
     const pollContainer = (id: string) =>
       pollUntilReady<undefined>({
-        label: `Threads video container ${id}`,
+        label: `Threads media container ${id}`,
         platform: "threads",
         poll: () =>
           runPrePublishDistilled(
             "threads",
             creds,
             httpClient,
-            getMedia({
-              fields: ["id", "status"],
-              threads_media_id: id,
+            getContainer({
+              fields: ["id", "status", "error_message"],
+              threads_container_id: id,
             }),
           ).pipe(
             Effect.flatMap(
               (statusRes): Effect.Effect<PollStepResult<undefined>, SocialAdapterError> => {
-                const status = Option.getOrUndefined(
-                  Schema.decodeUnknownOption(Schema.Struct({ status: Schema.String }))(statusRes),
-                )?.status;
+                const decoded = Option.getOrUndefined(
+                  Schema.decodeUnknownOption(
+                    Schema.Struct({
+                      error_message: Schema.optional(Schema.String),
+                      status: Schema.String,
+                    }),
+                  )(statusRes),
+                );
+                const status = decoded?.status;
                 if (status === "FINISHED" || status === "PUBLISHED") {
                   return Effect.succeed({ _tag: "done", value: undefined });
                 }
                 if (status === "ERROR" || status === "EXPIRED") {
+                  const errDetail =
+                    decoded?.error_message !== undefined && decoded.error_message.length > 0
+                      ? ` (${decoded.error_message})`
+                      : "";
                   return Effect.fail(
                     new SocialAdapterError({
                       kind: "media_rejected",
                       platform: "threads",
-                      reason: `Threads video container ${id} failed processing with status=${status}`,
+                      reason: `Threads media container ${id} failed processing with status=${status}${errDetail}`,
                     }),
                   );
                 }
@@ -179,6 +190,7 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
             creds,
             httpClient,
             createUserThreads({
+              ...(!isVideo && item.altText !== undefined ? { alt_text: item.altText } : {}),
               ...(isVideo ? { video_url: item.url } : { image_url: item.url }),
               is_carousel_item: true,
               media_type: isVideo ? "VIDEO" : "IMAGE",
@@ -226,7 +238,10 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
         httpClient,
         createUserThreads({
           ...(mediaType === "IMAGE" && firstMedia !== undefined
-            ? { image_url: firstMedia.url }
+            ? {
+                ...(firstMedia.altText !== undefined ? { alt_text: firstMedia.altText } : {}),
+                image_url: firstMedia.url,
+              }
             : {}),
           ...(mediaType === "VIDEO" && firstMedia !== undefined
             ? { video_url: firstMedia.url }
@@ -248,7 +263,7 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
       });
     }
 
-    if (input.media.some((item) => item.mimeType.startsWith("video/"))) {
+    if (mediaType !== "TEXT") {
       yield* pollContainer(containerId);
     }
 

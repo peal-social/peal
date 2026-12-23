@@ -52,6 +52,11 @@ import { isSafeMediaObjectKey, resolveMediaPublicUrl } from "../media/MediaStora
 import type { PublicHttpShape } from "../outbound/PublicHttp.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
 import { revokeTikTokAdsTokenIfUnused } from "./oauth/tiktokAdsToken.ts";
+import {
+  revokeGoogleOAuthToken,
+  revokeTikTokOrganicToken,
+  revokeXOAuthToken,
+} from "./oauth/tokenRevocation.ts";
 
 export class DomainSyncError extends Schema.TaggedError<
   DomainSyncError,
@@ -750,6 +755,17 @@ const syncCommandCore = (input: {
             DisconnectSocialAccountSchemas,
             encoding,
           );
+          const stored = Option.isSome(maybeVault)
+            ? yield* maybeVault.value
+                .getSocialCredential(data.socialAccountId, { workspaceId: data.workspaceId })
+                .pipe(Effect.option)
+            : Option.none();
+          const byoXApp =
+            Option.isSome(stored) && stored.value.platform === "x" && Option.isSome(maybeVault)
+              ? yield* maybeVault.value
+                  .getByoXAppCredentials(data.workspaceId)
+                  .pipe(Effect.orElseSucceed(() => null))
+              : null;
           yield* whenPresent(maybeVault, (vault) =>
             retryTransientSync(() =>
               vault
@@ -757,6 +773,12 @@ const syncCommandCore = (input: {
                 .pipe(Effect.mapError(mapSyncError(commandName, "deleteCredential failed"))),
             ),
           );
+          yield* revokeDisconnectedSocialTokenUpstream({
+            byoXApp,
+            config,
+            maybePublicHttp,
+            stored,
+          });
         }),
       ),
       Match.when("DisconnectAdAccount", () =>
@@ -780,20 +802,25 @@ const syncCommandCore = (input: {
                 .pipe(Effect.mapError(mapSyncError(commandName, "deleteCredential failed"))),
             ),
           );
-          if (
-            Option.isSome(stored) &&
-            stored.value.network === "tiktok" &&
-            Option.isSome(maybeVault) &&
-            Option.isSome(maybeStore) &&
-            Option.isSome(maybePublicHttp)
-          ) {
-            yield* revokeTikTokAdsTokenIfUnused({
-              accessToken: stored.value.credentials.accessToken,
-              config,
-              publicHttp: maybePublicHttp.value,
-              store: maybeStore.value,
-              vault: maybeVault.value,
-            });
+          if (Option.isSome(stored) && Option.isSome(maybePublicHttp)) {
+            if (
+              stored.value.network === "tiktok" &&
+              Option.isSome(maybeVault) &&
+              Option.isSome(maybeStore)
+            ) {
+              yield* revokeTikTokAdsTokenIfUnused({
+                accessToken: stored.value.credentials.accessToken,
+                config,
+                publicHttp: maybePublicHttp.value,
+                store: maybeStore.value,
+                vault: maybeVault.value,
+              });
+            } else if (stored.value.network === "google") {
+              yield* revokeGoogleOAuthToken({
+                publicHttp: maybePublicHttp.value,
+                token: stored.value.refreshToken ?? stored.value.credentials.accessToken,
+              });
+            }
           }
         }),
       ),
@@ -1027,6 +1054,53 @@ const syncCommandCore = (input: {
  * into `OperationalStore`, `TokenVault`, and `Mailer`, retrying transient failures
  * with bounded backoff and failing explicitly with `DomainSyncError` if sync still fails.
  */
+const revokeDisconnectedSocialTokenUpstream = (input: {
+  readonly byoXApp: {
+    readonly clientId: string;
+    readonly clientSecret: Redacted.Redacted<string>;
+  } | null;
+  readonly config: ServerConfig["Service"];
+  readonly maybePublicHttp: Option.Option<PublicHttp["Service"]>;
+  readonly stored: Option.Option<{
+    readonly credentials: { readonly accessToken: Redacted.Redacted<string> };
+    readonly platform: string;
+    readonly refreshToken: Redacted.Redacted<string> | null;
+  }>;
+}): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    if (Option.isNone(input.stored) || Option.isNone(input.maybePublicHttp)) {
+      return;
+    }
+
+    const { credentials, platform, refreshToken } = input.stored.value;
+    if (platform === "youtube") {
+      yield* revokeGoogleOAuthToken({
+        publicHttp: input.maybePublicHttp.value,
+        token: refreshToken ?? credentials.accessToken,
+      });
+    } else if (platform === "tiktok") {
+      yield* revokeTikTokOrganicToken({
+        accessToken: credentials.accessToken,
+        config: input.config,
+        publicHttp: input.maybePublicHttp.value,
+      });
+    } else if (platform === "x") {
+      yield* revokeXOAuthToken({
+        byoXApp:
+          input.byoXApp !== null
+            ? {
+                clientId: input.byoXApp.clientId,
+                clientSecret: Redacted.value(input.byoXApp.clientSecret),
+              }
+            : null,
+        config: input.config,
+        publicHttp: input.maybePublicHttp.value,
+        token: refreshToken ?? credentials.accessToken,
+        tokenTypeHint: refreshToken !== null ? "refresh_token" : "access_token",
+      });
+    }
+  });
+
 export const syncDomainCommandPayload = (input: {
   readonly actorEmail?: string;
   readonly actorUserId?: string;

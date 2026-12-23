@@ -84,9 +84,11 @@ const parseCapabilityState = (
 /**
  * Pure capabilities resolver:
  * - Self-host (`billingEnabled === false` or PostHog unconfigured): fail-open (`ga_cloud`)
- *   for social & core ads platforms, keeping X Ads strictly `disabled` unless `X_ADS_ENABLED=true`.
+ *   for social & core ads platforms; X Ads is `byo_only` when enabled and configured with
+ *   `X_ADS_CONSUMER_KEY` + `X_ADS_CONSUMER_SECRET` (otherwise `disabled`).
  * - Cloud (`billingEnabled === true`): fail-closed Day-1 defaults (`bluesky=ga_cloud`,
- *   `x=byo_only`, `x` ads=`disabled`, others=`beta_testers`), optionally overridden by PostHog flags.
+ *   `x=byo_only`, `x` ads=`byo_only` when configured else `disabled`, others=`beta_testers`),
+ *   optionally overridden by PostHog flags.
  */
 export const buildCapabilitiesFromConfig = (
   config: ServerConfigValues,
@@ -100,7 +102,11 @@ export const buildCapabilitiesFromConfig = (
     ? "ga_cloud"
     : "beta_testers";
   const xSocialDefault: PlatformCapabilityState = selfHostFailOpenApplied ? "ga_cloud" : "byo_only";
-  const xAdsDefault: PlatformCapabilityState = config.xAdsEnabled ? "byo_only" : "disabled";
+  const xAdsConfigured =
+    config.xAdsEnabled &&
+    Option.isSome(config.xAdsConsumerKey) &&
+    Option.isSome(config.xAdsConsumerSecret);
+  const xAdsDefault: PlatformCapabilityState = xAdsConfigured ? "byo_only" : "disabled";
 
   const pick = (key: string, fallback: PlatformCapabilityState): PlatformCapabilityState =>
     selfHostFailOpenApplied ? fallback : parseCapabilityState(flagOverrides?.[key], fallback);
@@ -128,14 +134,15 @@ export const buildCapabilitiesFromConfig = (
       },
       x: {
         apiVersion: "v12",
-        flagState: config.xAdsEnabled ? pick("ads_x", xAdsDefault) : "disabled",
+        flagState: xAdsConfigured ? pick("ads_x", xAdsDefault) : "disabled",
         nativeDryRun: false,
         pausedByDefault: true,
-        ...(config.xAdsEnabled
+        ...(xAdsConfigured
           ? {}
           : {
-              reason:
-                "X_ADS_ENABLED=false; requires manually approved BYO OAuth 1.0a X Ads app (OAuth 1.0a retires 2027-03-31).",
+              reason: config.xAdsEnabled
+                ? "Requires X_ADS_CONSUMER_KEY and X_ADS_CONSUMER_SECRET for BYO OAuth 1.0a X Ads (OAuth 1.0a retires 2027-03-31)."
+                : "X_ADS_ENABLED=false; requires manually approved BYO OAuth 1.0a X Ads app (OAuth 1.0a retires 2027-03-31).",
             }),
       },
     },

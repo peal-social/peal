@@ -311,7 +311,12 @@ const makePlantedNonAtomicFingerprintStoreLayer = (): Layer.Layer<OperationalSto
       // instead of atomic Ref.modify / PostgreSQL ON CONFLICT DO NOTHING.
       const seenFingerprints = new Map<
         string,
-        { readonly confirmed: boolean; readonly expiresAtMs: number; readonly postId: string }
+        {
+          readonly confirmed: boolean;
+          readonly expiresAtMs: number;
+          readonly postId: string;
+          readonly targetId: string;
+        }
       >();
 
       return {
@@ -326,15 +331,22 @@ const makePlantedNonAtomicFingerprintStoreLayer = (): Layer.Layer<OperationalSto
                 confirmed: existing.confirmed,
                 duplicate: true,
                 existingPostId: existing.postId,
+                existingTargetId: existing.targetId,
               };
             }
             seenFingerprints.set(input.fingerprint, {
               confirmed: false,
               expiresAtMs: INITIAL_NOW_MS + input.ttlMs,
               postId: input.postId,
+              targetId: input.targetId,
             });
 
-            return { confirmed: false, duplicate: false, existingPostId: null };
+            return {
+              confirmed: false,
+              duplicate: false,
+              existingPostId: null,
+              existingTargetId: null,
+            };
           }),
         confirmPublishFingerprint: (_workspaceId, _accountRefId, fingerprint) =>
           Effect.sync(() => {

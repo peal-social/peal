@@ -208,6 +208,9 @@ export const modalClosePatch = {
   revealTokenValue: "",
   twoFactorSetupCode: "",
   twoFactorSetupError: null,
+  withdrawConsumerEmail: "",
+  withdrawConsumerName: "",
+  withdrawError: null,
 };
 
 export const overlayClosePatch = {
@@ -767,10 +770,12 @@ export const postToDraft = (post: SamplePost, timeZone = "UTC"): ComposerDraft =
     text: post.text,
     threadFollowUp: post.threadFollowUp,
     tiktokMode: post.tiktokMode,
+    ...(post.tiktokOptions !== undefined ? { tiktokOptions: post.tiktokOptions } : {}),
     title: draftTitle,
     xLinkCapConfirmed: false,
     xOverrideText: post.xOverrideText,
     xThreadFollowUpOverride: post.xThreadFollowUpOverride ?? null,
+    ...(post.youtubeOptions !== undefined ? { youtubeOptions: post.youtubeOptions } : {}),
   };
 };
 

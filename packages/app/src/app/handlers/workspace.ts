@@ -24,6 +24,7 @@ import {
   RenameWorkspaceCommand,
   RevokeInvitationCommand,
   StartBillingCheckoutCommand,
+  WithdrawBillingContractCommand,
 } from "../AppCommands.ts";
 import {
   activeWorkspaceOf,
@@ -52,9 +53,11 @@ import {
   isComposerDraftDirty,
   isLiveMutating,
   makeHydrateWorkspaceCmd,
+  maybePrepareTikTokCreatorInfoForDraft,
   mergeHydratedWorkspace,
   needsWorkspaceHydration,
   persistWorkspaceLocalMeta,
+  resetTikTokCreatorInfoPatch,
   syncDraftsForWorkspace,
 } from "./shared.ts";
 
@@ -320,6 +323,142 @@ export const workspaceHandlers = {
     $: AppUpdate<"ChangedDeleteWorkspaceSlug">,
     { value }: AppMsg<"ChangedDeleteWorkspaceSlug">,
   ) => $.evolve({ deleteWorkspaceSlugConfirm: value }),
+
+  ChangedWithdrawEmail: (
+    $: AppUpdate<"ChangedWithdrawEmail">,
+    { value }: AppMsg<"ChangedWithdrawEmail">,
+  ) => $.evolve({ withdrawConsumerEmail: value, withdrawError: null }),
+
+  ChangedWithdrawName: (
+    $: AppUpdate<"ChangedWithdrawName">,
+    { value }: AppMsg<"ChangedWithdrawName">,
+  ) => $.evolve({ withdrawConsumerName: value, withdrawError: null }),
+
+  ConfirmedWithdrawContract: ($: AppUpdate<"ConfirmedWithdrawContract">) => {
+    const consumerName = $.model.withdrawConsumerName.trim();
+    const consumerEmail = $.model.withdrawConsumerEmail.trim();
+    if (consumerName.length === 0 || consumerEmail.length === 0) {
+      return $.evolve({
+        withdrawError: "Enter your full name and email address to confirm withdrawal.",
+      });
+    }
+
+    const workspace = activeWorkspaceOf($.model.snapshot);
+
+    if (!isLiveMutating($.model)) {
+      const seq = $.model.nextSeq;
+
+      return $.evolve({
+        ...modalClosePatch,
+        nextSeq: seq + 1,
+        snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
+          ...ws,
+          billingCancelled: false,
+          planTier: "free" as const,
+        })),
+        toasts: appendToast(
+          $.model.toasts,
+          seq,
+          `Withdrawal confirmed — acknowledgment sent to ${consumerEmail}`,
+          "success",
+        ),
+      });
+    }
+
+    if ($.model.modalSubmitting) {
+      return $.model;
+    }
+
+    return $.evolve({
+      modalSubmitting: true,
+      submittingModalWorkspaceId: workspace.id,
+      withdrawError: null,
+    }).run(
+      WithdrawBillingContractCommand.make({
+        consumerEmail,
+        consumerName,
+        workspaceId: workspace.id,
+      }).pipe(
+        Command.map((res) =>
+          AppMessage.ContractWithdrawnRemote({
+            acknowledgedEmail: res.acknowledgedEmail,
+            emailDelivered: res.emailDelivered,
+            error: res.error,
+            ok: res.ok,
+            referenceId: res.referenceId,
+            refundedCents: res.refundedCents,
+            workspaceId: workspace.id,
+          }),
+        ),
+      ),
+    );
+  },
+
+  ContractWithdrawnRemote: (
+    $: AppUpdate<"ContractWithdrawnRemote">,
+    {
+      acknowledgedEmail,
+      emailDelivered,
+      error,
+      ok,
+      referenceId,
+      refundedCents,
+      workspaceId,
+    }: AppMsg<"ContractWithdrawnRemote">,
+  ) => {
+    const isTargetActive = activeWorkspaceOf($.model.snapshot).id === workspaceId;
+    const clearSubmit = clearModalSubmittingForWorkspace($.model, workspaceId, isTargetActive);
+    if (!ok) {
+      const errorMsg = error ?? "Unable to complete withdrawal request.";
+      if (!isTargetActive) {
+        const seq = $.model.nextSeq;
+
+        return $.evolve({
+          ...clearSubmit,
+          nextSeq: seq + 1,
+          toasts: appendToast($.model.toasts, seq, errorMsg, "danger"),
+        });
+      }
+
+      return $.evolve({
+        ...clearSubmit,
+        withdrawError: errorMsg,
+      });
+    }
+
+    captureAppEvent("subscription_cancelled");
+    const seq = $.model.nextSeq;
+    const refundSummary =
+      refundedCents > 0 ? ` · $${(refundedCents / 100).toFixed(2)} USD refunded` : "";
+    const refPart = referenceId !== null ? ` (${referenceId})` : "";
+    let deliveryPart = "";
+    if (acknowledgedEmail !== null) {
+      deliveryPart = emailDelivered
+        ? ` — receipt sent to ${acknowledgedEmail}`
+        : ` — save this reference; acknowledgment email to ${acknowledgedEmail} could not be sent`;
+    }
+
+    return $.evolve({
+      ...clearSubmit,
+      ...(isTargetActive ? modalClosePatch : {}),
+      nextSeq: seq + 1,
+      snapshot: updateActiveWorkspace($.model.snapshot, (ws) =>
+        ws.id === workspaceId
+          ? {
+              ...ws,
+              billingCancelled: false,
+              planTier: "free" as const,
+            }
+          : ws,
+      ),
+      toasts: appendToast(
+        $.model.toasts,
+        seq,
+        `Withdrawal confirmed${refPart}${refundSummary}${deliveryPart}`,
+        emailDelivered ? "success" : "warning",
+      ),
+    });
+  },
 
   ChangedInviteEmail: (
     $: AppUpdate<"ChangedInviteEmail">,
@@ -1074,22 +1213,34 @@ export const workspaceHandlers = {
       params: { workspace: target.slug },
       search: { view: $.model.publishViewMode },
     }).pipe(Command.asNoop);
-    const shouldHydrate = isLiveMutating($.model) && workspaceChanged && target.id.length > 0;
-    const hydration = shouldHydrate ? allocateWorkspaceHydration($.model, target.id) : undefined;
+    const hydration =
+      isLiveMutating($.model) && workspaceChanged && target.id.length > 0
+        ? allocateWorkspaceHydration($.model, target.id)
+        : undefined;
     const switchedDraft = workspaceChanged
       ? makeDefaultComposerDraft(target.connections, target.timezone)
       : undefined;
-    const next = $.evolve({
-      ...modalClosePatch,
-      commandPaletteOpen: false,
-      commandQuery: "",
-      ...(switchedDraft !== undefined
+    const switchedDraftPatch =
+      switchedDraft !== undefined
         ? {
             composerBaselineDraft: switchedDraft,
             composerDraft: switchedDraft,
             composerPreviewPlatform: null,
           }
-        : {}),
+        : {};
+    const tiktokSwitchLoad = maybePrepareTikTokCreatorInfoForDraft(
+      workspaceChanged,
+      $.model,
+      target,
+      switchedDraft ?? $.model.composerDraft,
+      { forceReload: true },
+    );
+    const next = $.evolve({
+      ...modalClosePatch,
+      commandPaletteOpen: false,
+      commandQuery: "",
+      ...switchedDraftPatch,
+      ...tiktokSwitchLoad.patch,
       composerSavedNotice: null,
       modalSubmitting: false,
       openFilterBarMenu: null,
@@ -1105,9 +1256,14 @@ export const workspaceHandlers = {
       ...syncDraftsForWorkspace(target),
     });
 
-    return hydration !== undefined
-      ? next.run(navCmd, makeHydrateWorkspaceCmd($.model, target, hydration.hydrationSeq, true))
-      : next.run(navCmd);
+    const optionalCmds = [
+      hydration !== undefined
+        ? makeHydrateWorkspaceCmd($.model, target, hydration.hydrationSeq, true)
+        : null,
+      tiktokSwitchLoad.cmd,
+    ].filter((cmd) => cmd !== null);
+
+    return next.run(navCmd, ...optionalCmds);
   },
 
   ToggledMembersDisplayProp: (
@@ -1258,6 +1414,7 @@ export const workspaceHandlers = {
       adMonthlyCeilingDrafts: {},
       composerPreviewPlatform: null,
       composerSavedNotice: null,
+      ...resetTikTokCreatorInfoPatch,
       erasureCompleted: true,
       modalSubmitting: false,
       nextSeq: seq + 1,
@@ -1333,8 +1490,17 @@ export const workspaceHandlers = {
       wasRollback,
     );
 
-    return $.evolve({
+    const effectiveDraft = draftPatch.composerDraft ?? $.model.composerDraft;
+    const tiktokHydratedLoad = maybePrepareTikTokCreatorInfoForDraft(
+      isTargetActive,
+      $.model,
+      merged,
+      effectiveDraft,
+    );
+
+    const nextState = $.evolve({
       ...draftPatch,
+      ...tiktokHydratedLoad.patch,
       ...warningPatch,
       snapshot: {
         ...$.model.snapshot,
@@ -1342,5 +1508,7 @@ export const workspaceHandlers = {
       },
       staleWorkspaceIds: nextStaleWorkspaceIds,
     });
+
+    return tiktokHydratedLoad.cmd !== null ? nextState.run(tiktokHydratedLoad.cmd) : nextState;
   },
 };

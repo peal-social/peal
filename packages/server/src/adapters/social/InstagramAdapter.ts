@@ -65,7 +65,15 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
     });
 
     const mediaList = yield* listIGUserMedia({
-      fields: ["id", "permalink", "shortcode", "timestamp", "like_count", "comments_count"],
+      fields: [
+        "id",
+        "media_type",
+        "permalink",
+        "shortcode",
+        "timestamp",
+        "like_count",
+        "comments_count",
+      ],
       ig_user_id: credentials.externalAccountId,
       limit,
     }).pipe(
@@ -225,7 +233,8 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
             httpClient,
             createIGUserMedia({
               ig_user_id: igUserId,
-              ...(isVideo ? { video_url: item.url } : { image_url: item.url }),
+              ...(!isVideo && item.altText !== undefined ? { alt_text: item.altText } : {}),
+              ...(isVideo ? { media_type: "VIDEO", video_url: item.url } : { image_url: item.url }),
               is_carousel_item: true,
             }),
           ).pipe(
