@@ -502,7 +502,6 @@ describe("Platform compliance UI and branding invariants", () => {
             WorkspaceBillingSettingsView(h, {
               onChangePlanTier: () => ProbeMessage.Noop(),
               onChangeXBillingMode: () => ProbeMessage.Noop(),
-              onChangeXMonthlyCapDollars: () => ProbeMessage.Noop(),
               onOpenCancelPlanModal: ProbeMessage.Noop(),
               onOpenWithdrawModal: ProbeMessage.Noop(),
               onRemovePaymentMethod: ProbeMessage.Noop(),

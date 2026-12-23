@@ -17,7 +17,7 @@ export const XBillingMode = Schema.Literals([
   "byoApp",
 ]).annotate({
   description:
-    "How a workspace handles X API publishing costs beyond its included monthly standard-post allowance.",
+    "How a workspace publishes to X: includedAllowance uses the plan's monthly posts, byoApp uses its own X app. atCostCapped is retired and behaves like includedAllowance.",
   identifier: "XBillingMode",
 });
 export type XBillingMode = typeof XBillingMode.Type;
@@ -202,22 +202,6 @@ export const isXPostingUnavailableOnPlan = (input: {
     entitlementsFor(input.tier, input.billingEnabled).includedMonthlyStandardXPosts === 0,
   );
 
-/**
- * Returns `true` when a workspace is eligible to bill X overages under `atCostCapped`:
- * the workspace must be on a paid plan (`tier !== "free"`) with a saved payment method
- * (`hasPaymentMethod === true`) and have `xBillingMode === "atCostCapped"`.
- */
-export const canUseAtCostCappedX = (input: {
-  readonly hasPaymentMethod: boolean;
-  readonly tier: PlanTier;
-  readonly xBillingMode: XBillingMode;
-}): boolean =>
-  Boolean.every([
-    input.xBillingMode === "atCostCapped",
-    input.tier !== "free",
-    input.hasPaymentMethod,
-  ]);
-
 /** Returns the UTC calendar month key (`YYYY-MM`) for a `DateTime.Utc` or epoch millisecond timestamp. */
 export const utcYearMonth = (now: DateTime.Utc | number): string => {
   const utc = Predicate.isNumber(now) ? DateTime.makeUnsafe(now) : now;
@@ -280,7 +264,8 @@ const agencyStandardXAllowance = planRateCard.agency.includedMonthlyStandardXPos
 const scaleStandardXAllowance = planRateCard.scale.includedMonthlyStandardXPosts ?? 0;
 
 /**
- * Computes the whole-cent pass-through charge for publishing `postCount` standard X posts
+ * Computes what `postCount` standard X posts past the plan's allowance would cost Peal, in whole
+ * cents. Peal doesn't sell them, so anything above 0 means the posts are blocked
  * (e.g. a single post or multi-part X thread) starting from `standardPostsUsed`.
  * Uses integer cent ceilings (`Math.ceil(1.5) = 2` cents per over-allowance standard post);
  * Cloud link posts are hard-blocked via `isXLinkPostBlocked` before reaching this calculation.

@@ -319,10 +319,6 @@ const xModeLabel = (mode: XBillingMode): string => {
     return "Included allowance";
   }
 
-  if (mode === "atCostCapped") {
-    return "At-cost (capped)";
-  }
-
   return "BYO X App";
 };
 
@@ -1362,8 +1358,6 @@ interface WorkspaceBillingViewOptions<M> {
   readonly onChangeByoXClientSecret?: (value: string) => M;
   readonly onChangePlanTier: (tier: PlanTier) => M;
   readonly onChangeXBillingMode: (mode: XBillingMode) => M;
-  readonly onChangeXMonthlyCapDollars: (dollars: string) => M;
-  readonly onCommitXMonthlyCap?: M;
   readonly onOpenBillingPortal?: M;
   readonly onOpenCancelPlanModal: M;
   readonly onOpenConnectionsSettings?: M;
@@ -1373,7 +1367,6 @@ interface WorkspaceBillingViewOptions<M> {
   readonly onSaveByoXApp?: M;
   readonly serverBillingEnabled?: boolean | null;
   readonly workspace: SampleWorkspace;
-  readonly xMonthlyCapDraft?: string;
 }
 
 const byoXReconnectBannerCopy = (count: number) => ({
@@ -1647,8 +1640,6 @@ export const WorkspaceBillingSettingsView = <M>(
     xIncluded: current.includedMonthlyStandardXPosts,
     xPostsUsedThisMonth: workspace.xPostsUsedThisMonth,
   });
-  const xCapValue =
-    options.xMonthlyCapDraft ?? String(Math.round(workspace.xMonthlyCapCents / 100));
 
   return h.div.class("space-y-6").children(
     // 1. Current Plan & 2-Column Usage Summary Cards
@@ -1680,7 +1671,7 @@ export const WorkspaceBillingSettingsView = <M>(
       ],
       description: isSelfHosted
         ? "Running self-hosted AGPL-3.0 mode with $0 Peal subscription charges and unlimited seats."
-        : "Billed monthly in USD, plus VAT where it applies. Unlimited team seats.",
+        : "Billed monthly in USD, plus tax where it applies. Unlimited team seats.",
       fullWidth: true,
       headerAction: [
         PealBadge(h, {
@@ -1779,36 +1770,16 @@ export const WorkspaceBillingSettingsView = <M>(
           h.div.children(
             PealSegmented(h, {
               ariaLabel: "How this workspace pays for X posts",
-              items: (["includedAllowance", "atCostCapped", "byoApp"] as const).map((mode) => ({
+              items: (["includedAllowance", "byoApp"] as const).map((mode) => ({
                 children: [xModeLabel(mode)],
                 id: mode,
               })),
               onSelect: options.onChangeXBillingMode,
               size: "md",
-              value: workspace.xBillingMode,
+              value: workspace.xBillingMode === "byoApp" ? "byoApp" : "includedAllowance",
             }),
           ),
-          workspace.xBillingMode === "atCostCapped" &&
-            h.div.class("flex flex-wrap items-end gap-2").children(
-              h.div.class("min-w-0 flex-1").children(
-                PealInput(h, {
-                  hint: `Hard monthly ceiling (${formatUsdCents(workspace.xMonthlyCapCents)}/mo) for over-allowance standard X posts ($0.015/post). Outbound link posts ($0.20) remain blocked on Peal Cloud.`,
-                  id: "x-monthly-cap",
-                  label: "Monthly X pass-through cap (USD)",
-                  onInput: options.onChangeXMonthlyCapDollars,
-                  type: "number",
-                  value: xCapValue,
-                }),
-              ),
-              options.onCommitXMonthlyCap !== undefined &&
-                PealButton(h, {
-                  children: ["Save cap"],
-                  onPress: options.onCommitXMonthlyCap,
-                  size: "sm",
-                  variant: "secondary",
-                }),
-            ),
-          workspace.xBillingMode === "includedAllowance" &&
+          workspace.xBillingMode !== "byoApp" &&
             h.p.class("text-xs text-muted-foreground").children(includedModeCopy),
           showByoXAppSection && renderByoXAppSection(h, options),
         ),

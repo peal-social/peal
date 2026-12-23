@@ -1110,20 +1110,13 @@ export const BillingRoutes = HttpRouter.use(
         }
 
         const session = yield* CreateCheckoutSession({
-          // Peal bills in USD only. Adaptive Pricing would show euros and add a conversion fee.
-          adaptive_pricing: { enabled: false },
-          // Stripe adds VAT only where Peal is registered, so US customers pay the listed price.
-          automatic_tax: { enabled: true },
           cancel_url: cancelUrl,
           client_reference_id: workspaceId,
-          // Stripe refuses tax for a returning customer unless Checkout may save the new address.
-          ...(existingCustomerId !== null
-            ? {
-                customer: existingCustomerId,
-                customer_update: { address: "auto" as const, name: "auto" as const },
-              }
-            : {}),
+          ...(existingCustomerId !== null ? { customer: existingCustomerId } : {}),
           line_items: [{ price: priceIdOpt.value, quantity }],
+          // Stripe is the merchant of record: it charges, files and pays sales tax and VAT in 80+
+          // countries. It sets the currency, tax and address options, and refuses them from us.
+          managed_payments: { enabled: true },
           metadata: {
             planTier: body.tier,
             workspaceId,
@@ -1136,8 +1129,6 @@ export const BillingRoutes = HttpRouter.use(
             },
           },
           success_url: successUrl,
-          // An EU business that enters its VAT number accounts for the VAT itself.
-          tax_id_collection: { enabled: true },
         }).pipe(
           Effect.provide(activeStripeCreds),
           Effect.provideService(HttpClient.HttpClient, publicHttp.client),

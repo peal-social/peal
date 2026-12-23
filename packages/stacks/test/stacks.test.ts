@@ -98,6 +98,8 @@ const assertValidStripeBillingPortals = (
   resources: Record<string, Alchemy.ResourceLike>,
 ) => {
   const expectedPriceIds = ["PealAgencyPrice", "PealProPrice", "PealScalePrice"] as const;
+  // Managed Payments refuses to sell a product without an eligible tax code.
+  assert.equal(readProp(resources, "PealCloudProduct", "taxCode"), "txcd_10103001");
 
   for (const priceId of expectedPriceIds) {
     assert.deepEqual(
@@ -627,7 +629,6 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           devIds.includes("PealStripeTaxSettings"),
           "non-prod stages must not contend on account-global Stripe.TaxSettings",
         );
-        assert.isFalse(devIds.includes("PealFrenchVat"));
         assert.isFalse(devIds.includes("PealPublishQueue"));
         assert.isFalse(devIds.includes("PealPublishDlq"));
         assertValidStripeBillingPortals("staging", devCompiled.resources);
@@ -818,9 +819,6 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
 
         const prodIds = Object.keys(prodCompiled.resources);
         assert.isTrue(prodIds.includes("PealStripeTaxSettings"));
-        assert.deepEqual(readProp(prodCompiled.resources, "PealFrenchVat", "countryOptions"), {
-          fr: { standard: { placeOfSupplyScheme: "small_seller" }, type: "standard" },
-        });
         assert.equal(prodCompiled.resources["PealPostgresData"]?.RemovalPolicy, "protect");
         assert.equal(prodCompiled.resources["PealMediaBucket"]?.RemovalPolicy, "protect");
 

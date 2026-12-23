@@ -1761,7 +1761,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
   );
 
   it.live(
-    "R2-F4 & R2-F2: X pre-check counts firstComment against allowance and treats ineligible atCostCapped as includedAllowance",
+    "R2-F4 & R2-F2: X pre-check counts firstComment against allowance and blocks posts past it on every plan",
     () => {
       let xTweetCreates = 0;
       const fakeHttp = PublicHttpFake((req) => {
@@ -1936,7 +1936,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
         });
         expect(ent28?.xStandardPostsUsed).toBe(200);
 
-        // Scenario 3: Downgraded Free workspace with stale `atCostCapped` -> blocked before XAdapter!
+        // Scenario 3: Downgraded Free workspace -> blocked before XAdapter!
         const wsIneligibleFree = yield* seedWorkspaceAccounts({
           platforms: ["x"],
           workspaceId: "ws_r2_x_ineligible_free",
@@ -1951,14 +1951,6 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
             workspaceId: wsIneligibleFree.wsId,
           }),
           { headers: sysHeaders },
-        );
-        yield* peal.ConfigureXGuardrail(
-          new ConfigureXGuardrail({
-            mode: "atCostCapped",
-            monthlyCapCents: 1_000,
-            workspaceId: wsIneligibleFree.wsId,
-          }),
-          { headers: wsIneligibleFree.ownerHeaders },
         );
         yield* peal.ChangePlanTier(
           new ChangePlanTier({
@@ -1976,7 +1968,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
         yield* peal.CreatePost(
           new CreatePost({
             idempotencyKey: "idem_r2_x_ineligible_free",
-            parts: [{ mediaIds: [], text: "Should be blocked despite stale free atCostCapped" }],
+            parts: [{ mediaIds: [], text: "Free has no X posts" }],
             postId: postIneligibleFree,
             targets: [
               {
@@ -2004,7 +1996,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
           `pub_${wsIneligibleFree.wsId}_${postIneligibleFree}`,
         );
 
-        // Also test paid `pro` tier whose payment method was removed while stale `atCostCapped` remained set!
+        // Also a paid `pro` tier that has used its whole allowance
         const wsIneligibleNoCard = yield* seedWorkspaceAccounts({
           platforms: ["x"],
           workspaceId: "ws_r2_x_ineligible_nocard",
@@ -2019,14 +2011,6 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
             workspaceId: wsIneligibleNoCard.wsId,
           }),
           { headers: sysHeaders },
-        );
-        yield* peal.ConfigureXGuardrail(
-          new ConfigureXGuardrail({
-            mode: "atCostCapped",
-            monthlyCapCents: 1_000,
-            workspaceId: wsIneligibleNoCard.wsId,
-          }),
-          { headers: wsIneligibleNoCard.ownerHeaders },
         );
         yield* peal.ChangePlanTier(
           new ChangePlanTier({
@@ -2052,7 +2036,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
         yield* peal.CreatePost(
           new CreatePost({
             idempotencyKey: "idem_r2_x_ineligible_nocard",
-            parts: [{ mediaIds: [], text: "Should be blocked despite no-card atCostCapped" }],
+            parts: [{ mediaIds: [], text: "One past the Pro allowance" }],
             postId: postIneligibleNoCard,
             targets: [
               {

@@ -1,7 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import { WorkspaceId } from "@peal/shared/Ids";
 import {
-  canUseAtCostCappedX,
   computeXPostUsageChargeCents,
   hasUsageMonthAdvanced,
   isXLinkPostBlocked,
@@ -9,7 +8,6 @@ import {
   utcYearMonth,
   XBillingMode,
 } from "@peal/shared/Pricing";
-import * as Boolean from "effect/Boolean";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -76,7 +74,6 @@ const activeBilling = (
   state._tag === "Active" ? Effect.succeed(state) : Effect.fail(new BillingNotActive());
 
 export {
-  canUseAtCostCappedX,
   computeXPostUsageChargeCents,
   effectiveMonthlyXUsage,
   hasUsageMonthAdvanced,
@@ -168,9 +165,11 @@ export class BillingAccount extends Domain.Aggregate("BillingAccount", {
         });
       }
 
-      if (cmd.mode === "atCostCapped" && (active.tier === "free" || !active.hasPaymentMethod)) {
+      // Under Managed Payments, Stripe never bills a charge added next to the subscription.
+      if (cmd.mode === "atCostCapped") {
         return yield* new Forbidden({
-          reason: "At-cost capped X publishing requires a paid plan with a saved payment method.",
+          reason:
+            "Peal doesn't sell extra X posts. To post more, choose a bigger plan or use your own X app.",
         });
       }
 
@@ -256,27 +255,18 @@ export class BillingAccount extends Domain.Aggregate("BillingAccount", {
         tier: active.tier,
         xBillingMode: active.xBillingMode,
       });
-      const projectedSpendCents = baseMonthSpendCents + chargeCents;
-      const canUseAtCostCapped = canUseAtCostCappedX({
-        hasPaymentMethod: active.hasPaymentMethod,
-        tier: active.tier,
-        xBillingMode: active.xBillingMode,
-      });
-      const capCents = Number(canUseAtCostCapped) * active.xMonthlyCapCents;
-      const exceedsCap = Boolean.and(chargeCents > 0, projectedSpendCents > capCents);
-
-      if (exceedsCap) {
+      if (chargeCents > 0) {
         return yield* new XMonthlyCapExceeded({
-          capCents,
-          projectedSpendCents,
+          capCents: 0,
+          projectedSpendCents: baseMonthSpendCents + chargeCents,
         });
       }
 
       return [
         new XPostUsageRecorded({
-          billedCents: chargeCents,
+          billedCents: 0,
           hasLink: false,
-          monthSpendAfterCents: projectedSpendCents,
+          monthSpendAfterCents: baseMonthSpendCents,
           standardPostsUsedAfter: baseStandardPostsUsed + postCount,
           stripeCustomerId: active.stripeCustomerId ?? "",
           usageMonth: currentMonth,

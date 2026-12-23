@@ -518,24 +518,12 @@ export const appStackProgram = Effect.gen(function* () {
       })
     : undefined;
 
-  // Stripe Tax collects nothing without a registration. "small_seller" charges French VAT to
-  // consumers across the EU while those sales stay under EUR 10,000 a year. Past that, switch to
-  // "standard" and add an OSS registration.
-  if (isProd) {
-    yield* Stripe.TaxRegistration("PealFrenchVat", {
-      country: PEAL_EU_RESIDENCY.stripeHeadOfficeCountry,
-      countryOptions: {
-        fr: { standard: { placeOfSupplyScheme: "small_seller" }, type: "standard" },
-      },
-    });
-  }
-
   const product = yield* Stripe.Product("PealCloudProduct", {
     description:
       "Peal V2 cloud workspace: 8 social networks, Remote MCP, and Meta/Google Ads Change Sheets.",
     name: isProd ? "Peal Cloud" : `Peal Cloud (${stage})`,
     statementDescriptor: "PEAL SOCIAL",
-    // Software as a service, business use.
+    // Software as a service, business use. Managed Payments only sells products with an eligible code.
     taxCode: "txcd_10103001",
   });
 

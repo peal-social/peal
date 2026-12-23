@@ -104,10 +104,7 @@ export const fieldDescriptions: ReadonlyMap<string, string> = new Map([
   ["mediaId", "The file's ID."],
   ["mediaIds", "The files to attach, in order. Use an empty list for none."],
   ["metadata", "Your own text values to keep with the profile."],
-  [
-    "monthlyCapCents",
-    "The most to spend on extra X posts in a month, in US cents.",
-  ],
+  ["monthlyCapCents", "No longer used. Send 0."],
   [
     "monthlySpendCeilingCents",
     "The most the account may spend in a month, in the currency's smallest unit.",

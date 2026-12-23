@@ -36,7 +36,6 @@ const renderBilling = (workspace: SampleWorkspace, serverBillingEnabled = true) 
           onChangeByoXClientSecret: noop,
           onChangePlanTier: noop,
           onChangeXBillingMode: noop,
-          onChangeXMonthlyCapDollars: noop,
           onOpenCancelPlanModal: noop(),
           onRemovePaymentMethod: noop(),
           onSaveByoXApp: noop(),

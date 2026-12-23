@@ -459,19 +459,22 @@ describe("Plan checkout with more than 100 accounts", () => {
     }),
   );
 
-  it.effect("charges in USD, adds VAT where it applies, and accepts a VAT number", () =>
+  it.effect("sells through Managed Payments, without the options Stripe refuses there", () =>
     Effect.gen(function* () {
-      const first = (yield* checkout("pro", false, null)).checkoutForm;
-      expect(first.get("adaptive_pricing[enabled]")).toBe("false");
-      expect(first.get("automatic_tax[enabled]")).toBe("true");
-      expect(first.get("tax_id_collection[enabled]")).toBe("true");
-      // Stripe refuses `customer_update` without a customer, and tax without it for a returning one.
-      expect(first.has("customer_update[address]")).toBe(false);
-
-      const returning = (yield* checkout("pro", false)).checkoutForm;
-      expect(returning.get("customer")).toBe("cus_1");
-      expect(returning.get("customer_update[address]")).toBe("auto");
-      expect(returning.get("customer_update[name]")).toBe("auto");
+      for (const customerId of [null, "cus_1"]) {
+        const form = (yield* checkout("pro", false, customerId)).checkoutForm;
+        expect(form.get("managed_payments[enabled]")).toBe("true");
+        expect(form.get("customer")).toBe(customerId);
+        const refused = [
+          "adaptive_pricing",
+          "automatic_tax",
+          "customer_update",
+          "tax_id_collection",
+        ];
+        expect(
+          [...form.keys()].filter((key) => refused.some((name) => key.startsWith(name))),
+        ).toStrictEqual([]);
+      }
     }),
   );
 });

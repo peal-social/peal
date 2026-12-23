@@ -507,7 +507,6 @@ describe("BYO X reconnect warnings and connectionsOnOtherClient handling", () =>
                   onChangeByoXClientSecret: () => ProbeMessage.Noop(),
                   onChangePlanTier: () => ProbeMessage.Noop(),
                   onChangeXBillingMode: () => ProbeMessage.Noop(),
-                  onChangeXMonthlyCapDollars: () => ProbeMessage.Noop(),
                   onOpenCancelPlanModal: ProbeMessage.Noop(),
                   onOpenConnectionsSettings: ProbeMessage.OpenConnections(),
                   onRemoveByoXApp: ProbeMessage.Noop(),
@@ -515,7 +514,6 @@ describe("BYO X reconnect warnings and connectionsOnOtherClient handling", () =>
                   onSaveByoXApp: ProbeMessage.Noop(),
                   serverBillingEnabled: true,
                   workspace: options.workspace,
-                  xMonthlyCapDraft: "25",
                 }),
               ),
           });
