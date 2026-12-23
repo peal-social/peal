@@ -99,5 +99,5 @@ jobs:
             echo "FERN_TOKEN secret is not configured on non-canonical ref; skipping external SDK generation."
             exit 0
           fi
-          npx --yes fern-api@5.250.0 generate --target typescript --force --version "$SDK_VERSION"
-          npx --yes fern-api@5.250.0 generate --target python --force --version "$SDK_VERSION"
+          npx --yes fern-api@5.258.0 generate --target typescript --force --version "$SDK_VERSION"
+          npx --yes fern-api@5.258.0 generate --target python --force --version "$SDK_VERSION"

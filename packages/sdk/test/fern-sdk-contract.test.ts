@@ -133,6 +133,9 @@ const SdkConfigSchema = Schema.Struct({
   sdkName: Schema.String,
   sdkVersion: Schema.String,
   source: Schema.Struct({
+    apiImportSettings: Schema.Struct({
+      ignoreTags: Schema.optional(Schema.Boolean),
+    }),
     specs: Schema.Array(
       Schema.Struct({
         id: Schema.String,
@@ -281,6 +284,30 @@ describe("Fern SDK & OpenAPI 3.1.0 contract quality", () => {
     expect(sseCount).toBe(3);
   });
 
+  it("gives every generated SDK method a unique name within its resource", () => {
+    const { doc } = loadOpenApiDoc();
+
+    const sdkMethods = Object.values(doc.paths)
+      .flatMap((item) => [
+        item.get,
+        item.post,
+        item.put,
+        item.patch,
+        item.delete,
+      ])
+      .filter((op) => op !== undefined && op["x-fern-ignore"] !== true)
+      .map(
+        (op) =>
+          `${op?.["x-fern-sdk-group-name"] ?? ""}.${op?.["x-fern-sdk-method-name"] ?? ""}`
+      );
+
+    const duplicates = sdkMethods.filter(
+      (name, index) => sdkMethods.indexOf(name) !== index
+    );
+
+    expect(duplicates).toStrictEqual([]);
+  });
+
   it("validates packages/sdk/fern/sdk-config.yml alignment against the exported OpenAPI 3.1.0 spec", () => {
     const { doc } = loadOpenApiDoc();
 
@@ -300,6 +327,10 @@ describe("Fern SDK & OpenAPI 3.1.0 contract quality", () => {
     expect(sdkConfig.api.auth.schemes[0]?.environmentVariable).toBe(
       "PEAL_API_KEY"
     );
+
+    // Ignoring tags makes Fern put every endpoint on the root client, where the
+    // `get`, `list` and `watch` methods collide and neither SDK compiles.
+    expect(sdkConfig.source.apiImportSettings.ignoreTags ?? false).toBe(false);
 
     const productionServer = doc.servers.find(
       (server) =>
