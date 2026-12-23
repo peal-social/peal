@@ -87,6 +87,17 @@ export const approveAdChange = (seenBudget: 1 | 2 | 3) => {
 };
 
 /**
+ * Only a first run knows that nothing was written, so only it may give the budget back. A higher
+ * budget that a sync saw meanwhile still counts.
+ */
+const failAdChange = () => {
+  status = "failed";
+  if (firstRunStarted) return;
+  if (wroteTheChange) forgotAWrittenChange = true;
+  countedBudget = approvedFrom > reportedBudget ? approvedFrom : reportedBudget;
+};
+
+/**
  * `AuthorizeAdAccountWrite` asks the account again right before the network is written to, and the
  * adapter refuses a budget that moved since the approval. An approval is delivered at least once:
  * when the server stops after the write, it runs again.
@@ -95,13 +106,7 @@ export const executeAdChange = (stopsAfterWriting: boolean) => {
   if (status !== "approved") return;
   const budgetMoved = liveBudget !== approvedFrom && liveBudget !== proposedBudget;
   if (!enableWrites || proposedBudget > dailyCap || budgetMoved) {
-    // Only a first run knows that nothing was written, so only it may give the budget back. A higher
-    // budget that a sync saw meanwhile still counts.
-    if (!firstRunStarted && wroteTheChange) forgotAWrittenChange = true;
-    status = "failed";
-    if (!firstRunStarted) {
-      countedBudget = approvedFrom > reportedBudget ? approvedFrom : reportedBudget;
-    }
+    failAdChange();
     return;
   }
 

@@ -23,6 +23,7 @@ import {
 import type {
   AdAccountSafetyDto,
   MemberActor,
+  UpdateAdAccountSafetyPayload,
   ValidatePostPayload,
   WorkspaceAds,
 } from "@peal/domain";
@@ -874,6 +875,54 @@ const validateParts = (
     { concurrency: 1 },
   );
 
+type ValidatedTarget = (typeof ValidatePostPayload.Type)["targets"][number];
+
+interface Diagnostic {
+  readonly code: string;
+  readonly message: string;
+}
+
+/** What is wrong with the choice of an account, whatever the parts say. */
+const targetIssues = (
+  { options, platform, targetId }: ValidatedTarget,
+  context: {
+    readonly duplicateXTargetIds: ReadonlySet<string>;
+    readonly xTargetsUnavailable: boolean;
+  },
+): readonly Diagnostic[] => [
+  ...(platform === "x" && context.xTargetsUnavailable
+    ? [
+        {
+          code: "X_POSTS_NOT_INCLUDED",
+          message:
+            "The Free plan doesn't include X posts. Upgrade, or add your own X app in Settings → Billing.",
+        },
+      ]
+    : []),
+  ...(context.duplicateXTargetIds.has(targetId)
+    ? [
+        {
+          code: "X_CROSS_ACCOUNT_DUPLICATE",
+          message:
+            "Multiple X targets share identical copy. X Automation Rules prohibit posting identical content across multiple X accounts; tailor each X target's copy.",
+        },
+      ]
+    : []),
+  ...(options?.platform === "tiktok" ? validateTikTokDisclosures(options) : []),
+];
+
+const YOUTUBE_NEEDS_A_PERSON: Diagnostic = {
+  code: "YOUTUBE_HUMAN_APPROVAL_REQUIRED",
+  message:
+    "API/MCP YouTube posts enter PendingApproval and require interactive HumanSession approval before publish.",
+};
+
+const X_LINK_COST: Diagnostic = {
+  code: "X_LINK_POST_COST_WARNING",
+  message:
+    "X outbound link posts incur $0.20/post on X API v2 Pay-Per-Use (blocked on Peal Cloud without BYO X App).",
+};
+
 /**
  * Checks every part against every target. A platform and post format always give the same
  * answer, so the parts are read once for each, however many accounts the post goes to.
@@ -892,46 +941,21 @@ const collectPostValidation = Effect.fn(function* (
     .map((target) => target.targetId);
   const duplicateXTargetIds = new Set(xTextKey.length > 0 ? xTargetIds.slice(1) : []);
 
-  for (const { options, platform, targetId } of payload.targets) {
+  for (const target of payload.targets) {
+    const { options, platform, targetId } = target;
     const report = (
       list: PostValidationDiagnostic<SocialPlatform>[],
       partIndex: number,
-      { code, message }: { readonly code: string; readonly message: string },
+      found: readonly Diagnostic[],
     ): void => {
-      if (list.length < maxValidationDiagnostics) {
+      const room = Math.max(0, maxValidationDiagnostics - list.length);
+      for (const { code, message } of found.slice(0, room)) {
         list.push({ code, message, partIndex, platform, targetId });
       }
     };
 
-    if (platform === "x" && xTargetsUnavailable) {
-      report(issues, 0, {
-        code: "X_POSTS_NOT_INCLUDED",
-        message:
-          "The Free plan doesn't include X posts. Upgrade, or add your own X app in Settings → Billing.",
-      });
-    }
-
-    if (duplicateXTargetIds.has(targetId)) {
-      report(issues, 0, {
-        code: "X_CROSS_ACCOUNT_DUPLICATE",
-        message:
-          "Multiple X targets share identical copy. X Automation Rules prohibit posting identical content across multiple X accounts; tailor each X target's copy.",
-      });
-    }
-
-    if (platform === "youtube") {
-      report(warnings, 0, {
-        code: "YOUTUBE_HUMAN_APPROVAL_REQUIRED",
-        message:
-          "API/MCP YouTube posts enter PendingApproval and require interactive HumanSession approval before publish.",
-      });
-    }
-
-    if (options?.platform === "tiktok") {
-      for (const issue of validateTikTokDisclosures(options)) {
-        report(issues, 0, issue);
-      }
-    }
+    report(issues, 0, targetIssues(target, { duplicateXTargetIds, xTargetsUnavailable }));
+    report(warnings, 0, platform === "youtube" ? [YOUTUBE_NEEDS_A_PERSON] : []);
 
     const rulesKey = `${platform}:${postFormatOf(platform, options) ?? ""}`;
     const partResults =
@@ -939,17 +963,8 @@ const collectPostValidation = Effect.fn(function* (
     validatedParts.set(rulesKey, partResults);
 
     for (const [partIndex, result] of partResults.entries()) {
-      for (const issue of result.issues) {
-        report(issues, partIndex, issue);
-      }
-
-      if (result.hasXLink) {
-        report(warnings, partIndex, {
-          code: "X_LINK_POST_COST_WARNING",
-          message:
-            "X outbound link posts incur $0.20/post on X API v2 Pay-Per-Use (blocked on Peal Cloud without BYO X App).",
-        });
-      }
+      report(issues, partIndex, result.issues);
+      report(warnings, partIndex, result.hasXLink ? [X_LINK_COST] : []);
     }
   }
 
@@ -1000,6 +1015,56 @@ const credentialIdOf = (actor: MemberActor): string | null => {
 };
 
 type WorkspaceAdsState = (typeof WorkspaceAds)["~state"];
+type AdProposalView = WorkspaceAdsState["proposals"][string];
+
+/** The budgets on a Change Sheet, and how far apart they are, from what the server read. */
+const changeSheetBudget = (proposal: AdProposalView, limits: AdChangeLimits) => {
+  const currentDailyBudget = proposal.currentDailyBudgetCents ?? 0;
+  const delta =
+    proposal.kind === "updateBudget" &&
+    currentDailyBudget > 0 &&
+    proposal.proposedDailyBudgetCents !== undefined
+      ? evaluateBudgetDeltaPct(currentDailyBudget, proposal.proposedDailyBudgetCents, {
+          learningPhaseWarnDeltaPct: limits.learningPhaseWarnDeltaPct,
+        })
+      : null;
+
+  return {
+    budgetDeltaPct: delta?.deltaPct ?? null,
+    currentDailyBudgetMinorUnits: currentDailyBudget > 0 ? currentDailyBudget : null,
+    learningPhaseWarning: delta?.triggersLearningPhaseWarning ?? false,
+    proposedDailyBudgetMinorUnits: proposal.proposedDailyBudgetCents ?? null,
+  };
+};
+
+/** Who proposed a Change Sheet. Only older ones fall back to what the store kept. */
+const changeSheetProposer = (proposal: AdProposalView, stored: AdChangeSheetDto | undefined) => ({
+  proposedBy: proposal.proposedByUserId ?? stored?.proposedBy ?? "unknown",
+  proposedByCredentialId: proposal.proposedByCredentialId ?? null,
+  proposedByKind: proposal.proposedByKind ?? stored?.proposedByKind ?? "agent",
+});
+
+type ChosenAdChangeLimits = {
+  readonly [Limit in keyof AdChangeLimits]?: AdChangeLimits[Limit] | undefined;
+};
+
+/** Every limit, with the earlier one for each that a request leaves out. */
+const limitsAfter = (chosen: ChosenAdChangeLimits, earlier: AdChangeLimits): AdChangeLimits => ({
+  learningPhaseWarnDeltaPct: chosen.learningPhaseWarnDeltaPct ?? earlier.learningPhaseWarnDeltaPct,
+  max24hBudgetDeltaPct: chosen.max24hBudgetDeltaPct ?? earlier.max24hBudgetDeltaPct,
+  maxCampaignsCreatedPer24h: chosen.maxCampaignsCreatedPer24h ?? earlier.maxCampaignsCreatedPer24h,
+});
+
+/** Only the limits a request names, so the account keeps the others. */
+const namedLimits = ({
+  learningPhaseWarnDeltaPct,
+  max24hBudgetDeltaPct,
+  maxCampaignsCreatedPer24h,
+}: ChosenAdChangeLimits): Partial<AdChangeLimits> => ({
+  ...(learningPhaseWarnDeltaPct !== undefined ? { learningPhaseWarnDeltaPct } : {}),
+  ...(max24hBudgetDeltaPct !== undefined ? { max24hBudgetDeltaPct } : {}),
+  ...(maxCampaignsCreatedPer24h !== undefined ? { maxCampaignsCreatedPer24h } : {}),
+});
 
 /**
  * Tells a caller early that its own numbers already break the limit. The limit itself holds on
@@ -1574,6 +1639,71 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       });
 
     /**
+     * Saves the caps in the domain, when it runs here. Answers the account's native currency and
+     * the limits it had before.
+     */
+    const configureDomainAdAccount = Effect.fnUntraced(function* (input: {
+      readonly adAccountId: string;
+      readonly headers: Headers.Headers;
+      readonly payload: typeof UpdateAdAccountSafetyPayload.Type;
+      readonly savedSafety: Option.Option<AdAccountSafetyDto>;
+      readonly workspaceId: string;
+    }) {
+      const { adAccountId, headers, payload, savedSafety, workspaceId } = input;
+      const savedLimits: AdChangeLimits = Option.getOrElse(
+        savedSafety,
+        () => DEFAULT_AD_CHANGE_LIMITS,
+      );
+      if (Option.isNone(maybePealClient)) {
+        return { currency: payload.currency, earlierLimits: savedLimits };
+      }
+
+      const adsView = yield* readWorkspaceAdsOr503(
+        workspaceId,
+        headers,
+        "Unable to verify ad account currency and state; please retry.",
+      );
+      const domainAccount = adsView?.accounts[adAccountId];
+      const nativeCurrency = domainAccount?.currency;
+      if (nativeCurrency !== undefined && nativeCurrency !== payload.currency) {
+        return yield* new ApiBadRequestError({
+          error: {
+            code: "INVALID_REQUEST",
+            hint: `Use the ad account's native ISO-4217 currency (${nativeCurrency}).`,
+            message: `Currency "${payload.currency}" does not match ad account "${adAccountId}" native currency "${nativeCurrency}".`,
+            retryable: false,
+          },
+        });
+      }
+
+      const enforcedLimits = domainAccount?.changeLimits;
+      const handsOverSavedLimits = enforcedLimits === undefined && Option.isSome(savedSafety);
+      yield* maybePealClient.value
+        .ConfigureAdAccountWrites(
+          new ConfigureAdAccountWrites({
+            adAccountId: AdAccountId.make(adAccountId),
+            currency: payload.currency,
+            dailyBudgetCapCents: payload.dailyBudgetCapMinorUnits,
+            enableWrites: payload.enableWrites,
+            ...(handsOverSavedLimits ? limitsAfter(payload, savedLimits) : namedLimits(payload)),
+            monthlySpendCeilingCents: payload.monthlySpendCeilingMinorUnits,
+            workspaceId: WorkspaceId.make(workspaceId),
+          }),
+          { headers },
+        )
+        .pipe(
+          Effect.mapError((err) =>
+            mapDomainAdError(
+              { adAccountId, humanAction: "Configuring paid ad spend ceilings" },
+              err,
+            ),
+          ),
+        );
+
+      return { currency: payload.currency, earlierLimits: enforcedLimits ?? savedLimits };
+    });
+
+    /**
      * The Change Sheet as the domain knows it. What it changes, from what, and who proposed it all
      * come from the domain, so a reader sees the values that run and not the proposer's text.
      */
@@ -1591,24 +1721,12 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
 
       const account = input.view?.accounts[proposal.adAccountId];
       const currency = account?.currency ?? stored?.currency ?? account?.ceiling.currency ?? "USD";
-      const currentDailyBudget = proposal.currentDailyBudgetCents ?? 0;
-      const delta =
-        proposal.kind === "updateBudget" &&
-        currentDailyBudget > 0 &&
-        proposal.proposedDailyBudgetCents !== undefined
-          ? evaluateBudgetDeltaPct(currentDailyBudget, proposal.proposedDailyBudgetCents, {
-              learningPhaseWarnDeltaPct: (account?.changeLimits ?? DEFAULT_AD_CHANGE_LIMITS)
-                .learningPhaseWarnDeltaPct,
-            })
-          : null;
 
       return {
         adAccountId: proposal.adAccountId,
         approvedBy: proposal.approvedBy ?? stored?.approvedBy ?? null,
-        budgetDeltaPct: delta?.deltaPct ?? null,
         createdAt: stored?.createdAt ?? input.fallbackCreatedAt,
         currency,
-        currentDailyBudgetMinorUnits: currentDailyBudget > 0 ? currentDailyBudget : null,
         ...describeAdChange({
           currency,
           currentDailyBudgetCents: proposal.currentDailyBudgetCents,
@@ -1616,15 +1734,12 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
           proposedDailyBudgetCents: proposal.proposedDailyBudgetCents ?? 0,
           proposedValue: proposal.proposedValue,
         }),
+        ...changeSheetBudget(proposal, account?.changeLimits ?? DEFAULT_AD_CHANGE_LIMITS),
+        ...changeSheetProposer(proposal, stored),
         field: proposal.field,
         id: input.id,
         kind: proposal.kind,
-        learningPhaseWarning: delta?.triggersLearningPhaseWarning ?? false,
         network: proposal.network,
-        proposedBy: proposal.proposedByUserId ?? stored?.proposedBy ?? "unknown",
-        proposedByCredentialId: proposal.proposedByCredentialId ?? null,
-        proposedByKind: proposal.proposedByKind ?? stored?.proposedByKind ?? "agent",
-        proposedDailyBudgetMinorUnits: proposal.proposedDailyBudgetCents ?? null,
         rationale: proposal.rationale,
         status: proposal.status,
         targetRef: proposal.targetRef ?? proposal.adAccountId,
@@ -3203,7 +3318,6 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             });
           }
 
-          let effectiveCurrency = payload.currency;
           // Limits saved before the ad account enforced them only exist in the store until the next
           // metrics sync, so read them there and hand them over with this change.
           const savedSafety = yield* store.getAdAccountSafety(workspaceId, params.adAccountId).pipe(
@@ -3214,97 +3328,22 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 }),
             ),
           );
-          let earlierLimits: AdChangeLimits = Option.getOrElse(
-            savedSafety,
-            () => DEFAULT_AD_CHANGE_LIMITS,
-          );
           // Execute domain ConfigureAdAccountWrites FIRST so domain is the single authority
           // for account existence, native currency, ownership, and write ceilings.
-          if (Option.isSome(maybePealClient)) {
-            const adsView = yield* readWorkspaceAdsOr503(
-              workspaceId,
-              request.headers,
-              "Unable to verify ad account currency and state; please retry.",
-            );
-            const domainAccount = adsView?.accounts[params.adAccountId];
-            if (
-              domainAccount?.currency !== undefined &&
-              domainAccount.currency !== payload.currency
-            ) {
-              return yield* new ApiBadRequestError({
-                error: {
-                  code: "INVALID_REQUEST",
-                  hint: `Use the ad account's native ISO-4217 currency (${domainAccount.currency}).`,
-                  message: `Currency "${payload.currency}" does not match ad account "${params.adAccountId}" native currency "${domainAccount.currency}".`,
-                  retryable: false,
-                },
-              });
-            }
-            if (domainAccount?.currency !== undefined) {
-              effectiveCurrency = domainAccount.currency;
-            }
-            if (domainAccount?.changeLimits !== undefined) {
-              earlierLimits = domainAccount.changeLimits;
-            }
-            const sendsLimits =
-              domainAccount?.changeLimits === undefined && Option.isSome(savedSafety);
-
-            yield* maybePealClient.value
-              .ConfigureAdAccountWrites(
-                new ConfigureAdAccountWrites({
-                  adAccountId: AdAccountId.make(params.adAccountId),
-                  currency: payload.currency,
-                  dailyBudgetCapCents: payload.dailyBudgetCapMinorUnits,
-                  enableWrites: payload.enableWrites,
-                  ...(sendsLimits || payload.learningPhaseWarnDeltaPct !== undefined
-                    ? {
-                        learningPhaseWarnDeltaPct:
-                          payload.learningPhaseWarnDeltaPct ??
-                          earlierLimits.learningPhaseWarnDeltaPct,
-                      }
-                    : {}),
-                  ...(sendsLimits || payload.max24hBudgetDeltaPct !== undefined
-                    ? {
-                        max24hBudgetDeltaPct:
-                          payload.max24hBudgetDeltaPct ?? earlierLimits.max24hBudgetDeltaPct,
-                      }
-                    : {}),
-                  ...(sendsLimits || payload.maxCampaignsCreatedPer24h !== undefined
-                    ? {
-                        maxCampaignsCreatedPer24h:
-                          payload.maxCampaignsCreatedPer24h ??
-                          earlierLimits.maxCampaignsCreatedPer24h,
-                      }
-                    : {}),
-                  monthlySpendCeilingCents: payload.monthlySpendCeilingMinorUnits,
-                  workspaceId: WorkspaceId.make(workspaceId),
-                }),
-                { headers: request.headers },
-              )
-              .pipe(
-                Effect.mapError((err) =>
-                  mapDomainAdError(
-                    {
-                      adAccountId: params.adAccountId,
-                      humanAction: "Configuring paid ad spend ceilings",
-                    },
-                    err,
-                  ),
-                ),
-              );
-          }
+          const { currency, earlierLimits } = yield* configureDomainAdAccount({
+            adAccountId: params.adAccountId,
+            headers: request.headers,
+            payload,
+            savedSafety,
+            workspaceId,
+          });
 
           const safety: AdAccountSafetyDto = {
             adAccountId: params.adAccountId,
-            currency: effectiveCurrency,
+            currency,
             dailyBudgetCapMinorUnits: payload.dailyBudgetCapMinorUnits,
             enableWrites: payload.enableWrites,
-            learningPhaseWarnDeltaPct:
-              payload.learningPhaseWarnDeltaPct ?? earlierLimits.learningPhaseWarnDeltaPct,
-            max24hBudgetDeltaPct:
-              payload.max24hBudgetDeltaPct ?? earlierLimits.max24hBudgetDeltaPct,
-            maxCampaignsCreatedPer24h:
-              payload.maxCampaignsCreatedPer24h ?? earlierLimits.maxCampaignsCreatedPer24h,
+            ...limitsAfter(payload, earlierLimits),
             monthlySpendCeilingMinorUnits: payload.monthlySpendCeilingMinorUnits,
             status: payload.enableWrites ? "writesApproved" : "connectedReadOnly",
           };

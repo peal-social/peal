@@ -7,7 +7,7 @@ import {
 import { oauthProviderResourceClient } from "@better-auth/oauth-provider/resource-client";
 import { scim } from "@better-auth/scim";
 import { sso } from "@better-auth/sso";
-import type { AuthContext, BetterAuthPlugin, Where } from "better-auth";
+import type { AuthContext, BetterAuthPlugin, GenericEndpointContext, Where } from "better-auth";
 import { betterAuth, getCurrentAdapter } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import {
@@ -347,6 +347,60 @@ const DeleteUserBodySchema = Schema.Struct({
   password: Schema.optional(Schema.String),
   token: Schema.optional(Schema.String),
 });
+
+/** Refuses what a request may not contain, whatever the rest of it says. */
+const refuseUnsupportedInput = (ctx: GenericEndpointContext) => {
+  if (namedAccountPaths.has(ctx.path) && hasTooLongName(ctx.body)) {
+    throw new APIError("BAD_REQUEST", {
+      code: "NAME_TOO_LONG",
+      message: `Use a name of at most ${String(maxUserNameLength)} characters.`,
+    });
+  }
+
+  if (ctx.path.includes("/oauth2/") && asksForBackchannelLogout(ctx.body)) {
+    throw new APIError("BAD_REQUEST", {
+      error: "invalid_client_metadata",
+      error_description: "backchannel_logout_uri is not supported",
+    });
+  }
+};
+
+/** Asks for the current password before an account that has one is deleted without a mailed link. */
+const requirePasswordToDelete = async (ctx: GenericEndpointContext) => {
+  const decodedBody = Schema.decodeUnknownOption(DeleteUserBodySchema)(ctx.body);
+  const token = Option.isSome(decodedBody) ? decodedBody.value.token : undefined;
+  if (token !== undefined && token.length > 0) {
+    return;
+  }
+
+  const password = Option.isSome(decodedBody) ? decodedBody.value.password : undefined;
+  if (password !== undefined && password.length > 0) {
+    return;
+  }
+
+  const session = await getSessionFromCtx(ctx, {
+    disableCookieCache: true,
+    disableRefresh: true,
+  });
+  if (session === null) {
+    return;
+  }
+
+  const credentialAccount = await ctx.context.internalAdapter.findCredentialAccount(
+    session.user.id,
+  );
+  if (
+    credentialAccount !== null &&
+    credentialAccount.password !== null &&
+    credentialAccount.password !== undefined &&
+    credentialAccount.password.length > 0
+  ) {
+    throw new APIError("BAD_REQUEST", {
+      code: "INVALID_PASSWORD",
+      message: "Current password is required to delete this account.",
+    });
+  }
+};
 
 const SsoProviderOwnerRowSchema = Schema.Struct({
   id: Schema.String,
@@ -766,6 +820,16 @@ const buildBetterAuthInstance = (input: {
   /** Directory updates of an entry that is still inactive, whose person may need a link once it is active. */
   const updatesOfInactiveEntries = new WeakSet<Request>();
 
+  const noteInactiveEntry = async (ctx: GenericEndpointContext) => {
+    const params = Schema.decodeUnknownOption(DirectoryUserParams)(ctx.params);
+    const entry = Option.isSome(params)
+      ? await findDirectoryEntry(ctx.context, params.value.userId)
+      : null;
+    if (entry !== null && !entry.active && ctx.request !== undefined) {
+      updatesOfInactiveEntries.add(ctx.request);
+    }
+  };
+
   type PluginSchema = NonNullable<BetterAuthPlugin["schema"]>;
   const scimSchema: PluginSchema = {};
   for (const [tableName, tableDef] of Object.entries(rawScim.schema)) {
@@ -918,77 +982,19 @@ const buildBetterAuthInstance = (input: {
         });
       }),
       before: createAuthMiddleware(async (ctx) => {
-        if (namedAccountPaths.has(ctx.path) && hasTooLongName(ctx.body)) {
-          throw new APIError("BAD_REQUEST", {
-            code: "NAME_TOO_LONG",
-            message: `Use a name of at most ${String(maxUserNameLength)} characters.`,
-          });
-        }
-
-        if (ctx.path.includes("/oauth2/") && asksForBackchannelLogout(ctx.body)) {
-          throw new APIError("BAD_REQUEST", {
-            error: "invalid_client_metadata",
-            error_description: "backchannel_logout_uri is not supported",
-          });
-        }
+        refuseUnsupportedInput(ctx);
 
         if (ctx.path === "/verify-email") {
           await checkConfirmationLink(ctx, `${appBase}/login?confirm=email`);
-
-          return;
-        }
-        if (ctx.path === "/sign-in/email") {
+        } else if (ctx.path === "/sign-in/email") {
           await confirmWithPassword(ctx);
-
-          return;
-        }
-        if (ctx.path === DIRECTORY_USER_PATH && (ctx.method === "PUT" || ctx.method === "PATCH")) {
-          const params = Schema.decodeUnknownOption(DirectoryUserParams)(ctx.params);
-          const entry = Option.isSome(params)
-            ? await findDirectoryEntry(ctx.context, params.value.userId)
-            : null;
-          if (entry !== null && !entry.active && ctx.request !== undefined) {
-            updatesOfInactiveEntries.add(ctx.request);
-          }
-
-          return;
-        }
-        if (ctx.path !== "/delete-user") {
-          return;
-        }
-
-        const decodedBody = Schema.decodeUnknownOption(DeleteUserBodySchema)(ctx.body);
-        const token = Option.isSome(decodedBody) ? decodedBody.value.token : undefined;
-        if (token !== undefined && token.length > 0) {
-          return;
-        }
-
-        const password = Option.isSome(decodedBody) ? decodedBody.value.password : undefined;
-        if (password !== undefined && password.length > 0) {
-          return;
-        }
-
-        const session = await getSessionFromCtx(ctx, {
-          disableCookieCache: true,
-          disableRefresh: true,
-        });
-        if (session === null) {
-          return;
-        }
-
-        const credentialAccount = await ctx.context.internalAdapter.findCredentialAccount(
-          session.user.id,
-        );
-        if (
-          credentialAccount !== null &&
-          credentialAccount.password !== null &&
-          credentialAccount.password !== undefined &&
-          credentialAccount.password.length > 0
+        } else if (
+          ctx.path === DIRECTORY_USER_PATH &&
+          (ctx.method === "PUT" || ctx.method === "PATCH")
         ) {
-          throw new APIError("BAD_REQUEST", {
-            code: "INVALID_PASSWORD",
-            message: "Current password is required to delete this account.",
-          });
+          await noteInactiveEntry(ctx);
+        } else if (ctx.path === "/delete-user") {
+          await requirePasswordToDelete(ctx);
         }
       }),
     },

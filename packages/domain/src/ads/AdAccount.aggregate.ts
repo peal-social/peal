@@ -302,7 +302,7 @@ const coveringTotal = (total: number, budgets: readonly CommittedTargetBudget[])
   return total < own ? own : total;
 };
 
-interface CommittedBudgets {
+export interface CommittedBudgets {
   readonly committedTargetBudgets: readonly CommittedTargetBudget[];
   readonly runningBudgets: readonly RunningDailyBudget[];
 }
@@ -775,6 +775,34 @@ export const AdAccountState = Schema.Union([
 ]);
 export type AdAccountState = typeof AdAccountState.Type;
 
+/**
+ * The 24-hour limits once the owner saved new ones, or nothing while they never chose any. A limit
+ * the caller leaves out keeps the owner's earlier choice.
+ */
+const changeLimitsAfter = (
+  account: { readonly changeLimits: AdChangeLimits; readonly changeLimitsChosen: boolean },
+  chosen: { readonly [Limit in keyof AdChangeLimits]?: AdChangeLimits[Limit] | undefined },
+): { readonly changeLimits?: AdChangeLimits } => {
+  const { learningPhaseWarnDeltaPct, max24hBudgetDeltaPct, maxCampaignsCreatedPer24h } = chosen;
+  const choosesChangeLimits =
+    account.changeLimitsChosen ||
+    learningPhaseWarnDeltaPct !== undefined ||
+    max24hBudgetDeltaPct !== undefined ||
+    maxCampaignsCreatedPer24h !== undefined;
+
+  return choosesChangeLimits
+    ? {
+        changeLimits: {
+          learningPhaseWarnDeltaPct:
+            learningPhaseWarnDeltaPct ?? account.changeLimits.learningPhaseWarnDeltaPct,
+          max24hBudgetDeltaPct: max24hBudgetDeltaPct ?? account.changeLimits.max24hBudgetDeltaPct,
+          maxCampaignsCreatedPer24h:
+            maxCampaignsCreatedPer24h ?? account.changeLimits.maxCampaignsCreatedPer24h,
+        },
+      }
+    : {};
+};
+
 export class AdAccount extends Domain.Aggregate("AdAccount", {
   commands: [
     ConnectAdAccount,
@@ -878,11 +906,6 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
         return yield* new InvalidSpendCeiling();
       }
 
-      const choosesChangeLimits =
-        state.changeLimitsChosen ||
-        cmd.learningPhaseWarnDeltaPct !== undefined ||
-        cmd.max24hBudgetDeltaPct !== undefined ||
-        cmd.maxCampaignsCreatedPer24h !== undefined;
       const nextStatus: AdAccountStatus = cmd.enableWrites ? "writesApproved" : "connectedReadOnly";
 
       return [
@@ -893,19 +916,7 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
             dailyBudgetCapCents: cmd.dailyBudgetCapCents,
             monthlySpendCeilingCents: cmd.monthlySpendCeilingCents,
           },
-          // A limit the caller leaves out keeps the owner's earlier choice.
-          ...(choosesChangeLimits
-            ? {
-                changeLimits: {
-                  learningPhaseWarnDeltaPct:
-                    cmd.learningPhaseWarnDeltaPct ?? state.changeLimits.learningPhaseWarnDeltaPct,
-                  max24hBudgetDeltaPct:
-                    cmd.max24hBudgetDeltaPct ?? state.changeLimits.max24hBudgetDeltaPct,
-                  maxCampaignsCreatedPer24h:
-                    cmd.maxCampaignsCreatedPer24h ?? state.changeLimits.maxCampaignsCreatedPer24h,
-                },
-              }
-            : {}),
+          ...changeLimitsAfter(state, cmd),
           status: nextStatus,
           workspaceId: cmd.workspaceId,
         }),

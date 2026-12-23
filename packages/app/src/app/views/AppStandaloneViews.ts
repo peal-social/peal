@@ -286,6 +286,30 @@ const renderSessionErrorCard = (h: Html.H<AppMessage>, error: string) =>
         ),
     );
 
+/** What a live page shows until its session is known to be good, or `null` once it is. */
+const renderSessionCard = (h: Html.H<AppMessage>, model: AppModel) => {
+  if (!isLiveBrowserSession() || model.isDemoMode) {
+    return null;
+  }
+
+  if (model.authStatus === "checking") {
+    return renderSessionLoadingCard(h);
+  }
+
+  // Signed out on a workspace page: the login page is on its way, and there is no workspace to show.
+  if (model.authStatus === "unauthenticated") {
+    return renderAuthView(h, model);
+  }
+
+  return model.authStatus === "error"
+    ? renderSessionErrorCard(
+        h,
+        model.sessionError ??
+          "Could not reach the Peal API server. Check your network connection and try again.",
+      )
+    : null;
+};
+
 /**
  * Renders standalone routes (`Login`, `Signup`, `OAuthConsent`, `Invite`, `OnboardingWelcome`,
  * `Review`, `Connect`) and the live auth-check loading/error screens outside `AppShell`.
@@ -347,23 +371,9 @@ export const renderStandaloneView = (
     return wrap(renderConnectView(h, model, workspace, route.params.token));
   }
 
-  if (isLiveBrowserSession() && !model.isDemoMode && model.authStatus === "checking") {
-    return wrap(renderSessionLoadingCard(h));
-  }
-
-  // Signed out on a workspace page: the login page is on its way, and there is no workspace to show.
-  if (isLiveBrowserSession() && !model.isDemoMode && model.authStatus === "unauthenticated") {
-    return wrap(renderAuthView(h, model));
-  }
-
-  if (isLiveBrowserSession() && !model.isDemoMode && model.authStatus === "error") {
-    return wrap(
-      renderSessionErrorCard(
-        h,
-        model.sessionError ??
-          "Could not reach the Peal API server. Check your network connection and try again.",
-      ),
-    );
+  const sessionCard = renderSessionCard(h, model);
+  if (sessionCard !== null) {
+    return wrap(sessionCard);
   }
 
   // After the session cards: the page can't load the request or allow access without a session.

@@ -753,6 +753,29 @@ const isSignedInAs = (session: BrowserSessionState | null, email: string): boole
   session?.authenticated === true &&
   session.user?.email.trim().toLowerCase() === email.trim().toLowerCase();
 
+/** Sends the browser back to the app that asked to connect. `false` when it can't be redirected. */
+const resumeOAuthRequest = async (oauthQuery: string): Promise<boolean> => {
+  const cont = await continueOAuthAuthorizeRemote(oauthQuery);
+  const contUrl = cont.ok ? (cont.data.url ?? cont.data.redirectURI) : undefined;
+
+  return (
+    (contUrl !== undefined && redirectBrowser(contUrl)) ||
+    redirectBrowser(apiUrl(`/api/auth/oauth2/authorize?${oauthQuery}`))
+  );
+};
+
+const emailAuthSucceeded = <Bundle>(
+  bundle: Bundle,
+  next?: "redirected" | "requiresEmailVerification" | "twoFactorRequired",
+) => ({
+  bundle,
+  error: null as string | null,
+  ok: true as const,
+  redirected: next === "redirected",
+  requiresEmailVerification: next === "requiresEmailVerification",
+  twoFactorRequired: next === "twoFactorRequired",
+});
+
 export const SubmitEmailAuthCommand = Command.make(
   "SubmitEmailAuth",
   {
@@ -766,7 +789,7 @@ export const SubmitEmailAuthCommand = Command.make(
   },
   ({ email, mode, name, password, pendingOAuthQuery }) =>
     Effect.promise(async () => {
-      const oauthQuery = pendingOAuthQuery?.trim() ?? "";
+      const oauthQuery = pendingOAuthQuery?.trim() || undefined;
       const result =
         mode === "signup"
           ? await signUpWithEmailRemote(
@@ -774,13 +797,9 @@ export const SubmitEmailAuthCommand = Command.make(
               email,
               password,
               appUrl("/onboarding/welcome"),
-              oauthQuery.length > 0 ? oauthQuery : undefined,
+              oauthQuery,
             )
-          : await signInWithEmailRemote(
-              email,
-              password,
-              oauthQuery.length > 0 ? oauthQuery : undefined,
-            );
+          : await signInWithEmailRemote(email, password, oauthQuery);
 
       if (!result.ok) {
         return {
@@ -794,108 +813,41 @@ export const SubmitEmailAuthCommand = Command.make(
       }
 
       if (result.data.twoFactorRedirect === true && result.data.user === undefined) {
-        return {
-          bundle: null,
-          error: null as string | null,
-          ok: true as const,
-          redirected: false,
-          requiresEmailVerification: false,
-          twoFactorRequired: true,
-        };
+        return emailAuthSucceeded(null, "twoFactorRequired");
       }
+
+      const redirectUrl = result.data.url?.trim() ?? "";
+      if (redirectUrl.length > 0 && redirectBrowser(result.data.url ?? "")) {
+        return emailAuthSucceeded(null, "redirected");
+      }
+
+      const isWhoSignedIn = (session: BrowserSessionState | null): boolean =>
+        session?.authenticated === true && (mode === "login" || isSignedInAs(session, email));
 
       if (
-        result.data.url !== undefined &&
-        result.data.url.trim().length > 0 &&
-        redirectBrowser(result.data.url)
+        oauthQuery !== undefined &&
+        isWhoSignedIn(await fetchBrowserSessionRemote()) &&
+        (await resumeOAuthRequest(oauthQuery))
       ) {
-        return {
-          bundle: null,
-          error: null as string | null,
-          ok: true as const,
-          redirected: true,
-          requiresEmailVerification: false,
-          twoFactorRequired: false,
-        };
-      }
-
-      if (oauthQuery.length > 0) {
-        const session = await fetchBrowserSessionRemote();
-        if (session?.authenticated === true && (mode === "login" || isSignedInAs(session, email))) {
-          const cont = await continueOAuthAuthorizeRemote(oauthQuery);
-          const contUrl = cont.ok ? (cont.data.url ?? cont.data.redirectURI) : undefined;
-          if (contUrl !== undefined && redirectBrowser(contUrl)) {
-            return {
-              bundle: null,
-              error: null as string | null,
-              ok: true as const,
-              redirected: true,
-              requiresEmailVerification: false,
-              twoFactorRequired: false,
-            };
-          }
-
-          if (redirectBrowser(apiUrl(`/api/auth/oauth2/authorize?${oauthQuery}`))) {
-            return {
-              bundle: null,
-              error: null as string | null,
-              ok: true as const,
-              redirected: true,
-              requiresEmailVerification: false,
-              twoFactorRequired: false,
-            };
-          }
-        }
+        return emailAuthSucceeded(null, "redirected");
       }
 
       const bundle = await hydrateAuthenticatedBundle();
-      const isAuthenticated = bundle.session?.authenticated === true;
+      const { session } = bundle;
 
-      if (mode === "signup" && !isSignedInAs(bundle.session, email)) {
-        return {
-          bundle,
-          error: null as string | null,
-          ok: true as const,
-          redirected: false,
-          requiresEmailVerification: true,
-          twoFactorRequired: false,
-        };
+      if (mode === "signup" && !isSignedInAs(session, email)) {
+        return emailAuthSucceeded(bundle, "requiresEmailVerification");
       }
 
-      if (isAuthenticated && oauthQuery.length > 0) {
-        const cont = await continueOAuthAuthorizeRemote(oauthQuery);
-        const contUrl = cont.ok ? (cont.data.url ?? cont.data.redirectURI) : undefined;
-        if (contUrl !== undefined && redirectBrowser(contUrl)) {
-          return {
-            bundle,
-            error: null as string | null,
-            ok: true as const,
-            redirected: true,
-            requiresEmailVerification: false,
-            twoFactorRequired: false,
-          };
-        }
-
-        if (redirectBrowser(apiUrl(`/api/auth/oauth2/authorize?${oauthQuery}`))) {
-          return {
-            bundle,
-            error: null as string | null,
-            ok: true as const,
-            redirected: true,
-            requiresEmailVerification: false,
-            twoFactorRequired: false,
-          };
-        }
+      if (
+        oauthQuery !== undefined &&
+        session?.authenticated === true &&
+        (await resumeOAuthRequest(oauthQuery))
+      ) {
+        return emailAuthSucceeded(bundle, "redirected");
       }
 
-      return {
-        bundle,
-        error: null as string | null,
-        ok: true as const,
-        redirected: false,
-        requiresEmailVerification: false,
-        twoFactorRequired: false,
-      };
+      return emailAuthSucceeded(bundle);
     }),
 );
 

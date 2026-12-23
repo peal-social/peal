@@ -76,6 +76,151 @@ export const resolveReviewParts = (
   return parts;
 };
 
+interface ReviewPostContext<M> {
+  readonly nameValid: boolean;
+  readonly options: ExternalReviewViewOptions<M>;
+  readonly post: SamplePost;
+  readonly workspaceMediaById: ReadonlyMap<string, ReviewMediaItem>;
+}
+
+const renderReviewFirstComments = <M>(
+  h: Html.H<M>,
+  post: SamplePost,
+  targets: readonly ReviewTarget[] | undefined,
+) => {
+  const commentLines = formatFirstCommentLines({
+    connections: targets?.map((target) => ({
+      handle: target.accountLabel ?? "",
+      id: target.accountId,
+      name: "",
+    })),
+    firstComment: post.firstComment,
+    platforms: post.platforms,
+    targetFirstComments: post.targetFirstComments,
+    targetIdByKey: post.targetIdByKey,
+  });
+  if (commentLines.length === 0) {
+    return null;
+  }
+
+  return h.div
+    .class(
+      "space-y-1 rounded-xl bg-gray-50 px-3 py-2 text-xs text-gray-600 break-words dark:bg-obsidian-800 dark:text-obsidian-300",
+    )
+    .children(
+      commentLines.map((line) => h.p.key(`rev-fc-${post.id}-${line.key}`).children(line.formatted)),
+    );
+};
+
+const renderRecordedDecision = <M>(h: Html.H<M>, decision: SampleReviewDecision) => {
+  const when = decision.decidedAt !== null ? ` · ${decision.decidedAt}` : "";
+  const comment = decision.comment.length > 0 ? ` — "${decision.comment}"` : "";
+
+  return h.p
+    .class("text-xs text-emerald-700 dark:text-emerald-400")
+    .children(
+      `Recorded by ${decision.reviewerName ?? ""}${when}: ${decisionLabel[decision.decision]}${comment}`,
+    );
+};
+
+/** Why a post can't be answered, or can't be approved. */
+const renderReviewNotices = <M>(
+  h: Html.H<M>,
+  notices: { readonly isMediaMissing: boolean; readonly isUnavailable: boolean },
+) => [
+  notices.isUnavailable &&
+    PealCallout(h, {
+      body: "Reload the page. If the post still doesn't show, ask the sender to check it.",
+      title: "This post can't be shown yet",
+      tone: "danger",
+    }),
+  notices.isMediaMissing &&
+    PealCallout(h, {
+      body: "Some media in this post can't be shown here, so it can't be approved. Ask the sender to check it.",
+      title: "Media missing",
+      tone: "danger",
+    }),
+];
+
+const renderReviewPost = <M>(h: Html.H<M>, context: ReviewPostContext<M>) => {
+  const { nameValid, options, post, workspaceMediaById } = context;
+  const decision = options.decisions.find((d) => d.postId === post.id);
+  const currentStatus = decision?.decision ?? "pending";
+  const isBusy = options.submittingPostId === post.id;
+  const parts = resolveReviewParts(post, options.postPartsById?.[post.id]);
+  const targets = options.postTargetsById?.[post.id];
+  const mediaById = new Map<string, ReviewMediaItem>([
+    ...workspaceMediaById,
+    ...(options.postMediaById?.[post.id] ?? []).map((item) => [item.id, item] as const),
+  ]);
+  const isUnavailable = options.unavailablePostIds?.includes(post.id) === true;
+  const isMediaMissing =
+    targets !== undefined && missingReviewMedia(parts, targets, mediaById).length > 0;
+  const cannotAnswer = !nameValid || isBusy || isUnavailable;
+
+  return PealCard(h, {
+    action: [
+      PealBadge(h, {
+        label: decisionLabel[currentStatus],
+        tone: decisionTone[currentStatus],
+      }),
+    ],
+    children: [
+      h.div.class("space-y-3").children(
+        h.div
+          .class("flex flex-wrap gap-x-3.5 gap-y-1.5")
+          .children(
+            post.platforms.map((platform) =>
+              PealPlatformLabel(h, { key: `rev-${post.id}-${platform}`, platform }),
+            ),
+          ),
+        !isUnavailable &&
+          renderPostVersions(h, {
+            explicitXParts: options.postXPartsById?.[post.id],
+            keyPrefix: `rev-${post.id}`,
+            mediaById,
+            post,
+            shared: parts,
+            targets,
+          }),
+        renderReviewFirstComments(h, post, targets),
+        PealInput(h, {
+          id: `review-note-${post.id}`,
+          label: "Comment",
+          onInput: (value) => options.onChangeComment(post.id, value),
+          placeholder: "Optional feedback…",
+          value: options.commentDrafts[post.id] ?? decision?.comment ?? "",
+        }),
+        decision !== undefined &&
+          decision.reviewerName !== null &&
+          renderRecordedDecision(h, decision),
+        ...renderReviewNotices(h, { isMediaMissing, isUnavailable }),
+        h.div.class("flex flex-wrap items-center justify-end gap-2 pt-1").children(
+          PealButton(h, {
+            children: [isBusy ? "Saving…" : "Request changes"],
+            disabled: cannotAnswer,
+            focusableWhenDisabled: true,
+            onPress: options.onRecordDecision(post.id, "changesRequested"),
+            size: "sm",
+            variant: "secondary",
+          }),
+          PealButton(h, {
+            children: [isBusy ? "Saving…" : "Approve"],
+            disabled: cannotAnswer || isMediaMissing,
+            focusableWhenDisabled: true,
+            onPress: options.onRecordDecision(post.id, "approved"),
+            size: "sm",
+            variant: "primary",
+          }),
+        ),
+      ),
+    ],
+    description: post.scheduledAtLabel,
+    key: post.id,
+    title: post.title,
+  });
+};
+
 /**
  * Zero-login mobile-first `/review/:token` weekly batch approval view.
  * Agency clients can inspect every thread part and attached media item,
@@ -182,128 +327,13 @@ export const ExternalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewO
                 variant: "review",
               }),
             reviewPosts.length > 0 &&
-              h.div.class("space-y-4").children(
-                reviewPosts.map((post) => {
-                  const decision = options.decisions.find((d) => d.postId === post.id);
-                  const currentStatus = decision?.decision ?? "pending";
-                  const commentDraft = options.commentDrafts[post.id] ?? decision?.comment ?? "";
-                  const isBusy = options.submittingPostId === post.id;
-                  const parts = resolveReviewParts(post, options.postPartsById?.[post.id]);
-                  const targets = options.postTargetsById?.[post.id];
-                  const mediaById = new Map<string, ReviewMediaItem>([
-                    ...workspaceMediaById,
-                    ...(options.postMediaById?.[post.id] ?? []).map(
-                      (item) => [item.id, item] as const,
-                    ),
-                  ]);
-                  const isUnavailable = options.unavailablePostIds?.includes(post.id) === true;
-                  const isMediaMissing =
-                    targets !== undefined &&
-                    missingReviewMedia(parts, targets, mediaById).length > 0;
-
-                  return PealCard(h, {
-                    action: [
-                      PealBadge(h, {
-                        label: decisionLabel[currentStatus],
-                        tone: decisionTone[currentStatus],
-                      }),
-                    ],
-                    children: [
-                      h.div.class("space-y-3").children(
-                        h.div
-                          .class("flex flex-wrap gap-x-3.5 gap-y-1.5")
-                          .children(
-                            post.platforms.map((platform) =>
-                              PealPlatformLabel(h, { key: `rev-${post.id}-${platform}`, platform }),
-                            ),
-                          ),
-                        !isUnavailable &&
-                          renderPostVersions(h, {
-                            explicitXParts: options.postXPartsById?.[post.id],
-                            keyPrefix: `rev-${post.id}`,
-                            mediaById,
-                            post,
-                            shared: parts,
-                            targets,
-                          }),
-                        (() => {
-                          const commentLines = formatFirstCommentLines({
-                            connections: targets?.map((target) => ({
-                              handle: target.accountLabel ?? "",
-                              id: target.accountId,
-                              name: "",
-                            })),
-                            firstComment: post.firstComment,
-                            platforms: post.platforms,
-                            targetFirstComments: post.targetFirstComments,
-                            targetIdByKey: post.targetIdByKey,
-                          });
-                          if (commentLines.length === 0) {
-                            return null;
-                          }
-
-                          return h.div
-                            .class(
-                              "space-y-1 rounded-xl bg-gray-50 px-3 py-2 text-xs text-gray-600 break-words dark:bg-obsidian-800 dark:text-obsidian-300",
-                            )
-                            .children(
-                              commentLines.map((line) =>
-                                h.p.key(`rev-fc-${post.id}-${line.key}`).children(line.formatted),
-                              ),
-                            );
-                        })(),
-                        PealInput(h, {
-                          id: `review-note-${post.id}`,
-                          label: "Comment",
-                          onInput: (value) => options.onChangeComment(post.id, value),
-                          placeholder: "Optional feedback…",
-                          value: commentDraft,
-                        }),
-                        decision !== undefined &&
-                          decision.reviewerName !== null &&
-                          h.p
-                            .class("text-xs text-emerald-700 dark:text-emerald-400")
-                            .children(
-                              `Recorded by ${decision.reviewerName}${decision.decidedAt !== null ? ` · ${decision.decidedAt}` : ""}: ${decisionLabel[decision.decision]}${decision.comment.length > 0 ? ` — "${decision.comment}"` : ""}`,
-                            ),
-                        isUnavailable &&
-                          PealCallout(h, {
-                            body: "Reload the page. If the post still doesn't show, ask the sender to check it.",
-                            title: "This post can't be shown yet",
-                            tone: "danger",
-                          }),
-                        isMediaMissing &&
-                          PealCallout(h, {
-                            body: "Some media in this post can't be shown here, so it can't be approved. Ask the sender to check it.",
-                            title: "Media missing",
-                            tone: "danger",
-                          }),
-                        h.div.class("flex flex-wrap items-center justify-end gap-2 pt-1").children(
-                          PealButton(h, {
-                            children: [isBusy ? "Saving…" : "Request changes"],
-                            disabled: !nameValid || isBusy || isUnavailable,
-                            focusableWhenDisabled: true,
-                            onPress: options.onRecordDecision(post.id, "changesRequested"),
-                            size: "sm",
-                            variant: "secondary",
-                          }),
-                          PealButton(h, {
-                            children: [isBusy ? "Saving…" : "Approve"],
-                            disabled: !nameValid || isBusy || isUnavailable || isMediaMissing,
-                            focusableWhenDisabled: true,
-                            onPress: options.onRecordDecision(post.id, "approved"),
-                            size: "sm",
-                            variant: "primary",
-                          }),
-                        ),
-                      ),
-                    ],
-                    description: post.scheduledAtLabel,
-                    key: post.id,
-                    title: post.title,
-                  });
-                }),
-              ),
+              h.div
+                .class("space-y-4")
+                .children(
+                  reviewPosts.map((post) =>
+                    renderReviewPost(h, { nameValid, options, post, workspaceMediaById }),
+                  ),
+                ),
           ),
       ),
     );

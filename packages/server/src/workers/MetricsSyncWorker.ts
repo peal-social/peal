@@ -1488,6 +1488,46 @@ export const syncWorkspaceMetricsUnserialized = (
       { concurrency: 4, discard: true },
     );
 
+    /** Disconnects a TikTok account whose access was withdrawn there, and logs any other failure. */
+    const handleAdFetchFailure = Effect.fnUntraced(function* (failure: {
+      readonly credentials: (typeof adCreds)[number]["credentials"];
+      readonly error: AdAdapterError;
+      readonly message: string;
+      readonly operation: string;
+      readonly secondOpinion: Parameters<typeof handleTikTokUpstreamRevocation>[0]["secondOpinion"];
+      readonly storedAd: (typeof adCreds)[number];
+    }) {
+      const { accountRefId, network } = failure.storedAd;
+      const revoked =
+        network === "tiktok" &&
+        (yield* handleTikTokUpstreamRevocation({
+          accountRefId,
+          credentials: failure.credentials,
+          headers,
+          initialError: failure.error,
+          maybeOperationalStore,
+          peal,
+          secondOpinion: failure.secondOpinion,
+          syncedAtIso,
+          vault,
+          workspaceId,
+        }));
+      if (revoked) {
+        return;
+      }
+
+      const formatted = formatTaggedError(failure.error);
+      yield* warnWorkerFailure({
+        entityId: accountRefId,
+        errorTag: formatted.errorTag,
+        message: failure.message,
+        operation: failure.operation,
+        reason: formatted.reason,
+        worker: "metrics-sync",
+        workspaceId,
+      });
+    });
+
     const syncAds = Effect.forEach(
       adCreds,
       (storedAd) =>
@@ -1518,32 +1558,14 @@ export const syncWorkspaceMetricsUnserialized = (
             workspaceId: input.workspaceId,
           });
           if (currencyOutcome.kind === "fetch_failed") {
-            const revoked =
-              storedAd.network === "tiktok" &&
-              (yield* handleTikTokUpstreamRevocation({
-                accountRefId: storedAd.accountRefId,
-                credentials: storedAd.credentials,
-                headers,
-                initialError: currencyOutcome.error,
-                maybeOperationalStore,
-                peal,
-                secondOpinion: adapter.probeReportAccess,
-                syncedAtIso,
-                vault,
-                workspaceId,
-              }));
-            if (!revoked) {
-              const formatted = formatTaggedError(currencyOutcome.error);
-              yield* warnWorkerFailure({
-                entityId: storedAd.accountRefId,
-                errorTag: formatted.errorTag,
-                message: `Failed to resolve ${storedAd.network} ad account native currency; skipping spend sync`,
-                operation: "fetch_account_currency",
-                reason: formatted.reason,
-                worker: "metrics-sync",
-                workspaceId: input.workspaceId,
-              });
-            }
+            yield* handleAdFetchFailure({
+              credentials: storedAd.credentials,
+              error: currencyOutcome.error,
+              message: `Failed to resolve ${storedAd.network} ad account native currency; skipping spend sync`,
+              operation: "fetch_account_currency",
+              secondOpinion: adapter.probeReportAccess,
+              storedAd,
+            });
 
             return;
           }
@@ -1568,33 +1590,13 @@ export const syncWorkspaceMetricsUnserialized = (
           // Never wipe authoritative monthly spend to $0 when the ad network API fails or rate-limits,
           // otherwise monthly spend cap guardrails would be bypassed on subsequent change sheets.
           if (Result.isFailure(rowsResult)) {
-            if (storedAd.network === "tiktok") {
-              const revoked = yield* handleTikTokUpstreamRevocation({
-                accountRefId: storedAd.accountRefId,
-                credentials: credentialsWithCurrency,
-                headers,
-                initialError: rowsResult.failure,
-                maybeOperationalStore,
-                peal,
-                secondOpinion: adapter.fetchAccountCurrency,
-                syncedAtIso,
-                vault,
-                workspaceId,
-              });
-              if (revoked) {
-                return;
-              }
-            }
-
-            const formatted = formatTaggedError(rowsResult.failure);
-            yield* warnWorkerFailure({
-              entityId: storedAd.accountRefId,
-              errorTag: formatted.errorTag,
+            yield* handleAdFetchFailure({
+              credentials: credentialsWithCurrency,
+              error: rowsResult.failure,
               message: `Failed to fetch ${storedAd.network} ad campaign snapshots; keeping prior MTD spend`,
               operation: "fetch_campaign_snapshots",
-              reason: formatted.reason,
-              worker: "metrics-sync",
-              workspaceId: input.workspaceId,
+              secondOpinion: adapter.fetchAccountCurrency,
+              storedAd,
             });
 
             return;

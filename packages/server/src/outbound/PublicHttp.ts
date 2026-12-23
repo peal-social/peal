@@ -760,6 +760,25 @@ const readBoundedResponse = (
     return yield* buildWebResponseSafe(request, combined, headersInit, response.status);
   });
 
+const refuseDeclaredLength = (
+  request: HttpClientRequest.HttpClientRequest,
+  response: HttpClientResponse.HttpClientResponse,
+  maxBytes: number,
+): Effect.Effect<void, HttpClientError.HttpClientError> => {
+  const declaredLength = Number.parseInt(response.headers["content-length"] ?? "", 10);
+
+  return Number.isFinite(declaredLength) && declaredLength > maxBytes
+    ? Effect.fail(
+        new HttpClientError.HttpClientError({
+          reason: new HttpClientError.TransportError({
+            description: `Response declared ${String(declaredLength)} bytes, exceeding ${String(maxBytes)} byte limit`,
+            request,
+          }),
+        }),
+      )
+    : Effect.void;
+};
+
 const buildGuardedClient = (
   base: HttpClient.HttpClient,
   policy: OutboundUrlPolicy,
@@ -790,6 +809,65 @@ const buildGuardedClient = (
       });
     };
 
+  const executeAtCheckedAddress = Effect.fnUntraced(function* (
+    request: HttpClientRequest.HttpClientRequest,
+    target: Effect.Success<ReturnType<typeof resolveOutboundTarget>>,
+  ) {
+    if (target.addresses === null) {
+      return yield* scopedBase.execute(request);
+    }
+
+    const address = yield* chooseReachableAddress(
+      target.addresses,
+      Number(target.url.port || "443"),
+      policy.probeAddress ?? probeTcpAddress,
+    ).pipe(
+      Effect.mapError(
+        (cause) =>
+          new HttpClientError.HttpClientError({
+            reason: new HttpClientError.TransportError({
+              cause,
+              description: `Could not connect to any address of "${target.url.hostname}": ${cause.reason}`,
+              request,
+            }),
+          }),
+      ),
+    );
+    const baseFetch = yield* FetchHttpClient.Fetch;
+
+    return yield* scopedBase
+      .execute(request)
+      .pipe(Effect.provideService(FetchHttpClient.Fetch, makePinnedFetch(baseFetch, address)));
+  });
+
+  /** Refuses a redirect to an address that isn't public, so it cannot bypass the SSRF checks. */
+  const refuseBlockedRedirect = Effect.fnUntraced(function* (
+    request: HttpClientRequest.HttpClientRequest,
+    response: HttpClientResponse.HttpClientResponse,
+    requestedUrl: URL,
+  ) {
+    const location = response.headers["location"];
+    if (response.status < 300 || response.status >= 400 || location === undefined) {
+      return;
+    }
+
+    const resolvedLocation = yield* Effect.try({
+      catch: () =>
+        new HttpClientError.HttpClientError({
+          reason: new HttpClientError.InvalidUrlError({
+            description: `SSRF blocked malformed redirect target: ${location}`,
+            request,
+          }),
+        }),
+      try: () => new URL(location, requestedUrl).toString(),
+    });
+
+    yield* resolveAndValidateOutboundUrl(resolvedLocation, {
+      ...policy,
+      phase: "redirect",
+    }).pipe(Effect.mapError(mapOutboundValidationError(request, "SSRF blocked redirect target")));
+  });
+
   return HttpClient.make(
     Effect.fn(function* (request) {
       const executeAndRead = Effect.scoped(
@@ -801,33 +879,7 @@ const buildGuardedClient = (
             phase: "pre_flight",
           }).pipe(Effect.mapError(mapOutboundValidationError(request, "SSRF blocked")));
 
-          const address =
-            target.addresses === null
-              ? null
-              : yield* chooseReachableAddress(
-                  target.addresses,
-                  Number(target.url.port || "443"),
-                  policy.probeAddress ?? probeTcpAddress,
-                ).pipe(
-                  Effect.mapError(
-                    (cause) =>
-                      new HttpClientError.HttpClientError({
-                        reason: new HttpClientError.TransportError({
-                          cause,
-                          description: `Could not connect to any address of "${target.url.hostname}": ${cause.reason}`,
-                          request,
-                        }),
-                      }),
-                  ),
-                );
-          const baseFetch = yield* FetchHttpClient.Fetch;
-          const response = yield* address === null
-            ? scopedBase.execute(request)
-            : scopedBase
-                .execute(request)
-                .pipe(
-                  Effect.provideService(FetchHttpClient.Fetch, makePinnedFetch(baseFetch, address)),
-                );
+          const response = yield* executeAtCheckedAddress(request, target);
 
           // The connection went to a checked address. Check the name once more, so a host whose
           // DNS answer turned private meanwhile gets no response body through either.
@@ -842,44 +894,8 @@ const buildGuardedClient = (
             );
           }
 
-          // Refuse redirects automatically so redirect targets cannot bypass SSRF checks.
-          if (response.status >= 300 && response.status < 400) {
-            const location = response.headers["location"];
-            if (location !== undefined) {
-              const resolvedLocation = yield* Effect.try({
-                catch: () =>
-                  new HttpClientError.HttpClientError({
-                    reason: new HttpClientError.InvalidUrlError({
-                      description: `SSRF blocked malformed redirect target: ${location}`,
-                      request,
-                    }),
-                  }),
-                try: () => new URL(location, target.url).toString(),
-              });
-
-              yield* resolveAndValidateOutboundUrl(resolvedLocation, {
-                ...policy,
-                phase: "redirect",
-              }).pipe(
-                Effect.mapError(
-                  mapOutboundValidationError(request, "SSRF blocked redirect target"),
-                ),
-              );
-            }
-          }
-
-          const contentLengthHeader = response.headers["content-length"];
-          if (contentLengthHeader !== undefined) {
-            const declaredLength = Number.parseInt(contentLengthHeader, 10);
-            if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
-              return yield* new HttpClientError.HttpClientError({
-                reason: new HttpClientError.TransportError({
-                  description: `Response declared ${String(declaredLength)} bytes, exceeding ${String(maxBytes)} byte limit`,
-                  request,
-                }),
-              });
-            }
-          }
+          yield* refuseBlockedRedirect(request, response, target.url);
+          yield* refuseDeclaredLength(request, response, maxBytes);
 
           // Enforce streaming byte ceiling even when Content-Length is omitted or spoofed.
           if (request.method === "HEAD" || isNullBodyStatus(response.status)) {

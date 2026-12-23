@@ -1,3 +1,4 @@
+import type { WorkspaceConnections, WorkspacePosts } from "@peal/domain";
 import {
   CreateConnectLink,
   CreateReviewBatch,
@@ -173,6 +174,40 @@ const shareLinkExpiry = (nowMs: number, days = 7): DateTime.Utc =>
 
 const optionalPublicReviewTitle = (summary: { readonly title?: string } | undefined) =>
   summary?.title !== undefined && summary.title.length > 0 ? { title: summary.title } : {};
+
+type PostSummaryView = (typeof WorkspacePosts)["~state"]["posts"][string];
+type ConnectionViews = (typeof WorkspaceConnections)["~state"]["connections"];
+
+/** A target with the account it goes to, as its connection names it. */
+const withAccountNames = (
+  target: NonNullable<PostSummaryView["targets"]>[number],
+  connections: ConnectionViews | undefined,
+) => {
+  const connection = connections?.[target.socialAccountId];
+
+  return {
+    ...target,
+    ...(connection !== undefined
+      ? { accountHandle: connection.handle, accountName: connection.displayName }
+      : {}),
+  };
+};
+
+/** What the review page shows about a post, apart from its media. */
+const describeReviewPost = (
+  summary: PostSummaryView | undefined,
+  connections: ConnectionViews | undefined,
+) => ({
+  partCount: summary?.partCount ?? 0,
+  parts: summary?.parts ?? [],
+  previewText: summary?.previewText ?? "",
+  scheduledAt: summary?.scheduledAt ?? null,
+  status: summary?.status ?? "draft",
+  targetCount: summary?.targetCount ?? 0,
+  targets: (summary?.targets ?? []).map((target) => withAccountNames(target, connections)),
+  timeZone: summary?.timeZone ?? null,
+  ...optionalPublicReviewTitle(summary),
+});
 
 const buildPublicReviewMediaItem = (
   entry: ResolvedReviewMediaEntry,
@@ -786,24 +821,8 @@ export const PublicVisitorRoutes = HttpRouter.use(
                       }
                     : {}),
                   media: pickMediaItems(refs?.mediaIds ?? [], refs?.altTextByMediaId),
-                  partCount: summary?.partCount ?? 0,
-                  parts: summary?.parts ?? [],
                   postId,
-                  previewText: summary?.previewText ?? "",
-                  scheduledAt: summary?.scheduledAt ?? null,
-                  status: summary?.status ?? "draft",
-                  targetCount: summary?.targetCount ?? 0,
-                  targets: (summary?.targets ?? []).map((target) => {
-                    const connection = connectionsView?.connections[target.socialAccountId];
-                    return {
-                      ...target,
-                      ...(connection !== undefined
-                        ? { accountHandle: connection.handle, accountName: connection.displayName }
-                        : {}),
-                    };
-                  }),
-                  timeZone: summary?.timeZone ?? null,
-                  ...optionalPublicReviewTitle(summary),
+                  ...describeReviewPost(summary, connectionsView?.connections),
                 };
               }),
             { concurrency: 8 },

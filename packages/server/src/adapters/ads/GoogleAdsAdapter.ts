@@ -11,7 +11,7 @@ import { majorDecimalToMinorUnits, microsToMinorUnits, minorUnitsToMicros } from
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
-import type { AdNetworkAdapter } from "./AdAdapter.ts";
+import type { AdNetworkAdapter, RollbackAdChangeInput } from "./AdAdapter.ts";
 import {
   AdAdapterError,
   classifyAdAdapterError,
@@ -273,6 +273,146 @@ const validateOwnedResource = (
 
   return Effect.succeed(resourceName);
 };
+
+/** The customer account a change is written to, and how to reach it. */
+interface GoogleAdsConnection {
+  readonly creds: ReturnType<typeof GcpCredentials.fromAccessToken>;
+  readonly customerId: string;
+  readonly httpClient: HttpClient.HttpClient;
+  readonly loginCustomerId: string | undefined;
+}
+
+/** Removes the negative keyword a change added. */
+const removeCreatedCriterion = Effect.fnUntraced(function* (
+  connection: GoogleAdsConnection,
+  input: RollbackAdChangeInput,
+) {
+  const { creds, customerId, httpClient, loginCustomerId } = connection;
+  const criterionResourceName = input.previousValueSnapshot.slice("removeCriterion:".length);
+  yield* validateOwnedResource(
+    GOOGLE_CRITERION_RESOURCE_RE,
+    criterionResourceName,
+    customerId,
+    "criterion",
+  );
+
+  yield* runAdDistilled(
+    "google",
+    creds,
+    httpClient,
+    mutateCustomersCampaignCriteria({
+      customerId,
+      ...(loginCustomerId !== undefined ? { loginCustomerId } : {}),
+      operations: [{ remove: criterionResourceName }],
+    }).pipe(GcpRetry.none),
+  );
+});
+
+/** Puts back the daily budget a change replaced. */
+const restoreCampaignBudget = Effect.fnUntraced(function* (
+  connection: GoogleAdsConnection,
+  input: RollbackAdChangeInput,
+) {
+  const { creds, customerId, httpClient, loginCustomerId } = connection;
+  const [budgetResourceName, amountMicros] = input.previousValueSnapshot.split("|");
+  if (
+    budgetResourceName === undefined ||
+    amountMicros === undefined ||
+    !DIGITS_ONLY_RE.test(amountMicros)
+  ) {
+    return yield* new AdAdapterError({
+      kind: "invalid_request",
+      network: "google",
+      reason: `Invalid Google Ads budget snapshot: ${input.previousValueSnapshot}`,
+    });
+  }
+
+  yield* validateOwnedResource(
+    GOOGLE_BUDGET_RESOURCE_RE,
+    budgetResourceName,
+    customerId,
+    "campaignBudget",
+  );
+  if (input.maxDailyBudgetCents !== undefined) {
+    const currency = yield* requireAdCurrency("google", input.credentials.currency);
+    yield* requireRollbackWithinLimit(
+      "google",
+      microsToMinor(amountMicros, currency),
+      input.maxDailyBudgetCents,
+      currency,
+    );
+  }
+
+  yield* runAdDistilled(
+    "google",
+    creds,
+    httpClient,
+    mutateCustomersCampaignBudgets({
+      customerId,
+      ...(loginCustomerId !== undefined ? { loginCustomerId } : {}),
+      operations: [
+        {
+          update: {
+            amountMicros,
+            resourceName: budgetResourceName,
+          },
+          updateMask: "amount_micros",
+        },
+      ],
+    }).pipe(GcpRetry.none),
+  );
+});
+
+/** Starts or stops a campaign again, as it was before a change. */
+const restoreCampaignStatus = Effect.fnUntraced(function* (
+  connection: GoogleAdsConnection,
+  input: RollbackAdChangeInput,
+  status: "ENABLED" | "PAUSED",
+) {
+  const { creds, customerId, httpClient, loginCustomerId } = connection;
+  const campaignRef = yield* validateOwnedResource(
+    GOOGLE_CAMPAIGN_RESOURCE_RE,
+    input.targetRef,
+    customerId,
+    "campaign",
+  );
+  if (status === "ENABLED" && input.maxDailyBudgetCents !== undefined) {
+    const currency = yield* requireAdCurrency("google", input.credentials.currency);
+    const [row] = yield* searchGoogleAdsAllPages({
+      creds,
+      customerId,
+      httpClient,
+      loginCustomerId,
+      query: `SELECT campaign.resource_name, campaign_budget.amount_micros FROM campaign WHERE campaign.resource_name = '${campaignRef}'`,
+    });
+    const amountMicros = row?.campaignBudget?.amountMicros;
+    yield* requireRollbackWithinLimit(
+      "google",
+      amountMicros === undefined ? null : microsToMinor(amountMicros, currency),
+      input.maxDailyBudgetCents,
+      currency,
+    );
+  }
+
+  yield* runAdDistilled(
+    "google",
+    creds,
+    httpClient,
+    mutateCustomersCampaigns({
+      customerId,
+      ...(loginCustomerId !== undefined ? { loginCustomerId } : {}),
+      operations: [
+        {
+          update: {
+            resourceName: campaignRef,
+            status,
+          },
+          updateMask: "status",
+        },
+      ],
+    }).pipe(GcpRetry.none),
+  );
+});
 
 /**
  * Google Ads v26 adapter powered by `@distilled.cloud/gcp/googleads_v26`:
@@ -801,138 +941,24 @@ export const makeGoogleAdsAdapter = (
         const customerId = input.credentials.externalAccountId.replaceAll("-", "");
         const loginCustomerId = input.credentials.loginCustomerId?.replaceAll("-", "");
 
-        if (input.previousValueSnapshot.startsWith("removeCriterion:")) {
-          const criterionResourceName = input.previousValueSnapshot.slice(
-            "removeCriterion:".length,
-          );
-          yield* validateOwnedResource(
-            GOOGLE_CRITERION_RESOURCE_RE,
-            criterionResourceName,
-            customerId,
-            "criterion",
-          );
+        const connection = { creds, customerId, httpClient, loginCustomerId };
+        const { previousValueSnapshot } = input;
 
-          yield* runAdDistilled(
-            "google",
-            creds,
-            httpClient,
-            mutateCustomersCampaignCriteria({
-              customerId,
-              ...(loginCustomerId !== undefined ? { loginCustomerId } : {}),
-              operations: [{ remove: criterionResourceName }],
-            }).pipe(GcpRetry.none),
-          );
-
-          return { reverted: true };
+        if (previousValueSnapshot.startsWith("removeCriterion:")) {
+          yield* removeCreatedCriterion(connection, input);
+        } else if (previousValueSnapshot.includes("|")) {
+          yield* restoreCampaignBudget(connection, input);
+        } else if (previousValueSnapshot === "ENABLED" || previousValueSnapshot === "PAUSED") {
+          yield* restoreCampaignStatus(connection, input, previousValueSnapshot);
+        } else {
+          return yield* new AdAdapterError({
+            kind: "invalid_request",
+            network: "google",
+            reason: `Unsupported rollback snapshot "${previousValueSnapshot}"`,
+          });
         }
 
-        if (input.previousValueSnapshot.includes("|")) {
-          const [budgetResourceName, amountMicros] = input.previousValueSnapshot.split("|");
-          if (
-            budgetResourceName === undefined ||
-            amountMicros === undefined ||
-            !DIGITS_ONLY_RE.test(amountMicros)
-          ) {
-            return yield* new AdAdapterError({
-              kind: "invalid_request",
-              network: "google",
-              reason: `Invalid Google Ads budget snapshot: ${input.previousValueSnapshot}`,
-            });
-          }
-
-          yield* validateOwnedResource(
-            GOOGLE_BUDGET_RESOURCE_RE,
-            budgetResourceName,
-            customerId,
-            "campaignBudget",
-          );
-          if (input.maxDailyBudgetCents !== undefined) {
-            const currency = yield* requireAdCurrency("google", input.credentials.currency);
-            yield* requireRollbackWithinLimit(
-              "google",
-              microsToMinor(amountMicros, currency),
-              input.maxDailyBudgetCents,
-              currency,
-            );
-          }
-
-          yield* runAdDistilled(
-            "google",
-            creds,
-            httpClient,
-            mutateCustomersCampaignBudgets({
-              customerId,
-              ...(loginCustomerId !== undefined ? { loginCustomerId } : {}),
-              operations: [
-                {
-                  update: {
-                    amountMicros,
-                    resourceName: budgetResourceName,
-                  },
-                  updateMask: "amount_micros",
-                },
-              ],
-            }).pipe(GcpRetry.none),
-          );
-
-          return { reverted: true };
-        }
-
-        if (input.previousValueSnapshot === "ENABLED" || input.previousValueSnapshot === "PAUSED") {
-          const campaignRef = yield* validateOwnedResource(
-            GOOGLE_CAMPAIGN_RESOURCE_RE,
-            input.targetRef,
-            customerId,
-            "campaign",
-          );
-          if (
-            input.previousValueSnapshot === "ENABLED" &&
-            input.maxDailyBudgetCents !== undefined
-          ) {
-            const currency = yield* requireAdCurrency("google", input.credentials.currency);
-            const [row] = yield* searchGoogleAdsAllPages({
-              creds,
-              customerId,
-              httpClient,
-              loginCustomerId,
-              query: `SELECT campaign.resource_name, campaign_budget.amount_micros FROM campaign WHERE campaign.resource_name = '${campaignRef}'`,
-            });
-            const amountMicros = row?.campaignBudget?.amountMicros;
-            yield* requireRollbackWithinLimit(
-              "google",
-              amountMicros === undefined ? null : microsToMinor(amountMicros, currency),
-              input.maxDailyBudgetCents,
-              currency,
-            );
-          }
-
-          yield* runAdDistilled(
-            "google",
-            creds,
-            httpClient,
-            mutateCustomersCampaigns({
-              customerId,
-              ...(loginCustomerId !== undefined ? { loginCustomerId } : {}),
-              operations: [
-                {
-                  update: {
-                    resourceName: campaignRef,
-                    status: input.previousValueSnapshot,
-                  },
-                  updateMask: "status",
-                },
-              ],
-            }).pipe(GcpRetry.none),
-          );
-
-          return { reverted: true };
-        }
-
-        return yield* new AdAdapterError({
-          kind: "invalid_request",
-          network: "google",
-          reason: `Unsupported rollback snapshot "${input.previousValueSnapshot}"`,
-        });
+        return { reverted: true };
       },
       Effect.mapError((err) => classifyAdAdapterError("google", err)),
       Effect.tapError(recordAdAdapterErrorMetric),

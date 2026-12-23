@@ -307,6 +307,24 @@ const compareDueJobsAsc = (left: MemoryJobEntry, right: MemoryJobEntry): number 
   return 0;
 };
 
+/** The membership someone gets without naming a workspace: the one whose id sorts first. */
+const firstMembershipOf = (
+  state: MemoryStoreState,
+  userId: string,
+): WorkspaceMembershipRecord | undefined => {
+  let first: WorkspaceMembershipRecord | undefined;
+  for (const candidate of state.memberships.values()) {
+    if (
+      candidate.userId === userId &&
+      (first === undefined || candidate.workspaceId < first.workspaceId)
+    ) {
+      first = candidate;
+    }
+  }
+
+  return first;
+};
+
 /**
  * Deterministic in-memory `OperationalStore` backing local dev and fast test suites.
  */
@@ -1385,22 +1403,11 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
       resolveMemberAuthContext: (userId, requestedWorkspaceId) =>
         Ref.get(stateRef).pipe(
           Effect.map((state): MemberAuthContextRecord | null => {
-            let membership: WorkspaceMembershipRecord | undefined;
-
-            if (requestedWorkspaceId !== undefined && requestedWorkspaceId.trim().length > 0) {
-              membership = state.memberships.get(
-                membershipKey(requestedWorkspaceId.trim(), userId),
-              );
-            } else {
-              for (const candidate of state.memberships.values()) {
-                if (
-                  candidate.userId === userId &&
-                  (membership === undefined || candidate.workspaceId < membership.workspaceId)
-                ) {
-                  membership = candidate;
-                }
-              }
-            }
+            const requested = requestedWorkspaceId?.trim() ?? "";
+            const membership =
+              requested.length > 0
+                ? state.memberships.get(membershipKey(requested, userId))
+                : firstMembershipOf(state, userId);
 
             if (membership === undefined) {
               return null;

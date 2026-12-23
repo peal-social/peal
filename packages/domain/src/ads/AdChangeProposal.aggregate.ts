@@ -41,6 +41,7 @@ import {
   spendsSharedBudget,
   totalDailyBudgetWhile,
 } from "./AdAccount.aggregate.ts";
+import type { AdAccountState, CommittedBudgets, DailyBudgetChange } from "./AdAccount.aggregate.ts";
 
 const NullableAdCampaignId = Schema.NullOr(AdCampaignId);
 const NullablePostId = Schema.NullOr(PostId);
@@ -739,6 +740,226 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
   },
 }) {}
 
+type ConnectedAdAccount = Extract<AdAccountState, { readonly _tag: "Connected" }>;
+type ExistingProposal = Extract<AdChangeProposalState, { readonly _tag: "Existing" }>;
+
+/** The proposal an owner decides about, as long as it is one of this account and workspace. */
+const requireProposal = Effect.fnUntraced(function* (
+  proposal: AdChangeProposalState,
+  cmd: { readonly adAccountId: AdAccountId; readonly workspaceId: WorkspaceId },
+) {
+  if (
+    proposal._tag !== "Existing" ||
+    proposal.workspaceId !== cmd.workspaceId ||
+    proposal.adAccountId !== cmd.adAccountId
+  ) {
+    return yield* new ProposalNotFound();
+  }
+
+  return proposal;
+});
+
+/** The account a decision writes to, as long as its owner allows writes and the plan includes them. */
+const requireWritableAccount = Effect.fnUntraced(function* (
+  account: AdAccountState,
+  actor: MemberActor,
+  workspaceId: WorkspaceId,
+) {
+  if (account._tag !== "Connected" || account.workspaceId !== workspaceId) {
+    return yield* new AdAccountNotFound();
+  }
+
+  if (account.status !== "writesApproved") {
+    return yield* new AdAccountNotApprovedForWrites();
+  }
+
+  if (adWritesNotInPlan(actor)) {
+    return yield* new Forbidden({ reason: adWritesPlanReason });
+  }
+
+  return account;
+});
+
+/** Refuses a change that, with every other one in the last 24 hours, moves a budget too far. */
+const requireWithin24hLimit = Effect.fnUntraced(function* (
+  account: ConnectedAdAccount,
+  change: DailyBudgetChange,
+  nowMs: number,
+) {
+  const { max24hBudgetDeltaPct } = account.changeLimits;
+
+  if (exceeds24hBudgetChange(account.recentBudgetChanges, change, max24hBudgetDeltaPct, nowMs)) {
+    return yield* new AdBudgetChangeLimitExceeded({
+      baselineDailyBudgetCents: budgetBaselineOver24h(
+        account.recentBudgetChanges,
+        change,
+        max24hBudgetDeltaPct,
+        nowMs,
+      ),
+      max24hBudgetDeltaPct,
+      proposedDailyBudgetCents: change.toDailyBudgetCents,
+    });
+  }
+});
+
+const spendCeilingExceeded = (account: ConnectedAdAccount, proposedDailyBudgetCents: number) =>
+  new AdSpendCeilingExceeded({
+    dailyBudgetCapCents: account.ceiling.dailyBudgetCapCents,
+    monthlySpendCeilingCents: account.ceiling.monthlySpendCeilingCents,
+    proposedDailyBudgetCents,
+  });
+
+/** Refuses to add spend until a sync read what runs, or when the month would pass the ceiling. */
+const requireMonthlyRoom = Effect.fnUntraced(function* (
+  account: ConnectedAdAccount,
+  actor: MemberActor,
+  budget: {
+    /** The account's daily total with this change. */
+    readonly committedDailyBudgetCents: number;
+    readonly proposedDailyBudgetCents: number;
+  },
+) {
+  if (!account.runningBudgetsRead) {
+    return yield* new AdRunningBudgetsUnread();
+  }
+
+  if (
+    passesMonthlyCeiling({
+      dailyBudgetCents: budget.committedDailyBudgetCents,
+      monthlySpendCeilingCents: account.ceiling.monthlySpendCeilingCents,
+      remainingDays: remainingDaysOf(actor),
+      spentCents: account.currentMonthSpendCents,
+    })
+  ) {
+    return yield* spendCeilingExceeded(account, budget.proposedDailyBudgetCents);
+  }
+});
+
+/** What an approval makes a campaign count for, and under which id. */
+const commitmentOfApproval = (budgets: CommittedBudgets, proposal: ExistingProposal) => {
+  const { liveBudget } = proposal;
+  const pauses = proposal.kind === "pauseCampaign";
+  // Campaigns that share a budget count once, under it. Pausing one leaves the others on it.
+  const existingRef =
+    !pauses && isSharedBudget(budgets, liveBudget.budgetRef)
+      ? liveBudget.budgetRef
+      : proposal.targetRef;
+  // A campaign Peal creates has no id yet, and `targetRef` is only what the proposer wrote. Count
+  // it under the proposal, so it can never replace what a running campaign has committed.
+  const commitmentRef = createsCampaign(proposal.kind)
+    ? `proposal:${proposal.proposalId}`
+    : existingRef;
+  const runningDailyBudgetCents =
+    pauses &&
+    spendsSharedBudget(budgets, {
+      budgetRef: liveBudget.budgetRef,
+      targetRef: proposal.targetRef,
+    })
+      ? 0
+      : liveBudget.runningDailyBudgetCents;
+
+  return {
+    commitmentRef,
+    // Until the change ran, the campaign counts for the higher budget. The room a pause or a lower
+    // budget makes is only there once the ad network has it.
+    heldDailyBudgetCents: higherDailyBudget(
+      runningDailyBudgetCents,
+      pauses ? 0 : proposal.proposedDailyBudgetCents,
+    ),
+    // What the campaign counts for if this change fails.
+    previousTargetDailyBudgetCents: dailyBudgetBefore(
+      budgets,
+      commitmentRef,
+      runningDailyBudgetCents,
+    ),
+  };
+};
+
+/**
+ * Lowering a budget that counts already never adds spend, so it stays possible when the campaigns
+ * that already run are past the ceiling, or were never read. The live budget can be under the one
+ * that counts: raising it from there does add spend.
+ */
+const lowersCountedBudget = (
+  { kind, liveBudget, proposedDailyBudgetCents }: ExistingProposal,
+  countedDailyBudgetCents: number,
+): boolean =>
+  kind === "updateBudget" &&
+  proposedDailyBudgetCents < countedDailyBudgetCents &&
+  proposedDailyBudgetCents <= liveBudget.dailyBudgetCents;
+
+/** Refuses an amount Peal can't check, or one above the owner's daily cap. */
+const requireAllowedDailyBudget = Effect.fnUntraced(function* (
+  account: ConnectedAdAccount,
+  proposal: ExistingProposal,
+) {
+  // Fail closed on spend-bearing writes while account currency is unknown (legacy accounts
+  // must have their native ISO-4217 currency backfilled or reconnected before approving spend).
+  if (account.currency === undefined) {
+    return yield* new AdAccountCurrencyUnknown();
+  }
+
+  if (
+    (proposal.kind === "resumeCampaign" || proposal.kind === "boostOrganicPost") &&
+    proposal.proposedDailyBudgetCents <= 0
+  ) {
+    return yield* new Forbidden({
+      reason:
+        "Resuming a campaign or boosting a post requires specifying a positive daily budget so spend caps can be verified.",
+    });
+  }
+
+  if (
+    proposal.kind === "resumeCampaign" &&
+    proposal.liveBudget.dailyBudgetCents > proposal.proposedDailyBudgetCents
+  ) {
+    return yield* new Forbidden({
+      reason:
+        "This campaign's daily budget is higher than the one in the proposal. Propose it again with the current budget.",
+    });
+  }
+
+  if (proposal.proposedDailyBudgetCents > account.ceiling.dailyBudgetCapCents) {
+    return yield* spendCeilingExceeded(account, proposal.proposedDailyBudgetCents);
+  }
+});
+
+/** Refuses a new campaign or a budget change past what the owner allows in 24 hours. */
+const requireWithinActivityLimits = Effect.fnUntraced(function* (
+  account: ConnectedAdAccount,
+  proposal: ExistingProposal,
+  nowMs: number,
+) {
+  const { maxCampaignsCreatedPer24h } = account.changeLimits;
+
+  if (
+    createsCampaign(proposal.kind) &&
+    reachedCampaignCreationLimit(account.campaignsCreatedAtMs, maxCampaignsCreatedPer24h, nowMs)
+  ) {
+    return yield* new AdCampaignCreationLimitReached({ maxCampaignsCreatedPer24h });
+  }
+
+  if (proposal.kind !== "updateBudget") {
+    return;
+  }
+
+  // Measured from the budget the server read itself, never from what the proposer claims.
+  const { budgetRef, dailyBudgetCents } = proposal.liveBudget;
+  if (budgetRef === "" || dailyBudgetCents <= 0) {
+    return yield* new AdBudgetUnverified();
+  }
+
+  yield* requireWithin24hLimit(
+    account,
+    {
+      budgetRef,
+      fromDailyBudgetCents: dailyBudgetCents,
+      toDailyBudgetCents: proposal.proposedDailyBudgetCents,
+    },
+    nowMs,
+  );
+});
+
 /**
  * Atomic cross-aggregate decision approving an `AdChangeProposal` against the authoritative
  * `AdAccount` state (`writesApproved`, owner spend caps, and synced month spend) — callers
@@ -755,32 +976,13 @@ export class ApproveAdChangeDecision extends Domain.Decision(ApproveAdChange, {
         "approve an ad change proposal",
       );
 
-      if (
-        proposal.state._tag !== "Existing" ||
-        proposal.state.workspaceId !== cmd.workspaceId ||
-        proposal.state.adAccountId !== cmd.adAccountId
-      ) {
-        return yield* new ProposalNotFound();
-      }
+      const existingProposal = yield* requireProposal(proposal.state, cmd);
 
-      if (proposal.state.status !== "pendingApproval") {
+      if (existingProposal.status !== "pendingApproval") {
         return yield* new ProposalNotPending();
       }
 
-      if (account.state._tag !== "Connected" || account.state.workspaceId !== cmd.workspaceId) {
-        return yield* new AdAccountNotFound();
-      }
-
-      if (account.state.status !== "writesApproved") {
-        return yield* new AdAccountNotApprovedForWrites();
-      }
-
-      if (adWritesNotInPlan(actor)) {
-        return yield* new Forbidden({ reason: adWritesPlanReason });
-      }
-
-      const existingProposal = proposal.state;
-      const connectedAccount = account.state;
+      const connectedAccount = yield* requireWritableAccount(account.state, actor, cmd.workspaceId);
       const budgets = committedBudgetsOf(connectedAccount);
 
       if (cmd.expectedDailyBudgetCents !== existingProposal.proposedDailyBudgetCents) {
@@ -790,36 +992,9 @@ export class ApproveAdChangeDecision extends Domain.Decision(ApproveAdChange, {
       }
 
       const { liveBudget } = existingProposal;
-      const isNewCampaign = createsCampaign(existingProposal.kind);
-      // Campaigns that share a budget count once, under it. Pausing one leaves the others on it.
-      const existingRef =
-        existingProposal.kind !== "pauseCampaign" && isSharedBudget(budgets, liveBudget.budgetRef)
-          ? liveBudget.budgetRef
-          : existingProposal.targetRef;
-      // A campaign Peal creates has no id yet, and `targetRef` is only what the proposer wrote. Count
-      // it under the proposal, so it can never replace what a running campaign has committed.
-      const commitmentRef = isNewCampaign ? `proposal:${existingProposal.proposalId}` : existingRef;
       const currentDailyBudgetCents = liveBudget.dailyBudgetCents;
-      const runningDailyBudgetCents =
-        existingProposal.kind === "pauseCampaign" &&
-        spendsSharedBudget(budgets, {
-          budgetRef: liveBudget.budgetRef,
-          targetRef: existingProposal.targetRef,
-        })
-          ? 0
-          : liveBudget.runningDailyBudgetCents;
-      // What the campaign counts for if this change fails.
-      const previousTargetDailyBudgetCents = dailyBudgetBefore(
-        budgets,
-        commitmentRef,
-        runningDailyBudgetCents,
-      );
-      // Until the change ran, the campaign counts for the higher budget. The room a pause or a lower
-      // budget makes is only there once the ad network has it.
-      const heldDailyBudgetCents = higherDailyBudget(
-        runningDailyBudgetCents,
-        existingProposal.kind === "pauseCampaign" ? 0 : existingProposal.proposedDailyBudgetCents,
-      );
+      const { commitmentRef, heldDailyBudgetCents, previousTargetDailyBudgetCents } =
+        commitmentOfApproval(budgets, existingProposal);
       const committedDailyBudgetCents = totalDailyBudgetWhile(
         budgets,
         commitmentRef,
@@ -874,115 +1049,16 @@ export class ApproveAdChangeDecision extends Domain.Decision(ApproveAdChange, {
         ];
       }
 
-      // Fail closed on spend-bearing writes while account currency is unknown (legacy accounts
-      // must have their native ISO-4217 currency backfilled or reconnected before approving spend).
-      if (connectedAccount.currency === undefined) {
-        return yield* new AdAccountCurrencyUnknown();
-      }
+      yield* requireAllowedDailyBudget(connectedAccount, existingProposal);
+      yield* requireWithinActivityLimits(
+        connectedAccount,
+        existingProposal,
+        DateTime.toEpochMillis(now),
+      );
 
-      if (
-        (existingProposal.kind === "resumeCampaign" ||
-          existingProposal.kind === "boostOrganicPost") &&
-        existingProposal.proposedDailyBudgetCents <= 0
-      ) {
-        return yield* new Forbidden({
-          reason:
-            "Resuming a campaign or boosting a post requires specifying a positive daily budget so spend caps can be verified.",
-        });
-      }
-
-      if (
-        existingProposal.kind === "resumeCampaign" &&
-        currentDailyBudgetCents > existingProposal.proposedDailyBudgetCents
-      ) {
-        return yield* new Forbidden({
-          reason:
-            "This campaign's daily budget is higher than the one in the proposal. Propose it again with the current budget.",
-        });
-      }
-
-      if (
-        existingProposal.proposedDailyBudgetCents > connectedAccount.ceiling.dailyBudgetCapCents
-      ) {
-        return yield* new AdSpendCeilingExceeded({
-          dailyBudgetCapCents: connectedAccount.ceiling.dailyBudgetCapCents,
-          monthlySpendCeilingCents: connectedAccount.ceiling.monthlySpendCeilingCents,
-          proposedDailyBudgetCents: existingProposal.proposedDailyBudgetCents,
-        });
-      }
-
-      const nowMs = DateTime.toEpochMillis(now);
-
-      if (
-        isNewCampaign &&
-        reachedCampaignCreationLimit(
-          connectedAccount.campaignsCreatedAtMs,
-          connectedAccount.changeLimits.maxCampaignsCreatedPer24h,
-          nowMs,
-        )
-      ) {
-        return yield* new AdCampaignCreationLimitReached({
-          maxCampaignsCreatedPer24h: connectedAccount.changeLimits.maxCampaignsCreatedPer24h,
-        });
-      }
-
-      if (existingProposal.kind === "updateBudget") {
-        // Measured from the budget the server read itself, never from what the proposer claims.
-        if (liveBudget.budgetRef === "" || currentDailyBudgetCents <= 0) {
-          return yield* new AdBudgetUnverified();
-        }
-
-        const change = {
-          budgetRef: liveBudget.budgetRef,
-          fromDailyBudgetCents: currentDailyBudgetCents,
-          toDailyBudgetCents: existingProposal.proposedDailyBudgetCents,
-        };
-
-        if (
-          exceeds24hBudgetChange(
-            connectedAccount.recentBudgetChanges,
-            change,
-            connectedAccount.changeLimits.max24hBudgetDeltaPct,
-            nowMs,
-          )
-        ) {
-          return yield* new AdBudgetChangeLimitExceeded({
-            baselineDailyBudgetCents: budgetBaselineOver24h(
-              connectedAccount.recentBudgetChanges,
-              change,
-              connectedAccount.changeLimits.max24hBudgetDeltaPct,
-              nowMs,
-            ),
-            max24hBudgetDeltaPct: connectedAccount.changeLimits.max24hBudgetDeltaPct,
-            proposedDailyBudgetCents: existingProposal.proposedDailyBudgetCents,
-          });
-        }
-      }
-
-      // Lowering a budget that counts already never adds spend, so it stays possible when the
-      // campaigns that already run are past the ceiling, or were never read. The live budget can be
-      // under the one that counts: raising it from there does add spend.
-      const lowersCountedBudget =
-        existingProposal.kind === "updateBudget" &&
-        existingProposal.proposedDailyBudgetCents < previousTargetDailyBudgetCents &&
-        existingProposal.proposedDailyBudgetCents <= currentDailyBudgetCents;
-
-      if (!lowersCountedBudget && !connectedAccount.runningBudgetsRead) {
-        return yield* new AdRunningBudgetsUnread();
-      }
-
-      if (
-        !lowersCountedBudget &&
-        passesMonthlyCeiling({
-          dailyBudgetCents: committedDailyBudgetCents,
-          monthlySpendCeilingCents: connectedAccount.ceiling.monthlySpendCeilingCents,
-          remainingDays: remainingDaysOf(actor),
-          spentCents: connectedAccount.currentMonthSpendCents,
-        })
-      ) {
-        return yield* new AdSpendCeilingExceeded({
-          dailyBudgetCapCents: connectedAccount.ceiling.dailyBudgetCapCents,
-          monthlySpendCeilingCents: connectedAccount.ceiling.monthlySpendCeilingCents,
+      if (!lowersCountedBudget(existingProposal, previousTargetDailyBudgetCents)) {
+        yield* requireMonthlyRoom(connectedAccount, actor, {
+          committedDailyBudgetCents,
           proposedDailyBudgetCents: existingProposal.proposedDailyBudgetCents,
         });
       }
@@ -1000,7 +1076,7 @@ export class ApproveAdChangeDecision extends Domain.Decision(ApproveAdChange, {
                   },
                 }
               : {}),
-            ...(isNewCampaign ? { campaignCreated: true as const } : {}),
+            ...(createsCampaign(existingProposal.kind) ? { campaignCreated: true as const } : {}),
             changeId: cmd.proposalId,
             committedDailyBudgetCents,
             targetDailyBudgetCents: heldDailyBudgetCents,
@@ -1023,10 +1099,7 @@ const wasRunning = (previousValueSnapshot: string | null): boolean =>
  * holds the rollback to it. When Peal doesn't know what the campaign ran on, a budget may only go
  * down, and a campaign that starts again counts as the highest budget the daily cap allows.
  */
-const dailyBudgetRestoredBy = (
-  change: Extract<AdChangeProposalState, { readonly _tag: "Existing" }>,
-  dailyBudgetCapCents: number,
-): number => {
+const dailyBudgetRestoredBy = (change: ExistingProposal, dailyBudgetCapCents: number): number => {
   const changesBudget = change.kind === "updateBudget";
   if (!changesBudget && !wasRunning(change.previousValueSnapshot)) {
     return 0;
@@ -1038,6 +1111,25 @@ const dailyBudgetRestoredBy = (
 
   return changesBudget ? change.proposedDailyBudgetCents : dailyBudgetCapCents;
 };
+
+/** Refuses a rollback that adds spend past the owner's caps and limits of today. */
+const requireRollbackAllowed = Effect.fnUntraced(function* (
+  account: ConnectedAdAccount,
+  change: DailyBudgetChange & { readonly changedBudget: boolean },
+  nowMs: number,
+) {
+  if (account.currency === undefined) {
+    return yield* new AdAccountCurrencyUnknown();
+  }
+
+  if (change.toDailyBudgetCents > account.ceiling.dailyBudgetCapCents) {
+    return yield* spendCeilingExceeded(account, change.toDailyBudgetCents);
+  }
+
+  if (change.changedBudget) {
+    yield* requireWithin24hLimit(account, change, nowMs);
+  }
+});
 
 /**
  * Rolls back a verified change against the authoritative `AdAccount` state. Undoing a change writes
@@ -1051,35 +1143,15 @@ export class RollbackAdChangeDecision extends Domain.Decision(RollbackAdChange, 
     Effect.gen(function* () {
       const actor = yield* requireInteractiveHumanOwner(cmd.workspaceId, "roll back an ad change");
 
-      if (
-        proposal.state._tag !== "Existing" ||
-        proposal.state.workspaceId !== cmd.workspaceId ||
-        proposal.state.adAccountId !== cmd.adAccountId
-      ) {
-        return yield* new ProposalNotFound();
-      }
+      const existingProposal = yield* requireProposal(proposal.state, cmd);
+      const { previousValueSnapshot } = existingProposal;
 
-      if (proposal.state.status !== "verified" || proposal.state.previousValueSnapshot === null) {
+      if (existingProposal.status !== "verified" || previousValueSnapshot === null) {
         return yield* new ProposalNotVerified();
       }
 
-      if (account.state._tag !== "Connected" || account.state.workspaceId !== cmd.workspaceId) {
-        return yield* new AdAccountNotFound();
-      }
-
-      if (account.state.status !== "writesApproved") {
-        return yield* new AdAccountNotApprovedForWrites();
-      }
-
-      if (adWritesNotInPlan(actor)) {
-        return yield* new Forbidden({ reason: adWritesPlanReason });
-      }
-
-      const existingProposal = proposal.state;
-      const previousValueSnapshot = proposal.state.previousValueSnapshot;
-      const connectedAccount = account.state;
+      const connectedAccount = yield* requireWritableAccount(account.state, actor, cmd.workspaceId);
       const budgets = committedBudgetsOf(connectedAccount);
-      const { ceiling } = connectedAccount;
       const commitmentRef = commitmentRefOf(existingProposal);
       const budgetRef = budgetRefOf(existingProposal);
       const changedBudget = existingProposal.kind === "updateBudget";
@@ -1092,55 +1164,12 @@ export class RollbackAdChangeDecision extends Domain.Decision(RollbackAdChange, 
           : existingProposal.proposedDailyBudgetCents;
       const restoredDailyBudgetCents = dailyBudgetRestoredBy(
         existingProposal,
-        ceiling.dailyBudgetCapCents,
+        connectedAccount.ceiling.dailyBudgetCapCents,
       );
       // A campaign that starts again spends again, even if its budget is still counted.
       const addsSpend = changedBudget
         ? restoredDailyBudgetCents > dailyBudgetBeforeRollback
         : restoredDailyBudgetCents > 0;
-      const spendRefused = new AdSpendCeilingExceeded({
-        dailyBudgetCapCents: ceiling.dailyBudgetCapCents,
-        monthlySpendCeilingCents: ceiling.monthlySpendCeilingCents,
-        proposedDailyBudgetCents: restoredDailyBudgetCents,
-      });
-
-      if (addsSpend && connectedAccount.currency === undefined) {
-        return yield* new AdAccountCurrencyUnknown();
-      }
-
-      if (addsSpend && restoredDailyBudgetCents > ceiling.dailyBudgetCapCents) {
-        return yield* spendRefused;
-      }
-
-      if (addsSpend && changedBudget) {
-        const nowMs = DateTime.toEpochMillis(now);
-        const change = {
-          budgetRef,
-          fromDailyBudgetCents: budgetSetNow,
-          toDailyBudgetCents: restoredDailyBudgetCents,
-        };
-        const { max24hBudgetDeltaPct } = connectedAccount.changeLimits;
-
-        if (
-          exceeds24hBudgetChange(
-            connectedAccount.recentBudgetChanges,
-            change,
-            max24hBudgetDeltaPct,
-            nowMs,
-          )
-        ) {
-          return yield* new AdBudgetChangeLimitExceeded({
-            baselineDailyBudgetCents: budgetBaselineOver24h(
-              connectedAccount.recentBudgetChanges,
-              change,
-              max24hBudgetDeltaPct,
-              nowMs,
-            ),
-            max24hBudgetDeltaPct,
-            proposedDailyBudgetCents: restoredDailyBudgetCents,
-          });
-        }
-      }
 
       // Until the rollback ran, the campaign counts for the higher budget, as for an approval.
       const targetDailyBudgetCents = addsSpend
@@ -1152,20 +1181,21 @@ export class RollbackAdChangeDecision extends Domain.Decision(RollbackAdChange, 
         targetDailyBudgetCents,
       );
 
-      if (addsSpend && !connectedAccount.runningBudgetsRead) {
-        return yield* new AdRunningBudgetsUnread();
-      }
-
-      if (
-        addsSpend &&
-        passesMonthlyCeiling({
-          dailyBudgetCents: committedDailyBudgetCents,
-          monthlySpendCeilingCents: connectedAccount.ceiling.monthlySpendCeilingCents,
-          remainingDays: remainingDaysOf(actor),
-          spentCents: connectedAccount.currentMonthSpendCents,
-        })
-      ) {
-        return yield* spendRefused;
+      if (addsSpend) {
+        yield* requireRollbackAllowed(
+          connectedAccount,
+          {
+            budgetRef,
+            changedBudget,
+            fromDailyBudgetCents: budgetSetNow,
+            toDailyBudgetCents: restoredDailyBudgetCents,
+          },
+          DateTime.toEpochMillis(now),
+        );
+        yield* requireMonthlyRoom(connectedAccount, actor, {
+          committedDailyBudgetCents,
+          proposedDailyBudgetCents: restoredDailyBudgetCents,
+        });
       }
 
       // A campaign can have been started or stopped since the approval, so what it counted for then
