@@ -31,7 +31,11 @@ import {
   validateMediaUpload,
 } from "../media/MediaStorage.ts";
 import { PublicHttp, validateOutboundUrl } from "../outbound/PublicHttp.ts";
-import { stripTrailingSlashes, timingSafeEqualHex } from "../shared/ServerHelpers.ts";
+import {
+  stripTrailingDots,
+  stripTrailingSlashes,
+  timingSafeEqualHex,
+} from "../shared/ServerHelpers.ts";
 import { PostHogService } from "../telemetry/PostHogService.ts";
 import {
   isSafeIdentifier,
@@ -85,6 +89,23 @@ registerLocalMediaResolver((workspaceId, assetId) => {
   return entry !== undefined ? entry.bytes : null;
 });
 
+const POSTHOG_BUNDLE_PATH_RE = /^\/static\/[A-Za-z0-9._/-]+$/u;
+
+/**
+ * The content type to give a relayed PostHog response. The relay answers on Peal's own origin, and
+ * other PostHog customers shape some pages and scripts on the same host, so only JSON and PostHog's
+ * own script bundles keep their type. A browser downloads anything else instead of running it.
+ */
+const relayedContentType = (pathname: string, upstream: string | undefined): string => {
+  const mediaType = upstream?.split(";")[0]?.trim().toLowerCase();
+  const isScript = mediaType === "text/javascript" || mediaType === "application/javascript";
+
+  return upstream !== undefined &&
+    (mediaType === "application/json" || (isScript && POSTHOG_BUNDLE_PATH_RE.test(pathname)))
+    ? upstream
+    : "application/octet-stream";
+};
+
 const isValidOAuthRedirectUri = (rawUri: string): boolean => {
   let parsed: URL;
 
@@ -98,7 +119,7 @@ const isValidOAuthRedirectUri = (rawUri: string): boolean => {
     return false;
   }
 
-  const normalizedHost = parsed.hostname.toLowerCase().replace(/\.+$/u, "");
+  const normalizedHost = stripTrailingDots(parsed.hostname.toLowerCase());
 
   if (parsed.protocol === "https:") {
     return normalizedHost.length > 0;
@@ -570,12 +591,18 @@ export const EnterpriseRoutes = HttpRouter.use(
           Effect.map((buf) => new Uint8Array(buf)),
           Effect.orElseSucceed(() => new Uint8Array(0)),
         );
-        const upstreamContentType = upstreamRes.headers["content-type"];
 
         return upstreamRes.status === 204
           ? HttpServerResponse.empty({ status: 204 })
           : HttpServerResponse.uint8Array(rawBytes, {
-              ...(upstreamContentType !== undefined ? { contentType: upstreamContentType } : {}),
+              contentType: relayedContentType(
+                resolvedTarget.pathname,
+                upstreamRes.headers["content-type"],
+              ),
+              headers: {
+                "content-security-policy": "default-src 'none'; sandbox",
+                "x-content-type-options": "nosniff",
+              },
               status: upstreamRes.status,
             });
       }).pipe(Effect.catch((res) => Effect.succeed(res))),
