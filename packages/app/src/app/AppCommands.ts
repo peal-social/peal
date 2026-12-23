@@ -1417,6 +1417,7 @@ export const WithdrawBillingContractCommand = Command.make(
       if (!res.ok) {
         return {
           acknowledgedEmail: null as string | null,
+          emailDelivered: false,
           error: res.error,
           ok: false as const,
           referenceId: null as string | null,
@@ -1426,6 +1427,7 @@ export const WithdrawBillingContractCommand = Command.make(
 
       return {
         acknowledgedEmail: res.data.acknowledgedEmail,
+        emailDelivered: res.data.emailDelivered,
         error: null as string | null,
         ok: true as const,
         referenceId: res.data.referenceId,

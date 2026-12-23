@@ -37,7 +37,7 @@ import { makeBlueskyAdapter } from "../src/adapters/social/BlueskyAdapter.ts";
 import { makeLinkedInAdapter } from "../src/adapters/social/LinkedInAdapter.ts";
 import { SocialAdapterRegistry } from "../src/adapters/social/SocialAdapter.ts";
 import type { SocialPlatformAdapter } from "../src/adapters/social/SocialAdapter.ts";
-import { makeTikTokAdapter } from "../src/adapters/social/TikTokAdapter.ts";
+import { makeTikTokAdapter, queryTikTokCreatorInfo } from "../src/adapters/social/TikTokAdapter.ts";
 import { AuthService, AuthServiceLive, SessionLive } from "../src/auth/AuthService.ts";
 import { PealBetterAuthLive } from "../src/auth/EnterpriseAuth.ts";
 import { TokenVault, TokenVaultLive } from "../src/auth/TokenVault.ts";
@@ -51,16 +51,24 @@ import {
   sha256Hex,
 } from "../src/db/OperationalStore.ts";
 import { PlatformStoreMemory } from "../src/db/PlatformStore.ts";
-import { BillingRoutes } from "../src/http/BillingRoutes.ts";
+import { BillingRoutes, computeFrenchWithdrawalDeadlineMs } from "../src/http/BillingRoutes.ts";
 import { syncDomainCommandPayload } from "../src/http/DomainSync.ts";
 import { AD_OAUTH_DESCRIPTORS, canPostFirstComment } from "../src/http/oauth/descriptors.ts";
-import { resolveSocialProfile } from "../src/http/oauth/profiles.ts";
+import { resolveAdAccountProfile, resolveSocialProfile } from "../src/http/oauth/profiles.ts";
 import {
   revokeGoogleOAuthToken,
   revokeTikTokOrganicToken,
   revokeXOAuthToken,
 } from "../src/http/oauth/tokenRevocation.ts";
-import { Mailer, MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
+import { exchangeXAdsOAuth1Token } from "../src/http/oauth/xAdsOAuth1.ts";
+import { startAdOAuthFlow } from "../src/http/OAuthConnectRoutes.ts";
+import { normalizeHttpRoute } from "../src/http/PealHttpServer.ts";
+import {
+  MailDeliveryError,
+  Mailer,
+  MailerMemory,
+  ReconnectAlertsLive,
+} from "../src/mail/Mailer.ts";
 import { MediaStorageMemory } from "../src/media/MediaStorage.ts";
 import { PublicHttp } from "../src/outbound/PublicHttp.ts";
 import type { PublicHttpShape } from "../src/outbound/PublicHttp.ts";
@@ -1243,12 +1251,471 @@ describe("Platform compliance backend regressions", () => {
     },
   );
 
-  it("enables X Ads by default in ServerConfig and capabilities when X_ADS_ENABLED is not explicitly disabled", () => {
+  it("enables X Ads by default in ServerConfig and requires consumer credentials in capabilities", () => {
     const defaultCfg = makeTestServerConfig();
     expect(defaultCfg.xAdsEnabled).toBe(true);
-    const caps = buildCapabilitiesFromConfig(defaultCfg);
-    expect(caps.ads.x.flagState).toBe("byo_only");
+    // Keys unset -> disabled
+    expect(buildCapabilitiesFromConfig(defaultCfg).ads.x.flagState).toBe("disabled");
+    // Keys configured -> byo_only
+    const configuredCfg = makeTestServerConfig({
+      xAdsConsumerKey: Option.some("x_ads_consumer_key"),
+      xAdsConsumerSecret: Option.some(Redacted.make("x_ads_consumer_secret")),
+    });
+    expect(buildCapabilitiesFromConfig(configuredCfg).ads.x.flagState).toBe("byo_only");
   });
+
+  it("normalizes /api/billing/:workspaceId/{checkout,portal,withdraw} routes for metrics without widening unknown paths", () => {
+    expect(normalizeHttpRoute("/api/billing/ws_1/checkout")).toBe(
+      "/api/billing/:workspaceId/checkout",
+    );
+    expect(normalizeHttpRoute("/api/billing/ws_1/portal")).toBe("/api/billing/:workspaceId/portal");
+    expect(normalizeHttpRoute("/api/billing/ws_1/withdraw")).toBe(
+      "/api/billing/:workspaceId/withdraw",
+    );
+    expect(normalizeHttpRoute("/api/billing/ws_1/other")).toBe("/api/billing/*");
+    expect(normalizeHttpRoute("/api/billing/ws_1/checkout/extra")).toBe("/api/billing/*");
+  });
+
+  it("computes French Consumer Code Art. L221-19 withdrawal deadline in Europe/Paris across day-14 evening, weekends, holidays, and DST", () => {
+    // 1. Weekday subscription (Mon 2026-06-01 10:00 CEST = 08:00Z):
+    //    Day 14 is Mon 2026-06-15 -> deadline is 2026-06-15 23:59:59.999 CEST (= 21:59:59.999Z)
+    const monSubMs = Date.UTC(2026, 5, 1, 8, 0, 0);
+    const monDeadline = computeFrenchWithdrawalDeadlineMs(monSubMs);
+    expect(monDeadline).toBe(Date.UTC(2026, 5, 15, 21, 59, 59, 999));
+    // 1 hour past 336h (09:00Z on day 14) is STILL within statutory window!
+    expect(monSubMs + 337 * 3_600_000 <= monDeadline).toBe(true);
+
+    // 2. Sunday subscription (Sun 2026-06-07 12:00 CEST):
+    //    Day 14 is Sun 2026-06-21 -> extended to Mon 2026-06-22 23:59:59.999 CEST (= 21:59:59.999Z)
+    const sunSubMs = Date.UTC(2026, 5, 7, 10, 0, 0);
+    expect(computeFrenchWithdrawalDeadlineMs(sunSubMs)).toBe(
+      Date.UTC(2026, 5, 22, 21, 59, 59, 999),
+    );
+
+    // 3. Bastille Day holiday (Tue 2026-06-30 12:00 CEST):
+    //    Day 14 is Tue 2026-07-14 (French public holiday) -> extended to Wed 2026-07-15 23:59:59.999 CEST
+    const holidaySubMs = Date.UTC(2026, 5, 30, 10, 0, 0);
+    expect(computeFrenchWithdrawalDeadlineMs(holidaySubMs)).toBe(
+      Date.UTC(2026, 6, 15, 21, 59, 59, 999),
+    );
+
+    // 4. Spring-forward DST transition (Wed 2026-03-18 12:00 CET = 11:00Z; DST starts Sun 2026-03-29):
+    //    Day 14 is Wed 2026-04-01 (in CEST, UTC+2) -> 2026-04-01 23:59:59.999 CEST (= 21:59:59.999Z)
+    const dstSubMs = Date.UTC(2026, 2, 18, 11, 0, 0);
+    expect(computeFrenchWithdrawalDeadlineMs(dstSubMs)).toBe(Date.UTC(2026, 3, 1, 21, 59, 59, 999));
+  });
+
+  it.effect(
+    "queryTikTokCreatorInfo maps spam_risk_too_many_posts and reached_active_user_cap into canPost: false with reason",
+    () =>
+      Effect.gen(function* () {
+        const makeLimitHttp = (code: string) =>
+          makeRecordingPublicHttp(() => ({
+            body: JSON.stringify({
+              data: {},
+              error: { code, message: `Creator limit: ${code}` },
+            }),
+            status: 400,
+          }));
+
+        const tooMany = yield* queryTikTokCreatorInfo(
+          makeLimitHttp("spam_risk_too_many_posts").client,
+          Redacted.make("tt_tok"),
+        );
+        expect(tooMany.canPost).toBe(false);
+        expect(tooMany.privacyLevelOptions).toEqual([]);
+        expect(tooMany.cannotPostReason).toContain("daily posting limit");
+
+        const userCap = yield* queryTikTokCreatorInfo(
+          makeLimitHttp("reached_active_user_cap").client,
+          Redacted.make("tt_tok"),
+        );
+        expect(userCap.canPost).toBe(false);
+        expect(userCap.cannotPostReason).toContain("active user posting limit");
+      }),
+  );
+
+  it.effect(
+    "X Ads 3-legged OAuth 1.0a start, token exchange, and GET /12/accounts profile discovery work end-to-end",
+    () =>
+      Effect.gen(function* () {
+        const requests: Array<{ readonly auth: string | undefined; readonly url: string }> = [];
+        const publicHttp = makeRecordingPublicHttp((url, _method, _body, headers) => {
+          requests.push({ auth: headers["authorization"], url });
+          if (url.includes("/oauth/request_token")) {
+            return {
+              body: "oauth_token=req_tok_1&oauth_token_secret=req_sec_1&oauth_callback_confirmed=true",
+              status: 200,
+            };
+          }
+          if (url.includes("/oauth/access_token")) {
+            return {
+              body: "oauth_token=acc_tok_1&oauth_token_secret=acc_sec_1&user_id=999",
+              status: 200,
+            };
+          }
+          if (url.includes("/12/accounts") && !url.includes("funding_instruments")) {
+            return {
+              body: JSON.stringify({
+                data: [{ deleted: false, id: "18ce54d4x5t", name: "Northstar X Ads" }],
+              }),
+              status: 200,
+            };
+          }
+          if (url.includes("funding_instruments")) {
+            return {
+              body: JSON.stringify({
+                data: [{ able_to_fund: true, currency: "EUR", id: "fi_1" }],
+              }),
+              status: 200,
+            };
+          }
+          return { body: "{}", status: 200 };
+        });
+
+        const publicHttpLayer = Layer.mergeAll(
+          Layer.succeed(PublicHttp, publicHttp),
+          Layer.succeed(HttpClient.HttpClient, publicHttp.client),
+        );
+        const cfg = ServerConfigTest({
+          apiUrl: "https://api.peal.example",
+          appUrl: "https://app.peal.example",
+          xAdsConsumerKey: Option.some("x_ads_ck"),
+          xAdsConsumerSecret: Option.some(Redacted.make("x_ads_cs")),
+          xAdsEnabled: true,
+        });
+        const infra = Layer.mergeAll(cfg, OperationalStoreMemory, publicHttpLayer);
+
+        return yield* Effect.gen(function* () {
+          const started = yield* startAdOAuthFlow({
+            network: "x",
+            userId: "usr_xads_1",
+            workspaceId: "ws_xads_1",
+          });
+          expect(started.authorizationUrl).toBe(
+            "https://api.x.com/oauth/authorize?oauth_token=req_tok_1",
+          );
+          expect(requests[0]?.auth).toMatch(/^OAuth /u);
+          expect(requests[0]?.auth).toContain("oauth_callback=");
+
+          const exchanged = yield* exchangeXAdsOAuth1Token({
+            consumerKey: "x_ads_ck",
+            consumerSecret: "x_ads_cs",
+            oauthToken: "req_tok_1",
+            oauthTokenSecret: "req_sec_1",
+            oauthVerifier: "ver_123",
+            publicHttp,
+          });
+          expect(exchanged.accessToken).toBe("acc_tok_1:acc_sec_1");
+
+          const profile = yield* resolveAdAccountProfile(
+            publicHttp,
+            "x",
+            exchanged.accessToken,
+            Option.none(),
+            { clientId: "x_ads_ck", clientSecret: "x_ads_cs" },
+          );
+          expect(profile.externalAccountId).toBe("18ce54d4x5t");
+          expect(profile.displayName).toBe("Northstar X Ads");
+          expect(profile.currency).toBe("EUR");
+        }).pipe(Effect.provide(infra));
+      }),
+  );
+
+  it.effect(
+    "withdrawal retries cleanly after DeleteSubscription failure, store failure, already-refunded charges, and Mailer failure without losing reference or refund total",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const subCreatedSec = Math.floor(Date.now() / 1000) - 2 * 24 * 60 * 60;
+          let allowDelete = false;
+          let failStoreOnce = true;
+          let stripeSubCanceled = false;
+          let refundChargeAlreadyRefunded = false;
+          const seenIdempotencyBodies = new Map<string, string>();
+
+          const publicHttp = makeRecordingPublicHttp((url, method, body, headers) => {
+            const idemKey = headers["idempotency-key"];
+            if (idemKey !== undefined && method === "POST" && url.includes("/v1/refunds")) {
+              const prev = seenIdempotencyBodies.get(idemKey);
+              if (prev !== undefined && prev !== body) {
+                return {
+                  body: JSON.stringify({
+                    error: {
+                      message:
+                        "Keys for idempotent requests can only be used with the same parameters",
+                      type: "idempotency_error",
+                    },
+                  }),
+                  status: 400,
+                };
+              }
+              seenIdempotencyBodies.set(idemKey, body);
+              if (refundChargeAlreadyRefunded) {
+                return {
+                  body: JSON.stringify({
+                    error: {
+                      code: "charge_already_refunded",
+                      message: "Charge has already been refunded.",
+                      type: "invalid_request_error",
+                    },
+                  }),
+                  status: 400,
+                };
+              }
+              return {
+                body: JSON.stringify({
+                  amount: 4900,
+                  currency: "usd",
+                  id: "re_retry_1",
+                  object: "refund",
+                  status: "succeeded",
+                }),
+                status: 200,
+              };
+            }
+
+            if (method === "GET" && url.includes("/v1/refunds")) {
+              return {
+                body: JSON.stringify({
+                  data: [{ amount: 4900, currency: "usd", id: "re_retry_1", status: "succeeded" }],
+                  has_more: false,
+                  object: "list",
+                  url: "/v1/refunds",
+                }),
+                status: 200,
+              };
+            }
+
+            if (method === "GET" && url.includes("/v1/subscriptions/sub_retry_1")) {
+              return {
+                body: JSON.stringify({
+                  created: subCreatedSec,
+                  customer: "cus_retry_1",
+                  id: "sub_retry_1",
+                  object: "subscription",
+                  status: stripeSubCanceled ? "canceled" : "active",
+                }),
+                status: 200,
+              };
+            }
+
+            if (method === "GET" && url.includes("/v1/invoices")) {
+              return {
+                body: JSON.stringify({
+                  data: [
+                    {
+                      amount_paid: 4900,
+                      currency: "usd",
+                      id: "in_retry_1",
+                      object: "invoice",
+                      status: "paid",
+                    },
+                  ],
+                  has_more: false,
+                  object: "list",
+                  url: "/v1/invoices",
+                }),
+                status: 200,
+              };
+            }
+
+            if (method === "GET" && url.includes("/v1/invoice_payments")) {
+              return {
+                body: JSON.stringify({
+                  data: [
+                    {
+                      amount_paid: 4900,
+                      amount_requested: 4900,
+                      created: subCreatedSec,
+                      currency: "usd",
+                      id: "inpay_retry_1",
+                      invoice: "in_retry_1",
+                      is_default: true,
+                      livemode: false,
+                      object: "invoice_payment",
+                      payment: { payment_intent: "pi_retry_1", type: "payment_intent" },
+                      status: "paid",
+                      status_transitions: { canceled_at: null, paid_at: subCreatedSec },
+                    },
+                  ],
+                  has_more: false,
+                  object: "list",
+                  url: "/v1/invoice_payments",
+                }),
+                status: 200,
+              };
+            }
+
+            if (method === "DELETE" && url.includes("/v1/subscriptions/sub_retry_1")) {
+              if (!allowDelete) {
+                return {
+                  body: JSON.stringify({
+                    error: {
+                      code: "lock_timeout",
+                      message: "subscription temporarily locked",
+                      type: "invalid_request_error",
+                    },
+                  }),
+                  status: 400,
+                };
+              }
+              stripeSubCanceled = true;
+              return {
+                body: JSON.stringify({
+                  id: "sub_retry_1",
+                  object: "subscription",
+                  status: "canceled",
+                }),
+                status: 200,
+              };
+            }
+
+            return { body: "{}", status: 200 };
+          });
+
+          const publicHttpLayer = Layer.mergeAll(
+            Layer.succeed(PublicHttp, publicHttp),
+            Layer.succeed(HttpClient.HttpClient, publicHttp.client),
+          );
+          const cfg = ServerConfigTest({
+            apiUrl: "https://api.peal.example",
+            appUrl: "https://app.peal.example",
+            billingEnabled: true,
+            stripeApiKey: Option.some(Redacted.make("sk_test_synthetic_retry")),
+          });
+          const storeLayer = Layer.effect(
+            OperationalStore,
+            Effect.map(OperationalStore, (baseStore): OperationalStoreShape => ({
+              ...baseStore,
+              upsertWorkspaceBilling: (snapshot) => {
+                if (snapshot.tier === "free" && failStoreOnce) {
+                  failStoreOnce = false;
+                  return Effect.fail(new OperationalStoreError({ reason: "transient DB error" }));
+                }
+                return baseStore.upsertWorkspaceBilling(snapshot);
+              },
+            })),
+          ).pipe(Layer.provide(OperationalStoreMemory));
+          const failingMailerLayer: Layer.Layer<Mailer> = Layer.succeed(Mailer, {
+            getSentEmails: Effect.succeed([]),
+            send: () => Effect.fail(new MailDeliveryError({ reason: "Resend temporary outage" })),
+          });
+          const infra = Layer.mergeAll(
+            cfg,
+            storeLayer,
+            PlatformStoreMemory,
+            failingMailerLayer,
+            publicHttpLayer,
+            Logger.layer([]),
+          );
+          const betterAuth = PealBetterAuthLive.pipe(Layer.provide(infra));
+          const authLayer = AuthServiceLive.pipe(Layer.provide(Layer.mergeAll(infra, betterAuth)));
+          const fullInfra = Layer.mergeAll(infra, betterAuth, authLayer);
+
+          return yield* Effect.gen(function* () {
+            const auth = yield* AuthService;
+            const store = yield* OperationalStore;
+            const mailer = yield* Mailer;
+
+            const { dispose, handler } = HttpRouter.toWebHandler(
+              BillingRoutes.pipe(
+                Layer.provide(
+                  Layer.mergeAll(
+                    cfg,
+                    Layer.succeed(AuthService, auth),
+                    Layer.succeed(OperationalStore, store),
+                    Layer.succeed(Mailer, mailer),
+                    publicHttpLayer,
+                    Logger.layer([]),
+                  ),
+                ),
+              ),
+            );
+
+            try {
+              const wsId = WorkspaceId.make("ws_withdraw_retry");
+              const ownerId = UserId.make("usr_withdraw_retry");
+              yield* auth.registerSession({
+                role: "owner",
+                secondFactor: true,
+                token: "tok_owner_retry",
+                userId: ownerId,
+                workspaceId: wsId,
+              });
+              yield* store.upsertWorkspaceBilling({
+                billingEnabled: true,
+                byoXAppConfigured: false,
+                stripeCustomerId: "cus_retry_1",
+                stripeSubscriptionId: "sub_retry_1",
+                tier: "agency",
+                workspaceId: wsId,
+              });
+
+              const callWithdraw = () =>
+                Effect.promise(() =>
+                  handler(
+                    new Request(`https://api.peal.example/api/billing/${wsId}/withdraw`, {
+                      body: JSON.stringify({
+                        consumerEmail: "paul@example.com",
+                        consumerName: "Paul Bernard",
+                      }),
+                      headers: {
+                        authorization: "Bearer tok_owner_retry",
+                        "content-type": "application/json",
+                      },
+                      method: "POST",
+                    }),
+                  ),
+                );
+
+              // Attempt 1: DeleteSubscription fails -> 502 (declaration already persisted!)
+              const res1 = yield* callWithdraw();
+              expect(res1.status).toBe(502);
+              expect(stripeSubCanceled).toBe(false);
+
+              // Attempt 2: Retry uses identical referenceId (no IdempotencyError!), cancels in Stripe,
+              // then local store write fails once -> 500
+              allowDelete = true;
+              const res2 = yield* callWithdraw();
+              expect(res2.status).toBe(500);
+              expect(stripeSubCanceled).toBe(true);
+
+              // Attempt 3: Retry after Stripe drops idempotency key (charge_already_refunded) AND
+              // subscription is already canceled -> resumes cleanly, recovers 4900 cents via GetRefunds,
+              // downgrades store, and truthfully reports emailDelivered: false when Mailer fails!
+              refundChargeAlreadyRefunded = true;
+              const res3 = yield* callWithdraw();
+              expect(res3.status).toBe(200);
+              const raw3: unknown = yield* Effect.promise(() => res3.json());
+              const body3 = Schema.decodeUnknownSync(
+                Schema.Struct({
+                  emailDelivered: Schema.Boolean,
+                  planTier: Schema.String,
+                  referenceId: Schema.String,
+                  refundedCents: Schema.Finite,
+                  refundIds: Schema.Array(Schema.String),
+                }),
+              )(raw3);
+              expect(body3.planTier).toBe("free");
+              expect(body3.refundedCents).toBe(4900);
+              expect(body3.refundIds).toEqual(["re_retry_1"]);
+              expect(body3.emailDelivered).toBe(false);
+
+              const auditEvents = yield* store.listAuditEvents(wsId, 20);
+              expect(
+                auditEvents.some((e) => e.action === "billing.contract_withdrawal_requested"),
+              ).toBe(true);
+              expect(
+                auditEvents.some((e) => e.action === "billing.contract_withdrawal_email_failed"),
+              ).toBe(true);
+            } finally {
+              yield* Effect.promise(() => dispose());
+            }
+          }).pipe(Effect.provide(fullInfra));
+        }),
+      ),
+  );
 
   it.effect(
     "POST /api/billing/:workspaceId/withdraw refunds paid invoices, cancels immediately, sends durable email within 14 days, and blocks after 14 days",

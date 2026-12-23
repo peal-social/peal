@@ -11,29 +11,31 @@ import {
   DeleteSubscription,
   GetInvoicePayments,
   GetInvoices,
+  GetRefunds,
   GetSubscription,
 } from "@distilled.cloud/stripe/stripe";
 import { ChangePlanTier, PealApi, StripeId } from "@peal/domain";
 import { WorkspaceId } from "@peal/shared/Ids";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import type * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import { AuthService } from "../auth/AuthService.ts";
 import { isStripeAlreadyGoneError } from "../billing/StripePaymentProvider.ts";
 import type { ServerConfigValues } from "../config/ServerConfig.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import type { WorkspaceBillingSnapshot } from "../db/OperationalStore.ts";
-import { OperationalStore } from "../db/OperationalStore.ts";
+import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
 import {
-  randomTokenHex,
   readBoundedJsonBody,
   recordOwnerAudit,
   requireHumanOwnerActor,
@@ -58,8 +60,127 @@ const WithdrawRequestSchema = Schema.Struct({
   consumerName: Schema.String,
 });
 
-const WITHDRAWAL_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
+const WITHDRAWAL_CALENDAR_DAYS = 14;
 const SIMPLE_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
+const PARIS_TZ = "Europe/Paris";
+
+const parisDateFormatter = new Intl.DateTimeFormat("en-CA", {
+  day: "2-digit",
+  month: "2-digit",
+  timeZone: PARIS_TZ,
+  year: "numeric",
+});
+
+const parisDateTimeFormatter = new Intl.DateTimeFormat("en-CA", {
+  day: "2-digit",
+  hour: "2-digit",
+  hourCycle: "h23",
+  minute: "2-digit",
+  month: "2-digit",
+  second: "2-digit",
+  timeZone: PARIS_TZ,
+  year: "numeric",
+});
+
+const computeEasterSundayUtcDay = (year: number): number => {
+  const a = year % 19;
+  const b = Math.floor(year / 100);
+  const c = year % 100;
+  const d = Math.floor(b / 4);
+  const e = b % 4;
+  const f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4);
+  const k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31);
+  const day = ((h + l - 7 * m + 114) % 31) + 1;
+
+  return Math.floor(Date.UTC(year, month - 1, day) / 86_400_000);
+};
+
+const isFrenchPublicHolidayUtcDay = (utcDayIndex: number): boolean => {
+  const parts = DateTime.toPartsUtc(DateTime.makeUnsafe(utcDayIndex * 86_400_000));
+  const { day, month, year } = parts;
+
+  const isFixed =
+    (month === 1 && day === 1) ||
+    (month === 5 && (day === 1 || day === 8)) ||
+    (month === 7 && day === 14) ||
+    (month === 8 && day === 15) ||
+    (month === 11 && (day === 1 || day === 11)) ||
+    (month === 12 && day === 25);
+  if (isFixed) {
+    return true;
+  }
+
+  const easterDay = computeEasterSundayUtcDay(year);
+
+  return (
+    utcDayIndex === easterDay + 1 ||
+    utcDayIndex === easterDay + 39 ||
+    utcDayIndex === easterDay + 50
+  );
+};
+
+const parisWallClockOffsetMs = (utcMs: number): number => {
+  const parts = parisDateTimeFormatter.formatToParts(utcMs);
+  const pick = (type: Intl.DateTimeFormatPartTypes): number =>
+    Number(parts.find((p) => p.type === type)?.value ?? "0");
+  const asUtcMs = Date.UTC(
+    pick("year"),
+    pick("month") - 1,
+    pick("day"),
+    pick("hour"),
+    pick("minute"),
+    pick("second"),
+  );
+
+  return asUtcMs - Math.floor(utcMs / 1000) * 1000;
+};
+
+/**
+ * Computes the exact statutory withdrawal deadline under French Consumer Code Art. L221-19
+ * in `Europe/Paris`: day 0 (subscription date) does not count, the 14-day period ends at
+ * 23:59:59.999 on day 14, and if day 14 falls on a Saturday, Sunday, or French public holiday
+ * (Code du travail Art. L3133-1), it extends to the end of the next working day.
+ */
+export const computeFrenchWithdrawalDeadlineMs = (subscribedAtMs: number): number => {
+  const parisDateStr = parisDateFormatter.format(subscribedAtMs);
+  const [yStr, mStr, dStr] = parisDateStr.split("-");
+  const startDayIndex = Math.floor(
+    Date.UTC(Number(yStr), Number(mStr) - 1, Number(dStr)) / 86_400_000,
+  );
+  let deadlineDayIndex = startDayIndex + WITHDRAWAL_CALENDAR_DAYS;
+
+  while (true) {
+    const dayOfWeek = DateTime.toPartsUtc(
+      DateTime.makeUnsafe(deadlineDayIndex * 86_400_000),
+    ).weekDay;
+    if (dayOfWeek !== 0 && dayOfWeek !== 6 && !isFrenchPublicHolidayUtcDay(deadlineDayIndex)) {
+      break;
+    }
+    deadlineDayIndex += 1;
+  }
+
+  const deadlineParts = DateTime.toPartsUtc(DateTime.makeUnsafe(deadlineDayIndex * 86_400_000));
+  const naiveEndOfDayUtc = Date.UTC(
+    deadlineParts.year,
+    deadlineParts.month - 1,
+    deadlineParts.day,
+    23,
+    59,
+    59,
+    999,
+  );
+  const offsetFirst = parisWallClockOffsetMs(naiveEndOfDayUtc);
+  const refinedUtc = naiveEndOfDayUtc - offsetFirst;
+  const offsetSecond = parisWallClockOffsetMs(refinedUtc);
+
+  return naiveEndOfDayUtc - offsetSecond;
+};
 
 const isStripeAlreadyRefundedError = (error: StripeOpError): boolean => {
   if (error._tag === "InvalidRequestError" && error.code === "charge_already_refunded") {
@@ -82,22 +203,30 @@ const extractStripeObjectId = (
   return value.id.length > 0 ? value.id : null;
 };
 
+interface RefundTarget {
+  readonly amountPaid: number;
+  readonly kind: "charge" | "payment_intent";
+  readonly ref: string;
+}
+
 const extractRefundTargets = (
   payments: readonly InvoicePayment[],
-): readonly { readonly kind: "charge" | "payment_intent"; readonly ref: string }[] => {
+  fallbackInvoiceAmountPaid: number,
+): readonly RefundTarget[] => {
   const seen = new Set<string>();
-  const targets: { readonly kind: "charge" | "payment_intent"; readonly ref: string }[] = [];
+  const targets: RefundTarget[] = [];
 
   for (const item of payments) {
     if (item.status !== "paid") {
       continue;
     }
 
+    const amountPaid = item.amount_paid ?? fallbackInvoiceAmountPaid;
     const pi = extractStripeObjectId(item.payment.payment_intent);
     if (pi !== null) {
       if (!seen.has(`pi:${pi}`)) {
         seen.add(`pi:${pi}`);
-        targets.push({ kind: "payment_intent", ref: pi });
+        targets.push({ amountPaid, kind: "payment_intent", ref: pi });
       }
       continue;
     }
@@ -105,7 +234,7 @@ const extractRefundTargets = (
     const ch = extractStripeObjectId(item.payment.charge);
     if (ch !== null && !seen.has(`ch:${ch}`)) {
       seen.add(`ch:${ch}`);
-      targets.push({ kind: "charge", ref: ch });
+      targets.push({ amountPaid, kind: "charge", ref: ch });
     }
   }
 
@@ -221,7 +350,6 @@ const verifyEligibleWithdrawalSubscription = (input: {
     }
 
     const { billing, currentPlanTier, existingSubscriptionId } = active;
-
     const existingSub = yield* GetSubscription({
       subscription_exposed_id: existingSubscriptionId,
     }).pipe(
@@ -236,7 +364,7 @@ const verifyEligibleWithdrawalSubscription = (input: {
       ),
     );
 
-    if (existingSub === null || isTerminalSubscriptionStatus(existingSub.status)) {
+    if (existingSub === null || existingSub.status === "incomplete_expired") {
       return yield* Effect.fail(
         HttpServerResponse.jsonUnsafe(
           { error: "This subscription has already ended" },
@@ -246,8 +374,9 @@ const verifyEligibleWithdrawalSubscription = (input: {
     }
 
     const subscribedAtMs = existingSub.created * 1000;
-    if (input.nowMs - subscribedAtMs > WITHDRAWAL_WINDOW_MS) {
-      const startedDate = DateTime.formatIso(DateTime.makeUnsafe(subscribedAtMs)).slice(0, 10);
+    const deadlineMs = computeFrenchWithdrawalDeadlineMs(subscribedAtMs);
+    if (input.nowMs > deadlineMs) {
+      const startedDate = parisDateFormatter.format(subscribedAtMs);
 
       return yield* Effect.fail(
         HttpServerResponse.jsonUnsafe(
@@ -259,7 +388,9 @@ const verifyEligibleWithdrawalSubscription = (input: {
       );
     }
 
-    return { billing, currentPlanTier, existingSubscriptionId };
+    const alreadyCanceledInStripe = existingSub.status === "canceled";
+
+    return { alreadyCanceledInStripe, billing, currentPlanTier, existingSubscriptionId };
   });
 
 const syncDowngradedBillingDomain = (input: {
@@ -311,7 +442,9 @@ const sendWithdrawalAcknowledgmentEmail = (input: {
   readonly maybeMailer: Option.Option<Mailer["Service"]>;
   readonly referenceId: string;
   readonly refundedCents: number;
+  readonly store: OperationalStore["Service"];
   readonly subscriptionId: string;
+  readonly userId: string;
   readonly withdrawnAtIso: string;
   readonly workspaceId: string;
 }): Effect.Effect<boolean> => {
@@ -320,8 +453,9 @@ const sendWithdrawalAcknowledgmentEmail = (input: {
   }
 
   const appOrigin = input.config.appUrl.replace(/\/+$/u, "");
+  const mailer = input.maybeMailer.value;
 
-  return input.maybeMailer.value
+  return mailer
     .send({
       email: {
         consumerEmail: input.consumerEmail,
@@ -338,19 +472,69 @@ const sendWithdrawalAcknowledgmentEmail = (input: {
       to: input.consumerEmail,
     })
     .pipe(
+      Effect.retry({
+        schedule: Schedule.exponential(Duration.millis(100), 2),
+        times: 2,
+      }),
       Effect.as(true),
       Effect.catch((err) =>
-        Effect.logWarning("Failed to deliver withdrawal acknowledgment email").pipe(
-          Effect.annotateLogs({
-            error: err.reason,
-            referenceId: input.referenceId,
+        Effect.gen(function* () {
+          yield* Effect.logWarning("Failed to deliver withdrawal acknowledgment email").pipe(
+            Effect.annotateLogs({
+              error: err.reason,
+              referenceId: input.referenceId,
+              workspaceId: input.workspaceId,
+            }),
+          );
+          yield* recordOwnerAudit({
+            action: "billing.contract_withdrawal_email_failed",
+            category: "workspace",
+            metadata: {
+              consumerEmail: input.consumerEmail,
+              consumerName: input.consumerName,
+              error: err.reason,
+              referenceId: input.referenceId,
+              refundedCents: String(input.refundedCents),
+              withdrawnAtIso: input.withdrawnAtIso,
+            },
+            store: input.store,
+            targetId: input.workspaceId,
+            userId: input.userId,
             workspaceId: input.workspaceId,
-          }),
-          Effect.as(false),
-        ),
+          });
+
+          return false;
+        }),
       ),
     );
 };
+
+const recoverExistingRefundTotals = (input: {
+  readonly publicHttp: PublicHttp["Service"];
+  readonly stripeCredsLayer: Layer.Layer<StripeCredentials.Credentials>;
+  readonly target: RefundTarget;
+}): Effect.Effect<{ readonly amount: number; readonly ids: readonly string[] }> =>
+  GetRefunds({
+    ...(input.target.kind === "payment_intent"
+      ? { payment_intent: input.target.ref }
+      : { charge: input.target.ref }),
+    limit: 100,
+  }).pipe(
+    Effect.provide(input.stripeCredsLayer),
+    Effect.provideService(HttpClient.HttpClient, input.publicHttp.client),
+    Effect.map((res) => {
+      const succeeded = res.data.filter((r) => r.status !== "failed" && r.status !== "canceled");
+      if (succeeded.length === 0) {
+        return { amount: input.target.amountPaid, ids: [] as readonly string[] };
+      }
+
+      return {
+        amount: succeeded.reduce((sum, r) => sum + r.amount, 0),
+        ids: succeeded.map((r) => r.id),
+      };
+    }),
+    Effect.orElseSucceed(() => ({ amount: input.target.amountPaid, ids: [] as readonly string[] })),
+  );
 
 const refundSubscriptionPaidInvoices = (input: {
   readonly publicHttp: PublicHttp["Service"];
@@ -405,7 +589,7 @@ const refundSubscriptionPaidInvoices = (input: {
 
       const payments =
         invoicePayments.length > 0 ? invoicePayments : (invoice.payments?.data ?? []);
-      const targets = extractRefundTargets(payments);
+      const targets = extractRefundTargets(payments, invoice.amount_paid);
 
       for (const target of targets) {
         const refund = yield* CreateRefund({
@@ -434,6 +618,14 @@ const refundSubscriptionPaidInvoices = (input: {
         if (refund !== null) {
           refundedCents += refund.amount;
           refundIds.push(refund.id);
+        } else {
+          const recovered = yield* recoverExistingRefundTotals({
+            publicHttp: input.publicHttp,
+            stripeCredsLayer: input.stripeCredsLayer,
+            target,
+          });
+          refundedCents += recovered.amount;
+          refundIds.push(...recovered.ids);
         }
       }
     }
@@ -837,7 +1029,33 @@ export const BillingRoutes = HttpRouter.use(
         });
         const { consumerEmail, consumerName } = yield* parseWithdrawalInput(request);
         const nowMs = yield* Clock.currentTimeMillis;
-        const { billing, currentPlanTier, existingSubscriptionId } =
+        const withdrawnAtIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
+
+        // Record the consumer's timely withdrawal declaration durably BEFORE any upstream
+        // Stripe call so proof of dispatch survives Stripe outages (Art. L221-21).
+        const preBilling = yield* loadWorkspaceBillingOr500(store, workspaceId);
+        const preSubId = nonEmptyOrNull(preBilling?.stripeSubscriptionId);
+        const deterministicSeed = `withdraw:${workspaceId}:${preSubId ?? "none"}`;
+        const referenceId = `wdr_${(yield* sha256Hex(deterministicSeed)).slice(0, 16)}`;
+
+        yield* recordOwnerAudit({
+          action: "billing.contract_withdrawal_requested",
+          category: "workspace",
+          metadata: {
+            consumerEmail,
+            consumerName,
+            planTier: preBilling?.tier ?? "free",
+            referenceId,
+            requestedAtIso: withdrawnAtIso,
+            subscriptionId: preSubId ?? "",
+          },
+          store,
+          targetId: workspaceId,
+          userId: owner.userId,
+          workspaceId,
+        });
+
+        const { alreadyCanceledInStripe, billing, currentPlanTier, existingSubscriptionId } =
           yield* verifyEligibleWithdrawalSubscription({
             nowMs,
             publicHttp,
@@ -846,8 +1064,6 @@ export const BillingRoutes = HttpRouter.use(
             workspaceId,
           });
 
-        const referenceId = `wdr_${randomTokenHex(8)}`;
-        const withdrawnAtIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
         const { refundedCents, refundIds } = yield* refundSubscriptionPaidInvoices({
           publicHttp,
           referenceId,
@@ -856,19 +1072,21 @@ export const BillingRoutes = HttpRouter.use(
           workspaceId,
         });
 
-        yield* DeleteSubscription({
-          subscription_exposed_id: existingSubscriptionId,
-        }).pipe(
-          Effect.provide(activeStripeCreds),
-          Effect.provideService(HttpClient.HttpClient, publicHttp.client),
-          Effect.catchIf(isStripeAlreadyGoneError, () => Effect.void),
-          Effect.mapError((err) =>
-            HttpServerResponse.jsonUnsafe(
-              { error: `Failed to terminate Stripe subscription after refund: ${String(err)}` },
-              { status: 502 },
+        if (!alreadyCanceledInStripe) {
+          yield* DeleteSubscription({
+            subscription_exposed_id: existingSubscriptionId,
+          }).pipe(
+            Effect.provide(activeStripeCreds),
+            Effect.provideService(HttpClient.HttpClient, publicHttp.client),
+            Effect.catchIf(isStripeAlreadyGoneError, () => Effect.void),
+            Effect.mapError((err) =>
+              HttpServerResponse.jsonUnsafe(
+                { error: `Failed to terminate Stripe subscription after refund: ${String(err)}` },
+                { status: 502 },
+              ),
             ),
-          ),
-        );
+          );
+        }
 
         yield* store
           .upsertWorkspaceBilling({
@@ -896,6 +1114,8 @@ export const BillingRoutes = HttpRouter.use(
           action: "billing.contract_withdrawn",
           category: "workspace",
           metadata: {
+            consumerEmail,
+            consumerName,
             referenceId,
             refundedCents: String(refundedCents),
             refundIds: refundIds.join(","),
@@ -916,7 +1136,9 @@ export const BillingRoutes = HttpRouter.use(
           maybeMailer,
           referenceId,
           refundedCents,
+          store,
           subscriptionId: existingSubscriptionId,
+          userId: owner.userId,
           withdrawnAtIso,
           workspaceId,
         });

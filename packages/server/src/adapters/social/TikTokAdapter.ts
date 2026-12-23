@@ -15,6 +15,7 @@ import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Predicate from "effect/Predicate";
 import type * as Redacted from "effect/Redacted";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import type { PublicHttpShape } from "../../outbound/PublicHttp.ts";
 import { stripTrailingSlashes } from "../../shared/ServerHelpers.ts";
@@ -458,6 +459,7 @@ const evaluateTikTokLiveVerification = (input: {
  */
 export interface TikTokCreatorInfoSummary {
   readonly canPost: boolean;
+  readonly cannotPostReason?: string | null;
   readonly commentDisabled: boolean;
   readonly creatorNickname: string | null;
   readonly creatorUsername: string | null;
@@ -467,10 +469,36 @@ export interface TikTokCreatorInfoSummary {
   readonly stitchDisabled: boolean;
 }
 
+export const TIKTOK_CREATOR_CANNOT_POST_MESSAGES = {
+  reached_active_user_cap:
+    "TikTok's active user posting limit has been reached for this creator account. Please try again later.",
+  spam_risk_too_many_posts:
+    "This TikTok creator account has reached TikTok's daily posting limit and cannot Direct Post right now.",
+  spam_risk_user_banned_from_posting:
+    "This TikTok creator account is currently restricted from posting on TikTok.",
+} as const satisfies Readonly<Record<string, string>>;
+
+const matchTikTokCreatorCannotPostReason = (err: TikTokTaggedErrorLike): string | null => {
+  const detail = formatTikTokErrorDetail(err).toLowerCase();
+  const tag = (err._tag ?? "").toLowerCase();
+
+  for (const [code, message] of Object.entries(TIKTOK_CREATOR_CANNOT_POST_MESSAGES)) {
+    if (detail.includes(code) || tag.includes(code)) {
+      return message;
+    }
+  }
+
+  return null;
+};
+
 /**
  * Queries TikTok Content Posting API `/v2/post/publish/creator_info/query/` so the Composer UI
  * can render creator nickname, allowed privacy levels, disabled interaction toggles, max video
  * duration, and posting eligibility before the user schedules a Direct Post.
+ *
+ * Maps TikTok posting-limit errors (`spam_risk_too_many_posts`, `reached_active_user_cap`,
+ * `spam_risk_user_banned_from_posting`) into `{ canPost: false, cannotPostReason }` so the
+ * Composer stops and informs the creator immediately per TikTok's Content Sharing UX Guidelines.
  */
 export const queryTikTokCreatorInfo = (
   httpClient: HttpClient.HttpClient,
@@ -482,13 +510,37 @@ export const queryTikTokCreatorInfo = (
       TikTokRetry.none,
       Effect.provide(ttCreds),
       Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.mapError((err) => asPrePublishError(mapTikTokSdkError(err, "creator_info query"))),
+      Effect.result,
     );
-    const data = res.data;
+
+    if (Result.isFailure(res)) {
+      const cannotPostReason = matchTikTokCreatorCannotPostReason(res.failure);
+      if (cannotPostReason !== null) {
+        return {
+          canPost: false,
+          cannotPostReason,
+          commentDisabled: true,
+          creatorNickname: null,
+          creatorUsername: null,
+          duetDisabled: true,
+          maxVideoPostDurationSec: null,
+          privacyLevelOptions: [],
+          stitchDisabled: true,
+        };
+      }
+
+      return yield* asPrePublishError(mapTikTokSdkError(res.failure, "creator_info query"));
+    }
+
+    const data = res.success.data;
     const privacyLevelOptions = data?.privacy_level_options ?? [];
+    const canPost = privacyLevelOptions.length > 0;
 
     return {
-      canPost: privacyLevelOptions.length > 0,
+      canPost,
+      cannotPostReason: canPost
+        ? null
+        : "TikTok did not return any allowed privacy options for this creator account right now.",
       commentDisabled: data?.comment_disabled === true,
       creatorNickname: data?.creator_nickname ?? null,
       creatorUsername: data?.creator_username ?? null,

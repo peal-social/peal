@@ -18,6 +18,7 @@ import {
   ProfileLookupSchema,
   decodeJsonResponse,
 } from "./descriptors.ts";
+import { resolveXAdAccountProfile } from "./xAdsOAuth1.ts";
 
 export class OAuthProfileLookupError extends Schema.TaggedError<
   OAuthProfileLookupError,
@@ -739,6 +740,7 @@ export const resolveAdAccountProfile = (
   network: Exclude<AdNetwork, "tiktok">,
   accessToken: string,
   developerToken: Option.Option<Redacted.Redacted<string>>,
+  xAdsCreds?: { readonly clientId: string; readonly clientSecret: string } | null,
 ): Effect.Effect<ResolvedAdAccountProfile, OAuthProfileLookupError> => {
   const handlers: Record<
     Exclude<AdNetwork, "tiktok">,
@@ -747,13 +749,33 @@ export const resolveAdAccountProfile = (
     google: () => resolveGoogleAdAccountProfile(publicHttp, accessToken, developerToken),
     meta: () => resolveMetaAdAccountProfile(publicHttp, accessToken),
     x: () =>
-      Effect.fail(
-        new OAuthProfileLookupError({
-          code: "no_accessible_ad_account",
-          provider: "x",
-          reason: "X Ads account discovery requires approved X Ads OAuth 1.0a partner credentials",
-        }),
-      ),
+      xAdsCreds !== undefined && xAdsCreds !== null
+        ? resolveXAdAccountProfile({
+            accessToken,
+            consumerKey: xAdsCreds.clientId,
+            consumerSecret: xAdsCreds.clientSecret,
+            publicHttp,
+          }).pipe(
+            Effect.mapError(
+              (err) =>
+                new OAuthProfileLookupError({
+                  code:
+                    err.code === "no_accessible_ad_account"
+                      ? "no_accessible_ad_account"
+                      : "profile_lookup_failed",
+                  provider: "x",
+                  reason: err.reason,
+                }),
+            ),
+          )
+        : Effect.fail(
+            new OAuthProfileLookupError({
+              code: "no_accessible_ad_account",
+              provider: "x",
+              reason:
+                "X Ads account discovery requires approved X Ads OAuth 1.0a partner credentials",
+            }),
+          ),
   };
   return handlers[network]();
 };

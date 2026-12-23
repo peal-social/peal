@@ -2925,12 +2925,16 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             requiredCapability: "connections:manage",
           });
 
-          if (payload.network === "x" && !config.xAdsEnabled) {
+          if (payload.network === "x" && resolveAdAppCredentials(config, "x") === null) {
             return yield* new ApiForbiddenError({
               error: {
                 code: "FEATURE_DISABLED",
-                hint: "Set X_ADS_ENABLED=true with approved X Ads partner credentials to enable X Ads.",
-                message: "X Ads v12 is disabled on this deployment.",
+                hint: config.xAdsEnabled
+                  ? "Set X_ADS_CONSUMER_KEY and X_ADS_CONSUMER_SECRET to enable X Ads."
+                  : "Set X_ADS_ENABLED=true with approved X Ads partner credentials to enable X Ads.",
+                message: config.xAdsEnabled
+                  ? "X Ads v12 is not configured on this deployment."
+                  : "X Ads v12 is disabled on this deployment.",
                 retryable: false,
               },
             });

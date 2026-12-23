@@ -1515,6 +1515,7 @@ export const sendTestWebhookRemote = (
 
 export const TikTokCreatorInfoSchema = Schema.Struct({
   canPost: Schema.Boolean,
+  cannotPostReason: Schema.optional(Schema.NullOr(Schema.String)),
   commentDisabled: Schema.Boolean,
   creatorNickname: Schema.NullOr(Schema.String),
   creatorUsername: Schema.NullOr(Schema.String),

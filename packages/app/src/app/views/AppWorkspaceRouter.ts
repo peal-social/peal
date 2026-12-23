@@ -166,9 +166,12 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
         onToggleMedia: (mediaId) => AppMessage.ToggledComposerMedia({ mediaId }),
         onTogglePlatform: (platform) => AppMessage.ToggledComposerPlatform({ platform }),
         onToggleXLinkCapConfirmed: (confirmed) => AppMessage.ToggledComposerXLinkCap({ confirmed }),
+        isLiveMode: isLiveMutating(model),
         previewPlatform: model.composerPreviewPlatform,
         savedNotice: model.composerSavedNotice,
         tiktokCreatorInfo: model.composerTikTokCreatorInfo,
+        tiktokCreatorInfoError: model.composerTikTokCreatorInfoError,
+        tiktokCreatorInfoStatus: model.composerTikTokCreatorInfoStatus,
         timeZone: workspace.timezone,
         xLinkPostsBlockedOnCloud: isXLinkPostBlocked({
           billingEnabled: model.serverBillingEnabled ?? workspace.planTier !== "selfHosted",

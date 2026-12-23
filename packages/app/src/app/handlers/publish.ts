@@ -156,6 +156,8 @@ const makeLoadTikTokCreatorInfoCmd = (
     Command.map((res) =>
       AppMessage.TikTokCreatorInfoLoaded({
         creatorInfo: res.ok ? res.data.creatorInfo : null,
+        error: res.ok ? null : res.error,
+        ok: res.ok,
         workspaceId: workspace.id,
       }),
     ),
@@ -1083,6 +1085,9 @@ export const publishHandlers = {
       composerPreviewPlatform: found.platforms[0] ?? null,
       composerSavedNotice: null,
       composerTikTokCreatorInfo: null,
+      composerTikTokCreatorInfoError: null,
+      composerTikTokCreatorInfoStatus:
+        loadTikTokCmd !== null ? ("loading" as const) : ("idle" as const),
       openRowMenuId: null,
     });
 
@@ -1630,6 +1635,11 @@ export const publishHandlers = {
         isYouTubeFirstCommentEnabled($.model.oauthProviders),
         isXPostingUnavailableOnPlan(xBilling),
         $.model.composerTikTokCreatorInfo,
+        {
+          isLiveMode: isLiveMutating($.model),
+          tiktokCreatorInfoError: $.model.composerTikTokCreatorInfoError,
+          tiktokCreatorInfoStatus: $.model.composerTikTokCreatorInfoStatus,
+        },
       );
 
       if (evaluation.hasBlockingIssues) {
@@ -1876,10 +1886,15 @@ export const publishHandlers = {
 
   TikTokCreatorInfoLoaded: (
     $: AppUpdate<"TikTokCreatorInfoLoaded">,
-    { creatorInfo, workspaceId }: AppMsg<"TikTokCreatorInfoLoaded">,
+    { creatorInfo, error, ok, workspaceId }: AppMsg<"TikTokCreatorInfoLoaded">,
   ) =>
     isTargetWorkspaceActive($.model, workspaceId)
-      ? $.evolve({ composerTikTokCreatorInfo: creatorInfo })
+      ? $.evolve({
+          composerTikTokCreatorInfo: creatorInfo,
+          composerTikTokCreatorInfoError:
+            ok === false ? (error ?? "Unable to load TikTok creator info") : null,
+          composerTikTokCreatorInfoStatus: ok === false ? ("error" as const) : ("loaded" as const),
+        })
       : $.model,
 
   ToggledComposerPlatform: (
@@ -1909,17 +1924,32 @@ export const publishHandlers = {
       ? current.filter((item) => item !== platform)
       : [...current, platform];
 
+    const loadCmd =
+      platform === "tiktok" && !isSelected
+        ? makeLoadTikTokCreatorInfoCmd($.model, workspace)
+        : null;
+
     const nextState = $.evolve({
       composerDraft: { ...$.model.composerDraft, platforms: nextPlatforms },
       composerSavedNotice: null,
-      ...(platform === "tiktok" && isSelected ? { composerTikTokCreatorInfo: null } : {}),
+      ...(platform === "tiktok" && isSelected
+        ? {
+            composerTikTokCreatorInfo: null,
+            composerTikTokCreatorInfoError: null,
+            composerTikTokCreatorInfoStatus: "idle" as const,
+          }
+        : {}),
+      ...(loadCmd !== null
+        ? {
+            composerTikTokCreatorInfo: null,
+            composerTikTokCreatorInfoError: null,
+            composerTikTokCreatorInfoStatus: "loading" as const,
+          }
+        : {}),
     });
 
-    if (platform === "tiktok" && !isSelected) {
-      const loadCmd = makeLoadTikTokCreatorInfoCmd($.model, workspace);
-      if (loadCmd !== null) {
-        return nextState.run(loadCmd);
-      }
+    if (loadCmd !== null) {
+      return nextState.run(loadCmd);
     }
 
     return nextState;

@@ -276,6 +276,8 @@ export const App = Html.component({
       composerPreviewPlatform: initialPost?.platforms[0] ?? null,
       composerSavedNotice: null,
       composerTikTokCreatorInfo: null,
+      composerTikTokCreatorInfoError: null,
+      composerTikTokCreatorInfoStatus: "idle" as const,
       connectionsDisplayProps: [...defaultConnectionsDisplayProps],
       connectionsHealthFilter: "all",
       connectionsOnlyExpiring: false,

@@ -366,6 +366,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   },
   ContractWithdrawnRemote: {
     acknowledgedEmail: Schema.NullOr(Schema.String),
+    emailDelivered: Schema.Boolean,
     error: Schema.NullOr(Schema.String),
     ok: Schema.Boolean,
     referenceId: Schema.NullOr(Schema.String),
@@ -642,6 +643,8 @@ export const AppMessage = UiSchema.TaggedEnum({
   ToggledAccountNotification: { enabled: Schema.Boolean, key: NotificationKeyLiteral },
   TikTokCreatorInfoLoaded: {
     creatorInfo: Schema.NullOr(TikTokCreatorInfoSchema),
+    error: Schema.optional(Schema.NullOr(Schema.String)),
+    ok: Schema.optional(Schema.Boolean),
     workspaceId: Schema.String,
   },
   ToggledAccountOAuthProvider: { provider: Schema.Literals(["google", "github"]) },
@@ -767,6 +770,8 @@ export const AppModel = Schema.Struct({
   composerPreviewPlatform: Schema.NullOr(SocialPlatform),
   composerSavedNotice: Schema.NullOr(Schema.String),
   composerTikTokCreatorInfo: Schema.NullOr(TikTokCreatorInfoSchema),
+  composerTikTokCreatorInfoError: Schema.NullOr(Schema.String),
+  composerTikTokCreatorInfoStatus: Schema.Literals(["idle", "loading", "loaded", "error"]),
   connectionsDisplayProps: Schema.Array(Schema.String),
   connectionsHealthFilter: Schema.Literals([
     "all",
@@ -1628,6 +1633,8 @@ export const resetSessionStatePatch = (model: AppModel) => ({
   composerPreviewPlatform: null,
   composerSavedNotice: null,
   composerTikTokCreatorInfo: null,
+  composerTikTokCreatorInfoError: null,
+  composerTikTokCreatorInfoStatus: "idle" as const,
   copiedFieldId: null,
   deleteAccountPassword: "",
   erasureCompleted: false,

@@ -161,6 +161,47 @@ describe("Platform compliance UI and branding invariants", () => {
       [tiktokConnection],
     );
     assert.isFalse(draftInboxEval.hasBlockingIssues);
+
+    // Live mode MUST block Direct Post while creator_info is loading or errored (never silently fall back)
+    const liveLoading = evaluateComposerDraft(
+      { ...baseDraft, tiktokOptions: { privacyLevel: "PUBLIC_TO_EVERYONE" } },
+      [sampleVideo],
+      true,
+      [tiktokConnection],
+      false,
+      false,
+      null,
+      { isLiveMode: true, tiktokCreatorInfoStatus: "loading" },
+    );
+    assert.isTrue(liveLoading.hasBlockingIssues);
+    assert.include(
+      liveLoading.platformValidations
+        .find((v) => v.platform === "tiktok")
+        ?.issues.map((i) => i.code) ?? [],
+      "tiktok_creator_info_loading",
+    );
+
+    const liveError = evaluateComposerDraft(
+      { ...baseDraft, tiktokOptions: { privacyLevel: "PUBLIC_TO_EVERYONE" } },
+      [sampleVideo],
+      true,
+      [tiktokConnection],
+      false,
+      false,
+      null,
+      {
+        isLiveMode: true,
+        tiktokCreatorInfoError: "TikTok API unavailable",
+        tiktokCreatorInfoStatus: "error",
+      },
+    );
+    assert.isTrue(liveError.hasBlockingIssues);
+    assert.include(
+      liveError.platformValidations
+        .find((v) => v.platform === "tiktok")
+        ?.issues.map((i) => i.code) ?? [],
+      "tiktok_creator_info_unavailable",
+    );
   });
 
   it.effect(

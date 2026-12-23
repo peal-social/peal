@@ -367,8 +367,6 @@ export const workspaceHandlers = {
       return $.model;
     }
 
-    captureAppEvent("subscription_cancelled");
-
     return $.evolve({
       modalSubmitting: true,
       submittingModalWorkspaceId: workspace.id,
@@ -382,6 +380,7 @@ export const workspaceHandlers = {
         Command.map((res) =>
           AppMessage.ContractWithdrawnRemote({
             acknowledgedEmail: res.acknowledgedEmail,
+            emailDelivered: res.emailDelivered,
             error: res.error,
             ok: res.ok,
             referenceId: res.referenceId,
@@ -397,6 +396,7 @@ export const workspaceHandlers = {
     $: AppUpdate<"ContractWithdrawnRemote">,
     {
       acknowledgedEmail,
+      emailDelivered,
       error,
       ok,
       referenceId,
@@ -407,21 +407,38 @@ export const workspaceHandlers = {
     const isTargetActive = activeWorkspaceOf($.model.snapshot).id === workspaceId;
     const clearSubmit = clearModalSubmittingForWorkspace($.model, workspaceId, isTargetActive);
     if (!ok) {
+      const errorMsg = error ?? "Unable to complete withdrawal request.";
+      if (!isTargetActive) {
+        const seq = $.model.nextSeq;
+
+        return $.evolve({
+          ...clearSubmit,
+          nextSeq: seq + 1,
+          toasts: appendToast($.model.toasts, seq, errorMsg, "danger"),
+        });
+      }
+
       return $.evolve({
         ...clearSubmit,
-        withdrawError: error ?? "Unable to complete withdrawal request.",
+        withdrawError: errorMsg,
       });
     }
 
+    captureAppEvent("subscription_cancelled");
     const seq = $.model.nextSeq;
     const refundSummary =
       refundedCents > 0 ? ` · $${(refundedCents / 100).toFixed(2)} USD refunded` : "";
     const refPart = referenceId !== null ? ` (${referenceId})` : "";
-    const emailPart = acknowledgedEmail !== null ? ` — receipt sent to ${acknowledgedEmail}` : "";
+    let deliveryPart = "";
+    if (acknowledgedEmail !== null) {
+      deliveryPart = emailDelivered
+        ? ` — receipt sent to ${acknowledgedEmail}`
+        : ` — save this reference; acknowledgment email to ${acknowledgedEmail} is delayed`;
+    }
 
     return $.evolve({
       ...clearSubmit,
-      ...modalClosePatch,
+      ...(isTargetActive ? modalClosePatch : {}),
       nextSeq: seq + 1,
       snapshot: updateActiveWorkspace($.model.snapshot, (ws) =>
         ws.id === workspaceId
@@ -435,8 +452,8 @@ export const workspaceHandlers = {
       toasts: appendToast(
         $.model.toasts,
         seq,
-        `Withdrawal confirmed${refPart}${refundSummary}${emailPart}`,
-        "success",
+        `Withdrawal confirmed${refPart}${refundSummary}${deliveryPart}`,
+        emailDelivered ? "success" : "warning",
       ),
     });
   },

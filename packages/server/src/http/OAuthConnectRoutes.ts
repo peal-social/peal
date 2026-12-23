@@ -92,6 +92,11 @@ import {
   repairTikTokSiblingTokens,
   resolveTikTokAdAccountProfile,
 } from "./oauth/tiktokAdvertisers.ts";
+import {
+  exchangeXAdsOAuth1Token,
+  requestXAdsOAuth1Token,
+  X_ADS_AUTHORIZE_URL,
+} from "./oauth/xAdsOAuth1.ts";
 
 export {
   LINKEDIN_API_VERSION,
@@ -1203,6 +1208,7 @@ const AD_DEFAULT_ATTRIBUTION_WINDOW = {
 } as const satisfies Readonly<Record<AdNetwork, "1d_view_7d_click" | "7d_click" | "data_driven">>;
 
 const persistOAuthPkceState = (input: {
+  readonly codeVerifierOverride?: string;
   readonly connectTokenHash?: string | null;
   readonly kind: "ad" | "social";
   readonly provider: string;
@@ -1212,7 +1218,7 @@ const persistOAuthPkceState = (input: {
   readonly workspaceId: string;
 }): Effect.Effect<{ readonly codeChallenge: string }, HttpServerResponse.HttpServerResponse> =>
   Effect.gen(function* () {
-    const codeVerifier = randomBase64Url(48);
+    const codeVerifier = input.codeVerifierOverride ?? randomBase64Url(48);
     const codeChallenge = yield* sha256Base64Url(codeVerifier);
     const nowMs = yield* Clock.currentTimeMillis;
 
@@ -1235,6 +1241,168 @@ const persistOAuthPkceState = (input: {
 
     return { codeChallenge };
   });
+
+const startXAdsOAuth1Flow = (input: {
+  readonly callbackUrl: string;
+  readonly connectTokenHash?: string | null;
+  readonly creds: { readonly clientId: string; readonly clientSecret: string };
+  readonly redirectAfter: string;
+  readonly state: string;
+  readonly store: OperationalStore["Service"];
+  readonly workspaceId: string;
+}): Effect.Effect<
+  { readonly authorizationUrl: string; readonly state: string },
+  HttpServerResponse.HttpServerResponse
+> =>
+  Effect.gen(function* () {
+    const maybePublicHttp = yield* Effect.serviceOption(PublicHttp);
+    if (Option.isNone(maybePublicHttp)) {
+      return yield* Effect.fail(
+        HttpServerResponse.jsonUnsafe(
+          { error: "Outbound HTTP client unavailable for X Ads OAuth 1.0a" },
+          { status: 503 },
+        ),
+      );
+    }
+
+    const xCallbackUrl = appendRedirectQuery(input.callbackUrl, { state: input.state });
+    const requestToken = yield* requestXAdsOAuth1Token({
+      callbackUrl: xCallbackUrl,
+      consumerKey: input.creds.clientId,
+      consumerSecret: input.creds.clientSecret,
+      publicHttp: maybePublicHttp.value,
+    }).pipe(
+      Effect.mapError((err) =>
+        HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 502 }),
+      ),
+    );
+
+    yield* persistOAuthPkceState({
+      codeVerifierOverride: `${requestToken.oauthToken}:${requestToken.oauthTokenSecret}`,
+      connectTokenHash: input.connectTokenHash ?? null,
+      kind: "ad",
+      provider: "x",
+      redirectAfter: input.redirectAfter,
+      state: input.state,
+      store: input.store,
+      workspaceId: input.workspaceId,
+    });
+
+    const authUrl = new URL(X_ADS_AUTHORIZE_URL);
+    authUrl.searchParams.set("oauth_token", requestToken.oauthToken);
+
+    return { authorizationUrl: authUrl.toString(), state: input.state };
+  });
+
+const splitStoredXAdsRequestToken = (
+  codeVerifier: string | undefined,
+): { readonly expectedToken: string; readonly requestSecret: string } | null => {
+  const storedVerifier = codeVerifier ?? "";
+  const sep = storedVerifier.indexOf(":");
+  if (sep <= 0 || sep >= storedVerifier.length - 1) {
+    return null;
+  }
+
+  return {
+    expectedToken: storedVerifier.slice(0, sep),
+    requestSecret: storedVerifier.slice(sep + 1),
+  };
+};
+
+const exchangeXAdsCallbackToken = (input: {
+  readonly code: string;
+  readonly codeVerifier?: string;
+  readonly creds: { readonly clientId: string; readonly clientSecret: string };
+  readonly oauthTokenParam?: string | null;
+  readonly publicHttp: PublicHttp["Service"];
+  readonly redirectAfter: string;
+  readonly respond: (
+    res: HttpServerResponse.HttpServerResponse,
+  ) => HttpServerResponse.HttpServerResponse;
+}): Effect.Effect<AdCallbackTokenOutcome> =>
+  Effect.gen(function* () {
+    const stored = splitStoredXAdsRequestToken(input.codeVerifier);
+    if (
+      stored === null ||
+      input.oauthTokenParam === undefined ||
+      input.oauthTokenParam === null ||
+      !constantTimeEqual(stored.expectedToken, input.oauthTokenParam)
+    ) {
+      const response = yield* redirectOAuthFailure({
+        errorCode: "invalid_oauth_token",
+        kind: "ad",
+        provider: "x",
+        reason: "X Ads OAuth 1.0a callback oauth_token did not match stored request token",
+        redirectAfter: input.redirectAfter,
+        respond: input.respond,
+      });
+
+      return { ok: false as const, response };
+    }
+
+    const exchanged = yield* exchangeXAdsOAuth1Token({
+      consumerKey: input.creds.clientId,
+      consumerSecret: input.creds.clientSecret,
+      oauthToken: stored.expectedToken,
+      oauthTokenSecret: stored.requestSecret,
+      oauthVerifier: input.code,
+      publicHttp: input.publicHttp,
+    }).pipe(Effect.result);
+    if (Result.isFailure(exchanged)) {
+      const response = yield* redirectOAuthFailure({
+        errorCode: exchanged.failure.code,
+        kind: "ad",
+        provider: "x",
+        reason: exchanged.failure.reason,
+        redirectAfter: input.redirectAfter,
+        respond: input.respond,
+      });
+
+      return { ok: false as const, response };
+    }
+
+    return {
+      accessToken: exchanged.success.accessToken,
+      expiresAtMs: null,
+      ok: true as const,
+      refreshToken: null,
+      tiktokAdvertiserIds: [],
+    };
+  });
+
+const AD_CALLBACK_CODE_PARAM: Readonly<Record<AdNetwork, string>> = {
+  google: "code",
+  meta: "code",
+  tiktok: "auth_code",
+  x: "oauth_verifier",
+};
+
+const resolveImplicitAdOAuthError = (
+  network: AdNetwork,
+  parsedUrl: URL,
+  code: string | null,
+  stateParam: string | null,
+): string | null => {
+  if (network === "x" && parsedUrl.searchParams.get("denied") !== null) {
+    return "access_denied";
+  }
+  if (network === "tiktok" && code === null && stateParam !== null) {
+    return "access_denied";
+  }
+
+  return null;
+};
+
+const parseAdCallbackParams = (network: AdNetwork, parsedUrl: URL) => {
+  const code = parsedUrl.searchParams.get(AD_CALLBACK_CODE_PARAM[network]);
+  const oauthTokenParam = parsedUrl.searchParams.get("oauth_token");
+  const stateParam = parsedUrl.searchParams.get("state");
+  const oauthError =
+    parsedUrl.searchParams.get("error") ??
+    resolveImplicitAdOAuthError(network, parsedUrl, code, stateParam);
+
+  return { code, oauthError, oauthTokenParam, stateParam };
+};
 
 /**
  * Shared helper starting a Meta Ads or Google Ads OAuth 2.0 / PKCE flow.
@@ -1282,6 +1450,23 @@ export const startAdOAuthFlow = (input: {
     }
 
     const state = `oad_${randomTokenHex(24)}`;
+    const apiBase = stripTrailingSlashes(config.apiUrl);
+    const callbackUrl = `${apiBase}/api/oauth/ads/${input.network}/callback`;
+
+    if (input.network === "x") {
+      return yield* startXAdsOAuth1Flow({
+        callbackUrl,
+        ...(input.connectTokenHash !== undefined
+          ? { connectTokenHash: input.connectTokenHash }
+          : {}),
+        creds,
+        redirectAfter: redirectReturnTo,
+        state,
+        store,
+        workspaceId: input.workspaceId,
+      });
+    }
+
     const { codeChallenge } = yield* persistOAuthPkceState({
       connectTokenHash: input.connectTokenHash ?? null,
       kind: "ad",
@@ -1292,8 +1477,6 @@ export const startAdOAuthFlow = (input: {
       workspaceId: input.workspaceId,
     });
 
-    const apiBase = stripTrailingSlashes(config.apiUrl);
-    const callbackUrl = `${apiBase}/api/oauth/ads/${input.network}/callback`;
     const desc = AD_OAUTH_DESCRIPTORS[input.network];
     const url = new URL(desc.authUrl);
     if (input.network === "tiktok") {
@@ -1340,6 +1523,7 @@ const exchangeAdCallbackToken = (input: {
   readonly creds: { readonly clientId: string; readonly clientSecret: string };
   readonly network: AdNetwork;
   readonly nowMs: number;
+  readonly oauthTokenParam?: string | null;
   readonly publicHttp: PublicHttp["Service"];
   readonly redirectAfter: string;
   readonly respond: (
@@ -1486,6 +1670,7 @@ const resolveAdCallbackProfile = (input: {
         input.network,
         input.accessToken,
         input.config.googleAdsDeveloperToken,
+        input.network === "x" ? resolveAdAppCredentials(input.config, "x") : null,
       );
     }
 
@@ -2424,12 +2609,10 @@ export const OAuthConnectRoutes = HttpRouter.use(
         }
         const network = networkOpt.value;
         const parsedUrl = new URL(request.url, config.apiUrl);
-        const code = parsedUrl.searchParams.get(network === "tiktok" ? "auth_code" : "code");
-        const stateParam = parsedUrl.searchParams.get("state");
-        // TikTok sends no `error`: a cancelled consent comes back without an `auth_code`.
-        const oauthError =
-          parsedUrl.searchParams.get("error") ??
-          (network === "tiktok" && code === null && stateParam !== null ? "access_denied" : null);
+        const { code, oauthError, oauthTokenParam, stateParam } = parseAdCallbackParams(
+          network,
+          parsedUrl,
+        );
         const stateCookie = readCookieValue(request.headers["cookie"], OAUTH_STATE_COOKIE_NAME);
         const hasStateCookie = stateCookie !== null;
 
@@ -2515,17 +2698,29 @@ export const OAuthConnectRoutes = HttpRouter.use(
         }
 
         const nowMs = yield* Clock.currentTimeMillis;
-        const tokenOutcome = yield* exchangeAdCallbackToken({
-          code,
-          codeVerifier: oauthState.codeVerifier,
-          config,
-          creds,
-          network,
-          nowMs,
-          publicHttp,
-          redirectAfter: oauthState.redirectAfter,
-          respond,
-        });
+        const tokenOutcome =
+          network === "x"
+            ? yield* exchangeXAdsCallbackToken({
+                code,
+                codeVerifier: oauthState.codeVerifier,
+                creds,
+                oauthTokenParam,
+                publicHttp,
+                redirectAfter: oauthState.redirectAfter,
+                respond,
+              })
+            : yield* exchangeAdCallbackToken({
+                code,
+                codeVerifier: oauthState.codeVerifier,
+                config,
+                creds,
+                network,
+                nowMs,
+                oauthTokenParam,
+                publicHttp,
+                redirectAfter: oauthState.redirectAfter,
+                respond,
+              });
         if (!tokenOutcome.ok) {
           return tokenOutcome.response;
         }

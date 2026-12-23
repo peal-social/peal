@@ -131,6 +131,7 @@ export const makeDefaultComposerDraft = (
 
 interface TikTokCreatorInfo {
   readonly canPost: boolean;
+  readonly cannotPostReason?: string | null | undefined;
   readonly commentDisabled: boolean;
   readonly creatorNickname: string | null;
   readonly creatorUsername: string | null;
@@ -138,6 +139,14 @@ interface TikTokCreatorInfo {
   readonly maxVideoPostDurationSec: number | null;
   readonly privacyLevelOptions: readonly string[];
   readonly stitchDisabled: boolean;
+}
+
+type TikTokCreatorInfoStatus = "idle" | "loading" | "loaded" | "error";
+
+interface ComposerEvaluationContext {
+  readonly isLiveMode?: boolean;
+  readonly tiktokCreatorInfoError?: string | null;
+  readonly tiktokCreatorInfoStatus?: TikTokCreatorInfoStatus;
 }
 
 export interface ComposerViewOptions<M> {
@@ -164,9 +173,12 @@ export interface ComposerViewOptions<M> {
   readonly onToggleMedia: (mediaId: string) => M;
   readonly onTogglePlatform: (platform: SocialPlatform) => M;
   readonly onToggleXLinkCapConfirmed: (confirmed: boolean) => M;
+  readonly isLiveMode?: boolean;
   readonly previewPlatform: SocialPlatform | null;
   readonly savedNotice: string | null;
   readonly tiktokCreatorInfo?: TikTokCreatorInfo | null;
+  readonly tiktokCreatorInfoError?: string | null;
+  readonly tiktokCreatorInfoStatus?: TikTokCreatorInfoStatus;
   readonly timeZone: string;
   /** True on Peal Cloud unless the workspace uses BYO X App (`byoApp`) or self-hosted mode. */
   readonly xLinkPostsBlockedOnCloud: boolean;
@@ -735,11 +747,35 @@ const findSelectedVideoDurationMs = (
   return video.durationLabel !== null ? parseDurationLabelMs(video.durationLabel) : undefined;
 };
 
+const evaluateMissingTikTokCreatorInfoIssue = (
+  context?: ComposerEvaluationContext,
+): { readonly code: string; readonly message: string } | null => {
+  if (context?.isLiveMode !== true) {
+    return null;
+  }
+
+  const status = context.tiktokCreatorInfoStatus ?? "idle";
+  if (status === "loading" || status === "idle") {
+    return {
+      code: "tiktok_creator_info_loading",
+      message: "Loading TikTok creator posting settings. Wait before scheduling Direct Post.",
+    };
+  }
+
+  return {
+    code: "tiktok_creator_info_unavailable",
+    message:
+      context.tiktokCreatorInfoError ??
+      "Unable to load TikTok creator posting settings. Reconnect or retry before scheduling Direct Post.",
+  };
+};
+
 const evaluateTikTokDirectPostIssues = (
   draft: ComposerDraft,
   targetOptions: Parameters<typeof validatePostPart>[3],
   selectedMedia: readonly SampleMediaAsset[],
   creatorInfo?: TikTokCreatorInfo | null,
+  context?: ComposerEvaluationContext,
 ): readonly { readonly code: string; readonly message: string }[] => {
   if (targetOptions?.platform !== "tiktok") {
     return [];
@@ -748,7 +784,16 @@ const evaluateTikTokDirectPostIssues = (
   const issues: { readonly code: string; readonly message: string }[] = [
     ...validateTikTokDisclosures(targetOptions),
   ];
-  if (draft.tiktokMode !== "directPost" || creatorInfo === undefined || creatorInfo === null) {
+  if (draft.tiktokMode !== "directPost") {
+    return issues;
+  }
+
+  if (creatorInfo === undefined || creatorInfo === null) {
+    const missingIssue = evaluateMissingTikTokCreatorInfoIssue(context);
+    if (missingIssue !== null) {
+      issues.push(missingIssue);
+    }
+
     return issues;
   }
 
@@ -756,6 +801,7 @@ const evaluateTikTokDirectPostIssues = (
     issues.push({
       code: "tiktok_creator_cannot_post",
       message:
+        creatorInfo.cannotPostReason ??
         "This TikTok creator account has reached its posting limit and cannot Direct Post right now.",
     });
   }
@@ -995,16 +1041,71 @@ const renderTikTokConsentNotice = <M>(h: Html.H<M>, includeBrandedPolicy: boolea
     ". After posting, it may take a few minutes for TikTok to process your video before it appears on your profile.",
   );
 
+const renderTikTokCreatorStatusCallout = <M>(
+  h: Html.H<M>,
+  input: {
+    readonly creatorInfo: TikTokCreatorInfo | null;
+    readonly creatorInfoError?: string | null;
+    readonly creatorInfoStatus?: TikTokCreatorInfoStatus;
+    readonly isLiveMode?: boolean;
+  },
+) => {
+  if (input.creatorInfo !== null) {
+    if (!input.creatorInfo.canPost) {
+      return PealCallout(h, {
+        body:
+          input.creatorInfo.cannotPostReason ??
+          "This TikTok creator account has reached its posting limit and cannot Direct Post right now.",
+        title: "TikTok posting limit reached",
+        tone: "danger",
+      });
+    }
+
+    return null;
+  }
+
+  if (input.isLiveMode !== true) {
+    return null;
+  }
+
+  if (input.creatorInfoStatus === "error") {
+    return PealCallout(h, {
+      body:
+        input.creatorInfoError ??
+        "Could not query TikTok creator settings. Reconnect TikTok or retry before Direct Posting.",
+      title: "TikTok creator settings unavailable",
+      tone: "danger",
+    });
+  }
+
+  return PealCallout(h, {
+    body: "Loading allowed audiences, duration limits, and interaction settings from TikTok…",
+    title: "Loading TikTok creator settings",
+    tone: "info",
+  });
+};
+
 const renderTikTokDirectPostPanel = <M>(
   h: Html.H<M>,
   input: {
     readonly connections: readonly SampleConnection[];
     readonly creatorInfo: TikTokCreatorInfo | null;
+    readonly creatorInfoError?: string | null;
+    readonly creatorInfoStatus?: TikTokCreatorInfoStatus;
+    readonly isLiveMode?: boolean;
     readonly onUpdateTikTok: (options: ComposerTikTokOptions) => M;
     readonly tiktokOptions: ComposerTikTokOptions;
   },
 ) => {
-  const { connections, creatorInfo, onUpdateTikTok, tiktokOptions } = input;
+  const {
+    connections,
+    creatorInfo,
+    creatorInfoError,
+    creatorInfoStatus,
+    isLiveMode,
+    onUpdateTikTok,
+    tiktokOptions,
+  } = input;
   const tiktokConn = connections.find((conn) => conn.platform === "tiktok");
   const creatorLabel =
     creatorInfo?.creatorNickname ??
@@ -1012,10 +1113,12 @@ const renderTikTokDirectPostPanel = <M>(
     tiktokConn?.name ??
     tiktokConn?.handle ??
     "TikTok creator";
-  const allowedOptions =
-    creatorInfo !== null && creatorInfo.privacyLevelOptions.length > 0
-      ? creatorInfo.privacyLevelOptions
-      : ALL_TIKTOK_PRIVACY_OPTIONS;
+  let allowedOptions: readonly string[] = ALL_TIKTOK_PRIVACY_OPTIONS;
+  if (creatorInfo !== null) {
+    allowedOptions = creatorInfo.privacyLevelOptions;
+  } else if (isLiveMode === true) {
+    allowedOptions = [];
+  }
   const maxDurationSec = creatorInfo?.maxVideoPostDurationSec ?? null;
   const includeBrandedPolicy =
     tiktokOptions.commercialContent === true && tiktokOptions.brandContent === true;
@@ -1034,13 +1137,12 @@ const renderTikTokDirectPostPanel = <M>(
               .class("text-[11px] tabular-nums text-muted-foreground")
               .children(`Max video duration: ${String(maxDurationSec)}s`),
         ),
-      creatorInfo !== null &&
-        !creatorInfo.canPost &&
-        PealCallout(h, {
-          body: "This TikTok creator account has reached its posting limit and cannot Direct Post right now.",
-          title: "TikTok posting limit reached",
-          tone: "danger",
-        }),
+      renderTikTokCreatorStatusCallout(h, {
+        creatorInfo,
+        ...(creatorInfoError !== undefined ? { creatorInfoError } : {}),
+        ...(creatorInfoStatus !== undefined ? { creatorInfoStatus } : {}),
+        ...(isLiveMode !== undefined ? { isLiveMode } : {}),
+      }),
       renderTikTokPrivacySelect(h, {
         allowedOptions,
         brandContentOn: tiktokOptions.brandContent === true,
@@ -1061,6 +1163,7 @@ export const evaluateComposerDraft = (
   youtubeFirstCommentEnabled = false,
   xPostsUnavailableOnPlan = false,
   tiktokCreatorInfo?: TikTokCreatorInfo | null,
+  context?: ComposerEvaluationContext,
 ) => {
   const selectedMedia = resolveSelectedMedia(draft.mediaIds, mediaAssets);
   const selectedMediaInputs = toMediaValidationInputs(selectedMedia);
@@ -1119,7 +1222,13 @@ export const evaluateComposerDraft = (
     const length = variantResults.reduce((maxLen, item) => Math.max(maxLen, item.length), 0);
     const allIssues: { readonly code: string; readonly message: string }[] = [
       ...variantResults.flatMap((item) => item.issues),
-      ...evaluateTikTokDirectPostIssues(draft, targetOptions, selectedMedia, tiktokCreatorInfo),
+      ...evaluateTikTokDirectPostIssues(
+        draft,
+        targetOptions,
+        selectedMedia,
+        tiktokCreatorInfo,
+        context,
+      ),
     ];
 
     if (platform === "x" && xPlanBlocked) {
@@ -1200,6 +1309,15 @@ export const ComposerStickyFooter = <M>(
       options.youtubeFirstCommentEnabled,
       options.xPostsUnavailableOnPlan,
       options.tiktokCreatorInfo,
+      {
+        ...(options.isLiveMode !== undefined ? { isLiveMode: options.isLiveMode } : {}),
+        ...(options.tiktokCreatorInfoError !== undefined
+          ? { tiktokCreatorInfoError: options.tiktokCreatorInfoError }
+          : {}),
+        ...(options.tiktokCreatorInfoStatus !== undefined
+          ? { tiktokCreatorInfoStatus: options.tiktokCreatorInfoStatus }
+          : {}),
+      },
     );
   const scheduleInputValue =
     draft.scheduledAtLocal ?? utcToLocalDateTimeInput(draft.scheduledAt, options.timeZone);
@@ -1311,6 +1429,15 @@ export const ComposerView = <M>(
       options.youtubeFirstCommentEnabled,
       options.xPostsUnavailableOnPlan,
       options.tiktokCreatorInfo,
+      {
+        ...(options.isLiveMode !== undefined ? { isLiveMode: options.isLiveMode } : {}),
+        ...(options.tiktokCreatorInfoError !== undefined
+          ? { tiktokCreatorInfoError: options.tiktokCreatorInfoError }
+          : {}),
+        ...(options.tiktokCreatorInfoStatus !== undefined
+          ? { tiktokCreatorInfoStatus: options.tiktokCreatorInfoStatus }
+          : {}),
+      },
     );
   const checkCount = Math.max(1, issueCount + (xLinkBlocked ? 1 : 0));
   const connectedPlatforms = new Set(options.connections.map((item) => item.platform));
@@ -1650,6 +1777,15 @@ export const ComposerView = <M>(
                     renderTikTokDirectPostPanel(h, {
                       connections: options.connections,
                       creatorInfo: options.tiktokCreatorInfo ?? null,
+                      ...(options.tiktokCreatorInfoError !== undefined
+                        ? { creatorInfoError: options.tiktokCreatorInfoError }
+                        : {}),
+                      ...(options.tiktokCreatorInfoStatus !== undefined
+                        ? { creatorInfoStatus: options.tiktokCreatorInfoStatus }
+                        : {}),
+                      ...(options.isLiveMode !== undefined
+                        ? { isLiveMode: options.isLiveMode }
+                        : {}),
                       onUpdateTikTok: options.onChangeTiktokOptions,
                       tiktokOptions,
                     }),
