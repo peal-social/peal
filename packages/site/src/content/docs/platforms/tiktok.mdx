@@ -41,14 +41,16 @@ If the post promotes something, TikTok needs to know:
 
 ## Options
 
-| Option                                           | What it does                                                                                   |
-| ------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
-| `deliveryMode`                                   | `directPost` (default) or `draftInbox`                                                         |
-| `privacyLevel`                                   | `PUBLIC_TO_EVERYONE` (default), `MUTUAL_FOLLOW_FRIENDS`, `FOLLOWER_OF_CREATOR`, or `SELF_ONLY` |
-| `disableComment`, `disableDuet`, `disableStitch` | Turn those off for this post                                                                   |
-| `aiGenerated`                                    | Labels the post as AI-generated                                                                |
-| `videoCoverTimestampMs`                          | Picks the cover frame, in milliseconds from the start                                          |
+| Option                                           | What it does                                                                                                                 |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| `deliveryMode`                                   | `directPost` (default) or `draftInbox`                                                                                       |
+| `privacyLevel`                                   | Required for `directPost` (no default): `PUBLIC_TO_EVERYONE`, `MUTUAL_FOLLOW_FRIENDS`, `FOLLOWER_OF_CREATOR`, or `SELF_ONLY` |
+| `disableComment`, `disableDuet`, `disableStitch` | Controls viewer interactions (off/disabled by default on Direct Post until you enable them)                                  |
+| `aiGenerated`                                    | Labels the post as AI-generated                                                                                              |
+| `videoCoverTimestampMs`                          | Picks the cover frame, in milliseconds from the start                                                                        |
 
 ## Good to know
 
-Upload the clean version of your video. TikTok shows videos with another app's watermark to fewer people.
+- Upload the clean version of your video. TikTok shows videos with another app's watermark to fewer people.
+- Direct Post requires selecting an audience returned by TikTok for your account and agreeing to TikTok's Music Usage Confirmation (and Branded Content Policy for paid partnerships). After publishing, it may take a few minutes for TikTok to process and show the post on your profile.
+- Video uploads (MP4 or MOV) are currently supported; Photo Mode is not yet enabled in the adapter.

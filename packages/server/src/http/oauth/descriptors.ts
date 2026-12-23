@@ -16,6 +16,9 @@ export const THREADS_EXCHANGE_URL = "https://graph.threads.net/access_token";
 export const THREADS_REFRESH_URL = "https://graph.threads.net/refresh_access_token";
 export const TIKTOK_ADS_REVOKE_URL =
   "https://business-api.tiktok.com/open_api/v1.3/oauth2/revoke_token/";
+export const TIKTOK_ORGANIC_REVOKE_URL = "https://open.tiktokapis.com/v2/oauth/revoke/";
+export const GOOGLE_OAUTH_REVOKE_URL = "https://oauth2.googleapis.com/revoke";
+export const X_OAUTH_REVOKE_URL = "https://api.x.com/2/oauth2/revoke";
 export const BLUESKY_DEFAULT_SESSION_TTL_MS = 2 * 60 * 60 * 1000;
 export const LONG_LIVED_TOKEN_THRESHOLD_SEC = 24 * 60 * 60;
 export const LINKEDIN_PROFILE_SCOPES = "openid profile w_member_social";
@@ -97,7 +100,7 @@ export const AD_OAUTH_DESCRIPTORS: Readonly<
   },
   meta: {
     authUrl: `https://www.facebook.com/${META_GRAPH_API_VERSION}/dialog/oauth`,
-    scopes: "ads_read,ads_management,business_management",
+    scopes: "ads_read,ads_management",
     tokenUrl: `https://graph.facebook.com/${META_GRAPH_API_VERSION}/oauth/access_token`,
   },
   tiktok: {
@@ -134,13 +137,16 @@ export const resolveSocialOAuthScopes = (
 };
 
 export const canPostFirstComment = (platform: SocialPlatform, scopes: string): boolean => {
-  if (platform !== "facebook" && platform !== "youtube") {
+  if (platform !== "facebook" && platform !== "instagram" && platform !== "youtube") {
     return true;
   }
 
   const scopeTokens = new Set(scopes.split(/[\s,]+/u).filter((token) => token.length > 0));
   if (platform === "facebook") {
     return scopeTokens.has("pages_manage_engagement");
+  }
+  if (platform === "instagram") {
+    return scopeTokens.has("instagram_manage_comments");
   }
 
   return scopeTokens.has(YOUTUBE_FORCE_SSL_SCOPE);
@@ -183,19 +189,13 @@ export const resolveSocialAppCredentials = (
   Match.value(platform).pipe(
     Match.when("linkedin", () =>
       loginKind === "linkedinPage"
-        ? (pairCreds(config.linkedinPagesClientId, config.linkedinPagesClientSecret) ??
-          pairCreds(config.linkedinClientId, config.linkedinClientSecret))
+        ? pairCreds(config.linkedinPagesClientId, config.linkedinPagesClientSecret)
         : pairCreds(config.linkedinClientId, config.linkedinClientSecret),
     ),
     Match.when("x", () => byoXApp ?? pairCreds(config.xClientId, config.xClientSecret)),
     Match.when("instagram", () => pairCreds(config.metaAppId, config.metaAppSecret)),
     Match.when("facebook", () => pairCreds(config.metaAppId, config.metaAppSecret)),
-    Match.when(
-      "threads",
-      () =>
-        pairCreds(config.threadsAppId, config.threadsAppSecret) ??
-        pairCreds(config.metaAppId, config.metaAppSecret),
-    ),
+    Match.when("threads", () => pairCreds(config.threadsAppId, config.threadsAppSecret)),
     Match.when("tiktok", () => pairCreds(config.tiktokClientKey, config.tiktokClientSecret)),
     Match.when(
       "youtube",

@@ -213,10 +213,17 @@ describe("PR #1 canonical shared contracts", () => {
     const incomplete = validateTikTokDisclosures({
       commercialContent: true,
       platform: "tiktok",
+      privacyLevel: "PUBLIC_TO_EVERYONE",
     });
     expect(incomplete.map((issue) => issue.code)).toEqual([
       "tiktok_commercial_disclosure_incomplete",
     ]);
+
+    const missingPrivacy = validateTikTokDisclosures({
+      deliveryMode: "directPost",
+      platform: "tiktok",
+    });
+    expect(missingPrivacy.map((issue) => issue.code)).toEqual(["tiktok_privacy_level_required"]);
   });
 
   it("validates new IDs, capability states, canonical errors, and strictly separated nullable analytics schemas", () => {

@@ -72,6 +72,7 @@ const isScheduledJobStatus = (value: string): value is ScheduledJobStatus =>
 const FingerprintStatusRowSchema = Schema.Struct({
   confirmed: Schema.Boolean,
   post_id: Schema.String,
+  target_id: Schema.String,
 });
 const FingerprintRowSchema = Schema.Struct({ fingerprint: Schema.String });
 const EmailRowSchema = Schema.Struct({ email: Schema.String });
@@ -466,14 +467,14 @@ export const OperationalStorePostgres: Layer.Layer<
       Request: Schema.String,
       Result: FingerprintStatusRowSchema,
       execute: (fingerprint) =>
-        sql`SELECT post_id, confirmed FROM peal_publish_fingerprints WHERE fingerprint = ${fingerprint} LIMIT 1`,
+        sql`SELECT post_id, confirmed, target_id FROM peal_publish_fingerprints WHERE fingerprint = ${fingerprint} LIMIT 1`,
     });
 
     const findActiveFingerprint = SqlSchema.findOneOption({
       Request: Schema.String,
       Result: FingerprintStatusRowSchema,
       execute: (fingerprint) =>
-        sql`SELECT post_id, confirmed FROM peal_publish_fingerprints WHERE fingerprint = ${fingerprint} AND expires_at > now() LIMIT 1`,
+        sql`SELECT post_id, confirmed, target_id FROM peal_publish_fingerprints WHERE fingerprint = ${fingerprint} AND expires_at > now() LIMIT 1`,
     });
 
     const upsertFingerprintIfAbsentOrExpired = SqlSchema.findAll({
@@ -1257,7 +1258,12 @@ export const OperationalStorePostgres: Layer.Layer<
           });
 
           if (inserted.length > 0) {
-            return { confirmed: false, duplicate: false, existingPostId: null };
+            return {
+              confirmed: false,
+              duplicate: false,
+              existingPostId: null,
+              existingTargetId: null,
+            };
           }
 
           const existing = yield* findExistingFingerprint(fingerprint);
@@ -1266,6 +1272,7 @@ export const OperationalStorePostgres: Layer.Layer<
             confirmed: Option.isSome(existing) ? existing.value.confirmed : false,
             duplicate: true,
             existingPostId: Option.isSome(existing) ? existing.value.post_id : null,
+            existingTargetId: Option.isSome(existing) ? existing.value.target_id : null,
           };
         }).pipe(Effect.mapError(mapSqlError)),
 

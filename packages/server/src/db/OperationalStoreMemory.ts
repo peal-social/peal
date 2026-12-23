@@ -55,6 +55,7 @@ interface MemoryStoreState {
       readonly confirmed: boolean;
       readonly expiresAtMs: number;
       readonly postId: string;
+      readonly targetId: string;
       readonly workspaceId: string;
     }
   >;
@@ -240,7 +241,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           return { ...state, jobs: next };
         }),
 
-      checkAndRecordFingerprint: ({ fingerprint, postId, ttlMs, workspaceId }) =>
+      checkAndRecordFingerprint: ({ fingerprint, postId, targetId, ttlMs, workspaceId }) =>
         Effect.gen(function* () {
           const now = yield* Clock.currentTimeMillis;
 
@@ -250,13 +251,19 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
               readonly confirmed: boolean;
               readonly duplicate: boolean;
               readonly existingPostId: string | null;
+              readonly existingTargetId: string | null;
             }
           >(stateRef, (state) => {
             const existing = state.fingerprints.get(fingerprint);
 
             if (existing !== undefined && existing.expiresAtMs > now) {
               return [
-                { confirmed: existing.confirmed, duplicate: true, existingPostId: existing.postId },
+                {
+                  confirmed: existing.confirmed,
+                  duplicate: true,
+                  existingPostId: existing.postId,
+                  existingTargetId: existing.targetId,
+                },
                 state,
               ];
             }
@@ -266,11 +273,12 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
               confirmed: false,
               expiresAtMs: now + ttlMs,
               postId,
+              targetId,
               workspaceId,
             });
 
             return [
-              { confirmed: false, duplicate: false, existingPostId: null },
+              { confirmed: false, duplicate: false, existingPostId: null, existingTargetId: null },
               { ...state, fingerprints: next },
             ];
           });

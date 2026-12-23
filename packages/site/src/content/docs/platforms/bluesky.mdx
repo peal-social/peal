@@ -6,7 +6,7 @@ sources:
   - packages/shared/src/TargetOptions.ts
 ---
 
-You can sign in with Bluesky, or connect with your handle and an [app password](https://bsky.app/settings/app-passwords). An app password works for Peal only, and you can delete it at any time without changing your main one.
+Connect your Bluesky account with your handle and a dedicated [app password](https://bsky.app/settings/app-passwords). Never enter your main account password. An app password works for Peal only, and you can delete it at any time without changing your main one.
 
 ## Limits
 
@@ -19,6 +19,7 @@ You can sign in with Bluesky, or connect with your handle and an [app password](
 | Text-only posts | Yes                                |
 | Images          | JPEG, PNG, WebP, GIF: up to 2 MB   |
 | Video           | MP4: up to 100 MB, up to 3 minutes |
+| Alt text        | 2,000 characters                   |
 | Follow-up       | Thread, up to 25 posts             |
 
 {/* end generated:limits:bluesky */}
@@ -29,15 +30,16 @@ Bluesky's image limit is low. If a photo is over 2 MB, export it as a smaller JP
 
 Add a self-reply in the composer, or send several `parts` through the API. Images and video go on the first post; the rest is text.
 
-## Links, mentions, and hashtags
+## Links and hashtags
 
-They become clickable automatically. You don't need to add any markup.
+Links and hashtags become clickable automatically. You don't need to add any markup.
 
 ## Options
 
-| Option      | What it does                                          |
-| ----------- | ----------------------------------------------------- |
-| `languages` | Up to three language codes for the post, such as `en` |
+| Option         | What it does                                                                  |
+| -------------- | ----------------------------------------------------------------------------- |
+| `languages`    | Up to three language codes for the post, such as `en`                         |
+| `contentLabel` | Self-applied content warning (`sexual`, `nudity`, `porn`, or `graphic-media`) |
 
 ## Good to know
 

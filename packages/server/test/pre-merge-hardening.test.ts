@@ -1611,6 +1611,12 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
                 status: 200,
               };
             }
+            if (parsedUrl.pathname.endsWith("/me")) {
+              return {
+                body: JSON.stringify({ id: "fb_asid_reg_1" }),
+                status: 200,
+              };
+            }
             return {
               body: JSON.stringify({
                 data: [
@@ -3551,6 +3557,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
                   postId: postVideo,
                   targets: [
                     {
+                      options: { platform: "tiktok", privacyLevel: "PUBLIC_TO_EVERYONE" },
                       platform: "tiktok",
                       socialAccountId: ttAccId,
                       targetId: PostTargetId.make(`tgt_tt_vid_${input.workspaceId}`),
@@ -3932,6 +3939,13 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
                   },
                 ],
               }),
+              status: 200,
+            };
+          }
+
+          if (request.url.startsWith("https://graph.facebook.com/v27.0/me?fields=id")) {
+            return {
+              body: JSON.stringify({ id: "fb_asid_ll_1" }),
               status: 200,
             };
           }

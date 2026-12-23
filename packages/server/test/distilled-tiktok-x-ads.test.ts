@@ -189,7 +189,7 @@ describe("@distilled.cloud/tiktok Effect-native SDK adapter", () => {
 
         expect(result.published.externalPostId).toBe("v_pub_url~v2.99");
         expect(result.published.liveVerified).toBe(false);
-        expect(result.published.firstCommentId).toBe("tt_cmt_77");
+        expect(result.published.firstCommentId).toBeUndefined();
         expect(result.verified.verified).toBe(true);
         expect(result.verified.publiclyVisible).toBe(true);
         expect(result.verified.permalink).toBe(

@@ -187,7 +187,10 @@ export const normalizeHttpRoute = (pathname: string): string => {
 
   if (clean.startsWith("/api/billing/")) {
     const segments = clean.slice("/api/billing/".length).split("/");
-    if (segments.length === 2 && (segments[1] === "checkout" || segments[1] === "portal")) {
+    if (
+      segments.length === 2 &&
+      (segments[1] === "checkout" || segments[1] === "portal" || segments[1] === "withdraw")
+    ) {
       return `/api/billing/:workspaceId/${segments[1]}`;
     }
     return "/api/billing/*";

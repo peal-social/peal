@@ -69,6 +69,7 @@ import {
   fetchOAuthProvidersRemote,
   fetchPublicConnectLinkRemote,
   fetchPublicReviewBatchRemote,
+  fetchTikTokCreatorInfoRemote,
   generateBackupCodesRemote,
   initiateSamlSsoRemote,
   initiateSocialSignInRemote,
@@ -91,6 +92,7 @@ import {
   signUpWithEmailRemote,
   startAdOAuthRemote,
   startBillingCheckoutRemote,
+  withdrawBillingContractRemote,
   startPublicConnectAdRemote,
   startPublicConnectSocialRemote,
   startSocialOAuthRemote,
@@ -110,6 +112,8 @@ import type {
   WorkspaceHydrationSection,
 } from "../state/WorkspaceData.ts";
 import {
+  ComposerTikTokOptions,
+  ComposerYouTubeOptions,
   makeEmptyWorkspaceRecord,
   SampleConnection,
   TargetFirstComment,
@@ -1394,6 +1398,44 @@ export const OpenBillingPortalCommand = Command.make(
     }),
 );
 
+export const WithdrawBillingContractCommand = Command.make(
+  "WithdrawBillingContract",
+  {
+    args: Schema.Struct({
+      consumerEmail: Schema.String,
+      consumerName: Schema.String,
+      workspaceId: Schema.String,
+    }),
+  },
+  ({ consumerEmail, consumerName, workspaceId }) =>
+    Effect.promise(async () => {
+      const res = await withdrawBillingContractRemote(workspaceId, {
+        consumerEmail: consumerEmail.trim(),
+        consumerName: consumerName.trim(),
+      });
+
+      if (!res.ok) {
+        return {
+          acknowledgedEmail: null as string | null,
+          emailDelivered: false,
+          error: res.error,
+          ok: false as const,
+          referenceId: null as string | null,
+          refundedCents: 0,
+        };
+      }
+
+      return {
+        acknowledgedEmail: res.data.acknowledgedEmail,
+        emailDelivered: res.data.emailDelivered,
+        error: null as string | null,
+        ok: true as const,
+        referenceId: res.data.referenceId,
+        refundedCents: res.data.refundedCents,
+      };
+    }),
+);
+
 export const CancelSubscriptionCommand = Command.make(
   "CancelSubscription",
   { args: Schema.Struct({ cancelImmediately: Schema.Boolean, workspaceId: Schema.String }) },
@@ -1420,6 +1462,18 @@ export const ConfigureXGuardrailCommand = Command.make(
     Effect.promise(() => configureXGuardrailRpc(workspaceId, mode, monthlyCapCents)),
 );
 
+export const LoadTikTokCreatorInfoCommand = Command.make(
+  "LoadTikTokCreatorInfo",
+  {
+    args: Schema.Struct({
+      socialAccountId: Schema.String,
+      workspaceId: Schema.String,
+    }),
+  },
+  ({ socialAccountId, workspaceId }) =>
+    Effect.promise(() => fetchTikTokCreatorInfoRemote(workspaceId, socialAccountId)),
+);
+
 export const SavePostCommand = Command.make(
   "SavePost",
   {
@@ -1440,11 +1494,13 @@ export const SavePostCommand = Command.make(
       text: Schema.String,
       threadFollowUp: Schema.String,
       tiktokMode: Schema.Literals(["directPost", "draftInbox"]),
+      tiktokOptions: Schema.optional(ComposerTikTokOptions),
       timeZone: Schema.String,
       title: Schema.optional(Schema.String),
       workspaceId: Schema.String,
       xOverrideText: Schema.String,
       xThreadFollowUpOverride: Schema.NullOr(Schema.String),
+      youtubeOptions: Schema.optional(ComposerYouTubeOptions),
     }),
   },
   (args) => Effect.promise(() => savePostRpc(args)),

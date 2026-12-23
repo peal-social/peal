@@ -15,19 +15,22 @@ const sections: readonly LegalTocItem[] = [
   title="Security & Licensing"
   description="Peal's security boundaries, HumanSessionRequired ad-spend protection, credential encryption, and AGPL-3.0 / Apache-2.0 license model."
   effectiveDate="December 15, 2026"
-  lastUpdated="December 22, 2026"
+  lastUpdated="December 23, 2026"
   sections={sections}
 >
   <h2 id="architecture">Security Architecture</h2>
   <p>
     People, API keys, and agents get only the permissions they need. For every
     change made through the API or MCP, Peal checks that the caller belongs to
-    the workspace and has the right role and scope.
+    the workspace and has the right role and scope. Data from connected
+    social and ad accounts is strictly isolated per workspace. We never pool or
+    benchmark it across independent customers.
   </p>
 
   <h2 id="human-session-gate">HumanSessionRequired Gate</h2>
   <p>
-    Live Meta Ads and Google Ads spend mutations require an active human browser
+    Live Meta Ads, Google Ads, and TikTok Ads spend mutations (as well as
+    YouTube uploads and scheduled publications) require an active human browser
     session and are structurally omitted from Remote MCP tools. Bearer tokens
     can read telemetry and propose Change Sheets, never unilaterally approve or
     execute ad spend.

@@ -34,6 +34,7 @@ type ActiveModalKind =
   | "deleteWorkspace"
   | "deleteAccount"
   | "cancelPlan"
+  | "withdrawContract"
   | "recoveryCodes"
   | "twoFactorSetup";
 
@@ -82,11 +83,14 @@ interface AppModalsOptions<M> {
   readonly onChangeUploadFilename: (value: string) => M;
   readonly onChangeUploadMediaType: (contentType: MediaType) => M;
   readonly onChangeWebhookUrl: (value: string) => M;
+  readonly onChangeWithdrawEmail?: (value: string) => M;
+  readonly onChangeWithdrawName?: (value: string) => M;
   readonly onClose: M;
   readonly onConfirmCancelPlan: M;
   readonly onConfirmDeleteAccount: M;
   readonly onConfirmDeleteWorkspace: M;
   readonly onConfirmTwoFactorSetup?: M;
+  readonly onConfirmWithdrawContract?: M;
   readonly onConnectPlatform: (platform: SocialPlatform, loginKind?: LinkedInLoginKind) => M;
   readonly onCopyValue: (fieldId: string, label: string, value: string) => M;
   readonly onOpenClientConnectPreview: M;
@@ -114,6 +118,9 @@ interface AppModalsOptions<M> {
   readonly uploadMediaType: MediaType;
   readonly webhookEvents: readonly string[];
   readonly webhookUrl: string;
+  readonly withdrawConsumerEmail?: string;
+  readonly withdrawConsumerName?: string;
+  readonly withdrawError?: string | null;
   readonly workspace: SampleWorkspace;
 }
 
@@ -500,7 +507,7 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
         connectionOptions.push({
           configured,
           key: `modal-conn-${platform}`,
-          label: meta.label,
+          label: platform === "tiktok" && configured ? "Continue with TikTok" : meta.label,
           platform,
           subtitle,
         });
@@ -532,7 +539,7 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
             return button.children(
               h.span
                 .class(
-                  `inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border text-[10px] font-semibold ${meta.badgeClass}`,
+                  `inline-flex h-7 min-w-7 shrink-0 items-center justify-center rounded-lg border px-1.5 text-[10px] font-semibold ${meta.badgeClass}`,
                 )
                 .children(meta.shortLabel),
               h.div
@@ -548,9 +555,23 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
           options.onChangeBlueskyAppPassword !== undefined &&
           options.onSubmitConnectBluesky !== undefined &&
           h.div.class("space-y-2.5 rounded-xl border border-border bg-sidebar/60 p-3").children(
-            h.p
-              .class("text-xs font-medium text-foreground")
-              .children("Bluesky App Password connect"),
+            h.div.class("space-y-1").children(
+              h.p
+                .class("text-xs font-medium text-foreground")
+                .children("Bluesky App Password connect"),
+              h.p.class("text-[11px] text-muted-foreground").children(
+                "Create a dedicated App Password in ",
+                h.a
+                  .attrs({
+                    href: "https://bsky.app/settings/app-passwords",
+                    rel: "noopener noreferrer",
+                    target: "_blank",
+                  })
+                  .class("underline hover:text-foreground")
+                  .children("Bluesky Settings"),
+                ". Never enter your main Bluesky account password.",
+              ),
+            ),
             h.div.class("grid grid-cols-1 gap-2 sm:grid-cols-2").children(
               PealInput(h, {
                 id: "modal-bsky-handle",
@@ -588,11 +609,36 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
               }),
             ),
           ),
-        h.p
-          .class("text-xs text-muted-foreground")
-          .children(
-            "Peal uses official OAuth 2.0 / PKCE flows (and ATProto App Passwords for Bluesky) and never stores social account passwords.",
-          ),
+        h.p.class("text-xs text-muted-foreground").children(
+          "Peal uses official OAuth 2.0 / PKCE flows (and ATProto App Passwords for Bluesky) and never stores social account passwords. Connecting YouTube is subject to the ",
+          h.a
+            .attrs({
+              href: "https://www.youtube.com/t/terms",
+              rel: "noopener noreferrer",
+              target: "_blank",
+            })
+            .class("underline hover:text-foreground")
+            .children("YouTube Terms of Service"),
+          " and ",
+          h.a
+            .attrs({
+              href: "https://policies.google.com/privacy",
+              rel: "noopener noreferrer",
+              target: "_blank",
+            })
+            .class("underline hover:text-foreground")
+            .children("Google Privacy Policy"),
+          "; revoke Google access anytime in ",
+          h.a
+            .attrs({
+              href: "https://myaccount.google.com/permissions",
+              rel: "noopener noreferrer",
+              target: "_blank",
+            })
+            .class("underline hover:text-foreground")
+            .children("Google Account Security Settings"),
+          ".",
+        ),
       ],
       description: "Choose a platform to authorize for this workspace.",
       footer: [
@@ -1101,6 +1147,100 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
       onClose: options.onClose,
       open: true,
       title: "Cancel subscription",
+    });
+  }
+
+  if (activeModal === "withdrawContract") {
+    const consumerName = options.withdrawConsumerName ?? "";
+    const consumerEmail = options.withdrawConsumerEmail ?? "";
+    const canConfirm =
+      !busy &&
+      consumerName.trim().length > 0 &&
+      /^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(consumerEmail.trim());
+
+    return PealModal(h, {
+      children: [
+        options.withdrawError !== undefined &&
+          options.withdrawError !== null &&
+          h.div
+            .attr("role", "alert")
+            .class(
+              "rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300",
+            )
+            .children(options.withdrawError),
+        h.div
+          .class(
+            "space-y-1.5 rounded-lg border border-border bg-sidebar px-3.5 py-2.5 text-xs text-muted-foreground",
+          )
+          .children(
+            h.p
+              .class("font-medium text-foreground")
+              .children(
+                `Contract: ${workspace.name} — Peal Cloud ${workspace.planTier.toUpperCase()} plan`,
+              ),
+            h.p.children(
+              "Confirming ends the paid plan immediately, moves the workspace to Free (keeping all posts and drafts), refunds everything you paid for this subscription to your original payment method with no fee, and emails you a timestamped acknowledgment right away.",
+            ),
+          ),
+        h.div.class("space-y-1.5").children(
+          h.label
+            .attrs({ for: "modal-withdraw-name" })
+            .class("block text-xs font-medium text-foreground")
+            .children("Full name"),
+          h.input
+            .attrs({
+              autocomplete: "name",
+              id: "modal-withdraw-name",
+              placeholder: "Your full name",
+              type: "text",
+            })
+            .class(
+              "h-8.5 w-full rounded-md border border-border bg-card px-2.5 text-[13px] text-foreground focus:outline-none",
+            )
+            .value(consumerName)
+            .on("input", ({ value }) => options.onChangeWithdrawName?.(value)),
+        ),
+        h.div.class("space-y-1.5").children(
+          h.label
+            .attrs({ for: "modal-withdraw-email" })
+            .class("block text-xs font-medium text-foreground")
+            .children("Email for timestamped acknowledgment"),
+          h.input
+            .attrs({
+              autocomplete: "email",
+              id: "modal-withdraw-email",
+              placeholder: "you@example.com",
+              type: "email",
+            })
+            .class(
+              "h-8.5 w-full rounded-md border border-border bg-card px-2.5 text-[13px] text-foreground focus:outline-none",
+            )
+            .value(consumerEmail)
+            .on("input", ({ value }) => options.onChangeWithdrawEmail?.(value)),
+        ),
+      ],
+      description:
+        "Exercise your 14-day statutory right of withdrawal (French Consumer Code, Articles L221-18 and L221-21).",
+      footer: [
+        PealButton(h, {
+          children: ["Keep plan"],
+          onPress: options.onClose,
+          size: "sm",
+          variant: "secondary",
+        }),
+        PealButton(h, {
+          children: ["Confirm withdrawal"],
+          disabled: !canConfirm,
+          ...(options.onConfirmWithdrawContract !== undefined
+            ? { onPress: options.onConfirmWithdrawContract }
+            : {}),
+          size: "sm",
+          variant: "dangerSolid",
+        }),
+      ],
+      onClose: options.onClose,
+      open: true,
+      title: "Withdraw from contract",
     });
   }
 

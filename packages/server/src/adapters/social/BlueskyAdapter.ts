@@ -11,7 +11,7 @@ import type * as HttpClient from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
 import type * as Redacted from "effect/Redacted";
 import { fetchMediaBytes } from "./MediaFetch.ts";
-import type { PollStepResult, SocialPlatformAdapter } from "./SocialAdapter.ts";
+import type { PollStepResult, PublishPostInput, SocialPlatformAdapter } from "./SocialAdapter.ts";
 import {
   SocialAdapterError,
   pollUntilReady,
@@ -57,6 +57,19 @@ const parseAtUri = (
  * - Verifies live ATProto record availability (`getRecord`)
  * - Fetches Day-1 native post analytics (`getAuthorFeed`)
  */
+const buildBlueskySelfLabelsField = (targetOptions: PublishPostInput["targetOptions"]) => {
+  if (targetOptions.platform !== "bluesky" || targetOptions.contentLabel === undefined) {
+    return {};
+  }
+
+  return {
+    labels: {
+      $type: "com.atproto.label.defs#selfLabels" as const,
+      values: [{ val: targetOptions.contentLabel }],
+    },
+  };
+};
+
 export const makeBlueskyAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformAdapter => ({
   fetchNativePosts: Effect.fn(function* (credentials, limit = 20) {
     const creds = makeBlueskySessionLayer(
@@ -274,6 +287,7 @@ export const makeBlueskyAdapter = (httpClient: HttpClient.HttpClient): SocialPla
           createdAt,
           ...(embed !== undefined ? { embed } : {}),
           ...(rootFacets.length > 0 ? { facets: rootFacets } : {}),
+          ...buildBlueskySelfLabelsField(input.targetOptions),
           langs,
           text: input.text,
         },

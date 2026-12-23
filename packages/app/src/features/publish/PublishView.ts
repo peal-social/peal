@@ -642,7 +642,7 @@ const renderPostCardRow = <M>(
             .attr("aria-hidden", "true")
             .class(
               cx(
-                "mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold",
+                "mt-0.5 inline-flex h-8 min-w-8 shrink-0 items-center justify-center rounded-full border px-1.5 text-[11px] font-semibold",
                 badgeClass,
               ),
             )

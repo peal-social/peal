@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
 import { makeTestServerConfig } from "../src/config/ServerConfig.ts";
 import { buildCapabilitiesFromConfig } from "../src/telemetry/PostHogService.ts";
 
@@ -29,10 +30,21 @@ describe("Capabilities & PostHog self-host fail-open / Cloud fail-closed", () =>
     expect(caps.ads.x.flagState).toBe("disabled");
   });
 
-  it("enables BYO X Ads when X_ADS_ENABLED=true", () => {
+  it("enables BYO X Ads when X_ADS_ENABLED=true and consumer credentials are set, and disables when keys are unset", () => {
+    const missingKeys = buildCapabilitiesFromConfig(
+      makeTestServerConfig({
+        billingEnabled: false,
+        xAdsEnabled: true,
+      }),
+    );
+    expect(missingKeys.ads.x.flagState).toBe("disabled");
+    expect(missingKeys.ads.x.reason).toContain("X_ADS_CONSUMER_KEY");
+
     const caps = buildCapabilitiesFromConfig(
       makeTestServerConfig({
         billingEnabled: false,
+        xAdsConsumerKey: Option.some("x_ads_key"),
+        xAdsConsumerSecret: Option.some(Redacted.make("x_ads_secret")),
         xAdsEnabled: true,
       }),
     );

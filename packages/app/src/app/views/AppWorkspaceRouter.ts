@@ -13,7 +13,7 @@ import { AppRoute } from "../../routes.ts";
 import type { SampleWorkspace } from "../../state/WorkspaceData.ts";
 import { planBadgeLabel } from "../AppHelpers.ts";
 import type { AppModel } from "../handlers/shared.ts";
-import { AppMessage, isLiveMutating } from "../handlers/shared.ts";
+import { AppMessage, isLiveMutating, resolveActiveTikTokCreatorInfo } from "../handlers/shared.ts";
 import { renderSettingsRoute } from "./AppSettingsRouter.ts";
 
 interface WorkspaceRenderContext {
@@ -135,8 +135,10 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
   const { model, workspace } = ctx;
   const composerOpen = model.route._tag === "PublishNew" || model.route._tag === "PublishPost";
 
-  const renderPublishContent = () =>
-    PublishView(h, {
+  const renderPublishContent = () => {
+    const activeTikTok = resolveActiveTikTokCreatorInfo(model, workspace);
+
+    return PublishView(h, {
       activeFilterCategory: model.activeFilterCategory,
       calendarPeriodOffset: model.calendarPeriodOffset,
       calendarRange: model.calendarRange,
@@ -150,13 +152,16 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
         onChangeText: (value) => AppMessage.ChangedComposerText({ value }),
         onChangeThreadFollowUp: (value) => AppMessage.ChangedComposerThreadFollowUp({ value }),
         onChangeTiktokMode: (mode) => AppMessage.ChangedComposerTiktokMode({ mode }),
+        onChangeTiktokOptions: (options) => AppMessage.ChangedComposerTiktokOptions({ options }),
         onChangeTitle: (value) => AppMessage.ChangedComposerTitle({ value }),
         onChangeXOverride: (value) => AppMessage.ChangedComposerXOverride({ value }),
+        onChangeYoutubeOptions: (options) => AppMessage.ChangedComposerYoutubeOptions({ options }),
         onMoveXLinkToReply: AppMessage.MovedXLinkToSelfReply(),
         ...((workspace.queueSlots ?? []).length > 0
           ? { onPickNextQueueSlot: AppMessage.PickedNextQueueSlot() }
           : {}),
         onRemoveXLinksForCloud: AppMessage.RemovedXLinksForCloud(),
+        onRetryTikTokCreatorInfo: AppMessage.RetriedTikTokCreatorInfo(),
         onSaveDraft: AppMessage.SavedComposerPost({ status: "draft" }),
         onSchedulePost: AppMessage.SavedComposerPost({ status: "scheduled" }),
         onSelectPreviewPlatform: (platform) => AppMessage.ChangedPreviewPlatform({ platform }),
@@ -164,8 +169,12 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
         onToggleMedia: (mediaId) => AppMessage.ToggledComposerMedia({ mediaId }),
         onTogglePlatform: (platform) => AppMessage.ToggledComposerPlatform({ platform }),
         onToggleXLinkCapConfirmed: (confirmed) => AppMessage.ToggledComposerXLinkCap({ confirmed }),
+        isLiveMode: isLiveMutating(model),
         previewPlatform: model.composerPreviewPlatform,
         savedNotice: model.composerSavedNotice,
+        tiktokCreatorInfo: activeTikTok.creatorInfo,
+        tiktokCreatorInfoError: activeTikTok.creatorInfoError,
+        tiktokCreatorInfoStatus: activeTikTok.creatorInfoStatus,
         timeZone: workspace.timezone,
         xLinkPostsBlockedOnCloud: isXLinkPostBlocked({
           billingEnabled: model.serverBillingEnabled ?? workspace.planTier !== "selfHosted",
@@ -178,7 +187,7 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
           xBillingMode: workspace.xBillingMode,
         }),
         youtubeFirstCommentEnabled:
-          model.oauthProviders?.social.youtube.firstCommentEnabled ?? true,
+          model.oauthProviders?.social.youtube.firstCommentEnabled ?? false,
       },
       composerOpen,
       density: model.publishDensity,
@@ -234,6 +243,7 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
       useCurrentDate: isLiveMutating(model),
       viewMode: model.publishViewMode,
     });
+  };
 
   const renderOverview = () =>
     OverviewView(h, {
@@ -441,11 +451,14 @@ export const renderWorkspaceModals = (h: Html.H<AppMessage>, ctx: WorkspaceRende
     onChangeUploadFilename: (value) => AppMessage.ChangedUploadFilename({ value }),
     onChangeUploadMediaType: (contentType) => AppMessage.ChangedUploadMediaType({ contentType }),
     onChangeWebhookUrl: (url) => AppMessage.ChangedNewWebhookUrl({ url }),
+    onChangeWithdrawEmail: (value) => AppMessage.ChangedWithdrawEmail({ value }),
+    onChangeWithdrawName: (value) => AppMessage.ChangedWithdrawName({ value }),
     onClose: AppMessage.ClosedModal(),
     onConfirmCancelPlan: AppMessage.CancelledSubscription(),
     onConfirmDeleteAccount: AppMessage.DeletedAccount(),
     onConfirmDeleteWorkspace: AppMessage.ErasedWorkspace(),
     onConfirmTwoFactorSetup: AppMessage.ConfirmedTwoFactorSetup(),
+    onConfirmWithdrawContract: AppMessage.ConfirmedWithdrawContract(),
     onConnectPlatform: (platform, loginKind) =>
       AppMessage.ConnectedClientPlatform({
         ...(loginKind !== undefined ? { loginKind } : {}),
@@ -477,6 +490,9 @@ export const renderWorkspaceModals = (h: Html.H<AppMessage>, ctx: WorkspaceRende
     uploadMediaType: model.uploadMediaType,
     webhookEvents: model.newWebhookEvents,
     webhookUrl: model.newWebhookUrl,
+    withdrawConsumerEmail: model.withdrawConsumerEmail,
+    withdrawConsumerName: model.withdrawConsumerName,
+    withdrawError: model.withdrawError,
     workspace,
   });
 };

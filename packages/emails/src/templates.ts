@@ -61,6 +61,17 @@ export type PealEmail =
       readonly rationale: string;
       readonly reviewUrl: string;
       readonly workspaceName: string;
+    }
+  | {
+      readonly consumerEmail: string;
+      readonly consumerName: string;
+      readonly kind: "contractWithdrawalAcknowledged";
+      readonly planTier: string;
+      readonly referenceId: string;
+      readonly refundedUsd: string;
+      readonly settingsUrl: string;
+      readonly withdrawnAtIso: string;
+      readonly workspaceName: string;
     };
 
 export const emailTemplateNames = [
@@ -70,6 +81,7 @@ export const emailTemplateNames = [
   "postPublishFailed",
   "reviewBatchReady",
   "adChangePendingApproval",
+  "contractWithdrawalAcknowledged",
 ] as const;
 
 const AD_NETWORK_LABELS: Readonly<Record<AdNetwork, string>> = {
@@ -231,6 +243,23 @@ export const renderEmail = (email: PealEmail): RenderedEmail => {
         ctaUrl: email.reviewUrl,
         heading: `Approve ${networkLabel} Change Sheet proposal`,
         subject: `Approval needed: ${networkLabel} change in ${email.workspaceName}`,
+      });
+    }
+
+    case "contractWithdrawalAcknowledged": {
+      return renderFrame({
+        accentColor: "#415eee",
+        badgeText: "Withdrawal Acknowledgment",
+        bodyParagraphs: [
+          `We confirm receipt of your 14-day right-of-withdrawal notice (French Consumer Code, Articles L221-18 and L221-21) submitted online on ${email.withdrawnAtIso}.`,
+          `Reference: ${email.referenceId} · Consumer: ${email.consumerName} (${email.consumerEmail}) · Workspace: ${email.workspaceName} · Plan: ${email.planTier}`,
+          `Your paid subscription has been ended immediately and your workspace moved to the Free plan (your posts and drafts remain intact). Total refund issued to your original payment method with no fee: ${email.refundedUsd}.`,
+          "Keep this email as durable proof of your withdrawal request.",
+        ],
+        ctaLabel: "Open billing settings",
+        ctaUrl: email.settingsUrl,
+        heading: "Your withdrawal request is confirmed",
+        subject: `Withdrawal confirmation (${email.referenceId}) — ${email.workspaceName}`,
       });
     }
 

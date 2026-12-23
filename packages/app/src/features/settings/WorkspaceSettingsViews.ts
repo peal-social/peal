@@ -835,7 +835,7 @@ export const WorkspaceConnectionsSettingsView = <M>(
                 .children(
                   h.span
                     .class(
-                      `inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold ${socialPlatformMeta[connection.platform].badgeClass}`,
+                      `inline-flex h-8 min-w-8 shrink-0 items-center justify-center rounded-full border px-1.5 text-[11px] font-semibold ${socialPlatformMeta[connection.platform].badgeClass}`,
                     )
                     .children(socialPlatformMeta[connection.platform].shortLabel),
                   h.div
@@ -874,6 +874,17 @@ export const WorkspaceConnectionsSettingsView = <M>(
                     ),
               ),
               h.div.class("flex flex-wrap items-center justify-end gap-2 md:col-span-3").children(
+                connection.platform === "youtube" &&
+                  h.a
+                    .attrs({
+                      href: "https://myaccount.google.com/permissions",
+                      rel: "noopener noreferrer",
+                      target: "_blank",
+                    })
+                    .class(
+                      "text-xs text-muted-foreground underline decoration-border underline-offset-2 transition-colors hover:text-foreground",
+                    )
+                    .children("Google permissions"),
                 connection.platform === "x" &&
                   PealSwitch(h, {
                     checked: connection.xAnalyticsOptIn,
@@ -1275,6 +1286,7 @@ interface WorkspaceBillingViewOptions<M> {
   readonly onOpenBillingPortal?: M;
   readonly onOpenCancelPlanModal: M;
   readonly onOpenConnectionsSettings?: M;
+  readonly onOpenWithdrawModal?: M;
   readonly onRemoveByoXApp?: M;
   readonly onRemovePaymentMethod: M;
   readonly onSaveByoXApp?: M;
@@ -1435,7 +1447,7 @@ const renderByoXAppSection = <M>(h: Html.H<M>, options: WorkspaceBillingViewOpti
     clientIdValue.trim().length > 0 &&
     clientIdValue.trim() !== existingClientId;
   const verifiedBadgeLabel = configured
-    ? `BYO X App verified${existingClientId.length > 0 ? ` (${existingClientId})` : ""}`
+    ? `BYO X App saved${existingClientId.length > 0 ? ` (${existingClientId})` : ""}`
     : "BYO X App credentials not configured";
   const formAvailable =
     options.onChangeByoXClientId !== undefined &&
@@ -1768,6 +1780,32 @@ export const WorkspaceBillingSettingsView = <M>(
                     }),
                 ),
               ),
+            workspace.planTier !== "free" &&
+              options.onOpenWithdrawModal !== undefined &&
+              h.div
+                .class(
+                  "flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-sidebar px-4 py-3",
+                )
+                .children(
+                  h.div
+                    .class("space-y-0.5")
+                    .children(
+                      h.p
+                        .class("text-[13.5px] font-medium text-foreground")
+                        .children("14-day right of withdrawal"),
+                      h.p
+                        .class("text-xs text-muted-foreground")
+                        .children(
+                          "Consumers can withdraw within 14 days of subscribing for an immediate end and full refund with no fee (French Consumer Code, Art. L221-18 & L221-21). Cancel plan above stops renewal at period end without refund.",
+                        ),
+                    ),
+                  PealButton(h, {
+                    children: ["Withdraw from contract here"],
+                    onPress: options.onOpenWithdrawModal,
+                    size: "sm",
+                    variant: "secondary",
+                  }),
+                ),
             workspace.invoices.length > 0 &&
               PealSettingsListCard(h, {
                 children: workspace.invoices.map((invoice) =>

@@ -62,9 +62,9 @@ Set only the networks you use. [How to get these keys](/docs/self-hosting/platfo
 | `TIKTOK_ADS_APP_SECRET` | No | — | TikTok Marketing API v1.3 app secret (redacted). |
 | `TIKTOK_CLIENT_KEY` | No | — | TikTok Login Kit / Content Posting API client key. |
 | `TIKTOK_CLIENT_SECRET` | No | — | TikTok Login Kit / Content Posting API client secret (redacted). |
-| `X_ADS_CONSUMER_KEY` | No | — | BYO approved X Ads OAuth 1.0a Consumer Key (only active when `X_ADS_ENABLED=true`; note OAuth 1.0a retires `2027-03-31`). |
-| `X_ADS_CONSUMER_SECRET` | No | — | BYO approved X Ads OAuth 1.0a Consumer Secret (redacted; only active when `X_ADS_ENABLED=true`). |
-| `X_ADS_ENABLED` | No | `false` | Fail-closed feature gate for conditional X Ads REST v12 integration (`true` enables BYO OAuth 1.0a X Ads routes and adapter). |
+| `X_ADS_CONSUMER_KEY` | No | — | BYO approved X Ads OAuth 1.0a Consumer Key (active unless `X_ADS_ENABLED=false`; note OAuth 1.0a retires `2027-03-31`). |
+| `X_ADS_CONSUMER_SECRET` | No | — | BYO approved X Ads OAuth 1.0a Consumer Secret (redacted; active unless `X_ADS_ENABLED=false`). |
+| `X_ADS_ENABLED` | No | `true` | Feature gate for X Ads REST v12 integration (enabled by default; requires `X_ADS_CONSUMER_KEY` and `X_ADS_CONSUMER_SECRET`; set `false` to disable). |
 | `X_CLIENT_ID` | No | — | X (Twitter) OAuth 2.0 PKCE client ID (workspaces may also configure Bring Your Own X App credentials). |
 | `X_CLIENT_SECRET` | No | — | X (Twitter) OAuth 2.0 PKCE client secret (redacted). |
 | `YOUTUBE_CLIENT_ID` | No | — | Dedicated Google OAuth client ID for YouTube Data API v3 uploads and Shorts (falls back to `GOOGLE_CLIENT_ID` if unset). |

@@ -437,6 +437,7 @@ export interface OperationalStoreShape {
       readonly confirmed: boolean;
       readonly duplicate: boolean;
       readonly existingPostId: string | null;
+      readonly existingTargetId: string | null;
     },
     OperationalStoreError
   >;
