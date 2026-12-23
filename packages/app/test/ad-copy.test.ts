@@ -1,9 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import {
-  formatAdToken,
-  formatAdValue,
-  formatAttributionWindow,
-} from "../src/features/ads/AdCopy.ts";
+import { formatAdToken, formatAttributionWindow } from "../src/features/ads/AdCopy.ts";
 
 describe("ad proposal and campaign copy", () => {
   it("reads API field names as plain words", () => {
@@ -11,13 +7,6 @@ describe("ad proposal and campaign copy", () => {
     assert.strictEqual(formatAdToken("boostDailyBudgetUsd"), "Boost daily budget");
     assert.strictEqual(formatAdToken("demo_booked"), "Demo booked");
     assert.strictEqual(formatAdToken(""), "");
-  });
-
-  it("lists JSON keywords and never rewrites any other value an owner approves", () => {
-    assert.strictEqual(formatAdValue('["toy robot", "diy kit"]'), '"toy robot", "diy kit"');
-    assert.strictEqual(formatAdValue("$160/day"), "$160/day");
-    assert.strictEqual(formatAdValue("[1, 2]"), "[1, 2]");
-    assert.strictEqual(formatAdValue("[broken"), "[broken");
   });
 
   it("spells out attribution windows it fully understands and keeps the rest as sent", () => {

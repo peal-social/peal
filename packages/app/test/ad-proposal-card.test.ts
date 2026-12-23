@@ -95,6 +95,24 @@ describe("ad proposal card", () => {
     }),
   );
 
+  it.effect("shows a negative keyword exactly as it is added", () =>
+    Effect.gen(function* () {
+      const html = yield* renderCard({
+        ...proposal,
+        kind: "addNegativeKeyword",
+        proposedValue: "[toy robot, diy kit]",
+      });
+      assert.include(html, "[toy robot, diy kit]");
+      const list = yield* renderCard({
+        ...proposal,
+        kind: "addNegativeKeyword",
+        proposedValue: '["toy robot","diy kit"]',
+      });
+      // The ad network gets this text as one keyword, so the card can't show two.
+      assert.include(list.replaceAll("&quot;", '"'), '["toy robot","diy kit"]');
+    }),
+  );
+
   it.effect("blocks a change past the 24-hour limit, or without a confirmed current budget", () =>
     Effect.gen(function* () {
       const jump = yield* renderCard({ ...proposal, proposedDailyBudgetCents: 90_000 });

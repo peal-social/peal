@@ -641,7 +641,7 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
           proposedByKind: "member",
           proposedByLabel: "Elena Vance (Editor)",
           proposedDailyBudgetCents: 0,
-          proposedValue: '["toy robot", "diy kit"]',
+          proposedValue: "toy robot",
           rationale:
             "Eliminate consumer hobbyist search terms spending $18/day with 0 trial_started conversions over the last 14 days.",
           status: "pendingApproval",

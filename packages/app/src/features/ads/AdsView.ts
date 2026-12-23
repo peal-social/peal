@@ -38,7 +38,7 @@ import type {
   SampleChangeProposal,
   SamplePost,
 } from "../../state/WorkspaceData.ts";
-import { formatAdToken, formatAdValue, formatAttributionWindow } from "./AdCopy.ts";
+import { formatAdToken, formatAttributionWindow } from "./AdCopy.ts";
 
 type AdsTab = "overview" | "queue" | "accounts";
 type AdsChartRange = "7d" | "14d" | "30d";
@@ -400,8 +400,7 @@ const renderProposalCard = <M>(
             renderProposalFact(h, "Daily budget now", currentBudgetLabel(proposal, currency)),
           renderProposalFact(h, "Daily budget after approval", approvedBudget),
           renderProposalFact(h, "Applies to", proposal.targetRef),
-          writtenLabel !== undefined &&
-            renderProposalFact(h, writtenLabel, formatAdValue(proposal.proposedValue)),
+          writtenLabel !== undefined && renderProposalFact(h, writtenLabel, proposal.proposedValue),
         ),
         renderProposalSpendMeter(h, proposal.id, account),
         blocker !== null &&
