@@ -2028,7 +2028,7 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
           storageKey: "workspaces/ws_victim/media/med_secret/plan.png",
           workspaceId: wsAttacker,
         });
-        expect(foreignReserveRes.status).toBe(500);
+        expect(foreignReserveRes.status).toBe(422);
         expect(saveMediaAttempts).toBe(0);
         const poisonedAsset = yield* store.getMediaAsset(wsAttacker, "med_poison_1");
         expect(poisonedAsset).toBeNull();

@@ -36,6 +36,7 @@ import {
 } from "../http/DomainSync.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
+import { AfterCommit } from "../runtime/CommandGuard.ts";
 import { isApiScope, timingSafeEqualString } from "../shared/ServerHelpers.ts";
 import type {
   ApiKeyRecord,
@@ -654,7 +655,7 @@ const accessOf = (actor: Actor): string =>
 
 /**
  * `@alchemy.run/domain` `Session` RPC middleware backed by `AuthService`.
- * Runs verified post-commit `DomainSync` side effects immediately after a domain command succeeds,
+ * Runs verified post-commit `DomainSync` side effects as soon as a domain command is committed,
  * covering `/rpc`, `/v1/*`, `/api/mcp`, and direct in-process `PealApi.Client` calls.
  */
 export const SessionLive: Layer.Layer<Session, never, AuthService> = Layer.effect(
@@ -705,24 +706,24 @@ export const SessionLive: Layer.Layer<Session, never, AuthService> = Layer.effec
         }
 
         if (!SYNCED_DOMAIN_COMMANDS.has(commandName)) {
-          return yield* Effect.provideService(effect, CurrentActor, actor);
+          // A call made while another command is synced must not sync that one again.
+          return yield* Effect.provideService(effect, CurrentActor, actor).pipe(
+            Effect.provideService(AfterCommit, () => Effect.void),
+          );
         }
 
-        return yield* Effect.uninterruptible(
-          Effect.gen(function* () {
-            const result = yield* Effect.provideService(effect, CurrentActor, actor);
-
-            yield* runSessionDomainSync({
+        return yield* Effect.provideService(effect, CurrentActor, actor).pipe(
+          Effect.provideService(AfterCommit, (receipt) =>
+            runSessionDomainSync({
               actor,
               commandName,
               headers: options.headers,
               payload: options.payload,
-              result,
+              result: receipt,
               session: middleware,
-            }).pipe(Effect.provideService(AuthService, auth));
-
-            return result;
-          }),
+            }).pipe(Effect.provideService(AuthService, auth)),
+          ),
+          Effect.uninterruptible,
         );
       });
 

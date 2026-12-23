@@ -101,9 +101,11 @@ Your change was saved, but Peal couldn't finish applying it. For example, a memb
 - If you didn't, removing, revoking, disconnecting, and changing a role are still safe to send again.
 - If Peal answers that it already exists, create it again under a new ID.
 
+With a `422` status, the `reason` tells you what to correct first. For example, a media file reserved with a `storageKey` that isn't the `objectKey` Peal gave you needs the right key and a new `mediaId`.
+
 ### ConsistencyTimeout
 
-Your write was saved, but Peal stopped waiting for the lists to catch up. Read again in a moment, and don't send the write again.
+Your write was saved and is in effect, but Peal stopped waiting for the lists to catch up. Read again in a moment, and don't send the write again.
 
 ## Accounts and customers
 

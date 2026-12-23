@@ -196,27 +196,45 @@ const sendAsCaller = (
     return receipt;
   });
 
-const guardClient = (client: ClientImpl): ClientImpl => ({
-  ...client,
-  send: (command, options) => {
-    const commandId = options?.commandId;
-    if (commandId === undefined) {
-      return send(client, command, options);
+/**
+ * What the `Session` middleware does once the command it let through is committed. It runs before
+ * a `"strong"` command waits for its views, so a view that is late cannot hold it back.
+ */
+export const AfterCommit = Context.Reference<(receipt: Receipt) => Effect.Effect<void>>(
+  "Peal/AfterCommit",
+  { defaultValue: () => () => Effect.void },
+);
+
+const sendGuarded = (
+  client: ClientImpl,
+  command: Command,
+  options: SendOptions,
+): Effect.Effect<Receipt, Refusal> => {
+  const commandId = options?.commandId;
+  if (commandId === undefined) {
+    return send(client, command, options);
+  }
+
+  return Effect.gen(function* () {
+    const actor = yield* Effect.serviceOption(CurrentActor);
+    if (Option.isNone(actor)) {
+      return yield* new NotSignedIn();
     }
 
-    return Effect.gen(function* () {
-      const actor = yield* Effect.serviceOption(CurrentActor);
-      if (Option.isNone(actor)) {
-        return yield* new NotSignedIn();
-      }
+    const principal = principalOf(actor.value);
 
-      const principal = principalOf(actor.value);
+    return principal === null
+      ? yield* send(client, command, options)
+      : yield* sendAsCaller(client, command, actor.value, commandId, principal);
+  });
+};
 
-      return principal === null
-        ? yield* send(client, command, options)
-        : yield* sendAsCaller(client, command, actor.value, commandId, principal);
-    });
-  },
+const guardClient = (client: ClientImpl): ClientImpl => ({
+  ...client,
+  send: (command, options) =>
+    sendGuarded(client, command, options).pipe(
+      Effect.tap((receipt) => Effect.flatMap(AfterCommit, (afterCommit) => afterCommit(receipt))),
+    ),
 });
 
 /**

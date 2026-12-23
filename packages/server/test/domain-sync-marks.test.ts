@@ -63,6 +63,40 @@ describe.each(backends)("domain sync marks (%s)", (_, layer) => {
     }).pipe(Effect.provide(layer())),
   );
 
+  it.live("lets a removal run again at its own version, and still not over a newer one", () =>
+    Effect.gen(function* () {
+      const store = yield* OperationalStore;
+      const workspaceId = uniqueWorkspace();
+      const remove = (version: number) =>
+        store.applyAtVersion(
+          {
+            allowSameVersion: true,
+            key: `Workspace/${workspaceId}/member/usr_marks`,
+            version,
+            workspaceId,
+          },
+          store.deleteMembership(workspaceId, "usr_marks"),
+        );
+      const putBack = store.upsertMembership(member(workspaceId, "editor"));
+
+      const isMember = Effect.map(
+        store.getMembership(workspaceId, "usr_marks"),
+        (found) => found !== null,
+      );
+
+      yield* putBack;
+      const first = yield* remove(4);
+      yield* putBack;
+      const older = yield* remove(3);
+      const afterOlder = yield* isMember;
+      const again = yield* remove(4);
+      const afterAgain = yield* isMember;
+
+      expect([first, older, again]).toEqual([true, false, true]);
+      expect([afterOlder, afterAgain]).toEqual([true, false]);
+    }).pipe(Effect.provide(layer())),
+  );
+
   it.live("keeps the mark back when the write fails, so it can be retried", () =>
     Effect.gen(function* () {
       const store = yield* OperationalStore;

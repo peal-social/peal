@@ -1241,6 +1241,7 @@ export const OperationalStorePostgres: Layer.Layer<
 
     const advanceSyncMarkQuery = SqlSchema.findOneOption({
       Request: Schema.Struct({
+        allowSameVersion: Schema.Boolean,
         key: Schema.String,
         version: Schema.Finite,
         workspaceId: Schema.String,
@@ -1254,6 +1255,7 @@ export const OperationalStorePostgres: Layer.Layer<
           workspace_id = excluded.workspace_id,
           updated_at = now()
         WHERE peal_domain_sync_marks.version < excluded.version
+          OR (${mark.allowSameVersion}::boolean AND peal_domain_sync_marks.version = excluded.version)
         RETURNING mark_key
       `,
     });
@@ -1265,7 +1267,12 @@ export const OperationalStorePostgres: Layer.Layer<
         sql
           .withTransaction(
             Effect.gen(function* () {
-              const advanced = yield* advanceSyncMarkQuery(mark).pipe(Effect.mapError(mapSqlError));
+              const advanced = yield* advanceSyncMarkQuery({
+                allowSameVersion: mark.allowSameVersion ?? false,
+                key: mark.key,
+                version: mark.version,
+                workspaceId: mark.workspaceId,
+              }).pipe(Effect.mapError(mapSqlError));
               if (Option.isNone(advanced)) {
                 return false;
               }

@@ -1,0 +1,166 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Schedule from "effect/Schedule";
+import { startMemoryServer } from "./support/memory-server.ts";
+
+const ws = "ws_recovery";
+const owner = "usr_owner";
+const guest = "usr_guest";
+const guestRow = {
+  email: `${guest}@peal.example`,
+  mfaEnabled: false,
+  name: "Guest",
+  role: "editor" as const,
+  userId: guest,
+  workspaceId: ws,
+};
+const removeGuest = { userId: guest, workspaceId: ws };
+
+/** A workspace with an owner, and calls to let a guest in as an editor. */
+const startWorkspace = (options?: Parameters<typeof startMemoryServer>[0]) =>
+  Effect.gen(function* () {
+    const server = yield* startMemoryServer(options);
+    yield* server.signIn("person", owner);
+    yield* server.signIn("owner", owner, { id: ws, role: "owner" });
+    yield* server.signIn("guest", guest);
+    const created = yield* server.send("person", "CreateWorkspace", {
+      name: "Recovery",
+      ownerId: owner,
+      slug: "recovery",
+      timeZone: "UTC",
+      workspaceId: ws,
+    });
+    expect(created.status).toBe(200);
+
+    return {
+      ...server,
+      letGuestIn: (invitationId: string) =>
+        Effect.gen(function* () {
+          const invitation = { email: guestRow.email, invitationId, workspaceId: ws };
+          yield* server.send("owner", "InviteMember", { ...invitation, role: "editor" });
+          const accepted = yield* server.send("guest", "AcceptInvitation", {
+            ...invitation,
+            userId: guest,
+          });
+          expect(accepted.status).toBe(200);
+        }),
+    };
+  });
+
+describe("a committed change while the views are late", () => {
+  it.live("reaches the operational records before a strong command waits for its views", () =>
+    Effect.gen(function* () {
+      // Nothing reaches a view until the test drains the queue.
+      const server = yield* startWorkspace({ runtime: { manual: true } });
+      yield* server.letGuestIn("inv_1");
+      yield* server.runtime.control.drain;
+
+      const removing = yield* server
+        .post(
+          "/v1/RemoveMember",
+          "owner",
+          JSON.stringify({ consistency: "strong", input: removeGuest }),
+        )
+        .pipe(Effect.forkChild);
+      const membership = yield* server.store.getMembership(ws, guest).pipe(
+        Effect.repeat({
+          schedule: Schedule.spaced("20 millis"),
+          times: 50,
+          until: (found) => found === null,
+        }),
+      );
+
+      expect(membership).toBeNull();
+      expect(removing.pollUnsafe()).toBeUndefined();
+      yield* server.runtime.control.drain;
+      const removed = yield* Fiber.join(removing);
+      expect(removed.status).toBe(200);
+    }).pipe(Effect.scoped),
+  );
+});
+
+describe("removing what was put back without the domain", () => {
+  it.live("closes a member's access again", () =>
+    Effect.gen(function* () {
+      const server = yield* startWorkspace();
+      yield* server.letGuestIn("inv_1");
+      expect((yield* server.send("owner", "RemoveMember", removeGuest)).status).toBe(200);
+      yield* server.store.upsertMembership(guestRow);
+
+      const again = yield* server.send("owner", "RemoveMember", removeGuest);
+
+      expect(again.status).toBe(200);
+      const membership = yield* server.store.getMembership(ws, guest);
+      expect(membership).toBeNull();
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("deletes a media record again", () =>
+    Effect.gen(function* () {
+      const server = yield* startWorkspace();
+      const media = { mediaId: "med_1", workspaceId: ws };
+      const file = { byteSize: 100, contentType: "image/png" as const, fileName: "a.png" };
+      const objectKey = `workspaces/${ws}/media/med_1/a.png`;
+      yield* server.send("owner", "ReserveMediaUpload", {
+        ...media,
+        ...file,
+        storageKey: objectKey,
+      });
+      expect((yield* server.send("owner", "DeleteMediaAsset", media)).status).toBe(200);
+      yield* server.store.saveMediaAsset({
+        ...file,
+        createdAtIso: "2026-12-20T00:00:00.000Z",
+        mediaAssetId: "med_1",
+        objectKey,
+        publicUrl: "https://cdn.peal.example/a.png",
+        workspaceId: ws,
+      });
+
+      expect((yield* server.send("owner", "DeleteMediaAsset", media)).status).toBe(200);
+      const asset = yield* server.store.getMediaAsset(ws, "med_1");
+      expect(asset).toBeNull();
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("leaves a member who joined again alone when an old removal is resent", () =>
+    Effect.gen(function* () {
+      const server = yield* startWorkspace();
+      yield* server.letGuestIn("inv_1");
+      const remove = server.send("owner", "RemoveMember", removeGuest, "remove");
+      const first = yield* remove;
+      yield* server.letGuestIn("inv_2");
+
+      const resent = yield* remove;
+
+      expect(resent).toEqual(first);
+      expect((yield* server.store.getMembership(ws, guest))?.role).toBe("editor");
+    }).pipe(Effect.scoped),
+  );
+});
+
+describe("a file registered under a key Peal cannot use", () => {
+  it.live("is answered with what to correct, not with advice to resend", () =>
+    Effect.gen(function* () {
+      const server = yield* startWorkspace();
+      const reserve = (mediaId: string, storageKey: string) =>
+        server.send("owner", "ReserveMediaUpload", {
+          byteSize: 100,
+          contentType: "image/png",
+          fileName: "a.png",
+          mediaId,
+          storageKey,
+          workspaceId: ws,
+        });
+
+      const refused = yield* reserve("med_1", "uploads/a.png");
+      const corrected = yield* reserve("med_2", `workspaces/${ws}/media/med_2/a.png`);
+
+      expect(refused.status).toBe(422);
+      expect(refused.text).toContain("storageKey");
+      expect(refused.text).toContain(`workspaces/${ws}/`);
+      expect(refused.text).not.toContain("same request");
+      expect(corrected.status).toBe(200);
+    }).pipe(Effect.scoped),
+  );
+});

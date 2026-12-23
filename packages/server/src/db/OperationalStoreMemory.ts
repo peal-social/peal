@@ -235,7 +235,11 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
         syncMarkLock.withPermits(1)(
           Effect.suspend(() => {
             const current = syncMarks.get(mark.key);
-            if (current !== undefined && current.version >= mark.version) {
+            if (
+              current !== undefined &&
+              (current.version > mark.version ||
+                (current.version === mark.version && mark.allowSameVersion !== true))
+            ) {
               return Effect.succeed(false);
             }
 

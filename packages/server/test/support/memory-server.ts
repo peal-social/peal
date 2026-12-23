@@ -26,11 +26,12 @@ const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Json));
 
 /** The whole server in memory: its HTTP routes, and the services behind them. */
 export const startMemoryServer = (options?: {
+  readonly runtime?: Parameters<typeof makePealRuntimeInMemory>[0];
   readonly sessionLayer?: Layer.Layer<Session, never, AuthService>;
   readonly storeLayer?: Layer.Layer<OperationalStore>;
 }) =>
   Effect.gen(function* () {
-    const runtime = makePealRuntimeInMemory();
+    const runtime = makePealRuntimeInMemory(options?.runtime);
     const coreInfra = Layer.mergeAll(
       AuthServiceMemory,
       options?.storeLayer ?? OperationalStoreMemory,
@@ -87,6 +88,7 @@ export const startMemoryServer = (options?: {
     return {
       ...services,
       handler,
+      post,
       rpc: (token: string, messages: readonly Schema.Json[]) =>
         post("/rpc", token, messages.map((message) => `${encodeJson(message)}\n`).join("")),
       runtime,

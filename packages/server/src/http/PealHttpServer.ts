@@ -488,7 +488,8 @@ const PealRpcRoute = HttpRouter.use(
 
 /**
  * What went wrong inside is for the server log: it can quote the database or the mail provider.
- * The caller learns that the change was kept and how to finish it.
+ * The caller learns that the change was kept and how to finish it, or what to correct when their
+ * own input stands in the way and sending it again cannot help.
  */
 const buildStrictSyncErrorResponse = (err: DomainSyncError) =>
   HttpServerResponse.jsonUnsafe(
@@ -496,9 +497,10 @@ const buildStrictSyncErrorResponse = (err: DomainSyncError) =>
       commandName: err.commandName,
       error: "DomainSyncError",
       reason:
+        err.callerReason ??
         "Your change was saved, but Peal couldn't finish applying it. Send the same request again, with the same commandId if you gave one. If Peal then says it already exists, create it again under a new ID.",
     },
-    { status: 500 },
+    { status: err.callerReason === undefined ? 500 : 422 },
   );
 
 /**

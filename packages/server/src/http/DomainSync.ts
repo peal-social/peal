@@ -68,6 +68,8 @@ export class DomainSyncError extends Schema.TaggedError<
   DomainSyncError,
   { readonly brand: unique symbol }
 >()("DomainSyncError", {
+  /** Set when the caller's own input is at fault: what to tell them. `reason` is for the log. */
+  callerReason: Schema.optionalKey(Schema.String),
   commandName: Schema.String,
   reason: Schema.String,
 }) {}
@@ -477,7 +479,12 @@ const syncCommandCore = (input: {
 
           yield* follow(
             store,
-            { key: workspaceMemberMarkKey(workspaceId, userId), version, workspaceId },
+            {
+              allowSameVersion: role === undefined,
+              key: workspaceMemberMarkKey(workspaceId, userId),
+              version,
+              workspaceId,
+            },
             role === undefined
               ? store.deleteMembership(workspaceId, userId).pipe(step("deleteMembership"))
               : store
@@ -573,7 +580,12 @@ const syncCommandCore = (input: {
 
           yield* follow(
             store,
-            { key: `ApiKey/${apiKeyId}`, version, workspaceId: state.workspaceId },
+            {
+              allowSameVersion: state._tag === "Revoked",
+              key: `ApiKey/${apiKeyId}`,
+              version,
+              workspaceId: state.workspaceId,
+            },
             state._tag === "Revoked"
               ? store.revokeApiKey(state.workspaceId, apiKeyId).pipe(step("revokeApiKey"))
               : store
@@ -606,7 +618,12 @@ const syncCommandCore = (input: {
 
             yield* follow(
               store,
-              { key: `SocialAccount/${socialAccountId}`, version, workspaceId: state.workspaceId },
+              {
+                allowSameVersion: state.status === "disconnected",
+                key: `SocialAccount/${socialAccountId}`,
+                version,
+                workspaceId: state.workspaceId,
+              },
               state.status === "disconnected"
                 ? vault
                     .deleteCredential(state.workspaceId, socialAccountId)
@@ -638,7 +655,12 @@ const syncCommandCore = (input: {
           const deleted = yield* retryTransientSync(() =>
             follow(
               store,
-              { key: `AdAccount/${adAccountId}`, version, workspaceId: state.workspaceId },
+              {
+                allowSameVersion: true,
+                key: `AdAccount/${adAccountId}`,
+                version,
+                workspaceId: state.workspaceId,
+              },
               vault.deleteCredential(state.workspaceId, adAccountId).pipe(step("deleteCredential")),
             ),
           );
@@ -668,7 +690,12 @@ const syncCommandCore = (input: {
           }
 
           const { workspaceId } = state;
-          const mark = { key: `MediaAsset/${mediaId}`, version, workspaceId };
+          const mark = {
+            allowSameVersion: state._tag === "Deleted",
+            key: `MediaAsset/${mediaId}`,
+            version,
+            workspaceId,
+          };
           if (state._tag === "Deleted") {
             yield* follow(
               store,
@@ -684,6 +711,11 @@ const syncCommandCore = (input: {
           const objectKeys = [state.storageKey, existing?.objectKey ?? state.storageKey];
           if (!objectKeys.every((key) => isSafeMediaObjectKey(key, workspaceId))) {
             return yield* new DomainSyncError({
+              ...(isSafeMediaObjectKey(state.storageKey, workspaceId)
+                ? {}
+                : {
+                    callerReason: `Peal can't use this storageKey. It must be the objectKey you got when you started the upload, which begins with workspaces/${workspaceId}/. Reserve the file again with that key and a new mediaId.`,
+                  }),
               commandName,
               reason: `Invalid storageKey for workspace "${workspaceId}": key belongs to another workspace or contains unsafe path segments`,
             });
@@ -723,7 +755,12 @@ const syncCommandCore = (input: {
           }
 
           const { workspaceId } = state;
-          const mark = { key: `WebhookEndpoint/${endpointId}`, version, workspaceId };
+          const mark = {
+            allowSameVersion: state._tag === "Revoked",
+            key: `WebhookEndpoint/${endpointId}`,
+            version,
+            workspaceId,
+          };
           if (state._tag === "Revoked") {
             yield* follow(
               store,
@@ -766,9 +803,15 @@ const syncCommandCore = (input: {
           }
 
           const { workspaceId } = state;
-          const mark = { key: `ReviewBatch/${reviewBatchId}`, version, workspaceId };
           // Revoking a finished batch closes its link too, though the batch itself records nothing.
-          if (state.status === "revoked" || commandName === "RevokeReviewBatch") {
+          const closed = state.status === "revoked" || commandName === "RevokeReviewBatch";
+          const mark = {
+            allowSameVersion: closed,
+            key: `ReviewBatch/${reviewBatchId}`,
+            version,
+            workspaceId,
+          };
+          if (closed) {
             yield* follow(
               store,
               mark,
@@ -812,7 +855,12 @@ const syncCommandCore = (input: {
           }
 
           const { workspaceId } = state;
-          const mark = { key: `ConnectLink/${connectLinkId}`, version, workspaceId };
+          const mark = {
+            allowSameVersion: state._tag === "Revoked",
+            key: `ConnectLink/${connectLinkId}`,
+            version,
+            workspaceId,
+          };
           if (state._tag === "Revoked") {
             yield* follow(
               store,
@@ -1126,7 +1174,7 @@ const recordSyncFailure = (
   });
 
 /**
- * Invoked inside `Session` RPC middleware immediately after a domain command handler succeeds.
+ * Invoked through the `Session` RPC middleware as soon as a domain command is committed.
  * Receives the RPC server's decoded command payload and verified `CommandReceipt` directly —
  * eliminating raw NDJSON/SSE wire parsing and making sync immune to duplicate IDs, numeric/string
  * ID collisions, and `discard: true` / notification acks on rejected commands.
