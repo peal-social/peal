@@ -19,6 +19,8 @@ import { runWebhookDeliveryOnce } from "../src/workers/WebhookDeliveryWorker.ts"
 const postgresUrl = process.env["PEAL_TEST_POSTGRES_URL"];
 const SECRET_URL = "https://hooks.example.com/services/T0/synthetic-credential?key=synthetic-key";
 
+const SESSION_ID = "cs_0123456789abcdef01234567";
+
 const makeLog = (fields: Partial<DeveloperLogRecord> = {}): DeveloperLogRecord => ({
   createdAtIso: "2026-12-23T10:00:00.000Z",
   endpoint: SECRET_URL,
@@ -57,6 +59,40 @@ describe("developer log URLs", () => {
 
     expect(once.endpoint).toBe(expected);
     expect(once.responseSummary).toBe(`Failed for ${expected}`);
+    expect(redactDeveloperLogUrls(once)).toEqual(once);
+  });
+
+  it.each([
+    [`/v1/connect-sessions/${SESSION_ID}`, "/v1/connect-sessions/[redacted]"],
+    [`/v1/connect-sessions/${SESSION_ID}/finalize`, "/v1/connect-sessions/[redacted]/finalize"],
+    [`/V1//Connect-Sessions//${SESSION_ID}/`, "/V1//Connect-Sessions//[redacted]/"],
+    [`/v1/connect%2Dsessions/%63${SESSION_ID.slice(1)}`, "/v1/connect%2Dsessions/[redacted]"],
+    [`/v1/connect-sessions%2F${SESSION_ID}`, "/v1/[redacted]"],
+    // Paths that reach no route are logged too.
+    [`/v1/connect-session/${SESSION_ID.toUpperCase()};a`, "/v1/connect-session/[redacted]"],
+    [`/v1/connect-sessions/${SESSION_ID}%zz`, "/v1/connect-sessions/[redacted]"],
+    [`/v1/sessions/%63${SESSION_ID.slice(1)}%zz`, "/v1/sessions/[redacted]"],
+    [`/v1/connect-sessions/${SESSION_ID}/$&`, "/v1/connect-sessions/[redacted]/$&"],
+    ["/v1/ads/connections/acs_0123456789abcdef0123", "/v1/ads/connections/[redacted]"],
+    ["/v1/connect-sessions", "/v1/connect-sessions"],
+    ["/v1/posts/pst_1/targets/soc_1/retry", "/v1/posts/pst_1/targets/soc_1/retry"],
+    [
+      "/v1/ads/change-sheets/acs_prop_0123456789abcdef",
+      "/v1/ads/change-sheets/acs_prop_0123456789abcdef",
+    ],
+  ])("removes the connect session ID from the request path %j", (endpoint, expected) => {
+    const once = redactDeveloperLogUrls(
+      makeLog({
+        endpoint,
+        kind: "api",
+        method: "GET",
+        requestSummary: `GET ${endpoint}`,
+        responseSummary: "HTTP 200",
+      }),
+    );
+
+    expect(once.endpoint).toBe(expected);
+    expect(once.requestSummary).toBe(`GET ${expected}`);
     expect(redactDeveloperLogUrls(once)).toEqual(once);
   });
 
@@ -152,9 +188,22 @@ describe("developer log URLs", () => {
             SELECT endpoint, response_summary FROM peal_developer_logs WHERE id = ${written.id}
           `;
 
-          // A row as it was stored before logs kept only the origin.
-          const older = makeLog({ id: `${workspaceId}_old`, workspaceId });
-          yield* sql`
+          // Rows as they were stored before logs were redacted.
+          const path = `/v1/connect-sessions/${SESSION_ID}`;
+          const olderLogs = [
+            makeLog({ id: `${workspaceId}_old`, workspaceId }),
+            makeLog({
+              endpoint: path,
+              id: `${workspaceId}_old_api`,
+              kind: "api",
+              requestSummary: `GET ${path}`,
+              responseSummary: "HTTP 200",
+              workspaceId,
+            }),
+          ];
+          yield* Effect.forEach(
+            olderLogs,
+            (older) => sql`
             INSERT INTO peal_developer_logs (
               id, workspace_id, kind, method, endpoint, status_code,
               latency_ms, request_summary, response_summary, created_at
@@ -163,7 +212,9 @@ describe("developer log URLs", () => {
               ${older.statusCode}, ${older.latencyMs}, ${older.requestSummary},
               ${older.responseSummary}, now()
             )
-          `;
+          `,
+            { concurrency: 1 },
+          );
           const list = yield* store.listDeveloperLogs(workspaceId);
           yield* sql`DELETE FROM peal_developer_logs WHERE workspace_id = ${workspaceId}`;
 
@@ -182,11 +233,13 @@ describe("developer log URLs", () => {
             "Network error: TransportError: timed out (POST https://hooks.example.com/[redacted])",
         },
       ]);
-      expect(listed.map((log) => log.endpoint)).toEqual([
+      expect(listed.map((log) => log.endpoint).toSorted()).toEqual([
+        "/v1/connect-sessions/[redacted]",
         "https://hooks.example.com/[redacted]",
         "https://hooks.example.com/[redacted]",
       ]);
       expect(JSON.stringify(listed)).not.toContain("synthetic");
+      expect(JSON.stringify(listed)).not.toContain(SESSION_ID);
     },
   );
 });

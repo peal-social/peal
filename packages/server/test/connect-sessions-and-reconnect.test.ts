@@ -316,6 +316,32 @@ describe("PR-10: Public connect sessions, Bluesky REST connect & account reconne
             );
             expect(stillPending.data.status).toBe("pending");
 
+            // The ID opens the public connect link, so a key that may only read finds it in no log
+            const auth = yield* AuthService;
+            yield* auth.registerApiKey({
+              apiKeyId: ApiKeyId.make("key_d7a_reader"),
+              revoked: false,
+              role: "editor",
+              scopes: ["workspace:read"],
+              secret: "sk_test_synthetic_d7a_reader",
+              userId: ownerId,
+              workspaceId: wsId,
+            });
+            const encodedRes = yield* req(
+              `/V1//connect%2Dsessions/%63${sess.data.id.slice(1)}?expand=1`,
+              { headers: apiHeaders },
+            );
+            expect(encodedRes.status).toBe(200);
+            const stateRes = yield* req(`/api/enterprise/${wsId}/state`, {
+              headers: { authorization: "Bearer sk_test_synthetic_d7a_reader" },
+            });
+            expect(stateRes.status).toBe(200);
+            const stateText = yield* Effect.promise(() => stateRes.text());
+            expect(stateText).toContain('"GET /v1/connect-sessions/[redacted]"');
+            expect(stateText).toContain('"POST /v1/connect-sessions/[redacted]/finalize"');
+            expect(stateText).toContain('"GET /V1/connect%2Dsessions/[redacted]"');
+            expect(stateText).not.toContain(sess.data.id.slice(3));
+
             // Visitor starts OAuth on the allowed platform
             const startRes = yield* req(
               `/api/public/connect/${sess.data.id}/social/instagram/start`,
