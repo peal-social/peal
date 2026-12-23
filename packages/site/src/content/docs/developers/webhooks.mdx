@@ -150,7 +150,7 @@ Peal tries up to nine times: right away, then after 10 seconds, 30 seconds, 2 mi
 
 It doesn't retry `400`, `401`, `403`, `404`, `410`, or `422`, since those mean your server refused the request. Return a `5xx` if you want Peal to try again.
 
-Failed deliveries are kept. Open one in **Settings > Logs** and copy its delivery ID, which starts with `whd_`. Then send it again with [`webhooks.replayDelivery`](/docs/api-reference/webhooks/replay-delivery).
+Once Peal stops retrying, the failed delivery is kept. Open its last attempt in **Settings > Logs** and copy the delivery ID, which starts with `whd_`. Earlier attempts don't show one. Then send it again with [`webhooks.replayDelivery`](/docs/api-reference/webhooks/replay-delivery).
 
 ## Test it
 

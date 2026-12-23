@@ -156,13 +156,17 @@ const persistWebhookAttempt = (input: {
   readonly eventType: string;
   readonly lastError: string | null;
   readonly latencyMs: number;
+  readonly replayable: boolean;
   readonly responseSummary: string;
   readonly statusCode: number;
   readonly store: OperationalStore["Service"];
   readonly workspaceId: string;
 }): Effect.Effect<void> => {
-  // The log is where a person finds the id to replay.
-  const requestSummary = `${input.eventType} (attempt ${String(input.attempt)}, delivery ${input.deliveryId})`;
+  // The log is where a person finds the id to replay, so it only names a delivery that is kept.
+  const attemptLabel = `attempt ${String(input.attempt)}`;
+  const requestSummary = `${input.eventType} (${
+    input.replayable ? `${attemptLabel}, delivery ${input.deliveryId}` : attemptLabel
+  })`;
 
   return Effect.all(
     [
@@ -473,6 +477,7 @@ export const runWebhookDeliveryOnce = (
                 eventType: payload.eventType,
                 lastError: attemptResult.lastError,
                 latencyMs,
+                replayable: attemptResult.quarantineToDlq && Option.isSome(maybePlatformStore),
                 responseSummary: attemptResult.responseSummary,
                 statusCode: attemptResult.statusCode,
                 store,
