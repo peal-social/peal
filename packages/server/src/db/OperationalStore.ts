@@ -11,6 +11,8 @@ export {
   type AuditCategory,
   type AuditEventRecord,
   type ByoXAppRecord,
+  type ConnectedToken,
+  type ConnectTokenOutcome,
   type DeveloperLogRecord,
   type EncryptedOAuthTokenRecord,
   type EnterpriseOAuthAppRecord,

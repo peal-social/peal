@@ -40,6 +40,7 @@ import { makePealRuntimeInMemory } from "../src/runtime/PealRuntime.ts";
 import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
 import { PublishDispatcherLive } from "../src/workers/PostDispatchWorker.ts";
+import { blueskyIdentityReply } from "./connection-harness.ts";
 
 const utf8Decoder = new TextDecoder();
 const decodeRequestBody = (req: HttpClientRequest.HttpClientRequest): string =>
@@ -573,14 +574,27 @@ describe("PR-10: Public connect sessions, Bluesky REST connect & account reconne
                 return {
                   body: JSON.stringify({
                     accessJwt: `bsky_jwt_${String(bskyTokenSeq)}`,
-                    did: isSecond ? "did:plc:bob_fourth" : "did:plc:alice_primary",
+                    did: isSecond ? "did:plc:bobfourth" : "did:plc:aliceprimary",
                     handle: isSecond ? "bob.bsky.social" : "alice.bsky.social",
                     refreshJwt: `bsky_refresh_${String(bskyTokenSeq)}`,
                   }),
                   status: 200,
                 };
               }
-              return { body: "{}", status: 404 };
+              return (
+                blueskyIdentityReply(outboundReq, [
+                  {
+                    did: "did:plc:aliceprimary",
+                    handle: "alice.bsky.social",
+                    pds: "https://bsky.social",
+                  },
+                  {
+                    did: "did:plc:bobfourth",
+                    handle: "bob.bsky.social",
+                    pds: "https://bsky.social",
+                  },
+                ]) ?? { body: "{}", status: 404 }
+              );
             },
           });
 
@@ -642,7 +656,7 @@ describe("PR-10: Public connect sessions, Bluesky REST connect & account reconne
               connectRes,
               Schema.Struct({ data: BlueskyConnectionDto }),
             );
-            expect(firstBsky.data.externalAccountId).toBe("did:plc:alice_primary");
+            expect(firstBsky.data.externalAccountId).toBe("did:plc:aliceprimary");
             expect(firstBsky.data.handle).toBe("alice.bsky.social");
             yield* runtime.control.drain;
 

@@ -3,6 +3,7 @@ title: Bluesky
 description: Publish text, images, video, and threads to Bluesky, with alt text and link cards.
 sources:
   - packages/server/src/adapters/social/BlueskyAdapter.ts
+  - packages/server/src/http/oauth/blueskyIdentity.ts
   - packages/shared/src/TargetOptions.ts
 ---
 
@@ -42,4 +43,4 @@ They become clickable automatically. You don't need to add any markup.
 ## Good to know
 
 - Bluesky doesn't report views, so that number stays blank in [Analytics](/docs/guides/analytics).
-- If your account lives on another server, pass its address as `serviceUrl` when you [connect through the API](/docs/api-reference/connections/connect-bluesky-app-password).
+- If your account lives on another server, pass its address as `serviceUrl` when you [connect through the API](/docs/api-reference/connections/connect-bluesky-app-password). It has to be the server that hosts the account: Peal checks this, and the handle, in the account's public Bluesky records before it connects.

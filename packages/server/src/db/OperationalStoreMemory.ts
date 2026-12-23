@@ -7,6 +7,7 @@ import type {
   ApiKeyAuthContextRecord,
   AuditEventRecord,
   ByoXAppRecord,
+  ConnectTokenOutcome,
   DeveloperLogRecord,
   EncryptedOAuthTokenRecord,
   EnterpriseOAuthAppRecord,
@@ -48,6 +49,7 @@ interface MemoryStoreState {
   readonly apiKeys: ReadonlyMap<string, PersistedApiKeyRecord>;
   readonly auditEvents: readonly AuditEventRecord[];
   readonly byoXApps: ReadonlyMap<string, ByoXAppRecord>;
+  readonly claimedConnectSessions: ReadonlySet<string>;
   readonly developerLogs: readonly DeveloperLogRecord[];
   readonly fingerprints: ReadonlyMap<
     string,
@@ -77,10 +79,28 @@ interface MemoryStoreState {
   readonly workspaceBilling: ReadonlyMap<string, WorkspaceBillingSnapshot>;
 }
 
+/** Sets one token row, keeping the optional columns a new record leaves out (as the SQL does). */
+const withToken = (
+  tokens: MemoryStoreState["tokens"],
+  record: EncryptedOAuthTokenRecord,
+): MemoryStoreState["tokens"] => {
+  const existing = tokens.get(record.accountRefId);
+  const next = new Map(tokens);
+  next.set(record.accountRefId, {
+    ...record,
+    currency: record.currency ?? existing?.currency ?? null,
+    oauthClientId: record.oauthClientId ?? existing?.oauthClientId ?? null,
+    providerUserId: record.providerUserId ?? existing?.providerUserId ?? null,
+  });
+
+  return next;
+};
+
 const emptyMemoryState: MemoryStoreState = {
   apiKeys: new Map(),
   auditEvents: [],
   byoXApps: new Map(),
+  claimedConnectSessions: new Set(),
   developerLogs: [],
   fingerprints: new Map(),
   jobs: new Map(),
@@ -466,6 +486,70 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           const found = state.oauthStates.get(oauthState);
 
           return found !== undefined && found.expiresAtMs > now ? found : null;
+        }),
+
+      claimConnectSession: (tokenHash) =>
+        Effect.gen(function* () {
+          const now = yield* Clock.currentTimeMillis;
+
+          return yield* Ref.modify(stateRef, (state): readonly [boolean, MemoryStoreState] => {
+            const found = state.visitorTokens.get(tokenHash);
+            if (
+              found === undefined ||
+              found.kind !== "connect" ||
+              found.revoked ||
+              found.expiresAtMs <= now ||
+              state.claimedConnectSessions.has(tokenHash)
+            ) {
+              return [false, state];
+            }
+
+            return [
+              true,
+              {
+                ...state,
+                claimedConnectSessions: new Set([...state.claimedConnectSessions, tokenHash]),
+              },
+            ];
+          });
+        }),
+
+      connectEncryptedToken: (record, maxAccounts) =>
+        Ref.modify(stateRef, (state): readonly [ConnectTokenOutcome, MemoryStoreState] => {
+          let previous: EncryptedOAuthTokenRecord | null = null;
+          let activeCount = 0;
+          for (const token of state.tokens.values()) {
+            if (
+              token.workspaceId === record.workspaceId &&
+              token.accountKind === record.accountKind
+            ) {
+              activeCount += 1;
+              if (
+                previous === null &&
+                token.platform === record.platform &&
+                token.externalAccountId === record.externalAccountId
+              ) {
+                previous = token;
+              }
+            }
+          }
+          if (previous === null && maxAccounts !== null && activeCount >= maxAccounts) {
+            return [{ _tag: "LimitReached" }, state];
+          }
+
+          const connected: EncryptedOAuthTokenRecord =
+            previous === null
+              ? record
+              : {
+                  ...record,
+                  accountRefId: previous.accountRefId,
+                  xAnalyticsOptIn: previous.xAnalyticsOptIn,
+                };
+
+          return [
+            { _tag: "Connected", previous, record: connected },
+            { ...state, tokens: withToken(state.tokens, connected) },
+          ];
         }),
 
       countWorkspaceMembers: (workspaceId) =>
@@ -1291,6 +1375,38 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           return { ...state, byoXApps: next };
         }),
 
+      releaseConnectSession: (tokenHash) =>
+        Ref.update(stateRef, (state) => ({
+          ...state,
+          claimedConnectSessions: new Set(
+            [...state.claimedConnectSessions].filter((claimed) => claimed !== tokenHash),
+          ),
+        })),
+
+      replaceEncryptedToken: (record, expectedAccessTokenCiphertext) =>
+        Ref.modify(stateRef, (state): readonly [boolean, MemoryStoreState] => {
+          const existing = state.tokens.get(record.accountRefId);
+          if (
+            existing === undefined ||
+            existing.workspaceId !== record.workspaceId ||
+            (expectedAccessTokenCiphertext !== undefined &&
+              existing.accessTokenCiphertext !== expectedAccessTokenCiphertext)
+          ) {
+            return [false, state];
+          }
+
+          return [
+            true,
+            {
+              ...state,
+              tokens: withToken(state.tokens, {
+                ...record,
+                xAnalyticsOptIn: existing.xAnalyticsOptIn,
+              }),
+            },
+          ];
+        }),
+
       saveEncryptedToken: (record) =>
         Effect.flatten(
           Ref.modify(
@@ -1308,15 +1424,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
                 ];
               }
 
-              const next = new Map(state.tokens);
-              next.set(record.accountRefId, {
-                ...record,
-                currency: record.currency ?? existing?.currency ?? null,
-                oauthClientId: record.oauthClientId ?? existing?.oauthClientId ?? null,
-                providerUserId: record.providerUserId ?? existing?.providerUserId ?? null,
-              });
-
-              return [Effect.void, { ...state, tokens: next }];
+              return [Effect.void, { ...state, tokens: withToken(state.tokens, record) }];
             },
           ),
         ),

@@ -131,6 +131,24 @@ const mapBlueskyConnectError = (err: BlueskyConnectFlowError) =>
         }),
     ),
     Match.when(
+      { kind: "identity_mismatch" },
+      ({ reason }) =>
+        new ApiBadRequestError({
+          error: { code: "INVALID_REQUEST", message: `${reason}.`, retryable: false },
+        }),
+    ),
+    Match.when(
+      { kind: "identity_unavailable" },
+      () =>
+        new ApiServiceUnavailableError({
+          error: {
+            code: "UPSTREAM_UNAVAILABLE",
+            message: "Could not verify this Bluesky account. Try again in a moment.",
+            retryable: true,
+          },
+        }),
+    ),
+    Match.when(
       { kind: "invalid_credentials" },
       () =>
         new ApiUnauthorizedError({

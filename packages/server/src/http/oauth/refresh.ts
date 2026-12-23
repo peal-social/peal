@@ -472,6 +472,12 @@ const refreshBlueskyAppSession = (
         reason: "Bluesky refreshSession returned an unexpected payload",
       });
     }
+    if (session.did !== stored.credentials.externalAccountId) {
+      return yield* new OAuthTokenRefreshError({
+        code: "invalid_response",
+        reason: "Bluesky refreshSession returned a different account",
+      });
+    }
 
     return {
       accessToken: Redacted.make(session.accessJwt),

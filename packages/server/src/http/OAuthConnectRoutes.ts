@@ -32,7 +32,11 @@ import { AuthService } from "../auth/AuthService.ts";
 import type { StoredByoXAppCredentials } from "../auth/TokenVault.ts";
 import { TokenVault } from "../auth/TokenVault.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
-import type { EncryptedOAuthTokenRecord } from "../db/OperationalStore.ts";
+import type {
+  ConnectedToken,
+  EncryptedOAuthTokenRecord,
+  OAuthConnectStateRecord,
+} from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { PublicHttp, validateOutboundUrl } from "../outbound/PublicHttp.ts";
 import { stripTrailingSlashes } from "../shared/ServerHelpers.ts";
@@ -49,6 +53,7 @@ import {
   resolveSafeAppRedirectUrl,
   sha256Base64Url,
 } from "./HttpHelpers.ts";
+import { verifyBlueskyIdentity } from "./oauth/blueskyIdentity.ts";
 import {
   AD_OAUTH_DESCRIPTORS,
   BlueskySessionRequestJson,
@@ -406,7 +411,7 @@ const findExistingWorkspaceToken = (
     Effect.orElseSucceed(() => undefined),
   );
 
-const checkNewSocialAccountPlanLimit = (input: {
+const resolveMaxSocialAccounts = (input: {
   readonly config: ServerConfig["Service"];
   readonly store: OperationalStore["Service"];
   readonly workspaceId: string;
@@ -416,18 +421,31 @@ const checkNewSocialAccountPlanLimit = (input: {
       .getWorkspaceBilling(input.workspaceId)
       .pipe(Effect.orElseSucceed(() => null));
     const billingEnabled = billing?.billingEnabled ?? input.config.billingEnabled;
-    const planEntitlement = entitlementsFor(billing?.tier ?? "free", billingEnabled);
-    if (planEntitlement.maxSocialAccounts === null) {
-      return null;
-    }
-    const activeCount = yield* input.store
-      .countWorkspaceTokens(input.workspaceId, "social")
-      .pipe(Effect.orElseSucceed(() => 0));
 
-    return activeCount >= planEntitlement.maxSocialAccounts
-      ? planEntitlement.maxSocialAccounts
-      : null;
+    return entitlementsFor(billing?.tier ?? "free", billingEnabled).maxSocialAccounts;
   });
+
+/**
+ * Whether the person who started a flow may still finish it. Consent happens on the provider's
+ * site, and the owner can be removed or demoted meanwhile. A connect link or session carries its
+ * own permission, which {@link validateAndRedeemConnectVisitor} checks.
+ */
+const mayFinishOAuthFlow = (
+  store: OperationalStore["Service"],
+  oauthState: OAuthConnectStateRecord,
+): Effect.Effect<boolean> => {
+  if (oauthState.connectTokenHash !== null) {
+    return Effect.succeed(true);
+  }
+  const userId = oauthState.initiatedByUserId ?? null;
+
+  return userId === null
+    ? Effect.succeed(false)
+    : store.getMembership(oauthState.workspaceId, userId).pipe(
+        Effect.map((membership) => membership?.role === "owner"),
+        Effect.orElseSucceed(() => false),
+      );
+};
 
 const BYO_X_CLIENT_CHANGED_REASON =
   "The X app this account was connected with was changed or removed. Reconnect the account to keep publishing.";
@@ -543,26 +561,24 @@ const syncByoXAppChange = (input: {
     return xTokens;
   });
 
+/** Puts back what a connection replaced, only while the row still holds what it wrote. */
 const rollbackCredentialOnConnectFailure = (input: {
-  readonly accountRefId: string;
-  readonly existingToken: EncryptedOAuthTokenRecord | undefined;
+  readonly connected: ConnectedToken;
   readonly fallbackOAuthClientId?: string | null;
   readonly store: OperationalStore["Service"];
-  readonly vault: TokenVault["Service"];
-  readonly workspaceId: string;
 }): Effect.Effect<void> => {
-  if (input.existingToken === undefined) {
-    return input.vault.deleteCredential(input.workspaceId, input.accountRefId).pipe(Effect.ignore);
+  const { previous, record } = input.connected;
+  if (previous === null) {
+    return input.store
+      .deleteEncryptedToken(record.workspaceId, record.accountRefId)
+      .pipe(Effect.ignore);
   }
 
-  const resolvedOAuthClientId =
-    input.existingToken.oauthClientId ?? input.fallbackOAuthClientId ?? null;
-  const recordToRestore: EncryptedOAuthTokenRecord =
-    resolvedOAuthClientId !== null && input.existingToken.oauthClientId !== resolvedOAuthClientId
-      ? { ...input.existingToken, oauthClientId: resolvedOAuthClientId }
-      : input.existingToken;
+  const oauthClientId = previous.oauthClientId ?? input.fallbackOAuthClientId ?? null;
 
-  return input.store.saveEncryptedToken(recordToRestore).pipe(Effect.ignore);
+  return input.store
+    .replaceEncryptedToken({ ...previous, oauthClientId }, record.accessTokenCiphertext)
+    .pipe(Effect.ignore);
 };
 
 const redirectOAuthFailure = (input: {
@@ -591,11 +607,17 @@ const redirectOAuthFailure = (input: {
     ),
   );
 
+interface ClaimedConnectSession {
+  readonly resourceId: string;
+  readonly tokenHash: string;
+}
+
 type ConnectVisitorRedemptionResult =
   | {
       readonly ok: true;
       readonly profileId: ProfileId | undefined;
-      readonly singleUseResourceId: string | null;
+      /** Single-use connect session this callback claimed, to release or revoke afterwards. */
+      readonly session: ClaimedConnectSession | null;
     }
   | { readonly errorCode: "connect_link_invalid" | "connect_link_exhausted"; readonly ok: false };
 
@@ -615,7 +637,7 @@ const validateAndRedeemConnectVisitor = (input: {
 }): Effect.Effect<ConnectVisitorRedemptionResult> =>
   Effect.gen(function* () {
     if (input.connectTokenHash === null) {
-      return { ok: true as const, profileId: undefined, singleUseResourceId: null };
+      return { ok: true as const, profileId: undefined, session: null };
     }
 
     const visitor = yield* input.store
@@ -649,7 +671,17 @@ const validateAndRedeemConnectVisitor = (input: {
     const expectedSessionKind =
       input.kind === "social" ? "social_connect_session" : "ad_connect_session";
     if (visitorMeta.sessionKind === expectedSessionKind) {
-      return { ok: true as const, profileId, singleUseResourceId: visitor.resourceId };
+      const claimed = yield* input.store
+        .claimConnectSession(input.connectTokenHash)
+        .pipe(Effect.orElseSucceed(() => false));
+
+      return claimed
+        ? {
+            ok: true as const,
+            profileId,
+            session: { resourceId: visitor.resourceId, tokenHash: input.connectTokenHash },
+          }
+        : { errorCode: "connect_link_invalid" as const, ok: false as const };
     }
 
     const useOutcome = yield* input.peal
@@ -667,10 +699,21 @@ const validateAndRedeemConnectVisitor = (input: {
       return { errorCode: "connect_link_exhausted" as const, ok: false as const };
     }
 
-    return { ok: true as const, profileId, singleUseResourceId: null };
+    return { ok: true as const, profileId, session: null };
   });
 
+/** Lets a connect session be used again after a connection that was not saved. */
+const releaseClaimedSession = (
+  store: OperationalStore["Service"],
+  session: ClaimedConnectSession | null,
+): Effect.Effect<void> =>
+  session === null
+    ? Effect.void
+    : store.releaseConnectSession(session.tokenHash).pipe(Effect.ignore);
+
 export type BlueskyConnectFlowError =
+  | { readonly kind: "identity_mismatch"; readonly reason: string }
+  | { readonly kind: "identity_unavailable" }
   | { readonly kind: "invalid_service_url"; readonly reason: string }
   | { readonly kind: "invalid_payload"; readonly reason: string }
   | { readonly kind: "invalid_credentials" }
@@ -738,6 +781,19 @@ const authenticateBlueskySession = (input: {
     if (session === null) {
       return yield* Effect.fail<BlueskyConnectFlowError>({ kind: "upstream_error" });
     }
+
+    yield* verifyBlueskyIdentity({
+      did: session.did,
+      handle: session.handle,
+      origin: validated.origin,
+      publicHttp: input.publicHttp,
+    }).pipe(
+      Effect.mapError(({ kind, reason }): BlueskyConnectFlowError =>
+        kind === "mismatch"
+          ? { kind: "identity_mismatch", reason }
+          : { kind: "identity_unavailable" },
+      ),
+    );
 
     return { origin: validated.origin, session };
   });
@@ -829,58 +885,48 @@ export const connectBlueskyAppPasswordAccount = (input: {
       ...(input.serviceUrl !== undefined ? { serviceUrl: input.serviceUrl } : {}),
     });
 
-    const existingToken = yield* findExistingWorkspaceToken(
+    const maxSocialAccounts = yield* resolveMaxSocialAccounts({
+      config,
       store,
-      input.workspaceId,
-      "social",
-      "bluesky",
-      session.did,
-    );
-
-    if (existingToken === undefined) {
-      const exceededLimit = yield* checkNewSocialAccountPlanLimit({
-        config,
-        store,
-        workspaceId: input.workspaceId,
-      });
-      if (exceededLimit !== null) {
-        return yield* Effect.fail<BlueskyConnectFlowError>({
-          kind: "plan_limit_reached",
-          maxSocialAccounts: exceededLimit,
-        });
-      }
-    }
-
-    const socialAccountId =
-      existingToken !== undefined
-        ? SocialAccountId.make(existingToken.accountRefId)
-        : SocialAccountId.make(`soc_bluesky_${randomTokenHex(6)}`);
+      workspaceId: input.workspaceId,
+    });
     const handle = session.handle.startsWith("@") ? session.handle : `@${session.handle}`;
     const displayName = session.handle.replace(/^@/u, "");
     const blueskyExpiresAtMs = decodeJwtExpiryMs(session.accessJwt);
 
-    yield* vault
-      .storeSocialCredential({
-        accountRefId: socialAccountId,
-        credentials: {
-          accessToken: Redacted.make(session.accessJwt),
-          externalAccountId: session.did,
-          handle,
-          serviceUrl: origin,
+    const connected = yield* vault
+      .connectSocialCredential(
+        {
+          accountRefId: `soc_bluesky_${randomTokenHex(6)}`,
+          credentials: {
+            accessToken: Redacted.make(session.accessJwt),
+            externalAccountId: session.did,
+            handle,
+            serviceUrl: origin,
+          },
+          expiresAtMs: blueskyExpiresAtMs,
+          platform: "bluesky",
+          refreshToken: session.refreshJwt !== undefined ? Redacted.make(session.refreshJwt) : null,
+          scopes: "atproto.app-password",
+          workspaceId: input.workspaceId,
+          xAnalyticsOptIn: false,
         },
-        expiresAtMs: blueskyExpiresAtMs,
-        platform: "bluesky",
-        refreshToken: session.refreshJwt !== undefined ? Redacted.make(session.refreshJwt) : null,
-        scopes: "atproto.app-password",
-        workspaceId: input.workspaceId,
-        xAnalyticsOptIn: false,
-      })
+        maxSocialAccounts,
+      )
       .pipe(
         Effect.mapError((err): BlueskyConnectFlowError => ({
           kind: "vault_error",
           reason: err.reason,
         })),
       );
+    if (connected._tag === "LimitReached") {
+      return yield* Effect.fail<BlueskyConnectFlowError>({
+        kind: "plan_limit_reached",
+        maxSocialAccounts: maxSocialAccounts ?? 0,
+      });
+    }
+    const socialAccountId = SocialAccountId.make(connected.record.accountRefId);
+    const reconnected = connected.previous !== null;
 
     const sysHeaders = yield* auth.internalSystemHeaders("bluesky-connect");
     const connectOutcome = yield* peal
@@ -903,13 +949,8 @@ export const connectBlueskyAppPasswordAccount = (input: {
       .pipe(Effect.result);
 
     if (Result.isFailure(connectOutcome)) {
-      yield* rollbackCredentialOnConnectFailure({
-        accountRefId: socialAccountId,
-        existingToken,
-        store,
-        vault,
-        workspaceId: input.workspaceId,
-      });
+      yield* rollbackCredentialOnConnectFailure({ connected, store });
+
       return yield* Effect.fail<BlueskyConnectFlowError>({ kind: "connect_failed" });
     }
 
@@ -918,7 +959,7 @@ export const connectBlueskyAppPasswordAccount = (input: {
       handle,
       maybePostHog,
       ...(input.posthogSessionId !== undefined ? { posthogSessionId: input.posthogSessionId } : {}),
-      reconnected: existingToken !== undefined,
+      reconnected,
       socialAccountId,
       store,
       userId: input.userId,
@@ -931,7 +972,7 @@ export const connectBlueskyAppPasswordAccount = (input: {
       handle,
       platform: "bluesky" as const,
       profileId: input.profileId ?? null,
-      reconnected: existingToken !== undefined,
+      reconnected,
       serviceUrl: origin,
       socialAccountId,
     };
@@ -1034,6 +1075,12 @@ const resolveTrustedConnectSessionRedirectUrl = (candidate: string | undefined):
   }
 };
 
+/** The owner to re-check in the callback. A visitor on a connect link has no account to check. */
+const initiatorOf = (input: {
+  readonly connectTokenHash?: string | null;
+  readonly userId: string;
+}): string | null => ((input.connectTokenHash ?? null) === null ? input.userId : null);
+
 /**
  * Shared helper starting a Social OAuth 2.0 / PKCE flow for workspace owners or verified client connect links.
  */
@@ -1122,6 +1169,7 @@ export const startSocialOAuthFlow = (input: {
         codeVerifier,
         connectTokenHash: input.connectTokenHash ?? null,
         expiresAtMs: nowMs + OAUTH_STATE_TTL_MS,
+        initiatedByUserId: initiatorOf(input),
         kind: "social",
         provider: input.platform,
         redirectAfter: redirectReturnTo,
@@ -1217,6 +1265,7 @@ export const startAdOAuthFlow = (input: {
         codeVerifier,
         connectTokenHash: input.connectTokenHash ?? null,
         expiresAtMs: nowMs + OAUTH_STATE_TTL_MS,
+        initiatedByUserId: initiatorOf(input),
         kind: "ad",
         provider: input.network,
         redirectAfter: redirectReturnTo,
@@ -1848,8 +1897,26 @@ export const OAuthConnectRoutes = HttpRouter.use(
           );
         }
 
-        // Look up an existing account by (workspaceId, platform, externalAccountId) so reconnecting
-        // reuses the same socialAccountId and does not fail with plan_limit_reached.
+        if (!(yield* mayFinishOAuthFlow(store, oauthState))) {
+          return yield* redirectOAuthFailure({
+            errorCode: "not_authorized",
+            kind: "social",
+            provider: platform,
+            redirectAfter: oauthState.redirectAfter,
+            respond,
+          });
+        }
+
+        const refusePlanLimit = redirectOAuthFailure({
+          errorCode: "plan_limit_reached",
+          kind: "social",
+          provider: platform,
+          redirectAfter: oauthState.redirectAfter,
+          respond,
+        });
+
+        // Refuse a new account over the plan limit before it uses up a connect link. Storing the
+        // credential below makes the final check, so parallel connections can't all pass here.
         const existingToken = yield* findExistingWorkspaceToken(
           store,
           oauthState.workspaceId,
@@ -1858,35 +1925,20 @@ export const OAuthConnectRoutes = HttpRouter.use(
           profile.externalAccountId,
         );
 
-        // Enforce plan social account limit atomically at callback time for new accounts only
-        // (reconnecting an already-counted account reuses its existing slot and socialAccountId).
-        if (existingToken === undefined) {
-          const exceededLimit = yield* checkNewSocialAccountPlanLimit({
-            config,
-            store,
-            workspaceId: oauthState.workspaceId,
-          });
-          if (exceededLimit !== null) {
-            yield* recordOAuthFailure({
-              errorCode: "plan_limit_reached",
-              kind: "social",
-              provider: platform,
-            });
-            return respond(
-              HttpServerResponse.redirect(
-                appendRedirectQuery(oauthState.redirectAfter, {
-                  oauth_error: "plan_limit_reached",
-                }),
-                { status: 302 },
-              ),
-            );
+        const maxSocialAccounts = yield* resolveMaxSocialAccounts({
+          config,
+          store,
+          workspaceId: oauthState.workspaceId,
+        });
+        if (existingToken === undefined && maxSocialAccounts !== null) {
+          const activeCount = yield* store
+            .countWorkspaceTokens(oauthState.workspaceId, "social")
+            .pipe(Effect.orElseSucceed(() => 0));
+          if (activeCount >= maxSocialAccounts) {
+            return yield* refusePlanLimit;
           }
         }
 
-        const socialAccountId =
-          existingToken !== undefined
-            ? SocialAccountId.make(existingToken.accountRefId)
-            : SocialAccountId.make(`soc_${platform}_${randomTokenHex(6)}`);
         const storedAccessToken = profile.effectiveAccessToken ?? accessToken;
         // Meta Page Access Tokens derived from a long-lived User token do not expire.
         const storedExpiresAtMs =
@@ -1918,30 +1970,40 @@ export const OAuthConnectRoutes = HttpRouter.use(
           });
         }
         const connectSessionProfileId = visitorRedemption.profileId;
-        const connectSessionResourceId = visitorRedemption.singleUseResourceId;
+        const connectSession = visitorRedemption.session;
 
-        yield* vault
-          .storeSocialCredential({
-            accountRefId: socialAccountId,
-            credentials: {
-              accessToken: Redacted.make(storedAccessToken),
-              externalAccountId: profile.externalAccountId,
-              handle: profile.handle,
+        const connected = yield* vault
+          .connectSocialCredential(
+            {
+              accountRefId: `soc_${platform}_${randomTokenHex(6)}`,
+              credentials: {
+                accessToken: Redacted.make(storedAccessToken),
+                externalAccountId: profile.externalAccountId,
+                handle: profile.handle,
+              },
+              expiresAtMs: storedExpiresAtMs,
+              ...(platform === "x" ? { oauthClientId: creds.clientId } : {}),
+              platform,
+              providerUserId: profile.providerUserId ?? null,
+              refreshToken: refreshToken !== null ? Redacted.make(refreshToken) : null,
+              scopes,
+              workspaceId: oauthState.workspaceId,
+              xAnalyticsOptIn: false,
             },
-            expiresAtMs: storedExpiresAtMs,
-            ...(platform === "x" ? { oauthClientId: creds.clientId } : {}),
-            platform,
-            providerUserId: profile.providerUserId ?? null,
-            refreshToken: refreshToken !== null ? Redacted.make(refreshToken) : null,
-            scopes,
-            workspaceId: oauthState.workspaceId,
-            xAnalyticsOptIn: existingToken?.xAnalyticsOptIn ?? false,
-          })
+            maxSocialAccounts,
+          )
           .pipe(
+            Effect.tapError(() => releaseClaimedSession(store, connectSession)),
             Effect.mapError((err) =>
               respond(HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 })),
             ),
           );
+        if (connected._tag === "LimitReached") {
+          yield* releaseClaimedSession(store, connectSession);
+
+          return yield* refusePlanLimit;
+        }
+        const socialAccountId = SocialAccountId.make(connected.record.accountRefId);
 
         const connectOutcome = yield* peal
           .ConnectSocialAccount(
@@ -1966,13 +2028,11 @@ export const OAuthConnectRoutes = HttpRouter.use(
 
         if (Result.isFailure(connectOutcome)) {
           yield* rollbackCredentialOnConnectFailure({
-            accountRefId: socialAccountId,
-            existingToken,
+            connected,
             ...(platform === "x" ? { fallbackOAuthClientId: creds.clientId } : {}),
             store,
-            vault,
-            workspaceId: oauthState.workspaceId,
           });
+          yield* releaseClaimedSession(store, connectSession);
           yield* recordOAuthFailure({
             errorCode: "connect_failed",
             kind: "social",
@@ -1986,12 +2046,12 @@ export const OAuthConnectRoutes = HttpRouter.use(
           );
         }
 
-        if (connectSessionResourceId !== null) {
+        if (connectSession !== null) {
           yield* store
             .revokeVisitorTokenByResource(
               oauthState.workspaceId,
               "connect",
-              connectSessionResourceId,
+              connectSession.resourceId,
             )
             .pipe(Effect.ignore);
         }
@@ -2002,7 +2062,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
           metadata: {
             handle: profile.handle,
             platform,
-            reconnected: existingToken !== undefined,
+            reconnected: connected.previous !== null,
             socialAccountId,
           },
           store,
@@ -2067,6 +2127,15 @@ export const OAuthConnectRoutes = HttpRouter.use(
               ),
               Match.when({ kind: "invalid_payload" }, ({ reason }) =>
                 HttpServerResponse.jsonUnsafe({ error: reason }, { status: 400 }),
+              ),
+              Match.when({ kind: "identity_mismatch" }, ({ reason }) =>
+                HttpServerResponse.jsonUnsafe({ error: reason }, { status: 400 }),
+              ),
+              Match.when({ kind: "identity_unavailable" }, () =>
+                HttpServerResponse.jsonUnsafe(
+                  { error: "Could not verify this Bluesky account. Try again in a moment." },
+                  { status: 503 },
+                ),
               ),
               Match.when({ kind: "invalid_credentials" }, () =>
                 HttpServerResponse.jsonUnsafe(
@@ -2465,17 +2534,17 @@ export const OAuthConnectRoutes = HttpRouter.use(
         }
         const profile = profileOutcome.success;
 
-        const sysHeaders = yield* auth.internalSystemHeaders("ad-oauth-callback");
+        if (!(yield* mayFinishOAuthFlow(store, oauthState))) {
+          return yield* redirectOAuthFailure({
+            errorCode: "not_authorized",
+            kind: "ad",
+            provider: network,
+            redirectAfter: oauthState.redirectAfter,
+            respond,
+          });
+        }
 
-        // Reuse an existing adAccountId for (workspaceId, network, externalAccountId) so
-        // reconnecting preserves accumulated monthly spend ceilings and existing references.
-        const existingAdToken = yield* findExistingWorkspaceToken(
-          store,
-          oauthState.workspaceId,
-          "ad",
-          network,
-          profile.externalAccountId,
-        );
+        const sysHeaders = yield* auth.internalSystemHeaders("ad-oauth-callback");
 
         const visitorRedemption = yield* validateAndRedeemConnectVisitor({
           connectedLabel: `${network}:${profile.displayName}`,
@@ -2496,27 +2565,13 @@ export const OAuthConnectRoutes = HttpRouter.use(
             respond,
           });
         }
-        const adConnectSessionResourceId = visitorRedemption.singleUseResourceId;
+        const adConnectSession = visitorRedemption.session;
 
-        const adAccountId =
-          existingAdToken !== undefined
-            ? AdAccountId.make(existingAdToken.accountRefId)
-            : AdAccountId.make(`ad_${network}_${randomTokenHex(6)}`);
-
-        if (network === "tiktok") {
-          yield* repairTikTokSiblingTokens({
-            accessToken,
-            advertiserIds: tiktokAdvertiserIds,
-            connectedAccountRefId: adAccountId,
-            publicHttp,
-            vault,
-            workspaceId: oauthState.workspaceId,
-          });
-        }
-
-        yield* vault
-          .storeAdCredential({
-            accountRefId: adAccountId,
+        // An account the workspace already has keeps its adAccountId, so reconnecting preserves
+        // accumulated monthly spend ceilings and existing references.
+        const connected = yield* vault
+          .connectAdCredential({
+            accountRefId: `ad_${network}_${randomTokenHex(6)}`,
             credentials: {
               accessToken: Redacted.make(accessToken),
               ...(profile.currency !== undefined ? { currency: profile.currency } : {}),
@@ -2529,10 +2584,23 @@ export const OAuthConnectRoutes = HttpRouter.use(
             workspaceId: oauthState.workspaceId,
           })
           .pipe(
+            Effect.tapError(() => releaseClaimedSession(store, adConnectSession)),
             Effect.mapError((err) =>
               respond(HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 })),
             ),
           );
+        const adAccountId = AdAccountId.make(connected.record.accountRefId);
+
+        if (network === "tiktok") {
+          yield* repairTikTokSiblingTokens({
+            accessToken,
+            advertiserIds: tiktokAdvertiserIds,
+            connectedAccountRefId: adAccountId,
+            publicHttp,
+            vault,
+            workspaceId: oauthState.workspaceId,
+          });
+        }
 
         const connectOutcome = yield* peal
           .ConnectAdAccount(
@@ -2551,13 +2619,8 @@ export const OAuthConnectRoutes = HttpRouter.use(
           .pipe(Effect.result);
 
         if (Result.isFailure(connectOutcome)) {
-          yield* rollbackCredentialOnConnectFailure({
-            accountRefId: adAccountId,
-            existingToken: existingAdToken,
-            store,
-            vault,
-            workspaceId: oauthState.workspaceId,
-          });
+          yield* rollbackCredentialOnConnectFailure({ connected, store });
+          yield* releaseClaimedSession(store, adConnectSession);
           yield* recordOAuthFailure({
             errorCode: "connect_failed",
             kind: "ad",
@@ -2571,12 +2634,12 @@ export const OAuthConnectRoutes = HttpRouter.use(
           );
         }
 
-        if (adConnectSessionResourceId !== null) {
+        if (adConnectSession !== null) {
           yield* store
             .revokeVisitorTokenByResource(
               oauthState.workspaceId,
               "connect",
-              adConnectSessionResourceId,
+              adConnectSession.resourceId,
             )
             .pipe(Effect.ignore);
         }
@@ -2588,7 +2651,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
             adAccountId,
             externalAccountId: profile.externalAccountId,
             network,
-            reconnected: existingAdToken !== undefined,
+            reconnected: connected.previous !== null,
           },
           store,
           targetId: adAccountId,

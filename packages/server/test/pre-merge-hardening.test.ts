@@ -90,6 +90,7 @@ import { runMetricsSyncAllWorkspacesOnce } from "../src/workers/MetricsSyncWorke
 import { PublishDispatcherLive, runPostDispatchOnce } from "../src/workers/PostDispatchWorker.ts";
 import { runTokenHealthOnce } from "../src/workers/TokenHealthWorker.ts";
 import { runWebhookDeliveryOnce } from "../src/workers/WebhookDeliveryWorker.ts";
+import { blueskyIdentityReply } from "./connection-harness.ts";
 import { isHostOrSubdomain, matchesRoute, matchesRoutePrefix } from "./mock-url.ts";
 
 describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () => {
@@ -452,6 +453,16 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
                 body: JSON.stringify({ name: "Northstar LinkedIn", sub: "li_urn_1" }),
                 status: 200,
               };
+            }
+            const identity = blueskyIdentityReply(req, [
+              {
+                did: "did:plc:northstar123",
+                handle: "northstar.bsky.social",
+                pds: "https://bsky.social",
+              },
+            ]);
+            if (identity !== null) {
+              return identity;
             }
             if (req.url === "https://bsky.social/xrpc/com.atproto.server.createSession") {
               return {
@@ -3979,6 +3990,12 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             };
           }
 
+          const identity = blueskyIdentityReply(request, [
+            { did: "did:plc:cbjwt", handle: "cbjwt.bsky.social", pds: "https://bsky.social" },
+          ]);
+          if (identity !== null) {
+            return identity;
+          }
           if (request.url === "https://bsky.social/xrpc/com.atproto.server.createSession") {
             return {
               body: JSON.stringify({

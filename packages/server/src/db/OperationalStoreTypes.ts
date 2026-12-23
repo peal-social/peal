@@ -58,6 +58,15 @@ export interface EncryptedOAuthTokenRecord {
   readonly xAnalyticsOptIn: boolean;
 }
 
+export interface ConnectedToken {
+  readonly _tag: "Connected";
+  /** Row this connection replaced, or `null` when the account is new to the workspace. */
+  readonly previous: EncryptedOAuthTokenRecord | null;
+  readonly record: EncryptedOAuthTokenRecord;
+}
+
+export type ConnectTokenOutcome = ConnectedToken | { readonly _tag: "LimitReached" };
+
 export interface ScheduledJobRecord {
   readonly attempts: number;
   readonly fingerprint: string | null;
@@ -160,6 +169,8 @@ export interface OAuthConnectStateRecord {
   readonly codeVerifier: string;
   readonly connectTokenHash: string | null;
   readonly expiresAtMs: number;
+  /** Owner who started the flow, or `null` when a connect link or session started it. */
+  readonly initiatedByUserId?: string | null;
   readonly kind: "social" | "ad";
   readonly provider: string;
   readonly redirectAfter: string;
@@ -386,6 +397,14 @@ export interface OperationalStoreShape {
   readonly touchApiKeyLastUsed: (id: string) => Effect.Effect<void, OperationalStoreError>;
 
   // Encrypted OAuth credential vault
+  /**
+   * Stores a newly authorized account, one connection per workspace and kind at a time. An account
+   * the workspace already has keeps its `accountRefId`. A new one is refused at `maxAccounts`.
+   */
+  readonly connectEncryptedToken: (
+    record: EncryptedOAuthTokenRecord,
+    maxAccounts: number | null,
+  ) => Effect.Effect<ConnectTokenOutcome, OperationalStoreError>;
   readonly countWorkspaceTokens: (
     workspaceId: string,
     accountKind: "social" | "ad",
@@ -406,6 +425,15 @@ export interface OperationalStoreShape {
     workspaceId: string,
     accountKind?: "social" | "ad",
   ) => Effect.Effect<readonly EncryptedOAuthTokenRecord[], OperationalStoreError>;
+  /**
+   * Replaces the tokens of an account that is still connected, never recreating a deleted row.
+   * With `expectedAccessTokenCiphertext`, the row must also still hold that token. Returns whether
+   * the row was replaced. The X analytics choice is left as it is.
+   */
+  readonly replaceEncryptedToken: (
+    record: EncryptedOAuthTokenRecord,
+    expectedAccessTokenCiphertext?: string,
+  ) => Effect.Effect<boolean, OperationalStoreError>;
   readonly saveEncryptedToken: (
     record: EncryptedOAuthTokenRecord,
   ) => Effect.Effect<void, OperationalStoreError>;
@@ -563,9 +591,14 @@ export interface OperationalStoreShape {
   ) => Effect.Effect<void, OperationalStoreError>;
 
   // Durable Visitor Tokens (/review/:token, /connect/:token)
+  /** Takes a live single-use connect session. Only one caller gets `true` until it is released. */
+  readonly claimConnectSession: (
+    tokenHash: string,
+  ) => Effect.Effect<boolean, OperationalStoreError>;
   readonly findVisitorTokenByHash: (
     tokenHash: string,
   ) => Effect.Effect<VisitorTokenRecord | null, OperationalStoreError>;
+  readonly releaseConnectSession: (tokenHash: string) => Effect.Effect<void, OperationalStoreError>;
   readonly revokeVisitorTokenByResource: (
     workspaceId: string,
     kind: "review" | "connect",
