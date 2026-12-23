@@ -53,6 +53,8 @@ Webhooks can only be added by a workspace owner in the app:
 
 `connection.*` and `social_account.*` describe the same moment. `connection.*` also carries the [customer profile](/docs/developers/customer-accounts). Pick one, or you'll get two requests each time.
 
+`review.decision_recorded` carries `revision`, the version of the post the reviewer answered. If the post's own `revision` is now higher, it changed after the review. Don't treat the answer as an approval of the new version.
+
 Every body has the same shape. `data` depends on the event:
 
 ```json
