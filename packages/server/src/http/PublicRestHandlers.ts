@@ -47,6 +47,7 @@ import { TimeZone } from "@peal/shared/TimeZone";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import type * as Headers from "effect/http/Headers";
 import * as HttpClient from "effect/http/HttpClient";
@@ -1194,6 +1195,70 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             }),
           );
 
+    const claimUpload = Effect.fnUntraced(function* (input: {
+      readonly mediaId: string;
+      readonly targetStatus: "aborting" | "completing";
+      readonly workspaceId: string;
+    }) {
+      const claimed = yield* store.claimUploadSessionTransition(input).pipe(
+        Effect.mapError(
+          (err) =>
+            new ApiBadRequestError({
+              error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
+            }),
+        ),
+      );
+
+      if (claimed.kind === "not_found") {
+        return yield* new ApiNotFoundError({
+          error: {
+            code: "NOT_FOUND",
+            message: `Pending media upload "${input.mediaId}" was not found.`,
+            retryable: false,
+          },
+        });
+      }
+
+      if (claimed.kind === "conflict") {
+        const action = input.targetStatus === "completing" ? "completed" : "aborted";
+
+        return yield* new ApiConflictError({
+          error: {
+            code: "CONFLICT",
+            message: `Media upload "${input.mediaId}" cannot be ${action} from status "${claimed.status}".`,
+            retryable: false,
+          },
+        });
+      }
+
+      return claimed.session;
+    });
+
+    /**
+     * Holds an open upload while `work` ends it, and records the status `work` answers. The upload
+     * reopens when `work` fails or its request is cut off, so sending the request again can finish it.
+     */
+    const endUpload = <E>(
+      input: {
+        readonly mediaId: string;
+        readonly targetStatus: "aborting" | "completing";
+        readonly workspaceId: string;
+      },
+      work: (pending: UploadSessionRecord) => Effect.Effect<"aborted" | "completed", E>,
+    ) =>
+      Effect.acquireUseRelease(
+        claimUpload(input),
+        (pending) => work(pending).pipe(Effect.map((status) => ({ pending, status }))),
+        (_pending, exit) =>
+          store
+            .finalizeUploadSession({
+              mediaId: input.mediaId,
+              nextStatus: Exit.isSuccess(exit) ? exit.value.status : "open",
+              workspaceId: input.workspaceId,
+            })
+            .pipe(Effect.ignore),
+      );
+
     const persistCompletedUploadAsset = (
       pending: UploadSessionRecord,
       workspaceId: string,
@@ -1229,15 +1294,6 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                     : opStore
                         .getMediaAsset(workspaceId, pending.mediaId)
                         .pipe(Effect.map((saved) => saved?.objectKey === pending.objectKey)),
-                ),
-                Effect.tapError(() =>
-                  store
-                    .finalizeUploadSession({
-                      mediaId: pending.mediaId,
-                      nextStatus: "open",
-                      workspaceId,
-                    })
-                    .pipe(Effect.ignore),
                 ),
                 Effect.mapError(
                   (err) =>
@@ -2090,114 +2146,64 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             requiredApiScope: "workspace:write",
             requiredCapability: "media:write",
           });
-          const claimed = yield* store
-            .claimUploadSessionTransition({
-              mediaId: params.mediaId,
-              targetStatus: "completing",
-              workspaceId,
-            })
-            .pipe(
-              Effect.mapError(
-                (err) =>
-                  new ApiBadRequestError({
-                    error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-                  }),
-              ),
-            );
-
-          if (claimed.kind === "not_found") {
-            return yield* new ApiNotFoundError({
-              error: {
-                code: "NOT_FOUND",
-                message: `Pending media upload "${params.mediaId}" was not found.`,
-                retryable: false,
-              },
-            });
-          }
-
-          if (claimed.kind === "conflict") {
-            return yield* new ApiConflictError({
-              error: {
-                code: "CONFLICT",
-                message: `Media upload "${params.mediaId}" cannot be completed from status "${claimed.status}".`,
-                retryable: false,
-              },
-            });
-          }
-
-          const pending = claimed.session;
-          if (pending.uploadId !== undefined) {
-            const { objectKey, uploadId } = pending;
-            const outcome = yield* Effect.gen(function* () {
-              const plan = yield* multipartPlanOf(pending);
-
-              return yield* mediaStorage
-                .completeMultipartUpload({
-                  ...plan,
-                  ...storageClientInput,
-                  objectKey,
-                  parts: payload.parts ?? [],
-                  uploadId,
-                })
-                .pipe(
-                  Effect.tapErrorTag("MediaStorageUnavailableError", (err) =>
-                    Effect.logWarning("Storage didn't confirm a multipart upload").pipe(
-                      Effect.annotateLogs({ objectKey, reason: err.reason, workspaceId }),
-                    ),
-                  ),
-                  Effect.catchTags({
-                    MediaStorageError: (err) =>
-                      Effect.fail(
-                        new ApiBadRequestError({
-                          error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-                        }),
-                      ),
-                    MediaStorageUnavailableError: () =>
-                      Effect.fail(
-                        mediaUnavailable(
-                          "Storage didn't confirm the file yet. Send this request again; the uploaded parts are kept.",
-                        ),
-                      ),
-                  }),
-                );
-            }).pipe(
-              Effect.tapError(() =>
-                store
-                  .finalizeUploadSession({
-                    mediaId: params.mediaId,
-                    nextStatus: "open",
-                    workspaceId,
+          const { pending, status } = yield* endUpload(
+            { mediaId: params.mediaId, targetStatus: "completing", workspaceId },
+            Effect.fnUntraced(function* (upload) {
+              if (upload.uploadId !== undefined) {
+                const { objectKey, uploadId } = upload;
+                const plan = yield* multipartPlanOf(upload);
+                const outcome = yield* mediaStorage
+                  .completeMultipartUpload({
+                    ...plan,
+                    ...storageClientInput,
+                    objectKey,
+                    parts: payload.parts ?? [],
+                    uploadId,
                   })
-                  .pipe(Effect.ignore),
-              ),
-            );
-            if (outcome === "rejected") {
-              yield* store
-                .finalizeUploadSession({
-                  mediaId: params.mediaId,
-                  nextStatus: "aborted",
-                  workspaceId,
-                })
-                .pipe(Effect.ignore);
-              return yield* new ApiBadRequestError({
-                error: {
-                  code: "INVALID_REQUEST",
-                  message: `The uploaded file isn't ${String(pending.byteSize ?? 0)} bytes, so it was deleted. Start a new upload with the file's exact byteSize.`,
-                  retryable: false,
-                },
-              });
-            }
+                  .pipe(
+                    Effect.tapErrorTag("MediaStorageUnavailableError", (err) =>
+                      Effect.logWarning("Storage didn't confirm a multipart upload").pipe(
+                        Effect.annotateLogs({ objectKey, reason: err.reason, workspaceId }),
+                      ),
+                    ),
+                    Effect.catchTags({
+                      MediaStorageError: (err) =>
+                        Effect.fail(
+                          new ApiBadRequestError({
+                            error: {
+                              code: "INVALID_REQUEST",
+                              message: err.reason,
+                              retryable: false,
+                            },
+                          }),
+                        ),
+                      MediaStorageUnavailableError: () =>
+                        Effect.fail(
+                          mediaUnavailable(
+                            "Storage didn't confirm the file yet. Send this request again; the uploaded parts are kept.",
+                          ),
+                        ),
+                    }),
+                  );
+                if (outcome === "rejected") {
+                  return "aborted" as const;
+                }
+              }
+
+              yield* persistCompletedUploadAsset(upload, workspaceId);
+
+              return "completed" as const;
+            }),
+          );
+          if (status === "aborted") {
+            return yield* new ApiBadRequestError({
+              error: {
+                code: "INVALID_REQUEST",
+                message: `The uploaded file isn't ${String(pending.byteSize ?? 0)} bytes, so it was deleted. Start a new upload with the file's exact byteSize.`,
+                retryable: false,
+              },
+            });
           }
-
-          yield* persistCompletedUploadAsset(pending, workspaceId);
-
-          yield* store
-            .finalizeUploadSession({
-              mediaId: params.mediaId,
-              nextStatus: "completed",
-              workspaceId,
-            })
-            .pipe(Effect.ignore);
 
           return {
             data: {
@@ -2215,75 +2221,22 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             requiredApiScope: "workspace:write",
             requiredCapability: "media:write",
           });
-          const claimed = yield* store
-            .claimUploadSessionTransition({
-              mediaId: params.mediaId,
-              targetStatus: "aborting",
-              workspaceId,
-            })
-            .pipe(
-              Effect.mapError(
-                (err) =>
-                  new ApiBadRequestError({
-                    error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-                  }),
-              ),
-            );
-
-          if (claimed.kind === "not_found") {
-            return yield* new ApiNotFoundError({
-              error: {
-                code: "NOT_FOUND",
-                message: `Pending media upload "${params.mediaId}" was not found.`,
-                retryable: false,
-              },
-            });
-          }
-
-          if (claimed.kind === "conflict") {
-            return yield* new ApiConflictError({
-              error: {
-                code: "CONFLICT",
-                message: `Media upload "${params.mediaId}" cannot be aborted from status "${claimed.status}".`,
-                retryable: false,
-              },
-            });
-          }
-
-          const pending = claimed.session;
-          if (pending.uploadId !== undefined) {
-            yield* mediaStorage
-              .abortMultipartUpload({
-                ...storageClientInput,
-                objectKey: pending.objectKey,
-                uploadId: pending.uploadId,
-              })
-              .pipe(
-                Effect.tapError(() =>
-                  store
-                    .finalizeUploadSession({
-                      mediaId: params.mediaId,
-                      nextStatus: "open",
-                      workspaceId,
-                    })
-                    .pipe(Effect.ignore),
-                ),
+          const { pending } = yield* endUpload(
+            { mediaId: params.mediaId, targetStatus: "aborting", workspaceId },
+            ({ objectKey, uploadId }) =>
+              (uploadId === undefined
+                ? Effect.void
+                : mediaStorage.abortMultipartUpload({ ...storageClientInput, objectKey, uploadId })
+              ).pipe(
+                Effect.as("aborted" as const),
                 Effect.mapError(
                   (err) =>
                     new ApiBadRequestError({
                       error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
                     }),
                 ),
-              );
-          }
-
-          yield* store
-            .finalizeUploadSession({
-              mediaId: params.mediaId,
-              nextStatus: "aborted",
-              workspaceId,
-            })
-            .pipe(Effect.ignore);
+              ),
+          );
 
           return {
             data: {

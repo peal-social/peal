@@ -4,6 +4,7 @@ import type { ApiScope } from "@peal/shared/Roles";
 import { TimeZone } from "@peal/shared/TimeZone";
 import * as Effect from "effect/Effect";
 import * as Headers from "effect/http/Headers";
+import type { HttpClientError } from "effect/http/HttpClientError";
 import type * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
@@ -60,7 +61,13 @@ interface FakeS3 {
   readonly nextMultipartSize: { value: number };
 }
 
-/** Answers the S3 calls the server makes itself: create, complete, HEAD, PUT and DELETE. */
+const NO_SUCH_UPLOAD: FakeHttpReply = {
+  body: `<?xml version="1.0"?><Error><Code>NoSuchUpload</Code><Message>The upload does not exist.</Message></Error>`,
+  headers: { "content-type": "application/xml" },
+  status: 404,
+};
+
+/** Answers the S3 calls the server makes itself: create, complete, abort, HEAD, PUT and DELETE. */
 export const makeFakeS3 = (): FakeS3 => {
   const objects = new Map<string, FakeS3Object>();
   const completedUploads: string[] = [];
@@ -93,11 +100,7 @@ export const makeFakeS3 = (): FakeS3 => {
       }
       if (request.method === "POST" && query.has("uploadId")) {
         if (!openUploads.delete(key)) {
-          return {
-            body: `<?xml version="1.0"?><Error><Code>NoSuchUpload</Code><Message>The upload does not exist.</Message></Error>`,
-            headers: xml,
-            status: 404,
-          };
+          return NO_SUCH_UPLOAD;
         }
         completedUploads.push(key);
         objects.set(key, { contentType: undefined, size: nextMultipartSize.value });
@@ -122,6 +125,9 @@ export const makeFakeS3 = (): FakeS3 => {
           size: request.body._tag === "Uint8Array" ? request.body.body.byteLength : -1,
         });
         return { headers: { etag: '"put"' }, status: 200 };
+      }
+      if (request.method === "DELETE" && query.has("uploadId")) {
+        return openUploads.delete(key) ? { status: 204 } : NO_SUCH_UPLOAD;
       }
       if (request.method === "DELETE") {
         objects.delete(key);
@@ -157,7 +163,9 @@ export const makeMediaServer = (input: {
   readonly checkPostMedia?: boolean;
   readonly config: Parameters<typeof ServerConfigTest>[0];
   readonly onPublish?: (post: PublishPostInput) => Effect.Effect<void, SocialAdapterError>;
-  readonly outbound?: (request: HttpClientRequest.HttpClientRequest) => FakeHttpReply;
+  readonly outbound?: (
+    request: HttpClientRequest.HttpClientRequest,
+  ) => FakeHttpReply | Effect.Effect<FakeHttpReply, HttpClientError>;
 }) =>
   Effect.gen(function* () {
     const published: PublishPostInput[] = [];

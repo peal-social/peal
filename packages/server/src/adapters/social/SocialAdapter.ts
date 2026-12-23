@@ -4,6 +4,8 @@ import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
+import { isHttpClientError } from "effect/http/HttpClientError";
+import type { HttpClientError } from "effect/http/HttpClientError";
 import type * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
@@ -379,12 +381,25 @@ const formatFallbackValue = (err: DistilledErrorInput): string => {
   return "Unknown upstream adapter error";
 };
 
+/**
+ * What went wrong with a request, without its address. Networks and storage sign the addresses files
+ * go to, and members read failure reasons.
+ */
+export const describeHttpFailure = (err: HttpClientError): string => {
+  const detail = err.reason.description ?? err.reason._tag;
+
+  return err.response === undefined ? detail : `${detail} (HTTP ${String(err.response.status)})`;
+};
+
 const formatDistilledReason = (
   err: DistilledErrorInput,
   structured: typeof StructuredDistilledErrorSchema.Type | undefined,
 ): string => {
   if (Schema.is(Schema.String)(err)) {
     return err;
+  }
+  if (isHttpClientError(err)) {
+    return describeHttpFailure(err);
   }
 
   if (structured !== undefined) {

@@ -134,6 +134,7 @@ export interface PresignedUploadResult {
 }
 
 export interface MediaStorageShape {
+  /** Drops the uploaded parts. Also succeeds when an earlier call dropped them already. */
   readonly abortMultipartUpload: (input: {
     readonly httpClient?: HttpClient.HttpClient;
     readonly objectKey: string;
@@ -1043,24 +1044,31 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
           return;
         }
 
-        const s3Layer = yield* buildS3Layer();
-        const fullS3Layer = Layer.mergeAll(
-          s3Layer,
-          Layer.succeed(HttpClient.HttpClient, input.httpClient),
-          Layer.succeed(
-            S3Endpoint.Endpoint,
-            Effect.succeed(Option.getOrUndefined(config.s3Endpoint)),
-          ),
-        );
-
+        const s3ClientLayer = yield* requireS3ClientLayer(input.httpClient);
         yield* S3.abortMultipartUpload({
           Bucket: config.s3Bucket,
           Key: input.objectKey,
           UploadId: input.uploadId,
           region: config.s3Region,
         }).pipe(
-          Effect.provide(fullS3Layer),
-          Effect.mapError((err) => new MediaStorageError({ reason: String(err) })),
+          Effect.provide(s3ClientLayer),
+          Effect.catchTag("NoSuchUpload", () =>
+            headObject(input.objectKey, s3ClientLayer).pipe(
+              Effect.filterOrFail(
+                Option.isNone,
+                () =>
+                  new MediaStorageError({
+                    reason:
+                      "The parts of this upload are already joined. Complete the upload instead.",
+                  }),
+              ),
+            ),
+          ),
+          Effect.mapError((err) =>
+            Schema.is(MediaStorageError)(err)
+              ? err
+              : new MediaStorageError({ reason: String(err) }),
+          ),
         );
       },
     );

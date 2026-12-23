@@ -810,22 +810,30 @@ export const EnterpriseRoutes = HttpRouter.use(
           return HttpServerResponse.jsonUnsafe({ error: "Empty media body" }, { status: 400 });
         }
 
-        // One request wins the open upload, so a stored file is never written twice.
-        const claimed = yield* uploadSessions
-          .claimUploadSessionTransition({
-            mediaId: assetId,
-            targetStatus: "completing",
-            workspaceId,
-          })
-          .pipe(Effect.mapError(uploadNotReserved));
-        if (claimed.kind !== "claimed") {
+        // One request wins the open upload, so a stored file is never written twice. It keeps going
+        // when the sender leaves, or the upload would stay claimed without its file.
+        const stored = yield* Effect.gen(function* () {
+          const claimed = yield* uploadSessions
+            .claimUploadSessionTransition({
+              mediaId: assetId,
+              targetStatus: "completing",
+              workspaceId,
+            })
+            .pipe(Effect.mapError(uploadNotReserved));
+          if (claimed.kind !== "claimed") {
+            return false;
+          }
+
+          putLocalMediaObject(`${workspaceId}/${assetId}`, { bytes, contentType });
+          yield* uploadSessions
+            .finalizeUploadSession({ mediaId: assetId, nextStatus: "completed", workspaceId })
+            .pipe(Effect.ignore);
+
+          return true;
+        }).pipe(Effect.uninterruptible);
+        if (!stored) {
           return HttpServerResponse.jsonUnsafe(ALREADY_UPLOADED, { status: 409 });
         }
-
-        putLocalMediaObject(`${workspaceId}/${assetId}`, { bytes, contentType });
-        yield* uploadSessions
-          .finalizeUploadSession({ mediaId: assetId, nextStatus: "completed", workspaceId })
-          .pipe(Effect.ignore);
 
         return HttpServerResponse.jsonUnsafe({
           byteSize: bytes.byteLength,

@@ -2,10 +2,9 @@ import type { SocialPlatform } from "@peal/shared/Platforms";
 import { MAX_BINARY_UPLOAD_VIDEO_BYTES } from "@peal/shared/PostText";
 import * as Effect from "effect/Effect";
 import type * as HttpClient from "effect/http/HttpClient";
-import type { HttpClientError } from "effect/http/HttpClientError";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import { validateOutboundUrl } from "../../outbound/PublicHttp.ts";
-import { SocialAdapterError } from "./SocialAdapter.ts";
+import { describeHttpFailure, SocialAdapterError } from "./SocialAdapter.ts";
 
 export const MAX_SOCIAL_MEDIA_BYTES = MAX_BINARY_UPLOAD_VIDEO_BYTES;
 
@@ -28,10 +27,6 @@ export const registerLocalMediaResolver = (
 /** Whether a file uploaded to this process is still in its memory. */
 export const hasLocalMediaFile = (workspaceId: string, assetId: string): boolean =>
   (registeredLocalMediaResolver?.(workspaceId, assetId) ?? null) !== null;
-
-/** What went wrong, without the request address: that can carry a presigned storage signature. */
-const describeHttpFailure = (err: HttpClientError): string =>
-  err.reason.description ?? err.reason._tag;
 
 const LOCAL_MEDIA_PATH_RE =
   /^\/api\/media\/local\/([A-Za-z0-9][A-Za-z0-9_-]{0,127})\/([A-Za-z0-9][A-Za-z0-9_-]{0,127})(?:\?.*)?$/u;
@@ -195,7 +190,7 @@ export const uploadBinaryPut = (
           new SocialAdapterError({
             kind: "pre_publish_error",
             platform,
-            reason: `Binary upload PUT failed: ${String(err)}`,
+            reason: `Binary upload PUT failed: ${describeHttpFailure(err)}`,
           }),
       ),
     );
