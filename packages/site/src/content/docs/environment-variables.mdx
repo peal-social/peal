@@ -103,14 +103,14 @@ Email is needed for email sign-in and invitations. Billing and monitoring are op
 | `POSTHOG_PUBLIC_KEY` | No | — | Public PostHog browser token. When set, the web app asks each signed-in user for consent and loads PostHog only after they accept. |
 | `RESEND_API_KEY` | Yes (for email/password sign-in in production) | — | Resend API key used by `@distilled.cloud/resend` for email verification, invites, and proactive 7-day/3-day OAuth expiry alerts (redacted). Required in production (`NODE_ENV=production`, the Docker default) for email/password sign-in because verification emails fail closed with `MailDeliveryError` when unset (unless you configure an OAuth/OIDC provider such as GitHub or Google); development/test capture emails locally. |
 | `RESEND_WEBHOOK_SECRET` | No | — | Optional Resend Standard Webhooks (Svix) signing secret (`whsec_...`) verifying `POST /api/webhooks/resend` bounce, complaint, delivery-delay, and failure events (redacted; endpoint fails closed with `503` when unset). |
-| `STRIPE_API_KEY` | Only if `PEAL_BILLING_ENABLED=true` | — | Stripe secret key for flat USD plans (`$29 / $49 / $99`), 1-click cancel, and card removal (redacted). |
+| `STRIPE_API_KEY` | Only if `PEAL_BILLING_ENABLED=true` | — | Stripe secret key for USD plans (`$29 / $49 / $99`), extra Scale accounts, 1-click cancel, and card removal (redacted). |
 | `STRIPE_BILLING_PORTAL_CONFIGURATION` | No | — | Optional Stripe Billing Portal Configuration ID (`bpc_...`) for invoices, payment methods and cancellation. Also used for plan switching when no `STRIPE_PORTAL_SWITCH_*` is set. |
-| `STRIPE_PORTAL_SWITCH_AGENCY` | No | — | Optional Stripe Billing Portal Configuration ID (`bpc_...`) used when a subscriber switches to the Agency plan. It must list the Agency price. |
-| `STRIPE_PORTAL_SWITCH_PRO` | No | — | Optional Stripe Billing Portal Configuration ID (`bpc_...`) used when a subscriber switches to the Pro plan. It must list the Pro price. |
-| `STRIPE_PORTAL_SWITCH_SCALE` | No | — | Optional Stripe Billing Portal Configuration ID (`bpc_...`) used when a subscriber switches to the Scale plan. It must list the Scale price. |
+| `STRIPE_PORTAL_SWITCH_AGENCY` | No | — | Optional Stripe Billing Portal Configuration ID (`bpc_...`) used when a subscriber switches to the Agency plan. It must list the Agency price and allow a quantity of 1. |
+| `STRIPE_PORTAL_SWITCH_PRO` | No | — | Optional Stripe Billing Portal Configuration ID (`bpc_...`) used when a subscriber switches to the Pro plan. It must list the Pro price and allow a quantity of 1. |
+| `STRIPE_PORTAL_SWITCH_SCALE` | No | — | Optional Stripe Billing Portal Configuration ID (`bpc_...`) used when a subscriber switches to the Scale plan. It must list the Scale price and allow quantity changes. |
 | `STRIPE_PRICE_AGENCY` | Only if `PEAL_BILLING_ENABLED=true` | — | Stripe recurring USD Price ID for the Agency plan (`$49/mo`). |
 | `STRIPE_PRICE_PRO` | Only if `PEAL_BILLING_ENABLED=true` | — | Stripe recurring USD Price ID for the Pro plan (`$29/mo`). |
-| `STRIPE_PRICE_SCALE` | Only if `PEAL_BILLING_ENABLED=true` | — | Stripe recurring USD Price ID for the Scale plan (`$99/mo`). |
+| `STRIPE_PRICE_SCALE` | Only if `PEAL_BILLING_ENABLED=true` | — | Stripe recurring USD Price ID for the Scale plan. It must be a graduated tiered price: `$99/mo` flat for up to 100 units, then `$1` per unit. Peal sets the subscription quantity to the connected account count, and never raises it on a flat price. |
 | `STRIPE_WEBHOOK_SECRET` | Only if `PEAL_BILLING_ENABLED=true` | — | Stripe webhook signing secret for subscription lifecycle sync (redacted). |
 
 ## Docker Compose

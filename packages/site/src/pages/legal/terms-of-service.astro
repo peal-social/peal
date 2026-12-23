@@ -8,7 +8,7 @@ const sections: readonly LegalTocItem[] = [
   { id: "acceptance", label: "Acceptance of Terms" },
   { id: "operator", label: "Who We Are" },
   { id: "accounts-and-workspaces", label: "Accounts & Workspaces" },
-  { id: "billing-and-plans", label: "Flat USD Billing & Plans" },
+  { id: "billing-and-plans", label: "Billing & Plans" },
   { id: "cancellation", label: "Cancelling a Paid Plan" },
   { id: "right-of-withdrawal", label: "14-Day Right of Withdrawal" },
   { id: "platform-compliance", label: "Connected Platform Rules" },
@@ -62,13 +62,19 @@ const sections: readonly LegalTocItem[] = [
     workspace carry zero per-seat fees.
   </p>
 
-  <h2 id="billing-and-plans">Flat USD Billing &amp; Plans</h2>
+  <h2 id="billing-and-plans">Billing &amp; Plans</h2>
   <p>
     Peal Cloud plans are billed monthly in USD ($0 Free, $29 Pro, $49 Agency,
     $99 Scale) via Stripe. Prices exclude any applicable tax. A paid
     plan has no fixed term: it renews each month until you cancel it. You may
     upgrade, downgrade, or{" "}
     <a href="#cancellation">cancel</a> at any time.
+  </p>
+  <p>
+    The Scale plan includes 100 connected social accounts. Each connected
+    account above 100 costs $1 USD per month. When you connect or disconnect an
+    account during a billing period, the charge or credit is prorated and added
+    to your next invoice.
   </p>
 
   <h2 id="cancellation">Cancelling a Paid Plan</h2>

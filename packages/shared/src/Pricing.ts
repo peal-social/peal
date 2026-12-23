@@ -3,9 +3,10 @@ import * as DateTime from "effect/DateTime";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
-/** Flat, transparent USD plan tiers (zero feature meters or per-seat add-ons). */
+/** USD plan tiers. Scale adds a monthly price for each social account past the ones it includes. */
 export const PlanTier = Schema.Literals(["free", "pro", "agency", "scale", "selfHosted"]).annotate({
-  description: "Peal billing tier: free, pro ($29), agency ($49), scale ($99), or selfHosted ($0).",
+  description:
+    "Peal billing tier: free, pro ($29), agency ($49), scale ($99 plus $1 per account past 100), or selfHosted ($0).",
   identifier: "PlanTier",
 });
 export type PlanTier = typeof PlanTier.Type;
@@ -24,7 +25,12 @@ export type XBillingMode = typeof XBillingMode.Type;
 export interface PlanEntitlements {
   readonly adsWriteApprovalEnabled: boolean;
   readonly clientConnectLinksIncluded: boolean;
+  /** Monthly price of each account past `includedSocialAccounts`; `null` when the plan sells none. */
+  readonly extraSocialAccountUsdCents: number | null;
   readonly includedMonthlyStandardXPosts: number | null;
+  /** Accounts covered by `monthlyPriceUsdCents`; `null` when every account is. */
+  readonly includedSocialAccounts: number | null;
+  /** Hard limit on connected accounts; `null` when the plan has none. */
   readonly maxSocialAccounts: number | null;
   readonly mcpAndApiIncluded: boolean;
   readonly monthlyPriceUsdCents: number;
@@ -45,12 +51,20 @@ export const xApiCostCents = {
   standardPost: 1.5,
 } as const;
 
-/** Canonical flat USD pricing table (`$0 / $29 / $49 / $99` + `$0` AGPL self-hosted). */
+/** Scale covers this many accounts, then charges this much a month for each one after them. */
+export const scaleAccountPricing = {
+  extraSocialAccountUsdCents: 100,
+  includedSocialAccounts: 100,
+} as const;
+
+/** Canonical USD pricing table (`$0 / $29 / $49 / $99` + `$0` AGPL self-hosted). */
 export const planRateCard: Readonly<Record<PlanTier, PlanEntitlements>> = {
   agency: {
     adsWriteApprovalEnabled: true,
     clientConnectLinksIncluded: true,
+    extraSocialAccountUsdCents: null,
     includedMonthlyStandardXPosts: 500,
+    includedSocialAccounts: 30,
     maxSocialAccounts: 30,
     mcpAndApiIncluded: true,
     monthlyPriceUsdCents: 4900,
@@ -60,7 +74,9 @@ export const planRateCard: Readonly<Record<PlanTier, PlanEntitlements>> = {
   free: {
     adsWriteApprovalEnabled: false,
     clientConnectLinksIncluded: false,
+    extraSocialAccountUsdCents: null,
     includedMonthlyStandardXPosts: 0,
+    includedSocialAccounts: 3,
     maxSocialAccounts: 3,
     mcpAndApiIncluded: true,
     monthlyPriceUsdCents: 0,
@@ -70,7 +86,9 @@ export const planRateCard: Readonly<Record<PlanTier, PlanEntitlements>> = {
   pro: {
     adsWriteApprovalEnabled: true,
     clientConnectLinksIncluded: false,
+    extraSocialAccountUsdCents: null,
     includedMonthlyStandardXPosts: 200,
+    includedSocialAccounts: 10,
     maxSocialAccounts: 10,
     mcpAndApiIncluded: true,
     monthlyPriceUsdCents: 2900,
@@ -80,8 +98,10 @@ export const planRateCard: Readonly<Record<PlanTier, PlanEntitlements>> = {
   scale: {
     adsWriteApprovalEnabled: true,
     clientConnectLinksIncluded: true,
+    extraSocialAccountUsdCents: scaleAccountPricing.extraSocialAccountUsdCents,
     includedMonthlyStandardXPosts: 1000,
-    maxSocialAccounts: 100,
+    includedSocialAccounts: scaleAccountPricing.includedSocialAccounts,
+    maxSocialAccounts: null,
     mcpAndApiIncluded: true,
     monthlyPriceUsdCents: 9900,
     tier: "scale",
@@ -90,7 +110,9 @@ export const planRateCard: Readonly<Record<PlanTier, PlanEntitlements>> = {
   selfHosted: {
     adsWriteApprovalEnabled: true,
     clientConnectLinksIncluded: true,
+    extraSocialAccountUsdCents: null,
     includedMonthlyStandardXPosts: null,
+    includedSocialAccounts: null,
     maxSocialAccounts: null,
     mcpAndApiIncluded: true,
     monthlyPriceUsdCents: 0,
@@ -102,6 +124,33 @@ export const planRateCard: Readonly<Record<PlanTier, PlanEntitlements>> = {
 /** Returns flat entitlements for `tier`; when billing is disabled (self-hosted), returns unlimited. */
 export const entitlementsFor = (tier: PlanTier, billingEnabled = true): PlanEntitlements =>
   billingEnabled ? planRateCard[tier] : planRateCard.selfHosted;
+
+/** Connected accounts billed on top of the plan price. Always 0 on plans that sell no extra accounts. */
+export const extraSocialAccounts = (tier: PlanTier, connectedAccounts: number): number => {
+  const { extraSocialAccountUsdCents, includedSocialAccounts } = planRateCard[tier];
+
+  return extraSocialAccountUsdCents === null || includedSocialAccounts === null
+    ? 0
+    : Math.max(0, Math.trunc(connectedAccounts) - includedSocialAccounts);
+};
+
+/** Full monthly price of a plan with this many connected accounts, before X usage and tax. */
+export const monthlyPlanUsdCents = (tier: PlanTier, connectedAccounts: number): number => {
+  const { extraSocialAccountUsdCents, monthlyPriceUsdCents } = planRateCard[tier];
+
+  return extraSocialAccountUsdCents === null
+    ? monthlyPriceUsdCents
+    : monthlyPriceUsdCents +
+        extraSocialAccounts(tier, connectedAccounts) * extraSocialAccountUsdCents;
+};
+
+/**
+ * Quantity for the plan's Stripe subscription item. It is the account count once extra accounts are
+ * billed, and 1 otherwise: Pro and Agency are flat prices that Stripe would multiply, and the first
+ * tier of Scale costs the same for any quantity up to the accounts it includes.
+ */
+export const planSubscriptionQuantity = (tier: PlanTier, connectedAccounts: number): number =>
+  extraSocialAccounts(tier, connectedAccounts) > 0 ? Math.trunc(connectedAccounts) : 1;
 
 /**
  * On Peal Cloud (`billingEnabled` and `tier !== "selfHosted"`), X posts and self-replies containing

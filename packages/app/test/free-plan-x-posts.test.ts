@@ -14,7 +14,7 @@ import {
 import { WorkspaceBillingSettingsView } from "../src/features/settings/WorkspaceSettingsViews.ts";
 import { makeAppPersistenceLayer } from "../src/persistence/AppPersistence.ts";
 import { AppRoute } from "../src/routes.ts";
-import type { SampleWorkspace } from "../src/state/WorkspaceData.ts";
+import type { SampleConnection, SampleWorkspace } from "../src/state/WorkspaceData.ts";
 import {
   makeEmptyWorkspaceRecord,
   makeInitialWorkspaceSnapshot,
@@ -47,6 +47,15 @@ const renderBilling = (workspace: SampleWorkspace, serverBillingEnabled = true) 
     {},
   ).pipe(Effect.map(({ html }) => html.replaceAll("&#39;", "'").replaceAll("&#x27;", "'")));
 
+const connection: SampleConnection = {
+  expiresInDays: null,
+  handle: "northstar.bsky.social",
+  health: "connected",
+  id: "conn_0",
+  name: "Northstar Bluesky",
+  platform: "bluesky",
+  xAnalyticsOptIn: false,
+};
 const free = makeEmptyWorkspaceRecord({ id: "ws_free", name: "Free", slug: "free" });
 
 describe("X posts on the Free plan", () => {
@@ -88,6 +97,28 @@ describe("X posts on the Free plan", () => {
         assert.notInclude(selfHosted, "Not included in");
         assert.notInclude(selfHosted, "X OAuth 2.0 Client ID");
       }),
+  );
+
+  it.effect("shows what accounts past 100 cost on Scale", () =>
+    Effect.gen(function* () {
+      const scaleWith = (count: number): SampleWorkspace => ({
+        ...free,
+        connections: Array.from({ length: count }, (_, index) => ({
+          ...connection,
+          id: `conn_${String(index)}`,
+        })),
+        planTier: "scale",
+      });
+
+      const within = yield* renderBilling(scaleWith(40));
+      assert.include(within, "60 remaining of 100, then $1/mo each");
+      assert.include(within, "Scale · $99/mo");
+
+      const past = yield* renderBilling(scaleWith(134));
+      assert.include(past, "100 included, 34 extra for $34/mo");
+      assert.include(past, "Scale · $133/mo");
+      assert.include(past, "width:100%");
+    }),
   );
 
   it("blocks only X in the composer, whether or not the post has a link", () => {

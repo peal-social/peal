@@ -172,6 +172,12 @@ export interface OAuthStateExpectation {
   readonly provider: string;
 }
 
+export interface ScaleSubscriptionRecord {
+  readonly connectedAccounts: number;
+  readonly stripeSubscriptionId: string;
+  readonly workspaceId: string;
+}
+
 export interface WorkspaceBillingSnapshot {
   readonly billingEnabled: boolean;
   readonly byoXAppConfigured: boolean;
@@ -399,6 +405,11 @@ export interface OperationalStoreShape {
   ) => Effect.Effect<EncryptedOAuthTokenRecord | null, OperationalStoreError>;
   readonly listDistinctTokenWorkspaces: Effect.Effect<readonly string[], OperationalStoreError>;
   readonly listDistinctWorkspaces: Effect.Effect<readonly string[], OperationalStoreError>;
+  /** Live Scale subscriptions with their connected social account count, read in one query. */
+  readonly listScaleSubscriptions: Effect.Effect<
+    readonly ScaleSubscriptionRecord[],
+    OperationalStoreError
+  >;
   readonly listExpiringTokens: (
     withinMs: number,
   ) => Effect.Effect<readonly EncryptedOAuthTokenRecord[], OperationalStoreError>;

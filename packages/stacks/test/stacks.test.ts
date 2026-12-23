@@ -107,6 +107,14 @@ const assertValidStripeBillingPortals = (
     );
   }
 
+  // The server raises the Scale quantity to the account count, so a flat unit price would overcharge.
+  assert.isUndefined(readProp(resources, "PealScalePrice", "unitAmount"));
+  assert.equal(readProp(resources, "PealScalePrice", "tiersMode"), "graduated");
+  assert.deepEqual(readProp(resources, "PealScalePrice", "tiers"), [
+    { flatAmount: 9900, unitAmount: 0, upTo: 100 },
+    { unitAmount: 100, upTo: "inf" },
+  ]);
+
   const portalResources = Object.entries(resources).filter(
     ([, resource]) => resource.Type === "Stripe.BillingPortalConfiguration",
   );
@@ -181,6 +189,16 @@ const assertValidStripeBillingPortals = (
         );
         seenKeys.add(uniquenessKey);
         enabledPortalCoveredPrices.push(`${logicalId}:${priceLogicalId}`);
+
+        assert.deepEqual(
+          entry["adjustableQuantity"],
+          {
+            enabled: true,
+            maximum: priceLogicalId === "PealScalePrice" ? 999_999 : 1,
+            minimum: 1,
+          },
+          `${stageLabel}: ${logicalId} must keep flat plans at a quantity of 1`,
+        );
       }
     }
   }

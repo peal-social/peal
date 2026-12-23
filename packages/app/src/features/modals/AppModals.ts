@@ -1,8 +1,9 @@
 import type { MediaType, SocialPlatform } from "@peal/shared/Platforms";
 import { allSocialPlatforms } from "@peal/shared/Platforms";
-import { entitlementsFor } from "@peal/shared/Pricing";
+import { entitlementsFor, extraSocialAccounts, planRateCard } from "@peal/shared/Pricing";
 import {
   cx,
+  formatUsdCents,
   PealBadge,
   PealButton,
   PealCallout,
@@ -519,8 +520,18 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
       }
     }
 
+    const plan = planRateCard[options.workspace.planTier];
+    const nextAccountCostsExtra =
+      extraSocialAccounts(options.workspace.planTier, options.workspace.connections.length + 1) > 0;
+
     return PealModal(h, {
       children: [
+        nextAccountCostsExtra &&
+          PealCallout(h, {
+            body: `Your plan includes ${String(plan.includedSocialAccounts ?? 0)}. You're only charged for the days a new account is connected.`,
+            key: "extra-account-price",
+            title: `Each new account adds ${formatUsdCents(plan.extraSocialAccountUsdCents ?? 0)} a month`,
+          }),
         h.div.class("grid grid-cols-2 gap-2").children(
           connectionOptions.map((option) => {
             const buttonBase = h.button

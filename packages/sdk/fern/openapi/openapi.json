@@ -13520,7 +13520,7 @@
           "scale",
           "selfHosted"
         ],
-        "description": "Peal billing tier: free, pro ($29), agency ($49), scale ($99), or selfHosted ($0)."
+        "description": "Peal billing tier: free, pro ($29), agency ($49), scale ($99 plus $1 per account past 100), or selfHosted ($0)."
       },
       "SocialLoginKind": {
         "type": "string",
