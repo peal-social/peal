@@ -590,7 +590,7 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
             resolvedActor = actorOutcome.success;
           }
 
-          const isDomainRestCommand = method === "POST" && pathname.startsWith("/v1/");
+          const isRestMutation = MUTATION_METHODS.has(method) && pathname.startsWith("/v1/");
           const isDomainRpcCall =
             method === "POST" &&
             normalizedPath === "/rpc" &&
@@ -600,7 +600,7 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
           const startedAtMs = isApiLoggedPath ? requestStartedAtMs : 0;
 
           // Enforce a 2 MiB hard body limit before forwarding `/v1/*`, `/rpc`, or `/api/mcp` payloads.
-          if (isDomainRestCommand || isDomainRpcCall || isDomainMcpCall) {
+          if (isRestMutation || isDomainRpcCall || isDomainMcpCall) {
             const declaredLen = Number(request.headers["content-length"]);
             if (Number.isFinite(declaredLen) && declaredLen > MAX_DOMAIN_BODY_BYTES) {
               return yield* finishWithMetrics(

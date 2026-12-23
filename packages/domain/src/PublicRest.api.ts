@@ -12,10 +12,28 @@ import {
   PlatformCapabilityState,
   SocialPlatform,
 } from "@peal/shared/Platforms";
+import {
+  maxAltTextLength,
+  maxMediaPerPost,
+  maxPostParts,
+  maxPostTargets,
+  maxPostTextLength,
+} from "@peal/shared/PostText";
 import { TargetOptionsSchema } from "@peal/shared/TargetOptions";
 import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as Schema from "effect/Schema";
+
+// --- Request Limits ---
+
+/** Most OAuth scopes one connect session asks for. */
+const maxOAuthScopes = 100;
+
+/** Most accounts chosen at once when a connect session ends. */
+const maxSelectedAccounts = 500;
+
+/** Most parts in one multipart upload call. The largest file, 1 GiB, takes 205 parts of 5 MiB. */
+const maxMultipartUploadParts = 1000;
 
 // --- Canonical REST Error Responses ---
 
@@ -204,7 +222,11 @@ export const CreateConnectSessionPayload = Schema.Struct({
   platform: SocialPlatform,
   profileId: Schema.NonEmptyString.check(Schema.isMaxLength(128)),
   redirectUrl: Schema.NonEmptyString.check(Schema.isMaxLength(2048)),
-  scopes: Schema.optionalKey(Schema.Array(Schema.NonEmptyString)),
+  scopes: Schema.optionalKey(
+    Schema.Array(Schema.NonEmptyString.check(Schema.isMaxLength(256))).check(
+      Schema.isMaxLength(maxOAuthScopes),
+    ),
+  ),
   ttlSeconds: Schema.optionalKey(
     Schema.Int.check(Schema.isGreaterThanOrEqualTo(60), Schema.isLessThanOrEqualTo(3600)),
   ),
@@ -214,7 +236,10 @@ export const CreateConnectSessionPayload = Schema.Struct({
 });
 
 export const FinalizeConnectSessionPayload = Schema.Struct({
-  selectedAccountIds: Schema.Array(Schema.NonEmptyString).check(Schema.isMinLength(1)),
+  selectedAccountIds: Schema.Array(Schema.NonEmptyString.check(Schema.isMaxLength(256))).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(maxSelectedAccounts),
+  ),
 }).annotate({
   description: "Request payload to finalize headless page/account selection.",
   identifier: "FinalizeConnectSessionRequest",
@@ -286,6 +311,7 @@ export const InitiateMediaUploadDto = Schema.Struct({
 export const ResignMediaPartsPayload = Schema.Struct({
   partNumbers: Schema.Array(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))).check(
     Schema.isMinLength(1),
+    Schema.isMaxLength(maxMultipartUploadParts),
   ),
 }).annotate({
   description: "Part numbers requiring fresh presigned S3 upload URLs.",
@@ -296,10 +322,10 @@ export const CompleteMediaUploadPayload = Schema.Struct({
   parts: Schema.optionalKey(
     Schema.Array(
       Schema.Struct({
-        etag: Schema.NonEmptyString,
+        etag: Schema.NonEmptyString.check(Schema.isMaxLength(256)),
         partNumber: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
       }),
-    ),
+    ).check(Schema.isMaxLength(maxMultipartUploadParts)),
   ),
   sha256: Schema.optionalKey(Schema.NonEmptyString),
 }).annotate({
@@ -330,7 +356,7 @@ export const IngestMediaFromUrlPayload = Schema.Struct({
 // --- Pre-Flight Post Validation, Single-Target Retry & Human Approval ---
 
 export const ValidatePostMediaMeta = Schema.Struct({
-  altText: Schema.optionalKey(Schema.String),
+  altText: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(maxAltTextLength))),
   byteSize: Schema.Int.check(Schema.isGreaterThan(0)),
   contentType: MediaType,
   durationMs: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
@@ -341,17 +367,19 @@ export const ValidatePostMediaMeta = Schema.Struct({
 export const ValidatePostPayload = Schema.Struct({
   parts: Schema.Array(
     Schema.Struct({
-      media: Schema.optionalKey(Schema.Array(ValidatePostMediaMeta)),
-      text: Schema.String,
+      media: Schema.optionalKey(
+        Schema.Array(ValidatePostMediaMeta).check(Schema.isMaxLength(maxMediaPerPost)),
+      ),
+      text: Schema.String.check(Schema.isMaxLength(maxPostTextLength)),
     }),
-  ).check(Schema.isMinLength(1)),
+  ).check(Schema.isMinLength(1), Schema.isMaxLength(maxPostParts)),
   targets: Schema.Array(
     Schema.Struct({
       options: Schema.optionalKey(TargetOptionsSchema),
       platform: SocialPlatform,
-      targetId: Schema.NonEmptyString,
+      targetId: Schema.NonEmptyString.check(Schema.isMaxLength(256)),
     }),
-  ).check(Schema.isMinLength(1)),
+  ).check(Schema.isMinLength(1), Schema.isMaxLength(maxPostTargets)),
 }).annotate({
   description:
     "Pre-flight validation payload checked against platform text, media, disclosure, and billing rules.",
@@ -366,10 +394,17 @@ export const ValidationIssueDto = Schema.Struct({
   targetId: Schema.NonEmptyString,
 });
 
+/** Most issues, and most warnings, that one validation returns. */
+export const maxValidationDiagnostics = 500;
+
 export const ValidatePostResponseDto = Schema.Struct({
-  issues: Schema.Array(ValidationIssueDto),
+  issues: Schema.Array(ValidationIssueDto).annotate({
+    description: `What would stop the post, at most the first ${String(maxValidationDiagnostics)}.`,
+  }),
   valid: Schema.Boolean,
-  warnings: Schema.Array(ValidationIssueDto),
+  warnings: Schema.Array(ValidationIssueDto).annotate({
+    description: `What to check before publishing, at most the first ${String(maxValidationDiagnostics)}.`,
+  }),
 }).annotate({
   description: "Pre-flight validation report without mutating state or dispatching upstream calls.",
   identifier: "ValidatePostResponse",

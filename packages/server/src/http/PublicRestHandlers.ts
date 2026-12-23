@@ -18,8 +18,9 @@ import {
   ReviewPost,
   RollbackAdChange,
   SchedulePost,
+  maxValidationDiagnostics,
 } from "@peal/domain";
-import type { AdAccountSafetyDto, MemberActor } from "@peal/domain";
+import type { AdAccountSafetyDto, MemberActor, ValidatePostPayload } from "@peal/domain";
 import {
   DEFAULT_LEARNING_PHASE_WARN_DELTA_PCT,
   DEFAULT_MAX_24H_BUDGET_DELTA_PCT,
@@ -39,10 +40,17 @@ import {
   ProfileId,
   WorkspaceId,
 } from "@peal/shared/Ids";
-import { hasXLink, validatePostPart, validateTikTokDisclosures } from "@peal/shared/PostText";
+import type { SocialPlatform } from "@peal/shared/Platforms";
+import {
+  hasXLink,
+  postFormatOf,
+  validatePostPart,
+  validateTikTokDisclosures,
+} from "@peal/shared/PostText";
 import { isXPostingUnavailableOnPlan } from "@peal/shared/Pricing";
 import type { ApiScope } from "@peal/shared/Roles";
 import { roleHasCapability } from "@peal/shared/Roles";
+import type { TargetOptions } from "@peal/shared/TargetOptions";
 import { TimeZone } from "@peal/shared/TimeZone";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -724,74 +732,97 @@ interface PostValidationDiagnostic<P extends string = string> {
   readonly targetId: string;
 }
 
-const collectTargetValidationDiagnostics = <P extends Parameters<typeof validatePostPart>[0]>(
-  target: {
-    readonly options?: Parameters<typeof validatePostPart>[3];
-    readonly platform: P;
-    readonly targetId: string;
-  },
-  parts: readonly {
-    readonly media?: Parameters<typeof validatePostPart>[2];
-    readonly text: string;
-  }[],
-) => {
-  const issues: PostValidationDiagnostic<P>[] = [];
-  const warnings: PostValidationDiagnostic<P>[] = [];
+interface ValidatedPart {
+  readonly hasXLink: boolean;
+  readonly issues: ReturnType<typeof validatePostPart>;
+}
 
-  if (target.platform === "youtube") {
-    warnings.push({
-      code: "YOUTUBE_HUMAN_APPROVAL_REQUIRED",
-      message:
-        "API/MCP YouTube posts enter PendingApproval and require interactive HumanSession approval before publish.",
-      partIndex: 0,
-      platform: target.platform,
-      targetId: target.targetId,
-    });
-  }
+/**
+ * Checks each part against one platform's rules. Other requests run between two parts, so a long
+ * post cannot hold the server.
+ */
+const validateParts = (
+  platform: SocialPlatform,
+  options: TargetOptions | undefined,
+  parts: (typeof ValidatePostPayload.Type)["parts"],
+): Effect.Effect<readonly ValidatedPart[]> =>
+  Effect.forEach(
+    parts,
+    (part, partIndex) =>
+      Effect.map(Effect.yieldNow, () => ({
+        hasXLink: platform === "x" && hasXLink(part.text),
+        issues: validatePostPart(platform, part.text, part.media ?? [], options, partIndex > 0),
+      })),
+    { concurrency: 1 },
+  );
 
-  if (target.options?.platform === "tiktok") {
-    for (const issue of validateTikTokDisclosures(target.options)) {
-      issues.push({
-        code: issue.code,
-        message: issue.message,
-        partIndex: 0,
-        platform: target.platform,
-        targetId: target.targetId,
-      });
-    }
-  }
+/**
+ * Checks every part against every target. A platform and post format always give the same
+ * answer, so the parts are read once for each, however many accounts the post goes to.
+ */
+const collectPostValidation = Effect.fn(function* (
+  payload: typeof ValidatePostPayload.Type,
+  xTargetsUnavailable: boolean,
+) {
+  const issues: PostValidationDiagnostic<SocialPlatform>[] = [];
+  const warnings: PostValidationDiagnostic<SocialPlatform>[] = [];
+  const validatedParts = new Map<string, readonly ValidatedPart[]>();
 
-  for (const [partIndex, part] of parts.entries()) {
-    for (const issue of validatePostPart(
-      target.platform,
-      part.text,
-      part.media ?? [],
-      target.options,
-      partIndex > 0,
-    )) {
-      issues.push({
-        code: issue.code,
-        message: issue.message,
-        partIndex,
-        platform: target.platform,
-        targetId: target.targetId,
-      });
-    }
+  for (const { options, platform, targetId } of payload.targets) {
+    const report = (
+      list: PostValidationDiagnostic<SocialPlatform>[],
+      partIndex: number,
+      { code, message }: { readonly code: string; readonly message: string },
+    ): void => {
+      if (list.length < maxValidationDiagnostics) {
+        list.push({ code, message, partIndex, platform, targetId });
+      }
+    };
 
-    if (target.platform === "x" && hasXLink(part.text)) {
-      warnings.push({
-        code: "X_LINK_POST_COST_WARNING",
+    if (platform === "x" && xTargetsUnavailable) {
+      report(issues, 0, {
+        code: "X_POSTS_NOT_INCLUDED",
         message:
-          "X outbound link posts incur $0.20/post on X API v2 Pay-Per-Use (blocked on Peal Cloud without BYO X App).",
-        partIndex,
-        platform: target.platform,
-        targetId: target.targetId,
+          "The Free plan doesn't include X posts. Upgrade, or add your own X app in Settings → Billing.",
       });
+    }
+
+    if (platform === "youtube") {
+      report(warnings, 0, {
+        code: "YOUTUBE_HUMAN_APPROVAL_REQUIRED",
+        message:
+          "API/MCP YouTube posts enter PendingApproval and require interactive HumanSession approval before publish.",
+      });
+    }
+
+    if (options?.platform === "tiktok") {
+      for (const issue of validateTikTokDisclosures(options)) {
+        report(issues, 0, issue);
+      }
+    }
+
+    const rulesKey = `${platform}:${postFormatOf(platform, options) ?? ""}`;
+    const partResults =
+      validatedParts.get(rulesKey) ?? (yield* validateParts(platform, options, payload.parts));
+    validatedParts.set(rulesKey, partResults);
+
+    for (const [partIndex, result] of partResults.entries()) {
+      for (const issue of result.issues) {
+        report(issues, partIndex, issue);
+      }
+
+      if (result.hasXLink) {
+        report(warnings, partIndex, {
+          code: "X_LINK_POST_COST_WARNING",
+          message:
+            "X outbound link posts incur $0.20/post on X API v2 Pay-Per-Use (blocked on Peal Cloud without BYO X App).",
+        });
+      }
     }
   }
 
-  return { issues, warnings };
-};
+  return { issues, valid: issues.length === 0, warnings };
+});
 
 const partitionAnalyticsDeltaItems = (
   items: readonly {
@@ -2330,38 +2361,11 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             requiredCapability: "workspace:read",
           });
 
-          const issues: PostValidationDiagnostic<(typeof payload.targets)[number]["platform"]>[] =
-            [];
-          const warnings: PostValidationDiagnostic<(typeof payload.targets)[number]["platform"]>[] =
-            [];
-
           const xTargetsUnavailable =
             payload.targets.some((target) => target.platform === "x") &&
             (yield* isXUnavailableForWorkspace(workspaceId, request.headers));
 
-          for (const target of payload.targets) {
-            if (target.platform === "x" && xTargetsUnavailable) {
-              issues.push({
-                code: "X_POSTS_NOT_INCLUDED",
-                message:
-                  "The Free plan doesn't include X posts. Upgrade, or add your own X app in Settings → Billing.",
-                partIndex: 0,
-                platform: target.platform,
-                targetId: target.targetId,
-              });
-            }
-            const diag = collectTargetValidationDiagnostics(target, payload.parts);
-            issues.push(...diag.issues);
-            warnings.push(...diag.warnings);
-          }
-
-          return {
-            data: {
-              issues,
-              valid: issues.length === 0,
-              warnings,
-            },
-          };
+          return { data: yield* collectPostValidation(payload, xTargetsUnavailable) };
         }),
       )
       .handle("retryPostTarget", ({ params, request }) =>

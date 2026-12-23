@@ -1,6 +1,13 @@
 import * as Domain from "@alchemy.run/domain";
 import { MediaAssetId, PostId, PostTargetId, SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
 import { SocialPlatform } from "@peal/shared/Platforms";
+import {
+  maxAltTextLength,
+  maxMediaPerPost,
+  maxPostParts,
+  maxPostTargets,
+  maxPostTextLength,
+} from "@peal/shared/PostText";
 import { TargetOptionsSchema } from "@peal/shared/TargetOptions";
 import { TimeZone } from "@peal/shared/TimeZone";
 import { FinishedWebhookTarget, LiveVerificationState } from "@peal/shared/WebhookEvents";
@@ -8,6 +15,8 @@ import * as Schema from "effect/Schema";
 import { Forbidden, HumanSessionRequired } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
 
+// Posts saved before a limit existed must still load, so the limits are on the commands only
+// (`PostPartsInput`, `PostTargetsInput`), and events and state keep these open schemas.
 export const PostPart = Schema.Struct({
   altTextByMediaId: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
   mediaIds: Schema.Array(MediaAssetId),
@@ -32,6 +41,28 @@ export const PostTargetSpec = Schema.Struct({
   targetId: PostTargetId,
 });
 export type PostTargetSpec = typeof PostTargetSpec.Type;
+
+const PostTextInput = Schema.String.check(Schema.isMaxLength(maxPostTextLength));
+
+const PostPartsInput = Schema.Array(
+  Schema.Struct({
+    altTextByMediaId: Schema.optionalKey(
+      Schema.Record(Schema.String, Schema.String.check(Schema.isMaxLength(maxAltTextLength))).check(
+        Schema.isMaxProperties(maxMediaPerPost),
+      ),
+    ),
+    mediaIds: Schema.Array(MediaAssetId).check(Schema.isMaxLength(maxMediaPerPost)),
+    text: PostTextInput,
+  }),
+).check(Schema.isMaxLength(maxPostParts));
+
+const PostTargetsInput = Schema.Array(
+  Schema.Struct({
+    ...PostTargetSpec.fields,
+    firstComment: Schema.optionalKey(PostTextInput),
+    overrideParts: Schema.optionalKey(PostPartsInput),
+  }),
+).check(Schema.isMaxLength(maxPostTargets));
 
 export const TargetOutcomeStatus = Schema.Literals([
   "pending",
@@ -140,9 +171,9 @@ export class CreatePost extends Domain.Command("CreatePost", {
   events: [PostCreated],
   input: {
     idempotencyKey: Schema.NonEmptyString,
-    parts: Schema.Array(PostPart),
+    parts: PostPartsInput,
     postId: PostId,
-    targets: Schema.Array(PostTargetSpec),
+    targets: PostTargetsInput,
     title: Schema.optionalKey(PostTitle),
     workspaceId: WorkspaceId,
   },
@@ -154,9 +185,9 @@ export class CreatePost extends Domain.Command("CreatePost", {
 export class UpdatePost extends Domain.Command("UpdatePost", {
   events: [PostUpdated],
   input: {
-    parts: Schema.Array(PostPart),
+    parts: PostPartsInput,
     postId: PostId,
-    targets: Schema.Array(PostTargetSpec),
+    targets: PostTargetsInput,
     title: Schema.optionalKey(PostTitle),
     workspaceId: WorkspaceId,
   },
