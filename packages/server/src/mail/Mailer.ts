@@ -143,10 +143,16 @@ export const MailerLive: Layer.Layer<Mailer, never, ServerConfig | HttpClient.Ht
           return record;
         }
 
+        // Resend refuses a key over 256 characters, and ids and addresses alone can take more.
+        const providerKey =
+          idempotencyKey !== undefined
+            ? { idempotencyKey: yield* sha256Hex(idempotencyKey) }
+            : undefined;
+
         const response = yield* createEmail({
           from: config.emailFrom,
           html: rendered.html,
-          ...(idempotencyKey !== undefined ? { idempotencyKey } : {}),
+          ...providerKey,
           subject: rendered.subject,
           text: rendered.text,
           to,

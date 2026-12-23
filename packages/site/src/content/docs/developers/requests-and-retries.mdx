@@ -32,7 +32,7 @@ await peal.posts.schedule({
 
 Send the same `commandId` with the same input and Peal applies it once. Use a new one when the input changes, or you'll get `CommandIdReused`.
 
-`CreateWorkspace` is the exception. Peal generates the new workspace's ID, so every request creates another workspace. Check which ones you have before you send it again.
+Always send one with `CreateWorkspace`. Peal picks the new workspace's ID, so without a `commandId` every request creates another workspace, including the ones the SDKs retry for you.
 
 These endpoints use an `Idempotency-Key` header instead:
 
