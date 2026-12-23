@@ -336,13 +336,12 @@ describe("workspace dependency graph boundaries", () => {
     );
 
     const sdkConfig = readFileSync(
-      path.join(repoRoot, "packages/sdk/fern/sdk-config.yml"),
+      path.join(repoRoot, "packages/sdk/fern/generators.yml"),
       "utf-8"
     );
 
     expect(fernConfig).toContain('"organization": "peal"');
-    expect(sdkConfig).toContain("schemaVersion: sdk-config/v1");
-    expect(sdkConfig).toContain("environmentVariable: PEAL_API_KEY");
+    expect(sdkConfig).toContain("env: PEAL_API_KEY");
     expect(sdkConfig).toContain("peal-social/peal-typescript-sdk");
     expect(sdkConfig).toContain("peal-social/peal-python-sdk");
     expect(

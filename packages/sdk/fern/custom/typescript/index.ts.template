@@ -1,14 +1,12 @@
-export * as Peal from "./api";
-
-export type { BaseClientOptions, BaseRequestOptions } from "./BaseClient";
-export { PealError, PealTimeoutError } from "./errors";
-export { PealEnvironment } from "./http/environment";
-export * from "./exports";
-export { logging } from "./exports";
-export { PealClient, PealWebhooksClient } from "./wrapper/PealClient";
+export * as Peal from "./api/index.js";
+export type { BaseClientOptions, BaseRequestOptions } from "./BaseClient.js";
+export { PealEnvironment } from "./environments.js";
+export { PealError, PealTimeoutError } from "./errors/index.js";
+export * from "./exports.js";
+export { PealClient, PealWebhooksClient } from "./wrapper/PealClient.js";
 export {
   PealWebhookVerificationError,
   type StandardWebhookHeaders,
   type VerifiedPealWebhookEvent,
   type VerifyWebhookOptions,
-} from "./wrapper/webhooks";
+} from "./wrapper/webhooks.js";

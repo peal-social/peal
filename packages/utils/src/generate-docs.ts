@@ -983,7 +983,7 @@ const extractClientEnvVars = (rootDir: string): readonly string[] => {
   );
 
   const pySdkSource = readFileSync(
-    path.join(rootDir, "packages/sdk/fern/custom/python/wrapper.py"),
+    path.join(rootDir, "packages/sdk/fern/custom/python/client.py"),
     "utf-8"
   );
 

@@ -2,7 +2,8 @@
 # Their source is packages/sdk/fern/custom/typescript in peal-social/peal.
 
 .fernignore
+AGENTS.md
+LICENSE
 src/index.ts
 src/wrapper/
-tests/unit/custom/
-LICENSE
+tests/custom/

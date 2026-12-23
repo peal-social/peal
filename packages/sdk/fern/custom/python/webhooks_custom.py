@@ -12,14 +12,20 @@ import hmac
 import json
 import math
 import time
-from typing import Any, Dict, Mapping, Optional
+from typing import Any, Dict, Iterable, Optional, Protocol, Tuple
+
+
+class WebhookHeaders(Protocol):
+    """A dictionary, or the headers object of Flask, FastAPI, Django or httpx."""
+
+    def items(self) -> Iterable[Tuple[str, str]]: ...
 
 
 class PealWebhookVerificationError(ValueError):
     """Raised when a Peal Standard Webhooks delivery fails verification."""
 
 
-def _get_header(headers: Mapping[str, str], name: str) -> Optional[str]:
+def _get_header(headers: WebhookHeaders, name: str) -> Optional[str]:
     target = name.lower()
     for key, value in headers.items():
         if key.lower() == target:
@@ -46,7 +52,7 @@ def _decode_secret_bytes(secret: str) -> bytes:
 
 def verify_standard_webhook_signature(
     raw_body: str,
-    headers: Mapping[str, str],
+    headers: WebhookHeaders,
     secret: str,
     *,
     now_seconds: Optional[int] = None,
@@ -119,7 +125,7 @@ def verify_standard_webhook_signature(
 
 def construct_standard_webhook_event(
     raw_body: str,
-    headers: Mapping[str, str],
+    headers: WebhookHeaders,
     secret: str,
     *,
     now_seconds: Optional[int] = None,

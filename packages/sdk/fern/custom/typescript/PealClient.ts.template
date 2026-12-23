@@ -1,12 +1,12 @@
-import { PealClient as GeneratedPealClient } from "../Client";
-import { WebhooksClient } from "../api/resources/webhooks";
+import { PealClient as GeneratedPealClient } from "../Client.js";
+import { WebhooksClient } from "../api/resources/webhooks/client/Client.js";
 import {
   constructStandardWebhookEvent,
   verifyStandardWebhookSignature,
   type StandardWebhookHeaders,
   type VerifiedPealWebhookEvent,
   type VerifyWebhookOptions,
-} from "./webhooks";
+} from "./webhooks.js";
 
 const readEnv = (name: string): string | undefined => {
   if (typeof process === "undefined") {

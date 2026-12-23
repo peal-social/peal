@@ -1,0 +1,183 @@
+# yaml-language-server: $schema=https://schema.buildwithfern.dev/generators-yml.json
+
+# OpenAPI 3.1.0 exported from `@peal/domain` with `bun run openapi:export`.
+api:
+  auth: bearerAuth
+  specs:
+    - openapi: ./openapi/openapi.json
+      settings:
+        idiomatic-request-names: true
+        # Path parameters are positional: `client.posts.get("ws_northstar")`.
+        inline-path-parameters: false
+        prefer-undiscriminated-unions-with-literals: true
+
+auth-schemes:
+  bearerAuth:
+    scheme: bearer
+    token:
+      name: token
+      env: PEAL_API_KEY
+
+readme:
+  apiName: Peal
+  apiReferenceLink: https://peal.social/docs/sdk-and-api
+  introduction: |
+    Official Apache-2.0 SDK for **Peal** — the open-source social media scheduling (LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, Bluesky) and Meta/Google Ads control plane for teams and AI agents.
+
+    Set `PEAL_API_KEY` in your environment (or pass `token` to the client constructor), and point `baseUrl` / `base_url` at your own instance when self-hosting.
+  defaultEndpoint:
+    method: POST
+    path: /v1/CreatePost
+  customSections:
+    - title: Read your own writes
+      language: typescript
+      content: |
+        Every write returns a receipt. Pass its `stream` and `version` to a read to be sure the result includes that write:
+
+        ```typescript
+        const receipt = await client.posts.create({ input });
+
+        const view = await client.posts.get("ws_northstar", {
+          stream: receipt.stream,
+          version: receipt.version,
+        });
+        ```
+    - title: Read your own writes
+      language: python
+      content: |
+        Every write returns a receipt. Pass its `stream` and `version` to a read to be sure the result includes that write:
+
+        ```python
+        receipt = client.posts.create(input=post)
+
+        view = client.posts.get(
+            "ws_northstar",
+            stream=receipt.stream,
+            version=receipt.version,
+        )
+        ```
+    - title: Verify webhooks
+      language: typescript
+      content: |
+        Check that a request came from Peal before you use it. Pass the raw body, before any JSON parsing:
+
+        ```typescript
+        const event = await client.webhooks.constructEvent(
+          await request.text(),
+          request.headers,
+          process.env.PEAL_WEBHOOK_SECRET ?? "",
+        );
+        ```
+
+        It throws `PealWebhookVerificationError` if the signature is wrong or the request is more than five minutes old.
+    - title: Verify webhooks
+      language: python
+      content: |
+        Check that a request came from Peal before you use it. Pass the raw body, before any JSON parsing:
+
+        ```python
+        event = client.webhooks.construct_event(
+            request.get_data(as_text=True),
+            request.headers,
+            os.environ["PEAL_WEBHOOK_SECRET"],
+        )
+        ```
+
+        It raises `PealWebhookVerificationError` if the signature is wrong or the request is more than five minutes old.
+    - title: Ad changes need a person
+      language: typescript
+      content: |
+        An API key can propose an ad change with `client.ads.proposeChange`. Approving, rejecting and rolling back need a signed-in person, so those calls fail with a `403` for an API key.
+    - title: Ad changes need a person
+      language: python
+      content: |
+        An API key can propose an ad change with `client.ads.propose_change`. Approving, rejecting and rolling back need a signed-in person, so those calls fail with a `403` for an API key.
+    - title: Use a self-hosted server
+      language: typescript
+      content: |
+        Set `PEAL_BASE_URL`, or pass the address:
+
+        ```typescript
+        const client = new PealClient({ baseUrl: "https://peal.example.com" });
+        ```
+    - title: Use a self-hosted server
+      language: python
+      content: |
+        Set `PEAL_BASE_URL`, or pass the address:
+
+        ```python
+        client = Peal(base_url="https://peal.example.com")
+        ```
+
+# The version of a release comes from `--version` in the "Generate Fern SDKs" workflow.
+groups:
+  typescript:
+    generators:
+      - name: fernapi/fern-typescript-sdk
+        version: 3.111.1
+        output:
+          location: npm
+          package-name: "@peal-social/sdk"
+          token: ${NPM_TOKEN}
+        github:
+          repository: peal-social/peal-typescript-sdk
+          mode: pull-request
+          license: Apache-2.0
+        config:
+          namespaceExport: Peal
+          allowCustomFetcher: true
+          allowExtraFields: true
+          defaultTimeoutInSeconds: 60
+          enableInlineTypes: false
+          fetchSupport: native
+          generateSubpackageExports: true
+          generateWireTests: true
+          inlinePathParameters: false
+          noSerdeLayer: true
+          packageManager: pnpm
+          testFramework: vitest
+          packageJson:
+            description: Official Peal SDK for scheduling social media posts and managing Meta and Google Ads.
+            homepage: https://peal.social/docs/developers/typescript
+            keywords: [peal, social-media, scheduler, meta-ads, google-ads]
+
+  python:
+    generators:
+      - name: fernapi/fern-python-sdk
+        version: 5.45.0
+        output:
+          location: pypi
+          package-name: peal-social
+          username: ${PYPI_USERNAME}
+          password: ${PYPI_PASSWORD}
+          metadata:
+            description: Official Peal SDK for scheduling social media posts and managing Meta and Google Ads.
+            keywords: [peal, social-media, scheduler, meta-ads, google-ads]
+            homepage-link: https://peal.social
+            documentation-link: https://peal.social/docs/developers/python
+            authors:
+              - name: Peal Team
+                email: hello@peal.social
+        github:
+          repository: peal-social/peal-python-sdk
+          mode: pull-request
+          license: Apache-2.0
+        config:
+          package_name: peal_social
+          # `client.py` is hand-written and extends the generated `base_client.py`.
+          client:
+            class_name: BasePeal
+            filename: base_client.py
+            exported_class_name: Peal
+            exported_filename: client.py
+          additional_init_exports:
+            - from: webhooks_custom
+              imports: [PealWebhookVerificationError]
+          enable_wire_tests: true
+          follow_redirects_by_default: true
+          pydantic_config:
+            # A new enum value or field from the API must not break an older SDK.
+            skip_validation: true
+          stream_abstraction: true
+          timeout_in_seconds: 60
+          use_typeddict_requests: true

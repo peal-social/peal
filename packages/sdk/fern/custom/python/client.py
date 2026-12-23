@@ -1,6 +1,6 @@
 """The public `Peal` and `AsyncPeal` clients.
 
-They extend the generated clients with the `PEAL_BASE_URL` environment variable and
+They extend the clients in `base_client.py`, which Fern generates, with the `PEAL_BASE_URL` environment variable and
 webhook signature checks. Everything else comes from the generated code.
 """
 
@@ -8,13 +8,13 @@ from __future__ import annotations
 
 import functools
 import os
-from typing import TYPE_CHECKING, Any, Dict, Mapping
+from typing import TYPE_CHECKING, Any, Dict, Optional
 
-from .client import AsyncPeal as GeneratedAsyncPeal
-from .client import Peal as GeneratedPeal
+from .base_client import AsyncBasePeal, BasePeal
 from .webhooks.client import AsyncWebhooksClient, WebhooksClient
 from .webhooks_custom import (
     PealWebhookVerificationError,
+    WebhookHeaders,
     construct_standard_webhook_event,
     verify_standard_webhook_signature,
 )
@@ -50,7 +50,7 @@ class _WebhookSignatures:
     def verify_signature(
         self,
         raw_body: str,
-        headers: Mapping[str, str],
+        headers: WebhookHeaders,
         secret: str,
         *,
         tolerance_seconds: int = 300,
@@ -63,7 +63,7 @@ class _WebhookSignatures:
     def construct_event(
         self,
         raw_body: str,
-        headers: Mapping[str, str],
+        headers: WebhookHeaders,
         secret: str,
         *,
         tolerance_seconds: int = 300,
@@ -85,35 +85,38 @@ class AsyncPealWebhooksClient(_WebhookSignatures, AsyncWebhooksClient):
     """Webhook endpoints, plus signature checks. The signature checks are not awaited."""
 
 
-class Peal(GeneratedPeal):
+class Peal(BasePeal):
     """The Peal API client. Reads `PEAL_API_KEY` and `PEAL_BASE_URL` from the environment."""
+
+    _peal_webhooks: Optional[PealWebhooksClient] = None
 
     # Type checkers read the generated signature, so new options need no change here.
     if not TYPE_CHECKING:
 
-        @functools.wraps(GeneratedPeal.__init__)
+        @functools.wraps(BasePeal.__init__)
         def __init__(self, **options):
             super().__init__(**_with_env_base_url(options))
 
     @property
     def webhooks(self) -> PealWebhooksClient:
-        client = super().webhooks
-        # The generated getter copies the transport settings and caches the instance.
-        client.__class__ = PealWebhooksClient
-        return client  # type: ignore[return-value]
+        if self._peal_webhooks is None:
+            self._peal_webhooks = PealWebhooksClient(client_wrapper=self._client_wrapper)
+        return self._peal_webhooks
 
 
-class AsyncPeal(GeneratedAsyncPeal):
+class AsyncPeal(AsyncBasePeal):
     """The async Peal API client. Reads the same environment variables as `Peal`."""
+
+    _peal_webhooks: Optional[AsyncPealWebhooksClient] = None
 
     if not TYPE_CHECKING:
 
-        @functools.wraps(GeneratedAsyncPeal.__init__)
+        @functools.wraps(AsyncBasePeal.__init__)
         def __init__(self, **options):
             super().__init__(**_with_env_base_url(options))
 
     @property
     def webhooks(self) -> AsyncPealWebhooksClient:
-        client = super().webhooks
-        client.__class__ = AsyncPealWebhooksClient
-        return client  # type: ignore[return-value]
+        if self._peal_webhooks is None:
+            self._peal_webhooks = AsyncPealWebhooksClient(client_wrapper=self._client_wrapper)
+        return self._peal_webhooks

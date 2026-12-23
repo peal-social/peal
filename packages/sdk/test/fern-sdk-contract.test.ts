@@ -34,6 +34,12 @@ const sdkDir = path.resolve(import.meta.dirname, "..");
 const OpenApiParameterSchema = Schema.Struct({
   in: Schema.String,
   name: Schema.String,
+  schema: Schema.optional(
+    Schema.Struct({
+      $ref: Schema.optional(Schema.String),
+      type: Schema.optional(Schema.String),
+    })
+  ),
 });
 
 const OpenApiOperationSchema = Schema.Struct({
@@ -90,59 +96,37 @@ const OpenApiContractSchema = Schema.fromJsonString(
   })
 );
 
-const SdkConfigEndpointRefSchema = Schema.Struct({
-  method: Schema.Literals(["GET", "POST", "PUT", "PATCH", "DELETE"]),
-  path: Schema.String,
-  stream: Schema.optional(Schema.Boolean),
+const GeneratorSchema = Schema.Struct({
+  github: Schema.Struct({ repository: Schema.String }),
+  name: Schema.String,
+  output: Schema.Struct({ "package-name": Schema.String }),
+  version: Schema.String,
 });
 
-const SdkConfigSchema = Schema.Struct({
+const GeneratorsConfigSchema = Schema.Struct({
   api: Schema.Struct({
-    auth: Schema.Struct({
-      schemes: Schema.Array(
-        Schema.Struct({
-          environmentVariable: Schema.String,
-          id: Schema.String,
-          type: Schema.String,
-        })
-      ),
-    }),
-    baseUrl: Schema.String,
-    defaultEnvironment: Schema.String,
-  }),
-  apiVersion: Schema.String,
-  docs: Schema.Struct({
-    readme: Schema.Struct({
-      defaultEndpoint: SdkConfigEndpointRefSchema,
-      features: Schema.Record(
-        Schema.String,
-        Schema.Array(SdkConfigEndpointRefSchema)
-      ),
-    }),
-  }),
-  schemaVersion: Schema.Literal("sdk-config/v1"),
-  sdkName: Schema.String,
-  sdkVersion: Schema.String,
-  source: Schema.Struct({
-    apiImportSettings: Schema.Struct({
-      ignoreTags: Schema.optional(Schema.Boolean),
-    }),
     specs: Schema.Array(
       Schema.Struct({
-        id: Schema.String,
-        path: Schema.String,
-        type: Schema.Literal("openapi"),
+        openapi: Schema.String,
+        settings: Schema.Struct({
+          "ignore-tags": Schema.optional(Schema.Boolean),
+        }),
       })
     ),
   }),
-  targets: Schema.Array(
-    Schema.Struct({
-      language: Schema.Literals(["typescript", "python"]),
-      package: Schema.Struct({
-        packageName: Schema.String,
-      }),
-    })
+  "auth-schemes": Schema.Struct({
+    bearerAuth: Schema.Struct({ token: Schema.Struct({ env: Schema.String }) }),
+  }),
+  groups: Schema.Record(
+    Schema.String,
+    Schema.Struct({ generators: Schema.Array(GeneratorSchema) })
   ),
+  readme: Schema.Struct({
+    defaultEndpoint: Schema.Struct({
+      method: Schema.Literals(["GET", "POST", "PUT", "PATCH", "DELETE"]),
+      path: Schema.String,
+    }),
+  }),
 });
 
 const collectAllSchemaRefs = (rawJson: string): readonly string[] => {
@@ -299,93 +283,68 @@ describe("Fern SDK & OpenAPI 3.1.0 contract quality", () => {
     expect(duplicates).toStrictEqual([]);
   });
 
-  it("validates packages/sdk/fern/sdk-config.yml alignment against the exported OpenAPI 3.1.0 spec", () => {
+  it("types stream events as their payload and query parameters as their real types", () => {
+    const { doc, raw } = loadOpenApiDoc();
+
+    const parameters = Object.values(doc.paths).flatMap(
+      (item) => item.get?.parameters ?? []
+    );
+
+    const typeOf = (name: string) =>
+      new Set(
+        parameters
+          .filter((param) => param.in === "query" && param.name === name)
+          .map((param) => param.schema?.type ?? param.schema?.$ref)
+      );
+
+    expect(typeOf("limit")).toEqual(new Set(["integer"]));
+    expect(typeOf("platform")).toEqual(
+      new Set(["#/components/schemas/SocialPlatform"])
+    );
+    expect(typeOf("network")).toEqual(
+      new Set(["#/components/schemas/AdNetwork"])
+    );
+    // An envelope here would type every SDK stream event as `{ event, data }`.
+    expect(raw).not.toContain('"contentSchema"');
+  });
+
+  it("keeps generators.yml in line with the exported OpenAPI spec", () => {
     const { doc } = loadOpenApiDoc();
 
-    const sdkConfigRaw = readFileSync(
-      path.join(sdkDir, "fern/sdk-config.yml"),
-      "utf-8"
+    const config = Schema.decodeUnknownSync(GeneratorsConfigSchema)(
+      Bun.YAML.parse(
+        readFileSync(path.join(sdkDir, "fern/generators.yml"), "utf-8")
+      )
     );
 
-    const sdkConfig = Schema.decodeUnknownSync(SdkConfigSchema)(
-      Bun.YAML.parse(sdkConfigRaw)
-    );
+    expect(config["auth-schemes"].bearerAuth.token.env).toBe("PEAL_API_KEY");
 
-    expect(sdkConfig.sdkName).toBe("Peal");
-    expect(sdkConfig.sdkVersion).toMatch(
-      /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u
-    );
-    expect(sdkConfig.api.auth.schemes[0]?.environmentVariable).toBe(
-      "PEAL_API_KEY"
-    );
-
-    // Ignoring tags makes Fern put every endpoint on the root client, where the
-    // `get`, `list` and `watch` methods collide and neither SDK compiles.
-    expect(sdkConfig.source.apiImportSettings.ignoreTags ?? false).toBe(false);
-
-    const productionServer = doc.servers.find(
-      (server) =>
-        server["x-fern-server-name"] === sdkConfig.api.defaultEnvironment
-    );
-
-    expect(productionServer?.url).toBe(sdkConfig.api.baseUrl);
-
-    for (const spec of sdkConfig.source.specs) {
-      const resolvedSpec = path.resolve(sdkDir, "fern", spec.path);
-
-      expect(existsSync(resolvedSpec), spec.path).toBe(true);
+    for (const spec of config.api.specs) {
+      expect(existsSync(path.resolve(sdkDir, "fern", spec.openapi))).toBe(true);
+      // Ignoring tags puts every endpoint on the root client, where the `get`,
+      // `list` and `watch` methods collide and neither SDK compiles.
+      expect(spec.settings["ignore-tags"] ?? false).toBe(false);
     }
 
-    const assertEndpointInSpec = (endpoint: {
-      readonly method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
-      readonly path: string;
-      readonly stream?: boolean | undefined;
-    }) => {
-      const pathItem = doc.paths[endpoint.path];
+    const { path: readmePath } = config.readme.defaultEndpoint;
 
-      expect(
-        pathItem,
-        `Missing path ${endpoint.path} in OpenAPI`
-      ).toBeDefined();
+    expect(doc.paths[readmePath]?.post, readmePath).toBeDefined();
 
-      const methodMap = {
-        DELETE: pathItem?.delete,
-        GET: pathItem?.get,
-        PATCH: pathItem?.patch,
-        POST: pathItem?.post,
-        PUT: pathItem?.put,
-      } as const;
+    const targets = Object.values(config.groups)
+      .flatMap((group) => group.generators)
+      .map((generator) => [
+        generator.name,
+        generator.output["package-name"],
+        generator.github.repository,
+      ]);
 
-      const op = methodMap[endpoint.method];
-
-      expect(
-        op,
-        `Missing ${endpoint.method} ${endpoint.path} in OpenAPI`
-      ).toBeDefined();
-
-      if (endpoint.stream === true) {
-        expect(op?.["x-fern-streaming"]).toEqual({ format: "sse" });
-      }
-    };
-
-    assertEndpointInSpec(sdkConfig.docs.readme.defaultEndpoint);
-
-    for (const featureEndpoints of Object.values(
-      sdkConfig.docs.readme.features
-    )) {
-      for (const endpoint of featureEndpoints) {
-        assertEndpointInSpec(endpoint);
-      }
-    }
-
-    const targetPackages = sdkConfig.targets.map((target) => ({
-      language: target.language,
-      packageName: target.package.packageName,
-    }));
-
-    expect(targetPackages).toEqual([
-      { language: "typescript", packageName: "@peal-social/sdk" },
-      { language: "python", packageName: "peal-social" },
+    expect(targets).toEqual([
+      [
+        "fernapi/fern-typescript-sdk",
+        "@peal-social/sdk",
+        "peal-social/peal-typescript-sdk",
+      ],
+      ["fernapi/fern-python-sdk", "peal-social", "peal-social/peal-python-sdk"],
     ]);
   });
 

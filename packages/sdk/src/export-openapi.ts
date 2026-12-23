@@ -1461,6 +1461,12 @@ const enrichRequestBody = (
   };
 };
 
+const SseEnvelopeSchema = Schema.Struct({
+  properties: Schema.Struct({
+    data: Schema.Struct({ contentSchema: JsonRecordSchema }),
+  }),
+});
+
 const enrichResponses = (
   responses: OpenApiOperation["responses"],
   commandName: string | undefined,
@@ -1469,6 +1475,27 @@ const enrichResponses = (
 ): OpenApiOperation["responses"] => {
   const existing200 = responses["200"];
   const json200 = existing200?.content?.["application/json"];
+  const sse200 = existing200?.content?.["text/event-stream"];
+
+  // Effect describes a stream as `{ event, id, data }`, with the payload as a JSON string.
+  // Fern reads the schema as the payload itself, so without this the SDKs type every
+  // update as the envelope instead of `{ state, cursor, position }`.
+  if (existing200 !== undefined && sse200 !== undefined) {
+    const envelope = Schema.decodeUnknownSync(SseEnvelopeSchema)(sse200.schema);
+
+    return {
+      ...responses,
+      "200": {
+        ...existing200,
+        content: {
+          "text/event-stream": {
+            ...sse200,
+            schema: { ...envelope.properties.data.contentSchema },
+          },
+        },
+      },
+    };
+  }
 
   if (existing200 === undefined || json200 === undefined) {
     return responses;
@@ -1548,6 +1575,20 @@ const enrichResponses = (
   };
 };
 
+/** Query parameters arrive as strings, so Effect exports them all as `string`. */
+const queryParameterSchemas = new Map<string, Record<string, Schema.Json>>([
+  ["limit", { minimum: 1, type: "integer" }],
+  ["network", { $ref: "#/components/schemas/AdNetwork" }],
+  ["platform", { $ref: "#/components/schemas/SocialPlatform" }],
+  [
+    "version",
+    {
+      description: "The `version` from a write's receipt.",
+      type: "integer",
+    },
+  ],
+]);
+
 const enrichOperation = (
   routePath: string,
   operation: OpenApiOperation,
@@ -1560,18 +1601,14 @@ const enrichOperation = (
   const parameters = withoutEmptySecurity.parameters.map((param) => {
     const description = parameterDescriptions.get(param.name);
 
-    if (param.name === "version") {
-      return {
-        ...param,
-        description: description ?? "The `version` from a write's receipt.",
-        schema: {
-          description: "The `version` from a write's receipt.",
-          type: "integer",
-        },
-      };
-    }
+    const querySchema = queryParameterSchemas.get(param.name);
 
-    return description === undefined ? param : { ...param, description };
+    const typed =
+      param.in === "query" && querySchema !== undefined
+        ? { ...param, schema: querySchema }
+        : param;
+
+    return description === undefined ? typed : { ...typed, description };
   });
 
   const commandName = extractCommandName(routePath);
