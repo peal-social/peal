@@ -15,6 +15,7 @@ import * as Schema from "effect/Schema";
 import { registerLocalMediaResolver } from "../adapters/social/MediaFetch.ts";
 import { AuthService } from "../auth/AuthService.ts";
 import { PEAL_OAUTH_SCOPES, PealBetterAuth } from "../auth/EnterpriseAuth.ts";
+import type { OAuthGrant, OAuthGrantOwner } from "../auth/OAuthGrants.ts";
 import { processStripeWebhook } from "../billing/StripeWebhook.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import type {
@@ -41,6 +42,7 @@ import {
   readBoundedRequestText,
   recordOwnerAudit,
   requireHumanOwnerActor,
+  requireSignedInHumanActor,
   requireWorkspaceMemberActor,
 } from "./HttpHelpers.ts";
 
@@ -362,6 +364,25 @@ const defaultScimConfig = (workspaceId: string, apiUrl: string): EnterpriseScimR
     workspaceId,
   };
 };
+
+const oauthGrantsResponse = (
+  grants: readonly OAuthGrant[],
+): HttpServerResponse.HttpServerResponse =>
+  HttpServerResponse.jsonUnsafe({
+    grants: grants.map((grant) => ({
+      clientId: grant.clientId,
+      clientName: grant.clientName,
+      createdAtIso:
+        grant.createdAtMs !== null
+          ? DateTime.formatIso(DateTime.makeUnsafe(grant.createdAtMs))
+          : null,
+      id: grant.id,
+      memberEmail: grant.memberEmail,
+      scopes: grant.scopes,
+      selfRegistered: grant.selfRegistered,
+      workspaceId: grant.workspaceId,
+    })),
+  });
 
 const clientIpHeader = (request: HttpServerRequest.HttpServerRequest): string =>
   request.headers["x-forwarded-for"] ?? "127.0.0.1";
@@ -1647,6 +1668,101 @@ export const EnterpriseRoutes = HttpRouter.use(
 
         return HttpServerResponse.jsonUnsafe({ appId, deleted: true });
       }).pipe(
+        Effect.catch((res) => Effect.succeed(res)),
+        withRouteServices,
+      ),
+    );
+
+    // Grants given on the consent page: a person's own, and for owners every agent in the workspace.
+    const listGrants = (owner: OAuthGrantOwner) =>
+      betterAuth.listOAuthGrants(owner).pipe(
+        Effect.mapBoth({
+          onFailure: (err) => HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 502 }),
+          onSuccess: oauthGrantsResponse,
+        }),
+      );
+
+    const revokeGrant = (grantId: string, userId: string, owner: OAuthGrantOwner) =>
+      Effect.gen(function* () {
+        const revoked = yield* betterAuth
+          .revokeOAuthGrant(grantId, owner)
+          .pipe(
+            Effect.mapError((err) =>
+              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 502 }),
+            ),
+          );
+        if (revoked === null) {
+          return HttpServerResponse.jsonUnsafe(
+            { error: "Connected app not found" },
+            { status: 404 },
+          );
+        }
+
+        yield* recordOwnerAudit({
+          action: "oauth_grant.revoked",
+          category: "keys",
+          metadata: { clientId: revoked.clientId, grantId },
+          store,
+          targetId: grantId,
+          userId,
+          workspaceId: revoked.workspaceId,
+        });
+
+        return HttpServerResponse.jsonUnsafe({ grantId, status: "revoked" });
+      });
+
+    const workspaceGrantOwner = (request: HttpServerRequest.HttpServerRequest) =>
+      Effect.gen(function* () {
+        const params = yield* HttpRouter.params;
+        const workspaceId = params["workspaceId"] ?? "";
+        const { actor, isOwner, userId } = yield* requireWorkspaceMemberActor(
+          request.headers,
+          workspaceId,
+        );
+        if (actor._tag !== "Member" || actor.via._tag !== "Session") {
+          return yield* Effect.fail(
+            HttpServerResponse.jsonUnsafe(
+              { error: "Interactive human session required" },
+              { status: 403 },
+            ),
+          );
+        }
+        const owner: OAuthGrantOwner = isOwner ? { workspaceId } : { userId, workspaceId };
+
+        return { grantId: params["grantId"] ?? "", owner, userId };
+      });
+
+    yield* router.add("GET", "/api/oauth-grants", (request) =>
+      requireSignedInHumanActor(request.headers).pipe(
+        Effect.flatMap(({ userId }) => listGrants({ userId })),
+        Effect.catch((res) => Effect.succeed(res)),
+        withRouteServices,
+      ),
+    );
+
+    yield* router.add("DELETE", "/api/oauth-grants/:grantId", (request) =>
+      Effect.gen(function* () {
+        const params = yield* HttpRouter.params;
+        const { userId } = yield* requireSignedInHumanActor(request.headers);
+
+        return yield* revokeGrant(params["grantId"] ?? "", userId, { userId });
+      }).pipe(
+        Effect.catch((res) => Effect.succeed(res)),
+        withRouteServices,
+      ),
+    );
+
+    yield* router.add("GET", "/api/enterprise/:workspaceId/oauth-grants", (request) =>
+      workspaceGrantOwner(request).pipe(
+        Effect.flatMap(({ owner }) => listGrants(owner)),
+        Effect.catch((res) => Effect.succeed(res)),
+        withRouteServices,
+      ),
+    );
+
+    yield* router.add("DELETE", "/api/enterprise/:workspaceId/oauth-grants/:grantId", (request) =>
+      workspaceGrantOwner(request).pipe(
+        Effect.flatMap(({ grantId, owner, userId }) => revokeGrant(grantId, userId, owner)),
         Effect.catch((res) => Effect.succeed(res)),
         withRouteServices,
       ),

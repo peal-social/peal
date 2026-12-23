@@ -1428,11 +1428,24 @@ describe("EnterpriseAuth fail-closed client verification, strict revocation, and
           const hashedOpaque = yield* sha256Base64UrlUnpadded(rawOpaque);
           yield* Effect.promise(async () => {
             const ctx = await betterAuth.auth.$context;
+            const grantedAt = new Date();
             await ctx.adapter.create({
               data: {
                 clientId: appReg.clientId,
-                createdAt: new Date(),
+                createdAt: grantedAt,
+                referenceId: "ws_keep_me",
+                scopes: ["workspace:read"],
+                updatedAt: grantedAt,
+                userId,
+              },
+              model: "oauthConsent",
+            });
+            await ctx.adapter.create({
+              data: {
+                clientId: appReg.clientId,
+                createdAt: grantedAt,
                 expiresAt: new Date(Date.now() + 3_600_000),
+                referenceId: "ws_keep_me",
                 scopes: ["workspace:read"],
                 token: hashedOpaque,
                 userId,

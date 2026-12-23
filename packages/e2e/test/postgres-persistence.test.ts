@@ -1763,11 +1763,24 @@ describePostgres(
                 yield* Effect.promise(async () => {
                   const baCtx = await betterAuth.auth.$context;
 
+                  const grantedAt = new Date();
                   await baCtx.adapter.create({
                     data: {
                       clientId: dcrBody.client_id,
-                      createdAt: new Date(),
+                      createdAt: grantedAt,
+                      referenceId: `ws_pg_oauth_${suffix}`,
+                      scopes: ["workspace:read"],
+                      updatedAt: grantedAt,
+                      userId: realUserId,
+                    },
+                    model: "oauthConsent",
+                  });
+                  await baCtx.adapter.create({
+                    data: {
+                      clientId: dcrBody.client_id,
+                      createdAt: grantedAt,
                       expiresAt: new Date(Date.now() + 3_600_000),
+                      referenceId: `ws_pg_oauth_${suffix}`,
                       scopes: ["workspace:read"],
                       token: hashedPgOpaque,
                       userId: realUserId,

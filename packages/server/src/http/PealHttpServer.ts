@@ -71,6 +71,7 @@ const EXACT_METRIC_ROUTES = new Set([
   "/api/config",
   "/api/mcp",
   "/api/media/presign",
+  "/api/oauth-grants",
   "/api/oauth/providers",
   "/api/session",
   "/api/webhooks/resend",
@@ -87,6 +88,7 @@ const ENTERPRISE_ROUTE_SECTIONS = new Set([
   "audit-logs",
   "developer-logs",
   "oauth-apps",
+  "oauth-grants",
   "saml",
   "scim",
   "webhooks",
@@ -160,6 +162,10 @@ export const normalizeHttpRoute = (pathname: string): string => {
   }
   if (clean.startsWith("/api/auth/")) {
     return "/api/auth/*";
+  }
+
+  if (clean.startsWith("/api/oauth-grants/")) {
+    return "/api/oauth-grants/:grantId";
   }
 
   if (clean.startsWith("/api/oauth/")) {

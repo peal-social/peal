@@ -128,6 +128,7 @@
       "dependencies": {
         "@alchemy.run/domain": "2.0.0-beta.88",
         "@alchemy.run/effect-cluster": "2.0.0-beta.88",
+        "@better-auth/core": "1.7.30",
         "@better-auth/oauth-provider": "1.7.30",
         "@better-auth/scim": "1.7.30",
         "@better-auth/sso": "1.7.30",

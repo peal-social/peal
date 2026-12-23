@@ -41,6 +41,17 @@ import { releasePostgresAdvisoryLock } from "../shared/AdvisoryLock.ts";
 import { stripTrailingSlashes, toMs } from "../shared/ServerHelpers.ts";
 import type { PostHogServiceShape } from "../telemetry/PostHogService.ts";
 import { extractPostHogSessionId, PostHogService } from "../telemetry/PostHogService.ts";
+import type { OAuthGrant, OAuthGrantKey, OAuthGrantOwner } from "./OAuthGrants.ts";
+import {
+  consentReferenceId,
+  deleteOAuthGrants,
+  findOAuthGrant,
+  listOAuthGrants as listStoredOAuthGrants,
+  OAUTH_WORKSPACE_CLAIM,
+  oauthGrants,
+  revokeOAuthGrant as revokeStoredOAuthGrant,
+  splitScopes,
+} from "./OAuthGrants.ts";
 
 const USER_CLEANUP_RETRY_SCHEDULE = Schedule.exponential("100 millis").pipe(
   Schedule.upTo({ times: 3 }),
@@ -198,14 +209,25 @@ const SessionUserSchema = Schema.Struct({
 const JwtOAuthClaimsSchema = Schema.Struct({
   azp: Schema.optional(Schema.String),
   client_id: Schema.optional(Schema.String),
+  iat: Schema.optional(Schema.Finite),
   scope: Schema.optional(Schema.String),
   sid: Schema.optional(Schema.String),
   sub: Schema.optional(Schema.String),
+  [OAUTH_WORKSPACE_CLAIM]: Schema.optional(Schema.String),
+});
+
+const jwtGrantKey = (claims: typeof JwtOAuthClaimsSchema.Type): OAuthGrantKey => ({
+  clientId: claims.azp ?? claims.client_id ?? "",
+  issuedAtMs: claims.iat !== undefined ? claims.iat * 1000 : null,
+  userId: claims.sub ?? "",
+  workspaceId: claims[OAUTH_WORKSPACE_CLAIM],
 });
 
 const OAuthAccessTokenRowSchema = Schema.Struct({
   clientId: Schema.optional(Schema.NullOr(Schema.String)),
+  createdAt: Schema.optional(Schema.NullOr(Schema.Union([Schema.Date, Schema.String]))),
   expiresAt: Schema.optional(Schema.NullOr(Schema.Union([Schema.Date, Schema.String]))),
+  referenceId: Schema.optional(Schema.NullOr(Schema.String)),
   resources: Schema.optional(
     Schema.NullOr(Schema.Union([Schema.Array(Schema.String), Schema.String])),
   ),
@@ -482,6 +504,7 @@ const buildBetterAuthInstance = (input: {
       ) => Promise<void>)
     | null = null;
   let cleanupDeletedUserPluginData: ((userId: string) => Promise<void>) | null = null;
+  let isGrantActive: ((key: OAuthGrantKey) => Promise<boolean>) | null = null;
 
   const auth = betterAuth({
     advanced: {
@@ -610,11 +633,35 @@ const buildBetterAuthInstance = (input: {
         allowUnauthenticatedClientRegistration: true,
         clientRegistrationDefaultResources: [mcpResourceUrl, apiBase],
         consentPage: `${appBase}/oauth/consent`,
+        customAccessTokenClaims: ({ referenceId }) =>
+          referenceId !== undefined ? { [OAUTH_WORKSPACE_CLAIM]: referenceId } : {},
+        customUserInfoClaims: async ({ jwt: payload }) => {
+          const claims = Schema.decodeOption(JwtOAuthClaimsSchema)(payload);
+          if (
+            isGrantActive === null ||
+            Option.isNone(claims) ||
+            !(await isGrantActive(jwtGrantKey(claims.value)))
+          ) {
+            throw new APIError("UNAUTHORIZED", {
+              error: "invalid_token",
+              error_description: "This access was revoked.",
+            });
+          }
+
+          return {};
+        },
         enforcePerClientResources: false,
         loginPage: `${appBase}/login`,
+        // The consent page asks for the workspace itself, so no page runs between login and consent.
+        postLogin: {
+          consentReferenceId,
+          page: `${appBase}/oauth/consent`,
+          shouldRedirect: () => false,
+        },
         resources: [mcpResourceUrl, apiBase],
         scopes: [...PEAL_OAUTH_SCOPES],
       }),
+      oauthGrants(store),
       sso({
         domainVerification: {
           enabled: true,
@@ -759,6 +806,9 @@ const buildBetterAuthInstance = (input: {
     }
   };
 
+  isGrantActive = async (key) =>
+    (await findOAuthGrant((await auth.$context).adapter, key)) !== null;
+
   cleanupDeletedUserPluginData = async (userId: string) => {
     const ctx = await auth.$context;
     for (const model of [
@@ -816,6 +866,9 @@ export interface PealBetterAuthShape {
     readonly userId: string;
   } | null>;
   readonly handler: (request: Request) => Promise<Response>;
+  readonly listOAuthGrants: (
+    owner: OAuthGrantOwner,
+  ) => Effect.Effect<readonly OAuthGrant[], EnterpriseAuthError>;
   readonly openIdConfigMetadata: (request: Request) => Promise<Response>;
   readonly registerOAuthApp: (input: {
     readonly name: string;
@@ -839,6 +892,14 @@ export interface PealBetterAuthShape {
   }) => Effect.Effect<void, EnterpriseAuthError>;
   readonly revokeOAuthClient: (clientId: string) => Effect.Effect<void>;
   readonly revokeOAuthClientStrict: (clientId: string) => Effect.Effect<void, EnterpriseAuthError>;
+  /** Ends a grant and every token issued from it. Returns null when the owner has no such grant. */
+  readonly revokeOAuthGrant: (
+    grantId: string,
+    owner: OAuthGrantOwner,
+  ) => Effect.Effect<
+    { readonly clientId: string; readonly workspaceId: string } | null,
+    EnterpriseAuthError
+  >;
   readonly verifyOAuthBearer: (token: string) => Effect.Effect<OAuthIntrospectionOutcome>;
   readonly verifySamlDomainDns: (input: {
     readonly domain: string;
@@ -1086,19 +1147,26 @@ export const PealBetterAuthLive: Layer.Layer<
             update: { disabled: true },
             where: [{ field: "clientId", value: clientId }],
           });
-          await ctx.adapter.deleteMany({
-            model: "oauthAccessToken",
-            where: [{ field: "clientId", value: clientId }],
-          });
-          await ctx.adapter.deleteMany({
-            model: "oauthRefreshToken",
-            where: [{ field: "clientId", value: clientId }],
-          });
+          await deleteOAuthGrants(ctx.adapter, [{ field: "clientId", value: clientId }]);
         },
       });
 
     const revokeOAuthClient: PealBetterAuthShape["revokeOAuthClient"] = (clientId) =>
       revokeOAuthClientStrict(clientId).pipe(Effect.ignore);
+
+    const listOAuthGrants: PealBetterAuthShape["listOAuthGrants"] = (owner) =>
+      Effect.tryPromise({
+        catch: (err) =>
+          new EnterpriseAuthError({ reason: `Failed to list connected apps: ${String(err)}` }),
+        try: async () => listStoredOAuthGrants((await auth.$context).adapter, store, owner),
+      });
+
+    const revokeOAuthGrant: PealBetterAuthShape["revokeOAuthGrant"] = (grantId, owner) =>
+      Effect.tryPromise({
+        catch: (err) =>
+          new EnterpriseAuthError({ reason: `Failed to revoke app access: ${String(err)}` }),
+        try: async () => revokeStoredOAuthGrant((await auth.$context).adapter, grantId, owner),
+      });
 
     const registerSamlProvider: PealBetterAuthShape["registerSamlProvider"] = (input) =>
       Effect.gen(function* () {
@@ -1265,10 +1333,11 @@ export const PealBetterAuthLive: Layer.Layer<
         yield* Effect.tryPromise({
           catch: (err) =>
             new EnterpriseAuthError({
-              reason: `Failed to delete Better Auth SSO providers for workspace "${workspaceId}": ${String(err)}`,
+              reason: `Failed to delete Better Auth grants and SSO providers for workspace "${workspaceId}": ${String(err)}`,
             }),
           try: async () => {
             const ctx = await auth.$context;
+            await deleteOAuthGrants(ctx.adapter, [{ field: "referenceId", value: workspaceId }]);
             await ctx.adapter.deleteMany({
               model: "ssoProvider",
               where: [{ field: "organizationId", value: workspaceId }],
@@ -1357,6 +1426,45 @@ export const PealBetterAuthLive: Layer.Layer<
         return expMs === null || expMs > nowMs;
       });
 
+    /**
+     * Accepts a validly signed or stored token only while its session, client, and grant stand,
+     * and limits it to the grant's workspace and scopes.
+     */
+    const resolveGrantedToken = (
+      key: OAuthGrantKey,
+      token: { readonly scopes: readonly string[]; readonly sessionId: string | null | undefined },
+      nowMs: number,
+    ): Effect.Effect<OAuthIntrospectionOutcome> =>
+      Effect.gen(function* () {
+        const [sessionOk, clientCheck, grant] = yield* Effect.all(
+          [
+            verifySessionNotExpired(token.sessionId, nowMs),
+            checkClientActiveAndWorkspace(key.clientId),
+            Effect.tryPromise({
+              catch: () => null,
+              try: async () => findOAuthGrant((await auth.$context).adapter, key),
+            }).pipe(Effect.orElseSucceed(() => null)),
+          ],
+          { concurrency: 3 },
+        );
+        if (
+          !sessionOk ||
+          !clientCheck.allowed ||
+          grant === null ||
+          (clientCheck.workspaceId !== undefined && clientCheck.workspaceId !== grant.workspaceId)
+        ) {
+          return { active: false, scopes: [] };
+        }
+
+        return {
+          active: true,
+          clientId: key.clientId,
+          scopes: token.scopes.filter((scope) => grant.scopes.includes(scope)),
+          userId: key.userId,
+          workspaceId: grant.workspaceId,
+        };
+      });
+
     const verifyOAuthBearer: PealBetterAuthShape["verifyOAuthBearer"] = (token) =>
       Effect.gen(function* () {
         const nowMs = yield* Clock.currentTimeMillis;
@@ -1383,36 +1491,16 @@ export const PealBetterAuthLive: Layer.Layer<
           }
 
           const claims = decodedClaims.value;
-          const userId = claims.sub !== undefined && claims.sub.length > 0 ? claims.sub : undefined;
-          const rawClientId = claims.azp ?? claims.client_id;
-          const sid = claims.sid;
-
-          if (userId === undefined || rawClientId === undefined || rawClientId.length === 0) {
+          const key = jwtGrantKey(claims);
+          if (key.userId.length === 0 || key.clientId.length === 0) {
             return { active: false, scopes: [] };
           }
 
-          const [sessionOk, clientCheck] = yield* Effect.all(
-            [verifySessionNotExpired(sid, nowMs), checkClientActiveAndWorkspace(rawClientId)],
-            { concurrency: 2 },
+          return yield* resolveGrantedToken(
+            key,
+            { scopes: splitScopes(claims.scope ?? ""), sessionId: claims.sid },
+            nowMs,
           );
-          if (!sessionOk || !clientCheck.allowed) {
-            return { active: false, scopes: [] };
-          }
-
-          const scopes =
-            claims.scope !== undefined
-              ? claims.scope.split(/\s+/u).filter((entry) => entry.length > 0)
-              : [];
-
-          return {
-            active: true,
-            clientId: rawClientId,
-            scopes,
-            userId,
-            ...(clientCheck.workspaceId !== undefined
-              ? { workspaceId: clientCheck.workspaceId }
-              : {}),
-          };
         }
 
         // 2. Verify opaque OAuth access tokens (Better Auth stores SHA-256 base64url unpadded hashes)
@@ -1484,30 +1572,16 @@ export const PealBetterAuthLive: Layer.Layer<
           return { active: false, scopes: [] };
         }
 
-        const [sessionOk, clientCheck] = yield* Effect.all(
-          [verifySessionNotExpired(row.sessionId, nowMs), checkClientActiveAndWorkspace(clientId)],
-          { concurrency: 2 },
+        return yield* resolveGrantedToken(
+          {
+            clientId,
+            issuedAtMs: toMs(row.createdAt),
+            userId,
+            workspaceId: row.referenceId,
+          },
+          { scopes: splitScopes(row.scopes ?? []), sessionId: row.sessionId },
+          nowMs,
         );
-        if (!sessionOk || !clientCheck.allowed) {
-          return { active: false, scopes: [] };
-        }
-
-        let scopes: readonly string[] = [];
-        if (Schema.is(Schema.String)(row.scopes)) {
-          scopes = row.scopes.split(/\s+/u).filter((entry) => entry.length > 0);
-        } else if (row.scopes !== undefined && row.scopes !== null) {
-          scopes = row.scopes;
-        }
-
-        return {
-          active: true,
-          clientId,
-          scopes,
-          userId,
-          ...(clientCheck.workspaceId !== undefined
-            ? { workspaceId: clientCheck.workspaceId }
-            : {}),
-        };
       });
 
     const deleteUserSemaphore = Semaphore.makeUnsafe(1);
@@ -1577,11 +1651,13 @@ export const PealBetterAuthLive: Layer.Layer<
       getSession,
       handler: (request) =>
         isDeleteUserRequest(request) ? runSerializedDeleteUser(request) : auth.handler(request),
+      listOAuthGrants,
       openIdConfigMetadata,
       registerOAuthApp,
       registerSamlProvider,
       revokeOAuthClient,
       revokeOAuthClientStrict,
+      revokeOAuthGrant,
       verifyOAuthBearer,
       verifySamlDomainDns,
     };
