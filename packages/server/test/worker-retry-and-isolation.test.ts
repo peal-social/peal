@@ -426,7 +426,8 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
           },
           {
             commitPattern: /com\.atproto\.repo\.createRecord/,
-            makeAdapter: (_p, h) => makeBlueskyAdapter(h),
+            makeAdapter: (_p, h) =>
+              makeBlueskyAdapter({ apiClient: h, mediaClient: h, uploadClient: h }),
             media: [],
             name: "bluesky",
             platform: "bluesky",
@@ -1609,7 +1610,7 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
               }
               return base.getEncryptedToken(accountRefId);
             },
-            saveEncryptedToken: (record) => {
+            replaceEncryptedToken: (record, expected) => {
               // Fail the first 2 save attempts after refresh to exercise bounded persistence retry
               if (refreshCalls > 0 && saveFailCount < 2) {
                 saveFailCount += 1;
@@ -1617,7 +1618,7 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
                   new OperationalStoreError({ reason: "transient write serialization error" }),
                 );
               }
-              return base.saveEncryptedToken(record);
+              return base.replaceEncryptedToken(record, expected);
             },
           }),
         });
@@ -1698,12 +1699,12 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
           }),
           wrapStore: (base) => ({
             ...base,
-            saveEncryptedToken: (record) => {
+            replaceEncryptedToken: (record, expected) => {
               if (persistentRefreshCalls > 0) {
                 persistentSaveAttempts += 1;
                 return Effect.fail(new OperationalStoreError({ reason: "persistent write error" }));
               }
-              return base.saveEncryptedToken(record);
+              return base.replaceEncryptedToken(record, expected);
             },
           }),
         });

@@ -51,12 +51,15 @@ const parseAtUri = (
   return { collection, repo, rkey };
 };
 
-/**
- * Bluesky adapter powered by `@distilled.cloud/bluesky` (`atproto-repo`, `bsky-feed`, `bsky-video`):
- * - Creates `app.bsky.feed.post` records with binary image blobs (`uploadBlob`), binary video (`uploadVideo` + `getJobStatus`), or external link cards + thread reply refs
- * - Verifies live ATProto record availability (`getRecord`)
- * - Fetches Day-1 native post analytics (`getAuthorFeed`)
- */
+export interface BlueskyHttpClients {
+  /** JSON calls to the account's server. */
+  readonly apiClient: HttpClient.HttpClient;
+  /** Downloads of the post's media. */
+  readonly mediaClient: HttpClient.HttpClient;
+  /** Media uploads to the account's server, which take longer but answer with short JSON. */
+  readonly uploadClient: HttpClient.HttpClient;
+}
+
 const buildBlueskySelfLabelsField = (targetOptions: PublishPostInput["targetOptions"]) => {
   if (targetOptions.platform !== "bluesky" || targetOptions.contentLabel === undefined) {
     return {};
@@ -70,7 +73,17 @@ const buildBlueskySelfLabelsField = (targetOptions: PublishPostInput["targetOpti
   };
 };
 
-export const makeBlueskyAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformAdapter => ({
+/**
+ * Bluesky adapter powered by `@distilled.cloud/bluesky` (`atproto-repo`, `bsky-feed`, `bsky-video`):
+ * - Creates `app.bsky.feed.post` records with binary image blobs (`uploadBlob`), binary video (`uploadVideo` + `getJobStatus`), or external link cards + thread reply refs
+ * - Verifies live ATProto record availability (`getRecord`)
+ * - Fetches Day-1 native post analytics (`getAuthorFeed`)
+ */
+export const makeBlueskyAdapter = ({
+  apiClient,
+  mediaClient,
+  uploadClient,
+}: BlueskyHttpClients): SocialPlatformAdapter => ({
   fetchNativePosts: Effect.fn(function* (credentials, limit = 20) {
     const creds = makeBlueskySessionLayer(
       credentials.accessToken,
@@ -81,7 +94,7 @@ export const makeBlueskyAdapter = (httpClient: HttpClient.HttpClient): SocialPla
     const feed = yield* runDistilled(
       "bluesky",
       creds,
-      httpClient,
+      apiClient,
       getAuthorFeed({
         actor: credentials.externalAccountId,
         limit,
@@ -90,7 +103,7 @@ export const makeBlueskyAdapter = (httpClient: HttpClient.HttpClient): SocialPla
 
     const handleSlug = credentials.handle.replace(/^@/, "");
 
-    return (feed.feed ?? []).map((item) => {
+    return (feed.feed ?? []).slice(0, limit).map((item) => {
       const parsed = parseAtUri(item.post.uri);
       const rkey = parsed?.rkey ?? "latest";
 
@@ -150,7 +163,7 @@ export const makeBlueskyAdapter = (httpClient: HttpClient.HttpClient): SocialPla
 
     if (videoAsset !== undefined) {
       const bytes = yield* fetchMediaBytes(
-        httpClient,
+        mediaClient,
         "bluesky",
         videoAsset.url,
         input.workspaceId !== undefined ? { expectedWorkspaceId: input.workspaceId } : undefined,
@@ -158,7 +171,7 @@ export const makeBlueskyAdapter = (httpClient: HttpClient.HttpClient): SocialPla
       const uploadRes = yield* runPrePublishDistilled(
         "bluesky",
         creds,
-        httpClient,
+        uploadClient,
         uploadVideo({
           body: bytes,
           contentType: videoAsset.mimeType,
@@ -176,7 +189,7 @@ export const makeBlueskyAdapter = (httpClient: HttpClient.HttpClient): SocialPla
             runPrePublishDistilled(
               "bluesky",
               creds,
-              httpClient,
+              apiClient,
               getJobStatus({ jobId: uploadRes.jobId }),
             ).pipe(
               Effect.flatMap(
@@ -229,7 +242,7 @@ export const makeBlueskyAdapter = (httpClient: HttpClient.HttpClient): SocialPla
         (asset) =>
           Effect.gen(function* () {
             const bytes = yield* fetchMediaBytes(
-              httpClient,
+              mediaClient,
               "bluesky",
               asset.url,
               input.workspaceId !== undefined
@@ -239,7 +252,7 @@ export const makeBlueskyAdapter = (httpClient: HttpClient.HttpClient): SocialPla
             const blobRes = yield* runPrePublishDistilled(
               "bluesky",
               creds,
-              httpClient,
+              uploadClient,
               uploadBlob({
                 body: bytes,
                 contentType: asset.mimeType,
@@ -279,7 +292,7 @@ export const makeBlueskyAdapter = (httpClient: HttpClient.HttpClient): SocialPla
     const rootCreated = yield* runDistilled(
       "bluesky",
       creds,
-      httpClient,
+      apiClient,
       createRecord({
         collection: "app.bsky.feed.post",
         record: {
@@ -306,7 +319,7 @@ export const makeBlueskyAdapter = (httpClient: HttpClient.HttpClient): SocialPla
       const replyExit = yield* runDistilled(
         "bluesky",
         creds,
-        httpClient,
+        apiClient,
         createRecord({
           collection: "app.bsky.feed.post",
           record: {
@@ -371,7 +384,7 @@ export const makeBlueskyAdapter = (httpClient: HttpClient.HttpClient): SocialPla
     const record = yield* runDistilled(
       "bluesky",
       creds,
-      httpClient,
+      apiClient,
       getRecord({
         collection: parsed.collection,
         repo: parsed.repo,

@@ -203,6 +203,7 @@ export const pealWebhookEndpoints = pgTable("peal_webhook_endpoints", {
 
 /** Durable capability tokens backing zero-login `/review/:token` and `/connect/:token` visitor flows. */
 export const pealVisitorTokens = pgTable("peal_visitor_tokens", {
+  claimedAt: timestamp("claimed_at", { withTimezone: true }), // single-use connect session in progress
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   kind: text("kind").notNull(), // "review" | "connect"
@@ -241,6 +242,7 @@ export const pealOAuthStates = pgTable("peal_oauth_states", {
   connectTokenHash: text("connect_token_hash"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  initiatedByUserId: text("initiated_by_user_id"), // null when a connect link or session started it
   kind: text("kind").notNull(), // "social" | "ad"
   provider: text("provider").notNull(),
   redirectAfter: text("redirect_after").notNull(),

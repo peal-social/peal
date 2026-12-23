@@ -9,6 +9,7 @@ import type {
   ApiKeyAuthContextRecord,
   AuditEventRecord,
   ByoXAppRecord,
+  ConnectTokenOutcome,
   DeveloperLogRecord,
   DomainSyncMark,
   EncryptedOAuthTokenRecord,
@@ -28,6 +29,7 @@ import type {
   WorkspaceMembershipRecord,
 } from "./OperationalStoreTypes.ts";
 import {
+  CONNECT_SESSION_CLAIM_MS,
   DEFAULT_JOB_LEASE_MS,
   FINAL_ATTEMPT_LEASE_EXPIRED_ERROR,
   foreignJobIdError,
@@ -52,6 +54,7 @@ interface MemoryStoreState {
   readonly apiKeys: ReadonlyMap<string, PersistedApiKeyRecord>;
   readonly auditEvents: readonly AuditEventRecord[];
   readonly byoXApps: ReadonlyMap<string, ByoXAppRecord>;
+  readonly claimedConnectSessions: ReadonlyMap<string, number>;
   readonly developerLogs: readonly DeveloperLogRecord[];
   readonly fingerprints: ReadonlyMap<
     string,
@@ -83,10 +86,28 @@ interface MemoryStoreState {
   readonly workspaceBilling: ReadonlyMap<string, WorkspaceBillingSnapshot>;
 }
 
+/** Sets one token row, keeping the optional columns a new record leaves out (as the SQL does). */
+const withToken = (
+  tokens: MemoryStoreState["tokens"],
+  record: EncryptedOAuthTokenRecord,
+): MemoryStoreState["tokens"] => {
+  const existing = tokens.get(record.accountRefId);
+  const next = new Map(tokens);
+  next.set(record.accountRefId, {
+    ...record,
+    currency: record.currency ?? existing?.currency ?? null,
+    oauthClientId: record.oauthClientId ?? existing?.oauthClientId ?? null,
+    providerUserId: record.providerUserId ?? existing?.providerUserId ?? null,
+  });
+
+  return next;
+};
+
 const emptyMemoryState: MemoryStoreState = {
   apiKeys: new Map(),
   auditEvents: [],
   byoXApps: new Map(),
+  claimedConnectSessions: new Map(),
   developerLogs: [],
   fingerprints: new Map(),
   jobs: new Map(),
@@ -512,6 +533,74 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           return found !== undefined && found.expiresAtMs > now ? found : null;
         }),
 
+      claimConnectSession: (tokenHash) =>
+        Effect.gen(function* () {
+          const now = yield* Clock.currentTimeMillis;
+
+          return yield* Ref.modify(
+            stateRef,
+            (state): readonly [number | null, MemoryStoreState] => {
+              const found = state.visitorTokens.get(tokenHash);
+              const heldSince = state.claimedConnectSessions.get(tokenHash);
+              if (
+                found === undefined ||
+                found.kind !== "connect" ||
+                found.revoked ||
+                found.expiresAtMs <= now ||
+                (heldSince !== undefined && heldSince > now - CONNECT_SESSION_CLAIM_MS)
+              ) {
+                return [null, state];
+              }
+
+              return [
+                now,
+                {
+                  ...state,
+                  claimedConnectSessions: new Map(state.claimedConnectSessions).set(tokenHash, now),
+                },
+              ];
+            },
+          );
+        }),
+
+      connectEncryptedToken: (record, maxAccounts) =>
+        Ref.modify(stateRef, (state): readonly [ConnectTokenOutcome, MemoryStoreState] => {
+          let previous: EncryptedOAuthTokenRecord | null = null;
+          let activeCount = 0;
+          for (const token of state.tokens.values()) {
+            if (
+              token.workspaceId === record.workspaceId &&
+              token.accountKind === record.accountKind
+            ) {
+              activeCount += 1;
+              if (
+                previous === null &&
+                token.platform === record.platform &&
+                token.externalAccountId === record.externalAccountId
+              ) {
+                previous = token;
+              }
+            }
+          }
+          if (previous === null && maxAccounts !== null && activeCount >= maxAccounts) {
+            return [{ _tag: "LimitReached" }, state];
+          }
+
+          const connected: EncryptedOAuthTokenRecord =
+            previous === null
+              ? record
+              : {
+                  ...record,
+                  accountRefId: previous.accountRefId,
+                  xAnalyticsOptIn: previous.xAnalyticsOptIn,
+                };
+
+          return [
+            { _tag: "Connected", previous, record: connected },
+            { ...state, tokens: withToken(state.tokens, connected) },
+          ];
+        }),
+
       countWorkspaceMembers: (workspaceId) =>
         Ref.get(stateRef).pipe(
           Effect.map((state) => {
@@ -599,10 +688,15 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           return { ...state, byoXApps: next };
         }),
 
-      deleteEncryptedToken: (workspaceId, accountRefId) =>
+      deleteEncryptedToken: (workspaceId, accountRefId, expectedAccessTokenCiphertext) =>
         Ref.update(stateRef, (state) => {
           const existing = state.tokens.get(accountRefId);
-          if (existing === undefined || existing.workspaceId !== workspaceId) {
+          if (
+            existing === undefined ||
+            existing.workspaceId !== workspaceId ||
+            (expectedAccessTokenCiphertext !== undefined &&
+              existing.accessTokenCiphertext !== expectedAccessTokenCiphertext)
+          ) {
             return state;
           }
 
@@ -1342,6 +1436,42 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           return { ...state, byoXApps: next };
         }),
 
+      releaseConnectSession: (tokenHash, claimedAtMs) =>
+        Ref.update(stateRef, (state) => {
+          if (state.claimedConnectSessions.get(tokenHash) !== claimedAtMs) {
+            return state;
+          }
+
+          const next = new Map(state.claimedConnectSessions);
+          next.delete(tokenHash);
+
+          return { ...state, claimedConnectSessions: next };
+        }),
+
+      replaceEncryptedToken: (record, expectedAccessTokenCiphertext) =>
+        Ref.modify(stateRef, (state): readonly [boolean, MemoryStoreState] => {
+          const existing = state.tokens.get(record.accountRefId);
+          if (
+            existing === undefined ||
+            existing.workspaceId !== record.workspaceId ||
+            (expectedAccessTokenCiphertext !== undefined &&
+              existing.accessTokenCiphertext !== expectedAccessTokenCiphertext)
+          ) {
+            return [false, state];
+          }
+
+          return [
+            true,
+            {
+              ...state,
+              tokens: withToken(state.tokens, {
+                ...record,
+                xAnalyticsOptIn: existing.xAnalyticsOptIn,
+              }),
+            },
+          ];
+        }),
+
       saveEncryptedToken: (record) =>
         Effect.flatten(
           Ref.modify(
@@ -1359,15 +1489,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
                 ];
               }
 
-              const next = new Map(state.tokens);
-              next.set(record.accountRefId, {
-                ...record,
-                currency: record.currency ?? existing?.currency ?? null,
-                oauthClientId: record.oauthClientId ?? existing?.oauthClientId ?? null,
-                providerUserId: record.providerUserId ?? existing?.providerUserId ?? null,
-              });
-
-              return [Effect.void, { ...state, tokens: next }];
+              return [Effect.void, { ...state, tokens: withToken(state.tokens, record) }];
             },
           ),
         ),

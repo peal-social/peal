@@ -1,7 +1,7 @@
 import type { SocialPlatform } from "@peal/shared/Platforms";
 import { allSocialPlatforms } from "@peal/shared/Platforms";
 import type { PlanTier, XBillingMode } from "@peal/shared/Pricing";
-import { planRateCard, xApiCostCents } from "@peal/shared/Pricing";
+import { isXPostingUnavailableOnPlan, planRateCard, xApiCostCents } from "@peal/shared/Pricing";
 import type { PealFilterBarMenu, PealSelectOption } from "@peal/ui/app";
 import {
   cx,
@@ -640,6 +640,7 @@ interface WorkspaceConnectionsViewOptions<M> {
   readonly openRowMenuId: string | null;
   readonly platformFilter: ConnectionsPlatformFilter;
   readonly searchQuery: string;
+  readonly serverBillingEnabled?: boolean | null;
   readonly sort: ConnectionsSort;
   readonly workspace: SampleWorkspace;
 }
@@ -650,6 +651,12 @@ export const WorkspaceConnectionsSettingsView = <M>(
   options: WorkspaceConnectionsViewOptions<M>,
 ) => {
   const { workspace } = options;
+  // Reading X stats costs money, so it needs a plan with X posts or the workspace's own X app.
+  const xStatsUnavailable = isXPostingUnavailableOnPlan({
+    billingEnabled: options.serverBillingEnabled ?? workspace.planTier !== "selfHosted",
+    tier: workspace.planTier,
+    xBillingMode: workspace.xBillingMode,
+  });
   const query = options.searchQuery.trim().toLowerCase();
 
   const filtered = workspace.connections.filter((connection) => {
@@ -889,6 +896,12 @@ export const WorkspaceConnectionsSettingsView = <M>(
                   connection.platform === "x" &&
                     PealSwitch(h, {
                       checked: connection.xAnalyticsOptIn,
+                      ...(xStatsUnavailable
+                        ? {
+                            description: "Needs a paid plan or your own X app",
+                            disabled: !connection.xAnalyticsOptIn,
+                          }
+                        : {}),
                       label: "X stats",
                       name: `x-analytics-${connection.id}`,
                       onToggle: (enabled) =>

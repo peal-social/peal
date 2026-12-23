@@ -237,6 +237,9 @@ const wrapLocalIoVault = (
       const inner = yield* TokenVault;
 
       return {
+        connectAdCredential: (input) => runVault(inner.connectAdCredential(input)),
+        connectSocialCredential: (input, max) =>
+          runVault(inner.connectSocialCredential(input, max)),
         deleteByoXAppCredentials: (ws) => runVault(inner.deleteByoXAppCredentials(ws)),
         deleteCredential: (ws, id) => runVault(inner.deleteCredential(ws, id)),
         getAdCredential: (id, exp) => runVault(inner.getAdCredential(id, exp)),
@@ -244,6 +247,7 @@ const wrapLocalIoVault = (
         getSocialCredential: (id, exp) => runVault(inner.getSocialCredential(id, exp)),
         listWorkspaceAdCredentials: (ws) => runVault(inner.listWorkspaceAdCredentials(ws)),
         listWorkspaceSocialCredentials: (ws) => runVault(inner.listWorkspaceSocialCredentials(ws)),
+        replaceAdCredential: (input) => runVault(inner.replaceAdCredential(input)),
         storeAdCredential: (input) => runVault(inner.storeAdCredential(input)),
         storeByoXAppCredentials: (input) => runVault(inner.storeByoXAppCredentials(input)),
         storeSocialCredential: (input) => runVault(inner.storeSocialCredential(input)),

@@ -317,7 +317,11 @@ describe("Platform compliance backend regressions", () => {
           return { body: "{}", status: 200 };
         });
 
-        const adapter = makeBlueskyAdapter(publicHttp.client);
+        const adapter = makeBlueskyAdapter({
+          apiClient: publicHttp.client,
+          mediaClient: publicHttp.client,
+          uploadClient: publicHttp.client,
+        });
         yield* adapter.publish({
           credentials: {
             accessToken: Redacted.make("bsky_jwt"),

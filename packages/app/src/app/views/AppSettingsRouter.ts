@@ -225,6 +225,7 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
         openRowMenuId: model.openRowMenuId,
         platformFilter: model.connectionsPlatformFilter,
         searchQuery: model.connectionsSearch,
+        serverBillingEnabled: model.serverBillingEnabled,
         sort: model.connectionsSort,
         workspace,
       }),

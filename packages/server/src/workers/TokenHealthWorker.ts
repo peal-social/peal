@@ -246,15 +246,19 @@ const readCurrentEncryptedRow = (
     }),
   );
 
+/** Writes the rotated pair over `baseRow`, or answers `false` when that row is no longer there. */
 const persistRotatedTokenWithRetry = (
   store: OperationalStore["Service"],
+  baseRow: EncryptedOAuthTokenRecord,
   record: EncryptedOAuthTokenRecord,
-): Effect.Effect<Result.Result<void, OperationalStoreError>> =>
+): Effect.Effect<Result.Result<boolean, OperationalStoreError>> =>
   Effect.gen(function* () {
-    let lastResult: Result.Result<void, OperationalStoreError> = Result.succeed(undefined);
+    let lastResult: Result.Result<boolean, OperationalStoreError> = Result.succeed(false);
 
     for (let attempt = 0; attempt < SAVE_ROTATED_TOKEN_MAX_ATTEMPTS; attempt += 1) {
-      lastResult = yield* store.saveEncryptedToken(record).pipe(Effect.result);
+      lastResult = yield* store
+        .replaceEncryptedToken(record, baseRow.accessTokenCiphertext)
+        .pipe(Effect.result);
       if (Result.isSuccess(lastResult)) {
         return lastResult;
       }
@@ -448,7 +452,7 @@ const executeUninterruptibleTokenRotation = <T extends RotatedTokenPayload, R>(i
       }
 
       const baseRow = preWriteGuard.baseRow;
-      const persisted = yield* persistRotatedTokenWithRetry(input.store, {
+      const persisted = yield* persistRotatedTokenWithRetry(input.store, baseRow, {
         ...baseRow,
         accessTokenCiphertext: encrypted.accessCiphertext,
         expiresAtMs: rotated.expiresAtMs,
@@ -474,6 +478,19 @@ const executeUninterruptibleTokenRotation = <T extends RotatedTokenPayload, R>(i
           _tag: "done" as const,
           outcome: { expiresAtMs: input.effectiveExpiresAtMs, kind: "failed" as const },
         };
+      }
+
+      if (!persisted.success) {
+        // Disconnected or reconnected since the last look, unless a retry already wrote our pair.
+        const current = yield* readCurrentEncryptedRow(input.store, baseRow.accountRefId);
+        if (
+          current._tag !== "found" ||
+          current.row.accessTokenCiphertext !== encrypted.accessCiphertext
+        ) {
+          const kind = current._tag === "missing" ? "disconnected_purged" : "healthy_skip";
+
+          return { _tag: "done" as const, outcome: { kind } as const };
+        }
       }
 
       return {

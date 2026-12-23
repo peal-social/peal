@@ -43,7 +43,7 @@ import {
   OperationalStore,
   sha256Hex,
 } from "../db/OperationalStore.ts";
-import { canPostFirstComment } from "../http/oauth/descriptors.ts";
+import { canPostFirstComment, isXTokenBilledToServer } from "../http/oauth/descriptors.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { MediaStorage, resolveMediaDeliveryUrl } from "../media/MediaStorage.ts";
 import { compositeKey } from "../shared/CompositeKey.ts";
@@ -813,6 +813,8 @@ const evaluateXPublishPrecheck = (input: {
   readonly entitlementsResult: EntitlementsLoadResult;
   readonly platform: SocialPlatform;
   readonly storedOAuthClientId: string | null | undefined;
+  /** Whether X bills this server for the stored token, whatever app the workspace saved. */
+  readonly tokenBilledToServer: boolean;
 }): XPublishPrecheckOutcome => {
   if (input.platform !== "x") {
     return { kind: "allow" };
@@ -861,12 +863,10 @@ const evaluateXPublishPrecheck = (input: {
         };
   }
 
-  const byoXApp = input.byoXResult.byoXApp;
+  // Own-app mode is unmetered, so it needs a token that the workspace's own app issued.
   if (
-    byoXApp !== null &&
-    input.storedOAuthClientId !== undefined &&
-    input.storedOAuthClientId !== null &&
-    input.storedOAuthClientId !== byoXApp.clientId
+    input.tokenBilledToServer ||
+    input.storedOAuthClientId !== input.byoXResult.byoXApp?.clientId
   ) {
     return { kind: "fail", reason: BYO_X_CLIENT_MISMATCH_PUBLISH_REASON };
   }
@@ -2222,6 +2222,10 @@ export const runPostDispatchOnce = (
                   entitlementsResult,
                   platform: target.platform,
                   storedOAuthClientId: storedCred.oauthClientId,
+                  tokenBilledToServer: Option.match(maybeConfig, {
+                    onNone: () => false,
+                    onSome: (config) => isXTokenBilledToServer(config, storedCred.oauthClientId),
+                  }),
                 });
                 if (xPrecheck.kind !== "allow") {
                   yield* releasePublishLocks(

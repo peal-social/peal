@@ -12,6 +12,7 @@ import { OrganicPostMetricSnapshot, PaidAdDailyMetric } from "@peal/shared/Analy
 import type { ProfileId } from "@peal/shared/Ids";
 import { AdAccountId, AdCampaignId, SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
 import type { SocialPlatform } from "@peal/shared/Platforms";
+import { isXPostingUnavailableOnPlan } from "@peal/shared/Pricing";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -32,6 +33,7 @@ import type { NativePostMetricRow } from "../adapters/social/SocialAdapter.ts";
 import { SocialAdapterRegistry } from "../adapters/social/SocialAdapter.ts";
 import { AuthService } from "../auth/AuthService.ts";
 import { TokenVault } from "../auth/TokenVault.ts";
+import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { PlatformStore } from "../db/PlatformStore.ts";
 import type {
@@ -39,6 +41,7 @@ import type {
   RecordAnalyticsSnapshotsResult,
 } from "../db/PlatformStore.ts";
 import { randomTokenHex } from "../http/HttpHelpers.ts";
+import { isXTokenBilledToServer } from "../http/oauth/descriptors.ts";
 import { cleanupStaleXDomainMetrics } from "./DomainAnalyticsRetention.ts";
 import { enqueueWorkspaceWebhookEvent } from "./WebhookEmitter.ts";
 import {
@@ -990,6 +993,39 @@ const recordDomainOrganicPosts = (input: {
     return syncedCount;
   });
 
+/** Ceiling per account and sweep, above what any adapter is asked for. */
+const MAX_ORGANIC_POSTS_PER_ACCOUNT = 100;
+/** One slow platform server must not hold up the sweep for everyone else. */
+const FETCH_ORGANIC_POSTS_TIMEOUT = "2 minutes";
+
+/**
+ * X charges for every post it reads. A plan that includes no X posts has nothing to pay for reads
+ * made through this server's X app, so there they need the customer's own app.
+ */
+const areXReadsUnavailableOnPlan = (input: {
+  readonly maybeOperationalStore: Option.Option<OperationalStore["Service"]>;
+  readonly oauthClientId: string | null | undefined;
+  readonly workspaceId: WorkspaceId;
+}): Effect.Effect<boolean> =>
+  Effect.gen(function* () {
+    const maybeConfig = yield* Effect.serviceOption(ServerConfig);
+    const config = Option.getOrUndefined(maybeConfig);
+    if (config !== undefined && !isXTokenBilledToServer(config, input.oauthClientId)) {
+      return false;
+    }
+    const billing = Option.isSome(input.maybeOperationalStore)
+      ? yield* input.maybeOperationalStore.value
+          .getWorkspaceBilling(input.workspaceId)
+          .pipe(Effect.orElseSucceed(() => null))
+      : null;
+
+    return isXPostingUnavailableOnPlan({
+      billingEnabled: billing?.billingEnabled ?? config?.billingEnabled ?? false,
+      tier: billing?.tier ?? "free",
+      xBillingMode: "includedAllowance",
+    });
+  });
+
 const verifySocialConnectionAfterFetch = (input: {
   readonly accountRefId: string;
   readonly fallbackProfileId: ProfileId | undefined;
@@ -1287,6 +1323,16 @@ export const syncWorkspaceMetricsUnserialized = (
             xAccountsSkippedOptOut += 1;
             return;
           }
+          if (
+            stored.platform === "x" &&
+            (yield* areXReadsUnavailableOnPlan({
+              maybeOperationalStore,
+              oauthClientId: stored.oauthClientId,
+              workspaceId,
+            }))
+          ) {
+            return;
+          }
 
           if (
             stored.platform === "x" &&
@@ -1310,6 +1356,8 @@ export const syncWorkspaceMetricsUnserialized = (
           const posts = yield* adapter
             .fetchNativePosts(stored.credentials, 25, { xAnalyticsOptIn: effectiveXOptIn })
             .pipe(
+              Effect.timeout(FETCH_ORGANIC_POSTS_TIMEOUT),
+              Effect.map((rows) => rows.slice(0, MAX_ORGANIC_POSTS_PER_ACCOUNT)),
               orElseWarnWorkerFailure({
                 entityId: stored.accountRefId,
                 fallback: () => null,

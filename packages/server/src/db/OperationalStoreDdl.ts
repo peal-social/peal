@@ -92,6 +92,20 @@ export const ensureOperationalTables = (
               AND table_name = 'peal_media_assets'
               AND column_name = 'deleted_at'
           )
+          AND EXISTS (
+            SELECT 1
+            FROM information_schema.columns
+            WHERE table_schema = current_schema()
+              AND table_name = 'peal_oauth_states'
+              AND column_name = 'initiated_by_user_id'
+          )
+          AND EXISTS (
+            SELECT 1
+            FROM information_schema.columns
+            WHERE table_schema = current_schema()
+              AND table_name = 'peal_visitor_tokens'
+              AND column_name = 'claimed_at'
+          )
         ) AS ready
       `,
     });
@@ -336,9 +350,15 @@ export const ensureOperationalTables = (
         resource_id TEXT NOT NULL,
         metadata_json TEXT NOT NULL DEFAULT '{}',
         revoked BOOLEAN NOT NULL DEFAULT false,
+        claimed_at TIMESTAMPTZ,
         expires_at TIMESTAMPTZ NOT NULL,
         created_at TIMESTAMPTZ NOT NULL DEFAULT now()
       )
+    `;
+
+    yield* sql`
+      ALTER TABLE peal_visitor_tokens
+      ADD COLUMN IF NOT EXISTS claimed_at TIMESTAMPTZ
     `;
 
     yield* sql`
@@ -366,9 +386,15 @@ export const ensureOperationalTables = (
         code_verifier TEXT NOT NULL,
         redirect_after TEXT NOT NULL,
         connect_token_hash TEXT,
+        initiated_by_user_id TEXT,
         expires_at TIMESTAMPTZ NOT NULL,
         created_at TIMESTAMPTZ NOT NULL DEFAULT now()
       )
+    `;
+
+    yield* sql`
+      ALTER TABLE peal_oauth_states
+      ADD COLUMN IF NOT EXISTS initiated_by_user_id TEXT
     `;
 
     yield* sql`

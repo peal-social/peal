@@ -14,6 +14,7 @@ import type {
   ApiKeyAuthContextRecord,
   AuditEventRecord,
   ByoXAppRecord,
+  ConnectTokenOutcome,
   DeveloperLogRecord,
   EncryptedOAuthTokenRecord,
   EnterpriseOAuthAppRecord,
@@ -33,6 +34,7 @@ import type {
   WorkspaceMembershipRecord,
 } from "./OperationalStoreTypes.ts";
 import {
+  CONNECT_SESSION_CLAIM_MS,
   DEFAULT_JOB_LEASE_MS,
   FINAL_ATTEMPT_LEASE_EXPIRED_ERROR,
   foreignJobIdError,
@@ -200,6 +202,7 @@ const OAuthStateRowSchema = Schema.Struct({
   code_verifier: Schema.String,
   connect_token_hash: Schema.NullOr(Schema.String),
   expires_at: PgTimestampSchema,
+  initiated_by_user_id: Schema.NullOr(Schema.String),
   kind: Schema.String,
   provider: Schema.String,
   redirect_after: Schema.String,
@@ -372,6 +375,7 @@ const mapOAuthStateRow = (
     codeVerifier: row.code_verifier,
     connectTokenHash: row.connect_token_hash,
     expiresAtMs,
+    initiatedByUserId: row.initiated_by_user_id,
     kind: row.kind === "ad" ? "ad" : "social",
     provider: row.provider,
     redirectAfter: row.redirect_after,
@@ -1164,6 +1168,26 @@ export const OperationalStorePostgres: Layer.Layer<
         `,
     });
 
+    const findConnectedTokenQuery = SqlSchema.findOneOption({
+      Request: Schema.Struct({
+        accountKind: Schema.String,
+        externalAccountId: Schema.String,
+        platform: Schema.String,
+        workspaceId: Schema.String,
+      }),
+      Result: EncryptedTokenRowSchema,
+      execute: (req) =>
+        sql`
+          SELECT * FROM peal_oauth_tokens
+          WHERE workspace_id = ${req.workspaceId}
+            AND account_kind = ${req.accountKind}
+            AND platform = ${req.platform}
+            AND external_account_id = ${req.externalAccountId}
+          ORDER BY created_at
+          LIMIT 1
+        `,
+    });
+
     const upsertEncryptedTokenQuery = SqlSchema.findAll({
       Request: Schema.Struct({
         accessTokenCiphertext: Schema.String,
@@ -1217,6 +1241,95 @@ export const OperationalStorePostgres: Layer.Layer<
           WHERE peal_oauth_tokens.workspace_id = excluded.workspace_id
           RETURNING account_ref_id
         `,
+    });
+
+    const replaceEncryptedTokenQuery = SqlSchema.findAll({
+      Request: Schema.Struct({
+        accessTokenCiphertext: Schema.String,
+        accountRefId: Schema.String,
+        currency: Schema.NullOr(Schema.String),
+        expectedAccessTokenCiphertext: Schema.NullOr(Schema.String),
+        expiresAtIso: Schema.NullOr(Schema.String),
+        externalAccountId: Schema.String,
+        handle: Schema.String,
+        loginCustomerId: Schema.NullOr(Schema.String),
+        oauthClientId: Schema.NullOr(Schema.String),
+        providerUserId: Schema.NullOr(Schema.String),
+        refreshTokenCiphertext: Schema.NullOr(Schema.String),
+        scopes: Schema.String,
+        serviceUrl: Schema.NullOr(Schema.String),
+        workspaceId: Schema.String,
+      }),
+      Result: AccountRefIdRowSchema,
+      execute: (record) =>
+        sql`
+          UPDATE peal_oauth_tokens
+          SET external_account_id = ${record.externalAccountId},
+              provider_user_id = COALESCE(${record.providerUserId}, provider_user_id),
+              handle = ${record.handle},
+              access_token_ciphertext = ${record.accessTokenCiphertext},
+              refresh_token_ciphertext = ${record.refreshTokenCiphertext},
+              service_url = ${record.serviceUrl},
+              login_customer_id = ${record.loginCustomerId},
+              currency = COALESCE(${record.currency}, currency),
+              oauth_client_id = COALESCE(${record.oauthClientId}, oauth_client_id),
+              scopes = ${record.scopes},
+              expires_at = ${record.expiresAtIso}::timestamptz,
+              updated_at = now()
+          WHERE account_ref_id = ${record.accountRefId}
+            AND workspace_id = ${record.workspaceId}
+            AND (
+              ${record.expectedAccessTokenCiphertext}::text IS NULL
+              OR access_token_ciphertext = ${record.expectedAccessTokenCiphertext}
+            )
+          RETURNING account_ref_id
+        `,
+    });
+
+    const claimConnectSessionQuery = SqlSchema.findAll({
+      Request: Schema.Struct({
+        lapsedIso: Schema.String,
+        nowIso: Schema.String,
+        tokenHash: Schema.String,
+      }),
+      Result: TokenHashRowSchema,
+      execute: (req) =>
+        sql`
+          UPDATE peal_visitor_tokens
+          SET claimed_at = ${req.nowIso}::timestamptz
+          WHERE token_hash = ${req.tokenHash}
+            AND kind = 'connect'
+            AND revoked = false
+            AND (claimed_at IS NULL OR claimed_at <= ${req.lapsedIso}::timestamptz)
+            AND expires_at > ${req.nowIso}::timestamptz
+          RETURNING token_hash
+        `,
+    });
+
+    const upsertEncryptedToken = Effect.fn(function* (record: EncryptedOAuthTokenRecord) {
+      const rows = yield* upsertEncryptedTokenQuery({
+        accessTokenCiphertext: record.accessTokenCiphertext,
+        accountKind: record.accountKind,
+        accountRefId: record.accountRefId,
+        currency: record.currency ?? null,
+        expiresAtIso: record.expiresAtMs !== null ? isoFromMs(record.expiresAtMs) : null,
+        externalAccountId: record.externalAccountId,
+        handle: record.handle,
+        loginCustomerId: record.loginCustomerId,
+        oauthClientId: record.oauthClientId ?? null,
+        platform: record.platform,
+        providerUserId: record.providerUserId ?? null,
+        refreshTokenCiphertext: record.refreshTokenCiphertext,
+        scopes: record.scopes,
+        serviceUrl: record.serviceUrl,
+        workspaceId: record.workspaceId,
+        xAnalyticsOptIn: record.xAnalyticsOptIn,
+      });
+      if (rows.length === 0) {
+        return yield* new OperationalStoreError({
+          reason: `OAuth token "${record.accountRefId}" belongs to another workspace`,
+        });
+      }
     });
 
     const upsertVisitorTokenQuery = SqlSchema.findAll({
@@ -1525,6 +1638,67 @@ export const OperationalStorePostgres: Layer.Layer<
           return mapOAuthStateRow(maybe.value, nowMs);
         }).pipe(Effect.mapError(mapSqlError)),
 
+      claimConnectSession: (tokenHash) =>
+        Effect.gen(function* () {
+          const nowMs = yield* Clock.currentTimeMillis;
+          const rows = yield* claimConnectSessionQuery({
+            lapsedIso: isoFromMs(nowMs - CONNECT_SESSION_CLAIM_MS),
+            nowIso: isoFromMs(nowMs),
+            tokenHash,
+          });
+
+          return rows.length > 0 ? nowMs : null;
+        }).pipe(Effect.mapError(mapSqlError)),
+
+      connectEncryptedToken: (record, maxAccounts) =>
+        sql
+          .withTransaction(
+            Effect.gen(function* (): Effect.fn.Return<
+              ConnectTokenOutcome,
+              OperationalStoreError | SqlError.SqlError | Schema.SchemaError
+            > {
+              const { accountKind, externalAccountId, platform, workspaceId } = record;
+              yield* sql`
+                SELECT pg_advisory_xact_lock(
+                  hashtextextended(${`peal_connect_account:${workspaceId}:${accountKind}`}, 0)
+                )
+              `;
+              const existing = yield* findConnectedTokenQuery({
+                accountKind,
+                externalAccountId,
+                platform,
+                workspaceId,
+              });
+              if (Option.isSome(existing)) {
+                const previous = mapTokenRow(existing.value);
+                const reconnected: EncryptedOAuthTokenRecord = {
+                  ...record,
+                  accountRefId: previous.accountRefId,
+                  xAnalyticsOptIn: previous.xAnalyticsOptIn,
+                };
+                yield* upsertEncryptedToken(reconnected);
+
+                return { _tag: "Connected", previous, record: reconnected };
+              }
+
+              if (maxAccounts !== null) {
+                const counted = yield* countWorkspaceTokensQuery({ accountKind, workspaceId });
+                const active = Option.isSome(counted) ? Number(counted.value.cnt) : 0;
+                if (active >= maxAccounts) {
+                  return { _tag: "LimitReached" };
+                }
+              }
+              yield* upsertEncryptedToken(record);
+
+              return { _tag: "Connected", previous: null, record };
+            }),
+          )
+          .pipe(
+            Effect.mapError((err) =>
+              Schema.is(OperationalStoreError)(err) ? err : mapSqlError(err),
+            ),
+          ),
+
       countWorkspaceMembers: (workspaceId) =>
         countWorkspaceMembersQuery(workspaceId).pipe(
           Effect.mapBoth({
@@ -1588,10 +1762,15 @@ export const OperationalStorePostgres: Layer.Layer<
           Effect.mapError(mapSqlError),
         ),
 
-      deleteEncryptedToken: (workspaceId, accountRefId) =>
+      deleteEncryptedToken: (workspaceId, accountRefId, expectedAccessTokenCiphertext) =>
         sql`
           DELETE FROM peal_oauth_tokens
-          WHERE workspace_id = ${workspaceId} AND account_ref_id = ${accountRefId}
+          WHERE workspace_id = ${workspaceId}
+            AND account_ref_id = ${accountRefId}
+            AND (
+              ${expectedAccessTokenCiphertext ?? null}::text IS NULL
+              OR access_token_ciphertext = ${expectedAccessTokenCiphertext ?? null}
+            )
         `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
 
       deleteMembership: (workspaceId, userId) =>
@@ -2305,32 +2484,34 @@ export const OperationalStorePostgres: Layer.Layer<
             updated_at = now()
         `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
 
+      releaseConnectSession: (tokenHash, claimedAtMs) =>
+        sql`
+          UPDATE peal_visitor_tokens
+          SET claimed_at = NULL
+          WHERE token_hash = ${tokenHash}
+            AND claimed_at = ${isoFromMs(claimedAtMs)}::timestamptz
+        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+
+      replaceEncryptedToken: (record, expectedAccessTokenCiphertext) =>
+        replaceEncryptedTokenQuery({
+          accessTokenCiphertext: record.accessTokenCiphertext,
+          accountRefId: record.accountRefId,
+          currency: record.currency ?? null,
+          expectedAccessTokenCiphertext: expectedAccessTokenCiphertext ?? null,
+          expiresAtIso: record.expiresAtMs !== null ? isoFromMs(record.expiresAtMs) : null,
+          externalAccountId: record.externalAccountId,
+          handle: record.handle,
+          loginCustomerId: record.loginCustomerId,
+          oauthClientId: record.oauthClientId ?? null,
+          providerUserId: record.providerUserId ?? null,
+          refreshTokenCiphertext: record.refreshTokenCiphertext,
+          scopes: record.scopes,
+          serviceUrl: record.serviceUrl,
+          workspaceId: record.workspaceId,
+        }).pipe(Effect.mapBoth({ onFailure: mapSqlError, onSuccess: (rows) => rows.length > 0 })),
+
       saveEncryptedToken: (record) =>
-        Effect.gen(function* () {
-          const rows = yield* upsertEncryptedTokenQuery({
-            accessTokenCiphertext: record.accessTokenCiphertext,
-            accountKind: record.accountKind,
-            accountRefId: record.accountRefId,
-            currency: record.currency ?? null,
-            expiresAtIso: record.expiresAtMs !== null ? isoFromMs(record.expiresAtMs) : null,
-            externalAccountId: record.externalAccountId,
-            handle: record.handle,
-            loginCustomerId: record.loginCustomerId,
-            oauthClientId: record.oauthClientId ?? null,
-            platform: record.platform,
-            providerUserId: record.providerUserId ?? null,
-            refreshTokenCiphertext: record.refreshTokenCiphertext,
-            scopes: record.scopes,
-            serviceUrl: record.serviceUrl,
-            workspaceId: record.workspaceId,
-            xAnalyticsOptIn: record.xAnalyticsOptIn,
-          });
-          if (rows.length === 0) {
-            return yield* new OperationalStoreError({
-              reason: `OAuth token "${record.accountRefId}" belongs to another workspace`,
-            });
-          }
-        }).pipe(
+        upsertEncryptedToken(record).pipe(
           Effect.mapError((err) =>
             Schema.is(OperationalStoreError)(err) ? err : mapSqlError(err),
           ),
@@ -2347,11 +2528,13 @@ export const OperationalStorePostgres: Layer.Layer<
       saveOAuthState: (record) =>
         sql`
           INSERT INTO peal_oauth_states (
-            state, workspace_id, kind, provider, code_verifier, redirect_after, connect_token_hash, expires_at
+            state, workspace_id, kind, provider, code_verifier, redirect_after, connect_token_hash,
+            initiated_by_user_id, expires_at
           )
           VALUES (
             ${record.state}, ${record.workspaceId}, ${record.kind}, ${record.provider},
             ${record.codeVerifier}, ${record.redirectAfter}, ${record.connectTokenHash},
+            ${record.initiatedByUserId ?? null},
             ${isoFromMs(record.expiresAtMs)}::timestamptz
           )
         `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),

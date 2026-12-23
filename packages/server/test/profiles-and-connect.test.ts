@@ -26,6 +26,7 @@ import {
   makePublishDispatcherMemory,
 } from "../src/runtime/PealRuntime.ts";
 import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
+import { blueskyIdentityReply } from "./connection-harness.ts";
 
 const utf8Decoder = new TextDecoder();
 const decodeBody = (req: HttpClientRequest.HttpClientRequest): string =>
@@ -76,7 +77,7 @@ const makeServerLayer = () => {
       return {
         body: JSON.stringify({
           accessJwt: "bsky_access_jwt_synthetic_1",
-          did: "did:plc:alice_synthetic_1",
+          did: "did:plc:alicesynthetic1",
           handle: "alice.bsky.social",
           refreshJwt: "bsky_refresh_jwt_synthetic_1",
         }),
@@ -84,7 +85,15 @@ const makeServerLayer = () => {
       };
     }
 
-    return { body: "{}", status: 404 };
+    return (
+      blueskyIdentityReply(outboundReq, [
+        {
+          did: "did:plc:alicesynthetic1",
+          handle: "alice.bsky.social",
+          pds: "https://amanita.us-east.host.bsky.network",
+        },
+      ]) ?? { body: "{}", status: 404 }
+    );
   });
 
   const baseInfra = Layer.mergeAll(
@@ -364,7 +373,7 @@ describe("PR #3 Multi-tenant Profiles, Connect Sessions & Bluesky App Password",
         await okBsky.json(),
       );
       expect(okBskyJson.data.handle).toBe("alice.bsky.social");
-      expect(okBskyJson.data.externalAccountId).toBe("did:plc:alice_synthetic_1");
+      expect(okBskyJson.data.externalAccountId).toBe("did:plc:alicesynthetic1");
       expect(okBskyJson.data.credentialsMode).toBe("app_password");
 
       // Verify JWT (not raw app password) was stored in vault and account registered in domain

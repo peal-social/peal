@@ -2,6 +2,7 @@ export { REQUIRED_OPERATIONAL_RELATIONS, ensureOperationalTables } from "./Opera
 export { OperationalStoreMemory } from "./OperationalStoreMemory.ts";
 export { OperationalStorePostgres } from "./OperationalStorePostgres.ts";
 export {
+  CONNECT_SESSION_CLAIM_MS,
   FINAL_ATTEMPT_LEASE_EXPIRED_ERROR,
   OperationalStore,
   OperationalStoreError,
@@ -11,6 +12,8 @@ export {
   type AuditCategory,
   type AuditEventRecord,
   type ByoXAppRecord,
+  type ConnectedToken,
+  type ConnectTokenOutcome,
   type DeveloperLogRecord,
   type DomainSyncMark,
   type EncryptedOAuthTokenRecord,
