@@ -63,6 +63,7 @@ import {
 } from "../AppCommands.ts";
 import {
   activeWorkspaceOf,
+  billingFlagsOf,
   derivePostTitle,
   isDemoRoute,
   isFilterableRoute,
@@ -1677,15 +1678,10 @@ const applyLoadedEnterpriseSections = (
   if (loaded.has("enterprise")) {
     return {
       ...next,
+      ...billingFlagsOf(incoming),
       apiKeys: incoming.apiKeys,
       auditLogs: incoming.auditLogs,
-      ...(incoming.boughtAsBusiness !== undefined
-        ? { boughtAsBusiness: incoming.boughtAsBusiness }
-        : {}),
       developerLogs: incoming.developerLogs,
-      ...(incoming.freeAllowanceTaken !== undefined
-        ? { freeAllowanceTaken: incoming.freeAllowanceTaken }
-        : {}),
       oauthApps: incoming.oauthApps,
       samlSso: incoming.samlSso,
       scim: incoming.scim,

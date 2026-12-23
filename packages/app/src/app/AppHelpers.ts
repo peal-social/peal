@@ -842,6 +842,18 @@ export const stripXLinksToReply = (draft: ComposerDraft) => {
   };
 };
 
+/** The billing facts that load with the enterprise settings. One the server left out stays as it is. */
+export const billingFlagsOf = ({
+  boughtAsBusiness,
+  freeAllowanceTaken,
+}: Pick<SampleWorkspace, "boughtAsBusiness" | "freeAllowanceTaken">): Pick<
+  SampleWorkspace,
+  "boughtAsBusiness" | "freeAllowanceTaken"
+> => ({
+  ...(boughtAsBusiness !== undefined ? { boughtAsBusiness } : {}),
+  ...(freeAllowanceTaken !== undefined ? { freeAllowanceTaken } : {}),
+});
+
 /**
  * Merges live Better Auth Enterprise & Postgres operational state (`GET /api/enterprise/:workspaceId/state`)
  * into the target workspace model. On live authenticated workspaces (`authoritative`), empty lists
@@ -857,10 +869,7 @@ export const mergeEnterpriseStateIntoWorkspace = (
 
   return {
     ...ws,
-    ...(remote.boughtAsBusiness !== undefined ? { boughtAsBusiness: remote.boughtAsBusiness } : {}),
-    ...(remote.freeAllowanceTaken !== undefined
-      ? { freeAllowanceTaken: remote.freeAllowanceTaken }
-      : {}),
+    ...billingFlagsOf(remote),
     apiKeys:
       remoteApiKeys !== undefined && (remoteApiKeys.length > 0 || authoritative)
         ? remoteApiKeys.map((key) => ({
