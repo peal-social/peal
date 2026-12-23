@@ -26,6 +26,7 @@ import type {
   WorkspaceMembershipRecord,
 } from "./OperationalStoreTypes.ts";
 import {
+  CONNECT_SESSION_CLAIM_MS,
   DEFAULT_JOB_LEASE_MS,
   FINAL_ATTEMPT_LEASE_EXPIRED_ERROR,
   OperationalStore,
@@ -49,7 +50,7 @@ interface MemoryStoreState {
   readonly apiKeys: ReadonlyMap<string, PersistedApiKeyRecord>;
   readonly auditEvents: readonly AuditEventRecord[];
   readonly byoXApps: ReadonlyMap<string, ByoXAppRecord>;
-  readonly claimedConnectSessions: ReadonlySet<string>;
+  readonly claimedConnectSessions: ReadonlyMap<string, number>;
   readonly developerLogs: readonly DeveloperLogRecord[];
   readonly fingerprints: ReadonlyMap<
     string,
@@ -100,7 +101,7 @@ const emptyMemoryState: MemoryStoreState = {
   apiKeys: new Map(),
   auditEvents: [],
   byoXApps: new Map(),
-  claimedConnectSessions: new Set(),
+  claimedConnectSessions: new Map(),
   developerLogs: [],
   fingerprints: new Map(),
   jobs: new Map(),
@@ -492,26 +493,30 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
         Effect.gen(function* () {
           const now = yield* Clock.currentTimeMillis;
 
-          return yield* Ref.modify(stateRef, (state): readonly [boolean, MemoryStoreState] => {
-            const found = state.visitorTokens.get(tokenHash);
-            if (
-              found === undefined ||
-              found.kind !== "connect" ||
-              found.revoked ||
-              found.expiresAtMs <= now ||
-              state.claimedConnectSessions.has(tokenHash)
-            ) {
-              return [false, state];
-            }
+          return yield* Ref.modify(
+            stateRef,
+            (state): readonly [number | null, MemoryStoreState] => {
+              const found = state.visitorTokens.get(tokenHash);
+              const heldSince = state.claimedConnectSessions.get(tokenHash);
+              if (
+                found === undefined ||
+                found.kind !== "connect" ||
+                found.revoked ||
+                found.expiresAtMs <= now ||
+                (heldSince !== undefined && heldSince > now - CONNECT_SESSION_CLAIM_MS)
+              ) {
+                return [null, state];
+              }
 
-            return [
-              true,
-              {
-                ...state,
-                claimedConnectSessions: new Set([...state.claimedConnectSessions, tokenHash]),
-              },
-            ];
-          });
+              return [
+                now,
+                {
+                  ...state,
+                  claimedConnectSessions: new Map(state.claimedConnectSessions).set(tokenHash, now),
+                },
+              ];
+            },
+          );
         }),
 
       connectEncryptedToken: (record, maxAccounts) =>
@@ -639,10 +644,15 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           return { ...state, byoXApps: next };
         }),
 
-      deleteEncryptedToken: (workspaceId, accountRefId) =>
+      deleteEncryptedToken: (workspaceId, accountRefId, expectedAccessTokenCiphertext) =>
         Ref.update(stateRef, (state) => {
           const existing = state.tokens.get(accountRefId);
-          if (existing === undefined || existing.workspaceId !== workspaceId) {
+          if (
+            existing === undefined ||
+            existing.workspaceId !== workspaceId ||
+            (expectedAccessTokenCiphertext !== undefined &&
+              existing.accessTokenCiphertext !== expectedAccessTokenCiphertext)
+          ) {
             return state;
           }
 
@@ -1375,13 +1385,17 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           return { ...state, byoXApps: next };
         }),
 
-      releaseConnectSession: (tokenHash) =>
-        Ref.update(stateRef, (state) => ({
-          ...state,
-          claimedConnectSessions: new Set(
-            [...state.claimedConnectSessions].filter((claimed) => claimed !== tokenHash),
-          ),
-        })),
+      releaseConnectSession: (tokenHash, claimedAtMs) =>
+        Ref.update(stateRef, (state) => {
+          if (state.claimedConnectSessions.get(tokenHash) !== claimedAtMs) {
+            return state;
+          }
+
+          const next = new Map(state.claimedConnectSessions);
+          next.delete(tokenHash);
+
+          return { ...state, claimedConnectSessions: next };
+        }),
 
       replaceEncryptedToken: (record, expectedAccessTokenCiphertext) =>
         Ref.modify(stateRef, (state): readonly [boolean, MemoryStoreState] => {

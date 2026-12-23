@@ -335,6 +335,9 @@ export const evaluateUserDeletionSafety = (
   return { blockedWorkspaceIds, survivingOwnersByWorkspace };
 };
 
+/** How long a claim on a connect session lasts if the server stops before settling it. */
+export const CONNECT_SESSION_CLAIM_MS = 5 * 60_000;
+
 export interface OperationalStoreShape {
   // Memberships & RBAC
   readonly checkUserDeletionSafety: (
@@ -409,9 +412,11 @@ export interface OperationalStoreShape {
     workspaceId: string,
     accountKind: "social" | "ad",
   ) => Effect.Effect<number, OperationalStoreError>;
+  /** With `expectedAccessTokenCiphertext`, only deletes a row that still holds that token. */
   readonly deleteEncryptedToken: (
     workspaceId: string,
     accountRefId: string,
+    expectedAccessTokenCiphertext?: string,
   ) => Effect.Effect<void, OperationalStoreError>;
   readonly getEncryptedToken: (
     accountRefId: string,
@@ -591,14 +596,21 @@ export interface OperationalStoreShape {
   ) => Effect.Effect<void, OperationalStoreError>;
 
   // Durable Visitor Tokens (/review/:token, /connect/:token)
-  /** Takes a live single-use connect session. Only one caller gets `true` until it is released. */
+  /**
+   * Takes a live single-use connect session and returns when it was taken, or `null` while another
+   * caller holds it. A claim lapses after {@link CONNECT_SESSION_CLAIM_MS}.
+   */
   readonly claimConnectSession: (
     tokenHash: string,
-  ) => Effect.Effect<boolean, OperationalStoreError>;
+  ) => Effect.Effect<number | null, OperationalStoreError>;
   readonly findVisitorTokenByHash: (
     tokenHash: string,
   ) => Effect.Effect<VisitorTokenRecord | null, OperationalStoreError>;
-  readonly releaseConnectSession: (tokenHash: string) => Effect.Effect<void, OperationalStoreError>;
+  /** Gives a session back, unless its claim lapsed and another caller holds it now. */
+  readonly releaseConnectSession: (
+    tokenHash: string,
+    claimedAtMs: number,
+  ) => Effect.Effect<void, OperationalStoreError>;
   readonly revokeVisitorTokenByResource: (
     workspaceId: string,
     kind: "review" | "connect",

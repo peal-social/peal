@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
@@ -7,6 +8,7 @@ import * as Schema from "effect/Schema";
 import { SqlClient } from "effect/sql/SqlClient";
 import type { EncryptedOAuthTokenRecord } from "../src/db/OperationalStore.ts";
 import {
+  CONNECT_SESSION_CLAIM_MS,
   OperationalStore,
   OperationalStorePostgres,
   ensureOperationalTables,
@@ -162,7 +164,10 @@ describe.skipIf(postgresUrl.length === 0)("connection claims in PostgreSQL", () 
         const currentWrite = yield* store.replaceEncryptedToken(next, row.accessTokenCiphertext);
         expect(currentWrite).toBe(true);
 
-        yield* store.deleteEncryptedToken(workspaceId, row.accountRefId);
+        yield* store.deleteEncryptedToken(workspaceId, row.accountRefId, row.accessTokenCiphertext);
+        const afterStaleDelete = yield* store.getEncryptedToken(row.accountRefId);
+        expect(afterStaleDelete?.accessTokenCiphertext).toBe("next");
+        yield* store.deleteEncryptedToken(workspaceId, row.accountRefId, "next");
         const lateWrite = yield* store.replaceEncryptedToken(next);
         expect(lateWrite).toBe(false);
         const afterDelete = yield* store.getEncryptedToken(row.accountRefId);
@@ -194,19 +199,20 @@ describe.skipIf(postgresUrl.length === 0)("connection claims in PostgreSQL", () 
         };
         const live = yield* saveSession(nowMs + 60_000);
         const claims = yield* inParallel(() => store.claimConnectSession(live));
-        expect(claims.filter(Boolean)).toHaveLength(1);
+        const taken = claims.filter((claim) => claim !== null);
+        expect(taken).toHaveLength(1);
 
-        yield* store.releaseConnectSession(live);
+        yield* store.releaseConnectSession(live, taken[0] ?? 0);
         const claimedAgain = yield* store.claimConnectSession(live);
-        expect(claimedAgain).toBe(true);
-        yield* store.releaseConnectSession(live);
+        expect(claimedAgain).not.toBeNull();
+        yield* store.releaseConnectSession(live, claimedAgain ?? 0);
         yield* store.revokeVisitorTokenByResource(workspaceId, "connect", live);
         const claimedAfterRevoke = yield* store.claimConnectSession(live);
-        expect(claimedAfterRevoke).toBe(false);
+        expect(claimedAfterRevoke).toBeNull();
         const claimedExpired = yield* saveSession(nowMs - 1000).pipe(
           Effect.flatMap(store.claimConnectSession),
         );
-        expect(claimedExpired).toBe(false);
+        expect(claimedExpired).toBeNull();
 
         const state = uniqueId("ost");
         yield* store.saveOAuthState({
@@ -226,6 +232,45 @@ describe.skipIf(postgresUrl.length === 0)("connection claims in PostgreSQL", () 
         expect(consumed.filter((row) => row !== null)).toMatchObject([
           { initiatedByUserId: "usr_initiator", state },
         ]);
+      }),
+    ),
+  );
+
+  it.live("hands a session over once its claim has lapsed, and only then", () =>
+    withStore(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient;
+        const store = yield* OperationalStore;
+        const nowMs = yield* Clock.currentTimeMillis;
+        const tokenHash = uniqueId("hash");
+        const claimedAgo = (ageMs: number) =>
+          sql`
+            UPDATE peal_visitor_tokens
+            SET claimed_at = ${DateTime.formatIso(DateTime.makeUnsafe(nowMs - ageMs))}::timestamptz
+            WHERE token_hash = ${tokenHash}
+          `;
+        yield* store.saveVisitorToken({
+          expiresAtMs: nowMs + 60_000,
+          kind: "connect",
+          metadataJson: "{}",
+          resourceId: tokenHash,
+          revoked: false,
+          tokenHash,
+          workspaceId: uniqueId("ws_session"),
+        });
+
+        yield* claimedAgo(CONNECT_SESSION_CLAIM_MS - 30_000);
+        const whileHeld = yield* store.claimConnectSession(tokenHash);
+        expect(whileHeld).toBeNull();
+
+        yield* claimedAgo(CONNECT_SESSION_CLAIM_MS);
+        const takeovers = yield* inParallel(() => store.claimConnectSession(tokenHash));
+        expect(takeovers.filter((claim) => claim !== null)).toHaveLength(1);
+
+        // The caller whose claim lapsed cannot give away the new one.
+        yield* store.releaseConnectSession(tokenHash, nowMs - CONNECT_SESSION_CLAIM_MS);
+        const afterStaleRelease = yield* store.claimConnectSession(tokenHash);
+        expect(afterStaleRelease).toBeNull();
       }),
     ),
   );

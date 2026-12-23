@@ -33,6 +33,7 @@ import type {
   WorkspaceMembershipRecord,
 } from "./OperationalStoreTypes.ts";
 import {
+  CONNECT_SESSION_CLAIM_MS,
   DEFAULT_JOB_LEASE_MS,
   FINAL_ATTEMPT_LEASE_EXPIRED_ERROR,
   OperationalStore,
@@ -1253,7 +1254,11 @@ export const OperationalStorePostgres: Layer.Layer<
     });
 
     const claimConnectSessionQuery = SqlSchema.findAll({
-      Request: Schema.Struct({ nowIso: Schema.String, tokenHash: Schema.String }),
+      Request: Schema.Struct({
+        lapsedIso: Schema.String,
+        nowIso: Schema.String,
+        tokenHash: Schema.String,
+      }),
       Result: TokenHashRowSchema,
       execute: (req) =>
         sql`
@@ -1262,7 +1267,7 @@ export const OperationalStorePostgres: Layer.Layer<
           WHERE token_hash = ${req.tokenHash}
             AND kind = 'connect'
             AND revoked = false
-            AND claimed_at IS NULL
+            AND (claimed_at IS NULL OR claimed_at <= ${req.lapsedIso}::timestamptz)
             AND expires_at > ${req.nowIso}::timestamptz
           RETURNING token_hash
         `,
@@ -1524,9 +1529,13 @@ export const OperationalStorePostgres: Layer.Layer<
       claimConnectSession: (tokenHash) =>
         Effect.gen(function* () {
           const nowMs = yield* Clock.currentTimeMillis;
-          const rows = yield* claimConnectSessionQuery({ nowIso: isoFromMs(nowMs), tokenHash });
+          const rows = yield* claimConnectSessionQuery({
+            lapsedIso: isoFromMs(nowMs - CONNECT_SESSION_CLAIM_MS),
+            nowIso: isoFromMs(nowMs),
+            tokenHash,
+          });
 
-          return rows.length > 0;
+          return rows.length > 0 ? nowMs : null;
         }).pipe(Effect.mapError(mapSqlError)),
 
       connectEncryptedToken: (record, maxAccounts) =>
@@ -1641,10 +1650,15 @@ export const OperationalStorePostgres: Layer.Layer<
           Effect.mapError(mapSqlError),
         ),
 
-      deleteEncryptedToken: (workspaceId, accountRefId) =>
+      deleteEncryptedToken: (workspaceId, accountRefId, expectedAccessTokenCiphertext) =>
         sql`
           DELETE FROM peal_oauth_tokens
-          WHERE workspace_id = ${workspaceId} AND account_ref_id = ${accountRefId}
+          WHERE workspace_id = ${workspaceId}
+            AND account_ref_id = ${accountRefId}
+            AND (
+              ${expectedAccessTokenCiphertext ?? null}::text IS NULL
+              OR access_token_ciphertext = ${expectedAccessTokenCiphertext ?? null}
+            )
         `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
 
       deleteMembership: (workspaceId, userId) =>
@@ -2335,9 +2349,12 @@ export const OperationalStorePostgres: Layer.Layer<
             updated_at = now()
         `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
 
-      releaseConnectSession: (tokenHash) =>
+      releaseConnectSession: (tokenHash, claimedAtMs) =>
         sql`
-          UPDATE peal_visitor_tokens SET claimed_at = NULL WHERE token_hash = ${tokenHash}
+          UPDATE peal_visitor_tokens
+          SET claimed_at = NULL
+          WHERE token_hash = ${tokenHash}
+            AND claimed_at = ${isoFromMs(claimedAtMs)}::timestamptz
         `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
 
       replaceEncryptedToken: (record, expectedAccessTokenCiphertext) =>

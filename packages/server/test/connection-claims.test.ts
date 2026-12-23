@@ -4,34 +4,24 @@ import { WorkspaceId } from "@peal/shared/Ids";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Headers from "effect/http/Headers";
-import type * as HttpClientRequest from "effect/http/HttpClientRequest";
-import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
-import * as Schema from "effect/Schema";
 import { TokenVault } from "../src/auth/TokenVault.ts";
 import { OperationalStore } from "../src/db/OperationalStore.ts";
-import type { FakeHttpReply } from "../src/outbound/PublicHttp.ts";
 import {
+  X_CALLBACK,
   blueskyIdentityReply,
+  createSocialSession,
   decodeRequestBody,
+  fakeMetaAds,
+  fakeX,
   finishOAuthFlow,
   jsonReply,
   makeConnectionHarness,
+  metaConfig,
   seedConnectionWorkspace,
   startOAuthFlow,
+  xConfig,
 } from "./connection-harness.ts";
-
-const xConfig = {
-  xClientId: Option.some("x_peal_client"),
-  xClientSecret: Option.some(Redacted.make("x_peal_secret_1234")),
-};
-
-const metaConfig = {
-  metaAppId: Option.some("meta_claims_app"),
-  metaAppSecret: Option.some(Redacted.make("meta_claims_secret")),
-};
-
-const X_CALLBACK = "/api/oauth/social/x/callback";
 
 /** Holds every caller until `parties` of them have arrived, so their next steps overlap. */
 const makeBarrier = (parties: number) => {
@@ -43,47 +33,6 @@ const makeBarrier = (parties: number) => {
 
     return arrived >= parties ? Deferred.succeed(gate, undefined) : Deferred.await(gate);
   });
-};
-
-/** A fake X where the authorization code names the account that signed in. */
-const fakeX =
-  (beforeToken: Effect.Effect<unknown> = Effect.void) =>
-  (request: HttpClientRequest.HttpClientRequest): FakeHttpReply | Effect.Effect<FakeHttpReply> => {
-    if (request.url === "https://api.x.com/2/oauth2/token") {
-      const code = new URLSearchParams(decodeRequestBody(request)).get("code") ?? "none";
-
-      return beforeToken.pipe(
-        Effect.as(
-          jsonReply({
-            access_token: `tok_${code}`,
-            expires_in: 7200,
-            refresh_token: `ref_${code}`,
-            scope: "tweet.read tweet.write users.read media.write offline.access",
-          }),
-        ),
-      );
-    }
-    if (request.url === "https://api.x.com/2/users/me") {
-      const id = (request.headers["authorization"] ?? "").replace("Bearer tok_", "");
-
-      return jsonReply({ data: { id, name: id, username: id } });
-    }
-
-    return jsonReply({}, 404);
-  };
-
-const fakeMetaAds = (request: HttpClientRequest.HttpClientRequest): FakeHttpReply => {
-  const { pathname } = new URL(request.url);
-  if (pathname.endsWith("/oauth/access_token")) {
-    return jsonReply({ access_token: "meta_ads_token", expires_in: 5_184_000 });
-  }
-  if (pathname.endsWith("/me/adaccounts")) {
-    return jsonReply({
-      data: [{ account_id: "4242", currency: "USD", id: "act_4242", name: "Northstar Ads" }],
-    });
-  }
-
-  return jsonReply({ id: "meta_user_claims", name: "Northstar Owner" });
 };
 
 const seedFillerAccounts = (workspaceId: WorkspaceId, count: number) =>
@@ -252,36 +201,6 @@ describe("account limit", () => {
     ),
   );
 });
-
-const ProfileResponse = Schema.Struct({ data: Schema.Struct({ id: Schema.String }) });
-
-const createSocialSession = (
-  req: Effect.Success<ReturnType<typeof makeConnectionHarness>>["req"],
-  headers: Readonly<Record<string, string>>,
-) =>
-  Effect.gen(function* () {
-    const profileRes = yield* req("/v1/profiles", {
-      body: JSON.stringify({ displayName: "Northstar Client", externalId: "ext_claims" }),
-      headers,
-      method: "POST",
-    });
-    const rawProfile = yield* Effect.promise(() => profileRes.json());
-    const profile = Schema.decodeUnknownSync(ProfileResponse)(rawProfile);
-    const sessionRes = yield* req("/v1/connect-sessions", {
-      body: JSON.stringify({
-        platform: "x",
-        profileId: profile.data.id,
-        redirectUrl: "https://customer.example/callback",
-      }),
-      headers,
-      method: "POST",
-    });
-    expect(sessionRes.status).toBe(200);
-
-    const rawSession = yield* Effect.promise(() => sessionRes.json());
-
-    return Schema.decodeUnknownSync(ProfileResponse)(rawSession).data.id;
-  });
 
 describe("connect sessions", () => {
   it.live("connect one account even when several sign-ins finish at the same time", () =>

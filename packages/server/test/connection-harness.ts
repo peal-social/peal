@@ -15,12 +15,14 @@ import { ApiKeyId, PostId, PostTargetId, SocialAccountId, UserId } from "@peal/s
 import type { PlanTier } from "@peal/shared/Pricing";
 import { TimeZone } from "@peal/shared/TimeZone";
 import * as Clock from "effect/Clock";
+import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Headers from "effect/http/Headers";
 import type * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import {
@@ -105,9 +107,67 @@ export const blueskyIdentityReply = (
       });
 };
 
+export const xConfig = {
+  xClientId: Option.some("x_peal_client"),
+  xClientSecret: Option.some(Redacted.make("x_peal_secret_1234")),
+};
+
+export const metaConfig = {
+  metaAppId: Option.some("meta_claims_app"),
+  metaAppSecret: Option.some(Redacted.make("meta_claims_secret")),
+};
+
+export const X_CALLBACK = "/api/oauth/social/x/callback";
+
+/** A fake X where the authorization code names the account that signed in. */
+export const fakeX =
+  (beforeToken: Effect.Effect<unknown> = Effect.void) =>
+  (request: HttpClientRequest.HttpClientRequest): FakeHttpReply | Effect.Effect<FakeHttpReply> => {
+    if (request.url === "https://api.x.com/2/oauth2/token") {
+      const code = new URLSearchParams(decodeRequestBody(request)).get("code") ?? "none";
+
+      return beforeToken.pipe(
+        Effect.as(
+          jsonReply({
+            access_token: `tok_${code}`,
+            expires_in: 7200,
+            refresh_token: `ref_${code}`,
+            scope: "tweet.read tweet.write users.read media.write offline.access",
+          }),
+        ),
+      );
+    }
+    if (request.url === "https://api.x.com/2/users/me") {
+      const id = (request.headers["authorization"] ?? "").replace("Bearer tok_", "");
+
+      return jsonReply({ data: { id, name: id, username: id } });
+    }
+
+    return jsonReply({}, 404);
+  };
+
+/** A fake Meta with one ad account. */
+export const fakeMetaAds = (request: HttpClientRequest.HttpClientRequest): FakeHttpReply => {
+  const { pathname } = new URL(request.url);
+  if (pathname.endsWith("/oauth/access_token")) {
+    return jsonReply({ access_token: "meta_ads_token", expires_in: 5_184_000 });
+  }
+  if (pathname.endsWith("/me/adaccounts")) {
+    return jsonReply({
+      data: [{ account_id: "4242", currency: "USD", id: "act_4242", name: "Northstar Ads" }],
+    });
+  }
+
+  return jsonReply({ id: "meta_user_claims", name: "Northstar Owner" });
+};
+
+type PealClient = (typeof PealApi.Client)["Service"];
+
 export const makeConnectionHarness = (input: {
   readonly config?: Partial<ServerConfigValues>;
   readonly onOutbound?: Parameters<typeof PublicHttpFake>[0];
+  /** Changes the domain client the HTTP routes call. */
+  readonly wrapPeal?: (base: PealClient) => PealClient;
   readonly wrapStore?: (base: OperationalStoreShape) => OperationalStoreShape;
 }) =>
   Effect.gen(function* () {
@@ -164,7 +224,17 @@ export const makeConnectionHarness = (input: {
 
     const sharedCtx = yield* Layer.build(appLayer);
     const sharedLayer = Layer.succeedContext(sharedCtx);
-    const httpLayer = PealFullServerRoutes.pipe(Layer.provide(sharedLayer));
+    const routesLayer =
+      input.wrapPeal === undefined
+        ? sharedLayer
+        : Layer.succeedContext(
+            Context.add(
+              sharedCtx,
+              PealApi.Client,
+              input.wrapPeal(Context.get(sharedCtx, PealApi.Client)),
+            ),
+          );
+    const httpLayer = PealFullServerRoutes.pipe(Layer.provide(routesLayer));
     const { dispose, handler } = HttpRouter.toWebHandler(httpLayer, { disableLogger: true });
     yield* Effect.addFinalizer(() => Effect.promise(dispose));
 
@@ -409,4 +479,35 @@ export const finishOAuthFlow = (
     expect(res.status).toBe(302);
 
     return new URL(res.headers.get("location") ?? "").searchParams;
+  });
+
+const CreatedResponse = Schema.Struct({ data: Schema.Struct({ id: Schema.String }) });
+
+/** Creates a customer and a connect session for one X account, and returns the session ID. */
+export const createSocialSession = (
+  req: ConnectionHarness["req"],
+  headers: Readonly<Record<string, string>>,
+) =>
+  Effect.gen(function* () {
+    const profileRes = yield* req("/v1/profiles", {
+      body: JSON.stringify({ displayName: "Northstar Client", externalId: "ext_claims" }),
+      headers,
+      method: "POST",
+    });
+    const rawProfile = yield* Effect.promise(() => profileRes.json());
+    const profile = Schema.decodeUnknownSync(CreatedResponse)(rawProfile);
+    const sessionRes = yield* req("/v1/connect-sessions", {
+      body: JSON.stringify({
+        platform: "x",
+        profileId: profile.data.id,
+        redirectUrl: "https://customer.example/callback",
+      }),
+      headers,
+      method: "POST",
+    });
+    expect(sessionRes.status).toBe(200);
+
+    const rawSession = yield* Effect.promise(() => sessionRes.json());
+
+    return Schema.decodeUnknownSync(CreatedResponse)(rawSession).data.id;
   });
