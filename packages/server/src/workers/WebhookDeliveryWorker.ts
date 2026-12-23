@@ -9,9 +9,10 @@ import * as Schema from "effect/Schema";
 import { signStandardWebhook } from "../adapters/Registry.ts";
 import { decryptSecret } from "../auth/TokenVault.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
-import { OperationalStore } from "../db/OperationalStore.ts";
+import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import { PlatformStore } from "../db/PlatformStore.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
+import { compositeKey } from "../shared/CompositeKey.ts";
 import {
   catchAndWarnWorkerFailure,
   isolateWorkerItemDefect,
@@ -137,10 +138,18 @@ export interface WebhookDeliveryRunSummary {
   readonly retried: number;
 }
 
+/**
+ * The public id of one delivery attempt. A job's id grows with the ids it names, and the replay
+ * route takes the delivery id as a path parameter, which has a length limit. A digest always fits.
+ */
+const webhookDeliveryId = (jobId: string, attempt: number): Effect.Effect<string> =>
+  Effect.map(sha256Hex(compositeKey(jobId, String(attempt))), (digest) => `whd_${digest}`);
+
 const persistWebhookAttempt = (input: {
   readonly attempt: number;
   readonly createdAtIso: string;
   readonly deliveredAtIso: string | null;
+  readonly deliveryId: string;
   readonly endpointId: string;
   readonly endpointUrl: string;
   readonly eventId: string;
@@ -152,7 +161,8 @@ const persistWebhookAttempt = (input: {
   readonly store: OperationalStore["Service"];
   readonly workspaceId: string;
 }): Effect.Effect<void> => {
-  const requestSummary = `${input.eventType} (attempt ${String(input.attempt)})`;
+  // The log is where a person finds the id to replay.
+  const requestSummary = `${input.eventType} (attempt ${String(input.attempt)}, delivery ${input.deliveryId})`;
 
   return Effect.all(
     [
@@ -163,7 +173,7 @@ const persistWebhookAttempt = (input: {
           endpointId: input.endpointId,
           eventId: input.eventId,
           eventType: input.eventType,
-          id: `whd_${input.eventId}_${String(input.attempt)}`,
+          id: input.deliveryId,
           lastError: input.lastError,
           latencyMs: input.latencyMs,
           requestSummary,
@@ -442,7 +452,7 @@ export const runWebhookDeliveryOnce = (
           const latencyMs = Math.max(1, finishedAt - startedAt);
           const createdAtIso = DateTime.formatIso(DateTime.makeUnsafe(finishedAt));
 
-          const deliveryId = `whd_${job.id}_${String(job.attempts)}`;
+          const deliveryId = yield* webhookDeliveryId(job.id, job.attempts);
           const endpointId = payload.endpointId ?? job.targetRef;
           const attemptResult = buildWebhookAttemptOutcome(responseExit, job, createdAtIso);
           const nextRetryAtMs =
@@ -456,6 +466,7 @@ export const runWebhookDeliveryOnce = (
                 attempt: job.attempts,
                 createdAtIso,
                 deliveredAtIso: attemptResult.deliveredAtIso,
+                deliveryId,
                 endpointId,
                 endpointUrl: payload.endpointUrl,
                 eventId: job.id,
