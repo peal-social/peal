@@ -180,6 +180,9 @@ groups:
             - from: webhooks_custom
               imports: [PealWebhookVerificationError]
           enable_wire_tests: true
+          extra_dependencies:
+            # The generated client imports httpx internals that httpx 1.0 removes.
+            httpx: ">=0.21.2,<1"
           follow_redirects_by_default: true
           pydantic_config:
             # A new enum value or field from the API must not break an older SDK.
