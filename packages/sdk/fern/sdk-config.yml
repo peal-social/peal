@@ -31,7 +31,7 @@ client:
   retry:
     maxAttempts: 2
   timeoutMs: 60000
-  responseHeaders: true
+  responseHeaders: false
   respectOptionalRequestBody: true
 
 package:
@@ -132,7 +132,7 @@ targets:
       naming:
         clientName: PealClient
       namespaceExportName: Peal
-      exportClassDefault: true
+      exportClassDefault: false
       httpClient:
         name: fetch
       allowCustomFetcher: true
