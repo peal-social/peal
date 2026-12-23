@@ -41,7 +41,8 @@ const removedAddress = "[address removed]";
 const addressPatterns = [
   /[a-z][a-z0-9+.-]*:\/\/\S*/giu,
   /[^\s@]+@[^\s@]+/gu,
-  /(?:[\p{L}\p{N}_-]+\.)+\p{L}{2,}(?:[/:?#]\S*)?/gu,
+  // Marks and symbols too: domain names in many scripts, and emoji ones, are made of them.
+  /(?:[\p{L}\p{M}\p{N}\p{S}_-]+\.)+[\p{L}\p{M}]{2,}(?:[/:?#]\S*)?/gu,
   /(?:\d{1,3}\.){3}\d{1,3}(?:[/:?#]\S*)?/gu,
 ];
 
@@ -58,7 +59,8 @@ export const plainMailText = (value: string, maxLength: number): string => {
   const visible = value
     .slice(0, readLength)
     .normalize("NFKC")
-    .replaceAll(/\p{Cf}/gu, "")
+    // Characters that show nothing would hide an address from the patterns below.
+    .replaceAll(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, "")
     .replaceAll(/[\p{Cc}\s]+/gu, " ")
     .replaceAll(/[\u3002\uFF0E\uFF61]/gu, ".")
     .slice(0, readLength)

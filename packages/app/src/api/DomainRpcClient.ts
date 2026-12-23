@@ -1,4 +1,5 @@
 import type * as Api from "@alchemy.run/domain/Api";
+import type { WorkspaceReviews } from "@peal/domain";
 import {
   AcceptInvitation,
   ApproveAdChange,
@@ -102,6 +103,7 @@ import type {
   SampleMediaAsset,
   SampleOrganicMetric,
   SamplePost,
+  SampleReviewBatchSummary,
   SampleTeamMember,
   TargetFirstComment,
   SampleWorkspace,
@@ -1122,6 +1124,32 @@ const loadReviewMedia = async (
     : { ...workspace, reviewMedia: toMediaAssets(workspace.posts, found) };
 };
 
+type ReviewBatchViews = (typeof WorkspaceReviews)["~state"]["batches"];
+
+/**
+ * Review batches as the workspace shows them. An answer to an older revision of a post no longer
+ * counts, so a completed batch is open again until the reviewer has answered for the new version.
+ */
+export const toReviewBatchSummaries = (
+  batches: ReviewBatchViews,
+  posts: Readonly<Record<string, { readonly revision?: number }>>,
+  timezone: string,
+): readonly SampleReviewBatchSummary[] =>
+  Object.entries(batches).map(([id, batch]) => {
+    const outdatedCount = Object.entries(batch.answeredRevisions ?? {}).filter(
+      ([postId, revision]) => (posts[postId]?.revision ?? 0) > revision,
+    ).length;
+
+    return {
+      decidedCount: Math.max(0, batch.decidedCount - outdatedCount),
+      expiresAtLabel: formatDateTimeInZone(batch.expiresAt, timezone),
+      id,
+      postCount: batch.postCount,
+      status: batch.status === "completed" && outdatedCount > 0 ? "open" : batch.status,
+      title: batch.title,
+    };
+  });
+
 interface SectionAccum {
   readonly error: string | null;
   readonly failedSections: readonly WorkspaceHydrationSection[];
@@ -1279,14 +1307,11 @@ export const hydrateLiveWorkspaceDetailed = async (
   );
   acc = applyCoreRead(acc, "reviews", views.reviewsView, (ws, data) => ({
     ...ws,
-    reviewBatches: Object.entries(data.batches).map(([id, batch]) => ({
-      decidedCount: batch.decidedCount,
-      expiresAtLabel: formatDateTimeInZone(batch.expiresAt, ws.timezone),
-      id,
-      postCount: batch.postCount,
-      status: batch.status,
-      title: batch.title,
-    })),
+    reviewBatches: toReviewBatchSummaries(
+      data.batches,
+      views.postsView.ok ? (views.postsView.data?.posts ?? {}) : {},
+      ws.timezone,
+    ),
   }));
   acc = applyCoreRead(acc, "keys", views.keysView, (ws, data) => {
     if (ws.apiKeys.length > 0) {

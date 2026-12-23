@@ -134,6 +134,12 @@ describe("invitations go to one address", () => {
         story.send(AppMessage.ChangedInviteEmail({ email: " dana@client.example " }));
         story.send(AppMessage.InvitedMember());
         assert.strictEqual(story.model.activeModal, "none");
+        // The daily mail limit can hold the mail back, so nothing here says it was sent.
+        assert.strictEqual(
+          story.model.toasts.at(-1)?.title,
+          "Invitation created for dana@client.example",
+        );
+        assert.include(story.model.toasts.at(-1)?.description, "copy the link");
         story.resolve(
           InviteMemberCommand.make({
             email: "dana@client.example",

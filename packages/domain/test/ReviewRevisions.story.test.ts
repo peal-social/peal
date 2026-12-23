@@ -40,9 +40,14 @@ import {
   CreateReviewBatch,
   RecordReviewDecision,
   ReviewBatch,
+  ReviewBatchClosed,
   ReviewBatchCreated,
+  ReviewBatchRevoked,
+  ReviewDecisionRecorded,
   Reviews,
   ReviewsHandlers,
+  RevokeReviewBatch,
+  WorkspaceReviews,
 } from "../src/reviews/Reviews.model.ts";
 import { apiKeyMember, humanMember, visitor } from "../src/shared/Actor.ts";
 import { CurrentActor } from "../src/shared/CurrentActor.context.ts";
@@ -60,20 +65,24 @@ const targets = [
     targetId: PostTargetId.make("tgt_yt"),
   },
 ];
-const created = new PostCreated({
-  idempotencyKey: "idem_1",
-  parts: [{ mediaIds: [], text: "Reviewed copy" }],
-  postId,
-  targets,
-  workspaceId: wsId,
-});
-const swapped = new PostUpdated({
-  parts: [{ mediaIds: [], text: "Swapped copy" }],
-  postId,
-  revision: 1,
-  targets,
-  workspaceId: wsId,
-});
+const createdAs = (id: PostId) =>
+  new PostCreated({
+    idempotencyKey: "idem_1",
+    parts: [{ mediaIds: [], text: "Reviewed copy" }],
+    postId: id,
+    targets,
+    workspaceId: wsId,
+  });
+const updatedTo = (revision: number) =>
+  new PostUpdated({
+    parts: [{ mediaIds: [], text: "Swapped copy" }],
+    postId,
+    revision,
+    targets,
+    workspaceId: wsId,
+  });
+const created = createdAs(postId);
+const swapped = updatedTo(1);
 const changed = new PostContentChanged({
   currentRevision: 1,
   reason: "This post changed after you opened it. Check the new version, then decide again.",
@@ -224,6 +233,91 @@ describe("approvals name the revision that was reviewed", () => {
       Story.rejected(changed),
       Story.when(decide(missing, 0)),
       Story.rejected(new PostNotFound()),
+    );
+  });
+
+  it.effect("a completed batch still takes an answer for a post that changed since", () => {
+    const batchId = ReviewBatchId.make("rvb_1");
+    const other = PostId.make("post_2");
+    const decidedAt = DateTime.makeUnsafe("2026-12-16T09:00:00Z");
+    const answer = (id: PostId, revision: number) => ({
+      comment: null,
+      decision: "approved" as const,
+      postId: id,
+      reviewBatchId: batchId,
+      reviewerName: "Client",
+      revision,
+    });
+    const recorded = (
+      id: PostId,
+      revision: number,
+      flags: { readonly completedBatch: boolean; readonly isFirstDecisionForPost: boolean },
+    ) =>
+      new ReviewDecisionRecorded({
+        ...answer(id, revision),
+        ...flags,
+        decidedAt,
+        workspaceId: wsId,
+      });
+    const decide = (id: PostId, revision: number) =>
+      new RecordReviewDecision({ ...answer(id, revision), tokenDigest: "digest" });
+
+    return reviews(
+      Story.clock("2026-12-16T09:00:00Z"),
+      Story.given(postRef, created, swapped),
+      Story.given(Post.ref(other), createdAs(other)),
+      // The first post was approved before it changed, then the second answer completed the batch.
+      Story.given(
+        ReviewBatch.ref(batchId),
+        new ReviewBatchCreated({
+          expiresAt: DateTime.makeUnsafe("2026-12-22T00:00:00Z"),
+          postIds: [postId, other],
+          reviewBatchId: batchId,
+          title: "Week 50",
+          tokenDigest: Redacted.make("digest"),
+          workspaceId: wsId,
+        }),
+        recorded(postId, 0, { completedBatch: false, isFirstDecisionForPost: true }),
+        recorded(other, 0, { completedBatch: true, isFirstDecisionForPost: true }),
+      ),
+      Story.provide(CurrentActor, visitor("digest")),
+      Story.when(decide(other, 0)),
+      Story.rejected(new ReviewBatchClosed()),
+      Story.when(decide(postId, 0)),
+      Story.rejected(changed),
+      Story.when(decide(postId, 1)),
+      Story.then(
+        ReviewBatch.ref(batchId),
+        recorded(postId, 1, { completedBatch: true, isFirstDecisionForPost: false }),
+      ),
+      Story.call(PublishDispatcher.emitWorkspaceEvent, {
+        event: {
+          data: { decidedAt, decision: "approved", postId, reviewBatchId: batchId, revision: 1 },
+          type: "review.decision_recorded",
+        },
+      }),
+      Story.returned(PublishDispatcher.emitWorkspaceEvent, { queued: true }),
+      // Once answered for the new version, it is closed again.
+      Story.when(decide(postId, 1)),
+      Story.rejected(new ReviewBatchClosed()),
+      Story.provide(CurrentActor, human),
+      Story.view(WorkspaceReviews, wsId, (view) => {
+        expect(view.batches[batchId]).toMatchObject({
+          answeredRevisions: { post_1: 1, post_2: 0 },
+          decidedCount: 2,
+          status: "completed",
+        });
+      }),
+      // Revoking still ends it for good, for a post that changes later as well.
+      Story.when(new RevokeReviewBatch({ reviewBatchId: batchId, workspaceId: wsId })),
+      Story.then(
+        ReviewBatch.ref(batchId),
+        new ReviewBatchRevoked({ reviewBatchId: batchId, workspaceId: wsId }),
+      ),
+      Story.given(postRef, updatedTo(2)),
+      Story.provide(CurrentActor, visitor("digest")),
+      Story.when(decide(postId, 2)),
+      Story.rejected(new ReviewBatchClosed()),
     );
   });
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import { sha256Hex } from "../src/db/OperationalStore.ts";
 import {
@@ -20,6 +21,17 @@ const PostsView = Schema.Struct({
 
 const inDays = (days: number) =>
   DateTime.now.pipe(Effect.map((now) => DateTime.formatIso(DateTime.add(now, { days }))));
+
+const untilViewsCaughtUp =
+  <A>(done: (value: A) => boolean) =>
+  <E, R>(effect: Effect.Effect<A, E, R>) =>
+    effect.pipe(
+      Effect.repeat({
+        schedule: Schedule.spaced("25 millis"),
+        times: 40,
+        while: (value) => !done(value),
+      }),
+    );
 
 type ReviewServer = Effect.Success<ReturnType<typeof makeReviewServer>>;
 
@@ -78,6 +90,80 @@ describe("review approvals are tied to the content that was reviewed", () => {
       const reloaded = yield* openBatch(server, batch.token);
       expect(
         (yield* decide(server, batch.token, "post_a", reloaded.get("post_a") ?? "")).status,
+      ).toBe(200);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("asks again about a post that changed after its answer, even once all are answered", () =>
+    Effect.gen(function* () {
+      const server = yield* makeReviewServer();
+      yield* server.createPost("post_a", "Reviewed copy");
+      yield* server.createPost("post_b", "Second copy");
+      const batch = yield* shareBatch(server, ["post_a", "post_b"]);
+      const approveCurrent = (postId: string) =>
+        Effect.gen(function* () {
+          const page = yield* openBatch(server, batch.token);
+
+          return yield* decide(server, batch.token, postId, page.get(postId) ?? "");
+          // The page can lag a moment behind an edit.
+        }).pipe(untilViewsCaughtUp((res) => res.status !== 409));
+
+      expect((yield* approveCurrent("post_a")).status).toBe(200);
+      yield* server.updatePost("post_a", "Changed after the approval");
+      // This answer completes the batch, although the first one is for an older version.
+      expect((yield* approveCurrent("post_b")).status).toBe(200);
+      const again = yield* approveCurrent("post_a");
+      expect({ status: again.status, text: again.text }).toMatchObject({ status: 200 });
+
+      // Every post now has an answer for its current version.
+      const closed = yield* approveCurrent("post_a");
+      expect(closed.status).toBe(400);
+      expect(closed.text).toContain("Every post in this review has an answer");
+
+      yield* server.updatePost("post_b", "Changed after everything was approved");
+      expect((yield* approveCurrent("post_b")).status).toBe(200);
+      const answered = '"answeredRevisions":{"post_a":1,"post_b":1}';
+      const view = yield* server
+        .request(`/v1/WorkspaceReviews/${reviewWorkspaceId}`, undefined, "owner_token")
+        .pipe(untilViewsCaughtUp((res) => res.text.includes(answered)));
+      expect(view.text).toContain(answered);
+
+      yield* server.updatePost("post_a", "Changed once more");
+      yield* server.v1("RevokeReviewBatch", "owner_token", {
+        reviewBatchId: batch.reviewBatchId,
+        workspaceId: reviewWorkspaceId,
+      });
+      expect((yield* server.request(`/api/public/review/${batch.token}`)).status).toBe(404);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("asks only for the media that some account publishes", () =>
+    Effect.gen(function* () {
+      const server = yield* makeReviewServer();
+      const target = (name: string, own: boolean) => ({
+        platform: "linkedin",
+        socialAccountId: `sa_${name}`,
+        targetId: `tgt_${name}`,
+        ...(own ? { overrideParts: [{ mediaIds: [], text: "Own text only" }] } : {}),
+      });
+      const create = (postId: string, targets: readonly Schema.Json[]) =>
+        server.v1("CreatePost", "owner_token", {
+          idempotencyKey: `idem_${postId}`,
+          parts: [{ mediaIds: ["med_gone"], text: "Shared copy" }],
+          postId,
+          targets,
+          workspaceId: reviewWorkspaceId,
+        });
+      yield* create("post_own", [target("own", true)]);
+      yield* create("post_mixed", [target("mixed", true), target("shared", false)]);
+      const batch = yield* shareBatch(server, ["post_own", "post_mixed"]);
+      const seen = yield* openBatch(server, batch.token);
+
+      const shared = yield* decide(server, batch.token, "post_mixed", seen.get("post_mixed") ?? "");
+      expect(shared.status).toBe(409);
+      expect(shared.text).toContain("MEDIA_MISSING");
+      expect(
+        (yield* decide(server, batch.token, "post_own", seen.get("post_own") ?? "")).status,
       ).toBe(200);
     }).pipe(Effect.scoped),
   );

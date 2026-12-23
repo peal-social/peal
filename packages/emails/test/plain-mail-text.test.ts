@@ -17,6 +17,12 @@ describe("text written by users in mail", () => {
       "ｂａｄ.example",
       "192.0.2.10/login",
       "ftp://bad.example",
+      "bad.ex\u034Fample/reset",
+      "bad\uFE0F.example",
+      "bad.e\u0323xample",
+      "evil.भारत",
+      "पत्रिका.com",
+      "\u{1F600}.example",
     ]) {
       const text = plainMailText(`Go to ${address} now`, 200);
       expect(text).toBe("Go to [address removed] now");
@@ -29,6 +35,8 @@ describe("text written by users in mail", () => {
       "Q1 launch, v2.0 (final)",
       "Lancement d'été… 50 % !",
       "2026年12月 キャンペーン",
+      "दिसंबर पत्रिका: 24 दिसंबर",
+      "Price: $5.00 + tax ✨",
     ]) {
       expect(plainMailText(title, 80)).toBe(title.normalize("NFKC"));
     }

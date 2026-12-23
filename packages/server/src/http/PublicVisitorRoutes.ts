@@ -208,6 +208,22 @@ const coverMediaIdOf = (options: TargetOptions | undefined): string | undefined 
   return options?.platform === "youtube" ? options.thumbnailMediaId : undefined;
 };
 
+/**
+ * Media that some account will publish. Shared media counts only when an account uses the shared
+ * version, as in `PostDispatchWorker` and on the review page.
+ */
+const publishedMediaIds = ({ parts, targets }: ReviewPostSummaryRef): ReadonlySet<string> => {
+  const effectiveParts =
+    targets === undefined || targets.length === 0
+      ? (parts ?? [])
+      : targets.flatMap(({ overrideParts }) =>
+          overrideParts !== undefined && overrideParts.length > 0 ? overrideParts : (parts ?? []),
+        );
+  const covers = (targets ?? []).flatMap(({ options }) => coverMediaIdOf(options) ?? []);
+
+  return new Set([...effectiveParts.flatMap((part) => part.mediaIds), ...covers]);
+};
+
 const collectPostMediaRefs = (
   summary: ReviewPostSummaryRef | undefined,
   distinctBatchIds: string[],
@@ -853,7 +869,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
 
           if (
             body.decision === "approved" &&
-            distinctMediaIds.some((mediaId) => !mediaById.has(mediaId))
+            [...publishedMediaIds(summary)].some((mediaId) => !mediaById.has(mediaId))
           ) {
             return HttpServerResponse.jsonUnsafe(
               {
@@ -878,14 +894,21 @@ export const PublicVisitorRoutes = HttpRouter.use(
               { headers: visitorHeaders },
             )
             .pipe(
-              Effect.mapError((err) =>
-                err._tag === "PostContentChanged"
-                  ? contentChangedResponse
-                  : HttpServerResponse.jsonUnsafe(
-                      { error: `Could not record review decision: ${String(err)}` },
-                      { status: 400 },
-                    ),
-              ),
+              Effect.mapError((err) => {
+                if (err._tag === "PostContentChanged") {
+                  return contentChangedResponse;
+                }
+
+                return HttpServerResponse.jsonUnsafe(
+                  {
+                    error:
+                      err._tag === "ReviewBatchClosed"
+                        ? "Every post in this review has an answer, so it's closed."
+                        : `Could not record review decision: ${String(err)}`,
+                  },
+                  { status: 400 },
+                );
+              }),
             );
 
           return HttpServerResponse.jsonUnsafe({

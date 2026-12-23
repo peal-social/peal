@@ -642,7 +642,14 @@ export const workspaceHandlers = {
           ...ws.invitations,
         ],
       })),
-      toasts: appendToast($.model.toasts, seq, `Invitation sent to ${email}`, "success"),
+      // The mail can be held back by the daily limit, so this only promises the invitation.
+      toasts: appendToast(
+        $.model.toasts,
+        seq,
+        `Invitation created for ${email}`,
+        "success",
+        "If no email arrives, copy the link from the invitations list and send it yourself.",
+      ),
     });
 
     if (isLiveMutating($.model)) {

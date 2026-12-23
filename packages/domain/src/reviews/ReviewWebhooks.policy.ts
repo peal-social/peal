@@ -63,6 +63,7 @@ export const ReviewWebhooksLive = ReviewWebhooks.toLayer(
                     decision: recorded.decision,
                     postId: recorded.postId,
                     reviewBatchId: recorded.reviewBatchId,
+                    ...(recorded.revision !== undefined ? { revision: recorded.revision } : {}),
                   },
                   type: "review.decision_recorded",
                 },

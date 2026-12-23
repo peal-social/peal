@@ -88,6 +88,7 @@ import {
   ReviewBatch,
   ReviewBatchAlreadyExists,
   ReviewBatchClosed,
+  ReviewBatchRevoked,
   ReviewBatchCreated,
   ReviewDecisionRecorded,
   Reviews,
@@ -554,7 +555,7 @@ describe("Publishing & Reviews models", () => {
         expect(summary?.status).toBe("completed");
         expect(summary?.decidedCount).toBe(2);
       }),
-      // Completed batch is terminal: further review decisions reject with ReviewBatchClosed
+      // A completed batch refuses another decision on the same revision with ReviewBatchClosed
       Story.provide(CurrentActor, visitor("rev_digest_ok")),
       Story.when(
         new RecordReviewDecision({
@@ -568,11 +569,12 @@ describe("Publishing & Reviews models", () => {
         }),
       ),
       Story.rejected(new ReviewBatchClosed()),
-      // Revoking a completed batch is an idempotent no-op preserving "completed"
+      // A completed batch still answers for changed posts, so its link can be revoked
       Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
       Story.when(new RevokeReviewBatch({ reviewBatchId: batchId, workspaceId: wsId })),
+      Story.then(batchRef, new ReviewBatchRevoked({ reviewBatchId: batchId, workspaceId: wsId })),
       Story.view(WorkspaceReviews, wsId, (view) => {
-        expect(view.batches[batchId]?.status).toBe("completed");
+        expect(view.batches[batchId]?.status).toBe("revoked");
       }),
     );
   });

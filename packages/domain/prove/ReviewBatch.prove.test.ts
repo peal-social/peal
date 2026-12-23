@@ -9,7 +9,7 @@ const at = (file: string) => new URL(`../${file}`, import.meta.url);
 
 describe("ReviewBatch formal SMT proofs (Prove)", () => {
   it.effect(
-    "proves ReviewBatch keeps at least one post and revoked/completed batches stay terminal",
+    "proves ReviewBatch keeps at least one post and revoked and completed batches never reopen",
     () =>
       Effect.gen(function* () {
         // Prove checks all helpers inline with zero `opaque` overrides; verdicts are `Bounded`
@@ -21,7 +21,7 @@ describe("ReviewBatch formal SMT proofs (Prove)", () => {
         expect(
           holdsFor(
             report,
-            ["BatchHasAtLeastOnePost", "RevokedBatchStaysRevoked", "CompletedBatchStaysCompleted"],
+            ["BatchHasAtLeastOnePost", "RevokedBatchStaysRevoked", "CompletedBatchNeverReopens"],
             ["CreateReviewBatch", "RevokeReviewBatch"],
           ),
         ).toEqual([]);
@@ -39,7 +39,7 @@ describe("ReviewBatch formal SMT proofs (Prove)", () => {
           expect.arrayContaining([
             "ReviewBatch.BatchHasAtLeastOnePost",
             "ReviewBatch.RevokedBatchStaysRevoked",
-            "ReviewBatch.CompletedBatchStaysCompleted",
+            "ReviewBatch.CompletedBatchNeverReopens",
           ]),
         );
       }).pipe(Effect.provide(NodeServices.layer)),

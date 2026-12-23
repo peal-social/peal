@@ -157,6 +157,17 @@ export const isReviewBatchCompletedAfterDecision = (
   return decidedCount >= totalPosts;
 };
 
+/** Whether a post has an answer for this very revision. Answers without one are for revision 0. */
+export const hasReviewDecisionFor = (
+  decisions: Readonly<Record<string, ReviewAuditEntry>>,
+  postId: PostId,
+  revision: number,
+): boolean => {
+  const decision = decisions[postId];
+
+  return decision !== undefined && (decision.revision ?? 0) === revision;
+};
+
 export const putReviewDecision = (
   decisions: Readonly<Record<string, ReviewAuditEntry>>,
   entry: ReviewAuditEntry,
@@ -217,7 +228,7 @@ export class ReviewBatch extends Domain.Aggregate("ReviewBatch", {
         return yield* new ReviewBatchNotFound();
       }
 
-      if (state.status === "revoked" || state.status === "completed") {
+      if (state.status === "revoked") {
         return [];
       }
 
@@ -243,11 +254,9 @@ export class ReviewBatch extends Domain.Aggregate("ReviewBatch", {
       workspaceId: event.workspaceId,
     }),
     ReviewBatchRevoked: (state) =>
-      state._tag === "Active" && state.status !== "completed"
-        ? { ...state, status: "revoked" as const }
-        : state,
+      state._tag === "Active" ? { ...state, status: "revoked" as const } : state,
     ReviewDecisionRecorded: (state, event) =>
-      state._tag === "Active" && state.status !== "completed" && state.status !== "revoked"
+      state._tag === "Active" && state.status !== "revoked"
         ? {
             ...state,
             decisions: putReviewDecision(state.decisions, {
@@ -258,7 +267,10 @@ export class ReviewBatch extends Domain.Aggregate("ReviewBatch", {
               reviewerName: event.reviewerName,
               ...(event.revision !== undefined ? { revision: event.revision } : {}),
             }),
-            status: event.completedBatch ? ("completed" as const) : ("open" as const),
+            status:
+              event.completedBatch || state.status === "completed"
+                ? ("completed" as const)
+                : ("open" as const),
           }
         : state,
   },
@@ -275,16 +287,19 @@ export class ReviewBatch extends Domain.Aggregate("ReviewBatch", {
   },
   state: ReviewBatchState,
   transitions: {
-    CompletedBatchStaysCompleted: ({ after, before }) =>
+    CompletedBatchNeverReopens: ({ after, before }) =>
       !(before._tag === "Active" && before.status === "completed") ||
-      (after._tag === "Active" && after.status === "completed"),
+      (after._tag === "Active" && after.status !== "open"),
     RevokedBatchStaysRevoked: ({ after, before }) =>
       !(before._tag === "Active" && before.status === "revoked") ||
       (after._tag === "Active" && after.status === "revoked"),
   },
 }) {}
 
-/** Records a reviewer's decision, only for the revision of the post the reviewer saw. */
+/**
+ * Records a reviewer's decision, only for the revision of the post the reviewer saw. A completed
+ * batch takes no more decisions, except on a post that changed after it was answered.
+ */
 export class RecordReviewDecisionDecision extends Domain.Decision(RecordReviewDecision, {
   reads: { batch: ReviewBatch, post: Post },
   keyOf: (cmd) => ({ batch: cmd.reviewBatchId, post: cmd.postId }),
@@ -297,7 +312,7 @@ export class RecordReviewDecisionDecision extends Domain.Decision(RecordReviewDe
         return yield* new ReviewBatchNotFound();
       }
 
-      if (state.status === "revoked" || state.status === "completed") {
+      if (state.status === "revoked") {
         return yield* new ReviewBatchClosed();
       }
 
@@ -324,6 +339,13 @@ export class RecordReviewDecisionDecision extends Domain.Decision(RecordReviewDe
       }
 
       yield* requireReviewedRevision(post.state, cmd.revision);
+
+      if (
+        state.status === "completed" &&
+        hasReviewDecisionFor(state.decisions, cmd.postId, cmd.revision)
+      ) {
+        return yield* new ReviewBatchClosed();
+      }
 
       return [
         batch.record(
