@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 import { Glob } from "bun";
@@ -62,9 +63,55 @@ describe("database restore runbook", () => {
     }
   });
 
+  it("prints only what differs between the two databases", () => {
+    const start = runbook.indexOf("psql_peal peal < access.sql");
+    const commands = runbook.slice(start, runbook.indexOf("\n```", start));
+    const dir = mkdtempSync(path.join(os.tmpdir(), "peal-runbook-"));
+
+    const files = {
+      "access.sql": "access",
+      "peal-access": "key kept\nkey revoked\nmember lost\n",
+      "peal-roles": "owner a\neditor b\n",
+      "peal_damaged-access": "key kept\n",
+      "peal_damaged-roles": "owner a\nviewer b\n",
+      "roles.sql": "roles",
+    };
+
+    try {
+      for (const [name, content] of Object.entries(files)) {
+        writeFileSync(path.join(dir, name), content);
+      }
+
+      const run = Bun.spawnSync(
+        ["bash", "-c", `psql_peal() { cat "$1-$(cat)"; }\n${commands}`],
+        { cwd: dir }
+      );
+
+      expect(run.exitCode).toBe(0);
+      expect(readFileSync(path.join(dir, "withdraw.txt"), "utf-8")).toBe(
+        "key revoked\nmember lost\n"
+      );
+      expect(readFileSync(path.join(dir, "roles.txt"), "utf-8")).toBe(
+        "viewer b\n"
+      );
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  it("takes out what the damage did before anything is applied", () => {
+    const apply = runbook.indexOf("cat withdraw.txt roles.txt | psql_peal");
+    const review = runbook.indexOf("### Take out what the damage did");
+
+    expect(review).toBeGreaterThan(runbook.indexOf("> withdraw.txt"));
+    expect(review).toBeLessThan(apply);
+    expect(runbook.slice(review, apply)).toContain("FROM peal_audit_events");
+    expect(runbook.slice(review, apply)).toContain("| Delete the line");
+  });
+
   it("ends every API key when the damaged database cannot be read", () => {
     const fallback = runbook.slice(
-      runbook.indexOf("### If `peal_damaged` cannot be read"),
+      runbook.indexOf("### If `peal_damaged` cannot be compared"),
       runbook.indexOf("## 8. Start Peal")
     );
 

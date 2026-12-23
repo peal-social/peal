@@ -16,6 +16,7 @@ import {
   sha256Hex,
 } from "../src/db/OperationalStore.ts";
 import { PlatformStore, PlatformStoreLive } from "../src/db/PlatformStore.ts";
+import { recordOwnerAudit } from "../src/http/HttpHelpers.ts";
 import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
 
 const postgresUrl = process.env["PEAL_TEST_POSTGRES_URL"];
@@ -37,8 +38,13 @@ const between = (text: string, start: string, end: string): string => {
 
 const accessQuery = between(runbook, "cat > access.sql <<'SQL'\n", "\nSQL");
 const rolesQuery = between(runbook, "cat > roles.sql <<'SQL'\n", "\nSQL");
+const auditQuery = between(
+  runbook,
+  "in the audit events of `peal_damaged`:\n\n```sql\n",
+  "\n```",
+).replace("<backup-started-at-utc>", "2026-12-01T00:00:00Z");
 const endAllAccess = between(
-  runbook.slice(runbook.indexOf("### If `peal_damaged` cannot be read")),
+  runbook.slice(runbook.indexOf("### If `peal_damaged` cannot be compared")),
   "```sql\nBEGIN;\n",
   "\nCOMMIT;\n```",
 ).split("\n");
@@ -54,6 +60,10 @@ const printLines = (query: string) =>
 
     return decodeLines(rows).map((row) => row.regexp_replace);
   });
+
+const decodeAuditRows = Schema.decodeUnknownSync(
+  Schema.Array(Schema.Struct({ action: Schema.String, target_id: Schema.String })),
+);
 
 const applyLines = (lines: readonly string[]) =>
   Effect.gen(function* () {
@@ -101,7 +111,15 @@ const seedBackup = Effect.gen(function* () {
   const betterAuth = yield* PealBetterAuth;
   const sql = yield* SqlClient;
 
-  for (const userId of [ownerId, "usr_removed", "usr_demoted"]) {
+  const roles = {
+    [ownerId]: "owner",
+    usr_demoted: "owner",
+    usr_lost: "editor",
+    usr_raised: "editor",
+    usr_removed: "owner",
+  } as const;
+
+  for (const [userId, role] of Object.entries(roles)) {
     yield* sql`
       INSERT INTO "user" ("id", "name", "email", "emailVerified", "createdAt", "updatedAt")
       VALUES (${userId}, ${userId}, ${`${userId}@peal.example`}, true, now(), now())
@@ -114,7 +132,7 @@ const seedBackup = Effect.gen(function* () {
       email: `${userId}@peal.example`,
       mfaEnabled: false,
       name: userId,
-      role: "owner",
+      role,
       userId,
       workspaceId,
     });
@@ -261,15 +279,38 @@ const withdrawAccess = Effect.gen(function* () {
   return revokedApp.clientId;
 });
 
-const withdrawalsOf = (restored: readonly string[], damaged: readonly string[]) => {
-  const stillGranted = new Set(damaged);
+/** What the damage did to the same tables: a member lost their access, another got a higher role. */
+const damageAccess = Effect.gen(function* () {
+  const sql = yield* SqlClient;
 
-  return restored.filter((line) => !stillGranted.has(line));
+  yield* sql`DELETE FROM peal_workspace_memberships WHERE user_id = 'usr_lost'`;
+  yield* sql`DELETE FROM "account" WHERE "userId" = 'usr_lost'`;
+  yield* sql`UPDATE peal_workspace_memberships SET role = 'owner' WHERE user_id = 'usr_raised'`;
+});
+
+/** The lines the damage causes, which the operator takes out of the files. */
+const damageLines = {
+  roles: [
+    `UPDATE peal_workspace_memberships SET role = 'owner' WHERE workspace_id = 'ws_restore' AND user_id = 'usr_raised';`,
+  ],
+  withdrawals: [
+    `DELETE FROM "account" WHERE id = 'acc_usr_lost';`,
+    `DELETE FROM peal_workspace_memberships WHERE workspace_id = 'ws_restore' AND user_id = 'usr_lost';`,
+    `UPDATE "account" SET "password" = NULL WHERE id = 'acc_usr_lost';`,
+  ],
+};
+
+const withoutHash = (line: string) => line.replace(/ -- .+$/u, "");
+
+const linesOnlyIn = (lines: readonly string[], other: readonly string[]) => {
+  const known = new Set(other);
+
+  return lines.filter((line) => !known.has(line));
 };
 
 describe.skipIf(!postgresUrl)("database restore runbook on PostgreSQL", () => {
   it.live(
-    "withdraws what people withdrew after the backup, and nothing else",
+    "withdraws what people withdrew after the backup, and keeps what the damage removed",
     () =>
       Effect.gen(function* () {
         const baseUrl = Redacted.make(postgresUrl ?? "");
@@ -308,23 +349,51 @@ describe.skipIf(!postgresUrl)("database restore runbook on PostgreSQL", () => {
           `CREATE DATABASE "${names.fallback}" TEMPLATE "${names.restored}"`,
         ]);
 
-        const { damagedLines, revokedClientId, roles } = yield* Effect.gen(function* () {
-          const clientId = yield* withdrawAccess;
+        const { auditRows, damagedLines, damagedRoles, revokedClientId } = yield* Effect.gen(
+          function* () {
+            const store = yield* OperationalStore;
+            const clientId = yield* withdrawAccess;
+            yield* damageAccess;
+            yield* recordOwnerAudit({
+              action: "api_key.revoked",
+              category: "keys",
+              metadata: {},
+              store,
+              targetId: "key_revoked",
+              userId: ownerId,
+              workspaceId,
+            });
+            const sql = yield* SqlClient;
+            const auditEvents = yield* sql.unsafe(auditQuery);
 
-          return {
-            damagedLines: yield* printLines(accessQuery),
-            revokedClientId: clientId,
-            roles: yield* printLines(rolesQuery),
-          };
-        }).pipe(Effect.provide(damaged));
+            return {
+              auditRows: decodeAuditRows(auditEvents),
+              damagedLines: yield* printLines(accessQuery),
+              damagedRoles: yield* printLines(rolesQuery),
+              revokedClientId: clientId,
+            };
+          },
+        ).pipe(Effect.provide(damaged));
 
         yield* Effect.gen(function* () {
           const store = yield* OperationalStore;
           const restoredLines = yield* printLines(accessQuery);
-          const withdrawals = withdrawalsOf(restoredLines, damagedLines);
+          const withdrawals = linesOnlyIn(restoredLines, damagedLines);
+          const restoredRoles = yield* printLines(rolesQuery);
+          const roles = linesOnlyIn(damagedRoles, restoredRoles);
 
-          expect(withdrawals.map((line) => line.replace(/ -- .+$/u, "")).toSorted()).toStrictEqual(
+          expect(auditRows).toStrictEqual([
+            expect.objectContaining({ action: "api_key.revoked", target_id: "key_revoked" }),
+          ]);
+          expect(roles.toSorted()).toStrictEqual(
             [
+              ...damageLines.roles,
+              `UPDATE peal_workspace_memberships SET role = 'approver' WHERE workspace_id = 'ws_restore' AND user_id = 'usr_demoted';`,
+            ].toSorted(),
+          );
+          expect(withdrawals.map(withoutHash).toSorted()).toStrictEqual(
+            [
+              ...damageLines.withdrawals,
               `DELETE FROM "ssoProvider" WHERE "providerId" = 'saml_revoked';`,
               `DELETE FROM peal_oauth_tokens WHERE account_ref_id = 'soc_revoked';`,
               `DELETE FROM peal_workspace_memberships WHERE workspace_id = 'ws_restore' AND user_id = 'usr_removed';`,
@@ -341,15 +410,24 @@ describe.skipIf(!postgresUrl)("database restore runbook on PostgreSQL", () => {
             ].toSorted(),
           );
 
-          yield* applyLines([...withdrawals, ...roles]);
+          yield* applyLines([
+            ...withdrawals.filter((line) => !damageLines.withdrawals.includes(withoutHash(line))),
+            ...linesOnlyIn(roles, damageLines.roles),
+          ]);
 
           const linesAfter = yield* printLines(accessQuery);
+          const rolesAfter = yield* printLines(rolesQuery);
           const keys = yield* store.listApiKeys(workspaceId);
           const oldScim = yield* store.findScimByTokenHash("scim_hash_revoked");
           const keptScim = yield* store.findScimByTokenHash("scim_hash_kept");
           const removed = yield* store.getMembership(workspaceId, "usr_removed");
 
-          expect(withdrawalsOf(linesAfter, damagedLines)).toStrictEqual([]);
+          expect(linesOnlyIn(linesAfter, damagedLines).map(withoutHash).toSorted()).toStrictEqual(
+            damageLines.withdrawals.toSorted(),
+          );
+          expect(linesOnlyIn(damagedRoles, rolesAfter)).toStrictEqual(damageLines.roles);
+          expect((yield* store.getMembership(workspaceId, "usr_lost"))?.role).toBe("editor");
+          expect((yield* store.getMembership(workspaceId, "usr_raised"))?.role).toBe("editor");
           expect(keys.map((key) => key.id)).toStrictEqual(["key_kept"]);
           expect(oldScim).toBeNull();
           expect(keptScim).not.toBeNull();

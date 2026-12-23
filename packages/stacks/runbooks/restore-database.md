@@ -174,28 +174,60 @@ SELECT regexp_replace(format('UPDATE peal_workspace_memberships SET role = %L WH
 SQL
 ```
 
-A statement that only `peal` prints is access that was withdrawn or changed since the backup. The roles come from `peal_damaged`:
+Now print both databases and keep the differences. `withdraw.txt` gets the statements that only `peal` prints. `roles.txt` gets the roles in `peal_damaged` that are not the same in `peal`:
 
 ```sh
 psql_peal peal < access.sql > restored.txt
 psql_peal peal_damaged < access.sql > damaged.txt
-psql_peal peal_damaged < roles.sql > roles.txt
+psql_peal peal < roles.sql > restored-roles.txt
+psql_peal peal_damaged < roles.sql > damaged-roles.txt
 grep -Fxv -f damaged.txt restored.txt > withdraw.txt
+grep -Fxv -f restored-roles.txt damaged-roles.txt > roles.txt
 ```
 
-If a command on `peal_damaged` prints an error, stop and use the next section instead. Otherwise read `withdraw.txt`, then apply it with the roles:
+If a command on `peal_damaged` prints an error, stop and use "If `peal_damaged` cannot be compared" instead.
+
+### Take out what the damage did
+
+**Do not apply the files yet.** The comparison cannot tell why a row is different. People may have withdrawn that access, or the damage may have deleted or changed the row. If it was the damage, its line deletes the data you are restoring, or gives an intruder's role back.
+
+Count the lines for each table. Many lines for one table usually mean the damage reached it:
+
+```sh
+cut -d' ' -f1-3 withdraw.txt roles.txt | sort | uniq -c
+```
+
+Then look for the reason for each line, in the step 6 traces and in the audit events of `peal_damaged`:
+
+```sql
+SELECT created_at, workspace_id, actor_id, action, target_id FROM peal_audit_events
+WHERE created_at >= '<backup-started-at-utc>' AND category IN ('auth', 'keys', 'connections')
+ORDER BY created_at;
+```
+
+API keys, OAuth apps, single sign-on and SCIM settings are in the audit events. Accounts, webhooks, ad writes, members and roles are in the traces. Passwords, sign-in accounts and members removed by SCIM are in neither.
+
+| What you find | What to do |
+| --- | --- |
+| Someone withdrew it, and they were allowed to | Keep the line |
+| The damage did it, or an intruder did | Delete the line from the file |
+| No reason, and the line is in `roles.txt` or starts with `DELETE` | Delete the line, and ask an owner of the workspace before step 8 |
+| No reason, and the line is in `withdraw.txt` and starts with `UPDATE` | Keep the line. It only switches access off, and people can set it up again |
+| Too many lines to check, or the damage reached the audit events too | Delete both files and use the next section |
+
+If an owner confirms a line you deleted, put it back. When both files are right, apply them:
 
 ```sh
 cat withdraw.txt roles.txt | psql_peal peal
 ```
 
-Run the first and last commands of the comparison again. `withdraw.txt` must now be empty. Then delete the `.txt` files.
+Run the six commands of the comparison again. The files must now hold only the lines you deleted, and in `roles.txt` the members who joined after the backup: they are not in `peal`, so their lines change nothing. Then delete the `.txt` files.
 
 A user whose password you cleared sets a new one from the reset email. Single sign-on or SCIM that changed since the backup is now off, so ask the owner to set it up again.
 
-### If `peal_damaged` cannot be read
+### If `peal_damaged` cannot be compared
 
-Do this too on a new server, where `peal_damaged` is empty. Nothing else records which API keys, OAuth apps, sign-on settings and passwords were withdrawn, so end them all, even if the traces look complete:
+Do this when `peal_damaged` cannot be read, when the damage reached too much of it to check, and on a new server, where it is empty. Nothing else records which API keys, OAuth apps, sign-on settings and passwords were withdrawn, so end them all, even if the traces look complete:
 
 ```sql
 BEGIN;
@@ -233,13 +265,7 @@ Check `https://api.peal.social/readyz`, sign in, and open a workspace.
 
 The SQL of step 7 closes access but does not reach the domain log. Repeat every command of step 6 in Peal, the same day. Start with `RevokeInvitation`: a revoked invitation works again until then, for the person it was sent to.
 
-If you can read `peal_damaged`, its audit events show what else owners changed. Tell them what they need to set up again:
-
-```sql
-SELECT created_at, workspace_id, action, target_id FROM peal_audit_events
-WHERE created_at >= '<backup-started-at-utc>' AND category IN ('auth', 'keys')
-ORDER BY created_at;
-```
+If you can read `peal_damaged`, its audit events show what else owners changed. Run the query of step 7 again, and tell them what they need to set up again.
 
 Then resend Stripe events created since the backup from the Stripe dashboard.
 
