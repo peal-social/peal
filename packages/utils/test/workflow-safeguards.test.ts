@@ -129,6 +129,8 @@ const runStep = (input: {
   };
 };
 
+const digestOf = (character: string) => `sha256:${character.repeat(64)}`;
+
 const PROPERTY_VALUE = "https://hooks.peal.example/synthetic-credential";
 
 /** `bun run plan:<stack>`: an update whose properties hold a credential. */
@@ -275,7 +277,7 @@ esac`,
     }
   });
 
-  it("builds a release image without the shared layer cache", () => {
+  it("builds a published image without a layer cache", () => {
     const script = scriptOf("app-images.yml", "build", "Build and push native");
 
     const buildArguments = (ref: string) =>
@@ -291,16 +293,65 @@ esac`,
             PLATFORM: "linux/arm64",
           },
           script,
-          stubs: { docker: `printf '%s\\n' "$*" >> "$RUNNER_TEMP/docker"` },
+          stubs: {
+            docker: `printf '%s\\n' "$*" >> "$RUNNER_TEMP/docker"
+echo '{"containerimage.digest":"sha256:${"a".repeat(64)}"}' > "$RUNNER_TEMP/image.json"`,
+          },
           temp,
         });
 
         return readFileSync(path.join(temp, "docker"), "utf-8");
       });
 
-    expect(buildArguments("refs/heads/main")).toContain("--cache-from");
-    expect(buildArguments("refs/tags/v1.2.3")).toContain("--no-cache");
-    expect(buildArguments("refs/tags/v1.2.3")).not.toContain("--cache-from");
+    for (const ref of ["refs/heads/main", "refs/tags/v1.2.3"]) {
+      expect(buildArguments(ref)).toContain("--no-cache");
+      expect(buildArguments(ref)).not.toContain("--cache-from");
+    }
+  });
+
+  it("signs only the two images its own build jobs pushed", () => {
+    const merge = (publishedAmd64: string) =>
+      withTempDir((temp) => {
+        const run = runStep({
+          cwd: temp,
+          env: {
+            DIGEST_AMD64: digestOf("a"),
+            DIGEST_ARM64: digestOf("b"),
+            EVENT_NAME: "push",
+            GIT_REF: "refs/heads/main",
+            GIT_REF_NAME: "main",
+            GIT_SHA: "1".repeat(40),
+          },
+          script: scriptOf("app-images.yml", "merge", "Create multi-arch"),
+          stubs: {
+            docker: `case "$*" in
+  *"imagetools create"*) printf '%s' "$*" > "$RUNNER_TEMP/create" ;;
+  *"--raw"*${digestOf("a")}) echo '{"manifests":[{"digest":"amd64-image"}]}' ;;
+  *"--raw"*${digestOf("b")}) echo '{"manifests":[{"digest":"arm64-image"}]}' ;;
+  *"--raw"*${digestOf("c")}) echo '{"manifests":[{"digest":"arm64-image"},{"digest":"${publishedAmd64}"}]}' ;;
+  *) printf '%s' ${digestOf("c")} ;;
+esac`,
+          },
+          temp,
+        });
+
+        return {
+          ...run,
+          create: readFileSync(path.join(temp, "create"), "utf-8"),
+        };
+      });
+
+    const published = merge("amd64-image");
+
+    expect(published.create).toEndWith(
+      `ghcr.io/peal-social/peal@${digestOf("a")} ghcr.io/peal-social/peal@${digestOf("b")}`
+    );
+    expect(published.output).toContain(`digest=${digestOf("c")}`);
+
+    const replaced = merge("other-image");
+
+    expect(replaced.exitCode).toBe(1);
+    expect(replaced.output).not.toContain("digest=");
   });
 
   it("deploys only an image that the release workflow built", () => {
