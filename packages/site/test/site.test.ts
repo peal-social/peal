@@ -14,10 +14,12 @@ import { Schema } from "effect";
 
 import { cleanRawMarkdown } from "../src/lib/agent-markdown.ts";
 import { mcpToolCount, planComparisonRows } from "../src/lib/marketing-data.ts";
+import { northstarPeople } from "../src/lib/northstar.ts";
 import {
   classifyDocsSearchSection,
   normalizeSearchSection,
 } from "../src/lib/search-index.ts";
+import { testimonials } from "../src/lib/testimonials.ts";
 
 const SearchIndexResponseSchema = Schema.Struct({
   items: Schema.Array(
@@ -1039,6 +1041,28 @@ describe("@peal/site documentation and marketing invariants", () => {
     expect(selfHostBlog).not.toContain(
       "# Verify readiness\n\ncurl -sf http://127.0.0.1:3001/healthz"
     );
+  });
+
+  it("publishes only real testimonials, and hides the section while there are none", () => {
+    const homeHtml = readFileSync(
+      path.join(siteRoot, "dist/index.html"),
+      "utf-8"
+    );
+
+    expect(homeHtml.includes('id="testimonials"')).toBe(
+      testimonials.length > 0
+    );
+    expect(existsSync(path.join(siteRoot, "dist/dev"))).toBe(false);
+
+    const inventedNames = Object.values(northstarPeople).map(
+      (person) => person.name
+    );
+
+    for (const item of testimonials) {
+      expect(item.photo).toStartWith("/images/customers/");
+      expect(inventedNames).not.toContain(item.name);
+      expect(item.name).not.toContain("Placeholder");
+    }
   });
 
   it("keeps homepage, legal policies, pricing, and platform specs free of invented testimonials, false encryption/backup claims, and unsupported features", () => {

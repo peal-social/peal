@@ -13,10 +13,12 @@ import EditorialStatement from "../components/blocks/editorial-statement.astro";
 import FaqSplit from "../components/blocks/faq-split.astro";
 import FeatureAppWindow from "../components/blocks/feature-app-window.astro";
 import FeatureSplitBand from "../components/blocks/feature-split-band.astro";
+import FounderNote from "../components/blocks/founder-note.astro";
 import HeroShowcase from "../components/blocks/hero-showcase.astro";
 import LogoStrip from "../components/blocks/logo-strip.astro";
 import RadarCta from "../components/blocks/radar-cta.astro";
 import SectionFrame from "../components/blocks/section-frame.astro";
+import TestimonialsWall from "../components/blocks/testimonials-wall.astro";
 import ConnectPealMenu from "../components/primitives/connect-peal-menu.astro";
 import AdsChangeSheetWindow from "../components/showcase/ads-change-sheet-window.astro";
 import AnalyticsBoard from "../components/showcase/analytics-board.astro";
@@ -25,6 +27,7 @@ import ProductTabs from "../components/showcase/product-tabs.astro";
 import PublishWindow from "../components/showcase/publish-window.astro";
 import BaseLayout from "../layouts/base-layout.astro";
 import { marketingFaqItems, mcpToolCount } from "../lib/marketing-data.ts";
+import { testimonials } from "../lib/testimonials.ts";
 
 const rawChangelog = await getCollection("changelog");
 
@@ -263,11 +266,15 @@ const homeFaqItems = marketingFaqItems.slice(0, 4);
     </FeatureSplitBand>
   </SectionFrame>
 
+  {testimonials.length > 0 && <TestimonialsWall items={testimonials} />}
+
   <BenefitsGrid
     id="trust"
     title="Don't take our word for it"
     items={trustItems}
   />
+
+  <FounderNote />
 
   <FaqSplit id="faq" items={homeFaqItems} />
 

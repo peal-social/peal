@@ -18,6 +18,7 @@ import PricingTiersGrid from "../../components/blocks/pricing-tiers-grid.astro";
 import RadarCta from "../../components/blocks/radar-cta.astro";
 import SectionFrame from "../../components/blocks/section-frame.astro";
 import SectionHeader from "../../components/blocks/section-header.astro";
+import TestimonialsWall from "../../components/blocks/testimonials-wall.astro";
 import Accordion from "../../components/primitives/accordion.astro";
 import AsciiArt from "../../components/primitives/ascii-art.astro";
 import Badge from "../../components/primitives/badge.astro";
@@ -31,6 +32,8 @@ import Icon from "../../components/primitives/icon.astro";
 import ThemeToggle from "../../components/primitives/theme-toggle.astro";
 import BaseLayout from "../../layouts/base-layout.astro";
 import { editorialArt } from "../../lib/docs-art.ts";
+import { northstarPeople } from "../../lib/northstar.ts";
+import type { Testimonial } from "../../lib/testimonials.ts";
 import {
   legalHubItems,
   marketingFaqItems,
@@ -45,12 +48,44 @@ export const getStaticPaths = () => {
 
   return [
     { params: { slug: "components" } },
+    { params: { slug: "testimonials" } },
     { params: { slug: "tokens" } },
   ];
 };
 
 const { slug } = Astro.params;
 const isTokensPage = slug === "tokens";
+
+// Placeholder people and words, to check the design before there are real customers to quote.
+const placeholderTestimonials: readonly Testimonial[] = [
+  {
+    company: "Company name",
+    name: "Rosa Placeholder",
+    photo: northstarPeople.rosa.photo,
+    product: "agents",
+    quote:
+      "This is the big one. Pick the customer with the clearest before and after, and let them say in two sentences what changed once their agent could do the work.",
+    role: "Head of marketing",
+  },
+  {
+    company: "Company name",
+    name: "Sami Placeholder",
+    photo: northstarPeople.sami.photo,
+    product: "ads",
+    quote:
+      "A shorter quote about one thing they like, such as approving ad changes from their phone.",
+    role: "Founder",
+  },
+  {
+    company: "Company name",
+    name: "Anika Placeholder",
+    photo: northstarPeople.anika.photo,
+    product: "publish",
+    quote:
+      "Another short one, from a different kind of team, so readers can find someone like them.",
+    role: "Social media manager",
+  },
+];
 
 // SAFETY: Object.keys(pealIcons) returns only keys of the statically defined pealIcons record.
 const allIconNames = Object.keys(pealIcons).toSorted() as PealIconName[];
@@ -82,7 +117,9 @@ const sampleBlogPost = {
   description="Dev-only visual workbench showcasing Peal's Monitor-pattern plug-anywhere marketing blocks, primitives, and ASCII artwork."
   noindex={true}
 >
-  {isTokensPage ? (
+  {slug === "testimonials" ? (
+    <TestimonialsWall items={placeholderTestimonials} />
+  ) : isTokensPage ? (
     <>
       <PageHero
         eyebrow="Dev Workbench · Not Emitted In Prod"

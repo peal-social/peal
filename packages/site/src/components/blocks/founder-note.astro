@@ -1,0 +1,41 @@
+---
+import { legalEntity } from "../../lib/legal-entity.ts";
+import SectionFrame from "./section-frame.astro";
+---
+
+<SectionFrame id="founder">
+  <figure class="grid grid-cols-1 sm:grid-cols-[240px_1fr] xl:grid-cols-[295px_1fr]">
+    <img
+      src="/images/team/maxime-bourmaud.webp"
+      alt="Maxime Bourmaud"
+      width="460"
+      height="460"
+      loading="lazy"
+      decoding="async"
+      class="border-border aspect-square w-full border-b object-cover object-top sm:aspect-auto sm:h-full sm:min-h-[295px] sm:border-r sm:border-b-0"
+    />
+    <div class="flex flex-col justify-between gap-10 p-[24px] sm:p-[30px] lg:px-[48px] lg:py-[40px]">
+      <blockquote class="text-foreground max-w-[640px] space-y-4 text-[22px] leading-[1.35] font-medium tracking-[-0.025em] text-balance lg:text-[26px]">
+        <p>
+          I'm building Peal so you can hand real marketing work to an agent and
+          still sleep at night.
+        </p>
+        <p class="text-muted-foreground">
+          If something's broken or missing, tell me. My inbox is open.
+        </p>
+      </blockquote>
+      <figcaption class="flex flex-wrap items-end justify-between gap-4 text-[15px] leading-[1.4] tracking-[-0.02em]">
+        <span>
+          <span class="text-foreground block font-medium">Maxime Bourmaud</span>
+          <span class="text-muted-foreground block">Founder of Peal</span>
+        </span>
+        <a
+          href={`mailto:${legalEntity.email}`}
+          class="text-foreground hover:text-peal-blue-accent focus-visible:ring-peal-blue-accent rounded-xs font-medium transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
+        >
+          {legalEntity.email}
+        </a>
+      </figcaption>
+    </div>
+  </figure>
+</SectionFrame>

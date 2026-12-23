@@ -1,6 +1,7 @@
 /**
  * Northstar Coffee, the made-up company in Peal's product demos. The people don't exist: their
- * photos were generated. Never use them for a quote, a review, or a customer story.
+ * photos were generated. Never show them to visitors
+ * next to a quote, a review, or a customer story.
  */
 export const northstarPeople = {
   anika: { name: "Anika Rao", photo: "/images/northstar/anika.webp" },

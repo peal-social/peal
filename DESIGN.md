@@ -322,5 +322,6 @@ Depth comes from crisp `1px` hairline divisions, translucent blurred overlays (`
 - **Don't** render dark checkerboard dither masks (`.monitor-dither-mask`) or dark navy linear gradients in Light Mode—use airy white-tinted Peal washes instead.
 - **Don't** add vector, isometric, or stock illustrations. If a page needs a picture, use ASCII artwork or the product itself.
 - **Don't** use chunky/noisy ASCII characters (`@`, `%`, `&`, `x`) or literal cartoon clipart icons inside ASCII light-fields.
-- **Don't** add fabricated testimonials, customer logos, search triggers in the top navbar, or unverified claims.
+- **Don't** publish a testimonial that a real customer hasn't approved. Real ones go in `lib/testimonials.ts`, and the section stays hidden while that list is empty. Placeholders live only in `/dev/testimonials`.
+- **Don't** add customer logos, search triggers in the top navbar, or unverified claims.
 - **Don't** place ASCII background animations behind dense data tables, pricing comparison matrices, docs prose, or legal pages.
