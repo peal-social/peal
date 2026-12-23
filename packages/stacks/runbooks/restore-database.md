@@ -63,7 +63,7 @@ Use `failed`, not `cancelled`: Peal reads a status it does not know as `pending`
 
 ## 6. List what was deleted or withdrawn since the backup
 
-The restore brought back erased workspaces, disconnected accounts, withdrawn X consent, removed members, old roles, and revoked keys, links and invitations. In Axiom, list the commands on `peal-prod-traces` after the backup time. You repeat them in step 9. The object is in `domain.id`; for members, roles and invitations it is the workspace:
+The restore brought back erased workspaces, disconnected accounts, withdrawn X consent, removed members, old roles, and revoked keys, links and invitations. In Axiom, list the commands on `peal-prod-traces` after the backup time and save the list. The object is in `domain.id`; for members, roles and invitations it is the workspace:
 
 ```apl
 ['peal-prod-traces']
@@ -93,6 +93,8 @@ The restore brought back erased workspaces, disconnected accounts, withdrawn X c
 ```
 
 This list is not complete. Revoking an API key or an OAuth app in Peal, and changing single sign-on, SCIM or a password, sends no command, so none of it is in the traces. Step 7 finds those in the database.
+
+**Cross out every command that was the damage itself, or that an intruder ran.** You apply the others in step 7 and repeat them in step 9. A crossed-out command would erase the same workspace again, or put an accomplice back as owner. The audit events in step 7 show who ran some of them. If you are not sure about a command, ask someone who was an owner in the backup before you go on, above all for `EraseWorkspace`.
 
 Check deleted user accounts and Meta deletion callbacks in the server logs (`peal-prod-logs`) as well.
 
@@ -210,12 +212,12 @@ API keys, OAuth apps, single sign-on and SCIM settings are in the audit events. 
 | What you find | What to do |
 | --- | --- |
 | Someone withdrew it, and they were allowed to | Keep the line |
-| The damage did it, or an intruder did | Delete the line from the file |
+| The damage did it, or an intruder did | Delete the line from the file, and cross its command out in the step 6 list |
 | No reason, and the line is in `roles.txt` or starts with `DELETE` | Delete the line, and ask an owner of the workspace before step 8 |
 | No reason, and the line is in `withdraw.txt` and starts with `UPDATE` | Keep the line. It only switches access off, and people can set it up again |
 | Too many lines to check, or the damage reached the audit events too | Delete both files and use the next section |
 
-If an owner confirms a line you deleted, put it back. When both files are right, apply them:
+If an owner confirms a line you deleted, put it back, and its command in the step 6 list too. When both files are right, apply them:
 
 ```sh
 cat withdraw.txt roles.txt | psql_peal peal
@@ -241,7 +243,7 @@ UPDATE "account" SET "password" = NULL;
 COMMIT;
 ```
 
-Then apply the list from step 6:
+Then apply the commands of step 6 that are not crossed out. Read the audit events if you still can. If you cannot, ask an owner from the backup about each `EraseWorkspace`, `DisconnectSocialAccount`, `DisconnectAdAccount` and `RemoveMember`, because these statements delete rows:
 
 ```sql
 DELETE FROM peal_oauth_tokens WHERE account_ref_id IN (…) OR workspace_id IN (…);
@@ -251,7 +253,7 @@ UPDATE peal_ad_account_safety SET enable_writes = false WHERE ad_account_id IN (
 DELETE FROM peal_workspace_memberships WHERE workspace_id IN (…);
 ```
 
-The traces do not say which member was removed or changed. They also miss members that SCIM removed. Ask an owner of each workspace listed for `RemoveMember` or `ChangeMemberRole`, and of each workspace in `peal_enterprise_scim`, and delete its other memberships until they answer. If the traces are missing too, do this for every workspace, and ask what else they withdrew.
+The traces do not say which member was removed or changed. They also miss members that SCIM removed. Ask an owner of each workspace still listed for `RemoveMember` or `ChangeMemberRole`, and of each workspace in `peal_enterprise_scim`, and delete its other memberships until they answer. Save those rows first, so you can put back the members they confirm. If the traces are missing too, do this for every workspace, and ask what else they withdrew.
 
 ## 8. Start Peal and the sidecar
 
@@ -263,9 +265,9 @@ Check `https://api.peal.social/readyz`, sign in, and open a workspace.
 
 ## 9. Repeat the commands and replay billing events
 
-The SQL of step 7 closes access but does not reach the domain log. Repeat every command of step 6 in Peal, the same day. Start with `RevokeInvitation`: a revoked invitation works again until then, for the person it was sent to.
+The SQL of step 7 closes access but does not reach the domain log. Repeat in Peal, the same day, every command of step 6 that is not crossed out. **Never repeat a crossed-out command.** It would do the damage again. Start with `RevokeInvitation`: a revoked invitation works again until then, for the person it was sent to.
 
-If you can read `peal_damaged`, its audit events show what else owners changed. Run the query of step 7 again, and tell them what they need to set up again.
+If you can read `peal_damaged`, its audit events show what else owners changed. Run the query of step 7 again, leave out what the damage or an intruder did, and tell them what they need to set up again.
 
 Then resend Stripe events created since the backup from the Stripe dashboard.
 

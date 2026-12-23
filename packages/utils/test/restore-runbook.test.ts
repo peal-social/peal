@@ -27,6 +27,17 @@ const domainCommands = [
 const withdrawsAccess =
   /^(?:Revoke\w+|Disconnect\w+|EraseWorkspace|RemoveMember|ChangeMemberRole|ConfigureAdAccountWrites)$/u;
 
+const section = (start: string, end: string): string => {
+  const from = runbook.indexOf(start);
+  const to = runbook.indexOf(end, from);
+
+  if (from === -1 || to === -1) {
+    throw new Error(`The runbook has no section from "${start}" to "${end}"`);
+  }
+
+  return runbook.slice(from, to);
+};
+
 describe("database restore runbook", () => {
   it("lists every command that withdraws access", () => {
     const withdrawals = domainCommands.filter((name) =>
@@ -107,6 +118,27 @@ describe("database restore runbook", () => {
     expect(review).toBeLessThan(apply);
     expect(runbook.slice(review, apply)).toContain("FROM peal_audit_events");
     expect(runbook.slice(review, apply)).toContain("| Delete the line");
+  });
+
+  it("repeats a withdrawal only when it was not the damage", () => {
+    const list = section("## 6. ", "## 7. ");
+    const comparison = section("### Take out what the damage did", "### If ");
+
+    const fallback = section(
+      "### If `peal_damaged` cannot be compared",
+      "## 8. "
+    );
+
+    const repeat = section("## 9. ", "## 10. ");
+
+    expect(list).toContain("**Cross out every command that was the damage");
+    expect(list).toContain("above all for `EraseWorkspace`");
+    expect(comparison).toContain("cross its command out in the step 6 list");
+    expect(fallback).toContain(
+      "apply the commands of step 6 that are not crossed out"
+    );
+    expect(repeat).toContain("every command of step 6 that is not crossed out");
+    expect(repeat).toContain("**Never repeat a crossed-out command.**");
   });
 
   it("ends every API key when the damaged database cannot be read", () => {
