@@ -29,6 +29,7 @@ export {
   type VisitorTokenRecord,
   type WebhookDeliveryRecord,
   type WebhookEndpointRecord,
+  type AccountAllowanceRecord,
   type ScaleSubscriptionRecord,
   type WorkspaceBillingSnapshot,
   type WorkspaceMembershipRecord,

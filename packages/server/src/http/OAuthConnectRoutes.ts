@@ -15,7 +15,7 @@ import {
   WorkspaceId,
 } from "@peal/shared/Ids";
 import { SocialLoginKind, SocialPlatform } from "@peal/shared/Platforms";
-import { entitlementsFor } from "@peal/shared/Pricing";
+import { accountLimitReason, socialAccountLimit } from "@peal/shared/Pricing";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -424,17 +424,19 @@ const checkNewSocialAccountPlanLimit = (input: {
       .getWorkspaceBilling(input.workspaceId)
       .pipe(Effect.orElseSucceed(() => null));
     const billingEnabled = billing?.billingEnabled ?? input.config.billingEnabled;
-    const planEntitlement = entitlementsFor(billing?.tier ?? "free", billingEnabled);
-    if (planEntitlement.maxSocialAccounts === null) {
+    const limit = socialAccountLimit({
+      billingEnabled,
+      freeAllowanceTaken: billing?.freeAllowanceTaken,
+      tier: billing?.tier ?? "free",
+    });
+    if (limit === null) {
       return null;
     }
     const activeCount = yield* input.store
       .countWorkspaceTokens(input.workspaceId, "social")
       .pipe(Effect.orElseSucceed(() => 0));
 
-    return activeCount >= planEntitlement.maxSocialAccounts
-      ? planEntitlement.maxSocialAccounts
-      : null;
+    return activeCount >= limit ? limit : null;
   });
 
 const BYO_X_CLIENT_CHANGED_REASON =
@@ -1835,7 +1837,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
           maxSocialAccounts,
           peal,
           platform: platformResult.value,
-          planLimitErrorMessage: `Plan limit reached (${String(maxSocialAccounts)} connected social accounts). Upgrade plan to connect more accounts.`,
+          planLimitErrorMessage: accountLimitReason(maxSocialAccounts ?? 0),
           ...(body.reconnectAccountId !== undefined
             ? { reconnectAccountId: body.reconnectAccountId }
             : {}),
@@ -2354,7 +2356,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
               Match.when({ kind: "plan_limit_reached" }, ({ maxSocialAccounts }) =>
                 HttpServerResponse.jsonUnsafe(
                   {
-                    error: `Plan limit reached (${String(maxSocialAccounts)} connected social accounts). Upgrade plan to connect more accounts.`,
+                    error: accountLimitReason(maxSocialAccounts ?? 0),
                   },
                   { status: 403 },
                 ),

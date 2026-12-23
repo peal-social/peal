@@ -859,6 +859,9 @@ export const mergeEnterpriseStateIntoWorkspace = (
 
   return {
     ...ws,
+    ...(remote.freeAllowanceTaken !== undefined
+      ? { freeAllowanceTaken: remote.freeAllowanceTaken }
+      : {}),
     apiKeys:
       remoteApiKeys !== undefined && (remoteApiKeys.length > 0 || authoritative)
         ? remoteApiKeys.map((key) => ({

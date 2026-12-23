@@ -4,6 +4,7 @@ description: Upgrade, add accounts past 100, control X spending, cancel, remove 
 sources:
   - packages/server/src/http/BillingRoutes.ts
   - packages/server/src/workers/AccountBillingWorker.ts
+  - packages/server/src/workers/AccountLimitsWorker.ts
   - packages/domain/src/billing/BillingAccount.aggregate.ts
 ---
 
@@ -29,9 +30,13 @@ Extra X posts can also cost more than your plan, but only if you turn them on. C
 
 [More about X costs](/docs/guides/x-links-and-costs)
 
+## Move to a smaller plan
+
+If the new plan covers fewer accounts than you have, Peal asks which ones to keep and pauses the others. Paused accounts stay connected, so upgrading brings them back. [What happens to paused accounts](/docs/plans-and-limits#when-your-plan-gets-smaller)
+
 ## Cancel or withdraw
 
-Select **Cancel plan** and confirm to stop renewal at the end of the period you've paid for. Your workspace then moves to Free and keeps its posts and drafts.
+Select **Cancel plan** and confirm to stop renewal at the end of the period you've paid for. Your workspace then moves to Free and keeps its posts and drafts. Free covers 3 accounts, so any others are paused.
 
 If you subscribed as a consumer, you can exercise your 14-day right of withdrawal directly in **Settings > Billing**: select **Withdraw from contract here**, enter your name and email address, and select **Confirm withdrawal**. Peal ends the paid plan immediately, moves the workspace to Free, refunds everything you paid for the subscription to your original payment method with no fee, and emails you a timestamped acknowledgment. [Full withdrawal terms](/legal/terms-of-service#right-of-withdrawal)
 

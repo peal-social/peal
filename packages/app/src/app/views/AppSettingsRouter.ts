@@ -186,6 +186,8 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
         onOpenFilterCategory: (categoryId) => AppMessage.OpenedFilterCategory({ categoryId }),
         onReconnectConnection: (connectionId) => AppMessage.ReconnectedConnection({ connectionId }),
         onResetDisplay: AppMessage.ResetConnectionsDisplay(),
+        onResumeConnections: (connectionIds) => AppMessage.ResumedConnections({ connectionIds }),
+        onSeePlans: AppMessage.NavigatedToSettings({ page: "billing" }),
         onRevokeConnectLink: (connectLinkId) => AppMessage.RevokedConnectLink({ connectLinkId }),
         onToggleDisplayProp: (propId) => AppMessage.ToggledConnectionsDisplayProp({ propId }),
         onToggleFilterBarMenu: (menu) => AppMessage.ToggledFilterBarMenu({ menu }),

@@ -116,6 +116,7 @@ export const EnterpriseBackendStateSchema = Schema.Struct({
   apiKeys: Schema.optional(Schema.Array(EnterpriseBackendApiKeySchema)),
   auditLogs: Schema.Array(EnterpriseBackendAuditEventSchema),
   developerLogs: Schema.Array(EnterpriseBackendDeveloperLogSchema),
+  freeAllowanceTaken: Schema.optional(Schema.Boolean),
   oauthApps: Schema.Array(EnterpriseBackendOAuthAppSchema),
   saml: EnterpriseBackendSamlSchema,
   scim: EnterpriseBackendScimSchema,
@@ -916,6 +917,18 @@ export const startBillingCheckoutRemote = (
     `/api/billing/${encodeURIComponent(workspaceId)}/checkout`,
     BillingUrlResponseSchema,
     body,
+  );
+
+export const saveKeptAccountsRemote = (
+  workspaceId: string,
+  accountIds: readonly string[],
+): Promise<RemoteResult<unknown>> =>
+  workspaceRequest(
+    "POST",
+    workspaceId,
+    `/api/billing/${encodeURIComponent(workspaceId)}/keep-accounts`,
+    OkAckSchema,
+    { accountIds },
   );
 
 export const openBillingPortalRemote = (

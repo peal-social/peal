@@ -5795,6 +5795,91 @@
         "x-fern-sdk-method-name": "reserveUpload"
       }
     },
+    "/v1/ResumeSocialAccount": {
+      "post": {
+        "tags": [
+          "Connections"
+        ],
+        "operationId": "Peal.ResumeSocialAccount",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResumeSocialAccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Command accepted and committed to the event log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandReceipt"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NotSignedIn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotSignedInEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden | HumanSessionRequired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ForbiddenEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HumanSessionRequiredEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "ConnectionNotFound | ConnectionDisconnected | ConsistencyTimeout | CommandIdReused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConnectionNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConnectionDisconnectedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConsistencyTimeoutEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CommandIdReusedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "summary": "Resume a paused account",
+        "description": "Puts a paused account back to work. Accounts are paused when a workspace has more than its plan covers. If the plan has no room, you get a 403. On Scale, each account past 100 costs $1 a month.",
+        "x-fern-sdk-group-name": "connections",
+        "x-fern-sdk-method-name": "resumeSocialAccount"
+      }
+    },
     "/v1/ReviewPost": {
       "post": {
         "tags": [
@@ -7985,6 +8070,9 @@
                                   }
                                 ]
                               },
+                              "paused": {
+                                "type": "boolean"
+                              },
                               "platform": {
                                 "$ref": "#/components/schemas/SocialPlatform"
                               },
@@ -8164,6 +8252,9 @@
                                         "type": "null"
                                       }
                                     ]
+                                  },
+                                  "paused": {
+                                    "type": "boolean"
                                   },
                                   "platform": {
                                     "$ref": "#/components/schemas/SocialPlatform"
@@ -17202,6 +17293,64 @@
           "stream",
           "version",
           "commits"
+        ],
+        "type": "object"
+      },
+      "ResumeSocialAccountInput": {
+        "type": "object",
+        "properties": {
+          "socialAccountId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+          },
+          "workspaceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+          }
+        },
+        "required": [
+          "socialAccountId",
+          "workspaceId"
+        ],
+        "additionalProperties": false
+      },
+      "ResumeSocialAccountRequest": {
+        "additionalProperties": false,
+        "description": "Resume a paused account",
+        "properties": {
+          "commandId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
+          },
+          "consistency": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConsistencyMode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
+          },
+          "input": {
+            "$ref": "#/components/schemas/ResumeSocialAccountInput",
+            "description": "The fields for this action."
+          }
+        },
+        "required": [
+          "input"
         ],
         "type": "object"
       },

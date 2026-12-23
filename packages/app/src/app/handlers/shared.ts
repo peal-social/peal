@@ -33,6 +33,7 @@ import type {
   WorkspaceSnapshotQuery,
 } from "../../state/WorkspaceData.ts";
 import {
+  activeConnections,
   ComposerTikTokOptions,
   ComposerYouTubeOptions,
   makeEmptyWorkspaceSnapshot,
@@ -102,6 +103,7 @@ const ActiveModalLiteral = Schema.Literals([
   "deleteWorkspace",
   "deleteAccount",
   "cancelPlan",
+  "keepAccounts",
   "withdrawContract",
   "recoveryCodes",
   "twoFactorSetup",
@@ -301,6 +303,10 @@ export const AppMessage = UiSchema.TaggedEnum({
   ChangedNewWorkspaceSlug: { slug: Schema.String },
   ChangedOnboardingWorkspaceName: { name: Schema.String },
   ChangedPlanTier: { tier: PlanTier },
+  ConfirmedKeptAccounts: {},
+  KeptAccountsSaved: { error: Schema.NullOr(Schema.String), ok: Schema.Boolean },
+  ResumedConnections: { connectionIds: Schema.Array(Schema.String) },
+  ToggledKeptAccount: { connectionId: Schema.String },
   ChangedPreviewPlatform: { platform: SocialPlatform },
   ChangedPublishDensity: { density: Schema.Literals(["cards", "rows"]) },
   ChangedPublishPlatformFilter: {
@@ -795,6 +801,8 @@ export const AppModel = Schema.Struct({
   deleteAccountPassword: Schema.String,
   deleteWorkspacePhrase: Schema.String,
   deleteWorkspaceSlugConfirm: Schema.String,
+  keepAccountsTier: PlanTier,
+  keptAccountIds: Schema.Array(Schema.String),
   withdrawConsumerEmail: Schema.String,
   withdrawConsumerName: Schema.String,
   withdrawError: Schema.NullOr(Schema.String),
@@ -943,7 +951,8 @@ export const resolveActiveTikTokCreatorInfo = (
   },
   workspace: SampleWorkspace,
 ) => {
-  const activeTikTokId = workspace.connections.find((c) => c.platform === "tiktok")?.id ?? null;
+  const activeTikTokId =
+    activeConnections(workspace).find((c) => c.platform === "tiktok")?.id ?? null;
   if (activeTikTokId === null || model.composerTikTokCreatorInfoAccountId !== activeTikTokId) {
     return {
       creatorInfo: null,
@@ -977,7 +986,7 @@ export const prepareTikTokCreatorInfoForDraft = (
     readonly isLiveOverride?: boolean;
   },
 ) => {
-  const tiktokConn = workspace.connections.find((c) => c.platform === "tiktok");
+  const tiktokConn = activeConnections(workspace).find((c) => c.platform === "tiktok");
   const isLive = options?.isLiveOverride ?? isLiveMutating(model);
 
   if (!draft.platforms.includes("tiktok") || tiktokConn === undefined || !isLive) {
@@ -1035,8 +1044,8 @@ export const resolveMatchingActiveTikTokAccountId = (
     return null;
   }
   const activeTikTokId =
-    activeWorkspaceOf(model.snapshot).connections.find((conn) => conn.platform === "tiktok")?.id ??
-    null;
+    activeConnections(activeWorkspaceOf(model.snapshot)).find((conn) => conn.platform === "tiktok")
+      ?.id ?? null;
   if (
     activeTikTokId === null ||
     (socialAccountId !== undefined && socialAccountId !== activeTikTokId)

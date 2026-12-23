@@ -27,6 +27,8 @@ describe("SocialAccount formal SMT proofs (Prove)", () => {
               "MarkTokenExpiringSoon",
               "MarkNeedsReconnect",
               "DisconnectSocialAccount",
+              "PauseSocialAccount",
+              "ResumeSocialAccount",
               "SetXAnalyticsOptIn",
             ],
           ),

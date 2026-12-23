@@ -142,6 +142,8 @@ export interface StoredSocialCredential {
   readonly credentials: SocialCredentials;
   readonly expiresAtMs: number | null;
   readonly oauthClientId?: string | null;
+  /** Over the plan limit: the login is kept, but nothing may publish or sync with it. */
+  readonly paused?: boolean;
   readonly platform: SocialPlatform;
   readonly providerUserId?: string | null;
   readonly refreshToken: Redacted.Redacted<string> | null;
@@ -247,6 +249,7 @@ export const TokenVaultLive: Layer.Layer<TokenVault, never, ServerConfig | Opera
           },
           expiresAtMs: row.expiresAtMs,
           oauthClientId: row.oauthClientId ?? null,
+          paused: row.paused === true,
           platform: row.platform,
           providerUserId: row.providerUserId ?? null,
           refreshToken,

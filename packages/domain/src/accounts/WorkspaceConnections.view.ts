@@ -15,6 +15,8 @@ const ConnectionSummary = Schema.Struct({
   displayName: Schema.String,
   handle: Schema.String,
   loginKind: Schema.optionalKey(Schema.NullOr(SocialLoginKind)),
+  /** Over the plan limit: still connected, but not publishing. */
+  paused: Schema.optionalKey(Schema.Boolean),
   platform: SocialPlatform,
   profileId: Schema.optionalKey(ProfileId),
   status: ConnectionStatus,
@@ -33,6 +35,21 @@ export const WorkspaceConnectionsViewState = Schema.Struct({
   connectLinks: Schema.Record(Schema.String, ConnectLinkSummary),
   connections: Schema.Record(Schema.String, ConnectionSummary),
 });
+
+const setPaused = (
+  view: typeof WorkspaceConnectionsViewState.Type,
+  socialAccountId: string,
+  paused: boolean,
+): typeof WorkspaceConnectionsViewState.Type => {
+  const existing = view.connections[socialAccountId];
+
+  return existing === undefined
+    ? view
+    : {
+        ...view,
+        connections: { ...view.connections, [socialAccountId]: { ...existing, paused } },
+      };
+};
 
 export class WorkspaceConnections extends Domain.View("WorkspaceConnections", {
   evolve: {
@@ -90,6 +107,7 @@ export class WorkspaceConnections extends Domain.View("WorkspaceConnections", {
             displayName: event.displayName,
             handle: event.handle,
             loginKind: event.loginKind,
+            paused: event.reconnected && existing?.paused === true,
             platform: event.platform,
             ...(profileId !== undefined ? { profileId } : {}),
             status: "active" as const,
@@ -104,6 +122,8 @@ export class WorkspaceConnections extends Domain.View("WorkspaceConnections", {
       ...view,
       connections: Record.remove(view.connections, event.socialAccountId),
     }),
+    SocialAccountPaused: (view, event) => setPaused(view, event.socialAccountId, true),
+    SocialAccountResumed: (view, event) => setPaused(view, event.socialAccountId, false),
     SocialAccountTokenRefreshed: (view, event) => {
       const existing = view.connections[event.socialAccountId];
 
@@ -162,6 +182,8 @@ export class WorkspaceConnections extends Domain.View("WorkspaceConnections", {
     ConnectLinkUsed: ({ event }) => event.workspaceId,
     SocialAccountConnected: ({ event }) => event.workspaceId,
     SocialAccountDisconnected: ({ event }) => event.workspaceId,
+    SocialAccountPaused: ({ event }) => event.workspaceId,
+    SocialAccountResumed: ({ event }) => event.workspaceId,
     SocialAccountTokenRefreshed: ({ event }) => event.workspaceId,
     TokenMarkedExpiringSoon: ({ event }) => event.workspaceId,
     XAnalyticsOptInUpdated: ({ event }) => event.workspaceId,

@@ -17,6 +17,7 @@ import {
   RegisterWebhookEndpoint,
   RemoveMember,
   ReserveMediaUpload,
+  ResumeSocialAccount,
   RevokeApiKey,
   RevokeConnectLink,
   RevokeReviewBatch,
@@ -80,6 +81,7 @@ export const SYNCED_DOMAIN_COMMANDS: ReadonlySet<string> = new Set([
   "IssueApiKey",
   "RevokeApiKey",
   "SetXAnalyticsOptIn",
+  "ResumeSocialAccount",
   "DisconnectSocialAccount",
   "DisconnectAdAccount",
   "ReserveMediaUpload",
@@ -281,6 +283,7 @@ const RemoveMemberSchemas = commandSchemas(RemoveMember);
 const IssueApiKeySchemas = commandSchemas(IssueApiKey);
 const RevokeApiKeySchemas = commandSchemas(RevokeApiKey);
 const SetXAnalyticsOptInSchemas = commandSchemas(SetXAnalyticsOptIn);
+const ResumeSocialAccountSchemas = commandSchemas(ResumeSocialAccount);
 const DisconnectSocialAccountSchemas = commandSchemas(DisconnectSocialAccount);
 const DisconnectAdAccountSchemas = commandSchemas(DisconnectAdAccount);
 const ReserveMediaUploadSchemas = commandSchemas(ReserveMediaUpload);
@@ -743,6 +746,23 @@ const syncCommandCore = (input: {
               vault
                 .updateXAnalyticsOptIn(data.workspaceId, data.socialAccountId, data.enabled)
                 .pipe(Effect.mapError(mapSyncError(commandName, "updateXAnalyticsOptIn failed"))),
+            ),
+          );
+        }),
+      ),
+      Match.when("ResumeSocialAccount", () =>
+        Effect.gen(function* () {
+          const data = yield* decodeCommandInput(
+            commandName,
+            payload,
+            ResumeSocialAccountSchemas,
+            encoding,
+          );
+          yield* whenPresent(maybeStore, (store) =>
+            retryTransientSync(() =>
+              store
+                .setTokenPaused(data.workspaceId, data.socialAccountId, false)
+                .pipe(Effect.mapError(mapSyncError(commandName, "setTokenPaused failed"))),
             ),
           );
         }),

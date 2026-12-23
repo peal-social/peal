@@ -127,6 +127,10 @@ Editing a scheduled post with [`posts.update`](/docs/api-reference/posts/update)
 
 Read [`posts.get`](/docs/api-reference/posts/get), [listen for changes](/docs/developers/live-updates), or use a [webhook](/docs/developers/webhooks). The [status table](/docs/concepts#post-status) explains each value.
 
+## If the account is paused
+
+Peal pauses accounts when a workspace has more than its plan covers. A post that comes due on a paused account ends in `failed`. Resume the account in Peal, then retry the target. [How the limit works](/docs/plans-and-limits#when-your-plan-gets-smaller)
+
 ## Retry one network
 
 When a post ends in `partialFailure`, some targets are live. Fix the cause, then retry the one that failed:

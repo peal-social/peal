@@ -291,6 +291,8 @@ export const App = Html.component({
       deleteAccountPassword: "",
       deleteWorkspacePhrase: "",
       deleteWorkspaceSlugConfirm: "",
+      keepAccountsTier: "free",
+      keptAccountIds: [],
       withdrawConsumerEmail: "",
       withdrawConsumerName: "",
       withdrawError: null,

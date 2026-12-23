@@ -25,6 +25,8 @@ export const SampleConnection = Schema.Struct({
   id: Schema.String,
   loginKind: Schema.optional(Schema.NullOr(SocialLoginKind)),
   name: Schema.String,
+  /** Over the plan limit: connected, but not publishing. */
+  paused: Schema.optional(Schema.Boolean),
   platform: SocialPlatform,
   xAnalyticsOptIn: Schema.Boolean,
 });
@@ -389,6 +391,8 @@ export const SampleWorkspace = Schema.Struct({
   connectLinks: Schema.optional(Schema.Array(SampleConnectLink)),
   connections: Schema.Array(SampleConnection),
   developerLogs: Schema.Array(SampleDeveloperLog),
+  /** The owner's older Free workspace uses the Free allowance, so this one can't use accounts. */
+  freeAllowanceTaken: Schema.optional(Schema.Boolean),
   id: Schema.String,
   invitations: Schema.Array(SampleInvitation),
   invoices: Schema.Array(SampleInvoice),
@@ -421,6 +425,12 @@ export const SampleWorkspace = Schema.Struct({
   xPostsUsedThisMonth: Schema.Finite,
 });
 export type SampleWorkspace = typeof SampleWorkspace.Type;
+
+/** Accounts that can publish: every connection except the ones paused by the plan limit. */
+export const activeConnections = (
+  workspace: Pick<SampleWorkspace, "connections">,
+): readonly SampleConnection[] =>
+  workspace.connections.filter((connection) => connection.paused !== true);
 
 export const WorkspaceSnapshot = Schema.Struct({
   account: SampleAccountProfile,

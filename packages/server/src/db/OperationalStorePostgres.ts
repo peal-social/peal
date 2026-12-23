@@ -7,7 +7,13 @@ import * as Schema from "effect/Schema";
 import { SqlClient } from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
 import * as SqlSchema from "effect/sql/SqlSchema";
-import { isWorkspaceRole, mapWorkspaceBillingSnapshot, toMs } from "../shared/ServerHelpers.ts";
+import type { Fragment } from "effect/sql/Statement";
+import {
+  isPlanTier,
+  isWorkspaceRole,
+  mapWorkspaceBillingSnapshot,
+  toMs,
+} from "../shared/ServerHelpers.ts";
 import { ensureOperationalTables } from "./OperationalStoreDdl.ts";
 import type {
   ApiKeyAuthContextRecord,
@@ -127,8 +133,10 @@ const EncryptedTokenRowSchema = Schema.Struct({
   expires_at: Schema.NullOr(PgTimestampSchema),
   external_account_id: Schema.String,
   handle: Schema.String,
+  keep_on_downgrade: Schema.optionalKey(Schema.Boolean),
   login_customer_id: Schema.NullOr(Schema.String),
   oauth_client_id: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  paused: Schema.optionalKey(Schema.Boolean),
   platform: Schema.String,
   provider_user_id: Schema.NullOr(Schema.String),
   refresh_token_ciphertext: Schema.NullOr(Schema.String),
@@ -203,6 +211,7 @@ const OAuthStateRowSchema = Schema.Struct({
 const WorkspaceBillingRowSchema = Schema.Struct({
   billing_enabled: Schema.Boolean,
   byo_x_app_configured: Schema.Boolean,
+  free_allowance_taken: Schema.Boolean,
   last_stripe_event_created: Schema.NullOr(PgBigIntSchema),
   stripe_customer_id: Schema.NullOr(Schema.String),
   stripe_subscription_id: Schema.NullOr(Schema.String),
@@ -214,6 +223,7 @@ const ApiKeyAuthContextRowSchema = Schema.Struct({
   active_social_count: PgBigIntSchema,
   billing_byo_x_app_configured: Schema.NullOr(Schema.Boolean),
   billing_enabled: Schema.NullOr(Schema.Boolean),
+  billing_free_allowance_taken: Schema.Boolean,
   billing_last_stripe_event_created: Schema.NullOr(PgBigIntSchema),
   billing_stripe_customer_id: Schema.NullOr(Schema.String),
   billing_stripe_subscription_id: Schema.NullOr(Schema.String),
@@ -236,6 +246,7 @@ const MemberAuthContextRowSchema = Schema.Struct({
   active_social_count: PgBigIntSchema,
   billing_byo_x_app_configured: Schema.NullOr(Schema.Boolean),
   billing_enabled: Schema.NullOr(Schema.Boolean),
+  billing_free_allowance_taken: Schema.Boolean,
   billing_last_stripe_event_created: Schema.NullOr(PgBigIntSchema),
   billing_stripe_customer_id: Schema.NullOr(Schema.String),
   billing_stripe_subscription_id: Schema.NullOr(Schema.String),
@@ -249,6 +260,13 @@ const MemberAuthContextRowSchema = Schema.Struct({
 });
 
 const CountRowSchema = Schema.Struct({ cnt: PgBigIntSchema });
+const AccountAllowanceRowSchema = Schema.Struct({
+  active_accounts: PgBigIntSchema,
+  free_allowance_taken: Schema.Boolean,
+  paused_accounts: PgBigIntSchema,
+  tier: Schema.String,
+  workspace_id: Schema.String,
+});
 const ScaleSubscriptionRowSchema = Schema.Struct({
   connected_accounts: PgBigIntSchema,
   stripe_subscription_id: Schema.String,
@@ -346,8 +364,10 @@ const mapTokenRow = (row: typeof EncryptedTokenRowSchema.Type): EncryptedOAuthTo
   expiresAtMs: toMs(row.expires_at),
   externalAccountId: row.external_account_id,
   handle: row.handle,
+  keepOnDowngrade: row.keep_on_downgrade === true,
   loginCustomerId: row.login_customer_id,
   oauthClientId: row.oauth_client_id ?? null,
+  paused: row.paused === true,
   platform: row.platform,
   providerUserId: row.provider_user_id,
   refreshTokenCiphertext: row.refresh_token_ciphertext,
@@ -513,6 +533,35 @@ export const OperationalStorePostgres: Layer.Layer<
         sql`SELECT COUNT(*)::int AS cnt FROM peal_workspace_memberships WHERE workspace_id = ${workspaceId}`,
     });
 
+    /**
+     * Whether the workspace's founding owner also founded an older Free workspace. The founder is the
+     * earliest owner, so inviting a co-owner who has a Free workspace changes nothing.
+     */
+    const freeAllowanceTaken = (workspaceId: Fragment) => {
+      const founderOf = (id: Fragment) => sql`(
+        SELECT f.user_id FROM peal_workspace_memberships f
+        WHERE f.workspace_id = ${id} AND f.role = 'owner'
+        ORDER BY f.created_at ASC, f.user_id ASC
+        LIMIT 1
+      )`;
+
+      return sql`EXISTS (
+        SELECT 1
+        FROM peal_workspace_memberships mine
+        INNER JOIN peal_workspace_memberships older
+          ON older.user_id = mine.user_id
+          AND older.role = 'owner'
+          AND (older.created_at, older.workspace_id) < (mine.created_at, mine.workspace_id)
+        INNER JOIN peal_workspace_billing older_billing
+          ON older_billing.workspace_id = older.workspace_id
+          AND older_billing.billing_enabled
+          AND older_billing.tier = 'free'
+        WHERE mine.workspace_id = ${workspaceId}
+          AND mine.user_id = ${founderOf(workspaceId)}
+          AND older.user_id = ${founderOf(sql`older.workspace_id`)}
+      )`;
+    };
+
     const resolveApiKeyAuthContextQuery = SqlSchema.findOneOption({
       Request: Schema.String,
       Result: ApiKeyAuthContextRowSchema,
@@ -540,8 +589,9 @@ export const OperationalStorePostgres: Layer.Layer<
             (
               SELECT COUNT(*)::int
               FROM peal_oauth_tokens t
-              WHERE t.workspace_id = k.workspace_id AND t.account_kind = 'social'
-            ) AS active_social_count
+              WHERE t.workspace_id = k.workspace_id AND t.account_kind = 'social' AND NOT t.paused
+            ) AS active_social_count,
+            ${freeAllowanceTaken(sql`k.workspace_id`)} AS billing_free_allowance_taken
           FROM peal_api_keys k
           INNER JOIN peal_workspace_memberships m
             ON m.workspace_id = k.workspace_id AND m.user_id = k.user_id
@@ -576,8 +626,9 @@ export const OperationalStorePostgres: Layer.Layer<
             (
               SELECT COUNT(*)::int
               FROM peal_oauth_tokens t
-              WHERE t.workspace_id = m.workspace_id AND t.account_kind = 'social'
-            ) AS active_social_count
+              WHERE t.workspace_id = m.workspace_id AND t.account_kind = 'social' AND NOT t.paused
+            ) AS active_social_count,
+            ${freeAllowanceTaken(sql`m.workspace_id`)} AS billing_free_allowance_taken
           FROM peal_workspace_memberships m
           LEFT JOIN peal_workspace_billing b
             ON b.workspace_id = m.workspace_id
@@ -768,7 +819,12 @@ export const OperationalStorePostgres: Layer.Layer<
       Request: Schema.String,
       Result: WorkspaceBillingRowSchema,
       execute: (workspaceId) =>
-        sql`SELECT * FROM peal_workspace_billing WHERE workspace_id = ${workspaceId} LIMIT 1`,
+        sql`
+          SELECT b.*, ${freeAllowanceTaken(sql`b.workspace_id`)} AS free_allowance_taken
+          FROM peal_workspace_billing b
+          WHERE b.workspace_id = ${workspaceId}
+          LIMIT 1
+        `,
     });
 
     const countWorkspaceTokensQuery = SqlSchema.findOneOption({
@@ -778,6 +834,7 @@ export const OperationalStorePostgres: Layer.Layer<
         sql`
           SELECT COUNT(*)::int AS cnt FROM peal_oauth_tokens
           WHERE workspace_id = ${req.workspaceId} AND account_kind = ${req.accountKind}
+            AND NOT paused
         `,
     });
 
@@ -785,6 +842,22 @@ export const OperationalStorePostgres: Layer.Layer<
       Request: Schema.Void,
       Result: WorkspaceIdRowSchema,
       execute: () => sql`SELECT DISTINCT workspace_id FROM peal_oauth_tokens`,
+    });
+
+    const listAccountAllowancesQuery = SqlSchema.findAll({
+      Request: Schema.Void,
+      Result: AccountAllowanceRowSchema,
+      execute: () => sql`
+        SELECT b.workspace_id, b.tier,
+          COUNT(*) FILTER (WHERE NOT t.paused)::int AS active_accounts,
+          COUNT(*) FILTER (WHERE t.paused)::int AS paused_accounts,
+          ${freeAllowanceTaken(sql`b.workspace_id`)} AS free_allowance_taken
+        FROM peal_workspace_billing b
+        INNER JOIN peal_oauth_tokens t
+          ON t.workspace_id = b.workspace_id AND t.account_kind = 'social'
+        WHERE b.billing_enabled
+        GROUP BY b.workspace_id, b.tier
+      `,
     });
 
     const listScaleSubscriptionsQuery = SqlSchema.findAll({
@@ -795,7 +868,7 @@ export const OperationalStorePostgres: Layer.Layer<
           COUNT(t.account_ref_id)::int AS connected_accounts
         FROM peal_workspace_billing b
         LEFT JOIN peal_oauth_tokens t
-          ON t.workspace_id = b.workspace_id AND t.account_kind = 'social'
+          ON t.workspace_id = b.workspace_id AND t.account_kind = 'social' AND NOT t.paused
         WHERE b.tier = 'scale' AND b.billing_enabled AND b.stripe_subscription_id IS NOT NULL
         GROUP BY b.workspace_id, b.stripe_subscription_id
       `,
@@ -1808,6 +1881,7 @@ export const OperationalStorePostgres: Layer.Layer<
               return mapWorkspaceBillingSnapshot({
                 billingEnabled: row.billing_enabled,
                 byoXAppConfigured: row.byo_x_app_configured,
+                freeAllowanceTaken: row.free_allowance_taken,
                 lastStripeEventCreated: row.last_stripe_event_created,
                 stripeCustomerId: row.stripe_customer_id,
                 stripeSubscriptionId: row.stripe_subscription_id,
@@ -1906,6 +1980,20 @@ export const OperationalStorePostgres: Layer.Layer<
         Effect.mapBoth({
           onFailure: mapSqlError,
           onSuccess: (rows) => rows.map((row) => row.workspace_id),
+        }),
+      ),
+
+      listAccountAllowances: listAccountAllowancesQuery(undefined).pipe(
+        Effect.mapBoth({
+          onFailure: mapSqlError,
+          onSuccess: (rows) =>
+            rows.map((row) => ({
+              activeAccounts: Number(row.active_accounts),
+              freeAllowanceTaken: row.free_allowance_taken,
+              pausedAccounts: Number(row.paused_accounts),
+              tier: isPlanTier(row.tier) ? row.tier : ("free" as const),
+              workspaceId: row.workspace_id,
+            })),
         }),
       ),
 
@@ -2084,6 +2172,7 @@ export const OperationalStorePostgres: Layer.Layer<
                   ? mapWorkspaceBillingSnapshot({
                       billingEnabled: row.billing_enabled,
                       byoXAppConfigured: row.billing_byo_x_app_configured === true,
+                      freeAllowanceTaken: row.billing_free_allowance_taken,
                       lastStripeEventCreated: row.billing_last_stripe_event_created,
                       stripeCustomerId: row.billing_stripe_customer_id,
                       stripeSubscriptionId: row.billing_stripe_subscription_id,
@@ -2127,6 +2216,7 @@ export const OperationalStorePostgres: Layer.Layer<
                   ? mapWorkspaceBillingSnapshot({
                       billingEnabled: row.billing_enabled,
                       byoXAppConfigured: row.billing_byo_x_app_configured === true,
+                      freeAllowanceTaken: row.billing_free_allowance_taken,
                       lastStripeEventCreated: row.billing_last_stripe_event_created,
                       stripeCustomerId: row.billing_stripe_customer_id,
                       stripeSubscriptionId: row.billing_stripe_subscription_id,
@@ -2347,6 +2437,21 @@ export const OperationalStorePostgres: Layer.Layer<
           UPDATE peal_oauth_tokens
           SET currency = ${currency}, updated_at = now()
           WHERE account_ref_id = ${accountRefId} AND workspace_id = ${workspaceId}
+        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+
+      setKeptAccounts: (workspaceId, accountRefIds) =>
+        sql`
+          UPDATE peal_oauth_tokens
+          SET keep_on_downgrade = ${accountRefIds.length === 0 ? sql`false` : sql`${sql.in("account_ref_id", accountRefIds)}`}
+          WHERE workspace_id = ${workspaceId} AND account_kind = 'social'
+        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+
+      setTokenPaused: (workspaceId, accountRefId, paused) =>
+        sql`
+          UPDATE peal_oauth_tokens
+          SET paused = ${paused}
+          WHERE account_ref_id = ${accountRefId} AND workspace_id = ${workspaceId}
+            AND account_kind = 'social'
         `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
 
       updateTokenXAnalyticsOptIn: (workspaceId, accountRefId, enabled) =>

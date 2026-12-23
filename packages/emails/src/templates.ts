@@ -37,6 +37,13 @@ export type PealEmail =
       readonly workspaceName: string;
     }
   | {
+      readonly accountLimit: number;
+      readonly connectionsUrl: string;
+      readonly kind: "accountsPaused";
+      readonly pausedCount: number;
+      readonly workspaceName: string;
+    }
+  | {
       readonly failureReason: string;
       readonly kind: "postPublishFailed";
       readonly platform: SocialPlatform;
@@ -190,6 +197,25 @@ export const renderEmail = (email: PealEmail): RenderedEmail => {
         ctaUrl: email.reconnectUrl,
         heading: `Reconnect ${email.connectionHandle} on ${email.platform}`,
         subject: `Action required: reconnect ${email.connectionHandle} (${email.platform})`,
+      });
+    }
+
+    case "accountsPaused": {
+      const accounts = `${String(email.pausedCount)} ${email.pausedCount === 1 ? "account" : "accounts"}`;
+
+      return renderFrame({
+        accentColor: "#ffca00",
+        badgeText: "Accounts paused",
+        bodyParagraphs: [
+          email.accountLimit === 0
+            ? `${email.workspaceName} is on the Free plan, and only one of your Free workspaces can use accounts. We paused ${accounts} here.`
+            : `${email.workspaceName} has more accounts than its plan covers, which is ${String(email.accountLimit)}. We kept the ones you chose, or the busiest ones if you didn't choose, and paused ${accounts}.`,
+          "Paused accounts stay connected and keep their history and scheduled posts, but nothing is published from them. To bring them all back, move to a plan that covers them. To swap one in, disconnect an account you no longer use, then resume the one you want.",
+        ],
+        ctaLabel: "See paused accounts",
+        ctaUrl: email.connectionsUrl,
+        heading: `${accounts} paused in ${email.workspaceName}`,
+        subject: `${accounts} paused in ${email.workspaceName}`,
       });
     }
 
