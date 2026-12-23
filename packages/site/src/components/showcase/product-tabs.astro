@@ -36,12 +36,11 @@ const tabs: readonly { readonly label: string; readonly product: ProductId }[] =
     ))}
   </div>
 
-  <div class="border-border bg-surface-subtle mt-5 h-[440px] overflow-hidden rounded-t-[14px] border border-b-0">
+  <div class="border-border bg-surface-subtle mt-5 h-[420px] sm:h-[440px] overflow-hidden rounded-t-[14px] border border-b-0">
     <div
       role="tabpanel"
       id="product-panel-publish"
       aria-labelledby="product-tab-publish"
-      class="min-w-[700px] sm:min-w-[900px]"
     >
       <PublishPane />
     </div>
@@ -49,7 +48,6 @@ const tabs: readonly { readonly label: string; readonly product: ProductId }[] =
       role="tabpanel"
       id="product-panel-ads"
       aria-labelledby="product-tab-ads"
-      class="sm:min-w-[900px]"
       hidden
     >
       <AdsPane />
@@ -58,7 +56,6 @@ const tabs: readonly { readonly label: string; readonly product: ProductId }[] =
       role="tabpanel"
       id="product-panel-analytics"
       aria-labelledby="product-tab-analytics"
-      class="min-w-[700px] sm:min-w-[900px]"
       hidden
     >
       <AppFrame page="Analytics">

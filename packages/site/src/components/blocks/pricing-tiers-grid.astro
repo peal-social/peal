@@ -141,7 +141,7 @@ const preparedCloudCards = cloudCards.map((card, idx) => {
 
   <!-- Full-width Horizontal Self-Hosted Bar (Monitor Enterprise bar geometry) -->
   {selfHostedCard !== undefined && (
-    <div class="border-border bg-background relative flex min-h-[100px] flex-col gap-5 border-t p-6 sm:flex-row sm:items-center sm:justify-between xl:p-[30px]">
+    <div class="border-border bg-background relative flex min-h-[100px] flex-col gap-5 border-t p-gutter sm:flex-row sm:items-center sm:justify-between">
       <p class="max-w-[780px] text-[18px] leading-[1.3] font-normal tracking-[-0.02em]">
         <span class="text-foreground">
           {selfHostedCard.name}, {selfHostedCard.priceLabel}.

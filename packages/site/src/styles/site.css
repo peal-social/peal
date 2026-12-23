@@ -1,5 +1,20 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
+
+/* A 40px touch area around a small control, without changing how it looks. */
+@utility tap {
+  position: relative;
+
+  &::after {
+    position: absolute;
+    top: 50%;
+    right: -4px;
+    left: -4px;
+    height: max(100%, 40px);
+    content: "";
+    transform: translateY(-50%);
+  }
+}
 @import "@peal/ui/tokens/colors.css";
 
 @theme inline {
@@ -29,6 +44,7 @@
   --color-foreground: var(--foreground);
   --color-sidebar: var(--sidebar);
   --color-card: var(--card);
+  --spacing-gutter: var(--gutter);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
@@ -53,6 +69,17 @@
 }
 
 /* Light-mode architectural inversion (Monitor geometry on pure white) */
+/* The one page margin: every section, cell, and bar starts here. */
+:root {
+  --gutter: 20px;
+}
+
+@media (min-width: 640px) {
+  :root {
+    --gutter: 30px;
+  }
+}
+
 :root {
   --font-sans: var(
     --font-peal-sans,
@@ -1112,6 +1139,22 @@ peal-theme-toggle[data-theme-mode="dark"] [data-theme-icon="dark"] {
 }
 
 /* Heading permalink anchors (empty glyph span keeps Astro heading text clean) */
+/* Long scope URLs and paths wrap instead of running off a phone. */
+.docs-prose :not(pre) > code,
+.editorial-prose :not(pre) > code {
+  overflow-wrap: anywhere;
+}
+
+.docs-prose :is(h1, h2, h3),
+.editorial-prose :is(h1, h2, h3) {
+  text-wrap: balance;
+}
+
+.docs-prose :is(p, li),
+.editorial-prose :is(p, li) {
+  text-wrap: pretty;
+}
+
 .docs-prose :is(h2, h3),
 .editorial-prose :is(h2, h3) {
   position: relative;

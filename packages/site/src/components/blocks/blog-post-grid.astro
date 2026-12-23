@@ -82,7 +82,7 @@ const isCompactHeader = cols === 2;
   >
     <div
       class={cn(
-        "mb-[60px] px-[30px] py-5",
+        "mb-[60px] px-gutter py-5",
         isCompactHeader
           ? "flex min-h-[70px] flex-wrap items-center justify-between gap-6"
           : "grid grid-cols-1 items-center gap-10 min-[75rem]:grid-cols-2"
@@ -115,7 +115,7 @@ const isCompactHeader = cols === 2;
                 data-slot="tab"
                 data-blog-category-tab={catSlug}
                 class={cn(
-                  "focus-visible:ring-peal-blue-accent focus-visible:ring-offset-background inline-flex h-[31px] shrink-0 items-center rounded-full px-3 py-2 text-[15px] leading-none font-medium tracking-[-0.02em] whitespace-nowrap transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none",
+                  "focus-visible:ring-peal-blue-accent focus-visible:ring-offset-background tap inline-flex h-[31px] shrink-0 items-center rounded-full px-3 py-2 text-[15px] leading-none font-medium tracking-[-0.02em] whitespace-nowrap transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none",
                   isActive
                     ? "bg-surface-pill text-foreground"
                     : "text-muted-foreground hover:text-foreground bg-transparent"
@@ -131,7 +131,7 @@ const isCompactHeader = cols === 2;
       {categories.length === 0 && viewAllHref !== undefined && (
         <a
           href={viewAllHref}
-          class="text-muted-foreground hover:text-foreground focus-visible:ring-peal-blue-accent focus-visible:ring-offset-background inline-flex items-center gap-1 rounded-full text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
+          class="tap text-muted-foreground hover:text-foreground focus-visible:ring-peal-blue-accent focus-visible:ring-offset-background inline-flex items-center gap-1 rounded-full text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
         >
           <span>View all</span>
           <Icon name="chevronRight" size={14} />
@@ -167,8 +167,8 @@ const isCompactHeader = cols === 2;
                 <AsciiArt art={editorialArt[visual]} size="5.5px" />
               </div>
 
-              <div class="flex min-h-[190px] flex-1 flex-col justify-start gap-5 p-[30px]">
-                <h3 class="text-foreground group-hover:text-peal-blue-accent text-[18px] leading-[1.3] font-normal tracking-[-0.02em] transition-colors duration-150">
+              <div class="flex min-h-[190px] flex-1 flex-col justify-start gap-5 p-gutter">
+                <h3 class="text-foreground group-hover:text-peal-blue-accent text-[18px] leading-[1.3] font-normal tracking-[-0.02em] text-balance transition-colors duration-150">
                   {post.title}
                 </h3>
 
@@ -191,7 +191,7 @@ const isCompactHeader = cols === 2;
         data-blog-empty
         hidden={posts.length > 0}
         role="status"
-        class="border-border bg-background relative flex min-h-[300px] flex-col items-center justify-center gap-3 border-b px-[30px] py-20 text-center"
+        class="border-border bg-background relative flex min-h-[300px] flex-col items-center justify-center gap-3 border-b px-gutter py-20 text-center"
       >
         <p class="text-foreground text-[18px] leading-[1.3] font-normal tracking-[-0.02em]">
           No results found

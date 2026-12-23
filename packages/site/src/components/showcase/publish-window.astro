@@ -147,7 +147,6 @@ const toneClass: Readonly<Record<RowTone, string>> = {
 <FeatureAppWindow
   align="right"
   flush
-  class="min-h-[400px]"
   url="app.peal.social/publish"
   workspaceTag="Northstar Coffee"
 >
@@ -165,7 +164,7 @@ const toneClass: Readonly<Record<RowTone, string>> = {
           aria-controls={`publish-panel-${panel.id}`}
           aria-selected={index === 0 ? "true" : "false"}
           tabindex={index === 0 ? 0 : -1}
-          class="peal-demo-tab cursor-pointer rounded-full border px-3 py-1.5 text-[12px] leading-none font-medium tracking-[-0.01em] transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[#6c83f3] focus-visible:outline-none"
+          class="peal-demo-tab tap cursor-pointer rounded-full border px-3 py-2.5 text-[12px] leading-none sm:py-1.5 font-medium tracking-[-0.01em] transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[#6c83f3] focus-visible:outline-none"
         >
           {panel.label}
         </button>
@@ -249,7 +248,7 @@ const toneClass: Readonly<Record<RowTone, string>> = {
           <button
             type="button"
             data-demo-action
-            class="shrink-0 cursor-pointer rounded-full bg-white px-3.5 py-2 text-[12px] leading-none font-medium tracking-[-0.02em] text-black transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-[#6c83f3] focus-visible:outline-none"
+            class="tap shrink-0 cursor-pointer rounded-full bg-white px-4 py-3 text-[12px] sm:px-3.5 sm:py-2 leading-none font-medium tracking-[-0.02em] text-black transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-[#6c83f3] focus-visible:outline-none"
           >
             <span data-show="hold">{panel.action?.label}</span>
             <span data-show="ready">Schedule</span>

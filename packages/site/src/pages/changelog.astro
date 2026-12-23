@@ -47,13 +47,13 @@ const renderedEntries = await Promise.all(
     <div class="flex flex-wrap items-center justify-center gap-2">
       <a
         href="/rss.xml"
-        class="border-border bg-surface-subtle text-muted-foreground hover:border-border-node hover:text-foreground focus-visible:ring-peal-blue-accent inline-flex h-[31px] items-center rounded-full border px-3 text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
+        class="tap border-border bg-surface-subtle text-muted-foreground hover:border-border-node hover:text-foreground focus-visible:ring-peal-blue-accent inline-flex h-[31px] items-center rounded-full border px-3 text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
       >
         RSS feed
       </a>
       <a
         href="/changelog/feed.json"
-        class="border-border bg-surface-subtle text-muted-foreground hover:border-border-node hover:text-foreground focus-visible:ring-peal-blue-accent inline-flex h-[31px] items-center rounded-full border px-3 text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
+        class="tap border-border bg-surface-subtle text-muted-foreground hover:border-border-node hover:text-foreground focus-visible:ring-peal-blue-accent inline-flex h-[31px] items-center rounded-full border px-3 text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
       >
         JSON feed
       </a>
@@ -61,7 +61,7 @@ const renderedEntries = await Promise.all(
   </PageHero>
 
   <!-- Filter Bar Strip inside continuous 1180px rail -->
-  <SectionFrame borderTop borderBottom={false} innerClass="px-[30px] py-5">
+  <SectionFrame borderTop borderBottom={false} innerClass="px-gutter py-5">
     <ChangelogFilterBar totalCount={renderedEntries.length} />
   </SectionFrame>
 

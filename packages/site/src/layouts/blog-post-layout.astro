@@ -125,11 +125,11 @@ const articleJsonLd = JSON.stringify({
     borderBottom={false}
     innerClass="pt-[120px] pb-[110px]"
   >
-    <div class="mx-auto flex w-full max-w-[600px] flex-col items-start gap-[30px] px-[30px]">
+    <div class="mx-auto flex w-full max-w-[600px] flex-col items-start gap-[30px] px-gutter">
       <div class="text-muted-foreground flex min-h-[30px] flex-wrap items-center gap-[10px] text-[15.04px] leading-none font-medium tracking-[-0.02em] tabular-nums">
         <a
           href="/blog"
-          class="hover:text-foreground focus-visible:ring-peal-blue-accent inline-flex h-[30px] items-center gap-[2px] rounded-sm transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none"
+          class="tap hover:text-foreground focus-visible:ring-peal-blue-accent inline-flex h-[30px] items-center gap-[2px] rounded-sm transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none"
         >
           <span class="inline-flex size-5 shrink-0 items-center justify-center">
             <Icon name="chevronLeft" size={16} />
@@ -142,7 +142,7 @@ const articleJsonLd = JSON.stringify({
         ></span>
         <a
           href={`/blog/category/${category}`}
-          class="hover:text-foreground focus-visible:ring-peal-blue-accent rounded-sm transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none"
+          class="tap hover:text-foreground focus-visible:ring-peal-blue-accent rounded-sm transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none"
         >
           {categoryLabel}
         </a>
@@ -178,7 +178,7 @@ const articleJsonLd = JSON.stringify({
             const chipProps = hasUrl
               ? {
                   class:
-                    "text-foreground hover:bg-surface-subtle focus-visible:ring-peal-blue-accent inline-flex items-center gap-[10px] rounded-full py-1 pr-3 pl-1 text-[15.04px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none",
+                    "tap text-foreground hover:bg-surface-subtle focus-visible:ring-peal-blue-accent inline-flex items-center gap-[10px] rounded-full py-1 pr-3 pl-1 text-[15.04px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none",
                   href: author.url,
                   rel: "noopener noreferrer",
                   target: "_blank",
@@ -268,7 +268,7 @@ const articleJsonLd = JSON.stringify({
 
   <!-- 3. Centered 540px Editorial Reading Column (Monitor 600px outer, 30px padding) -->
   <SectionFrame borderBottom={false}>
-    <div class="mx-auto max-w-[600px] px-[30px] py-[80px]">
+    <div class="mx-auto max-w-[600px] px-gutter py-[80px]">
       <article class="editorial-prose peal-blog-prose">
         <slot />
       </article>

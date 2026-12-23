@@ -1,6 +1,5 @@
 ---
 import type { ComparisonRow } from "../../lib/marketing-data.ts";
-import Icon from "../primitives/icon.astro";
 import ComparisonCell from "./comparison-cell.astro";
 import SectionFrame from "./section-frame.astro";
 
@@ -22,21 +21,13 @@ const {
   title = "Compare our plans",
 } = Astro.props;
 
-const initialColumn = columns[0] ?? "Plan";
-const nextColumn = columns[1] ?? initialColumn;
-
-const initialAriaLabel =
-  columns.length > 1
-    ? `${initialColumn} Tap to change. Next plan: ${nextColumn}.`
-    : `${initialColumn} Tap to change`;
-
 const headerColumns = columns.map((label, colIdx) => {
   const isLastCol = colIdx === columns.length - 1;
 
   return {
     cellClass: isLastCol
-      ? "border-border bg-surface-subtle text-foreground sticky top-[70px] z-[7] h-[100px] border-b px-4 text-center align-middle text-[18px] leading-[1.3] font-medium tracking-[-0.02em]"
-      : "border-border bg-surface-subtle text-foreground sticky top-[70px] z-[7] h-[100px] border-r border-b px-4 text-center align-middle text-[18px] leading-[1.3] font-medium tracking-[-0.02em]",
+      ? "border-border bg-surface-subtle text-foreground sticky top-[70px] z-[7] h-[68px] border-b px-2 text-center align-middle text-[16px] lg:px-4 lg:text-[18px] leading-[1.3] font-medium tracking-[-0.02em]"
+      : "border-border bg-surface-subtle text-foreground sticky top-[70px] z-[7] h-[68px] border-r border-b px-2 text-center align-middle text-[16px] lg:px-4 lg:text-[18px] leading-[1.3] font-medium tracking-[-0.02em]",
     isLastCol,
     label,
   };
@@ -55,8 +46,8 @@ const preparedRows = rows.map((row) => {
         hiddenInitially: colIdx !== 0,
         isLastCol,
         tdClass: isLastCol
-          ? "border-border text-muted-foreground relative h-[90px] border-b px-4 py-[28px] text-center align-middle text-[15px] leading-[1.45] font-normal tracking-[-0.02em] tabular-nums"
-          : "border-border text-muted-foreground relative h-[90px] border-r border-b px-4 py-[28px] text-center align-middle text-[15px] leading-[1.45] font-normal tracking-[-0.02em] tabular-nums",
+          ? "border-border text-muted-foreground relative h-[60px] border-b px-2 py-4 lg:px-4 text-center align-middle text-[15px] leading-[1.45] font-normal tracking-[-0.02em] tabular-nums"
+          : "border-border text-muted-foreground relative h-[60px] border-r border-b px-2 py-4 lg:px-4 text-center align-middle text-[15px] leading-[1.45] font-normal tracking-[-0.02em] tabular-nums",
         value,
       };
     }),
@@ -70,7 +61,7 @@ const subtitleText = mutedTitle ?? "";
 
 <SectionFrame id={id}>
   <div class="peal-compare-scope">
-    <div class="flex flex-col gap-5 px-[30px] py-[80px] sm:flex-row sm:items-end sm:justify-between">
+    <div class="flex flex-col gap-5 px-gutter py-12 sm:py-[72px] sm:flex-row sm:items-end sm:justify-between">
       <h2 class="text-foreground max-w-[440px] text-[24px] leading-[1.2] font-medium tracking-[-0.02em] text-balance">
         {title}{" "}
         <span class="text-muted-foreground">{subtitleText}</span>
@@ -92,13 +83,13 @@ const subtitleText = mutedTitle ?? "";
     </div>
 
     <!-- Desktop Multi-Column Matrix (>= 1200px: sticky 100px headers + 90px cells + per-intersection nodes) -->
-    <div class="peal-compare-matrix border-border relative -mb-px hidden border-t min-[1200px]:block">
+    <div class="peal-compare-matrix border-border relative -mb-px hidden border-t md:block">
       <table class="w-full table-fixed border-separate border-spacing-0 text-left">
         <thead>
           <tr>
             <th
               scope="col"
-              class="border-border bg-background text-foreground sticky top-[70px] z-[7] h-[100px] w-[25%] border-r border-b px-[30px] text-left align-middle text-base leading-6 font-normal tracking-[-0.02em]"
+              class="border-border bg-background text-foreground sticky top-[70px] z-[7] h-[68px] w-[25%] border-r border-b px-gutter text-left align-middle text-base leading-6 font-normal tracking-[-0.02em]"
             >
               <span>Feature</span>
             </th>
@@ -117,7 +108,7 @@ const subtitleText = mutedTitle ?? "";
             >
               <th
                 scope="row"
-                class="border-border text-foreground relative h-[90px] border-r border-b px-[30px] py-[28px] text-left align-middle text-base leading-6 font-normal tracking-[-0.02em]"
+                class="border-border text-foreground relative h-[60px] border-r border-b px-gutter py-4 text-left align-middle text-[15px] leading-[1.45] font-normal tracking-[-0.02em]"
               >
                 <span>{row.feature}</span>
               </th>
@@ -132,69 +123,41 @@ const subtitleText = mutedTitle ?? "";
       </table>
     </div>
 
-    <!-- Tablet & Mobile 2-Column Switcher (<= 1199px: Feature | Active Tier "Tap to change") -->
-    <peal-compare-switcher class="border-border relative -mb-px block border-t min-[1200px]:hidden">
-      <div hidden data-compare-columns>
-        {columns.map((column) => (
-          <span data-compare-column-label>{column}</span>
-        ))}
-      </div>
+    <!-- One plan at a time on phones, picked from the row of plan names -->
+    <peal-compare-switcher class="border-border relative -mb-px block border-t md:hidden">
       <div
-        role="region"
-        aria-label="Plan feature comparison"
-        class="relative"
+        role="group"
+        aria-label="Plan to compare"
+        class="border-border bg-background sticky top-[70px] z-[7] flex justify-between gap-1 border-b px-3 py-2"
       >
-        <div class="sticky top-[70px] z-[7] grid grid-cols-2">
-          <div class="border-border bg-background text-foreground relative flex h-[100px] items-center border-r border-b px-5 text-base leading-6 font-normal tracking-[-0.02em] sm:px-[30px]">
-            <span>Feature</span>
-          </div>
-
+        {columns.map((column, index) => (
           <button
             type="button"
-            data-slot="button"
-            data-compare-tier-cycle
-            aria-label={initialAriaLabel}
-            class="border-border bg-surface-subtle hover:bg-surface-pill focus-visible:ring-peal-blue-accent relative flex h-[100px] w-full cursor-pointer flex-col items-center justify-center gap-0.5 border-b px-4 text-center transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset sm:px-[30px]"
+            data-compare-plan={String(index)}
+            aria-pressed={index === 0 ? "true" : "false"}
+            class="text-muted-foreground aria-pressed:bg-surface-pill aria-pressed:text-foreground focus-visible:ring-peal-blue-accent h-10 cursor-pointer rounded-full px-2.5 text-[13.5px] leading-none font-medium tracking-[-0.02em] whitespace-nowrap transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
           >
-            <span class="text-foreground inline-flex items-center gap-1.5 text-[18px] leading-[1.3] font-medium tracking-[-0.02em]">
-              <span data-compare-tier-label>{initialColumn}</span>
-              <Icon
-                name="chevronsUpDown"
-                size={14}
-                class="text-muted-foreground"
-              />
-            </span>
-            <span class="text-muted-foreground text-[14px] leading-[1.4] font-normal tracking-[-0.02em]">
-              Tap to change
-            </span>
+            {column}
           </button>
-        </div>
-
-        <div class="relative">
-          {preparedRows.map((row) => (
-            <div
-              data-compare-mobile-row
-              data-same-row={row.sameRowAttr}
-              class="grid grid-cols-2"
-            >
-              <div class="border-border text-foreground relative flex min-h-[90px] items-center border-r border-b px-5 py-6 text-[15px] leading-[1.45] font-normal tracking-[-0.02em] sm:px-[30px] sm:text-base sm:leading-6">
-                <span>{row.feature}</span>
-              </div>
-              <div class="border-border text-muted-foreground relative flex min-h-[90px] items-center justify-center border-b px-4 py-6 text-center text-[15px] leading-[1.45] font-normal tracking-[-0.02em] tabular-nums sm:px-[30px] sm:text-base sm:leading-6">
-                {row.cells.map((cell) => (
-                  <span
-                    data-compare-col={cell.colAttr}
-                    hidden={cell.hiddenInitially}
-                    class="inline-flex items-center justify-center"
-                  >
-                    <ComparisonCell value={cell.value} />
-                  </span>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
+        ))}
       </div>
+
+      {preparedRows.map((row) => (
+        <div
+          data-compare-mobile-row
+          data-same-row={row.sameRowAttr}
+          class="border-border flex min-h-[56px] items-center justify-between gap-6 border-b px-gutter py-3.5 text-[15px] leading-[1.4] tracking-[-0.02em]"
+        >
+          <span class="text-foreground">{row.feature}</span>
+          <span class="text-muted-foreground shrink-0 text-right tabular-nums">
+            {row.cells.map((cell) => (
+              <span data-compare-col={cell.colAttr} hidden={cell.hiddenInitially}>
+                <ComparisonCell value={cell.value} />
+              </span>
+            ))}
+          </span>
+        </div>
+      ))}
     </peal-compare-switcher>
   </div>
 </SectionFrame>
@@ -209,7 +172,6 @@ const subtitleText = mutedTitle ?? "";
 
 <script>
   class PealCompareSwitcher extends HTMLElement {
-    private activeIndex = 0;
     private controller: AbortController | null = null;
 
     connectedCallback(): void {
@@ -217,54 +179,34 @@ const subtitleText = mutedTitle ?? "";
       this.controller = new AbortController();
       const { signal } = this.controller;
 
-      const columns = [
-        ...this.querySelectorAll<HTMLElement>("[data-compare-column-label]"),
-      ].map((el) => el.textContent?.trim() ?? "");
+      const buttons = [
+        ...this.querySelectorAll<HTMLButtonElement>("[data-compare-plan]"),
+      ];
 
-      const cycleButton = this.querySelector<HTMLButtonElement>(
-        "[data-compare-tier-cycle]"
-      );
+      const cells = [
+        ...this.querySelectorAll<HTMLElement>("[data-compare-col]"),
+      ];
 
-      const labelEl = this.querySelector<HTMLElement>(
-        "[data-compare-tier-label]"
-      );
+      for (const button of buttons) {
+        button.addEventListener(
+          "click",
+          () => {
+            const plan = button.dataset["comparePlan"];
 
-      if (cycleButton === null || columns.length <= 1) {
-        return;
-      }
+            for (const other of buttons) {
+              other.setAttribute(
+                "aria-pressed",
+                other === button ? "true" : "false"
+              );
+            }
 
-      const sync = (): void => {
-        const currentLabel = columns[this.activeIndex] ?? "";
-        const nextIndex = (this.activeIndex + 1) % columns.length;
-        const nextLabel = columns[nextIndex] ?? "";
-
-        if (labelEl !== null) {
-          labelEl.textContent = currentLabel;
-        }
-
-        cycleButton.setAttribute(
-          "aria-label",
-          `${currentLabel} Tap to change. Next plan: ${nextLabel}.`
+            for (const cell of cells) {
+              cell.hidden = cell.dataset["compareCol"] !== plan;
+            }
+          },
+          { signal }
         );
-
-        for (const cell of this.querySelectorAll<HTMLElement>(
-          "[data-compare-col]"
-        )) {
-          const isMatch = cell.dataset["compareCol"] === String(this.activeIndex);
-          cell.hidden = !isMatch;
-        }
-      };
-
-      cycleButton.addEventListener(
-        "click",
-        () => {
-          this.activeIndex = (this.activeIndex + 1) % columns.length;
-          sync();
-        },
-        { signal }
-      );
-
-      sync();
+      }
     }
 
     disconnectedCallback(): void {

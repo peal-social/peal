@@ -15,11 +15,18 @@ const posts = [
 ] as const;
 ---
 
-<div class="px-6 pb-6">
+<div class="@container">
+<div class="px-4 pb-4 @lg:px-6 @lg:pb-6">
   <div class="border-border overflow-hidden rounded-[10px] border">
-    <div class="divide-border border-border grid grid-cols-4 divide-x border-b">
+    <div class="border-border grid grid-cols-2 border-b @lg:grid-cols-4">
       {metrics.map((metric, index) => (
-        <div class={`px-4 py-3.5 ${index === 0 ? "bg-surface-subtle" : ""}`}>
+        <div
+          class:list={[
+            "border-border px-4 py-3.5 odd:border-r @lg:border-r @lg:last:border-r-0",
+            index < 2 && "border-b @lg:border-b-0",
+            index === 0 && "bg-surface-subtle",
+          ]}
+        >
           <p class="text-muted-foreground text-[12px] leading-none">{metric.label}</p>
           <p class="mt-2.5 text-[22px] leading-none font-medium tracking-[-0.03em] tabular-nums">
             {metric.value}
@@ -31,7 +38,7 @@ const posts = [
       viewBox="0 0 760 170"
       preserveAspectRatio="none"
       aria-hidden="true"
-      class="block h-[150px] w-full text-[#415eee] dark:text-[#6c83f3]"
+      class="block h-[110px] w-full @lg:h-[150px] text-[#415eee] dark:text-[#6c83f3]"
     >
       <path d="M0 130C52 128 70 104 126 108C182 112 204 78 254 84C306 90 322 118 380 104C438 90 450 52 508 56C560 60 584 78 634 58C684 40 712 30 760 22V170H0Z" fill="currentColor" opacity="0.1"></path>
       <path d="M0 130C52 128 70 104 126 108C182 112 204 78 254 84C306 90 322 118 380 104C438 90 450 52 508 56C560 60 584 78 634 58C684 40 712 30 760 22" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"></path>
@@ -39,19 +46,20 @@ const posts = [
     </svg>
   </div>
   <div class="border-border mt-3 rounded-[10px] border text-[12.5px] tracking-[-0.01em]">
-    <div class="text-muted-foreground border-border grid grid-cols-[1fr_90px_100px_100px] gap-3 border-b px-4 py-2.5 leading-none">
-      <span>Post</span><span>From</span><span class="text-right">Impressions</span><span class="text-right">Engagements</span>
+    <div class="text-muted-foreground border-border grid grid-cols-[1fr_auto] @lg:grid-cols-[1fr_90px_100px_100px] gap-3 border-b px-4 py-2.5 leading-none">
+      <span>Post</span><span class="hidden @lg:block">From</span><span class="text-right">Impressions</span><span class="hidden text-right @lg:block">Engagements</span>
     </div>
     {posts.map((post) => (
-      <div class="border-border grid grid-cols-[1fr_90px_100px_100px] items-center gap-3 border-b px-4 py-3 leading-none last:border-b-0">
+      <div class="border-border grid grid-cols-[1fr_auto] @lg:grid-cols-[1fr_90px_100px_100px] items-center gap-3 border-b px-4 py-3 leading-none last:border-b-0">
         <span class="flex min-w-0 items-center gap-2.5 font-medium">
           <BrandLogo logo={post.logo} size={13} class="text-muted-foreground" />
           <span class="truncate leading-[1.3]">{post.title}</span>
         </span>
-        <span class="text-muted-foreground">{post.origin}</span>
+        <span class="text-muted-foreground hidden @lg:block">{post.origin}</span>
         <span class="text-right tabular-nums">{post.impressions}</span>
-        <span class="text-right tabular-nums">{post.engagements}</span>
+        <span class="hidden text-right tabular-nums @lg:block">{post.engagements}</span>
       </div>
     ))}
   </div>
+</div>
 </div>

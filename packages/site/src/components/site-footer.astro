@@ -66,9 +66,9 @@ const iconLinks = [
 ---
 
 <footer class="bg-background w-full">
-  <div class="border-border mx-auto flex max-w-[1180px] flex-col gap-[60px] border-x pt-[60px] pb-[40px]">
+  <div class="border-border mx-auto flex max-w-[1180px] flex-col gap-6 border-x pt-6 pb-6 sm:gap-10 sm:pt-10">
     <!-- Band 1: Stay-in-the-loop Updates Strip -->
-    <div class="flex flex-col gap-10 p-[30px] md:flex-row md:items-center md:justify-between md:pr-[40px]">
+    <div class="flex flex-col gap-10 p-gutter md:flex-row md:items-center md:justify-between ">
       <h2 class="max-w-[460px] text-[20px] leading-[1.2] font-medium tracking-[-0.02em]">
         <span class="text-foreground">Stay in the loop.</span>{" "}
         <span class="text-muted-foreground">
@@ -93,11 +93,11 @@ const iconLinks = [
     <div aria-hidden="true" class="bg-border h-px w-full"></div>
 
     <!-- Band 2: Brand Lockup + 3 Navigation Columns (50/50 split) -->
-    <div class="grid grid-cols-1 gap-[30px] p-[30px] md:grid-cols-2">
+    <div class="grid grid-cols-1 gap-12 p-gutter lg:grid-cols-2">
       <div class="flex flex-col items-start gap-5">
         <a
           href="/"
-          class="focus-visible:ring-offset-background inline-flex items-center gap-1 rounded-full focus-visible:ring-2 focus-visible:ring-peal-blue-accent focus-visible:ring-offset-2 focus-visible:outline-none"
+          class="tap focus-visible:ring-offset-background inline-flex items-center gap-1 rounded-full focus-visible:ring-2 focus-visible:ring-peal-blue-accent focus-visible:ring-offset-2 focus-visible:outline-none"
         >
           <PealMark idPrefix="footer" size={20} />
           <span class="text-foreground text-[20px] leading-none font-medium tracking-[-0.04em]">
@@ -126,20 +126,20 @@ const iconLinks = [
         </div>
       </div>
 
-      <div class="flex flex-wrap gap-x-[70px] gap-y-[50px] md:justify-end">
+      <div class="grid grid-cols-2 gap-x-8 gap-y-10 sm:grid-cols-3 lg:flex lg:justify-end lg:gap-x-[70px]">
         {columns.map((column) => (
-          <div class="flex flex-col items-start gap-5">
+          <div class="flex flex-col items-start gap-3 max-sm:nth-2:row-span-2">
             <h3 class="text-foreground text-[16px] leading-[1.5] font-normal tracking-[-0.02em]">
               {column.heading}
             </h3>
-            <ul class="flex flex-col gap-5">
+            <ul class="flex flex-col">
               {column.links.map((link) => (
                 <li>
                   <a
                     href={link.href}
                     target={link.external ? "_blank" : undefined}
                     rel={link.external ? "noopener noreferrer" : undefined}
-                    class="text-muted-foreground hover:text-foreground focus-visible:ring-offset-background rounded-sm text-[15.04px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:ring-peal-blue-accent focus-visible:ring-offset-2 focus-visible:outline-none"
+                    class="text-muted-foreground hover:text-foreground focus-visible:ring-offset-background inline-flex py-2.5 rounded-sm text-[15.04px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:ring-peal-blue-accent focus-visible:ring-offset-2 focus-visible:outline-none"
                   >
                     {link.label}
                   </a>
@@ -154,30 +154,30 @@ const iconLinks = [
     <div aria-hidden="true" class="bg-border h-px w-full"></div>
 
     <!-- Band 3: Bottom Copyright, Feeds & Theme Switcher -->
-    <div class="flex flex-col gap-4 p-[30px] md:flex-row md:items-center md:justify-between">
-      <p class="text-muted-foreground text-[14px] leading-[1.4] font-medium tracking-[-0.02em] md:text-[15.04px] md:leading-none">
+    <div class="flex flex-col gap-3 p-gutter lg:flex-row lg:items-center lg:justify-between">
+      <p class="text-muted-foreground text-[14px] leading-[1.4] font-medium tracking-[-0.02em] ">
         &copy; 2026 Peal. Open source under AGPL-3.0. SDKs and agent skill
         under Apache-2.0.
       </p>
 
-      <div class="flex flex-wrap items-center gap-4 md:justify-end">
+      <div class="flex flex-wrap items-center gap-x-5 gap-y-2 lg:justify-end">
         <a
           href="https://github.com/peal-social/peal/blob/main/packages/skills/skills/peal/SKILL.md"
           target="_blank"
           rel="noopener noreferrer"
-          class="text-foreground-soft hover:text-foreground focus-visible:ring-offset-background rounded-sm font-mono text-[13px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:ring-peal-blue-accent focus-visible:ring-offset-2 focus-visible:outline-none"
+          class="tap text-foreground-soft hover:text-foreground focus-visible:ring-offset-background rounded-sm py-2 font-mono text-[13px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:ring-peal-blue-accent focus-visible:ring-offset-2 focus-visible:outline-none"
         >
           SKILL.md
         </a>
         <a
           href="/blog/rss.xml"
-          class="text-foreground-soft hover:text-foreground focus-visible:ring-offset-background rounded-sm font-mono text-[13px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:ring-peal-blue-accent focus-visible:ring-offset-2 focus-visible:outline-none"
+          class="tap text-foreground-soft hover:text-foreground focus-visible:ring-offset-background rounded-sm py-2 font-mono text-[13px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:ring-peal-blue-accent focus-visible:ring-offset-2 focus-visible:outline-none"
         >
           Blog RSS
         </a>
         <a
           href="/changelog/feed.json"
-          class="text-foreground-soft hover:text-foreground focus-visible:ring-offset-background rounded-sm font-mono text-[13px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:ring-peal-blue-accent focus-visible:ring-offset-2 focus-visible:outline-none"
+          class="tap text-foreground-soft hover:text-foreground focus-visible:ring-offset-background rounded-sm py-2 font-mono text-[13px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:ring-peal-blue-accent focus-visible:ring-offset-2 focus-visible:outline-none"
         >
           JSON Feed
         </a>

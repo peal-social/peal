@@ -27,7 +27,7 @@ const days: readonly {
   {
     day: "Tue 12",
     posts: [
-      { logos: ["linkedin", "instagram", "x", "threads"], status: "Scheduled", time: "09:00", title: "Our winter blend is back" },
+      { logos: ["linkedin", "instagram", "x"], status: "Scheduled", time: "09:00", title: "Our winter blend is back" },
     ],
   },
   {
@@ -61,22 +61,27 @@ const dotClass: Readonly<Record<PostStatus, string>> = {
 
 <AppFrame page="Publish">
   <Fragment slot="actions">
-    <span class="border-border rounded-full border px-3 py-2 leading-none">
+    <span class="border-border rounded-full border px-3 py-2 leading-none max-sm:hidden">
       Create review link
     </span>
     <span class="bg-foreground text-background rounded-full px-3 py-2 leading-none">
       New post
     </span>
   </Fragment>
-  <div class="border-border mx-6 grid grid-cols-5 border-t border-l">
-    {days.map((column) => (
-      <div class="border-border min-h-[300px] border-r border-b">
+  <div class="border-border mx-4 grid grid-cols-3 border-t border-l sm:mx-6 sm:grid-cols-5">
+    {days.map((column, index) => (
+      <div
+        class:list={[
+          "border-border min-h-[300px] min-w-0 border-r border-b",
+          index > 2 && "max-sm:hidden",
+        ]}
+      >
         <p class="border-border text-muted-foreground border-b px-3 py-2.5 text-[12px] leading-none font-medium tabular-nums">
           {column.day}
         </p>
-        <div class="space-y-2 p-2">
+        <div class="space-y-2 p-1.5 sm:p-2">
           {column.posts.map((post) => (
-            <div class="border-border bg-surface-subtle rounded-[8px] border p-2.5">
+            <div class="border-border bg-surface-subtle rounded-[8px] border p-2 sm:p-2.5">
               <p class="text-muted-foreground flex items-center gap-1.5 text-[11px] leading-none">
                 <span class={`size-1.5 rounded-full ${dotClass[post.status]}`}></span>
                 {post.status}
@@ -84,9 +89,9 @@ const dotClass: Readonly<Record<PostStatus, string>> = {
               <p class="mt-2 text-[13px] leading-[1.3] font-medium tracking-[-0.015em]">
                 {post.title}
               </p>
-              <p class="text-muted-foreground mt-3 flex items-center justify-between text-[11px] leading-none tabular-nums">
+              <p class="text-muted-foreground mt-3 flex items-center justify-between gap-1 text-[11px] leading-none tabular-nums">
                 {post.time}
-                <span class="flex items-center gap-1.5">
+                <span class="flex items-center gap-1 sm:gap-1.5">
                   {post.logos.map((logo) => <BrandLogo logo={logo} size={11} />)}
                 </span>
               </p>

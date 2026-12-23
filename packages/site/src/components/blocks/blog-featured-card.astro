@@ -45,7 +45,7 @@ const categoryLabel = formatBlogCategory(post.category);
     </div>
 
     <!-- Right Editorial Details (Monitor p-10 / gap-10 vertically centered) -->
-    <div class="flex flex-col justify-center gap-8 p-8 sm:gap-10 sm:p-10">
+    <div class="flex flex-col justify-center gap-8 p-gutter sm:gap-10">
       <div class="flex flex-wrap items-center gap-2.5 text-[16px] leading-[1.5] font-normal tracking-[-0.02em] tabular-nums">
         <time
           datetime={post.publishedAt.toISOString().slice(0, 10)}

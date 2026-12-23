@@ -30,7 +30,7 @@ const { pillars = [], primaryCta, secondaryCta, subtitle, title } = Astro.props;
 
 <SectionFrame>
   <!-- Upper Concentric Radar Canvas -->
-  <div class="relative overflow-hidden px-[20px] pt-[120px] pb-[100px] text-center sm:px-[30px] sm:pt-[140px] sm:pb-[120px]">
+  <div class="relative overflow-hidden px-gutter pt-[120px] pb-[100px] text-center  sm:pt-[140px] sm:pb-[120px]">
     <!-- Subtle ambient prismatic side wings + converging Nano Banana ASCII wings -->
     <div
       aria-hidden="true"
@@ -91,7 +91,7 @@ const { pillars = [], primaryCta, secondaryCta, subtitle, title } = Astro.props;
   <div class="border-border relative border-t">
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
       {pillars.map((pillar) => (
-        <div class="border-border relative flex min-h-[140px] flex-col justify-center border-b p-[30px] text-left last:border-b-0 md:odd:border-r lg:border-b-0 lg:not-last:border-r lg:last:border-r-0">
+        <div class="border-border relative flex min-h-[140px] flex-col justify-center border-b p-gutter text-left last:border-b-0 md:odd:border-r lg:border-b-0 lg:not-last:border-r lg:last:border-r-0">
           <div class="flex max-w-[300px] items-start gap-[6px]">
             <span class="flex size-[30px] shrink-0 items-center justify-center p-[6px]">
               <Icon

@@ -20,8 +20,8 @@ const gridClass = [
 ];
 ---
 
-<SectionFrame id="testimonials" innerClass="pt-[84px]">
-  <div class="px-[30px] pb-[72px]">
+<SectionFrame id="testimonials" innerClass="pt-16 sm:pt-[84px]">
+  <div class="px-gutter pb-12 sm:pb-[72px]">
     <SectionHeader title={title} />
   </div>
 
@@ -33,7 +33,7 @@ const gridClass = [
         return (
           <figure
             class:list={[
-              "border-border flex flex-col justify-between gap-10 border-r border-b p-[24px] sm:p-[30px]",
+              "border-border flex flex-col justify-between gap-10 border-r border-b p-gutter",
               isLead && hasLead && "md:col-span-2 lg:row-span-2",
               isLead && "min-h-[320px]",
             ]}

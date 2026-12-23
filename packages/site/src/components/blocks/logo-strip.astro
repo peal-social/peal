@@ -13,18 +13,20 @@ export interface Props {
 const { label, logos } = Astro.props;
 ---
 
-<SectionFrame innerClass="px-[24px] py-[56px] sm:px-[30px]">
-  <p class="text-muted-foreground text-center text-[16px] leading-[1.4] tracking-[-0.02em]">
+<SectionFrame>
+  <p class="border-border text-muted-foreground border-b px-gutter py-7 text-center text-[16px] leading-[1.4] tracking-[-0.02em] text-balance">
     {label}
   </p>
-  <ul class="mx-auto mt-8 flex max-w-[960px] flex-wrap items-center justify-center gap-x-[34px] gap-y-6">
-    {logos.map((logo) => (
-      <li
-        title={brandLogos[logo].name}
-        class="text-muted-foreground hover:text-foreground transition-colors duration-150"
-      >
-        <BrandLogo logo={logo} size={26} label />
-      </li>
-    ))}
-  </ul>
+  <div class="overflow-hidden">
+    <ul class="-mr-px -mb-px grid grid-cols-4 sm:grid-cols-8">
+      {logos.map((logo) => (
+        <li
+          title={brandLogos[logo].name}
+          class="border-border text-muted-foreground hover:text-foreground flex h-[76px] items-center justify-center border-r border-b transition-colors duration-150 lg:h-[88px]"
+        >
+          <BrandLogo logo={logo} size={24} label />
+        </li>
+      ))}
+    </ul>
+  </div>
 </SectionFrame>

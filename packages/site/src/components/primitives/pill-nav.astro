@@ -18,7 +18,7 @@ const { ariaLabel, class: className, items } = Astro.props;
 >
   <ul
     data-slot="tabs-list"
-    class="inline-flex min-w-max items-center gap-1"
+    class="inline-flex min-w-max items-center sm:gap-1"
   >
     {items.map((item) => (
       <li class="m-0 list-none">
@@ -27,7 +27,7 @@ const { ariaLabel, class: className, items } = Astro.props;
           data-slot="tab"
           aria-current={item.active ? "page" : undefined}
           class={cn(
-            "peal-pill-nav-link inline-flex h-[34px] items-center gap-2 rounded-full px-3.5 text-[14.08px] leading-none font-medium tracking-[-0.02em] whitespace-nowrap transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)]",
+            "peal-pill-nav-link inline-flex h-[34px] items-center gap-2 rounded-full px-[9px] text-[13px] sm:px-3.5 sm:text-[14.08px] leading-none font-medium tracking-[-0.02em] whitespace-nowrap transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)]",
             "focus-visible:ring-offset-background focus-visible:ring-peal-blue-accent focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:outline-none",
             item.active
               ? "bg-surface-pill text-foreground"

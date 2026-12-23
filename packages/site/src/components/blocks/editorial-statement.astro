@@ -10,7 +10,7 @@ export interface Props {
 const { paragraphs } = Astro.props;
 ---
 
-<SectionFrame innerClass="px-[24px] py-[132px] sm:px-[30px] sm:py-[176px]">
+<SectionFrame innerClass="px-gutter py-[88px] sm:py-[120px] lg:py-[160px]">
   <Fragment slot="backdrop">
     <AsciiField variant="manifesto-wings" />
     <div
@@ -18,11 +18,11 @@ const { paragraphs } = Astro.props;
     ></div>
   </Fragment>
 
-  <div class="mx-auto max-w-[680px] space-y-9 text-[26px] leading-[1.25] font-medium tracking-[-0.025em] sm:text-[34px]">
+  <div class="max-w-[680px] space-y-7 text-[24px] leading-[1.25] font-medium tracking-[-0.025em] sm:space-y-9 sm:text-[34px] lg:mx-auto">
     {paragraphs.map((lines, index) => (
-      <p class={index === 0 ? "text-foreground" : "text-muted-foreground"}>
+      <p class:list={["text-pretty", index === 0 ? "text-foreground" : "text-muted-foreground"]}>
         {lines.map((line) => (
-          <span class="block text-balance">{line}</span>
+          <><span class="sm:block">{line}</span>{" "}</>
         ))}
       </p>
     ))}

@@ -14,7 +14,7 @@ import SectionFrame from "./section-frame.astro";
       decoding="async"
       class="border-border aspect-square w-full border-b object-cover object-top sm:aspect-auto sm:h-full sm:min-h-[295px] sm:border-r sm:border-b-0"
     />
-    <div class="flex flex-col justify-between gap-10 p-[24px] sm:p-[30px] lg:px-[48px] lg:py-[40px]">
+    <div class="flex flex-col justify-between gap-10 p-gutter lg:px-[48px] lg:py-[40px]">
       <blockquote class="text-foreground max-w-[640px] space-y-4 text-[22px] leading-[1.35] font-medium tracking-[-0.025em] text-balance lg:text-[26px]">
         <p>
           I'm building Peal so you can hand real marketing work to an agent and
@@ -31,7 +31,7 @@ import SectionFrame from "./section-frame.astro";
         </span>
         <a
           href={`mailto:${legalEntity.email}`}
-          class="text-foreground hover:text-peal-blue-accent focus-visible:ring-peal-blue-accent rounded-xs font-medium transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
+          class="tap text-foreground hover:text-peal-blue-accent focus-visible:ring-peal-blue-accent rounded-xs font-medium transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
         >
           {legalEntity.email}
         </a>
