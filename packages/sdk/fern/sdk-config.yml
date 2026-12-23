@@ -8,7 +8,6 @@ apiVersion: 2.0.0
 source:
   apiImportSettings:
     discriminatedUnionV2: true
-    ignoreTags: true
     idiomaticRequestNames: true
     undiscriminatedUnionsWithLiterals: true
   specs:
