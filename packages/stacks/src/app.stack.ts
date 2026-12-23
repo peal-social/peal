@@ -580,13 +580,9 @@ export const appStackProgram = Effect.gen(function* () {
   });
 
   // The server picks the quantity in each switch link: the account count for Scale, 1 otherwise.
-  // Stripe only accepts a changed quantity when it is adjustable, and flat plans must stay at 1.
-  const planSwitchPortal = (
-    logicalId: string,
-    planName: string,
-    price: Stripe.Price,
-    maximumQuantity: number,
-  ) =>
+  // Links may change it because "quantity" is allowed below. Don't make it adjustable: customers
+  // could then edit it, and Stripe refuses a maximum of 1.
+  const planSwitchPortal = (logicalId: string, planName: string, price: Stripe.Price) =>
     Stripe.BillingPortalConfiguration(logicalId, {
       ...portalDefaults,
       features: {
@@ -594,36 +590,20 @@ export const appStackProgram = Effect.gen(function* () {
         subscriptionUpdate: {
           defaultAllowedUpdates: ["price", "quantity"],
           enabled: true,
-          products: [
-            {
-              adjustableQuantity: {
-                enabled: true,
-                maximum: maximumQuantity,
-                minimum: 1,
-              },
-              prices: [price.id],
-              product: product.id,
-            },
-          ],
+          products: [{ prices: [price.id], product: product.id }],
           prorationBehavior: "create_prorations",
         },
       },
       name: `${portalName}: switch to ${planName}`,
     });
 
-  const proSwitchPortal = yield* planSwitchPortal("PealSwitchToProPortal", "Pro", proPrice, 1);
+  const proSwitchPortal = yield* planSwitchPortal("PealSwitchToProPortal", "Pro", proPrice);
   const agencySwitchPortal = yield* planSwitchPortal(
     "PealSwitchToAgencyPortal",
     "Agency",
     agencyPrice,
-    1,
   );
-  const scaleSwitchPortal = yield* planSwitchPortal(
-    "PealSwitchToScalePortal",
-    "Scale",
-    scalePrice,
-    999_999,
-  );
+  const scaleSwitchPortal = yield* planSwitchPortal("PealSwitchToScalePortal", "Scale", scalePrice);
 
   const webhook = yield* Stripe.WebhookEndpoint("PealStripeWebhook", {
     description: `Peal ${stage} billing lifecycle webhook`,

@@ -190,14 +190,11 @@ const assertValidStripeBillingPortals = (
         seenKeys.add(uniquenessKey);
         enabledPortalCoveredPrices.push(`${logicalId}:${priceLogicalId}`);
 
-        assert.deepEqual(
+        // Confirmed against Stripe: "quantity" in the allowed updates lets Peal's link set it. An
+        // adjustable quantity would let customers edit it, and Stripe refuses a maximum of 1.
+        assert.isUndefined(
           entry["adjustableQuantity"],
-          {
-            enabled: true,
-            maximum: priceLogicalId === "PealScalePrice" ? 999_999 : 1,
-            minimum: 1,
-          },
-          `${stageLabel}: ${logicalId} must keep flat plans at a quantity of 1`,
+          `${stageLabel}: ${logicalId} must not let customers edit the quantity`,
         );
       }
     }
