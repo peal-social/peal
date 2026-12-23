@@ -168,6 +168,15 @@ describe("Second factor at sign-in", () => {
 });
 
 describe("Coming back to the sign-in page", () => {
+  const signedOut = {
+    billingEnabled: false,
+    oauthProviders: null,
+    runtimeConfig: null,
+    session: { authenticated: false, user: null, workspaces: [] },
+    sessionError: null,
+    sessions: [],
+    workspaces: [],
+  };
   const cases = [
     ["/login?confirm=email", "Enter your password to confirm your email address."],
     ["/?error=TOKEN_EXPIRED", "This confirmation link has expired. Create the account again"],
@@ -184,15 +193,7 @@ describe("Coming back to the sign-in page", () => {
           route: path.startsWith("/login") ? AppRoute.Login() : AppRoute.Index(),
         }).pipe(Effect.provide(appLayer(path)));
         scene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
-        scene.resolve(LoadBrowserSessionCommand.make({}), {
-          billingEnabled: false,
-          oauthProviders: null,
-          runtimeConfig: null,
-          session: { authenticated: false, user: null, workspaces: [] },
-          sessionError: null,
-          sessions: [],
-          workspaces: [],
-        });
+        scene.resolve(LoadBrowserSessionCommand.make({}), signedOut);
         if (!path.startsWith("/login")) {
           // The page to come back to never repeats the error.
           scene.resolve(AppNavigation.Login.replace({ search: {} }), "navigated");
@@ -245,6 +246,83 @@ describe("Coming back to the sign-in page", () => {
         }),
         codeRequired,
       );
+    }).pipe(Effect.scoped),
+  );
+
+  const signUp = (session: Schema.Json, pendingOAuthQuery = "") =>
+    Effect.gen(function* () {
+      const requested: string[] = [];
+      yield* liveBrowser("/login?confirm=email", async (input) => {
+        const { pathname } = new URL(input instanceof Request ? input.url : String(input));
+        requested.push(pathname);
+        if (pathname === "/api/auth/sign-up/email") {
+          return Response.json({ token: null, user: { email: "work@peal.example", name: "Work" } });
+        }
+
+        return pathname === "/api/session"
+          ? Response.json(session)
+          : Response.json({}, { status: 404 });
+      });
+      const result = yield* SubmitEmailAuthCommand.make({
+        email: "work@peal.example",
+        mode: "signup",
+        name: "Work",
+        password: "SyntheticPassword!1",
+        pendingOAuthQuery,
+      }).effect;
+
+      return { requested, result };
+    }).pipe(Effect.scoped);
+
+  it.live("asks to check the inbox when a sign-up leaves another account signed in", () =>
+    Effect.gen(function* () {
+      for (const oauthQuery of ["", "response_type=code&client_id=synthetic"]) {
+        const { requested, result } = yield* signUp(signedIn.session, oauthQuery);
+        expect(result).toMatchObject({
+          ok: true,
+          redirected: false,
+          requiresEmailVerification: true,
+        });
+        // Another app is never connected to the account that happens to be signed in.
+        expect(requested.filter((path) => path.startsWith("/api/auth/oauth2/"))).toEqual([]);
+      }
+
+      const own = yield* signUp({
+        ...signedIn.session,
+        user: { ...signedIn.session.user, email: "Work@peal.example" },
+      });
+      expect(own.result).toMatchObject({ ok: true, requiresEmailVerification: false });
+    }),
+  );
+
+  it.effect("tells someone who signs up while signed in elsewhere to open their mail", () =>
+    Effect.gen(function* () {
+      yield* liveBrowser("/signup", () => Promise.reject(new Error("offline")));
+      const scene = yield* HtmlScene.make(App, { route: AppRoute.Signup() }).pipe(
+        Effect.provide(appLayer("/signup")),
+      );
+      scene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+      scene.resolve(LoadBrowserSessionCommand.make({}), signedOut);
+      scene.type(HtmlLocator.label("Email"), "work@peal.example");
+      scene.type(HtmlLocator.label("Password"), "SyntheticPassword!1");
+      scene.click(HtmlLocator.role("button", { name: "Create account" }));
+      scene.resolve(
+        SubmitEmailAuthCommand.make({
+          email: "work@peal.example",
+          mode: "signup",
+          name: "",
+          password: "SyntheticPassword!1",
+        }),
+        {
+          ...codeRequired,
+          bundle: signedIn,
+          requiresEmailVerification: true,
+          twoFactorRequired: false,
+        },
+      );
+
+      scene.expect(Locator.text("Account created. Check your inbox")).toExist();
+      scene.expect(HtmlLocator.role("button", { name: "Create account" })).toExist();
     }).pipe(Effect.scoped),
   );
 

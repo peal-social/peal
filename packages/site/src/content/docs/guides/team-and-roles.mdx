@@ -69,7 +69,7 @@ SAML only signs in people whose email address is on your verified domain. Subdom
 With **Directory Sync**, your identity provider adds and removes people over SCIM. Select **Rotate token** to get the token it needs.
 
 - New people join as editors and appear in **Settings > Members** with their name and address. You can change their role or remove them there.
-- Peal mails each new person a link to confirm their address, and they need to open it before their first sign-in. The link works for 7 days. If it has expired, they create an account with the same address and Peal mails them a new one, which works for an hour.
+- Peal mails each new person a link to confirm their address, and they need to open it before their first sign-in. Someone your directory adds as inactive gets the link once it activates them. The link works for 7 days. If it has expired, they create an account with the same address and Peal mails them a new one, which works for an hour.
 - Once their address is confirmed, they can use SAML, or Google or GitHub with the same address. To use a password instead, they sign up with that address before they open a link.
 - Only addresses on your verified domain can be added or updated. If the domain isn't verified, your directory can still deactivate and delete people.
 - Changing an address in your directory doesn't change the address the person signs in to Peal with. If they haven't used SAML yet, it can't sign them in under the new address, so they keep signing in another way with the earlier one.

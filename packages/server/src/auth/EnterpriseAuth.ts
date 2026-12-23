@@ -264,9 +264,11 @@ const DirectoryEntryRowsSchema = Schema.Array(
 
 const decodeDirectoryEntries = Schema.decodeUnknownEffect(DirectoryEntryRowsSchema);
 
-const DirectoryUserResource = Schema.Struct({ active: Schema.Boolean, id: Schema.String });
+const DirectoryUserResource = Schema.Struct({ id: Schema.String });
 
-const DirectoryUserLink = Schema.Struct({ userId: Schema.String });
+const DirectoryUserParams = Schema.Struct({ userId: Schema.String });
+
+const DirectoryUserEntry = Schema.Struct({ active: Schema.Boolean, userId: Schema.String });
 
 const SsoProviderDomainRowSchema = Schema.Struct({
   domain: Schema.String,
@@ -392,6 +394,9 @@ const ANY_TRUSTED_BROWSER = {
   operator: "starts_with",
   value: "trust-device-",
 } satisfies Where;
+
+/** One person in a workspace's directory, as Better Auth names the route. */
+const DIRECTORY_USER_PATH = "/scim/v2/Users/:userId";
 
 /** How long the link lasts that is mailed to people a directory adds. Other links last an hour. */
 const DIRECTORY_LINK_SECONDS = 7 * 24 * 60 * 60;
@@ -658,26 +663,30 @@ const buildBetterAuthInstance = (input: {
     },
   });
 
-  /** Someone added by a directory has no password, and SAML only signs in confirmed addresses. */
-  const invitePersonToConfirm = async <Returned>(context: AuthContext, returned: Returned) => {
-    const resource = Schema.decodeUnknownOption(DirectoryUserResource)(returned);
-    if (Option.isNone(resource) || !resource.value.active) {
-      return;
-    }
-
-    const entry = Schema.decodeUnknownOption(DirectoryUserLink)(
-      await context.adapter.findOne<object>({
-        model: "scimUser",
-        where: [{ field: "id", value: resource.value.id }],
-      }),
+  const findDirectoryEntry = async (context: AuthContext, scimUserId: string) =>
+    Option.getOrNull(
+      Schema.decodeUnknownOption(DirectoryUserEntry)(
+        await context.adapter.findOne<object>({
+          model: "scimUser",
+          where: [{ field: "id", value: scimUserId }],
+        }),
+      ),
     );
-    const user = Option.isSome(entry)
-      ? await context.internalAdapter.findUserById(entry.value.userId)
-      : null;
+
+  /** Someone added by a directory has no password, and SAML only signs in confirmed addresses. */
+  const invitePersonToConfirm = async (context: AuthContext, scimUserId: string) => {
+    const entry = await findDirectoryEntry(context, scimUserId);
+    const user =
+      entry !== null && entry.active
+        ? await context.internalAdapter.findUserById(entry.userId)
+        : null;
     if (user !== null && !user.emailVerified) {
       await sendConfirmationLink(user, DIRECTORY_LINK_SECONDS);
     }
   };
+
+  /** Directory updates of an entry that is still inactive, whose person may need a link once it is active. */
+  const updatesOfInactiveEntries = new WeakSet<Request>();
 
   type PluginSchema = NonNullable<BetterAuthPlugin["schema"]>;
   const scimSchema: PluginSchema = {};
@@ -798,7 +807,23 @@ const buildBetterAuthInstance = (input: {
           throw confirmationLinkSent();
         }
         if (ctx.path === "/scim/v2/Users" && ctx.method === "POST" && !failed) {
-          await invitePersonToConfirm(ctx.context, returned);
+          const created = Schema.decodeUnknownOption(DirectoryUserResource)(returned);
+          if (Option.isSome(created)) {
+            await invitePersonToConfirm(ctx.context, created.value.id);
+          }
+
+          return;
+        }
+        if (ctx.path === DIRECTORY_USER_PATH) {
+          const params = Schema.decodeUnknownOption(DirectoryUserParams)(ctx.params);
+          if (
+            !failed &&
+            Option.isSome(params) &&
+            ctx.request !== undefined &&
+            updatesOfInactiveEntries.has(ctx.request)
+          ) {
+            await invitePersonToConfirm(ctx.context, params.value.userId);
+          }
 
           return;
         }
@@ -821,6 +846,17 @@ const buildBetterAuthInstance = (input: {
         }
         if (ctx.path === "/sign-in/email") {
           await confirmWithPassword(ctx);
+
+          return;
+        }
+        if (ctx.path === DIRECTORY_USER_PATH && (ctx.method === "PUT" || ctx.method === "PATCH")) {
+          const params = Schema.decodeUnknownOption(DirectoryUserParams)(ctx.params);
+          const entry = Option.isSome(params)
+            ? await findDirectoryEntry(ctx.context, params.value.userId)
+            : null;
+          if (entry !== null && !entry.active && ctx.request !== undefined) {
+            updatesOfInactiveEntries.add(ctx.request);
+          }
 
           return;
         }

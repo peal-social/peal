@@ -199,10 +199,61 @@ const suite = (postgres: string | undefined) => {
         );
         expect(exp - iat).toBe(7 * 24 * 60 * 60);
 
-        // Nobody is mailed for an entry the directory adds as inactive.
-        const inactive = `inactive@${domain}`;
-        await create(token, inactive, { active: false });
-        expect((await app.sentMail()).some((mail) => mail.to === inactive)).toBe(false);
+        // The answer to the directory may leave out everything but the entry's id.
+        const brief = `brief@${domain}`;
+        const path = "/Users?attributes=userName";
+        expect((await app.scim(token, "POST", path, userResource(brief))).status).toBe(201);
+        expect(await linksTo(ws, brief)).toHaveLength(1);
+      });
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("mails someone added as inactive once the directory activates them", () =>
+    Effect.gen(function* () {
+      const ws = yield* scimWorkspace(postgres);
+      const { app, create, domain, issueToken, owner } = ws;
+      yield* Effect.promise(async () => {
+        await ws.verifyDomain();
+        const token = await issueToken();
+        const on = patch({ op: "replace", path: "active", value: true });
+        const starts = [
+          { body: () => on, method: "PATCH", path: "" },
+          { body: userResource, method: "PUT", path: "" },
+          { body: () => on, method: "PATCH", path: "?attributes=userName" },
+        ] as const;
+        for (const [index, start] of starts.entries()) {
+          const email = `late${String(index)}@${domain}`;
+          const { scimId } = await create(token, email, { active: false });
+          const send = (method: "PATCH" | "PUT", body: Schema.JsonObject, query = "") =>
+            app.scim(token, method, `/Users/${scimId}${query}`, body);
+          const update = { ...userResource(email), active: false, displayName: "Not Yet" };
+          expect((await send("PUT", update)).status).toBe(200);
+          expect(await linksTo(ws, email)).toHaveLength(0);
+
+          // An activation that is refused mails nobody.
+          const outside = userResource("late@outside.example");
+          expect((await send("PUT", outside)).status).toBe(403);
+          expect(await linksTo(ws, email)).toHaveLength(0);
+
+          expect((await send(start.method, start.body(email), start.path)).status).toBe(200);
+          expect(await linksTo(ws, email)).toHaveLength(1);
+
+          // Later updates don't mail them again.
+          expect((await send(start.method, start.body(email), start.path)).status).toBe(200);
+          expect((await send("PUT", { ...userResource(email), title: "Lead" })).status).toBe(200);
+          expect(await linksTo(ws, email)).toHaveLength(1);
+
+          const inbox = app.newBrowser();
+          await app.openVerificationMail(email, inbox);
+          expect((await inbox.session()).workspaces.map((item) => item.id)).toEqual([
+            owner.workspaceId,
+          ]);
+
+          // Nor does coming back once their address is confirmed.
+          expect((await send("PATCH", off)).status).toBe(200);
+          expect((await send("PATCH", on)).status).toBe(200);
+          expect(await linksTo(ws, email)).toHaveLength(1);
+        }
       });
     }).pipe(Effect.scoped),
   );

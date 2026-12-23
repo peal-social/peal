@@ -734,6 +734,14 @@ export const DeleteMediaAssetCommand = Command.make(
   ({ mediaId, workspaceId }) => Effect.promise(() => deleteMediaAssetRpc(workspaceId, mediaId)),
 );
 
+/**
+ * A sign-up that still needs its address confirmed starts no session, but the browser may keep the
+ * one of another account.
+ */
+const isSignedInAs = (session: BrowserSessionState | null, email: string): boolean =>
+  session?.authenticated === true &&
+  session.user?.email.trim().toLowerCase() === email.trim().toLowerCase();
+
 export const SubmitEmailAuthCommand = Command.make(
   "SubmitEmailAuth",
   {
@@ -802,7 +810,7 @@ export const SubmitEmailAuthCommand = Command.make(
 
       if (oauthQuery.length > 0) {
         const session = await fetchBrowserSessionRemote();
-        if (session?.authenticated === true) {
+        if (session?.authenticated === true && (mode === "login" || isSignedInAs(session, email))) {
           const cont = await continueOAuthAuthorizeRemote(oauthQuery);
           const contUrl = cont.ok ? (cont.data.url ?? cont.data.redirectURI) : undefined;
           if (contUrl !== undefined && redirectBrowser(contUrl)) {
@@ -832,7 +840,7 @@ export const SubmitEmailAuthCommand = Command.make(
       const bundle = await hydrateAuthenticatedBundle();
       const isAuthenticated = bundle.session?.authenticated === true;
 
-      if (mode === "signup" && !isAuthenticated) {
+      if (mode === "signup" && !isSignedInAs(bundle.session, email)) {
         return {
           bundle,
           error: null as string | null,
