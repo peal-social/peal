@@ -14,14 +14,18 @@ import { remainingDaysInUtcMonth } from "@peal/shared/Ads";
 import { ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import { entitlementsFor } from "@peal/shared/Pricing";
 import * as Clock from "effect/Clock";
+import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
+import * as RpcSchema from "effect/rpc/RpcSchema";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import type { WorkspaceBillingSnapshot } from "../db/OperationalStore.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
@@ -628,6 +632,26 @@ export const AuthServiceLive: Layer.Layer<AuthService, never, OperationalStore |
     }),
   );
 
+/** How long a live read keeps going before its credential is checked again. */
+export const LiveReadRecheckInterval = Context.Reference<Duration.Duration>(
+  "Peal/LiveReadRecheckInterval",
+  { defaultValue: () => Duration.seconds(10) },
+);
+
+/** What a live read's access rests on: who is asking, where, and with which rights. */
+const accessOf = (actor: Actor): string =>
+  Match.value(actor).pipe(
+    Match.tag("Member", ({ role, userId, via, workspaceId }) => {
+      const scopes = via._tag === "Session" ? [] : via.scopes.toSorted();
+
+      return ["Member", workspaceId, userId, role, via._tag, ...scopes].join("\0");
+    }),
+    Match.tag("Person", ({ userId }) => `Person\0${userId}`),
+    Match.tag("Visitor", ({ tokenDigest }) => `Visitor\0${tokenDigest}`),
+    Match.tag("System", ({ name }) => `System\0${name}`),
+    Match.exhaustive,
+  );
+
 /**
  * `@alchemy.run/domain` `Session` RPC middleware backed by `AuthService`.
  * Runs verified post-commit `DomainSync` side effects immediately after a domain command succeeds,
@@ -637,6 +661,7 @@ export const SessionLive: Layer.Layer<Session, never, AuthService> = Layer.effec
   Session,
   Effect.gen(function* () {
     const auth = yield* AuthService;
+    const recheckInterval = yield* LiveReadRecheckInterval;
     const maybeConfig = yield* Effect.serviceOption(ServerConfig);
     const maybeStore = yield* Effect.serviceOption(OperationalStore);
     const maybeVault = yield* Effect.serviceOption(TokenVault);
@@ -648,10 +673,36 @@ export const SessionLive: Layer.Layer<Session, never, AuthService> = Layer.effec
     const maybePublicHttp = yield* Effect.serviceOption(PublicHttp);
     const publicHttp = Option.getOrUndefined(maybePublicHttp);
 
+    /**
+     * A live read is authorized once, when it opens, so its credential is resolved again at an
+     * interval. The read ends when the credential stops working or the caller's rights changed;
+     * a caller who still has access opens a new one under its current rights.
+     */
+    const failWhenAccessChanges = (
+      headers: Headers.Headers,
+      opened: Actor,
+    ): Effect.Effect<never, NotSignedIn> =>
+      auth.resolveHeaders(headers).pipe(
+        // The request's memo holds the answer from when the read opened.
+        Effect.provideService(RequestAuthMemo, undefined),
+        Effect.filterOrFail(
+          (current) => accessOf(current) === accessOf(opened),
+          () => new NotSignedIn(),
+        ),
+        Effect.delay(recheckInterval),
+        Effect.forever,
+      );
+
     const middleware: Session["Service"] = (effect, options) =>
       Effect.gen(function* () {
         const actor = yield* auth.resolveHeaders(options.headers);
         const commandName = options.rpc._tag;
+
+        if (RpcSchema.isStreamSchema(options.rpc.successSchema)) {
+          return yield* Effect.provideService(effect, CurrentActor, actor).pipe(
+            Effect.raceFirst(failWhenAccessChanges(options.headers, actor)),
+          );
+        }
 
         if (!SYNCED_DOMAIN_COMMANDS.has(commandName)) {
           return yield* Effect.provideService(effect, CurrentActor, actor);
