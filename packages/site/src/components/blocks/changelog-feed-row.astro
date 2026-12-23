@@ -1,10 +1,10 @@
 ---
 import type { EditorialVisual } from "../blog/related-posts.astro";
+import { editorialArt } from "../../lib/docs-art.ts";
 import Accordion from "../primitives/accordion.astro";
 import CopyButton from "../primitives/copy-button.astro";
+import AsciiArt from "../primitives/ascii-art.astro";
 import Icon from "../primitives/icon.astro";
-import IsoVisual from "../visuals/iso-visual.astro";
-import CornerNodes from "./corner-nodes.astro";
 
 type ChangelogVisualKind = EditorialVisual;
 
@@ -73,12 +73,6 @@ const fullUrl = new URL(permalink, Astro.site ?? "https://peal.social").href;
 >
   <!-- Left 360px Sticky Architectural Rail (1:1 Monitor Updates page; stacks at <=1199px) -->
   <aside class="border-border relative min-[1200px]:border-r">
-    <div
-      aria-hidden="true"
-      class="pointer-events-none absolute inset-0 overflow-hidden"
-    >
-      <div class="monitor-grid-bg peal-updates-rail-grid absolute inset-0"></div>
-    </div>
 
     <div class="relative z-[1] flex max-w-[280px] flex-col gap-1.5 p-[30px] min-[1200px]:sticky min-[1200px]:top-[80px]">
       {showPermalink ? (
@@ -86,11 +80,11 @@ const fullUrl = new URL(permalink, Astro.site ?? "https://peal.social").href;
           href={permalink}
           class="text-foreground hover:text-peal-blue-accent focus-visible:ring-peal-blue-accent block rounded-xs text-[18px] leading-[1.3] font-normal tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
         >
-          {version} — {title}
+          {version}: {title}
         </a>
       ) : (
         <p class="text-foreground text-[18px] leading-[1.3] font-normal tracking-[-0.02em]">
-          {version} — {title}
+          {version}: {title}
         </p>
       )}
 
@@ -139,19 +133,10 @@ const fullUrl = new URL(permalink, Astro.site ?? "https://peal.social").href;
   <div class="min-w-0">
     <!-- Top Framed 16:9 Visual Cell with 4 Intersection Corner Nodes -->
     <div
-      data-iso-hover-target
       class="border-border bg-surface-subtle relative aspect-[16/9] w-full border-t border-b min-[1200px]:border-t-0"
     >
-      <CornerNodes />
       <div class="relative flex h-full w-full items-center justify-center overflow-hidden px-6">
-        <div
-          aria-hidden="true"
-          class="monitor-grid-bg pointer-events-none absolute inset-0 opacity-60"
-        ></div>
-
-        <div class="relative z-[1] w-full max-w-[520px]">
-          <IsoVisual visual={visual} />
-        </div>
+        <AsciiArt art={editorialArt[visual]} size="clamp(5px, 1.4vw, 11px)" />
       </div>
     </div>
 

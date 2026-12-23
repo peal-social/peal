@@ -117,10 +117,18 @@ const segmentedOptions = [
 
   const applyDocumentTheme = (mode: ThemeMode): void => {
     const prefersDark = window.matchMedia(MEDIA_QUERY).matches;
-
     const isDark = mode === "dark" || (mode === "system" && prefersDark);
+    const root = document.documentElement;
 
-    document.documentElement.classList.toggle("dark", isDark);
+    root.classList.add("peal-theme-switching");
+    root.classList.toggle("dark", isDark);
+    root.style.colorScheme = isDark ? "dark" : "light";
+
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        root.classList.remove("peal-theme-switching");
+      });
+    });
   };
 
   const nextThemeMode = (current: ThemeMode): ThemeMode => {

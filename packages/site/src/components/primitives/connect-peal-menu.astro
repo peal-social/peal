@@ -1,0 +1,499 @@
+---
+import Icon from "./icon.astro";
+
+const MCP_URL = "https://api.peal.social/api/mcp";
+
+const cursorConfigB64 = Buffer.from(JSON.stringify({ url: MCP_URL })).toString(
+  "base64"
+);
+
+const cursorDeeplink = `cursor://anysphere.cursor-deeplink/mcp/install?name=peal&config=${encodeURIComponent(cursorConfigB64)}`;
+
+const vscodeDeeplink = `vscode:mcp/install?${encodeURIComponent(
+  JSON.stringify({ name: "peal", type: "http", url: MCP_URL })
+)}`;
+
+interface AgentConnectItem {
+  readonly copyKind: "Command" | "Address";
+  readonly copyText: string;
+  readonly description: string;
+  readonly href: string;
+  readonly id: "claude" | "codex" | "cursor" | "vscode";
+  readonly label: string;
+}
+
+const agentItems: readonly AgentConnectItem[] = [
+  {
+    copyKind: "Command",
+    copyText: `claude mcp add --transport http peal ${MCP_URL}`,
+    description: "Run one command in your terminal",
+    href: "/docs/mcp#claude-code",
+    id: "claude",
+    label: "Claude Code",
+  },
+  {
+    copyKind: "Address",
+    copyText: MCP_URL,
+    description: "Opens Cursor and adds Peal",
+    href: cursorDeeplink,
+    id: "cursor",
+    label: "Cursor",
+  },
+  {
+    copyKind: "Address",
+    copyText: MCP_URL,
+    description: "Add two lines to your config",
+    href: "/docs/mcp#codex",
+    id: "codex",
+    label: "Codex",
+  },
+  {
+    copyKind: "Address",
+    copyText: MCP_URL,
+    description: "Opens VS Code and adds Peal",
+    href: vscodeDeeplink,
+    id: "vscode",
+    label: "VS Code",
+  },
+];
+---
+
+<div data-connect-peal-menu class="relative inline-flex">
+  <button
+    type="button"
+    data-connect-trigger
+    data-slot="button"
+    aria-expanded="false"
+    aria-controls="connect-peal-panel"
+    class="border-border bg-surface-pill text-foreground hover:bg-accent focus-visible:ring-peal-blue-accent focus-visible:ring-offset-background inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-full border pr-3.5 pl-2.5 text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none dark:border-transparent"
+  >
+    <!-- Stacked AI agent micro-logos on trigger (Claude, Cursor, Codex) -->
+    <span aria-hidden="true" class="flex items-center -space-x-1.5">
+      <span class="border-border bg-background inline-flex size-[22px] items-center justify-center rounded-full border text-[#d97757]">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M12 1.5l1.6 7.1 5.9-4.2-4.2 5.9 7.2 1.7-7.2 1.7 4.2 5.9-5.9-4.2-1.6 7.1-1.6-7.1-5.9 4.2 4.2-5.9L1.5 12l7.2-1.7-4.2-5.9 5.9 4.2z" />
+        </svg>
+      </span>
+      <span class="border-border bg-background text-foreground inline-flex size-[22px] items-center justify-center rounded-full border">
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M12 1.75L21.25 7v10L12 22.25 2.75 17V7L12 1.75zm0 2.3L5.2 7.9l6.8 3.85 6.8-3.85L12 4.05zm7.25 5.4l-6.35 3.6v7.1l6.35-3.6v-7.1z" />
+        </svg>
+      </span>
+      <span class="border-border bg-background text-foreground inline-flex size-[22px] items-center justify-center rounded-full border">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M22.28 9.82a5.98 5.98 0 0 0-.52-4.91 6.05 6.05 0 0 0-6.51-2.9A6.07 6.07 0 0 0 4.98 4.18a5.98 5.98 0 0 0-4 2.9 6.05 6.05 0 0 0 .74 7.1 5.98 5.98 0 0 0 .51 4.91 6.05 6.05 0 0 0 6.51 2.9A5.98 5.98 0 0 0 13.26 24a6.06 6.06 0 0 0 5.77-4.21 5.99 5.99 0 0 0 4-2.9 6.06 6.06 0 0 0-.75-7.07zm-9.02 12.61a4.48 4.48 0 0 1-2.88-1.04l.14-.08 4.78-2.76a.8.8 0 0 0 .39-.68v-6.74l2.02 1.17a.07.07 0 0 1 .04.05v5.58a4.5 4.5 0 0 1-4.49 4.5zM3.6 18.3a4.47 4.47 0 0 1-.54-3.01l.14.08 4.78 2.76a.77.77 0 0 0 .78 0l5.84-3.37v2.33a.08.08 0 0 1-.03.06l-4.84 2.79a4.5 4.5 0 0 1-6.13-1.64zM2.34 7.9a4.49 4.49 0 0 1 2.37-1.97V11.6a.77.77 0 0 0 .39.68l5.81 3.35-2.02 1.17a.08.08 0 0 1-.07 0L3.99 14a4.5 4.5 0 0 1-1.65-6.1zm16.6 3.86l-5.84-3.37 2.02-1.17a.08.08 0 0 1 .07 0l4.83 2.79a4.5 4.5 0 0 1-.68 8.11V12.44a.79.79 0 0 0-.4-.68zm2.01-3.02l-.14-.09-4.77-2.78a.78.78 0 0 0-.79 0L9.41 9.23V6.9a.07.07 0 0 1 .03-.06l4.83-2.79a4.5 4.5 0 0 1 6.68 4.69zM8.31 12.86l-2.02-1.16a.08.08 0 0 1-.04-.06V6.07a4.5 4.5 0 0 1 7.38-3.45l-.14.08-4.78 2.76a.8.8 0 0 0-.39.68zm1.1-2.37l2.6-1.5 2.6 1.5v3l-2.6 1.5-2.6-1.5z" />
+        </svg>
+      </span>
+    </span>
+    <span>Connect your agent</span>
+    <Icon
+      name="chevronDown"
+      size={14}
+      class="text-muted-foreground transition-transform duration-150 [[aria-expanded='true']_&]:rotate-180"
+    />
+  </button>
+
+  <div
+    id="connect-peal-panel"
+    data-connect-panel
+    role="region"
+    aria-label="Connect your agent to Peal"
+    hidden
+    class="border-border bg-card/98 text-foreground absolute top-[calc(100%+8px)] right-0 z-[60] w-[min(300px,calc(100vw-2rem))] overflow-hidden rounded-[14px] border p-2 text-left shadow-xl backdrop-blur-[20px] sm:right-auto sm:left-1/2 sm:w-[324px] sm:-translate-x-1/2"
+  >
+    <p class="text-muted-foreground px-2.5 pt-1.5 pb-2 text-[12px] leading-none font-medium tracking-[-0.01em]">
+      Add Peal to
+    </p>
+
+    <div class="flex flex-col gap-0.5">
+      {agentItems.map((item) => (
+        <div class="group hover:bg-surface-subtle flex items-center justify-between gap-2 rounded-[8px] px-2.5 py-2 transition-colors duration-150">
+          <a
+            href={item.href}
+            data-connect-link
+            class="focus-visible:ring-peal-blue-accent flex min-w-0 flex-1 items-center gap-2.5 rounded-[6px] focus-visible:ring-2 focus-visible:outline-none"
+          >
+            <span class="border-border bg-background inline-flex size-7 shrink-0 items-center justify-center rounded-[7px] border">
+              {item.id === "claude" && (
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  aria-hidden="true"
+                  class="text-[#d97757]"
+                >
+                  <path d="M12 1.5l1.6 7.1 5.9-4.2-4.2 5.9 7.2 1.7-7.2 1.7 4.2 5.9-5.9-4.2-1.6 7.1-1.6-7.1-5.9 4.2 4.2-5.9L1.5 12l7.2-1.7-4.2-5.9 5.9 4.2z" />
+                </svg>
+              )}
+              {item.id === "cursor" && (
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  aria-hidden="true"
+                  class="text-foreground"
+                >
+                  <path d="M12 1.75L21.25 7v10L12 22.25 2.75 17V7L12 1.75zm0 2.3L5.2 7.9l6.8 3.85 6.8-3.85L12 4.05zm7.25 5.4l-6.35 3.6v7.1l6.35-3.6v-7.1z" />
+                </svg>
+              )}
+              {item.id === "codex" && (
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  aria-hidden="true"
+                  class="text-foreground"
+                >
+                  <path d="M22.28 9.82a5.98 5.98 0 0 0-.52-4.91 6.05 6.05 0 0 0-6.51-2.9A6.07 6.07 0 0 0 4.98 4.18a5.98 5.98 0 0 0-4 2.9 6.05 6.05 0 0 0 .74 7.1 5.98 5.98 0 0 0 .51 4.91 6.05 6.05 0 0 0 6.51 2.9A5.98 5.98 0 0 0 13.26 24a6.06 6.06 0 0 0 5.77-4.21 5.99 5.99 0 0 0 4-2.9 6.06 6.06 0 0 0-.75-7.07zm-9.02 12.61a4.48 4.48 0 0 1-2.88-1.04l.14-.08 4.78-2.76a.8.8 0 0 0 .39-.68v-6.74l2.02 1.17a.07.07 0 0 1 .04.05v5.58a4.5 4.5 0 0 1-4.49 4.5zM3.6 18.3a4.47 4.47 0 0 1-.54-3.01l.14.08 4.78 2.76a.77.77 0 0 0 .78 0l5.84-3.37v2.33a.08.08 0 0 1-.03.06l-4.84 2.79a4.5 4.5 0 0 1-6.13-1.64zM2.34 7.9a4.49 4.49 0 0 1 2.37-1.97V11.6a.77.77 0 0 0 .39.68l5.81 3.35-2.02 1.17a.08.08 0 0 1-.07 0L3.99 14a4.5 4.5 0 0 1-1.65-6.1zm16.6 3.86l-5.84-3.37 2.02-1.17a.08.08 0 0 1 .07 0l4.83 2.79a4.5 4.5 0 0 1-.68 8.11V12.44a.79.79 0 0 0-.4-.68zm2.01-3.02l-.14-.09-4.77-2.78a.78.78 0 0 0-.79 0L9.41 9.23V6.9a.07.07 0 0 1 .03-.06l4.83-2.79a4.5 4.5 0 0 1 6.68 4.69zM8.31 12.86l-2.02-1.16a.08.08 0 0 1-.04-.06V6.07a4.5 4.5 0 0 1 7.38-3.45l-.14.08-4.78 2.76a.8.8 0 0 0-.39.68zm1.1-2.37l2.6-1.5 2.6 1.5v3l-2.6 1.5-2.6-1.5z" />
+                </svg>
+              )}
+              {item.id === "vscode" && <Icon name="code" size={14} />}
+            </span>
+
+            <span class="min-w-0 flex-1">
+              <span class="flex items-center gap-1.5">
+                <span class="text-foreground truncate text-[13.5px] leading-tight font-medium tracking-[-0.02em]">
+                  {item.label}
+                </span>
+              </span>
+              <span class="text-muted-foreground mt-0.5 block truncate text-[11.5px] leading-tight tracking-[-0.02em]">
+                {item.description}
+              </span>
+            </span>
+          </a>
+
+          <button
+            type="button"
+            data-connect-copy={item.copyText}
+            data-connect-copy-label={`Copy the ${item.copyKind.toLowerCase()} for ${item.label}`}
+                        aria-label={`Copy the ${item.copyKind.toLowerCase()} for ${item.label}`}
+            title={`Copy the ${item.copyKind.toLowerCase()}`}
+            class="border-border bg-background text-muted-foreground hover:border-border-hover hover:text-foreground focus-visible:ring-peal-blue-accent relative inline-flex h-8 min-w-8 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-[6px] border px-2 font-mono text-[10px] leading-none transition-colors after:absolute after:-inset-1.5 after:content-[''] focus-visible:ring-2 focus-visible:outline-none sm:after:inset-0"
+          >
+            <span data-copy-icon class="inline-flex items-center gap-1">
+              <Icon name="copy" size={12} />
+              <span class="hidden sm:inline">Copy</span>
+            </span>
+            <span
+              data-check-icon
+              hidden
+              class="text-peal-blue-accent inline-flex items-center gap-1"
+            >
+              <Icon name="check" size={12} />
+              <span>Copied</span>
+            </span>
+            <span
+              data-error-icon
+              hidden
+              class="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400"
+            >
+              <Icon name="circleAlert" size={12} />
+              <span>Failed</span>
+            </span>
+          </button>
+        </div>
+      ))}
+    </div>
+
+    <div class="border-border mt-1.5 grid grid-cols-2 gap-1 border-t pt-1.5">
+      <a
+        href="/docs/sdk-and-api"
+        data-connect-link
+        class="hover:bg-surface-subtle focus-visible:ring-peal-blue-accent flex items-center gap-2 rounded-[8px] px-2.5 py-2 transition-colors focus-visible:ring-2 focus-visible:outline-none"
+      >
+        <Icon name="terminal" size={13} class="text-muted-foreground shrink-0" />
+        <span class="text-foreground truncate text-[12.5px] font-medium tracking-[-0.02em]">
+          API and SDKs
+        </span>
+      </a>
+      <a
+        href="/docs/mcp"
+        data-connect-link
+        class="hover:bg-surface-subtle focus-visible:ring-peal-blue-accent flex items-center gap-2 rounded-[8px] px-2.5 py-2 transition-colors focus-visible:ring-2 focus-visible:outline-none"
+      >
+        <Icon name="bot" size={13} class="text-muted-foreground shrink-0" />
+        <span class="text-foreground truncate text-[12.5px] font-medium tracking-[-0.02em]">
+          Any other app
+        </span>
+      </a>
+    </div>
+
+    <span class="sr-only" aria-live="polite" data-connect-status></span>
+  </div>
+</div>
+
+<script>
+  const menuCleanups = new WeakMap<Element, () => void>();
+
+  const wireConnectMenu = (root: Element): void => {
+    if (menuCleanups.has(root)) {
+      return;
+    }
+
+    const trigger = root.querySelector<HTMLButtonElement>(
+      "[data-connect-trigger]"
+    );
+
+    const panel = root.querySelector<HTMLElement>("[data-connect-panel]");
+
+    if (trigger === null || panel === null) {
+      return;
+    }
+
+    const controller = new AbortController();
+    const { signal } = controller;
+
+    const setOpen = (open: boolean): void => {
+      panel.hidden = !open;
+      trigger.setAttribute("aria-expanded", open ? "true" : "false");
+    };
+
+    const isOpen = (): boolean => !panel.hidden;
+
+    trigger.addEventListener(
+      "click",
+      () => {
+        setOpen(!isOpen());
+      },
+      { signal }
+    );
+
+    document.addEventListener(
+      "click",
+      (event) => {
+        if (!isOpen()) {
+          return;
+        }
+
+        if (event.target instanceof Node && root.contains(event.target)) {
+          return;
+        }
+
+        setOpen(false);
+      },
+      { signal }
+    );
+
+    const statusRegion = root.querySelector<HTMLElement>(
+      "[data-connect-status]"
+    );
+
+    const links = [
+      ...panel.querySelectorAll<HTMLAnchorElement>("[data-connect-link]"),
+    ];
+
+    const moveFocus = (delta: number): void => {
+      if (links.length === 0) {
+        return;
+      }
+
+      const active = document.activeElement;
+
+      const activeIndex =
+        active instanceof HTMLAnchorElement ? links.indexOf(active) : -1;
+
+      let nextIndex: number;
+
+      if (activeIndex === -1) {
+        nextIndex = delta > 0 ? 0 : links.length - 1;
+      } else {
+        nextIndex = (activeIndex + delta + links.length) % links.length;
+      }
+
+      links[nextIndex]?.focus();
+    };
+
+    const resetTimers = new Map<HTMLButtonElement, number>();
+
+    const clearResetTimer = (copyBtn: HTMLButtonElement): void => {
+      const existing = resetTimers.get(copyBtn);
+
+      if (existing !== undefined) {
+        globalThis.clearTimeout(existing);
+        resetTimers.delete(copyBtn);
+      }
+    };
+
+    const flashCopyState = (
+      copyBtn: HTMLButtonElement,
+      state: "copied" | "error"
+    ): void => {
+      clearResetTimer(copyBtn);
+
+      const copyIcon = copyBtn.querySelector<HTMLElement>("[data-copy-icon]");
+
+      const checkIcon = copyBtn.querySelector<HTMLElement>("[data-check-icon]");
+
+      const errorIcon = copyBtn.querySelector<HTMLElement>("[data-error-icon]");
+
+      const defaultLabel = copyBtn.dataset.connectCopyLabel ?? "Copy";
+      const nextLabel = state === "copied" ? "Copied to clipboard" : "Copy failed";
+
+      if (copyIcon !== null) {
+        copyIcon.hidden = true;
+      }
+
+      if (checkIcon !== null) {
+        checkIcon.hidden = state !== "copied";
+      }
+
+      if (errorIcon !== null) {
+        errorIcon.hidden = state !== "error";
+      }
+
+      copyBtn.dataset.copied = state === "copied" ? "true" : "false";
+      copyBtn.setAttribute("aria-label", nextLabel);
+
+      if (statusRegion !== null) {
+        statusRegion.textContent = "";
+        statusRegion.textContent = nextLabel;
+      }
+
+      const timerId = globalThis.setTimeout(() => {
+        if (copyIcon !== null) {
+          copyIcon.hidden = false;
+        }
+
+        if (checkIcon !== null) {
+          checkIcon.hidden = true;
+        }
+
+        if (errorIcon !== null) {
+          errorIcon.hidden = true;
+        }
+
+        delete copyBtn.dataset.copied;
+        copyBtn.setAttribute("aria-label", defaultLabel);
+        resetTimers.delete(copyBtn);
+      }, 1800);
+
+      resetTimers.set(copyBtn, timerId);
+    };
+
+    root.addEventListener(
+      "focusout",
+      (event) => {
+        if (!isOpen()) {
+          return;
+        }
+
+        if (
+          event instanceof FocusEvent &&
+          event.relatedTarget instanceof Node &&
+          root.contains(event.relatedTarget)
+        ) {
+          return;
+        }
+
+        setOpen(false);
+      },
+      { signal }
+    );
+
+    document.addEventListener(
+      "keydown",
+      (event) => {
+        if (!isOpen()) {
+          return;
+        }
+
+        if (event.key === "Escape") {
+          setOpen(false);
+          trigger.focus();
+
+          return;
+        }
+
+        if (event.key === "ArrowDown") {
+          event.preventDefault();
+          moveFocus(1);
+
+          return;
+        }
+
+        if (event.key === "ArrowUp") {
+          event.preventDefault();
+          moveFocus(-1);
+
+          return;
+        }
+
+        if (event.key === "Home") {
+          event.preventDefault();
+          links[0]?.focus();
+
+          return;
+        }
+
+        if (event.key === "End") {
+          event.preventDefault();
+          links.at(-1)?.focus();
+        }
+      },
+      { signal }
+    );
+
+    for (const copyBtn of root.querySelectorAll<HTMLButtonElement>(
+      "[data-connect-copy]"
+    )) {
+      copyBtn.addEventListener(
+        "click",
+        () => {
+          const { connectCopy } = copyBtn.dataset;
+
+          if (connectCopy === undefined || connectCopy === "") {
+            return;
+          }
+
+          const copyToClipboard = async (): Promise<void> => {
+            try {
+              await navigator.clipboard.writeText(connectCopy);
+              flashCopyState(copyBtn, "copied");
+            } catch {
+              flashCopyState(copyBtn, "error");
+            }
+          };
+
+          void copyToClipboard();
+        },
+        { signal }
+      );
+    }
+
+    const cleanup = (): void => {
+      for (const timerId of resetTimers.values()) {
+        globalThis.clearTimeout(timerId);
+      }
+
+      resetTimers.clear();
+      controller.abort();
+      menuCleanups.delete(root);
+    };
+
+    menuCleanups.set(root, cleanup);
+
+    document.addEventListener("astro:before-swap", cleanup, {
+      once: true,
+      signal,
+    });
+  };
+
+  const bootConnectMenus = (): void => {
+    for (const root of document.querySelectorAll("[data-connect-peal-menu]")) {
+      wireConnectMenu(root);
+    }
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", bootConnectMenus, {
+      once: true,
+    });
+  } else {
+    bootConnectMenus();
+  }
+
+  document.addEventListener("astro:page-load", bootConnectMenus);
+</script>

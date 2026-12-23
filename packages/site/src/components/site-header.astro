@@ -2,9 +2,9 @@
 import type { PealIconName } from "@peal/ui/tokens";
 import { cn } from "@peal/ui/tokens";
 
-import CornerNodes from "./blocks/corner-nodes.astro";
 import HeaderMobileLink from "./header-mobile-link.astro";
 import PealMark from "./peal-mark.astro";
+import AsciiArt from "./primitives/ascii-art.astro";
 import ButtonLink from "./primitives/button-link.astro";
 import Icon from "./primitives/icon.astro";
 
@@ -13,15 +13,14 @@ interface Props {
 }
 
 interface NavCoreProduct {
+  art: string;
   description: string;
   href: string;
   icon: PealIconName;
-  id: "publish" | "analytics" | "api";
   label: string;
 }
 
 interface NavCompactItem {
-  badge?: string;
   description: string;
   external?: boolean;
   href: string;
@@ -35,108 +34,116 @@ const normalizedPath = currentPath.replace(/\/+$/u, "") || "/";
 
 const productCore: readonly NavCoreProduct[] = [
   {
-    description: "Schedule and pre-flight validate posts across 8 social networks",
+    art: "guides/write-and-schedule",
+    description: "Write once and schedule to eight networks",
     href: "/#publish",
     icon: "calendar",
-    id: "publish",
-    label: "Peal Publish",
+    label: "Publishing",
   },
   {
-    description: "Organic metrics and human-approved Meta and Google Ads control",
+    art: "guides/analytics",
+    description: "See results, and approve every ad change",
     href: "/#analytics",
     icon: "barChart3",
-    id: "analytics",
-    label: "Peal Analytics",
+    label: "Ads and analytics",
   },
   {
-    description: "OpenAPI HTTP control plane, CLI, and Apache-2.0 SDKs",
-    href: "/docs/sdk-and-api",
-    icon: "code",
-    id: "api",
-    label: "Peal API",
+    art: "agent-quickstart",
+    description: "Put Claude, Cursor, or Codex to work",
+    href: "/#agents",
+    icon: "bot",
+    label: "Agents",
   },
 ];
 
 const productSmall: readonly NavCompactItem[] = [
   {
-    description: "8 social networks, Meta and Google Ads v26, and S3/R2 storage",
-    href: "/docs/platforms",
-    icon: "layers",
-    label: "Peal Integrations",
+    description: "Build publishing and ads into your own product",
+    href: "/docs/sdk-and-api",
+    icon: "code",
+    label: "API and SDKs",
   },
   {
-    badge: "MCP",
-    description: "Remote MCP server and Agent Skills for AI workflows",
-    href: "/docs/mcp",
-    icon: "bot",
-    label: "Peal Agents (MCP)",
+    description: "What each network allows, side by side",
+    href: "/docs/platforms",
+    icon: "globe",
+    label: "Networks",
   },
 ];
 
 const solutionsStage: readonly NavCompactItem[] = [
   {
-    description: "Scheduling and pre-flight checks starting at $0/mo",
-    href: "/pricing",
-    icon: "user",
-    label: "Creator",
-  },
-  {
-    description: "Zero-login /review and /connect links for client approvals",
-    href: "/#features",
+    description: "One calendar for your brand and your agent",
+    href: "/docs/quickstart",
     icon: "users",
-    label: "Agency",
+    label: "Marketing teams",
   },
   {
-    description: "2-container Docker self-host (AGPL-3.0) or flat Scale USD",
-    href: "/docs/self-hosting",
+    description: "Links for clients to review posts and connect accounts",
+    href: "/docs/guides/review-and-approval",
     icon: "building2",
-    label: "Enterprise",
+    label: "Agencies",
+  },
+  {
+    description: "Run Peal on your own server with Docker",
+    href: "/docs/self-hosting",
+    icon: "server",
+    label: "Self-hosting",
   },
 ];
 
 const solutionsSdk: readonly NavCompactItem[] = [
   {
-    badge: "Apache-2.0",
-    description: "@peal-social/sdk typed client",
+    description: "For Claude, Cursor, and Codex",
+    href: "/docs/mcp",
+    icon: "bot",
+    label: "MCP server",
+  },
+  {
+    description: "@peal-social/sdk",
     href: "/docs/developers/typescript",
     icon: "fileCode",
     label: "TypeScript",
   },
   {
-    badge: "Apache-2.0",
-    description: "peal-social typed Python client",
+    description: "peal-social",
     href: "/docs/developers/python",
-    icon: "terminal",
+    icon: "fileCode",
     label: "Python",
+  },
+  {
+    description: "@peal-social/cli",
+    href: "/docs/developers/cli",
+    icon: "terminal",
+    label: "Command line",
   },
 ];
 
 const resourcesLinks: readonly NavCompactItem[] = [
   {
-    description: "Quickstarts, API reference, and self-hosting guides",
+    description: "Guides, API reference, and self-hosting",
     href: "/docs",
     icon: "bookOpen",
     label: "Docs",
   },
   {
-    description: "Engineering deep dives, product stories, and guides",
+    description: "How we build Peal, and how to use it",
     href: "/blog",
     icon: "fileText",
     label: "Blog",
   },
   {
-    description: "Product announcements and version releases",
+    description: "What's new in each release",
     href: "/changelog",
     icon: "megaphone",
     label: "Changelog",
   },
   {
-    badge: "Crisp",
-    description: "Live technical help and community support",
+    description: "Ask a question on GitHub Discussions",
     external: true,
     href: "https://github.com/peal-social/peal/discussions",
-    icon: "shieldCheck",
-    label: "Support",
+    icon: "users",
+    label: "Community",
     support: true,
   },
 ];
@@ -176,14 +183,12 @@ for (const href of allTrackedHrefs) {
 }
 
 const isProductActive =
-  activeHref === "/docs/sdk-and-api" ||
-  activeHref === "/docs/platforms" ||
-  activeHref === "/docs/mcp";
+  activeHref === "/docs/sdk-and-api" || activeHref === "/docs/platforms";
 
-const isSolutionsActive =
-  activeHref === "/docs/self-hosting" ||
-  activeHref === "/docs/developers/typescript" ||
-  activeHref === "/docs/developers/python";
+const isSolutionsActive = [
+  ...solutionsStage,
+  ...solutionsSdk,
+].some((item) => item.href === activeHref);
 
 const isResourcesActive =
   activeHref === "/docs" ||
@@ -206,7 +211,7 @@ const isPricingActive = activeHref === "/pricing";
       </span>
     </a>
 
-    <!-- Desktop Dub-structured Mega Navbar in Monitor Obsidian styling -->
+    <!-- Desktop navigation -->
     <nav
       aria-label="Primary navigation"
       data-desktop-mega-nav
@@ -241,10 +246,9 @@ const isPricingActive = activeHref === "/pricing";
           data-nav-panel="product"
           data-open="false"
           hidden
-          class="peal-nav-panel border-border bg-background/95 absolute top-[calc(100%+18px)] left-1/2 z-50 w-[780px] -translate-x-1/2 border backdrop-blur-[20px] before:absolute before:inset-x-0 before:-top-[19px] before:h-[19px] before:content-['']"
+          class="peal-nav-panel border-border bg-background absolute top-[calc(100%+18px)] left-1/2 z-50 w-[780px] -translate-x-1/2 border before:absolute before:inset-x-0 before:-top-[19px] before:h-[19px] before:content-['']"
         >
-          <CornerNodes />
-          <!-- Top 3 Core Cards (Dub 3-col visual cards in Monitor hairline grid) -->
+          <!-- Three product cards -->
           <div class="divide-border grid grid-cols-3 divide-x">
             {productCore.map((item) => {
               const active = activeHref === item.href;
@@ -253,95 +257,28 @@ const isPricingActive = activeHref === "/pricing";
                 <a
                   href={item.href}
                   aria-current={active ? "page" : undefined}
-                  class="group hover:bg-surface-subtle focus-visible:ring-peal-blue-accent relative flex flex-col justify-between gap-4 p-5 transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+                  class="group hover:bg-surface-subtle focus-visible:ring-peal-blue-accent relative flex flex-col gap-4 p-5 transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
                 >
-                  <div class="space-y-3">
-                    <span class="border-border text-muted-foreground group-hover:text-foreground inline-flex size-8 items-center justify-center rounded-[6px] border bg-[var(--monitor-surface-glass,var(--monitor-surface-subtle))] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)]">
-                      <Icon name={item.icon} size={16} />
+                  <AsciiArt art={item.art} size="4px" class="mx-auto" />
+                  <div>
+                    <span
+                      class={cn(
+                        "block text-[15.04px] leading-[1.3] font-medium tracking-[-0.02em]",
+                        active ? "text-peal-blue-accent" : "text-foreground"
+                      )}
+                    >
+                      {item.label}
                     </span>
-                    <div>
-                      <span
-                        class={cn(
-                          "block text-[15.04px] leading-[1.3] font-medium tracking-[-0.02em]",
-                          active ? "text-peal-blue-accent" : "text-foreground"
-                        )}
-                      >
-                        {item.label}
-                      </span>
-                      <span class="text-muted-foreground mt-1 block text-xs leading-relaxed tracking-[-0.02em]">
-                        {item.description}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Compact miniature UI telemetry preview per core product */}
-                  <div class="border-border bg-sidebar/90 relative h-20 overflow-hidden border p-3">
-                    {item.id === "publish" && (
-                      <div class="space-y-1 font-mono text-[11px] tracking-[-0.02em] tabular-nums">
-                        <div class="border-border flex items-center justify-between border-b pb-1">
-                          <span class="text-foreground-soft">8/8 networks</span>
-                          <span class="peal-nav-status-ready">Ready</span>
-                        </div>
-                        <div class="text-muted-foreground flex items-center justify-between">
-                          <span>LinkedIn · PDF</span>
-                          <span class="text-foreground">42 MB</span>
-                        </div>
-                        <div class="text-muted-foreground flex items-center justify-between">
-                          <span>X · Guardrail</span>
-                          <span class="text-peal-yellow-accent">$0.20 safe</span>
-                        </div>
-                      </div>
-                    )}
-                    {item.id === "analytics" && (
-                      <div class="flex h-full flex-col justify-between">
-                        <div class="flex items-baseline justify-between">
-                          <span class="text-foreground font-mono text-xs font-medium tracking-[-0.02em] tabular-nums">
-                            Read-only
-                          </span>
-                          <span class="text-muted-foreground font-mono text-[11px] tracking-[-0.02em]">
-                            1d_view_7d_click
-                          </span>
-                        </div>
-                        <svg
-                          viewBox="0 0 180 42"
-                          aria-hidden="true"
-                          class="h-10 w-full"
-                        >
-                          <path
-                            d="M0 36 L28 30 L56 32 L86 20 L118 22 L148 10 L180 6"
-                            fill="none"
-                            stroke="var(--peal-blue-accent)"
-                            stroke-width="1.5"
-                          />
-                          <path
-                            d="M0 36 L28 30 L56 32 L86 20 L118 22 L148 10 L180 6 L180 42 L0 42 Z"
-                            fill="rgb(65 94 238 / 0.14)"
-                          />
-                        </svg>
-                      </div>
-                    )}
-                    {item.id === "api" && (
-                      <div class="space-y-1 font-mono text-[11px] leading-snug tracking-[-0.02em]">
-                        <div class="text-muted-foreground">
-                          <span class="text-peal-blue-accent">POST</span>{" "}
-                          /v1/CreatePost
-                        </div>
-                        <div class="text-muted-foreground">
-                          <span class="text-foreground-soft">import</span>{" "}
-                          &#123; PealClient &#125;
-                        </div>
-                        <div class="text-muted-foreground">
-                          workspace_id: &quot;ws_northstar&quot;
-                        </div>
-                      </div>
-                    )}
+                    <span class="text-muted-foreground mt-1 block text-[13px] leading-[1.45] tracking-[-0.02em]">
+                      {item.description}
+                    </span>
                   </div>
                 </a>
               );
             })}
           </div>
 
-          <!-- Bottom 2 Compact Cards (Integrations + Agents MCP) -->
+          <!-- Two compact links -->
           <div class="border-border divide-border grid grid-cols-2 divide-x border-t">
             {productSmall.map((item) => {
               const active = activeHref === item.href;
@@ -362,11 +299,6 @@ const isPricingActive = activeHref === "/pricing";
                       >
                         {item.label}
                       </span>
-                      {item.badge !== undefined && (
-                        <span class="text-foreground-soft inline-flex h-[21px] items-center rounded-[12px] bg-[var(--monitor-surface-glass,var(--monitor-surface-pill))] px-1.5 font-mono text-[11px] leading-none font-medium tracking-[-0.02em]">
-                          {item.badge}
-                        </span>
-                      )}
                     </span>
                     <span class="text-muted-foreground mt-1.5 block text-xs leading-snug tracking-[-0.02em]">
                       {item.description}
@@ -382,7 +314,7 @@ const isPricingActive = activeHref === "/pricing";
         </div>
       </div>
 
-      <!-- SOLUTIONS (Stage + SDK) -->
+      <!-- Solutions -->
       <div data-nav-group="solutions" class="relative">
         <button
           type="button"
@@ -411,13 +343,12 @@ const isPricingActive = activeHref === "/pricing";
           data-nav-panel="solutions"
           data-open="false"
           hidden
-          class="peal-nav-panel border-border bg-background/95 absolute top-[calc(100%+18px)] left-1/2 z-50 w-[560px] -translate-x-1/2 border backdrop-blur-[20px] before:absolute before:inset-x-0 before:-top-[19px] before:h-[19px] before:content-['']"
+          class="peal-nav-panel border-border bg-background absolute top-[calc(100%+18px)] left-1/2 z-50 w-[560px] -translate-x-1/2 border before:absolute before:inset-x-0 before:-top-[19px] before:h-[19px] before:content-['']"
         >
-          <CornerNodes />
           <div class="divide-border grid grid-cols-[1.35fr_1fr] divide-x">
             <div class="p-4">
               <p class="text-muted-foreground px-2 pb-2 text-xs font-medium tracking-[-0.02em]">
-                Stage
+                For your team
               </p>
               <div class="space-y-1">
                 {solutionsStage.map((item) => {
@@ -453,12 +384,13 @@ const isPricingActive = activeHref === "/pricing";
 
             <div class="p-4">
               <p class="text-muted-foreground px-2 pb-2 text-xs font-medium tracking-[-0.02em]">
-                SDK
+                For your code
               </p>
               <div class="space-y-1">
                 {solutionsSdk.map((item) => (
                   <a
                     href={item.href}
+                    aria-current={activeHref === item.href ? "page" : undefined}
                     class="group hover:bg-surface-subtle focus-visible:ring-peal-blue-accent flex items-start gap-3 p-2 transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none"
                   >
                     <span class="border-border text-muted-foreground group-hover:text-foreground mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-[6px] border bg-[var(--monitor-surface-glass,var(--monitor-surface-subtle))] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)]">
@@ -509,9 +441,8 @@ const isPricingActive = activeHref === "/pricing";
           data-nav-panel="resources"
           data-open="false"
           hidden
-          class="peal-nav-panel border-border bg-background/95 absolute top-[calc(100%+18px)] left-1/2 z-50 w-[480px] -translate-x-1/2 border backdrop-blur-[20px] before:absolute before:inset-x-0 before:-top-[19px] before:h-[19px] before:content-['']"
+          class="peal-nav-panel border-border bg-background absolute top-[calc(100%+18px)] left-1/2 z-50 w-[480px] -translate-x-1/2 border before:absolute before:inset-x-0 before:-top-[19px] before:h-[19px] before:content-['']"
         >
-          <CornerNodes />
           <div class="divide-border grid grid-cols-2 divide-x divide-y">
             {resourcesLinks.map((item) => {
               const active = activeHref === item.href;
@@ -538,11 +469,6 @@ const isPricingActive = activeHref === "/pricing";
                       >
                         {item.label}
                       </span>
-                      {item.badge !== undefined && (
-                        <span class="text-foreground-soft inline-flex h-[21px] items-center rounded-[12px] bg-[var(--monitor-surface-glass,var(--monitor-surface-pill))] px-1.5 font-mono text-[11px] leading-none font-medium tracking-[-0.02em]">
-                          {item.badge}
-                        </span>
-                      )}
                     </span>
                     <span class="text-muted-foreground mt-0.5 block text-xs leading-snug tracking-[-0.02em]">
                       {item.description}
@@ -572,53 +498,96 @@ const isPricingActive = activeHref === "/pricing";
     </nav>
 
     <!-- Desktop Right Actions -->
-    <div class="hidden items-center gap-4 lg:flex">
-      <button
-        type="button"
-        data-search-trigger
+    <div class="hidden items-center gap-2.5 lg:flex">
+      <a
+        href="https://github.com/peal-social/peal"
+        target="_blank"
+        rel="noopener noreferrer"
         data-slot="icon-button"
-        aria-keyshortcuts="Meta+K Control+K"
-        title="Search (⌘K)"
-        class="border-border bg-surface-subtle text-muted-foreground hover:border-border-node hover:text-foreground focus-visible:ring-peal-blue-accent focus-visible:ring-offset-background inline-flex h-[34px] cursor-pointer items-center gap-2 rounded-full border px-3 text-xs font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
+        aria-label="Peal on GitHub"
+        title="Peal on GitHub"
+        class="border-border bg-surface-subtle text-muted-foreground hover:border-border-hover hover:text-foreground focus-visible:ring-peal-blue-accent focus-visible:ring-offset-background inline-flex size-[34px] items-center justify-center rounded-full border transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
       >
-        <Icon name="search" size={14} />
-        <span class="sr-only">Search documentation and site</span>
-        <kbd
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="currentColor"
           aria-hidden="true"
-          class="text-muted-foreground font-mono text-xs leading-none"
         >
-          ⌘K
-        </kbd>
-      </button>
+          <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12" />
+        </svg>
+      </a>
 
       <a
-        href="https://app.peal.social/login"
-        class="text-muted-foreground hover:text-foreground focus-visible:ring-peal-blue-accent focus-visible:ring-offset-background inline-flex h-[34px] items-center rounded-full px-1 text-[15.04px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:ring-offset-4 focus-visible:outline-none"
+        href="https://discord.gg/VBZ5pPT9ss"
+        target="_blank"
+        rel="noopener noreferrer"
+        data-slot="icon-button"
+        aria-label="Join Peal Discord"
+        title="Join Peal Discord"
+        class="border-border bg-surface-subtle text-muted-foreground hover:border-border-hover hover:text-foreground focus-visible:ring-peal-blue-accent focus-visible:ring-offset-background inline-flex size-[34px] items-center justify-center rounded-full border transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
       >
-        Log in
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="currentColor"
+          aria-hidden="true"
+        >
+          <path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189z" />
+        </svg>
       </a>
 
       <ButtonLink
-        href="https://app.peal.social/onboarding/welcome"
+        href="https://app.peal.social/login"
         variant="primary"
         size="sm"
-        class="h-[34px] gap-[6px] border-0 px-4 text-[15.04px] leading-none font-medium tracking-[-0.02em]"
+        class="ml-1 h-[34px] gap-[6px] border-0 px-4 text-[15.04px] leading-none font-medium tracking-[-0.02em]"
       >
-        Start for free
+        Dashboard
       </ButtonLink>
     </div>
 
     <!-- Mobile Controls -->
-    <div class="flex items-center gap-1 lg:hidden">
-      <button
-        type="button"
-        data-search-trigger
+    <div class="flex items-center gap-3 lg:hidden">
+      <a
+        href="https://github.com/peal-social/peal"
+        target="_blank"
+        rel="noopener noreferrer"
         data-slot="icon-button"
-        aria-label="Search documentation and site"
-        class="border-border bg-surface-subtle text-muted-foreground hover:text-foreground focus-visible:ring-peal-blue-accent relative inline-flex size-9 cursor-pointer items-center justify-center rounded-full border transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] after:absolute after:-inset-1.5 after:content-[''] focus-visible:ring-2 focus-visible:outline-none"
+        aria-label="Peal on GitHub"
+        class="border-border bg-surface-subtle text-muted-foreground hover:text-foreground focus-visible:ring-peal-blue-accent relative inline-flex size-9 items-center justify-center rounded-full border transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] after:absolute after:-inset-1.5 after:content-[''] focus-visible:ring-2 focus-visible:outline-none"
       >
-        <Icon name="search" size={16} />
-      </button>
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="currentColor"
+          aria-hidden="true"
+        >
+          <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12" />
+        </svg>
+      </a>
+
+      <a
+        href="https://discord.gg/VBZ5pPT9ss"
+        target="_blank"
+        rel="noopener noreferrer"
+        data-slot="icon-button"
+        aria-label="Join Peal Discord"
+        class="border-border bg-surface-subtle text-muted-foreground hover:text-foreground focus-visible:ring-peal-blue-accent relative inline-flex size-9 items-center justify-center rounded-full border transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] after:absolute after:-inset-1.5 after:content-[''] focus-visible:ring-2 focus-visible:outline-none"
+      >
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="currentColor"
+          aria-hidden="true"
+        >
+          <path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189z" />
+        </svg>
+      </a>
 
       <details data-mobile-menu class="peal-mobile-menu static">
         <summary
@@ -640,7 +609,7 @@ const isPricingActive = activeHref === "/pricing";
         <div
           id="mobile-nav-drawer"
           data-mobile-drawer
-          class="peal-mobile-drawer border-border bg-background/95 absolute inset-x-0 top-full z-50 flex h-[calc(100dvh-70px)] flex-col justify-between overflow-y-auto border-b px-[30px] pt-4 pb-6 backdrop-blur-[20px]"
+          class="peal-mobile-drawer border-border bg-background absolute inset-x-0 top-full z-50 flex h-[calc(100dvh-70px)] flex-col justify-between overflow-y-auto border-b px-[30px] pt-4 pb-6"
         >
           <nav aria-label="Mobile navigation" class="space-y-2.5">
             <details open class="group">
@@ -676,7 +645,7 @@ const isPricingActive = activeHref === "/pricing";
               </summary>
               <div class="border-border mt-1 space-y-1 border-l pb-3 pl-4">
                 <p class="text-muted-foreground px-2 pt-2 text-xs font-medium tracking-[-0.02em]">
-                  Stage
+                  For your team
                 </p>
                 {solutionsStage.map((item) => (
                   <HeaderMobileLink
@@ -687,13 +656,14 @@ const isPricingActive = activeHref === "/pricing";
                   />
                 ))}
                 <p class="text-muted-foreground px-2 pt-3 text-xs font-medium tracking-[-0.02em]">
-                  SDK
+                  For your code
                 </p>
                 {solutionsSdk.map((item) => (
                   <HeaderMobileLink
                     href={item.href}
                     icon={item.icon}
                     label={item.label}
+                    active={activeHref === item.href}
                   />
                 ))}
               </div>
@@ -737,22 +707,14 @@ const isPricingActive = activeHref === "/pricing";
             </a>
           </nav>
 
-          <div class="border-border mt-6 grid grid-cols-1 gap-2.5 border-t pt-5 sm:grid-cols-2">
+          <div class="border-border mt-6 grid grid-cols-1 gap-2.5 border-t pt-5">
             <ButtonLink
               href="https://app.peal.social/login"
-              variant="secondary"
-              size="md"
-              class="h-[40px] w-full gap-[6px] border-0 text-[15.04px] leading-none font-medium tracking-[-0.02em]"
-            >
-              Log in
-            </ButtonLink>
-            <ButtonLink
-              href="https://app.peal.social/onboarding/welcome"
               variant="primary"
               size="md"
               class="h-[40px] w-full gap-[6px] border-0 text-[15.04px] leading-none font-medium tracking-[-0.02em]"
             >
-              Start for free
+              Dashboard
             </ButtonLink>
           </div>
         </div>
@@ -773,15 +735,6 @@ const isPricingActive = activeHref === "/pricing";
   .peal-nav-panel[data-open="true"] {
     animation: peal-nav-panel-in 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
-
-  .peal-nav-status-ready {
-    color: #047857;
-  }
-
-  :global(.dark) .peal-nav-status-ready {
-    color: #4cc38a;
-  }
-
   .peal-hamburger-bar {
     position: absolute;
     right: 0;
@@ -903,10 +856,6 @@ const isPricingActive = activeHref === "/pricing";
       "[data-desktop-mega-nav]"
     );
 
-    const searchTriggers = document.querySelectorAll<HTMLButtonElement>(
-      "[data-search-trigger]"
-    );
-
     let savedOverflow = "";
 
     const syncMenuState = (): void => {
@@ -940,17 +889,6 @@ const isPricingActive = activeHref === "/pricing";
         menu.querySelector<HTMLElement>("summary")?.focus();
       }
     };
-
-    for (const trigger of searchTriggers) {
-      trigger.addEventListener(
-        "click",
-        () => {
-          closeMobileMenu(false);
-          window.dispatchEvent(new CustomEvent("peal:open-search"));
-        },
-        { signal }
-      );
-    }
 
     // Optional Crisp live chat hook when window.$crisp is present
     for (const supportLink of document.querySelectorAll<HTMLAnchorElement>(

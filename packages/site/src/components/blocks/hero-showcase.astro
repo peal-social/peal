@@ -1,6 +1,7 @@
 ---
 import type { PealIconName } from "@peal/ui/tokens";
 
+import AsciiField from "../primitives/ascii-field.astro";
 import ButtonLink from "../primitives/button-link.astro";
 import Icon from "../primitives/icon.astro";
 
@@ -68,24 +69,23 @@ const proofCells = proofItems.map((item, idx) => {
 <section class="border-border bg-background relative w-full overflow-x-clip border-b">
   <div class="border-border relative mx-auto max-w-[1180px] border-x">
     <!-- Upper Hero Stage (Monitor 870px total fold w/ 70px sticky header: 710px stage + 90px strip) -->
-    <div class="relative flex min-h-[640px] flex-col items-center justify-start overflow-hidden px-5 pt-[96px] pb-[88px] text-center sm:min-h-[710px] sm:pt-[148px] sm:pb-[88px]">
-      <!-- 71px dashed architectural hairline grid with bottom 60% vertical fade (shared site.css) -->
+    <div class="relative z-20 flex min-h-[640px] flex-col items-center justify-start px-5 pt-[96px] pb-[88px] text-center sm:min-h-[710px] sm:pt-[148px] sm:pb-[88px]">
+      <!-- Clipped decorative background stage so interactive popovers above never clip -->
       <div
         aria-hidden="true"
-        class="monitor-grid-fade pointer-events-none absolute inset-0"
-      ></div>
+        class="pointer-events-none absolute inset-0 overflow-hidden"
+      >
+        <!-- Subtle ambient optical underglow tuned to Peal Blue / Lavender / Yellow (shared site.css) -->
+        <div class="monitor-hero-prism absolute inset-0 opacity-30"></div>
 
-      <!-- Luminous optical refraction horizon tuned to Peal Blue / Lavender / Yellow (shared site.css) -->
-      <div
-        aria-hidden="true"
-        class="monitor-hero-prism pointer-events-none absolute inset-0"
-      ></div>
+        <!-- Fluid ASCII light-field: Social, Ads & Analytics streams converging into one infrastructure horizon -->
+        <AsciiField variant="horizon" />
 
-      <!-- Frosted backdrop-blur readability pocket (780x424, lets prism breathe softly behind text) -->
-      <div
-        aria-hidden="true"
-        class="pointer-events-none absolute top-[136px] left-1/2 h-[424px] w-full max-w-[780px] -translate-x-1/2 bg-[radial-gradient(66%_58%_at_50%_42%,color-mix(in_srgb,var(--background)_64%,transparent)_28%,color-mix(in_srgb,var(--background)_20%,transparent)_78%,transparent_100%)] backdrop-blur-[20px] [mask-image:linear-gradient(to_bottom,#000_59%,transparent_94%)]"
-      ></div>
+        <!-- Soft headline & CTA readability pocket kept above the lower horizon so the ASCII waves stay crisp -->
+        <div
+          class="absolute top-[96px] left-1/2 h-[420px] w-full max-w-[780px] -translate-x-1/2 bg-[radial-gradient(68%_62%_at_50%_42%,color-mix(in_srgb,var(--background)_82%,transparent)_34%,color-mix(in_srgb,var(--background)_36%,transparent)_76%,transparent_100%)] backdrop-blur-[12px] [mask-image:radial-gradient(ellipse_66%_62%_at_50%_44%,#000_40%,transparent_100%)]"
+        ></div>
+      </div>
 
       <!-- Hero content renders immediately at opacity: 1 (LCP H1, subtitle, CTAs) -->
       <div class="relative z-10 mx-auto flex w-full max-w-[700px] flex-col items-center gap-10">
@@ -109,12 +109,12 @@ const proofCells = proofItems.map((item, idx) => {
           </a>
         )}
 
-        <div class="flex w-full max-w-[640px] flex-col items-center gap-4">
-          <h1 class="text-foreground text-[41.6px] leading-[1.1] font-medium tracking-[-0.02em] text-balance sm:text-[48px]">
+        <div class="flex w-full max-w-[780px] flex-col items-center gap-5">
+          <h1 class="text-foreground text-[40px] leading-[1.06] font-medium tracking-[-0.028em] text-balance sm:text-[56px] lg:text-[64px] lg:leading-[1.03]">
             {title}
           </h1>
 
-          <p class="text-foreground/80 max-w-[640px] text-[18px] leading-[1.3] font-normal tracking-[-0.02em]">
+          <p class="text-foreground/80 max-w-[600px] text-[17px] leading-[1.4] font-normal tracking-[-0.018em] sm:text-[18.5px]">
             {subtitle}
           </p>
         </div>
@@ -130,16 +130,20 @@ const proofCells = proofItems.map((item, idx) => {
             {primaryCta.label}
           </ButtonLink>
 
-          {secondaryCta !== undefined && (
-            <ButtonLink
-              href={secondaryCta.href}
-              external={secondaryCta.external}
-              variant="secondary"
-              size="md"
-              class="h-10 border-0 px-4 text-[15px] leading-none font-medium tracking-[-0.02em]"
-            >
-              {secondaryCta.label}
-            </ButtonLink>
+          {Astro.slots.has("secondary-cta") ? (
+            <slot name="secondary-cta" />
+          ) : (
+            secondaryCta !== undefined && (
+              <ButtonLink
+                href={secondaryCta.href}
+                external={secondaryCta.external}
+                variant="secondary"
+                size="md"
+                class="h-10 border-0 px-4 text-[15px] leading-none font-medium tracking-[-0.02em]"
+              >
+                {secondaryCta.label}
+              </ButtonLink>
+            )
           )}
         </div>
       </div>

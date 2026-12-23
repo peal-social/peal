@@ -1,0 +1,114 @@
+---
+import { mcpToolCount } from "../../lib/marketing-data.ts";
+import FeatureAppWindow from "../blocks/feature-app-window.astro";
+import Icon from "../primitives/icon.astro";
+
+interface ToolCall {
+  readonly input: string;
+  readonly scope: string;
+  readonly tool: string;
+  readonly what: string;
+}
+
+const toolCalls: readonly ToolCall[] = [
+  {
+    input: '{ "key": "ws_northstar" }',
+    scope: "workspace:read",
+    tool: "Peal_WorkspaceConnections_get",
+    what: "Finds your LinkedIn account",
+  },
+  {
+    input: `{ "input": {
+  "workspaceId": "ws_northstar",
+  "postId": "post_winter_blend",
+  "idempotencyKey": "winter_blend",
+  "parts": [{ "text": "Our winter blend is back.", "mediaIds": [] }],
+  "targets": [{ "targetId": "tgt_li", "platform": "linkedin",
+    "socialAccountId": "conn_li_northstar" }]
+} }`,
+    scope: "workspace:write",
+    tool: "Peal_CreatePost_send",
+    what: "Saves the draft",
+  },
+  {
+    input: `{ "input": {
+  "workspaceId": "ws_northstar",
+  "postId": "post_winter_blend",
+  "scheduledAt": "2027-01-12T09:00:00.000Z",
+  "timeZone": "Europe/London"
+} }`,
+    scope: "workspace:publish",
+    tool: "Peal_SchedulePost_send",
+    what: "Schedules it for Tuesday at 09:00",
+  },
+  {
+    input: `{ "input": {
+  "workspaceId": "ws_northstar",
+  "proposalId": "prop_winter_budget",
+  "adAccountId": "ad_meta_northstar",
+  "network": "meta",
+  "kind": "updateBudget",
+  "field": "dailyBudget",
+  "currentValue": "$120/day",
+  "proposedValue": "$140/day",
+  "proposedDailyBudgetCents": 14000,
+  "estimatedDailySpendDeltaCents": 2000,
+  "campaignId": "cmp_winter_retargeting",
+  "linkedPostId": null,
+  "targetRef": "cmp_winter_retargeting",
+  "rationale": "Cost per order has stayed under $14 for two weeks."
+} }`,
+    scope: "ads:propose",
+    tool: "Peal_ProposeAdChange_send",
+    what: "Asks an owner to approve the budget",
+  },
+];
+---
+
+<FeatureAppWindow
+  align="right"
+  flush
+  class="min-h-[400px]"
+  url="api.peal.social/api/mcp"
+  workspaceTag={`${String(mcpToolCount)} tools`}
+>
+  <div class="border-b border-[#1c1c1c] bg-[#060608] px-4 py-5 sm:px-5">
+    <p class="text-[12px] leading-none text-[#8a8a8a]">You ask</p>
+    <p class="mt-3 max-w-[480px] text-[15px] leading-[1.5] tracking-[-0.01em] text-white">
+      Post about the winter blend on LinkedIn next Tuesday at 9. If the winter
+      campaign can take more budget, suggest it.
+    </p>
+  </div>
+
+  <p class="px-4 pt-5 pb-3 text-[12px] leading-none text-[#8a8a8a] sm:px-5">
+    Your agent does the rest
+  </p>
+
+  <div class="divide-y divide-[#1c1c1c] border-t border-[#1c1c1c]">
+    {toolCalls.map((call, index) => (
+      <details name="peal-mcp-call" open={index === 0} class="group">
+        <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-[#0d0d12] focus-visible:ring-2 focus-visible:ring-[#b9a6ff] focus-visible:outline-none focus-visible:ring-inset sm:px-5 [&::-webkit-details-marker]:hidden">
+          <span class="min-w-0">
+            <span class="block text-[13px] leading-[1.4] font-medium tracking-[-0.01em] text-white">
+              {call.what}
+            </span>
+            <span class="block truncate font-mono text-[11px] leading-[1.5] text-[#8a8a8a]">
+              {call.tool}
+            </span>
+          </span>
+          <span class="flex shrink-0 items-center gap-2.5">
+            <span class="hidden font-mono text-[11px] leading-none text-[#b9a6ff] sm:inline">
+              {call.scope}
+            </span>
+            <Icon
+              name="chevronDown"
+              size={14}
+              class="text-[#8a8a8a] transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
+            />
+          </span>
+        </summary>
+        <pre class="overflow-x-auto bg-[#050507] px-4 py-3 font-mono text-[11px] leading-[1.55] text-white/80 sm:px-5"><code>{call.input}</code></pre>
+      </details>
+    ))}
+  </div>
+</FeatureAppWindow>

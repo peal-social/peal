@@ -16,7 +16,7 @@ interface Props {
 }
 
 const {
-  description = "Open-source social media scheduling across 8 networks and safety-first Meta & Google Ads control plane for teams and AI agents.",
+  description = "Peal is the modern marketing infrastructure for teams and agents. Publish to eight social networks, manage Meta and Google Ads, and see what worked.",
   noindex = false,
   ogImage,
   ogType = "website",
@@ -32,7 +32,7 @@ const resolvedOgImage =
 
 const fullTitle =
   title === "Peal"
-    ? "Peal — Social Scheduling & Ads Control Plane"
+    ? "Peal: Turn agents into marketers"
     : `${title} · Peal`;
 ---
 
@@ -116,10 +116,12 @@ const fullTitle =
     <SiteFooter />
     <CommandSearch />
     <script>
-      import { initPealIsometricMotion } from "../lib/motion.ts";
+      import { initPealAsciiFields } from "../lib/ascii-field.ts";
+      import { initPealReveals } from "../lib/motion.ts";
 
       const bootPealMotion = (): void => {
-        initPealIsometricMotion();
+        initPealAsciiFields();
+        initPealReveals();
       };
 
       if (document.readyState === "loading") {

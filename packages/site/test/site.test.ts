@@ -13,7 +13,7 @@ import {
 import { Schema } from "effect";
 
 import { cleanRawMarkdown } from "../src/lib/agent-markdown.ts";
-import { planComparisonRows } from "../src/lib/marketing-data.ts";
+import { mcpToolCount, planComparisonRows } from "../src/lib/marketing-data.ts";
 import {
   classifyDocsSearchSection,
   normalizeSearchSection,
@@ -190,21 +190,21 @@ describe("@peal/site documentation and marketing invariants", () => {
     const free = marketingPricingCards.find((card) => card.tier === "free");
 
     expect(free?.highlights).toContain(
-      "X posts with your own X App (none included)"
+      "X posts with your own X app (none included)"
     );
 
     expect(free?.description).toContain("X with your own X app");
 
     const row = planComparisonRows.find(
-      (item) => item.feature === "Included monthly standard X posts"
+      (item) => item.feature === "X posts per month"
     );
 
     expect(row?.values).toStrictEqual([
-      "0 (BYO X App)",
+      "With your own X app",
       "200",
       "500",
-      "1000",
-      "Unlimited (BYO X App)",
+      "1,000",
+      "With your own X app",
     ]);
   });
 
@@ -265,46 +265,25 @@ describe("@peal/site documentation and marketing invariants", () => {
       "utf-8"
     );
 
-    // `controller` must be declared before referencing `controller.signal`
-    const declPos = indexSource.indexOf(
-      "const controller = new AbortController()"
-    );
-
-    const usePos = indexSource.indexOf("controller.signal");
-
-    expect(declPos).toBeGreaterThan(-1);
-    expect(usePos).toBeGreaterThan(declPos);
-
-    // Python snippet uses Fern snake_case TypedDict keys inside `input={...}`
+    // Python snippet uses the SDK's snake_case keys inside `input={...}`
     expect(indexSource).toContain("input={");
     expect(indexSource).toContain('"workspace_id": "ws_northstar"');
-    expect(indexSource).toContain('"proposed_daily_budget_cents": 15000');
+    expect(indexSource).toContain('"proposed_daily_budget_cents": 14000');
     expect(indexSource).not.toContain('"attribution_window"');
 
-    // TypeScript snippet uses the real CreatePost `{ input: { workspaceId, postId, idempotencyKey, parts, targets } }` shape
-    expect(indexSource).toContain('postId: "post_launch_2026"');
-    expect(indexSource).toContain('idempotencyKey: "launch_2026_12_20"');
+    // TypeScript snippet uses the real CreatePost and SchedulePost inputs
+    expect(indexSource).toContain('postId: "post_winter_blend"');
+    expect(indexSource).toContain('idempotencyKey: "winter_blend"');
+    expect(indexSource).toContain('timeZone: "Europe/London"');
     expect(indexSource).not.toContain('platforms: ["linkedin"');
 
-    // CLI snippet uses real commands from pealCliExpose (not nonexistent auth login / posts create)
-    expect(indexSource).toContain("peal create-post --json");
+    // CLI snippet uses real commands from pealCliExpose
+    expect(indexSource).toContain("peal schedule-post");
     expect(indexSource).toContain(
       "peal workspace-posts get --key ws_northstar"
     );
     expect(indexSource).not.toContain("auth login");
     expect(indexSource).not.toContain("posts create");
-
-    // Agent ledger uses real MCP tool names and Meta Graph API v27.0
-    expect(indexSource).toContain("Peal_WorkspacePosts_get");
-    expect(indexSource).toContain("Peal_CreatePost_send");
-    expect(indexSource).toContain("Peal_WorkspaceAds_get");
-    expect(indexSource).toContain("Peal_ReserveMediaUpload_send");
-    expect(indexSource).toContain("Meta v27.0");
-    expect(indexSource).not.toContain("Peal_ListPosts_query");
-    expect(indexSource).not.toContain("Peal_ValidateDraft_send");
-    expect(indexSource).not.toContain("Peal_GetAdMetrics_query");
-    expect(indexSource).not.toContain("Peal_UploadMedia_send");
-    expect(indexSource).not.toContain("Meta · v26");
 
     // Code tabs implement roving tabindex and ArrowLeft/ArrowRight/Home/End navigation
     expect(codeTabsSource).toContain('tabindex={isFirst ? "0" : "-1"}');
@@ -313,6 +292,64 @@ describe("@peal/site documentation and marketing invariants", () => {
     expect(codeTabsSource).toContain("ArrowRight");
     expect(codeTabsSource).toContain("Home");
     expect(codeTabsSource).toContain("End");
+  });
+
+  it("takes the MCP tool names, scopes, and count on the home page from the server's allowlist", () => {
+    const apiSource = readRepo("packages/domain/src/Apis.api.ts");
+
+    const allowlist =
+      /export const pealMcpExpose = \[(?<items>[\s\S]*?)\]/u.exec(apiSource)
+        ?.groups?.["items"] ?? "";
+
+    const toolNames = [...allowlist.matchAll(/"(?<name>[^"]+)"/gu)].map(
+      (match) => {
+        const name = match.groups?.["name"] ?? "";
+
+        return name.endsWith(".get")
+          ? `Peal_${name.replace(".get", "_get")}`
+          : `Peal_${name}_send`;
+      }
+    );
+
+    expect(toolNames).toHaveLength(mcpToolCount);
+
+    const showcase = readRepo(
+      "packages/site/src/components/showcase/mcp-ledger-window.astro"
+    );
+
+    const shown = [...showcase.matchAll(/Peal_\w+/gu)].map(([name]) => name);
+
+    expect(shown.length).toBeGreaterThan(0);
+    expect(shown.filter((name) => !toolNames.includes(name))).toStrictEqual([]);
+
+    const toolDocs = readRepo(
+      "packages/site/src/content/docs/agents/tools.mdx"
+    );
+
+    for (const row of showcase.matchAll(
+      /scope: "(?<scope>[^"]+)",\s+tool: "(?<tool>[^"]+)"/gu
+    )) {
+      const { scope = "", tool = "" } = row.groups ?? {};
+
+      const docsRow = toolDocs
+        .split("\n")
+        .find((line) => line.includes(`\`${tool}\``));
+
+      expect(docsRow, tool).toContain(`\`${scope}\``);
+    }
+  });
+
+  it("shows plan features only where the server enforces them", () => {
+    const connectRow = planComparisonRows.find(
+      (row) => row.feature === "Links for clients to connect their accounts"
+    );
+
+    const adsRow = planComparisonRows.find(
+      (row) => row.feature === "Ad changes, with owner approval and rollback"
+    );
+
+    expect(connectRow?.values).toStrictEqual([false, false, true, true, true]);
+    expect(adsRow?.values).toStrictEqual([false, true, true, true, true]);
   });
 
   it("preserves table accessibility, self-hosting Postgres defaults, SEO metadata, AI endpoints, blog, and changelog routes", () => {
@@ -900,9 +937,14 @@ describe("@peal/site documentation and marketing invariants", () => {
       expect(source).not.toContain("ClientRouter");
     }
 
-    expect(motionSource).toContain('"visibilitychange"');
+    const asciiFieldSource = readFileSync(
+      path.join(siteRoot, "src/lib/ascii-field.ts"),
+      "utf-8"
+    );
+
+    expect(asciiFieldSource).toContain('"visibilitychange"');
+    expect(asciiFieldSource).toContain("prefers-reduced-motion");
     expect(motionSource).toContain("prefers-reduced-motion");
-    expect(motionSource).toContain('"pageshow"');
     expect(headerSource).toContain('"pageshow"');
   });
 

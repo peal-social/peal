@@ -1,28 +1,321 @@
-# Peal V2 Design System
+---
+name: Peal
+description: The modern marketing infrastructure for teams and agents. Design system.
+colors:
+  obsidian-canvas: "#000000"
+  obsidian-card: "#08080a"
+  obsidian-surface: "#0d0d0d"
+  obsidian-pill: "#1f1f1f"
+  obsidian-hairline: "#1c1c1c"
+  obsidian-hairline-hover: "#2e2e2e"
+  obsidian-ink: "#ffffff"
+  obsidian-ink-muted: "#8a8a8a"
+  paper-canvas: "#ffffff"
+  paper-surface: "#fafafa"
+  paper-pill: "#f0f0f2"
+  paper-hairline: "#e5e5e5"
+  paper-ink: "#09090b"
+  paper-ink-muted: "#666666"
+  signal-cobalt: "#415eee"
+  signal-cobalt-bright: "#6c83f3"
+  signal-cobalt-deep: "#2840bd"
+  signal-cobalt-tint: "#eef1fe"
+  agent-lavender: "#9278f5"
+  agent-lavender-bright: "#b9a6ff"
+  agent-lavender-tint: "#f5f2ff"
+  telemetry-gold: "#ffca00"
+  telemetry-gold-deep: "#e3a800"
+  status-live-dark: "#4cc38a"
+  status-live-light: "#047857"
+typography:
+  display:
+    fontFamily: "Geist, ui-sans-serif, system-ui, -apple-system, sans-serif"
+    fontSize: "3rem"
+    fontWeight: 500
+    lineHeight: 1.1
+    letterSpacing: "-0.02em"
+  headline:
+    fontFamily: "Geist, ui-sans-serif, system-ui, -apple-system, sans-serif"
+    fontSize: "2.2rem"
+    fontWeight: 500
+    lineHeight: 1.2
+    letterSpacing: "-0.02em"
+  headline-sm:
+    fontFamily: "Geist, ui-sans-serif, system-ui, -apple-system, sans-serif"
+    fontSize: "1.875rem"
+    fontWeight: 500
+    lineHeight: 1.2
+    letterSpacing: "-0.02em"
+  title-lg:
+    fontFamily: "Geist, ui-sans-serif, system-ui, -apple-system, sans-serif"
+    fontSize: "1.5rem"
+    fontWeight: 500
+    lineHeight: 1.25
+    letterSpacing: "-0.02em"
+  title:
+    fontFamily: "Geist, ui-sans-serif, system-ui, -apple-system, sans-serif"
+    fontSize: "1.25rem"
+    fontWeight: 500
+    lineHeight: 1.2
+    letterSpacing: "-0.02em"
+  body:
+    fontFamily: "Geist, ui-sans-serif, system-ui, -apple-system, sans-serif"
+    fontSize: "1.125rem"
+    fontWeight: 400
+    lineHeight: 1.35
+    letterSpacing: "-0.02em"
+  body-base:
+    fontFamily: "Geist, ui-sans-serif, system-ui, -apple-system, sans-serif"
+    fontSize: "1rem"
+    fontWeight: 400
+    lineHeight: 1.45
+    letterSpacing: "-0.02em"
+  label:
+    fontFamily: "Geist, ui-sans-serif, system-ui, -apple-system, sans-serif"
+    fontSize: "0.94rem"
+    fontWeight: 500
+    lineHeight: 1
+    letterSpacing: "-0.02em"
+  body-sm:
+    fontFamily: "Geist, ui-sans-serif, system-ui, -apple-system, sans-serif"
+    fontSize: "0.875rem"
+    fontWeight: 400
+    lineHeight: 1.45
+    letterSpacing: "-0.02em"
+  caption:
+    fontFamily: "Geist, ui-sans-serif, system-ui, -apple-system, sans-serif"
+    fontSize: "0.8125rem"
+    fontWeight: 400
+    lineHeight: 1.4
+    letterSpacing: "-0.01em"
+  mono-telemetry:
+    fontFamily: "JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace"
+    fontSize: "0.75rem"
+    fontWeight: 500
+    lineHeight: 1.4
+    letterSpacing: "-0.02em"
+  mono-sm:
+    fontFamily: "JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace"
+    fontSize: "0.6875rem"
+    fontWeight: 500
+    lineHeight: 1.4
+    letterSpacing: "-0.01em"
+  mono-xs:
+    fontFamily: "JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, monospace"
+    fontSize: "0.625rem"
+    fontWeight: 500
+    lineHeight: 1.3
+    letterSpacing: "0.04em"
+rounded:
+  none: "0px"
+  xs: "4px"
+  sm: "6px"
+  md: "12px"
+  lg: "14px"
+  window: "16px"
+  full: "9999px"
+spacing:
+  xs: "6px"
+  sm: "10px"
+  md: "20px"
+  lg: "30px"
+  xl: "60px"
+  section: "100px"
+components:
+  button-primary:
+    backgroundColor: "{colors.obsidian-ink}"
+    textColor: "{colors.obsidian-canvas}"
+    typography: "{typography.label}"
+    rounded: "{rounded.full}"
+    height: "40px"
+    padding: "0 16px"
+  button-primary-light:
+    backgroundColor: "{colors.paper-ink}"
+    textColor: "{colors.paper-canvas}"
+    typography: "{typography.label}"
+    rounded: "{rounded.full}"
+    height: "40px"
+    padding: "0 16px"
+  button-secondary:
+    backgroundColor: "{colors.obsidian-pill}"
+    textColor: "{colors.obsidian-ink}"
+    typography: "{typography.label}"
+    rounded: "{rounded.full}"
+    height: "40px"
+    padding: "0 16px"
+  button-secondary-light:
+    backgroundColor: "{colors.paper-pill}"
+    textColor: "{colors.paper-ink}"
+    typography: "{typography.label}"
+    rounded: "{rounded.full}"
+    height: "40px"
+    padding: "0 16px"
+  button-brand:
+    backgroundColor: "{colors.signal-cobalt}"
+    textColor: "{colors.obsidian-ink}"
+    typography: "{typography.label}"
+    rounded: "{rounded.full}"
+    height: "40px"
+    padding: "0 16px"
+  connect-trigger:
+    backgroundColor: "{colors.obsidian-pill}"
+    textColor: "{colors.obsidian-ink}"
+    typography: "{typography.label}"
+    rounded: "{rounded.full}"
+    height: "40px"
+    padding: "0 14px 0 10px"
+  connect-panel:
+    backgroundColor: "{colors.obsidian-card}"
+    textColor: "{colors.obsidian-ink}"
+    rounded: "{rounded.lg}"
+    padding: "8px"
+    width: "324px"
+  badge-eyebrow:
+    backgroundColor: "transparent"
+    textColor: "{colors.obsidian-ink}"
+    rounded: "{rounded.full}"
+    height: "30px"
+    padding: "0 12px"
+  icon-button:
+    backgroundColor: "{colors.obsidian-surface}"
+    textColor: "{colors.obsidian-ink-muted}"
+    rounded: "{rounded.full}"
+    size: "34px"
+---
 
-Peal V2 shares one cohesive visual identity across the unified Astro 7 site
-(`packages/site`) and the Effect UI webapp (`packages/app`), split cleanly
-through subpath exports in [`packages/ui`](packages/ui):
+# Design System: Peal
 
-- **`@peal/ui/tokens`** ([`packages/ui/src/tokens/peal-mark.ts`](packages/ui/src/tokens/peal-mark.ts) & [`packages/ui/src/tokens/colors.css`](packages/ui/src/tokens/colors.css)): Shared brand mark (`peal-b2-tight.svg`, also at [`.github/logo/peal-mark.svg`](.github/logo/peal-mark.svg)) and core color ramps.
-- **`@peal/ui/marketing`** ([`packages/ui/src/marketing/index.ts`](packages/ui/src/marketing/index.ts)): Developer-first editorial Astro blocks and lightweight Effect UI islands for `packages/site`.
-- **`@peal/ui/app`** ([`packages/ui/src/app/index.ts`](packages/ui/src/app/index.ts)): Ported `effectcn` (`effect/ui/kit` + Tailwind v4) primitives and reusable inset sidebar Effect UI shell for `packages/app`.
+## Overview
 
-## Shared Core Color Ramps
+**Creative North Star: "The Obsidian Control Plane"**
 
-Derived directly from the six isometric facets of [`.github/logo/peal-mark.svg`](.github/logo/peal-mark.svg), extended with light reusable tints:
+Peal's public site speaks as calm, Swiss-engineered marketing infrastructure for teams and AI agents. Every surface is built on absolute chromatic honesty—pure pitch-black (`#000000`) in Dark Mode and pure crisp paper (`#ffffff`) in Light Mode—framed inside a continuous `1180px` hairline rail (`1px` structural borders) with generous negative space so headlines, typed contracts, and real product telemetry breathe without visual friction.
 
-| Family             | `50` (Wash) | `100` (Fill) | `200` (Border) | `400` (Mid) | `500` (Core) | `600` (Deep) | Primary Usage                                                          |
-| ------------------ | ----------- | ------------ | -------------- | ----------- | ------------ | ------------ | ---------------------------------------------------------------------- |
-| **Blue (`brand`)** | `#eef1fe`   | `#dbe2fd`    | `#c3cffc`      | `#6c83f3`   | `#415eee`    | `#2840bd`    | Primary CTA, focus rings, active nav, scheduled posts, organic series  |
-| **Lavender**       | `#f5f2ff`   | `#e8e1ff`    | `#dcd2ff`      | `#cbbdff`   | `#b9a6ff`    | `#9278f5`    | AI/MCP badges, in-review states, paid-ads washes, paid series          |
-| **Yellow (`sun`)** | `#fffbeb`   | `#fff3c4`    | `#ffe899`      | `#ffd84d`   | `#ffca00`    | `#e3a800`    | Pre-flight reach warnings, ad spend-cap alerts, token-expiring notices |
+Color and motion are treated as live telemetry, never wallpaper. Roughly ninety percent of every viewport stays austere monochrome, reserving Peal's three signature brand signals—**Signal Cobalt** (Social publishing), **Agent Lavender** (AI agents, MCP & Ads Change Sheets), and **Telemetry Gold** (analytics crests & pre-flight guardrails)—for fluid volumetric ASCII light-fields, still ASCII artwork, and interactive focus/status cues.
 
-## Webapp Navigation & Ergonomics
+Decorative clutter is explicitly banned: no 10×10px corner registration squares, no 71px dashed background grid squares, no dark checkerboard moiré in Light Mode, no literal clipart icons inside ASCII fields, and no fabricated testimonials or customer logos.
 
-- **5 top-level workspace nav items:** `Publish` (List & Calendar views + Compose) · `Media` · `Analytics` · `Ads` · `Settings`.
-- **Grouped settings navigation:**
-  - **Workspace:** `General` · `Connections` · `Members` · `Billing` · `Security`.
-  - **Developers:** `API Keys` · `OAuth` · `MCP` · `Webhooks` · `Logs`.
-  - **Account (`/account/settings/*`):** `General` · `Security` · `Appearance` · `Notifications`.
-- **Light, dark, and system themes:** Calm neutral zinc foundation driven by semantic CSS custom properties (`:root` + `.dark` in [`packages/ui/src/tokens/colors.css`](packages/ui/src/tokens/colors.css)), zero raw HTML injection, zero React dependencies.
+**Key Characteristics:**
+
+- Continuous `1180px` architectural `border-x` rail unifying header, hero, feature stages, grids, and footer.
+- Strict polarity between zero-radius (`0px`) structural grid cells and full-pill (`9999px`) interactive controls.
+- True dark/light inversion with vivid Peal Blue, Lavender, and Gold ASCII light-fields and artwork calibrated independently for `#000000` and `#ffffff`.
+- Crisp `Geist` Weight 500 typography paired with `JetBrains Mono` (`tabular-nums`) for contracts, commands, and telemetry.
+- Zero-dependency, `IntersectionObserver`-paused fluid ASCII canvases and vanilla `motion` reveals honoring `prefers-reduced-motion: reduce`.
+
+## Colors
+
+Austere pure-black and pure-white structural surfaces punctuated surgically by three semantic Peal brand signals derived from `.github/logo/peal-mark.svg`.
+
+### Primary
+
+- **Signal Cobalt** (`#415eee`): Canonical brand blue for Light Mode ASCII social streams, brand CTA fills, and focus accents.
+- **Signal Cobalt Bright** (`#6c83f3`): Dark-mode legible blue for Obsidian ASCII streams, live status readouts, throughput chart strokes, and active links.
+- **Signal Cobalt Deep** (`#2840bd`): High-contrast hover fill for brand buttons and WCAG-safe Light Mode link/pill text.
+
+### Secondary
+
+- **Agent Lavender** (`#9278f5`): Light Mode lavender for ASCII convergence ridges, and agent-routing washes.
+- **Agent Lavender Bright** (`#b9a6ff`): Dark Mode luminous lavender for Obsidian ASCII convergence waves, pending Change Sheet status, and MCP highlights.
+
+### Tertiary
+
+- **Telemetry Gold** (`#ffca00`): Dark Mode beacon gold for Obsidian ASCII analytics streams, `HumanSessionRequired` approval gates, and X `$0.20` guardrail warnings.
+- **Telemetry Gold Deep** (`#e3a800`): Light Mode radiant gold for pure-white ASCII analytics ridges and warning accents—never muddy brown.
+
+### Neutral
+
+- **Obsidian Canvas** (`#000000`): Default Dark Mode page background and flush feature app window interior.
+- **Obsidian Card** (`#08080a`): Dark Mode elevated popover surface (`Connect Peal` menu).
+- **Obsidian Surface** (`#0d0d0d`): Subtle recessed Dark Mode hover surface, navbar icon buttons, and segmented theme track.
+- **Obsidian Pill** (`#1f1f1f`): Dark Mode secondary button fill and active segmented control pill.
+- **Obsidian Hairline** (`#1c1c1c`): Continuous `1px` structural rail, row dividers, and control borders in Dark Mode (elevating to `#2e2e2e` on hover).
+- **Obsidian Ink & Muted** (`#ffffff` / `#8a8a8a`): Primary high-contrast Dark Mode headlines and calm secondary copy.
+- **Paper Canvas & Surfaces** (`#ffffff` / `#fafafa` / `#f0f0f2`): Pure-white Light Mode canvas, subtle hover fill, and secondary pill surface.
+- **Paper Hairline & Ink** (`#e5e5e5` / `#09090b` / `#666666`): Clean Light Mode `1px` structural borders, crisp ink, and readable muted prose.
+
+### Named Rules
+
+**The Signal-Not-Wallpaper Rule.** Keep ~90% of every section pure monochrome (`#000000`/`#ffffff` + neutral hairlines) and apply Signal Cobalt, Agent Lavender, and Telemetry Gold only to encode domain meaning—Social, Agents/Ads, and Analytics/Guardrails.
+
+**The Pure Canvas Parity Rule.** Light Mode is never an inverted afterthought with dark mud or low-opacity dark gradients: replace dark obsidian prisms and dark checkerboard dithers with airy brand washes (`#eef1fe`, `#f5f2ff`, `#fffbeb`) and full-saturation Peal brand inks (`#415eee`, `#9278f5`, `#e3a800`) on `#ffffff`.
+
+## Typography
+
+**Display & Body Font:** `Geist` (`ui-sans-serif, system-ui, -apple-system, sans-serif`) — tight `-0.02em` optical tracking and balanced Weight `500` display authority without heavy geometric bloat.
+**Mono / Telemetry Font:** `JetBrains Mono` (`ui-monospace, SFMono-Regular, Menlo, monospace`) — razor-crisp technical clarity for CLI commands, MCP endpoints, pricing/rate-card metrics (`tabular-nums`), and fluid ASCII light-fields.
+
+### Hierarchy
+
+- **Display** (`500`, `48px` desktop / `41.6px` mobile, `1.1` line-height, `-0.02em` tracking, `text-balance`): Hero `<h1>` statements; always render immediately at `opacity: 1` for zero LCP delay.
+- **Headline** (`500`, `35.2px` desktop / `30px` mobile, `1.2` line-height, `-0.02em` tracking): Section headers and closing Radar CTA titles.
+- **Title** (`500`, `20px–24px`, `1.2` line-height, `-0.02em` tracking): Feature split headings, two-tone editorial statements, and footer update banners.
+- **Body** (`400`, `18px` hero/lead / `16px` standard, `1.3–1.5` line-height, `-0.02em` tracking): Hero subtitles, feature descriptions, and FAQ answers.
+- **Label** (`500`, `15.04px`, `1.0` line-height, `-0.02em` tracking): Primary nav items, pill CTAs, and action links.
+- **Telemetry Mono** (`500`, `10px–13px`, `1.4` line-height, `tabular-nums`): Badges, agent execution ledger rows, proof strip labels, and ASCII canvas glyphs (`9.5px–12.5px`).
+
+## Layout
+
+- **Architectural Rail:** Every section sits inside a centered `max-w-[1180px]` container bounded by continuous `1px` `border-x` hairlines (`#1c1c1c` dark / `#e5e5e5` light) and separated horizontally by `1px` `border-b` rules. Keep `overflow-x-clip` on `<main>` and `<section>` so `position: sticky` works reliably without horizontal scroll.
+- **Header & Fold Geometry:** `70px` sticky blurred header (`backdrop-blur-[20px]`), `710px` desktop (`640px` mobile) hero stage with `148px` top padding (`96px` mobile), anchored by a flush `90px` 6-cell proof strip (`lg:grid-cols-[360px_1fr]`).
+- **Feature Split Bands:** Alternating `1180×500px` split bands (`min-[810px]:grid-cols-[360px_1fr]` for `window-right`, flipped to `grid-cols-[1fr_360px]` for `window-left`) pairing a sticky `300px` copy column with an `820px` fluid ASCII stage and flush pure-black app window.
+- **Section Rhythm:** Standard interior cell padding is `30px` (`20px` on small viewports), section headers breathe with `100px` vertical padding, and editorial manifesto statements open up to `160px–200px` vertical padding.
+- **Breakpoints:** `640px` (`sm`), `768px` (`md`), `810px` (feature split & 3-column card threshold), `1024px` (`lg`, desktop mega-navbar), `1200px` (full 4-column comparison table).
+
+## Elevation & Depth
+
+Depth comes from crisp `1px` hairline divisions, translucent blurred overlays (`backdrop-blur-[20px]`), and layered atmospheric ASCII light-fields rather than heavy card drop shadows.
+
+### Shadow Vocabulary
+
+- **Mega-Nav & Popover Elevation (Dark):** `0 24px 64px rgb(0 0 0 / 0.65)` — used exclusively on floating header mega-panels and the `Connect Peal` dropdown over obsidian canvases.
+- **Mega-Nav & Popover Elevation (Light):** `0 24px 64px rgb(0 0 0 / 0.14)` — soft architectural lift for floating menus on pure white.
+- **Flat Structural Cells:** `box-shadow: none` — all grid cells, proof tiles, stats, pricing columns, and FAQ rows sit completely flat inside `1px` hairlines.
+
+### Named Rules
+
+**The Hairline-Over-Drop-Shadow Rule.** Never add drop shadows or floating rounded cards inside the `1180px` grid; reserve elevation shadows strictly for transient interactive overlays (mega-nav dropdowns and `Connect Peal`).
+
+## Shapes
+
+- **Structural Cells (`0px` radius):** All section containers, proof tiles, stats cells, benefit columns, platform matrix tiles, and FAQ accordion rows meet at sharp `0px` right angles along shared `1px` borders.
+- **Interactive Controls (`9999px` full pill):** Every button, announcement badge, eyebrow pill, icon button (GitHub, Discord), and segmented theme toggle uses full-pill geometry (`rounded-full`).
+- **Floating Panels & Mini Badges (`6px–14px` radius):** Icon badges inside menus use `6px–7px` corners, menu item hover rows use `8px`, and floating `Connect Peal` dropdown containers use `14px` rounded frames.
+- **Flush App Windows (`16px` inner corner only):** Feature preview windows clip flush against their outer stage rail, rounding only the single interior corner (`rounded-tl-[16px]` when right-aligned, `rounded-tr-[16px]` when left-aligned).
+
+## Components
+
+- **Primary Pill Button** — High-contrast monochrome anchor for decisive actions (`Start for free`, `Dashboard`). Full pill (`9999px`), `40px` hero height / `34px` header height, `0 16px` padding; `#ffffff` fill with `#000000` ink in Dark Mode, inverting cleanly to `#09090b` fill with `#ffffff` ink in Light Mode; `0.90` hover opacity, `scale(0.98)` active press, `2px` Signal Cobalt focus ring (`2px` offset).
+- **Secondary Pill Button** — Quiet neutral companion for non-primary actions. Full pill (`9999px`), `40px` height, `#1f1f1f` fill in Dark Mode / `#f0f0f2` fill in Light Mode, shifting to accent surface on hover with identical `2px` cobalt focus ring.
+- **Connect Peal Agent Dropdown** — Signature hero control replacing static self-host links for AI-native teams. Trigger pill (`40px` height, `0 14px 0 10px` padding) displays an overlapping 3-agent micro-logo cluster (Claude, Cursor, Codex) beside `Connect your agent` and a rotating chevron. Opens an unclipped `324px` (`300px` mobile) `14px`-radius frosted card (`#08080a` dark / `#ffffff` light) listing Claude Code, Cursor and VS Code (install deeplinks), and Codex, each with a copy button, and a 2-column footer (`API and SDKs`, `Any other app`).
+- **Top Navigation Bar** — `70px` sticky frosted bar (`80%` canvas + `backdrop-blur-[20px]`) inside the `1180px` rail: Peal mark + `PEAL` wordmark on the left, 4 clean links (`Product`, `Solutions`, `Resources` mega-menus + `Pricing`) centered, and circular `34px` GitHub + Discord icon links beside the `Dashboard` pill (`/login`) on the right—no top search bar, no separate text login link.
+- **Eyebrow & Telemetry Badges** — Pill-shaped metadata tags (`30px` height for section eyebrows, `21px` chip for `NEW` / `MCP` / `1-click` / `OAuth` labels) with subtle `1px` borders or glass tint and crisp `JetBrains Mono` typography.
+- **Fluid ASCII Light-Field Canvas** — Signature background infrastructure shader driven by 4 Nano Banana volumetric light-sculptures (`converging-streams`, `analytics-terrain`, `orbital-wings`, `diagonal-stream`) rendered via bilinear wave advection onto a DPR-scaled 30fps `<canvas aria-hidden="true">` with a pure Swiss micro-ramp (`· . : ; - ~ = + * #`) and 6 smooth opacity tiers. Mounts in `HeroShowcase` (`horizon`), `EditorialStatement` (`manifesto-wings`), `FeatureSplitBand` (`stream-social` / `stream-ads` / `stream-agents`), `RadarCta` (`radar-wings`), and marketing `PageHero` (`subpage-horizon`, disabled on `/legal`). Automatically pauses offscreen (`IntersectionObserver`), in hidden tabs, and renders a crisp static frame under `prefers-reduced-motion: reduce`.
+- **ASCII Artwork** — The one illustration style on the site. `ascii-art.astro` draws a still motif (paper plane, robot, shield, one per network) from `packages/site/src/lib/docs-art.json` as real text: 60 glyphs by 36 rows, one layer per tone, in the same glyph ramp as the light-field canvas and the app's sign-in screen. It heads every docs page and illustrates the home page grids, product menu, blog, changelog, and 404. Set `size` between `3px` and `11px`; never recolor, crop, or animate it, and never pair it with a vector illustration of the same idea.
+
+## Voice
+
+- The headline is **Turn agents into marketers**. The line under it is **Peal is the modern marketing infrastructure for teams and agents.** Use both word for word.
+- Write to one reader, as "you". Say what they can do, then how Peal helps. Short, plain sentences in sentence case.
+- Use the words on the screen ("Rollback", "Live verified", "Remove links for X"). Keep code names such as `HumanSessionRequired` for docs, code samples, and the demos that show them.
+- Check every claim in the code that does the work before you publish it. If a number can come from `@peal/ui/marketing`, import it. Example data is invented and uses Northstar Coffee.
+- No customer quotes, logos, usage numbers, or rankings that don't exist.
+
+## Do's and Don'ts
+
+### Do:
+
+- **Do** keep every section framed inside the `1180px` `border-x` hairline rail with `0px`-radius structural cells and `9999px` full-pill interactive controls.
+- **Do** preserve pure `#000000` Dark Mode and pure `#ffffff` Light Mode breathing space behind hero headlines (`opacity: 1` immediately for zero LCP regression).
+- **Do** use Peal's three canonical signals semantically in both themes—Signal Cobalt (`#415eee` / `#6c83f3`) for Social, Agent Lavender (`#9278f5` / `#b9a6ff`) for Agents & Ads, and Telemetry Gold (`#e3a800` / `#ffca00`) for Analytics & Guardrails.
+- **Do** use `IntersectionObserver` pausing, `prefers-reduced-motion: reduce` static fallbacks, and live Light/Dark theme reactivity on every ASCII light-field canvas.
+- **Do** keep the `Connect Peal` dropdown cleanly unclipped above adjacent sections by clipping only the decorative background wrapper (`overflow-hidden`) while leaving the interactive hero stage `overflow-visible`.
+
+### Don't:
+
+- **Don't** add 10×10px corner registration squares (`CornerNodes` / `.monitor-corner-node`) or 71px dashed background grid squares (`.monitor-grid-*`) anywhere on the site.
+- **Don't** render dark checkerboard dither masks (`.monitor-dither-mask`) or dark navy linear gradients in Light Mode—use airy white-tinted Peal washes instead.
+- **Don't** add vector, isometric, or stock illustrations. If a page needs a picture, use ASCII artwork or the product itself.
+- **Don't** use chunky/noisy ASCII characters (`@`, `%`, `&`, `x`) or literal cartoon clipart icons inside ASCII light-fields.
+- **Don't** add fabricated testimonials, customer logos, search triggers in the top navbar, or unverified claims.
+- **Don't** place ASCII background animations behind dense data tables, pricing comparison matrices, docs prose, or legal pages.

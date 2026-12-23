@@ -1,0 +1,200 @@
+---
+import FeatureAppWindow from "../blocks/feature-app-window.astro";
+import Icon from "../primitives/icon.astro";
+
+const rows = [
+  { label: "Campaign", value: "Winter retargeting" },
+  { label: "Suggested by", value: "Claude" },
+  { label: "Daily cap on this account", value: "$500" },
+] as const;
+---
+
+<FeatureAppWindow
+  align="left"
+  flush
+  class="min-h-[400px]"
+  url="app.peal.social/ads"
+  workspaceTag="Northstar Coffee"
+>
+  <peal-ads-demo class="block" data-state="pending">
+    <div class="flex items-center justify-between gap-3 border-b border-[#1c1c1c] px-4 py-3.5 sm:px-5">
+      <span class="text-[13px] leading-none font-medium tracking-[-0.01em] text-white">
+        Meta Ads
+      </span>
+      <span class="peal-ads-status rounded-full border px-2.5 py-1 text-[11px] leading-none font-medium">
+        <span data-show="pending">Pending approval</span>
+        <span data-show="verified">Live verified</span>
+        <span data-show="rolledBack">Rolled back</span>
+      </span>
+    </div>
+
+    <div class="border-b border-[#1c1c1c] bg-[#060608] px-4 py-6 sm:px-5">
+      <p class="text-[12px] leading-none text-[#8a8a8a]">Daily budget</p>
+      <p class="mt-3 flex items-center gap-3 text-[28px] leading-none font-medium tracking-[-0.03em] tabular-nums">
+        <span class="peal-ads-current">$120</span>
+        <Icon name="arrowRight" size={18} class="text-[#8a8a8a]" />
+        <span class="peal-ads-proposed">$140</span>
+      </p>
+      <p class="mt-4 max-w-[440px] text-[14px] leading-[1.5] tracking-[-0.01em] text-white/80">
+        “Cost per order has stayed under $14 for two weeks, and the campaign
+        runs out of budget by early evening.”
+      </p>
+    </div>
+
+    <dl class="divide-y divide-[#1c1c1c] text-[13px] tracking-[-0.01em]">
+      {rows.map((row) => (
+        <div class="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
+          <dt class="text-[#8a8a8a]">{row.label}</dt>
+          <dd class="text-white tabular-nums">{row.value}</dd>
+        </div>
+      ))}
+    </dl>
+
+    <p
+      data-ads-refusal
+      hidden
+      class="border-t border-[#ffca00]/30 bg-[#ffca00]/10 px-4 py-3 text-[13px] leading-[1.5] tracking-[-0.01em] text-[#ffca00] sm:px-5"
+    >
+      Refused with <code class="font-mono text-[12px]">HumanSessionRequired</code>.
+      Only an owner who is signed in to Peal can approve an ad change.
+    </p>
+
+    <div class="flex flex-wrap items-center justify-between gap-3 border-t border-[#1c1c1c] px-4 py-4 sm:px-5">
+      <p class="text-[12px] leading-[1.4] tracking-[-0.01em] text-[#8a8a8a]">
+        <span data-show="pending">Nothing changes until an owner approves</span>
+        <span data-show="verified">Peal read the campaign back from Meta: $140</span>
+        <span data-show="rolledBack">Back to $120 a day</span>
+      </p>
+
+      <div class="flex items-center gap-2">
+        <button
+          type="button"
+          data-ads-agent
+          data-show="pending"
+          class="cursor-pointer rounded-full border border-[#2e2e2e] px-3.5 py-2 text-[12px] leading-none font-medium tracking-[-0.02em] text-white transition-colors hover:bg-[#1f1f1f] focus-visible:ring-2 focus-visible:ring-[#b9a6ff] focus-visible:outline-none"
+        >
+          Approve as the agent
+        </button>
+        <button
+          type="button"
+          data-ads-next
+          class="cursor-pointer rounded-full bg-white px-3.5 py-2 text-[12px] leading-none font-medium tracking-[-0.02em] text-black transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-[#b9a6ff] focus-visible:outline-none"
+        >
+          <span data-show="pending">Approve as an owner</span>
+          <span data-show="verified">Rollback</span>
+          <span data-show="rolledBack">Start again</span>
+        </button>
+      </div>
+    </div>
+
+    <span class="sr-only" aria-live="polite" data-ads-live></span>
+  </peal-ads-demo>
+</FeatureAppWindow>
+
+<style>
+  [data-state="pending"] [data-show]:not([data-show~="pending"]),
+  [data-state="verified"] [data-show]:not([data-show~="verified"]),
+  [data-state="rolledBack"] [data-show]:not([data-show~="rolledBack"]) {
+    display: none;
+  }
+
+  .peal-ads-status {
+    border-color: rgb(185 166 255 / 0.4);
+    background-color: rgb(146 120 245 / 0.15);
+    color: #b9a6ff;
+  }
+
+  [data-state="verified"] .peal-ads-status {
+    border-color: rgb(76 195 138 / 0.4);
+    background-color: rgb(76 195 138 / 0.15);
+    color: #4cc38a;
+  }
+
+  .peal-ads-current,
+  [data-state="rolledBack"] .peal-ads-proposed {
+    color: #8a8a8a;
+  }
+
+  .peal-ads-proposed {
+    color: #b9a6ff;
+  }
+
+  [data-state="verified"] .peal-ads-proposed {
+    color: #4cc38a;
+  }
+
+  [data-state="rolledBack"] .peal-ads-current {
+    color: #ffffff;
+  }
+
+  [data-state="rolledBack"] .peal-ads-proposed {
+    text-decoration: line-through;
+  }
+</style>
+
+<script>
+  const NEXT_STATE = new Map([
+    ["pending", "verified"],
+    ["verified", "rolledBack"],
+  ]);
+
+  const ANNOUNCEMENT = new Map([
+    ["rolledBack", "Rolled back to $120 a day."],
+    ["verified", "Approved. The campaign is live at $140 a day."],
+  ]);
+
+  class PealAdsDemo extends HTMLElement {
+    private controller: AbortController | null = null;
+
+    connectedCallback(): void {
+      this.controller?.abort();
+      this.controller = new AbortController();
+      const { signal } = this.controller;
+
+      const refusal = this.querySelector<HTMLElement>("[data-ads-refusal]");
+      const live = this.querySelector<HTMLElement>("[data-ads-live]");
+
+      this.querySelector("[data-ads-next]")?.addEventListener(
+        "click",
+        () => {
+          const state =
+            NEXT_STATE.get(this.dataset["state"] ?? "") ?? "pending";
+
+          this.dataset["state"] = state;
+
+          if (refusal !== null) {
+            refusal.hidden = true;
+          }
+
+          if (live !== null) {
+            live.textContent = ANNOUNCEMENT.get(state) ?? "";
+          }
+        },
+        { signal }
+      );
+
+      this.querySelector("[data-ads-agent]")?.addEventListener(
+        "click",
+        () => {
+          if (refusal !== null) {
+            refusal.hidden = false;
+          }
+
+          if (live !== null) {
+            live.textContent = "Refused. An agent can't approve an ad change.";
+          }
+        },
+        { signal }
+      );
+    }
+
+    disconnectedCallback(): void {
+      this.controller?.abort();
+      this.controller = null;
+    }
+  }
+
+  if (customElements.get("peal-ads-demo") === undefined) {
+    customElements.define("peal-ads-demo", PealAdsDemo);
+  }
+</script>

@@ -97,8 +97,6 @@
   --monitor-border-node: #cccccc;
   --monitor-border-hover: #cccccc;
   --monitor-foreground-soft: #18181b;
-  --monitor-grid-line: rgb(0 0 0 / 0.08);
-  --monitor-grid-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='71' height='71' viewBox='0 0 71 71'%3E%3Cpath d='M0.5 0V71M0 0.5H71' stroke='%23e5e5e5' stroke-width='1' stroke-dasharray='4 4' fill='none'/%3E%3C/svg%3E");
   --monitor-grain-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100' viewBox='0 0 100 100'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100' height='100' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
 
   --peal-blue-accent: #2840bd;
@@ -162,8 +160,6 @@
   --monitor-border-node: #2e2e2e;
   --monitor-border-hover: #2e2e2e;
   --monitor-foreground-soft: #f0f0f0;
-  --monitor-grid-line: rgb(255 255 255 / 0.11);
-  --monitor-grid-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='71' height='71' viewBox='0 0 71 71'%3E%3Cpath d='M0.5 0V71M0 0.5H71' stroke='%231c1c1c' stroke-width='1' stroke-dasharray='4 4' fill='none'/%3E%3C/svg%3E");
 
   --peal-blue-accent: #6c83f3;
   --peal-blue-pill-bg: rgb(65 94 238 / 0.2);
@@ -319,49 +315,8 @@
 }
 
 /* ==========================================================================
-   Monitor Architectural System (1180px rail, 71px grid, corner nodes, prisms)
+   Monitor Architectural System (1180px rail & Peal optical prisms)
    ========================================================================== */
-
-/* Signature 71px-pitch dashed architectural hairline grid with bottom 60% fade */
-.monitor-grid-bg {
-  background-image: var(--monitor-grid-svg);
-  background-size: 71px 71px;
-  mask-image: linear-gradient(to bottom, black 0%, black 40%, transparent 100%);
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    black 0%,
-    black 40%,
-    transparent 100%
-  );
-}
-
-.monitor-grid-fade {
-  background-image: var(--monitor-grid-svg);
-  background-size: 71px 71px;
-  opacity: 0.8;
-  mask-image: linear-gradient(to bottom, black 0%, black 40%, transparent 100%);
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    black 0%,
-    black 40%,
-    transparent 100%
-  );
-}
-
-.monitor-grid-radial {
-  background-image: var(--monitor-grid-svg);
-  background-size: 71px 71px;
-  mask-image: radial-gradient(
-    ellipse 85% 75% at 50% 45%,
-    black 35%,
-    transparent 100%
-  );
-  -webkit-mask-image: radial-gradient(
-    ellipse 85% 75% at 50% 45%,
-    black 35%,
-    transparent 100%
-  );
-}
 
 /* Subtle standalone obsidian grain utility */
 .monitor-grain {
@@ -369,17 +324,6 @@
   background-image: var(--monitor-grain-svg);
   background-size: 100px 100px;
   opacity: 0.04;
-}
-
-/* Signature 10x10px hollow registration square at grid intersections */
-.monitor-corner-node {
-  position: absolute;
-  z-index: 6;
-  width: 10px;
-  height: 10px;
-  border: 1px solid var(--border);
-  background-color: var(--background);
-  pointer-events: none;
 }
 
 /* Luminous Monitor optical refraction horizon tuned to Peal Blue / Lavender / Yellow */
@@ -433,7 +377,26 @@
 }
 
 :root:not(.dark) .monitor-hero-prism {
-  opacity: 0.2;
+  background:
+    radial-gradient(
+      58% 36% at 68% 102%,
+      rgb(255 202 0 / 0.24) 0%,
+      rgb(255 202 0 / 0.08) 42%,
+      transparent 72%
+    ),
+    radial-gradient(
+      72% 48% at 50% 106%,
+      rgb(146 120 245 / 0.22) 0%,
+      rgb(185 166 255 / 0.1) 46%,
+      transparent 76%
+    ),
+    radial-gradient(
+      76% 52% at 28% 104%,
+      rgb(65 94 238 / 0.22) 0%,
+      rgb(108 131 243 / 0.08) 46%,
+      transparent 78%
+    );
+  opacity: 0.9;
 }
 
 /* Prismatic diagonal side wings flanking the dark closing Radar CTA aperture */
@@ -549,7 +512,7 @@
     linear-gradient(160deg, #161d4a 0%, #0f102a 54%, #05050a 100%);
 }
 
-/* Crisp pixel-block halftone dither overlay matching Monitor's feature art */
+/* Crisp pixel-block halftone dither overlay matching Monitor's obsidian feature art */
 .monitor-dither-mask {
   background-image: conic-gradient(
     rgb(0 0 0 / 0.58) 90deg,
@@ -560,12 +523,64 @@
   background-size: 6px 6px;
 }
 
-/* Legacy hero aliases preserved for workbench compatibility */
-.peal-welcome-grid {
-  background-image: var(--monitor-grid-svg);
-  background-size: 71px 71px;
+/* Light-mode airy Peal brand washes for FeatureSplitBand stages (zero muddy dark checkerboard) */
+:root:not(.dark) .monitor-dither-mask {
+  opacity: 0;
 }
 
+:root:not(.dark) .monitor-dither-prism-1 {
+  background:
+    radial-gradient(
+      68% 62% at 24% 24%,
+      rgb(65 94 238 / 0.26) 0%,
+      rgb(108 131 243 / 0.1) 48%,
+      transparent 78%
+    ),
+    radial-gradient(
+      52% 48% at 84% 16%,
+      rgb(146 120 245 / 0.18) 0%,
+      transparent 72%
+    ),
+    linear-gradient(150deg, #eef1fe 0%, #f8f9ff 52%, #ffffff 100%);
+  opacity: 0.9;
+}
+
+:root:not(.dark) .monitor-dither-prism-2 {
+  background:
+    radial-gradient(
+      66% 62% at 76% 24%,
+      rgb(255 202 0 / 0.24) 0%,
+      rgb(255 202 0 / 0.08) 46%,
+      transparent 76%
+    ),
+    radial-gradient(
+      64% 58% at 24% 22%,
+      rgb(146 120 245 / 0.24) 0%,
+      rgb(185 166 255 / 0.08) 48%,
+      transparent 76%
+    ),
+    linear-gradient(205deg, #f5f2ff 0%, #fffdf5 52%, #ffffff 100%);
+  opacity: 0.9;
+}
+
+:root:not(.dark) .monitor-dither-prism-3 {
+  background:
+    radial-gradient(
+      68% 62% at 28% 22%,
+      rgb(146 120 245 / 0.26) 0%,
+      rgb(185 166 255 / 0.1) 48%,
+      transparent 76%
+    ),
+    radial-gradient(
+      62% 58% at 76% 26%,
+      rgb(65 94 238 / 0.22) 0%,
+      transparent 74%
+    ),
+    linear-gradient(160deg, #f5f2ff 0%, #f5f7ff 52%, #ffffff 100%);
+  opacity: 0.9;
+}
+
+/* Legacy hero glow preserved for workbench compatibility */
 .peal-welcome-glow {
   background: linear-gradient(
     to bottom,
@@ -606,9 +621,10 @@
   stroke-dasharray: 28 240;
 }
 
-/* Zero-JS [data-copied="true"] icon & label cross-fade */
+/* Zero-JS [data-copied="true"] / [data-copy-error="true"] icon & label cross-fade */
 .peal-copy-icon-default,
-.peal-copy-icon-copied {
+.peal-copy-icon-copied,
+.peal-copy-icon-error {
   transition:
     opacity 150ms var(--ease-peal),
     transform 150ms var(--ease-peal);
@@ -619,12 +635,14 @@
   transform: scale(1);
 }
 
-.peal-copy-icon-copied {
+.peal-copy-icon-copied,
+.peal-copy-icon-error {
   opacity: 0;
   transform: scale(0.75);
 }
 
-[data-copied="true"] .peal-copy-icon-default {
+[data-copied="true"] .peal-copy-icon-default,
+[data-copy-error="true"] .peal-copy-icon-default {
   opacity: 0;
   transform: scale(0.75);
 }
@@ -634,16 +652,34 @@
   transform: scale(1);
 }
 
-.peal-copy-label-copied {
+[data-copy-error="true"] .peal-copy-icon-error {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.peal-copy-label-copied,
+.peal-copy-label-error {
   display: none;
 }
 
-[data-copied="true"] .peal-copy-label-default {
+[data-copied="true"] .peal-copy-label-default,
+[data-copy-error="true"] .peal-copy-label-default {
   display: none;
 }
 
 [data-copied="true"] .peal-copy-label-copied {
   display: inline;
+}
+
+[data-copy-error="true"] .peal-copy-label-error {
+  display: inline;
+}
+
+/* Prevent transient color-transition desync when switching themes */
+.peal-theme-switching *,
+.peal-theme-switching *::before,
+.peal-theme-switching *::after {
+  transition: none !important;
 }
 
 /* Theme toggle single-icon visibility (driven purely by data-theme-mode) */
@@ -803,13 +839,13 @@ peal-theme-toggle[data-theme-mode="dark"] [data-theme-icon="dark"] {
   margin-bottom: 0.35rem;
 }
 
-.docs-prose a {
+.docs-prose a:not(.not-prose a) {
   color: var(--peal-blue-accent);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 
-.docs-prose a:hover {
+.docs-prose a:not(.not-prose a):hover {
   opacity: 0.85;
 }
 
@@ -1111,12 +1147,6 @@ peal-theme-toggle[data-theme-mode="dark"] [data-theme-icon="dark"] {
   font-weight: 500;
 }
 
-/* Minimalist isometric wireframe SVG transform boxes */
-[data-iso-scene] [data-iso-disc] {
-  transform-box: fill-box;
-  transform-origin: center;
-}
-
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -1127,7 +1157,8 @@ peal-theme-toggle[data-theme-mode="dark"] [data-theme-icon="dark"] {
   }
 
   .peal-copy-icon-default,
-  .peal-copy-icon-copied {
+  .peal-copy-icon-copied,
+  .peal-copy-icon-error {
     transition: none;
   }
 }

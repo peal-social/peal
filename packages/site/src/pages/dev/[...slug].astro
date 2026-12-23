@@ -26,6 +26,7 @@ import SectionHeader from "../../components/blocks/section-header.astro";
 import StatsGrid from "../../components/blocks/stats-grid.astro";
 import StepsGrid from "../../components/blocks/steps-grid.astro";
 import Accordion from "../../components/primitives/accordion.astro";
+import AsciiArt from "../../components/primitives/ascii-art.astro";
 import Badge from "../../components/primitives/badge.astro";
 import BeforeAfter from "../../components/primitives/before-after.astro";
 import ButtonLink from "../../components/primitives/button-link.astro";
@@ -35,13 +36,8 @@ import CodeTabs from "../../components/primitives/code-tabs.astro";
 import CopyButton from "../../components/primitives/copy-button.astro";
 import Icon from "../../components/primitives/icon.astro";
 import ThemeToggle from "../../components/primitives/theme-toggle.astro";
-import IsoAdsChangeSheet from "../../components/visuals/iso-ads-change-sheet.astro";
-import IsoAgencyReview from "../../components/visuals/iso-agency-review.astro";
-import IsoMcpBridge from "../../components/visuals/iso-mcp-bridge.astro";
-import IsoMediaVault from "../../components/visuals/iso-media-vault.astro";
-import IsoPublishingStack from "../../components/visuals/iso-publishing-stack.astro";
-import IsoSelfHostContainers from "../../components/visuals/iso-self-host-containers.astro";
 import BaseLayout from "../../layouts/base-layout.astro";
+import { editorialArt } from "../../lib/docs-art.ts";
 import {
   legalHubItems,
   marketingFaqItems,
@@ -77,30 +73,20 @@ const sampleBlogPost = {
   ],
   category: "releases",
   description:
-    "How Peal combines 8-network pre-flight publishing, human-approved Ads Change Sheets, and Remote MCP in one open-source stack.",
+    "What's in Peal V2 and why we built it this way.",
   publishedAt: new Date("2026-12-16T00:00:00Z"),
   readingMinutes: 5,
   slug: "introducing-peal-v2-control-plane",
   tags: ["releases", "mcp", "ads"],
-  title: "Introducing Peal V2: Social & Ads Control Plane",
+  title: "Introducing Peal V2: turn agents into marketers",
   visual: "ads" as const,
 };
 
-const samplePlatformIcons = new Map<string, PealIconName>([
-  ["bluesky", "globe"],
-  ["facebook", "users"],
-  ["instagram", "camera"],
-  ["linkedin", "building2"],
-  ["threads", "hash"],
-  ["tiktok", "megaphone"],
-  ["x", "terminal"],
-  ["youtube", "appWindow"],
-]);
 ---
 
 <BaseLayout
   title={isTokensPage ? "Design Tokens Workbench (Dev)" : "Pluggable Blocks Workbench (Dev)"}
-  description="Dev-only visual workbench showcasing Peal's Monitor-pattern plug-anywhere marketing blocks, primitives, and isometric visuals."
+  description="Dev-only visual workbench showcasing Peal's Monitor-pattern plug-anywhere marketing blocks, primitives, and ASCII artwork."
   noindex={true}
 >
   {isTokensPage ? (
@@ -108,7 +94,7 @@ const samplePlatformIcons = new Map<string, PealIconName>([
       <PageHero
         eyebrow="Dev Workbench · Not Emitted In Prod"
         title="Monitor Obsidian Tokens"
-        subtitle="Geist Medium typography, #000000 obsidian surfaces, #1c1c1c 1180px architectural rails, corner nodes, and WCAG AA Peal Blue / Lavender / Yellow accents."
+        subtitle="Geist Medium typography, #000000 obsidian surfaces, #1c1c1c 1180px architectural rails, and WCAG AA Peal Blue / Lavender / Yellow accents."
       >
         <div class="flex flex-wrap items-center justify-center gap-3">
           <ButtonLink href="/dev/components" variant="primary" size="sm">
@@ -118,7 +104,7 @@ const samplePlatformIcons = new Map<string, PealIconName>([
         </div>
       </PageHero>
 
-      <SectionFrame corners innerClass="p-8 space-y-10">
+      <SectionFrame innerClass="p-8 space-y-10">
         <div>
           <SectionHeader
             align="left"
@@ -238,10 +224,10 @@ const samplePlatformIcons = new Map<string, PealIconName>([
       <div id="blocks-stats">
         <StatsGrid
           items={[
-            { icon: "globe", label: "Social networks", value: "8" },
-            { icon: "barChart3", label: "Ad networks", value: "2" },
-            { icon: "bot", label: "MCP tools", value: "17" },
-            { icon: "users", label: "Per-seat tax", value: "$0" },
+            { label: "Social networks", value: "8" },
+            { label: "Ad networks", value: "2" },
+            { label: "MCP tools", value: "17" },
+            { label: "Per-seat tax", value: "$0" },
           ]}
         />
       </div>
@@ -250,10 +236,10 @@ const samplePlatformIcons = new Map<string, PealIconName>([
         eyebrow="Block: benefits-grid.astro"
         title="4-column hairline benefits"
         items={[
-          { description: "Validate 8 platforms pre-flight.", icon: "layers", title: "Pre-flight" },
-          { description: "Human-approved Ads Change Sheets.", icon: "shieldCheck", title: "Ads Safety" },
-          { description: "Remote MCP & Apache-2.0 SDKs.", icon: "bot", title: "Agent Ready" },
-          { description: "2-container Docker self-host.", icon: "server", title: "Self-Host" },
+          { art: "guides/write-and-schedule", description: "Validate 8 platforms pre-flight.", href: "/docs", linkLabel: "Read more", title: "Pre-flight" },
+          { art: "agents/permissions", description: "Human-approved Ads Change Sheets.", href: "/docs", linkLabel: "Read more", title: "Ads Safety" },
+          { art: "agent-quickstart", description: "Remote MCP & Apache-2.0 SDKs.", href: "/docs", linkLabel: "Read more", title: "Agent Ready" },
+          { art: "self-hosting", description: "2-container Docker self-host.", href: "/docs", linkLabel: "Read more", title: "Self-Host" },
         ]}
       />
 
@@ -284,9 +270,9 @@ const samplePlatformIcons = new Map<string, PealIconName>([
         eyebrow="Block: platform-matrix-grid.astro"
         title="4×2 flush platform matrix"
         items={marketingPlatformSpecs.map((spec) => ({
-          badge: spec.textLimit,
-          description: `${spec.followUps} · Max ${spec.maxMedia} media`,
-          icon: samplePlatformIcons.get(spec.id) ?? "globe",
+          art: `platforms/${spec.id}`,
+          description: spec.notes,
+          href: `/docs/platforms/${spec.id}`,
           title: spec.label,
         }))}
         footnote={`Upload caps: ${String(pealMediaUploadLimits.imageMb)} MB / ${String(pealMediaUploadLimits.pdfMb)} MB / ${String(pealMediaUploadLimits.videoGb)} GB`}
@@ -296,9 +282,9 @@ const samplePlatformIcons = new Map<string, PealIconName>([
         eyebrow="Block: steps-grid.astro"
         title="3-column numbered steps"
         items={[
-          { description: "Connect profiles or send /connect/:token.", number: "1", title: "Connect" },
-          { description: "Pre-flight validate or propose Change Sheets.", number: "2", title: "Validate" },
-          { description: "Publish, verify read-back, or roll back.", number: "3", title: "Ship" },
+          { art: "guides/connect-accounts", description: "Connect profiles or send /connect/:token.", number: "1", title: "Connect" },
+          { art: "agents/skill", description: "Pre-flight validate or propose Change Sheets.", number: "2", title: "Validate" },
+          { art: "guides/review-and-approval", description: "Publish, verify read-back, or roll back.", number: "3", title: "Ship" },
         ]}
       />
 
@@ -314,7 +300,7 @@ const samplePlatformIcons = new Map<string, PealIconName>([
         <ChangelogFeedRow
           slug="v2-0-0-peal-v2-clean-slate-launch"
           title="Block: changelog-feed-row.astro"
-          summary="Sticky 360px architectural left rail paired with framed animated isometric visual and release notes."
+          summary="Sticky 360px architectural left rail paired with framed ASCII artwork and release notes."
           publishedAt={new Date("2026-12-15T00:00:00Z")}
           version="v2.0.0"
           categories={["new"]}
@@ -348,22 +334,19 @@ const samplePlatformIcons = new Map<string, PealIconName>([
         ]}
       />
 
-      <!-- Isometric Wireframes + Shared Primitives Reference -->
-      <SectionFrame corners innerClass="p-8 space-y-10">
+      <!-- ASCII artwork + shared primitives reference -->
+      <SectionFrame innerClass="p-8 space-y-10">
         <SectionHeader
           align="left"
-          eyebrow="Minimalist Isometric Wireframes (motion)"
-          title="6 animated SVG scenes"
-          mutedTitle="theme-reactive."
+          eyebrow="ascii-art.astro"
+          title="ASCII artwork"
+          mutedTitle="from docs-art.json."
         />
 
         <div class="border-border divide-border grid grid-cols-1 divide-y border md:grid-cols-3 md:divide-x">
-          <div data-iso-hover-target class="p-5"><IsoPublishingStack compact /></div>
-          <div data-iso-hover-target class="p-5"><IsoAdsChangeSheet compact /></div>
-          <div data-iso-hover-target class="p-5"><IsoMcpBridge compact /></div>
-          <div data-iso-hover-target class="p-5"><IsoMediaVault compact /></div>
-          <div data-iso-hover-target class="p-5"><IsoSelfHostContainers compact /></div>
-          <div data-iso-hover-target class="p-5"><IsoAgencyReview compact /></div>
+          {Object.values(editorialArt).map((art) => (
+            <div class="flex justify-center p-5"><AsciiArt art={art} /></div>
+          ))}
         </div>
 
         <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">

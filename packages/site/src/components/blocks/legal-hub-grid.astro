@@ -1,7 +1,6 @@
 ---
 import type { LegalHubItem } from "../../lib/marketing-data.ts";
 import Icon from "../primitives/icon.astro";
-import CornerNodes from "./corner-nodes.astro";
 import SectionFrame from "./section-frame.astro";
 
 export interface Props {
@@ -11,9 +10,8 @@ export interface Props {
 const { items } = Astro.props;
 ---
 
-<SectionFrame grid="radial" innerClass="px-6 pb-28 sm:px-8 sm:pb-36">
+<SectionFrame innerClass="px-6 pb-28 sm:px-8 sm:pb-36">
   <div class="border-border bg-background relative mx-auto max-w-[780px] border">
-    <CornerNodes />
     <div class="divide-border grid grid-cols-1 divide-y sm:grid-cols-2 sm:divide-x">
       {items.map((item) => (
         <a

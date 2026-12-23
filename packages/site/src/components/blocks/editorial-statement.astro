@@ -1,4 +1,5 @@
 ---
+import AsciiField from "../primitives/ascii-field.astro";
 import SectionFrame from "./section-frame.astro";
 
 export interface Props {
@@ -10,13 +11,30 @@ export interface Props {
 const { eyebrow, leadText, mutedText } = Astro.props;
 ---
 
-<SectionFrame innerClass="px-[30px] py-[160px] sm:py-[200px]">
-  <div class="mx-auto flex max-w-[500px] flex-col items-start gap-[30px]">
-    <span class="border-border text-foreground inline-flex h-[30px] items-center rounded-full border bg-transparent px-3 text-[14px] leading-[1.4] font-normal tracking-[-0.02em]">
-      {eyebrow}
-    </span>
+<SectionFrame innerClass="px-[24px] py-[132px] sm:px-[30px] sm:py-[176px]">
+  <Fragment slot="backdrop">
+    <AsciiField variant="manifesto-wings" />
+    <div
+      class="absolute inset-0 bg-[radial-gradient(66%_72%_at_50%_50%,var(--background)_44%,color-mix(in_srgb,var(--background)_70%,transparent)_70%,transparent_100%)]"
+    ></div>
+  </Fragment>
 
-    <p class="text-[24px] leading-[1.2] font-medium tracking-[-0.02em]">
+  <div class="mx-auto flex max-w-[760px] flex-col items-start gap-[26px]">
+    <div class="flex items-center gap-3">
+      <span
+        aria-hidden="true"
+        class="inline-flex h-[3px] w-12 overflow-hidden rounded-full"
+      >
+        <span class="h-full flex-1 bg-[#415eee] dark:bg-[#6c83f3]"></span>
+        <span class="h-full flex-1 bg-[#9278f5] dark:bg-[#b9a6ff]"></span>
+        <span class="h-full flex-1 bg-[#e3a800] dark:bg-[#ffca00]"></span>
+      </span>
+      <span class="border-border text-foreground inline-flex h-[30px] items-center rounded-full border bg-transparent px-3 text-[13.5px] leading-[1.4] font-normal tracking-[-0.02em]">
+        {eyebrow}
+      </span>
+    </div>
+
+    <p class="text-[26px] leading-[1.18] font-medium tracking-[-0.025em] text-balance sm:text-[34px]">
       <span class="text-foreground">{leadText}</span>{" "}
       <span class="text-muted-foreground">{mutedText}</span>
     </p>

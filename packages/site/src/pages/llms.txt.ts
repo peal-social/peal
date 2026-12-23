@@ -52,7 +52,7 @@ export const GET: APIRoute = async () => {
     [
       "# Peal",
       "",
-      "> Peal is an open-source tool for scheduling posts to LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, and Bluesky, and for managing Meta and Google Ads with human approval. It has a web app, an HTTP API, TypeScript and Python SDKs, a CLI, and an MCP server.",
+      "> Peal is the modern marketing infrastructure for teams and agents. It is an open-source tool for scheduling posts to LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, and Bluesky, and for managing Meta and Google Ads with human approval. It has a web app, an HTTP API, TypeScript and Python SDKs, a CLI, and an MCP server.",
       "",
       "This file is an index of indexes. Start with the pages below, or open the index of the section you need. Fetch only the pages your task calls for.",
       "",

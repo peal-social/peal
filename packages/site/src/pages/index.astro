@@ -2,18 +2,18 @@
 import { getCollection } from "astro:content";
 
 import {
+  formatInteger,
+  formatUsdCents,
   marketingAdNetworks,
   marketingPlatformSpecs,
   pealMediaUploadLimits,
+  planRateCard,
 } from "@peal/ui/marketing";
-import type { PealIconName } from "@peal/ui/tokens";
 
 import type { BenefitItem } from "../components/blocks/benefits-grid.astro";
 import BenefitsGrid from "../components/blocks/benefits-grid.astro";
-import CornerNodes from "../components/blocks/corner-nodes.astro";
 import EditorialStatement from "../components/blocks/editorial-statement.astro";
 import FaqSplit from "../components/blocks/faq-split.astro";
-import FeatureAppWindow from "../components/blocks/feature-app-window.astro";
 import FeatureSplitBand from "../components/blocks/feature-split-band.astro";
 import type { HeroProofItem } from "../components/blocks/hero-showcase.astro";
 import HeroShowcase from "../components/blocks/hero-showcase.astro";
@@ -29,8 +29,12 @@ import type { StepCardItem } from "../components/blocks/steps-grid.astro";
 import StepsGrid from "../components/blocks/steps-grid.astro";
 import type { CodeTabItem } from "../components/primitives/code-tabs.astro";
 import CodeTabs from "../components/primitives/code-tabs.astro";
+import ConnectPealMenu from "../components/primitives/connect-peal-menu.astro";
+import AdsChangeSheetWindow from "../components/showcase/ads-change-sheet-window.astro";
+import McpLedgerWindow from "../components/showcase/mcp-ledger-window.astro";
+import PublishWindow from "../components/showcase/publish-window.astro";
 import BaseLayout from "../layouts/base-layout.astro";
-import { marketingFaqItems } from "../lib/marketing-data.ts";
+import { marketingFaqItems, mcpToolCount } from "../lib/marketing-data.ts";
 
 const rawChangelog = await getCollection("changelog");
 
@@ -39,81 +43,92 @@ const [latestRelease] = [...rawChangelog].toSorted(
     right.data.publishedAt.getTime() - left.data.publishedAt.getTime()
 );
 
+const signUpHref = "https://app.peal.social/onboarding/welcome";
+
 const proofItems: readonly HeroProofItem[] = [
-  { icon: "globe", label: "8 Networks" },
-  { icon: "barChart3", label: "Meta & Google" },
-  { icon: "bot", label: "Remote MCP" },
-  { icon: "fileCode", label: "TS & Python" },
-  { icon: "server", label: "2 Containers" },
-  { icon: "shieldCheck", label: "AGPL-3.0" },
+  { icon: "globe", label: "8 networks" },
+  { icon: "megaphone", label: "Meta Ads" },
+  { icon: "search", label: "Google Ads" },
+  { icon: "bot", label: "MCP server" },
+  { icon: "code", label: "API and SDKs" },
+  { icon: "gitBranch", label: "Open source" },
 ];
 
 const stats: readonly StatItem[] = [
-  { icon: "globe", label: "Social networks validated pre-flight", value: "8" },
-  { icon: "shieldCheck", label: "Paid ad networks with rollback", value: "2" },
-  { icon: "bot", label: "Remote MCP tools for AI agents", value: "17" },
-  { icon: "users", label: "Per-seat fees across every plan", value: "$0" },
+  {
+    label: "social networks to publish to from one draft",
+    value: String(marketingPlatformSpecs.length),
+  },
+  {
+    label: "tools your agent gets when it connects over MCP",
+    value: String(mcpToolCount),
+  },
+  {
+    label: "ad changes made without an owner's approval",
+    value: "0",
+  },
+  {
+    label: "for each extra teammate, on every plan",
+    value: "$0",
+  },
 ];
 
 const benefits: readonly BenefitItem[] = [
   {
+    art: "guides/write-and-schedule",
     description:
-      "Validate character caps, threads, PDF limits, and X $0.20 link rules before a single post ships.",
-    icon: "layers",
-    title: "Pre-flight validation",
+      "Start with one draft and adjust it for each network. Peal checks the length, the media, and the rules while you write.",
+    href: "/docs/guides/write-and-schedule",
+    linkLabel: "Write and schedule",
+    title: "Write once, post everywhere",
   },
   {
+    art: "agent-quickstart",
     description:
-      "Agents inspect organic and paid data, then propose typed Change Sheets that only human owners can approve.",
-    icon: "shieldCheck",
-    title: "Human-approved ads",
+      "Connect Claude, Cursor, or Codex and ask for a post, a report, or a budget idea. It can only do what you allow.",
+    href: "/docs/agent-quickstart",
+    linkLabel: "Connect your agent",
+    title: "Give your agent a real job",
   },
   {
+    art: "agents/permissions",
     description:
-      "Connect Claude, Cursor, or custom workers over Streamable HTTP MCP, CLI, or Apache-2.0 Fern SDKs.",
-    icon: "bot",
-    title: "Agent-native control",
+      "Anyone who edits can suggest an ad change. Only an owner can approve it, and Peal refuses anything past your limits.",
+    href: "/docs/guides/ads",
+    linkLabel: "Manage ads",
+    title: "Stay in charge of the budget",
   },
   {
+    art: "self-hosting",
     description:
-      "Start on flat USD Peal Cloud or self-host in two Docker containers (peal + postgres:18) with zero lock-in.",
-    icon: "server",
-    title: "Built to self-host",
+      "Peal is open source. Install it on your own server with Docker Compose, with no limits on accounts or teammates.",
+    href: "/docs/self-hosting",
+    linkLabel: "Host it yourself",
+    title: "Run it where you want",
   },
 ];
 
-const platformIcons = new Map<string, PealIconName>([
-  ["bluesky", "globe"],
-  ["facebook", "users"],
-  ["instagram", "camera"],
-  ["linkedin", "building2"],
-  ["threads", "hash"],
-  ["tiktok", "megaphone"],
-  ["x", "terminal"],
-  ["youtube", "appWindow"],
-]);
-
-const formatPlatformDescription = (
+const describePlatform = (
   spec: (typeof marketingPlatformSpecs)[number]
-): string => {
-  if (spec.id === "youtube") {
-    return "Shorts & standard video · Explicit human approval required";
-  }
+): string => `${spec.textLimit}. ${spec.notes}`;
 
-  if (spec.maxMedia === "Platform default") {
-    return `${spec.followUps} · Native media rules`;
-  }
-
-  return `${spec.followUps} · Max ${spec.maxMedia} media`;
-};
-
-const platformMatrixItems: readonly PlatformMatrixItem[] =
-  marketingPlatformSpecs.map((spec) => ({
-    badge: spec.textLimit,
-    description: formatPlatformDescription(spec),
-    icon: platformIcons.get(spec.id) ?? "globe",
+const platformItems: readonly PlatformMatrixItem[] = marketingPlatformSpecs.map(
+  (spec) => ({
+    art: `platforms/${spec.id}`,
+    description: describePlatform(spec),
+    href: `/docs/platforms/${spec.id}`,
     title: spec.label,
-  }));
+  })
+);
+
+const adItems: readonly PlatformMatrixItem[] = marketingAdNetworks.map(
+  (network) => ({
+    art: `platforms/${network.id}-ads`,
+    description: network.description,
+    href: `/docs/platforms/${network.id}-ads`,
+    title: network.label,
+  })
+);
 
 const googleScopes = [
   {
@@ -133,198 +148,156 @@ const googleScopes = [
   },
   {
     purpose:
-      "Read Google Ads API v26 campaign metrics (read-only by default) and execute explicitly human-approved Change Sheets with 1-click rollback.",
+      "Read your Google Ads campaigns and results. Peal changes a campaign only after a workspace owner approves the change in Peal, and an owner can roll it back.",
     scope: "https://www.googleapis.com/auth/adwords",
   },
 ] as const;
 
 const steps: readonly StepCardItem[] = [
   {
+    art: "guides/connect-accounts",
     description:
-      "Link social profiles via OAuth or send clients a zero-password /connect/:token link, and attach read-only ad accounts.",
+      "Sign in to each network once. Add your ad accounts too if you run ads. They start as read-only.",
     number: "1",
-    title: "Connect",
+    title: "Connect your accounts",
   },
   {
+    art: "agents/skill",
     description:
-      "Draft across 8 networks with instant pre-flight checks, or let AI agents propose Meta and Google Ads Change Sheets.",
+      "Paste one address into Claude, Cursor, or Codex and sign in. Then ask for what you need in your own words.",
     number: "2",
-    title: "Validate & Propose",
+    title: "Bring in your agent",
   },
   {
+    art: "guides/review-and-approval",
     description:
-      "Approve with one click, ship untouched S3/R2 media without recompression, verify live read-back, or roll back instantly.",
+      "Go over the drafts with your team, or send your client a link. Peal publishes on schedule and shows you how each network went.",
     number: "3",
-    title: "Publish & Verify",
+    title: "Approve and publish",
   },
 ];
 
-const tsSdkCode = `import { PealClient, PealEnvironment } from "@peal-social/sdk";
+const tsSdkCode = `import { PealClient } from "@peal-social/sdk";
 
-const client = new PealClient({ environment: PealEnvironment.Production });
-const controller = new AbortController();
+const peal = new PealClient(); // reads PEAL_API_KEY
 
-const receipt = await client.posts.create(
-  {
-    commandId: "cmd_launch_2026",
-    consistency: "strong",
-    input: {
-      workspaceId: "ws_northstar",
-      postId: "post_launch_2026",
-      idempotencyKey: "launch_2026_12_20",
-      parts: [
-        {
-          text: "Shipping Peal V2 across 8 social networks with pre-flight safety.",
-          mediaIds: [],
-        },
-      ],
-      targets: [
-        {
-          targetId: "tgt_li",
-          platform: "linkedin",
-          socialAccountId: "conn_li_northstar",
-        },
-        {
-          targetId: "tgt_bsky",
-          platform: "bluesky",
-          socialAccountId: "conn_bsky_northstar",
-        },
-      ],
-    },
+await peal.posts.create({
+  input: {
+    workspaceId: "ws_northstar",
+    postId: "post_winter_blend",
+    idempotencyKey: "winter_blend",
+    parts: [{ text: "Our winter blend is back.", mediaIds: [] }],
+    targets: [
+      {
+        targetId: "tgt_linkedin",
+        platform: "linkedin",
+        socialAccountId: "conn_li_northstar",
+      },
+    ],
   },
-  { abortSignal: controller.signal }
-);`;
+});
 
-const pythonSdkCode = `from peal_social import Peal, PealEnvironment
+await peal.posts.schedule({
+  input: {
+    workspaceId: "ws_northstar",
+    postId: "post_winter_blend",
+    scheduledAt: "2027-01-12T09:00:00.000Z",
+    timeZone: "Europe/London",
+  },
+});`;
 
-client = Peal(environment=PealEnvironment.PRODUCTION)
+const pythonSdkCode = `from peal_social import Peal
 
-proposal = client.ads.propose_change(
+client = Peal()  # reads PEAL_API_KEY
+
+client.ads.propose_change(
     input={
         "workspace_id": "ws_northstar",
-        "proposal_id": "prop_meta_01",
+        "proposal_id": "prop_winter_budget",
         "ad_account_id": "ad_meta_northstar",
-        "campaign_id": "cmp_meta_retarg",
+        "campaign_id": "cmp_winter_retargeting",
         "linked_post_id": None,
         "network": "meta",
         "kind": "updateBudget",
         "field": "dailyBudget",
         "current_value": "$120/day",
-        "proposed_value": "$150/day",
-        "proposed_daily_budget_cents": 15000,
-        "estimated_daily_spend_delta_cents": 3000,
-        "target_ref": "adset_q4_retarg",
-        "rationale": "7-day click ROAS held above 3.6x with steady CPA.",
+        "proposed_value": "$140/day",
+        "proposed_daily_budget_cents": 14000,
+        "estimated_daily_spend_delta_cents": 2000,
+        "target_ref": "cmp_winter_retargeting",
+        "rationale": "Cost per order has stayed under $14 for two weeks.",
     }
 )`;
 
-const cliCode = `# Authenticate via env vars and publish across 8 networks
-export PEAL_API_URL="https://api.peal.social"
+const cliCode = `npm install -g @peal-social/cli
 export PEAL_API_KEY="peal_sk_..."
 
+# See which accounts are connected
 peal workspace-connections get --key ws_northstar
-peal create-post --json '{"workspaceId":"ws_northstar","postId":"post_launch_2026","idempotencyKey":"launch_2026_12_20","parts":[{"text":"Peal V2: open-source social + ads control plane.","mediaIds":[]}],"targets":[{"targetId":"tgt_li","platform":"linkedin","socialAccountId":"conn_li_northstar"}]}'
+
+# Schedule a post you've already drafted
+peal schedule-post \\
+  --workspace-id ws_northstar \\
+  --post-id post_winter_blend \\
+  --scheduled-at 2027-01-12T09:00:00.000Z \\
+  --time-zone Europe/London
+
+# Check on it
 peal workspace-posts get --key ws_northstar`;
 
 const mcpCode = `{
   "mcpServers": {
     "peal": {
-      "url": "https://api.peal.social/api/mcp",
-      "headers": {
-        "Authorization": "Bearer \${PEAL_API_KEY}"
-      }
+      "url": "https://api.peal.social/api/mcp"
     }
   }
 }`;
 
 const sdkTabs: readonly CodeTabItem[] = [
   {
-    badge: "Apache-2.0",
     code: tsSdkCode,
     filename: "schedule-post.ts",
     id: "ts",
-    label: "TypeScript SDK",
+    label: "TypeScript",
     lang: "typescript",
   },
   {
-    badge: "Apache-2.0",
     code: pythonSdkCode,
-    filename: "propose_ad_change.py",
+    filename: "suggest_budget.py",
     id: "py",
-    label: "Python SDK",
+    label: "Python",
     lang: "python",
   },
   {
     code: cliCode,
-    filename: "peal-cli.sh",
+    filename: "terminal",
     id: "cli",
-    label: "CLI",
+    label: "Command line",
     lang: "bash",
   },
   {
-    badge: "17 tools",
     code: mcpCode,
-    filename: "mcp-config.json",
+    filename: ".cursor/mcp.json",
     id: "mcp",
-    label: "Remote MCP",
+    label: "MCP",
     lang: "json",
   },
 ];
 
 const radarPillars: readonly RadarPillar[] = [
-  { icon: "globe", label: "Schedule across 8 social networks with pre-flight checks" },
-  { icon: "shieldCheck", label: "Approve Meta & Google Ads Change Sheets with 1-click rollback" },
-  { icon: "server", label: "Deploy on flat USD Cloud or self-host in 2 Docker containers" },
+  {
+    icon: "globe",
+    label: `${formatInteger(planRateCard.free.maxSocialAccounts ?? 0)} social accounts and unlimited teammates on the Free plan`,
+  },
+  { icon: "bot", label: "The API and the MCP server on every plan" },
+  { icon: "server", label: "Open source, so you can also host it yourself" },
 ];
-
-const adControlRails = [
-  {
-    detail: "$150 / day · 1d_view_7d_click",
-    name: marketingAdNetworks[0].label,
-    pct: "78%",
-    primary: true,
-  },
-  {
-    detail: "$220 / day · API v26",
-    name: marketingAdNetworks[1].label,
-    pct: "64%",
-    primary: false,
-  },
-  {
-    detail: "HumanSessionRequired",
-    name: "YouTube Shorts Gate",
-    pct: "100%",
-    primary: false,
-  },
-  {
-    detail: "$0.20 link check",
-    name: "X Pre-flight Guardrail",
-    pct: "92%",
-    primary: false,
-  },
-  {
-    detail: `${String(pealMediaUploadLimits.pdfMb)} MB direct S3/R2`,
-    name: "LinkedIn PDF Pipeline",
-    pct: "54%",
-    primary: false,
-  },
-] as const;
-
-const agentAuditRows = [
-  { action: "Peal_WorkspacePosts_get", mode: "Read", scope: "8 networks", status: "200 OK" },
-  { action: "Peal_CreatePost_send", mode: "Check", scope: "X $0.20 safe", status: "Pass" },
-  { action: "Peal_WorkspaceAds_get", mode: "Read", scope: "Meta v27.0", status: "Read-only" },
-  { action: "Peal_ProposeAdChange_send", mode: "Draft", scope: "$120 → $150", status: "Pending" },
-  { action: "Peal_ReserveMediaUpload_send", mode: "Direct", scope: "S3 / R2 0%", status: "Verified" },
-  { action: "ApproveAdChange", mode: "Blocked", scope: "Agent token", status: "403 Human" },
-] as const;
 ---
 
 <BaseLayout
   title="Peal"
-  description="Open-source social media scheduling across 8 networks and safety-first Meta & Google Ads control plane for teams and AI agents."
+  description="Peal is the modern marketing infrastructure for teams and agents. Publish to eight social networks, manage Meta and Google Ads, and see what worked."
 >
-  <!-- 1. Monitor Architectural Hero + Peal Prismatic Sweep + 6-Cell Proof Strip -->
   <HeroShowcase
     announcement={
       latestRelease === undefined
@@ -332,289 +305,123 @@ const agentAuditRows = [
         : {
             badge: "New",
             href: `/changelog/${latestRelease.id}`,
-            label: `${latestRelease.data.version} — Clean-Slate Control Plane`,
+            label: `See what's in Peal ${latestRelease.data.version}`,
           }
     }
-    title="Your social & ads control plane, built for teams and AI agents"
-    subtitle="Schedule across 8 social networks with pre-flight safety, run human-approved Meta and Google Ads Change Sheets, and self-host in two Docker containers."
-    primaryCta={{
-      href: "https://app.peal.social/onboarding/welcome",
-      label: "Start for free",
-    }}
-    secondaryCta={{
-      href: "/docs/self-hosting",
-      label: "Self-host (Docker)",
-    }}
-    proofLabel="One open control plane, zero lock-in"
+    title="Turn agents into marketers"
+    subtitle="Peal is the modern marketing infrastructure for teams and agents."
+    primaryCta={{ href: signUpHref, label: "Start for free" }}
+    proofLabel="Posts, ads, and results in one place"
     proofItems={proofItems}
-  />
+  >
+    <ConnectPealMenu slot="secondary-cta" />
+  </HeroShowcase>
 
-  <!-- 2. Monitor Editorial Two-Tone Statement -->
   <EditorialStatement
-    eyebrow="Social & Ads Control Plane"
-    leadText="Marketing workflows are no longer just human dashboards — AI agents draft, analyze, and propose changes every day."
-    mutedText="Peal unifies 8-network publishing, zero-recompression media, and human-approved Meta and Google Ads guardrails in one auditable system."
+    eyebrow="Why Peal"
+    leadText="Your agent can write the post, read the numbers, and spot the campaign that needs more budget."
+    mutedText="Peal connects it to the accounts where that work happens. Your team sees every draft on the same calendar, and people keep the final say."
   />
 
-  <!-- 3. Monitor 4-Col Flush Hairline Stats Row -->
   <StatsGrid items={stats} />
 
-  <!-- 4. Monitor 4-Col Tall Benefits Grid -->
   <BenefitsGrid
     id="features"
-    eyebrow="Benefits"
-    title="Everything you need to run social and paid safely"
+    eyebrow="What you get"
+    title="Marketing your whole team can run"
     items={benefits}
   />
 
-  <!-- 5. Monitor Alternating 1180x500 Feature Showcases (Dithered Peal Prism + Pure-Black App Windows) -->
-  <SectionFrame innerClass="pt-[100px]">
-    <div class="px-[30px] pb-[100px]">
+  <SectionFrame innerClass="pt-[84px]">
+    <div class="px-[30px] pb-[72px]">
       <SectionHeader
-        eyebrow="Features"
-        title="Publishing, paid ads, and agent automation, simplified"
+        eyebrow="Try it"
+        title="See how it works"
+        subtitle="The coffee company is made up. The rules are the ones Peal enforces."
       />
     </div>
 
-    <!-- Feature 1: Peal Publish (Window Right, 740x440 flush chrome) -->
     <FeatureSplitBand
       id="publish"
       align="window-right"
       prism={1}
-      title="Peal Publish"
-      description="Compose once and pre-flight validate every character cap, thread depth, LinkedIn PDF limit, and X $0.20 link guardrail across 8 networks before scheduling."
-      ctaLabel="Start for free"
-      ctaHref="https://app.peal.social/onboarding/welcome"
+      title="Catch problems before they go live"
+      description="Every network counts characters its own way and has its own rules. Peal checks your post against all of them as you write, so you can fix a problem while the draft is still open."
+      ctaLabel="Write and schedule posts"
+      ctaHref="/docs/guides/write-and-schedule"
     >
-      <FeatureAppWindow
-        slot="window"
-        align="right"
-        flush
-        class="min-h-[440px]"
-        url="app.peal.social/publish"
-        workspaceTag="ws_northstar · pro"
-      >
-        <div class="grid grid-cols-2 divide-x divide-[#1c1c1c] border-b border-[#1c1c1c]">
-          <div class="flex min-h-[120px] flex-col justify-between p-5">
-            <p class="font-mono text-[10px] leading-[15px] tracking-[-0.02em] text-[#8a8a8a]">
-              Pre-flight checks
-            </p>
-            <p class="text-[24px] leading-[28.8px] font-medium tracking-[-0.02em] text-white tabular-nums">
-              8 networks
-            </p>
-            <p class="font-mono text-[14px] leading-[21px] tracking-[-0.02em] text-[#6c83f3]">
-              before scheduling
-            </p>
-          </div>
-          <div class="flex min-h-[120px] flex-col justify-between p-5">
-            <p class="font-mono text-[10px] leading-[15px] tracking-[-0.02em] text-[#8a8a8a]">
-              Media direct upload
-            </p>
-            <p class="text-[24px] leading-[28.8px] font-medium tracking-[-0.02em] text-white tabular-nums">
-              Original file
-            </p>
-            <p class="font-mono text-[12px] leading-[18px] tracking-[-0.02em] text-[#6c83f3] tabular-nums sm:text-[14px] sm:leading-[21px]">
-              {pealMediaUploadLimits.imageMb}MB · {pealMediaUploadLimits.pdfMb}MB ·{" "}
-              {pealMediaUploadLimits.videoGb}GB
-            </p>
-          </div>
-        </div>
-
-        <div class="flex h-[283px] flex-col justify-between p-5">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-[12px] leading-[18px] tracking-[-0.02em] text-white">
-              Example schedule, 30 days
-            </span>
-            <span class="font-mono text-[10px] leading-[15px] tracking-[-0.02em] text-[#8a8a8a]">
-              sample data
-            </span>
-          </div>
-          <svg
-            viewBox="0 0 680 212"
-            preserveAspectRatio="none"
-            aria-hidden="true"
-            class="mt-2 h-[212px] w-full"
-          >
-            <defs>
-              <linearGradient id="peal-publish-fill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#415eee" stop-opacity="0.28" />
-                <stop offset="100%" stop-color="#415eee" stop-opacity="0" />
-              </linearGradient>
-            </defs>
-            <path
-              d="M0 198 L72 174 L144 182 L222 146 L296 132 L368 106 L444 114 L520 78 L600 84 L680 34 L680 215 L0 215 Z"
-              fill="url(#peal-publish-fill)"
-            />
-            <path
-              d="M0 198 L72 174 L144 182 L222 146 L296 132 L368 106 L444 114 L520 78 L600 84 L680 34"
-              fill="none"
-              stroke="#6c83f3"
-              stroke-width="2"
-            />
-          </svg>
-        </div>
-      </FeatureAppWindow>
+      <PublishWindow slot="window" />
     </FeatureSplitBand>
 
-    <!-- Feature 2: Peal Analytics & Ads Change Sheets (Window Left, 720x440 flush chrome) -->
     <FeatureSplitBand
       id="analytics"
       align="window-left"
       prism={2}
-      title="Peal Analytics & Ads"
-      description="Inspect organic and paid performance without blending metrics. Agents propose typed Meta and Google Ads Change Sheets with hard per-account currency caps and 1-click rollback."
-      ctaLabel="Explore safety model"
-      ctaHref="/docs/platforms"
+      title="Change ads without holding your breath"
+      description="An owner sees the current value, the new one, and the reason behind it. After approval, Peal reads the campaign back from the ad network to confirm it. If you change your mind, roll it back."
+      ctaLabel="Manage ads"
+      ctaHref="/docs/guides/ads"
     >
-      <FeatureAppWindow
-        slot="window"
-        align="left"
-        flush
-        class="min-h-[440px]"
-        url="app.peal.social/ads/change-sheets"
-        workspaceTag="ws_northstar · owner"
-      >
-        <div class="grid grid-cols-2 divide-x divide-[#1c1c1c] border-b border-[#1c1c1c]">
-          <div class="flex min-h-[120px] flex-col justify-between p-5">
-            <p class="font-mono text-[10px] leading-[15px] tracking-[-0.02em] text-[#8a8a8a]">
-              Daily account hard cap
-            </p>
-            <p class="text-[24px] leading-[28.8px] font-medium tracking-[-0.02em] text-white tabular-nums">
-              $500
-            </p>
-            <p class="font-mono text-[14px] leading-[21px] tracking-[-0.02em] text-[#6c83f3]">
-              server-enforced
-            </p>
-          </div>
-          <div class="flex min-h-[120px] flex-col justify-between p-5">
-            <p class="font-mono text-[10px] leading-[15px] tracking-[-0.02em] text-[#8a8a8a]">
-              Live read-back
-            </p>
-            <p class="text-[24px] leading-[28.8px] font-medium tracking-[-0.02em] text-white tabular-nums">
-              2 / 2
-            </p>
-            <p class="font-mono text-[14px] leading-[21px] tracking-[-0.02em] text-[#6c83f3]">
-              verified
-            </p>
-          </div>
-        </div>
-
-        <div class="flex h-[283px] flex-col justify-between px-5 py-4">
-          <div class="space-y-2.5">
-            <p class="text-[12px] leading-[18px] tracking-[-0.02em] text-white">
-              By control rail · sample data
-            </p>
-            {adControlRails.map((row) => (
-              <div class="space-y-1">
-                <div class="flex items-center justify-between gap-3">
-                  <span class="truncate text-[11px] leading-[16px] tracking-[-0.02em] text-white">
-                    {row.name}
-                  </span>
-                  <span class="shrink-0 font-mono text-[11px] leading-[16px] tracking-[-0.02em] text-[#8a8a8a] tabular-nums">
-                    {row.detail}
-                  </span>
-                </div>
-                <div class="h-1 w-full overflow-hidden rounded-full bg-white/[0.06]">
-                  <div
-                    style={`width: ${row.pct}`}
-                    class={
-                      row.primary
-                        ? "h-full rounded-full bg-[#6c83f3]"
-                        : "h-full rounded-full bg-[#52525b]"
-                    }
-                  ></div>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div class="mt-2.5 flex items-center justify-between border-t border-[#1c1c1c] pt-2.5 font-mono text-[10px] leading-[15px] tracking-[-0.02em]">
-            <span class="text-[#ffca00]">HumanSessionRequired</span>
-            <span class="text-[#8a8a8a]">1-click rollback armed</span>
-          </div>
-        </div>
-      </FeatureAppWindow>
+      <AdsChangeSheetWindow slot="window" />
     </FeatureSplitBand>
 
-    <!-- Feature 3: Peal Agents & Remote MCP (Window Right, 720x440 flush chrome) -->
     <FeatureSplitBand
       id="agents"
       align="window-right"
       prism={3}
-      title="Peal Agents & API"
-      description="Connect Claude, Cursor, or custom pipelines over Streamable HTTP Remote MCP. Live ad spend mutations and YouTube publishes always require explicit human approval."
-      ctaLabel="Read MCP & API docs"
-      ctaHref="/docs/mcp"
+      title="Ask for it in your own words"
+      description="Your agent picks the right tools and uses them within the permissions you gave it. Let it draft all day without publishing, or let it run the whole calendar."
+      ctaLabel="Set agent permissions"
+      ctaHref="/docs/agents/permissions"
     >
-      <FeatureAppWindow
-        slot="window"
-        align="right"
-        flush
-        class="min-h-[440px]"
-        url="api.peal.social/api/mcp"
-        workspaceTag="mcp · 17 tools"
-      >
-        <div class="flex h-[60px] items-center justify-between px-5">
-          <span class="text-[12px] leading-[18px] font-normal tracking-[-0.02em] text-white">
-            Agent Execution Ledger
-          </span>
-          <span class="inline-flex h-5 items-center gap-1.5 rounded-[10px] border border-[#1c1c1c] px-2 font-mono text-[9px] leading-none font-medium tracking-[0.02em] text-white">
-            <span class="size-[5px] rounded-full bg-[#00f597]"></span>
-            SAMPLE
-          </span>
-        </div>
-
-        <div class="font-mono tabular-nums">
-          <div class="grid grid-cols-[1.7fr_0.65fr_0.9fr_0.95fr] gap-2 border-b border-[#1c1c1c] px-5 pb-2.5 text-[10px] leading-[15px] tracking-[-0.02em] text-[#8a8a8a]">
-            <span>Tool</span>
-            <span>Mode</span>
-            <span>Payload</span>
-            <span class="text-right">Status</span>
-          </div>
-
-          <div class="divide-y divide-[#1c1c1c]">
-            {agentAuditRows.map((row) => (
-              <div class="grid h-[44px] grid-cols-[1.7fr_0.65fr_0.9fr_0.95fr] items-center gap-2 px-5 text-[11px] leading-[16.5px] tracking-[-0.02em]">
-                <span class="truncate font-sans text-white">{row.action}</span>
-                <span class="text-[#8a8a8a]">{row.mode}</span>
-                <span class="truncate text-[#8a8a8a]">{row.scope}</span>
-                <span
-                  class:list={[
-                    "text-right font-medium",
-                    row.status.includes("403")
-                      ? "text-[#ffca00]"
-                      : row.status === "Pending"
-                        ? "text-[#b9a6ff]"
-                        : row.status === "Read-only"
-                          ? "text-[#8a8a8a]"
-                          : "text-[#6c83f3]",
-                  ]}
-                >
-                  {row.status}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </FeatureAppWindow>
+      <McpLedgerWindow slot="window" />
     </FeatureSplitBand>
   </SectionFrame>
 
-  <!-- 6. Monitor 4x2 Supported Platforms Matrix (All 8 Social Networks + 2 Ad Networks) -->
   <PlatformMatrixGrid
     id="platforms"
-    eyebrow="Supported Platforms"
-    title="Every major social & ad platform"
-    items={platformMatrixItems}
-    footnote={`Plus Meta Ads & Google Ads API v26 · Zero-recompression uploads up to ${String(pealMediaUploadLimits.imageMb)} MB images, ${String(pealMediaUploadLimits.pdfMb)} MB LinkedIn PDFs, and ${String(pealMediaUploadLimits.videoGb)} GB video.`}
+    eyebrow="Networks"
+    title="Post where your audience is"
+    subtitle="Eight social networks for your posts, and two ad networks for your campaigns."
+    items={platformItems}
+    adItems={adItems}
+    footnote={`Upload images up to ${String(pealMediaUploadLimits.imageMb)} MB, PDFs up to ${String(pealMediaUploadLimits.pdfMb)} MB, and videos up to ${String(pealMediaUploadLimits.videoGb)} GB. Peal sends your original file and never compresses it.`}
   />
 
-  <!-- 6b. Google & YouTube API Services Compliance & Limited Use Disclosures -->
-  <SectionFrame id="google-api-compliance" innerClass="pt-[100px]">
-    <div class="px-[30px] pb-[100px]">
+  <StepsGrid
+    id="how-it-works"
+    eyebrow="Get started"
+    title="Three steps to your first post"
+    items={steps}
+  />
+
+  <SectionFrame id="developers" innerClass="pt-[84px]">
+    <div class="px-[30px] pb-[72px]">
       <SectionHeader
-        eyebrow="Platform Compliance & Data Use"
-        title="Google & YouTube API transparency"
+        eyebrow="For developers"
+        title="Build Peal into your product"
+        subtitle="Use the API to publish from your own app, connect your customers' accounts, or pull results into your warehouse. The SDKs are Apache-2.0."
+      />
+    </div>
+
+    <div class="border-border relative border-t px-[20px] py-[40px] sm:px-[30px]">
+      <div class="mx-auto max-w-[900px]">
+        <CodeTabs
+          tabs={sdkTabs}
+          syncKey="sdk"
+          surface="dark"
+          ariaLabel="Peal in TypeScript, Python, the command line, and MCP"
+        />
+      </div>
+    </div>
+  </SectionFrame>
+
+  <!-- Google and YouTube API disclosures, including Limited Use -->
+  <SectionFrame id="google-api-compliance" innerClass="pt-[84px]">
+    <div class="px-[30px] pb-[72px]">
+      <SectionHeader
+        eyebrow="Your data"
+        title="How Peal uses Google and YouTube data"
         subtitle="Peal's use and transfer to any other app of information received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements."
       />
     </div>
@@ -622,9 +429,8 @@ const agentAuditRows = [
     <div class="border-border border-t">
       <div class="divide-border grid grid-cols-1 divide-y lg:grid-cols-2 lg:divide-x lg:divide-y-0">
         <div class="relative space-y-4 p-[30px]">
-          <CornerNodes />
           <h3 class="text-foreground text-[18px] leading-[1.3] font-normal tracking-[-0.02em]">
-            Exact Google, YouTube &amp; Google Ads scopes requested
+            The Google permissions Peal asks for
           </h3>
           <ul class="space-y-3 text-sm leading-relaxed">
             {googleScopes.map((entry) => (
@@ -639,19 +445,15 @@ const agentAuditRows = [
         </div>
 
         <div class="relative flex flex-col justify-between gap-6 p-[30px]">
-          <CornerNodes />
           <div class="space-y-3 text-sm leading-relaxed">
             <h3 class="text-foreground text-[18px] leading-[1.3] font-normal tracking-[-0.02em]">
-              Explicit human-in-the-loop control on YouTube
+              YouTube always needs a person
             </h3>
             <p class="text-muted-foreground tracking-[-0.02em]">
-              Every YouTube video upload, scheduled publish, or edit requires
-              explicit prior human approval in a signed-in Peal session (
-              <code class="text-foreground font-mono text-xs">
-                HumanSessionRequired
-              </code>
-              ). Unattended agent, API key, or Remote MCP auto-publishing to
-              YouTube is disabled. Peal does not reply to, moderate or
+              A signed-in person approves or schedules every YouTube video. An
+              agent, an API key, or an MCP app can prepare one, but Peal
+              refuses to schedule it until someone has approved it.
+              Peal does not reply to, moderate or
               automatically generate YouTube comments. The only comment it posts
               is the optional first comment on your own video, which a person
               approves together with the video.
@@ -675,7 +477,7 @@ const agentAuditRows = [
                 rel="noopener noreferrer"
                 class="text-foreground underline underline-offset-4"
               >
-                Google Privacy Policy
+                Google Privacy policy
               </a>
               .
             </p>
@@ -686,13 +488,13 @@ const agentAuditRows = [
               href="/legal/privacy-policy"
               class="text-foreground hover:text-peal-blue-accent underline underline-offset-4 transition-colors"
             >
-              Privacy Policy
+              Privacy policy
             </a>
             <a
               href="/legal/data-deletion"
               class="text-foreground hover:text-peal-blue-accent underline underline-offset-4 transition-colors"
             >
-              User Data Deletion
+              Delete your data
             </a>
             <a
               href="https://developers.google.com/terms/api-services-user-data-policy"
@@ -700,7 +502,7 @@ const agentAuditRows = [
               rel="noopener noreferrer"
               class="text-foreground hover:text-peal-blue-accent underline underline-offset-4 transition-colors"
             >
-              Google API Limited Use Policy
+              Google API data policy
             </a>
             <a
               href="https://myaccount.google.com/permissions"
@@ -708,7 +510,7 @@ const agentAuditRows = [
               rel="noopener noreferrer"
               class="text-foreground hover:text-peal-blue-accent underline underline-offset-4 transition-colors"
             >
-              Revoke Google Access
+              Remove Peal from your Google account
             </a>
           </div>
         </div>
@@ -716,48 +518,13 @@ const agentAuditRows = [
     </div>
   </SectionFrame>
 
-  <!-- 7. Monitor 3-Col How It Works Steps -->
-  <StepsGrid
-    id="how-it-works"
-    eyebrow="How it works"
-    title="Up and running in minutes"
-    items={steps}
-  />
-
-  <!-- 8. Monitor-Framed Developer SDK & Remote MCP Ergonomics (Roving Tablist) -->
-  <SectionFrame id="developers" innerClass="pt-[100px]">
-    <div class="px-[30px] pb-[100px]">
-      <SectionHeader
-        eyebrow="Developers & AI"
-        title="One typed contract across SDK, CLI, and MCP"
-        subtitle="Generated directly from OpenAPI 3.1 under Apache-2.0. Switch between TypeScript, Python, CLI, and Streamable HTTP Remote MCP."
-      />
-    </div>
-
-    <div class="border-border relative border-t px-[30px] py-[40px]">
-      <CornerNodes />
-      <div class="mx-auto max-w-[900px]">
-        <CodeTabs
-          tabs={sdkTabs}
-          syncKey="sdk"
-          surface="dark"
-          ariaLabel="Peal SDK, CLI, and Remote MCP snippets"
-        />
-      </div>
-    </div>
-  </SectionFrame>
-
-  <!-- 9. Monitor Asymmetric FAQ Split + FAQPage JSON-LD -->
   <FaqSplit id="faq" items={marketingFaqItems} />
 
-  <!-- 10. Monitor Final Concentric Radar CTA + 3-Col Bottom Strip -->
   <RadarCta
-    title="Start running social and ads with guardrails today"
-    subtitle="Free $0/mo workspace with zero per-seat fees, or deploy on your own VPS with two Docker containers."
-    primaryCta={{
-      href: "https://app.peal.social/onboarding/welcome",
-      label: "Start for free",
-    }}
+    title="Put your agent to work"
+    subtitle={`Start for free. When you need more, paid plans begin at ${formatUsdCents(planRateCard.pro.monthlyPriceUsdCents)} a month for the whole workspace.`}
+    primaryCta={{ href: signUpHref, label: "Start for free" }}
+    secondaryCta={{ href: "/pricing", label: "See pricing" }}
     pillars={radarPillars}
   />
 </BaseLayout>

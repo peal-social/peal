@@ -1,5 +1,6 @@
 ---
-import { artLayersFor } from "../../lib/docs-art.ts";
+import { hasArt } from "../../lib/docs-art.ts";
+import AsciiArt from "../primitives/ascii-art.astro";
 
 export interface Props {
   artId?: string;
@@ -9,22 +10,16 @@ export interface Props {
 }
 
 const { artId, description, eyebrow, title } = Astro.props;
-const layers = artId === undefined ? [] : artLayersFor(artId);
+const art = artId !== undefined && hasArt(artId) ? artId : undefined;
 ---
 
-<header class:list={["peal-docs-header", layers.length > 0 && "has-art"]}>
+<header class:list={["peal-docs-header", art !== undefined && "has-art"]}>
   <div class="peal-docs-header-text">
     {eyebrow !== undefined && <p class="peal-docs-eyebrow">{eyebrow}</p>}
     <h1>{title}</h1>
     {description !== undefined && <p class="peal-docs-lead">{description}</p>}
   </div>
-  {layers.length > 0 && (
-    <div class="peal-docs-art" aria-hidden="true">
-      {layers.map((layer) => (
-        <div class="peal-docs-art-layer" data-tone={layer.tone} set:text={layer.text} />
-      ))}
-    </div>
-  )}
+  {art !== undefined && <AsciiArt art={art} class="peal-docs-art" />}
 </header>
 
 <style>
@@ -56,62 +51,13 @@ const layers = artId === undefined ? [] : artLayersFor(artId);
     margin-top: 0.75rem;
   }
 
-  /* 60 columns by 36 rows. The grid keeps the four tone layers on top of each other. */
-  .peal-docs-art {
-    display: grid;
-    width: 60ch;
-    height: calc(36 * 1.01em);
-    font-family: var(--font-mono);
-    font-size: 6px;
-    font-weight: 500;
-    line-height: 1.01;
-    user-select: none;
-  }
-
-  .peal-docs-art-layer {
-    grid-area: 1 / 1;
-    white-space: pre;
-  }
-
-  .peal-docs-art-layer[data-tone="silver"] {
-    color: #1e243a;
-  }
-
-  .peal-docs-art-layer[data-tone="blue"] {
-    color: #415eee;
-  }
-
-  .peal-docs-art-layer[data-tone="lavender"] {
-    color: #9278f5;
-  }
-
-  .peal-docs-art-layer[data-tone="gold"] {
-    color: #e3a800;
-  }
-
-  :global(.dark) .peal-docs-art-layer[data-tone="silver"] {
-    color: #f8f9ff;
-  }
-
-  :global(.dark) .peal-docs-art-layer[data-tone="blue"] {
-    color: #6c83f3;
-  }
-
-  :global(.dark) .peal-docs-art-layer[data-tone="lavender"] {
-    color: #b9a6ff;
-  }
-
-  :global(.dark) .peal-docs-art-layer[data-tone="gold"] {
-    color: #ffca00;
-  }
-
   @media (max-width: 640px) {
     .peal-docs-header.has-art {
       grid-template-columns: minmax(0, 1fr);
       padding: 1.25rem;
     }
 
-    .peal-docs-art {
+    .peal-docs-header :global(.peal-docs-art) {
       order: -1;
       font-size: 4px;
     }

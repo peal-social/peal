@@ -1,12 +1,10 @@
 ---
 import type { MarketingPricingCard } from "@peal/ui/marketing";
 import { marketingPricingCards } from "@peal/ui/marketing";
-import type { PealIconName } from "@peal/ui/tokens";
 import { cn } from "@peal/ui/tokens";
 
 import ButtonLink from "../primitives/button-link.astro";
 import Icon from "../primitives/icon.astro";
-import CornerNodes from "./corner-nodes.astro";
 import SectionFrame from "./section-frame.astro";
 
 export interface Props {
@@ -19,35 +17,12 @@ const { cards = marketingPricingCards, id } = Astro.props;
 const cloudCards = cards.filter((card) => card.tier !== "selfHosted");
 const selfHostedCard = cards.find((card) => card.tier === "selfHosted");
 
-const HIGHLIGHT_ICON_RULES: readonly {
-  readonly icon: PealIconName;
-  readonly terms: readonly string[];
-}[] = [
-  { icon: "globe", terms: ["social account"] },
-  { icon: "users", terms: ["team member", "per-seat"] },
-  { icon: "bot", terms: ["remote mcp", "sdk"] },
-  { icon: "terminal", terms: ["x post", "x app"] },
-  { icon: "shieldCheck", terms: ["change sheet", "rollback"] },
-  { icon: "barChart3", terms: ["read-only", "analytics"] },
-  { icon: "link2", terms: ["/review/", "client link"] },
-];
-
-const highlightIcon = (highlight: string): PealIconName => {
-  const lower = highlight.toLowerCase();
-
-  const match = HIGHLIGHT_ICON_RULES.find((rule) =>
-    rule.terms.some((term) => lower.includes(term))
-  );
-
-  return match?.icon ?? "check";
-};
-
 const TIER_CTA_LABELS = {
   agency: "Start with Agency",
-  free: "Start with Free",
+  free: "Start for free",
   pro: "Start with Pro",
   scale: "Start with Scale",
-  selfHosted: "Self-host with Docker",
+  selfHosted: "Self-host Peal",
 } as const;
 
 const CELL_BORDER_BY_INDEX: readonly string[] = [
@@ -73,7 +48,7 @@ const preparedCloudCards = cloudCards.map((card, idx) => {
   return {
     badge: card.badge,
     cardClass: cn(
-      "border-border bg-background relative flex min-h-[600px] flex-col justify-between p-5 xl:p-[30px]",
+      "border-border bg-background relative flex h-full flex-col justify-between p-5 xl:p-6",
       borderClass
     ),
     ctaHref: card.ctaHref,
@@ -85,20 +60,17 @@ const preparedCloudCards = cloudCards.map((card, idx) => {
       "flex items-start gap-[10px] text-[15px] leading-6 font-normal tracking-[-0.02em]",
       card.featured ? "text-foreground-soft" : "text-muted-foreground"
     ),
-    highlights: card.highlights.map((text) => ({
-      icon: highlightIcon(text),
-      text,
-    })),
+    highlights: card.highlightItems,
     name: card.name,
     priceAmount,
-    priceCadence: isForever ? "forever" : "per month",
+    priceCadence: isForever ? "forever" : "a month",
     tier: card.tier,
   };
 });
 ---
 
-<SectionFrame id={id} corners={false} innerClass="pt-10">
-  <!-- Flush Hairline Cloud Tiers Grid (Monitor /pricing card geometry + corner nodes) -->
+<SectionFrame id={id} innerClass="pt-4">
+  <!-- Flush Hairline Cloud Tiers Grid -->
   <div class="border-border relative grid grid-cols-1 border-t md:grid-cols-2 lg:grid-cols-4">
     {preparedCloudCards.map((card) => (
       <div
@@ -106,7 +78,6 @@ const preparedCloudCards = cloudCards.map((card, idx) => {
         data-featured={card.featuredAttr}
         class={card.cardClass}
       >
-        <CornerNodes />
 
         {card.featured && (
           <div
@@ -118,17 +89,12 @@ const preparedCloudCards = cloudCards.map((card, idx) => {
           </div>
         )}
 
-        <div class="relative z-[1] flex flex-col gap-[30px]">
+        <div class="relative z-[1] flex flex-col gap-[22px]">
           <div class="space-y-1.5">
             <div class="flex flex-wrap items-center gap-2.5">
               <h2 class="text-foreground text-[18px] leading-[1.3] font-normal tracking-[-0.02em]">
                 {card.name}
               </h2>
-              {card.featured && (
-                <span class="bg-foreground text-background inline-flex h-5 items-center rounded-none px-2.5 font-sans text-[12px] leading-none font-medium tracking-[-0.02em] uppercase">
-                  POPULAR
-                </span>
-              )}
             </div>
             <p class="text-muted-foreground text-base leading-6 font-normal tracking-[-0.02em]">
               {card.badge}
@@ -159,7 +125,7 @@ const preparedCloudCards = cloudCards.map((card, idx) => {
           </ul>
         </div>
 
-        <div class="relative z-[1] pt-10">
+        <div class="relative z-[1] pt-5">
           <ButtonLink
             href={card.ctaHref}
             variant={card.ctaVariant}
@@ -176,10 +142,9 @@ const preparedCloudCards = cloudCards.map((card, idx) => {
   <!-- Full-width Horizontal Self-Hosted Bar (Monitor Enterprise bar geometry) -->
   {selfHostedCard !== undefined && (
     <div class="border-border bg-background relative flex min-h-[100px] flex-col gap-5 border-t p-6 sm:flex-row sm:items-center sm:justify-between xl:p-[30px]">
-      <CornerNodes />
       <p class="max-w-[780px] text-[18px] leading-[1.3] font-normal tracking-[-0.02em]">
         <span class="text-foreground">
-          {selfHostedCard.name} ({selfHostedCard.priceLabel})
+          {selfHostedCard.name}, {selfHostedCard.priceLabel}.
         </span>{" "}
         <span class="text-muted-foreground">
           {selfHostedCard.description}
@@ -234,10 +199,11 @@ const preparedCloudCards = cloudCards.map((card, idx) => {
   }
 
   :global(:root:not(.dark)) .peal-pricing-prism {
-    opacity: 0.2;
+    opacity: 0.24;
   }
 
   :global(:root:not(.dark)) .peal-pricing-dither {
-    opacity: 0.06;
+    display: none;
+    opacity: 0;
   }
 </style>

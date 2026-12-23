@@ -12,15 +12,15 @@ export const GET = async (context: APIContext) => {
 
   return await rss({
     description:
-      "Product updates for Peal — open-source social scheduling and Meta/Google Ads control plane.",
+      "New releases of Peal, the modern marketing infrastructure for teams and agents.",
     items: entries.map((entry) => ({
       description: entry.data.summary,
       link: `/changelog/${entry.id}`,
       pubDate: entry.data.publishedAt,
-      title: `${entry.data.version} — ${entry.data.title}`,
+      title: `${entry.data.version}: ${entry.data.title}`,
     })),
     site: context.site ?? "https://peal.social",
-    title: "Peal Changelog",
+    title: "Peal changelog",
     trailingSlash: false,
   });
 };
