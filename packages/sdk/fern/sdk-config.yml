@@ -18,6 +18,15 @@ source:
 api:
   baseUrl: https://api.peal.social
   defaultEnvironment: Production
+  environments:
+    - name: Production
+      urls:
+        - name: Production
+          url: https://api.peal.social
+    - name: Local
+      urls:
+        - name: Local
+          url: http://127.0.0.1:4000
   auth:
     schemes:
       - id: bearerAuth
@@ -34,6 +43,8 @@ client:
   # `true` wraps every Python result in `PealResponse`; `.with_raw_response` still gives headers.
   responseHeaders: false
   respectOptionalRequestBody: true
+  # Path parameters are positional: `client.posts.get("ws_northstar")`, as the docs show.
+  pathParameterStyle: inline
 
 package:
   description: Official Peal SDK for social media scheduling (8 networks) and Meta/Google Ads control plane.
