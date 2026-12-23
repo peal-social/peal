@@ -179,7 +179,7 @@ export const legalHubItems: readonly LegalHubItem[] = [
   {
     href: "/legal/cookie-policy",
     icon: "sliders",
-    meta: "Last Updated: December 22, 2026",
+    meta: "Last Updated: December 23, 2026",
     title: "Cookie Policy",
   },
   {
