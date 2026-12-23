@@ -4,13 +4,17 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import {
   budgetBaselineOver24h,
+  changesWaitingBefore,
   dailyBudgetBefore,
   exceeds24hBudgetChange,
+  isConfirmedBudget,
+  isOverlapping,
   isSharedBudget,
   passesMonthlyCeiling,
   reachedCampaignCreationLimit,
   rememberBudgetChange,
   rememberCampaignCreated,
+  reportConfirmedBudget,
   spendsSharedBudget,
   totalDailyBudgetWhile,
 } from "../src/ads/AdAccount.aggregate.ts";
@@ -28,13 +32,17 @@ describe("ApproveAdChangeDecision formal SMT proofs (Prove)", () => {
           // Whether a limit refuses an approval may go either way: the rules hold in both.
           opaque: [
             budgetBaselineOver24h,
+            changesWaitingBefore,
             dailyBudgetBefore,
             exceeds24hBudgetChange,
+            isConfirmedBudget,
+            isOverlapping,
             isSharedBudget,
             passesMonthlyCeiling,
             reachedCampaignCreationLimit,
             rememberBudgetChange,
             rememberCampaignCreated,
+            reportConfirmedBudget,
             spendsSharedBudget,
             totalDailyBudgetWhile,
           ],

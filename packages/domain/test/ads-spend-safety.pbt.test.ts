@@ -17,7 +17,15 @@ const step = gen.record({
   // Close to the limits, so most changes run and any two campaigns can pass the ceiling together.
   dailyBudgetCents: gen.constantFrom(0, 4000, 9000, 12_000, 15_000, 18_000, 20_000, 24_000),
   // How the server or the ad network lets go of a change after it was written.
-  ending: gen.constantFrom("ran", "ran", "ran", "interrupted", "noAnswer", "refused"),
+  ending: gen.constantFrom(
+    "ran",
+    "ran",
+    "ran",
+    "interrupted",
+    "interruptedBefore",
+    "noAnswer",
+    "refused",
+  ),
   hours: gen.int({ max: 30, min: 0 }),
   kind: gen.constantFrom(
     "updateBudget",
@@ -34,6 +42,8 @@ const step = gen.record({
     "freeThenSpend",
     "pausedOutsidePeal",
     "loweredOutsidePeal",
+    "raisedOutsidePeal",
+    "raisedOutsidePeal",
   ),
 });
 
@@ -63,6 +73,7 @@ describe("ad spend safety over any sequence of approvals, rollbacks, restarts an
               budget: world.network.get(campaign)?.dailyBudgetCents ?? 0,
               campaign: campaign as string,
             }));
+            const raisedOutside: { at: number; budget: number; campaign: string }[] = [];
             const running = () =>
               CAMPAIGNS.reduce((total, campaign) => {
                 const live = world.network.get(campaign);
@@ -94,6 +105,17 @@ describe("ad spend safety over any sequence of approvals, rollbacks, restarts an
                     budget: Math.floor(live / 4),
                     campaign: next.campaign,
                   });
+                } else if (next.kind === "raisedOutsidePeal") {
+                  // Peal only knows about it from the next sync on.
+                  const raised = {
+                    at: hoursPassed,
+                    budget: (world.network.get(next.campaign)?.dailyBudgetCents ?? 0) + 6000,
+                    campaign: next.campaign,
+                  };
+                  yield* world.outsidePeal(next.campaign, { dailyBudgetCents: raised.budget });
+                  yield* world.sync();
+                  history.push(raised);
+                  raisedOutside.push(raised);
                 }
               }
               const before = CAMPAIGNS.map((id) => ({ ...world.network.get(id) }));
@@ -108,9 +130,11 @@ describe("ad spend safety over any sequence of approvals, rollbacks, restarts an
                 const [undone] = verified.splice(next.age % Math.max(verified.length, 1), 1);
                 if (undone !== undefined) {
                   world.hooks.interrupt = next.ending === "interrupted";
+                  world.hooks.refusals = next.ending === "refused" ? Number.POSITIVE_INFINITY : 0;
                   yield* world.rollback(undone);
                   yield* world.settle;
                   world.hooks.interrupt = false;
+                  world.hooks.refusals = 0;
                   if (next.ending === "interrupted") {
                     interrupted.push(undone);
                   }
@@ -173,9 +197,11 @@ describe("ad spend safety over any sequence of approvals, rollbacks, restarts an
               } else if (
                 next.kind !== "pausedOutsidePeal" &&
                 next.kind !== "loweredOutsidePeal" &&
+                next.kind !== "raisedOutsidePeal" &&
                 (next.kind === "createPausedCampaign" || world.network.has(next.campaign))
               ) {
                 world.hooks.interrupt = next.ending === "interrupted";
+                world.hooks.interruptBefore = next.ending === "interruptedBefore";
                 world.hooks.failAfterWrite = next.ending === "noAnswer";
                 world.hooks.refusals = next.ending === "refused" ? 1 : 0;
                 const done = yield* world.change({
@@ -185,17 +211,23 @@ describe("ad spend safety over any sequence of approvals, rollbacks, restarts an
                   targetRef: next.campaign,
                 });
                 world.hooks.interrupt = false;
+                world.hooks.interruptBefore = false;
                 world.hooks.failAfterWrite = false;
                 world.hooks.refusals = 0;
                 if (done.rejected === null) {
-                  (next.ending === "interrupted" ? interrupted : verified).push(done.proposalId);
+                  (next.ending.startsWith("interrupted") ? interrupted : verified).push(
+                    done.proposalId,
+                  );
                 }
               }
 
-              // Nobody raises a budget outside Peal here, so what runs is never more than what counts.
+              // A sync reads every budget raised outside Peal here, so what runs is never more than what
+              // counts, and people are never shown less than that.
               const { accounts } = yield* world.view;
+              const counted = yield* world.counted;
+              expect(counted).toBeGreaterThanOrEqual(running());
               expect(accounts[adAccountId]?.committedDailyBudgetCents ?? 0).toBeGreaterThanOrEqual(
-                running(),
+                counted,
               );
 
               for (const [position, campaign] of CAMPAIGNS.entries()) {
@@ -222,7 +254,16 @@ describe("ad spend safety over any sequence of approvals, rollbacks, restarts an
                   const dayAgo = history.findLast(
                     (entry) => entry.campaign === campaign && entry.at <= hoursPassed - 24,
                   );
-                  const limit = ((dayAgo?.budget ?? 0) * (100 + MAX_DELTA_PCT)) / 100;
+                  // A budget someone raised in the ad network is where the next change starts from.
+                  const start = Math.max(
+                    dayAgo?.budget ?? 0,
+                    ...raisedOutside.flatMap((raise) =>
+                      raise.campaign === campaign && raise.at > hoursPassed - 24
+                        ? [raise.budget]
+                        : [],
+                    ),
+                  );
+                  const limit = (start * (100 + MAX_DELTA_PCT)) / 100;
                   if (now.dailyBudgetCents > (was.dailyBudgetCents ?? 0)) {
                     expect(now.dailyBudgetCents).toBeLessThanOrEqual(limit);
                   }

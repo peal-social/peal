@@ -254,13 +254,27 @@ export class AdoptAdAccountChangeLimits extends Domain.Command("AdoptAdAccountCh
 
 /**
  * The daily budget a campaign counts for because of Peal. While a change waits to run, that is the
- * higher of the budget before and after it. It counts instead of what the ad network reported, until
- * a sync that started after the change was over.
+ * higher of the budget before and after it. It is kept until a sync that started after the change was
+ * over.
  */
 export const CommittedTargetBudget = Schema.Struct({
   /** The change that still has to run, or empty. No sync replaces the budget before it is over. */
   changeId: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
+  /**
+   * Whether the ad network has this budget because the change ran. Until then, a sync may know of a
+   * higher one, so the budget never counts for less than what was reported.
+   */
+  confirmed: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
   dailyBudgetCents: AdCents,
+  /** Earlier changes to the campaign that `changeId` replaced before they were over. */
+  earlierChangeIds: Schema.Array(Schema.String).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed([])),
+  ),
+  /**
+   * Whether several changes waited at once. They can run in any order, so the campaign counts for
+   * the highest of their budgets until a sync that started after all of them were over.
+   */
+  overlapped: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
   settledAtMs: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
   /** Whether a run of that change may have written to the ad network already. */
   started: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
@@ -317,7 +331,7 @@ export const ownDailyBudgetOf = (
 
 /**
  * What one campaign spends a day: what Peal last gave it, or else what the last sync reported. While
- * a change waits to run, the campaign may still be on either, so the higher one counts.
+ * a change waits to run, and after it failed, the campaign may be on either, so the higher one counts.
  */
 export const dailyBudgetOf = (account: CommittedBudgets, targetRef: string): number => {
   const own = account.committedTargetBudgets.find((entry) => entry.targetRef === targetRef);
@@ -328,9 +342,7 @@ export const dailyBudgetOf = (account: CommittedBudgets, targetRef: string): num
     return reported;
   }
 
-  return own.changeId === ""
-    ? own.dailyBudgetCents
-    : higherDailyBudget(own.dailyBudgetCents, reported);
+  return own.confirmed ? own.dailyBudgetCents : higherDailyBudget(own.dailyBudgetCents, reported);
 };
 
 /**
@@ -353,16 +365,26 @@ export const totalDailyBudget = (account: CommittedBudgets): number => {
   return total;
 };
 
-/** The account's daily total once one campaign is given another budget. */
+/** The account's daily total once one campaign is given another budget, `confirmed` when it ran. */
 export const totalDailyBudgetWith = (
   account: CommittedBudgets,
   targetRef: string,
   dailyBudgetCents: number,
+  confirmed: boolean,
 ): number =>
   totalDailyBudget({
     committedTargetBudgets: [
       ...account.committedTargetBudgets.filter((entry) => entry.targetRef !== targetRef),
-      { changeId: "", dailyBudgetCents, settledAtMs: 0, started: false, targetRef },
+      {
+        changeId: "",
+        confirmed,
+        dailyBudgetCents,
+        earlierChangeIds: [],
+        overlapped: false,
+        settledAtMs: 0,
+        started: false,
+        targetRef,
+      },
     ],
     runningBudgets: account.runningBudgets,
   });
@@ -377,12 +399,20 @@ export const totalDailyBudgetWhile = (
     account,
     targetRef,
     higherDailyBudget(dailyBudgetOf(account, targetRef), dailyBudgetCents),
+    false,
   );
+
+interface SettledChange {
+  /** Whether the ad network was changed, or `undefined` when it left that unclear. */
+  readonly budgetChanged: boolean | undefined;
+  readonly changeId: string;
+  readonly targetRef: string;
+}
 
 /** The account's daily total once a change is over and its campaign counts for this budget. */
 export const totalDailyBudgetOnceSettled = (
   account: CommittedBudgets,
-  change: { readonly changeId: string; readonly targetRef: string },
+  change: SettledChange,
   dailyBudgetCents: number,
 ): number =>
   totalDailyBudgetWith(
@@ -394,6 +424,7 @@ export const totalDailyBudgetOnceSettled = (
     },
     change.targetRef,
     dailyBudgetCents,
+    change.budgetChanged === true,
   );
 
 /** The budgets a sync doesn't replace: their change was not over when the ad network was read. */
@@ -422,47 +453,109 @@ export const startTargetBudget = (
 ): readonly CommittedTargetBudget[] =>
   budgets.map((entry) => (entry.changeId === changeId ? { ...entry, started: true } : entry));
 
-/** Marks what a change gave a campaign as over, under the campaign's own id. */
-export const settleTargetBudget = (
+/** The changes to a campaign that still wait when a new one is approved, oldest first. */
+export const changesWaitingBefore = (
   budgets: readonly CommittedTargetBudget[],
   change: { readonly changeId: string; readonly targetRef: string },
+): readonly string[] => {
+  const previous = budgets.find((entry) => entry.targetRef === change.targetRef);
+
+  return previous === undefined || previous.changeId === "" || change.changeId === ""
+    ? []
+    : withoutChange([...previous.earlierChangeIds, previous.changeId], change.changeId);
+};
+
+export const withoutChange = (changeIds: readonly string[], changeId: string): readonly string[] =>
+  changeIds.filter((id) => id !== changeId);
+
+export const isOverlapping = (earlierChangeIds: readonly string[]): boolean =>
+  earlierChangeIds.length > 0;
+
+/** The change a campaign goes on counting for once a later one is over, or empty. */
+export const lastWaitingChange = (changeIds: readonly string[]): string => changeIds.at(-1) ?? "";
+
+/**
+ * Marks what a change gave a campaign as over, under the campaign's own id. While an earlier change
+ * still waits, the campaign goes on counting for that one.
+ */
+export const settleTargetBudget = (
+  budgets: readonly CommittedTargetBudget[],
+  change: SettledChange,
   atMs: number,
 ): readonly CommittedTargetBudget[] => {
   const settled = budgets.find((entry) => entry.changeId === change.changeId);
+  if (settled === undefined) {
+    return budgets.map((entry) => ({
+      ...entry,
+      earlierChangeIds: withoutChange(entry.earlierChangeIds, change.changeId),
+    }));
+  }
 
-  return settled === undefined
-    ? budgets
-    : [
-        ...budgets.filter(
-          (entry) => entry.changeId !== change.changeId && entry.targetRef !== change.targetRef,
-        ),
-        {
-          changeId: "",
-          dailyBudgetCents: settled.dailyBudgetCents,
-          settledAtMs: atMs,
-          started: false,
-          targetRef: change.targetRef,
-        },
-      ];
+  const changeId = lastWaitingChange(settled.earlierChangeIds);
+
+  return [
+    ...budgets.filter(
+      (entry) => entry.changeId !== change.changeId && entry.targetRef !== change.targetRef,
+    ),
+    {
+      changeId,
+      confirmed: change.budgetChanged === true && !settled.overlapped,
+      dailyBudgetCents: settled.dailyBudgetCents,
+      earlierChangeIds: withoutChange(settled.earlierChangeIds, changeId),
+      overlapped: settled.overlapped,
+      settledAtMs: atMs,
+      // Whether an earlier change ran already isn't known any more.
+      started: changeId !== "",
+      targetRef: change.targetRef,
+    },
+  ];
+};
+
+/** Whether the ad network has what Peal last gave a campaign, because the change ran. */
+export const isConfirmedBudget = (
+  budgets: readonly CommittedTargetBudget[],
+  targetRef: string,
+): boolean => budgets.some((entry) => entry.targetRef === targetRef && entry.confirmed);
+
+/** Replaces what the last sync reported for a campaign once a change to it ran. */
+export const reportConfirmedBudget = (
+  account: CommittedBudgets,
+  targetRef: string,
+): readonly RunningDailyBudget[] => {
+  const confirmed = account.committedTargetBudgets.find(
+    (entry) => entry.targetRef === targetRef && entry.confirmed,
+  );
+
+  return confirmed === undefined
+    ? account.runningBudgets
+    : account.runningBudgets.map((budget) =>
+        budget.targetRef === targetRef
+          ? { ...budget, dailyBudgetCents: confirmed.dailyBudgetCents }
+          : budget,
+      );
 };
 
 /**
- * Whether the end of a change gives a campaign another amount than it counts for now. A change that
- * was replaced by a later one on the same campaign no longer has an amount of its own. If it ran
- * after that later one, the campaign counts for at least what it set.
+ * Whether the end of a change gives a campaign another amount than it counts for now. Changes that
+ * waited at the same time leave it on the highest budget of them all. An approval from before the
+ * account kept track of changes has nothing held for it, and can only raise what counts.
  */
 export const settlesOnAnotherBudget = (
   account: CommittedBudgets,
-  change: {
-    readonly budgetChanged: boolean | undefined;
-    readonly changeId: string;
-    readonly targetRef: string;
-  },
+  change: SettledChange,
   dailyBudgetCents: number,
 ): boolean => {
   const held = account.committedTargetBudgets.find((entry) => entry.changeId === change.changeId);
   if (held !== undefined) {
-    return dailyBudgetOf(account, held.targetRef) !== dailyBudgetCents;
+    if (held.overlapped) {
+      return false;
+    }
+
+    // The campaign keeps `held` when nothing else is recorded, so that one has to be right too.
+    return (
+      held.dailyBudgetCents !== dailyBudgetCents ||
+      totalDailyBudget(account) !== totalDailyBudgetOnceSettled(account, change, dailyBudgetCents)
+    );
   }
 
   return (
@@ -632,7 +725,10 @@ export const isOpenChange = (
   recent: readonly RecentBudgetChange[],
   change: { readonly budgetChanged: boolean | undefined; readonly changeId: string },
 ): boolean =>
-  account.committedTargetBudgets.some((entry) => entry.changeId === change.changeId) ||
+  account.committedTargetBudgets.some(
+    (entry) =>
+      entry.changeId === change.changeId || entry.earlierChangeIds.includes(change.changeId),
+  ) ||
   (change.budgetChanged !== undefined &&
     recent.some((earlier) => earlier.changeId === change.changeId && !earlier.confirmed));
 
@@ -880,6 +976,7 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
             budgets,
             cmd.targetRef,
             cmd.restoredTargetDailyBudgetCents,
+            false,
           ),
           targetDailyBudgetCents: cmd.restoredTargetDailyBudgetCents,
           targetRef: cmd.targetRef,
@@ -984,7 +1081,11 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
 
       const nextTargets = settleTargetBudget(
         state.committedTargetBudgets,
-        { changeId: event.changeId, targetRef: event.targetRef },
+        {
+          budgetChanged: event.budgetChanged,
+          changeId: event.changeId,
+          targetRef: event.targetRef,
+        },
         DateTime.toEpochMillis(at),
       );
 
@@ -997,6 +1098,10 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
           event.changeId,
           event.budgetChanged,
         ),
+        runningBudgets: reportConfirmedBudget(
+          { committedTargetBudgets: nextTargets, runningBudgets: state.runningBudgets },
+          event.targetRef,
+        ),
       };
     },
     AdAccountCommittedSpendUpdated: (state, event, { at }) => {
@@ -1004,10 +1109,19 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
         return state;
       }
 
+      const { changeId = "", targetRef } = event;
+      const earlierChangeIds = changesWaitingBefore(state.committedTargetBudgets, {
+        changeId,
+        targetRef,
+      });
       const nextTargets = [
         ...state.committedTargetBudgets.filter((entry) => entry.targetRef !== event.targetRef),
         {
-          changeId: event.changeId ?? "",
+          changeId,
+          // The amount a change ended on follows the event that says whether it ran.
+          confirmed:
+            event.changeId === undefined &&
+            isConfirmedBudget(state.committedTargetBudgets, targetRef),
           // A change that waits to run doesn't lower what the campaign counted for before.
           dailyBudgetCents:
             event.changeId === undefined
@@ -1016,6 +1130,8 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
                   ownDailyBudgetOf(state.committedTargetBudgets, event.targetRef),
                   event.targetDailyBudgetCents,
                 ),
+          earlierChangeIds,
+          overlapped: isOverlapping(earlierChangeIds),
           settledAtMs: DateTime.toEpochMillis(at),
           started: false,
           targetRef: event.targetRef,
@@ -1026,6 +1142,10 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
         ...state,
         committedDailyBudgetCents: coveringTotal(event.committedDailyBudgetCents, nextTargets),
         committedTargetBudgets: nextTargets,
+        runningBudgets: reportConfirmedBudget(
+          { committedTargetBudgets: nextTargets, runningBudgets: state.runningBudgets },
+          event.targetRef,
+        ),
         ...(event.budgetChange !== undefined
           ? {
               recentBudgetChanges: rememberBudgetChange(

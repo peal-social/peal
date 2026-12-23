@@ -5,16 +5,22 @@ import * as Effect from "effect/Effect";
 import {
   AdAccount,
   awaitsChange,
+  changesWaitingBefore,
   dailyBudgetOf,
+  isConfirmedBudget,
   isOpenChange,
+  isOverlapping,
   isSameRead,
+  lastWaitingChange,
   rememberBudgetChange,
   rememberCampaignCreated,
+  reportConfirmedBudget,
   settleBudgetChange,
   settlesOnAnotherBudget,
   totalDailyBudget,
   totalDailyBudgetOnceSettled,
   totalDailyBudgetWith,
+  withoutChange,
 } from "../src/ads/AdAccount.aggregate.ts";
 import { holdsFor, proofTimeoutMs } from "./proof.ts";
 
@@ -29,16 +35,22 @@ describe("AdAccount formal SMT proofs (Prove)", () => {
           // The rules hold whatever these return: the total never drops below what Peal committed.
           opaque: [
             awaitsChange,
+            changesWaitingBefore,
             dailyBudgetOf,
+            isConfirmedBudget,
             isOpenChange,
+            isOverlapping,
             isSameRead,
+            lastWaitingChange,
             rememberBudgetChange,
             rememberCampaignCreated,
+            reportConfirmedBudget,
             settleBudgetChange,
             settlesOnAnotherBudget,
             totalDailyBudget,
             totalDailyBudgetOnceSettled,
             totalDailyBudgetWith,
+            withoutChange,
           ],
           source: at("src/ads/AdAccount.aggregate.ts"),
         });

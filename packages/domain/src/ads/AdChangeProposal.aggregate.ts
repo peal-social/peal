@@ -959,10 +959,12 @@ export class ApproveAdChangeDecision extends Domain.Decision(ApproveAdChange, {
       }
 
       // Lowering a budget that counts already never adds spend, so it stays possible when the
-      // campaigns that already run are past the ceiling, or were never read.
+      // campaigns that already run are past the ceiling, or were never read. The live budget can be
+      // under the one that counts: raising it from there does add spend.
       const lowersCountedBudget =
         existingProposal.kind === "updateBudget" &&
-        existingProposal.proposedDailyBudgetCents < previousTargetDailyBudgetCents;
+        existingProposal.proposedDailyBudgetCents < previousTargetDailyBudgetCents &&
+        existingProposal.proposedDailyBudgetCents <= currentDailyBudgetCents;
 
       if (!lowersCountedBudget && !connectedAccount.runningBudgetsRead) {
         return yield* new AdRunningBudgetsUnread();

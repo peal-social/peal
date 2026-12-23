@@ -217,6 +217,72 @@ describe("the room a lower budget or a pause makes", () => {
   });
 });
 
+describe("two changes to one campaign that wait at the same time", () => {
+  // The first change runs again at a later time than it was stopped.
+  it.live("the first still counts once the second ran, until it is over too", () => {
+    const world = makeAdsWorld({
+      camp_1: { active: false, dailyBudgetCents: 40_000 },
+      camp_2: { active: false, dailyBudgetCents: 60_000 },
+    });
+
+    return Effect.gen(function* () {
+      yield* world.connect;
+      yield* world.configure(CEILING);
+      world.hooks.interruptBefore = true;
+      const raise = yield* setBudget(world, "prop_raise", 60_000);
+      world.hooks.interruptBefore = false;
+      const started = yield* world.change(resume("prop_go", "camp_1", 40_000));
+      expect([raise.rejected, started.rejected]).toEqual([null, null]);
+      yield* expectCommitted(world, 60_000);
+
+      const early = yield* world.change(resume("prop_early", "camp_2", 60_000));
+      expect(early.rejected).toBe("AdSpendCeilingExceeded");
+      yield* world.sync();
+      const synced = yield* world.change(resume("prop_synced", "camp_2", 60_000));
+      expect(synced.rejected).toBe("AdSpendCeilingExceeded");
+
+      yield* world.deliverAgain(raise.proposalId);
+      expect(world.network.get("camp_1")).toEqual({ active: true, dailyBudgetCents: 60_000 });
+      yield* expectCommitted(world, 60_000);
+    }).pipe(Effect.provide(world.layer));
+  });
+
+  it.live("an earlier one that fails doesn't take back what the later one set", () => {
+    const world = makeAdsWorld({
+      camp_1: { active: true, dailyBudgetCents: 40_000 },
+      camp_2: { active: false, dailyBudgetCents: 45_000 },
+    });
+
+    return Effect.gen(function* () {
+      yield* world.connect;
+      yield* world.configure(CEILING);
+      world.hooks.interruptBefore = true;
+      const pause = yield* world.change({
+        dailyBudgetCents: 0,
+        id: "prop_pause",
+        kind: "pauseCampaign",
+        targetRef: "camp_1",
+      });
+      world.hooks.interruptBefore = false;
+      const raise = yield* setBudget(world, "prop_raise", 60_000);
+      expect([pause.rejected, raise.rejected]).toEqual([null, null]);
+      world.hooks.refusals = 1;
+      yield* world.deliverAgain(pause.proposalId);
+
+      yield* expectStatus(world, pause.proposalId, "failed");
+      expect(world.network.get("camp_1")).toEqual({ active: true, dailyBudgetCents: 60_000 });
+      yield* expectCommitted(world, 60_000);
+      const early = yield* world.change(resume("prop_early", "camp_2", 45_000));
+      expect(early.rejected).toBe("AdSpendCeilingExceeded");
+
+      // Both are over, so the next sync says what runs.
+      yield* world.outsidePeal("camp_1", { dailyBudgetCents: 30_000 });
+      yield* world.sync();
+      yield* expectCommitted(world, 30_000);
+    }).pipe(Effect.provide(world.layer));
+  });
+});
+
 describe("an account whose running campaigns were never read", () => {
   const unread = () =>
     makeAdsWorld({

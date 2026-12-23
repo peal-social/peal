@@ -419,7 +419,16 @@ it("budgets committed before changes were settled are replaced by the first sync
   });
 
   expect(account).toMatchObject({
-    committedTargetBudgets: [{ dailyBudgetCents: 5000, settledAtMs: 0, targetRef: "camp_1" }],
+    committedTargetBudgets: [
+      {
+        confirmed: false,
+        dailyBudgetCents: 5000,
+        earlierChangeIds: [],
+        overlapped: false,
+        settledAtMs: 0,
+        targetRef: "camp_1",
+      },
+    ],
     runningBudgets: [],
   });
   expect(

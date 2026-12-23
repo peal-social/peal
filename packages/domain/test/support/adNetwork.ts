@@ -12,6 +12,7 @@ import {
   ConfigureAdAccountWrites,
   ConnectAdAccount,
   SyncAdAccountMonthSpend,
+  totalDailyBudget,
 } from "../../src/ads/AdAccount.aggregate.ts";
 import {
   AdChangeProposal,
@@ -154,6 +155,16 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
               liveVerifiedValue: String(args.proposedDailyBudgetCents),
               previousValueSnapshot: String(previous),
             };
+          }
+
+          if (
+            args.kind === "resumeCampaign" &&
+            campaign.dailyBudgetCents > args.proposedDailyBudgetCents
+          ) {
+            return yield* new AdExecutionError({
+              nothingWritten: true,
+              reason: "The live budget is above the approved one",
+            });
           }
 
           // As the real executor: what an earlier run set is not what the campaign was before.
@@ -476,6 +487,14 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
     return Option.getOrThrow(state);
   });
 
+  /** What the next approval or rollback measures the monthly ceiling from. */
+  const counted = Effect.gen(function* () {
+    const accounts = yield* AdAccount;
+    const account = yield* accounts.get(AdAccount.ref(adAccountId));
+
+    return account._tag === "Connected" ? totalDailyBudget(account) : 0;
+  });
+
   return {
     advance: (ms: number) =>
       Effect.sync(() => {
@@ -487,6 +506,7 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
     configure,
     connect,
     connectUnread,
+    counted,
     deliverAgain,
     hooks,
     layer,
