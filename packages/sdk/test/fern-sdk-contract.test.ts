@@ -226,7 +226,6 @@ describe("Fern SDK & OpenAPI 3.1.0 contract quality", () => {
       }
     }
 
-    const sdkMethods = new Set<string>();
     let sseCount = 0;
     const methodKeys = ["get", "post", "put", "patch", "delete"] as const;
 
@@ -249,14 +248,6 @@ describe("Fern SDK & OpenAPI 3.1.0 contract quality", () => {
         expect(op.description, label).toBeTruthy();
 
         if (op["x-fern-ignore"] !== true) {
-          const sdkMethod = `${op["x-fern-sdk-group-name"] ?? ""}.${op["x-fern-sdk-method-name"] ?? ""}`;
-
-          expect(
-            sdkMethods.has(sdkMethod),
-            `Duplicate SDK method ${sdkMethod} on ${label}`
-          ).toBe(false);
-          sdkMethods.add(sdkMethod);
-
           expect(
             op.security,
             `Empty security override on ${label}`
@@ -291,6 +282,30 @@ describe("Fern SDK & OpenAPI 3.1.0 contract quality", () => {
     }
 
     expect(sseCount).toBe(3);
+  });
+
+  it("gives every generated SDK method a unique name within its resource", () => {
+    const { doc } = loadOpenApiDoc();
+
+    const sdkMethods = Object.values(doc.paths)
+      .flatMap((item) => [
+        item.get,
+        item.post,
+        item.put,
+        item.patch,
+        item.delete,
+      ])
+      .filter((op) => op !== undefined && op["x-fern-ignore"] !== true)
+      .map(
+        (op) =>
+          `${op?.["x-fern-sdk-group-name"] ?? ""}.${op?.["x-fern-sdk-method-name"] ?? ""}`
+      );
+
+    const duplicates = sdkMethods.filter(
+      (name, index) => sdkMethods.indexOf(name) !== index
+    );
+
+    expect(duplicates).toStrictEqual([]);
   });
 
   it("validates packages/sdk/fern/sdk-config.yml alignment against the exported OpenAPI 3.1.0 spec", () => {
