@@ -123,7 +123,7 @@ export const marketingFaqItems: readonly FaqEntry[] = [
   },
   {
     answer:
-      "Any app that supports MCP, including Claude, Cursor, Codex, and VS Code. The MCP server is included on every plan. You choose what each agent can do, from reading reports to scheduling posts.",
+      "Any app that supports MCP, including Claude, Codex, Cursor, VS Code, Grok Bot, and Muse. The MCP server is included on every plan. You choose what each agent can do, from reading reports to scheduling posts.",
     question: "Which agents can I connect?",
   },
   {

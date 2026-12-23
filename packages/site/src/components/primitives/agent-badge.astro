@@ -1,0 +1,43 @@
+---
+import type { BrandLogoId } from "@peal/ui/icons";
+
+import BrandLogo from "./brand-logo.astro";
+
+export type AgentId = Extract<
+  BrandLogoId,
+  "claude" | "cursor" | "grok-bot" | "muse" | "openai"
+>;
+
+export interface Props {
+  agent: AgentId;
+  class?: string;
+  size?: number;
+}
+
+const { agent, class: className, size = 26 } = Astro.props;
+
+/** Each app's own colours. `scale` is how much of the circle the mark fills. */
+const looks: Readonly<
+  Record<AgentId, { readonly scale: number; readonly tone: string }>
+> = {
+  claude: { scale: 0.62, tone: "bg-[#d97757] text-white" },
+  cursor: { scale: 0.58, tone: "bg-black text-white" },
+  "grok-bot": { scale: 0.8, tone: "bg-black text-white" },
+  muse: { scale: 0.7, tone: "bg-white text-[#0064e0]" },
+  openai: { scale: 0.62, tone: "bg-black text-white" },
+};
+
+const { scale, tone } = looks[agent];
+---
+
+<span
+  aria-hidden="true"
+  class:list={[
+    "inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full",
+    tone,
+    className,
+  ]}
+  style={`width: ${String(size)}px; height: ${String(size)}px`}
+>
+  <BrandLogo logo={agent} size={Math.round(size * scale)} />
+</span>

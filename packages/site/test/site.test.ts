@@ -271,6 +271,37 @@ describe("@peal/site documentation and marketing invariants", () => {
     expect(codeTabsSource).toContain("End");
   });
 
+  it("keeps the Connect Peal menu in step with the docs it links to", () => {
+    const menu = readRepo(
+      "packages/site/src/components/primitives/connect-peal-menu.astro"
+    );
+
+    const mcpHtml = readFileSync(
+      path.join(siteRoot, "dist/docs/mcp/index.html"),
+      "utf-8"
+    );
+
+    const anchors = [...menu.matchAll(/"\/docs\/mcp#(?<id>[^"]+)"/gu)].map(
+      (match) => match.groups?.["id"] ?? ""
+    );
+
+    expect(anchors.length).toBeGreaterThan(0);
+
+    for (const id of anchors) {
+      expect(mcpHtml).toContain(`id="${id}"`);
+    }
+
+    const setupPrompt =
+      /const setupPrompt =\s+"(?<prompt>[^"]+)"/u.exec(menu)?.groups?.[
+        "prompt"
+      ] ?? "";
+
+    expect(setupPrompt.length).toBeGreaterThan(0);
+    expect(
+      readRepo("packages/site/src/content/docs/agent-quickstart.mdx")
+    ).toContain(setupPrompt);
+  });
+
   it("takes the MCP tool names, scopes, and count on the home page from the server's allowlist", () => {
     const apiSource = readRepo("packages/domain/src/Apis.api.ts");
 

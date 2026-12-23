@@ -1,5 +1,6 @@
 ---
 import { northstarPhotos } from "../../lib/northstar.ts";
+import AgentBadge from "../primitives/agent-badge.astro";
 import Avatar from "../primitives/avatar.astro";
 import BrandLogo from "../primitives/brand-logo.astro";
 import ProductMark from "../primitives/product-mark.astro";
@@ -126,11 +127,9 @@ const rowClass =
         <span class={`${textClass} mt-1.5`}>Put your agent to work.</span>
       </span>
     </span>
-    <span aria-hidden="true" class="flex gap-1.5">
-      {(["claude", "cursor", "openai", "vscode"] as const).map((logo) => (
-        <span class="border-border bg-background text-foreground inline-flex size-10 items-center justify-center rounded-[9px] border">
-          <BrandLogo logo={logo} size={18} class={logo === "claude" ? "text-[#d97757]" : undefined} />
-        </span>
+    <span aria-hidden="true" class="flex -space-x-1.5">
+      {(["openai", "claude", "cursor", "grok-bot", "muse"] as const).map((agent) => (
+        <AgentBadge agent={agent} size={34} class="ring-surface-subtle ring-2" />
       ))}
     </span>
   </a>

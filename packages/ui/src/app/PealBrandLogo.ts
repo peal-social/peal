@@ -1,6 +1,6 @@
 import type { Html } from "effect/ui/html";
 import type { BrandLogoId } from "../icons/index.ts";
-import { brandLogos } from "../icons/index.ts";
+import { brandLogoOf } from "../icons/index.ts";
 import { cx } from "../tokens/cx.ts";
 
 export interface PealBrandLogoOptions {
@@ -13,7 +13,7 @@ export interface PealBrandLogoOptions {
 
 /** Renders the official mark of a network or app Peal works with, in the current text colour. */
 export const PealBrandLogo = <M>(h: Html.H<M>, options: PealBrandLogoOptions) => {
-  const { name, path } = brandLogos[options.logo];
+  const { fillRule, name, path, viewBox } = brandLogoOf(options.logo);
   const size = String(options.size ?? 16);
 
   return h.svg
@@ -22,8 +22,8 @@ export const PealBrandLogo = <M>(h: Html.H<M>, options: PealBrandLogoOptions) =>
       ...(options.label === true ? { "aria-label": name, role: "img" } : { "aria-hidden": "true" }),
       fill: "currentColor",
       height: size,
-      viewBox: "0 0 24 24",
+      viewBox,
       width: size,
     })
-    .children(h.path.attr("d", path));
+    .children(h.path.attrs({ d: path, "fill-rule": fillRule }));
 };

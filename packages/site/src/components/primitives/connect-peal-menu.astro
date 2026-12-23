@@ -1,63 +1,53 @@
 ---
-import type { BrandLogoId } from "@peal/ui/icons";
-import BrandLogo from "./brand-logo.astro";
+import type { AgentId } from "./agent-badge.astro";
+import AgentBadge from "./agent-badge.astro";
 import Icon from "./icon.astro";
 
 const MCP_URL = "https://api.peal.social/api/mcp";
 
-const cursorConfigB64 = Buffer.from(JSON.stringify({ url: MCP_URL })).toString(
+const cursorConfig = Buffer.from(JSON.stringify({ url: MCP_URL })).toString(
   "base64"
 );
 
-const cursorDeeplink = `cursor://anysphere.cursor-deeplink/mcp/install?name=peal&config=${encodeURIComponent(cursorConfigB64)}`;
 
-const vscodeDeeplink = `vscode:mcp/install?${encodeURIComponent(
-  JSON.stringify({ name: "peal", type: "http", url: MCP_URL })
-)}`;
+const musePrompt = `Set up a custom connector called Peal for the remote MCP server at ${MCP_URL}, using streamable HTTP and OAuth sign-in. Then list its tools.`;
 
-interface AgentConnectItem {
-  readonly copyKind: "Command" | "Address";
-  readonly copyText: string;
-  readonly description: string;
+/** The same prompt as in the agent quickstart. */
+const setupPrompt =
+  "Connect Peal to this agent. Read https://peal.social/docs/mcp.md and follow the steps for the app you're running in. Then list my connected accounts.";
+
+interface AgentLink {
+  readonly agent: AgentId;
   readonly href: string;
   readonly label: string;
-  readonly logo: BrandLogoId;
 }
 
-const agentItems: readonly AgentConnectItem[] = [
+const agentLinks: readonly AgentLink[] = [
   {
-    copyKind: "Command",
-    copyText: `claude mcp add --transport http peal ${MCP_URL}`,
-    description: "Run one command in your terminal",
-    href: "/docs/mcp#claude-code",
-    logo: "claude",
-    label: "Claude Code",
+    agent: "claude",
+    href: "/docs/mcp#claude-desktop-and-claudeai",
+    label: "Claude",
   },
+  { agent: "openai", href: "/docs/mcp#codex", label: "Codex" },
   {
-    copyKind: "Address",
-    copyText: MCP_URL,
-    description: "Opens Cursor and adds Peal",
-    href: cursorDeeplink,
-    logo: "cursor",
+    agent: "cursor",
+    href: `cursor://anysphere.cursor-deeplink/mcp/install?name=peal&config=${encodeURIComponent(cursorConfig)}`,
     label: "Cursor",
   },
   {
-    copyKind: "Address",
-    copyText: MCP_URL,
-    description: "Add two lines to your config",
-    href: "/docs/mcp#codex",
-    logo: "openai",
-    label: "Codex",
+    agent: "grok-bot",
+    href: "/docs/mcp#grok-bot",
+    label: "Grok Bot",
   },
   {
-    copyKind: "Address",
-    copyText: MCP_URL,
-    description: "Opens VS Code and adds Peal",
-    href: vscodeDeeplink,
-    logo: "vscode",
-    label: "VS Code",
+    agent: "muse",
+    href: `https://muse.ai/?prompt=${encodeURIComponent(musePrompt)}`,
+    label: "Muse",
   },
 ];
+
+const rowClass =
+  "group text-foreground hover:bg-surface-subtle focus-visible:ring-peal-blue-accent flex h-11 w-full cursor-pointer items-center gap-3 rounded-[10px] px-2.5 text-left text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none";
 ---
 
 <div data-connect-peal-menu class="relative inline-flex">
@@ -67,21 +57,14 @@ const agentItems: readonly AgentConnectItem[] = [
     data-slot="button"
     aria-expanded="false"
     aria-controls="connect-peal-panel"
-    class="border-border bg-surface-pill text-foreground hover:bg-accent focus-visible:ring-peal-blue-accent focus-visible:ring-offset-background inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-full border pr-3.5 pl-2.5 text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none dark:border-transparent"
+    class="border-border bg-surface-pill text-foreground hover:bg-accent focus-visible:ring-peal-blue-accent focus-visible:ring-offset-background inline-flex h-10 cursor-pointer items-center justify-center gap-2.5 rounded-full border pr-3.5 pl-1.5 text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none dark:border-transparent"
   >
-    <!-- Stacked AI agent micro-logos on trigger (Claude, Cursor, Codex) -->
-    <span aria-hidden="true" class="flex items-center -space-x-1.5">
-      <span class="border-border bg-background inline-flex size-[22px] items-center justify-center rounded-full border text-[#d97757]">
-        <BrandLogo logo="claude" size={12} />
-      </span>
-      <span class="border-border bg-background text-foreground inline-flex size-[22px] items-center justify-center rounded-full border">
-        <BrandLogo logo="cursor" size={12} />
-      </span>
-      <span class="border-border bg-background text-foreground inline-flex size-[22px] items-center justify-center rounded-full border">
-        <BrandLogo logo="openai" size={12} />
-      </span>
+    <span class="flex items-center -space-x-2">
+      {(["openai", "claude", "cursor"] as const).map((agent) => (
+        <AgentBadge agent={agent} size={28} class="ring-surface-pill ring-2" />
+      ))}
     </span>
-    <span>Connect your agent</span>
+    Connect Peal
     <Icon
       name="chevronDown"
       size={14}
@@ -93,97 +76,51 @@ const agentItems: readonly AgentConnectItem[] = [
     id="connect-peal-panel"
     data-connect-panel
     role="region"
-    aria-label="Connect your agent to Peal"
+    aria-label="Connect Peal to your agent"
     hidden
-    class="border-border bg-card/98 text-foreground absolute top-[calc(100%+8px)] right-0 z-[60] w-[min(300px,calc(100vw-2rem))] overflow-hidden rounded-[14px] border p-2 text-left shadow-xl backdrop-blur-[20px] sm:right-auto sm:left-1/2 sm:w-[324px] sm:-translate-x-1/2"
+    class="border-border bg-card absolute top-[calc(100%+8px)] left-1/2 z-[60] w-[256px] -translate-x-1/2 rounded-[16px] border p-1.5 text-left shadow-xl"
   >
-    <p class="text-muted-foreground px-2.5 pt-1.5 pb-2 text-[12px] leading-none font-medium tracking-[-0.01em]">
-      Add Peal to
-    </p>
-
-    <div class="flex flex-col gap-0.5">
-      {agentItems.map((item) => (
-        <div class="group hover:bg-surface-subtle flex items-center justify-between gap-2 rounded-[8px] px-2.5 py-2 transition-colors duration-150">
-          <a
-            href={item.href}
-            data-connect-link
-            class="focus-visible:ring-peal-blue-accent flex min-w-0 flex-1 items-center gap-2.5 rounded-[6px] focus-visible:ring-2 focus-visible:outline-none"
-          >
-            <span class="border-border bg-background inline-flex size-7 shrink-0 items-center justify-center rounded-[7px] border">
-              <BrandLogo
-                logo={item.logo}
-                size={15}
-                class={item.logo === "claude" ? "text-[#d97757]" : undefined}
-              />
-            </span>
-
-            <span class="min-w-0 flex-1">
-              <span class="flex items-center gap-1.5">
-                <span class="text-foreground truncate text-[13.5px] leading-tight font-medium tracking-[-0.02em]">
-                  {item.label}
-                </span>
-              </span>
-              <span class="text-muted-foreground mt-0.5 block truncate text-[11.5px] leading-tight tracking-[-0.02em]">
-                {item.description}
-              </span>
-            </span>
-          </a>
-
-          <button
-            type="button"
-            data-connect-copy={item.copyText}
-            data-connect-copy-label={`Copy the ${item.copyKind.toLowerCase()} for ${item.label}`}
-                        aria-label={`Copy the ${item.copyKind.toLowerCase()} for ${item.label}`}
-            title={`Copy the ${item.copyKind.toLowerCase()}`}
-            class="border-border bg-background text-muted-foreground hover:border-border-hover hover:text-foreground focus-visible:ring-peal-blue-accent relative inline-flex h-8 min-w-8 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-[6px] border px-2 font-mono text-[10px] leading-none transition-colors after:absolute after:-inset-1.5 after:content-[''] focus-visible:ring-2 focus-visible:outline-none sm:after:inset-0"
-          >
-            <span data-copy-icon class="inline-flex items-center gap-1">
-              <Icon name="copy" size={12} />
-              <span class="hidden sm:inline">Copy</span>
-            </span>
-            <span
-              data-check-icon
-              hidden
-              class="text-peal-blue-accent inline-flex items-center gap-1"
-            >
-              <Icon name="check" size={12} />
-              <span>Copied</span>
-            </span>
-            <span
-              data-error-icon
-              hidden
-              class="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400"
-            >
-              <Icon name="circleAlert" size={12} />
-              <span>Failed</span>
-            </span>
-          </button>
-        </div>
-      ))}
-    </div>
-
-    <div class="border-border mt-1.5 grid grid-cols-2 gap-1 border-t pt-1.5">
+    {agentLinks.map((item) => (
       <a
-        href="/docs/sdk-and-api"
+        href={item.href}
+        target={item.href.startsWith("cursor:") ? undefined : "_blank"}
+        rel="noopener noreferrer"
         data-connect-link
-        class="hover:bg-surface-subtle focus-visible:ring-peal-blue-accent flex items-center gap-2 rounded-[8px] px-2.5 py-2 transition-colors focus-visible:ring-2 focus-visible:outline-none"
+        class={rowClass}
       >
-        <Icon name="terminal" size={13} class="text-muted-foreground shrink-0" />
-        <span class="text-foreground truncate text-[12.5px] font-medium tracking-[-0.02em]">
-          API and SDKs
-        </span>
+        <AgentBadge
+          agent={item.agent}
+          class={item.agent === "muse" ? "ring-border ring-1" : undefined}
+        />
+        <span class="flex-1">{item.label}</span>
+        <Icon
+          name="arrowUpRight"
+          size={15}
+          class="text-muted-foreground group-hover:text-foreground transition-colors duration-150"
+        />
       </a>
-      <a
-        href="/docs/mcp"
-        data-connect-link
-        class="hover:bg-surface-subtle focus-visible:ring-peal-blue-accent flex items-center gap-2 rounded-[8px] px-2.5 py-2 transition-colors focus-visible:ring-2 focus-visible:outline-none"
-      >
-        <Icon name="bot" size={13} class="text-muted-foreground shrink-0" />
-        <span class="text-foreground truncate text-[12.5px] font-medium tracking-[-0.02em]">
-          Any other app
+    ))}
+
+    <div class="border-border mx-2.5 my-1.5 border-t"></div>
+
+    <button
+      type="button"
+      data-connect-copy={setupPrompt}
+      data-connect-copy-label="Copy a setup prompt for any agent"
+      aria-label="Copy a setup prompt for any agent"
+      class={rowClass}
+    >
+      <span class="text-muted-foreground inline-flex w-[26px] justify-center">
+        <span data-copy-icon class="inline-flex"><Icon name="copy" size={16} /></span>
+        <span data-check-icon hidden class="text-peal-blue-accent">
+          <Icon name="check" size={16} />
         </span>
-      </a>
-    </div>
+        <span data-error-icon hidden class="text-amber-600 dark:text-amber-400">
+          <Icon name="circleAlert" size={16} />
+        </span>
+      </span>
+      Copy a setup prompt
+    </button>
 
     <span class="sr-only" aria-live="polite" data-connect-status></span>
   </div>

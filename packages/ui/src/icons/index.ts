@@ -1,1 +1,1 @@
-export { brandLogos, type BrandLogoId } from "./brand-logos.ts";
+export { brandLogoOf, brandLogos, type BrandLogoId } from "./brand-logos.ts";
