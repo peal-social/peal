@@ -833,10 +833,21 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/WorkspaceAnalytics/{key}",
     {
       description:
-        "Returns post results and ad results for the workspace, kept separate.",
+        "Returns post results and ad results for the workspace, kept separate. Needs the `ads:read` scope.",
       group: "analytics",
       method: "get",
       summary: "Get workspace analytics",
+      tag: "Analytics",
+    },
+  ],
+  [
+    "/v1/WorkspaceOrganicAnalytics/{key}",
+    {
+      description:
+        "Returns post results for the workspace, without any ad results.",
+      group: "analytics",
+      method: "getOrganic",
+      summary: "Get workspace post results",
       tag: "Analytics",
     },
   ],

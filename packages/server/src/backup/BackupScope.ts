@@ -6,13 +6,13 @@ export const EXCLUDED_TABLE_DATA = [
 
 /**
  * Synced analytics in the domain log. YouTube and X metrics may live 29 days and no
- * backup retention fits in what is left of 30. Drop all three together: keeping the
+ * backup retention fits in what is left of 30. Drop them all together: keeping a
  * view while its aggregates restart at event 1 freezes analytics silently.
  */
 export const EXCLUDED_DOMAIN_OBJECTS_SQL = `(
   starts_with(object, 'Peal.PostMetricSnapshotAggregate/')
   OR starts_with(object, 'Peal.AdCampaignSnapshotAggregate/')
-  OR object ~ '^Peal\\.WorkspaceAnalyticsView(V[0-9]+)?/'
+  OR object ~ '^Peal\\.Workspace(Organic)?AnalyticsView(V[0-9]+)?/'
 )`;
 
 export const BACKUP_INTERVAL_HOURS = 6;

@@ -76,7 +76,7 @@ docker compose exec -T postgres pg_dump -U "${POSTGRES_USER:-peal}" "${POSTGRES_
   --exclude-table-data=peal_analytics_snapshots \
   --exclude-table-data=alchemy_domain_objects > peal.dump
 docker compose exec -T postgres psql -X -q -U "${POSTGRES_USER:-peal}" "${POSTGRES_DB:-peal}" -c \
-  "COPY (SELECT object, key, value, at FROM alchemy_domain_objects WHERE NOT (starts_with(object, 'Peal.PostMetricSnapshotAggregate/') OR starts_with(object, 'Peal.AdCampaignSnapshotAggregate/') OR object ~ '^Peal\.WorkspaceAnalyticsView(V[0-9]+)?/')) TO STDOUT" > domain-objects.copy
+  "COPY (SELECT object, key, value, at FROM alchemy_domain_objects WHERE NOT (starts_with(object, 'Peal.PostMetricSnapshotAggregate/') OR starts_with(object, 'Peal.AdCampaignSnapshotAggregate/') OR object ~ '^Peal\.Workspace(Organic)?AnalyticsView(V[0-9]+)?/')) TO STDOUT" > domain-objects.copy
 docker compose start peal
 ```
 

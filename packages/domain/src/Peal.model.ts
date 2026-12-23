@@ -26,6 +26,7 @@ import {
   PurgeAdCampaignSnapshot,
   PurgePostMetricSnapshot,
   WorkspaceAnalytics,
+  WorkspaceOrganicAnalytics,
 } from "./analytics/Analytics.model.ts";
 import { BillingHandlers } from "./billing/Billing.model.ts";
 import { BillingAccount } from "./billing/BillingAccount.aggregate.ts";
@@ -97,6 +98,7 @@ export class Peal extends Domain.Model("Peal", {
     WorkspaceReviews,
     WorkspaceAds,
     WorkspaceAnalytics,
+    WorkspaceOrganicAnalytics,
   ],
 }) {}
 

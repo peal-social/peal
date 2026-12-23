@@ -382,6 +382,56 @@ const OrganicSummaryRow = Schema.Struct({
   views: NonNegativeInt,
 });
 
+const toOrganicSummaryRow = (event: OrganicPostMetricsRecorded): typeof OrganicSummaryRow.Type => ({
+  comments: event.comments,
+  impressions: event.impressions,
+  likes: event.likes,
+  platform: event.platform,
+  postId: event.postId,
+  saves: event.saves,
+  shares: event.shares,
+  socialAccountId: event.socialAccountId,
+  source: event.source,
+  syncedAt: event.syncedAt,
+  views: event.views,
+});
+
+/**
+ * Post results alone, for callers that may not see ad spend. `WorkspaceAnalytics` holds ad results
+ * too and asks for `ads:read`.
+ */
+export class WorkspaceOrganicAnalytics extends Domain.View("WorkspaceOrganicAnalytics", {
+  events: [],
+  evolve: {
+    OrganicPostMetricsForgotten: (view, event) => ({
+      organicPosts: Record.remove(view.organicPosts, event.metricKey),
+    }),
+    OrganicPostMetricsRecorded: (view, event) => ({
+      organicPosts: { ...view.organicPosts, [event.metricKey]: toOrganicSummaryRow(event) },
+    }),
+  },
+  from: [PostMetricSnapshot],
+  initial: { organicPosts: {} },
+  key: WorkspaceId,
+  keyOf: {
+    OrganicPostMetricsForgotten: ({ event }) => event.workspaceId,
+    OrganicPostMetricsRecorded: ({ event }) => event.workspaceId,
+  },
+  middleware: [Session],
+  rejects: [Forbidden],
+  state: Schema.Struct({
+    organicPosts: Schema.Record(Schema.String, OrganicSummaryRow),
+  }),
+}) {}
+
+export const WorkspaceOrganicAnalyticsLive = WorkspaceOrganicAnalytics.toLayer(
+  Effect.succeed(
+    Effect.fn(function* (request) {
+      yield* requireWorkspaceAccess(request.key, "analytics:read", "workspace:read");
+    }),
+  ),
+);
+
 export class WorkspaceAnalytics extends Domain.View("WorkspaceAnalytics", {
   evolve: {
     OrganicPostMetricsForgotten: (view, event) => ({
@@ -392,19 +442,7 @@ export class WorkspaceAnalytics extends Domain.View("WorkspaceAnalytics", {
       ...view,
       organicPosts: {
         ...view.organicPosts,
-        [event.metricKey]: {
-          comments: event.comments,
-          impressions: event.impressions,
-          likes: event.likes,
-          platform: event.platform,
-          postId: event.postId,
-          saves: event.saves,
-          shares: event.shares,
-          socialAccountId: event.socialAccountId,
-          source: event.source,
-          syncedAt: event.syncedAt,
-          views: event.views,
-        },
+        [event.metricKey]: toOrganicSummaryRow(event),
       },
     }),
     PaidCampaignSnapshotRecorded: (view, event) => ({
@@ -437,6 +475,8 @@ export const WorkspaceAnalyticsLive = WorkspaceAnalytics.toLayer(
   Effect.succeed(
     Effect.fn(function* (request) {
       yield* requireWorkspaceAccess(request.key, "analytics:read", "workspace:read");
+      // Every read returns ad spend next to post results, so it needs both scopes.
+      yield* requireWorkspaceAccess(request.key, "ads:read", "ads:read");
     }),
   ),
 );
@@ -446,10 +486,11 @@ export class Analytics extends Domain.Model("Analytics", {
   aggregates: [PostMetricSnapshot, AdCampaignSnapshot],
   compactions: [CompactPostMetricSnapshot],
   rewrites: [PurgePostMetricSnapshot, PruneExpiredOrganicPostMetrics, PurgeAdCampaignSnapshot],
-  views: [WorkspaceAnalytics],
+  views: [WorkspaceAnalytics, WorkspaceOrganicAnalytics],
 }) {}
 
 export const AnalyticsHandlers = Layer.mergeAll(
   WorkspaceAnalyticsLive,
+  WorkspaceOrganicAnalyticsLive,
   CompactPostMetricSnapshotLive,
 );

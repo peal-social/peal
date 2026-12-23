@@ -73,6 +73,7 @@ import {
   RecordOrganicPostMetrics,
   RecordPaidCampaignSnapshot,
   WorkspaceAnalytics,
+  WorkspaceOrganicAnalytics,
   adCampaignSnapshotKey,
   workspacePaidCampaignKey,
 } from "../src/analytics/Analytics.model.ts";
@@ -3580,7 +3581,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
     },
   );
 
-  it("ensures WorkspaceAnalytics is the sole Peal consumer of PostMetricSnapshot and AdCampaignSnapshot", () => {
+  it("ensures the two analytics views are the sole Peal consumers of PostMetricSnapshot and AdCampaignSnapshot", () => {
     const excludedAggregates = new Set<View.Source>([PostMetricSnapshot, AdCampaignSnapshot]);
     const isSourceList = (
       value: View.Source | readonly View.Source[],
@@ -3616,6 +3617,10 @@ describe("Ads Change Sheet & Analytics separation", () => {
     } = Peal;
     expect(pealModel.sagas ?? []).toHaveLength(0);
     expect(Peal.definitions.streams).toHaveLength(0);
-    expect(consumers).toEqual([`view:${WorkspaceAnalytics.viewName}`]);
+    // `BackupScope` leaves out both views together with the aggregates they read.
+    expect(consumers).toEqual([
+      `view:${WorkspaceAnalytics.viewName}`,
+      `view:${WorkspaceOrganicAnalytics.viewName}`,
+    ]);
   });
 });

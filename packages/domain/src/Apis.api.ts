@@ -82,6 +82,7 @@ export const pealHttpExpose = [
   "WorkspaceAds.get",
   "WorkspaceAds.watch",
   "WorkspaceAnalytics.get",
+  "WorkspaceOrganicAnalytics.get",
 ] as const satisfies readonly DomainHttp.Exposable<typeof PealApi>[];
 
 /**
@@ -138,6 +139,7 @@ export const pealCliExpose = [
   "RollbackAdChange",
   "WorkspaceAds.get",
   "WorkspaceAnalytics.get",
+  "WorkspaceOrganicAnalytics.get",
 ] as const satisfies readonly DomainCli.Exposable<typeof PealApi>[];
 
 /**
@@ -164,6 +166,7 @@ export const pealMcpExpose = [
   "ConfigureQueueSlots",
   "CreateReviewBatch",
   "WorkspaceAnalytics.get",
+  "WorkspaceOrganicAnalytics.get",
   "WorkspaceAds.get",
   "ProposeAdChange",
 ] as const satisfies readonly DomainAi.Exposable<typeof PealApi>[];
