@@ -8,8 +8,10 @@ import * as HttpClientError from "effect/http/HttpClientError";
 import type * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import { stripTrailingDots } from "../shared/ServerHelpers.ts";
 
 export class SsrfBlockedError extends Schema.TaggedError<
   SsrfBlockedError,
@@ -358,7 +360,7 @@ export const validateOutboundUrl = (
       );
     }
 
-    const host = parsed.hostname.toLowerCase().replace(/\.+$/u, "");
+    const host = stripTrailingDots(parsed.hostname.toLowerCase());
     const allowLocal = options?.allowInsecureLocalhost === true;
 
     if (parsed.protocol !== "https:") {
@@ -452,26 +454,33 @@ export const checkResolvedIpAddress = (address: string): string | null => {
   return `Malformed resolved IP address "${trimmed}"`;
 };
 
-/**
- * Validates an outbound URL syntactically AND resolves its DNS records (when `resolveDns`
- * is enabled) to block DNS-rebinding bypasses such as `127.0.0.1.nip.io`.
- */
-export const resolveAndValidateOutboundUrl = (
+type OutboundResolutionOptions = Pick<
+  OutboundUrlPolicy,
+  "allowInsecureLocalhost" | "dnsResolver" | "resolveDns"
+> & {
+  readonly phase?: OutboundDnsLookupPhase;
+};
+
+interface OutboundTarget {
+  /** The checked addresses to connect to, or `null` when the URL names an address itself or no lookup was asked for. */
+  readonly addresses: readonly string[] | null;
+  readonly url: URL;
+}
+
+const resolveOutboundTarget = (
   rawUrl: string,
-  options?: Pick<OutboundUrlPolicy, "allowInsecureLocalhost" | "dnsResolver" | "resolveDns"> & {
-    readonly phase?: OutboundDnsLookupPhase;
-  },
-): Effect.Effect<URL, SsrfBlockedError | OutboundDnsLookupError> =>
+  options?: OutboundResolutionOptions,
+): Effect.Effect<OutboundTarget, SsrfBlockedError | OutboundDnsLookupError> =>
   Effect.gen(function* () {
     const parsed = yield* validateOutboundUrl(rawUrl, options);
 
     if (options?.allowInsecureLocalhost === true || options?.resolveDns === false) {
-      return parsed;
+      return { addresses: null, url: parsed };
     }
 
-    const host = parsed.hostname.toLowerCase().replace(/\.+$/u, "");
+    const host = stripTrailingDots(parsed.hostname.toLowerCase());
     if (parseIpv4Octets(host) !== null || stripIpv6Brackets(host).includes(":")) {
-      return parsed;
+      return { addresses: null, url: parsed };
     }
 
     const phaseProp = options?.phase !== undefined ? { phase: options.phase } : {};
@@ -507,8 +516,86 @@ export const resolveAndValidateOutboundUrl = (
       }
     }
 
-    return parsed;
+    return { addresses: records.map((record) => record.address.trim()), url: parsed };
   });
+
+/**
+ * Validates an outbound URL syntactically AND resolves its DNS records (when `resolveDns`
+ * is enabled) to block DNS-rebinding bypasses such as `127.0.0.1.nip.io`.
+ */
+export const resolveAndValidateOutboundUrl = (
+  rawUrl: string,
+  options?: OutboundResolutionOptions,
+): Effect.Effect<URL, SsrfBlockedError | OutboundDnsLookupError> =>
+  Effect.map(resolveOutboundTarget(rawUrl, options), (target) => target.url);
+
+// The errors that can only happen while connecting, before a byte of the request is sent, so
+// the next address may be tried without sending the request twice.
+const CONNECT_ERROR_CODES = new Set([
+  "EADDRNOTAVAIL",
+  "ECONNREFUSED",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+]);
+
+const isConnectError = (cause: unknown): boolean =>
+  Predicate.hasProperty(cause, "code") &&
+  Predicate.isString(cause.code) &&
+  CONNECT_ERROR_CODES.has(cause.code);
+
+/**
+ * Wraps `fetch` so it connects to one of the `addresses` already checked, and never looks the
+ * host name up again: a DNS server that changes its answer cannot move the connection. The host
+ * name stays in the `Host` header, in the TLS server name (SNI), and in the certificate check.
+ *
+ * IPv4 comes first because containers often have no IPv6 route.
+ */
+const makePinnedFetch = (
+  baseFetch: typeof globalThis.fetch,
+  addresses: readonly string[],
+): typeof globalThis.fetch => {
+  const ordered = [
+    ...addresses.filter((address) => !address.includes(":")),
+    ...addresses.filter((address) => address.includes(":")),
+  ];
+
+  const pinnedFetch = async (
+    input: string | URL | Request,
+    init?: BunFetchRequestInit,
+  ): Promise<Response> => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    const headers = new Headers(init?.headers);
+    headers.set("host", url.host);
+
+    const pinnedInit: BunFetchRequestInit = {
+      ...init,
+      headers,
+      tls: { serverName: stripTrailingDots(url.hostname) },
+    };
+    // A stream can only be sent once.
+    const candidates = init?.body instanceof ReadableStream ? ordered.slice(0, 1) : ordered;
+    let lastError: unknown;
+
+    for (const address of candidates) {
+      const pinnedUrl = new URL(url);
+      pinnedUrl.hostname = address.includes(":") ? `[${address}]` : address;
+
+      try {
+        return await baseFetch(pinnedUrl, pinnedInit);
+      } catch (error) {
+        if (!isConnectError(error)) {
+          throw error;
+        }
+
+        lastError = error;
+      }
+    }
+
+    throw lastError;
+  };
+
+  return Object.assign(pinnedFetch, { preconnect: baseFetch.preconnect });
+};
 
 export interface PublicHttpShape {
   /** Underlying SSRF-guarded `HttpClient` ready to inject into `@distilled.cloud/*` SDK calls. */
@@ -668,15 +755,25 @@ const buildGuardedClient = (
         Effect.gen(function* () {
           // Bind a local HttpClient scope so interrupting on timeout, size cap, or DNS rebinding
           // immediately triggers FetchHttpClient's AbortController and tears down the socket.
-          const checked = yield* resolveAndValidateOutboundUrl(request.url, {
+          const target = yield* resolveOutboundTarget(request.url, {
             ...policy,
             phase: "pre_flight",
           }).pipe(Effect.mapError(mapOutboundValidationError(request, "SSRF blocked")));
 
-          const response = yield* scopedBase.execute(request);
+          const baseFetch = yield* FetchHttpClient.Fetch;
+          const response = yield* target.addresses === null
+            ? scopedBase.execute(request)
+            : scopedBase
+                .execute(request)
+                .pipe(
+                  Effect.provideService(
+                    FetchHttpClient.Fetch,
+                    makePinnedFetch(baseFetch, target.addresses),
+                  ),
+                );
 
-          // Re-verify DNS after transport completion to catch TTL=0 DNS rebinding attacks
-          // before returning any response body to the caller.
+          // The connection went to a checked address. Check the name once more, so a host whose
+          // DNS answer turned private meanwhile gets no response body through either.
           if (policy.allowInsecureLocalhost !== true && policy.resolveDns !== false) {
             yield* resolveAndValidateOutboundUrl(request.url, {
               ...policy,
@@ -700,7 +797,7 @@ const buildGuardedClient = (
                       request,
                     }),
                   }),
-                try: () => new URL(location, checked).toString(),
+                try: () => new URL(location, target.url).toString(),
               });
 
               yield* resolveAndValidateOutboundUrl(resolvedLocation, {
