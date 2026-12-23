@@ -459,6 +459,15 @@ const PealRpcRoute = HttpRouter.use(
 
     yield* router.add("POST", "/rpc", (request) =>
       Effect.gen(function* () {
+        // The hosted model answers a WebSocket upgrade with the live read its URL names, which the
+        // list below never sees.
+        if (request.headers["upgrade"]?.toLowerCase().includes("websocket") === true) {
+          return HttpServerResponse.jsonUnsafe(
+            { error: "/rpc does not serve WebSocket connections" },
+            { status: 400 },
+          );
+        }
+
         const calls = yield* request.text.pipe(Effect.option, Effect.map(Option.map(rpcCallsOf)));
         if (Option.isNone(calls) || calls.value === null) {
           return HttpServerResponse.jsonUnsafe({ error: "Malformed RPC request" }, { status: 400 });
@@ -487,7 +496,7 @@ const buildStrictSyncErrorResponse = (err: DomainSyncError) =>
       commandName: err.commandName,
       error: "DomainSyncError",
       reason:
-        "Your change was saved, but Peal couldn't finish applying it. Send the same request again with the same commandId to finish it.",
+        "Your change was saved, but Peal couldn't finish applying it. Send the same request again, with the same commandId if you gave one. If Peal then says it already exists, create it again under a new ID.",
     },
     { status: 500 },
   );
@@ -636,10 +645,7 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
           }
 
           const isDomainRestCommand = method === "POST" && pathname.startsWith("/v1/");
-          const isDomainRpcCall =
-            method === "POST" &&
-            normalizedPath === "/rpc" &&
-            request.headers["upgrade"]?.toLowerCase() !== "websocket";
+          const isDomainRpcCall = method === "POST" && normalizedPath === "/rpc";
           const isDomainMcpCall = method === "POST" && normalizedPath === "/api/mcp";
           const isApiLoggedPath = pathname.startsWith("/v1/") || normalizedPath === "/api/mcp";
           const startedAtMs = isApiLoggedPath ? requestStartedAtMs : 0;

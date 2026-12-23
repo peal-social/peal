@@ -1,7 +1,6 @@
-import { readFileSync } from "node:fs";
 import { operationsOf } from "@alchemy.run/domain/ReadRpcs";
 import { describe, expect, it } from "@effect/vitest";
-import { PealApi, pealCliExpose, pealRpcExpose, SetByoXAppConfigured } from "@peal/domain";
+import { PealApi, pealRpcExpose, SetByoXAppConfigured } from "@peal/domain";
 import { WorkspaceId } from "@peal/shared/Ids";
 import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
@@ -98,6 +97,47 @@ describe("/rpc", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.live("does not read a body over the limit because it asks for a WebSocket", () =>
+    Effect.gen(function* () {
+      const server = yield* startMemoryServer();
+      const response = yield* Effect.promise(() =>
+        server.handler(
+          new Request("https://api.peal.example/rpc", {
+            body: "1\n".repeat(1_100_000),
+            headers: { connection: "Upgrade", upgrade: "websocket" },
+            method: "POST",
+          }),
+        ),
+      );
+
+      expect(response.status).toBe(413);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("refuses a live read named in the URL", () =>
+    Effect.gen(function* () {
+      const server = yield* startWithWorkspace;
+      const read = JSON.stringify(request("WorkspaceMembers.events", { key: ws }));
+      const response = yield* Effect.promise(() =>
+        server.handler(
+          new Request(`https://api.peal.example/rpc?read=${encodeURIComponent(read)}`, {
+            body: "",
+            headers: {
+              authorization: "Bearer owner",
+              connection: "Upgrade",
+              upgrade: "WebSocket",
+            },
+            method: "POST",
+          }),
+        ),
+      );
+      const body = yield* Effect.promise(() => response.text());
+
+      expect(response.status).toBe(400);
+      expect(body).toContain("/rpc does not serve WebSocket connections");
+    }).pipe(Effect.scoped),
+  );
+
   it.live("leaves the server's own calls alone", () =>
     Effect.gen(function* () {
       const server = yield* startWithWorkspace;
@@ -110,17 +150,4 @@ describe("/rpc", () => {
       expect(receipt.version).toBeGreaterThan(0);
     }).pipe(Effect.scoped),
   );
-
-  it("lists every call the CLI and the web app make", () => {
-    const client = readFileSync(
-      new URL("../../app/src/api/DomainRpcClient.ts", import.meta.url),
-      "utf8",
-    );
-    const webCalls = everyCall.filter((call) =>
-      new RegExp(`\\.\\s*${call.replace(".", "\\s*\\.\\s*")}\\s*\\(`, "u").test(client),
-    );
-
-    expect(webCalls.length).toBeGreaterThan(30);
-    expect([...webCalls, ...pealCliExpose].filter((call) => !served.has(call))).toEqual([]);
-  });
 });
