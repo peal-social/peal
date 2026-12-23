@@ -4,6 +4,7 @@ export {
   formatCompactCount,
   formatCurrencyMinorTotals,
   formatInteger,
+  formatMediaType,
   formatMinorCurrency,
   formatUsdCents,
   formatViewingCount,

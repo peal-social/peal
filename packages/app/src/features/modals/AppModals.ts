@@ -9,6 +9,9 @@ import {
   PealCopyButton,
   PealInput,
   PealModal,
+  PealPlatformAvatar,
+  PealSegmented,
+  PealSelect,
   socialPlatformMeta,
 } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
@@ -137,7 +140,7 @@ const presetDescriptions: readonly {
   {
     description: "This API key will have read-only access to posts, connections, and analytics.",
     id: "readOnly",
-    label: "Read Only",
+    label: "Read only",
   },
   {
     description: "Select exact workspace and ad scopes for this API key.",
@@ -188,10 +191,10 @@ const renderWebhookEventOption = <M>(
     })
     .class(
       cx(
-        "flex w-full items-center justify-between gap-2.5 rounded-lg border px-3 py-2 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#415eee]/30",
+        "flex w-full items-center justify-between gap-2.5 rounded-xl border px-3.5 py-2.5 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         options.checked
           ? "border-[#415eee]/60 bg-[#eef1fe]/60 text-foreground dark:border-[#6c83f3]/60 dark:bg-[#415eee]/15"
-          : "border-border bg-card/70 text-foreground hover:border-zinc-400 dark:hover:border-zinc-600",
+          : "border-border bg-card/70 text-foreground hover:border-gray-400 dark:hover:border-obsidian-500",
       ),
     )
     .on("click", options.onToggle)
@@ -241,7 +244,7 @@ const renderCreateWebhookModal = <M>(h: Html.H<M>, options: AppModalsOptions<M>,
           .class("flex items-center justify-between gap-2")
           .children(
             h.span
-              .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
+              .class("block text-[13px] font-medium text-gray-700 dark:text-obsidian-200")
               .children("Events"),
             h.span
               .class("text-xs tabular-nums text-muted-foreground")
@@ -255,9 +258,7 @@ const renderCreateWebhookModal = <M>(h: Html.H<M>, options: AppModalsOptions<M>,
               .key(`wh-group-${group.id}`)
               .class("space-y-1.5")
               .children(
-                h.p
-                  .class("text-[11px] font-semibold tracking-wide text-muted-foreground uppercase")
-                  .children(group.label),
+                h.p.class("text-xs font-medium text-muted-foreground").children(group.label),
                 h.div.class("grid grid-cols-1 gap-1.5 sm:grid-cols-2").children(
                   group.events.map(({ eventType, label }) =>
                     renderWebhookEventOption(h, {
@@ -321,22 +322,26 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
         h.div.class("space-y-1.5").children(
           h.label
             .attr("for", "modal-ws-slug")
-            .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
+            .class("block text-[13px] font-medium text-gray-700 dark:text-obsidian-200")
             .children("Workspace URL"),
-          h.div.class("flex overflow-hidden rounded-md border border-border bg-card").children(
-            h.span
-              .class(
-                "inline-flex items-center border-r border-border bg-sidebar px-3 font-mono text-xs text-muted-foreground select-none",
-              )
-              .children(hostPrefix),
-            h.input
-              .attrs({ id: "modal-ws-slug", placeholder: "acme-studio", type: "text" })
-              .class(
-                "h-8.5 min-w-0 flex-1 bg-transparent px-3 font-mono text-xs text-foreground focus:outline-none",
-              )
-              .value(options.newWorkspaceSlug)
-              .on("input", ({ value }) => options.onChangeNewWorkspaceSlug(value)),
-          ),
+          h.div
+            .class(
+              "flex min-h-10 overflow-hidden rounded-xl border border-border bg-card shadow-xs focus-within:border-blue-400 focus-within:ring-[3px] focus-within:ring-blue-500/15",
+            )
+            .children(
+              h.span
+                .class(
+                  "inline-flex items-center border-r border-border bg-sidebar px-3 font-mono text-xs text-muted-foreground select-none",
+                )
+                .children(hostPrefix),
+              h.input
+                .attrs({ id: "modal-ws-slug", placeholder: "acme-studio", type: "text" })
+                .class(
+                  "h-8.5 min-w-0 flex-1 bg-transparent px-3 font-mono text-xs text-foreground focus:outline-none",
+                )
+                .value(options.newWorkspaceSlug)
+                .on("input", ({ value }) => options.onChangeNewWorkspaceSlug(value)),
+            ),
         ),
       ],
       description:
@@ -373,24 +378,24 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
       children: [
         !connectLinksIncluded &&
           PealCallout(h, {
-            body: "Zero-login Client Connect links are included on Agency ($49/mo), Scale ($99/mo), and self-hosted workspaces. Upgrade under Settings → Billing to generate client links.",
+            body: "Client Connect links are included on Agency ($49/mo), Scale ($99/mo), and self-hosted workspaces. Upgrade under Settings → Billing to generate client links.",
             title: "Agency or Scale plan required",
             tone: "info",
           }),
         h.div.class("space-y-1.5").children(
           h.label
             .attr("for", "modal-connect-link-url")
-            .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
+            .class("block text-[13px] font-medium text-gray-700 dark:text-obsidian-200")
             .children("Client connect URL"),
           h.div
             .class(
-              "flex items-center gap-1.5 rounded-lg border border-border bg-card py-1.5 pr-1.5 pl-3",
+              "flex min-h-10 items-center gap-1.5 rounded-xl border border-border bg-gray-50/70 py-1 pr-1 pl-3.5 focus-within:border-blue-400 focus-within:ring-[3px] focus-within:ring-blue-500/15 dark:bg-obsidian-950/60",
             )
             .children(
               h.input
                 .attrs({
                   id: "modal-connect-link-url",
-                  placeholder: "Click Generate link to create a zero-login client OAuth URL",
+                  placeholder: "Select Generate link to create one",
                   readonly: "",
                   type: "text",
                 })
@@ -417,7 +422,7 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
             "Anyone with this link can authorize official OAuth connections into this workspace without creating a Peal account.",
           ),
       ],
-      description: `Share this zero-login link with clients for ${workspace.name}.`,
+      description: `Clients open this link to connect accounts to ${workspace.name}. They don't need a Peal login.`,
       footer: [
         PealButton(h, {
           children: [hasLink ? "Reset link" : "Generate link"],
@@ -518,7 +523,6 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
       children: [
         h.div.class("grid grid-cols-2 gap-2").children(
           connectionOptions.map((option) => {
-            const meta = socialPlatformMeta[option.platform];
             const buttonBase = h.button
               .key(option.key)
               .attrs(
@@ -528,7 +532,7 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
               )
               .class(
                 option.configured
-                  ? "flex items-center gap-2.5 rounded-xl border border-border bg-card px-3 py-2.5 text-left transition-colors hover:border-zinc-400 hover:bg-background dark:hover:border-zinc-600 cursor-pointer"
+                  ? "flex items-center gap-2.5 rounded-xl border border-border bg-card px-3 py-2.5 text-left transition-colors hover:border-gray-400 hover:bg-background dark:hover:border-obsidian-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
                   : "flex items-center gap-2.5 rounded-xl border border-border bg-card/60 px-3 py-2.5 text-left opacity-60 cursor-not-allowed",
               );
 
@@ -537,11 +541,7 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
               : buttonBase;
 
             return button.children(
-              h.span
-                .class(
-                  `inline-flex h-7 min-w-7 shrink-0 items-center justify-center rounded-lg border px-1.5 text-[10px] font-semibold ${meta.badgeClass}`,
-                )
-                .children(meta.shortLabel),
+              PealPlatformAvatar(h, { platform: option.platform }),
               h.div
                 .class("min-w-0")
                 .children(
@@ -554,11 +554,11 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
         options.onChangeBlueskyIdentifier !== undefined &&
           options.onChangeBlueskyAppPassword !== undefined &&
           options.onSubmitConnectBluesky !== undefined &&
-          h.div.class("space-y-2.5 rounded-xl border border-border bg-sidebar/60 p-3").children(
+          h.div.class("space-y-3 border-t border-border pt-4").children(
             h.div.class("space-y-1").children(
               h.p
                 .class("text-xs font-medium text-foreground")
-                .children("Bluesky App Password connect"),
+                .children("Connect Bluesky with an App Password"),
               h.p.class("text-[11px] text-muted-foreground").children(
                 "Create a dedicated App Password in ",
                 h.a
@@ -580,24 +580,15 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
                 placeholder: "studio.bsky.social",
                 value: options.blueskyIdentifier ?? "",
               }),
-              h.div.class("space-y-1.5").children(
-                h.label
-                  .attr("for", "modal-bsky-password")
-                  .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
-                  .children("App Password"),
-                h.input
-                  .attrs({
-                    autocomplete: "off",
-                    id: "modal-bsky-password",
-                    placeholder: "xxxx-xxxx-xxxx-xxxx",
-                    type: "password",
-                  })
-                  .class(
-                    "h-8.5 w-full rounded-md border border-border bg-card px-2.5 text-[13px] text-foreground focus:outline-none",
-                  )
-                  .value(options.blueskyAppPassword ?? "")
-                  .on("input", ({ value }) => options.onChangeBlueskyAppPassword?.(value)),
-              ),
+              PealInput(h, {
+                autocomplete: "off",
+                id: "modal-bsky-password",
+                label: "App Password",
+                onInput: options.onChangeBlueskyAppPassword,
+                placeholder: "xxxx-xxxx-xxxx-xxxx",
+                type: "password",
+                value: options.blueskyAppPassword ?? "",
+              }),
             ),
             h.div.class("flex justify-end").children(
               PealButton(h, {
@@ -669,26 +660,17 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
           type: "email",
           value: options.inviteEmail,
         }),
-        h.div.class("space-y-1.5").children(
-          h.label
-            .attr("for", "modal-invite-role")
-            .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
-            .children("Role"),
-          h.select
-            .attr("id", "modal-invite-role")
-            .class(
-              "h-8.5 w-full rounded-md border border-border bg-card px-2.5 text-[13px] text-foreground focus:outline-none cursor-pointer",
-            )
-            .value(options.inviteRole)
-            .on("change", ({ value }) =>
-              options.onChangeInviteRole(isMemberRole(value) ? value : "editor"),
-            )
-            .children(
-              h.option.attr("value", "editor").children("Editor — draft, schedule & publish"),
-              h.option.attr("value", "approver").children("Approver — review & approve posts"),
-              h.option.attr("value", "owner").children("Owner — full access + ad approvals"),
-            ),
-        ),
+        PealSelect(h, {
+          id: "modal-invite-role",
+          label: "Role",
+          onChange: (value) => options.onChangeInviteRole(isMemberRole(value) ? value : "editor"),
+          options: [
+            { label: "Editor: draft, schedule, and publish", value: "editor" },
+            { label: "Approver: review and approve posts", value: "approver" },
+            { label: "Owner: full access and ad approvals", value: "owner" },
+          ],
+          value: options.inviteRole,
+        }),
         h.p
           .class("text-xs text-muted-foreground")
           .children("Every plan includes unlimited seats. Invitations expire after 14 days."),
@@ -730,34 +712,20 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
         }),
         h.div.class("space-y-2").children(
           h.span
-            .class("block text-[13px] font-medium text-zinc-700 dark:text-zinc-300")
+            .class("block text-[13px] font-medium text-gray-700 dark:text-obsidian-200")
             .children("Permissions"),
-          h.div
-            .attrs({ "aria-label": "API key permission preset", role: "tablist" })
-            .class("grid grid-cols-3 gap-0.5 rounded-lg border border-border bg-muted p-0.5")
-            .children(
-              presetDescriptions.map((preset) => {
-                const active = options.apiKeyPreset === preset.id;
-
-                return h.button
-                  .key(`preset-${preset.id}`)
-                  .attrs({
-                    "aria-selected": active ? "true" : "false",
-                    role: "tab",
-                    type: "button",
-                  })
-                  .class(
-                    cx(
-                      "h-8 rounded-md text-[13px] font-medium transition-all cursor-pointer",
-                      active
-                        ? "bg-card text-foreground shadow-2xs"
-                        : "text-muted-foreground hover:text-foreground",
-                    ),
-                  )
-                  .on("click", options.onSelectApiKeyPreset(preset.id))
-                  .children(preset.label);
-              }),
-            ),
+          h.div.children(
+            PealSegmented(h, {
+              ariaLabel: "API key permission preset",
+              items: presetDescriptions.map((preset) => ({
+                children: [preset.label],
+                id: preset.id,
+              })),
+              onSelect: options.onSelectApiKeyPreset,
+              size: "md",
+              value: options.apiKeyPreset,
+            }),
+          ),
           h.p
             .class("text-xs text-muted-foreground")
             .children(
@@ -767,7 +735,7 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
         options.apiKeyPreset === "restricted" &&
           h.div.class("space-y-1.5").children(
             h.span
-              .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
+              .class("block text-[13px] font-medium text-gray-700 dark:text-obsidian-200")
               .children("Scopes"),
             h.div.class("flex flex-wrap gap-1.5").children(
               allApiKeyScopes.map((scope) => {
@@ -778,9 +746,9 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
                   .attrs({ "aria-pressed": selected ? "true" : "false", type: "button" })
                   .class(
                     cx(
-                      "rounded-md border px-2 py-1 font-mono text-[11px] font-medium transition-colors cursor-pointer",
+                      "cursor-pointer rounded-full border px-3 py-1 font-mono text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                       selected
-                        ? "border-foreground bg-foreground text-background"
+                        ? "border-blue-500 bg-blue-50 text-blue-600 dark:border-blue-400 dark:bg-blue-500/20 dark:text-blue-200"
                         : "border-border bg-card text-muted-foreground hover:text-foreground",
                     ),
                   )
@@ -822,11 +790,11 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
         h.div.class("space-y-1.5").children(
           h.label
             .attr("for", "modal-reveal-secret")
-            .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
+            .class("block text-[13px] font-medium text-gray-700 dark:text-obsidian-200")
             .children(options.revealTokenLabel),
           h.div
             .class(
-              "flex items-center gap-1.5 rounded-lg border border-border bg-card py-1.5 pr-1.5 pl-3",
+              "flex min-h-10 items-center gap-1.5 rounded-xl border border-border bg-gray-50/70 py-1 pr-1 pl-3.5 focus-within:border-blue-400 focus-within:ring-[3px] focus-within:ring-blue-500/15 dark:bg-obsidian-950/60",
             )
             .children(
               h.input
@@ -927,14 +895,14 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
         h.div.class("space-y-1.5").children(
           h.label
             .attr("for", "modal-upload-file")
-            .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
-            .children("Select file (direct zero-recompression upload)"),
+            .class("block text-[13px] font-medium text-gray-700 dark:text-obsidian-200")
+            .children("Choose a file"),
           h.input
             .attr("id", "modal-upload-file")
             .attr("type", "file")
             .attr("accept", "image/*,video/mp4,video/quicktime,application/pdf")
             .class(
-              "block w-full cursor-pointer rounded-md border border-dashed border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground file:mr-3 file:rounded file:border-0 file:bg-zinc-900 file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-white dark:file:bg-zinc-100 dark:file:text-zinc-900",
+              "block w-full cursor-pointer rounded-xl border border-dashed border-gray-300 bg-gray-50 p-3 text-xs text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:border-obsidian-600 dark:bg-obsidian-800 file:mr-3 file:rounded-full file:border-0 file:bg-gray-900 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-white dark:file:bg-obsidian-50 dark:file:text-obsidian-800",
             )
             .on("change", () => options.onPickUploadFile ?? options.onSubmitUploadMedia),
         ),
@@ -945,27 +913,19 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
           placeholder: "q1-launch-teaser.mp4",
           value: options.uploadFilename,
         }),
-        h.div.class("space-y-1.5").children(
-          h.label
-            .attr("for", "modal-upload-type")
-            .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
-            .children("Media type"),
-          h.select
-            .attr("id", "modal-upload-type")
-            .class(
-              "h-8.5 w-full rounded-md border border-border bg-card px-2.5 text-[13px] text-foreground focus:outline-none cursor-pointer",
-            )
-            .value(options.uploadMediaType)
-            .on("change", ({ value }) =>
-              options.onChangeUploadMediaType(isMediaTypeOption(value) ? value : "image/jpeg"),
-            )
-            .children(
-              h.option.attr("value", "video/mp4").children("Video (video/mp4)"),
-              h.option.attr("value", "image/jpeg").children("JPEG Image (image/jpeg)"),
-              h.option.attr("value", "image/png").children("PNG Image (image/png)"),
-              h.option.attr("value", "application/pdf").children("PDF Document (application/pdf)"),
-            ),
-        ),
+        PealSelect(h, {
+          id: "modal-upload-type",
+          label: "Media type",
+          onChange: (value) =>
+            options.onChangeUploadMediaType(isMediaTypeOption(value) ? value : "image/jpeg"),
+          options: [
+            { label: "MP4 video", value: "video/mp4" },
+            { label: "JPEG image", value: "image/jpeg" },
+            { label: "PNG image", value: "image/png" },
+            { label: "PDF document", value: "application/pdf" },
+          ],
+          value: options.uploadMediaType,
+        }),
         PealInput(h, {
           id: "modal-upload-alt",
           label: "Alt text",
@@ -974,7 +934,7 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
           value: options.uploadAltText,
         }),
       ],
-      description: "Uploaded bytes are preserved at original quality with zero re-compression.",
+      description: "Peal keeps the original file and never re-compresses it.",
       footer: [
         PealButton(h, {
           children: ["Cancel"],
@@ -1081,7 +1041,7 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
           h.div.class("space-y-1.5").children(
             h.label
               .attr("for", "modal-delete-acct-password")
-              .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
+              .class("block text-[13px] font-medium text-gray-700 dark:text-obsidian-200")
               .children("Current password (required for password-based accounts)"),
             h.input
               .attrs({
@@ -1091,7 +1051,7 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
                 type: "password",
               })
               .class(
-                "h-8.5 w-full rounded-md border border-border bg-card px-2.5 text-[13px] text-foreground focus:outline-none",
+                "h-10 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-950 shadow-xs transition-[border-color,box-shadow] duration-150 placeholder:text-gray-500 focus:border-blue-400 focus:outline-none focus:ring-[3px] focus:ring-blue-500/15 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-white dark:placeholder:text-obsidian-400",
               )
               .value(options.deleteAccountPassword ?? "")
               .on("input", ({ value }) => options.onChangeDeleteAccountPassword?.(value)),
@@ -1165,12 +1125,12 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
           h.div
             .attr("role", "alert")
             .class(
-              "rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300",
+              "rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300",
             )
             .children(options.withdrawError),
         h.div
           .class(
-            "space-y-1.5 rounded-lg border border-border bg-sidebar px-3.5 py-2.5 text-xs text-muted-foreground",
+            "space-y-1.5 rounded-xl bg-gray-50 px-4 py-3 text-xs leading-relaxed text-muted-foreground dark:bg-obsidian-800",
           )
           .children(
             h.p
@@ -1182,42 +1142,26 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
               "Confirming ends the paid plan immediately, moves the workspace to Free (keeping all posts and drafts), refunds everything you paid for this subscription to your original payment method with no fee, and emails you a timestamped acknowledgment right away.",
             ),
           ),
-        h.div.class("space-y-1.5").children(
-          h.label
-            .attrs({ for: "modal-withdraw-name" })
-            .class("block text-xs font-medium text-foreground")
-            .children("Full name"),
-          h.input
-            .attrs({
-              autocomplete: "name",
-              id: "modal-withdraw-name",
-              placeholder: "Your full name",
-              type: "text",
-            })
-            .class(
-              "h-8.5 w-full rounded-md border border-border bg-card px-2.5 text-[13px] text-foreground focus:outline-none",
-            )
-            .value(consumerName)
-            .on("input", ({ value }) => options.onChangeWithdrawName?.(value)),
-        ),
-        h.div.class("space-y-1.5").children(
-          h.label
-            .attrs({ for: "modal-withdraw-email" })
-            .class("block text-xs font-medium text-foreground")
-            .children("Email for timestamped acknowledgment"),
-          h.input
-            .attrs({
-              autocomplete: "email",
-              id: "modal-withdraw-email",
-              placeholder: "you@example.com",
-              type: "email",
-            })
-            .class(
-              "h-8.5 w-full rounded-md border border-border bg-card px-2.5 text-[13px] text-foreground focus:outline-none",
-            )
-            .value(consumerEmail)
-            .on("input", ({ value }) => options.onChangeWithdrawEmail?.(value)),
-        ),
+        options.onChangeWithdrawName !== undefined &&
+          PealInput(h, {
+            autocomplete: "name",
+            id: "modal-withdraw-name",
+            label: "Full name",
+            onInput: options.onChangeWithdrawName,
+            placeholder: "Your full name",
+            type: "text",
+            value: consumerName,
+          }),
+        options.onChangeWithdrawEmail !== undefined &&
+          PealInput(h, {
+            autocomplete: "email",
+            id: "modal-withdraw-email",
+            label: "Email for timestamped acknowledgment",
+            onInput: options.onChangeWithdrawEmail,
+            placeholder: "you@example.com",
+            type: "email",
+            value: consumerEmail,
+          }),
       ],
       description:
         "Exercise your 14-day statutory right of withdrawal (French Consumer Code, Articles L221-18 and L221-21).",
@@ -1263,18 +1207,18 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
           h.div
             .attr("role", "alert")
             .class(
-              "rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300",
+              "rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300",
             )
             .children(options.twoFactorSetupError),
         parsedSecret.length > 0 &&
           h.div.class("space-y-1.5").children(
             h.label
               .attr("for", "modal-totp-secret")
-              .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
+              .class("block text-[13px] font-medium text-gray-700 dark:text-obsidian-200")
               .children("Authenticator setup key"),
             h.div
               .class(
-                "flex items-center gap-1.5 rounded-lg border border-border bg-card py-1.5 pr-1.5 pl-3",
+                "flex min-h-10 items-center gap-1.5 rounded-xl border border-border bg-gray-50/70 py-1 pr-1 pl-3.5 focus-within:border-blue-400 focus-within:ring-[3px] focus-within:ring-blue-500/15 dark:bg-obsidian-950/60",
               )
               .children(
                 h.input
@@ -1295,11 +1239,11 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
           h.div.class("space-y-1.5").children(
             h.label
               .attr("for", "modal-totp-uri")
-              .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
+              .class("block text-[13px] font-medium text-gray-700 dark:text-obsidian-200")
               .children("TOTP URI (otpauth://)"),
             h.div
               .class(
-                "flex items-center gap-1.5 rounded-lg border border-border bg-card py-1.5 pr-1.5 pl-3",
+                "flex min-h-10 items-center gap-1.5 rounded-xl border border-border bg-gray-50/70 py-1 pr-1 pl-3.5 focus-within:border-blue-400 focus-within:ring-[3px] focus-within:ring-blue-500/15 dark:bg-obsidian-950/60",
               )
               .children(
                 h.input
@@ -1319,7 +1263,7 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
         h.div.class("space-y-1.5").children(
           h.label
             .attr("for", "modal-totp-verify-code")
-            .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
+            .class("block text-[13px] font-medium text-gray-700 dark:text-obsidian-200")
             .children("Enter 6-digit code from your authenticator app"),
           h.input
             .attrs({
@@ -1330,7 +1274,7 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
               type: "text",
             })
             .class(
-              "h-9 w-full rounded-md border border-border bg-card px-3 font-mono text-[13px] tracking-wider text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/40",
+              "h-10 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-950 shadow-xs transition-[border-color,box-shadow] duration-150 placeholder:text-gray-500 focus:border-blue-400 focus:outline-none focus:ring-[3px] focus:ring-blue-500/15 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-white dark:placeholder:text-obsidian-400 font-mono tracking-wider",
             )
             .value(setupCode)
             .on("input", ({ value }) => options.onChangeTwoFactorSetupCode?.(value)),
@@ -1378,7 +1322,7 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
             h.div
               .key(code)
               .class(
-                "rounded-lg border border-border bg-card px-3 py-2 text-center font-mono text-xs font-medium text-foreground",
+                "rounded-xl bg-gray-50 px-3 py-2 text-center font-mono dark:bg-obsidian-800 text-xs font-medium text-foreground",
               )
               .children(code),
           ),

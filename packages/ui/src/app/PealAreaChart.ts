@@ -1,6 +1,7 @@
 import type { Html } from "effect/ui/html";
 import { cx } from "../tokens/cx.ts";
 import { formatCompactCount } from "../tokens/format.ts";
+import { PealSegmented } from "./PealSegmented.ts";
 
 export interface PealAreaChartPoint {
   readonly label: string;
@@ -81,6 +82,18 @@ const buildAreaPath = (coords: readonly Coord[], baselineY: number): string => {
 
 const ranges: readonly ("7d" | "14d" | "30d")[] = ["7d", "14d", "30d"];
 
+const GRID_STEPS = 4;
+const PLOT_HEIGHT_PX = 210;
+
+/** Smallest 1, 2, 2.5, or 5 × 10ⁿ step that keeps `maxValue` inside `GRID_STEPS` gridlines. */
+const niceGridStep = (maxValue: number): number => {
+  const rough = Math.max(1, maxValue) / GRID_STEPS;
+  const magnitude = 10 ** Math.floor(Math.log10(rough));
+  const multiple = [1, 2, 2.5, 5, 10].find((candidate) => candidate * magnitude >= rough) ?? 10;
+
+  return Math.max(1, multiple * magnitude);
+};
+
 const tabGridClass = (count: number): string => {
   if (count <= 2) {
     return "grid-cols-2";
@@ -95,10 +108,10 @@ const tabGridClass = (count: number): string => {
 
 const renderMetricTabInner = <M>(h: Html.H<M>, tab: PealChartMetricTab<M>) => [
   h.div
-    .class("flex items-center justify-between gap-2")
+    .class("flex h-5 items-center justify-between gap-2")
     .children(
       h.span
-        .class("inline-flex items-center gap-2 text-xs font-medium text-muted-foreground")
+        .class("inline-flex min-w-0 items-center gap-2 text-[13px] text-muted-foreground")
         .children(
           h.span
             .attr("aria-hidden", "true")
@@ -108,18 +121,13 @@ const renderMetricTabInner = <M>(h: Html.H<M>, tab: PealChartMetricTab<M>) => [
         ),
       tab.badge !== undefined &&
         h.span
-          .class(
-            "rounded-md border border-border bg-sidebar px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-muted-foreground",
-          )
+          .class("shrink-0 text-xs tabular-nums text-muted-foreground max-sm:hidden")
           .children(tab.badge),
     ),
   h.p
-    .class(
-      "mt-2 text-[26px] leading-none font-semibold tracking-[-0.025em] tabular-nums text-foreground",
-    )
+    .class("mt-2 text-[28px] leading-8 font-normal tracking-[-0.02em] tabular-nums text-foreground")
     .children(tab.value),
-  tab.detail !== undefined &&
-    h.p.class("mt-1.5 text-[11px] text-muted-foreground").children(tab.detail),
+  tab.detail !== undefined && h.p.class("mt-1 text-xs text-muted-foreground").children(tab.detail),
 ];
 
 const renderMetricTab = <M>(
@@ -133,7 +141,7 @@ const renderMetricTab = <M>(
   if (hidePlot || tab.onSelect === undefined) {
     return h.div
       .key(`metric-tab-${tab.id}`)
-      .class("px-5 py-4 bg-sidebar/30")
+      .class("bg-card px-6 py-5")
       .children(...tabInner);
   }
 
@@ -154,10 +162,10 @@ const renderMetricTab = <M>(
     .attrs(buttonAttrs)
     .class(
       cx(
-        "relative px-5 py-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zinc-900/15 dark:focus-visible:ring-zinc-400/25 cursor-pointer",
+        "relative flex flex-col bg-card px-6 py-5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring cursor-pointer",
         isSelected
-          ? "bg-card after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-foreground"
-          : "bg-sidebar/40 hover:bg-sidebar/80",
+          ? "after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:bg-foreground"
+          : "hover:bg-gray-50 dark:hover:bg-obsidian-800/60",
       ),
     )
     .on("click", tab.onSelect)
@@ -167,7 +175,7 @@ const renderMetricTab = <M>(
 /**
  * Pure Effect UI interactive SVG area chart:
  * supports integrated metric-tab headers directly atop the plot (zero detached KPI clutter),
- * smooth cubic gradients, hairline gridlines, hover scrubbing cursor, and `7d`/`14d`/`30d` toggle.
+ * smooth cubic gradients, labelled hairline gridlines, hover scrubbing cursor, and `7d`/`14d`/`30d` toggle.
  */
 export const PealAreaChart = <M>(h: Html.H<M>, options: PealAreaChartOptions<M>) => {
   const width = 680;
@@ -191,7 +199,8 @@ export const PealAreaChart = <M>(h: Html.H<M>, options: PealAreaChartOptions<M>)
     1,
     ...options.points.map((point) => Math.max(point.primary, point.secondary ?? 0)),
   );
-  const niceMax = maxVal * 1.12;
+  const gridStep = niceGridStep(maxVal);
+  const niceMax = gridStep * GRID_STEPS;
   const count = Math.max(1, options.points.length);
 
   const xOf = (index: number): number =>
@@ -210,11 +219,16 @@ export const PealAreaChart = <M>(h: Html.H<M>, options: PealAreaChartOptions<M>)
       }))
     : [];
 
-  const gridLevels = [0.25, 0.5, 0.75, 1];
-  const labelStride = Math.max(1, Math.ceil(options.points.length / 6));
-  const axisLabels = options.points.filter(
-    (_, index) => index === 0 || index === options.points.length - 1 || index % labelStride === 0,
-  );
+  const gridValues = [0, 1, 2, 3, 4].map((step) => step * gridStep);
+  const lastIndex = options.points.length - 1;
+  const labelStride = Math.max(1, Math.ceil(lastIndex / 5));
+  const axisLabels = options.points.flatMap((point, index) => {
+    const leavesRoomForLast = lastIndex - index >= Math.min(2, labelStride);
+
+    return index === lastIndex || (index % labelStride === 0 && leavesRoomForLast)
+      ? [{ index, label: point.label }]
+      : [];
+  });
   const primaryTotal = options.points.reduce((sum, point) => sum + point.primary, 0);
   const secondaryTotal = options.points.reduce((sum, point) => sum + (point.secondary ?? 0), 0);
   const onSelectRange = options.onSelectRange;
@@ -263,7 +277,7 @@ export const PealAreaChart = <M>(h: Html.H<M>, options: PealAreaChartOptions<M>)
           })
           .class(
             cx(
-              "grid divide-x divide-y divide-gray-200 lg:divide-y-0 dark:divide-obsidian-700",
+              "grid gap-px bg-border",
               !hidePlot && "border-b border-gray-200 dark:border-obsidian-700",
               tabGridClass(options.tabs.length),
             ),
@@ -274,7 +288,7 @@ export const PealAreaChart = <M>(h: Html.H<M>, options: PealAreaChartOptions<M>)
 
       // Chart plot container (omitted when hidePlot is true, e.g. live totals without a time series)
       !hidePlot &&
-        h.div.class("p-5").children(
+        h.div.class("p-6").children(
           h.div.class("flex flex-wrap items-center justify-between gap-3").children(
             h.div
               .class("flex flex-wrap items-center gap-3 text-xs text-muted-foreground")
@@ -304,74 +318,32 @@ export const PealAreaChart = <M>(h: Html.H<M>, options: PealAreaChartOptions<M>)
                       `${options.secondaryLabel}: ${secondaryReadout}`,
                     ),
                 activePoint !== undefined &&
-                  h.span
-                    .class(
-                      "rounded-md border border-border bg-sidebar px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-foreground",
-                    )
-                    .children(activePoint.label),
+                  h.span.class("tabular-nums text-muted-foreground").children(activePoint.label),
               ),
             onSelectRange !== undefined &&
-              h.div
-                .attrs({ "aria-label": "Chart time range", role: "group" })
-                .class("inline-flex rounded-lg border border-border bg-sidebar p-0.5")
-                .children(
-                  ranges.map((range) => {
-                    const active = (options.activeRange ?? "14d") === range;
-
-                    return h.button
-                      .key(`${options.idPrefix}-range-${range}`)
-                      .attrs({
-                        "aria-pressed": active ? "true" : "false",
-                        type: "button",
-                      })
-                      .class(
-                        cx(
-                          "h-6 rounded-md px-2 text-[11px] font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/15 dark:focus-visible:ring-zinc-400/25 cursor-pointer",
-                          active
-                            ? "bg-card text-foreground shadow-2xs"
-                            : "text-muted-foreground hover:text-foreground",
-                        ),
-                      )
-                      .on("click", onSelectRange(range))
-                      .children(range);
-                  }),
-                ),
+              PealSegmented(h, {
+                ariaLabel: "Chart time range",
+                items: ranges.map((range) => ({ children: [range], id: range })),
+                key: `${options.idPrefix}-range`,
+                onSelect: onSelectRange,
+                value: options.activeRange ?? "14d",
+              }),
           ),
-          h.div.class("relative mt-4 w-full").children(
-            h.svg
-              .attrs({
-                "aria-label": options.title,
-                preserveAspectRatio: "none",
-                role: "img",
-                viewBox: `0 0 ${String(width)} ${String(height)}`,
-              })
-              .class("block h-[210px] w-full overflow-visible")
-              .children(
-                h.defs(
-                  h.linearGradient
-                    .attrs({
-                      id: `${options.idPrefix}-grad-primary`,
-                      x1: "0",
-                      x2: "0",
-                      y1: "0",
-                      y2: "1",
-                    })
-                    .children(
-                      h.stop.attrs({
-                        offset: "5%",
-                        "stop-color": primaryColor,
-                        "stop-opacity": "0.20",
-                      }),
-                      h.stop.attrs({
-                        offset: "95%",
-                        "stop-color": primaryColor,
-                        "stop-opacity": "0.01",
-                      }),
-                    ),
-                  hasSecondary &&
+          h.div.class("relative mt-6 w-full pl-11").children(
+            h.div.class("relative w-full").children(
+              h.svg
+                .attrs({
+                  "aria-label": options.title,
+                  preserveAspectRatio: "none",
+                  role: "img",
+                  viewBox: `0 0 ${String(width)} ${String(height)}`,
+                })
+                .class("block h-[210px] w-full overflow-visible")
+                .children(
+                  h.defs(
                     h.linearGradient
                       .attrs({
-                        id: `${options.idPrefix}-grad-secondary`,
+                        id: `${options.idPrefix}-grad-primary`,
                         x1: "0",
                         x2: "0",
                         y1: "0",
@@ -380,134 +352,178 @@ export const PealAreaChart = <M>(h: Html.H<M>, options: PealAreaChartOptions<M>)
                       .children(
                         h.stop.attrs({
                           offset: "5%",
-                          "stop-color": secondaryColor,
-                          "stop-opacity": "0.16",
+                          "stop-color": primaryColor,
+                          "stop-opacity": "0.20",
                         }),
                         h.stop.attrs({
                           offset: "95%",
-                          "stop-color": secondaryColor,
+                          "stop-color": primaryColor,
                           "stop-opacity": "0.01",
                         }),
                       ),
-                ),
-                ...gridLevels.map((level) => {
-                  const y = (padTop + plotHeight * (1 - level)).toFixed(1);
+                    hasSecondary &&
+                      h.linearGradient
+                        .attrs({
+                          id: `${options.idPrefix}-grad-secondary`,
+                          x1: "0",
+                          x2: "0",
+                          y1: "0",
+                          y2: "1",
+                        })
+                        .children(
+                          h.stop.attrs({
+                            offset: "5%",
+                            "stop-color": secondaryColor,
+                            "stop-opacity": "0.16",
+                          }),
+                          h.stop.attrs({
+                            offset: "95%",
+                            "stop-color": secondaryColor,
+                            "stop-opacity": "0.01",
+                          }),
+                        ),
+                  ),
+                  ...gridValues.map((value) => {
+                    const y = yOf(value).toFixed(1);
 
-                  return h.line
-                    .key(`grid-${String(level)}`)
-                    .class("text-zinc-200 dark:text-zinc-800")
-                    .attrs({
+                    return h.line
+                      .key(`grid-${String(value)}`)
+                      .class("text-gray-100 dark:text-obsidian-700")
+                      .attrs({
+                        stroke: "currentColor",
+                        "stroke-width": "1",
+                        "vector-effect": "non-scaling-stroke",
+                        x1: String(padX),
+                        x2: String(width - padX),
+                        y1: y,
+                        y2: y,
+                      });
+                  }),
+                  hasSecondary &&
+                    h.path.attrs({
+                      d: buildAreaPath(secondaryCoords, baselineY),
+                      fill: `url(#${options.idPrefix}-grad-secondary)`,
+                    }),
+                  h.path.attrs({
+                    d: buildAreaPath(primaryCoords, baselineY),
+                    fill: `url(#${options.idPrefix}-grad-primary)`,
+                  }),
+                  hasSecondary &&
+                    h.path.attrs({
+                      d: buildSmoothLinePath(secondaryCoords),
+                      fill: "none",
+                      stroke: secondaryColor,
+                      "stroke-linecap": "round",
+                      "stroke-width": "1.75",
+                      "vector-effect": "non-scaling-stroke",
+                    }),
+                  h.path.attrs({
+                    d: buildSmoothLinePath(primaryCoords),
+                    fill: "none",
+                    stroke: primaryColor,
+                    "stroke-linecap": "round",
+                    "stroke-width": "2",
+                    "vector-effect": "non-scaling-stroke",
+                  }),
+                  activePrimaryCoord !== undefined &&
+                    h.line.class("text-gray-400 dark:text-obsidian-500").attrs({
                       stroke: "currentColor",
-                      "stroke-dasharray": "3 3",
+                      "stroke-dasharray": "2 2",
                       "stroke-width": "1",
                       "vector-effect": "non-scaling-stroke",
-                      x1: String(padX),
-                      x2: String(width - padX),
-                      y1: y,
-                      y2: y,
-                    });
-                }),
-                hasSecondary &&
-                  h.path.attrs({
-                    d: buildAreaPath(secondaryCoords, baselineY),
-                    fill: `url(#${options.idPrefix}-grad-secondary)`,
-                  }),
-                h.path.attrs({
-                  d: buildAreaPath(primaryCoords, baselineY),
-                  fill: `url(#${options.idPrefix}-grad-primary)`,
-                }),
-                hasSecondary &&
-                  h.path.attrs({
-                    d: buildSmoothLinePath(secondaryCoords),
-                    fill: "none",
-                    stroke: secondaryColor,
-                    "stroke-linecap": "round",
-                    "stroke-width": "1.75",
-                    "vector-effect": "non-scaling-stroke",
-                  }),
-                h.path.attrs({
-                  d: buildSmoothLinePath(primaryCoords),
-                  fill: "none",
-                  stroke: primaryColor,
-                  "stroke-linecap": "round",
-                  "stroke-width": "2",
-                  "vector-effect": "non-scaling-stroke",
-                }),
-                activePrimaryCoord !== undefined &&
-                  h.line.class("text-zinc-400 dark:text-zinc-600").attrs({
-                    stroke: "currentColor",
-                    "stroke-dasharray": "2 2",
-                    "stroke-width": "1",
-                    "vector-effect": "non-scaling-stroke",
-                    x1: activePrimaryCoord.x.toFixed(1),
-                    x2: activePrimaryCoord.x.toFixed(1),
-                    y1: String(padTop),
-                    y2: String(baselineY),
-                  }),
+                      x1: activePrimaryCoord.x.toFixed(1),
+                      x2: activePrimaryCoord.x.toFixed(1),
+                      y1: String(padTop),
+                      y2: String(baselineY),
+                    }),
+                ),
+              gridValues.map((value) =>
+                h.span
+                  .key(`grid-label-${String(value)}`)
+                  .attrs({
+                    "aria-hidden": "true",
+                    style: `top:${((yOf(value) / height) * PLOT_HEIGHT_PX).toFixed(1)}px`,
+                  })
+                  .class(
+                    "pointer-events-none absolute -left-11 -translate-y-1/2 text-[11px] leading-none tabular-nums text-muted-foreground",
+                  )
+                  .children(formatter(value)),
               ),
-            onHoverPoint !== undefined &&
-              h.div
-                .class("absolute inset-0 flex h-[210px] items-stretch")
-                .on("pointerleave", onHoverPoint(null))
-                .children(
-                  options.points.map((point, index) => {
-                    const isActive = activeIdx === index;
-                    const bandFraction = `${String((hitBandWidth / width) * 100)}%`;
-                    const pointAriaLabel =
-                      hasSecondary &&
-                      options.secondaryLabel !== undefined &&
-                      point.secondary !== undefined
-                        ? `${point.label}: ${options.primaryLabel} ${formatter(point.primary)}, ${options.secondaryLabel} ${formatter(point.secondary)}`
-                        : `${point.label}: ${options.primaryLabel} ${formatter(point.primary)}`;
+              onHoverPoint !== undefined &&
+                h.div
+                  .class("absolute inset-x-0 top-0 flex h-[210px] items-stretch")
+                  .on("pointerleave", onHoverPoint(null))
+                  .children(
+                    options.points.map((point, index) => {
+                      const isActive = activeIdx === index;
+                      const bandFraction = `${String((hitBandWidth / width) * 100)}%`;
+                      const pointAriaLabel =
+                        hasSecondary &&
+                        options.secondaryLabel !== undefined &&
+                        point.secondary !== undefined
+                          ? `${point.label}: ${options.primaryLabel} ${formatter(point.primary)}, ${options.secondaryLabel} ${formatter(point.secondary)}`
+                          : `${point.label}: ${options.primaryLabel} ${formatter(point.primary)}`;
 
-                    return h.button
-                      .key(`${options.idPrefix}-hit-${String(index)}-${point.label}`)
-                      .attrs({
-                        "aria-label": pointAriaLabel,
-                        style: `flex:1 1 ${bandFraction};`,
-                        type: "button",
-                      })
+                      return h.button
+                        .key(`${options.idPrefix}-hit-${String(index)}-${point.label}`)
+                        .attrs({
+                          "aria-label": pointAriaLabel,
+                          style: `flex:1 1 ${bandFraction};`,
+                          type: "button",
+                        })
+                        .class(
+                          cx(
+                            "relative h-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring cursor-crosshair",
+                            isActive
+                              ? "bg-gray-950/[0.015] dark:bg-white/[0.025]"
+                              : "bg-transparent",
+                          ),
+                        )
+                        .on("pointerenter", onHoverPoint(index))
+                        .on("focus", onHoverPoint(index))
+                        .on("click", onHoverPoint(isActive ? null : index));
+                    }),
+                  ),
+              activePrimaryCoord !== undefined &&
+                h.span
+                  .attr("aria-hidden", "true")
+                  .attr(
+                    "style",
+                    `left:${((activePrimaryCoord.x / width) * 100).toFixed(2)}%;top:${((activePrimaryCoord.y / height) * PLOT_HEIGHT_PX).toFixed(1)}px;background-color:${primaryColor};`,
+                  )
+                  .class(
+                    "pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white shadow-xs dark:ring-obsidian-950",
+                  ),
+              hasSecondary &&
+                activeSecondaryCoord !== undefined &&
+                h.span
+                  .attr("aria-hidden", "true")
+                  .attr(
+                    "style",
+                    `left:${((activeSecondaryCoord.x / width) * 100).toFixed(2)}%;top:${((activeSecondaryCoord.y / height) * PLOT_HEIGHT_PX).toFixed(1)}px;background-color:${secondaryColor};`,
+                  )
+                  .class(
+                    "pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white shadow-xs dark:ring-obsidian-950",
+                  ),
+              h.div
+                .class("relative mt-3 h-4 text-[11px] tabular-nums text-muted-foreground")
+                .children(
+                  axisLabels.map(({ index, label }, position) =>
+                    h.span
+                      .key(`axis-${String(index)}-${label}`)
+                      .attr("style", `left:${((xOf(index) / width) * 100).toFixed(2)}%`)
                       .class(
                         cx(
-                          "relative h-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#415eee]/45 dark:focus-visible:ring-[#6c83f3]/55 cursor-crosshair",
-                          isActive ? "bg-zinc-950/[0.015] dark:bg-white/[0.025]" : "bg-transparent",
+                          "absolute top-0 whitespace-nowrap",
+                          index > 0 && index < lastIndex && "-translate-x-1/2",
+                          index > 0 && index === lastIndex && "-translate-x-full",
+                          position % 2 === 1 && index !== lastIndex && "max-sm:hidden",
                         ),
                       )
-                      .on("pointerenter", onHoverPoint(index))
-                      .on("focus", onHoverPoint(index))
-                      .on("click", onHoverPoint(isActive ? null : index));
-                  }),
+                      .children(label),
+                  ),
                 ),
-            activePrimaryCoord !== undefined &&
-              h.span
-                .attr("aria-hidden", "true")
-                .attr(
-                  "style",
-                  `left:${((activePrimaryCoord.x / width) * 100).toFixed(2)}%;top:${((activePrimaryCoord.y / height) * 210).toFixed(1)}px;background-color:${primaryColor};`,
-                )
-                .class(
-                  "pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white shadow-xs dark:ring-zinc-950",
-                ),
-            hasSecondary &&
-              activeSecondaryCoord !== undefined &&
-              h.span
-                .attr("aria-hidden", "true")
-                .attr(
-                  "style",
-                  `left:${((activeSecondaryCoord.x / width) * 100).toFixed(2)}%;top:${((activeSecondaryCoord.y / height) * 210).toFixed(1)}px;background-color:${secondaryColor};`,
-                )
-                .class(
-                  "pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white shadow-xs dark:ring-zinc-950",
-                ),
-            h.div
-              .class(
-                "mt-2.5 flex items-center justify-between gap-2 px-0.5 text-[11px] tabular-nums text-muted-foreground",
-              )
-              .children(
-                axisLabels.map((point, index) =>
-                  h.span.key(`axis-${String(index)}-${point.label}`).children(point.label),
-                ),
-              ),
+            ),
           ),
         ),
     );

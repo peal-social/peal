@@ -58,7 +58,7 @@ export const PealTabs = <T extends string, M>(h: Html.H<M>, options: PealTabsOpt
                     .class(
                       cx(
                         "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-xs font-medium transition-colors cursor-pointer select-none",
-                        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/25",
+                        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                         selected
                           ? "bg-white text-black shadow-xs dark:bg-obsidian-800 dark:text-white"
                           : "text-gray-500 hover:text-gray-900 dark:text-obsidian-400 dark:hover:text-white",
@@ -76,7 +76,7 @@ export const PealTabs = <T extends string, M>(h: Html.H<M>, options: PealTabsOpt
                           "rounded-full px-1.5 py-0.5 text-[10.5px] font-medium leading-none tabular-nums",
                           selected
                             ? "bg-gray-100 text-gray-700 dark:bg-obsidian-700 dark:text-obsidian-200"
-                            : "text-gray-400 dark:text-obsidian-500",
+                            : "text-gray-500 dark:text-obsidian-400",
                         ),
                       )
                       .children(item.badge),

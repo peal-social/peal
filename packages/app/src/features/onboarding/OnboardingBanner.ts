@@ -31,25 +31,20 @@ export const OnboardingBanner = <M>(h: Html.H<M>, options: OnboardingBannerOptio
   return h.div.class("space-y-2.5").children(
     h.div
       .class(
-        "flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-gray-50/80 px-4 py-2.5 dark:border-obsidian-700 dark:bg-obsidian-800/80",
+        "flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-2xl bg-gray-50 py-2 pr-2 pl-4 dark:bg-obsidian-800",
       )
       .children(
         h.div
           .class("flex min-w-0 flex-wrap items-center gap-2 text-[13px]")
           .children(
-            h.span
-              .attr("aria-hidden", "true")
-              .class("h-1.5 w-1.5 shrink-0 rounded-full bg-[#415eee]"),
             isDemo && PealBadge(h, { label: "Demo mode", tone: "blue" }),
             h.p
-              .class("truncate text-gray-500 dark:text-obsidian-400")
+              .class("text-gray-500 dark:text-obsidian-400")
               .children(
                 h.span
                   .class("font-medium text-gray-950 dark:text-white")
                   .children(isDemo ? "Interactive sandbox" : "Sample week"),
-                isDemo
-                  ? ` · ${options.workspaceName} (local only, zero backend writes)`
-                  : ` · ${options.workspaceName}`,
+                isDemo ? " · Try anything, nothing is published." : ` · ${options.workspaceName}`,
               ),
           ),
         h.div.class("flex flex-wrap items-center gap-1.5").children(
@@ -59,19 +54,19 @@ export const OnboardingBanner = <M>(h: Html.H<M>, options: OnboardingBannerOptio
               children: ["Sign in"],
               onPress: options.onSignIn,
               size: "sm",
-              variant: "primary",
+              variant: "secondary",
             }),
           PealButton(h, {
             children: ["Add connection"],
             onPress: options.onAddConnection,
             size: "sm",
-            variant: "secondary",
+            variant: "ghost",
           }),
           PealButton(h, {
             children: [options.mcpSnippetOpen ? "Hide MCP" : "Connect MCP"],
             onPress: options.onToggleMcpSnippet,
             size: "sm",
-            variant: "secondary",
+            variant: "ghost",
           }),
           !isDemo &&
             PealButton(h, {

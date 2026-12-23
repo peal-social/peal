@@ -4,6 +4,7 @@ export {
   formatCompactCount,
   formatCurrencyMinorTotals,
   formatInteger,
+  formatMediaType,
   formatMinorCurrency,
   formatUsdCents,
   formatViewingCount,
@@ -96,6 +97,19 @@ export {
   type PealSettingsGroupOptions,
   type PealWidgetContainerOptions,
 } from "./PealLayoutPrimitives.ts";
+export {
+  PealAdNetworkLabel,
+  PealPlatformAvatar,
+  PealPlatformIcon,
+  PealPlatformLabel,
+  type PealPlatformAvatarOptions,
+} from "./PealPlatform.ts";
+export {
+  PealSegmented,
+  type PealSegmentedItem,
+  type PealSegmentedOptions,
+} from "./PealSegmented.ts";
+export { PealSelect, type PealSelectOption, type PealSelectOptions } from "./PealSelect.ts";
 export { PealSettingsFormCard, type PealSettingsFormCardOptions } from "./PealSettingsFormCard.ts";
 export {
   PealSettingsListCard,

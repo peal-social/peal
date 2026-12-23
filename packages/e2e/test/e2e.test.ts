@@ -477,9 +477,7 @@ describe("Peal V2 End-to-End Journeys", () => {
           HtmlLocator.role("button", { name: "Propose $50/day boost" })
         );
         postsScene
-          .expect(
-            Locator.text("boostDailyBudgetUsd: $0/day → $50/day · 5 days")
-          )
+          .expect(Locator.text("Boost daily budget: $0/day → $50/day · 5 days"))
           .toExist();
         assert.isTrue(true);
       })

@@ -129,7 +129,7 @@ const renderTwoFactorForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) =>
             type: "text",
           })
           .class(
-            "h-10 w-full rounded-xl border border-gray-200 bg-white px-3.5 font-mono text-sm tracking-wider text-gray-950 placeholder:text-gray-400 focus:border-[#415eee] focus:outline-none focus:ring-[3px] focus:ring-blue-500/15 dark:border-obsidian-700 dark:bg-obsidian-900 dark:text-white",
+            "h-10 w-full rounded-xl border border-gray-200 bg-white px-3.5 font-mono text-sm tracking-wider text-gray-950 placeholder:text-gray-500 focus:border-[#415eee] focus:outline-none focus:ring-[3px] focus:ring-blue-500/15 dark:border-obsidian-700 dark:bg-obsidian-900 dark:text-white",
           )
           .value(options.twoFactorCode)
           .on("input", ({ value }) => options.onChangeTwoFactorCode(value)),
@@ -167,7 +167,7 @@ const renderTwoFactorForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) =>
 
 const oauthPillClass = (featured: boolean): string =>
   cx(
-    "relative flex h-10 w-full items-center justify-center gap-2.5 rounded-full px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-blue-500/25 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50",
+    "relative flex h-10 w-full items-center justify-center gap-2.5 rounded-full px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring cursor-pointer disabled:cursor-not-allowed disabled:opacity-50",
     featured
       ? "bg-gray-950 text-white hover:bg-gray-800 dark:bg-white dark:text-gray-950 dark:hover:bg-gray-100"
       : "border border-gray-200 bg-gray-100 text-gray-900 hover:bg-gray-200/80 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-white dark:hover:bg-obsidian-700",
@@ -179,6 +179,7 @@ const renderProviderStack = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
   const githubFeatured =
     options.githubEnabled && (last === "github" || (!options.googleEnabled && last === null));
   const samlFeatured = last === "saml";
+  const verb = options.mode === "signup" ? "Sign up" : "Sign in";
 
   return h.div.class("space-y-2.5").children(
     options.googleEnabled &&
@@ -190,7 +191,7 @@ const renderProviderStack = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
           })
           .class(oauthPillClass(googleFeatured))
           .on("click", options.onStartSocialAuth("google"))
-          .children(renderGoogleIcon(h), h.span.children("Sign in with Google")),
+          .children(renderGoogleIcon(h), h.span.children(`${verb} with Google`)),
         last === "google" && renderLastUsedPill(h),
       ),
 
@@ -203,7 +204,7 @@ const renderProviderStack = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
           })
           .class(oauthPillClass(githubFeatured))
           .on("click", options.onStartSocialAuth("github"))
-          .children(renderGitHubIcon(h), h.span.children("Sign in with GitHub")),
+          .children(renderGitHubIcon(h), h.span.children(`${verb} with GitHub`)),
         last === "github" && renderLastUsedPill(h),
       ),
 
@@ -230,7 +231,7 @@ const renderProviderStack = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
                 type: "text",
               })
               .class(
-                "h-10 min-w-0 flex-1 rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-950 placeholder:text-gray-400 focus:border-[#415eee] focus:outline-none focus:ring-[3px] focus:ring-blue-500/15 dark:border-obsidian-700 dark:bg-obsidian-900 dark:text-white dark:placeholder:text-obsidian-500",
+                "h-10 min-w-0 flex-1 rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-950 placeholder:text-gray-500 focus:border-[#415eee] focus:outline-none focus:ring-[3px] focus:ring-blue-500/15 dark:border-obsidian-700 dark:bg-obsidian-900 dark:text-white dark:placeholder:text-obsidian-400",
               )
               .value(options.authSamlDomain)
               .on("input", ({ value }) => options.onChangeSamlDomain(value)),
@@ -271,7 +272,7 @@ const renderEmailAuthForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
               type: "text",
             })
             .class(
-              "h-10 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-950 placeholder:text-gray-400 focus:border-[#415eee] focus:outline-none focus:ring-[3px] focus:ring-blue-500/15 dark:border-obsidian-700 dark:bg-obsidian-900 dark:text-white dark:placeholder:text-obsidian-500",
+              "h-10 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-950 placeholder:text-gray-500 focus:border-[#415eee] focus:outline-none focus:ring-[3px] focus:ring-blue-500/15 dark:border-obsidian-700 dark:bg-obsidian-900 dark:text-white dark:placeholder:text-obsidian-400",
             )
             .value(options.authName)
             .on("input", ({ value }) => options.onChangeName(value)),
@@ -286,7 +287,7 @@ const renderEmailAuthForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
             type: "email",
           })
           .class(
-            "h-10 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-950 placeholder:text-gray-400 focus:border-[#415eee] focus:outline-none focus:ring-[3px] focus:ring-blue-500/15 dark:border-obsidian-700 dark:bg-obsidian-900 dark:text-white dark:placeholder:text-obsidian-500",
+            "h-10 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-950 placeholder:text-gray-500 focus:border-[#415eee] focus:outline-none focus:ring-[3px] focus:ring-blue-500/15 dark:border-obsidian-700 dark:bg-obsidian-900 dark:text-white dark:placeholder:text-obsidian-400",
           )
           .value(options.authEmail)
           .on("input", ({ value }) => options.onChangeEmail(value)),
@@ -302,7 +303,7 @@ const renderEmailAuthForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
               type: "password",
             })
             .class(
-              "h-10 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-950 placeholder:text-gray-400 focus:border-[#415eee] focus:outline-none focus:ring-[3px] focus:ring-blue-500/15 dark:border-obsidian-700 dark:bg-obsidian-900 dark:text-white dark:placeholder:text-obsidian-500",
+              "h-10 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-950 placeholder:text-gray-500 focus:border-[#415eee] focus:outline-none focus:ring-[3px] focus:ring-blue-500/15 dark:border-obsidian-700 dark:bg-obsidian-900 dark:text-white dark:placeholder:text-obsidian-400",
             )
             .value(options.authPassword)
             .on("input", ({ value }) => options.onChangePassword(value)),
@@ -324,7 +325,7 @@ const renderEmailAuthForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
 
 const renderTermsNotice = <M>(h: Html.H<M>) =>
   h.p
-    .class("pt-1 text-center text-xs leading-relaxed text-gray-500 dark:text-obsidian-500")
+    .class("pt-1 text-center text-xs leading-relaxed text-gray-500 dark:text-obsidian-400")
     .children(
       "By using Peal, you agree to our ",
       h.a
@@ -409,7 +410,7 @@ export const AuthScreenView = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => 
                         .children(
                           h.div.class("h-px flex-1 bg-gray-200 dark:bg-obsidian-800"),
                           h.span
-                            .class("text-xs text-gray-400 dark:text-obsidian-500")
+                            .class("text-xs text-gray-500 dark:text-obsidian-400")
                             .children("or"),
                           h.div.class("h-px flex-1 bg-gray-200 dark:bg-obsidian-800"),
                         ),
@@ -419,7 +420,7 @@ export const AuthScreenView = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => 
             ),
 
           h.footer
-            .class("flex flex-wrap items-center gap-5 text-xs text-gray-500 dark:text-obsidian-500")
+            .class("flex flex-wrap items-center gap-5 text-xs text-gray-500 dark:text-obsidian-400")
             .children(
               h.button
                 .attr("type", "button")
@@ -493,7 +494,7 @@ export const OAuthConsentView = <M>(h: Html.H<M>, options: OAuthConsentViewOptio
               .class("mt-4 rounded-xl border border-border bg-muted/40 p-3 space-y-1.5")
               .children(
                 h.div
-                  .class("text-[11px] font-medium uppercase tracking-wider text-muted-foreground")
+                  .class("text-xs font-medium text-muted-foreground")
                   .children("Requested scopes"),
                 h.div
                   .class("flex flex-wrap gap-1.5")

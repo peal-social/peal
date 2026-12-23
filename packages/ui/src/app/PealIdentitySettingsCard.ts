@@ -50,7 +50,7 @@ export interface PealIdentityCardOptions<
 /**
  * Unified identity settings card shared by both Workspace General (`Name`, `Slug`, `ID`, `Logo`)
  * and Account General (`Name`, `Email`, `ID`, `Avatar`).
- * Uses shadcn Field + InputGroup grammar with a single atomic dirty-state `Save Changes` footer.
+ * Uses shadcn Field + InputGroup grammar with a single atomic dirty-state `Save changes` footer.
  */
 export const PealIdentitySettingsCard = <
   M,
@@ -74,7 +74,7 @@ export const PealIdentitySettingsCard = <
       field.prefix !== undefined
         ? h.div
             .class(
-              "flex min-h-9.5 overflow-hidden rounded-xl border border-gray-200 bg-white transition-[border-color,box-shadow] duration-150 focus-within:border-[#415eee] focus-within:ring-2 focus-within:ring-[#415eee]/15 dark:border-obsidian-700 dark:bg-obsidian-800 dark:focus-within:border-[#415eee]",
+              "flex min-h-10 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xs transition-[border-color,box-shadow] duration-150 focus-within:border-blue-400 focus-within:ring-[3px] focus-within:ring-blue-500/15 dark:border-obsidian-700 dark:bg-obsidian-800 dark:focus-within:border-[#415eee]",
             )
             .children(
               h.span
@@ -107,7 +107,7 @@ export const PealIdentitySettingsCard = <
               type: field.type ?? "text",
             })
             .class(
-              "block h-9.5 w-full rounded-xl border border-gray-200 bg-white px-3 text-[13.5px] text-foreground placeholder:text-muted-foreground transition-[border-color,box-shadow] duration-150 focus:border-[#415eee] focus:outline-none focus:ring-2 focus:ring-[#415eee]/15 dark:border-obsidian-700 dark:bg-obsidian-800 dark:focus:border-[#415eee]",
+              "block h-10 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-sm shadow-xs text-foreground placeholder:text-muted-foreground transition-[border-color,box-shadow] duration-150 focus:border-blue-400 focus:outline-none focus:ring-[3px] focus:ring-blue-500/15 dark:border-obsidian-700 dark:bg-obsidian-800 dark:focus:border-[#415eee]",
             )
             .value(field.value)
             .on("input", ({ value }) => field.onInput(value)),
@@ -131,11 +131,9 @@ export const PealIdentitySettingsCard = <
               h.div
                 .class("min-w-0 space-y-1")
                 .children(
-                  h.h2
-                    .class("text-[16px] font-semibold tracking-[-0.015em] text-foreground")
-                    .children(options.title),
+                  h.h2.class("text-[15px] font-medium text-foreground").children(options.title),
                   h.p
-                    .class("text-[13.5px] leading-relaxed text-muted-foreground")
+                    .class("text-sm leading-snug text-muted-foreground")
                     .children(options.description),
                 ),
               (options.mediaMenuOpen
@@ -159,7 +157,7 @@ export const PealIdentitySettingsCard = <
                     type: "button",
                   })
                   .class(
-                    "group relative inline-flex shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 focus-visible:ring-offset-2 focus-visible:ring-offset-card cursor-pointer",
+                    "group relative inline-flex shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card cursor-pointer",
                   )
                   .on("click", options.onToggleMediaMenu)
                   .children(
@@ -180,7 +178,7 @@ export const PealIdentitySettingsCard = <
                   h.div
                     .attrs({ "aria-label": options.mediaLabel, role: "dialog" })
                     .class(
-                      "absolute top-full left-0 z-40 mt-2 w-64 rounded-xl border border-border bg-card p-3.5 shadow-xl shadow-zinc-950/12 sm:right-0 sm:left-auto dark:shadow-black/60",
+                      "absolute top-full left-0 z-40 mt-2 w-64 rounded-xl border border-border bg-card p-3.5 shadow-xl shadow-gray-950/12 sm:right-0 sm:left-auto dark:shadow-black/60",
                     )
                     .children(
                       h.p
@@ -197,7 +195,7 @@ export const PealIdentitySettingsCard = <
                           h.label
                             .attrs({ "data-slot": "button" })
                             .class(
-                              "inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-within:ring-2 focus-within:ring-zinc-900/15 focus-within:ring-offset-1 focus-within:ring-offset-card dark:focus-within:ring-zinc-400/25 cursor-pointer",
+                              "inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-full border border-border bg-background px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-within:ring-2 focus-within:ring-ring cursor-pointer",
                             )
                             .children(
                               PealIcon(h, pealIcons.upload, "h-3.5 w-3.5 text-muted-foreground"),
@@ -240,7 +238,7 @@ export const PealIdentitySettingsCard = <
               .children(options.idLabel),
             h.div
               .class(
-                "flex min-h-9.5 items-center gap-1.5 rounded-xl border border-gray-200 bg-gray-50/70 py-1 pr-1 pl-3 transition-[border-color,box-shadow] duration-150 focus-within:border-[#415eee] focus-within:ring-2 focus-within:ring-[#415eee]/15 dark:border-obsidian-700 dark:bg-obsidian-950/60",
+                "flex min-h-10 items-center gap-1.5 rounded-xl border border-gray-200 bg-gray-50/70 py-1 pr-1 pl-3 transition-[border-color,box-shadow] duration-150 focus-within:border-[#415eee] focus-within:ring-2 focus-within:ring-[#415eee]/15 dark:border-obsidian-700 dark:bg-obsidian-950/60",
               )
               .children(
                 h.input
@@ -272,7 +270,7 @@ export const PealIdentitySettingsCard = <
         ),
       ),
 
-      // Single atomic Save Changes footer strip
+      // Single atomic Save changes footer strip
       h.footer
         .class(
           cx(
@@ -282,7 +280,7 @@ export const PealIdentitySettingsCard = <
         .children(
           h.p.class("text-xs text-muted-foreground").children(options.footerHint),
           PealButton(h, {
-            children: ["Save Changes"],
+            children: ["Save changes"],
             disabled: !options.dirty,
             onPress: options.onSave,
             size: "sm",

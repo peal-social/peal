@@ -6,7 +6,7 @@ import {
   PealEmptyState,
   PealInput,
   PealMarkSvg,
-  socialPlatformMeta,
+  PealPlatformLabel,
 } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
 import type {
@@ -338,15 +338,18 @@ export const ExternalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewO
                   h.h1
                     .class("text-sm font-medium tracking-[-0.01em] text-gray-950 dark:text-white")
                     .children(`${options.workspaceName} — Review`),
-                  h.p.class("text-xs text-gray-500 dark:text-obsidian-500").children(options.token),
+                  h.p
+                    .class("text-xs text-gray-500 dark:text-obsidian-400")
+                    .children("Approve each post or ask for changes."),
                 ),
               ),
-            h.div.class("flex items-center gap-2").children(
-              PealBadge(h, {
-                label: `${String(approvedCount)} / ${String(totalCount)} approved`,
-                tone: approvedCount === totalCount && totalCount > 0 ? "success" : "lavender",
-              }),
-            ),
+            totalCount > 0 &&
+              h.div.class("flex items-center gap-2").children(
+                PealBadge(h, {
+                  label: `${String(approvedCount)} / ${String(totalCount)} approved`,
+                  tone: approvedCount === totalCount && totalCount > 0 ? "success" : "lavender",
+                }),
+              ),
           ),
         isLoading &&
           PealCard(h, {
@@ -412,21 +415,13 @@ export const ExternalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewO
                     ],
                     children: [
                       h.div.class("space-y-3").children(
-                        h.div.class("flex flex-wrap gap-1.5").children(
-                          post.platforms.map((platform) =>
-                            h.span
-                              .key(`rev-${post.id}-${platform}`)
-                              .class(
-                                `inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-medium ${socialPlatformMeta[platform].badgeClass}`,
-                              )
-                              .children(
-                                h.span.class(
-                                  `h-1.5 w-1.5 rounded-full ${socialPlatformMeta[platform].dotClass}`,
-                                ),
-                                socialPlatformMeta[platform].label,
-                              ),
+                        h.div
+                          .class("flex flex-wrap gap-x-3.5 gap-y-1.5")
+                          .children(
+                            post.platforms.map((platform) =>
+                              PealPlatformLabel(h, { key: `rev-${post.id}-${platform}`, platform }),
+                            ),
                           ),
-                        ),
                         ...parts.map((part, partIdx) => {
                           const isReplyPart = partIdx > 0;
 
@@ -505,7 +500,7 @@ export const ExternalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewO
                           id: `review-note-${post.id}`,
                           label: "Comment",
                           onInput: (value) => options.onChangeComment(post.id, value),
-                          placeholder: "Optional feedback...",
+                          placeholder: "Optional feedback…",
                           value: commentDraft,
                         }),
                         decision !== undefined &&

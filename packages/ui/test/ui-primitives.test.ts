@@ -22,6 +22,9 @@ import {
   PealMeter,
   PealModal,
   PealMonthlyBars,
+  PealPlatformIcon,
+  PealSegmented,
+  PealSelect,
   PealSettingsGroup,
   PealSettingsGroupItem,
   PealSettingsListCard,
@@ -526,10 +529,10 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, Pe
         assert.include(html, 'aria-describedby="post-copy-error"');
         assert.include(html, 'id="post-copy-error"');
 
-        // Disabled input must not simultaneously carry enabled `bg-white` and disabled `bg-zinc-50`
+        // Disabled input must not simultaneously carry enabled `bg-white` and disabled `bg-gray-50`
         const slugMatch = /<input[^>]*id="ws-slug"[^>]*>/u.exec(html);
         assert.isNotNull(slugMatch);
-        assert.include(slugMatch[0], "bg-zinc-50");
+        assert.include(slugMatch[0], "bg-gray-50");
         assert.notInclude(slugMatch[0], "bg-white");
       }),
   );
@@ -678,25 +681,25 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, Pe
         assert.notInclude(html, 'aria-label="Close row actions"');
         assert.notInclude(html, 'aria-label="Close toolbar menu"');
 
-        // PealButton dangerSolid shortcut badge keeps light text in dark mode (not dark:text-zinc-800)
-        assert.notInclude(html, "bg-white/20 text-white dark:text-zinc-800");
-        // Disabled primary shortcut badge does not clash bg-white/15 with bg-zinc-200/80
+        // PealButton dangerSolid shortcut badge keeps light text in dark mode (not dark:text-obsidian-800)
+        assert.notInclude(html, "bg-white/20 text-white dark:text-obsidian-800");
+        // Disabled primary shortcut badge does not clash bg-white/15 with bg-gray-200/80
         const disabledKbd = /<kbd[^>]*>⌘S<\/kbd>/u.exec(html);
         assert.isNotNull(disabledKbd);
-        assert.include(disabledKbd[0], "bg-zinc-200/80");
+        assert.include(disabledKbd[0], "bg-gray-200/80");
         assert.notInclude(disabledKbd[0], "bg-white/15");
 
-        // Unchecked PealSwitch thumb stays light in dark mode (no dark:bg-zinc-950 dark cutout)
+        // Unchecked PealSwitch thumb stays light in dark mode (no dark:bg-obsidian-950 dark cutout)
         const switchThumb = /<span[^>]*data-unchecked[^>]*><\/span>/u.exec(html);
         assert.isNotNull(switchThumb);
         assert.include(switchThumb[0], "bg-white");
-        assert.notInclude(switchThumb[0], "dark:bg-zinc-950");
+        assert.notInclude(switchThumb[0], "dark:bg-obsidian-950");
 
-        // PealButton dangerSolid shortcut badge keeps light text in dark mode (not dark:text-zinc-800)
+        // PealButton dangerSolid shortcut badge keeps light text in dark mode (not dark:text-obsidian-800)
         const dangerKbd = /<kbd[^>]*>⌘⌫<\/kbd>/u.exec(html);
         assert.isNotNull(dangerKbd);
         assert.include(dangerKbd[0], "text-white");
-        assert.notInclude(dangerKbd[0], "dark:text-zinc-800");
+        assert.notInclude(dangerKbd[0], "dark:text-obsidian-800");
 
         // PealCodeBlock omits conflicting default box classes when caller overrides them
         const preMatches = [...html.matchAll(/<pre[^>]*>/gu)].map((match) => match[0]);
@@ -1393,5 +1396,101 @@ describe("@peal/ui currency, compact count, top-layer PealActionMenu, and respon
         assert.isTrue(clipIds.some((id) => id.startsWith("shell-drawer-mark-")));
         assert.isTrue(clipIds.some((id) => id.startsWith("shell-mobile-mark-")));
       }),
+  );
+});
+
+describe("@peal/ui PealSelect, PealSegmented, chart axis, and platform marks", () => {
+  const ChoiceMessage = UiSchema.TaggedEnum({
+    ChangedRole: { value: Schema.String },
+    PickedRange: { value: Schema.String },
+  });
+
+  const ChoiceHarness = Html.component({
+    message: ChoiceMessage,
+    model: Schema.Struct({ range: Schema.String, role: Schema.String }),
+    name: "ChoiceHarness",
+  }).make({
+    init: () => ({ range: "7d", role: "editor" }),
+    update: {
+      ChangedRole: ($, { value }) => $.evolve({ role: value }),
+
+      PickedRange: ($, { value }) => $.evolve({ range: value }),
+    },
+    view: (h, model) =>
+      h.div.children(
+        PealSelect(h, {
+          hideLabel: true,
+          id: "member-role",
+          label: "Role for Elena",
+          onChange: (value) => ChoiceMessage.ChangedRole({ value }),
+          options: [
+            { label: "Editor", value: "editor" },
+            { label: "Owner", value: "owner" },
+          ],
+          value: model.role,
+        }),
+        PealSegmented(h, {
+          ariaLabel: "Preview connection",
+          items: [
+            { children: ["7d"], id: "7d" },
+            {
+              ariaLabel: "Preview LinkedIn",
+              children: [PealPlatformIcon(h, "linkedin")],
+              id: "linkedin",
+            },
+          ],
+          onSelect: (value) => ChoiceMessage.PickedRange({ value }),
+          value: model.range,
+        }),
+      ),
+  });
+
+  it.effect("names every control and reports the picked value and pressed state", () =>
+    Effect.gen(function* () {
+      const scene = yield* HtmlScene.make(ChoiceHarness, {});
+      const role = HtmlLocator.role("combobox", { name: "Role for Elena" });
+      const week = HtmlLocator.role("button", { name: "7d" });
+      const linkedin = HtmlLocator.role("button", { name: "Preview LinkedIn" });
+
+      scene.expect(role).toExist();
+      scene.expect(week).toHaveAttribute("aria-pressed", "true");
+      scene.expect(linkedin).toHaveAttribute("aria-pressed", "false");
+
+      scene.click(linkedin);
+      scene.expect(linkedin).toHaveAttribute("aria-pressed", "true");
+      scene.expect(week).toHaveAttribute("aria-pressed", "false");
+    }),
+  );
+
+  it.effect("labels the chart with round gridlines that contain the highest point", () =>
+    Effect.gen(function* () {
+      const AxisHarness = Html.component({
+        message: ChoiceMessage,
+        model: Schema.Null,
+        name: "AxisHarness",
+      }).make({
+        init: ($) => $.set(null),
+        update: {
+          ChangedRole: ($) => $.model,
+
+          PickedRange: ($) => $.model,
+        },
+        view: (h) =>
+          PealAreaChart(h, {
+            idPrefix: "axis",
+            points: [
+              { label: "Dec 01", primary: 1200 },
+              { label: "Dec 02", primary: 6750 },
+            ],
+            primaryLabel: "Peal",
+            title: "Impressions",
+          }),
+      });
+
+      const { html } = yield* HtmlServer.renderToHtml(AxisHarness, {});
+      for (const label of [">0<", ">2k<", ">4k<", ">6k<", ">8k<", ">Dec 01<", ">Dec 02<"]) {
+        assert.include(html, label);
+      }
+    }),
   );
 });

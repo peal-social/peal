@@ -1,3 +1,5 @@
+import "@fontsource-variable/geist-mono/index.css";
+import "@fontsource-variable/inter/opsz.css";
 import "./styles/app.css";
 import { DevTools } from "@effect/ui-devtools";
 import * as Effect from "effect/Effect";

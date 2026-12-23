@@ -5,7 +5,7 @@ export type PealBadgeTone = "neutral" | "blue" | "lavender" | "yellow" | "succes
 
 const toneClasses: Readonly<Record<PealBadgeTone, string>> = {
   blue: "bg-blue-50 text-blue-600 dark:bg-blue-950/90 dark:text-blue-300",
-  danger: "bg-red-100 text-red-600 dark:bg-red-950/90 dark:text-red-400",
+  danger: "bg-red-100 text-red-700 dark:bg-red-950/90 dark:text-red-400",
   lavender: "bg-[#f5f2ff] text-[#6d28d9] dark:bg-[#9278f5]/20 dark:text-[#dcd2ff]",
   neutral: "bg-gray-100 text-gray-600 dark:bg-obsidian-700 dark:text-obsidian-300",
   success: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/90 dark:text-emerald-400",

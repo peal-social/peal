@@ -180,10 +180,10 @@ const buildPreClass = (surface: PealCodeSurface, className: string | undefined):
     !hasRadius && "rounded-lg",
     !hasBorderWidth && "border",
     !hasBorderColor && "border-border",
-    !hasBg && (isDarkSurface ? "bg-zinc-950" : "bg-background"),
+    !hasBg && (isDarkSurface ? "bg-gray-950" : "bg-background"),
     paddingClass,
     !hasTextSize && (isDarkSurface ? "text-xs" : "text-[11px]"),
-    !hasTextColor && (isDarkSurface ? "text-zinc-100" : "text-foreground"),
+    !hasTextColor && (isDarkSurface ? "text-gray-100" : "text-foreground"),
     className,
   );
 };

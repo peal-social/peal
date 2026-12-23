@@ -5,9 +5,8 @@ import {
   PealBadge,
   PealButton,
   PealCallout,
-  PealIcon,
-  pealIcons,
   PealIdentitySettingsCard,
+  PealSelect,
   PealSettingsFormCard,
   PealSettingsListCard,
   PealSwitch,
@@ -268,38 +267,22 @@ export const AccountGeneralSettingsView = <M>(
     }),
     PealSettingsFormCard(h, {
       children: [
-        h.div.class("relative").children(
-          h.label
-            .attr("for", "account-default-workspace")
-            .class("sr-only")
-            .children("Default workspace"),
-          h.select
-            .attr("id", "account-default-workspace")
-            .class(
-              "h-9.5 w-full appearance-none rounded-md border border-zinc-300 bg-background pr-8 pl-3 text-[13.5px] text-foreground focus:border-zinc-500 focus:outline-none dark:border-zinc-700 cursor-pointer",
-            )
-            .value(options.defaultWorkspaceDraft)
-            .on("change", ({ value }) => options.onChangeDefaultWorkspaceDraft(value))
-            .children(
-              options.workspaces.map((ws) =>
-                h.option
-                  .key(`default-ws-${ws.id}`)
-                  .attr("value", ws.slug)
-                  .class("bg-card text-foreground")
-                  .children(`${ws.name} (/${ws.slug})`),
-              ),
-            ),
-          PealIcon(
-            h,
-            pealIcons.chevronDown,
-            "pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground",
-          ),
-        ),
+        PealSelect(h, {
+          hideLabel: true,
+          id: "account-default-workspace",
+          label: "Default workspace",
+          onChange: options.onChangeDefaultWorkspaceDraft,
+          options: options.workspaces.map((ws) => ({
+            label: `${ws.name} (/${ws.slug})`,
+            value: ws.slug,
+          })),
+          value: options.defaultWorkspaceDraft,
+        }),
       ],
       description: "Choose the workspace to show by default when you sign in.",
       footerAction: [
         PealButton(h, {
-          children: ["Save Changes"],
+          children: ["Save changes"],
           disabled: !defaultWsDirty,
           onPress: options.onSaveAccountDefaultWorkspace,
           size: "sm",
@@ -308,7 +291,7 @@ export const AccountGeneralSettingsView = <M>(
       ],
       footerHint: `Current redirect target: /${account.defaultWorkspaceSlug}/publish`,
       key: "acct-default-ws-card",
-      title: "Your Default Workspace",
+      title: "Your default workspace",
     }),
     analyticsConsent !== undefined &&
       analyticsConsent !== "unavailable" &&
@@ -346,14 +329,14 @@ export const AccountGeneralSettingsView = <M>(
         "Permanently delete your Peal account, OAuth sign-in links, and active sessions. This action cannot be undone.",
       footerAction: [
         PealButton(h, {
-          children: ["Delete Account"],
+          children: ["Delete account"],
           onPress: options.onOpenDeleteAccountModal,
           size: "sm",
           variant: "dangerSolid",
         }),
       ],
       key: "acct-delete-card",
-      title: "Delete Account",
+      title: "Delete account",
     }),
   );
 };
@@ -483,7 +466,7 @@ export const AccountSecuritySettingsView = <M>(
                   type: "password",
                 })
                 .class(
-                  "h-8.5 w-full max-w-sm rounded-md border border-border bg-card px-2.5 text-[13px] text-foreground focus:outline-none",
+                  "h-10 w-full max-w-sm rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-950 shadow-xs transition-[border-color,box-shadow] duration-150 placeholder:text-gray-500 focus:border-blue-400 focus:outline-none focus:ring-[3px] focus:ring-blue-500/15 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-white dark:placeholder:text-obsidian-400",
                 )
                 .value(options.mfaPasswordDraft ?? "")
                 .on("input", ({ value }) => options.onChangeMfaPasswordDraft?.(value)),
@@ -499,7 +482,7 @@ export const AccountSecuritySettingsView = <M>(
           account.mfaEnabled &&
             h.div
               .class(
-                "flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-sidebar px-3.5 py-2.5 text-xs",
+                "flex flex-wrap items-center justify-between gap-3 rounded-xl bg-gray-50 px-4 py-3 text-xs dark:bg-obsidian-800",
               )
               .children(
                 h.span
@@ -542,7 +525,7 @@ export const AccountSecuritySettingsView = <M>(
                 h.div
                   .key(session.id)
                   .class(
-                    "flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 text-xs transition-colors hover:bg-sidebar/50",
+                    "flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 text-xs transition-colors hover:bg-gray-50/60 dark:hover:bg-obsidian-800/40",
                   )
                   .children(
                     h.div.class("space-y-0.5").children(
@@ -817,7 +800,9 @@ export const AccountNotificationsSettingsView = <M>(
               children: notificationRows.map((row) =>
                 h.div
                   .key(`notif-${row.key}`)
-                  .class("px-4 py-3.5 transition-colors hover:bg-sidebar/50")
+                  .class(
+                    "px-4 py-3.5 transition-colors hover:bg-gray-50/60 dark:hover:bg-obsidian-800/40",
+                  )
                   .children(
                     PealSwitch(h, {
                       align: "right",
@@ -835,6 +820,6 @@ export const AccountNotificationsSettingsView = <M>(
           footerHint: "Changes apply immediately across all workspaces.",
           fullWidth: true,
           key: "acct-notifications-card",
-          title: "Email Notifications",
+          title: "Email notifications",
         }),
       );

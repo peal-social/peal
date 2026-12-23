@@ -164,10 +164,10 @@ export const PealFilterSortBar = <
       })
       .class(
         cx(
-          "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zinc-900/15 dark:focus-visible:ring-zinc-400/25 cursor-pointer",
+          "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring cursor-pointer",
           selected
             ? "bg-muted font-medium text-foreground"
-            : "text-zinc-700 hover:bg-muted/70 hover:text-foreground dark:text-zinc-300",
+            : "text-gray-700 hover:bg-muted/70 hover:text-foreground dark:text-obsidian-200",
         ),
       )
       .on("click", filter.onChange(opt.value))
@@ -207,7 +207,7 @@ export const PealFilterSortBar = <
       return h.div.class("w-64 overflow-hidden").children(
         h.div
           .class(
-            "flex items-center gap-1.5 border-b border-border px-2.5 py-2 focus-within:ring-2 focus-within:ring-inset focus-within:ring-zinc-900/15 dark:focus-within:ring-zinc-400/25",
+            "flex items-center gap-1.5 border-b border-border px-2.5 py-2 focus-within:ring-2 focus-within:ring-inset focus-within:ring-ring",
           )
           .children(
             h.button
@@ -217,7 +217,7 @@ export const PealFilterSortBar = <
                 type: "button",
               })
               .class(
-                "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/15 dark:focus-visible:ring-zinc-400/25 cursor-pointer",
+                "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
               )
               .on("click", onBackFilterCategory)
               .children(renderBackIcon(h)),
@@ -264,7 +264,7 @@ export const PealFilterSortBar = <
     return h.div.class("w-64 overflow-hidden").children(
       h.div
         .class(
-          "flex items-center gap-2 border-b border-border px-3 py-2 focus-within:ring-2 focus-within:ring-inset focus-within:ring-zinc-900/15 dark:focus-within:ring-zinc-400/25",
+          "flex items-center gap-2 border-b border-border px-3 py-2 focus-within:ring-2 focus-within:ring-inset focus-within:ring-ring",
         )
         .children(
           onChangeFilterQuery !== undefined
@@ -302,7 +302,7 @@ export const PealFilterSortBar = <
                   .key(`filter-cat-${filter.id}`)
                   .attrs({ "aria-selected": "false", role: "option", type: "button" })
                   .class(
-                    "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zinc-900/15 dark:focus-visible:ring-zinc-400/25 cursor-pointer",
+                    "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring cursor-pointer",
                   )
                   .on("click", onOpenFilterCategory(filter.id))
                   .children(
@@ -341,31 +341,32 @@ export const PealFilterSortBar = <
         .class("fixed inset-0 z-30 bg-transparent")
         .on("click", onCloseMenu),
 
-    h.div.class("flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between").children(
+    h.div.class("flex flex-wrap items-center justify-between gap-2").children(
       // Left: optional leftActions (e.g. List/Calendar tabs) + Search input
-      h.div.class("flex flex-wrap items-center gap-2").children(
-        options.leftActions !== undefined && options.leftActions,
-        onChangeSearch !== undefined &&
-          h.div.class("relative w-full sm:w-64").children(
-            renderSearchIcon(h),
-            h.input
-              .attrs({
-                "aria-label": options.searchAriaLabel ?? options.searchPlaceholder ?? "Search",
-                "data-slot": "input",
-                name: "search",
-                placeholder: options.searchPlaceholder ?? "Search…",
-                type: "search",
-              })
-              .class(
-                "h-9 w-full rounded-full border border-gray-200 bg-white pr-3.5 pl-8.5 text-[13px] text-foreground placeholder:text-muted-foreground transition-colors hover:border-gray-300 focus:border-[#415eee] focus:outline-none focus:ring-2 focus:ring-[#415eee]/15 dark:border-obsidian-700 dark:bg-obsidian-800 dark:hover:border-obsidian-600 dark:focus:border-[#415eee]",
-              )
-              .value(options.searchValue ?? "")
-              .on("input", ({ value }) => onChangeSearch(value)),
-          ),
-      ),
+      options.leftActions !== undefined &&
+        h.div
+          .class("flex max-w-full items-center gap-2 max-sm:w-full")
+          .children(options.leftActions),
+      onChangeSearch !== undefined &&
+        h.div.class("relative min-w-40 flex-1 sm:max-w-64").children(
+          renderSearchIcon(h),
+          h.input
+            .attrs({
+              "aria-label": options.searchAriaLabel ?? options.searchPlaceholder ?? "Search",
+              "data-slot": "input",
+              name: "search",
+              placeholder: options.searchPlaceholder ?? "Search…",
+              type: "search",
+            })
+            .class(
+              "h-9 w-full rounded-full border border-gray-200 bg-white pr-3.5 pl-8.5 text-[13px] text-foreground placeholder:text-muted-foreground transition-colors hover:border-gray-300 focus:border-[#415eee] focus:outline-none focus:ring-2 focus:ring-[#415eee]/15 dark:border-obsidian-700 dark:bg-obsidian-800 dark:hover:border-obsidian-600 dark:focus:border-[#415eee]",
+            )
+            .value(options.searchValue ?? "")
+            .on("input", ({ value }) => onChangeSearch(value)),
+        ),
 
       // Right: Filter popover + Display popover (or standalone Sort) + optional rightActions
-      h.div.class("relative flex flex-wrap items-center justify-end gap-2").children(
+      h.div.class("relative ml-auto flex flex-wrap items-center justify-end gap-2").children(
         filters.length > 0 &&
           usePopovers &&
           (openMenu === "filter"
@@ -390,11 +391,12 @@ export const PealFilterSortBar = <
               .attrs({
                 "aria-expanded": openMenu === "filter" ? "true" : "false",
                 "aria-haspopup": "dialog",
+                "data-slot": "button",
                 type: "button",
               })
               .class(
                 cx(
-                  "inline-flex h-9 items-center gap-2 rounded-full border bg-white px-3.5 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#415eee]/30 dark:bg-obsidian-800 cursor-pointer",
+                  "inline-flex h-9 items-center gap-2 rounded-full border bg-white px-3.5 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:bg-obsidian-800 cursor-pointer",
                   activeChips.length > 0 || openMenu === "filter"
                     ? "border-[#415eee]/60 text-foreground dark:border-[#415eee]"
                     : "border-gray-200 text-foreground hover:border-gray-300 hover:bg-gray-50 dark:border-obsidian-700 dark:hover:border-obsidian-600 dark:hover:bg-obsidian-700",
@@ -403,7 +405,7 @@ export const PealFilterSortBar = <
               .on("click", onToggleMenu("filter"))
               .children(
                 renderFilterIcon(h),
-                h.span.children("Filter"),
+                h.span.class("max-sm:sr-only").children("Filter"),
                 activeChips.length > 0 &&
                   h.span
                     .class(
@@ -436,11 +438,12 @@ export const PealFilterSortBar = <
               .attrs({
                 "aria-expanded": openMenu === "display" ? "true" : "false",
                 "aria-haspopup": "dialog",
+                "data-slot": "button",
                 type: "button",
               })
               .class(
                 cx(
-                  "inline-flex h-9 items-center gap-2 rounded-full border bg-white px-3.5 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#415eee]/30 dark:bg-obsidian-800 cursor-pointer",
+                  "inline-flex h-9 items-center gap-2 rounded-full border bg-white px-3.5 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:bg-obsidian-800 cursor-pointer",
                   openMenu === "display" || display.isDirty === true
                     ? "border-[#415eee]/60 text-foreground dark:border-[#415eee]"
                     : "border-gray-200 text-foreground hover:border-gray-300 hover:bg-gray-50 dark:border-obsidian-700 dark:hover:border-obsidian-600 dark:hover:bg-obsidian-700",
@@ -449,7 +452,7 @@ export const PealFilterSortBar = <
               .on("click", onToggleMenu("display"))
               .children(
                 renderDisplayIcon(h),
-                h.span.children("Display"),
+                h.span.class("max-sm:sr-only").children("Display"),
                 display.isDirty === true &&
                   h.span.attr("aria-hidden", "true").class("h-1.5 w-1.5 rounded-full bg-[#415eee]"),
                 renderChevron(h),
@@ -481,7 +484,7 @@ export const PealFilterSortBar = <
                             })
                             .class(
                               cx(
-                                "flex h-15 flex-col items-center justify-center gap-1 rounded-lg border text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/15 dark:focus-visible:ring-zinc-400/25 cursor-pointer",
+                                "flex h-15 flex-col items-center justify-center gap-1 rounded-lg border text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
                                 mode.active
                                   ? "border-[#415eee] bg-[#415eee]/8 text-[#2840bd] dark:border-[#6c83f3] dark:bg-[#415eee]/18 dark:text-[#c3cffc]"
                                   : "border-border bg-background text-muted-foreground hover:bg-muted/70 hover:text-foreground",
@@ -515,7 +518,7 @@ export const PealFilterSortBar = <
                         h.select
                           .attrs({ "data-slot": "select", id: display.ordering.id })
                           .class(
-                            "h-8 appearance-none rounded-md border border-border bg-background pr-7 pl-2.5 text-xs font-medium text-foreground transition-colors hover:border-zinc-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/15 dark:hover:border-zinc-700 dark:focus-visible:ring-zinc-400/25 cursor-pointer",
+                            "h-8 appearance-none rounded-md border border-border bg-background pr-7 pl-2.5 text-xs font-medium text-foreground transition-colors hover:border-gray-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:hover:border-obsidian-600 cursor-pointer",
                           )
                           .value(display.ordering.value)
                           .on("change", ({ value }) => display.ordering?.onChange(value))
@@ -555,10 +558,8 @@ export const PealFilterSortBar = <
                     display.properties.length > 0 &&
                     h.div.class("space-y-2.5 p-4").children(
                       h.p
-                        .class(
-                          "text-[11px] font-medium uppercase tracking-wider text-muted-foreground",
-                        )
-                        .children("Display Properties"),
+                        .class("text-xs font-medium text-muted-foreground")
+                        .children("Display properties"),
                       h.div.class("flex flex-wrap gap-1.5").children(
                         display.properties.map((prop) =>
                           h.button
@@ -569,7 +570,7 @@ export const PealFilterSortBar = <
                             })
                             .class(
                               cx(
-                                "rounded-md border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/15 dark:focus-visible:ring-zinc-400/25 cursor-pointer",
+                                "rounded-md border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
                                 prop.active
                                   ? "border-border bg-background text-foreground shadow-2xs"
                                   : "border-transparent bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -590,7 +591,7 @@ export const PealFilterSortBar = <
                         h.button
                           .attrs({ type: "button" })
                           .class(
-                            "rounded-sm text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/15 dark:focus-visible:ring-zinc-400/25 cursor-pointer",
+                            "rounded-sm text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
                           )
                           .on("click", display.onReset)
                           .children("Reset to default"),
@@ -638,7 +639,7 @@ export const PealFilterSortBar = <
                       })
                       .class(
                         cx(
-                          "px-2.5 py-1.5 font-medium text-foreground transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zinc-900/15 dark:focus-visible:ring-zinc-400/25 cursor-pointer",
+                          "px-2.5 py-1.5 font-medium text-foreground transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring cursor-pointer",
                           !hasClear && "rounded-r-[7px]",
                         ),
                       )
@@ -661,7 +662,7 @@ export const PealFilterSortBar = <
                       type: "button",
                     })
                     .class(
-                      "inline-flex h-full items-center justify-center rounded-r-[7px] border-l border-border px-2 py-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zinc-900/15 dark:focus-visible:ring-zinc-400/25 cursor-pointer",
+                      "inline-flex h-full items-center justify-center rounded-r-[7px] border-l border-border px-2 py-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring cursor-pointer",
                     )
                     .on("click", chip.onClear)
                     .children(PealIcon(h, pealIcons.x, "h-3 w-3")),
@@ -672,7 +673,7 @@ export const PealFilterSortBar = <
           h.button
             .attrs({ type: "button" })
             .class(
-              "rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/15 dark:focus-visible:ring-zinc-400/25 cursor-pointer",
+              "rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
             )
             .on("click", options.onClearAll)
             .children("Clear filters"),

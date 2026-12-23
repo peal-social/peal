@@ -78,7 +78,10 @@ const youtubeConnection: SampleConnection = {
 describe("Platform compliance UI and branding invariants", () => {
   it("never abbreviates YouTube as YT in socialPlatformMeta", () => {
     assert.strictEqual(socialPlatformMeta.youtube.label, "YouTube");
-    assert.strictEqual(socialPlatformMeta.youtube.shortLabel, "YouTube");
+    // No abbreviations at all: every platform is shown by its full name or its mark.
+    for (const meta of Object.values(socialPlatformMeta)) {
+      assert.deepStrictEqual(Object.keys(meta), ["label"]);
+    }
   });
 
   it("enforces TikTok Direct Post UX Guidelines (no default privacy, interactions off, branded content vs SELF_ONLY)", () => {

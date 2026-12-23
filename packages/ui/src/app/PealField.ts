@@ -1,7 +1,9 @@
 import type { Html } from "effect/ui/html";
 import { cx } from "../tokens/cx.ts";
+import { PealFieldLabel } from "./PealFieldLabel.ts";
 
 export interface PealInputOptions<M> {
+  readonly autocomplete?: string;
   readonly className?: string;
   readonly disabled?: boolean;
   readonly error?: string | null;
@@ -35,18 +37,12 @@ export const PealInput = <M>(h: Html.H<M>, options: PealInputOptions<M>) => {
     .key(options.id)
     .class(cx("space-y-1.5", options.className))
     .children(
-      h.label
-        .attr("for", options.id)
-        .class(
-          options.hideLabel === true
-            ? "sr-only"
-            : "block text-[13px] font-medium text-gray-700 dark:text-obsidian-200",
-        )
-        .children(options.label),
+      PealFieldLabel(h, options),
       h.input
         .attrs({
           "aria-describedby": describedBy,
           "aria-invalid": hasError ? "true" : undefined,
+          autocomplete: options.autocomplete,
           "data-slot": "input",
           disabled: options.disabled ? "" : undefined,
           id: options.id,
@@ -58,12 +54,12 @@ export const PealInput = <M>(h: Html.H<M>, options: PealInputOptions<M>) => {
         .class(
           cx(
             "block h-10 w-full rounded-xl border px-3.5 text-sm shadow-xs",
-            "placeholder:text-gray-400 dark:placeholder:text-obsidian-500 transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-[3px]",
+            "placeholder:text-gray-500 dark:placeholder:text-obsidian-400 transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-[3px]",
             hasError
               ? "border-red-400 focus:border-red-500 focus:ring-red-500/20"
               : "border-gray-200 focus:border-blue-400 focus:ring-blue-500/15 dark:border-obsidian-700 dark:focus:border-obsidian-500 dark:focus:ring-obsidian-500/20",
             options.disabled === true
-              ? "bg-zinc-50 text-gray-500 cursor-not-allowed dark:bg-obsidian-900 dark:text-obsidian-500"
+              ? "bg-gray-50 text-gray-500 cursor-not-allowed dark:bg-obsidian-900 dark:text-obsidian-400"
               : "bg-white text-gray-950 dark:bg-obsidian-800 dark:text-white",
           ),
         )
@@ -83,6 +79,8 @@ export const PealInput = <M>(h: Html.H<M>, options: PealInputOptions<M>) => {
 };
 
 export interface PealTextareaOptions<M> {
+  /** Takes focus when the dialog around it opens. */
+  readonly autofocus?: boolean;
   readonly className?: string;
   readonly disabled?: boolean;
   readonly error?: string | null;
@@ -115,18 +113,12 @@ export const PealTextarea = <M>(h: Html.H<M>, options: PealTextareaOptions<M>) =
     .key(options.id)
     .class(cx("space-y-1.5", options.className))
     .children(
-      h.label
-        .attr("for", options.id)
-        .class(
-          options.hideLabel === true
-            ? "sr-only"
-            : "block text-[13px] font-medium text-gray-700 dark:text-obsidian-200",
-        )
-        .children(options.label),
+      PealFieldLabel(h, options),
       h.textarea
         .attrs({
           "aria-describedby": describedBy,
           "aria-invalid": hasError ? "true" : undefined,
+          autofocus: options.autofocus === true ? "" : undefined,
           "data-slot": "textarea",
           disabled: options.disabled ? "" : undefined,
           id: options.id,
@@ -137,12 +129,12 @@ export const PealTextarea = <M>(h: Html.H<M>, options: PealTextareaOptions<M>) =
         .class(
           cx(
             "block w-full resize-y rounded-xl border px-3.5 py-2.5 text-sm leading-relaxed shadow-xs",
-            "placeholder:text-gray-400 dark:placeholder:text-obsidian-500 transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-[3px]",
+            "placeholder:text-gray-500 dark:placeholder:text-obsidian-400 transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-[3px]",
             hasError
               ? "border-red-400 focus:border-red-500 focus:ring-red-500/20"
               : "border-gray-200 focus:border-blue-400 focus:ring-blue-500/15 dark:border-obsidian-700 dark:focus:border-obsidian-500 dark:focus:ring-obsidian-500/20",
             options.disabled === true
-              ? "bg-zinc-50 text-gray-500 cursor-not-allowed dark:bg-obsidian-900 dark:text-obsidian-500"
+              ? "bg-gray-50 text-gray-500 cursor-not-allowed dark:bg-obsidian-900 dark:text-obsidian-400"
               : "bg-white text-gray-950 dark:bg-obsidian-800 dark:text-white",
           ),
         )

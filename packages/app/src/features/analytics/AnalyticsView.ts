@@ -9,9 +9,9 @@ import {
   PealCard,
   PealCopyButton,
   PealEmptyState,
+  PealPlatformLabel,
   PealSettingsListCard,
   PealTabs,
-  socialPlatformMeta,
 } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
 import { buildChartDateLabels } from "../../app/AppHelpers.ts";
@@ -32,6 +32,7 @@ interface AnalyticsViewOptions<M> {
   readonly onCopyCsv: M;
   readonly onDownloadCsv?: M;
   readonly onHoverChartPoint: (index: number | null) => M;
+  readonly onOpenConnections?: M;
   readonly onSelectChartRange: (range: AnalyticsChartRange) => M;
   readonly onSelectMetric: (metric: AnalyticsMetricTab) => M;
   readonly onSelectOriginFilter: (filter: AnalyticsOriginFilter) => M;
@@ -164,44 +165,23 @@ const renderYouTubeMetricsCard = <M>(
   PealCard(h, {
     action: [PealBadge(h, { label: "YouTube Data API v3", tone: "neutral" })],
     children: [
-      h.div
-        .class("grid grid-cols-2 gap-3 sm:grid-cols-4")
-        .children(
+      h.dl.class("grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4").children(
+        [
+          { label: "Video views", value: formatCompactCount(youtubeTotals.views) },
+          { label: "YouTube likes", value: formatInteger(youtubeTotals.likes) },
+          { label: "YouTube comments", value: formatInteger(youtubeTotals.comments) },
+          { label: "YouTube videos", value: String(videoCount) },
+        ].map((stat) =>
           h.div
-            .class("rounded-lg border border-border bg-sidebar/40 px-3 py-2.5")
+            .key(stat.label)
             .children(
-              h.p.class("text-[11px] text-muted-foreground").children("Video views"),
-              h.p
-                .class("mt-0.5 font-mono text-base font-semibold tabular-nums text-foreground")
-                .children(formatCompactCount(youtubeTotals.views)),
-            ),
-          h.div
-            .class("rounded-lg border border-border bg-sidebar/40 px-3 py-2.5")
-            .children(
-              h.p.class("text-[11px] text-muted-foreground").children("YouTube likes"),
-              h.p
-                .class("mt-0.5 font-mono text-base font-semibold tabular-nums text-foreground")
-                .children(formatInteger(youtubeTotals.likes)),
-            ),
-          h.div
-            .class("rounded-lg border border-border bg-sidebar/40 px-3 py-2.5")
-            .children(
-              h.p.class("text-[11px] text-muted-foreground").children("YouTube comments"),
-              h.p
-                .class("mt-0.5 font-mono text-base font-semibold tabular-nums text-foreground")
-                .children(formatInteger(youtubeTotals.comments)),
-            ),
-          h.div
-            .class("rounded-lg border border-border bg-sidebar/40 px-3 py-2.5")
-            .children(
-              h.p.class("text-[11px] text-muted-foreground").children("YouTube videos"),
-              h.p
-                .class("mt-0.5 font-mono text-base font-semibold tabular-nums text-foreground")
-                .children(String(videoCount)),
+              h.dt.class("text-xs text-muted-foreground").children(stat.label),
+              h.dd.class("mt-1 text-base tabular-nums text-foreground").children(stat.value),
             ),
         ),
+      ),
       h.p
-        .class("mt-2.5 text-[11px] text-muted-foreground")
+        .class("mt-4 text-xs text-muted-foreground")
         .children(
           "YouTube metrics are sourced via YouTube Data API v3 and displayed separately from non-YouTube networks.",
         ),
@@ -256,6 +236,25 @@ const buildOrganicMetricTabs = <M>(input: {
   },
 ];
 
+const renderAnalyticsEmptyState = <M>(h: Html.H<M>, onOpenConnections: M | undefined) =>
+  PealEmptyState(h, {
+    ...(onOpenConnections !== undefined
+      ? {
+          action: [
+            PealButton(h, {
+              children: ["Add connection"],
+              onPress: onOpenConnections,
+              size: "sm",
+              variant: "primary",
+            }),
+          ],
+        }
+      : {}),
+    description: "Connect a channel and Peal starts collecting how its posts perform.",
+    title: "No analytics yet",
+    variant: "analytics",
+  });
+
 /**
  * Calm Day-1 organic analytics with an integrated metric-tabbed SVG area chart,
  * `Peal` + `Native` origin filtering, and 1-click RFC 4180 CSV export (strictly separate from paid spend).
@@ -308,6 +307,7 @@ export const AnalyticsView = <M>(h: Html.H<M>, options: AnalyticsViewOptions<M>)
       }),
       PealButton(h, {
         children: [options.csvPreviewOpen ? "Hide CSV" : "Export CSV"],
+        disabled: filtered.length === 0 && !options.csvPreviewOpen,
         onPress: options.onToggleCsvPreview,
         size: "sm",
         variant: "secondary",
@@ -357,19 +357,14 @@ export const AnalyticsView = <M>(h: Html.H<M>, options: AnalyticsViewOptions<M>)
         ],
         title: "CSV export",
       }),
-    filtered.length === 0 &&
-      PealEmptyState(h, {
-        description: "Add a connection to sync organic metrics.",
-        title: "No analytics yet",
-        variant: "analytics",
-      }),
+    filtered.length === 0 && renderAnalyticsEmptyState(h, options.onOpenConnections),
     filtered.length > 0 &&
       PealSettingsListCard(h, {
         children: filtered.map((row) =>
           h.div
             .key(`${row.postId}-${row.platform}`)
             .class(
-              "flex flex-col gap-2 px-5 py-3.5 text-[13px] transition-colors hover:bg-sidebar/50 md:grid md:grid-cols-12 md:items-center md:gap-4",
+              "flex flex-col gap-2 px-5 py-3.5 text-[13px] transition-colors hover:bg-gray-50/60 dark:hover:bg-obsidian-800/40 md:grid md:grid-cols-12 md:items-center md:gap-4",
             )
             .children(
               h.div
@@ -382,20 +377,7 @@ export const AnalyticsView = <M>(h: Html.H<M>, options: AnalyticsViewOptions<M>)
                 ),
               h.div
                 .class("md:col-span-2")
-                .children(
-                  h.span
-                    .class(
-                      `inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium ${socialPlatformMeta[row.platform].badgeClass}`,
-                    )
-                    .children(
-                      h.span
-                        .attr("aria-hidden", "true")
-                        .class(
-                          `h-1.5 w-1.5 rounded-full ${socialPlatformMeta[row.platform].dotClass}`,
-                        ),
-                      socialPlatformMeta[row.platform].label,
-                    ),
-                ),
+                .children(PealPlatformLabel(h, { platform: row.platform })),
               h.div.class("md:col-span-2").children(
                 PealBadge(h, {
                   label: row.origin === "peal" ? "Peal" : "Native",
@@ -404,34 +386,34 @@ export const AnalyticsView = <M>(h: Html.H<M>, options: AnalyticsViewOptions<M>)
               ),
               h.div
                 .class(
-                  "flex items-center justify-between font-mono text-xs tabular-nums text-foreground md:col-span-1 md:block md:text-right",
+                  "flex items-center justify-between text-[13px] tabular-nums text-foreground md:col-span-1 md:block md:text-right",
                 )
                 .children(
-                  h.span.class("font-sans text-muted-foreground md:hidden").children("Impressions"),
+                  h.span.class("text-muted-foreground md:hidden").children("Impressions"),
                   h.span.children(formatInteger(row.impressions)),
                 ),
               h.div
                 .class(
-                  "flex items-center justify-between font-mono text-xs tabular-nums text-foreground md:col-span-1 md:block md:text-right",
+                  "flex items-center justify-between text-[13px] tabular-nums text-foreground md:col-span-1 md:block md:text-right",
                 )
                 .children(
-                  h.span.class("font-sans text-muted-foreground md:hidden").children("Likes"),
+                  h.span.class("text-muted-foreground md:hidden").children("Likes"),
                   h.span.children(formatInteger(row.likes)),
                 ),
               h.div
                 .class(
-                  "flex items-center justify-between font-mono text-xs tabular-nums text-foreground md:col-span-1 md:block md:text-right",
+                  "flex items-center justify-between text-[13px] tabular-nums text-foreground md:col-span-1 md:block md:text-right",
                 )
                 .children(
-                  h.span.class("font-sans text-muted-foreground md:hidden").children("Comments"),
+                  h.span.class("text-muted-foreground md:hidden").children("Comments"),
                   h.span.children(formatInteger(row.comments)),
                 ),
               h.div
                 .class(
-                  "flex items-center justify-between font-mono text-xs tabular-nums text-foreground md:col-span-1 md:block md:text-right",
+                  "flex items-center justify-between text-[13px] tabular-nums text-foreground md:col-span-1 md:block md:text-right",
                 )
                 .children(
-                  h.span.class("font-sans text-muted-foreground md:hidden").children("Views"),
+                  h.span.class("text-muted-foreground md:hidden").children("Views"),
                   h.span.children(formatInteger(row.views)),
                 ),
             ),

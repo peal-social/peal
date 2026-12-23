@@ -40,8 +40,10 @@ export const PealCopyButton = <M>(h: Html.H<M>, options: PealCopyButtonOptions<M
     })
     .class(
       cx(
-        "inline-flex items-center justify-center gap-1.5 rounded-md border border-border bg-background text-xs font-medium text-muted-foreground transition-colors hover:border-zinc-300 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/15 dark:hover:border-zinc-700 dark:focus-visible:ring-zinc-400/25 cursor-pointer",
-        options.label === undefined ? "h-7 w-7" : "h-7 px-2.5",
+        "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        options.label === undefined
+          ? "h-7 w-7 text-muted-foreground hover:bg-muted hover:text-foreground"
+          : "h-8 border border-black/[0.04] bg-gray-100 px-3.5 text-gray-900 hover:bg-gray-200/80 dark:border-white/[0.06] dark:bg-obsidian-700 dark:text-white dark:hover:bg-obsidian-600",
         options.className,
       ),
     )

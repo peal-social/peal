@@ -78,7 +78,7 @@ export const buildAppCommandItems = (
       group: "Settings",
       id: "set-connections",
       keywords: "oauth accounts token reconnect",
-      label: "Manage Connections",
+      label: "Manage connections",
       meta:
         expiringConnections > 0
           ? `${String(expiringConnections)} expiring`
@@ -89,14 +89,14 @@ export const buildAppCommandItems = (
       group: "Settings",
       id: "set-members",
       keywords: "team users roles invites owner editor approver",
-      label: "Members & Roles",
+      label: "Members and roles",
       onSelect: AppMessage.NavigatedToSettings({ page: "members" }),
     },
     {
       group: "Settings",
       id: "set-billing",
       keywords: "billing plans pricing stripe subscription x guardrail cap",
-      label: "Billing & Plans",
+      label: "Billing and plans",
       onSelect: AppMessage.NavigatedToSettings({ page: "billing" }),
     },
     {
@@ -124,7 +124,7 @@ export const buildAppCommandItems = (
       group: "Settings",
       id: "set-mcp",
       keywords: "claude cursor codex remote mcp server",
-      label: "Configure MCP Server",
+      label: "Configure MCP server",
       onSelect: AppMessage.NavigatedToSettings({ page: "mcp" }),
     },
     {
@@ -138,14 +138,14 @@ export const buildAppCommandItems = (
       group: "Settings",
       id: "set-logs",
       keywords: "developer logs api webhook delivery history",
-      label: "Developer Logs",
+      label: "Developer logs",
       onSelect: AppMessage.NavigatedToSettings({ page: "logs" }),
     },
     {
       group: "Settings",
       id: "set-appearance",
       keywords: "dark light system theme appearance",
-      label: "Appearance & Theme",
+      label: "Appearance and theme",
       onSelect: AppMessage.NavigatedToSettings({ page: "accountAppearance" }),
     },
     {

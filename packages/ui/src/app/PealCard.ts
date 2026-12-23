@@ -40,10 +40,10 @@ export const PealCard = <M, C extends View.Children<M> = [], A extends View.Chil
     .children(
       hasHeader &&
         h.header
-          .class("flex items-start justify-between gap-3 px-6 pt-6 pb-1")
+          .class("flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-6 pt-6 pb-1")
           .children(
             h.div
-              .class("min-w-0 flex-1 space-y-1")
+              .class("min-w-0 flex-1 basis-48 space-y-1")
               .children(
                 options.title !== undefined &&
                   h.h2

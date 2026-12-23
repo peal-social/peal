@@ -276,7 +276,7 @@ export const PealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
                           PealIcon(
                             h,
                             pealIcons.search,
-                            "h-4.5 w-4.5 shrink-0 text-gray-400 dark:text-obsidian-500",
+                            "h-4.5 w-4.5 shrink-0 text-gray-500 dark:text-obsidian-400",
                           ),
                           dialog
                             .initialFocus(
@@ -286,11 +286,11 @@ export const PealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
                                     "aria-label": "Search commands and posts",
                                     "data-slot": "input",
                                     name: "command-search",
-                                    placeholder: "Search pages, actions, or posts...",
+                                    placeholder: "Search pages, actions, or posts…",
                                     type: "search",
                                   })
                                   .class(
-                                    "h-7 flex-1 bg-transparent text-sm text-gray-950 placeholder:text-gray-400 focus:outline-none dark:text-white dark:placeholder:text-obsidian-500",
+                                    "h-7 flex-1 bg-transparent text-sm text-gray-950 placeholder:text-gray-500 focus:outline-none dark:text-white dark:placeholder:text-obsidian-400",
                                   ),
                               ),
                             )
@@ -302,7 +302,7 @@ export const PealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
                         ordered.length === 0 &&
                           h.p
                             .class(
-                              "px-3 py-10 text-center text-sm text-gray-500 dark:text-obsidian-500",
+                              "px-3 py-10 text-center text-sm text-gray-500 dark:text-obsidian-400",
                             )
                             .children("No matching commands."),
                         grouped.map(({ group, members }) =>
@@ -312,7 +312,7 @@ export const PealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
                             .children(
                               h.p
                                 .class(
-                                  "px-2.5 pb-1.5 text-xxs font-medium uppercase tracking-wider text-gray-400 dark:text-obsidian-500",
+                                  "px-3 pb-1.5 text-xs font-medium text-gray-500 dark:text-obsidian-400",
                                 )
                                 .children(group),
                               h.div.class("space-y-0.5").children(
