@@ -27,6 +27,7 @@ import * as Path from "effect/Path";
 import * as Result from "effect/Result";
 import { SqlClient } from "effect/sql/SqlClient";
 import { AuthService, RequestAuthMemo } from "../auth/AuthService.ts";
+import { PealBetterAuth } from "../auth/EnterpriseAuth.ts";
 import { TokenVault } from "../auth/TokenVault.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
@@ -464,12 +465,14 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
     const auth = yield* AuthService;
     const peal = yield* PealApi.Client;
     const session = yield* Session;
+    const maybeBetterAuth = yield* Effect.serviceOption(PealBetterAuth);
     const maybeStore = yield* Effect.serviceOption(OperationalStore);
     const maybeVault = yield* Effect.serviceOption(TokenVault);
     const maybeMailer = yield* Effect.serviceOption(Mailer);
     const maybePublicHttp = yield* Effect.serviceOption(PublicHttp);
 
     bindDomainSyncServices(session, {
+      betterAuth: Option.getOrUndefined(maybeBetterAuth),
       config,
       mailer: Option.getOrUndefined(maybeMailer),
       peal,

@@ -47,6 +47,7 @@ import {
   deleteOAuthGrants,
   findOAuthGrant,
   listOAuthGrants as listStoredOAuthGrants,
+  memberGrantsWhere,
   OAUTH_WORKSPACE_CLAIM,
   oauthGrants,
   revokeOAuthGrant as revokeStoredOAuthGrant,
@@ -446,6 +447,7 @@ const buildBetterAuthInstance = (input: {
 
         if (!projected.active) {
           await Effect.runPromise(store.deleteMembership(workspaceId, userId));
+          await deleteOAuthGrants(context.database, memberGrantsWhere(workspaceId, userId));
           await context.database.deleteMany({
             model: "session",
             where: [{ field: "userId", value: userId }],
@@ -464,6 +466,10 @@ const buildBetterAuthInstance = (input: {
             store.getMembership(workspaceId, userId),
           );
           const role = existingMembership?.role ?? "editor";
+          // A grant older than the membership belongs to an earlier one and must not work again.
+          if (existingMembership === null) {
+            await deleteOAuthGrants(context.database, memberGrantsWhere(workspaceId, userId));
+          }
 
           await Effect.runPromise(
             store.upsertMembership({
@@ -629,6 +635,12 @@ const buildBetterAuthInstance = (input: {
         customResolveMethod: (ctx) => (ctx.path.startsWith("/sso/") ? "saml" : null),
       }),
       oauthProvider({
+        // The consent page lists scopes, so a client gets personal details only through the
+        // `profile` and `email` scopes. Better Auth ignores an OIDC `claims.userinfo` name that is
+        // missing from this list.
+        advertisedMetadata: {
+          claims_supported: ["sub", "iss", "aud", "exp", "iat", "sid", "scope", "azp"],
+        },
         allowDynamicClientRegistration: true,
         allowUnauthenticatedClientRegistration: true,
         clientRegistrationDefaultResources: [mcpResourceUrl, apiBase],
@@ -850,6 +862,11 @@ export interface OAuthIntrospectionOutcome {
 export interface PealBetterAuthShape {
   readonly auth: PealBetterAuthInstance;
   readonly authServerMetadata: (request: Request) => Promise<Response>;
+  /** Ends every grant a person has in one workspace. Run it when they join or leave. */
+  readonly deleteMemberOAuthGrants: (
+    workspaceId: string,
+    userId: string,
+  ) => Effect.Effect<void, EnterpriseAuthError>;
   readonly deleteWorkspaceAuthData: (workspaceId: string) => Effect.Effect<void>;
   readonly deleteWorkspaceAuthDataStrict: (
     workspaceId: string,
@@ -1166,6 +1183,19 @@ export const PealBetterAuthLive: Layer.Layer<
         catch: (err) =>
           new EnterpriseAuthError({ reason: `Failed to revoke app access: ${String(err)}` }),
         try: async () => revokeStoredOAuthGrant((await auth.$context).adapter, grantId, owner),
+      });
+
+    const deleteMemberOAuthGrants: PealBetterAuthShape["deleteMemberOAuthGrants"] = (
+      workspaceId,
+      userId,
+    ) =>
+      Effect.tryPromise({
+        catch: (err) =>
+          new EnterpriseAuthError({
+            reason: `Failed to delete a member's app access: ${String(err)}`,
+          }),
+        try: async () =>
+          deleteOAuthGrants((await auth.$context).adapter, memberGrantsWhere(workspaceId, userId)),
       });
 
     const registerSamlProvider: PealBetterAuthShape["registerSamlProvider"] = (input) =>
@@ -1645,6 +1675,7 @@ export const PealBetterAuthLive: Layer.Layer<
     return {
       auth,
       authServerMetadata,
+      deleteMemberOAuthGrants,
       deleteWorkspaceAuthData,
       deleteWorkspaceAuthDataStrict,
       disableSamlProvider,

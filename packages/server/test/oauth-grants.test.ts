@@ -69,6 +69,10 @@ const GrantSchema = Schema.Struct({
 });
 const GrantListSchema = Schema.Struct({ grants: Schema.Array(GrantSchema) });
 
+const OpaqueTokenSchema = Schema.Struct({ access_token: Schema.String });
+const ScimTokenSchema = Schema.Struct({ token: Schema.String });
+const ScimUserSchema = Schema.Struct({ id: Schema.String });
+
 const ConsentDetailsSchema = Schema.Struct({
   clientName: Schema.String,
   redirectHost: Schema.String,
@@ -154,9 +158,7 @@ const makeHarness = Effect.fn(function* (databaseUrl: string | null) {
     const send = (
       path: string,
       init: {
-        readonly body?: Readonly<
-          Record<string, string | boolean | number | null | readonly string[]>
-        >;
+        readonly body?: Readonly<Record<string, Schema.Json>>;
         readonly cookie?: string;
         readonly form?: Readonly<Record<string, string>>;
         readonly headers?: Readonly<Record<string, string>>;
@@ -240,18 +242,25 @@ const makeHarness = Effect.fn(function* (databaseUrl: string | null) {
     const authorize = Effect.fn(function* (
       user: User,
       clientId: string,
-      options: { readonly redirectUri?: string; readonly scope?: string } = {},
+      options: {
+        readonly claims?: string;
+        readonly redirectUri?: string;
+        readonly resource?: string | null;
+        readonly scope?: string;
+      } = {},
     ) {
+      const resource = options.resource === undefined ? MCP_RESOURCE : options.resource;
       const verifier = randomBytes(32).toString("base64url");
       const query = new URLSearchParams({
         client_id: clientId,
         code_challenge: createHash("sha256").update(verifier).digest("base64url"),
         code_challenge_method: "S256",
         redirect_uri: options.redirectUri ?? REDIRECT,
-        resource: MCP_RESOURCE,
         response_type: "code",
         scope: options.scope ?? AGENT_SCOPES,
         state: "state-1",
+        ...(options.claims !== undefined ? { claims: options.claims } : {}),
+        ...(resource !== null ? { resource } : {}),
       });
       const res = yield* send(`/api/auth/oauth2/authorize?${query.toString()}`, {
         cookie: user.cookie,
@@ -302,6 +311,60 @@ const makeHarness = Effect.fn(function* (databaseUrl: string | null) {
       expect(res.status).toBe(200);
 
       return yield* json(res, TokenSchema);
+    });
+
+    /** Runs a domain command as a signed-in person, in the workspace it names. */
+    const command = (
+      user: User,
+      name: string,
+      input: Readonly<Record<string, string>> & { readonly workspaceId: string },
+    ) =>
+      send(`/v1/${name}`, {
+        body: { input },
+        cookie: user.cookie,
+        headers: { "x-peal-workspace-id": input.workspaceId },
+      }).pipe(
+        Effect.tap((res) =>
+          res.status === 200
+            ? Effect.void
+            : Effect.promise(() => res.text()).pipe(
+                Effect.flatMap((text) => Effect.die(new Error(`${name}: ${text}`))),
+              ),
+        ),
+      );
+
+    /** Stores a grant with working tokens for someone who has no browser session to approve it. */
+    const storeGrant = Effect.fn(function* (userId: string, clientId: string, workspaceId: string) {
+      const accessToken = randomBytes(24).toString("hex");
+      const refreshToken = randomBytes(24).toString("hex");
+      const accessHash = yield* sha256Base64UrlUnpadded(accessToken);
+      const refreshHash = yield* sha256Base64UrlUnpadded(refreshToken);
+      const now = new Date();
+      const expiresAt = new Date(Date.now() + 3_600_000);
+      const shared = {
+        clientId,
+        createdAt: now,
+        referenceId: workspaceId,
+        scopes: AGENT_SCOPES.split(" "),
+        userId,
+      };
+      yield* Effect.promise(async () => {
+        const { adapter } = await betterAuth.auth.$context;
+        await adapter.create({
+          data: { ...shared, resources: [MCP_RESOURCE], updatedAt: now },
+          model: "oauthConsent",
+        });
+        await adapter.create({
+          data: { ...shared, expiresAt, token: accessHash },
+          model: "oauthAccessToken",
+        });
+        await adapter.create({
+          data: { ...shared, expiresAt, token: refreshHash },
+          model: "oauthRefreshToken",
+        });
+      });
+
+      return { access_token: accessToken, refresh_token: refreshToken } satisfies Tokens;
     });
 
     const refresh = (clientId: string, refreshToken: string, grantType = "refresh_token") =>
@@ -356,6 +419,7 @@ const makeHarness = Effect.fn(function* (databaseUrl: string | null) {
       auth,
       authorize,
       betterAuth,
+      command,
       connect,
       consent,
       expectRefreshRefused,
@@ -368,6 +432,7 @@ const makeHarness = Effect.fn(function* (databaseUrl: string | null) {
       send,
       signUp,
       store,
+      storeGrant,
       ws: (name: string) => `ws_${name}_${suffix}`,
     };
   }).pipe(Effect.provide(Layer.succeedContext(context)));
@@ -453,6 +518,142 @@ const grantSuite = (
         yield* t.expectRefreshRefused(clientId, tokens.refresh_token);
       }),
     ),
+  );
+
+  it.live(
+    "deletes a member's grants on removal, and one that was left behind when they rejoin",
+    run((t) =>
+      Effect.gen(function* () {
+        const owner = yield* t.signUp("owner");
+        const alice = yield* t.signUp("alice");
+        yield* Effect.promise(async () => {
+          const { internalAdapter } = await t.betterAuth.auth.$context;
+          await internalAdapter.updateUser(alice.id, { emailVerified: true });
+        });
+        const team = t.ws("team");
+        const kept = t.ws("kept");
+        yield* t.join(alice, kept, "owner");
+        yield* t.command(owner, "CreateWorkspace", {
+          name: "Synthetic Team",
+          ownerId: owner.id,
+          slug: `team-${team.slice(-12)}`,
+          timeZone: "UTC",
+          workspaceId: team,
+        });
+        const joinTeam = Effect.fn(function* (invitationId: string) {
+          yield* t.command(owner, "InviteMember", {
+            email: alice.email,
+            invitationId,
+            role: "editor",
+            workspaceId: team,
+          });
+          yield* t.command(alice, "AcceptInvitation", {
+            email: alice.email,
+            invitationId,
+            userId: alice.id,
+            workspaceId: team,
+          });
+        });
+        const removeAlice = t.command(owner, "RemoveMember", {
+          userId: alice.id,
+          workspaceId: team,
+        });
+        const grantsInTeam = t.grantsAt(owner, `/api/enterprise/${team}/oauth-grants`);
+        const clientId = yield* t.registerClient("Synthetic Agent");
+
+        yield* joinTeam(t.ws("inv_1"));
+        const tokens = yield* t.connect(alice, clientId, team);
+        const elsewhere = yield* t.connect(alice, clientId, kept);
+        const owners = yield* t.connect(owner, clientId, team);
+        yield* t.expectWorkspace(team, tokens.access_token);
+
+        yield* removeAlice;
+        expect((yield* grantsInTeam).map((grant) => grant.memberEmail)).toEqual([owner.email]);
+        expect(
+          (yield* t.grantsAt(alice, "/api/oauth-grants")).map((grant) => grant.workspaceId),
+        ).toEqual([kept]);
+        yield* t.expectWorkspace(null, tokens.access_token);
+
+        // A consent that raced the removal, or that the removal failed to delete.
+        const leftBehind = yield* t.storeGrant(alice.id, clientId, team);
+        yield* t.expectWorkspace(null, leftBehind.access_token);
+
+        yield* joinTeam(t.ws("inv_2"));
+        for (const old of [tokens, leftBehind]) {
+          yield* t.expectWorkspace(null, old.access_token);
+          yield* t.expectRefreshRefused(clientId, old.refresh_token);
+        }
+        yield* t.expectWorkspace(kept, elsewhere.access_token);
+        yield* t.expectWorkspace(team, owners.access_token);
+        const again = yield* t.connect(alice, clientId, team);
+        yield* t.expectWorkspace(team, again.access_token);
+      }),
+    ),
+    20_000,
+  );
+
+  it.live(
+    "deletes a member's grants when the company directory deactivates them",
+    run((t) =>
+      Effect.gen(function* () {
+        const owner = yield* t.signUp("owner");
+        const team = t.ws("directory");
+        yield* t.join(owner, team, "owner");
+        const clientId = yield* t.registerClient("Synthetic Agent");
+        const rotated = yield* t.send(`/api/enterprise/${team}/scim/rotate-token`, {
+          cookie: owner.cookie,
+          method: "POST",
+        });
+        expect(rotated.status).toBe(200);
+        const scim = { authorization: `Bearer ${(yield* t.json(rotated, ScimTokenSchema)).token}` };
+        const email = `${t.ws("provisioned")}@peal.example`;
+        const created = yield* t.send("/api/auth/scim/v2/Users", {
+          body: {
+            active: true,
+            displayName: "Provisioned Member",
+            emails: [{ primary: true, value: email }],
+            schemas: ["urn:ietf:params:scim:schemas:core:2.0:User"],
+            userName: email,
+          },
+          headers: scim,
+        });
+        expect(created.status).toBe(201);
+        const scimUser = yield* t.json(created, ScimUserSchema);
+        const setActive = Effect.fn(function* (active: boolean) {
+          const res = yield* t.send(`/api/auth/scim/v2/Users/${scimUser.id}`, {
+            body: {
+              Operations: [{ op: "replace", path: "active", value: active }],
+              schemas: ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+            },
+            headers: scim,
+            method: "PATCH",
+          });
+          expect(res.status).toBe(200);
+        });
+        const member = (yield* t.store.listWorkspaceMembers(team)).find(
+          (entry) => entry.email === email,
+        );
+        const memberId = member?.userId ?? "";
+        const tokens = yield* t.storeGrant(memberId, clientId, team);
+        yield* t.expectWorkspace(team, tokens.access_token);
+        // A sync that changes nothing keeps the grant.
+        yield* setActive(true);
+        yield* t.expectWorkspace(team, tokens.access_token);
+
+        yield* setActive(false);
+        const remaining = yield* t.grantsAt(owner, `/api/enterprise/${team}/oauth-grants`);
+        expect(remaining).toEqual([]);
+        const leftBehind = yield* t.storeGrant(memberId, clientId, team);
+
+        yield* setActive(true);
+        expect((yield* t.store.getMembership(team, memberId))?.role).toBe("editor");
+        for (const old of [tokens, leftBehind]) {
+          yield* t.expectWorkspace(null, old.access_token);
+          yield* t.expectRefreshRefused(clientId, old.refresh_token);
+        }
+      }),
+    ),
+    20_000,
   );
 
   it.live(
@@ -607,6 +808,61 @@ const grantSuite = (
         expect((yield* t.json(nativeRes, ConsentDetailsSchema)).redirectHost).toBe(
           "127.0.0.1:33418",
         );
+      }),
+    ),
+  );
+
+  it.live(
+    "gives a client only the personal details its visible scopes name",
+    run((t) =>
+      Effect.gen(function* () {
+        const alice = yield* t.signUp("alice");
+        const workspaceId = t.ws("mine");
+        yield* t.join(alice, workspaceId, "owner");
+        const clientId = yield* t.registerClient("Synthetic Agent");
+        const claims = JSON.stringify({
+          userinfo: {
+            email: { essential: true },
+            email_verified: null,
+            family_name: null,
+            given_name: null,
+            name: null,
+            picture: null,
+          },
+        });
+        // Without a resource the token is opaque, the only kind that carries requested claims.
+        const userInfoFor = Effect.fn(function* (scope: string) {
+          const started = yield* t.authorize(alice, clientId, { claims, resource: null, scope });
+          const approved = yield* t.consent(alice, started.oauthQuery, workspaceId);
+          expect(approved.status).toBe(200);
+          const { url } = yield* t.json(approved, RedirectSchema);
+          const exchanged = yield* t.send("/api/auth/oauth2/token", {
+            form: {
+              client_id: clientId,
+              code: new URL(url).searchParams.get("code") ?? "",
+              code_verifier: started.verifier,
+              grant_type: "authorization_code",
+              redirect_uri: REDIRECT,
+            },
+          });
+          expect(exchanged.status).toBe(200);
+          const { access_token: token } = yield* t.json(exchanged, OpaqueTokenSchema);
+          const res = yield* t.send("/api/auth/oauth2/userinfo", {
+            headers: { authorization: `Bearer ${token}` },
+          });
+          expect(res.status).toBe(200);
+
+          return yield* t.json(res, Schema.Record(Schema.String, Schema.Json));
+        });
+
+        const anonymous = yield* userInfoFor("openid");
+        expect(anonymous).toEqual({ sub: alice.id });
+        const withEmail = yield* userInfoFor("openid email");
+        expect(withEmail).toEqual({
+          email: alice.email,
+          email_verified: false,
+          sub: alice.id,
+        });
       }),
     ),
   );

@@ -246,6 +246,9 @@ export const deleteOAuthGrants = async (adapter: AuthAdapter, where: GrantWhere)
   }
 };
 
+export const memberGrantsWhere = (workspaceId: string, userId: string): GrantWhere =>
+  ownerWhere({ userId, workspaceId });
+
 /** Revokes one grant, or returns null when it isn't one of the owner's grants. */
 export const revokeOAuthGrant = async (
   adapter: AuthAdapter,

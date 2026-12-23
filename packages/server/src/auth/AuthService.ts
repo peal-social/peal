@@ -640,6 +640,7 @@ export const SessionLive: Layer.Layer<Session, never, AuthService> = Layer.effec
   Session,
   Effect.gen(function* () {
     const auth = yield* AuthService;
+    const maybeBetterAuth = yield* Effect.serviceOption(PealBetterAuth);
     const maybeConfig = yield* Effect.serviceOption(ServerConfig);
     const maybeStore = yield* Effect.serviceOption(OperationalStore);
     const maybeVault = yield* Effect.serviceOption(TokenVault);
@@ -679,6 +680,7 @@ export const SessionLive: Layer.Layer<Session, never, AuthService> = Layer.effec
       });
 
     bindDomainSyncServices(middleware, {
+      betterAuth: Option.getOrUndefined(maybeBetterAuth),
       config,
       mailer,
       publicHttp,

@@ -77,6 +77,8 @@ Use OAuth to let people connect your app to Peal. Peal supports OAuth 2.1 with P
 
 Each person chooses one workspace on the consent page, and the token works only there. An `x-peal-workspace-id` header for another workspace gets a `401`.
 
+Ask for the `profile` scope to read the person's name, and `email` to read their email address. Peal ignores personal details requested through the OpenID Connect `claims` parameter, because the consent page lists scopes only.
+
 Access ends when the person or a workspace owner revokes it, or when the person leaves the workspace. Requests then get a `401`, and a refresh returns `invalid_grant`. Send the person through consent again.
 
 To connect your customers' social accounts without giving them Peal logins, use [connect sessions](/docs/developers/customer-accounts).
