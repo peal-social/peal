@@ -14,6 +14,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { registerLocalMediaResolver } from "../adapters/social/MediaFetch.ts";
 import { AuthService } from "../auth/AuthService.ts";
+import { directoryConnectionId } from "../auth/DirectoryErasure.ts";
 import { adoptDirectoryMembers, makeDirectoryMembers } from "../auth/DirectoryMembers.ts";
 import { PEAL_OAUTH_SCOPES, PealBetterAuth } from "../auth/EnterpriseAuth.ts";
 import type { OAuthGrant, OAuthGrantOwner } from "../auth/OAuthGrants.ts";
@@ -383,7 +384,7 @@ const defaultScimConfig = (workspaceId: string, apiUrl: string): EnterpriseScimR
   const base = stripTrailingSlashes(apiUrl);
 
   return {
-    connectionId: `scim_${workspaceId}`,
+    connectionId: directoryConnectionId(workspaceId),
     enabled: false,
     endpointUrl: `${base}/api/auth/scim/v2`,
     lastSyncedAt: "Never synced",

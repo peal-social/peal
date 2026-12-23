@@ -1443,9 +1443,13 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
 /**
  * Opens a shared PostgreSQL 18 `SqlClient` pool for both `OperationalStorePostgres`
  * and `makePostgresDomainPlatformLayer`.
+ *
+ * Work that waits too long for a connection fails. Otherwise work that keeps one while it waits
+ * for another could stop the whole server for good once all of them are taken.
  */
 export const makePostgresSqlLayer = (databaseUrl: Redacted.Redacted<string>, maxConnections = 24) =>
   PgClient.layer({
+    acquireTimeout: "15 seconds",
     maxConnections,
     url: databaseUrl,
   });

@@ -1,12 +1,25 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import { SqlClient } from "effect/sql/SqlClient";
+import * as SqlSchema from "effect/sql/SqlSchema";
 import type { ServerConfigValues } from "../src/config/ServerConfig.ts";
-import { makeIdentityApp, makeIdentityProvider, PASSWORD, readJson } from "./identity-harness.ts";
+import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
+import {
+  APP_URL,
+  makeIdentityApp,
+  makeIdentityProvider,
+  PASSWORD,
+  readJson,
+} from "./identity-harness.ts";
+
+const postgresUrl = process.env["PEAL_TEST_POSTGRES_URL"];
 
 const DOMAIN = "directory.example";
+const RedirectStart = Schema.Struct({ url: Schema.String });
 const IdRow = Schema.Struct({ id: Schema.String });
 
 const samlWorkspaceWith = (config: Partial<ServerConfigValues>) =>
@@ -156,7 +169,7 @@ describe("SAML sign-in stays inside the verified domain", () => {
           const attempt = await app.newBrowser().send("/api/auth/sign-in/sso", {
             body: { callbackURL: "/", providerId: `peal_${workspaceId}` },
           });
-          expect(attempt.status).toBe(401);
+          expect(attempt.status).toBe(404);
 
           await app.publishTxtAndVerify(browser, workspaceId, DOMAIN, changed.verificationToken);
         }
@@ -179,7 +192,191 @@ describe("SAML sign-in stays inside the verified domain", () => {
   );
 });
 
-const GithubStart = Schema.Struct({ url: Schema.String });
+/** What the sign-in page does: it only knows the domain someone typed. */
+const startByDomain = async (app: SamlWorkspace["app"], domain: string) => {
+  const res = await app.newBrowser().send("/api/auth/sign-in/sso", {
+    body: { callbackURL: `${APP_URL}/`, domain },
+  });
+
+  return res.status === 200 ? new URL((await readJson(res, RedirectStart)).url).host : res.status;
+};
+
+const domainClaimSuite = (postgres: string | undefined) => {
+  const makeApp = (connections?: number) =>
+    makeIdentityApp({
+      ...(connections !== undefined ? { connections } : {}),
+      ...(postgres !== undefined ? { postgresUrl: postgres } : {}),
+    });
+  it.live("keeps signing a company in when another workspace claims its domain", () =>
+    Effect.gen(function* () {
+      const app = yield* makeApp();
+      const suffix = crypto.randomUUID().slice(0, 8);
+      const domain = `company-${suffix}.example`;
+      yield* Effect.promise(async () => {
+        const claim = async (slug: string) => {
+          const idp = makeIdentityProvider(`idp-${slug}.example`);
+          const { browser, workspaceId } = await app.signUpOwner(`${slug}@${domain}`, slug);
+          const save = async () =>
+            await app.putSaml(browser, workspaceId, {
+              ...idp.samlSettings,
+              domain,
+              enabled: true,
+            });
+
+          return { browser, save, token: (await save()).verificationToken, workspaceId };
+        };
+        const verify = async (owner: Awaited<ReturnType<typeof claim>>) => {
+          await app.publishTxtAndVerify(owner.browser, owner.workspaceId, domain, owner.token);
+        };
+
+        await claim(`first-${suffix}`);
+        expect(await startByDomain(app, domain)).toBe(404);
+        const company = await claim(`company-${suffix}`);
+        await verify(company);
+        expect(await startByDomain(app, domain)).toBe(`idp-company-${suffix}.example`);
+
+        // Saving again rewrites the company's settings, which must not let a later claim in front.
+        await claim(`later-${suffix}`);
+        await company.save();
+        expect(await startByDomain(app, domain)).toBe(`idp-company-${suffix}.example`);
+      });
+    }).pipe(Effect.scoped),
+  );
+
+  it.live(
+    "finishes more parallel first sign-ins than there are database connections",
+    () =>
+      Effect.gen(function* () {
+        const connections = 3;
+        const app = yield* makeApp(connections);
+        const { domain, signIn } = yield* makeCompany(app);
+        const people = Array.from({ length: connections * 4 }, (_, index) => ({
+          browser: app.newBrowser(),
+          email: `person${String(index)}@${domain}`,
+        }));
+        yield* Effect.forEach(
+          people,
+          ({ browser, email }) => Effect.promise(() => signIn(browser, email)),
+          { concurrency: "unbounded" },
+        );
+        const mails = yield* Effect.promise(() => app.sentMail());
+        for (const { browser, email } of people) {
+          const { user } = yield* Effect.promise(() => browser.session());
+          expect(user?.email).toBe(email);
+          expect(mails.filter((mail) => mail.to === email)).toHaveLength(1);
+        }
+      }).pipe(Effect.scoped),
+    20_000,
+  );
+};
+
+/** A company that signs in through its own identity provider. */
+const makeCompany = (app: SamlWorkspace["app"]) =>
+  Effect.promise(async () => {
+    const suffix = crypto.randomUUID().slice(0, 8);
+    const domain = `company-${suffix}.example`;
+    const idp = makeIdentityProvider(`idp-${suffix}.example`);
+    const { browser, workspaceId } = await app.signUpOwner(`owner@${domain}`, `saml-${suffix}`);
+    const { verificationToken } = await app.putSaml(browser, workspaceId, {
+      ...idp.samlSettings,
+      domain,
+      enabled: true,
+    });
+    await app.publishTxtAndVerify(browser, workspaceId, domain, verificationToken);
+    const signIn = async (person: ReturnType<typeof app.newBrowser>, email: string) =>
+      await idp.signIn(person, workspaceId, { email, nameId: email });
+
+    return { domain, owner: browser, signIn, workspaceId };
+  });
+
+describe("SAML claims on one domain", () => {
+  domainClaimSuite(undefined);
+});
+
+describe.skipIf(!postgresUrl)("SAML claims on one domain, on PostgreSQL", () => {
+  domainClaimSuite(postgresUrl);
+
+  it.live("keeps answering while the sign-ins of one company wait for each other", () =>
+    Effect.gen(function* () {
+      const url = postgresUrl ?? "";
+      const connections = 6;
+      const app = yield* makeIdentityApp({ connections, postgresUrl: url });
+      const { domain, owner, signIn, workspaceId } = yield* makeCompany(app);
+      const signIns = yield* Effect.gen(function* () {
+        const sql = yield* SqlClient;
+
+        return yield* sql.withTransaction(
+          Effect.gen(function* () {
+            yield* sql`SELECT id FROM "ssoProvider" WHERE "providerId" = ${`peal_${workspaceId}`} FOR UPDATE`;
+            const started = yield* Effect.forEach(
+              Array.from({ length: 12 }, (_, index) => `person${String(index)}@${domain}`),
+              (email) => Effect.promise(() => signIn(app.newBrowser(), email)),
+              { concurrency: "unbounded" },
+            ).pipe(Effect.forkScoped({ startImmediately: true }));
+            const countWaiting = SqlSchema.findOne({
+              Request: Schema.Void,
+              Result: Schema.Struct({ count: Schema.Finite }),
+              execute: () => sql`
+                SELECT count(*)::int AS count FROM pg_locks
+                WHERE NOT granted AND pid <> pg_backend_pid()
+                  AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`,
+            });
+            // Long enough for the sign-ins to take every connection, if nothing holds them back.
+            for (let i = 0; i < 75; i += 1) {
+              const { count } = yield* countWaiting(undefined);
+              if (count >= connections) {
+                break;
+              }
+              yield* Effect.sleep("20 millis");
+            }
+            const session = yield* Effect.promise(() => owner.session()).pipe(
+              Effect.timeoutOption("3 seconds"),
+            );
+            expect(Option.getOrNull(session)?.authenticated).toBe(true);
+
+            return started;
+          }),
+        );
+      }).pipe(Effect.provide(makePostgresSqlLayer(Redacted.make(url), 1)));
+      const answers = yield* Fiber.join(signIns);
+      expect(new Set(answers.map((res) => res.status))).toEqual(new Set([302]));
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("deletes claims that an earlier version stored without proof", () =>
+    Effect.gen(function* () {
+      const url = postgresUrl ?? "";
+      const app = yield* makeIdentityApp({ postgresUrl: url });
+      const suffix = crypto.randomUUID().slice(0, 8);
+      const claims = [true, false, null].map((domainVerified) => ({
+        domainVerified,
+        providerId: `claim-${String(domainVerified)}-${suffix}`,
+      }));
+      yield* Effect.promise(async () => {
+        const { userId } = await app.signUp(`owner-${suffix}@company.example`);
+        for (const claim of claims) {
+          await app.adapter.create({
+            data: { ...claim, domain: `${claim.providerId}.example`, issuer: "", userId },
+            model: "ssoProvider",
+          });
+        }
+      });
+      yield* makeIdentityApp({ postgresUrl: url });
+      const kept = yield* Effect.forEach(
+        claims,
+        ({ providerId }) =>
+          Effect.promise(() =>
+            app.adapter.count({
+              model: "ssoProvider",
+              where: [{ field: "providerId", value: providerId }],
+            }),
+          ),
+        { concurrency: 1 },
+      );
+      expect(kept).toEqual([1, 0, 0]);
+    }).pipe(Effect.scoped),
+  );
+});
 
 describe("Confirming an email address", () => {
   it.live("opens no session for a GitHub account whose address GitHub has not confirmed", () =>
@@ -224,7 +421,7 @@ describe("Confirming an email address", () => {
           const started = await browser.send("/api/auth/sign-in/social", {
             body: { callbackURL: "https://app.peal.example/", provider: "github" },
           });
-          const state = new URL((await readJson(started, GithubStart)).url).searchParams.get(
+          const state = new URL((await readJson(started, RedirectStart)).url).searchParams.get(
             "state",
           );
           await browser.send(`/api/auth/callback/github?code=synthetic&state=${state ?? ""}`);

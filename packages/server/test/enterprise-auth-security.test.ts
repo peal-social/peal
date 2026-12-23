@@ -316,7 +316,7 @@ describe("Enterprise Auth Security Regressions", () => {
 
             yield* seedOwner(workspaceId, ownerId, token, "owner@owned.example");
 
-            // 1. Register SAML for an unowned domain with valid certificate -> creates unverified ssoProvider row.
+            // 1. Register SAML for an unowned domain with valid certificate -> no ssoProvider row until it is proven.
             const firstPutRes = yield* Effect.promise(() =>
               handler(
                 new Request(samlUrl, {
@@ -333,9 +333,10 @@ describe("Enterprise Auth Security Regressions", () => {
               ),
             );
             expect(firstPutRes.status).toBe(200);
+            const firstPut = yield* decodeJson(firstPutRes, SamlPutResponseSchema);
+            expect(firstPut.registrationWarning).toBeUndefined();
             const firstRow = yield* findSsoProviderRow(providerId);
-            expect(firstRow?.domain).toBe("unowned.example");
-            expect(firstRow?.domainVerified).toBe(false);
+            expect(firstRow).toBeNull();
 
             // 2. Switch domain to owned.example with blank certificate -> registration fails and MUST delete stale ssoProvider row.
             const secondPutRes = yield* Effect.promise(() =>
@@ -439,7 +440,8 @@ describe("Enterprise Auth Security Regressions", () => {
             expect(validPutRes.status).toBe(200);
             // The new identity provider needs its own DNS proof before anyone can sign in with it.
             const validPut = yield* decodeJson(validPutRes, SamlPutResponseSchema);
-            expect((yield* findSsoProviderRow(providerId))?.domainVerified).toBe(false);
+            const unprovenRow = yield* findSsoProviderRow(providerId);
+            expect(unprovenRow).toBeNull();
             dnsTxtByHost.set("_peal-sso-verify.owned.example", [[validPut.saml.verificationToken]]);
             const reverifyRes = yield* Effect.promise(() =>
               handler(

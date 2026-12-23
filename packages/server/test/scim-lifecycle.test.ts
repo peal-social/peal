@@ -70,9 +70,127 @@ const newPerson = (postgres: string | undefined) =>
     });
   });
 
+const groupResource = (displayName: string, scimId: string) => ({
+  displayName,
+  members: [{ value: scimId }],
+  schemas: ["urn:ietf:params:scim:schemas:core:2.0:Group"],
+});
+
+/** A directory that has sent people and a group, with one person deleted again. */
+const filledDirectory = (postgres: string | undefined) =>
+  Effect.gen(function* () {
+    const ws = yield* scimWorkspace(postgres);
+
+    return yield* Effect.promise(async () => {
+      const { app, create, domain, issueToken, owner } = ws;
+      const { workspaceId } = owner;
+      await ws.verifyDomain();
+      const token = await issueToken();
+      const invited = `invited@${domain}`;
+      const confirmed = `confirmed@${domain}`;
+      const left = `left@${domain}`;
+      const { scimId, userId: invitedId } = await create(token, invited);
+      const { userId: confirmedId } = await create(token, confirmed);
+      const { scimId: leftScimId } = await create(token, left, { externalId: "left-1" });
+      await app.openVerificationMail(confirmed, app.newBrowser());
+      expect((await app.scim(token, "DELETE", `/Users/${leftScimId}`)).status).toBe(204);
+      const group = await app.scim(token, "POST", "/Groups", groupResource("Team", scimId));
+      expect(group.status).toBe(201);
+      const domainWhere = [{ field: "provisioningDomainId", value: workspaceId }];
+      const connection = [{ field: "connectionId", value: `scim_${workspaceId}` }];
+      const people = [
+        { field: "userId", operator: "in" as const, value: [invitedId, confirmedId] },
+      ];
+      /** Rows left of each kind. */
+      const rows = async () => ({
+        bindings: await app.adapter.count({ model: "scimConnectionBinding", where: domainWhere }),
+        groupMembers: await app.adapter.count({ model: "scimGroupMember", where: connection }),
+        groups: await app.adapter.count({ model: "scimGroup", where: domainWhere }),
+        people: await app.adapter.count({ model: "scimUser", where: domainWhere }),
+        subjects: await app.adapter.count({ model: "scimSubject", where: people }),
+        tombstones: await app.adapter.count({
+          model: "scimIdentityTombstone",
+          where: domainWhere,
+        }),
+      });
+      /** Who still has a Peal account. */
+      const accounts = async () => {
+        const found = await Promise.all([invited, confirmed, left].map(ws.findUser));
+
+        return found.map((user) => user !== null);
+      };
+
+      return { ...ws, accounts, rows };
+    });
+  });
+
+const FILLED = { bindings: 1, groupMembers: 1, groups: 1, people: 2, subjects: 2, tombstones: 1 };
+const EMPTY = { bindings: 0, groupMembers: 0, groups: 0, people: 0, subjects: 0, tombstones: 0 };
+
 const off = patch({ op: "replace", path: "active", value: false });
 
 const suite = (postgres: string | undefined) => {
+  it.live("deletes what a directory sent when its workspace is deleted", () =>
+    Effect.gen(function* () {
+      const erased = yield* filledDirectory(postgres);
+      const kept = yield* filledDirectory(postgres);
+      yield* Effect.promise(async () => {
+        expect(await erased.rows()).toEqual(FILLED);
+      });
+
+      yield* erased.app.eraseWorkspace(erased.owner.workspaceId);
+
+      yield* Effect.promise(async () => {
+        expect(await erased.rows()).toEqual(EMPTY);
+        // Only the person who confirmed their address has an account of their own.
+        expect(await erased.accounts()).toEqual([false, true, false]);
+        expect(await kept.rows()).toEqual(FILLED);
+        expect(await kept.accounts()).toEqual([true, true, true]);
+      });
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("keeps the account of someone who uses it outside the deleted workspace", () =>
+    Effect.gen(function* () {
+      const { app, create, domain, findUser, issueToken, owner, verifyDomain } =
+        yield* scimWorkspace(postgres);
+      const [guest, signedUp] = yield* Effect.promise(async () => {
+        await verifyDomain();
+        const token = await issueToken();
+        const emails = [`guest@${domain}`, `signed-up@${domain}`] as const;
+        const { userId } = await create(token, emails[0]);
+        await app.saveMembership({
+          email: emails[0],
+          mfaEnabled: false,
+          name: "Guest",
+          role: "editor",
+          userId,
+          workspaceId: `ws_other_${userId}`,
+        });
+        const { userId: signedUpId } = await create(token, emails[1]);
+        await app.adapter.create({
+          data: {
+            accountId: signedUpId,
+            createdAt: new Date(),
+            providerId: "credential",
+            updatedAt: new Date(),
+            userId: signedUpId,
+          },
+          model: "account",
+        });
+
+        return emails;
+      });
+
+      yield* app.eraseWorkspace(owner.workspaceId);
+
+      yield* Effect.promise(async () => {
+        expect(await findUser(guest)).not.toBeNull();
+        expect(await findUser(signedUp)).not.toBeNull();
+      });
+    }).pipe(Effect.scoped),
+  );
+
   it.live("removes someone whose new directory address belongs to another account", () =>
     Effect.gen(function* () {
       const ws = yield* scimWorkspace(postgres);
@@ -385,6 +503,25 @@ describe("SCIM lifecycle", () => {
 
 describe.skipIf(!postgresUrl)("SCIM lifecycle on PostgreSQL", () => {
   suite(postgresUrl);
+
+  it.live("deletes at startup what an earlier version left of deleted workspaces", () =>
+    Effect.gen(function* () {
+      const erased = yield* filledDirectory(postgresUrl);
+      const kept = yield* filledDirectory(postgresUrl);
+      yield* erased.app.store.deleteWorkspaceData(erased.owner.workspaceId);
+      yield* Effect.promise(async () => {
+        expect(await erased.rows()).toEqual(FILLED);
+      });
+
+      yield* makeIdentityApp({ postgresUrl: postgresUrl ?? "" });
+
+      yield* Effect.promise(async () => {
+        expect(await erased.rows()).toEqual(EMPTY);
+        expect(await erased.accounts()).toEqual([false, true, false]);
+        expect(await kept.rows()).toEqual(FILLED);
+      });
+    }).pipe(Effect.scoped),
+  );
 
   it.live("takes accounts created by earlier versions out of the directory's hands", () =>
     Effect.gen(function* () {

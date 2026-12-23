@@ -36,7 +36,7 @@ import { PublicHttpFake } from "../src/outbound/PublicHttp.ts";
 import { makeAdExecutorMemory, makePealRuntimeInMemory } from "../src/runtime/PealRuntime.ts";
 import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
 import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
-import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
+import { ErasureCascadeLive, eraseWorkspaceCascade } from "../src/workers/ErasureWorker.ts";
 import { PublishDispatcherLive } from "../src/workers/PostDispatchWorker.ts";
 
 const API_URL = "https://api.peal.example";
@@ -125,7 +125,12 @@ export class TestBrowser {
 
 /** The full app on memory stores, or on PostgreSQL for the auth and operational tables. */
 export const makeIdentityApp = (
-  options: { readonly config?: Partial<ServerConfigValues>; readonly postgresUrl?: string } = {},
+  options: {
+    readonly config?: Partial<ServerConfigValues>;
+    /** Database connections of the app, 8 unless given. */
+    readonly connections?: number;
+    readonly postgresUrl?: string;
+  } = {},
 ) =>
   Effect.gen(function* () {
     const dnsTxt = new Map<string, readonly (readonly string[])[]>();
@@ -135,7 +140,7 @@ export const makeIdentityApp = (
     const sql =
       options.postgresUrl === undefined
         ? undefined
-        : makePostgresSqlLayer(Redacted.make(options.postgresUrl), 8);
+        : makePostgresSqlLayer(Redacted.make(options.postgresUrl), options.connections ?? 8);
     const storage =
       sql === undefined
         ? OperationalStoreMemory
@@ -196,8 +201,14 @@ export const makeIdentityApp = (
     const { adapter } = yield* Effect.promise(() => betterAuth.auth.$context);
 
     const auth = Context.get(context, AuthService);
+    const flows = makeIdentityFlows({ adapter, auth, dnsTxt, handler, mailer, startServer, store });
 
-    return makeIdentityFlows({ adapter, auth, dnsTxt, handler, mailer, startServer, store });
+    return {
+      ...flows,
+      eraseWorkspace: (workspaceId: string) =>
+        eraseWorkspaceCascade({ workspaceId }).pipe(Effect.provideContext(context)),
+      store,
+    };
   });
 
 const makeIdentityFlows = <Server, Adapter>(deps: {

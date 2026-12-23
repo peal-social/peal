@@ -1,4 +1,5 @@
 import { resolveTxt } from "node:dns/promises";
+import { queueAfterTransactionHook } from "@better-auth/core/context";
 import {
   oauthProvider,
   oauthProviderAuthServerMetadata,
@@ -48,6 +49,7 @@ import { releasePostgresAdvisoryLock } from "../shared/AdvisoryLock.ts";
 import { stripTrailingDots, stripTrailingSlashes, toMs } from "../shared/ServerHelpers.ts";
 import type { PostHogServiceShape } from "../telemetry/PostHogService.ts";
 import { extractPostHogSessionId, PostHogService } from "../telemetry/PostHogService.ts";
+import { deleteDirectoryData, deleteLeftoverDirectories } from "./DirectoryErasure.ts";
 import type {
   DirectoryMember,
   DirectoryMembers,
@@ -528,6 +530,12 @@ const DIRECTORY_LINK_SECONDS = 7 * 24 * 60 * 60;
  */
 const DIRECTORY_WRITE_LIMIT = 4;
 
+/**
+ * Single sign-on callbacks handled at once. Those of one identity provider wait for each other
+ * while each keeps a database connection, so a busy one must not take the whole pool.
+ */
+const SSO_CALLBACK_LIMIT = 4;
+
 interface MemoryDbStore {
   [table: string]: Array<object>;
 }
@@ -605,31 +613,35 @@ const buildBetterAuthInstance = (input: {
     return link.href;
   };
 
-  const sendVerificationEmail = async (input: {
+  /**
+   * A single sign-on callback asks for this mail inside its transaction. Counting the mail needs a
+   * second database connection, so it waits until the transaction has given up its own.
+   */
+  const sendVerificationEmail = (input: {
     readonly url: string;
     readonly user: { readonly email: string; readonly name: string };
-  }) => {
-    if (mailer === null) {
-      return;
-    }
+  }) =>
+    queueAfterTransactionHook(async () => {
+      if (
+        mailer === null ||
+        !(await Effect.runPromise(takeVerificationMail(store, input.user.email)))
+      ) {
+        return;
+      }
 
-    if (!(await Effect.runPromise(takeVerificationMail(store, input.user.email)))) {
-      return;
-    }
-
-    await Effect.runPromise(
-      mailer
-        .send({
-          email: {
-            kind: "verifyEmail",
-            recipientName: input.user.name || input.user.email,
-            verifyUrl: leadBackToApp(input.url),
-          },
-          to: input.user.email,
-        })
-        .pipe(Effect.ignore),
-    );
-  };
+      await Effect.runPromise(
+        mailer
+          .send({
+            email: {
+              kind: "verifyEmail",
+              recipientName: input.user.name || input.user.email,
+              verifyUrl: leadBackToApp(input.url),
+            },
+            to: input.user.email,
+          })
+          .pipe(Effect.ignore),
+      );
+    });
 
   /** Mails a confirmation link for an account that already exists. */
   const sendConfirmationLink = async (
@@ -1342,6 +1354,10 @@ export interface PealBetterAuthShape {
     { readonly clientId: string; readonly clientSecret: string | null },
     EnterpriseAuthError
   >;
+  /**
+   * Checks the settings and turns them on for sign-in. Until the domain is proven they are only
+   * checked: sign-in finds a provider by its domain, so an unproven claim would hide the real one.
+   */
   readonly registerSamlProvider: (input: {
     readonly acsUrl: string;
     readonly certificate: string;
@@ -1507,6 +1523,14 @@ export const PealBetterAuthLive: Layer.Layer<
             update: { backchannelLogoutUri: null },
             where: [{ field: "backchannelLogoutUri", operator: "ne", value: null }],
           });
+
+          // Settings saved before Peal waited for proof of the domain. See `registerSamlProvider`.
+          for (const domainVerified of [false, null]) {
+            await adapter.deleteMany({
+              model: "ssoProvider",
+              where: [{ field: "domainVerified", value: domainVerified }],
+            });
+          }
         },
       });
     } else if (memoryDb !== null) {
@@ -1542,6 +1566,13 @@ export const PealBetterAuthLive: Layer.Layer<
         });
       },
     });
+
+    const { adapter: authAdapter } = yield* Effect.promise(() => auth.$context);
+    yield* deleteLeftoverDirectories(authAdapter, store).pipe(
+      Effect.catchCause((cause) =>
+        Effect.logError("Could not delete the directories of deleted workspaces", cause),
+      ),
+    );
 
     const apiBase = stripTrailingSlashes(config.apiUrl);
     const mcpResourceUrl = `${apiBase}/api/mcp`;
@@ -1764,6 +1795,15 @@ export const PealBetterAuthLive: Layer.Layer<
             }),
           try: async () => {
             const ctx = await auth.$context;
+            if (!input.domainVerified) {
+              await ctx.adapter.deleteMany({
+                model: "ssoProvider",
+                where: [{ field: "providerId", value: input.providerId }],
+              });
+
+              return;
+            }
+
             const ownerUser = await ctx.adapter.findOne<{ readonly id: string }>({
               model: "user",
               where: [{ field: "id", value: input.ownerUserId }],
@@ -1890,6 +1930,15 @@ export const PealBetterAuthLive: Layer.Layer<
             });
           },
         });
+
+        yield* deleteDirectoryData(authAdapter, store, workspaceId).pipe(
+          Effect.mapError(
+            (err) =>
+              new EnterpriseAuthError({
+                reason: `Failed to delete directory data for workspace "${workspaceId}": ${err.reason}`,
+              }),
+          ),
+        );
       });
 
     const deleteWorkspaceAuthData: PealBetterAuthShape["deleteWorkspaceAuthData"] = (workspaceId) =>
@@ -2151,6 +2200,17 @@ export const PealBetterAuthLive: Layer.Layer<
     const isDirectoryWrite = (request: Request): boolean =>
       request.method !== "GET" && requestPath(request).includes("/scim/");
 
+    const ssoCallbacks = Semaphore.makeUnsafe(SSO_CALLBACK_LIMIT);
+    const isSsoCallback = (request: Request): boolean => requestPath(request).includes("/sso/");
+
+    const limitFor = (request: Request): Semaphore.Semaphore | null => {
+      if (isDirectoryWrite(request)) {
+        return directoryWrites;
+      }
+
+      return isSsoCallback(request) ? ssoCallbacks : null;
+    };
+
     const runSerializedDeleteUser = (request: Request): Promise<Response> =>
       runRequestPromise(
         deleteUserSemaphore.withPermits(1)(
@@ -2206,11 +2266,11 @@ export const PealBetterAuthLive: Layer.Layer<
           return runSerializedDeleteUser(request);
         }
 
-        return isDirectoryWrite(request)
-          ? runRequestPromise(
-              directoryWrites.withPermits(1)(Effect.promise(() => auth.handler(request))),
-            )
-          : auth.handler(request);
+        const limit = limitFor(request);
+
+        return limit === null
+          ? auth.handler(request)
+          : runRequestPromise(limit.withPermits(1)(Effect.promise(() => auth.handler(request))));
       },
       listDirectoryMembers,
       listOAuthGrants,

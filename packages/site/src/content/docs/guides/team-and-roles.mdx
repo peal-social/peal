@@ -79,5 +79,6 @@ With **Directory sync**, your identity provider adds and removes people over SCI
 - Only addresses on your verified domain can be added or updated. If the domain isn't verified, your directory can still deactivate and delete people.
 - Changing an address in your directory doesn't change the address the person signs in to Peal with. If they haven't used SAML yet, it can't sign them in under the new address, so they keep signing in another way with the earlier one.
 - Deactivating or deleting someone in your directory removes them from the workspace and signs them out. Your directory can't remove the only owner.
+- Deleting the workspace deletes everything your directory sent to Peal. It also deletes the accounts of people your directory added who never confirmed their address or used Peal another way.
 - If you remove someone in Peal, unassign them in your identity provider too. Its next update can add them back, as an editor.
 - Peal can't sync someone who already has an account. Invite them instead.

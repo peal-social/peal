@@ -625,7 +625,7 @@ const executeWorkspaceCascade = (input: {
  * 1. Snapshot all workspace member user IDs BEFORE deleting operational rows
  * 2. Active Stripe subscription cancellation, final settlement, then payment method detachment
  * 3. S3/R2 workspace media prefix deletion (`workspaces/${workspaceId}/`)
- * 4. Better Auth workspace SSO providers & OAuth 2.1 clients/tokens
+ * 4. Better Auth workspace SSO providers, directory (SCIM) data & OAuth 2.1 clients/tokens
  * 5. `alchemy_domain_objects` workspace event/snapshot rows (when Postgres SqlClient is active)
  * 6. PostHog person bulk deletion for all snapshotted workspace members
  * 7. All 18 `OperationalStore` + 9 `PlatformStore` tables (27 total) + post-purge external catch-up sweep
