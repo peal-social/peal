@@ -109,6 +109,11 @@ readme:
         client = Peal(base_url="https://peal.example.com")
         ```
 
+# Every hand-written file is listed in the SDK repositories' `.fernignore`, so Fern has
+# no edits to generated files to replay.
+replay:
+  enabled: false
+
 # The version of a release comes from `--version` in the "Generate Fern SDKs" workflow.
 groups:
   typescript:

@@ -27,6 +27,6 @@ Edit the file here, then open a pull request in the SDK repository with the same
 
 Fern writes the Python clients to `base_client.py`. `client.py` extends them and is ours.
 
-Make hand edits in a pull request of their own, never on one that `fern-api[bot]` opened.
+Never edit a generated file: Fern overwrites it. List every new hand-written file in `.fernignore`.
 
 `packages/sdk/test/fern-sdk-contract.test.ts` checks both signature helpers against the signatures `@peal/server` sends. The client tests run in the SDK repositories, against the real generated clients.
