@@ -44,25 +44,53 @@ export type PostTargetSpec = typeof PostTargetSpec.Type;
 
 const PostTextInput = Schema.String.check(Schema.isMaxLength(maxPostTextLength));
 
-const PostPartsInput = Schema.Array(
-  Schema.Struct({
-    altTextByMediaId: Schema.optionalKey(
-      Schema.Record(Schema.String, Schema.String.check(Schema.isMaxLength(maxAltTextLength))).check(
-        Schema.isMaxProperties(maxMediaPerPost),
-      ),
+const BoundedPart = Schema.Struct({
+  altTextByMediaId: Schema.optionalKey(
+    Schema.Record(Schema.String, Schema.String.check(Schema.isMaxLength(maxAltTextLength))).check(
+      Schema.isMaxProperties(maxMediaPerPost),
     ),
-    mediaIds: Schema.Array(MediaAssetId).check(Schema.isMaxLength(maxMediaPerPost)),
-    text: PostTextInput,
+  ),
+  mediaIds: Schema.Array(MediaAssetId).check(Schema.isMaxLength(maxMediaPerPost)),
+  text: PostTextInput,
+});
+
+const isBoundedPart = Schema.is(BoundedPart);
+
+const isBoundedTarget = Schema.is(
+  Schema.Struct({
+    firstComment: Schema.optionalKey(PostTextInput),
+    overrideParts: Schema.optionalKey(
+      Schema.Array(BoundedPart).check(Schema.isMaxLength(maxPostParts)),
+    ),
   }),
-).check(Schema.isMaxLength(maxPostParts));
+);
+
+// The limits on optional fields and nested lists are one check on the whole part or target, so that
+// each field keeps the schema it has in the event. `Prove` tries every shape of a field whose own
+// schema differs from the event's, and `CreatePost` would have too many.
+const PostPartsInput = Schema.Array(
+  Schema.Struct({ ...PostPart.fields, text: PostTextInput }).check(
+    Schema.makeFilter(isBoundedPart, {
+      expected: `a part with at most ${String(maxMediaPerPost)} files and ${String(maxAltTextLength)} characters of alt text for each`,
+    }),
+  ),
+)
+  .annotate({
+    description: `At most ${String(maxPostParts)} parts. Each has at most ${String(maxMediaPerPost)} files, with at most ${String(maxAltTextLength)} characters of alt text for each file.`,
+  })
+  .check(Schema.isMaxLength(maxPostParts));
 
 const PostTargetsInput = Schema.Array(
-  Schema.Struct({
-    ...PostTargetSpec.fields,
-    firstComment: Schema.optionalKey(PostTextInput),
-    overrideParts: Schema.optionalKey(PostPartsInput),
-  }),
-).check(Schema.isMaxLength(maxPostTargets));
+  PostTargetSpec.check(
+    Schema.makeFilter(isBoundedTarget, {
+      expected: "a target whose first comment and parts are within the limits of a post",
+    }),
+  ),
+)
+  .annotate({
+    description: `At most ${String(maxPostTargets)} accounts. The \`overrideParts\` of an account have the same limits as \`parts\`, and its \`firstComment\` has at most ${String(maxPostTextLength)} characters.`,
+  })
+  .check(Schema.isMaxLength(maxPostTargets));
 
 export const TargetOutcomeStatus = Schema.Literals([
   "pending",
