@@ -102,6 +102,9 @@ const PACKAGES_WITH_PRELOAD: ReadonlySet<string> = new Set([
   "ui",
 ]);
 
+/** Long enough for the slowest package suite. It runs once, and a failing suite ends sooner. */
+const BASELINE_TIMEOUT_MS = 180_000;
+
 const highRiskGlobs = HIGH_RISK_PATTERNS.map((pattern) => new Glob(pattern));
 
 const excludedGlobs = EXCLUDED_FILE_PATTERNS.map(
@@ -813,7 +816,7 @@ const runMutantsForFile = async (input: {
     const baseline = await runTestCommand(
       input.rootDir,
       plan.fullCmd,
-      input.timeoutMs * 2
+      Math.max(input.timeoutMs * 2, BASELINE_TIMEOUT_MS)
     );
 
     if (baseline !== "passed") {

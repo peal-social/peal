@@ -649,6 +649,8 @@ export const computeVerifyPlan = (
   if (options.skipMutate !== true && (fullSweep || uniqueFiles.length > 0)) {
     steps.push({
       cmd: ["bun", "packages/utils/src/mutate-diff.ts", "--base", baseRef],
+      // As in CI: every mutant runs a whole suite, and the live database would only slow it down.
+      env: { PEAL_TEST_POSTGRES_URL: "" },
       id: "mutate",
       label: "mutate:diff (AST diff-scoped mutant gate on high-risk files)",
       phase: 3,
