@@ -13,11 +13,25 @@ import {
 import { Schema } from "effect";
 
 import { cleanRawMarkdown } from "../src/lib/agent-markdown.ts";
-import { planComparisonRows } from "../src/lib/marketing-data.ts";
+import {
+  ANALYTICS_CHOICE_DAYS,
+  decodeAnalyticsChoice,
+  encodeAnalyticsChoice,
+} from "../src/lib/analytics-choice.ts";
+import { mcpToolCount, planComparisonRows } from "../src/lib/marketing-data.ts";
+import { northstarPeople } from "../src/lib/northstar.ts";
+import { pricingMarkdown } from "../src/lib/pricing-markdown.ts";
 import {
   classifyDocsSearchSection,
   normalizeSearchSection,
 } from "../src/lib/search-index.ts";
+import { canMeasure, GA4_MEASUREMENT_ID } from "../src/lib/site-analytics.ts";
+import {
+  CHAT_COOKIE_DAYS,
+  chatButtonAfter,
+  hasConversation,
+} from "../src/lib/support-chat.ts";
+import { testimonials } from "../src/lib/testimonials.ts";
 
 const SearchIndexResponseSchema = Schema.Struct({
   items: Schema.Array(
@@ -190,21 +204,21 @@ describe("@peal/site documentation and marketing invariants", () => {
     const free = marketingPricingCards.find((card) => card.tier === "free");
 
     expect(free?.highlights).toContain(
-      "X posts with your own X App (none included)"
+      "X posts with your own X app (none included)"
     );
 
     expect(free?.description).toContain("X with your own X app");
 
     const row = planComparisonRows.find(
-      (item) => item.feature === "Included monthly standard X posts"
+      (item) => item.feature === "X posts per month"
     );
 
     expect(row?.values).toStrictEqual([
-      "0 (BYO X App)",
+      "With your own X app",
       "200",
       "500",
-      "1000",
-      "Unlimited (BYO X App)",
+      "1,000",
+      "With your own X app",
     ]);
   });
 
@@ -254,57 +268,11 @@ describe("@peal/site documentation and marketing invariants", () => {
     expect(youtubeSpec?.notes).not.toContain("1 GB");
   });
 
-  it("keeps homepage SDK snippets runnable and preview tabs keyboard-accessible", () => {
-    const indexSource = readFileSync(
-      path.join(siteRoot, "src/pages/index.astro"),
-      "utf-8"
-    );
-
+  it("keeps code tabs keyboard-accessible", () => {
     const codeTabsSource = readFileSync(
       path.join(siteRoot, "src/components/primitives/code-tabs.astro"),
       "utf-8"
     );
-
-    // `controller` must be declared before referencing `controller.signal`
-    const declPos = indexSource.indexOf(
-      "const controller = new AbortController()"
-    );
-
-    const usePos = indexSource.indexOf("controller.signal");
-
-    expect(declPos).toBeGreaterThan(-1);
-    expect(usePos).toBeGreaterThan(declPos);
-
-    // Python snippet uses Fern snake_case TypedDict keys inside `input={...}`
-    expect(indexSource).toContain("input={");
-    expect(indexSource).toContain('"workspace_id": "ws_northstar"');
-    expect(indexSource).toContain('"proposed_daily_budget_cents": 15000');
-    expect(indexSource).not.toContain('"attribution_window"');
-
-    // TypeScript snippet uses the real CreatePost `{ input: { workspaceId, postId, idempotencyKey, parts, targets } }` shape
-    expect(indexSource).toContain('postId: "post_launch_2026"');
-    expect(indexSource).toContain('idempotencyKey: "launch_2026_12_20"');
-    expect(indexSource).not.toContain('platforms: ["linkedin"');
-
-    // CLI snippet uses real commands from pealCliExpose (not nonexistent auth login / posts create)
-    expect(indexSource).toContain("peal create-post --json");
-    expect(indexSource).toContain(
-      "peal workspace-posts get --key ws_northstar"
-    );
-    expect(indexSource).not.toContain("auth login");
-    expect(indexSource).not.toContain("posts create");
-
-    // Agent ledger uses real MCP tool names and Meta Graph API v27.0
-    expect(indexSource).toContain("Peal_WorkspacePosts_get");
-    expect(indexSource).toContain("Peal_CreatePost_send");
-    expect(indexSource).toContain("Peal_WorkspaceAds_get");
-    expect(indexSource).toContain("Peal_ReserveMediaUpload_send");
-    expect(indexSource).toContain("Meta v27.0");
-    expect(indexSource).not.toContain("Peal_ListPosts_query");
-    expect(indexSource).not.toContain("Peal_ValidateDraft_send");
-    expect(indexSource).not.toContain("Peal_GetAdMetrics_query");
-    expect(indexSource).not.toContain("Peal_UploadMedia_send");
-    expect(indexSource).not.toContain("Meta · v26");
 
     // Code tabs implement roving tabindex and ArrowLeft/ArrowRight/Home/End navigation
     expect(codeTabsSource).toContain('tabindex={isFirst ? "0" : "-1"}');
@@ -313,6 +281,114 @@ describe("@peal/site documentation and marketing invariants", () => {
     expect(codeTabsSource).toContain("ArrowRight");
     expect(codeTabsSource).toContain("Home");
     expect(codeTabsSource).toContain("End");
+  });
+
+  it("keeps the Connect Peal menu in step with the docs it links to", () => {
+    const menu = readRepo(
+      "packages/site/src/components/primitives/connect-peal-menu.astro"
+    );
+
+    // Headings get their address the way Astro gives it: lower case, with dashes for spaces.
+    const headingIds = [
+      ...readRepo("packages/site/src/content/docs/mcp.mdx").matchAll(
+        /^#{2,3} (?<text>.+)$/gmu
+      ),
+    ].map((match) =>
+      (match.groups?.["text"] ?? "")
+        .toLowerCase()
+        .replaceAll(/[^\p{L}\p{N} -]/gu, "")
+        .replaceAll(" ", "-")
+    );
+
+    const anchors = [...menu.matchAll(/"\/docs\/mcp#(?<id>[^"]+)"/gu)].map(
+      (match) => match.groups?.["id"] ?? ""
+    );
+
+    expect(anchors.length).toBeGreaterThan(0);
+
+    for (const id of anchors) {
+      expect(headingIds).toContain(id);
+    }
+
+    const setupPrompt =
+      /const setupPrompt =\s+"(?<prompt>[^"]+)"/u.exec(menu)?.groups?.[
+        "prompt"
+      ] ?? "";
+
+    expect(setupPrompt.length).toBeGreaterThan(0);
+    expect(
+      readRepo("packages/site/src/content/docs/agent-quickstart.mdx")
+    ).toContain(setupPrompt);
+  });
+
+  it("takes the MCP tool names, scopes, and count on the home page from the server's allowlist", () => {
+    const apiSource = readRepo("packages/domain/src/Apis.api.ts");
+
+    const allowlist =
+      /export const pealMcpExpose = \[(?<items>[\s\S]*?)\]/u.exec(apiSource)
+        ?.groups?.["items"] ?? "";
+
+    const toolNames = [...allowlist.matchAll(/"(?<name>[^"]+)"/gu)].map(
+      (match) => {
+        const name = match.groups?.["name"] ?? "";
+
+        return name.endsWith(".get")
+          ? `Peal_${name.replace(".get", "_get")}`
+          : `Peal_${name}_send`;
+      }
+    );
+
+    expect(toolNames).toHaveLength(mcpToolCount);
+
+    const showcase = readRepo(
+      "packages/site/src/components/showcase/mcp-ledger-window.astro"
+    );
+
+    const shown = [...showcase.matchAll(/Peal_\w+/gu)].map(([name]) => name);
+
+    expect(shown.length).toBeGreaterThan(0);
+    expect(shown.filter((name) => !toolNames.includes(name))).toStrictEqual([]);
+
+    const toolDocs = readRepo(
+      "packages/site/src/content/docs/agents/tools.mdx"
+    );
+
+    for (const row of showcase.matchAll(
+      /scope: "(?<scope>[^"]+)",\s+tool: "(?<tool>[^"]+)"/gu
+    )) {
+      const { scope = "", tool = "" } = row.groups ?? {};
+
+      const docsRow = toolDocs
+        .split("\n")
+        .find((line) => line.includes(`\`${tool}\``));
+
+      expect(docsRow, tool).toContain(`\`${scope}\``);
+    }
+  });
+
+  it("gives agents the same plans and prices as the pricing page", () => {
+    const pricingMd = pricingMarkdown("https://peal.social");
+
+    for (const card of marketingPricingCards) {
+      expect(pricingMd).toContain(`**${card.name}** (${card.priceLabel})`);
+    }
+
+    expect(readRepo("packages/site/src/pages/llms.txt.ts")).toContain(
+      "/pricing.md"
+    );
+  });
+
+  it("shows plan features only where the server enforces them", () => {
+    const connectRow = planComparisonRows.find(
+      (row) => row.feature === "Links for clients to connect their accounts"
+    );
+
+    const adsRow = planComparisonRows.find(
+      (row) => row.feature === "Ad changes, with owner approval and rollback"
+    );
+
+    expect(connectRow?.values).toStrictEqual([false, false, true, true, true]);
+    expect(adsRow?.values).toStrictEqual([false, true, true, true, true]);
   });
 
   it("preserves table accessibility, self-hosting Postgres defaults, SEO metadata, AI endpoints, blog, and changelog routes", () => {
@@ -611,7 +687,6 @@ describe("@peal/site documentation and marketing invariants", () => {
     ];
 
     for (const token of requiredGoogleUrls) {
-      expect(builtIndexHtml).toContain(token);
       expect(privacyHtml).toContain(token);
     }
 
@@ -620,8 +695,14 @@ describe("@peal/site documentation and marketing invariants", () => {
     }
 
     expect(privacyHtml).toContain("Facebook permissions we request");
+
+    // The home page has no Google data notice, so its footer must lead to the policy that does
+    expect(builtIndexHtml).toContain('href="/legal/privacy-policy"');
+    expect(privacyHtml).toContain('id="google-youtube-api-services"');
+    expect(normalizeMarkupText(privacyHtml)).toContain(
+      "including the Limited Use requirements"
+    );
     expect(privacyHtml).not.toContain("pages_read_user_engagement");
-    expect(builtIndexHtml).not.toContain("youtubeAnalytics_v2");
     expect(privacyHtml).not.toContain("youtubeAnalytics_v2");
     expect(termsHtml).toContain("https://www.youtube.com/t/terms");
 
@@ -900,9 +981,14 @@ describe("@peal/site documentation and marketing invariants", () => {
       expect(source).not.toContain("ClientRouter");
     }
 
-    expect(motionSource).toContain('"visibilitychange"');
+    const asciiFieldSource = readFileSync(
+      path.join(siteRoot, "src/lib/ascii-field.ts"),
+      "utf-8"
+    );
+
+    expect(asciiFieldSource).toContain('"visibilitychange"');
+    expect(asciiFieldSource).toContain("prefers-reduced-motion");
     expect(motionSource).toContain("prefers-reduced-motion");
-    expect(motionSource).toContain('"pageshow"');
     expect(headerSource).toContain('"pageshow"');
   });
 
@@ -1004,6 +1090,22 @@ describe("@peal/site documentation and marketing invariants", () => {
     );
   });
 
+  it("publishes only real testimonials, and hides the section while there are none", () => {
+    expect(readRepo("packages/site/src/pages/index.astro")).toContain(
+      "{testimonials.length > 0 && <TestimonialsWall items={testimonials} />}"
+    );
+
+    const inventedNames = Object.values(northstarPeople).map(
+      (person) => person.name
+    );
+
+    for (const item of testimonials) {
+      expect(item.photo).toStartWith("/images/customers/");
+      expect(inventedNames).not.toContain(item.name);
+      expect(item.name).not.toContain("Placeholder");
+    }
+  });
+
   it("keeps homepage, legal policies, pricing, and platform specs free of invented testimonials, false encryption/backup claims, and unsupported features", () => {
     const indexSource = readFileSync(
       path.join(siteRoot, "src/pages/index.astro"),
@@ -1086,7 +1188,6 @@ describe("@peal/site documentation and marketing invariants", () => {
       "https://www.googleapis.com/auth/youtube.force-ssl",
     ]) {
       expect(descriptorsSource).toContain(scope);
-      expect(indexSource).toContain(scope);
       expect(privacySource).toContain(scope);
     }
 
@@ -1108,7 +1209,6 @@ describe("@peal/site documentation and marketing invariants", () => {
     expect(youtubeSource).toContain("youtube.force-ssl");
 
     for (const sourceText of [
-      normalizeMarkupText(indexSource),
       normalizeMarkupText(privacySource),
       normalizedTermsText,
       youtubeSource,
@@ -1213,6 +1313,11 @@ describe("@peal/site documentation and marketing invariants", () => {
       /localStorage\.getItem\("(?<key>[^"]+)"\)/gu
     );
 
+    const siteAnalyticsKeys = extractRegexKeys(
+      readRepo("packages/site/src/lib/site-analytics.ts"),
+      /\bconst\s+[A-Z0-9_]+_STORAGE_KEY\s*=\s*"(?<key>[^"]+)"/gu
+    );
+
     const siteTabKeys = collectProductionSyncKeys(
       path.join(siteRoot, "src"),
       path.join(siteRoot, "src/pages/dev")
@@ -1221,6 +1326,7 @@ describe("@peal/site documentation and marketing invariants", () => {
     expect(themeToggleKeys.length).toBeGreaterThanOrEqual(1);
     expect(baseLayoutKeys.length).toBeGreaterThanOrEqual(1);
     expect(siteTabKeys.length).toBeGreaterThanOrEqual(1);
+    expect(siteAnalyticsKeys.length).toBeGreaterThanOrEqual(1);
 
     const allDiscoveredKeys = [
       ...new Set([
@@ -1230,6 +1336,7 @@ describe("@peal/site documentation and marketing invariants", () => {
         ...themeToggleKeys,
         ...baseLayoutKeys,
         ...siteTabKeys,
+        ...siteAnalyticsKeys,
       ]),
     ];
 
@@ -1263,6 +1370,7 @@ describe("@peal/site documentation and marketing invariants", () => {
       path.join(siteRoot, "src/components/primitives/code-tabs.astro"),
       path.join(siteRoot, "src/components/primitives/theme-toggle.astro"),
       path.join(siteRoot, "src/layouts/base-layout.astro"),
+      path.join(siteRoot, "src/lib/site-analytics.ts"),
     ]);
 
     const ignoredDirs = new Set([path.join(siteRoot, "src/pages/dev")]);
@@ -1406,7 +1514,117 @@ describe("@peal/site documentation and marketing invariants", () => {
     );
   });
 
-  it("keeps posthog-js isolated to PostHogClient.ts and keeps packages/site free of tracking scripts or third-party embeds", () => {
+  it("asks again about analytics after 180 days, and reads anything else as no answer", () => {
+    const day = 24 * 60 * 60 * 1000;
+    const now = 1_800_000_000_000;
+
+    for (const choice of ["accepted", "declined"] as const) {
+      const stored = encodeAnalyticsChoice(choice, now);
+
+      expect(decodeAnalyticsChoice(stored, now)).toBe(choice);
+      expect(
+        decodeAnalyticsChoice(stored, now + ANALYTICS_CHOICE_DAYS * day - 1)
+      ).toBe(choice);
+      expect(
+        decodeAnalyticsChoice(stored, now + ANALYTICS_CHOICE_DAYS * day)
+      ).toBeNull();
+      expect(decodeAnalyticsChoice(stored, now - 1)).toBeNull();
+    }
+
+    for (const raw of [
+      null,
+      "",
+      "accepted",
+      "accepted:",
+      "accepted:soon",
+      `yes:${String(now)}`,
+    ]) {
+      expect(decodeAnalyticsChoice(raw, now), String(raw)).toBeNull();
+    }
+  });
+
+  it("measures visits on peal.social only", () => {
+    expect(canMeasure("peal.social")).toBe(true);
+
+    for (const host of [
+      "localhost",
+      "staging.peal.social",
+      "pr-1.peal.social",
+      "peal.example.com",
+    ]) {
+      expect(canMeasure(host), host).toBe(false);
+    }
+  });
+
+  it("shows a waiting reply on the chat button only while the chat is closed", () => {
+    const reply = { count: 1, kind: "unread" } as const;
+
+    expect(chatButtonAfter(reply, false)).toStrictEqual({
+      isBusy: false,
+      isOpen: false,
+      label: "Chat with us: you have a reply",
+      showsReply: true,
+    });
+    expect(chatButtonAfter(reply, true)).toMatchObject({
+      isOpen: true,
+      showsReply: false,
+    });
+    expect(
+      chatButtonAfter({ count: 0, kind: "unread" }, false).showsReply
+    ).toBe(false);
+    expect(chatButtonAfter({ kind: "loading" }, false)).toMatchObject({
+      isBusy: true,
+      isOpen: false,
+    });
+    expect(chatButtonAfter({ kind: "opened" }, false).isOpen).toBe(true);
+
+    for (const kind of ["closed", "failed"] as const) {
+      expect(chatButtonAfter({ kind }, true).isOpen, kind).toBe(false);
+    }
+  });
+
+  it("loads the support chat by itself only when its cookie names a conversation", () => {
+    const cookie =
+      "crisp-client%2Fsession%2F4d7aa8f1-6f97-4c6a-bcd8-79850beab6dc";
+
+    expect(hasConversation("")).toBe(false);
+    expect(hasConversation("other=1")).toBe(false);
+    expect(hasConversation(`${cookie}=`)).toBe(false);
+    expect(hasConversation("crisp-client%2Fsession%2Fanother=session_1")).toBe(
+      false
+    );
+    expect(hasConversation(`other=1; ${cookie}=session_1`)).toBe(true);
+  });
+
+  it("states the real lifetimes of analytics and chat in the policies", () => {
+    const cookiePolicy = normalizeMarkupText(
+      readRepo("packages/site/src/pages/legal/cookie-policy.astro")
+    );
+
+    const analytics = readRepo("packages/site/src/lib/site-analytics.ts");
+
+    expect(cookiePolicy).toContain(
+      `We ask again after ${String(ANALYTICS_CHOICE_DAYS)} days`
+    );
+    expect(cookiePolicy).toContain(`Cookie: ${String(CHAT_COOKIE_DAYS)} days`);
+    expect(cookiePolicy).toContain("advertising features are turned off");
+    expect(cookiePolicy).toContain("The website never records your screen");
+
+    // What those sentences promise.
+    expect(analytics).toContain("allow_google_signals: false");
+    expect(analytics).toContain("allow_ad_personalization_signals: false");
+    expect(analytics).toContain('ad_storage: "denied"');
+    // Google's tag drops the cookie options from `config`, so they have to be in `set`, before it.
+    expect(analytics).toMatch(
+      /gtag\?\.\("set", \{[^}]*cookie_domain: "none",\s*cookie_expires: CHOICE_SECONDS,[^}]*\}\);\s*window\.gtag\?\.\("js", new Date\(\)\);\s*window\.gtag\?\.\("config", id\);/u
+    );
+    expect(GA4_MEASUREMENT_ID).toMatch(/^G-[A-Z0-9]{10}$/u);
+    expect(analytics).toContain("disable_session_recording: true");
+    expect(analytics).toContain('persistence: "localStorage"');
+    expect(analytics).not.toContain("identify(");
+  });
+
+  it("starts analytics and the support chat from one place each, never from a page's own markup", () => {
     const walkSourceFiles = (dir: string): string[] => {
       const files: string[] = [];
 
@@ -1423,57 +1641,49 @@ describe("@peal/site documentation and marketing invariants", () => {
       return files;
     };
 
-    const allowedPostHogImport = path.join(
-      repoRoot,
-      "packages/app/src/telemetry/PostHogClient.ts"
+    const siteSource = path.join(siteRoot, "src");
+
+    const filesMatching = (
+      dirs: readonly string[],
+      pattern: RegExp
+    ): string[] =>
+      dirs
+        .flatMap(walkSourceFiles)
+        .flatMap((filePath) =>
+          pattern.test(readFileSync(filePath, "utf-8"))
+            ? [path.relative(repoRoot, filePath)]
+            : []
+        )
+        .toSorted();
+
+    expect(
+      filesMatching(
+        [path.join(repoRoot, "packages/app/src"), siteSource],
+        /(?:(?:from|import)\s+["']posthog-js(?:\/[^"']*)?["']|import\(\s*["']posthog-js(?:\/[^"']*)?["']\s*\))/u
+      )
+    ).toStrictEqual([
+      "packages/app/src/telemetry/PostHogClient.ts",
+      "packages/site/src/lib/site-analytics.ts",
+    ]);
+
+    expect(filesMatching([siteSource], /googletagmanager\.com/u)).toStrictEqual(
+      ["packages/site/src/lib/site-analytics.ts"]
     );
 
-    const unexpectedPostHogImports: string[] = [];
+    expect(filesMatching([siteSource], /client\.crisp\.chat/u)).toStrictEqual([
+      "packages/site/src/lib/support-chat.ts",
+    ]);
 
-    for (const filePath of [
-      ...walkSourceFiles(path.join(repoRoot, "packages/app/src")),
-      ...walkSourceFiles(path.join(siteRoot, "src")),
-    ]) {
-      const content = readFileSync(filePath, "utf-8");
+    // Only the notice starts analytics, after it has read or heard an answer.
+    expect(filesMatching([siteSource], /\bstartAnalytics\(/u)).toStrictEqual([
+      "packages/site/src/components/analytics-notice.astro",
+    ]);
 
-      if (
-        /(?:(?:from|import)\s+["']posthog-js(?:\/[^"']*)?["']|import\(\s*["']posthog-js(?:\/[^"']*)?["']\s*\))/u.test(
-          content
-        ) &&
-        filePath !== allowedPostHogImport
-      ) {
-        unexpectedPostHogImports.push(path.relative(repoRoot, filePath));
-      }
-    }
-
-    expect(unexpectedPostHogImports).toStrictEqual([]);
-
-    const docsDir = path.join(siteRoot, "src/content/docs");
-    const legalDir = path.join(siteRoot, "src/pages/legal");
-    const unexpectedSitePostHogRefs: string[] = [];
-    const externalScriptOrIframeRefs: string[] = [];
-
-    for (const filePath of walkSourceFiles(path.join(siteRoot, "src"))) {
-      const content = readFileSync(filePath, "utf-8");
-
-      const isDocsOrLegalProse =
-        filePath.startsWith(`${docsDir}${path.sep}`) ||
-        filePath.startsWith(`${legalDir}${path.sep}`);
-
-      if (!isDocsOrLegalProse && /\bposthog\b/iu.test(content)) {
-        unexpectedSitePostHogRefs.push(path.relative(repoRoot, filePath));
-      }
-
-      if (
-        /<(?:script|iframe)\b[^>]*\bsrc\s*=\s*["'](?:https?:)?\/\//iu.test(
-          content
-        )
-      ) {
-        externalScriptOrIframeRefs.push(path.relative(repoRoot, filePath));
-      }
-    }
-
-    expect(unexpectedSitePostHogRefs).toStrictEqual([]);
-    expect(externalScriptOrIframeRefs).toStrictEqual([]);
+    expect(
+      filesMatching(
+        [siteSource],
+        /<(?:script|iframe)\b[^>]*\bsrc\s*=\s*["'](?:https?:)?\/\//iu
+      )
+    ).toStrictEqual([]);
   });
 });

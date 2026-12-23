@@ -1,0 +1,28 @@
+---
+import type { BrandLogoId } from "@peal/ui/icons";
+import { brandLogoOf } from "@peal/ui/icons";
+
+export interface Props {
+  class?: string;
+  /** Set when no visible text next to the logo names the brand. */
+  label?: boolean;
+  logo: BrandLogoId;
+  size?: number;
+}
+
+const { class: className, label = false, logo, size = 16 } = Astro.props;
+const { fillRule, name, path, viewBox } = brandLogoOf(logo);
+---
+
+<svg
+  width={size}
+  height={size}
+  viewBox={viewBox}
+  fill="currentColor"
+  role={label ? "img" : undefined}
+  aria-label={label ? name : undefined}
+  aria-hidden={label ? undefined : "true"}
+  class:list={["shrink-0", className]}
+>
+  <path d={path} fill-rule={fillRule}></path>
+</svg>

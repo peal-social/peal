@@ -1,9 +1,9 @@
 ---
 import type { PealIconName } from "@peal/ui/tokens";
 
+import AsciiField from "../primitives/ascii-field.astro";
 import ButtonLink from "../primitives/button-link.astro";
 import Icon from "../primitives/icon.astro";
-import CornerNodes from "./corner-nodes.astro";
 import SectionFrame from "./section-frame.astro";
 
 interface RadarCtaAction {
@@ -12,35 +12,32 @@ interface RadarCtaAction {
   label: string;
 }
 
-export interface RadarPillar {
+interface RadarPillar {
   icon: PealIconName;
   label: string;
 }
 
 export interface Props {
-  pillars: readonly RadarPillar[];
+  pillars?: readonly RadarPillar[];
   primaryCta: RadarCtaAction;
   secondaryCta?: RadarCtaAction;
   subtitle: string;
   title: string;
 }
 
-const { pillars, primaryCta, secondaryCta, subtitle, title } = Astro.props;
+const { pillars = [], primaryCta, secondaryCta, subtitle, title } = Astro.props;
 ---
 
 <SectionFrame>
   <!-- Upper Concentric Radar Canvas -->
-  <div class="relative overflow-hidden px-[20px] pt-[120px] pb-[100px] text-center sm:px-[30px] sm:pt-[140px] sm:pb-[120px]">
+  <div class="relative overflow-hidden px-gutter pt-[120px] pb-[100px] text-center  sm:pt-[140px] sm:pb-[120px]">
+    <!-- Subtle ambient prismatic side wings + converging Nano Banana ASCII wings -->
     <div
       aria-hidden="true"
-      class="monitor-grid-bg pointer-events-none absolute inset-0 opacity-80"
+      class="peal-radar-wings pointer-events-none absolute inset-0 opacity-45"
     ></div>
 
-    <!-- Prismatic side wings flanking dark center radar aperture (Peal Blue / Lavender / Yellow) -->
-    <div
-      aria-hidden="true"
-      class="peal-radar-wings pointer-events-none absolute inset-0"
-    ></div>
+    <AsciiField variant="radar-wings" />
 
     <!-- Bottom fade mask dissolving the lower grid lines into canvas -->
     <div
@@ -62,7 +59,7 @@ const { pillars, primaryCta, secondaryCta, subtitle, title } = Astro.props;
         <h2 class="text-foreground text-[30px] leading-[1.2] font-medium tracking-[-0.02em] text-balance sm:text-[35.2px]">
           {title}
         </h2>
-        <p class="text-muted-foreground mx-auto max-w-[500px] text-[18.08px] leading-[1.3] font-normal tracking-[-0.02em]">
+        <p class="text-muted-foreground mx-auto max-w-[400px] text-[18.08px] leading-[1.3] font-normal tracking-[-0.02em] text-balance">
           {subtitle}
         </p>
       </div>
@@ -90,11 +87,11 @@ const { pillars, primaryCta, secondaryCta, subtitle, title } = Astro.props;
   </div>
 
   <!-- Flush Bottom 3-Col Value Strip (3x1 desktop, 2-col tablet, 1-col mobile) with 4 Corner Nodes on Every Cell -->
+  {pillars.length > 0 && (
   <div class="border-border relative border-t">
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
       {pillars.map((pillar) => (
-        <div class="border-border relative flex min-h-[140px] flex-col justify-center border-b p-[30px] text-left last:border-b-0 md:odd:border-r lg:border-b-0 lg:not-last:border-r lg:last:border-r-0">
-          <CornerNodes />
+        <div class="border-border relative flex min-h-[140px] flex-col justify-center border-b p-gutter text-left last:border-b-0 md:odd:border-r lg:border-b-0 lg:not-last:border-r lg:last:border-r-0">
           <div class="flex max-w-[300px] items-start gap-[6px]">
             <span class="flex size-[30px] shrink-0 items-center justify-center p-[6px]">
               <Icon
@@ -111,6 +108,7 @@ const { pillars, primaryCta, secondaryCta, subtitle, title } = Astro.props;
       ))}
     </div>
   </div>
+  )}
 </SectionFrame>
 
 <style>
@@ -150,6 +148,19 @@ const { pillars, primaryCta, secondaryCta, subtitle, title } = Astro.props;
   }
 
   :global(:root:not(.dark)) .peal-radar-wings {
-    opacity: 0.16;
+    background:
+      radial-gradient(
+        58% 86% at 10% 54%,
+        rgb(65 94 238 / 0.22) 0%,
+        rgb(146 120 245 / 0.1) 44%,
+        transparent 74%
+      ),
+      radial-gradient(
+        58% 86% at 90% 52%,
+        rgb(146 120 245 / 0.2) 0%,
+        rgb(255 202 0 / 0.16) 40%,
+        transparent 74%
+      );
+    opacity: 0.85;
   }
 </style>

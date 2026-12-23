@@ -1,52 +1,35 @@
 ---
-import CornerNodes from "../components/blocks/corner-nodes.astro";
 import SectionFrame from "../components/blocks/section-frame.astro";
+import AsciiArt from "../components/primitives/ascii-art.astro";
 import ButtonLink from "../components/primitives/button-link.astro";
-import IsoPublishingStack from "../components/visuals/iso-publishing-stack.astro";
 import BaseLayout from "../layouts/base-layout.astro";
 ---
 
 <BaseLayout
-  title="Page Not Found"
-  description="The page you requested does not exist on peal.social."
+  title="Page not found"
+  description="This page has moved or never existed."
   noindex={true}
 >
-  <SectionFrame grid="radial" innerClass="px-6 py-24 text-center sm:px-8 sm:py-32">
+  <SectionFrame innerClass="px-gutter py-24 text-center  sm:py-32">
     <div class="mx-auto flex max-w-[540px] flex-col items-center">
-      <span class="border-border bg-surface-subtle text-muted-foreground rounded-full border px-3 py-1 font-mono text-xs tabular-nums">
-        404 · Not found
-      </span>
+      <AsciiArt art="guides/x-links-and-costs" size="clamp(6px, 1.6vw, 8px)" />
 
-      <h1 class="text-foreground mt-6 text-[36px] leading-[1.08] font-medium tracking-[-0.025em] sm:text-[48px]">
-        Page not found
+      <h1 class="text-foreground mt-10 text-[41.6px] leading-[1.1] font-medium tracking-[-0.02em] sm:text-[48px]">
+        This link is broken
       </h1>
 
-      <p class="text-muted-foreground mt-4 text-[15px] leading-[1.6]">
-        The route you requested isn&apos;t published on peal.social. Jump back
-        into Peal below.
+      <p class="text-muted-foreground mt-4 text-[18px] leading-[1.35] tracking-[-0.02em] text-balance">
+        The page has moved or never existed. The docs are a good place to look
+        for it.
       </p>
 
-      <div class="mt-8 flex flex-wrap items-center justify-center gap-3">
+      <div class="mt-8 flex flex-wrap items-center justify-center gap-[10px]">
         <ButtonLink href="/" variant="primary" size="lg">
-          Back to home
+          Go to the home page
         </ButtonLink>
         <ButtonLink href="/docs" variant="secondary" size="lg">
-          Read documentation
+          Open the docs
         </ButtonLink>
-      </div>
-
-      <div
-        data-iso-hover-target
-        class="border-border bg-surface-subtle relative mt-12 w-full max-w-[384px] border p-6"
-      >
-        <CornerNodes />
-        <div
-          aria-hidden="true"
-          class="monitor-grid-bg pointer-events-none absolute inset-0 opacity-60"
-        ></div>
-        <div class="relative z-[1]">
-          <IsoPublishingStack compact />
-        </div>
       </div>
     </div>
   </SectionFrame>

@@ -1,15 +1,20 @@
 ---
+import { legalEntity } from "../lib/legal-entity.ts";
 import PealMark from "./peal-mark.astro";
-import Icon from "./primitives/icon.astro";
+import BrandLogo from "./primitives/brand-logo.astro";
 import ThemeToggle from "./primitives/theme-toggle.astro";
 
 interface FooterLink {
   external?: boolean;
   href: string;
   label: string;
+  /** Opens the support chat. `href` is the email address to use when the chat can't load. */
+  support?: boolean;
 }
 
 interface FooterColumn {
+  /** Adds the button that reopens the analytics question. */
+  analyticsSettings?: boolean;
   heading: string;
   links: readonly FooterLink[];
 }
@@ -18,91 +23,69 @@ const columns: readonly FooterColumn[] = [
   {
     heading: "Product",
     links: [
-      { href: "/", label: "Overview" },
+      { href: "/#publish", label: "Peal Publish" },
+      { href: "/#ads", label: "Peal Ads" },
+      { href: "/#analytics", label: "Peal Analytics" },
+      { href: "/#agents", label: "Peal Agents" },
       { href: "/pricing", label: "Pricing" },
-      { href: "/changelog", label: "Changelog" },
-      { href: "/docs/self-hosting", label: "Self-Hosting" },
     ],
   },
   {
     heading: "Resources",
     links: [
       { href: "/docs", label: "Docs" },
+      { href: "/docs/api-reference", label: "API reference" },
+      { href: "/docs/self-hosting", label: "Self-hosting" },
+      { href: "/changelog", label: "Changelog" },
       { href: "/blog", label: "Blog" },
-      { href: "/docs/mcp", label: "Remote MCP" },
-      { href: "/docs/sdk-and-api", label: "API & SDKs" },
+      { external: true, href: "https://status.peal.social", label: "Status" },
       { href: "/llms.txt", label: "llms.txt" },
+      {
+        href: `mailto:${legalEntity.email}`,
+        label: "Chat with us",
+        support: true,
+      },
     ],
   },
   {
+    analyticsSettings: true,
     heading: "Legal",
     links: [
-      { href: "/legal", label: "Legal Center" },
-      { href: "/legal/legal-notice", label: "Legal Notice" },
-      { href: "/legal/privacy-policy", label: "Privacy Policy" },
-      { href: "/legal/terms-of-service", label: "Terms of Service" },
-      { href: "/legal/data-deletion", label: "Data Deletion" },
-      { href: "/legal/cookie-policy", label: "Cookie Policy" },
-      { href: "/legal/security", label: "Security & Licensing" },
+      { href: "/legal/legal-notice", label: "Legal notice" },
+      { href: "/legal/privacy-policy", label: "Privacy" },
+      { href: "/legal/terms-of-service", label: "Terms" },
+      { href: "/legal/cookie-policy", label: "Cookies" },
+      { href: "/legal/data-deletion", label: "Data deletion" },
+      { href: "/legal/security", label: "Security" },
     ],
   },
 ];
 
 const iconLinks = [
   {
-    external: true,
     href: "https://github.com/peal-social/peal",
-    icon: "gitBranch" as const,
     label: "Peal on GitHub",
+    logo: "github",
   },
   {
-    external: false,
-    href: "/docs",
-    icon: "bookOpen" as const,
-    label: "Peal Documentation",
-  },
-  {
-    external: false,
-    href: "/rss.xml",
-    icon: "rss" as const,
-    label: "Peal Changelog RSS",
+    href: "https://discord.gg/VBZ5pPT9ss",
+    label: "Peal on Discord",
+    logo: "discord",
   },
 ] as const;
+
+const linkClass =
+  "text-muted-foreground hover:text-foreground focus-visible:ring-offset-background inline-flex py-2.5 rounded-sm text-[15.04px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:ring-peal-blue-accent focus-visible:ring-offset-2 focus-visible:outline-none";
 ---
 
 <footer class="bg-background w-full">
-  <div class="border-border mx-auto flex max-w-[1180px] flex-col gap-[60px] border-x pt-[60px] pb-[40px]">
-    <!-- Band 1: Stay-in-the-loop Updates Strip -->
-    <div class="flex flex-col gap-10 p-[30px] md:flex-row md:items-center md:justify-between md:pr-[40px]">
-      <h2 class="max-w-[460px] text-[20px] leading-[1.2] font-medium tracking-[-0.02em]">
-        <span class="text-foreground">Stay in the loop.</span>{" "}
-        <span class="text-muted-foreground">
-          Follow changelog releases and engineering notes via RSS
-        </span>
-      </h2>
-
-      <div class="flex shrink-0 flex-wrap items-center gap-[10px]">
-        <a
-          href="/rss.xml"
-          data-slot="button"
-          class="bg-surface-pill text-foreground hover:bg-accent focus-visible:ring-offset-background inline-flex h-[41px] max-w-[280px] items-center justify-between gap-4 rounded-full pr-[5px] pl-4 text-[15.04px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:ring-peal-blue-accent focus-visible:ring-offset-2 focus-visible:outline-none"
-        >
-          <span>Subscribe via RSS</span>
-          <span class="bg-foreground text-background inline-flex size-[31px] shrink-0 items-center justify-center rounded-full">
-            <Icon name="arrowRight" size={16} />
-          </span>
-        </a>
-      </div>
-    </div>
-
-    <div aria-hidden="true" class="bg-border h-px w-full"></div>
-
-    <!-- Band 2: Brand Lockup + 3 Navigation Columns (50/50 split) -->
-    <div class="grid grid-cols-1 gap-[30px] p-[30px] md:grid-cols-2">
+  <div class="border-border mx-auto flex max-w-[1180px] flex-col gap-6 border-x pt-6 pb-6 sm:gap-10 sm:pt-10">
+    <!-- Band 1: Brand Lockup + 3 Navigation Columns (50/50 split) -->
+    <div class="grid grid-cols-1 gap-12 p-gutter lg:grid-cols-2">
       <div class="flex flex-col items-start gap-5">
         <a
           href="/"
-          class="focus-visible:ring-offset-background inline-flex items-center gap-1 rounded-full focus-visible:ring-2 focus-visible:ring-peal-blue-accent focus-visible:ring-offset-2 focus-visible:outline-none"
+          class="tap focus-visible:ring-offset-background inline-flex items-center gap-1 rounded-full focus-visible:ring-2 focus-visible:ring-peal-blue-accent focus-visible:ring-offset-2 focus-visible:outline-none"
         >
           <PealMark idPrefix="footer" size={20} />
           <span class="text-foreground text-[20px] leading-none font-medium tracking-[-0.04em]">
@@ -111,46 +94,58 @@ const iconLinks = [
         </a>
 
         <p class="text-muted-foreground max-w-[420px] text-[16px] leading-[1.5] font-normal tracking-[-0.02em]">
-          Schedule across 8 social networks and run human-approved Meta &amp;
-          Google Ads for teams and AI agents.
+          The modern marketing infrastructure for teams and agents.
         </p>
 
         <div class="flex items-center gap-[6px]">
           {iconLinks.map((item) => (
             <a
               href={item.href}
-              target={item.external ? "_blank" : undefined}
-              rel={item.external ? "noopener noreferrer" : undefined}
+              target="_blank"
+              rel="noopener noreferrer"
               data-slot="icon-button"
               aria-label={item.label}
               title={item.label}
               class="border-border text-muted-foreground hover:border-border-node hover:text-foreground focus-visible:ring-offset-background inline-flex size-9 items-center justify-center rounded-full border bg-transparent p-[10px] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:ring-peal-blue-accent focus-visible:ring-offset-2 focus-visible:outline-none"
             >
-              <Icon name={item.icon} size={16} />
+              <BrandLogo logo={item.logo} />
             </a>
           ))}
         </div>
       </div>
 
-      <div class="flex flex-wrap gap-x-[70px] gap-y-[50px] md:justify-end">
+      <div class="grid grid-cols-2 gap-x-8 gap-y-10 sm:grid-cols-3 lg:flex lg:justify-end lg:gap-x-[70px]">
         {columns.map((column) => (
-          <div class="flex flex-col items-start gap-5">
+          <div class="flex flex-col items-start gap-3 max-sm:nth-2:row-span-2">
             <h3 class="text-foreground text-[16px] leading-[1.5] font-normal tracking-[-0.02em]">
               {column.heading}
             </h3>
-            <ul class="flex flex-col gap-5">
+            <ul class="flex flex-col">
               {column.links.map((link) => (
                 <li>
                   <a
                     href={link.href}
                     target={link.external ? "_blank" : undefined}
                     rel={link.external ? "noopener noreferrer" : undefined}
-                    class="text-muted-foreground hover:text-foreground focus-visible:ring-offset-background rounded-sm text-[15.04px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:ring-peal-blue-accent focus-visible:ring-offset-2 focus-visible:outline-none"
+                    data-support-chat={link.support === true ? "" : undefined}
+                    class={linkClass}
                   >
                     {link.label}
                   </a>
                 </li>
               ))}
+              {column.analyticsSettings === true && (
+                <li>
+                  <button
+                    type="button"
+                    hidden
+                    data-analytics-settings
+                    class={`${linkClass} cursor-pointer [&[hidden]]:hidden`}
+                  >
+                    Analytics settings
+                  </button>
+                </li>
+              )}
             </ul>
           </div>
         ))}
@@ -159,31 +154,31 @@ const iconLinks = [
 
     <div aria-hidden="true" class="bg-border h-px w-full"></div>
 
-    <!-- Band 3: Bottom Copyright, Feeds & Theme Switcher -->
-    <div class="flex flex-col gap-4 p-[30px] md:flex-row md:items-center md:justify-between">
-      <p class="text-muted-foreground text-[14px] leading-[1.4] font-medium tracking-[-0.02em] md:text-[15.04px] md:leading-none">
-        &copy; 2026 Peal · AGPL-3.0-only core · Apache-2.0 SDKs &amp; skill ·
-        English · USD
+    <!-- Band 2: Bottom Copyright, Feeds & Theme Switcher -->
+    <div class="flex flex-col gap-3 p-gutter lg:flex-row lg:items-center lg:justify-between">
+      <p class="text-muted-foreground text-[14px] leading-[1.4] font-medium tracking-[-0.02em] ">
+        &copy; 2026 Peal. Open source under AGPL-3.0. SDKs and agent skill
+        under Apache-2.0.
       </p>
 
-      <div class="flex flex-wrap items-center gap-4 md:justify-end">
+      <div class="flex flex-wrap items-center gap-x-5 gap-y-2 lg:justify-end">
         <a
           href="https://github.com/peal-social/peal/blob/main/packages/skills/skills/peal/SKILL.md"
           target="_blank"
           rel="noopener noreferrer"
-          class="text-foreground-soft hover:text-foreground focus-visible:ring-offset-background rounded-sm font-mono text-[13px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:ring-peal-blue-accent focus-visible:ring-offset-2 focus-visible:outline-none"
+          class="tap text-foreground-soft hover:text-foreground focus-visible:ring-offset-background rounded-sm py-2 font-mono text-[13px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:ring-peal-blue-accent focus-visible:ring-offset-2 focus-visible:outline-none"
         >
           SKILL.md
         </a>
         <a
           href="/blog/rss.xml"
-          class="text-foreground-soft hover:text-foreground focus-visible:ring-offset-background rounded-sm font-mono text-[13px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:ring-peal-blue-accent focus-visible:ring-offset-2 focus-visible:outline-none"
+          class="tap text-foreground-soft hover:text-foreground focus-visible:ring-offset-background rounded-sm py-2 font-mono text-[13px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:ring-peal-blue-accent focus-visible:ring-offset-2 focus-visible:outline-none"
         >
           Blog RSS
         </a>
         <a
           href="/changelog/feed.json"
-          class="text-foreground-soft hover:text-foreground focus-visible:ring-offset-background rounded-sm font-mono text-[13px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:ring-peal-blue-accent focus-visible:ring-offset-2 focus-visible:outline-none"
+          class="tap text-foreground-soft hover:text-foreground focus-visible:ring-offset-background rounded-sm py-2 font-mono text-[13px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:ring-peal-blue-accent focus-visible:ring-offset-2 focus-visible:outline-none"
         >
           JSON Feed
         </a>

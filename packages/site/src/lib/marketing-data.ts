@@ -1,4 +1,9 @@
-import { pealMediaUploadLimits, planRateCard } from "@peal/ui/marketing";
+import {
+  formatInteger,
+  formatUsdCents,
+  pealMediaUploadLimits,
+  planRateCard,
+} from "@peal/ui/marketing";
 import type { PealIconName } from "@peal/ui/tokens";
 
 type ComparisonCellValue = boolean | string;
@@ -21,133 +26,124 @@ export interface LegalHubItem {
   readonly title: string;
 }
 
+/** How many tools the MCP server gives an agent. `site.test.ts` checks it against `pealMcpExpose`. */
+export const mcpToolCount = 17;
+
+const comparedTiers = ["free", "pro", "agency", "scale", "selfHosted"] as const;
+
+type ComparedPlan = (typeof planRateCard)[(typeof comparedTiers)[number]];
+
 export const planComparisonColumns = [
   "Free",
   "Pro",
   "Agency",
   "Scale",
-  "Self-Hosted",
+  "Self-hosted",
 ] as const;
 
-const xPostsCell = (included: number | null): string =>
-  included === 0
-    ? "0 (BYO X App)"
-    : String(included ?? "Unlimited (BYO X App)");
+const perPlan = (
+  value: (plan: ComparedPlan) => ComparisonCellValue
+): readonly ComparisonCellValue[] =>
+  comparedTiers.map((tier) => value(planRateCard[tier]));
+
+const uploadLimits = `${String(pealMediaUploadLimits.imageMb)} MB / ${String(pealMediaUploadLimits.pdfMb)} MB / ${String(pealMediaUploadLimits.videoGb)} GB`;
 
 export const planComparisonRows: readonly ComparisonRow[] = [
   {
     category: "workspace",
     feature: "Connected social accounts",
-    values: [
-      String(planRateCard.free.maxSocialAccounts ?? 0),
-      String(planRateCard.pro.maxSocialAccounts ?? 0),
-      String(planRateCard.agency.maxSocialAccounts ?? 0),
-      String(planRateCard.scale.maxSocialAccounts ?? 0),
-      "Unlimited",
-    ],
+    values: perPlan((plan) =>
+      plan.maxSocialAccounts === null
+        ? "Unlimited"
+        : formatInteger(plan.maxSocialAccounts)
+    ),
   },
   {
     category: "workspace",
-    feature: "Team members (per-seat fee)",
-    values: [
-      "Unlimited ($0)",
-      "Unlimited ($0)",
-      "Unlimited ($0)",
-      "Unlimited ($0)",
-      "Unlimited ($0)",
-    ],
+    feature: "Teammates",
+    values: perPlan(() => "Unlimited"),
   },
   {
     category: "publishing",
-    feature: "8-network pre-flight validator",
-    values: [true, true, true, true, true],
+    feature: "X posts per month",
+    values: perPlan((plan) =>
+      plan.includedMonthlyStandardXPosts === null ||
+      plan.includedMonthlyStandardXPosts === 0
+        ? "With your own X app"
+        : formatInteger(plan.includedMonthlyStandardXPosts)
+    ),
   },
   {
     category: "publishing",
-    feature: "Included monthly standard X posts",
-    values: [
-      xPostsCell(planRateCard.free.includedMonthlyStandardXPosts),
-      xPostsCell(planRateCard.pro.includedMonthlyStandardXPosts),
-      xPostsCell(planRateCard.agency.includedMonthlyStandardXPosts),
-      xPostsCell(planRateCard.scale.includedMonthlyStandardXPosts),
-      xPostsCell(planRateCard.selfHosted.includedMonthlyStandardXPosts),
-    ],
+    feature: "Checks for all eight networks as you write",
+    values: perPlan(() => true),
   },
   {
-    category: "ads",
-    feature: "Read-only Meta & Google Ads telemetry",
-    values: [true, true, true, true, true],
-  },
-  {
-    category: "ads",
-    feature: "Human-approved Ads Change Sheets & rollback",
-    values: [
-      planRateCard.free.adsWriteApprovalEnabled,
-      planRateCard.pro.adsWriteApprovalEnabled,
-      planRateCard.agency.adsWriteApprovalEnabled,
-      planRateCard.scale.adsWriteApprovalEnabled,
-      planRateCard.selfHosted.adsWriteApprovalEnabled,
-    ],
+    category: "publishing",
+    feature: "Largest image / PDF / video",
+    values: perPlan(() => uploadLimits),
   },
   {
     category: "workspace",
-    feature: "Zero-login /review/:token & /connect/:token links",
-    values: [
-      planRateCard.free.unlimitedWeeklyReviewLinks,
-      planRateCard.pro.unlimitedWeeklyReviewLinks,
-      planRateCard.agency.unlimitedWeeklyReviewLinks,
-      planRateCard.scale.unlimitedWeeklyReviewLinks,
-      planRateCard.selfHosted.unlimitedWeeklyReviewLinks,
-    ],
+    feature: "Links for clients to review posts",
+    values: perPlan((plan) => plan.unlimitedWeeklyReviewLinks),
+  },
+  {
+    category: "workspace",
+    feature: "Links for clients to connect their accounts",
+    values: perPlan((plan) => plan.clientConnectLinksIncluded),
+  },
+  {
+    category: "ads",
+    feature: "Meta and Google Ads results",
+    values: perPlan(() => true),
+  },
+  {
+    category: "ads",
+    feature: "Ad changes, with owner approval and rollback",
+    values: perPlan((plan) => plan.adsWriteApprovalEnabled),
   },
   {
     category: "automation",
-    feature: "Remote MCP server (17 tools) & Agent Skill",
-    values: [true, true, true, true, true],
+    feature: "MCP server for your agents",
+    values: perPlan((plan) => plan.mcpAndApiIncluded),
   },
   {
     category: "automation",
-    feature: "HTTP OpenAPI + Apache-2.0 TypeScript & Python SDKs",
-    values: [true, true, true, true, true],
-  },
-  {
-    category: "publishing",
-    feature: "Zero-recompression media uploads",
-    values: [
-      `${String(pealMediaUploadLimits.imageMb)} MB / ${String(pealMediaUploadLimits.pdfMb)} MB / ${String(pealMediaUploadLimits.videoGb)} GB`,
-      `${String(pealMediaUploadLimits.imageMb)} MB / ${String(pealMediaUploadLimits.pdfMb)} MB / ${String(pealMediaUploadLimits.videoGb)} GB`,
-      `${String(pealMediaUploadLimits.imageMb)} MB / ${String(pealMediaUploadLimits.pdfMb)} MB / ${String(pealMediaUploadLimits.videoGb)} GB`,
-      `${String(pealMediaUploadLimits.imageMb)} MB / ${String(pealMediaUploadLimits.pdfMb)} MB / ${String(pealMediaUploadLimits.videoGb)} GB`,
-      `${String(pealMediaUploadLimits.imageMb)} MB / ${String(pealMediaUploadLimits.pdfMb)} MB / ${String(pealMediaUploadLimits.videoGb)} GB`,
-    ],
+    feature: "API, SDKs, and command line",
+    values: perPlan((plan) => plan.mcpAndApiIncluded),
   },
 ];
 
 export const marketingFaqItems: readonly FaqEntry[] = [
   {
     answer:
-      "Peal connects 8 social networks (LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, and Bluesky) alongside read-only-by-default Meta Ads and Google Ads API v26 campaigns in one open-source control plane.",
-    question: "Which social networks and ad platforms does Peal support?",
+      "LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, and Bluesky. You can also connect Meta Ads and Google Ads. Their results stay separate from the numbers for your posts.",
+    question: "Which networks does Peal work with?",
   },
   {
     answer:
-      "No. Peal structurally enforces HumanSessionRequired on all live Meta and Google Ads mutations. AI agents via Remote MCP, CLI, or SDK can inspect telemetry and propose a typed Change Sheet, but a human owner must approve, verify read-back, or trigger 1-click rollback.",
-    question: "Can an AI agent spend ad budget without human approval?",
+      "Any app that supports MCP, including Claude, Codex, Cursor, Grok Bot, and Muse. Every plan includes the MCP server. You choose what each agent can do, from reading reports to scheduling posts.",
+    question: "Which agents can I connect?",
   },
   {
     answer:
-      "Peal Cloud plans are flat USD per workspace ($0/mo Free, $29/mo Pro, $49/mo Agency, $99/mo Scale) with unlimited team seats and zero per-user surcharges. Every tier includes Remote MCP, HTTP API, CLI, and Apache-2.0 SDKs.",
-    question: "Are there per-seat fees or surprise add-ons?",
+      "No. An agent can suggest a change, but only a workspace owner who is signed in to Peal can approve it. Peal also refuses any change that goes past the daily or monthly limit you set for that ad account.",
+    question: "Can an agent spend my ad budget?",
+  },
+  {
+    answer: `No. You pay one price per workspace, from ${formatUsdCents(planRateCard.free.monthlyPriceUsdCents)} to ${formatUsdCents(planRateCard.scale.monthlyPriceUsdCents)} a month, and invite as many people as you like. Every plan includes the API and the MCP server.`,
+    question: "Do you charge per teammate?",
   },
   {
     answer:
-      "Run Peal on your own VPS with 2 Docker containers (peal + postgres:18) under AGPL-3.0-only. Self-hosted installs include unlimited connected accounts, BYO X App credentials, and zero billing locks.",
-    question: "How does self-hosting with Docker work?",
+      "X charges $0.20 for every post with a link sent through its API, and $0.015 for one without. To keep plans at a flat price, Peal Cloud blocks links on X. You can remove the link for X in one click and keep it on the other networks. If you want links on X, use your own X app or self-host Peal. The Free plan has no X posts, so you'll need a paid plan or your own X app to post there.",
+    question: "Why can't I put links in X posts?",
   },
   {
     answer:
-      "X charges for every API post: $0.015 for a standard post and $0.20 for one with a link. Paid Peal Cloud plans include a monthly number of standard X posts and block links, which you can remove for X in one click. The Free plan includes no X posts. On any plan, you can bring your own X App or self-host to post to X with links.",
-    question: "Why does Peal pre-flight warn on X links?",
+      "Yes. Peal is open source under AGPL-3.0 and runs with Docker Compose as two containers: the app and a PostgreSQL database. It's free, with no limits on accounts or teammates. You register your own app with each network you want to use.",
+    question: "Can I host Peal myself?",
   },
 ];
 
@@ -155,37 +151,37 @@ export const legalHubItems: readonly LegalHubItem[] = [
   {
     href: "/legal/legal-notice",
     icon: "building2",
-    meta: "Publisher, hosting & mediation",
-    title: "Legal Notice",
+    meta: "Publisher, hosting, and mediation",
+    title: "Legal notice",
   },
   {
     href: "/legal/privacy-policy",
     icon: "shieldCheck",
-    meta: "Last Updated: December 23, 2026",
-    title: "Privacy Policy",
+    meta: "Last updated: December 23, 2026",
+    title: "Privacy policy",
   },
   {
     href: "/legal/terms-of-service",
     icon: "fileText",
-    meta: "Last Updated: December 23, 2026",
-    title: "Terms of Service",
+    meta: "Last updated: December 23, 2026",
+    title: "Terms of service",
   },
   {
     href: "/legal/data-deletion",
     icon: "shield",
-    meta: "Platform revocation & account erasure",
-    title: "Data Deletion",
+    meta: "Remove your account and platform data",
+    title: "Data deletion",
   },
   {
     href: "/legal/cookie-policy",
     icon: "sliders",
-    meta: "Last Updated: December 22, 2026",
-    title: "Cookie Policy",
+    meta: "Last updated: December 23, 2026",
+    title: "Cookie policy",
   },
   {
     href: "/legal/security",
     icon: "lock",
-    meta: "AGPL-3.0-only & Apache-2.0",
-    title: "Security & Licensing",
+    meta: "AGPL-3.0-only and Apache-2.0",
+    title: "Security and licensing",
   },
 ];

@@ -10,7 +10,8 @@ import {
   socialPlatformMeta,
 } from "../tokens/index.ts";
 
-export { planRateCard } from "@peal/shared/Pricing";
+export { measureText, platformRules, xLinksIn } from "@peal/shared/PostText";
+export { planRateCard, xApiCostCents } from "@peal/shared/Pricing";
 export {
   adNetworkMeta,
   formatInteger,
@@ -79,40 +80,40 @@ const tierCopy: Readonly<
   >
 > = {
   agency: {
-    badge: "Most popular for agencies",
+    badge: "For client work",
     ctaHref: "https://app.peal.social/onboarding/welcome?plan=agency",
     ctaLabel: `Start Agency (${formatUsdCents(planRateCard.agency.monthlyPriceUsdCents)}/mo)`,
-    description: `${String(planRateCard.agency.maxSocialAccounts ?? 0)} connected social accounts, zero-login mobile client review batches, and zero-password OAuth connect links.`,
+    description: `${String(planRateCard.agency.maxSocialAccounts ?? 0)} social accounts, and links your clients use to connect their own.`,
     featured: true,
     name: "Agency",
-    shortBadgeLabel: "POPULAR",
+    shortBadgeLabel: "AGENCIES",
     shortCtaLabel: "Start Agency",
   },
   free: {
-    badge: "No credit card required",
+    badge: "No card needed",
     ctaHref: "https://app.peal.social/onboarding/welcome",
     ctaLabel: "Start free",
-    description: `Scheduling on ${String(allSocialPlatforms.length - 1)} networks, plus X with your own X app. Includes Remote MCP, TypeScript/Python SDKs, and read-only Ads analytics.`,
+    description: `Schedule to ${String(allSocialPlatforms.length - 1)} networks, plus X with your own X app. The API, the MCP server, and ad results are included.`,
     featured: false,
     name: "Free",
     shortBadgeLabel: null,
     shortCtaLabel: "Start free",
   },
   pro: {
-    badge: "Solo & lean teams",
+    badge: "For one brand",
     ctaHref: "https://app.peal.social/onboarding/welcome?plan=pro",
     ctaLabel: `Start Pro (${formatUsdCents(planRateCard.pro.monthlyPriceUsdCents)}/mo)`,
-    description: `${String(planRateCard.pro.maxSocialAccounts ?? 0)} connected social accounts, human-approved Ads Change Sheets, and ${formatInteger(planRateCard.pro.includedMonthlyStandardXPosts ?? 0)} monthly standard X posts.`,
+    description: `${String(planRateCard.pro.maxSocialAccounts ?? 0)} social accounts, ad changes with owner approval, and ${formatInteger(planRateCard.pro.includedMonthlyStandardXPosts ?? 0)} X posts a month.`,
     featured: false,
     name: "Pro",
     shortBadgeLabel: null,
     shortCtaLabel: "Start Pro",
   },
   scale: {
-    badge: "High-volume studios",
+    badge: "For many brands",
     ctaHref: "https://app.peal.social/onboarding/welcome?plan=scale",
     ctaLabel: `Start Scale (${formatUsdCents(planRateCard.scale.monthlyPriceUsdCents)}/mo)`,
-    description: `${String(planRateCard.scale.maxSocialAccounts ?? 0)} social accounts, ${formatInteger(planRateCard.scale.includedMonthlyStandardXPosts ?? 0)} monthly standard X posts, unlimited seats, and agency approval workflows.`,
+    description: `${String(planRateCard.scale.maxSocialAccounts ?? 0)} social accounts, ${formatInteger(planRateCard.scale.includedMonthlyStandardXPosts ?? 0)} X posts a month, and links your clients use to connect their own.`,
     featured: false,
     name: "Scale",
     shortBadgeLabel: null,
@@ -123,9 +124,9 @@ const tierCopy: Readonly<
     ctaHref: "/docs/self-hosting",
     ctaLabel: "Self-host with Docker",
     description:
-      "Run Peal on your own VPS with 2 containers (peal + postgres:18). Unlimited accounts, zero billing locks.",
+      "Run Peal on your own server with Docker Compose. It's free, with no limits on accounts or teammates.",
     featured: false,
-    name: "Self-Hosted",
+    name: "Self-hosted",
     shortBadgeLabel: null,
     shortCtaLabel: "Self-host",
   },
@@ -133,12 +134,12 @@ const tierCopy: Readonly<
 
 const xAllowanceHighlight = (included: number | null): string => {
   if (included === null) {
-    return "Unlimited X posts (bring your own X App)";
+    return "Unlimited X posts with your own X app";
   }
 
   return included === 0
-    ? "X posts with your own X App (none included)"
-    : `${formatInteger(included)} included standard X posts/mo (link posts blocked on Cloud)`;
+    ? "X posts with your own X app (none included)"
+    : `${formatInteger(included)} X posts a month, without links`;
 };
 
 const orderedTiers: readonly PlanTier[] = ["free", "pro", "agency", "scale", "selfHosted"];
@@ -156,27 +157,27 @@ export const marketingPricingCards: readonly MarketingPricingCard[] = orderedTie
 
   const highlightItems: MarketingPricingHighlight[] = [
     { icon: "globe", text: accountsText },
-    { icon: "users", text: "Unlimited team members (0 per-seat fees)" },
-    { icon: "bot", text: "Remote MCP, HTTP API, CLI & Fern SDKs included" },
+    { icon: "users", text: "Unlimited teammates" },
+    { icon: "bot", text: "MCP server, API, SDKs, and command line" },
     { icon: isSelfHosted ? "server" : "terminal", text: xAllowanceText },
   ];
+
+  highlightItems.push(
+    { icon: "circleCheck", text: "Client review links" },
+    { icon: "barChart3", text: "Meta and Google Ads results" },
+  );
 
   if (ent.adsWriteApprovalEnabled) {
     highlightItems.push({
       icon: "shieldCheck",
-      text: "Human-approved Meta & Google Ads Change Sheets + 1-click rollback",
-    });
-  } else {
-    highlightItems.push({
-      icon: "barChart3",
-      text: "Read-only Meta & Google Ads analytics included",
+      text: "Ad changes with owner approval and rollback",
     });
   }
 
-  if (ent.unlimitedWeeklyReviewLinks) {
+  if (ent.clientConnectLinksIncluded) {
     highlightItems.push({
       icon: "link2",
-      text: "Unlimited zero-login /review/:token & /connect/:token client links",
+      text: "Links for clients to connect their accounts",
     });
   }
 
@@ -201,14 +202,14 @@ export const marketingPricingCards: readonly MarketingPricingCard[] = orderedTie
 });
 
 const platformNotes: Readonly<Record<(typeof allSocialPlatforms)[number], string>> = {
-  bluesky: "Native AT Protocol threads, 2 MB image check, and alt text.",
-  facebook: "Facebook Pages posts, links, photos, videos, and first comment.",
-  instagram: "Feed carousels, Reels, Stories (photo & video), and first comment.",
-  linkedin: `Personal & Company Pages, PDF carousels up to ${String(pealMediaUploadLimits.pdfMb)} MB, and first comment.`,
-  threads: "Native Threads posts with up to 20 mixed media items.",
-  tiktok: "Direct Post + Draft/Inbox, 5-min post-publish visibility check, watermark warning.",
-  x: "Threads, standard $0.015 X posts ($0.20 link posts blocked on Peal Cloud; BYO X App or self-host supported).",
-  youtube: `Shorts & standard video (up to ${String(pealMediaUploadLimits.binaryUploadVideoMb)} MB binary upload) plus optional first comment.`,
+  bluesky: "Posts and threads, with images up to 2 MB each and alt text.",
+  facebook: "Page posts with links, photos, or video, and a first comment.",
+  instagram: "Carousels, Reels, photo and video Stories, and a first comment.",
+  linkedin: `Personal profiles and company pages, PDF carousels up to ${String(pealMediaUploadLimits.pdfMb)} MB, and a first comment.`,
+  threads: "Posts with up to 20 images and videos.",
+  tiktok: "Publish directly or send to drafts. Peal checks that the post went live.",
+  x: "Posts and threads. To include links, use your own X app or self-host.",
+  youtube: `Shorts and videos up to ${String(pealMediaUploadLimits.binaryUploadVideoMb)} MB, and a first comment.`,
 };
 
 /** Platform specifications derived directly from `@peal/shared/PostText` (`platformRules`). */
@@ -218,13 +219,13 @@ export const marketingPlatformSpecs: readonly MarketingPlatformSpec[] = allSocia
     const primaryLimit = rules.textLimits[0];
     const textLimit =
       primaryLimit === undefined
-        ? "Platform default"
-        : `${String(primaryLimit.maximum)} ${primaryLimit.unit}`;
+        ? "No fixed limit"
+        : `${formatInteger(primaryLimit.maximum)} ${primaryLimit.unit === "utf8Bytes" ? "bytes" : "characters"}`;
 
     let followUps = "Single post";
 
     if (rules.followUps?.kind === "thread") {
-      followUps = `Threads (up to ${String(rules.followUps.maximum + 1)} parts)`;
+      followUps = `Threads of up to ${String(rules.followUps.maximum + 1)} posts`;
     } else if (rules.followUps?.kind === "comment") {
       followUps = "First comment";
     }
@@ -244,29 +245,18 @@ export const marketingPlatformSpecs: readonly MarketingPlatformSpec[] = allSocia
 export const marketingAdNetworks = [
   {
     description:
-      "Read-only by default, explicit attribution windows (1d_view_7d_click), 1-click organic post boost via Change Sheet, and hard per-account spend caps in the account's native currency.",
+      "See your results, propose budget changes, and boost a post you've already published.",
     id: "meta" as const,
     label: adNetworkMeta.meta.label,
   },
   {
-    description:
-      "Google Ads API v26 campaigns, search/Performance Max metrics, negative keyword Change Sheets, live read-back verification, and 1-click rollback.",
+    description: "See your results, propose budget changes, and add negative keywords.",
     id: "google" as const,
     label: adNetworkMeta.google.label,
   },
 ] as const;
 
 export type MarketingComparisonCategoryId = "workspace" | "publishing" | "ads" | "automation";
-
-export interface MarketingHeroMetric {
-  readonly label: string;
-  readonly value: string;
-}
-
-export interface MarketingIconLabelItem {
-  readonly icon: PealIconName;
-  readonly label: string;
-}
 
 export type MarketingChangelogCategoryId = "new" | "improved" | "fixed" | "breaking";
 
@@ -276,7 +266,7 @@ export type MarketingChangelogSurfaceId = "app" | "api" | "sdk" | "cli" | "mcp" 
 export const marketingPricingMeta = {
   annualBillingEnabled: false,
   billingNote:
-    "Flat monthly USD per workspace with unlimited seats. Prices exclude any applicable tax. Self-hosted AGPL-3.0-only deployments are $0 forever.",
+    "One monthly price per workspace, in US dollars, with unlimited teammates. Prices exclude any applicable tax. Self-hosting is free.",
   currency: "USD",
   popularTier: "agency" as const,
 } as const;
@@ -289,28 +279,6 @@ export const marketingComparisonCategories: readonly {
   { id: "publishing", label: "Publishing & Media" },
   { id: "ads", label: "Ads Control & Safety" },
   { id: "automation", label: "Agents, API & SDKs" },
-];
-
-export const marketingProofItems: readonly MarketingIconLabelItem[] = [
-  { icon: "globe", label: "8 Networks" },
-  { icon: "barChart3", label: "Meta & Google" },
-  { icon: "bot", label: "Remote MCP" },
-  { icon: "fileCode", label: "TS & Python" },
-  { icon: "server", label: "2 Containers" },
-  { icon: "shieldCheck", label: "AGPL-3.0" },
-];
-
-export const marketingHeroMetrics: readonly MarketingHeroMetric[] = [
-  { label: "Social networks validated pre-flight", value: "8" },
-  { label: "Paid ad networks with rollback", value: "2" },
-  { label: "Remote MCP tools for AI agents", value: "17" },
-  { label: "Per-seat fees across every plan", value: "$0" },
-];
-
-export const marketingRadarPillars: readonly MarketingIconLabelItem[] = [
-  { icon: "globe", label: "Schedule across 8 social networks with pre-flight checks" },
-  { icon: "shieldCheck", label: "Approve Meta & Google Ads Change Sheets with 1-click rollback" },
-  { icon: "server", label: "Deploy on flat USD Cloud or self-host in 2 Docker containers" },
 ];
 
 export const marketingChangelogCategories: readonly {
@@ -332,7 +300,7 @@ export const marketingChangelogSurfaces: readonly {
   { id: "sdk", label: "SDK" },
   { id: "cli", label: "CLI" },
   { id: "mcp", label: "MCP" },
-  { id: "self-host", label: "Self-Host" },
+  { id: "self-host", label: "Self-hosting" },
 ];
 
 const SHORT_MONTHS = [

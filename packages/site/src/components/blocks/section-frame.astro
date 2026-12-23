@@ -1,14 +1,10 @@
 ---
 import { cn } from "@peal/ui/tokens";
 
-import CornerNodes from "./corner-nodes.astro";
-
 export interface Props {
   borderBottom?: boolean;
   borderTop?: boolean;
   class?: string;
-  corners?: boolean;
-  grid?: "none" | "full" | "radial";
   id?: string;
   innerClass?: string;
 }
@@ -17,8 +13,6 @@ const {
   borderBottom = true,
   borderTop = false,
   class: className,
-  corners = false,
-  grid = "none",
   id,
   innerClass,
 } = Astro.props;
@@ -39,16 +33,14 @@ const {
       innerClass
     )}
   >
-    {grid !== "none" && (
+    {Astro.slots.has("backdrop") && (
       <div
         aria-hidden="true"
-        class={cn(
-          "pointer-events-none absolute inset-0",
-          grid === "radial" ? "monitor-grid-radial" : "monitor-grid-bg"
-        )}
-      ></div>
+        class="pointer-events-none absolute inset-0 overflow-hidden"
+      >
+        <slot name="backdrop" />
+      </div>
     )}
-    {corners && <CornerNodes />}
     <div class="relative z-[1]">
       <slot />
     </div>

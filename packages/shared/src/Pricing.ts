@@ -65,7 +65,7 @@ export const planRateCard: Readonly<Record<PlanTier, PlanEntitlements>> = {
     mcpAndApiIncluded: true,
     monthlyPriceUsdCents: 0,
     tier: "free",
-    unlimitedWeeklyReviewLinks: false,
+    unlimitedWeeklyReviewLinks: true,
   },
   pro: {
     adsWriteApprovalEnabled: true,
@@ -75,7 +75,7 @@ export const planRateCard: Readonly<Record<PlanTier, PlanEntitlements>> = {
     mcpAndApiIncluded: true,
     monthlyPriceUsdCents: 2900,
     tier: "pro",
-    unlimitedWeeklyReviewLinks: false,
+    unlimitedWeeklyReviewLinks: true,
   },
   scale: {
     adsWriteApprovalEnabled: true,

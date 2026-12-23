@@ -1,0 +1,837 @@
+import type {
+  AsciiCanvasMetrics,
+  AsciiGrid,
+  GlyphBuckets,
+} from "@peal/ui/ascii";
+import {
+  addGlyph,
+  clamp,
+  coverCanvas,
+  createGlyphBuckets,
+  drawGlyphBuckets,
+  sampleAsciiGrid,
+  smoothstep,
+} from "@peal/ui/ascii";
+
+import type { AsciiFieldId } from "./ascii-field-frames.ts";
+import {
+  ASCII_FIELD_CELLS,
+  ASCII_FIELD_COLS,
+  ASCII_FIELD_ROWS,
+  decodeAsciiField,
+} from "./ascii-field-frames.ts";
+
+export type AsciiFieldVariant = "horizon" | "radar-wings" | "subpage-horizon";
+
+const ASCII_FIELD_GRID = { cols: ASCII_FIELD_COLS, rows: ASCII_FIELD_ROWS };
+const TARGET_FRAME_INTERVAL_MS = 33;
+const ALPHA_TIERS = 6;
+const TONE_COUNT = 4;
+const BUCKET_COUNT = TONE_COUNT * ALPHA_TIERS;
+const CELL_ASPECT = 1.72;
+
+// 4 tones (neutral, Peal Blue/Social, Peal Lavender/Ads+Agents, Peal Gold/Analytics) x 6 smooth opacity tiers
+const DARK_PALETTE: readonly string[] = [
+  // Tone 0: Silver-white optical crest
+  "rgb(235 237 245 / 0.14)",
+  "rgb(235 237 245 / 0.24)",
+  "rgb(242 244 252 / 0.38)",
+  "rgb(248 249 255 / 0.56)",
+  "rgb(252 253 255 / 0.74)",
+  "rgb(255 255 255 / 0.90)",
+  // Tone 1: Peal Blue — Social stream (#6c83f3)
+  "rgb(108 131 243 / 0.18)",
+  "rgb(108 131 243 / 0.30)",
+  "rgb(118 140 246 / 0.46)",
+  "rgb(138 158 255 / 0.66)",
+  "rgb(176 190 255 / 0.82)",
+  "rgb(228 234 255 / 0.95)",
+  // Tone 2: Peal Lavender — Ads & Agent convergence (#b9a6ff)
+  "rgb(168 148 250 / 0.18)",
+  "rgb(176 156 252 / 0.32)",
+  "rgb(185 166 255 / 0.48)",
+  "rgb(198 182 255 / 0.68)",
+  "rgb(220 210 255 / 0.84)",
+  "rgb(244 240 255 / 0.96)",
+  // Tone 3: Peal Gold — Analytics stream (#ffca00)
+  "rgb(245 194 42 / 0.18)",
+  "rgb(250 200 46 / 0.30)",
+  "rgb(255 206 54 / 0.46)",
+  "rgb(255 216 92 / 0.66)",
+  "rgb(255 229 148 / 0.82)",
+  "rgb(255 246 214 / 0.95)",
+];
+
+const LIGHT_PALETTE: readonly string[] = [
+  // Tone 0: Crisp Peal-tinted architectural ink on pure white
+  "rgb(30 36 58 / 0.12)",
+  "rgb(30 36 58 / 0.22)",
+  "rgb(28 34 56 / 0.34)",
+  "rgb(24 30 52 / 0.48)",
+  "rgb(20 26 46 / 0.62)",
+  "rgb(15 20 38 / 0.76)",
+  // Tone 1: Peal Blue — Social stream (#415eee)
+  "rgb(65 94 238 / 0.18)",
+  "rgb(65 94 238 / 0.30)",
+  "rgb(65 94 238 / 0.46)",
+  "rgb(65 94 238 / 0.64)",
+  "rgb(56 84 232 / 0.80)",
+  "rgb(46 72 220 / 0.92)",
+  // Tone 2: Peal Lavender — Ads & Agent convergence (#9278f5)
+  "rgb(146 120 245 / 0.20)",
+  "rgb(146 120 245 / 0.34)",
+  "rgb(138 110 242 / 0.50)",
+  "rgb(130 100 238 / 0.68)",
+  "rgb(120 88 232 / 0.82)",
+  "rgb(108 76 224 / 0.92)",
+  // Tone 3: Peal Yellow / Gold — Analytics stream (#e3a800 / #ffca00)
+  "rgb(240 184 0 / 0.22)",
+  "rgb(236 178 0 / 0.36)",
+  "rgb(230 170 0 / 0.52)",
+  "rgb(224 162 0 / 0.70)",
+  "rgb(214 152 0 / 0.84)",
+  "rgb(198 138 0 / 0.94)",
+];
+
+interface VariantProfile {
+  readonly anchorY: "bottom" | "center";
+  readonly fieldA: AsciiFieldId;
+  readonly fieldB: AsciiFieldId;
+  readonly intensityScale: number;
+  readonly maskMode: "aperture" | "horizon";
+  readonly morphSpeed: number;
+  readonly startRowFraction: number;
+  readonly waveSpeed: number;
+}
+
+const VARIANT_PROFILES: Readonly<Record<AsciiFieldVariant, VariantProfile>> = {
+  horizon: {
+    anchorY: "bottom",
+    fieldA: "converging-streams",
+    fieldB: "analytics-terrain",
+    intensityScale: 1,
+    maskMode: "horizon",
+    morphSpeed: 0.32,
+    startRowFraction: 0.34,
+    waveSpeed: 1,
+  },
+  "radar-wings": {
+    anchorY: "center",
+    fieldA: "orbital-wings",
+    fieldB: "orbital-wings",
+    intensityScale: 0.92,
+    maskMode: "aperture",
+    morphSpeed: 0,
+    startRowFraction: 0,
+    waveSpeed: 0.85,
+  },
+  "subpage-horizon": {
+    anchorY: "bottom",
+    fieldA: "converging-streams",
+    fieldB: "analytics-terrain",
+    intensityScale: 0.44,
+    maskMode: "horizon",
+    morphSpeed: 0.24,
+    startRowFraction: 0.56,
+    waveSpeed: 0.78,
+  },
+};
+
+interface AsciiCanvasHandle {
+  readonly cleanup: () => void;
+  readonly isConnected: () => boolean;
+  readonly onReducedMotionChange: (reduced: boolean) => void;
+  readonly onThemeChange: () => void;
+  readonly syncPlayback: () => void;
+}
+
+interface FrameState {
+  readonly convergedPhase: number;
+  readonly elapsedSeconds: number;
+  readonly isStatic: boolean;
+  readonly morphWeight: number;
+  readonly profile: VariantProfile;
+  readonly sceneA: AsciiGrid;
+  readonly sceneB: AsciiGrid;
+}
+
+interface PointerState {
+  readonly energy: number;
+  readonly x: number;
+  readonly y: number;
+}
+
+interface CellEvaluation {
+  readonly bucket: number;
+  readonly glyphCode: number;
+}
+
+const decodedCache = new Map<AsciiFieldId, AsciiGrid>();
+const canvasCleanups = new WeakMap<HTMLCanvasElement, () => void>();
+const activeCanvases = new Set<AsciiCanvasHandle>();
+
+let globalController: AbortController | undefined;
+let themeObserver: MutationObserver | undefined;
+
+const getReducedMotionQuery = (): MediaQueryList =>
+  globalThis.matchMedia("(prefers-reduced-motion: reduce)");
+
+const prefersReducedMotion = (): boolean => getReducedMotionQuery().matches;
+
+const isDarkTheme = (): boolean =>
+  document.documentElement.classList.contains("dark");
+
+const getDecodedField = (id: AsciiFieldId): AsciiGrid => {
+  const cached = decodedCache.get(id);
+
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const decoded = decodeAsciiField(id);
+
+  decodedCache.set(id, decoded);
+
+  return decoded;
+};
+
+const parseVariant = (raw: string | undefined): AsciiFieldVariant => {
+  switch (raw) {
+    case "horizon":
+    case "radar-wings":
+    case "subpage-horizon": {
+      return raw;
+    }
+
+    default: {
+      return "horizon";
+    }
+  }
+};
+
+const computeMetrics = (
+  width: number,
+  height: number,
+  dpr: number,
+  anchorY: VariantProfile["anchorY"]
+): AsciiCanvasMetrics => {
+  const safeWidth = Math.max(1, width);
+  const safeHeight = Math.max(1, height);
+
+  const { drawHeight, drawWidth } = coverCanvas(
+    ASCII_FIELD_GRID,
+    CELL_ASPECT,
+    safeWidth,
+    safeHeight
+  );
+
+  const cellWidth = drawWidth / ASCII_FIELD_COLS;
+  const cellHeight = drawHeight / ASCII_FIELD_ROWS;
+  const offsetX = (safeWidth - drawWidth) * 0.5;
+
+  const offsetY = (safeHeight - drawHeight) * (anchorY === "center" ? 0.5 : 1);
+
+  const fontSize = Math.max(9.5, Math.min(12.5, cellHeight * 0.8));
+
+  return {
+    cellHeight,
+    cellWidth,
+    dpr,
+    fontSize,
+    height: safeHeight,
+    offsetX,
+    offsetY,
+    width: safeWidth,
+  };
+};
+
+const computeSpatialMask = (
+  nx: number,
+  ny: number,
+  maskMode: VariantProfile["maskMode"]
+): number => {
+  if (maskMode === "horizon") {
+    return smoothstep(0.36, 0.56, ny + Math.abs(nx - 0.5) * 0.28);
+  }
+
+  // Keep the central 498px concentric radar aperture serene while wings glow crisply
+  const radial = Math.hypot((nx - 0.5) / 0.24, (ny - 0.5) / 0.42);
+  const centerCarve = smoothstep(0.74, 1.18, radial);
+  const verticalFeather = smoothstep(0, 0.14, ny) * smoothstep(1, 0.78, ny);
+
+  return centerCarve * verticalFeather;
+};
+
+const computeTone = (
+  nx: number,
+  sampledTone: number,
+  level: number
+): number => {
+  if (sampledTone > 0) {
+    return sampledTone;
+  }
+
+  if (level < 3.5) {
+    return 0;
+  }
+
+  if (nx < 0.36) {
+    return 1;
+  }
+
+  if (nx > 0.64) {
+    return 3;
+  }
+
+  return 2;
+};
+
+const computePulseBoost = (
+  nx: number,
+  ny: number,
+  frame: FrameState
+): number => {
+  if (frame.isStatic) {
+    return 0;
+  }
+
+  const { maskMode } = frame.profile;
+
+  // Symmetrical inward telemetry pulse: Social (left) + Analytics (right) -> Ads & Agents (center)
+  const distFromEdge = nx < 0.5 ? nx * 2 : (1 - nx) * 2;
+  const inwardDist = Math.abs(distFromEdge - frame.convergedPhase);
+  const inwardBoost = inwardDist < 0.16 ? (1 - inwardDist / 0.16) * 2.1 : 0;
+
+  const centerBreath =
+    maskMode === "horizon"
+      ? Math.exp(-(((nx - 0.5) / 0.18) ** 2)) *
+        (0.5 + 0.5 * Math.sin(frame.elapsedSeconds * 1.4 - ny * 4)) *
+        1.15
+      : 0;
+
+  return inwardBoost + centerBreath;
+};
+
+const evaluateCell = (
+  col: number,
+  row: number,
+  nx: number,
+  ny: number,
+  frame: FrameState,
+  metrics: AsciiCanvasMetrics,
+  pointer: PointerState
+): CellEvaluation | undefined => {
+  const { profile } = frame;
+  const t = frame.isStatic ? 0 : frame.elapsedSeconds * profile.waveSpeed;
+
+  const waveX =
+    Math.sin(ny * 4.4 - t * 0.52) * 2.1 + Math.cos(nx * 3.2 + t * 0.34) * 1.25;
+
+  const waveY =
+    Math.sin(nx * 4.8 - t * 0.66) * 0.92 + Math.cos(nx * 2.3 + t * 0.41) * 0.52;
+
+  const srcX = col + waveX;
+  const srcY = row + waveY;
+
+  const sampleA = sampleAsciiGrid(frame.sceneA, ASCII_FIELD_GRID, srcX, srcY);
+
+  const sampleB =
+    profile.morphSpeed > 0
+      ? sampleAsciiGrid(frame.sceneB, ASCII_FIELD_GRID, srcX, srcY)
+      : sampleA;
+
+  const blendedLevel =
+    sampleA.level * (1 - frame.morphWeight) + sampleB.level * frame.morphWeight;
+
+  if (blendedLevel < 0.45) {
+    return undefined;
+  }
+
+  const mask = computeSpatialMask(nx, ny, profile.maskMode);
+  let effectiveLevel = blendedLevel * mask * profile.intensityScale;
+
+  if (effectiveLevel < 0.45) {
+    return undefined;
+  }
+
+  effectiveLevel +=
+    computePulseBoost(nx, ny, frame) *
+    profile.intensityScale *
+    Math.min(1, effectiveLevel / 4.5);
+
+  if (pointer.energy > 0.02) {
+    const px = metrics.offsetX + (col + 0.5) * metrics.cellWidth;
+    const py = metrics.offsetY + (row + 0.5) * metrics.cellHeight;
+    const pDist = Math.hypot(px - pointer.x, py - pointer.y);
+
+    if (pDist < 130) {
+      effectiveLevel +=
+        (1 - pDist / 130) * pointer.energy * 2.2 * profile.intensityScale;
+    }
+  }
+
+  const clampedLevel = clamp(Math.round(effectiveLevel), 0, 15);
+
+  if (clampedLevel <= 0) {
+    return undefined;
+  }
+
+  const primaryTone = frame.morphWeight < 0.5 ? sampleA.tone : sampleB.tone;
+
+  const tone = computeTone(nx, primaryTone, effectiveLevel);
+
+  const alphaTier = clamp(
+    Math.floor((clampedLevel / 15.2) * ALPHA_TIERS),
+    0,
+    ALPHA_TIERS - 1
+  );
+
+  return {
+    bucket: tone * ALPHA_TIERS + alphaTier,
+    glyphCode: clampedLevel,
+  };
+};
+
+/** The cells that show on the canvas, first and last included. */
+const visibleCells = (profile: VariantProfile, metrics: AsciiCanvasMetrics) => {
+  const { cellHeight, cellWidth, height, offsetX, offsetY, width } = metrics;
+
+  return {
+    endCol: Math.min(
+      ASCII_FIELD_COLS - 1,
+      Math.ceil((width - offsetX) / cellWidth) + 1
+    ),
+    endRow: Math.min(
+      ASCII_FIELD_ROWS - 1,
+      Math.ceil((height - offsetY) / cellHeight) + 1
+    ),
+    startCol: Math.max(0, Math.floor(-offsetX / cellWidth) - 1),
+    startRow: Math.max(
+      Math.floor(ASCII_FIELD_ROWS * profile.startRowFraction),
+      Math.floor(-offsetY / cellHeight) - 1
+    ),
+  };
+};
+
+const fillBuckets = (
+  buckets: GlyphBuckets,
+  frame: FrameState,
+  metrics: AsciiCanvasMetrics,
+  pointer: PointerState
+): void => {
+  const visible = visibleCells(frame.profile, metrics);
+
+  buckets.counts.fill(0);
+
+  for (let row = visible.startRow; row <= visible.endRow; row += 1) {
+    const ny = row / (ASCII_FIELD_ROWS - 1);
+
+    for (let col = visible.startCol; col <= visible.endCol; col += 1) {
+      const nx = col / (ASCII_FIELD_COLS - 1);
+      const cell = evaluateCell(col, row, nx, ny, frame, metrics, pointer);
+
+      if (cell !== undefined) {
+        addGlyph(
+          buckets,
+          cell.bucket,
+          row * ASCII_FIELD_COLS + col,
+          cell.glyphCode
+        );
+      }
+    }
+  }
+};
+
+const frameAt = (
+  profile: VariantProfile,
+  sceneA: AsciiGrid,
+  sceneB: AsciiGrid,
+  elapsedSeconds: number,
+  isStatic: boolean
+): FrameState => ({
+  convergedPhase: isStatic
+    ? -1
+    : (elapsedSeconds * 0.22 * profile.waveSpeed) % 1.35,
+  elapsedSeconds,
+  isStatic,
+  morphWeight:
+    isStatic || profile.morphSpeed <= 0
+      ? 0
+      : 0.5 - 0.5 * Math.cos(elapsedSeconds * profile.morphSpeed),
+  profile,
+  sceneA,
+  sceneB,
+});
+
+const syncAllPlayback = (): void => {
+  for (const handle of activeCanvases) {
+    if (!handle.isConnected()) {
+      handle.cleanup();
+      continue;
+    }
+
+    handle.syncPlayback();
+  }
+};
+
+const notifyThemeChange = (): void => {
+  for (const handle of activeCanvases) {
+    if (!handle.isConnected()) {
+      handle.cleanup();
+      continue;
+    }
+
+    handle.onThemeChange();
+  }
+};
+
+const handleReducedMotionChange = (event: MediaQueryListEvent): void => {
+  for (const handle of activeCanvases) {
+    if (!handle.isConnected()) {
+      handle.cleanup();
+      continue;
+    }
+
+    handle.onReducedMotionChange(event.matches);
+  }
+};
+
+const maybeTeardownGlobalListeners = (): void => {
+  if (activeCanvases.size > 0) {
+    return;
+  }
+
+  if (globalController !== undefined) {
+    globalController.abort();
+    globalController = undefined;
+  }
+
+  if (themeObserver !== undefined) {
+    themeObserver.disconnect();
+    themeObserver = undefined;
+  }
+};
+
+const destroyPealAsciiFields = (): void => {
+  for (const handle of activeCanvases) {
+    handle.cleanup();
+  }
+
+  maybeTeardownGlobalListeners();
+};
+
+const ensureGlobalListeners = (): void => {
+  if (globalController !== undefined) {
+    return;
+  }
+
+  const controller = new AbortController();
+  const { signal } = controller;
+
+  globalController = controller;
+
+  document.addEventListener("visibilitychange", syncAllPlayback, { signal });
+
+  getReducedMotionQuery().addEventListener(
+    "change",
+    handleReducedMotionChange,
+    { signal }
+  );
+
+  globalThis.addEventListener("pagehide", destroyPealAsciiFields, { signal });
+  document.addEventListener("astro:before-swap", destroyPealAsciiFields, {
+    signal,
+  });
+
+  themeObserver = new MutationObserver(notifyThemeChange);
+  themeObserver.observe(document.documentElement, {
+    attributeFilter: ["class"],
+    attributes: true,
+  });
+};
+
+const wireAsciiCanvas = (
+  canvas: HTMLCanvasElement
+): (() => void) | undefined => {
+  if (canvasCleanups.has(canvas)) {
+    return undefined;
+  }
+
+  const context = canvas.getContext("2d", { alpha: true });
+
+  if (context === null) {
+    return undefined;
+  }
+
+  const { asciiField } = canvas.dataset;
+  const variant = parseVariant(asciiField);
+  const profile = VARIANT_PROFILES[variant];
+  const sceneA = getDecodedField(profile.fieldA);
+  const sceneB = getDecodedField(profile.fieldB);
+  const buckets = createGlyphBuckets(BUCKET_COUNT, ASCII_FIELD_CELLS);
+  const controller = new AbortController();
+  const { signal } = controller;
+  const hostSection = canvas.parentElement ?? canvas;
+
+  let cleanedUp = false;
+  let isVisible = false;
+  let rafId: number | undefined;
+  let startTimeMs: number | undefined;
+  let lastRenderMs = 0;
+  let darkMode = isDarkTheme();
+
+  let metrics = computeMetrics(
+    canvas.clientWidth || 1180,
+    canvas.clientHeight || 500,
+    Math.min(globalThis.devicePixelRatio || 1, 2),
+    profile.anchorY
+  );
+
+  let pointerActive = false;
+  let pointerX = -999;
+  let pointerY = -999;
+  let pointerEnergy = 0;
+
+  const applyCanvasSize = (): void => {
+    const rect = canvas.getBoundingClientRect();
+
+    if (rect.width < 1 || rect.height < 1) {
+      return;
+    }
+
+    const dpr = Math.min(globalThis.devicePixelRatio || 1, 2);
+
+    metrics = computeMetrics(rect.width, rect.height, dpr, profile.anchorY);
+
+    const backingWidth = Math.max(1, Math.round(metrics.width * dpr));
+    const backingHeight = Math.max(1, Math.round(metrics.height * dpr));
+
+    if (canvas.width !== backingWidth || canvas.height !== backingHeight) {
+      canvas.width = backingWidth;
+      canvas.height = backingHeight;
+    }
+
+    context.setTransform(dpr, 0, 0, dpr, 0, 0);
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.font = `500 ${metrics.fontSize.toFixed(1)}px "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace`;
+  };
+
+  const renderFrame = (elapsedSeconds: number, isStatic: boolean): void => {
+    context.clearRect(0, 0, metrics.width, metrics.height);
+
+    const targetEnergy = pointerActive && !isStatic ? 1 : 0;
+
+    pointerEnergy += (targetEnergy - pointerEnergy) * 0.12;
+
+    const pointer: PointerState = {
+      energy: pointerEnergy,
+      x: pointerX,
+      y: pointerY,
+    };
+
+    const frame = frameAt(profile, sceneA, sceneB, elapsedSeconds, isStatic);
+
+    fillBuckets(buckets, frame, metrics, pointer);
+    drawGlyphBuckets(
+      context,
+      buckets,
+      darkMode ? DARK_PALETTE : LIGHT_PALETTE,
+      ASCII_FIELD_COLS,
+      metrics
+    );
+  };
+
+  const stopLoop = (): void => {
+    if (rafId !== undefined) {
+      globalThis.cancelAnimationFrame(rafId);
+      rafId = undefined;
+    }
+  };
+
+  const tick = (nowMs: number): void => {
+    rafId = undefined;
+
+    if (cleanedUp || document.hidden || !isVisible || prefersReducedMotion()) {
+      return;
+    }
+
+    startTimeMs ??= nowMs;
+
+    if (nowMs - lastRenderMs >= TARGET_FRAME_INTERVAL_MS) {
+      lastRenderMs = nowMs;
+      renderFrame((nowMs - startTimeMs) / 1000, false);
+    }
+
+    rafId = globalThis.requestAnimationFrame(tick);
+  };
+
+  const startLoop = (): void => {
+    if (cleanedUp || document.hidden || !isVisible) {
+      return;
+    }
+
+    if (prefersReducedMotion()) {
+      stopLoop();
+      renderFrame(0, true);
+
+      return;
+    }
+
+    rafId ??= globalThis.requestAnimationFrame(tick);
+  };
+
+  const resizeObserver = new ResizeObserver(() => {
+    if (cleanedUp) {
+      return;
+    }
+
+    applyCanvasSize();
+
+    if (prefersReducedMotion() || isVisible) {
+      renderFrame(
+        startTimeMs === undefined ? 0 : (lastRenderMs - startTimeMs) / 1000,
+        prefersReducedMotion()
+      );
+    }
+  });
+
+  resizeObserver.observe(hostSection);
+
+  const intersectionObserver = new IntersectionObserver(
+    (entries) => {
+      const [entry] = entries;
+
+      if (entry === undefined) {
+        return;
+      }
+
+      isVisible = entry.isIntersecting;
+
+      if (isVisible) {
+        applyCanvasSize();
+        startLoop();
+      } else {
+        stopLoop();
+      }
+    },
+    { threshold: 0.01 }
+  );
+
+  intersectionObserver.observe(hostSection);
+
+  hostSection.addEventListener(
+    "pointermove",
+    (event) => {
+      if (!(event instanceof PointerEvent) || event.pointerType === "touch") {
+        return;
+      }
+
+      const rect = canvas.getBoundingClientRect();
+
+      pointerX = event.clientX - rect.left;
+      pointerY = event.clientY - rect.top;
+      pointerActive = true;
+    },
+    { passive: true, signal }
+  );
+
+  hostSection.addEventListener(
+    "pointerleave",
+    () => {
+      pointerActive = false;
+    },
+    { passive: true, signal }
+  );
+
+  const handle: AsciiCanvasHandle = {
+    cleanup: () => {
+      if (cleanedUp) {
+        return;
+      }
+
+      cleanedUp = true;
+      stopLoop();
+      controller.abort();
+      resizeObserver.disconnect();
+      intersectionObserver.disconnect();
+      activeCanvases.delete(handle);
+      canvasCleanups.delete(canvas);
+      maybeTeardownGlobalListeners();
+    },
+    isConnected: () => canvas.isConnected,
+    onReducedMotionChange: (reduced: boolean) => {
+      if (reduced) {
+        stopLoop();
+        renderFrame(0, true);
+
+        return;
+      }
+
+      startLoop();
+    },
+    onThemeChange: () => {
+      darkMode = isDarkTheme();
+
+      if (prefersReducedMotion() || isVisible) {
+        renderFrame(
+          startTimeMs === undefined ? 0 : (lastRenderMs - startTimeMs) / 1000,
+          prefersReducedMotion()
+        );
+      }
+    },
+    syncPlayback: () => {
+      if (document.hidden || !isVisible || prefersReducedMotion()) {
+        stopLoop();
+
+        return;
+      }
+
+      startLoop();
+    },
+  };
+
+  canvasCleanups.set(canvas, handle.cleanup);
+  activeCanvases.add(handle);
+  ensureGlobalListeners();
+
+  applyCanvasSize();
+  globalThis.requestAnimationFrame(() => {
+    if (cleanedUp) {
+      return;
+    }
+
+    const rect = hostSection.getBoundingClientRect();
+
+    isVisible = rect.top < globalThis.innerHeight && rect.bottom > 0;
+    renderFrame(0, prefersReducedMotion());
+
+    if (isVisible) {
+      startLoop();
+    }
+  });
+
+  return handle.cleanup;
+};
+
+export const initPealAsciiFields = (
+  root: ParentNode = document
+): (() => void) => {
+  const cleanups: (() => void)[] = [];
+
+  for (const canvas of root.querySelectorAll<HTMLCanvasElement>(
+    "canvas[data-ascii-field]"
+  )) {
+    const cleanup = wireAsciiCanvas(canvas);
+
+    if (cleanup !== undefined) {
+      cleanups.push(cleanup);
+    }
+  }
+
+  return () => {
+    for (const cleanup of cleanups) {
+      cleanup();
+    }
+  };
+};

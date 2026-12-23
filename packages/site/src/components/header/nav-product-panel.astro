@@ -1,0 +1,154 @@
+---
+import { northstarPhotos } from "../../lib/northstar.ts";
+import AgentBadge from "../primitives/agent-badge.astro";
+import Avatar from "../primitives/avatar.astro";
+import BrandLogo from "../primitives/brand-logo.astro";
+import ProductMark from "../primitives/product-mark.astro";
+
+const posts = [
+  { logos: ["linkedin", "instagram", "x"], photo: northstarPhotos.bag, text: "Our winter blend is back", time: "Tue 09:00" },
+  { logos: ["instagram", "tiktok"], photo: northstarPhotos.pourOver, text: "Three minutes, no rush", time: "Wed 08:30" },
+  { logos: ["facebook", "threads"], photo: northstarPhotos.roastery, text: "Roasting day", time: "Fri 12:00" },
+] as const;
+
+const cardClass =
+  "group border-border bg-surface-subtle hover:border-border-hover focus-visible:ring-peal-blue-accent relative block overflow-hidden rounded-[10px] border transition-colors duration-200 focus-visible:ring-2 focus-visible:outline-none";
+
+const titleClass =
+  "text-foreground block text-[15px] leading-none font-medium tracking-[-0.02em]";
+
+const textClass =
+  "text-muted-foreground mt-2 block max-w-[230px] text-[14px] leading-[1.4] tracking-[-0.015em]";
+
+const rowClass =
+  "border-border bg-background flex items-center gap-3 rounded-[8px] border p-2";
+---
+
+<div class="grid grid-cols-3 gap-2.5">
+  <a href="/#publish" class={`${cardClass} h-[296px] p-5`}>
+    <ProductMark product="publish" />
+    <span class={`${titleClass} mt-4`}>Peal Publish</span>
+    <span class={textClass}>One draft for every network.</span>
+    <span aria-hidden="true" class="peal-nav-fade absolute inset-x-4 top-[136px] block space-y-1.5">
+      {posts.map((post) => (
+        <span class={rowClass}>
+          <img
+            src={post.photo}
+            alt=""
+            width="38"
+            height="38"
+            loading="lazy"
+            decoding="async"
+            class="size-[38px] shrink-0 rounded-[5px] object-cover"
+          />
+          <span class="min-w-0 flex-1">
+            <span class="text-foreground block truncate text-[12.5px] leading-tight font-medium tracking-[-0.01em]">
+              {post.text}
+            </span>
+            <span class="text-muted-foreground mt-1.5 flex items-center gap-1.5">
+              {post.logos.map((logo) => <BrandLogo logo={logo} size={11} />)}
+            </span>
+          </span>
+          <span class="text-muted-foreground shrink-0 text-[11px] tabular-nums">
+            {post.time}
+          </span>
+        </span>
+      ))}
+    </span>
+  </a>
+
+  <a href="/#ads" class={`${cardClass} h-[296px] p-5`}>
+    <ProductMark product="ads" />
+    <span class={`${titleClass} mt-4`}>Peal Ads</span>
+    <span class={textClass}>Owners approve every ad change.</span>
+    <span aria-hidden="true" class="peal-nav-fade absolute inset-x-4 top-[136px] block space-y-1.5">
+      <span class="border-border bg-background block rounded-[8px] border p-3">
+        <span class="text-muted-foreground flex items-center justify-between text-[11px]">
+          <span class="flex items-center gap-1.5">
+            <BrandLogo logo="meta" size={12} /> Daily budget
+          </span>
+          <span class="flex items-center gap-1.5">
+            <BrandLogo logo="claude" size={11} class="text-[#d97757]" /> Suggested
+          </span>
+        </span>
+        <span class="mt-2.5 flex items-baseline gap-2 text-[20px] leading-none font-medium tracking-[-0.03em] tabular-nums">
+          <span class="text-muted-foreground">$120</span>
+          <span class="text-muted-foreground text-[14px]">→</span>
+          <span class="text-foreground">$140</span>
+        </span>
+      </span>
+      <span class={rowClass}>
+        <Avatar person="marcus" size={28} />
+        <span class="text-foreground flex-1 text-[12.5px] leading-tight font-medium tracking-[-0.01em]">
+          Marcus approved it
+        </span>
+        <span class="rounded-full bg-emerald-600/10 px-2 py-1 text-[10.5px] leading-none font-medium text-emerald-700 dark:bg-[#4cc38a]/15 dark:text-[#4cc38a]">
+          Live verified
+        </span>
+      </span>
+      <span class={rowClass}>
+        <Avatar person="june" size={28} />
+        <span class="text-foreground text-[12.5px] leading-tight font-medium">
+          June suggested a pause
+        </span>
+      </span>
+    </span>
+  </a>
+
+  <a href="/#analytics" class={`${cardClass} h-[296px] p-5`}>
+    <ProductMark product="analytics" />
+    <span class={`${titleClass} mt-4`}>Peal Analytics</span>
+    <span class={textClass}>See how each post did.</span>
+    <span aria-hidden="true" class="absolute inset-x-0 bottom-0 block h-[160px]">
+      <span class="absolute inset-x-5 top-0 z-[1] flex gap-7">
+        <span>
+          <span class="text-foreground block text-[20px] leading-none font-medium tracking-[-0.03em] tabular-nums">48.2K</span>
+          <span class="text-muted-foreground mt-1.5 block text-[11px] leading-none">Impressions</span>
+        </span>
+        <span>
+          <span class="text-foreground block text-[20px] leading-none font-medium tracking-[-0.03em] tabular-nums">3,140</span>
+          <span class="text-muted-foreground mt-1.5 block text-[11px] leading-none">Engagements</span>
+        </span>
+      </span>
+      <svg viewBox="0 0 340 110" preserveAspectRatio="none" class="absolute inset-x-0 bottom-0 h-[110px] w-full text-[#e3a800] dark:text-[#ffca00]">
+        <path d="M0 92C28 90 44 78 70 80C98 82 112 62 140 64C168 66 182 46 208 48C236 50 250 26 278 28C302 30 318 12 340 8V110H0Z" fill="currentColor" opacity="0.1"></path>
+        <path d="M0 92C28 90 44 78 70 80C98 82 112 62 140 64C168 66 182 46 208 48C236 50 250 26 278 28C302 30 318 12 340 8" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"></path>
+      </svg>
+    </span>
+  </a>
+</div>
+
+<div class="mt-2.5 grid grid-cols-2 gap-2.5">
+  <a href="/#agents" class={`${cardClass} flex h-[92px] items-center justify-between gap-4 pr-5 pl-5`}>
+    <span class="flex items-center gap-4">
+      <ProductMark product="agents" />
+      <span>
+        <span class={titleClass}>Peal Agents</span>
+        <span class={`${textClass} mt-1.5`}>Put your agent to work.</span>
+      </span>
+    </span>
+    <span aria-hidden="true" class="flex -space-x-1.5">
+      {(["openai", "claude", "cursor", "grok-bot", "muse"] as const).map((agent) => (
+        <AgentBadge agent={agent} size={34} class="ring-surface-subtle ring-2" />
+      ))}
+    </span>
+  </a>
+
+  <a href="/docs/sdk-and-api" class={`${cardClass} flex h-[92px] items-center justify-between gap-4 pl-5`}>
+    <span>
+      <span class={titleClass}>API and SDKs</span>
+      <span class={`${textClass} mt-1.5`}>Build Peal into your product.</span>
+    </span>
+    <span aria-hidden="true" class="border-border bg-background text-muted-foreground mt-6 block h-full w-[248px] rounded-tl-[8px] border-t border-l px-3.5 pt-3 font-mono text-[11px] leading-[1.65] whitespace-nowrap">
+      <span class="block"><span class="text-peal-blue-accent">await</span> <span class="text-foreground">peal.posts.schedule</span>(&#123;</span>
+      <span class="block">&nbsp;&nbsp;input: &#123; postId, scheduledAt &#125;</span>
+      <span class="block">&#125;)</span>
+    </span>
+  </a>
+</div>
+
+<style>
+  .peal-nav-fade {
+    mask-image: linear-gradient(to bottom, black 45%, transparent 98%);
+  }
+</style>

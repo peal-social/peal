@@ -46,8 +46,8 @@ const categoryLabel = formatBlogCategory(category);
 ---
 
 <BaseLayout
-  title={`${categoryLabel} — Blog`}
-  description={`Peal engineering and product posts in the ${categoryLabel} category.`}
+  title={`${categoryLabel} posts`}
+  description={`Posts about ${categoryLabel.toLowerCase()} from the Peal team.`}
 >
   <Fragment slot="head">
     <link
@@ -61,7 +61,7 @@ const categoryLabel = formatBlogCategory(category);
   <PageHero
     eyebrow="Category"
     title={categoryLabel}
-    subtitle={`${String(posts.length)} ${posts.length === 1 ? "article" : "articles"} in ${categoryLabel}`}
+    subtitle={`${String(posts.length)} ${posts.length === 1 ? "post" : "posts"}`}
     class="pt-20 pb-24 sm:pt-[90px] sm:pb-[140px]"
   >
     <BlogRssPill />

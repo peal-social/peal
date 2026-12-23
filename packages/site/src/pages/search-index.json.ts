@@ -162,28 +162,25 @@ export const GET: APIRoute = async () => {
 
   const items: SearchIndexEntry[] = [
     {
-      description:
-        "Social scheduling across 8 networks and safety-first Meta & Google Ads control plane.",
+      description: "The modern marketing infrastructure for teams and agents.",
       href: "/",
       keywords: ["home", "pricing", "features", "ads", "social"],
       section: "site",
-      title: "Peal Homepage",
+      title: "Home",
     },
     {
-      description:
-        "Flat USD workspace pricing ($0 Free, $29 Pro, $49 Agency, $99 Scale) plus $0 forever Docker self-hosting.",
+      description: "One price per workspace, with unlimited teammates.",
       href: "/pricing",
       keywords: ["pricing", "plans", "usd", "self-host", "compare"],
       section: "site",
-      title: "Pricing & Plan Comparison",
+      title: "Pricing",
     },
     {
-      description:
-        "Legal Notice, Privacy Policy, Terms of Service, Cookie Policy, and Security & Licensing.",
+      description: "Legal notice, privacy, terms, cookies, and security.",
       href: "/legal",
       keywords: ["legal", "privacy", "terms", "cookies", "security", "agpl"],
       section: "site",
-      title: "Legal Center",
+      title: "Legal",
     },
     {
       description:
@@ -209,16 +206,14 @@ export const GET: APIRoute = async () => {
       title: "Legal Notice",
     },
     {
-      description:
-        "Engineering deep dives, release notes, and self-hosting architecture guides.",
+      description: "News from the team, and how we build Peal.",
       href: "/blog",
       keywords: ["articles", "engineering", "blog", "guides"],
       section: "blog",
-      title: "Peal Blog",
+      title: "Blog",
     },
     {
-      description:
-        "Peal V2 release history across app, HTTP API, SDKs, CLI, MCP, and self-hosting.",
+      description: "What's new in each release.",
       href: "/changelog",
       keywords: ["releases", "updates", "rss", "versions"],
       section: "changelog",

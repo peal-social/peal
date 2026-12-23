@@ -1,0 +1,338 @@
+---
+import type { AgentId } from "./agent-badge.astro";
+import AgentBadge from "./agent-badge.astro";
+import Icon from "./icon.astro";
+
+const MCP_URL = "https://api.peal.social/api/mcp";
+
+const cursorConfig = Buffer.from(JSON.stringify({ url: MCP_URL })).toString(
+  "base64"
+);
+
+
+const musePrompt = `Set up a custom connector called Peal for the remote MCP server at ${MCP_URL}, using streamable HTTP and OAuth sign-in. Then list its tools.`;
+
+/** The same prompt as in the agent quickstart. */
+const setupPrompt =
+  "Connect Peal to this agent. Read https://peal.social/docs/mcp.md and follow the steps for the app you're running in. Then list my connected accounts.";
+
+interface AgentLink {
+  readonly agent: AgentId;
+  readonly href: string;
+  readonly label: string;
+}
+
+const agentLinks: readonly AgentLink[] = [
+  {
+    agent: "claude",
+    href: "/docs/mcp#claude-desktop-and-claudeai",
+    label: "Claude",
+  },
+  { agent: "openai", href: "/docs/mcp#codex", label: "Codex" },
+  {
+    agent: "cursor",
+    href: `cursor://anysphere.cursor-deeplink/mcp/install?name=peal&config=${encodeURIComponent(cursorConfig)}`,
+    label: "Cursor",
+  },
+  {
+    agent: "grok-bot",
+    href: "/docs/mcp#grok-bot",
+    label: "Grok Bot",
+  },
+  {
+    agent: "muse",
+    href: `https://muse.ai/?prompt=${encodeURIComponent(musePrompt)}`,
+    label: "Muse",
+  },
+];
+
+const rowClass =
+  "group text-foreground hover:bg-surface-subtle focus-visible:ring-peal-blue-accent flex h-11 w-full cursor-pointer items-center gap-3 rounded-[10px] px-2.5 text-left text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none";
+---
+
+<div data-connect-peal-menu class="relative inline-flex">
+  <button
+    type="button"
+    data-connect-trigger
+    data-slot="button"
+    aria-expanded="false"
+    aria-controls="connect-peal-panel"
+    class="border-border bg-surface-pill text-foreground hover:bg-accent focus-visible:ring-peal-blue-accent focus-visible:ring-offset-background inline-flex h-10 cursor-pointer items-center justify-center gap-2.5 rounded-full border pr-3.5 pl-1.5 text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none dark:border-transparent"
+  >
+    <span class="flex items-center -space-x-2">
+      {(["openai", "claude", "cursor"] as const).map((agent) => (
+        <AgentBadge agent={agent} size={28} class="ring-surface-pill ring-2" />
+      ))}
+    </span>
+    Connect Peal
+    <Icon
+      name="chevronDown"
+      size={14}
+      class="text-muted-foreground transition-transform duration-150 [[aria-expanded='true']_&]:rotate-180"
+    />
+  </button>
+
+  <div
+    id="connect-peal-panel"
+    data-connect-panel
+    role="region"
+    aria-label="Connect Peal to your agent"
+    hidden
+    class="border-border bg-card absolute top-[calc(100%+8px)] right-0 z-[60] w-[256px] sm:right-auto sm:left-1/2 sm:-translate-x-1/2 rounded-[16px] border p-1.5 text-left shadow-xl"
+  >
+    {agentLinks.map((item) => (
+      <a
+        href={item.href}
+        target={item.href.startsWith("cursor:") ? undefined : "_blank"}
+        rel="noopener noreferrer"
+        data-connect-link
+        class={rowClass}
+      >
+        <AgentBadge agent={item.agent} />
+        <span class="flex-1">{item.label}</span>
+        <Icon
+          name="arrowUpRight"
+          size={15}
+          class="text-muted-foreground group-hover:text-foreground transition-colors duration-150"
+        />
+      </a>
+    ))}
+
+    <div class="border-border mx-2.5 my-1.5 border-t"></div>
+
+    <button
+      type="button"
+      data-connect-copy={setupPrompt}
+      data-connect-copy-label="Setup for agents: copy the prompt"
+      aria-label="Setup for agents: copy the prompt"
+      class={rowClass}
+    >
+      <span class="text-muted-foreground inline-flex w-7 justify-center">
+        <span data-copy-icon class="inline-flex"><Icon name="copy" size={16} /></span>
+        <span data-check-icon hidden class="text-peal-blue-accent">
+          <Icon name="check" size={16} />
+        </span>
+        <span data-error-icon hidden class="text-amber-600 dark:text-amber-400">
+          <Icon name="circleAlert" size={16} />
+        </span>
+      </span>
+      Setup for agents
+    </button>
+
+    <span class="sr-only" aria-live="polite" data-connect-status></span>
+  </div>
+</div>
+
+<script>
+  import { setHidden, setText } from "../../lib/dom.ts";
+
+  type CopyState = "copied" | "error" | "idle";
+
+  const COPIED_FOR_MS = 1800;
+
+  const COPY_LABELS: Readonly<Record<Exclude<CopyState, "idle">, string>> = {
+    copied: "Copied to clipboard",
+    error: "Copy failed",
+  };
+
+  const menuCleanups = new WeakMap<Element, () => void>();
+
+  const holds = (root: Element, target: EventTarget | null): boolean =>
+    target instanceof Node && root.contains(target);
+
+  const showCopyState = (button: HTMLElement, state: CopyState): void => {
+    setHidden(button.querySelector("[data-copy-icon]"), state !== "idle");
+    setHidden(button.querySelector("[data-check-icon]"), state !== "copied");
+    setHidden(button.querySelector("[data-error-icon]"), state !== "error");
+    button.setAttribute(
+      "aria-label",
+      state === "idle"
+        ? (button.dataset.connectCopyLabel ?? "Copy")
+        : COPY_LABELS[state]
+    );
+  };
+
+  const copy = async (text: string): Promise<"copied" | "error"> => {
+    try {
+      await navigator.clipboard.writeText(text);
+
+      return "copied";
+    } catch {
+      return "error";
+    }
+  };
+
+  /** Copies on click, and shows how it went for a moment. */
+  const wireCopyButton = (
+    button: HTMLButtonElement,
+    status: HTMLElement | null,
+    signal: AbortSignal
+  ): void => {
+    let timer = 0;
+
+    const run = async (): Promise<void> => {
+      const state = await copy(button.dataset.connectCopy ?? "");
+
+      globalThis.clearTimeout(timer);
+      showCopyState(button, state);
+      setText(status, "");
+      setText(status, COPY_LABELS[state]);
+      timer = globalThis.setTimeout(() => {
+        showCopyState(button, "idle");
+      }, COPIED_FOR_MS);
+    };
+
+    button.addEventListener(
+      "click",
+      () => {
+        void run();
+      },
+      { signal }
+    );
+    signal.addEventListener("abort", () => {
+      globalThis.clearTimeout(timer);
+    });
+  };
+
+  /** The link to focus after a key, or -1 when the key does nothing here. */
+  const nextLink = (key: string, current: number, count: number): number => {
+    const targets = new Map([
+      ["ArrowDown", (current + 1) % count],
+      ["ArrowUp", (Math.max(current, 0) - 1 + count) % count],
+      ["End", count - 1],
+      ["Home", 0],
+    ]);
+
+    return targets.get(key) ?? -1;
+  };
+
+  const wireConnectMenu = (
+    root: Element,
+    trigger: HTMLButtonElement,
+    panel: HTMLElement
+  ): void => {
+    const controller = new AbortController();
+    const { signal } = controller;
+
+    const links = [
+      ...panel.querySelectorAll<HTMLAnchorElement>("[data-connect-link]"),
+    ];
+
+    const setOpen = (open: boolean): void => {
+      panel.hidden = !open;
+      trigger.setAttribute("aria-expanded", String(open));
+    };
+
+    trigger.addEventListener(
+      "click",
+      () => {
+        setOpen(panel.hidden);
+      },
+      { signal }
+    );
+
+    document.addEventListener(
+      "click",
+      (event) => {
+        if (!holds(root, event.target)) {
+          setOpen(false);
+        }
+      },
+      { signal }
+    );
+
+    root.addEventListener(
+      "focusout",
+      (event) => {
+        if (event instanceof FocusEvent && !holds(root, event.relatedTarget)) {
+          setOpen(false);
+        }
+      },
+      { signal }
+    );
+
+    const onKeydown = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") {
+        setOpen(false);
+        trigger.focus();
+
+        return;
+      }
+
+      const { activeElement } = document;
+
+      const current =
+        activeElement instanceof HTMLAnchorElement
+          ? links.indexOf(activeElement)
+          : -1;
+
+      const link = links[nextLink(event.key, current, links.length)];
+
+      if (link !== undefined) {
+        event.preventDefault();
+        link.focus();
+      }
+    };
+
+    document.addEventListener(
+      "keydown",
+      (event) => {
+        if (!panel.hidden) {
+          onKeydown(event);
+        }
+      },
+      { signal }
+    );
+
+    for (const button of root.querySelectorAll<HTMLButtonElement>(
+      "[data-connect-copy]"
+    )) {
+      wireCopyButton(
+        button,
+        root.querySelector<HTMLElement>("[data-connect-status]"),
+        signal
+      );
+    }
+
+    const cleanup = (): void => {
+      controller.abort();
+      menuCleanups.delete(root);
+    };
+
+    menuCleanups.set(root, cleanup);
+    document.addEventListener("astro:before-swap", cleanup, {
+      once: true,
+      signal,
+    });
+  };
+
+  const wireIfComplete = (root: Element): void => {
+    const trigger = root.querySelector<HTMLButtonElement>(
+      "[data-connect-trigger]"
+    );
+
+    const panel = root.querySelector<HTMLElement>("[data-connect-panel]");
+
+    if (trigger !== null && panel !== null) {
+      wireConnectMenu(root, trigger, panel);
+    }
+  };
+
+  const bootConnectMenus = (): void => {
+    for (const root of document.querySelectorAll("[data-connect-peal-menu]")) {
+      if (!menuCleanups.has(root)) {
+        wireIfComplete(root);
+      }
+    }
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", bootConnectMenus, {
+      once: true,
+    });
+  } else {
+    bootConnectMenus();
+  }
+
+  document.addEventListener("astro:page-load", bootConnectMenus);
+</script>

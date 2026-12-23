@@ -1,0 +1,32 @@
+---
+import type { BrandLogoId } from "@peal/ui/icons";
+import { brandLogos } from "@peal/ui/icons";
+
+import BrandLogo from "../primitives/brand-logo.astro";
+import SectionFrame from "./section-frame.astro";
+
+export interface Props {
+  label: string;
+  logos: readonly BrandLogoId[];
+}
+
+const { label, logos } = Astro.props;
+---
+
+<SectionFrame>
+  <p class="border-border text-muted-foreground border-b px-gutter py-7 text-center text-[16px] leading-[1.4] tracking-[-0.02em] text-balance">
+    {label}
+  </p>
+  <div class="overflow-hidden">
+    <ul class="-mr-px -mb-px grid grid-cols-5 lg:grid-cols-[repeat(15,minmax(0,1fr))]">
+      {logos.map((logo) => (
+        <li
+          title={brandLogos[logo].name}
+          class="border-border text-muted-foreground hover:text-foreground flex h-[76px] items-center justify-center border-r border-b transition-colors duration-150 lg:h-[88px]"
+        >
+          <BrandLogo logo={logo} size={24} label />
+        </li>
+      ))}
+    </ul>
+  </div>
+</SectionFrame>

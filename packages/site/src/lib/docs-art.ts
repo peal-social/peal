@@ -1,4 +1,15 @@
 import art from "./docs-art.json" with { type: "json" };
+import type { EditorialVisual } from "./site-content.ts";
+
+/** Artwork shown on blog posts and releases, by their `visual` frontmatter. */
+export const editorialArt: Readonly<Record<EditorialVisual, string>> = {
+  ads: "guides/ads",
+  agency: "guides/review-and-approval",
+  mcp: "agent-quickstart",
+  media: "guides/media",
+  publishing: "quickstart",
+  "self-host": "self-hosting",
+};
 
 /** Same ramp and tones as the app's sign-in artwork (`AuthAsciiCanvas.ts`). */
 const GLYPH_RAMP = " ·.:;-~==++***##";
@@ -16,6 +27,8 @@ interface ArtLayer {
 }
 
 const fieldById = new Map<string, string>(Object.entries(art));
+
+export const hasArt = (id: string): boolean => fieldById.has(id);
 
 /**
  * One text layer per tone. Stacked, they form a page's header artwork.

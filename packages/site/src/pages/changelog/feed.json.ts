@@ -13,7 +13,7 @@ export const GET: APIRoute = async () => {
 
   const feed = {
     description:
-      "Product updates for Peal — open-source social scheduling and Meta/Google Ads control plane.",
+      "New releases of Peal, the modern marketing infrastructure for teams and agents.",
     feed_url: `${SITE_ORIGIN}/changelog/feed.json`,
     home_page_url: `${SITE_ORIGIN}/changelog`,
     items: entries.map((entry) => ({
@@ -26,11 +26,11 @@ export const GET: APIRoute = async () => {
         ...entry.data.categories,
         ...entry.data.surfaces,
       ],
-      title: `${entry.data.version} — ${entry.data.title}`,
+      title: `${entry.data.version}: ${entry.data.title}`,
       url: `${SITE_ORIGIN}/changelog/${entry.id}`,
     })),
     language: "en-US",
-    title: "Peal Changelog",
+    title: "Peal changelog",
     version: "https://jsonfeed.org/version/1.1",
   };
 

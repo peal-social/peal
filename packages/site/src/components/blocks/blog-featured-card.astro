@@ -2,8 +2,9 @@
 import { initialsOf } from "@peal/ui/tokens";
 
 import type { BlogPostSummary } from "../../layouts/blog-post-layout.astro";
+import { editorialArt } from "../../lib/docs-art.ts";
 import { formatBlogCategory } from "../../lib/site-content.ts";
-import IsoVisual from "../visuals/iso-visual.astro";
+import AsciiArt from "../primitives/ascii-art.astro";
 import SectionFrame from "./section-frame.astro";
 
 export interface Props {
@@ -32,26 +33,19 @@ const visual = post.visual ?? "publishing";
 const categoryLabel = formatBlogCategory(post.category);
 ---
 
-<SectionFrame borderTop borderBottom={false} corners>
+<SectionFrame borderTop borderBottom={false}>
   <a
     href={`/blog/${post.slug}`}
-    data-iso-hover-target
     class="group focus-visible:ring-peal-blue-accent grid grid-cols-1 transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset min-[75rem]:grid-cols-[550px_1fr]"
   >
     <!-- Left Visual Cell (Monitor 550x440 / 5:4 exact aspect ratio) -->
     <div class="border-border bg-surface-subtle relative flex aspect-[5/4] w-full items-center justify-center overflow-hidden border-b p-8 min-[75rem]:h-[440px] min-[75rem]:w-[550px] min-[75rem]:border-r min-[75rem]:border-b-0">
-      <div
-        aria-hidden="true"
-        class="monitor-grid-bg pointer-events-none absolute inset-0 opacity-60 transition-opacity duration-150 group-hover:opacity-85"
-      ></div>
 
-      <div class="relative z-[1] w-full max-w-[400px]">
-        <IsoVisual visual={visual} />
-      </div>
+      <AsciiArt art={editorialArt[visual]} size="clamp(6.5px, 1.9vw, 10px)" />
     </div>
 
     <!-- Right Editorial Details (Monitor p-10 / gap-10 vertically centered) -->
-    <div class="flex flex-col justify-center gap-8 p-8 sm:gap-10 sm:p-10">
+    <div class="flex flex-col justify-center gap-8 p-gutter sm:gap-10">
       <div class="flex flex-wrap items-center gap-2.5 text-[16px] leading-[1.5] font-normal tracking-[-0.02em] tabular-nums">
         <time
           datetime={post.publishedAt.toISOString().slice(0, 10)}

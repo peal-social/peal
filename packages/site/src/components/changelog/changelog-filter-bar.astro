@@ -34,7 +34,7 @@ const SURFACE_LABELS = new Map<string, string>([
   ["cli", "CLI"],
   ["mcp", "MCP"],
   ["sdk", "SDK"],
-  ["self-host", "Self-Host"],
+  ["self-host", "Self-hosting"],
 ]);
 
 const formatLabel = (
@@ -62,7 +62,7 @@ const {
 const releaseNoun = totalCount === 1 ? "release" : "releases";
 
 const pillClasses = cn(
-  "inline-flex h-[31px] shrink-0 cursor-pointer items-center rounded-full px-3 py-2 text-[15px] leading-none font-medium tracking-[-0.02em] whitespace-nowrap transition-colors duration-150 select-none",
+  "tap inline-flex h-[31px] shrink-0 cursor-pointer items-center rounded-full px-3 py-2 text-[15px] leading-none font-medium tracking-[-0.02em] whitespace-nowrap transition-colors duration-150 select-none",
   "text-muted-foreground hover:text-foreground",
   "aria-pressed:bg-surface-pill aria-pressed:text-foreground",
   "focus-visible:ring-peal-blue-accent focus-visible:ring-2 focus-visible:outline-none"
@@ -83,7 +83,7 @@ const pillClasses = cn(
           role="group"
           aria-label="Filter releases by change type"
           data-slot="tabs-list"
-          class="flex flex-wrap items-center gap-1"
+          class="flex flex-wrap items-center gap-x-1 gap-y-2"
         >
           <button
             type="button"
@@ -116,7 +116,7 @@ const pillClasses = cn(
           role="group"
           aria-label="Filter releases by product surface"
           data-slot="tabs-list"
-          class="flex flex-wrap items-center gap-1"
+          class="flex flex-wrap items-center gap-x-1 gap-y-2"
         >
           <button
             type="button"
@@ -155,7 +155,7 @@ const pillClasses = cn(
         data-slot="button"
         data-filter-reset
         hidden
-        class="bg-surface-pill text-foreground hover:bg-surface-subtle focus-visible:ring-peal-blue-accent inline-flex h-[31px] cursor-pointer items-center gap-1.5 rounded-full px-3 text-[14px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
+        class="tap bg-surface-pill text-foreground hover:bg-surface-subtle focus-visible:ring-peal-blue-accent inline-flex h-[31px] cursor-pointer items-center gap-1.5 rounded-full px-3 text-[14px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
       >
         <Icon name="x" size={14} />
         <span>Clear filters</span>

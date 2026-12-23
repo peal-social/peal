@@ -13,20 +13,20 @@ import {
 
 <BaseLayout
   title="Pricing"
-  description="Flat USD workspace pricing with zero per-seat fees ($0/mo Free, $29/mo Pro, $49/mo Agency, $99/mo Scale) plus $0 forever AGPL-3.0 self-hosting."
+  description="One price per workspace, with unlimited teammates. Start for free, or host Peal yourself at no cost."
 >
   <PageHero
-    title="Pricing"
-    subtitle="Choose a flat USD workspace plan with unlimited seats — or self-host Peal free forever on your own infrastructure. Prices exclude any applicable tax."
-    class="px-[20px] pt-[70px] pb-[30px] sm:px-[30px] sm:pt-[90px] sm:pb-[30px]"
+    compact
+    title="One price for the whole team"
+    subtitle="You pay per workspace, however many people you invite. Prices exclude any applicable tax."
   />
 
   <PricingTiersGrid id="plans" />
 
   <ComparisonTable
     id="compare"
-    title="Compare our plans"
-    mutedTitle="to find the right fit"
+    title="Compare the plans"
+    mutedTitle="side by side"
     columns={planComparisonColumns}
     rows={planComparisonRows}
   />

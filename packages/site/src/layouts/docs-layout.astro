@@ -2,7 +2,6 @@
 import { cn } from "@peal/ui/tokens";
 import { getCollection } from "astro:content";
 
-import CornerNodes from "../components/blocks/corner-nodes.astro";
 import DocsHeader from "../components/docs/docs-header.astro";
 import DocsSidebar from "../components/docs/docs-sidebar.astro";
 import Breadcrumbs from "../components/primitives/breadcrumbs.astro";
@@ -81,23 +80,39 @@ const breadcrumbItems =
 
   <!-- Docs top section tabs & mobile sidebar trigger (aligned to Monitor 1180px rail) -->
   <div class="border-border bg-surface-subtle/60 border-b">
-    <div class="border-border relative mx-auto flex max-w-[1180px] flex-wrap items-center justify-between gap-3 border-x px-4 py-3 sm:px-8">
-      <CornerNodes topLeft={false} topRight={false} bottomLeft bottomRight />
-      <div class="flex min-w-0 items-center gap-3">
+    <div class="border-border relative mx-auto grid max-w-[1180px] grid-cols-[auto_1fr] items-center gap-x-2 gap-y-2 border-x px-gutter py-3 sm:flex sm:justify-between sm:gap-3">
+      <div class="contents sm:flex sm:min-w-0 sm:items-center sm:gap-3">
         <button
           type="button"
           data-slot="button"
           data-docs-drawer-open
           aria-haspopup="dialog"
           aria-controls="peal-docs-drawer"
-          class="border-border bg-surface-subtle text-foreground hover:bg-surface-pill inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-full border px-3 text-xs font-medium transition-colors duration-150 lg:hidden"
+          class="border-border bg-surface-subtle text-foreground hover:bg-surface-pill inline-flex h-10 shrink-0 sm:h-8 cursor-pointer items-center gap-2 rounded-full border px-3 text-xs font-medium transition-colors duration-150 lg:hidden"
         >
           <Icon name="menu" size={14} />
           <span>Docs</span>
         </button>
 
-        <PillNav items={topTabs} ariaLabel="Documentation sections" />
+        <PillNav
+          items={topTabs}
+          ariaLabel="Documentation sections"
+          class="order-last col-span-2 -mx-2 sm:order-none sm:mx-0"
+        />
       </div>
+
+      <button
+        type="button"
+        data-slot="button"
+        data-docs-search-trigger
+        class="border-border bg-background text-muted-foreground hover:border-border-hover hover:text-foreground focus-visible:ring-peal-blue-accent inline-flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-full border px-3 text-xs font-medium tracking-[-0.01em] sm:h-8 transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
+      >
+        <Icon name="search" size={13} />
+        <span>Search docs</span>
+        <kbd aria-hidden="true" class="border-border bg-surface-subtle text-muted-foreground hidden rounded-[4px] border px-1.5 py-0.5 font-mono text-[10px] leading-none sm:inline-block">
+          ⌘K
+        </kbd>
+      </button>
     </div>
   </div>
 
@@ -115,7 +130,7 @@ const breadcrumbItems =
       <DocsSidebar groups={sidebarGroups} currentPath={currentPath} />
     </aside>
 
-    <div class="border-border min-w-0 px-6 py-8 sm:px-8 sm:py-10 lg:border-l">
+    <div class="border-border min-w-0 px-gutter py-8  sm:py-10 lg:border-l">
       <div class={cn("mx-auto", !wide && "max-w-[70ch]")}>
         <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
           <Breadcrumbs items={breadcrumbItems} jsonLd={true} />
@@ -233,5 +248,15 @@ const breadcrumbItems =
         dialog.close();
       });
     }
+  }
+
+  for (const searchButton of document.querySelectorAll<HTMLButtonElement>(
+    "[data-docs-search-trigger]"
+  )) {
+    searchButton.addEventListener("click", () => {
+      window.dispatchEvent(
+        new CustomEvent("peal:open-search", { detail: "docs" })
+      );
+    });
   }
 </script>

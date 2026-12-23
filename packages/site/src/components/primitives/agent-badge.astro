@@ -1,0 +1,50 @@
+---
+import type { BrandLogoId } from "@peal/ui/icons";
+
+import BrandLogo from "./brand-logo.astro";
+
+export type AgentId = Extract<
+  BrandLogoId,
+  "claude" | "cursor" | "grok-bot" | "muse" | "openai"
+>;
+
+export interface Props {
+  agent: AgentId;
+  class?: string;
+  size?: number;
+}
+
+const { agent, class: className, size = 28 } = Astro.props;
+
+/**
+ * Every badge is the same circle, and only the mark has the app's colour. `scale` is how wide the mark
+ * is against the circle: marks are drawn to look the same size, so a solid disc is a little smaller
+ * and a wide, flat squiggle a little larger.
+ */
+const looks: Readonly<
+  Record<AgentId, { readonly scale: number; readonly tone: string }>
+> = {
+  claude: { scale: 0.57, tone: "text-[#d97757]" },
+  cursor: { scale: 0.57, tone: "text-foreground" },
+  "grok-bot": { scale: 0.5, tone: "text-foreground" },
+  muse: { scale: 0.62, tone: "text-[#0064e0]" },
+  openai: { scale: 0.57, tone: "text-foreground" },
+};
+
+const { scale, tone } = looks[agent];
+
+// An even size sits exactly in the middle of an even circle.
+const markSize = Math.round((size * scale) / 2) * 2;
+---
+
+<span
+  aria-hidden="true"
+  class:list={[
+    "bg-background inline-flex shrink-0 items-center justify-center rounded-full inset-ring inset-ring-border",
+    tone,
+    className,
+  ]}
+  style={`width: ${String(size)}px; height: ${String(size)}px`}
+>
+  <BrandLogo logo={agent} size={markSize} />
+</span>

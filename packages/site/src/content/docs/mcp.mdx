@@ -1,6 +1,6 @@
 ---
 title: Connect an agent with MCP
-description: Add Peal to Claude, Cursor, Codex, VS Code, or any other app that supports MCP.
+description: Add Peal to Claude, Cursor, Codex, VS Code, Grok Bot, Muse, or any other app that supports MCP.
 sources:
   - "packages/server/src/mcp/*.ts"
 ---
@@ -59,6 +59,21 @@ Add this to `.vscode/mcp.json`:
     }
   }
 }
+```
+
+## Grok Bot
+
+1. In the Grok Bot app, open **Connect apps** and choose **Add a custom connector** at the bottom.
+2. Enter `Peal` as the name, and set the type to **Remote HTTPS**.
+3. Paste the address as the **Server URL**, then choose **Add plugin**.
+4. Finish signing in to Peal in your browser. If the app shows **Needs auth**, open it and choose **Authenticate**.
+
+## Muse
+
+Muse adds connectors from a chat. Send it this message, then follow the sign-in steps it gives you:
+
+```text
+Set up a custom connector called Peal for the remote MCP server at https://api.peal.social/api/mcp, using streamable HTTP and OAuth sign-in. Then list its tools.
 ```
 
 ## OpenCode

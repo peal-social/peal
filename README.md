@@ -2,21 +2,24 @@
   <img src=".github/logo/peal-mark.svg" alt="Peal" width="64" height="64" />
 </p>
 
-<h1 align="center">Peal</h1>
+<h1 align="center">Turn agents into marketers</h1>
 
 <p align="center">
-  Open-source social media &amp; ads control plane for teams and AI agents—schedule across 8 social networks, manage Meta &amp; Google Ads through one curated MCP/API, and approve every draft post and ad spend change in one click.
+  Peal is the modern marketing infrastructure for teams and agents.
 </p>
 
-## What Peal V2 includes
+## What you can do with Peal
 
-- **8 Social Networks:** LinkedIn (personal + page, first comment, PDF/carousel), X (threads + self-reply), Instagram (feed, carousels, Reels, Stories photo/video, zero re-compression), Facebook Pages, TikTok (Direct Post + Draft/Inbox mode + live visibility verification), YouTube (Shorts + video), Threads, and Bluesky (images + preserved link cards).
-- **Meta Ads & Google Ads (Safety-First):** Unified read-only performance sync with explicit attribution windows and conversion actions (strictly separated from organic metrics), 1-click Meta Post Boost under owner-set spend caps, and a human-approved **Change Sheet** (`current → proposed` diff, rationale, hard spend caps, live verification, and 1-click rollback).
-- **Zero-Login Agency Approvals & Client Connect:** Mobile-first weekly batch review links (`/review/:token`) with reviewer audit trail and zero-password client OAuth connect links (`/connect/:token`).
-- **Curated Developer & AI Surface:** OpenAPI 3.1 REST API, standalone Apache-2.0 TypeScript (`@peal-social/sdk`) & Python (`peal-social`) SDKs generated via Fern, CLI (`@peal-social/cli`), OAuth 2.1 Remote MCP server (17 focused tools), Standard Webhooks (HMAC-SHA256), and Agent Skill (`@peal-social/skills`).
-- **Transparent Flat USD Pricing:** Self-hosted AGPL-3.0 (`$0`, unlimited) · Cloud Free (`$0/mo`, 3 connections) · Cloud Pro (`$29/mo`, 10 connections + Ads) · Cloud Agency (`$49/mo`, 30 connections + Ads + unlimited review/connect links) · Cloud Scale (`$99/mo`, 100 connections + Ads).
+- **Publish to eight networks from one draft.** LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, and Bluesky. Peal checks length, media, and each network's rules while you write.
+- **Manage Meta and Google Ads without surprises.** Accounts start as read-only. Anyone who edits can propose a change, an owner approves it within the limits you set, and Peal confirms it on the ad network. An owner can roll it back.
+- **Give your agent a job.** The MCP server has 17 tools for Claude, Cursor, Codex, VS Code, or any other app that supports MCP. You choose what each agent can do, and some actions always need a person.
+- **Get sign-off from clients.** Send a review link that opens on a phone, without an account. On Agency and Scale, clients can connect their own accounts through a link too.
+- **Build on the API.** Use it from TypeScript, Python, or the command line, and get webhooks when something happens.
+- **Run it yourself.** Peal is open source and installs with Docker Compose as two containers. See [`SELF_HOST.md`](SELF_HOST.md).
 
-## Workspace Layout
+[Start for free](https://app.peal.social/onboarding/welcome) · [Read the docs](https://peal.social/docs) · [See pricing](https://peal.social/pricing)
+
+## Workspace layout
 
 Flattened 14-package Bun workspace orchestrated with Vite+ (`vp`), Effect 4, Alchemy (`@alchemy.run/*`), and distilled (`@distilled.cloud/*`):
 
@@ -37,7 +40,7 @@ Flattened 14-package Bun workspace orchestrated with Vite+ (`vp`), Effect 4, Alc
 | [`packages/oxlint`](packages/oxlint) | [AGPL-3.0-only](LICENSE)                         | Custom Effect and Effect UI Oxlint JS plugins (`@peal/oxlint`; see [`NOTICE`](NOTICE))                                                                                                                                                 |
 | [`packages/utils`](packages/utils)   | [AGPL-3.0-only](LICENSE)                         | Shared repo-wide tooling, docs generator, drift gates, PR artifacts, and repository invariant tests                                                                                                                                    |
 
-## Quick Verification
+## Quick verification
 
 ```sh
 bun install

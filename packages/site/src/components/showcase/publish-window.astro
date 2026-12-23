@@ -1,0 +1,359 @@
+---
+import {
+  formatInteger,
+  formatUsdCents,
+  measureText,
+  platformRules,
+  socialPlatformMeta,
+  xApiCostCents,
+  xLinksIn,
+} from "@peal/ui/marketing";
+
+import type { NorthstarPerson } from "../../lib/northstar.ts";
+import { northstarPeople, northstarPhotos } from "../../lib/northstar.ts";
+import FeatureAppWindow from "../blocks/feature-app-window.astro";
+import Avatar from "../primitives/avatar.astro";
+import BrandLogo from "../primitives/brand-logo.astro";
+
+type Platform = keyof typeof platformRules;
+
+type RowTone = "gate" | "ok" | "warn";
+
+interface RowStatus {
+  readonly detail: string;
+  readonly label: string;
+  readonly tone: RowTone;
+}
+
+interface Scenario {
+  readonly action?: { readonly label: string; readonly note: string };
+  readonly id: string;
+  readonly label: string;
+  readonly photo: string;
+  readonly platforms: readonly Platform[];
+  readonly readyNote: string;
+  readonly text: string;
+  readonly writer: NorthstarPerson | "agent";
+}
+
+const linkPostCost = formatUsdCents(xApiCostCents.linkPost);
+
+const scenarios: readonly Scenario[] = [
+  {
+    id: "launch",
+    label: "A launch post",
+    photo: northstarPhotos.bag,
+    writer: "june",
+    platforms: ["linkedin", "x", "threads", "bluesky"],
+    readyNote: "Ready on all four networks",
+    text: "Our winter blend is back. Toasted hazelnut, dark chocolate, and a little smoke. In stores from Monday.",
+  },
+  {
+    action: {
+      label: "Remove links for X",
+      note: "X is holding this post back",
+    },
+    id: "link",
+    label: "A post with a link",
+    photo: northstarPhotos.window,
+    writer: "anika",
+    platforms: ["linkedin", "x", "threads", "bluesky"],
+    readyNote: "X gets a version without the link",
+    text: "Our winter blend is back, and it won't last long. Order yours before Monday: https://example.com/winter",
+  },
+  {
+    action: {
+      label: "Approve",
+      note: "Your agent wrote this one",
+    },
+    id: "youtube",
+    label: "A video from an agent",
+    photo: northstarPhotos.roastery,
+    writer: "agent",
+    platforms: ["youtube", "instagram", "tiktok", "linkedin"],
+    readyNote: "Approved, ready to schedule",
+    text: "How we roast our winter blend, from green beans to the first cup.",
+  },
+];
+
+/** Uses the counting rules and limits that the app and the API use. */
+const lengthOf = (platform: Platform, text: string): string => {
+  const [limit] = platformRules[platform].textLimits;
+
+  if (limit === undefined) {
+    return "No fixed limit";
+  }
+
+  const unit = limit.unit === "utf8Bytes" ? "bytes" : "characters";
+
+  return `${formatInteger(measureText(text, limit.unit))} / ${formatInteger(limit.maximum)} ${unit}`;
+};
+
+const withoutLinks = (text: string): string => {
+  let result = text;
+
+  for (const link of xLinksIn(text).toReversed()) {
+    result = result.slice(0, link.start) + result.slice(link.end);
+  }
+
+  return result.trim();
+};
+
+const holdStatus = (platform: Platform, text: string): RowStatus => {
+  if (platform === "x" && xLinksIn(text).length > 0) {
+    return {
+      detail: `X charges ${linkPostCost} for a link`,
+      label: "Blocked",
+      tone: "warn",
+    };
+  }
+
+  if (platform === "youtube") {
+    return {
+      detail: "A person approves it first",
+      label: "Needs approval",
+      tone: "gate",
+    };
+  }
+
+  return { detail: lengthOf(platform, text), label: "Ready", tone: "ok" };
+};
+
+const panels = scenarios.map((scenario) => ({
+  ...scenario,
+  initialState: scenario.action === undefined ? "ready" : "hold",
+  rows: scenario.platforms.map((platform) => ({
+    hold: holdStatus(platform, scenario.text),
+    logo: platform,
+    name: socialPlatformMeta[platform].label,
+    ready: {
+      detail: lengthOf(
+        platform,
+        platform === "x" ? withoutLinks(scenario.text) : scenario.text
+      ),
+      label: "Ready",
+      tone: "ok",
+    } satisfies RowStatus,
+  })),
+}));
+
+const toneClass: Readonly<Record<RowTone, string>> = {
+  gate: "border-[#b9a6ff]/40 bg-[#9278f5]/15 text-[#b9a6ff]",
+  ok: "border-[#6c83f3]/35 bg-[#415eee]/15 text-[#8a9df8]",
+  warn: "border-[#ffca00]/45 bg-[#ffca00]/15 text-[#ffca00]",
+};
+---
+
+<FeatureAppWindow
+  align="right"
+  flush
+  url="app.peal.social/publish"
+  workspaceTag="Northstar Coffee"
+>
+  <peal-publish-demo class="block">
+    <div
+      role="tablist"
+      aria-label="Example posts"
+      class="flex flex-wrap gap-1.5 border-b border-[#1c1c1c] px-4 py-3 sm:px-5"
+    >
+      {panels.map((panel, index) => (
+        <button
+          type="button"
+          role="tab"
+          id={`publish-tab-${panel.id}`}
+          aria-controls={`publish-panel-${panel.id}`}
+          aria-selected={index === 0 ? "true" : "false"}
+          tabindex={index === 0 ? 0 : -1}
+          class="peal-demo-tab tap cursor-pointer rounded-full border px-3 py-2.5 text-[12px] leading-none sm:py-1.5 font-medium tracking-[-0.01em] transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-[#6c83f3] focus-visible:outline-none"
+        >
+          {panel.label}
+        </button>
+      ))}
+    </div>
+
+    {panels.map((panel, index) => (
+      <div
+        role="tabpanel"
+        id={`publish-panel-${panel.id}`}
+        aria-labelledby={`publish-tab-${panel.id}`}
+        data-state={panel.initialState}
+        data-initial-state={panel.initialState}
+        hidden={index !== 0}
+      >
+        <div class="flex min-h-[132px] items-start justify-between gap-5 border-b border-[#1c1c1c] bg-[#060608] px-4 py-4 sm:px-5">
+          <div>
+            <p class="flex items-center gap-2 text-[12.5px] leading-none text-[#8a8a8a]">
+              {panel.writer === "agent" ? (
+                <>
+                  <BrandLogo logo="claude" size={16} class="text-[#d97757]" />
+                  Claude
+                </>
+              ) : (
+                <>
+                  <Avatar person={panel.writer} size={22} />
+                  {northstarPeople[panel.writer].name}
+                </>
+              )}
+            </p>
+            <p class="mt-3 max-w-[430px] text-[14px] leading-[1.5] tracking-[-0.01em] text-white">
+              {panel.text}
+            </p>
+          </div>
+          <img
+            src={panel.photo}
+            alt=""
+            width="96"
+            height="96"
+            loading="lazy"
+            decoding="async"
+            class="size-[72px] shrink-0 rounded-[8px] object-cover sm:size-[96px]"
+          />
+        </div>
+
+        <ul class="divide-y divide-[#1c1c1c]">
+          {panel.rows.map((row) => (
+            <li class="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
+              <span class="flex items-center gap-2.5 text-[13px] leading-none font-medium tracking-[-0.01em] text-white">
+                <BrandLogo logo={row.logo} size={14} />
+                {row.name}
+              </span>
+              {([
+                ["hold", row.hold],
+                ["ready scheduled", row.ready],
+              ] as const).map(([states, status]) => (
+                <span data-show={states} class="flex items-center gap-3">
+                  <span class="font-mono text-[11px] leading-none text-[#8a8a8a] tabular-nums">
+                    {status.detail}
+                  </span>
+                  <span
+                    class:list={[
+                      "shrink-0 rounded-full border px-2 py-1 text-[11px] leading-none font-medium",
+                      toneClass[status.tone],
+                    ]}
+                  >
+                    {status.label}
+                  </span>
+                </span>
+              ))}
+            </li>
+          ))}
+        </ul>
+
+        <div class="flex items-center justify-between gap-3 border-t border-[#1c1c1c] px-4 py-4 sm:px-5">
+          <p class="text-[12px] leading-[1.4] tracking-[-0.01em] text-[#8a8a8a]">
+            <span data-show="hold">{panel.action?.note}</span>
+            <span data-show="ready">{panel.readyNote}</span>
+            <span data-show="scheduled">Scheduled for Tuesday at 09:00</span>
+          </p>
+          <button
+            type="button"
+            data-demo-action
+            class="tap shrink-0 cursor-pointer rounded-full bg-white px-4 py-3 text-[12px] sm:px-3.5 sm:py-2 leading-none font-medium tracking-[-0.02em] text-black transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-[#6c83f3] focus-visible:outline-none"
+          >
+            <span data-show="hold">{panel.action?.label}</span>
+            <span data-show="ready">Schedule</span>
+            <span data-show="scheduled">Start again</span>
+          </button>
+        </div>
+      </div>
+    ))}
+
+    <span class="sr-only" aria-live="polite" data-demo-live></span>
+  </peal-publish-demo>
+</FeatureAppWindow>
+
+<style>
+  .peal-demo-tab {
+    border-color: #1c1c1c;
+    background-color: #0d0d0d;
+    color: #8a8a8a;
+  }
+
+  .peal-demo-tab:hover {
+    border-color: #2e2e2e;
+    color: #ffffff;
+  }
+
+  .peal-demo-tab[aria-selected="true"] {
+    border-color: rgb(108 131 243 / 0.5);
+    background-color: rgb(65 94 238 / 0.15);
+    color: #ffffff;
+  }
+
+  [data-state="hold"] [data-show]:not([data-show~="hold"]),
+  [data-state="ready"] [data-show]:not([data-show~="ready"]),
+  [data-state="scheduled"] [data-show]:not([data-show~="scheduled"]) {
+    display: none;
+  }
+</style>
+
+<script>
+  import { setText } from "../../lib/dom.ts";
+  import { wireTabList } from "../../lib/tab-list.ts";
+
+  const NEXT_STATE = new Map([
+    ["hold", "ready"],
+    ["ready", "scheduled"],
+  ]);
+
+  const ANNOUNCEMENT = new Map([
+    ["ready", "Ready to schedule on every network."],
+    ["scheduled", "Scheduled."],
+  ]);
+
+  const INITIAL_STATE = "ready";
+
+  const reset = (panel: HTMLElement): void => {
+    panel.dataset["state"] = panel.dataset["initialState"] ?? INITIAL_STATE;
+  };
+
+  /** Moves the demo one step on, or back to its start after the last one. Says what happened. */
+  const advance = (panel: HTMLElement): string => {
+    const next = NEXT_STATE.get(panel.dataset["state"] ?? INITIAL_STATE);
+
+    if (next === undefined) {
+      reset(panel);
+
+      return "";
+    }
+
+    panel.dataset["state"] = next;
+
+    return ANNOUNCEMENT.get(next) ?? "";
+  };
+
+  class PealPublishDemo extends HTMLElement {
+    private controller: AbortController | null = null;
+
+    connectedCallback(): void {
+      this.controller?.abort();
+      this.controller = new AbortController();
+      const { signal } = this.controller;
+
+      const live = this.querySelector<HTMLElement>("[data-demo-live]");
+
+      wireTabList(this, signal, reset);
+
+      for (const panel of this.querySelectorAll<HTMLElement>(
+        "[role=tabpanel]"
+      )) {
+        panel.querySelector("[data-demo-action]")?.addEventListener(
+          "click",
+          () => {
+            setText(live, advance(panel));
+          },
+          { signal }
+        );
+      }
+    }
+
+    disconnectedCallback(): void {
+      this.controller?.abort();
+      this.controller = null;
+    }
+  }
+
+  if (customElements.get("peal-publish-demo") === undefined) {
+    customElements.define("peal-publish-demo", PealPublishDemo);
+  }
+</script>

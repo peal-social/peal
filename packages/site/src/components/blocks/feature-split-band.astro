@@ -1,16 +1,25 @@
 ---
 import { cn } from "@peal/ui/tokens";
 
+import type { ProductId } from "../../lib/products.ts";
+import { products } from "../../lib/products.ts";
 import Icon from "../primitives/icon.astro";
-import CornerNodes from "./corner-nodes.astro";
+import ProductMark from "../primitives/product-mark.astro";
+
+interface FeaturePoint {
+  readonly description: string;
+  readonly href: string;
+  readonly title: string;
+}
 
 export interface Props {
   align?: "window-right" | "window-left";
   ctaHref?: string;
   ctaLabel?: string;
   description: string;
+  features?: readonly FeaturePoint[];
   id?: string;
-  prism?: 1 | 2 | 3;
+  product?: ProductId;
   title: string;
 }
 
@@ -19,16 +28,11 @@ const {
   ctaHref = "https://app.peal.social/onboarding/welcome",
   ctaLabel = "Start for free",
   description,
+  features = [],
   id,
-  prism = 1,
+  product,
   title,
 } = Astro.props;
-
-const prismClasses: Readonly<Record<1 | 2 | 3, string>> = {
-  1: "monitor-dither-prism-1",
-  2: "monitor-dither-prism-2",
-  3: "monitor-dither-prism-3",
-};
 
 const isWindowLeft = align === "window-left";
 ---
@@ -36,43 +40,43 @@ const isWindowLeft = align === "window-left";
 <div
   id={id}
   class={cn(
-    "border-border relative grid grid-cols-1 border-t min-[810px]:min-h-[500px]",
+    "border-border relative grid grid-cols-1 border-t ",
     isWindowLeft
       ? "min-[810px]:grid-cols-[1fr_360px]"
       : "min-[810px]:grid-cols-[360px_1fr]"
   )}
 >
-  <CornerNodes />
 
-  <!-- Text Column (Monitor 360px column with subtle 70px dashed gridlines and sticky content) -->
+  <!-- Text Column (Monitor 360px column with sticky content) -->
   <div
     class={cn(
-      "border-border relative flex flex-col justify-start overflow-clip px-[30px] py-[60px] min-[810px]:min-h-[500px] min-[810px]:p-[30px]",
+      "border-border relative flex flex-col justify-start overflow-clip px-gutter py-10 min-[810px]:py-[30px]",
       isWindowLeft
-        ? "order-1 border-b min-[810px]:order-2 min-[810px]:border-b-0 min-[810px]:border-l"
-        : "order-1 border-b min-[810px]:border-r min-[810px]:border-b-0"
+        ? "order-1 min-[810px]:order-2 min-[810px]:border-l"
+        : "order-1 min-[810px]:border-r"
     )}
   >
-    <div
-      aria-hidden="true"
-      class="monitor-grid-bg pointer-events-none absolute inset-0 opacity-60"
-    ></div>
-
-    <div class="relative z-[1] max-w-[300px] min-[810px]:sticky min-[810px]:top-[100px]">
-      <div class="space-y-4">
-        <h3 class="text-foreground-soft text-[20px] leading-[1.2] font-medium tracking-[-0.02em]">
+    <div class="relative z-[1] grid gap-x-10 gap-y-5 sm:max-[809px]:grid-cols-2 min-[810px]:sticky min-[810px]:top-[100px] min-[810px]:max-w-[300px]">
+      <div class="space-y-5">
+        {product !== undefined && (
+          <p class="text-foreground flex items-center gap-2.5 text-[15px] leading-none font-medium tracking-[-0.02em]">
+            <ProductMark product={product} />
+            {products[product].name}
+          </p>
+        )}
+        <h2 class="text-foreground text-[28px] leading-[1.15] font-medium tracking-[-0.03em] text-balance">
           {title}
-        </h3>
-        <p class="text-muted-foreground text-[16px] leading-6 font-normal tracking-[-0.02em]">
-          {description}
-        </p>
+        </h2>
       </div>
 
-      <div class="mt-[30px]">
+      <div class="sm:max-[809px]:pt-[46px]">
+        <p class="text-muted-foreground mb-5 text-[16px] leading-6 tracking-[-0.02em] text-pretty">
+          {description}
+        </p>
         <a
           href={ctaHref}
           data-slot="button"
-          class="group/cta text-muted-foreground hover:text-foreground inline-flex h-[30px] items-center gap-1 rounded-sm text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)]"
+          class="group/cta text-muted-foreground hover:text-foreground inline-flex h-9 items-center gap-1 rounded-sm text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)]"
         >
           <span>{ctaLabel}</span>
           <span
@@ -91,25 +95,37 @@ const isWindowLeft = align === "window-left";
     </div>
   </div>
 
-  <!-- Visual Window Stage (Monitor 820px dithered Peal chromatic prism + flush dark app window) -->
+  <!-- Product window, flush with the bottom and outer edge -->
   <div
     class={cn(
-      "relative flex flex-col justify-end overflow-clip",
-      prismClasses[prism],
+      "bg-background relative flex flex-col justify-end overflow-clip",
       isWindowLeft
-        ? "order-2 pt-12 pr-6 pl-0 sm:pt-16 min-[810px]:order-1 min-[810px]:pt-[80px] min-[810px]:pr-8 lg:pt-[100px] lg:pr-[100px]"
-        : prism === 3
-          ? "order-2 pt-12 pr-0 pl-6 sm:pt-16 min-[810px]:pt-[80px] min-[810px]:pl-8 lg:pt-[100px] lg:pl-[100px]"
-          : "order-2 pt-12 pr-0 pl-6 sm:pt-16 min-[810px]:pt-[80px] min-[810px]:pl-8 lg:pt-[100px] lg:pl-[80px]"
+        ? "order-2 pt-0 pr-5 pl-0 sm:pr-gutter min-[810px]:order-1 min-[810px]:pt-10 lg:pr-[80px]"
+        : "order-2 pt-0 pr-0 pl-5 sm:pl-gutter min-[810px]:pt-10 lg:pl-[80px]"
     )}
   >
-    <div
-      aria-hidden="true"
-      class="monitor-dither-mask pointer-events-none absolute inset-0"
-    ></div>
-
     <div class="relative z-[1] w-full">
       <slot name="window" />
     </div>
   </div>
 </div>
+
+{features.length > 0 && (
+  <ul class="border-border grid grid-cols-1 border-t md:grid-cols-3">
+    {features.map((feature) => (
+      <li class="border-border border-b last:border-b-0 md:border-r md:border-b-0 md:last:border-r-0">
+        <a
+          href={feature.href}
+          class="group hover:bg-surface-subtle/50 focus-visible:ring-peal-blue-accent block h-full px-gutter py-5 md:py-[26px] transition-colors duration-200 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+        >
+          <h3 class="text-foreground group-hover:text-peal-blue-accent text-[16px] leading-[1.3] font-medium tracking-[-0.02em] transition-colors duration-150">
+            {feature.title}
+          </h3>
+          <p class="text-muted-foreground mt-1.5 text-[15px] leading-[1.45] tracking-[-0.015em] text-pretty">
+            {feature.description}
+          </p>
+        </a>
+      </li>
+    ))}
+  </ul>
+)}
