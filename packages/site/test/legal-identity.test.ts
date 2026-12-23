@@ -32,7 +32,7 @@ const passesLuhn = (digits: string): boolean => {
   return sum % 10 === 0;
 };
 
-const HTML_ENTITY_RE = /&(?:amp|apos|quot|#39|#x27|nbsp|lt|gt);/gu;
+const HTML_ENTITY_RE = /&(?:amp|apos|quot|#39|#x27|ldquo|rdquo|nbsp|lt|gt);/gu;
 
 const HTML_ENTITY_MAP: ReadonlyMap<string, string> = new Map([
   ["&#39;", "'"],
@@ -40,9 +40,11 @@ const HTML_ENTITY_MAP: ReadonlyMap<string, string> = new Map([
   ["&amp;", "&"],
   ["&apos;", "'"],
   ["&gt;", ">"],
+  ["&ldquo;", "\u201C"],
   ["&lt;", "<"],
   ["&nbsp;", " "],
   ["&quot;", '"'],
+  ["&rdquo;", "\u201D"],
 ]);
 
 const normalizeHtmlText = (html: string): string =>
@@ -114,6 +116,45 @@ describe("@peal/site legal operator identity", () => {
       expect(text, relPath).toContain(legalEntity.vatNumber);
       expect(text, relPath).toContain(legalEntity.phone);
       expect(text, relPath).not.toMatch(/Peal SAS/iu);
+    }
+  });
+
+  it("identifies the Peal app and defines we, us, and our in the opening section of Terms and Privacy Policy", () => {
+    if (!existsSync(path.join(siteRoot, "dist/index.html"))) {
+      return;
+    }
+
+    const docs = [
+      {
+        endHeading: "Who We Are",
+        relPath: "dist/legal/terms-of-service/index.html",
+        startHeading: "Acceptance of Terms",
+      },
+      {
+        endHeading: "Who Is Responsible",
+        relPath: "dist/legal/privacy-policy/index.html",
+        startHeading: "Introduction",
+      },
+    ] as const;
+
+    for (const doc of docs) {
+      const html = readFileSync(path.join(siteRoot, doc.relPath), "utf-8");
+      const text = normalizeHtmlText(html);
+      const startIndex = text.lastIndexOf(doc.startHeading);
+      const endIndex = text.lastIndexOf(doc.endHeading);
+
+      expect(startIndex, doc.relPath).toBeGreaterThan(-1);
+      expect(endIndex, doc.relPath).toBeGreaterThan(startIndex);
+
+      const opening = text.slice(startIndex, endIndex);
+
+      expect(opening, doc.relPath).toContain("Peal application");
+      expect(opening, doc.relPath).toMatch(/["\u201C]we,?[\u201D"]/iu);
+      expect(opening, doc.relPath).toMatch(/["\u201C]us,?[\u201D"]/iu);
+      expect(opening, doc.relPath).toMatch(/["\u201C]our,?[\u201D"]/iu);
+      expect(opening, doc.relPath).toContain(legalEntity.name);
+      expect(opening, doc.relPath).toContain(legalEntity.registeredOffice);
+      expect(opening, doc.relPath).toContain(legalEntity.siren);
     }
   });
 
