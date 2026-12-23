@@ -1,6 +1,7 @@
 // Clones the source of each framework agents rely on, at the version this
-// workspace installs, into .local/references/<name>. Rerun it after an upgrade:
-// a clone whose version no longer matches is replaced.
+// workspace installs, into .local/references/<name> of the main checkout, so
+// every git worktree shares one copy. Rerun it after an upgrade: a clone whose
+// version no longer matches is replaced.
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 
@@ -20,6 +21,24 @@ interface Reference {
 }
 
 const references: readonly Reference[] = [
+  {
+    name: "effect",
+    packageName: "effect",
+    repository: "Effect-TS/effect",
+    tag: (version) => `effect@${version}`,
+  },
+  {
+    name: "alchemy",
+    packageName: "alchemy",
+    repository: "alchemy-run/alchemy",
+    tag: (version) => `v${version}`,
+  },
+  {
+    name: "distilled",
+    packageName: "@distilled.cloud/core",
+    repository: "alchemy-run/distilled",
+    tag: (version) => `v${version}`,
+  },
   {
     name: "drizzle-orm",
     packageName: "drizzle-orm",
@@ -64,7 +83,16 @@ const references: readonly Reference[] = [
 ];
 
 const root = REPO_ROOT;
-const target = path.join(root, ".local", "references");
+
+// The common git directory is the main checkout's .git, from any worktree.
+const commonGitDirectory =
+  await $`git -C ${root} rev-parse --path-format=absolute --git-common-dir`.text();
+
+const target = path.join(
+  path.dirname(commonGitDirectory.trim()),
+  ".local",
+  "references"
+);
 
 const decodeManifest = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Struct({ version: Schema.String }))

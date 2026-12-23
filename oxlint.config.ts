@@ -149,14 +149,14 @@ const replaced: readonly (readonly [
   ],
 ];
 
-const reposBan = {
-  group: ["**/.repos/**", ".repos/**"],
+const referencesBan = {
+  group: ["**/.local/**", ".local/**"],
   message:
-    "Vendored repositories under .repos/ are read-only reference material; import from package dependencies.",
+    "Clones under .local/references/ are read-only reference material; import from package dependencies.",
 };
 
 const replacedScopes = [
-  reposBan,
+  referencesBan,
   {
     group: ["@ui-sdk/*"],
     message:
@@ -244,7 +244,7 @@ export default defineConfig({
         ...antiSlop.rules,
         ...cloudflareStrictRules,
         "no-restricted-globals": ["error", reflectBan],
-        "no-restricted-imports": ["error", { patterns: [reposBan] }],
+        "no-restricted-imports": ["error", { patterns: [referencesBan] }],
         // Effect's `Schema.TaggedError<Self>()(...)` factory is not a `new Error`.
         "unicorn/throw-new-error": "off",
       },

@@ -25,7 +25,6 @@
     "fern:check": "bun run --cwd packages/sdk fern:check",
     "pr:artifacts": "bun packages/utils/src/generate-pr-artifacts.ts",
     "references": "bun packages/utils/src/references.ts",
-    "subtrees": "bun packages/utils/src/subtrees.ts",
     "fmt": "bun fmt --no-script --config=oxfmt.config.ts",
     "fmt:check": "bun fmt --no-script --config=oxfmt.config.ts --check",
     "lint": "effect-tsgo --tsrs-lint oxlint --deny-warnings",

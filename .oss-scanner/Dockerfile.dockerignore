@@ -16,7 +16,6 @@
 **/.venv
 .e2e
 .local
-.repos
 .trail
 **/.env*
 **/*.pem

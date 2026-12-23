@@ -23,7 +23,7 @@ Untrusted input enters through:
 - **Most important**: `packages/server/src/` (especially `auth/`, `http/`, `outbound/`, `mcp/`, `media/`, `billing/`, `backup/`, `workers/`, and `adapters/`), `packages/domain/src/` (especially `shared/Authorization.ts`, `access/`, `accounts/`, `ads/`, `billing/`, `publishing/`, `reviews/`), `packages/shared/src/` (schemas, webhook verification, post/media validation), `packages/app/src/`, `packages/cli/src/`, and `packages/emails/src/`.
 - **Less important (still in scope)**: `packages/ui/src/` (shared UI primitives and Astro marketing blocks), `packages/site/` (documentation and marketing site), `packages/sdk/` (OpenAPI exporter and contract checks), and `packages/skills/` (agent skill manifests).
 - **Out of scope**:
-  - `.repos/` (read-only vendored reference repositories, never shipped or imported by workspace packages) and `.trail/`.
+  - `.trail/`.
   - Internal build/lint/test tooling (`packages/oxlint/`, `packages/utils/`, `packages/e2e/`) and deployment definitions (`packages/stacks/`).
   - Test fixtures, synthetic examples, and sample code (as noted in `SECURITY.md`).
   - Vulnerabilities residing exclusively in third-party dependencies unless Peal code makes them specifically reachable or misconfigures them.

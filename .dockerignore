@@ -18,7 +18,6 @@
 .e2e
 .local
 .claude
-.repos
 .trail
 packages/sdk/fern
 

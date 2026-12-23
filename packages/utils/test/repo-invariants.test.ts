@@ -61,7 +61,6 @@ const walkFiles = (
     ".cache",
     ".git",
     ".local",
-    ".repos",
     ".trail",
     ".vite",
     ".vp",
@@ -481,7 +480,7 @@ describe("code quality, UI, and HTML safety invariants", () => {
     expect(emailViolations).toStrictEqual([]);
   });
 
-  it("keeps root free of .env.example and keeps packages free of .repos imports", () => {
+  it("keeps root free of .env.example and keeps packages free of .local imports", () => {
     expect(existsSync(path.join(repoRoot, ".env.example"))).toBe(false);
 
     const repoImports: string[] = [];
@@ -491,7 +490,7 @@ describe("code quality, UI, and HTML safety invariants", () => {
       ".tsx",
       ".astro",
     ])) {
-      if (/from\s+["'][^"']*\.repos\//u.test(readFileSync(file, "utf-8"))) {
+      if (/from\s+["'][^"']*\.local\//u.test(readFileSync(file, "utf-8"))) {
         repoImports.push(path.relative(repoRoot, file));
       }
     }

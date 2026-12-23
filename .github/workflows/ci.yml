@@ -252,9 +252,9 @@ jobs:
     permissions:
       contents: read
     steps:
-      # Cone-mode sparse checkout (all top-level dirs except `.repos` and `.trail`):
+      # Cone-mode sparse checkout (all top-level dirs except `.trail`):
       # `fallow audit --base` inspects `core.sparseCheckoutCone` and falls back to
-      # streaming 40k+ `.repos/` blobs via `git cat-file --batch` under non-cone
+      # streaming every excluded blob via `git cat-file --batch` under non-cone
       # negation patterns, timing out blobless clones.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -22,10 +22,15 @@ carries its own licence, which applies to it instead:
   The external SDK repositories generated from packages/sdk/fern/
   (peal-social/peal-typescript-sdk and peal-social/peal-python-sdk) are
   licensed under the Apache License, Version 2.0 as well.
-- .repos/vendor: the sources of other projects, kept to be read, each under
-  its own licence.
 - .agents/skills/effect and .agents/skills/tear: third-party agent skills
   vendored under the MIT License, in each folder's LICENSE.
+- .agents/skills/alchemy-domain, .agents/skills/alchemy-provider,
+  .agents/skills/distilled-sdk, .agents/skills/distilled-sdk-patch and
+  .agents/skills/distilled-sdk-update: third-party agent skills copied from
+  https://github.com/alchemy-run/alchemy and
+  https://github.com/alchemy-run/distilled under the Apache License,
+  Version 2.0, in each folder's LICENSE, with its NOTICE. Relative links to
+  files outside a skill's folder were changed to point at those repositories.
 - .agents/traits and packages/oxlint/src: reusable Effect and Effect UI traits
   and Oxlint plugins copied from https://github.com/devinjameson/effect-traits
   at commit b85cebcae094f12fb21252d480bb024a2ad29349.

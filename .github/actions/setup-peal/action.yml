@@ -3,7 +3,7 @@ description: >-
   Installs Node 26 and the repo's pinned Bun version, optionally runs
   `bun install`, and optionally restores the Vite+ task cache. Callers must
   run `actions/checkout` (with `persist-credentials: false`, `filter: blob:none`,
-  and cone-mode `sparse-checkout` excluding `.repos` and `.trail`) beforehand
+  and cone-mode `sparse-checkout` excluding `.trail`) beforehand
   and keep any `actions/cache/save` step gated on `refs/heads/main`.
 
 inputs:
