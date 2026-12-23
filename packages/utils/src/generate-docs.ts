@@ -522,7 +522,7 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
     {
       defaultDisplay: "—",
       purpose:
-        "Optional Stripe Billing Portal Configuration ID (`bpc_...`) used when a subscriber switches to the Agency plan. It must list the Agency price.",
+        "Optional Stripe Billing Portal Configuration ID (`bpc_...`) used when a subscriber switches to the Agency plan. It must list the Agency price and use the `always_invoice` proration behavior, so an upgrade is paid when it starts.",
       requiredDisplay: "No",
       section: "integrations",
     },
@@ -532,7 +532,7 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
     {
       defaultDisplay: "—",
       purpose:
-        "Optional Stripe Billing Portal Configuration ID (`bpc_...`) used when a subscriber switches to the Pro plan. It must list the Pro price.",
+        "Optional Stripe Billing Portal Configuration ID (`bpc_...`) used when a subscriber switches to the Pro plan. It must list the Pro price and use the `always_invoice` proration behavior, so an upgrade is paid when it starts.",
       requiredDisplay: "No",
       section: "integrations",
     },
@@ -542,7 +542,7 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
     {
       defaultDisplay: "—",
       purpose:
-        "Optional Stripe Billing Portal Configuration ID (`bpc_...`) used when a subscriber switches to the Scale plan. It must list the Scale price.",
+        "Optional Stripe Billing Portal Configuration ID (`bpc_...`) used when a subscriber switches to the Scale plan. It must list the Scale price and use the `always_invoice` proration behavior, so an upgrade is paid when it starts.",
       requiredDisplay: "No",
       section: "integrations",
     },
