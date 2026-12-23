@@ -19,6 +19,12 @@ export const maxMediaPerPost = 35;
 /** Maximum follow-up parts after the first part (25 parts total). */
 export const maxFollowUps = 24;
 
+/** Maximum parts of one post: the first part and its follow-ups. */
+export const maxPostParts = maxFollowUps + 1;
+
+/** Maximum accounts one post is sent to. */
+export const maxPostTargets = 100;
+
 /** Maximum delay before a follow-up part, in seconds (24 hours). */
 export const maxPartDelaySeconds = 86_400;
 
@@ -999,20 +1005,11 @@ const trimTrailingUrlPunct = (raw: string): string => {
   return end === raw.length ? raw : raw.slice(0, end);
 };
 
-const hasOverlappingFacet = (
-  facets: readonly BlueskyFacet[],
-  byteStart: number,
-  byteEnd: number,
-): boolean =>
-  facets.some(
-    (existing) => byteStart < existing.index.byteEnd && byteEnd > existing.index.byteStart,
-  );
-
 const appendFacetMatches = (
   text: string,
   pattern: RegExp,
   facets: BlueskyFacet[],
-  checkOverlap: boolean,
+  links: readonly BlueskyFacet[],
   buildFacet: (
     match: RegExpExecArray,
     byteStart: number,
@@ -1020,6 +1017,8 @@ const appendFacetMatches = (
 ): void => {
   let lastCharIdx = 0;
   let lastByteOffset = 0;
+  // Links and matches both come in text order, so one pass over the links finds overlaps.
+  let linkIdx = 0;
 
   for (const match of text.matchAll(pattern)) {
     const idx = match.index;
@@ -1033,7 +1032,13 @@ const appendFacetMatches = (
       continue;
     }
 
-    if (checkOverlap && hasOverlappingFacet(facets, lastByteOffset, built.byteEnd)) {
+    let link = links[linkIdx];
+    while (link !== undefined && link.index.byteEnd <= lastByteOffset) {
+      linkIdx += 1;
+      link = links[linkIdx];
+    }
+
+    if (link !== undefined && link.index.byteStart < built.byteEnd) {
       continue;
     }
 
@@ -1062,7 +1067,7 @@ export const extractBlueskyFacets = (
   const facets: BlueskyFacet[] = [];
 
   if (hasHttp) {
-    appendFacetMatches(text, BSKY_URL_RE, facets, false, (match, byteStart) => {
+    appendFacetMatches(text, BSKY_URL_RE, facets, [], (match, byteStart) => {
       const uri = trimTrailingUrlPunct(match[0]);
 
       return uri.length === 0
@@ -1074,8 +1079,10 @@ export const extractBlueskyFacets = (
     });
   }
 
+  const links = [...facets];
+
   if (hasHash) {
-    appendFacetMatches(text, BSKY_TAG_RE, facets, true, (match, byteStart) => {
+    appendFacetMatches(text, BSKY_TAG_RE, facets, links, (match, byteStart) => {
       const tag = match[1];
 
       return tag === undefined || tag.length === 0 || tag.length > 64
@@ -1088,7 +1095,7 @@ export const extractBlueskyFacets = (
   }
 
   if (hasAt && resolvedMentions !== undefined) {
-    appendFacetMatches(text, BSKY_MENTION_RE, facets, true, (match, byteStart) => {
+    appendFacetMatches(text, BSKY_MENTION_RE, facets, links, (match, byteStart) => {
       const handle = match[1]?.toLowerCase();
       const did = handle === undefined ? undefined : resolvedMentions[handle];
 
