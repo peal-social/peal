@@ -174,6 +174,22 @@ const pairCreds = (
     ? { clientId: idOpt.value, clientSecret: Redacted.value(secretOpt.value) }
     : null;
 
+/** Client ID of the X app this server signs people in with, when one is configured. */
+export const configuredXClientId = (config: ServerConfig["Service"]): string | null =>
+  Option.getOrNull(config.xClientId);
+
+/**
+ * Whether X bills this server's own app for calls made with a stored token. The app that issued
+ * the token decides, not the one the workspace saved. An unknown issuer counts as this server's.
+ */
+export const isXTokenBilledToServer = (
+  config: ServerConfig["Service"],
+  oauthClientId: string | null | undefined,
+): boolean =>
+  oauthClientId === null ||
+  oauthClientId === undefined ||
+  oauthClientId === configuredXClientId(config);
+
 export const resolveSocialAppCredentials = (
   config: ServerConfig["Service"],
   platform: SocialPlatform,

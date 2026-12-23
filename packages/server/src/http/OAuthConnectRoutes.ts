@@ -64,6 +64,7 @@ import {
   META_GRAPH_API_VERSION,
   OAUTH_STATE_TTL_MS,
   SOCIAL_OAUTH_DESCRIPTORS,
+  configuredXClientId,
   decodeJsonResponse,
   decodeJwtExpiryMs,
   encodeBasicAuth,
@@ -2246,6 +2247,16 @@ export const OAuthConnectRoutes = HttpRouter.use(
         if (clientId.length < 4 || clientSecret.length < 8) {
           return HttpServerResponse.jsonUnsafe(
             { error: "BYO X App requires a valid clientId and clientSecret" },
+            { status: 400 },
+          );
+        }
+
+        if (clientId === configuredXClientId(config)) {
+          return HttpServerResponse.jsonUnsafe(
+            {
+              error:
+                "This Client ID belongs to the X app Peal already uses. Enter the one from an app in your own X developer account.",
+            },
             { status: 400 },
           );
         }

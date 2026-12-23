@@ -4202,7 +4202,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
   );
 
   it.live(
-    "blocks Cloud byoApp X publishing when account token was issued by platform app, while keeping legacy NULL and self-hosted publishing unaffected (BYO X cost leak closure)",
+    "blocks Cloud byoApp X publishing when account token was issued by platform app, or by an unknown one, while keeping self-hosted publishing unaffected (BYO X cost leak closure)",
     () =>
       Effect.scoped(
         Effect.gen(function* () {
@@ -4472,7 +4472,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             yield* cloudEnv.runtime.control.drain;
             expect((yield* Ref.get(xPublishCalls)).length).toBe(1);
 
-            // 2. Legacy NULL oauthClientId on Cloud byoApp keeps today's behavior
+            // 2. NULL oauthClientId on Cloud byoApp: the issuing app is unknown, so nothing is published
             const accNull = SocialAccountId.make("soc_x_cost_null");
             yield* connectX({
               accountId: accNull,
@@ -4509,7 +4509,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             yield* cloudEnv.runtime.control.drain;
             yield* runPostDispatchOnce();
             yield* cloudEnv.runtime.control.drain;
-            expect((yield* Ref.get(xPublishCalls)).length).toBe(2);
+            expect((yield* Ref.get(xPublishCalls)).length).toBe(1);
           }).pipe(Effect.provide(cloudEnv.appLayer));
 
           // 3. Self-hosted workspace is unaffected even if token oauthClientId differs from BYO app
@@ -4640,7 +4640,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             yield* selfHostedEnv.runtime.control.drain;
             yield* runPostDispatchOnce();
             yield* selfHostedEnv.runtime.control.drain;
-            expect((yield* Ref.get(xPublishCalls)).length).toBe(3);
+            expect((yield* Ref.get(xPublishCalls)).length).toBe(2);
           }).pipe(Effect.provide(selfHostedEnv.appLayer));
         }),
       ),
