@@ -51,6 +51,7 @@ import {
   allocateWorkspaceHydration,
   AppMessage,
   assignRelativeRedirectIfSafe,
+  confirmWhileSignedInNotice,
   currentBrowserRelativePath,
   defaultNotifications,
   isLiveMutating,
@@ -409,7 +410,9 @@ export const authHandlers = {
         ...($.model.authStatus === "checking" || $.model.authStatus === "error"
           ? {
               authEmail: $.model.authEmail,
+              authError: $.model.authError,
               authName: $.model.authName,
+              authNotice: $.model.authNotice,
               authPassword: $.model.authPassword,
               authSamlDomain: $.model.authSamlDomain,
             }
@@ -439,6 +442,35 @@ export const authHandlers = {
 
     const resolvedName = name ?? email ?? "Member";
     const resolvedEmail = email ?? "";
+
+    // The link still needs the password of the new account, so this browser's own account waits.
+    if ($.model.route._tag === "Login" && $.model.route.search.confirm === "email") {
+      return $.evolve({
+        authNotice: confirmWhileSignedInNotice(resolvedEmail),
+        authStatus: "unauthenticated" as const,
+        githubAuthEnabled: githubEnabled,
+        googleAuthEnabled: googleEnabled,
+        oauthProviders,
+        serverBillingEnabled: billingEnabled,
+        sessionError: null,
+      });
+    }
+
+    // Someone signed in never sees the sign-in page, where this message would otherwise show.
+    const signInReplyPatch =
+      $.model.authStatus !== "authenticated" && $.model.authError !== null
+        ? {
+            authError: null,
+            nextSeq: $.model.nextSeq + 1,
+            toasts: appendToast(
+              $.model.toasts,
+              $.model.nextSeq,
+              `You're signed in as ${resolvedEmail}`,
+              "info",
+              $.model.authError,
+            ),
+          }
+        : {};
     const nextAvatar = initialsOf(resolvedName);
     const mergedWorkspaces = workspaces.map((incoming) =>
       mergeHydratedWorkspace(
@@ -475,6 +507,7 @@ export const authHandlers = {
     ) {
       return $.evolve({
         ...consentSwitchPatch,
+        ...signInReplyPatch,
         acctAvatarDraft: nextAvatar,
         acctEmailDraft: resolvedEmail,
         acctNameDraft: resolvedName,
@@ -525,6 +558,7 @@ export const authHandlers = {
 
       const state = $.evolve({
         ...consentSwitchPatch,
+        ...signInReplyPatch,
         acctAvatarDraft: nextAvatar,
         acctDefaultWorkspaceDraft: "",
         acctEmailDraft: resolvedEmail,
@@ -626,6 +660,7 @@ export const authHandlers = {
 
     const nextState = $.evolve({
       ...consentSwitchPatch,
+      ...signInReplyPatch,
       acctAvatarDraft: nextAvatar,
       acctDefaultWorkspaceDraft: resolvedDefaultSlug,
       acctEmailDraft: resolvedEmail,
@@ -855,6 +890,7 @@ export const authHandlers = {
         authSubmitting: false,
         authTwoFactorCode: "",
         authTwoFactorRequired: true,
+        authTwoFactorTrustDevice: false,
       });
     }
 
@@ -1672,6 +1708,7 @@ export const authHandlers = {
         ...($.model.pendingOAuthQuery.length > 0
           ? { pendingOAuthQuery: $.model.pendingOAuthQuery }
           : {}),
+        trustDevice: $.model.authTwoFactorTrustDevice,
         useBackupCode: $.model.authTwoFactorUseBackup,
       }).pipe(
         Command.map((res) =>
@@ -1880,4 +1917,7 @@ export const authHandlers = {
       authTwoFactorCode: "",
       authTwoFactorUseBackup: !$.model.authTwoFactorUseBackup,
     }),
+
+  ToggledTwoFactorTrustDevice: ($: AppUpdate<"ToggledTwoFactorTrustDevice">) =>
+    $.evolve({ authTwoFactorTrustDevice: !$.model.authTwoFactorTrustDevice }),
 };

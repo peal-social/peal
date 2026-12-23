@@ -207,7 +207,7 @@ WHERE created_at >= '<backup-started-at-utc>' AND category IN ('auth', 'keys', '
 ORDER BY created_at;
 ```
 
-API keys, OAuth apps, single sign-on and SCIM settings are in the audit events. Accounts, webhooks, ad writes, members and roles are in the traces. Passwords, sign-in accounts and members removed by SCIM are in neither.
+API keys, OAuth apps, single sign-on and SCIM settings are in the audit events. Accounts, webhooks, ad writes, members and roles are in the traces, with members a directory removed over SCIM. Passwords and sign-in accounts are in neither.
 
 | What you find | What to do |
 | --- | --- |
@@ -253,7 +253,7 @@ UPDATE peal_ad_account_safety SET enable_writes = false WHERE ad_account_id IN (
 DELETE FROM peal_workspace_memberships WHERE workspace_id IN (…);
 ```
 
-The traces do not say which member was removed or changed. They also miss members that SCIM removed. Ask an owner of each workspace still listed for `RemoveMember` or `ChangeMemberRole`, and of each workspace in `peal_enterprise_scim`, and delete its other memberships until they answer. Save those rows first, so you can put back the members they confirm. If the traces are missing too, do this for every workspace, and ask what else they withdrew.
+The traces do not say which member was removed or changed. Ask an owner of each workspace still listed for `RemoveMember` or `ChangeMemberRole`, and of each workspace in `peal_enterprise_scim`, and delete its other memberships until they answer. Save those rows first, so you can put back the members they confirm. If the traces are missing too, do this for every workspace, and ask what else they withdrew.
 
 ## 8. Start Peal and the sidecar
 

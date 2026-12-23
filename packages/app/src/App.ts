@@ -50,6 +50,7 @@ import {
   mapPublicConnectPayload,
   mapPublicReviewPayload,
   readBrowserSearchParams,
+  readSignInReply,
   readInitialSystemDark,
 } from "./app/handlers/shared.ts";
 import { workspaceHandlers } from "./app/handlers/workspace.ts";
@@ -176,6 +177,9 @@ export const App = Html.component({
         ? initialRoute.search.view
         : "list";
 
+    const signInReply = readSignInReply(
+      liveBrowser ? readBrowserSearchParams() : new URLSearchParams(),
+    );
     const pendingOAuthQuery = liveBrowser ? extractPendingOAuthQueryFromWindow() : "";
 
     const initialToasts: {
@@ -252,15 +256,16 @@ export const App = Html.component({
       auditSearch: "",
       auditSort: "newest",
       authEmail: "",
-      authError: null,
+      authError: signInReply.authError,
       authName: "",
-      authNotice: null,
+      authNotice: signInReply.authNotice,
       authPassword: "",
       authSamlDomain: demoMode ? activeWorkspace.samlSso.domain : "",
       authStatus: liveBrowser && !demoMode ? "checking" : "authenticated",
       authSubmitting: false,
       authTwoFactorCode: "",
       authTwoFactorRequired: false,
+      authTwoFactorTrustDevice: false,
       authTwoFactorUseBackup: false,
       blueskyAppPassword: "",
       blueskyIdentifier: "",

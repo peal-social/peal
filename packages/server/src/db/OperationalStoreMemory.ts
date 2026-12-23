@@ -1545,6 +1545,21 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           return { ...state, tokens: next };
         }),
 
+      saveMemberProfile: (record) =>
+        Ref.modify(stateRef, (state) => {
+          const key = membershipKey(record.workspaceId, record.userId);
+          const existing = state.memberships.get(key);
+          const saved =
+            existing === undefined
+              ? record
+              : { ...existing, email: record.email, name: record.name };
+
+          return [
+            { added: existing === undefined, role: saved.role },
+            { ...state, memberships: new Map(state.memberships).set(key, saved) },
+          ] as const;
+        }),
+
       upsertMembership: (record) =>
         Ref.update(stateRef, (state) => {
           const next = new Map(state.memberships);

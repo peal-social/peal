@@ -583,7 +583,7 @@ export const AuthServiceLive: Layer.Layer<AuthService, never, OperationalStore |
                 WorkspaceId.make(memberCtx.membership.workspaceId),
                 UserId.make(sessionResult.userId),
                 memberCtx.membership.role,
-                sessionResult.twoFactorEnabled || memberCtx.membership.mfaEnabled,
+                sessionResult.secondFactorVerified,
                 {
                   email: sessionResult.email,
                   emailVerified: sessionResult.emailVerified,
@@ -594,7 +594,7 @@ export const AuthServiceLive: Layer.Layer<AuthService, never, OperationalStore |
             );
           }
 
-          return person(UserId.make(sessionResult.userId), sessionResult.twoFactorEnabled, {
+          return person(UserId.make(sessionResult.userId), sessionResult.secondFactorVerified, {
             email: sessionResult.email,
             emailVerified: sessionResult.emailVerified,
           });

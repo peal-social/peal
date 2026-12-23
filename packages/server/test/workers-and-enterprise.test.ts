@@ -282,6 +282,10 @@ describe("Better Auth Enterprise, Stripe Webhooks & Full Background Workers", ()
             ),
           );
           expect(samlRes.status).toBe(200);
+          const savedSaml = yield* store.getSamlConfig(workspaceId);
+          if (savedSaml !== null) {
+            yield* store.upsertSamlConfig({ ...savedSaml, domainVerified: true });
+          }
 
           const scimRotateRes = yield* Effect.promise(() =>
             handler(

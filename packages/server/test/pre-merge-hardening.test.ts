@@ -738,7 +738,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(csrfCrossSiteBlocked.status).toBe(403);
 
           const csrfAllowed = yield* req(`/api/enterprise/${wsA}/scim/toggle`, {
-            body: '{"enabled":true}',
+            body: '{"enabled":false}',
             headers: {
               "content-type": "application/json",
               cookie: "better-auth.session_token=hard_owner_a",

@@ -48,8 +48,10 @@ const renderAuthView = (h: Html.H<AppMessage>, model: AppModel) => {
     onSubmitSamlSso: AppMessage.SubmittedSamlSso(),
     onSubmitTwoFactor: AppMessage.SubmittedTwoFactor(),
     onToggleTwoFactorBackup: AppMessage.ToggledTwoFactorBackupMode(),
+    onToggleTwoFactorTrustDevice: AppMessage.ToggledTwoFactorTrustDevice(),
     twoFactorCode: model.authTwoFactorCode,
     twoFactorRequired: model.authTwoFactorRequired,
+    twoFactorTrustDevice: model.authTwoFactorTrustDevice,
     twoFactorUseBackup: model.authTwoFactorUseBackup,
   });
 };
@@ -342,6 +344,11 @@ export const renderStandaloneView = (
 
   if (isLiveBrowserSession() && !model.isDemoMode && model.authStatus === "checking") {
     return wrap(renderSessionLoadingCard(h));
+  }
+
+  // Signed out on a workspace page: the login page is on its way, and there is no workspace to show.
+  if (isLiveBrowserSession() && !model.isDemoMode && model.authStatus === "unauthenticated") {
+    return wrap(renderAuthView(h, model));
   }
 
   if (isLiveBrowserSession() && !model.isDemoMode && model.authStatus === "error") {

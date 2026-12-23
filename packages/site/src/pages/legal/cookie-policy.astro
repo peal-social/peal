@@ -53,14 +53,24 @@ const sections: readonly LegalTocItem[] = [
       <td>5 minutes</td>
     </tr>
     <tr>
+      <td><code>__Secure-better-auth.signup_password</code></td>
+      <td>Holds the password you chose, hashed and encrypted, until you confirm your email address</td>
+      <td>1 hour</td>
+    </tr>
+    <tr>
+      <td><code>__Secure-better-auth.confirm_email</code></td>
+      <td>Remembers that you opened a confirmation link while you enter your password</td>
+      <td>15 minutes</td>
+    </tr>
+    <tr>
       <td><code>__Secure-better-auth.two_factor</code></td>
       <td>Holds a sign-in while you enter your second factor</td>
       <td>10 minutes</td>
     </tr>
     <tr>
       <td><code>__Secure-better-auth.trust_device</code></td>
-      <td>Remembers a device that passed two-factor sign-in</td>
-      <td>30 days</td>
+      <td>Skips the two-factor code on a browser you chose to trust</td>
+      <td>30 days, renewed when you sign in</td>
     </tr>
     <tr>
       <td><code>__Secure-better-auth.session_token.oauth_logout_confirmation</code></td>

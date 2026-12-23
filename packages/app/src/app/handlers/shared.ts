@@ -700,6 +700,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   ToggledScimEnabled: { enabled: Schema.Boolean },
   ToggledTheme: {},
   ToggledTwoFactorBackupMode: {},
+  ToggledTwoFactorTrustDevice: {},
   ToggledUserMenu: {},
   ToggledWebhookActive: { webhookId: Schema.String },
   ToggledWebhookEvent: { eventName: Schema.String },
@@ -779,6 +780,7 @@ export const AppModel = Schema.Struct({
   authSubmitting: Schema.Boolean,
   authTwoFactorCode: Schema.String,
   authTwoFactorRequired: Schema.Boolean,
+  authTwoFactorTrustDevice: Schema.Boolean,
   authTwoFactorUseBackup: Schema.Boolean,
   blueskyAppPassword: Schema.String,
   blueskyIdentifier: Schema.String,
@@ -1151,7 +1153,16 @@ export const currentBrowserRelativePath = (route: AppRoute): string => {
   if (typeof globalThis.window !== "undefined") {
     const { pathname, search } = globalThis.window.location;
     if (isSafeRelativeRedirect(pathname)) {
-      return `${pathname}${search}`;
+      const params = new URLSearchParams(search);
+      if (!params.has("error")) {
+        return `${pathname}${search}`;
+      }
+
+      // The sign-in page already explains this error, so it must not come back after signing in.
+      params.delete("error");
+      const rest = params.toString();
+
+      return rest.length > 0 ? `${pathname}?${rest}` : pathname;
     }
   }
 
@@ -1233,6 +1244,43 @@ export const readBrowserSearchParams = (): URLSearchParams => {
 
   return new URLSearchParams(search);
 };
+
+const signInErrorMessages = new Map([
+  [
+    "INVALID_TOKEN",
+    "This confirmation link isn't valid. Create the account again with the same address and we'll mail you a new one.",
+  ],
+  [
+    "TOKEN_EXPIRED",
+    "This confirmation link has expired. Create the account again with the same address and we'll mail you a new one. If you already confirmed your address, sign in.",
+  ],
+  [
+    "account_not_linked",
+    "This sign-in method isn't connected to your account. Sign in another way, or confirm your email address first. If you need a new confirmation link, create the account again with the same address.",
+  ],
+  [
+    "email_changed_in_directory",
+    "Your address changed in your company's directory. Sign in with your earlier address.",
+  ],
+  ["email_not_verified", "Confirm your email address first. We've sent you a new link."],
+  [
+    "email_outside_saml_domain",
+    "Your email address isn't on the domain your company verified for SAML sign-in.",
+  ],
+]);
+
+/** What a confirmation link or a sign-in provider sent back to the app in its address. */
+export const readSignInReply = (params: URLSearchParams) => ({
+  authError: signInErrorMessages.get(params.get("error") ?? "") ?? null,
+  authNotice:
+    params.get("confirm") === "email"
+      ? "Enter your password to confirm your email address. If you didn't choose one, create the account again with your own."
+      : null,
+});
+
+/** For a link that needs a password, opened while this browser is signed in to another account. */
+export const confirmWhileSignedInNotice = (signedInAs: string): string =>
+  `Your new address isn't confirmed yet, and you're signed in as ${signedInAs}. To confirm the new address, enter it here with its password. If you didn't choose a password, create the account again with your own.`;
 
 export const extractPendingOAuthQueryFromWindow = (): string => {
   const raw = (globalThis.window?.location?.search ?? "").replace(/^\?/u, "");
@@ -1801,6 +1849,7 @@ export const resetSessionStatePatch = (model: AppModel) => ({
   authSubmitting: false,
   authTwoFactorCode: "",
   authTwoFactorRequired: false,
+  authTwoFactorTrustDevice: false,
   authTwoFactorUseBackup: false,
   blueskyAppPassword: "",
   blueskyIdentifier: "",

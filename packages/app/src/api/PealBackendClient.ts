@@ -137,12 +137,19 @@ const EnterpriseBackendApiKeySchema = Schema.Struct({
   scopes: Schema.Array(Schema.String),
 });
 
+const EnterpriseBackendMemberSchema = Schema.Struct({
+  email: Schema.String,
+  id: Schema.String,
+  name: Schema.String,
+});
+
 type EnterpriseBackendApiKey = typeof EnterpriseBackendApiKeySchema.Type;
 
 export const EnterpriseBackendStateSchema = Schema.Struct({
   apiKeys: Schema.optional(Schema.Array(EnterpriseBackendApiKeySchema)),
   auditLogs: Schema.Array(EnterpriseBackendAuditEventSchema),
   developerLogs: Schema.Array(EnterpriseBackendDeveloperLogSchema),
+  members: Schema.optional(Schema.Array(EnterpriseBackendMemberSchema)),
   oauthApps: Schema.Array(EnterpriseBackendOAuthAppSchema),
   saml: EnterpriseBackendSamlSchema,
   scim: EnterpriseBackendScimSchema,
@@ -1335,9 +1342,15 @@ export const signInWithEmailRemote = async (
   return result;
 };
 
+interface TwoFactorVerifyOptions {
+  readonly oauthQuery?: string;
+  /** Skips the code on this browser for 30 days. Off unless the person asks for it. */
+  readonly trustDevice?: boolean;
+}
+
 export const verifyTwoFactorTotpRemote = async (
   code: string,
-  oauthQuery?: string,
+  { oauthQuery, trustDevice = false }: TwoFactorVerifyOptions = {},
 ): Promise<RemoteResult<typeof AuthSignInResponseSchema.Type>> => {
   const trimmedOAuth = oauthQuery?.trim() ?? "";
   const result = await postAuthJson(
@@ -1345,7 +1358,7 @@ export const verifyTwoFactorTotpRemote = async (
     {
       code,
       ...(trimmedOAuth.length > 0 ? { oauth_query: trimmedOAuth } : {}),
-      trustDevice: true,
+      trustDevice,
     },
     AuthSignInResponseSchema,
   );
@@ -1359,7 +1372,7 @@ export const verifyTwoFactorTotpRemote = async (
 
 export const verifyTwoFactorBackupCodeRemote = async (
   code: string,
-  oauthQuery?: string,
+  { oauthQuery, trustDevice = false }: TwoFactorVerifyOptions = {},
 ): Promise<RemoteResult<typeof AuthSignInResponseSchema.Type>> => {
   const trimmedOAuth = oauthQuery?.trim() ?? "";
   const result = await postAuthJson(
@@ -1367,7 +1380,7 @@ export const verifyTwoFactorBackupCodeRemote = async (
     {
       code,
       ...(trimmedOAuth.length > 0 ? { oauth_query: trimmedOAuth } : {}),
-      trustDevice: true,
+      trustDevice,
     },
     AuthSignInResponseSchema,
   );

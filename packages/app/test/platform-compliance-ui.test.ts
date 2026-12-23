@@ -470,8 +470,10 @@ describe("Platform compliance UI and branding invariants", () => {
               onSubmitSamlSso: ProbeMessage.Noop(),
               onSubmitTwoFactor: ProbeMessage.Noop(),
               onToggleTwoFactorBackup: ProbeMessage.Noop(),
+              onToggleTwoFactorTrustDevice: ProbeMessage.Noop(),
               twoFactorCode: "",
               twoFactorRequired: false,
+              twoFactorTrustDevice: false,
               twoFactorUseBackup: false,
             }),
         });

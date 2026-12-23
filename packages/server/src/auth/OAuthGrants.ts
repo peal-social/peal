@@ -240,7 +240,10 @@ type GrantWhere = NonNullable<Parameters<AuthAdapter["deleteMany"]>[0]["where"]>
  * Deletes grants with all their tokens. The consent goes first because it alone decides whether a
  * token works, so access ends even if deleting the token rows then fails.
  */
-export const deleteOAuthGrants = async (adapter: AuthAdapter, where: GrantWhere): Promise<void> => {
+export const deleteOAuthGrants = async (
+  adapter: Pick<AuthAdapter, "deleteMany">,
+  where: GrantWhere,
+): Promise<void> => {
   for (const model of ["oauthConsent", "oauthAccessToken", "oauthRefreshToken"]) {
     await adapter.deleteMany({ model, where });
   }

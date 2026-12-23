@@ -334,6 +334,17 @@ const makeHarness = Effect.fn(function* (databaseUrl: string | null) {
         ),
       );
 
+    const createTeam = Effect.fn(function* (owner: User) {
+      const created = yield* command(owner, "CreateWorkspace", {
+        name: "Synthetic Team",
+        ownerId: owner.id,
+        slug: `team-${suffix}`,
+        timeZone: "UTC",
+      });
+
+      return (yield* json(created, CreatedWorkspaceSchema)).reply.workspaceId;
+    });
+
     /** Stores a grant with working tokens for someone who has no browser session to approve it. */
     const storeGrant = Effect.fn(function* (userId: string, clientId: string, workspaceId: string) {
       const accessToken = randomBytes(24).toString("hex");
@@ -422,6 +433,7 @@ const makeHarness = Effect.fn(function* (databaseUrl: string | null) {
       betterAuth,
       command,
       connect,
+      createTeam,
       consent,
       expectRefreshRefused,
       expectWorkspace,
@@ -533,13 +545,7 @@ const grantSuite = (
         });
         const kept = t.ws("kept");
         yield* t.join(alice, kept, "owner");
-        const created = yield* t.command(owner, "CreateWorkspace", {
-          name: "Synthetic Team",
-          ownerId: owner.id,
-          slug: `team-${kept.slice(-12)}`,
-          timeZone: "UTC",
-        });
-        const { workspaceId: team } = (yield* t.json(created, CreatedWorkspaceSchema)).reply;
+        const team = yield* t.createTeam(owner);
         const joinTeam = Effect.fn(function* (invitationId: string) {
           yield* t.command(owner, "InviteMember", {
             email: alice.email,
@@ -606,8 +612,20 @@ const grantSuite = (
     run((t) =>
       Effect.gen(function* () {
         const owner = yield* t.signUp("owner");
-        const team = t.ws("directory");
-        yield* t.join(owner, team, "owner");
+        const team = yield* t.createTeam(owner);
+        const domain = `${t.ws("directory").replaceAll("_", "-")}.example`;
+        yield* t.store.upsertSamlConfig({
+          acsUrl: "",
+          certificate: "",
+          domain,
+          domainVerified: true,
+          enabled: false,
+          entityId: "",
+          issuer: "",
+          metadataUrl: "",
+          providerId: `peal_${team}`,
+          workspaceId: team,
+        });
         const clientId = yield* t.registerClient("Synthetic Agent");
         const rotated = yield* t.send(`/api/enterprise/${team}/scim/rotate-token`, {
           cookie: owner.cookie,
@@ -615,7 +633,7 @@ const grantSuite = (
         });
         expect(rotated.status).toBe(200);
         const scim = { authorization: `Bearer ${(yield* t.json(rotated, ScimTokenSchema)).token}` };
-        const email = `${t.ws("provisioned")}@peal.example`;
+        const email = `provisioned@${domain}`;
         const created = yield* t.send("/api/auth/scim/v2/Users", {
           body: {
             active: true,
@@ -628,10 +646,10 @@ const grantSuite = (
         });
         expect(created.status).toBe(201);
         const scimUser = yield* t.json(created, ScimUserSchema);
-        const setActive = Effect.fn(function* (active: boolean) {
+        const setEntry = Effect.fn(function* (path: string, value: boolean | string) {
           const res = yield* t.send(`/api/auth/scim/v2/Users/${scimUser.id}`, {
             body: {
-              Operations: [{ op: "replace", path: "active", value: active }],
+              Operations: [{ op: "replace", path, value }],
               schemas: ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
             },
             headers: scim,
@@ -646,20 +664,30 @@ const grantSuite = (
         const tokens = yield* t.storeGrant(memberId, clientId, team);
         yield* t.expectWorkspace(team, tokens.access_token);
         // A sync that changes nothing keeps the grant.
-        yield* setActive(true);
+        yield* setEntry("active", true);
         yield* t.expectWorkspace(team, tokens.access_token);
 
-        yield* setActive(false);
+        yield* setEntry("active", false);
         const remaining = yield* t.grantsAt(owner, `/api/enterprise/${team}/oauth-grants`);
         expect(remaining).toEqual([]);
         const leftBehind = yield* t.storeGrant(memberId, clientId, team);
 
-        yield* setActive(true);
+        yield* setEntry("active", true);
         expect((yield* t.store.getMembership(team, memberId))?.role).toBe("editor");
         for (const old of [tokens, leftBehind]) {
           yield* t.expectWorkspace(null, old.access_token);
           yield* t.expectRefreshRefused(clientId, old.refresh_token);
         }
+
+        // A removal whose operational record was still there when the directory added them back.
+        yield* t.command(owner, "RemoveMember", { userId: memberId, workspaceId: team });
+        yield* t.join({ cookie: "", email, id: memberId }, team, "editor");
+        const survived = yield* t.storeGrant(memberId, clientId, team);
+        yield* t.expectWorkspace(team, survived.access_token);
+        yield* setEntry("displayName", "Added Back");
+        expect((yield* t.store.getMembership(team, memberId))?.role).toBe("editor");
+        yield* t.expectWorkspace(null, survived.access_token);
+        yield* t.expectRefreshRefused(clientId, survived.refresh_token);
       }),
     ),
     20_000,

@@ -19,7 +19,8 @@ describe("Workspace formal SMT proofs (Prove)", () => {
 
         // Honest Prove gaps for `ActiveWorkspaceAlwaysHasOwner` (covered in `Access.story.test.ts`):
         // - `CreateWorkspace` -> `Unknown` (solver cannot evaluate `ownerCount` loop over `Record`).
-        // - `ChangeMemberRole`, `RemoveMember` -> `Unconfirmed` (cannot construct `state.invitations`).
+        // - `ProvisionMember`, `ChangeMemberRole`, `RemoveMember` -> `Unconfirmed` (cannot construct
+        //   `state.invitations`); `ProvisionMember` is covered in `WorkspaceProvisioning.story.test.ts`.
         // - `AcceptInvitation` -> `NotTranslated` (`actor.email.trim()`).
         expect(
           holdsFor(
@@ -40,6 +41,7 @@ describe("Workspace formal SMT proofs (Prove)", () => {
               "RenameWorkspace",
               "InviteMember",
               "RevokeInvitation",
+              "ProvisionMember",
               "ChangeMemberRole",
               "RemoveMember",
               "EraseWorkspace",

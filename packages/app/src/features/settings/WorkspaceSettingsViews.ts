@@ -1844,7 +1844,7 @@ interface WorkspaceSecurityViewOptions<M> {
   readonly workspace: SampleWorkspace;
 }
 
-/** `/:workspace/settings/security` — Inner-bordered SAML SSO, SCIM Directory Sync, and Audit Logs. */
+/** `/:workspace/settings/security` — Inner-bordered SAML SSO, SCIM directory sync, and audit logs. */
 export const WorkspaceSecuritySettingsView = <M>(
   h: Html.H<M>,
   options: WorkspaceSecurityViewOptions<M>,
@@ -2000,6 +2000,11 @@ export const WorkspaceSecuritySettingsView = <M>(
                         variant: "secondary",
                       }),
                   ),
+                  h.p
+                    .class("text-amber-900 dark:text-amber-200")
+                    .children(
+                      "SAML sign-in and directory sync need this record. Peal asks for a new one when the domain, certificate, issuer or entry point changes.",
+                    ),
                   h.div.class("grid grid-cols-1 gap-2 sm:grid-cols-2").children(
                     renderReadonlyCopyField(h, {
                       copied: options.copiedFieldId === "saml-txt-host",
@@ -2050,7 +2055,8 @@ export const WorkspaceSecuritySettingsView = <M>(
             PealSwitch(h, {
               align: "right",
               checked: workspace.samlSso.enabled,
-              label: "Require workspace members to log in with SAML to access this workspace",
+              description: "Members can still sign in with their other methods.",
+              label: "Allow sign-in with SAML",
               name: "saml-enabled",
               onToggle: options.onToggleSamlEnabled,
             }),
@@ -2070,7 +2076,7 @@ export const WorkspaceSecuritySettingsView = <M>(
       ],
       footerHint: (() => {
         if (!hasDomain) {
-          return "Configure and verify a domain to enforce SAML login.";
+          return "Configure and verify a domain to turn on SAML sign-in.";
         }
 
         return domainVerified
@@ -2131,7 +2137,8 @@ export const WorkspaceSecuritySettingsView = <M>(
           ),
         ),
       ],
-      description: "Automatically provision and deprovision users from your identity provider.",
+      description:
+        "Automatically provision and deprovision users from your identity provider. Needs a verified company SSO domain.",
       footerAction: [
         PealButton(h, {
           children: ["Rotate token"],

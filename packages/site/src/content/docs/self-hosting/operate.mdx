@@ -63,11 +63,12 @@ docker compose up -d postgres
 docker compose exec -T postgres psql -U "${POSTGRES_USER:-peal}" "${POSTGRES_DB:-peal}" < peal-backup-2027-01-12.sql
 ```
 
-**A restore also undoes what you withdrew since the backup.** Removed members, changed passwords, and revoked API keys, OAuth apps, connected agents, review links, and connect links work again. Old single sign-on and SCIM settings come back too. If you withdrew anything since then, or you aren't sure, end all of that access before you start Peal:
+**A restore also undoes what you withdrew since the backup.** Removed members, changed passwords, browsers that were no longer trusted, and revoked API keys, OAuth apps, connected agents, review links, and connect links work again. Old single sign-on and SCIM settings come back too. If you withdrew anything since then, or you aren't sure, end all of that access before you start Peal:
 
 ```bash
 docker compose exec -T postgres psql -U "${POSTGRES_USER:-peal}" "${POSTGRES_DB:-peal}" <<'SQL'
 DELETE FROM "session";
+DELETE FROM "verification";
 DELETE FROM "oauthAccessToken";
 DELETE FROM "oauthRefreshToken";
 DELETE FROM "oauthConsent";

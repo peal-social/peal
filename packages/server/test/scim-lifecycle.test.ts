@@ -1,0 +1,437 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Schema from "effect/Schema";
+import type { TestBrowser } from "./identity-harness.ts";
+import {
+  APP_URL,
+  makeIdentityApp,
+  makeIdentityProvider,
+  PASSWORD,
+  readJson,
+} from "./identity-harness.ts";
+import { patch, scimWorkspace, userResource } from "./scim-harness.ts";
+
+const postgresUrl = process.env["PEAL_TEST_POSTGRES_URL"];
+
+const SubjectRow = Schema.Struct({ profileSourceId: Schema.NullOr(Schema.String) });
+const LinkClaims = Schema.fromJsonString(Schema.Struct({ exp: Schema.Finite, iat: Schema.Finite }));
+const StateBody = Schema.Struct({
+  members: Schema.Array(
+    Schema.Struct({ email: Schema.String, id: Schema.String, name: Schema.String }),
+  ),
+});
+
+type ScimWorkspace = Effect.Success<ReturnType<typeof scimWorkspace>>;
+
+/** Turns on SAML for the workspace's domain, with an identity provider the test controls. */
+const enableSaml = async ({ app, domain, owner }: ScimWorkspace) => {
+  const idp = makeIdentityProvider(`idp.${domain}`);
+  const saved = await app.putSaml(owner.browser, owner.workspaceId, {
+    ...idp.samlSettings,
+    domain,
+    enabled: true,
+  });
+  await app.publishTxtAndVerify(owner.browser, owner.workspaceId, domain, saved.verificationToken);
+
+  return idp;
+};
+
+/** Every confirmation link Peal mailed to `email`, oldest first. */
+const linksTo = async ({ app }: ScimWorkspace, email: string) =>
+  (await app.sentMail()).flatMap((mail) =>
+    mail.to === email && mail.email.kind === "verifyEmail" ? [mail.email.verifyUrl] : [],
+  );
+
+/** Someone the directory just added, on a server where passwords need a confirmed address. */
+const newPerson = (postgres: string | undefined) =>
+  Effect.gen(function* () {
+    const ws = yield* scimWorkspace(postgres, { nodeEnv: "production" });
+
+    return yield* Effect.promise(async () => {
+      await ws.verifyDomain();
+      const email = `person@${ws.domain}`;
+      const { userId } = await ws.create(await ws.issueToken(), email);
+      const signUp = async (browser: TestBrowser, password: string) => {
+        const res = await browser.send("/api/auth/sign-up/email", {
+          body: { email, name: "Ana", password },
+        });
+        expect(res.status).toBe(200);
+      };
+      const signIn = async (browser: TestBrowser, password: string) =>
+        (await browser.send("/api/auth/sign-in/email", { body: { email, password } })).status;
+      const openLink = async (browser: TestBrowser, link: string | undefined) => {
+        const { pathname, search } = new URL(link ?? "");
+
+        return (await browser.send(`${pathname}${search}`)).headers.get("location");
+      };
+
+      return { ...ws, email, links: () => linksTo(ws, email), openLink, signIn, signUp, userId };
+    });
+  });
+
+const off = patch({ op: "replace", path: "active", value: false });
+
+const suite = (postgres: string | undefined) => {
+  it.live("removes someone whose new directory address belongs to another account", () =>
+    Effect.gen(function* () {
+      const ws = yield* scimWorkspace(postgres);
+      const { app, create, domain, findUser, issueToken, listedMembers, owner, roleOf } = ws;
+      yield* Effect.promise(async () => {
+        await ws.verifyDomain();
+        const token = await issueToken();
+        const updates = [
+          (scimId: string) => app.scim(token, "PATCH", `/Users/${scimId}`, off),
+          (scimId: string, resource: ReturnType<typeof userResource>) =>
+            app.scim(token, "PUT", `/Users/${scimId}`, { ...resource, active: false }),
+        ];
+        for (const [index, deactivate] of updates.entries()) {
+          const email = `person${String(index)}@${domain}`;
+          const { scimId, userId } = await create(token, email);
+          const renamed = userResource(`renamed${String(index)}@${domain}`);
+          const rename = await app.scim(token, "PUT", `/Users/${scimId}`, renamed);
+          expect(rename.status).toBe(200);
+          await app.signUp(renamed.userName);
+
+          // An ordinary update still goes through, and so does the one that removes access.
+          const update = await app.scim(token, "PUT", `/Users/${scimId}`, {
+            ...renamed,
+            displayName: "New Name",
+          });
+          expect(update.status).toBe(200);
+          expect((await app.membershipOf(owner.workspaceId, userId))?.name).toBe("New Name");
+          expect((await deactivate(scimId, renamed)).status).toBe(200);
+          expect(await roleOf(userId)).toBeNull();
+          expect(await listedMembers()).toEqual({ [owner.userId]: "owner" });
+          expect((await findUser(email))?.id).toBe(userId);
+        }
+      });
+    }).pipe(Effect.scoped),
+  );
+
+  it.live(
+    "finishes more parallel writes than there are database connections",
+    () =>
+      Effect.gen(function* () {
+        const { app, domain, issueToken, listedMembers, verifyDomain } =
+          yield* scimWorkspace(postgres);
+        const token = yield* Effect.promise(async () => {
+          await verifyDomain();
+
+          return await issueToken();
+        });
+        const writes = yield* Effect.forEach(
+          Array.from({ length: 24 }, (_, index) => `parallel${String(index)}@${domain}`),
+          (email) => Effect.promise(() => app.scim(token, "POST", "/Users", userResource(email))),
+          { concurrency: "unbounded" },
+        ).pipe(Effect.forkScoped({ startImmediately: true }));
+        const session = yield* Effect.promise(() => app.newBrowser().send("/api/session"));
+        expect(session.status).toBe(200);
+        const answers = yield* Fiber.join(writes);
+        expect(new Set(answers.map((res) => res.status))).toEqual(new Set([201]));
+        const listed = yield* Effect.promise(listedMembers);
+        expect(Object.keys(listed)).toHaveLength(25);
+      }).pipe(Effect.scoped),
+    20_000,
+  );
+
+  it.live("gives owners the name and address of every member, and nobody else", () =>
+    Effect.gen(function* () {
+      const { app, command, create, domain, issueToken, owner, verifyDomain } =
+        yield* scimWorkspace(postgres);
+      yield* Effect.promise(async () => {
+        await verifyDomain();
+        const token = await issueToken();
+        const email = `person@${domain}`;
+        const { userId } = await create(token, email, { displayName: "Ana Synthetic" });
+        const membersSeenBy = async (browser: typeof owner.browser) => {
+          const res = await browser.send(`/api/enterprise/${owner.workspaceId}/state`, {
+            headers: { "x-peal-workspace-id": owner.workspaceId },
+          });
+          expect(res.status).toBe(200);
+
+          return (await readJson(res, StateBody)).members;
+        };
+        expect(await membersSeenBy(owner.browser)).toContainEqual({
+          email,
+          id: userId,
+          name: "Ana Synthetic",
+        });
+
+        const person = app.newBrowser();
+        await app.openVerificationMail(email, person);
+        expect((await person.session()).user?.id).toBe(userId);
+        expect(await membersSeenBy(person)).toEqual([]);
+        await command("ChangeMemberRole", { role: "owner", userId });
+        expect(await membersSeenBy(person)).toHaveLength(2);
+      });
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("mails new people a link, after which SAML signs them in", () =>
+    Effect.gen(function* () {
+      const ws = yield* scimWorkspace(postgres);
+      const { app, create, domain, issueToken, owner } = ws;
+      yield* Effect.promise(async () => {
+        const idp = await enableSaml(ws);
+        const token = await issueToken();
+        const email = `person@${domain}`;
+        const { userId } = await create(token, email);
+        const subject = { email, nameId: "person-1" };
+        const early = app.newBrowser();
+        await idp.signIn(early, owner.workspaceId, subject);
+        expect((await early.session()).authenticated).toBe(false);
+
+        const inbox = app.newBrowser();
+        await app.openVerificationMail(email, inbox);
+        const first = await inbox.session();
+        expect(first.user).toMatchObject({ emailVerified: true, id: userId });
+        expect(first.workspaces.map((item) => item.id)).toEqual([owner.workspaceId]);
+        const later = app.newBrowser();
+        await idp.signIn(later, owner.workspaceId, subject);
+        expect((await later.session()).user?.id).toBe(userId);
+
+        // People often read the mail a day or more after an admin adds them.
+        const { searchParams } = new URL((await linksTo(ws, email))[0] ?? "");
+        const [, claims = ""] = (searchParams.get("token") ?? "").split(".");
+        const { exp, iat } = Schema.decodeSync(LinkClaims)(
+          Buffer.from(claims, "base64url").toString(),
+        );
+        expect(exp - iat).toBe(7 * 24 * 60 * 60);
+
+        // The answer to the directory may leave out everything but the entry's id.
+        const brief = `brief@${domain}`;
+        const path = "/Users?attributes=userName";
+        expect((await app.scim(token, "POST", path, userResource(brief))).status).toBe(201);
+        expect(await linksTo(ws, brief)).toHaveLength(1);
+      });
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("mails someone added as inactive once the directory activates them", () =>
+    Effect.gen(function* () {
+      const ws = yield* scimWorkspace(postgres);
+      const { app, create, domain, issueToken, owner } = ws;
+      yield* Effect.promise(async () => {
+        await ws.verifyDomain();
+        const token = await issueToken();
+        const on = patch({ op: "replace", path: "active", value: true });
+        const starts = [
+          { body: () => on, method: "PATCH", path: "" },
+          { body: userResource, method: "PUT", path: "" },
+          { body: () => on, method: "PATCH", path: "?attributes=userName" },
+        ] as const;
+        for (const [index, start] of starts.entries()) {
+          const email = `late${String(index)}@${domain}`;
+          const { scimId } = await create(token, email, { active: false });
+          const send = (method: "PATCH" | "PUT", body: Schema.JsonObject, query = "") =>
+            app.scim(token, method, `/Users/${scimId}${query}`, body);
+          const update = { ...userResource(email), active: false, displayName: "Not Yet" };
+          expect((await send("PUT", update)).status).toBe(200);
+          expect(await linksTo(ws, email)).toHaveLength(0);
+
+          // An activation that is refused mails nobody.
+          const outside = userResource("late@outside.example");
+          expect((await send("PUT", outside)).status).toBe(403);
+          expect(await linksTo(ws, email)).toHaveLength(0);
+
+          expect((await send(start.method, start.body(email), start.path)).status).toBe(200);
+          expect(await linksTo(ws, email)).toHaveLength(1);
+
+          // Later updates don't mail them again.
+          expect((await send(start.method, start.body(email), start.path)).status).toBe(200);
+          expect((await send("PUT", { ...userResource(email), title: "Lead" })).status).toBe(200);
+          expect(await linksTo(ws, email)).toHaveLength(1);
+
+          const inbox = app.newBrowser();
+          await app.openVerificationMail(email, inbox);
+          expect((await inbox.session()).workspaces.map((item) => item.id)).toEqual([
+            owner.workspaceId,
+          ]);
+
+          // Nor does coming back once their address is confirmed.
+          expect((await send("PATCH", off)).status).toBe(200);
+          expect((await send("PATCH", on)).status).toBe(200);
+          expect(await linksTo(ws, email)).toHaveLength(1);
+        }
+      });
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("creates no second account when SAML asserts a renamed address", () =>
+    Effect.gen(function* () {
+      const ws = yield* scimWorkspace(postgres);
+      const { app, create, domain, findUser, issueToken, owner } = ws;
+      yield* Effect.promise(async () => {
+        const idp = await enableSaml(ws);
+        const token = await issueToken();
+        const { scimId } = await create(token, `person@${domain}`);
+        const renamed = `Renamed@${domain}`;
+        await app.scim(token, "PUT", `/Users/${scimId}`, userResource(renamed));
+
+        const browser = app.newBrowser();
+        const res = await idp.signIn(browser, owner.workspaceId, {
+          email: renamed.toLowerCase(),
+          nameId: "person-1",
+        });
+        expect(res.headers.get("location")).toContain("error=email_changed_in_directory");
+        expect((await browser.session()).authenticated).toBe(false);
+        expect(await findUser(renamed.toLowerCase())).toBeNull();
+      });
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("lets someone from the directory choose a password by signing up", () =>
+    Effect.gen(function* () {
+      const { app, create, domain, issueToken, owner, verifyDomain } = yield* scimWorkspace(
+        postgres,
+        { nodeEnv: "production" },
+      );
+      yield* Effect.promise(async () => {
+        await verifyDomain();
+        const email = `person@${domain}`;
+        const { userId } = await create(await issueToken(), email);
+        const browser = app.newBrowser();
+        const signedUp = await browser.send("/api/auth/sign-up/email", {
+          body: { email, name: "Ana", password: PASSWORD },
+        });
+        expect(signedUp.status).toBe(200);
+        await app.openVerificationMail(email, browser);
+
+        const other = app.newBrowser();
+        const res = await other.send("/api/auth/sign-in/email", {
+          body: { email, password: PASSWORD },
+        });
+        expect(res.status).toBe(200);
+        const session = await other.session();
+        expect(session.user?.id).toBe(userId);
+        expect(session.workspaces.map((item) => item.id)).toEqual([owner.workspaceId]);
+      });
+    }).pipe(Effect.scoped),
+  );
+
+  for (const [mail, which] of [
+    ["the directory's mail", 0],
+    ["the sign-up mail", 1],
+  ] as const) {
+    it.live(`keeps a password chosen elsewhere when ${mail} opens in another browser`, () =>
+      Effect.gen(function* () {
+        const person = yield* newPerson(postgres);
+        const { app, links, openLink, signIn, signUp, userId } = person;
+        yield* Effect.promise(async () => {
+          const laptop = app.newBrowser();
+          await signUp(laptop, PASSWORD);
+          const phone = app.newBrowser();
+          expect(await openLink(phone, (await links())[which])).toBe(
+            `${APP_URL}/login?confirm=email`,
+          );
+          expect((await phone.session()).authenticated).toBe(false);
+          // Nothing is confirmed yet, and only the browser that opened the link can go on.
+          expect(await signIn(laptop, PASSWORD)).toBe(401);
+          expect(await signIn(phone, "NotThePassword!1")).toBe(401);
+
+          expect(await signIn(phone, PASSWORD)).toBe(200);
+          expect((await phone.session()).user).toMatchObject({ emailVerified: true, id: userId });
+          expect(await signIn(laptop, PASSWORD)).toBe(200);
+        });
+      }).pipe(Effect.scoped),
+    );
+  }
+
+  it.live("never lets in a password someone else chose for a person from the directory", () =>
+    Effect.gen(function* () {
+      const { app, links, openLink, signIn, signUp } = yield* newPerson(postgres);
+      yield* Effect.promise(async () => {
+        const stranger = app.newBrowser();
+        await signUp(stranger, "SomeoneElse!2026");
+        const inbox = app.newBrowser();
+        await openLink(inbox, (await links())[0]);
+        expect((await inbox.session()).authenticated).toBe(false);
+
+        // The page says what to do: create the account with your own password.
+        await signUp(inbox, PASSWORD);
+        await signUp(stranger, "SomeoneElse!2026");
+        await openLink(inbox, (await links()).at(-1));
+        expect((await inbox.session()).user?.emailVerified).toBe(true);
+        expect(await signIn(stranger, "SomeoneElse!2026")).toBe(401);
+        expect(await signIn(app.newBrowser(), PASSWORD)).toBe(200);
+      });
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("confirms from the directory's mail alone once a sign-up was left unfinished", () =>
+    Effect.gen(function* () {
+      const { app, links, openLink, signIn, signUp, userId } = yield* newPerson(postgres);
+      yield* Effect.promise(async () => {
+        const stranger = app.newBrowser();
+        await signUp(stranger, "SomeoneElse!2026");
+        await app.adapter.updateMany({
+          model: "verification",
+          update: { expiresAt: new Date(Date.now() - 1000) },
+          where: [{ field: "identifier", value: `signup-password-${userId}` }],
+        });
+        const inbox = app.newBrowser();
+        await openLink(inbox, (await links())[0]);
+        expect((await inbox.session()).user).toMatchObject({ emailVerified: true, id: userId });
+        expect(await signIn(stranger, "SomeoneElse!2026")).toBe(401);
+      });
+    }).pipe(Effect.scoped),
+  );
+};
+
+describe("SCIM lifecycle", () => {
+  suite(undefined);
+});
+
+describe.skipIf(!postgresUrl)("SCIM lifecycle on PostgreSQL", () => {
+  suite(postgresUrl);
+
+  it.live("takes accounts created by earlier versions out of the directory's hands", () =>
+    Effect.gen(function* () {
+      const ws = yield* scimWorkspace(postgresUrl);
+      const { app, create, domain, findUser, issueToken, roleOf } = ws;
+      const email = `person@${domain}`;
+      const renamed = {
+        ...userResource(`renamed@${domain}`),
+        externalId: "person-1",
+      };
+      const { scimId, token, userId } = yield* Effect.promise(async () => {
+        await ws.verifyDomain();
+        const issued = await issueToken();
+        const person = await create(issued, email, { externalId: "person-1" });
+        await app.signUp(renamed.userName);
+        await app.adapter.update({
+          model: "scimSubject",
+          update: { profileSourceId: person.scimId },
+          where: [{ field: "userId", value: person.userId }],
+        });
+
+        return { ...person, token: issued };
+      });
+      const restart = makeIdentityApp({ postgresUrl: postgresUrl ?? "" });
+
+      yield* restart;
+      yield* Effect.promise(async () => {
+        const row = await app.adapter.findOne<object>({
+          model: "scimSubject",
+          where: [{ field: "userId", value: userId }],
+        });
+        expect(Schema.decodeUnknownSync(SubjectRow)(row).profileSourceId).toBeNull();
+        const update = await app.scim(token, "PUT", `/Users/${scimId}`, renamed);
+        expect(update.status).toBe(200);
+        expect((await app.scim(token, "DELETE", `/Users/${scimId}`)).status).toBe(204);
+        await app.adapter.update({
+          model: "scimIdentityTombstone",
+          update: { profile: "manage" },
+          where: [{ field: "userId", value: userId }],
+        });
+      });
+      yield* restart;
+      yield* Effect.promise(async () => {
+        expect((await app.scim(token, "POST", "/Users", renamed)).status).toBe(201);
+        expect(await roleOf(userId)).toBe("editor");
+        expect((await findUser(email))?.id).toBe(userId);
+      });
+    }).pipe(Effect.scoped),
+  );
+});

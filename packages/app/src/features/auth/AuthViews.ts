@@ -40,8 +40,10 @@ interface AuthViewOptions<M> {
   readonly onSubmitSamlSso: M;
   readonly onSubmitTwoFactor: M;
   readonly onToggleTwoFactorBackup: M;
+  readonly onToggleTwoFactorTrustDevice: M;
   readonly twoFactorCode: string;
   readonly twoFactorRequired: boolean;
+  readonly twoFactorTrustDevice: boolean;
   readonly twoFactorUseBackup: boolean;
 }
 
@@ -138,6 +140,30 @@ const renderTwoFactorForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) =>
           .value(options.twoFactorCode)
           .on("input", ({ value }) => options.onChangeTwoFactorCode(value)),
       ),
+      h.button
+        .attrs({
+          "aria-checked": options.twoFactorTrustDevice ? "true" : "false",
+          role: "checkbox",
+          type: "button",
+        })
+        .class(
+          "flex items-center gap-2 rounded text-left text-xs text-gray-700 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-blue-500/15 dark:text-obsidian-300 cursor-pointer",
+        )
+        .on("click", options.onToggleTwoFactorTrustDevice)
+        .children(
+          h.span
+            .attrs({ "aria-hidden": "true", "data-slot": "checkbox" })
+            .class(
+              cx(
+                "inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[10px] font-semibold",
+                options.twoFactorTrustDevice
+                  ? "border-[#415eee] bg-[#415eee] text-white"
+                  : "border-gray-300 bg-white text-transparent dark:border-obsidian-700 dark:bg-obsidian-900",
+              ),
+            )
+            .children("✓"),
+          "Trust this browser for 30 days",
+        ),
       PealButton(h, {
         children: [options.authSubmitting ? "Verifying…" : "Verify & sign in"],
         className: "w-full",
