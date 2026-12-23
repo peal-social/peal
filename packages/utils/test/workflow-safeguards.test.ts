@@ -390,6 +390,72 @@ exit ${attested ? "0" : "1"}`,
     expect(refused.exitCode).toBe(1);
     expect(refused.output).not.toContain("image_digest=");
   });
+
+  it("deploys an image named by a tag only when it was built from that commit", () => {
+    const released = "1".repeat(40);
+    const earlier = "2".repeat(40);
+
+    const resolve = (input: {
+      readonly builtFrom: string;
+      readonly digest?: string;
+      readonly ref: string;
+    }) =>
+      withTempDir((temp) =>
+        runStep({
+          cwd: temp,
+          env: {
+            BUILT_FROM: input.builtFrom,
+            EVENT_NAME: input.ref.startsWith("refs/tags/")
+              ? "push"
+              : "workflow_dispatch",
+            GIT_REF: input.ref,
+            GIT_REF_NAME: input.ref.replace(/^refs\/(?:heads|tags)\//u, ""),
+            GIT_SHA: released,
+            INPUT_IMAGE_DIGEST: input.digest ?? "",
+            REPO: "peal-social/peal",
+            STACK: "app",
+          },
+          script: scriptOf(
+            "deploy.yml",
+            "plan",
+            "Resolve immutable GHCR @sha256: image digest"
+          ),
+          stubs: {
+            docker: `echo ${digestOf("a")}`,
+            // Verifies like `gh` does: --source-digest has to be the commit that was built.
+            gh: `if [ "$1" = "api" ]; then
+  echo '[{"check_runs":[{"id":1,"name":"Container Vulnerability Scan (Trivy)","status":"completed","conclusion":"success"}]}]'
+  exit 0
+fi
+while [ "$#" -gt 0 ]; do
+  if [ "$1" = "--source-digest" ] && [ "$2" != "$BUILT_FROM" ]; then exit 1; fi
+  shift
+done`,
+            sleep: "exit 0",
+          },
+          temp,
+        })
+      );
+
+    const image = `ghcr.io/peal-social/peal@${digestOf("a")}`;
+
+    for (const ref of ["refs/tags/v1.3.0", "refs/heads/main"]) {
+      expect(resolve({ builtFrom: released, ref }).output).toContain(
+        `image_digest=${image}`
+      );
+
+      const moved = resolve({ builtFrom: earlier, ref });
+      expect(moved.exitCode).toBe(1);
+      expect(moved.log).toContain(released);
+      expect(moved.output).not.toContain("image_digest=");
+    }
+
+    // A rollback names an image that an earlier commit built.
+    expect(
+      resolve({ builtFrom: earlier, digest: image, ref: "refs/heads/main" })
+        .output
+    ).toContain(`image_digest=${image}`);
+  });
 });
 
 /** Runs git and returns its output. */

@@ -300,12 +300,20 @@ jobs:
 
           # Any workflow that can write packages can push an image. Accept only one that
           # app-images.yml built and attested from main or a release tag.
+          # An image found by its tag also has to come from this commit, because a tag can be
+          # moved to an older image. An image named in the input can be older: that is a rollback.
+          source_args=()
+          source_label="main or a release tag"
+          if [ -z "$raw_input" ]; then
+            source_args=(--source-digest "$GIT_SHA")
+            source_label="commit ${GIT_SHA}"
+          fi
           signer='^https://github\.com/peal-social/peal/\.github/workflows/app-images\.yml@refs/(heads/main|tags/v[^/]+)$'
           attempt=1
-          until gh attestation verify "oci://${resolved_digest}" --repo "$REPO" --cert-identity-regex "$signer" >/dev/null; do
+          until gh attestation verify "oci://${resolved_digest}" --repo "$REPO" --cert-identity-regex "$signer" ${source_args[@]+"${source_args[@]}"} >/dev/null; do
             # The attestation is published moments after the image itself.
             if [ "$attempt" -ge 8 ]; then
-              echo "::error title=Image provenance not verified::${resolved_digest} was not built by app-images.yml from main or a release tag." >&2
+              echo "::error title=Image provenance not verified::${resolved_digest} was not built by app-images.yml from ${source_label}." >&2
               exit 1
             fi
             attempt=$((attempt + 1))
