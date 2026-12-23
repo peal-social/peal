@@ -66,11 +66,11 @@ const CreateReviewBatchBodySchema = Schema.Struct({
 });
 
 const RecordVisitorReviewDecisionBodySchema = Schema.Struct({
-  comment: Schema.optional(Schema.NullOr(Schema.String)),
+  comment: Schema.optional(RecordReviewDecision.fields.comment),
   contentDigest: Schema.NonEmptyString,
   decision: Schema.Literals(["approved", "changesRequested"]),
   postId: PostId,
-  reviewerName: Schema.NonEmptyString,
+  reviewerName: RecordReviewDecision.fields.reviewerName,
 });
 
 const CreateConnectLinkBodySchema = Schema.Struct({

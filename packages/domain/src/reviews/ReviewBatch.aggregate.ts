@@ -5,7 +5,13 @@ import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { Post, requireReviewedRevision } from "../publishing/Post.aggregate.ts";
-import { PostContentChanged, PostNotFound, PostRevision } from "../publishing/Post.command.ts";
+import {
+  PostContentChanged,
+  PostNotFound,
+  PostRevision,
+  ReviewCommentInput,
+  ReviewerNameInput,
+} from "../publishing/Post.command.ts";
 import { requireWorkspaceAccess } from "../shared/Authorization.ts";
 import { CurrentActor } from "../shared/CurrentActor.context.ts";
 import { Forbidden } from "../shared/Rejections.ts";
@@ -101,11 +107,11 @@ export class CreateReviewBatch extends Domain.Command("CreateReviewBatch", {
 export class RecordReviewDecision extends Domain.Command("RecordReviewDecision", {
   events: [ReviewDecisionRecorded],
   input: {
-    comment: Schema.NullOr(Schema.String),
+    comment: Schema.NullOr(ReviewCommentInput),
     decision: ReviewDecisionKind,
     postId: PostId,
     reviewBatchId: ReviewBatchId,
-    reviewerName: Schema.NonEmptyString,
+    reviewerName: ReviewerNameInput,
     revision: PostRevision,
     tokenDigest: Schema.NullOr(Schema.NonEmptyString),
   },

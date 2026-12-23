@@ -183,6 +183,29 @@ describe("review approvals are tied to the content that was reviewed", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.live("refuses a name or a comment that is far longer than anyone writes", () =>
+    Effect.gen(function* () {
+      const server = yield* makeReviewServer();
+      yield* server.createPost("post_a", "Reviewed copy");
+      const batch = yield* shareBatch(server, ["post_a"]);
+      const digests = yield* openBatch(server, batch.token);
+      const answer = {
+        contentDigest: digests.get("post_a") ?? "",
+        decision: "approved",
+        postId: "post_a",
+        reviewerName: "Client",
+      };
+      for (const field of [{ comment: "a".repeat(5001) }, { reviewerName: "a".repeat(321) }]) {
+        const refused = yield* server.request(`/api/public/review/${batch.token}/decisions`, {
+          body: { ...answer, ...field },
+        });
+        expect(refused.status).toBe(400);
+      }
+
+      expect((yield* decide(server, batch.token, "post_a", answer.contentDigest)).status).toBe(200);
+    }).pipe(Effect.scoped),
+  );
+
   it.live("offers no approval for a post that does not exist yet", () =>
     Effect.gen(function* () {
       const server = yield* makeReviewServer();

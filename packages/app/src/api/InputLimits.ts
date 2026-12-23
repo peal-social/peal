@@ -1,4 +1,4 @@
-import { maxWebhookUrlLength } from "@peal/domain";
+import { maxReviewCommentLength, maxReviewerNameLength, maxWebhookUrlLength } from "@peal/domain";
 import {
   maxAltTextLength,
   maxMediaPerPost,
@@ -67,6 +67,24 @@ export const postLimitError = (post: {
         ) ?? partsLimitError(target.overrideParts ?? []),
     )
     .find((error) => error !== undefined);
+
+/** The server limit that a client's answer to a review is over, in words for that client. */
+export const reviewAnswerLimitError = (answer: {
+  readonly comment?: string | null;
+  readonly reviewerName: string;
+}): string | undefined =>
+  overLimit(
+    "Your name is too long",
+    answer.reviewerName.length,
+    maxReviewerNameLength,
+    "characters",
+  ) ??
+  overLimit(
+    "Your comment is too long",
+    answer.comment?.length ?? 0,
+    maxReviewCommentLength,
+    "characters",
+  );
 
 /** The server limit that a webhook URL is over, in words for the person who enters it. */
 export const webhookUrlLimitError = (url: string): string | undefined =>

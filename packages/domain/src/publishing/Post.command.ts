@@ -256,13 +256,25 @@ export class SubmitPostForReview extends Domain.Command("SubmitPostForReview", {
   rejects: [Forbidden, PostNotFound, PostNotEditable],
 }) {}
 
+/** Longest reviewer name, in UTF-16 code units. It has room for an email address. */
+export const maxReviewerNameLength = 320;
+
+/** Longest comment on a review decision, in UTF-16 code units. */
+export const maxReviewCommentLength = 5000;
+
+export const ReviewerNameInput = Schema.NonEmptyString.check(
+  Schema.isMaxLength(maxReviewerNameLength),
+);
+
+export const ReviewCommentInput = Schema.String.check(Schema.isMaxLength(maxReviewCommentLength));
+
 export class ReviewPost extends Domain.Command("ReviewPost", {
   events: [PostReviewed],
   input: {
-    comment: Schema.NullOr(Schema.String),
+    comment: Schema.NullOr(ReviewCommentInput),
     decision: Schema.Literals(["approved", "changesRequested"]),
     postId: PostId,
-    reviewerName: Schema.NonEmptyString,
+    reviewerName: ReviewerNameInput,
     revision: PostRevision,
     workspaceId: WorkspaceId,
   },

@@ -1,5 +1,5 @@
 import { afterAll, assert, beforeAll, describe, it } from "@effect/vitest";
-import { maxWebhookUrlLength } from "@peal/domain";
+import { maxReviewCommentLength, maxReviewerNameLength, maxWebhookUrlLength } from "@peal/domain";
 import {
   maxAltTextLength,
   maxFollowUps,
@@ -16,7 +16,10 @@ import {
   savePostRpc,
 } from "../src/api/DomainRpcClient.ts";
 import { postLimitError } from "../src/api/InputLimits.ts";
-import { resetRuntimeConfig } from "../src/api/PealBackendClient.ts";
+import {
+  resetRuntimeConfig,
+  submitPublicReviewDecisionRemote,
+} from "../src/api/PealBackendClient.ts";
 import { App, AppMessage } from "../src/App.ts";
 import { LoadBrowserSessionCommand, SavePostCommand } from "../src/app/AppCommands.ts";
 import { makeAppPersistenceLayer } from "../src/persistence/AppPersistence.ts";
@@ -226,6 +229,33 @@ describe("saving input that is over a server limit", () => {
           workspaceId: "ws_live",
         }),
       error,
+    );
+  });
+
+  it("says when a client's name or comment on a review is too long", async () => {
+    const answer = {
+      comment: "a".repeat(maxReviewCommentLength),
+      contentDigest: "digest",
+      decision: "changesRequested" as const,
+      postId: "post_1",
+      reviewerName: "a".repeat(maxReviewerNameLength),
+    };
+    const before = requests;
+    await submitPublicReviewDecisionRemote("rev_token", answer);
+    assert.strictEqual(requests, before + 1);
+
+    await expectRefused(
+      () =>
+        submitPublicReviewDecisionRemote("rev_token", { ...answer, comment: `${answer.comment}a` }),
+      "Your comment is too long: 5,001 characters. The limit is 5,000.",
+    );
+    await expectRefused(
+      () =>
+        submitPublicReviewDecisionRemote("rev_token", {
+          ...answer,
+          reviewerName: `${answer.reviewerName}a`,
+        }),
+      "Your name is too long: 321 characters. The limit is 320.",
     );
   });
 

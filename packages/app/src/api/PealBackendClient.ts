@@ -13,6 +13,7 @@ import * as Schema from "effect/Schema";
 import { stripTrailingSlashes } from "../state/WorkspaceData.ts";
 import { configurePostHog, currentPostHogSessionHeader } from "../telemetry/PostHogClient.ts";
 import type {} from "../vite-env.d.ts";
+import { reviewAnswerLimitError } from "./InputLimits.ts";
 
 export type RemoteResult<T> =
   | { readonly data: T; readonly ok: true }
@@ -1138,8 +1139,13 @@ export const submitPublicReviewDecisionRemote = (
     readonly postId: string;
     readonly reviewerName: string;
   },
-): Promise<RemoteResult<unknown>> =>
-  runBrowserRequestResult(
+): Promise<RemoteResult<unknown>> => {
+  const limitError = reviewAnswerLimitError(body);
+  if (limitError !== undefined) {
+    return Promise.resolve({ error: limitError, ok: false, status: 400 });
+  }
+
+  return runBrowserRequestResult(
     () =>
       HttpClientRequest.post(
         apiUrl(`/api/public/review/${encodeURIComponent(token)}/decisions`),
@@ -1149,6 +1155,7 @@ export const submitPublicReviewDecisionRemote = (
       ),
     OkAckSchema,
   );
+};
 
 export const fetchPublicConnectLinkRemote = (
   token: string,

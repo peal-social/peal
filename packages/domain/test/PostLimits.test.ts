@@ -18,8 +18,12 @@ import {
 import { PostState } from "../src/publishing/Post.aggregate.ts";
 import {
   CreatePost,
+  maxReviewCommentLength,
+  maxReviewerNameLength,
   PostCreated,
+  PostReviewed,
   PostUpdated,
+  ReviewPost,
   UpdatePost,
 } from "../src/publishing/Post.command.ts";
 import {
@@ -27,6 +31,7 @@ import {
   RegisterWebhookEndpoint,
   WebhookEndpointRegistered,
 } from "../src/publishing/QueueAndWebhooks.aggregate.ts";
+import { RecordReviewDecision } from "../src/reviews/ReviewBatch.aggregate.ts";
 
 const accepts = <S extends Schema.Codec<unknown, unknown>>(
   schema: S,
@@ -222,5 +227,36 @@ describe("request size limits", () => {
     expect(decodes(RegisterWebhookEndpoint, "https://hooks.example.com/a")).toBe(true);
     expect(decodes(RegisterWebhookEndpoint, longUrl)).toBe(false);
     expect(decodes(WebhookEndpointRegistered, longUrl)).toBe(true);
+  });
+});
+
+describe("review decision limits", () => {
+  const decision = {
+    comment: "a".repeat(maxReviewCommentLength),
+    decision: "approved",
+    postId: "post_limits",
+    reviewerName: "a".repeat(maxReviewerNameLength),
+    revision: 0,
+  };
+  const inApp = { ...decision, workspaceId: "ws_limits" };
+  const byLink = { ...decision, reviewBatchId: "rvb_limits", tokenDigest: null };
+  const tooLong = [
+    { comment: `${decision.comment}a` },
+    { reviewerName: `${decision.reviewerName}a` },
+  ];
+
+  it("refuses a name or a comment that is too long, in the app and through a link", () => {
+    expect(acceptsTagged(ReviewPost, inApp)).toBe(true);
+    expect(acceptsTagged(RecordReviewDecision, byLink)).toBe(true);
+    for (const field of tooLong) {
+      expect(acceptsTagged(ReviewPost, { ...inApp, ...field })).toBe(false);
+      expect(acceptsTagged(RecordReviewDecision, { ...byLink, ...field })).toBe(false);
+    }
+  });
+
+  it("still reads longer ones that were stored before", () => {
+    for (const field of tooLong) {
+      expect(acceptsTagged(PostReviewed, { ...inApp, ...field })).toBe(true);
+    }
   });
 });
