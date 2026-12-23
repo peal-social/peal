@@ -53,17 +53,13 @@ editor. Install [`hk`](https://hk.jdx.dev) to run the git hooks configured in
 
 ## Analytics & Chat on the Site
 
-`packages/site` reads two public values when it builds, from the repository variables
-`POSTHOG_PUBLIC_KEY` and `GA4_MEASUREMENT_ID`:
+`packages/site` measures visits with PostHog and Google Analytics, for visitors who accept. The Google
+Analytics ID is in `src/lib/site-analytics.ts`, so every deploy has it. The PostHog key comes from the
+repository variable `POSTHOG_PUBLIC_KEY`, which the deploy passes on as `PUBLIC_POSTHOG_KEY`.
 
-| Build variable              | Turns on                                  |
-| --------------------------- | ----------------------------------------- |
-| `PUBLIC_POSTHOG_KEY`        | PostHog, for visitors who accept          |
-| `PUBLIC_GA4_MEASUREMENT_ID` | Google Analytics, for visitors who accept |
-
-Without them the site never asks. Either way it only measures `peal.social`, so previews, staging, and
-your machine count nothing. `bun run dev` shows the question so you can check it, and starts nothing.
-If you change what the site loads or stores, update both policies in `src/pages/legal` with it.
+The site only measures `peal.social`, so previews, staging, and your machine count nothing. The dev
+server shows the question so you can check it, and starts nothing. If you change what the site loads or
+stores, update both policies in `src/pages/legal` with it.
 
 ## Browser & DevTools Verification (Web & Site PRs)
 

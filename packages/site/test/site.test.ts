@@ -24,7 +24,7 @@ import {
   classifyDocsSearchSection,
   normalizeSearchSection,
 } from "../src/lib/search-index.ts";
-import { canMeasure } from "../src/lib/site-analytics.ts";
+import { canMeasure, GA4_MEASUREMENT_ID } from "../src/lib/site-analytics.ts";
 import { CHAT_COOKIE_DAYS, hasConversation } from "../src/lib/support-chat.ts";
 import { testimonials } from "../src/lib/testimonials.ts";
 
@@ -1589,6 +1589,11 @@ describe("@peal/site documentation and marketing invariants", () => {
     expect(analytics).toContain("allow_google_signals: false");
     expect(analytics).toContain("allow_ad_personalization_signals: false");
     expect(analytics).toContain('ad_storage: "denied"');
+    // Google's tag drops the cookie options from `config`, so they have to be in `set`, before it.
+    expect(analytics).toMatch(
+      /gtag\?\.\("set", \{[^}]*cookie_domain: "none",\s*cookie_expires: CHOICE_SECONDS,[^}]*\}\);\s*window\.gtag\?\.\("js", new Date\(\)\);\s*window\.gtag\?\.\("config", id\);/u
+    );
+    expect(GA4_MEASUREMENT_ID).toMatch(/^G-[A-Z0-9]{10}$/u);
     expect(analytics).toContain("disable_session_recording: true");
     expect(analytics).toContain('persistence: "localStorage"');
     expect(analytics).not.toContain("identify(");

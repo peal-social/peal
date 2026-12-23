@@ -249,7 +249,7 @@ Austere pure-black and pure-white structural surfaces punctuated surgically by t
 
 - **Display** (`500`, `48px` desktop / `41.6px` mobile, `1.1` line-height, `-0.02em` tracking, `text-balance`): Hero `<h1>` statements; always render immediately at `opacity: 1` for zero LCP delay.
 - **Headline** (`500`, `35.2px` desktop / `30px` mobile, `1.2` line-height, `-0.02em` tracking): Section headers and closing Radar CTA titles.
-- **Title** (`500`, `20px–24px`, `1.2` line-height, `-0.02em` tracking): Feature split headings, two-tone editorial statements, and footer update banners.
+- **Title** (`500`, `20px–24px`, `1.2` line-height, `-0.02em` tracking): Feature split headings and two-tone editorial statements.
 - **Body** (`400`, `18px` hero/lead / `16px` standard, `1.3–1.5` line-height, `-0.02em` tracking): Hero subtitles, feature descriptions, and FAQ answers.
 - **Label** (`500`, `15.04px`, `1.0` line-height, `-0.02em` tracking): Primary nav items, pill CTAs, and action links.
 - **Telemetry Mono** (`500`, `10px–13px`, `1.4` line-height, `tabular-nums`): Badges, agent execution ledger rows, and ASCII canvas glyphs (`9.5px–12.5px`).

@@ -29,6 +29,13 @@ declare global {
   }
 }
 
+/**
+ * The `peal.social` web stream in Peal's Google Analytics. It's public: every page has it. Enhanced
+ * measurement and Google signals are off there, and data is kept for two months. The policies say so,
+ * so change them together with those settings.
+ */
+export const GA4_MEASUREMENT_ID = "G-JW2G7HC3BZ";
+
 const SITE_ANALYTICS_STORAGE_KEY = "peal:site-analytics";
 const PRODUCTION_HOST = "peal.social";
 const SIGN_UP_LINK = "a[href^='https://app.peal.social/onboarding']";
@@ -143,8 +150,9 @@ const startGoogleAnalytics = (id: string): void => {
     ad_user_data: "denied",
     analytics_storage: "granted",
   });
-  window.gtag?.("js", new Date());
-  window.gtag?.("config", id, {
+  // Google's tag ignores the cookie options when they're passed to `config`: it then sets the cookies on
+  // `.peal.social` for over a year. It follows them when they come first, in `set`.
+  window.gtag?.("set", {
     allow_ad_personalization_signals: false,
     allow_google_signals: false,
     cookie_domain: "none",
@@ -152,6 +160,8 @@ const startGoogleAnalytics = (id: string): void => {
     cookie_flags: "SameSite=Lax;Secure",
     cookie_update: false,
   });
+  window.gtag?.("js", new Date());
+  window.gtag?.("config", id);
 
   const script = document.createElement("script");
   script.async = true;

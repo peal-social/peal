@@ -1,6 +1,7 @@
 ---
-// Set at build time from the repository's variables. Both are public: they end up in the page.
-const ga4Id = import.meta.env.PUBLIC_GA4_MEASUREMENT_ID ?? "";
+import { GA4_MEASUREMENT_ID } from "../lib/site-analytics.ts";
+
+// Set when the site is built, from the repository's variables. It's public: it ends up in the page.
 const posthogKey = import.meta.env.PUBLIC_POSTHOG_KEY ?? "";
 
 // The two lines Google's own snippet starts with, word for word: its tag only reads real `arguments`
@@ -15,7 +16,7 @@ const buttonClass =
 <!-- "Decline" and "Accept" look the same on purpose: saying no has to be as easy as saying yes. -->
 <peal-analytics-notice
   hidden
-  data-ga4-id={ga4Id}
+  data-ga4-id={GA4_MEASUREMENT_ID}
   data-posthog-key={posthogKey}
   data-preview={import.meta.env.DEV ? "" : undefined}
   role="region"
