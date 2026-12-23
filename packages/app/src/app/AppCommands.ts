@@ -1774,16 +1774,15 @@ export const SubmitPublicReviewDecisionCommand = Command.make(
   {
     args: Schema.Struct({
       comment: Schema.NullOr(Schema.String),
+      contentDigest: Schema.String,
       decision: Schema.Literals(["approved", "changesRequested"]),
       postId: Schema.String,
       reviewerName: Schema.String,
       token: Schema.String,
     }),
   },
-  ({ comment, decision, postId, reviewerName, token }) =>
-    Effect.promise(() =>
-      submitPublicReviewDecisionRemote(token, { comment, decision, postId, reviewerName }),
-    ),
+  ({ token, ...decision }) =>
+    Effect.promise(() => submitPublicReviewDecisionRemote(token, decision)),
 );
 
 export const LoadPublicConnectCommand = Command.make(
@@ -1860,6 +1859,7 @@ export const ReviewPostCommand = Command.make(
       decision: Schema.Literals(["approved", "changesRequested"]),
       postId: Schema.String,
       reviewerName: Schema.String,
+      revision: Schema.Int,
       workspaceId: Schema.String,
     }),
   },

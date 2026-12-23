@@ -97,6 +97,12 @@ export const Subscribable = [
     decision: Schema.Literals(["approved", "changesRequested"]),
     postId: PostId,
     reviewBatchId: ReviewBatchId,
+    revision: Schema.optionalKey(
+      Schema.Int.annotate({
+        description:
+          "The revision of the post that was answered. If the post's revision is now higher, the post changed since.",
+      }),
+    ),
   }),
   event("social_account.connected", {
     ...socialAccountFields,

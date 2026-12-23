@@ -10,7 +10,7 @@ import {
   makeInitialWorkspaceSnapshot,
 } from "../../state/WorkspaceData.ts";
 import { captureAppEvent, captureAppPageview } from "../../telemetry/PostHogClient.ts";
-import { LoadPublicConnectCommand, LoadPublicReviewCommand } from "../AppCommands.ts";
+import { LoadPublicConnectCommand } from "../AppCommands.ts";
 import {
   activeWorkspaceOf,
   appendToast,
@@ -38,8 +38,8 @@ import {
   isPublicUnauthRoute,
   makeHydrateWorkspaceCmd,
   makeSessionHydrateCommand,
+  loadPublicReviewCmd,
   mapPublicConnectPayload,
-  mapPublicReviewPayload,
   prepareTikTokCreatorInfoForDraft,
   resetSessionStatePatch,
   resetTikTokCreatorInfoPatch,
@@ -256,22 +256,7 @@ export const chromeHandlers = {
 
     if (liveBrowser && !nextIsDemo && route._tag === "Review") {
       const token = route.params.token;
-      commands.push(
-        LoadPublicReviewCommand.make({ token }).pipe(
-          Command.map((res) =>
-            res.ok
-              ? AppMessage.PublicReviewLoaded(mapPublicReviewPayload(token, res.data))
-              : AppMessage.PublicReviewLoaded({
-                  error: res.error,
-                  ok: false,
-                  posts: [],
-                  reviewBatchId: "",
-                  title: "Post Review",
-                  token,
-                }),
-          ),
-        ),
-      );
+      commands.push(loadPublicReviewCmd(token));
     }
 
     if (liveBrowser && !nextIsDemo && route._tag === "Connect") {

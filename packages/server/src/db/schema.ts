@@ -222,6 +222,17 @@ export const pealDomainSyncMarks = pgTable("peal_domain_sync_marks", {
   workspaceId: text("workspace_id").notNull(),
 });
 
+/** Daily counters of mail users can trigger, keyed by hashed user, workspace and recipient. */
+export const pealMailAllowances = pgTable(
+  "peal_mail_allowances",
+  {
+    allowanceKey: text("allowance_key").notNull(),
+    dayStart: timestamp("day_start", { withTimezone: true }).notNull(),
+    sent: integer("sent").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.allowanceKey, table.dayStart] })],
+);
+
 /** Deduplication log of processed Stripe webhook `event.id`s. */
 export const pealStripeEvents = pgTable("peal_stripe_events", {
   eventId: text("event_id").primaryKey(),
@@ -472,6 +483,7 @@ export const pealSchema = {
   pealEnterpriseSaml,
   pealEnterpriseScim,
   pealIdempotencyKeys,
+  pealMailAllowances,
   pealMediaAssets,
   pealOAuthApps,
   pealOAuthStates,

@@ -34,9 +34,11 @@ import {
   scheduledEpochMsOf,
   zonedPartsOfEpochMs,
 } from "../../app/ScheduleTime.ts";
+import type { ReviewPart, ReviewTarget } from "../../state/ReviewContent.ts";
 import type {
   PostStatus,
   SampleConnection,
+  SampleMediaAsset,
   SamplePost,
   SampleQueueSlot,
   SampleReviewBatchSummary,
@@ -47,6 +49,9 @@ import {
   ComposerView,
   evaluateComposerDraft,
 } from "../composer/ComposerView.ts";
+import { resolveReviewParts } from "../review/ExternalReviewView.ts";
+import type { ReviewMediaItem } from "../review/PostVersions.ts";
+import { missingReviewMedia, renderPostVersions } from "../review/PostVersions.ts";
 import { formatFirstCommentLines } from "./FirstCommentDisplay.ts";
 
 export type PublishViewMode = "list" | "calendar" | "queue";
@@ -313,6 +318,8 @@ interface PublishViewOptions<M> {
   readonly queueSlotTimeDraft?: string;
   readonly queueSlots?: readonly SampleQueueSlot[];
   readonly reviewBatches?: readonly SampleReviewBatchSummary[];
+  /** Files that posts in review use and the media library list left out. */
+  readonly reviewMedia?: readonly SampleMediaAsset[];
   readonly searchQuery: string;
   readonly showPublished: boolean;
   readonly sort: PublishSort;
@@ -337,7 +344,8 @@ const isPublishPlatformFilter = (value: string): value is PublishPlatformFilter 
 const isPublishSort = (value: string): value is PublishSort =>
   value === "soonest" || value === "latest" || value === "status" || value === "title";
 
-const compareScheduledOrder = (
+/** Orders posts by date. Posts without one come last, in the order of the list. */
+export const compareScheduledOrder = (
   left: SamplePost,
   right: SamplePost,
   direction: "asc" | "desc",
@@ -461,6 +469,7 @@ const renderPostCardActions = <M>(
   post: SamplePost,
   showSchedule: boolean,
   menuItems: readonly PealActionMenuItem<M>[],
+  review: PostReview | null,
 ) => {
   const canBoost =
     post.status === "published" &&
@@ -480,9 +489,20 @@ const renderPostCardActions = <M>(
         variant: "secondary",
       }),
     reviewHandler !== undefined &&
+      review !== null &&
       PealButton(h, {
         children: ["Approve"],
+        disabled: review.missingMedia.length > 0,
+        focusableWhenDisabled: true,
         onPress: reviewHandler(post.id, "approved"),
+        size: "sm",
+        variant: "secondary",
+      }),
+    reviewHandler !== undefined &&
+      review === null &&
+      PealButton(h, {
+        children: ["Review"],
+        onPress: options.onOpenPost(post.id),
         size: "sm",
         variant: "secondary",
       }),
@@ -503,12 +523,63 @@ const renderPostCardActions = <M>(
     PealActionMenu(h, {
       ariaLabel: `Actions for ${post.title}`,
       items: menuItems,
+      // Two posts can have the same title.
+      key: `post-menu-${post.id}`,
       onClose: options.onCloseMenus,
       onToggle: options.onToggleRowMenu(`post-${post.id}`),
       open: options.openRowMenuId === `post-${post.id}`,
     }),
   );
 };
+
+interface PostReview {
+  readonly mediaById: ReadonlyMap<string, ReviewMediaItem>;
+  readonly missingMedia: readonly string[];
+  readonly shared: readonly ReviewPart[];
+  readonly targets: readonly ReviewTarget[] | undefined;
+}
+
+/** Everything a reviewer has to see on the card of a post waiting for review. */
+const resolvePostReview = (
+  post: SamplePost,
+  connections: readonly SampleConnection[],
+  mediaAssets: readonly SampleMediaAsset[],
+): PostReview => {
+  const mediaById = new Map<string, ReviewMediaItem>(
+    mediaAssets.map((asset) => [asset.id, { ...asset, fileName: asset.filename }]),
+  );
+  const handles = new Map(connections.map((connection) => [connection.id, connection.handle]));
+  const targets = post.reviewContent?.targets.map((target) => {
+    const handle = handles.get(target.accountId);
+
+    return handle !== undefined ? { ...target, accountLabel: handle } : target;
+  });
+  const shared = resolveReviewParts(post, post.reviewContent?.parts);
+
+  return {
+    mediaById,
+    missingMedia: targets !== undefined ? missingReviewMedia(shared, targets, mediaById) : [],
+    shared,
+    targets,
+  };
+};
+
+const renderPostCardReview = <M>(h: Html.H<M>, post: SamplePost, review: PostReview) =>
+  h.div.class("space-y-2").children(
+    renderPostVersions(h, {
+      keyPrefix: `card-${post.id}`,
+      mediaById: review.mediaById,
+      post,
+      shared: review.shared,
+      targets: review.targets,
+    }),
+    review.missingMedia.length > 0 &&
+      h.p
+        .class("text-xs text-red-700 dark:text-red-300")
+        .children(
+          "Some media in this post can't be shown here, so it can't be approved yet. Check it in Media.",
+        ),
+  );
 
 const renderPostCardFirstComment = <M>(
   h: Html.H<M>,
@@ -628,6 +699,14 @@ const renderPostCardRow = <M>(
   // The footer note already says when the post was verified, so the badge stands in only without it.
   const showVerifiedBadge =
     flags.showVerification && post.liveVerified && post.liveVerifiedNote === null;
+  // Approving needs the whole post on screen, so a card without previews opens the post instead.
+  const review =
+    post.status === "inReview" && flags.showPreview
+      ? resolvePostReview(post, options.composer.connections, [
+          ...(options.reviewMedia ?? []),
+          ...options.composer.mediaAssets,
+        ])
+      : null;
 
   return h.article
     .key(post.id)
@@ -658,12 +737,21 @@ const renderPostCardRow = <M>(
                 PealBadge(h, { label: "Meta Ad", tone: "lavender" }),
             ),
             flags.showPreview &&
+              review === null &&
               h.span
                 .class("line-clamp-1 text-[13px] leading-relaxed text-muted-foreground")
                 .children(post.text),
           ),
-        renderPostCardActions(h, options, post, flags.showSchedule, flags.buildMenuItems(post)),
+        renderPostCardActions(
+          h,
+          options,
+          post,
+          flags.showSchedule,
+          flags.buildMenuItems(post),
+          review,
+        ),
       ),
+      review !== null && renderPostCardReview(h, post, review),
       renderPostCardFirstComment(h, post, options.composer.connections),
       renderPostCardFooterMeta(h, post, flags.showPlatforms, flags.showVerification),
       renderPostCardFailure(h, options, post),
@@ -1057,6 +1145,8 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
                   PealActionMenu(h, {
                     ariaLabel: `Actions for ${post.title}`,
                     items: buildMenuItems(post),
+                    // Two posts can have the same title.
+                    key: `post-menu-${post.id}`,
                     onClose: options.onCloseMenus,
                     onToggle: options.onToggleRowMenu(`post-${post.id}`),
                     open: options.openRowMenuId === `post-${post.id}`,
@@ -1473,7 +1563,8 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
                             label: batchLabelMap[batch.status],
                             tone: batchToneMap[batch.status],
                           }),
-                          batch.status === "open" &&
+                          // A completed batch's link still opens until it expires.
+                          batch.status !== "revoked" &&
                             options.onRevokeReviewBatch !== undefined &&
                             PealButton(h, {
                               children: ["Revoke"],

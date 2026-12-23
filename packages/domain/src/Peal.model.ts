@@ -42,7 +42,12 @@ import {
 import { Queue, WebhookEndpoint } from "./publishing/QueueAndWebhooks.aggregate.ts";
 import { WorkspaceQueueSlots } from "./publishing/WorkspaceQueueSlots.view.ts";
 import { WorkspaceWebhooks } from "./publishing/WorkspaceWebhooks.view.ts";
-import { ReviewBatch, ReviewsHandlers, WorkspaceReviews } from "./reviews/Reviews.model.ts";
+import {
+  RecordReviewDecisionDecision,
+  ReviewBatch,
+  ReviewsHandlers,
+  WorkspaceReviews,
+} from "./reviews/Reviews.model.ts";
 import { ReviewWebhooks } from "./reviews/ReviewWebhooks.policy.ts";
 
 /**
@@ -68,7 +73,7 @@ export class Peal extends Domain.Model("Peal", {
     AdCampaignSnapshot,
   ],
   compactions: [CompactPostMetricSnapshot],
-  decisions: [ApproveAdChangeDecision],
+  decisions: [ApproveAdChangeDecision, RecordReviewDecisionDecision],
   policies: [
     ErasureCleanup,
     TokenExpiryAlerting,

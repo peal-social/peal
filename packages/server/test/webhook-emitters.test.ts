@@ -60,7 +60,6 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
-import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { AuthService, AuthServiceMemory, SessionLive } from "../src/auth/AuthService.ts";
 import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
@@ -69,6 +68,7 @@ import {
   OperationalStore,
   OperationalStoreError,
   OperationalStoreMemory,
+  sha256Hex,
 } from "../src/db/OperationalStore.ts";
 import { PealServerRoutes } from "../src/http/PealHttpServer.ts";
 import { Mailer, MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
@@ -421,23 +421,22 @@ describe("PR D: domain and REST webhook emitters", () => {
         // 4. ReviewBatch: CreateReviewBatch + visitor RecordReviewDecision (no login)
         const auth = yield* AuthService;
         const batchId = ReviewBatchId.make("rev_all_18");
-        const reviewTokenDigest = "visitor_digest_18";
-        const reviewRawToken = "visitor_raw_token_18";
-        yield* auth.registerVisitorToken({
-          digest: reviewTokenDigest,
-          rawToken: reviewRawToken,
-        });
-        yield* peal.CreateReviewBatch(
+        const batchReceipt = yield* peal.CreateReviewBatch(
           new CreateReviewBatch({
-            expiresAt: DateTime.makeUnsafe("2027-01-10T00:00:00.000Z"),
+            expiresAt: DateTime.add(DateTime.nowUnsafe(), { days: 7 }),
             postIds: [postId],
             reviewBatchId: batchId,
             title: "Confidential Q1 Campaign",
-            tokenDigest: Redacted.make(reviewTokenDigest),
             workspaceId: wsId,
           }),
           ownerHeaders,
         );
+        const reviewRawToken = batchReceipt.reply.reviewUrl?.split("/review/")[1] ?? "";
+        const reviewTokenDigest = yield* sha256Hex(reviewRawToken);
+        yield* auth.registerVisitorToken({
+          digest: reviewTokenDigest,
+          rawToken: reviewRawToken,
+        });
         yield* peal.RecordReviewDecision(
           new RecordReviewDecision({
             comment: "PRIVATE_REVIEW_COMMENT_DO_NOT_LEAK",
@@ -445,6 +444,7 @@ describe("PR D: domain and REST webhook emitters", () => {
             postId,
             reviewBatchId: batchId,
             reviewerName: "PRIVATE_REVIEWER_NAME_DO_NOT_LEAK",
+            revision: 0,
             tokenDigest: reviewTokenDigest,
           }),
           { headers: Headers.fromInput({ "x-peal-review-token": reviewRawToken }) },

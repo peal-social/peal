@@ -5,14 +5,19 @@ import { Internals } from "@alchemy.run/domain/Model";
 import type { Actor } from "@peal/domain";
 import {
   ApproveAdChange,
+  CreateReviewBatch,
   CurrentActor,
   Forbidden,
   HumanSessionRequired,
   InvalidConnectToken,
   InvalidReviewToken,
+  IssuedShareLink,
   NotSignedIn,
   Peal,
+  RecordReviewDecision,
   requireInteractiveHumanOwner,
+  requireReviewAccess,
+  ReviewBatchState,
   WorkspaceState,
 } from "@peal/domain";
 import * as Cause from "effect/Cause";
@@ -41,8 +46,10 @@ const isRefusal = Schema.is(RefusalSchema);
 const isCommandIdReused = Schema.is(Domain.CommandIdReused);
 const isWorkspaceState = Schema.is(WorkspaceState);
 const isApproveAdChange = Schema.is(ApproveAdChange);
+const isRecordReviewDecision = Schema.is(RecordReviewDecision);
+const isReviewBatchState = Schema.is(ReviewBatchState);
 const encodeInput = Schema.encodeUnknownEffect(
-  Schema.fromJsonString(Schema.toCodecJson(ApproveAdChange)),
+  Schema.fromJsonString(Schema.toCodecJson(Schema.Union([ApproveAdChange, RecordReviewDecision]))),
 );
 const encodeIdParts = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(Schema.String)));
 
@@ -120,8 +127,13 @@ const authorizeAgainstState = (
   Effect.gen(function* () {
     const state = yield* client.get(targetOf(aggregate, command));
     const now = yield* DateTime.now;
+    const caller = Context.make(CurrentActor, actor);
+    const issuedLink = yield* Effect.serviceOption(IssuedShareLink);
     const outcome = predict(aggregate, state, command, {
-      context: Context.make(CurrentActor, actor),
+      context: Option.match(issuedLink, {
+        onNone: () => caller,
+        onSome: (link) => Context.add(caller, IssuedShareLink, link),
+      }),
       now,
     });
 
@@ -133,14 +145,27 @@ const authorizeAgainstState = (
     }
   });
 
+type ReadReviewBatch = ClientImpl["get"];
+
 /** A decision reads several aggregates, so its access rule is stated here. Unlisted ones are refused. */
-const authorizeDecision = (command: Command, actor: Actor): Effect.Effect<void, Refusal> =>
-  isApproveAdChange(command)
-    ? requireInteractiveHumanOwner(command.workspaceId, "approve an ad change proposal").pipe(
-        Effect.provideService(CurrentActor, actor),
-        Effect.asVoid,
-      )
-    : Effect.fail(new Forbidden({ reason: `${command._tag} cannot be sent with a commandId.` }));
+const authorizeDecision = (
+  readReviewBatch: ReadReviewBatch,
+  command: Command,
+  actor: Actor,
+): Effect.Effect<void, Refusal> =>
+  Effect.gen(function* () {
+    if (isApproveAdChange(command)) {
+      yield* requireInteractiveHumanOwner(command.workspaceId, "approve an ad change proposal");
+    } else if (isRecordReviewDecision(command)) {
+      const batch = yield* readReviewBatch(command.reviewBatchId);
+      // The command itself answers that a batch doesn't exist.
+      if (isReviewBatchState(batch) && batch._tag === "Active") {
+        yield* requireReviewAccess(batch, command);
+      }
+    } else {
+      return yield* new Forbidden({ reason: `${command._tag} cannot be sent with a commandId.` });
+    }
+  }).pipe(Effect.provideService(CurrentActor, actor));
 
 /** Commands that need no workspace role because they are how a person gets one. */
 const MEMBERSHIP_GRANTING_COMMANDS: ReadonlySet<string> = new Set([
@@ -166,6 +191,7 @@ const requireStillMember = (
   });
 
 const sendAsCaller = (
+  readReviewBatch: ReadReviewBatch,
   client: ClientImpl,
   command: Command,
   actor: Actor,
@@ -177,7 +203,7 @@ const sendAsCaller = (
       (candidate) => targetOf(candidate, command) !== undefined,
     );
     yield* aggregate === undefined
-      ? authorizeDecision(command, actor)
+      ? authorizeDecision(readReviewBatch, command, actor)
       : authorizeAgainstState(aggregate, client, command, actor);
 
     // The library checks an aggregate's resends against the first input, but not a decision's.
@@ -206,6 +232,7 @@ export const AfterCommit = Context.Reference<(receipt: Receipt) => Effect.Effect
 );
 
 const sendGuarded = (
+  readReviewBatch: ReadReviewBatch,
   client: ClientImpl,
   command: Command,
   options: SendOptions,
@@ -225,14 +252,14 @@ const sendGuarded = (
 
     return principal === null
       ? yield* send(client, command, options)
-      : yield* sendAsCaller(client, command, actor.value, commandId, principal);
+      : yield* sendAsCaller(readReviewBatch, client, command, actor.value, commandId, principal);
   });
 };
 
-const guardClient = (client: ClientImpl): ClientImpl => ({
+const guardClient = (readReviewBatch: ReadReviewBatch, client: ClientImpl): ClientImpl => ({
   ...client,
   send: (command, options) =>
-    sendGuarded(client, command, options).pipe(
+    sendGuarded(readReviewBatch, client, command, options).pipe(
       Effect.tap((receipt) => Effect.flatMap(AfterCommit, (afterCommit) => afterCommit(receipt))),
     ),
 });
@@ -245,10 +272,18 @@ const guardClient = (client: ClientImpl): ClientImpl => ({
  */
 export const CommandGuardLive: Layer.Layer<Internals, never, Internals> = Layer.effect(
   Internals,
-  Effect.map(Internals, (internals) => ({
-    ...internals,
-    commands: new Map(
-      [...internals.commands].map(([tag, client]) => [tag, guardClient(client)] as const),
-    ),
-  })),
+  Effect.map(Internals, (internals) => {
+    const readReviewBatch: ReadReviewBatch = (id) =>
+      internals.commands.get(CreateReviewBatch.tag)?.get(id) ??
+      Effect.die("The model hosts no review batches");
+
+    return {
+      ...internals,
+      commands: new Map(
+        [...internals.commands].map(
+          ([tag, client]) => [tag, guardClient(readReviewBatch, client)] as const,
+        ),
+      ),
+    };
+  }),
 );

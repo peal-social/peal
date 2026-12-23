@@ -1,0 +1,483 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
+import * as Schedule from "effect/Schedule";
+import * as Schema from "effect/Schema";
+import { sha256Hex } from "../src/db/OperationalStore.ts";
+import {
+  BatchCreated,
+  decodeJson,
+  makeReviewServer,
+  PublicBatch,
+  reviewWorkspaceId,
+} from "./review-harness.ts";
+
+const PostsView = Schema.Struct({
+  posts: Schema.Record(
+    Schema.String,
+    Schema.Struct({ revision: Schema.optional(Schema.Int), status: Schema.String }),
+  ),
+});
+
+const inDays = (days: number) =>
+  DateTime.now.pipe(Effect.map((now) => DateTime.formatIso(DateTime.add(now, { days }))));
+
+const untilViewsCaughtUp =
+  <A>(done: (value: A) => boolean) =>
+  <E, R>(effect: Effect.Effect<A, E, R>) =>
+    effect.pipe(
+      Effect.repeat({
+        schedule: Schedule.spaced("25 millis"),
+        times: 40,
+        while: (value) => !done(value),
+      }),
+    );
+
+type ReviewServer = Effect.Success<ReturnType<typeof makeReviewServer>>;
+
+const shareBatch = (server: ReviewServer, postIds: readonly string[]) =>
+  Effect.gen(function* () {
+    const res = yield* server.createBatch(postIds);
+    expect(res.status).toBe(201);
+
+    return yield* decodeJson(BatchCreated, res.text);
+  });
+
+const openBatch = (server: ReviewServer, token: string) =>
+  Effect.gen(function* () {
+    const res = yield* server.request(`/api/public/review/${token}`);
+    expect(res.status).toBe(200);
+    const batch = yield* decodeJson(PublicBatch, res.text);
+
+    return new Map(batch.posts.map((post) => [post.postId, post.contentDigest ?? ""]));
+  });
+
+const decide = (server: ReviewServer, token: string, postId: string, contentDigest: string) =>
+  server.request(`/api/public/review/${token}/decisions`, {
+    body: { contentDigest, decision: "approved", postId, reviewerName: "Client" },
+  });
+
+const readPosts = (server: ReviewServer, done: (posts: typeof PostsView.Type.posts) => boolean) =>
+  Effect.gen(function* () {
+    const res = yield* server.request(
+      `/v1/WorkspacePosts/${reviewWorkspaceId}`,
+      undefined,
+      "owner_token",
+    );
+    expect(res.status).toBe(200);
+
+    // The view is null until it has caught up with the first post.
+    return (yield* decodeJson(Schema.NullOr(PostsView), res.text))?.posts ?? {};
+  }).pipe(untilViewsCaughtUp(done));
+
+describe("review approvals are tied to the content that was reviewed", () => {
+  it.live("refuses a public approval when the post changed after the page was loaded", () =>
+    Effect.gen(function* () {
+      const server = yield* makeReviewServer();
+      yield* server.createPost("post_a", "Reviewed copy");
+      yield* server.createPost("post_b", "Second copy");
+      const batch = yield* shareBatch(server, ["post_a", "post_b"]);
+      const seen = yield* openBatch(server, batch.token);
+
+      expect((yield* server.updatePost("post_a", "Swapped copy")).status).toBe(200);
+
+      const stale = yield* decide(server, batch.token, "post_a", seen.get("post_a") ?? "");
+      expect({ status: stale.status, text: stale.text }).toMatchObject({ status: 409 });
+
+      // Other posts of the same batch are unaffected, and the new version can be approved.
+      expect((yield* decide(server, batch.token, "post_b", seen.get("post_b") ?? "")).status).toBe(
+        200,
+      );
+      const reloaded = yield* openBatch(server, batch.token);
+      expect(
+        (yield* decide(server, batch.token, "post_a", reloaded.get("post_a") ?? "")).status,
+      ).toBe(200);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("asks again about a post that changed after its answer, even once all are answered", () =>
+    Effect.gen(function* () {
+      const server = yield* makeReviewServer();
+      yield* server.createPost("post_a", "Reviewed copy");
+      yield* server.createPost("post_b", "Second copy");
+      const batch = yield* shareBatch(server, ["post_a", "post_b"]);
+      const approveCurrent = (postId: string) =>
+        Effect.gen(function* () {
+          const page = yield* openBatch(server, batch.token);
+
+          return yield* decide(server, batch.token, postId, page.get(postId) ?? "");
+          // The page can lag a moment behind an edit.
+        }).pipe(untilViewsCaughtUp((res) => res.status !== 409));
+
+      expect((yield* approveCurrent("post_a")).status).toBe(200);
+      yield* server.updatePost("post_a", "Changed after the approval");
+      // This answer completes the batch, although the first one is for an older version.
+      expect((yield* approveCurrent("post_b")).status).toBe(200);
+      const again = yield* approveCurrent("post_a");
+      expect({ status: again.status, text: again.text }).toMatchObject({ status: 200 });
+
+      // Every post now has an answer for its current version.
+      const closed = yield* approveCurrent("post_a");
+      expect(closed.status).toBe(400);
+      expect(closed.text).toContain("Every post in this review has an answer");
+
+      yield* server.updatePost("post_b", "Changed after everything was approved");
+      expect((yield* approveCurrent("post_b")).status).toBe(200);
+      const answered = '"answeredRevisions":{"post_a":1,"post_b":1}';
+      const view = yield* server
+        .request(`/v1/WorkspaceReviews/${reviewWorkspaceId}`, undefined, "owner_token")
+        .pipe(untilViewsCaughtUp((res) => res.text.includes(answered)));
+      expect(view.text).toContain(answered);
+
+      yield* server.updatePost("post_a", "Changed once more");
+      yield* server.v1("RevokeReviewBatch", "owner_token", {
+        reviewBatchId: batch.reviewBatchId,
+        workspaceId: reviewWorkspaceId,
+      });
+      expect((yield* server.request(`/api/public/review/${batch.token}`)).status).toBe(404);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("asks only for the media that some account publishes", () =>
+    Effect.gen(function* () {
+      const server = yield* makeReviewServer({ uncheckedMedia: true });
+      const target = (name: string, own: boolean) => ({
+        platform: "linkedin",
+        socialAccountId: `sa_${name}`,
+        targetId: `tgt_${name}`,
+        ...(own ? { overrideParts: [{ mediaIds: [], text: "Own text only" }] } : {}),
+      });
+      const create = (postId: string, targets: readonly Schema.Json[]) =>
+        server.v1("CreatePost", "owner_token", {
+          idempotencyKey: `idem_${postId}`,
+          parts: [{ mediaIds: ["med_gone"], text: "Shared copy" }],
+          postId,
+          targets,
+          workspaceId: reviewWorkspaceId,
+        });
+      yield* create("post_own", [target("own", true)]);
+      yield* create("post_mixed", [target("mixed", true), target("shared", false)]);
+      const batch = yield* shareBatch(server, ["post_own", "post_mixed"]);
+      const seen = yield* openBatch(server, batch.token);
+
+      const shared = yield* decide(server, batch.token, "post_mixed", seen.get("post_mixed") ?? "");
+      expect(shared.status).toBe(409);
+      expect(shared.text).toContain("MEDIA_MISSING");
+      expect(
+        (yield* decide(server, batch.token, "post_own", seen.get("post_own") ?? "")).status,
+      ).toBe(200);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("refuses a public decision that carries no content digest", () =>
+    Effect.gen(function* () {
+      const server = yield* makeReviewServer();
+      yield* server.createPost("post_a", "Reviewed copy");
+      const batch = yield* shareBatch(server, ["post_a"]);
+      const res = yield* server.request(`/api/public/review/${batch.token}/decisions`, {
+        body: { decision: "approved", postId: "post_a", reviewerName: "Client" },
+      });
+      expect(res.status).toBe(400);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("offers no approval for a post that does not exist yet", () =>
+    Effect.gen(function* () {
+      const server = yield* makeReviewServer();
+      const res = yield* server.v1("CreateReviewBatch", "agent_token", {
+        expiresAt: yield* inDays(7),
+        postIds: ["post_later"],
+        reviewBatchId: "rvb_later",
+        title: "Coming soon",
+        workspaceId: reviewWorkspaceId,
+      });
+      expect(res.status).toBe(200);
+      const token = /\/review\/(rev_[0-9a-f]{40})/u.exec(res.text)?.[1] ?? "";
+
+      const blankPage = yield* openBatch(server, token);
+      expect(blankPage.get("post_later")).toBe("");
+
+      // Not even with the digest a text-only first revision will have.
+      const firstDigest = yield* sha256Hex(JSON.stringify(["post_later", 0, []]));
+      expect((yield* decide(server, token, "post_later", firstDigest)).status).toBe(409);
+
+      yield* server.createPost("post_later", "Never shown on the blank page");
+      const loaded = yield* openBatch(server, token);
+      expect(loaded.get("post_later")).toBe(firstDigest);
+      expect((yield* decide(server, token, "post_later", firstDigest)).status).toBe(200);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("refuses a public approval when a media file was replaced or is missing", () =>
+    Effect.gen(function* () {
+      const server = yield* makeReviewServer({ uncheckedMedia: true });
+      const asset = {
+        byteSize: 10,
+        contentType: "image/png",
+        createdAtIso: "2026-12-01T00:00:00.000Z",
+        fileName: "hero.png",
+        mediaAssetId: "med_a",
+        objectKey: `workspaces/${reviewWorkspaceId}/media/med_a/hero.png`,
+        publicUrl: "https://media.peal.example/hero.png",
+        workspaceId: reviewWorkspaceId,
+      };
+      yield* server.store.saveMediaAsset(asset);
+      yield* server.createPost("post_a", "With media", ["med_a"]);
+      yield* server.createPost("post_missing", "With missing media", ["med_missing"]);
+      const batch = yield* shareBatch(server, ["post_a", "post_missing"]);
+      const seen = yield* openBatch(server, batch.token);
+
+      // An id never takes another file, so what can still change is the size, or that it is gone.
+      const replaced = yield* server.store.saveMediaAsset({
+        ...asset,
+        byteSize: 99,
+        objectKey: `workspaces/${reviewWorkspaceId}/media/med_a/other.png`,
+      });
+      expect(replaced).toBe("exists");
+      const approveSeen = decide(server, batch.token, "post_a", seen.get("post_a") ?? "");
+      yield* server.store.setMediaAssetByteSize(reviewWorkspaceId, "med_a", 99);
+      expect((yield* approveSeen).status).toBe(409);
+      yield* server.store.setMediaAssetByteSize(reviewWorkspaceId, "med_a", asset.byteSize);
+      yield* server.store.deleteMediaAsset(reviewWorkspaceId, "med_a");
+      expect((yield* approveSeen).status).toBe(409);
+      expect(
+        (yield* decide(server, batch.token, "post_missing", seen.get("post_missing") ?? "")).status,
+      ).toBe(409);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("takes an approval of media kept in private storage", () =>
+    Effect.gen(function* () {
+      const server = yield* makeReviewServer({
+        config: {
+          s3AccessKeyId: Option.some(Redacted.make("AKIA_TEST_ACCESS_KEY")),
+          s3Bucket: "peal-test-media",
+          s3Endpoint: Option.some("https://s3.peal.example"),
+          s3PublicBaseUrl: Option.none(),
+          s3SecretAccessKey: Option.some(Redacted.make("synthetic-secret-access-key")),
+        },
+      });
+      yield* server.store.saveMediaAsset({
+        byteSize: 10,
+        contentType: "image/png",
+        createdAtIso: "2026-12-01T00:00:00.000Z",
+        fileName: "hero.png",
+        mediaAssetId: "med_private",
+        objectKey: `workspaces/${reviewWorkspaceId}/media/med_private/hero.png`,
+        publicUrl: "https://api.peal.example/api/media/view",
+        workspaceId: reviewWorkspaceId,
+      });
+      expect((yield* server.createPost("post_a", "With media", ["med_private"])).status).toBe(200);
+      const batch = yield* shareBatch(server, ["post_a"]);
+      const seen = yield* openBatch(server, batch.token);
+
+      const approved = yield* decide(server, batch.token, "post_a", seen.get("post_a") ?? "");
+      expect({ status: approved.status, text: approved.text }).toMatchObject({ status: 200 });
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("lists the revision of a post that was never edited, and approves with it", () =>
+    Effect.gen(function* () {
+      const server = yield* makeReviewServer();
+      yield* server.createPost("post_a", "First copy");
+      yield* server.createPost("post_b", "Second copy");
+      const posts = yield* readPosts(server, (listed) => listed["post_b"] !== undefined);
+      expect(posts).toMatchObject({ post_a: { revision: 0 }, post_b: { revision: 0 } });
+
+      const reviewed = yield* server.v1("ReviewPost", "owner_token", {
+        comment: null,
+        decision: "approved",
+        postId: "post_a",
+        reviewerName: "Owner",
+        revision: posts["post_a"]?.revision ?? null,
+        workspaceId: reviewWorkspaceId,
+      });
+      expect({ status: reviewed.status, text: reviewed.text }).toMatchObject({ status: 200 });
+
+      const approved = yield* server.request(
+        "/v1/posts/post_b/approve",
+        {
+          body: { revision: posts["post_b"]?.revision ?? null },
+          headers: { "x-peal-workspace-id": reviewWorkspaceId },
+        },
+        "owner_token",
+      );
+      expect({ status: approved.status, text: approved.text }).toMatchObject({ status: 200 });
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("refuses an in-app approval of an older revision", () =>
+    Effect.gen(function* () {
+      const server = yield* makeReviewServer();
+      yield* server.createPost("post_a", "Reviewed copy");
+      yield* server.v1("SubmitPostForReview", "agent_token", {
+        postId: "post_a",
+        workspaceId: reviewWorkspaceId,
+      });
+      yield* server.updatePost("post_a", "Swapped copy");
+
+      const approve = (revision: number) =>
+        server.v1("ReviewPost", "owner_token", {
+          comment: null,
+          decision: "approved",
+          postId: "post_a",
+          reviewerName: "Owner",
+          revision,
+          workspaceId: reviewWorkspaceId,
+        });
+
+      expect((yield* approve(0)).status).toBe(409);
+      const posts = yield* readPosts(server, (listed) => listed["post_a"]?.revision === 1);
+      expect(posts["post_a"]).toEqual({
+        revision: 1,
+        status: "inReview",
+      });
+      expect((yield* approve(1)).status).toBe(200);
+
+      // The dedicated approve endpoint follows the same rule.
+      yield* server.updatePost("post_a", "Swapped again");
+      const restApprove = (revision: number) =>
+        server.request(
+          "/v1/posts/post_a/approve",
+          { body: { revision }, headers: { "x-peal-workspace-id": reviewWorkspaceId } },
+          "owner_token",
+        );
+      expect((yield* restApprove(1)).status).toBe(409);
+      expect((yield* restApprove(2)).status).toBe(200);
+    }).pipe(Effect.scoped),
+  );
+});
+
+describe("review links are issued by the server", () => {
+  const ReplyWithUrl = Schema.Struct({ reply: Schema.Struct({ reviewUrl: Schema.String }) });
+
+  it.live("ignores a token digest chosen by the caller on /v1", () =>
+    Effect.gen(function* () {
+      const server = yield* makeReviewServer();
+      yield* server.createPost("post_a", "Private draft");
+      const chosenToken = "rev_token_chosen_by_someone_else";
+      const res = yield* server.v1("CreateReviewBatch", "agent_token", {
+        expiresAt: yield* inDays(7),
+        postIds: ["post_a"],
+        reviewBatchId: "rvb_chosen",
+        title: "Chosen token",
+        tokenDigest: yield* sha256Hex(chosenToken),
+        workspaceId: reviewWorkspaceId,
+      });
+      expect(res.status).toBe(200);
+      expect((yield* server.request(`/api/public/review/${chosenToken}`)).status).toBe(404);
+
+      const { reply } = yield* decodeJson(ReplyWithUrl, res.text);
+      expect(reply.reviewUrl).toMatch(/^https:\/\/app\.peal\.example\/review\/rev_[0-9a-f]{40}$/u);
+      const issued = reply.reviewUrl.split("/review/")[1] ?? "";
+      expect((yield* server.request(`/api/public/review/${issued}`)).status).toBe(200);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("refuses links that outlive the maximum lifetime", () =>
+    Effect.gen(function* () {
+      const server = yield* makeReviewServer();
+      yield* server.createPost("post_a", "Private draft");
+      const create = (reviewBatchId: string, expiresAt: string) =>
+        server.v1("CreateReviewBatch", "agent_token", {
+          expiresAt,
+          postIds: ["post_a"],
+          reviewBatchId,
+          title: "Long lived",
+          tokenDigest: "digest_long_lived",
+          workspaceId: reviewWorkspaceId,
+        });
+      const tooLate = yield* inDays(31);
+      const past = yield* inDays(-1);
+      expect((yield* create("rvb_long", tooLate)).status).toBe(400);
+      expect((yield* create("rvb_past", past)).status).toBe(400);
+
+      const connect = yield* server.v1("CreateConnectLink", "owner_token", {
+        allowedAdNetworks: [],
+        allowedPlatforms: ["linkedin"],
+        connectLinkId: "clk_long",
+        expiresAt: yield* inDays(31),
+        label: "Long lived",
+        maxUses: 1,
+        tokenDigest: "digest_long_connect",
+        workspaceId: reviewWorkspaceId,
+      });
+      expect(connect.status).toBe(400);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("refuses a batch of posts that do not exist in the workspace", () =>
+    Effect.gen(function* () {
+      const server = yield* makeReviewServer();
+      const res = yield* server.createBatch(["post_nowhere"], {
+        recipientEmail: "someone@client.example",
+      });
+      expect(res.status).toBe(400);
+      const sent = yield* server.mailer.getSentEmails;
+      expect(sent).toHaveLength(0);
+    }).pipe(Effect.scoped),
+  );
+});
+
+describe("review links stay under the workspace's control", () => {
+  it.live("hands the agent a link through MCP, and a repeated command never reopens it", () =>
+    Effect.gen(function* () {
+      const server = yield* makeReviewServer();
+      yield* server.createPost("post_a", "Private draft");
+      const expiresAt = yield* inDays(7);
+      const create = (commandId: string) =>
+        server.request(
+          "/v1/CreateReviewBatch",
+          {
+            body: {
+              commandId,
+              input: {
+                expiresAt,
+                postIds: ["post_a"],
+                reviewBatchId: "rvb_repeat",
+                title: "Repeated",
+                workspaceId: reviewWorkspaceId,
+              },
+            },
+          },
+          "agent_token",
+        );
+      const first = yield* create("cmd_repeat");
+      expect(first.status).toBe(200);
+      const token = /\/review\/(rev_[0-9a-f]{40})/u.exec(first.text)?.[1] ?? "";
+      expect((yield* server.request(`/api/public/review/${token}`)).status).toBe(200);
+
+      // A retry of the same command gets the same link back.
+      expect((yield* create("cmd_repeat")).text).toContain(token);
+
+      const revoked = yield* server.v1("RevokeReviewBatch", "owner_token", {
+        reviewBatchId: "rvb_repeat",
+        workspaceId: reviewWorkspaceId,
+      });
+      expect(revoked).toMatchObject({ status: 200 });
+      expect((yield* server.request(`/api/public/review/${token}`)).status).toBe(404);
+      yield* create("cmd_repeat");
+      expect((yield* server.request(`/api/public/review/${token}`)).status).toBe(404);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("never stores the link token itself", () =>
+    Effect.gen(function* () {
+      const server = yield* makeReviewServer();
+      yield* server.createPost("post_a", "Private draft");
+      const batch = yield* shareBatch(server, ["post_a"]);
+      const view = yield* server
+        .request(`/v1/WorkspaceReviews/${reviewWorkspaceId}`, undefined, "owner_token")
+        .pipe(untilViewsCaughtUp((res) => res.text.includes(batch.reviewBatchId)));
+      expect(view.status).toBe(200);
+      expect(view.text).toContain(batch.reviewBatchId);
+      expect(view.text).not.toContain(batch.token);
+      const tokenHash = yield* sha256Hex(batch.token);
+      const stored = yield* server.store.findVisitorTokenByHash(tokenHash);
+      expect(stored?.resourceId).toBe(batch.reviewBatchId);
+      expect(JSON.stringify(stored)).not.toContain(batch.token);
+    }).pipe(Effect.scoped),
+  );
+});

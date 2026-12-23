@@ -747,7 +747,7 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
                     value: {
                       commandId: "cmd_ok",
                       commits: [{ stream: "post", version: 2 }],
-                      reply: null,
+                      reply: req.tag.includes("UpdatePost") ? { revision: 1 } : null,
                       stream: "post",
                       version: 2,
                     },
@@ -975,6 +975,7 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
               ok: true,
               posts: [
                 {
+                  contentDigest: "digest_rev_1",
                   id: "post_rev_1",
                   platforms: ["linkedin"],
                   scheduledAtLabel: "Mon · 10:00",
@@ -998,6 +999,7 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
           reviewStory.resolve(
             SubmitPublicReviewDecisionCommand.make({
               comment: null,
+              contentDigest: "digest_rev_1",
               decision: "approved",
               postId: "post_rev_1",
               reviewerName: "Jordan Client",

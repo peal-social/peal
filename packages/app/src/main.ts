@@ -10,6 +10,7 @@ import { bootRuntimeConfig } from "./api/PealBackendClient.ts";
 import { App } from "./App.ts";
 import {
   makeAppPersistenceLayer,
+  purgeStoredSecrets,
   purgeUnconsentedPostHogStorage,
   readPersistedSessionScope,
 } from "./persistence/AppPersistence.ts";
@@ -20,6 +21,7 @@ const rootElement = document.getElementById("app");
 
 if (rootElement !== null) {
   purgeUnconsentedPostHogStorage();
+  purgeStoredSecrets();
 
   const isDemoPath =
     window.location.pathname === "/demo" || window.location.pathname.startsWith("/demo/");

@@ -340,6 +340,7 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
         yield* peal.SchedulePost(
           new SchedulePost({
             postId,
+            revision: 0,
             scheduledAt: now,
             timeZone: TimeZone.make("UTC"),
             workspaceId: wsId,
@@ -462,6 +463,7 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
         yield* peal.SchedulePost(
           new SchedulePost({
             postId,
+            revision: 0,
             scheduledAt: now,
             timeZone: TimeZone.make("UTC"),
             workspaceId: wsId,
@@ -539,6 +541,7 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
           yield* peal.SchedulePost(
             new SchedulePost({
               postId: id,
+              revision: 0,
               scheduledAt: later,
               timeZone: TimeZone.make("UTC"),
               workspaceId: wsId,
@@ -652,6 +655,7 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
         yield* peal.SchedulePost(
           new SchedulePost({
             postId,
+            revision: 0,
             scheduledAt: DateTime.makeUnsafe(nowMs),
             timeZone: TimeZone.make("UTC"),
             workspaceId: wsId,
@@ -689,6 +693,7 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
         yield* peal.SchedulePost(
           new SchedulePost({
             postId: secondPostId,
+            revision: 0,
             scheduledAt: DateTime.makeUnsafe(t2),
             timeZone: TimeZone.make("UTC"),
             workspaceId: wsId,
@@ -739,6 +744,7 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
         yield* peal.SchedulePost(
           new SchedulePost({
             postId: expPostId,
+            revision: 0,
             scheduledAt: DateTime.makeUnsafe(t3),
             timeZone: TimeZone.make("UTC"),
             workspaceId: wsId,
@@ -834,6 +840,7 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
         yield* peal.SchedulePost(
           new SchedulePost({
             postId: grantedPostId,
+            revision: 0,
             scheduledAt: now1,
             timeZone: TimeZone.make("UTC"),
             workspaceId: ytGranted.wsId,
@@ -899,6 +906,7 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
         yield* peal.SchedulePost(
           new SchedulePost({
             postId: legacyPostId,
+            revision: 0,
             scheduledAt: now2,
             timeZone: TimeZone.make("UTC"),
             workspaceId: legacy.wsId,
@@ -1076,6 +1084,7 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
         yield* peal.SchedulePost(
           new SchedulePost({
             postId,
+            revision: 0,
             scheduledAt: now,
             timeZone: TimeZone.make("UTC"),
             workspaceId: wsId,

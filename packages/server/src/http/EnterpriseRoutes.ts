@@ -61,6 +61,7 @@ const MAX_AUTH_BODY_BYTES = 512 * 1024;
 const MAX_STRIPE_WEBHOOK_BYTES = 256 * 1024;
 const MAX_LOCAL_MEDIA_BYTES = 50 * 1024 * 1024;
 const MAX_LOCAL_MEDIA_ENTRIES = 64;
+const MAX_MEDIA_LOOKUP_IDS = 100;
 const MAX_POSTHOG_RELAY_BYTES = 1024 * 1024;
 const ALLOWED_OAUTH_SCOPE_SET = new Set<string>(PEAL_OAUTH_SCOPES);
 const VALID_DOMAIN_RE =
@@ -1085,13 +1086,30 @@ export const EnterpriseRoutes = HttpRouter.use(
           requiredCapability: "workspace:read",
         });
 
-        const assets = yield* store
-          .listMediaAssets(workspaceId, 200)
-          .pipe(
-            Effect.mapError((err) =>
-              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
-            ),
+        // `?ids=` finds files by ID, for posts whose media is older than the list below.
+        const rawIds = new URL(request.url, "http://localhost").searchParams.get("ids");
+        const lookupIds =
+          rawIds === null ? null : [...new Set(rawIds.split(","))].filter(isSafeIdentifier);
+        if (lookupIds !== null && lookupIds.length > MAX_MEDIA_LOOKUP_IDS) {
+          return HttpServerResponse.jsonUnsafe(
+            { error: `Ask for at most ${String(MAX_MEDIA_LOOKUP_IDS)} files at a time` },
+            { status: 400 },
           );
+        }
+
+        const assets = yield* (
+          lookupIds === null
+            ? store.listMediaAssets(workspaceId, 200)
+            : Effect.forEach(
+                lookupIds,
+                (mediaAssetId) => store.getMediaAsset(workspaceId, mediaAssetId),
+                { concurrency: 8 },
+              ).pipe(Effect.map((found) => found.filter((asset) => asset !== null)))
+        ).pipe(
+          Effect.mapError((err) =>
+            HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
+          ),
+        );
 
         return HttpServerResponse.jsonUnsafe({
           mediaAssets: assets.map((record) => ({

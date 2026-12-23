@@ -14,6 +14,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Query } from "effect/ui";
 import { PreservedPostParts } from "./PreservedPostParts.ts";
+import { ReviewContent } from "./ReviewContent.ts";
 
 export const ConnectionHealth = Schema.Literals(["connected", "expiringSoon", "reconnectRequired"]);
 export type ConnectionHealth = typeof ConnectionHealth.Type;
@@ -81,6 +82,8 @@ export const SamplePost = Schema.Struct({
   partsSynced: Schema.optional(Schema.Boolean),
   platforms: Schema.Array(SocialPlatform),
   preservedParts: Schema.optional(PreservedPostParts),
+  /** Set while the post matches the server's copy; an approval needs it. */
+  reviewContent: Schema.optional(ReviewContent),
   scheduledAt: Schema.optional(Schema.NullOr(Schema.String)),
   scheduledAtLabel: Schema.String,
   sortOrder: Schema.Finite,
@@ -407,6 +410,8 @@ export const SampleWorkspace = Schema.Struct({
   queueSlotsSynced: Schema.optional(Schema.Boolean),
   reviewBatches: Schema.optional(Schema.Array(SampleReviewBatchSummary)),
   reviewDecisions: Schema.Array(SampleReviewDecision),
+  /** Files that posts in review use and `mediaAssets` left out. */
+  reviewMedia: Schema.optional(Schema.Array(SampleMediaAsset)),
   reviewShareLink: Schema.String,
   samlSso: SampleSamlConfig,
   sampleDataActive: Schema.Boolean,

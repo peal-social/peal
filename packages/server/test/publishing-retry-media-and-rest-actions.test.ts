@@ -1338,7 +1338,8 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
             const missingRes = yield* Effect.promise(() =>
               handler(
                 new Request("https://api.peal.example/v1/posts/post_nonexistent/approve", {
-                  headers: humanHeaders,
+                  body: JSON.stringify({ revision: 0 }),
+                  headers: { ...humanHeaders, "content-type": "application/json" },
                   method: "POST",
                 }),
               ),
@@ -1368,7 +1369,8 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
             const crossWsRes = yield* Effect.promise(() =>
               handler(
                 new Request(`https://api.peal.example/v1/posts/${otherPostId}/approve`, {
-                  headers: humanHeaders,
+                  body: JSON.stringify({ revision: 0 }),
+                  headers: { ...humanHeaders, "content-type": "application/json" },
                   method: "POST",
                 }),
               ),
@@ -1399,7 +1401,11 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
             const apiKeyRes = yield* Effect.promise(() =>
               handler(
                 new Request(`https://api.peal.example/v1/posts/${ytPostId}/approve`, {
-                  headers: { authorization: "Bearer sk_test_synthetic_approve" },
+                  body: JSON.stringify({ revision: 0 }),
+                  headers: {
+                    authorization: "Bearer sk_test_synthetic_approve",
+                    "content-type": "application/json",
+                  },
                   method: "POST",
                 }),
               ),
@@ -1414,7 +1420,9 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
             const editorRes = yield* Effect.promise(() =>
               handler(
                 new Request(`https://api.peal.example/v1/posts/${ytPostId}/approve`, {
+                  body: JSON.stringify({ revision: 0 }),
                   headers: {
+                    "content-type": "application/json",
                     authorization: "Bearer tok_editor_approve",
                     origin: "https://app.peal.example",
                   },
@@ -1428,7 +1436,8 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
             const okRes = yield* Effect.promise(() =>
               handler(
                 new Request(`https://api.peal.example/v1/posts/${ytPostId}/approve`, {
-                  headers: humanHeaders,
+                  body: JSON.stringify({ revision: 0 }),
+                  headers: { ...humanHeaders, "content-type": "application/json" },
                   method: "POST",
                 }),
               ),
@@ -1469,7 +1478,8 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
             const nonEditableRes = yield* Effect.promise(() =>
               handler(
                 new Request(`https://api.peal.example/v1/posts/${ytPostId}/approve`, {
-                  headers: humanHeaders,
+                  body: JSON.stringify({ revision: 0 }),
+                  headers: { ...humanHeaders, "content-type": "application/json" },
                   method: "POST",
                 }),
               ),

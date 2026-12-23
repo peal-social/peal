@@ -220,7 +220,6 @@ const seedFullWorkspace = (suffix: string, sys: Headers.Headers) =>
         expiresAt: later,
         label: "Link",
         maxUses: 1,
-        tokenDigest: Redacted.make(`digest_link_${suffix}`),
         workspaceId,
       }),
       strong
@@ -278,7 +277,6 @@ const seedFullWorkspace = (suffix: string, sys: Headers.Headers) =>
         postIds: [ids.postId],
         reviewBatchId: ids.reviewBatchId,
         title: "Batch",
-        tokenDigest: Redacted.make(`digest_review_${suffix}`),
         workspaceId,
       }),
       strong

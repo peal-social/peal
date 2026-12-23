@@ -43,6 +43,7 @@ import type { OperationalStoreShape } from "../db/OperationalStore.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import type { MailerShape } from "../mail/Mailer.ts";
 import { Mailer } from "../mail/Mailer.ts";
+import { takeVerificationMail } from "../mail/UserMail.ts";
 import { releasePostgresAdvisoryLock } from "../shared/AdvisoryLock.ts";
 import { stripTrailingDots, stripTrailingSlashes, toMs } from "../shared/ServerHelpers.ts";
 import type { PostHogServiceShape } from "../telemetry/PostHogService.ts";
@@ -333,6 +334,15 @@ const SsoProviderDomainRowSchema = Schema.Struct({
   organizationId: Schema.optional(Schema.NullOr(Schema.String)),
 });
 
+/** Longest name an account can have, in UTF-16 code units. */
+const maxUserNameLength = 120;
+
+const namedAccountPaths = new Set(["/sign-up/email", "/update-user"]);
+
+const hasTooLongName = Schema.is(
+  Schema.Struct({ name: Schema.String.check(Schema.isMinLength(maxUserNameLength + 1)) }),
+);
+
 const DeleteUserBodySchema = Schema.Struct({
   password: Schema.optional(Schema.String),
   token: Schema.optional(Schema.String),
@@ -546,6 +556,10 @@ const buildBetterAuthInstance = (input: {
     readonly user: { readonly email: string; readonly name: string };
   }) => {
     if (mailer === null) {
+      return;
+    }
+
+    if (!(await Effect.runPromise(takeVerificationMail(store, input.user.email)))) {
       return;
     }
 
@@ -904,6 +918,13 @@ const buildBetterAuthInstance = (input: {
         });
       }),
       before: createAuthMiddleware(async (ctx) => {
+        if (namedAccountPaths.has(ctx.path) && hasTooLongName(ctx.body)) {
+          throw new APIError("BAD_REQUEST", {
+            code: "NAME_TOO_LONG",
+            message: `Use a name of at most ${String(maxUserNameLength)} characters.`,
+          });
+        }
+
         if (ctx.path.includes("/oauth2/") && asksForBackchannelLogout(ctx.body)) {
           throw new APIError("BAD_REQUEST", {
             error: "invalid_client_metadata",

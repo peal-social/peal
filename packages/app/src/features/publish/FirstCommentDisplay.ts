@@ -2,6 +2,8 @@ import type { SocialPlatform } from "@peal/shared/Platforms";
 import { socialPlatformMeta } from "@peal/ui/app";
 import type { SampleConnection, TargetFirstComment } from "../../state/WorkspaceData.ts";
 
+type NamedAccount = Pick<SampleConnection, "handle" | "id" | "name">;
+
 interface FormattedFirstCommentLine {
   readonly formatted: string;
   readonly key: string;
@@ -41,7 +43,7 @@ const countTargetAccountsByPlatform = (
 
 const resolveAccountDisambiguator = (
   entry: TargetFirstComment,
-  connections: readonly SampleConnection[] | undefined,
+  connections: readonly NamedAccount[] | undefined,
   fallbackIndex: number,
 ): string => {
   const accountId = entry.socialAccountId.trim();
@@ -64,7 +66,7 @@ const resolveAccountDisambiguator = (
 
 const formatDistinctTargetLines = (
   entries: readonly TargetFirstComment[],
-  connections: readonly SampleConnection[] | undefined,
+  connections: readonly NamedAccount[] | undefined,
   targetAccountCounts: ReadonlyMap<string, number>,
 ): readonly FormattedFirstCommentLine[] => {
   const commentCountByPlatform = new Map<SocialPlatform, number>();
@@ -151,7 +153,7 @@ export const hasDistinctOrSubsetTargetComments = (input: {
  * multiple accounts on the same platform.
  */
 export const formatFirstCommentLines = (input: {
-  readonly connections?: readonly SampleConnection[] | undefined;
+  readonly connections?: readonly NamedAccount[] | undefined;
   readonly firstComment: string;
   readonly platforms?: readonly SocialPlatform[] | undefined;
   readonly targetFirstComments?: readonly TargetFirstComment[] | undefined;

@@ -1,4 +1,5 @@
 import type * as Api from "@alchemy.run/domain/Api";
+import type { WorkspaceReviews } from "@peal/domain";
 import {
   AcceptInvitation,
   ApproveAdChange,
@@ -90,6 +91,8 @@ import {
   overridePartsForTarget,
   rebuildTail,
 } from "../state/PreservedPostParts.ts";
+import type { ReviewContent } from "../state/ReviewContent.ts";
+import { reviewMediaIds, toReviewPart, toReviewTarget } from "../state/ReviewContent.ts";
 import type {
   ComposerTikTokOptions,
   ComposerYouTubeOptions,
@@ -103,18 +106,24 @@ import type {
   SampleMediaAsset,
   SampleOrganicMetric,
   SamplePost,
+  SampleReviewBatchSummary,
   SampleTeamMember,
   TargetFirstComment,
   SampleWorkspace,
   WorkspaceHydrationSection,
 } from "../state/WorkspaceData.ts";
 import { postLimitError, webhookUrlLimitError } from "./InputLimits.ts";
-import type { BrowserSessionState, RemoteResult } from "./PealBackendClient.ts";
+import type {
+  BrowserSessionState,
+  RemoteResult,
+  WorkspaceMediaAssetRemote,
+} from "./PealBackendClient.ts";
 import {
   apiUrl,
   BrowserApiHttpLayer,
   defaultApiHeaders,
   fetchEnterpriseState,
+  fetchMediaByIdRemote,
   fetchWorkspaceMediaRemote,
   getByoXAppRemote,
   isLiveBrowserSession,
@@ -270,7 +279,12 @@ const statusForRpcTag = (tag: string | undefined): number => {
     return 404;
   }
 
-  if (tag === "Conflict" || tag === "WorkspaceNotActive" || tag.endsWith("AlreadyExists")) {
+  if (
+    tag === "Conflict" ||
+    tag === "PostContentChanged" ||
+    tag === "WorkspaceNotActive" ||
+    tag.endsWith("AlreadyExists")
+  ) {
     return 409;
   }
 
@@ -403,6 +417,7 @@ type DomainPostSummaryEntry = {
     readonly text: string;
   }>;
   readonly previewText: string;
+  readonly revision?: number;
   readonly scheduledAt: DateTime.Utc | null;
   readonly status: string;
   readonly targets?: ReadonlyArray<{
@@ -421,7 +436,7 @@ type DomainPostSummaryEntry = {
       readonly privacy?: string;
       readonly privacyLevel?: string;
       readonly title?: string;
-    };
+    } & object;
     readonly overrideParts?: ReadonlyArray<{
       readonly altTextByMediaId?: Readonly<Record<string, string>> | undefined;
       readonly mediaIds: readonly string[];
@@ -717,6 +732,16 @@ const optionalPostSyncFlags = (
   ...(xThreadFollowUpOverride !== undefined ? { xThreadFollowUpOverride } : {}),
 });
 
+/** The server's copy of a post, when the view holds all of it (posts saved by old versions don't). */
+const reviewContentOf = (summary: DomainPostSummaryEntry): ReviewContent | undefined =>
+  summary.parts !== undefined && summary.targets !== undefined
+    ? {
+        parts: summary.parts.map(toReviewPart),
+        revision: summary.revision ?? 0,
+        targets: summary.targets.map(toReviewTarget),
+      }
+    : undefined;
+
 const mapDomainPostEntry = (
   id: string,
   summary: DomainPostSummaryEntry,
@@ -737,8 +762,10 @@ const mapDomainPostEntry = (
     summary.parts !== undefined
       ? collectPreservedPostParts({ parts: summary.parts, targets })
       : existing?.preservedParts;
+  const reviewContent = reviewContentOf(summary);
 
   return {
+    ...(reviewContent !== undefined ? { reviewContent } : {}),
     ...(preservedParts !== undefined ? { preservedParts } : {}),
     ...optionalPostSyncFlags(
       summary,
@@ -1159,12 +1186,13 @@ const collectHydratedAltTextByMediaId = (
   return altTextById;
 };
 
-const applyRemoteMediaData = (
-  workspace: SampleWorkspace,
-  remoteMedia: NonNullable<Awaited<ReturnType<typeof fetchWorkspaceMediaRemote>>>,
-): SampleWorkspace => {
-  const altTextByMediaId = collectHydratedAltTextByMediaId(workspace.posts);
-  const mediaAssets: SampleMediaAsset[] = remoteMedia.map((item) => {
+const toMediaAssets = (
+  posts: readonly SamplePost[],
+  remoteMedia: readonly WorkspaceMediaAssetRemote[],
+): readonly SampleMediaAsset[] => {
+  const altTextByMediaId = collectHydratedAltTextByMediaId(posts);
+
+  return remoteMedia.map((item) => {
     const parsedType = Schema.decodeUnknownOption(MediaType)(item.contentType);
     const contentType: MediaType = Option.isSome(parsedType) ? parsedType.value : "image/jpeg";
     const resolvedUrl = item.publicUrl.startsWith("/") ? apiUrl(item.publicUrl) : item.publicUrl;
@@ -1181,9 +1209,68 @@ const applyRemoteMediaData = (
       zeroRecompression: true,
     };
   });
-
-  return { ...workspace, mediaAssets, mediaSynced: true };
 };
+
+const applyRemoteMediaData = (
+  workspace: SampleWorkspace,
+  remoteMedia: readonly WorkspaceMediaAssetRemote[],
+): SampleWorkspace => ({
+  ...workspace,
+  mediaAssets: toMediaAssets(workspace.posts, remoteMedia),
+  mediaSynced: true,
+});
+
+/**
+ * Loads the files that posts in review use and the media list left out: it holds only the newest
+ * ones, and it can fail to load. Without them a reviewer couldn't approve those posts.
+ */
+const loadReviewMedia = async (
+  workspaceId: string,
+  workspace: SampleWorkspace,
+  listed: readonly WorkspaceMediaAssetRemote[] | null,
+): Promise<SampleWorkspace> => {
+  const listedIds = new Set((listed ?? []).map((item) => item.id));
+  const missingIds = [
+    ...new Set(
+      workspace.posts.flatMap((post) =>
+        post.status === "inReview" && post.reviewContent !== undefined
+          ? reviewMediaIds(post.reviewContent)
+          : [],
+      ),
+    ),
+  ].filter((mediaId) => !listedIds.has(mediaId));
+  const found = missingIds.length === 0 ? [] : await fetchMediaByIdRemote(workspaceId, missingIds);
+
+  return found === null
+    ? workspace
+    : { ...workspace, reviewMedia: toMediaAssets(workspace.posts, found) };
+};
+
+type ReviewBatchViews = (typeof WorkspaceReviews)["~state"]["batches"];
+
+/**
+ * Review batches as the workspace shows them. An answer to an older revision of a post no longer
+ * counts, so a completed batch is open again until the reviewer has answered for the new version.
+ */
+export const toReviewBatchSummaries = (
+  batches: ReviewBatchViews,
+  posts: Readonly<Record<string, { readonly revision?: number }>>,
+  timezone: string,
+): readonly SampleReviewBatchSummary[] =>
+  Object.entries(batches).map(([id, batch]) => {
+    const outdatedCount = Object.entries(batch.answeredRevisions ?? {}).filter(
+      ([postId, revision]) => (posts[postId]?.revision ?? 0) > revision,
+    ).length;
+
+    return {
+      decidedCount: Math.max(0, batch.decidedCount - outdatedCount),
+      expiresAtLabel: formatDateTimeInZone(batch.expiresAt, timezone),
+      id,
+      postCount: batch.postCount,
+      status: batch.status === "completed" && outdatedCount > 0 ? "open" : batch.status,
+      title: batch.title,
+    };
+  });
 
 interface SectionAccum {
   readonly error: string | null;
@@ -1342,14 +1429,11 @@ export const hydrateLiveWorkspaceDetailed = async (
   );
   acc = applyCoreRead(acc, "reviews", views.reviewsView, (ws, data) => ({
     ...ws,
-    reviewBatches: Object.entries(data.batches).map(([id, batch]) => ({
-      decidedCount: batch.decidedCount,
-      expiresAtLabel: formatDateTimeInZone(batch.expiresAt, ws.timezone),
-      id,
-      postCount: batch.postCount,
-      status: batch.status,
-      title: batch.title,
-    })),
+    reviewBatches: toReviewBatchSummaries(
+      data.batches,
+      views.postsView.ok ? (views.postsView.data?.posts ?? {}) : {},
+      ws.timezone,
+    ),
   }));
   acc = applyCoreRead(acc, "keys", views.keysView, (ws, data) => {
     if (ws.apiKeys.length > 0) {
@@ -1392,6 +1476,10 @@ export const hydrateLiveWorkspaceDetailed = async (
   }));
   acc = applyOptionalRead(acc, "enterprise", enterpriseState, applyEnterpriseData);
   acc = applyOptionalRead(acc, "media", remoteMedia, applyRemoteMediaData);
+
+  if (acc.loadedSections.includes("posts")) {
+    acc = { ...acc, workspace: await loadReviewMedia(workspaceId, acc.workspace, remoteMedia) };
+  }
 
   const hasCoreData =
     acc.loadedSections.includes("members") ||
@@ -1888,8 +1976,22 @@ export const savePostRpc = (input: {
 
   return runWorkspaceRpc(input.workspaceId, (client, wsId, headers) =>
     Effect.gen(function* () {
+      const updatePost = Effect.map(
+        client.UpdatePost(
+          new UpdatePost({
+            parts,
+            postId,
+            targets,
+            ...titleField,
+            workspaceId: wsId,
+          }),
+          { headers },
+        ),
+        (receipt) => receipt.reply.revision,
+      );
+      let revision = 0;
       if (input.editingPostId === null) {
-        yield* client
+        revision = yield* client
           .CreatePost(
             new CreatePost({
               idempotencyKey: `idem_${postId}`,
@@ -1902,30 +2004,11 @@ export const savePostRpc = (input: {
             { headers },
           )
           .pipe(
-            Effect.catchIf(isPostAlreadyExists, () =>
-              client.UpdatePost(
-                new UpdatePost({
-                  parts,
-                  postId,
-                  targets,
-                  ...titleField,
-                  workspaceId: wsId,
-                }),
-                { headers },
-              ),
-            ),
+            Effect.as(0),
+            Effect.catchIf(isPostAlreadyExists, () => updatePost),
           );
       } else {
-        yield* client.UpdatePost(
-          new UpdatePost({
-            parts,
-            postId,
-            targets,
-            ...titleField,
-            workspaceId: wsId,
-          }),
-          { headers },
-        );
+        revision = yield* updatePost;
       }
 
       if (input.mode === "review") {
@@ -1940,6 +2023,7 @@ export const savePostRpc = (input: {
         yield* client.SchedulePost(
           new SchedulePost({
             postId,
+            revision,
             scheduledAt: validatedScheduleUtc,
             timeZone: resolvedTz,
             workspaceId: wsId,
@@ -2488,6 +2572,7 @@ export const reviewPostRpc = (input: {
   readonly decision: "approved" | "changesRequested";
   readonly postId: string;
   readonly reviewerName: string;
+  readonly revision: number;
   readonly workspaceId: string;
 }): Promise<RemoteResult<void>> =>
   runWorkspaceRpc(input.workspaceId, (client, wsId, headers) =>
@@ -2498,6 +2583,7 @@ export const reviewPostRpc = (input: {
           decision: input.decision,
           postId: PostId.make(input.postId),
           reviewerName: input.reviewerName.trim() || "Workspace Reviewer",
+          revision: input.revision,
           workspaceId: wsId,
         }),
         { headers },

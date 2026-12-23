@@ -23,6 +23,7 @@ import { TargetOptionsSchema } from "@peal/shared/TargetOptions";
 import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as Schema from "effect/Schema";
+import { PostRevision } from "./publishing/Post.command.ts";
 
 // --- Request Limits ---
 
@@ -419,6 +420,13 @@ export const RetryPostTargetResponseDto = Schema.Struct({
   identifier: "RetryPostTargetResponse",
 });
 
+export const ApprovePostPayload = Schema.Struct({
+  revision: PostRevision,
+}).annotate({
+  description: "The revision of the post you reviewed. A post that changed since is refused.",
+  identifier: "ApprovePostRequest",
+});
+
 export const ApprovePostResponseDto = Schema.Struct({
   approvedBy: Schema.NonEmptyString,
   postId: Schema.NonEmptyString,
@@ -754,6 +762,7 @@ export const PublicRestGroup = HttpApiGroup.make("rest")
     HttpApiEndpoint.post("approvePost", "/posts/:postId/approve", {
       error: CommonApiErrors,
       params: { postId: Schema.NonEmptyString },
+      payload: ApprovePostPayload,
       success: Schema.Struct({ data: ApprovePostResponseDto }),
     }),
   )

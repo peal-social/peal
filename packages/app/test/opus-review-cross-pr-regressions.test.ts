@@ -1220,7 +1220,9 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               value: {
                 commandId: "cmd_ok",
                 commits: [{ stream: "post", version: 1 }],
-                reply: req.tag.includes("CreatePost") ? { postId: decoded.postId } : null,
+                reply: req.tag.includes("CreatePost")
+                  ? { postId: decoded.postId }
+                  : { revision: 1 },
                 stream: "post",
                 version: 1,
               },
@@ -1584,7 +1586,9 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               value: {
                 commandId: "cmd_ok",
                 commits: [{ stream: "post", version: 1 }],
-                reply: req.tag.includes("CreatePost") ? { postId: decoded.postId } : null,
+                reply: req.tag.includes("CreatePost")
+                  ? { postId: decoded.postId }
+                  : { revision: 1 },
                 stream: "post",
                 version: 1,
               },
@@ -2105,6 +2109,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
                   posts: [
                     {
                       media: [],
+                      contentDigest: "digest_1",
                       partCount: 2,
                       parts: [
                         { mediaIds: [], text: "Shipping our new scheduler today" },
@@ -2135,6 +2140,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
                     },
                     {
                       media: [],
+                      contentDigest: "digest_2",
                       partCount: 2,
                       parts: [
                         { mediaIds: [], text: "Launch announcement copy" },
@@ -2162,6 +2168,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
                     },
                     {
                       media: [],
+                      contentDigest: "digest_3",
                       partCount: 2,
                       parts: [
                         { mediaIds: [], text: "Whitespace second part copy" },
@@ -2187,6 +2194,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
                     },
                     {
                       media: [],
+                      contentDigest: "digest_4",
                       partCount: 2,
                       parts: [
                         { mediaIds: [], text: "Identical copy everywhere" },
@@ -2416,6 +2424,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
                   publicUrl: "https://cdn.peal.example/x-override-chart.png",
                 },
               ],
+              contentDigest: "digest_5",
               partCount: 3,
               parts: [
                 { mediaIds: ["med_shared_0"], text: "Thread intro shared across platforms" },
@@ -2458,6 +2467,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
                   publicUrl: "https://cdn.peal.example/identical-card.png",
                 },
               ],
+              contentDigest: "digest_6",
               partCount: 3,
               parts: [
                 { mediaIds: ["med_ident_1"], text: "Same part one" },
@@ -2485,6 +2495,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
             },
             {
               media: [],
+              contentDigest: "digest_7",
               partCount: 3,
               parts: [
                 { mediaIds: [], text: "Shortened thread headline" },
@@ -2533,6 +2544,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
                   publicUrl: "https://cdn.peal.example/x-crop-shot.png",
                 },
               ],
+              contentDigest: "digest_8",
               partCount: 2,
               parts: [
                 { mediaIds: ["med_swap_shared"], text: "Same caption with swapped X media" },
@@ -2559,6 +2571,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
             },
             {
               media: [],
+              contentDigest: "digest_9",
               partCount: 1,
               parts: [{ mediaIds: [], text: "LinkedIn only post without X override" }],
               postId: "post_no_x_override",

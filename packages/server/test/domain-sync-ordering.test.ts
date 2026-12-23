@@ -9,7 +9,7 @@ import {
   OperationalStoreError,
   OperationalStoreMemory,
 } from "../src/db/OperationalStore.ts";
-import { startMemoryServer } from "./support/memory-server.ts";
+import { inAWeek, linkDigestIn, startMemoryServer } from "./support/memory-server.ts";
 
 type Store = OperationalStore["Service"];
 
@@ -180,10 +180,9 @@ describe("two commands synced at once", () => {
       const creating = yield* server
         .send("owner", "CreateReviewBatch", {
           ...batch,
-          expiresAt: "2028-01-01T00:00:00.000Z",
+          expiresAt: inAWeek(),
           postIds: ["post_1"],
           title: "Review",
-          tokenDigest: "digest_race",
         })
         .pipe(Effect.forkChild);
       yield* Deferred.await(createReady);
@@ -191,7 +190,8 @@ describe("two commands synced at once", () => {
       const created = yield* Fiber.join(creating);
 
       expect([created.status, revoked.status]).toEqual([200, 200]);
-      const link = yield* server.store.findVisitorTokenByHash("digest_race");
+      const linkDigest = yield* linkDigestIn(created.text);
+      const link = yield* server.store.findVisitorTokenByHash(linkDigest);
       expect(link?.revoked).toBe(true);
     }).pipe(Effect.scoped),
   );

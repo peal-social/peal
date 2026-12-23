@@ -37,6 +37,7 @@ import {
   OperationalStore,
   OperationalStoreError,
   evaluateUserDeletionSafety,
+  utcDayStartMs,
 } from "./OperationalStoreTypes.ts";
 
 interface MemoryJobEntry {
@@ -68,6 +69,10 @@ interface MemoryStoreState {
     }
   >;
   readonly jobs: ReadonlyMap<string, MemoryJobEntry>;
+  readonly mailAllowances: ReadonlyMap<
+    string,
+    { readonly dayStartMs: number; readonly sent: number }
+  >;
   /** `null` marks a deleted file: its id is never given to another one. */
   readonly mediaAssets: ReadonlyMap<string, MediaAssetRecord | null>;
   readonly memberships: ReadonlyMap<string, WorkspaceMembershipRecord>;
@@ -112,6 +117,7 @@ const emptyMemoryState: MemoryStoreState = {
   developerLogs: [],
   fingerprints: new Map(),
   jobs: new Map(),
+  mailAllowances: new Map(),
   mediaAssets: new Map(),
   memberships: new Map(),
   oauthApps: new Map(),
@@ -1224,6 +1230,32 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
 
             return [true, { ...state, tokenAlerts: next }] as const;
           });
+        }),
+
+      pruneMailAllowances: (beforeMs) =>
+        Ref.modify(stateRef, (state) => {
+          const kept = new Map(
+            [...state.mailAllowances].filter(([, entry]) => entry.dayStartMs >= beforeMs),
+          );
+
+          return [state.mailAllowances.size - kept.size, { ...state, mailAllowances: kept }];
+        }),
+
+      takeMailAllowance: (allowances, nowMs) =>
+        Ref.modify(stateRef, (state) => {
+          const dayStartMs = utcDayStartMs(nowMs);
+          const next = new Map(state.mailAllowances);
+
+          for (const { key, limit } of allowances) {
+            const entry = next.get(key);
+            const sent = (entry?.dayStartMs === dayStartMs ? entry.sent : 0) + 1;
+            if (sent > limit) {
+              return [false, state];
+            }
+            next.set(key, { dayStartMs, sent });
+          }
+
+          return [true, { ...state, mailAllowances: next }];
         }),
 
       pruneExpiredOAuthStates: (nowMs) =>

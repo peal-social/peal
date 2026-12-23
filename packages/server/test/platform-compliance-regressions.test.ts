@@ -2371,7 +2371,7 @@ describe("Platform compliance backend regressions", () => {
                 handler(
                   new Request(`https://api.peal.example/api/billing/${wsId}/withdraw`, {
                     body: JSON.stringify({
-                      consumerEmail: "not-an-email",
+                      consumerEmail: "claire@example.com,dana@example.com",
                       consumerName: "Claire Martin",
                     }),
                     headers: {

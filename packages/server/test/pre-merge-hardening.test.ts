@@ -1164,12 +1164,20 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(publicReviewGet.status).toBe(200);
           const publicReviewText = yield* Effect.promise(() => publicReviewGet.text());
           expect(publicReviewText).toContain("Week 1 Review");
+          const publicReviewBody = Schema.decodeSync(
+            Schema.fromJsonString(
+              Schema.Struct({
+                posts: Schema.Array(Schema.Struct({ contentDigest: Schema.String })),
+              }),
+            ),
+          )(publicReviewText);
 
           const publicDecisionRes = yield* req(
             `/api/public/review/${reviewCreated.token}/decisions`,
             {
               body: JSON.stringify({
                 comment: "Looks great!",
+                contentDigest: publicReviewBody.posts[0]?.contentDigest,
                 decision: "approved",
                 postId,
                 reviewerName: "Client CMO",

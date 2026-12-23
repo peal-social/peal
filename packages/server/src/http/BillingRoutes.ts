@@ -15,6 +15,7 @@ import {
   GetSubscription,
 } from "@distilled.cloud/stripe/stripe";
 import { ChangePlanTier, PealApi, StripeId } from "@peal/domain";
+import { SingleEmailAddress } from "@peal/shared/EmailAddress";
 import { WorkspaceId } from "@peal/shared/Ids";
 import type { PlanTier } from "@peal/shared/Pricing";
 import * as Clock from "effect/Clock";
@@ -68,7 +69,7 @@ const WithdrawRequestSchema = Schema.Struct({
 });
 
 const WITHDRAWAL_CALENDAR_DAYS = 14;
-const SIMPLE_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
+const isSingleEmailAddress = Schema.is(SingleEmailAddress);
 const PARIS_TZ = "Europe/Paris";
 
 const parisDateFormatter = new Intl.DateTimeFormat("en-CA", {
@@ -300,11 +301,7 @@ const parseWithdrawalInput = (
       );
     }
 
-    if (
-      consumerEmail.length === 0 ||
-      consumerEmail.length > 254 ||
-      !SIMPLE_EMAIL_RE.test(consumerEmail)
-    ) {
+    if (!isSingleEmailAddress(consumerEmail)) {
       return yield* Effect.fail(
         HttpServerResponse.jsonUnsafe(
           { error: "Provide a valid email address to receive your withdrawal acknowledgment" },

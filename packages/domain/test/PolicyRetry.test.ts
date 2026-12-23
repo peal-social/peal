@@ -156,6 +156,7 @@ describe("Policy retry guards & pre-upgrade rollback safety", () => {
         Story.when(
           new SchedulePost({
             postId,
+            revision: 0,
             scheduledAt,
             timeZone: TimeZone.make("UTC"),
             workspaceId: wsId,

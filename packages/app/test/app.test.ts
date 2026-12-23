@@ -697,7 +697,7 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
     "renders Overview dashboard on /:workspace and binds ReviewPost, ConfigureQueueSlots, RevokeReviewBatch, and RevokeConnectLink",
     () =>
       Effect.gen(function* () {
-        // 1. Overview dashboard with all 6 widgets + inline Approve & Revoke
+        // 1. Overview dashboard with all 6 widgets + inline Review & Revoke
         const overviewScene = yield* HtmlScene.make(App, {
           route: AppRoute.WorkspaceIndex({ params: { workspace: "northstar" } }),
         }).pipe(Effect.provide(makeTestAppLayer("/northstar")));
@@ -709,9 +709,9 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
         overviewScene.expect(Locator.text("Approvals and reviews")).toExist();
         overviewScene.expect(Locator.text("Activity")).toExist();
 
-        // Approve pending inReview post directly from Overview widget
-        overviewScene.click(firstOf(HtmlLocator.role("button", { name: "Approve" })));
-        overviewScene.expect(Locator.text("Post approved for scheduling")).toExist();
+        // The Overview widget shows titles only, so approving happens where the post is shown
+        overviewScene.expect(HtmlLocator.role("button", { name: "Approve" })).toBeAbsent();
+        overviewScene.expect(firstOf(HtmlLocator.role("button", { name: "Review" }))).toExist();
 
         // Revoke active review batch directly from Overview widget
         overviewScene.click(firstOf(HtmlLocator.role("button", { name: "Revoke" })));

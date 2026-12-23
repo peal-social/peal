@@ -59,6 +59,7 @@ import type { DomainSyncMark, OperationalStoreShape } from "../db/OperationalSto
 import { OperationalStore } from "../db/OperationalStore.ts";
 import type { MailerShape } from "../mail/Mailer.ts";
 import { Mailer } from "../mail/Mailer.ts";
+import { takeUserMail } from "../mail/UserMail.ts";
 import {
   isObjectKeyOfMedia,
   isSafeMediaObjectKey,
@@ -624,11 +625,22 @@ const syncCommandCore = (input: {
       });
 
     const sendInvitation = (workspaceId: WorkspaceId, invitationId: string) =>
-      whenPresent(maybeMailer, (mailer) =>
+      whenPresent(Option.all([maybeStore, maybeMailer]), ([store, mailer]) =>
         Effect.gen(function* () {
           const state = yield* committed.workspace(workspaceId);
           const invitation = state._tag === "Active" ? state.invitations[invitationId] : undefined;
           if (invitation === undefined) {
+            return;
+          }
+
+          const allowed = yield* takeUserMail({
+            billingEnabled: config.billingEnabled,
+            store,
+            to: invitation.email,
+            userId: input.actorUserId ?? workspaceId,
+            workspaceId,
+          });
+          if (!allowed) {
             return;
           }
 
@@ -930,15 +942,13 @@ const syncCommandCore = (input: {
           }
 
           const { workspaceId } = state;
-          // Revoking a finished batch closes its link too, though the batch itself records nothing.
-          const closed = state.status === "revoked" || commandName === "RevokeReviewBatch";
           const mark = {
-            allowSameVersion: closed,
+            allowSameVersion: state.status === "revoked",
             key: `ReviewBatch/${reviewBatchId}`,
             version,
             workspaceId,
           };
-          if (closed) {
+          if (state.status === "revoked") {
             yield* follow(
               store,
               mark,
@@ -956,19 +966,18 @@ const syncCommandCore = (input: {
           yield* follow(
             store,
             mark,
-            state.status === "open"
-              ? store
-                  .saveVisitorToken({
-                    expiresAtMs: DateTime.toEpochMillis(state.expiresAt),
-                    kind: "review",
-                    metadataJson,
-                    resourceId: reviewBatchId,
-                    revoked: false,
-                    tokenHash: Redacted.value(state.tokenDigest),
-                    workspaceId,
-                  })
-                  .pipe(step("saveVisitorToken"))
-              : Effect.void,
+            // A completed batch keeps its link, for posts that change after their answer.
+            store
+              .saveVisitorToken({
+                expiresAtMs: DateTime.toEpochMillis(state.expiresAt),
+                kind: "review",
+                metadataJson,
+                resourceId: reviewBatchId,
+                revoked: false,
+                tokenHash: Redacted.value(state.tokenDigest),
+                workspaceId,
+              })
+              .pipe(step("saveVisitorToken")),
           );
         }),
       );

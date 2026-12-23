@@ -54,10 +54,11 @@ Say you ask for a LinkedIn post about your winter menu. The agent will usually:
 
 ## When a tool returns an error
 
-| The agent sees         | What it should do                                                       |
-| ---------------------- | ----------------------------------------------------------------------- |
-| `Forbidden`            | Stop and tell you which permission is missing. Trying again won't help. |
-| `HumanSessionRequired` | Ask you to do that step in Peal. There's no way around it.              |
-| `PostAlreadyExists`    | Update that post, or pick a new ID.                                     |
-| `MediaFileMissing`     | Upload the file first, or take it out of the post.                      |
-| `PostNotEditable`      | The post is publishing, published, or cancelled. Create a new one.      |
+| The agent sees              | What it should do                                                       |
+| --------------------------- | ----------------------------------------------------------------------- |
+| `Forbidden`                 | Stop and tell you which permission is missing. Trying again won't help. |
+| `HumanSessionRequired`      | Ask you to do that step in Peal. There's no way around it.              |
+| `PostAlreadyExists`         | Update that post, or pick a new ID.                                     |
+| `MediaFileMissing`          | Upload the file first, or take it out of the post.                      |
+| `PostNotEditable`           | The post is publishing, published, or cancelled. Create a new one.      |
+| `ShareLinkExpiryOutOfRange` | Pick an `expiresAt` in the future, at most 30 days away.                |

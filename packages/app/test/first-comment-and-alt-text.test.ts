@@ -402,7 +402,8 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
           decoded._tag === "Some"
             ? (decoded.value.input?.postId ?? decoded.value.postId ?? "post_1")
             : "post_1";
-        const reply = req.tag.includes("CreatePost") ? { postId } : null;
+        const updateReply = req.tag.includes("UpdatePost") ? { revision: 1 } : null;
+        const reply = req.tag.includes("CreatePost") ? { postId } : updateReply;
 
         return JSON.stringify({
           _tag: "Exit",
@@ -821,7 +822,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
   );
 
   it.effect(
-    "shows First comment on in-review Publish cards (even when preview is hidden) and replaces quick Approve with Review for YouTube posts on Overview",
+    "shows First comment on in-review Publish cards (even when preview is hidden) and replaces quick Approve with Review on Overview",
     () =>
       Effect.gen(function* () {
         const baseSnapshot = makeInitialWorkspaceSnapshot();
@@ -866,7 +867,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
           )
           .toExist();
 
-        // 2. OverviewView replaces quick Approve with Review for YouTube posts so the reviewer opens the post first
+        // 2. OverviewView shows titles only, so every post is opened before anyone can approve it
         const ytInReview: SamplePost = {
           dayOfWeek: "Fri",
           draftPreservedOnFailure: false,
@@ -918,7 +919,6 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
         };
 
         const OverviewProbeMessage = UiSchema.TaggedEnum({
-          Approved: { postId: Schema.String },
           Noop: {},
           Opened: { postId: Schema.String },
         });
@@ -926,15 +926,12 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
         const OverviewProbe = Html.component({
           message: OverviewProbeMessage,
           model: Schema.Struct({
-            approved: Schema.Array(Schema.String),
             opened: Schema.Array(Schema.String),
           }),
           name: "OverviewYouTubeReviewProbe",
         }).make({
-          init: ($) => $.set({ approved: [], opened: [] }),
+          init: ($) => $.set({ opened: [] }),
           update: {
-            Approved: ($, { postId }) => $.evolve({ approved: (items) => [...items, postId] }),
-
             Noop: ($) => $.model,
 
             Opened: ($, { postId }) => $.evolve({ opened: (items) => [...items, postId] }),
@@ -942,7 +939,6 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
           view: (h, model) =>
             h.div.children(
               OverviewView(h, {
-                onApprovePost: (postId) => OverviewProbeMessage.Approved({ postId }),
                 onOpenAds: OverviewProbeMessage.Noop(),
                 onOpenAnalytics: OverviewProbeMessage.Noop(),
                 onOpenConnections: OverviewProbeMessage.Noop(),
@@ -954,22 +950,20 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
                 workspace: overviewWorkspace,
               }),
               h.p.children(`opened:${model.opened.join(",")}`),
-              h.p.children(`approved:${model.approved.join(",")}`),
             ),
         });
 
         const overviewScene = yield* HtmlScene.make(OverviewProbe, {});
-        overviewScene.expect(HtmlLocator.role("button", { name: "Review" })).toExist();
-        overviewScene.expect(HtmlLocator.role("button", { name: "Approve" })).toExist();
+        overviewScene.expect(HtmlLocator.role("button", { name: "Approve" })).toBeAbsent();
 
-        // Clicking Review opens the YouTube post without approving it
-        overviewScene.click(HtmlLocator.role("button", { name: "Review" }));
+        // Review opens the post, on every network
+        const reviewButtons = HtmlLocator.role("button", { name: "Review" });
+        overviewScene.click(
+          Locator.make("first Review button", (root) =>
+            Locator.all(root, reviewButtons).slice(0, 1),
+          ),
+        );
         overviewScene.expect(Locator.text("opened:post_yt_in_review")).toExist();
-        overviewScene.expect(Locator.text("approved:")).toExist();
-
-        // Clicking Approve directly approves the non-YouTube LinkedIn post
-        overviewScene.click(HtmlLocator.role("button", { name: "Approve" }));
-        overviewScene.expect(Locator.text("approved:post_li_in_review")).toExist();
       }).pipe(Effect.scoped),
   );
 
@@ -1546,7 +1540,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
             value: {
               commandId: "cmd_ok",
               commits: [{ stream: "post", version: 2 }],
-              reply: null,
+              reply: req.tag.includes("UpdatePost") ? { revision: 1 } : null,
               stream: "post",
               version: 2,
             },
@@ -1921,7 +1915,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
             value: {
               commandId: "cmd_ok",
               commits: [{ stream: "post", version: 2 }],
-              reply: null,
+              reply: req.tag.includes("UpdatePost") ? { revision: 1 } : null,
               stream: "post",
               version: 2,
             },

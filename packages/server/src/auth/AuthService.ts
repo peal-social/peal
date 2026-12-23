@@ -1,4 +1,4 @@
-import type { Actor, MemberEntitlements, StoredMedia } from "@peal/domain";
+import type { Actor, MemberEntitlements, ShareLinkIssuer, StoredMedia } from "@peal/domain";
 import {
   CurrentActor,
   NotSignedIn,
@@ -34,6 +34,7 @@ import {
   bindDomainSyncServices,
   runSessionDomainSync,
 } from "../http/DomainSync.ts";
+import { ShareLinkIssuerLive } from "../http/ShareLinks.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { StoredMediaLive } from "../media/StoredMediaLive.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
@@ -661,87 +662,89 @@ const accessOf = (actor: Actor): string =>
  * `@alchemy.run/domain` `Session` RPC middleware backed by `AuthService`.
  * Runs verified post-commit `DomainSync` side effects as soon as a domain command is committed,
  * covering `/rpc`, `/v1/*`, `/api/mcp`, and direct in-process `PealApi.Client` calls.
- * Comes with `StoredMedia`, which keeps posts from naming files that aren't uploaded.
+ * Comes with `StoredMedia`, which keeps posts from naming files that aren't uploaded, and with
+ * `ShareLinkIssuer`, which makes the tokens of review and connect links.
  */
-export const SessionLive: Layer.Layer<Session | StoredMedia, never, AuthService> = Layer.effect(
-  Session,
-  Effect.gen(function* () {
-    const auth = yield* AuthService;
-    const maybeBetterAuth = yield* Effect.serviceOption(PealBetterAuth);
-    const recheckInterval = yield* LiveReadRecheckInterval;
-    const maybeConfig = yield* Effect.serviceOption(ServerConfig);
-    const maybeStore = yield* Effect.serviceOption(OperationalStore);
-    const maybeVault = yield* Effect.serviceOption(TokenVault);
-    const maybeMailer = yield* Effect.serviceOption(Mailer);
-    const config = Option.getOrUndefined(maybeConfig);
-    const store = Option.getOrUndefined(maybeStore);
-    const vault = Option.getOrUndefined(maybeVault);
-    const mailer = Option.getOrUndefined(maybeMailer);
-    const maybePublicHttp = yield* Effect.serviceOption(PublicHttp);
-    const publicHttp = Option.getOrUndefined(maybePublicHttp);
+export const SessionLive: Layer.Layer<Session | ShareLinkIssuer | StoredMedia, never, AuthService> =
+  Layer.effect(
+    Session,
+    Effect.gen(function* () {
+      const auth = yield* AuthService;
+      const maybeBetterAuth = yield* Effect.serviceOption(PealBetterAuth);
+      const recheckInterval = yield* LiveReadRecheckInterval;
+      const maybeConfig = yield* Effect.serviceOption(ServerConfig);
+      const maybeStore = yield* Effect.serviceOption(OperationalStore);
+      const maybeVault = yield* Effect.serviceOption(TokenVault);
+      const maybeMailer = yield* Effect.serviceOption(Mailer);
+      const config = Option.getOrUndefined(maybeConfig);
+      const store = Option.getOrUndefined(maybeStore);
+      const vault = Option.getOrUndefined(maybeVault);
+      const mailer = Option.getOrUndefined(maybeMailer);
+      const maybePublicHttp = yield* Effect.serviceOption(PublicHttp);
+      const publicHttp = Option.getOrUndefined(maybePublicHttp);
 
-    /**
-     * A live read is authorized once, when it opens, so its credential is resolved again at an
-     * interval. The read ends when the credential stops working or the caller's rights changed;
-     * a caller who still has access opens a new one under its current rights.
-     */
-    const failWhenAccessChanges = (
-      headers: Headers.Headers,
-      opened: Actor,
-    ): Effect.Effect<never, NotSignedIn> =>
-      auth.resolveHeaders(headers).pipe(
-        // The request's memo holds the answer from when the read opened.
-        Effect.provideService(RequestAuthMemo, undefined),
-        Effect.filterOrFail(
-          (current) => accessOf(current) === accessOf(opened),
-          () => new NotSignedIn(),
-        ),
-        Effect.delay(recheckInterval),
-        Effect.forever,
-      );
-
-    const middleware: Session["Service"] = (effect, options) =>
-      Effect.gen(function* () {
-        const actor = yield* auth.resolveHeaders(options.headers);
-        const commandName = options.rpc._tag;
-
-        if (RpcSchema.isStreamSchema(options.rpc.successSchema)) {
-          return yield* Effect.provideService(effect, CurrentActor, actor).pipe(
-            Effect.raceFirst(failWhenAccessChanges(options.headers, actor)),
-          );
-        }
-
-        if (!SYNCED_DOMAIN_COMMANDS.has(commandName)) {
-          // A call made while another command is synced must not sync that one again.
-          return yield* Effect.provideService(effect, CurrentActor, actor).pipe(
-            Effect.provideService(AfterCommit, () => Effect.void),
-          );
-        }
-
-        return yield* Effect.provideService(effect, CurrentActor, actor).pipe(
-          Effect.provideService(AfterCommit, (receipt) =>
-            runSessionDomainSync({
-              actor,
-              commandName,
-              headers: options.headers,
-              payload: options.payload,
-              result: receipt,
-              session: middleware,
-            }).pipe(Effect.provideService(AuthService, auth)),
+      /**
+       * A live read is authorized once, when it opens, so its credential is resolved again at an
+       * interval. The read ends when the credential stops working or the caller's rights changed;
+       * a caller who still has access opens a new one under its current rights.
+       */
+      const failWhenAccessChanges = (
+        headers: Headers.Headers,
+        opened: Actor,
+      ): Effect.Effect<never, NotSignedIn> =>
+        auth.resolveHeaders(headers).pipe(
+          // The request's memo holds the answer from when the read opened.
+          Effect.provideService(RequestAuthMemo, undefined),
+          Effect.filterOrFail(
+            (current) => accessOf(current) === accessOf(opened),
+            () => new NotSignedIn(),
           ),
-          Effect.uninterruptible,
+          Effect.delay(recheckInterval),
+          Effect.forever,
         );
+
+      const middleware: Session["Service"] = (effect, options) =>
+        Effect.gen(function* () {
+          const actor = yield* auth.resolveHeaders(options.headers);
+          const commandName = options.rpc._tag;
+
+          if (RpcSchema.isStreamSchema(options.rpc.successSchema)) {
+            return yield* Effect.provideService(effect, CurrentActor, actor).pipe(
+              Effect.raceFirst(failWhenAccessChanges(options.headers, actor)),
+            );
+          }
+
+          if (!SYNCED_DOMAIN_COMMANDS.has(commandName)) {
+            // A call made while another command is synced must not sync that one again.
+            return yield* Effect.provideService(effect, CurrentActor, actor).pipe(
+              Effect.provideService(AfterCommit, () => Effect.void),
+            );
+          }
+
+          return yield* Effect.provideService(effect, CurrentActor, actor).pipe(
+            Effect.provideService(AfterCommit, (receipt) =>
+              runSessionDomainSync({
+                actor,
+                commandName,
+                headers: options.headers,
+                payload: options.payload,
+                result: receipt,
+                session: middleware,
+              }).pipe(Effect.provideService(AuthService, auth)),
+            ),
+            Effect.uninterruptible,
+          );
+        });
+
+      bindDomainSyncServices(middleware, {
+        betterAuth: Option.getOrUndefined(maybeBetterAuth),
+        config,
+        mailer,
+        publicHttp,
+        store,
+        vault,
       });
 
-    bindDomainSyncServices(middleware, {
-      betterAuth: Option.getOrUndefined(maybeBetterAuth),
-      config,
-      mailer,
-      publicHttp,
-      store,
-      vault,
-    });
-
-    return middleware;
-  }),
-).pipe(Layer.merge(StoredMediaLive));
+      return middleware;
+    }),
+  ).pipe(Layer.merge(Layer.mergeAll(ShareLinkIssuerLive, StoredMediaLive)));

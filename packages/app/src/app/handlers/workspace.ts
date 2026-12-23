@@ -1,4 +1,6 @@
+import { SingleEmailAddress } from "@peal/shared/EmailAddress";
 import { initialsOf } from "@peal/ui/app";
+import * as Schema from "effect/Schema";
 import { Command } from "effect/ui";
 import { appUrl, setActiveBackendWorkspaceId } from "../../api/PealBackendClient.ts";
 import { makeDefaultComposerDraft } from "../../features/composer/ComposerView.ts";
@@ -60,6 +62,8 @@ import {
   resetTikTokCreatorInfoPatch,
   syncDraftsForWorkspace,
 } from "./shared.ts";
+
+const isSingleEmailAddress = Schema.is(SingleEmailAddress);
 
 const CORE_HYDRATION_SECTIONS = new Set(["members", "posts", "connections", "entitlements"]);
 
@@ -743,6 +747,20 @@ export const workspaceHandlers = {
     }
 
     const seq = $.model.nextSeq;
+
+    if (!isSingleEmailAddress(email)) {
+      return $.evolve({
+        nextSeq: seq + 1,
+        toasts: appendToast(
+          $.model.toasts,
+          seq,
+          "Invitation not sent",
+          "danger",
+          "Enter one email address, such as teammate@company.example.",
+        ),
+      });
+    }
+
     const workspace = activeWorkspaceOf($.model.snapshot);
     const role = $.model.inviteRole;
 
@@ -763,7 +781,14 @@ export const workspaceHandlers = {
           ...ws.invitations,
         ],
       })),
-      toasts: appendToast($.model.toasts, seq, `Invitation sent to ${email}`, "success"),
+      // The mail can be held back by the daily limit, so this only promises the invitation.
+      toasts: appendToast(
+        $.model.toasts,
+        seq,
+        `Invitation created for ${email}`,
+        "success",
+        "If no email arrives, copy the link from the invitations list and send it yourself.",
+      ),
     });
 
     if (isLiveMutating($.model)) {

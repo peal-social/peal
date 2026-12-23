@@ -1,4 +1,4 @@
-import { maxPostTitleLength } from "@peal/domain";
+import { maxPostTitleLength, maxReviewBatchPosts } from "@peal/domain";
 import { platformRules } from "@peal/shared/PostText";
 import { isXLinkPostBlocked, isXPostingUnavailableOnPlan } from "@peal/shared/Pricing";
 import * as Clock from "effect/Clock";
@@ -11,7 +11,10 @@ import {
   evaluateComposerDraft,
   makeDefaultComposerDraft,
 } from "../../features/composer/ComposerView.ts";
-import { defaultPublishDisplayProps } from "../../features/publish/PublishView.ts";
+import {
+  compareScheduledOrder,
+  defaultPublishDisplayProps,
+} from "../../features/publish/PublishView.ts";
 import type {
   SampleMediaAsset,
   SamplePost,
@@ -63,6 +66,7 @@ import {
   isComposerDraftDirty,
   isLiveMutating,
   isTargetWorkspaceActive,
+  loadPublicReviewCmd,
   makeHydrateWorkspaceCmd,
   mapRemoteAction,
   persistTargetWorkspaceIfLive,
@@ -73,6 +77,7 @@ import {
 
 const buildPublicReviewDecisionCommand = (input: {
   readonly comment: string;
+  readonly contentDigest: string;
   readonly decision: "approved" | "changesRequested";
   readonly postId: string;
   readonly previousDecision: SampleReviewDecision | null;
@@ -82,6 +87,7 @@ const buildPublicReviewDecisionCommand = (input: {
 }) =>
   SubmitPublicReviewDecisionCommand.make({
     comment: input.comment.trim().length > 0 ? input.comment.trim() : null,
+    contentDigest: input.contentDigest,
     decision: input.decision,
     postId: input.postId,
     reviewerName: input.reviewerName,
@@ -89,6 +95,7 @@ const buildPublicReviewDecisionCommand = (input: {
   }).pipe(
     Command.map((res) =>
       AppMessage.PublicReviewDecisionCompleted({
+        ...(!res.ok && res.status === 409 ? { contentChanged: true } : {}),
         error: res.ok ? null : res.error,
         ok: res.ok,
         postId: input.postId,
@@ -1085,12 +1092,14 @@ export const publishHandlers = {
     const workspace = activeWorkspaceOf($.model.snapshot);
 
     if (isLiveMutating($.model)) {
-      const postIds = workspace.posts
-        .filter((post) => post.status === "inReview" || post.status === "draft")
-        .map((post) => post.id);
+      const seq = $.model.nextSeq;
+      const shareable = (["inReview", "draft"] as const).flatMap((status) =>
+        workspace.posts
+          .filter((post) => post.status === status)
+          .toSorted((left, right) => compareScheduledOrder(left, right, "asc")),
+      );
+      const postIds = shareable.slice(0, maxReviewBatchPosts).map((post) => post.id);
       if (postIds.length === 0) {
-        const seq = $.model.nextSeq;
-
         return $.evolve({
           commandPaletteOpen: false,
           commandQuery: "",
@@ -1104,7 +1113,22 @@ export const publishHandlers = {
         });
       }
 
-      return $.evolve({ commandPaletteOpen: false, commandQuery: "" }).run(
+      return $.evolve({
+        commandPaletteOpen: false,
+        commandQuery: "",
+        ...(postIds.length < shareable.length
+          ? {
+              nextSeq: seq + 1,
+              toasts: appendToast(
+                $.model.toasts,
+                seq,
+                `Sharing ${String(postIds.length)} of ${String(shareable.length)} posts`,
+                "info",
+                `A review link holds up to ${String(maxReviewBatchPosts)} posts: posts in review first, then drafts by date.`,
+              ),
+            }
+          : {}),
+      }).run(
         CreateReviewBatchCommand.make({
           postIds,
           title: `${workspace.name} Review Batch`,
@@ -1287,6 +1311,7 @@ export const publishHandlers = {
   PublicReviewDecisionCompleted: (
     $: AppUpdate<"PublicReviewDecisionCompleted">,
     {
+      contentChanged,
       error,
       ok,
       postId,
@@ -1333,18 +1358,20 @@ export const publishHandlers = {
           : workspace.reviewDecisions.filter((item) => item.postId !== postId),
     }));
 
-    return $.evolve({
+    const rolledBack = $.evolve({
       nextSeq: seq + 1,
       publicReview: rolledBackPublicReview,
       snapshot: rolledBackSnapshot,
       toasts: appendToast(
         $.model.toasts,
         seq,
-        "Action failed",
+        contentChanged === true ? "Not recorded" : "Action failed",
         "danger",
         error ?? "Could not record review decision.",
       ),
     });
+
+    return contentChanged === true ? rolledBack.run(loadPublicReviewCmd(token)) : rolledBack;
   },
 
   PublicReviewLoaded: (
@@ -1355,9 +1382,18 @@ export const publishHandlers = {
       return $.model;
     }
 
+    const previous = $.model.publicReview?.token === token ? $.model.publicReview : null;
+    const digestBefore = new Map(previous?.posts.map((post) => [post.id, post.contentDigest]));
+    const digestNow = new Map(posts.map((post) => [post.id, post.contentDigest]));
+
     return $.evolve({
       publicReview: {
-        decisions: [],
+        // When the page loads again, a decision stays only on a post that is still the same.
+        decisions: (previous?.decisions ?? []).filter(({ postId }) => {
+          const digest = digestNow.get(postId);
+
+          return digest !== undefined && digest === digestBefore.get(postId);
+        }),
         error: ok ? null : (error ?? "Review link is invalid or expired."),
         loading: false,
         posts: [...posts],
@@ -1381,6 +1417,18 @@ export const publishHandlers = {
       ) ?? null;
     const previousPostStatus =
       activeWorkspace.posts.find((post) => post.id === postId)?.status ?? null;
+    const contentDigest = $.model.publicReview?.posts.find(
+      (post) => post.id === postId,
+    )?.contentDigest;
+    const publicToken =
+      isLiveMutating($.model) && $.model.route._tag === "Review"
+        ? $.model.route.params.token
+        : undefined;
+
+    // The page shows no content for this post, so there is nothing to decide on.
+    if (publicToken !== undefined && contentDigest === undefined) {
+      return $.model;
+    }
 
     if (decision === "approved") {
       captureAppEvent("review_batch_approved", { postId });
@@ -1411,16 +1459,17 @@ export const publishHandlers = {
       })),
     });
 
-    if (isLiveMutating($.model) && $.model.route._tag === "Review") {
+    if (publicToken !== undefined && contentDigest !== undefined) {
       return next.run(
         buildPublicReviewDecisionCommand({
           comment,
+          contentDigest,
           decision,
           postId,
           previousDecision,
           previousPostStatus,
           reviewerName: reviewer,
-          token: $.model.route.params.token,
+          token: publicToken,
         }),
       );
     }
@@ -1989,6 +2038,20 @@ export const publishHandlers = {
     const workspace = activeWorkspaceOf($.model.snapshot);
     const reviewerName = $.model.snapshot.account.name || "Workspace Reviewer";
     const seq = $.model.nextSeq;
+    const revision = workspace.posts.find((post) => post.id === postId)?.reviewContent?.revision;
+
+    if (isLiveMutating($.model) && revision === undefined) {
+      return $.evolve({
+        nextSeq: seq + 1,
+        toasts: appendToast(
+          $.model.toasts,
+          seq,
+          "Not recorded",
+          "danger",
+          "The latest version of this post isn't loaded yet. Reload the page, then decide.",
+        ),
+      });
+    }
     const nextStatus = decision === "approved" ? ("approved" as const) : ("draft" as const);
     const fallbackLabel = nextStatus === "approved" ? "Not scheduled" : "Draft";
     const toastTitle =
@@ -2015,13 +2078,14 @@ export const publishHandlers = {
       toasts: appendToast($.model.toasts, seq, toastTitle, "success"),
     });
 
-    return isLiveMutating($.model)
+    return isLiveMutating($.model) && revision !== undefined
       ? next.run(
           ReviewPostCommand.make({
             comment: null,
             decision,
             postId,
             reviewerName,
+            revision,
             workspaceId: workspace.id,
           }).pipe(Command.map((res) => mapRemoteAction(res))),
         )

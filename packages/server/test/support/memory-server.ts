@@ -1,8 +1,9 @@
-import type { Session, StoredMedia } from "@peal/domain";
+import type { Session, ShareLinkIssuer, StoredMedia } from "@peal/domain";
 import { CreateWorkspace, PealApi } from "@peal/domain";
 import { UserId, WorkspaceId } from "@peal/shared/Ids";
 import type { WorkspaceRole } from "@peal/shared/Roles";
 import { TimeZone } from "@peal/shared/TimeZone";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
@@ -11,7 +12,11 @@ import { AuthService, AuthServiceMemory, SessionLive } from "../../src/auth/Auth
 import { TokenVaultLive } from "../../src/auth/TokenVault.ts";
 import { makePaymentProviderMemory } from "../../src/billing/StripePaymentProvider.ts";
 import { ServerConfigTest } from "../../src/config/ServerConfig.ts";
-import { OperationalStore, OperationalStoreMemory } from "../../src/db/OperationalStore.ts";
+import {
+  OperationalStore,
+  OperationalStoreMemory,
+  sha256Hex,
+} from "../../src/db/OperationalStore.ts";
 import { PealServerRoutes } from "../../src/http/PealHttpServer.ts";
 import { MailerMemory, ReconnectAlertsLive } from "../../src/mail/Mailer.ts";
 import { MediaStorageMemory } from "../../src/media/MediaStorage.ts";
@@ -25,10 +30,17 @@ import { ErasureNotifierLive, PostHogServiceMemory } from "../../src/telemetry/P
 
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Json));
 
+/** An expiry a review or connect link may have: links last at most 30 days. */
+export const inAWeek = () => DateTime.formatIso(DateTime.add(DateTime.nowUnsafe(), { days: 7 }));
+
+/** The digest under which the server stores the review or connect link of a reply. */
+export const linkDigestIn = (reply: string): Effect.Effect<string> =>
+  sha256Hex(/\/(?:review|connect)\/((?:rev|con)_[0-9a-f]{40})/u.exec(reply)?.[1] ?? "no link");
+
 /** The whole server in memory: its HTTP routes, and the services behind them. */
 export const startMemoryServer = (options?: {
   readonly runtime?: Parameters<typeof makePealRuntimeInMemory>[0];
-  readonly sessionLayer?: Layer.Layer<Session | StoredMedia, never, AuthService>;
+  readonly sessionLayer?: Layer.Layer<Session | ShareLinkIssuer | StoredMedia, never, AuthService>;
   readonly storeLayer?: Layer.Layer<OperationalStore>;
 }) =>
   Effect.gen(function* () {

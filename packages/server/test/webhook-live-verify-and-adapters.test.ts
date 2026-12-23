@@ -472,6 +472,7 @@ describe("Webhook retries/dedup, live verification visibility, LinkedIn escaping
               yield* peal.SchedulePost(
                 new SchedulePost({
                   postId: pId,
+                  revision: 0,
                   scheduledAt: DateTime.makeUnsafe(nowMs + 1000),
                   timeZone: TimeZone.make("UTC"),
                   workspaceId: wsId,

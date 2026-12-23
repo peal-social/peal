@@ -206,7 +206,7 @@ const WorkspaceMediaListResponseSchema = Schema.Struct({
   mediaAssets: Schema.Array(WorkspaceMediaAssetRemoteSchema),
 });
 
-type WorkspaceMediaAssetRemote = typeof WorkspaceMediaAssetRemoteSchema.Type;
+export type WorkspaceMediaAssetRemote = typeof WorkspaceMediaAssetRemoteSchema.Type;
 
 const PresignResponseSchema = Schema.Struct({
   headers: Schema.Record(Schema.String, Schema.String),
@@ -386,6 +386,7 @@ const PublicReviewPartSchema = Schema.Struct({
 });
 
 const PublicReviewPostSchema = Schema.Struct({
+  contentDigest: Schema.optional(Schema.String),
   media: Schema.optional(Schema.Array(PublicReviewMediaSchema)),
   partCount: Schema.Finite,
   parts: Schema.optional(Schema.Array(PublicReviewPartSchema)),
@@ -397,7 +398,11 @@ const PublicReviewPostSchema = Schema.Struct({
   targets: Schema.optional(
     Schema.Array(
       Schema.Struct({
+        accountHandle: Schema.optional(Schema.String),
+        accountName: Schema.optional(Schema.String),
         firstComment: Schema.optional(Schema.String),
+        // Read without a schema, so a setting this version doesn't know is still shown.
+        options: Schema.optional(Schema.Record(Schema.String, Schema.Json)),
         overrideParts: Schema.optional(Schema.Array(PublicReviewPartSchema)),
         platform: SocialPlatform,
         socialAccountId: Schema.String,
@@ -810,6 +815,37 @@ export const fetchWorkspaceMediaRemote = async (
   return res === null ? null : res.mediaAssets;
 };
 
+/** Most files one lookup by ID may ask for. */
+const maxMediaLookupIds = 100;
+
+/** Finds media files by ID, including ones too old for `fetchWorkspaceMediaRemote`. */
+export const fetchMediaByIdRemote = async (
+  workspaceId: string,
+  mediaIds: readonly string[],
+): Promise<readonly WorkspaceMediaAssetRemote[] | null> => {
+  const batches = Array.from(
+    { length: Math.ceil(mediaIds.length / maxMediaLookupIds) },
+    (_, index) => mediaIds.slice(index * maxMediaLookupIds, (index + 1) * maxMediaLookupIds),
+  );
+  const results = await Promise.all(
+    batches.map((ids) =>
+      runBrowserRequest(
+        () =>
+          HttpClientRequest.get(
+            apiUrl(
+              `/api/media/${encodeURIComponent(workspaceId)}?ids=${encodeURIComponent(ids.join(","))}`,
+            ),
+          ).pipe(HttpClientRequest.setHeaders(defaultApiHeaders(workspaceId))),
+        WorkspaceMediaListResponseSchema,
+      ),
+    ),
+  );
+
+  return results.some((res) => res === null)
+    ? null
+    : results.flatMap((res) => res?.mediaAssets ?? []);
+};
+
 export const saveSamlConfigRemote = (
   workspaceId: string,
   body: {
@@ -1097,6 +1133,7 @@ export const submitPublicReviewDecisionRemote = (
   token: string,
   body: {
     readonly comment?: string | null;
+    readonly contentDigest: string;
     readonly decision: "approved" | "changesRequested";
     readonly postId: string;
     readonly reviewerName: string;

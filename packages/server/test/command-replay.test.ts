@@ -11,13 +11,15 @@ import {
   OperationalStoreError,
   OperationalStoreMemory,
 } from "../src/db/OperationalStore.ts";
-import { startMemoryServer } from "./support/memory-server.ts";
+import { inAWeek, linkDigestIn, startMemoryServer } from "./support/memory-server.ts";
 
 const founder = "usr_founder";
 /** The id Peal gives the workspace this founder creates with the commandId `create_ws`. */
 const ws = `ws_${createHash("sha256").update(`CreateWorkspace:${founder}:create_ws`).digest("hex").slice(0, 32)}`;
 const partner = "usr_partner";
 const editor = "usr_editor";
+
+const linkExpiry = inAWeek();
 
 const createWorkspaceInput = (ownerId: string) => ({
   name: "Replay",
@@ -34,6 +36,23 @@ const issueKeyInput = (apiKeyId: string) => ({
   scopes: ["workspace:read"],
   workspaceId: ws,
 });
+
+const postInput = {
+  idempotencyKey: "idem_post_1",
+  parts: [{ mediaIds: [], text: "Copy" }],
+  postId: "post_1",
+  targets: [{ platform: "linkedin", socialAccountId: "sa_1", targetId: "tgt_1" }],
+  workspaceId: ws,
+};
+
+const founderApproval = {
+  comment: null,
+  decision: "approved",
+  postId: "post_1",
+  reviewerName: "Founder",
+  revision: 0,
+  tokenDigest: null,
+};
 
 /** A workspace whose founder is its owner, with a second owner and an editor who joined it. */
 const startWithTeam = (options?: Parameters<typeof startMemoryServer>[0]) =>
@@ -218,11 +237,20 @@ describe("resending a command id", () => {
     }).pipe(Effect.scoped),
   );
 
+  const isLinkRevoked = (store: OperationalStore["Service"], created: string) =>
+    linkDigestIn(created).pipe(
+      Effect.flatMap(store.findVisitorTokenByHash),
+      Effect.map((token) => token?.revoked === true),
+    );
+
   const revocations: ReadonlyArray<{
     readonly create: readonly [command: string, input: Schema.JsonObject];
     readonly name: string;
     readonly revoke: readonly [command: string, input: Schema.JsonObject];
-    readonly revoked: (store: OperationalStore["Service"]) => Effect.Effect<boolean, unknown>;
+    readonly revoked: (
+      store: OperationalStore["Service"],
+      created: string,
+    ) => Effect.Effect<boolean, unknown>;
   }> = [
     {
       create: ["IssueApiKey", issueKeyInput("key_rev")],
@@ -251,20 +279,16 @@ describe("resending a command id", () => {
       create: [
         "CreateReviewBatch",
         {
-          expiresAt: "2028-01-01T00:00:00.000Z",
+          expiresAt: linkExpiry,
           postIds: ["post_1"],
           reviewBatchId: "rvb_rev",
           title: "Review",
-          tokenDigest: "digest_review",
           workspaceId: ws,
         },
       ],
       name: "a review link",
       revoke: ["RevokeReviewBatch", { reviewBatchId: "rvb_rev", workspaceId: ws }],
-      revoked: (store) =>
-        store
-          .findVisitorTokenByHash("digest_review")
-          .pipe(Effect.map((token) => token?.revoked === true)),
+      revoked: isLinkRevoked,
     },
     {
       create: [
@@ -273,25 +297,25 @@ describe("resending a command id", () => {
           allowedAdNetworks: [],
           allowedPlatforms: ["linkedin"],
           connectLinkId: "clk_rev",
-          expiresAt: "2028-01-01T00:00:00.000Z",
+          expiresAt: linkExpiry,
           label: "Client",
           maxUses: 1,
-          tokenDigest: "digest_connect",
           workspaceId: ws,
         },
       ],
       name: "a connect link",
       revoke: ["RevokeConnectLink", { connectLinkId: "clk_rev", workspaceId: ws }],
-      revoked: (store) =>
-        store
-          .findVisitorTokenByHash("digest_connect")
-          .pipe(Effect.map((token) => token?.revoked === true)),
+      revoked: isLinkRevoked,
     },
   ];
 
   for (const { create, name, revoke, revoked } of revocations) {
-    const expectRevoked = (store: OperationalStore["Service"], expected: boolean) =>
-      revoked(store).pipe(
+    const expectRevoked = (
+      store: OperationalStore["Service"],
+      created: string,
+      expected: boolean,
+    ) =>
+      revoked(store, created).pipe(
         Effect.map((actual) => {
           expect(actual).toBe(expected);
         }),
@@ -302,14 +326,14 @@ describe("resending a command id", () => {
         const server = yield* startWithTeam();
         const first = yield* server.send("founder", ...create, "create");
         expect(first.status).toBe(200);
-        yield* expectRevoked(server.store, false);
+        yield* expectRevoked(server.store, first.text, false);
         expect((yield* server.send("founder", ...revoke)).status).toBe(200);
-        yield* expectRevoked(server.store, true);
+        yield* expectRevoked(server.store, first.text, true);
 
         const resent = yield* server.send("founder", ...create, "create");
 
         expect(resent).toEqual(first);
-        yield* expectRevoked(server.store, true);
+        yield* expectRevoked(server.store, first.text, true);
       }).pipe(Effect.scoped),
     );
   }
@@ -323,28 +347,61 @@ describe("resending a command id", () => {
         "CreateReviewBatch",
         {
           ...batch,
-          expiresAt: "2028-01-01T00:00:00.000Z",
+          expiresAt: linkExpiry,
           postIds: ["post_1"],
           title: "Review",
-          tokenDigest: "digest_done",
         },
         "create",
       );
-      yield* create;
+      const created = yield* create;
+      expect((yield* server.send("founder", "CreatePost", postInput)).status).toBe(200);
       const decided = yield* server.send("founder", "RecordReviewDecision", {
-        comment: null,
-        decision: "approved",
-        postId: "post_1",
+        ...founderApproval,
         reviewBatchId: "rvb_done",
-        reviewerName: "Founder",
-        tokenDigest: null,
       });
       expect(decided.status).toBe(200);
       expect((yield* server.send("founder", "RevokeReviewBatch", batch)).status).toBe(200);
       yield* create;
 
-      const link = yield* server.store.findVisitorTokenByHash("digest_done");
+      const linkDigest = yield* linkDigestIn(created.text);
+      const link = yield* server.store.findVisitorTokenByHash(linkDigest);
       expect(link?.revoked).toBe(true);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("a review decision sent again answers only the reviewer who sent it", () =>
+    Effect.gen(function* () {
+      const server = yield* startWithTeam();
+      yield* server.send("founder", "CreatePost", postInput);
+      const created = yield* server.send("founder", "CreateReviewBatch", {
+        expiresAt: linkExpiry,
+        postIds: ["post_1", "post_2"],
+        reviewBatchId: "rvb_retry",
+        title: "Review",
+        workspaceId: ws,
+      });
+      const linkDigest = yield* linkDigestIn(created.text);
+      const approval = { ...founderApproval, reviewBatchId: "rvb_retry" };
+      const decide = (token: string, input: Schema.JsonObject = approval) =>
+        server.send(token, "RecordReviewDecision", input, "decide");
+
+      const first = yield* decide("founder");
+      expect(first.status).toBe(200);
+      const resent = yield* decide("founder");
+      expect(resent).toEqual(first);
+      // The same id with another answer is another decision, never the first one's receipt.
+      const changed = yield* decide("founder", { ...approval, decision: "changesRequested" });
+      expect(changed.status).toBe(200);
+      expect(changed.text).not.toBe(first.text);
+
+      // Editors can't review, not even by sending an id and a digest they learned.
+      const byEditor = yield* decide(editor, { ...approval, tokenDigest: linkDigest });
+      expect(byEditor.status).toBe(403);
+
+      yield* server.signIn("founder", founder, { id: ws, role: "editor" });
+      const demoted = yield* decide("founder");
+      expect(demoted.status).toBe(403);
+      expect(demoted.text).not.toContain('"version"');
     }).pipe(Effect.scoped),
   );
 

@@ -9,12 +9,10 @@ import {
 } from "../../features/auth/AuthViews.ts";
 import { OnboardingWelcomeView } from "../../features/onboarding/OnboardingWelcomeView.ts";
 import { ClientConnectView } from "../../features/review/ClientConnectView.ts";
-import type {
-  ExternalReviewMediaItem,
-  ExternalReviewPart,
-} from "../../features/review/ExternalReviewView.ts";
 import { ExternalReviewView } from "../../features/review/ExternalReviewView.ts";
+import type { ReviewMediaItem } from "../../features/review/PostVersions.ts";
 import { readLastLoginMethod } from "../../persistence/AppPersistence.ts";
+import type { ReviewPart, ReviewTarget } from "../../state/ReviewContent.ts";
 import type { SamplePost, SampleWorkspace } from "../../state/WorkspaceData.ts";
 import type { AppModel } from "../handlers/shared.ts";
 import { AppMessage, isLiveMutating } from "../handlers/shared.ts";
@@ -149,13 +147,17 @@ const mapPublicReviewPost = (
 });
 
 const buildPublicReviewLookups = (publicRev: NonNullable<AppModel["publicReview"]>) => {
-  const postPartsById: Record<string, readonly ExternalReviewPart[]> = {};
-  const postXPartsById: Record<string, readonly ExternalReviewPart[]> = {};
-  const postMediaById: Record<string, readonly ExternalReviewMediaItem[]> = {};
+  const postPartsById: Record<string, readonly ReviewPart[]> = {};
+  const postTargetsById: Record<string, readonly ReviewTarget[]> = {};
+  const postXPartsById: Record<string, readonly ReviewPart[]> = {};
+  const postMediaById: Record<string, readonly ReviewMediaItem[]> = {};
 
   for (const post of publicRev.posts) {
     if (post.parts !== undefined && post.parts.length > 0) {
       postPartsById[post.id] = post.parts;
+    }
+    if (post.targets !== undefined) {
+      postTargetsById[post.id] = post.targets;
     }
     if (post.xOverrideParts !== undefined && post.xOverrideParts.length > 0) {
       postXPartsById[post.id] = post.xOverrideParts;
@@ -165,7 +167,7 @@ const buildPublicReviewLookups = (publicRev: NonNullable<AppModel["publicReview"
     }
   }
 
-  return { postMediaById, postPartsById, postXPartsById };
+  return { postMediaById, postPartsById, postTargetsById, postXPartsById };
 };
 
 const renderReviewView = (
@@ -183,6 +185,9 @@ const renderReviewView = (
           ...buildPublicReviewLookups(publicRev),
           error: publicRev.error,
           loading: publicRev.loading,
+          unavailablePostIds: publicRev.posts
+            .filter((post) => post.contentDigest === undefined)
+            .map((post) => post.id),
         }
       : {};
 

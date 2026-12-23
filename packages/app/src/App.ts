@@ -11,7 +11,7 @@ import {
   mcpEndpointForRuntime,
   setActiveBackendWorkspaceId,
 } from "./api/PealBackendClient.ts";
-import { LoadPublicConnectCommand, LoadPublicReviewCommand } from "./app/AppCommands.ts";
+import { LoadPublicConnectCommand } from "./app/AppCommands.ts";
 import {
   activeWorkspaceOf,
   allApiKeyScopes,
@@ -47,8 +47,8 @@ import {
   isLiveMutating,
   keyboardSubscriptionFor,
   makeSessionHydrateCommand,
+  loadPublicReviewCmd,
   mapPublicConnectPayload,
-  mapPublicReviewPayload,
   readBrowserSearchParams,
   readSignInReply,
   readInitialSystemDark,
@@ -438,22 +438,7 @@ export const App = Html.component({
 
     if (liveBrowser && initialRoute._tag === "Review") {
       const token = initialRoute.params.token;
-      startupCommands.push(
-        LoadPublicReviewCommand.make({ token }).pipe(
-          Command.map((res) =>
-            res.ok
-              ? AppMessage.PublicReviewLoaded(mapPublicReviewPayload(token, res.data))
-              : AppMessage.PublicReviewLoaded({
-                  error: res.error,
-                  ok: false,
-                  posts: [],
-                  reviewBatchId: "",
-                  title: "Post Review",
-                  token,
-                }),
-          ),
-        ),
-      );
+      startupCommands.push(loadPublicReviewCmd(token));
     }
 
     if (liveBrowser && initialRoute._tag === "Connect") {

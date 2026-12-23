@@ -1,4 +1,5 @@
 import * as Domain from "@alchemy.run/domain";
+import { SingleEmailAddress } from "@peal/shared/EmailAddress";
 import { SAFE_ID_PATTERN, UserId, WorkspaceId } from "@peal/shared/Ids";
 import { WorkspaceRole } from "@peal/shared/Roles";
 import { TimeZone } from "@peal/shared/TimeZone";
@@ -186,7 +187,7 @@ export class RenameWorkspace extends Domain.Command("RenameWorkspace", {
 export class InviteMember extends Domain.Command("InviteMember", {
   events: [MemberInvited],
   input: {
-    email: EmailAddress,
+    email: SingleEmailAddress,
     invitationId: InvitationId,
     role: WorkspaceRole,
     workspaceId: WorkspaceId,

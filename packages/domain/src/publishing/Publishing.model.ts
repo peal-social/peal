@@ -24,6 +24,7 @@ import {
   PostTargetSpec,
   PostTitle,
   PostUpdated,
+  StoredPostRevision,
   TargetOutcomeRecorded,
   TargetOutcomeStatus,
 } from "./Post.command.ts";
@@ -265,11 +266,12 @@ export const PostSummaryTarget = Schema.Struct({
 });
 export type PostSummaryTarget = typeof PostSummaryTarget.Type;
 
-const PostSummary = Schema.Struct({
+export const PostSummary = Schema.Struct({
   partCount: Schema.Int,
   parts: Schema.optionalKey(Schema.Array(PostPart)),
   previewText: Schema.String,
   publishedAt: Schema.optionalKey(Schema.NullOr(Schema.DateTimeUtc)),
+  revision: StoredPostRevision,
   scheduledAt: Schema.NullOr(Schema.DateTimeUtc),
   status: PostStatus,
   targetCount: Schema.Int,
@@ -320,6 +322,7 @@ export class WorkspacePosts extends Domain.View("WorkspacePosts", {
           partCount: event.parts.length,
           parts: event.parts,
           previewText: (event.parts[0]?.text ?? "").slice(0, 140),
+          revision: 0,
           scheduledAt: null,
           status: "draft" as const,
           targetCount: event.targets.length,
@@ -417,6 +420,7 @@ export class WorkspacePosts extends Domain.View("WorkspacePosts", {
             partCount: event.parts.length,
             parts: event.parts,
             previewText: (event.parts[0]?.text ?? "").slice(0, 140),
+            ...(event.revision !== undefined ? { revision: event.revision } : {}),
             targetCount: nextTargets.length,
             targets: nextTargets,
             ...(event.title !== undefined ? { title: event.title.trim() } : {}),
