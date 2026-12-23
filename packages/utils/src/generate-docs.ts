@@ -860,9 +860,9 @@ const stackEnvCatalog = new Map<string, SimpleEnvVarMeta>([
   [
     "PEAL_POSTGRES_PASSWORD",
     {
-      defaultDisplay: "_(local dev fallback)_",
+      defaultDisplay: "—",
       purpose:
-        "PostgreSQL 18 password provisioned by `packages/stacks/src/app.stack.ts` (required >= 16 chars in `prod` or remote SSH deploys).",
+        "PostgreSQL 18 password provisioned by `packages/stacks/src/app.stack.ts`. Required (>= 16 chars) in every stage, together with `BETTER_AUTH_SECRET` and `PEAL_ENCRYPTION_KEY`, because every stage is published through a Cloudflare Tunnel.",
     },
   ],
   [
