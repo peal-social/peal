@@ -1414,7 +1414,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
         };
         const eurHtml = (yield* renderAdsHtml(eurAccount, "overview")).html;
         assert.include(eurHtml, "Propose €50/day boost");
-        assert.include(eurHtml, "€250 cap");
+        assert.include(eurHtml, "the campaign starts paused");
 
         // 4. Story test: JPY boost sends 5000 formatted as ¥5,000, while unknown currency blocks boost/caps/writes
         const snapshot = makeInitialWorkspaceSnapshot();
@@ -1472,9 +1472,9 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               linkedPostId: "post_boost_1",
               network: "meta",
               proposedDailyBudgetCents: 5000,
-              proposedValue: "¥5,000/day · 5 days",
+              proposedValue: "Boost: Launch Reel",
               rationale:
-                'Boost organic post "Launch Reel" for 5 days at ¥5,000/day (¥25,000 cap) within workspace Meta Ads spend ceilings.',
+                'Boost organic post "Launch Reel" at ¥5,000/day within workspace Meta Ads spend ceilings.',
               targetRef: "adset_boost_post_boost_1",
               workspaceId: ws.id,
             }),

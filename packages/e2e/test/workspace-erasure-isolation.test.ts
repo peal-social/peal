@@ -23,6 +23,7 @@ import {
   RecordPaidCampaignSnapshot,
   RegisterWebhookEndpoint,
   ReserveMediaUpload,
+  SyncAdAccountMonthSpend,
 } from "@peal/domain";
 import {
   AdAdapterRegistryLive,
@@ -32,6 +33,7 @@ import {
   ErasureCascadeLive,
   MailerMemory,
   MediaStorageMemory,
+  OperationalStore,
   OperationalStorePostgres,
   PealBetterAuthLive,
   PealRuntimePostgres,
@@ -72,6 +74,7 @@ import * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import * as Schedule from "effect/Schedule";
 import { SqlClient } from "effect/sql/SqlClient";
 
 const postgresUrl = process.env["PEAL_TEST_POSTGRES_URL"]?.trim() ?? "";
@@ -121,7 +124,7 @@ const buildStackLayer = (databaseUrl: string) => {
     ReconnectAlertsLive,
     makePaymentProviderMemory().layer,
     PublishDispatcherLive,
-    makeAdExecutorMemory().layer
+    makeAdExecutorMemory({ currentDailyBudgetCents: 1000 }).layer
   ).pipe(Layer.provide(fullInfra));
 
   return Layer.mergeAll(
@@ -177,6 +180,15 @@ const seedFullWorkspace = (suffix: string, sys: Headers.Headers) =>
     const strong = { consistency: "strong", headers: sys } as const;
 
     yield* createWorkspace(workspaceId, sys);
+    // Approving an ad change needs a plan with ad writes.
+    yield* (yield* OperationalStore).upsertWorkspaceBilling({
+      billingEnabled: true,
+      byoXAppConfigured: false,
+      stripeCustomerId: null,
+      stripeSubscriptionId: null,
+      tier: "pro",
+      workspaceId,
+    });
     yield* peal.IssueApiKey(
       new IssueApiKey({
         apiKeyId: ids.apiKeyId,
@@ -324,6 +336,24 @@ const seedFullWorkspace = (suffix: string, sys: Headers.Headers) =>
       }),
       strong
     );
+    yield* peal.SyncAdAccountMonthSpend(
+      new SyncAdAccountMonthSpend({
+        adAccountId: ids.adAccountId,
+        currentMonthSpendCents: 0,
+        running: { budgets: [], readAtMs: DateTime.toEpochMillis(now) },
+        workspaceId,
+      }),
+      strong
+    );
+    // An approval needs the live budget, which a policy reads once the proposal is in.
+    yield* peal.WorkspaceAds.get(workspaceId, { headers: sys }).pipe(
+      Effect.repeat({
+        schedule: Schedule.spaced("50 millis"),
+        times: 100,
+        until: (ads) =>
+          ads?.proposals[ids.proposalId]?.currentDailyBudgetCents !== undefined,
+      })
+    );
     yield* auth.registerSession({
       role: "owner",
       secondFactor: true,
@@ -334,6 +364,7 @@ const seedFullWorkspace = (suffix: string, sys: Headers.Headers) =>
     yield* peal.ApproveAdChange(
       new ApproveAdChange({
         adAccountId: ids.adAccountId,
+        expectedDailyBudgetCents: 1000,
         proposalId: ids.proposalId,
         workspaceId,
       }),

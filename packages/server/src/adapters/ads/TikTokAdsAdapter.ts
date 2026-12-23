@@ -4,6 +4,7 @@ import {
   advertiserInfo,
   createSmartPlusCampaign,
   getReportIntegrated,
+  getSmartPlusAdgroup,
   getSmartPlusCampaign,
   updateSmartPlusCampaign,
   updateSmartPlusCampaignStatus,
@@ -14,9 +15,11 @@ import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import type * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import type * as Redacted from "effect/Redacted";
+import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { randomTokenHex } from "../../http/HttpHelpers.ts";
 import type { AdCredentials, AdNetworkAdapter, DistilledAdErrorInput } from "./AdAdapter.ts";
@@ -29,22 +32,75 @@ import {
   parseProposedDailyBudgetCents,
   recordAdAdapterErrorMetric,
   requireAdCurrency,
+  requireApprovedCurrentBudget,
+  requireRollbackWithinLimit,
+  runningBudgetsOf,
   validateDailyMetricRange,
 } from "./AdAdapter.ts";
 
 const TIKTOK_DAILY_BUDGET_MODES = new Set(["BUDGET_MODE_DAY", "BUDGET_MODE_DYNAMIC_DAILY_BUDGET"]);
 
+const TikTokBudgetFields = {
+  budget: Schema.optionalKey(Schema.NullOr(Schema.Finite)),
+  budget_mode: Schema.optionalKey(Schema.NullOr(Schema.String)),
+};
+
 const TikTokCampaignRowSchema = Schema.Struct({
-  budget: Schema.optionalKey(Schema.Finite),
-  budget_mode: Schema.optionalKey(Schema.String),
+  ...TikTokBudgetFields,
   campaign_id: Schema.String,
   campaign_name: Schema.optionalKey(Schema.String),
   operation_status: Schema.optionalKey(Schema.String),
 });
 
+const TikTokPageInfoSchema = Schema.Struct({
+  page: Schema.optionalKey(Schema.Finite),
+  page_size: Schema.optionalKey(Schema.Finite),
+  total_number: Schema.optionalKey(Schema.Finite),
+  total_page: Schema.optionalKey(Schema.Finite),
+});
+
 const TikTokCampaignListDataSchema = Schema.Struct({
   list: Schema.optionalKey(Schema.Array(TikTokCampaignRowSchema)),
+  page_info: Schema.optionalKey(TikTokPageInfoSchema),
 });
+
+const TikTokAdGroupListDataSchema = Schema.Struct({
+  list: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        ...TikTokBudgetFields,
+        adgroup_id: Schema.String,
+        campaign_id: Schema.String,
+        operation_status: Schema.optionalKey(Schema.String),
+        secondary_status: Schema.optionalKey(Schema.String),
+      }),
+    ),
+  ),
+  page_info: Schema.optionalKey(TikTokPageInfoSchema),
+});
+
+/** An ad group whose end date has passed. TikTok keeps its `operation_status` on `ENABLE`. */
+const TIKTOK_AD_GROUP_ENDED = "ADGROUP_STATUS_TIME_DONE";
+
+const TikTokEnvelopeSchema = Schema.Struct({
+  code: Schema.Finite,
+  data: Schema.optionalKey(Schema.Unknown),
+  message: Schema.optionalKey(Schema.String),
+});
+
+/** The daily budget set on a campaign or ad group itself, or `null` for a lifetime budget or none. */
+const tiktokDailyBudgetCents = (
+  row: Schema.Schema.Type<Schema.Struct<typeof TikTokBudgetFields>> | undefined,
+  currency: string,
+): number | null =>
+  row?.budget !== undefined &&
+  row.budget !== null &&
+  row.budget > 0 &&
+  row.budget_mode !== undefined &&
+  row.budget_mode !== null &&
+  TIKTOK_DAILY_BUDGET_MODES.has(row.budget_mode)
+    ? majorDecimalToMinorUnits(row.budget, currency)
+    : null;
 
 const TikTokCreateCampaignDataSchema = Schema.Struct({
   campaign_id: Schema.String,
@@ -91,14 +147,7 @@ const TikTokReportDataSchema = Schema.Struct({
       }),
     ),
   ),
-  page_info: Schema.optionalKey(
-    Schema.Struct({
-      page: Schema.optionalKey(Schema.Finite),
-      page_size: Schema.optionalKey(Schema.Finite),
-      total_number: Schema.optionalKey(Schema.Finite),
-      total_page: Schema.optionalKey(Schema.Finite),
-    }),
-  ),
+  page_info: Schema.optionalKey(TikTokPageInfoSchema),
 });
 
 type TikTokReportRow = NonNullable<(typeof TikTokReportDataSchema.Type)["list"]>[number];
@@ -106,6 +155,7 @@ type TikTokReportMetrics = NonNullable<TikTokReportRow["metrics"]>;
 
 const TIKTOK_REPORT_PAGE_SIZE = 1000;
 const TIKTOK_REPORT_MAX_PAGES = 100;
+const TIKTOK_LIST_PAGE_SIZE = 100;
 const TIKTOK_MAX_DAILY_RANGE_DAYS = 30;
 const DAY_MS = 86_400_000;
 
@@ -374,12 +424,17 @@ export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwo
   const updateCampaignBudget = (
     creds: ReturnType<typeof TikTokBusinessCredentials.fromAccessToken>,
     input: Parameters<AdNetworkAdapter["applyAndVerify"]>[0],
-    beforeBudget: number | undefined,
+    beforeBudget: number | null | undefined,
     advertiserId: string,
     currency: string,
   ) =>
     Effect.gen(function* () {
-      const prevMinor = majorDecimalToMinorUnits(beforeBudget ?? 0, currency);
+      const prevMinor = yield* requireApprovedCurrentBudget(
+        "tiktok",
+        majorDecimalToMinorUnits(beforeBudget ?? 0, currency),
+        input,
+        currency,
+      );
       const nextMinor = yield* parseProposedDailyBudgetCents(
         "tiktok",
         input.proposedDailyBudgetCents,
@@ -419,8 +474,8 @@ export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwo
   const updateCampaignStatus = (
     creds: ReturnType<typeof TikTokBusinessCredentials.fromAccessToken>,
     input: Parameters<AdNetworkAdapter["applyAndVerify"]>[0],
-    beforeBudget: number | undefined,
-    beforeBudgetMode: string | undefined,
+    beforeBudget: number | null | undefined,
+    beforeBudgetMode: string | null | undefined,
     beforeStatus: string | undefined,
     advertiserId: string,
   ) =>
@@ -431,8 +486,10 @@ export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwo
         const currency = yield* requireAdCurrency("tiktok", input.credentials.currency);
         if (
           beforeBudgetMode === undefined ||
+          beforeBudgetMode === null ||
           !TIKTOK_DAILY_BUDGET_MODES.has(beforeBudgetMode) ||
           beforeBudget === undefined ||
+          beforeBudget === null ||
           beforeBudget <= 0
         ) {
           return yield* new AdAdapterError({
@@ -480,6 +537,66 @@ export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwo
         liveVerifiedValue: nextStatus,
         previousValueSnapshot: prevStatus,
       };
+    });
+
+  /**
+   * TikTok's standard listings (`/campaign/get/`, `/adgroup/get/`), which
+   * `@distilled.cloud/tiktok-business` has no operation for.
+   */
+  const getStandardList = (
+    credentials: AdCredentials,
+    path: "/adgroup/get/" | "/campaign/get/",
+    page: number,
+  ) =>
+    httpClient
+      .execute(
+        HttpClientRequest.get(`${TikTokBusinessCredentials.DEFAULT_API_BASE_URL}${path}`).pipe(
+          HttpClientRequest.setUrlParams({
+            advertiser_id: credentials.externalAccountId,
+            page: String(page),
+            page_size: String(TIKTOK_LIST_PAGE_SIZE),
+          }),
+          HttpClientRequest.setHeader("access-token", Redacted.value(credentials.accessToken)),
+          HttpClientRequest.acceptJson,
+        ),
+      )
+      .pipe(
+        Effect.flatMap(HttpClientResponse.filterStatusOk),
+        Effect.flatMap(HttpClientResponse.schemaBodyJson(TikTokEnvelopeSchema)),
+        Effect.mapError((err) => classifyAdAdapterError("tiktok", err)),
+      );
+
+  /** Reads every page of a listing, or fails: a partial list would leave budgets out. */
+  const collectList = <Row>(
+    fetchPage: (page: number) => Effect.Effect<
+      {
+        readonly list?: readonly Row[];
+        readonly page_info?: typeof TikTokPageInfoSchema.Type;
+      },
+      AdAdapterError
+    >,
+  ): Effect.Effect<readonly Row[], AdAdapterError> =>
+    Effect.gen(function* () {
+      const rows: Row[] = [];
+
+      for (let page = 1; page <= TIKTOK_REPORT_MAX_PAGES; page += 1) {
+        const data = yield* fetchPage(page);
+        const list = data.list ?? [];
+        rows.push(...list);
+
+        const totalPages = data.page_info?.total_page;
+        const isLastPage =
+          totalPages !== undefined ? page >= totalPages : list.length < TIKTOK_LIST_PAGE_SIZE;
+        if (isLastPage || list.length === 0) {
+          return rows;
+        }
+      }
+
+      return yield* new AdAdapterError({
+        kind: "invalid_request",
+        network: "tiktok",
+        reason: `TikTok lists more than ${String(TIKTOK_REPORT_MAX_PAGES)} pages; refusing to use a partial total`,
+      });
     });
 
   const collectReportRows = (input: {
@@ -575,6 +692,69 @@ export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwo
         before.operation_status,
         advertiserId,
       );
+    }, Effect.tapError(recordAdAdapterErrorMetric)),
+
+    fetchRunningBudgets: Effect.fn(function* (credentials) {
+      const currency = yield* requireAdCurrency("tiktok", credentials.currency);
+      const creds = TikTokBusinessCredentials.fromAccessToken({
+        accessToken: credentials.accessToken,
+      });
+      const smartPlusPage = (page: number) => ({
+        advertiser_id: credentials.externalAccountId,
+        page,
+        page_size: TIKTOK_LIST_PAGE_SIZE,
+      });
+      const [campaigns, smartPlusCampaigns, adGroups, smartPlusAdGroups] = yield* Effect.all(
+        [
+          collectList((page) =>
+            getStandardList(credentials, "/campaign/get/", page).pipe(
+              Effect.flatMap((raw) => unwrapTikTokEnvelope(raw, TikTokCampaignListDataSchema)),
+            ),
+          ),
+          collectList((page) =>
+            runTikTokDistilled(creds, getSmartPlusCampaign(smartPlusPage(page))).pipe(
+              Effect.flatMap((raw) => unwrapTikTokEnvelope(raw, TikTokCampaignListDataSchema)),
+            ),
+          ),
+          collectList((page) =>
+            getStandardList(credentials, "/adgroup/get/", page).pipe(
+              Effect.flatMap((raw) => unwrapTikTokEnvelope(raw, TikTokAdGroupListDataSchema)),
+            ),
+          ),
+          collectList((page) =>
+            runTikTokDistilled(creds, getSmartPlusAdgroup(smartPlusPage(page))).pipe(
+              Effect.flatMap((raw) => unwrapTikTokEnvelope(raw, TikTokAdGroupListDataSchema)),
+            ),
+          ),
+        ],
+        { concurrency: 2 },
+      );
+
+      // A Smart+ campaign can be in both listings, and counts once.
+      const running = new Map<string, number | null>();
+      for (const campaign of [...campaigns, ...smartPlusCampaigns]) {
+        if (campaign.operation_status === "ENABLE") {
+          running.set(campaign.campaign_id, tiktokDailyBudgetCents(campaign, currency));
+        }
+      }
+      // A campaign's own daily budget is the most its ad groups can spend together.
+      const runningAdGroups = new Map(
+        [...adGroups, ...smartPlusAdGroups].flatMap((adGroup) =>
+          adGroup.operation_status === "ENABLE" &&
+          adGroup.secondary_status !== TIKTOK_AD_GROUP_ENDED &&
+          running.get(adGroup.campaign_id) === null
+            ? [[adGroup.adgroup_id, adGroup] as const]
+            : [],
+        ),
+      );
+
+      return runningBudgetsOf([
+        ...[...running].map(([targetRef, dailyBudgetCents]) => ({ dailyBudgetCents, targetRef })),
+        ...[...runningAdGroups.values()].map((adGroup) => ({
+          dailyBudgetCents: tiktokDailyBudgetCents(adGroup, currency),
+          targetRef: adGroup.campaign_id,
+        })),
+      ]);
     }, Effect.tapError(recordAdAdapterErrorMetric)),
 
     fetchAccountCurrency: Effect.fn(function* (credentials) {
@@ -712,6 +892,28 @@ export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwo
       yield* unwrapTikTokEnvelope(raw, Schema.Unknown);
     }, Effect.tapError(recordAdAdapterErrorMetric)),
 
+    readCampaignBudget: Effect.fn(function* ({ credentials, targetRef }) {
+      const currency = yield* requireAdCurrency("tiktok", credentials.currency);
+      const campaign = yield* fetchCampaign(
+        credentials.accessToken,
+        credentials.externalAccountId,
+        targetRef,
+      );
+      if (campaign === undefined) {
+        return yield* new AdAdapterError({
+          kind: "permission_denied",
+          network: "tiktok",
+          reason: `Cross-account or missing campaign: "${targetRef}" not found in TikTok advertiser "${credentials.externalAccountId}"`,
+        });
+      }
+
+      return {
+        active: campaign.operation_status === "ENABLE",
+        budgetRef: campaign.campaign_id,
+        dailyBudgetCents: tiktokDailyBudgetCents(campaign, currency),
+      };
+    }, Effect.tapError(recordAdAdapterErrorMetric)),
+
     rollbackChange: Effect.fn(function* (input) {
       const creds = TikTokBusinessCredentials.fromAccessToken({
         accessToken: input.credentials.accessToken,
@@ -736,6 +938,7 @@ export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwo
       if (/^\d+$/u.test(input.previousValueSnapshot)) {
         const currency = yield* requireAdCurrency("tiktok", input.credentials.currency);
         const prevMinor = Number.parseInt(input.previousValueSnapshot, 10);
+        yield* requireRollbackWithinLimit("tiktok", prevMinor, input.maxDailyBudgetCents, currency);
         const raw = yield* runTikTokDistilled(
           creds,
           updateSmartPlusCampaign({
@@ -750,6 +953,20 @@ export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwo
       }
 
       if (input.previousValueSnapshot === "ENABLE" || input.previousValueSnapshot === "DISABLE") {
+        if (input.previousValueSnapshot === "ENABLE" && input.maxDailyBudgetCents !== undefined) {
+          const currency = yield* requireAdCurrency("tiktok", input.credentials.currency);
+          const campaign = yield* fetchCampaign(
+            input.credentials.accessToken,
+            advertiserId,
+            input.targetRef,
+          );
+          yield* requireRollbackWithinLimit(
+            "tiktok",
+            tiktokDailyBudgetCents(campaign, currency),
+            input.maxDailyBudgetCents,
+            currency,
+          );
+        }
         const raw = yield* runTikTokDistilled(
           creds,
           updateSmartPlusCampaignStatus({

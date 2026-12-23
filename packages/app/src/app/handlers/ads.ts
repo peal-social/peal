@@ -1,6 +1,7 @@
 import { currencyOffset, exceedsSpendCeiling, majorDecimalToMinorUnits } from "@peal/shared/Ads";
 import { formatMinorCurrency, formatUsdCents } from "@peal/ui/app";
 import { Command } from "effect/ui";
+import { adChangeAddsSpend } from "../../features/ads/AdsView.ts";
 import { buildOrganicCsv } from "../../features/analytics/AnalyticsView.ts";
 import type { SampleChangeProposal, SampleWorkspace } from "../../state/WorkspaceData.ts";
 import { captureAppEvent } from "../../telemetry/PostHogClient.ts";
@@ -52,10 +53,9 @@ const resolveApprovalBlockerToast = (
     };
   }
 
-  const isNonSpending = target.kind === "pauseCampaign" || target.kind === "addNegativeKeyword";
   const remainingDays = remainingDaysInCurrentUtcMonth();
   if (
-    !isNonSpending &&
+    adChangeAddsSpend(target) &&
     exceedsSpendCeiling(
       {
         currency: account.currency,
@@ -111,6 +111,7 @@ export const adsHandlers = {
       return $.evolve({ nextSeq: seq + 1 }).run(
         ApproveAdChangeCommand.make({
           adAccountId: account.id,
+          expectedDailyBudgetCents: target.proposedDailyBudgetCents,
           proposalId,
           workspaceId: workspace.id,
         }).pipe(
@@ -344,12 +345,10 @@ export const adsHandlers = {
 
     const boostCurrency = metaAccount.currency;
     const boostDailyMinor = defaultBoostDailyMinorUnits(boostCurrency);
-    const boostTotalMinor = boostDailyMinor * 5;
     const zeroBudgetLabel = `${formatMinorCurrency(0, boostCurrency)}/day`;
     const dailyBudgetLabel = `${formatMinorCurrency(boostDailyMinor, boostCurrency)}/day`;
-    const totalBudgetLabel = formatMinorCurrency(boostTotalMinor, boostCurrency);
-    const proposedValueLabel = `${dailyBudgetLabel} · 5 days`;
-    const rationaleText = `Boost organic post "${post.title}" for 5 days at ${dailyBudgetLabel} (${totalBudgetLabel} cap) within workspace Meta Ads spend ceilings.`;
+    const proposedValueLabel = `Boost: ${post.title}`;
+    const rationaleText = `Boost organic post "${post.title}" at ${dailyBudgetLabel} within workspace Meta Ads spend ceilings.`;
 
     captureAppEvent("ad_change_proposed", { kind: "boostPost" });
 
@@ -532,8 +531,30 @@ export const adsHandlers = {
     captureAppEvent("ad_change_rolled_back", { proposalId });
     const seq = $.model.nextSeq;
     const workspace = activeWorkspaceOf($.model.snapshot);
+    const target = workspace.changeProposals.find((proposal) => proposal.id === proposalId);
 
-    const next = $.evolve({
+    // The server may refuse, so nothing says "rolled back" before it has answered.
+    if (isLiveMutating($.model)) {
+      return target === undefined
+        ? $.model
+        : $.evolve({ nextSeq: seq + 1 }).run(
+            RollbackAdChangeCommand.make({
+              adAccountId: target.adAccountId,
+              proposalId,
+              workspaceId: workspace.id,
+            }).pipe(
+              Command.map((res) =>
+                AppMessage.RemoteActionCompleted({
+                  error: res.ok ? null : res.error,
+                  ok: res.ok,
+                  successMessage: res.ok ? "Rollback started" : null,
+                }),
+              ),
+            ),
+          );
+    }
+
+    return $.evolve({
       nextSeq: seq + 1,
       snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
         ...ws,
@@ -550,22 +571,6 @@ export const adsHandlers = {
       })),
       toasts: appendToast($.model.toasts, seq, "Ad change rolled back live", "info"),
     });
-
-    if (isLiveMutating($.model)) {
-      return next.run(
-        RollbackAdChangeCommand.make({ proposalId, workspaceId: workspace.id }).pipe(
-          Command.map((res) =>
-            AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              successMessage: null,
-            }),
-          ),
-        ),
-      );
-    }
-
-    return next;
   },
 
   SavedAdAccountCaps: (

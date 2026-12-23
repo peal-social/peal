@@ -244,6 +244,24 @@ const classifyRpcFailure = <E>(err: E): ClassifiedRpcFailure => {
   };
 };
 
+const AD_REJECTION_MESSAGES = new Map(
+  Object.entries({
+    AdAccountCurrencyUnknown: "Reconnect this ad account so Peal can read its currency.",
+    AdAccountNotApprovedForWrites: "Approved writes are off for this ad account.",
+    AdBudgetChangeLimitExceeded:
+      "This moves the daily budget further than the ad account allows in 24 hours.",
+    AdBudgetUnverified:
+      "Peal hasn't been able to read this campaign's current budget. Try again in a minute, or propose the change again.",
+    AdCampaignCreationLimitReached:
+      "This ad account already created as many campaigns as it may in 24 hours.",
+    AdChangeAmountMismatch:
+      "The daily budget you approved isn't the one this change sets. Refresh the page and check it again.",
+    AdRunningBudgetsUnread:
+      "Peal hasn't read the campaigns that already run in this ad account. Try again after the next sync, within 30 minutes. If it stays, reconnect the account.",
+    AdSpendCeilingExceeded: "This goes past the ad account's daily cap or monthly ceiling.",
+  }),
+);
+
 const formatRpcError = (parsed: Option.Option<typeof RpcRejectionSchema.Type>): string => {
   if (Option.isSome(parsed)) {
     if (parsed.value.reason !== undefined && parsed.value.reason.trim().length > 0) {
@@ -254,8 +272,9 @@ const formatRpcError = (parsed: Option.Option<typeof RpcRejectionSchema.Type>): 
       return parsed.value.message.trim();
     }
 
-    if (parsed.value._tag !== undefined && parsed.value._tag.trim().length > 0) {
-      return parsed.value._tag.trim();
+    const tag = parsed.value._tag?.trim() ?? "";
+    if (tag.length > 0) {
+      return AD_REJECTION_MESSAGES.get(tag) ?? tag;
     }
   }
 
@@ -968,13 +987,31 @@ const applyConnectionsViewData = (
 
 type DomainProposalEntry = AdsViewData["proposals"][string];
 
+/** Names the proposer the server recorded. Never falls back to the person looking at the page. */
 const resolveProposalActor = (
-  existing: SampleChangeProposal | undefined,
-  sessionUser: BrowserSessionState["user"],
-) => ({
-  proposedByKind: existing?.proposedByKind ?? ("member" as const),
-  proposedByLabel: existing?.proposedByLabel ?? sessionUser?.name ?? "Workspace member",
-});
+  prop: DomainProposalEntry,
+  workspace: SampleWorkspace,
+): Pick<SampleChangeProposal, "proposedByKind" | "proposedByLabel"> => {
+  if (prop.proposedByKind === undefined) {
+    return { proposedByKind: null, proposedByLabel: "an unknown proposer" };
+  }
+
+  if (prop.proposedByKind === "agent") {
+    const credentialId = prop.proposedByCredentialId;
+    const apiKey = workspace.apiKeys.find((key) => key.id === credentialId);
+    const credential =
+      apiKey !== undefined ? `API key "${apiKey.name}"` : (credentialId ?? "unknown credential");
+
+    return { proposedByKind: "agent", proposedByLabel: `an agent (${credential})` };
+  }
+
+  const member = workspace.members.find((item) => item.id === prop.proposedByUserId);
+
+  return {
+    proposedByKind: "member",
+    proposedByLabel: member?.name ?? prop.proposedByUserId ?? "an unknown team member",
+  };
+};
 
 const resolveExistingProposalLinks = (existing: SampleChangeProposal | undefined) =>
   existing === undefined
@@ -993,6 +1030,9 @@ const resolveProposalOptionalFields = (
   const links = resolveExistingProposalLinks(existing);
   return {
     campaignId: links.campaignId,
+    ...(prop.currentDailyBudgetCents !== undefined
+      ? { currentDailyBudgetCents: prop.currentDailyBudgetCents }
+      : {}),
     estimatedDailySpendDeltaCents: prop.estimatedDailySpendDeltaCents ?? 0,
     linkedPostId: links.linkedPostId,
     proposedDailyBudgetCents: prop.proposedDailyBudgetCents ?? 0,
@@ -1005,9 +1045,9 @@ const mapDomainProposalEntry = (
   id: string,
   prop: DomainProposalEntry,
   existing: SampleChangeProposal | undefined,
-  sessionUser: BrowserSessionState["user"],
+  workspace: SampleWorkspace,
 ): SampleChangeProposal => ({
-  ...resolveProposalActor(existing, sessionUser),
+  ...resolveProposalActor(prop, workspace),
   ...resolveProposalOptionalFields(id, prop, existing),
   adAccountId: prop.adAccountId,
   currentValue: prop.currentValue,
@@ -1020,10 +1060,9 @@ const mapDomainProposalEntry = (
   status: prop.status,
 });
 
-const applyAdsViewData = (
+export const applyAdsViewData = (
   workspace: SampleWorkspace,
   baseWorkspace: SampleWorkspace,
-  sessionUser: BrowserSessionState["user"],
   adsData: AdsViewData,
 ): SampleWorkspace => {
   const adAccounts: SampleAdAccount[] = Object.entries(adsData.accounts)
@@ -1033,6 +1072,9 @@ const applyAdsViewData = (
       currentMonthSpendCents: account.currentMonthSpendCents,
       dailyBudgetCapCents: account.ceiling.dailyBudgetCapCents,
       id,
+      ...(account.changeLimits !== undefined
+        ? { max24hBudgetDeltaPct: account.changeLimits.max24hBudgetDeltaPct }
+        : {}),
       monthlySpendCeilingCents: account.ceiling.monthlySpendCeilingCents,
       name: account.displayName,
       network: account.network,
@@ -1040,7 +1082,7 @@ const applyAdsViewData = (
     }));
   const existingPropsById = new Map(baseWorkspace.changeProposals.map((prop) => [prop.id, prop]));
   const changeProposals: SampleChangeProposal[] = Object.entries(adsData.proposals).map(
-    ([id, prop]) => mapDomainProposalEntry(id, prop, existingPropsById.get(id), sessionUser),
+    ([id, prop]) => mapDomainProposalEntry(id, prop, existingPropsById.get(id), workspace),
   );
 
   return { ...workspace, adAccounts, changeProposals };
@@ -1456,7 +1498,7 @@ export const hydrateLiveWorkspaceDetailed = async (
     postsSynced: true,
   }));
   acc = applyCoreRead(acc, "ads", views.adsView, (ws, data) =>
-    applyAdsViewData(ws, baseWorkspace, sessionUser, data),
+    applyAdsViewData(ws, baseWorkspace, data),
   );
   acc = applyCoreRead(acc, "analytics", views.analyticsView, (ws, data) =>
     applyAnalyticsViewData(ws, data),
@@ -2155,6 +2197,8 @@ export const proposeAdChangeRpc = (input: {
 
 export const approveAdChangeRpc = (input: {
   readonly adAccountId: string;
+  /** The daily budget on the card the owner approved. */
+  readonly expectedDailyBudgetCents: number;
   readonly proposalId: string;
   readonly workspaceId: string;
 }): Promise<RemoteResult<void>> =>
@@ -2163,6 +2207,7 @@ export const approveAdChangeRpc = (input: {
       client.ApproveAdChange(
         new ApproveAdChange({
           adAccountId: AdAccountId.make(input.adAccountId),
+          expectedDailyBudgetCents: Math.max(0, Math.trunc(input.expectedDailyBudgetCents)),
           proposalId: AdChangeProposalId.make(input.proposalId),
           workspaceId: wsId,
         }),
@@ -2190,6 +2235,7 @@ export const rejectAdChangeRpc = (input: {
   );
 
 export const rollbackAdChangeRpc = (input: {
+  readonly adAccountId: string;
   readonly proposalId: string;
   readonly workspaceId: string;
 }): Promise<RemoteResult<void>> =>
@@ -2197,6 +2243,7 @@ export const rollbackAdChangeRpc = (input: {
     Effect.asVoid(
       client.RollbackAdChange(
         new RollbackAdChange({
+          adAccountId: AdAccountId.make(input.adAccountId),
           proposalId: AdChangeProposalId.make(input.proposalId),
           workspaceId: wsId,
         }),

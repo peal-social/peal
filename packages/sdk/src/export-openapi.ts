@@ -254,6 +254,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
         consistency: "strong",
         input: {
           adAccountId: "ad_meta_northstar",
+          expectedDailyBudgetCents: 12_000,
           proposalId: "prop_meta_01",
           remainingDaysInMonth: 15,
           workspaceId: "ws_northstar",
@@ -758,6 +759,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
         commandId: "cmd_rollback_prop_meta_01",
         consistency: "strong",
         input: {
+          adAccountId: "ad_meta_northstar",
           proposalId: "prop_meta_01",
           workspaceId: "ws_northstar",
         },
@@ -848,10 +850,21 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/WorkspaceAnalytics/{key}",
     {
       description:
-        "Returns post results and ad results for the workspace, kept separate.",
+        "Returns post results and ad results for the workspace, kept separate. Needs the `ads:read` scope.",
       group: "analytics",
       method: "get",
       summary: "Get workspace analytics",
+      tag: "Analytics",
+    },
+  ],
+  [
+    "/v1/WorkspaceOrganicAnalytics/{key}",
+    {
+      description:
+        "Returns post results for the workspace, without any ad results.",
+      group: "analytics",
+      method: "getOrganic",
+      summary: "Get workspace post results",
       tag: "Analytics",
     },
   ],

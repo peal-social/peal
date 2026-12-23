@@ -125,6 +125,7 @@ export const SampleAdAccount = Schema.Struct({
   currentMonthSpendCents: Schema.Finite,
   dailyBudgetCapCents: Schema.Finite,
   id: Schema.String,
+  max24hBudgetDeltaPct: Schema.optional(Schema.Finite),
   monthlySpendCeilingCents: Schema.Finite,
   name: Schema.String,
   network: AdNetwork,
@@ -153,6 +154,8 @@ export type SampleAdCampaign = typeof SampleAdCampaign.Type;
 export const SampleChangeProposal = Schema.Struct({
   adAccountId: Schema.String,
   campaignId: Schema.NullOr(Schema.String),
+  /** Read from the ad network. Absent until Peal has read it, `0` without a daily budget. */
+  currentDailyBudgetCents: Schema.optional(Schema.Finite),
   currentValue: Schema.String,
   estimatedDailySpendDeltaCents: Schema.Finite,
   field: Schema.String,
@@ -160,7 +163,8 @@ export const SampleChangeProposal = Schema.Struct({
   kind: AdChangeKind,
   linkedPostId: Schema.NullOr(Schema.String),
   network: AdNetwork,
-  proposedByKind: AdProposalActorKind,
+  /** `null` for proposals made before Peal kept who sent them. */
+  proposedByKind: Schema.NullOr(AdProposalActorKind),
   proposedByLabel: Schema.String,
   proposedDailyBudgetCents: Schema.Finite,
   proposedValue: Schema.String,
@@ -606,6 +610,7 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
         {
           adAccountId: "ad_meta_northstar",
           campaignId: "cmp_meta_launch",
+          currentDailyBudgetCents: 12_000,
           currentValue: "$120/day",
           estimatedDailySpendDeltaCents: 4000,
           field: "dailyBudget",

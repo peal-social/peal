@@ -487,7 +487,7 @@ export const DeveloperMcpSettingsView = <M>(h: Html.H<M>, options: DeveloperMcpV
           onCopy: options.onCopyEndpoint,
         }),
       ],
-      footerHint: `Endpoint: ${endpointUrl} · 17 tools`,
+      footerHint: `Endpoint: ${endpointUrl} · 18 tools`,
       fullWidth: true,
       headerAction: [
         PealBadge(h, { label: "Streamable HTTP", tone: "blue" }),

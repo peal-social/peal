@@ -57,6 +57,7 @@ import type { ServerConfigValues } from "../config/ServerConfig.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import type { DomainSyncMark, OperationalStoreShape } from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
+import { adChangeApprovalEmail } from "../mail/AdChangeEmail.ts";
 import type { MailerShape } from "../mail/Mailer.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { takeUserMail } from "../mail/UserMail.ts";
@@ -461,6 +462,7 @@ export const workspaceMemberMarkKey = (workspaceId: string, userId: string): str
  * already followed changes nothing when it is sent again.
  */
 const syncCommandCore = (input: {
+  readonly actor?: Actor;
   readonly actorEmail?: string;
   readonly actorUserId?: string;
   readonly commandName: string;
@@ -1041,6 +1043,11 @@ const syncCommandCore = (input: {
           }
 
           const { workspaceId } = state;
+          const account = yield* committed.adAccount(state.adAccountId);
+          const currency =
+            account._tag === "Connected" && account.workspaceId === workspaceId
+              ? account.currency
+              : undefined;
           const owners = yield* retryTransientSync(() =>
             store.listOwnerEmails(workspaceId).pipe(step("listOwnerEmails")),
           );
@@ -1051,16 +1058,12 @@ const syncCommandCore = (input: {
               deliverBestEffortSyncEmail(commandName, "adChangePendingApproval email failed", () =>
                 mailer
                   .send({
-                    email: {
-                      currentValue: state.currentValue,
-                      field: state.field,
-                      kind: "adChangePendingApproval",
-                      network: state.network,
-                      proposedValue: state.proposedValue,
-                      rationale: state.rationale,
+                    email: adChangeApprovalEmail({
+                      actor: input.actor,
+                      currency,
+                      proposal: state,
                       reviewUrl,
-                      workspaceName: workspaceId,
-                    },
+                    }),
                     idempotencyKey: compositeKey("ad-proposal", workspaceId, proposalId, to),
                     to,
                   })
@@ -1372,6 +1375,7 @@ export const runSessionDomainSync = (input: {
     const config = binding.config;
     const syncEffect = provideBoundServices(
       syncCommandCore({
+        actor: input.actor,
         ...(actorEmail !== undefined ? { actorEmail } : {}),
         ...(actorUserId !== undefined ? { actorUserId } : {}),
         commandName: input.commandName,

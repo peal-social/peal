@@ -44,6 +44,7 @@ import {
   makePublishDispatcherMemory,
 } from "../src/runtime/PealRuntime.ts";
 import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
+import { syncIdleAdAccount, waitForCurrentBudget } from "./support/adBudget.ts";
 
 const ErrorEnvelopeSchema = Schema.Struct({
   error: Schema.Struct({
@@ -226,7 +227,7 @@ const makeHarness = (overrides?: {
 
     const payments = makePaymentProviderMemory();
     const dispatcher = makePublishDispatcherMemory();
-    const executor = makeAdExecutorMemory();
+    const executor = makeAdExecutorMemory({ currentDailyBudgetCents: 3_000 });
     const runtime = makePealRuntimeInMemory();
 
     const baseInfra = Layer.mergeAll(
@@ -777,6 +778,7 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
             }),
             { headers: { authorization: "Bearer sess_owner_a" } },
           );
+          yield* syncIdleAdAccount(wsA, AdAccountId.make("ad_spend_1"));
         }).pipe(Effect.provide(runtimeWithAuth)),
       );
 
@@ -828,7 +830,8 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
       failAdsView = true;
       const blockedApprove = await handler(
         new Request(`https://api.peal.example/v1/ads/change-sheets/${sheetId}/approve`, {
-          headers: { authorization: "Bearer sess_owner_a" },
+          body: JSON.stringify({ expectedDailyBudgetMinorUnits: 3_500 }),
+          headers: { authorization: "Bearer sess_owner_a", "content-type": "application/json" },
           method: "POST",
         }),
       );
@@ -846,9 +849,16 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
 
       // Once WorkspaceAds.get recovers, approval succeeds
       failAdsView = false;
+      // Peal reads the campaign's live budget before an owner can approve a change to it
+      await waitForCurrentBudget(
+        handler,
+        `https://api.peal.example/v1/ads/change-sheets/${sheetId}`,
+        "sess_owner_a",
+      );
       const recoveredApprove = await handler(
         new Request(`https://api.peal.example/v1/ads/change-sheets/${sheetId}/approve`, {
-          headers: { authorization: "Bearer sess_owner_a" },
+          body: JSON.stringify({ expectedDailyBudgetMinorUnits: 3_500 }),
+          headers: { authorization: "Bearer sess_owner_a", "content-type": "application/json" },
           method: "POST",
         }),
       );

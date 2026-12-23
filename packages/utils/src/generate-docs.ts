@@ -1730,8 +1730,8 @@ const mcpToolInfo: Readonly<
     scope: "ads:read",
   },
   "WorkspaceAnalytics.get": {
-    does: "Reads post and ad results",
-    scope: "workspace:read",
+    does: "Reads post and ad results together",
+    scope: "ads:read",
   },
   "WorkspaceConnections.get": {
     does: "Lists connected social accounts",
@@ -1743,6 +1743,10 @@ const mcpToolInfo: Readonly<
   },
   "WorkspaceMembers.get": {
     does: "Lists teammates and their roles",
+    scope: "workspace:read",
+  },
+  "WorkspaceOrganicAnalytics.get": {
+    does: "Reads post results",
     scope: "workspace:read",
   },
   "WorkspacePosts.get": {

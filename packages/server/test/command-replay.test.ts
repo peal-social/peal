@@ -1,16 +1,19 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "@effect/vitest";
-import { ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
+import { PealApi } from "@peal/domain";
+import { AdAccountId, ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import type { WorkspaceRole } from "@peal/shared/Roles";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import { AuthService } from "../src/auth/AuthService.ts";
 import {
   OperationalStore,
   OperationalStoreError,
   OperationalStoreMemory,
 } from "../src/db/OperationalStore.ts";
+import { syncIdleAdAccount } from "./support/adBudget.ts";
 import { inAWeek, linkDigestIn, startMemoryServer } from "./support/memory-server.ts";
 
 const founder = "usr_founder";
@@ -526,7 +529,7 @@ describe("the documented retry contract", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.live("holds for ad approvals, which several records decide", () =>
+  it.live("holds for ad approvals and rollbacks, which several records decide", () =>
     Effect.gen(function* () {
       const server = yield* startWithTeam();
       const account = { adAccountId: "ad_1", workspaceId: ws };
@@ -559,15 +562,15 @@ describe("the documented retry contract", () => {
               {
                 ...account,
                 campaignId: null,
-                currentValue: "1000",
-                estimatedDailySpendDeltaCents: 500,
+                currentValue: "10000",
+                estimatedDailySpendDeltaCents: -1_000,
                 field: "daily_budget",
                 kind: "updateBudget",
                 linkedPostId: null,
                 network: "meta",
                 proposalId,
-                proposedDailyBudgetCents: 1_500,
-                proposedValue: "1500",
+                proposedDailyBudgetCents: 9_000,
+                proposedValue: "9000",
                 rationale: "Synthetic",
                 targetRef: `adset_${proposalId}`,
               },
@@ -577,8 +580,18 @@ describe("the documented retry contract", () => {
       for (const [command, input] of steps) {
         expect((yield* server.send("founder", command, input)).status).toBe(200);
       }
+      yield* syncIdleAdAccount(WorkspaceId.make(ws), AdAccountId.make(account.adAccountId)).pipe(
+        Effect.provideService(AuthService, server.auth),
+        Effect.provideService(PealApi.Client, server.peal),
+      );
+      yield* server.runtime.control.drain;
       const approve = (token: string, proposalId: string) =>
-        server.send(token, "ApproveAdChange", { ...account, proposalId }, "approve");
+        server.send(
+          token,
+          "ApproveAdChange",
+          { ...account, expectedDailyBudgetCents: 9_000, proposalId },
+          "approve",
+        );
 
       const first = yield* approve("founder", "prop_1");
       const again = yield* approve("founder", "prop_1");
@@ -590,6 +603,20 @@ describe("the documented retry contract", () => {
       expect(byEditor.status).toBe(403);
       expect(next.status).toBe(200);
       expect(next.text).not.toBe(first.text);
+
+      yield* server.runtime.control.drain;
+      const rollBack = (token: string, proposalId: string) =>
+        server.send(token, "RollbackAdChange", { ...account, proposalId }, "roll_back");
+      const undone = yield* rollBack("founder", "prop_1");
+      const undoneAgain = yield* rollBack("founder", "prop_1");
+      const undoneByEditor = yield* rollBack(editor, "prop_1");
+      const nextUndone = yield* rollBack("founder", "prop_2");
+
+      expect(undone.status).toBe(200);
+      expect(undoneAgain).toEqual(undone);
+      expect(undoneByEditor.status).toBe(403);
+      expect(nextUndone.status).toBe(200);
+      expect(nextUndone.text).not.toBe(undone.text);
     }).pipe(Effect.scoped),
   );
 });

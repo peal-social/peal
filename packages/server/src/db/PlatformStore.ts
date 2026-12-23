@@ -169,6 +169,7 @@ export interface StoredAdChangeSheetRecord {
 }
 
 export type ApproveAdChangeSheetResult =
+  | { readonly kind: "amount_mismatch" }
   | { readonly kind: "approved"; readonly sheet: AdChangeSheetDto }
   | { readonly kind: "not_found" }
   | { readonly kind: "invalid_status"; readonly currentStatus: AdChangeStatus }
@@ -192,6 +193,8 @@ export interface PlatformStoreShape {
     readonly approvedBy: string;
     readonly changeSheetId: string;
     readonly currentMonthSpendMinorUnits?: number;
+    /** The daily budget the owner saw. */
+    readonly expectedDailyBudgetMinorUnits?: number;
     readonly workspaceId: string;
   }) => Effect.Effect<ApproveAdChangeSheetResult, PlatformStoreError>;
   readonly checkIdempotencyKey: (input: {
@@ -892,6 +895,7 @@ const mapAdChangeSheetRow = (
     budgetDeltaPct: row.budget_delta_pct,
     createdAt: toIsoString(row.created_at),
     currency: row.currency,
+    currentDailyBudgetMinorUnits: null,
     currentValue: row.current_value,
     field: row.field,
     id: row.id,
@@ -899,7 +903,9 @@ const mapAdChangeSheetRow = (
     learningPhaseWarning: row.learning_phase_warning,
     network: row.network,
     proposedBy: row.proposed_by,
+    proposedByCredentialId: null,
     proposedByKind: row.proposed_by_kind,
+    proposedDailyBudgetMinorUnits: row.proposed_daily_budget_minor_units,
     proposedValue: row.proposed_value,
     rationale: row.rationale,
     status: row.status,
@@ -924,9 +930,6 @@ const evaluateChangeSheetSpendSafety = (
       {
         currency: safety.currency,
         dailyBudgetCapCents: safety.dailyBudgetCapMinorUnits,
-        learningPhaseWarnDeltaPct: safety.learningPhaseWarnDeltaPct,
-        max24hBudgetDeltaPct: safety.max24hBudgetDeltaPct,
-        maxCampaignsCreatedPer24h: safety.maxCampaignsCreatedPer24h,
         monthlySpendCeilingCents: safety.monthlySpendCeilingMinorUnits,
       },
       proposedDailyBudgetMinorUnits,
@@ -1776,6 +1779,13 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
 
         if (found.sheet.status !== "pendingApproval") {
           return [{ kind: "invalid_status", currentStatus: found.sheet.status }, current];
+        }
+
+        if (
+          input.expectedDailyBudgetMinorUnits !== undefined &&
+          input.expectedDailyBudgetMinorUnits !== (found.proposedDailyBudgetMinorUnits ?? 0)
+        ) {
+          return [{ kind: "amount_mismatch" }, current];
         }
 
         const safety = safetyMap.get(`${input.workspaceId}:${found.sheet.adAccountId}`)?.safety;
@@ -2667,6 +2677,13 @@ export const makePostgresPlatformStore = (
                   currentStatus: stored.sheet.status,
                   kind: "invalid_status" as const,
                 };
+              }
+
+              if (
+                input.expectedDailyBudgetMinorUnits !== undefined &&
+                input.expectedDailyBudgetMinorUnits !== (stored.proposedDailyBudgetMinorUnits ?? 0)
+              ) {
+                return { kind: "amount_mismatch" as const };
               }
 
               const safetyRow = yield* findAdSafetyRow({

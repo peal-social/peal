@@ -1,5 +1,12 @@
 import type { AdNetwork } from "@peal/shared/Ads";
-import { currencyOffset, exceedsSpendCeiling, majorDecimalToMinorUnits } from "@peal/shared/Ads";
+import {
+  AD_CHANGE_LABELS,
+  currencyOffset,
+  DEFAULT_MAX_24H_BUDGET_DELTA_PCT,
+  exceedsBudgetChangeLimit,
+  exceedsSpendCeiling,
+  majorDecimalToMinorUnits,
+} from "@peal/shared/Ads";
 import type { PealAreaChartPoint, PealChartMetricTab } from "@peal/ui/app";
 import {
   adNetworkMeta,
@@ -31,12 +38,7 @@ import type {
   SampleChangeProposal,
   SamplePost,
 } from "../../state/WorkspaceData.ts";
-import {
-  adChangeKindLabel,
-  formatAdToken,
-  formatAdValue,
-  formatAttributionWindow,
-} from "./AdCopy.ts";
+import { formatAdToken, formatAdValue, formatAttributionWindow } from "./AdCopy.ts";
 
 type AdsTab = "overview" | "queue" | "accounts";
 type AdsChartRange = "7d" | "14d" | "30d";
@@ -190,6 +192,48 @@ const UNKNOWN_CURRENCY_MESSAGE = "Currency unknown — reconnect this account";
 const defaultBoostDailyMinorUnits = (currency: string): number =>
   majorDecimalToMinorUnits(currencyOffset(currency) === 1 ? 5000 : 50, currency);
 
+const setsNoBudget = (proposal: Pick<SampleChangeProposal, "kind">): boolean =>
+  proposal.kind === "pauseCampaign" || proposal.kind === "addNegativeKeyword";
+
+/** Whether a change needs room under the caps. Lowering a budget never does. */
+export const adChangeAddsSpend = (
+  proposal: Pick<
+    SampleChangeProposal,
+    "currentDailyBudgetCents" | "kind" | "proposedDailyBudgetCents"
+  >,
+): boolean =>
+  !setsNoBudget(proposal) &&
+  !(
+    proposal.kind === "updateBudget" &&
+    proposal.proposedDailyBudgetCents < (proposal.currentDailyBudgetCents ?? 0)
+  );
+
+const resolveBudgetChangeBlocker = (
+  proposal: SampleChangeProposal,
+  account: SampleAdAccount,
+): ProposalBlocker | null => {
+  if (proposal.kind !== "updateBudget") {
+    return null;
+  }
+
+  const current = proposal.currentDailyBudgetCents ?? 0;
+  if (current <= 0) {
+    return {
+      body: "Peal hasn't read this campaign's daily budget from the ad network yet. Refresh the page in a minute. If this message is still here, reject the proposal and propose it again.",
+      title: "Current budget not confirmed",
+    };
+  }
+
+  const limitPct = account.max24hBudgetDeltaPct ?? DEFAULT_MAX_24H_BUDGET_DELTA_PCT;
+
+  return exceedsBudgetChangeLimit(current, proposal.proposedDailyBudgetCents, limitPct)
+    ? {
+        body: `This moves the daily budget by more than the ${String(limitPct)}% this account allows in 24 hours.`,
+        title: "Changes too much in 24 hours",
+      }
+    : null;
+};
+
 const resolveProposalBlocker = (
   proposal: SampleChangeProposal,
   account: SampleAdAccount | undefined,
@@ -216,9 +260,13 @@ const resolveProposalBlocker = (
     };
   }
 
-  const isNonSpending = proposal.kind === "pauseCampaign" || proposal.kind === "addNegativeKeyword";
+  const budgetChangeBlocker = resolveBudgetChangeBlocker(proposal, account);
+  if (budgetChangeBlocker !== null) {
+    return budgetChangeBlocker;
+  }
+
   const breachesCap =
-    !isNonSpending &&
+    adChangeAddsSpend(proposal) &&
     exceedsSpendCeiling(
       {
         currency: account.currency,
@@ -258,6 +306,62 @@ const renderProposalSpendMeter = <M>(
   });
 };
 
+const formatProposalAmount = (minorUnits: number, currency: string | null | undefined): string =>
+  currency === null || currency === undefined
+    ? `${formatInteger(minorUnits)} minor units (currency unknown)`
+    : formatMinorCurrency(minorUnits, currency);
+
+const currentBudgetLabel = (
+  proposal: SampleChangeProposal,
+  currency: string | null | undefined,
+): string => {
+  if (proposal.kind === "createPausedCampaign" || proposal.kind === "boostOrganicPost") {
+    return "New campaign";
+  }
+
+  if (proposal.currentDailyBudgetCents === undefined) {
+    return "Not confirmed yet";
+  }
+
+  return proposal.currentDailyBudgetCents > 0
+    ? formatProposalAmount(proposal.currentDailyBudgetCents, currency)
+    : "None";
+};
+
+const approvedBudgetLabel = (
+  proposal: SampleChangeProposal,
+  currency: string | null | undefined,
+): string => {
+  if (proposal.kind === "pauseCampaign") {
+    return "Paused";
+  }
+
+  if (proposal.kind === "addNegativeKeyword") {
+    return "No change";
+  }
+
+  const amount = formatProposalAmount(proposal.proposedDailyBudgetCents, currency);
+
+  return proposal.kind === "resumeCampaign" ? `Up to ${amount}` : amount;
+};
+
+/** A new campaign's name and a keyword are the only words from the proposal that run as written. */
+const WRITTEN_VALUE_LABELS: ReadonlyMap<SampleChangeProposal["kind"], string> = new Map([
+  ["addNegativeKeyword", "Keyword"],
+  ["boostOrganicPost", "Campaign name"],
+  ["createPausedCampaign", "Campaign name"],
+]);
+
+const renderProposalFact = <M>(h: Html.H<M>, label: string, value: string) =>
+  h.div
+    .class("min-w-0")
+    .children(
+      h.dt.class("text-[11px] text-muted-foreground").children(label),
+      h.dd
+        .class("mt-0.5 break-words font-mono text-[13px] font-medium tabular-nums text-foreground")
+        .children(value),
+    );
+
 const renderProposalCard = <M>(
   h: Html.H<M>,
   proposal: SampleChangeProposal,
@@ -267,6 +371,9 @@ const renderProposalCard = <M>(
 ) => {
   const blocker = resolveProposalBlocker(proposal, account, remainingDays);
   const isPending = proposal.status === "pendingApproval";
+  const currency = account?.currency;
+  const approvedBudget = approvedBudgetLabel(proposal, currency);
+  const writtenLabel = WRITTEN_VALUE_LABELS.get(proposal.kind);
 
   return PealCard(h, {
     action: [
@@ -286,6 +393,15 @@ const renderProposalCard = <M>(
             label: `Proposed by ${proposal.proposedByLabel}`,
             tone: proposal.proposedByKind === "agent" ? "lavender" : "neutral",
           }),
+        ),
+        h.dl.class("grid grid-cols-1 gap-3 sm:grid-cols-3").children(
+          // A keyword doesn't touch the budget, so Peal doesn't read it for one.
+          proposal.kind !== "addNegativeKeyword" &&
+            renderProposalFact(h, "Daily budget now", currentBudgetLabel(proposal, currency)),
+          renderProposalFact(h, "Daily budget after approval", approvedBudget),
+          renderProposalFact(h, "Applies to", proposal.targetRef),
+          writtenLabel !== undefined &&
+            renderProposalFact(h, writtenLabel, formatAdValue(proposal.proposedValue)),
         ),
         renderProposalSpendMeter(h, proposal.id, account),
         blocker !== null &&
@@ -312,7 +428,11 @@ const renderProposalCard = <M>(
             }),
           isPending &&
             PealButton(h, {
-              children: ["Approve"],
+              children: [
+                setsNoBudget(proposal)
+                  ? "Approve"
+                  : `Approve ${approvedBudget.replace("Up to", "up to")}/day`,
+              ],
               disabled: blocker !== null,
               focusableWhenDisabled: true,
               onPress: options.onApproveProposal(proposal.id),
@@ -329,9 +449,8 @@ const renderProposalCard = <M>(
         ),
       ),
     ],
-    description: `${adChangeKindLabel[proposal.kind]} · ${proposal.targetRef}`,
     key: proposal.id,
-    title: `${formatAdToken(proposal.field)}: ${formatAdValue(proposal.currentValue)} → ${formatAdValue(proposal.proposedValue)}`,
+    title: AD_CHANGE_LABELS[proposal.kind],
   });
 };
 
@@ -401,8 +520,7 @@ const renderBoostCallout = <M>(
   } else {
     const dailyMinor = defaultBoostDailyMinorUnits(metaAccount.currency);
     const dailyLabel = formatMinorCurrency(dailyMinor, metaAccount.currency);
-    const totalLabel = formatMinorCurrency(dailyMinor * 5, metaAccount.currency);
-    calloutBody = `Boost "${boostPost.title}" at ${dailyLabel}/day for 5 days (${totalLabel} cap). Requires approval.`;
+    calloutBody = `Boost "${boostPost.title}" at ${dailyLabel}/day. It needs approval, and the campaign starts paused.`;
     calloutTone = "info";
     primaryBoostAction.push(
       PealButton(h, {

@@ -7,6 +7,7 @@ import {
   getStats,
   listCampaigns,
   listFundingInstruments,
+  listLineItems,
   updateCampaign,
 } from "@distilled.cloud/x-ads/x-ads";
 import { microsToMinorUnits, minorUnitsToMicros } from "@peal/shared/Ads";
@@ -26,7 +27,10 @@ import {
   parseProposedDailyBudgetCents,
   recordAdAdapterErrorMetric,
   requireAdCurrency,
+  requireApprovedCurrentBudget,
+  requireRollbackWithinLimit,
   runAdDistilled,
+  runningBudgetsOf,
 } from "./AdAdapter.ts";
 
 export const X_ADS_BASE = XAdsCredentials.DEFAULT_API_BASE_URL;
@@ -197,6 +201,29 @@ export const makeXAdsAdapter = (
       });
     });
 
+  const readXDailyBudget = (
+    credsLayer: Effect.Success<ReturnType<typeof buildCredentialsLayer>>,
+    accountId: string,
+    campaignId: string,
+    currency: string,
+  ) =>
+    runAdDistilled(
+      "x",
+      credsLayer,
+      httpClient,
+      getCampaign({ account_id: accountId, campaign_id: campaignId }),
+    ).pipe(
+      Effect.map((campaign) => {
+        const micros = campaign.data?.daily_budget_amount_local_micro ?? 0;
+
+        return {
+          active: campaign.data?.entity_status === "ACTIVE",
+          budgetRef: campaign.data?.id ?? campaignId,
+          dailyBudgetCents: micros > 0 ? microsToMinorUnits(micros, currency) : null,
+        };
+      }),
+    );
+
   const resolveFundingInstrumentId = (
     credsLayer: Effect.Success<ReturnType<typeof buildCredentialsLayer>>,
     accountId: string,
@@ -293,7 +320,12 @@ export const makeXAdsAdapter = (
   ) =>
     Effect.gen(function* () {
       const campId = input.targetRef;
-      const prevMinor = microsToMinorUnits(beforeMicros, currency);
+      const prevMinor = yield* requireApprovedCurrentBudget(
+        "x",
+        microsToMinorUnits(beforeMicros, currency),
+        input,
+        currency,
+      );
       const nextMinor = yield* parseProposedDailyBudgetCents(
         "x",
         input.proposedDailyBudgetCents,
@@ -351,7 +383,8 @@ export const makeXAdsAdapter = (
       // Verify live daily budget before resuming so a hidden high-budget campaign cannot bypass caps.
       if (input.kind === "resumeCampaign" && input.proposedDailyBudgetCents !== undefined) {
         const currency = yield* requireAdCurrency("x", input.credentials.currency);
-        if (beforeMicros === undefined || !Number.isFinite(beforeMicros)) {
+        // Without a budget of its own, the campaign spends what its line items are set to.
+        if (beforeMicros === undefined || !(beforeMicros > 0)) {
           return yield* new AdAdapterError({
             kind: "invalid_request",
             network: "x",
@@ -504,6 +537,55 @@ export const makeXAdsAdapter = (
       );
     }, Effect.tapError(recordAdAdapterErrorMetric)),
 
+    fetchRunningBudgets: Effect.fn(function* (credentials) {
+      const credsLayer = yield* buildCredentialsLayer(credentials.accessToken);
+      const currency = yield* requireAdCurrency("x", credentials.currency);
+      const request = { account_id: credentials.externalAccountId, count: 1000 };
+      const [campaignPages, lineItemPages] = yield* Effect.all(
+        [
+          Stream.runCollect(listCampaigns.pages(request)),
+          Stream.runCollect(listLineItems.pages(request)),
+        ],
+        { concurrency: 2 },
+      ).pipe(
+        Effect.provide(credsLayer),
+        Effect.provideService(HttpClient.HttpClient, httpClient),
+        Effect.mapError((err) => classifyAdAdapterError("x", err)),
+      );
+      const campaigns = campaignPages
+        .flatMap((page) => page.data ?? [])
+        .filter((campaign) => campaign.entity_status === "ACTIVE")
+        .map((campaign) => ({
+          dailyBudgetCents: microsToMinorUnits(
+            campaign.daily_budget_amount_local_micro ?? 0,
+            currency,
+          ),
+          targetRef: campaign.id ?? "unknown",
+        }));
+      // A campaign without a daily budget of its own spends the ones of its line items.
+      const budgetedByLineItem = new Set(
+        campaigns
+          .filter((campaign) => campaign.dailyBudgetCents === 0)
+          .map((campaign) => campaign.targetRef),
+      );
+      const lineItems = lineItemPages
+        .flatMap((page) => page.data ?? [])
+        .filter(
+          (lineItem) =>
+            lineItem.entity_status === "ACTIVE" &&
+            budgetedByLineItem.has(lineItem.campaign_id ?? "unknown"),
+        )
+        .map((lineItem) => ({
+          dailyBudgetCents: microsToMinorUnits(
+            lineItem.daily_budget_amount_local_micro ?? 0,
+            currency,
+          ),
+          targetRef: lineItem.campaign_id ?? "unknown",
+        }));
+
+      return runningBudgetsOf([...campaigns, ...lineItems]);
+    }, Effect.tapError(recordAdAdapterErrorMetric)),
+
     fetchAccountCurrency: Effect.fn(function* (credentials) {
       const credsLayer = yield* buildCredentialsLayer(credentials.accessToken);
       const accountId = credentials.externalAccountId;
@@ -625,6 +707,18 @@ export const makeXAdsAdapter = (
 
     network: "x",
 
+    readCampaignBudget: Effect.fn(function* ({ credentials, targetRef }) {
+      const credsLayer = yield* buildCredentialsLayer(credentials.accessToken);
+      const currency = yield* requireAdCurrency("x", credentials.currency);
+
+      return yield* readXDailyBudget(
+        credsLayer,
+        credentials.externalAccountId,
+        targetRef,
+        currency,
+      );
+    }, Effect.tapError(recordAdAdapterErrorMetric)),
+
     rollbackChange: Effect.fn(function* (input) {
       const credsLayer = yield* buildCredentialsLayer(input.credentials.accessToken);
       const accountId = input.credentials.externalAccountId;
@@ -658,6 +752,7 @@ export const makeXAdsAdapter = (
         const currency = yield* requireAdCurrency("x", input.credentials.currency);
         const prevMinor = Number.parseInt(input.previousValueSnapshot, 10);
         const prevMicros = minorUnitsToMicros(prevMinor, currency);
+        yield* requireRollbackWithinLimit("x", prevMinor, input.maxDailyBudgetCents, currency);
 
         yield* updateCampaign({
           account_id: accountId,
@@ -674,6 +769,16 @@ export const makeXAdsAdapter = (
       }
 
       if (input.previousValueSnapshot === "ACTIVE" || input.previousValueSnapshot === "PAUSED") {
+        if (input.previousValueSnapshot === "ACTIVE" && input.maxDailyBudgetCents !== undefined) {
+          const currency = yield* requireAdCurrency("x", input.credentials.currency);
+          const campaign = yield* readXDailyBudget(credsLayer, accountId, campId, currency);
+          yield* requireRollbackWithinLimit(
+            "x",
+            campaign.dailyBudgetCents,
+            input.maxDailyBudgetCents,
+            currency,
+          );
+        }
         yield* updateCampaign({
           account_id: accountId,
           campaign_id: campId,

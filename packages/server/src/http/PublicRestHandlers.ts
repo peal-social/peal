@@ -20,11 +20,16 @@ import {
   SchedulePost,
   maxValidationDiagnostics,
 } from "@peal/domain";
-import type { AdAccountSafetyDto, MemberActor, ValidatePostPayload } from "@peal/domain";
+import type {
+  AdAccountSafetyDto,
+  MemberActor,
+  ValidatePostPayload,
+  WorkspaceAds,
+} from "@peal/domain";
+import type { AdChangeLimits } from "@peal/shared/Ads";
 import {
-  DEFAULT_LEARNING_PHASE_WARN_DELTA_PCT,
-  DEFAULT_MAX_24H_BUDGET_DELTA_PCT,
-  DEFAULT_MAX_CAMPAIGNS_CREATED_PER_24H,
+  DEFAULT_AD_CHANGE_LIMITS,
+  describeAdChange,
   evaluateBudgetDeltaPct,
 } from "@peal/shared/Ads";
 import {
@@ -72,7 +77,6 @@ import type {
   UploadSessionRecord,
 } from "../db/PlatformStore.ts";
 import { makeMemoryPlatformStore, PlatformStore } from "../db/PlatformStore.ts";
-import { Mailer } from "../mail/Mailer.ts";
 import { downloadMedia, withIngestSlot } from "../media/MediaIngest.ts";
 import type { MultipartPlan } from "../media/MediaStorage.ts";
 import {
@@ -83,8 +87,6 @@ import {
   sanitizeFilename,
 } from "../media/MediaStorage.ts";
 import { PublicHttp, validateOutboundUrl } from "../outbound/PublicHttp.ts";
-import { compositeKey } from "../shared/CompositeKey.ts";
-import { stripTrailingSlashes } from "../shared/ServerHelpers.ts";
 import { buildCapabilitiesFromConfig, PostHogService } from "../telemetry/PostHogService.ts";
 import { WEBHOOK_MAX_ATTEMPTS } from "../workers/WebhookDeliveryWorker.ts";
 import { enqueueWorkspaceWebhookEvent } from "../workers/WebhookEmitter.ts";
@@ -701,6 +703,70 @@ const mapDomainAdError = (
         }),
     ),
     Match.when(
+      "AdChangeAmountMismatch",
+      () =>
+        new ApiConflictError({
+          error: {
+            code: "CONFLICT",
+            hint: "Read the Change Sheet again and approve its `proposedDailyBudgetMinorUnits`.",
+            message:
+              "The daily budget you approved is not the one this Change Sheet would set. Nothing was changed.",
+            retryable: false,
+          },
+        }),
+    ),
+    Match.when(
+      "AdBudgetUnverified",
+      () =>
+        new ApiConflictError({
+          error: {
+            code: "CONFLICT",
+            hint: "Wait a minute and try again. If it keeps failing, reject this Change Sheet and propose the change again.",
+            message:
+              "Peal could not read this campaign's current daily budget from the ad network, so the change can't be approved.",
+            retryable: true,
+          },
+        }),
+    ),
+    Match.when(
+      "AdRunningBudgetsUnread",
+      () =>
+        new ApiConflictError({
+          error: {
+            code: "CONFLICT",
+            hint: "Peal reads them each time it syncs ad results, about every 30 minutes. If it keeps failing, reconnect the ad account.",
+            message:
+              "Peal has not read the daily budgets that already run in this ad account, so a change that adds spend can't go through yet.",
+            retryable: true,
+          },
+        }),
+    ),
+    Match.when(
+      "AdBudgetChangeLimitExceeded",
+      () =>
+        new ApiBadRequestError({
+          error: {
+            code: "SPEND_CEILING_EXCEEDED",
+            hint: "Propose a smaller change, or have an owner raise `max24hBudgetDeltaPct` on the ad account.",
+            message:
+              "This would move the daily budget further than the account allows in 24 hours.",
+            retryable: false,
+          },
+        }),
+    ),
+    Match.when(
+      "AdCampaignCreationLimitReached",
+      () =>
+        new ApiBadRequestError({
+          error: {
+            code: "SPEND_CEILING_EXCEEDED",
+            hint: "Wait until an earlier campaign is more than 24 hours old, or have an owner raise `maxCampaignsCreatedPer24h` on the ad account.",
+            message: "This ad account already created as many campaigns as it may in 24 hours.",
+            retryable: false,
+          },
+        }),
+    ),
+    Match.when(
       "ProposalAlreadyExists",
       () =>
         new ApiConflictError({
@@ -924,18 +990,28 @@ const partitionAnalyticsDeltaItems = (
   return { organicAccounts, organicPosts, paidAds };
 };
 
+/** The API key or MCP client behind a request, or `null` for a signed-in person. */
+const credentialIdOf = (actor: MemberActor): string | null => {
+  if (actor.via._tag === "Session") {
+    return null;
+  }
+
+  return actor.via._tag === "ApiKey" ? actor.via.apiKeyId : actor.via.clientId;
+};
+
+type WorkspaceAdsState = (typeof WorkspaceAds)["~state"];
+
+/**
+ * Tells a caller early that its own numbers already break the limit. The limit itself holds on
+ * approval, on every route, against the budget Peal reads from the ad network.
+ */
 const evaluateProposedBudgetDelta = (
   payload: {
     readonly currentDailyBudgetMinorUnits?: number | undefined;
     readonly kind: string;
     readonly proposedDailyBudgetMinorUnits?: number | undefined;
   },
-  safety:
-    | {
-        readonly learningPhaseWarnDeltaPct: number;
-        readonly max24hBudgetDeltaPct: number;
-      }
-    | undefined,
+  limits: AdChangeLimits,
 ): Effect.Effect<
   { readonly budgetDeltaPct: number | null; readonly learningPhaseWarning: boolean },
   ApiBadRequestError
@@ -948,13 +1024,12 @@ const evaluateProposedBudgetDelta = (
     return Effect.succeed({ budgetDeltaPct: null, learningPhaseWarning: false });
   }
 
-  const max24hBudgetDeltaPct = safety?.max24hBudgetDeltaPct ?? DEFAULT_MAX_24H_BUDGET_DELTA_PCT;
+  const { learningPhaseWarnDeltaPct, max24hBudgetDeltaPct } = limits;
   const evalResult = evaluateBudgetDeltaPct(
     payload.currentDailyBudgetMinorUnits,
     payload.proposedDailyBudgetMinorUnits,
     {
-      learningPhaseWarnDeltaPct:
-        safety?.learningPhaseWarnDeltaPct ?? DEFAULT_LEARNING_PHASE_WARN_DELTA_PCT,
+      learningPhaseWarnDeltaPct,
       max24hBudgetDeltaPct,
     },
   );
@@ -992,7 +1067,6 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
     const maybePosthog = yield* Effect.serviceOption(PostHogService);
     const maybePlatformStore = yield* Effect.serviceOption(PlatformStore);
     const maybeOpStore = yield* Effect.serviceOption(OperationalStore);
-    const maybeMailer = yield* Effect.serviceOption(Mailer);
     const maybeVault = yield* Effect.serviceOption(TokenVault);
     const maybeMediaStorage = yield* Effect.serviceOption(MediaStorage);
     const maybeHttpClient = yield* Effect.serviceOption(HttpClient.HttpClient);
@@ -1475,140 +1549,87 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
           )
         : Effect.succeed(null);
 
-    const mergeDomainChangeSheet = (input: {
-      readonly fallbackCreatedAt: string;
-      readonly fallbackProposedBy: string;
-      readonly id: string;
-      readonly storedSheet: Option.Option<AdChangeSheetDto>;
-      readonly view: {
-        readonly accounts: Readonly<
-          Record<
-            string,
-            {
-              readonly ceiling: { readonly currency: string };
-              readonly currency?: string;
-            }
-          >
-        >;
-        readonly proposals: Readonly<
-          Record<
-            string,
-            {
-              readonly adAccountId: string;
-              readonly approvedBy?: string | null;
-              readonly currentValue: string;
-              readonly field: string;
-              readonly kind: AdChangeSheetDto["kind"];
-              readonly network: AdChangeSheetDto["network"];
-              readonly proposedValue: string;
-              readonly rationale: string;
-              readonly status: AdChangeSheetDto["status"];
-              readonly targetRef?: string;
-            }
-          >
-        >;
-      } | null;
-    }): AdChangeSheetDto | null => {
-      const domainProposal = input.view?.proposals[input.id];
-      if (Option.isSome(input.storedSheet)) {
-        if (domainProposal === undefined) {
-          return input.storedSheet.value;
+    /** The ad account a Change Sheet is about, from the domain or from the stored sheet. */
+    const findChangeSheetAccountId = (
+      workspaceId: string,
+      changeSheetId: string,
+      headers: Headers.Headers,
+    ) =>
+      Effect.gen(function* () {
+        const adsView = yield* readWorkspaceAdsOr503(
+          workspaceId,
+          headers,
+          "Unable to read the ad account of this Change Sheet; please retry.",
+        );
+        const fromDomain = adsView?.proposals[changeSheetId]?.adAccountId;
+        if (fromDomain !== undefined) {
+          return fromDomain;
         }
 
-        return {
-          ...input.storedSheet.value,
-          approvedBy:
-            domainProposal.approvedBy !== undefined
-              ? domainProposal.approvedBy
-              : input.storedSheet.value.approvedBy,
-          status: domainProposal.status,
-        };
+        const stored = yield* store
+          .getAdChangeSheet(workspaceId, changeSheetId)
+          .pipe(Effect.orElseSucceed(() => Option.none<AdChangeSheetDto>()));
+
+        return Option.getOrUndefined(stored)?.adAccountId;
+      });
+
+    /**
+     * The Change Sheet as the domain knows it. What it changes, from what, and who proposed it all
+     * come from the domain, so a reader sees the values that run and not the proposer's text.
+     */
+    const mergeDomainChangeSheet = (input: {
+      readonly fallbackCreatedAt: string;
+      readonly id: string;
+      readonly storedSheet: Option.Option<AdChangeSheetDto>;
+      readonly view: WorkspaceAdsState | null;
+    }): AdChangeSheetDto | null => {
+      const stored = Option.getOrUndefined(input.storedSheet);
+      const proposal = input.view?.proposals[input.id];
+      if (proposal === undefined) {
+        return stored ?? null;
       }
 
-      if (domainProposal === undefined) {
-        return null;
-      }
-
-      const domainAccount = input.view?.accounts[domainProposal.adAccountId];
+      const account = input.view?.accounts[proposal.adAccountId];
+      const currency = account?.currency ?? stored?.currency ?? account?.ceiling.currency ?? "USD";
+      const currentDailyBudget = proposal.currentDailyBudgetCents ?? 0;
+      const delta =
+        proposal.kind === "updateBudget" &&
+        currentDailyBudget > 0 &&
+        proposal.proposedDailyBudgetCents !== undefined
+          ? evaluateBudgetDeltaPct(currentDailyBudget, proposal.proposedDailyBudgetCents, {
+              learningPhaseWarnDeltaPct: (account?.changeLimits ?? DEFAULT_AD_CHANGE_LIMITS)
+                .learningPhaseWarnDeltaPct,
+            })
+          : null;
 
       return {
-        adAccountId: domainProposal.adAccountId,
-        approvedBy: domainProposal.approvedBy ?? null,
-        budgetDeltaPct: null,
-        createdAt: input.fallbackCreatedAt,
-        currency: domainAccount?.currency ?? domainAccount?.ceiling.currency ?? "USD",
-        currentValue: domainProposal.currentValue,
-        field: domainProposal.field,
+        adAccountId: proposal.adAccountId,
+        approvedBy: proposal.approvedBy ?? stored?.approvedBy ?? null,
+        budgetDeltaPct: delta?.deltaPct ?? null,
+        createdAt: stored?.createdAt ?? input.fallbackCreatedAt,
+        currency,
+        currentDailyBudgetMinorUnits: currentDailyBudget > 0 ? currentDailyBudget : null,
+        ...describeAdChange({
+          currency,
+          currentDailyBudgetCents: proposal.currentDailyBudgetCents,
+          kind: proposal.kind,
+          proposedDailyBudgetCents: proposal.proposedDailyBudgetCents ?? 0,
+          proposedValue: proposal.proposedValue,
+        }),
+        field: proposal.field,
         id: input.id,
-        kind: domainProposal.kind,
-        learningPhaseWarning: false,
-        network: domainProposal.network,
-        proposedBy: input.fallbackProposedBy,
-        proposedByKind: "agent",
-        proposedValue: domainProposal.proposedValue,
-        rationale: domainProposal.rationale,
-        status: domainProposal.status,
-        targetRef: domainProposal.targetRef ?? domainProposal.adAccountId,
+        kind: proposal.kind,
+        learningPhaseWarning: delta?.triggersLearningPhaseWarning ?? false,
+        network: proposal.network,
+        proposedBy: proposal.proposedByUserId ?? stored?.proposedBy ?? "unknown",
+        proposedByCredentialId: proposal.proposedByCredentialId ?? null,
+        proposedByKind: proposal.proposedByKind ?? stored?.proposedByKind ?? "agent",
+        proposedDailyBudgetMinorUnits: proposal.proposedDailyBudgetCents ?? null,
+        rationale: proposal.rationale,
+        status: proposal.status,
+        targetRef: proposal.targetRef ?? proposal.adAccountId,
       };
     };
-
-    const notifyOwnersOfAdChangeProposal = (input: {
-      readonly currentValue: string;
-      readonly field: string;
-      readonly network: AdChangeSheetDto["network"];
-      readonly proposalId: string;
-      readonly proposedValue: string;
-      readonly rationale: string;
-      readonly workspaceId: string;
-    }) =>
-      Option.isSome(maybeOpStore) && Option.isSome(maybeMailer)
-        ? Effect.gen(function* () {
-            const owners = yield* maybeOpStore.value
-              .listOwnerEmails(input.workspaceId)
-              .pipe(Effect.orElseSucceed(() => [] as readonly string[]));
-            const appBase = stripTrailingSlashes(config.appUrl);
-            const reviewUrl = `${appBase}/${encodeURIComponent(input.workspaceId)}/ads?proposal=${encodeURIComponent(input.proposalId)}`;
-
-            yield* Effect.forEach(
-              owners,
-              (to) =>
-                maybeMailer.value
-                  .send({
-                    email: {
-                      currentValue: input.currentValue,
-                      field: input.field,
-                      kind: "adChangePendingApproval",
-                      network: input.network,
-                      proposedValue: input.proposedValue,
-                      rationale: input.rationale,
-                      reviewUrl,
-                      workspaceName: input.workspaceId,
-                    },
-                    idempotencyKey: compositeKey(
-                      "ad-proposal",
-                      input.workspaceId,
-                      input.proposalId,
-                      to,
-                    ),
-                    to,
-                  })
-                  .pipe(
-                    Effect.catch((err) =>
-                      Effect.logWarning(
-                        "PublicRestHandlers.proposeAdChangeSheet owner email failed",
-                      ).pipe(
-                        Effect.annotateLogs({
-                          proposalId: input.proposalId,
-                          reason: String(err),
-                          workspaceId: input.workspaceId,
-                        }),
-                      ),
-                    ),
-                  ),
-              { concurrency: 4, discard: true },
-            );
-          })
-        : Effect.void;
 
     return handlers
       .handle("getCapabilities", () =>
@@ -3183,6 +3204,20 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
           }
 
           let effectiveCurrency = payload.currency;
+          // Limits saved before the ad account enforced them only exist in the store until the next
+          // metrics sync, so read them there and hand them over with this change.
+          const savedSafety = yield* store.getAdAccountSafety(workspaceId, params.adAccountId).pipe(
+            Effect.mapError(
+              (err) =>
+                new ApiBadRequestError({
+                  error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
+                }),
+            ),
+          );
+          let earlierLimits: AdChangeLimits = Option.getOrElse(
+            savedSafety,
+            () => DEFAULT_AD_CHANGE_LIMITS,
+          );
           // Execute domain ConfigureAdAccountWrites FIRST so domain is the single authority
           // for account existence, native currency, ownership, and write ceilings.
           if (Option.isSome(maybePealClient)) {
@@ -3208,6 +3243,11 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             if (domainAccount?.currency !== undefined) {
               effectiveCurrency = domainAccount.currency;
             }
+            if (domainAccount?.changeLimits !== undefined) {
+              earlierLimits = domainAccount.changeLimits;
+            }
+            const sendsLimits =
+              domainAccount?.changeLimits === undefined && Option.isSome(savedSafety);
 
             yield* maybePealClient.value
               .ConfigureAdAccountWrites(
@@ -3216,6 +3256,26 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                   currency: payload.currency,
                   dailyBudgetCapCents: payload.dailyBudgetCapMinorUnits,
                   enableWrites: payload.enableWrites,
+                  ...(sendsLimits || payload.learningPhaseWarnDeltaPct !== undefined
+                    ? {
+                        learningPhaseWarnDeltaPct:
+                          payload.learningPhaseWarnDeltaPct ??
+                          earlierLimits.learningPhaseWarnDeltaPct,
+                      }
+                    : {}),
+                  ...(sendsLimits || payload.max24hBudgetDeltaPct !== undefined
+                    ? {
+                        max24hBudgetDeltaPct:
+                          payload.max24hBudgetDeltaPct ?? earlierLimits.max24hBudgetDeltaPct,
+                      }
+                    : {}),
+                  ...(sendsLimits || payload.maxCampaignsCreatedPer24h !== undefined
+                    ? {
+                        maxCampaignsCreatedPer24h:
+                          payload.maxCampaignsCreatedPer24h ??
+                          earlierLimits.maxCampaignsCreatedPer24h,
+                      }
+                    : {}),
                   monthlySpendCeilingCents: payload.monthlySpendCeilingMinorUnits,
                   workspaceId: WorkspaceId.make(workspaceId),
                 }),
@@ -3240,10 +3300,11 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             dailyBudgetCapMinorUnits: payload.dailyBudgetCapMinorUnits,
             enableWrites: payload.enableWrites,
             learningPhaseWarnDeltaPct:
-              payload.learningPhaseWarnDeltaPct ?? DEFAULT_LEARNING_PHASE_WARN_DELTA_PCT,
-            max24hBudgetDeltaPct: payload.max24hBudgetDeltaPct ?? DEFAULT_MAX_24H_BUDGET_DELTA_PCT,
+              payload.learningPhaseWarnDeltaPct ?? earlierLimits.learningPhaseWarnDeltaPct,
+            max24hBudgetDeltaPct:
+              payload.max24hBudgetDeltaPct ?? earlierLimits.max24hBudgetDeltaPct,
             maxCampaignsCreatedPer24h:
-              payload.maxCampaignsCreatedPer24h ?? DEFAULT_MAX_CAMPAIGNS_CREATED_PER_24H,
+              payload.maxCampaignsCreatedPer24h ?? earlierLimits.maxCampaignsCreatedPer24h,
             monthlySpendCeilingMinorUnits: payload.monthlySpendCeilingMinorUnits,
             status: payload.enableWrites ? "writesApproved" : "connectedReadOnly",
           };
@@ -3303,10 +3364,38 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                       }),
                   ),
                 );
+              // Read as the server: `ads:propose` alone doesn't let the caller read ad accounts.
+              const systemHeaders = yield* auth.internalSystemHeaders("rest-ads-propose");
+              const adsView = yield* readWorkspaceAdsOr503(
+                workspaceId,
+                systemHeaders,
+                "Unable to verify ad account currency and limits; please retry.",
+              );
+              const domainAccount = adsView?.accounts[payload.adAccountId];
+              if (
+                domainAccount?.currency !== undefined &&
+                domainAccount.currency !== payload.currency
+              ) {
+                return yield* new ApiBadRequestError({
+                  error: {
+                    code: "INVALID_REQUEST",
+                    hint: `Use the ad account's native ISO-4217 currency (${domainAccount.currency}).`,
+                    message: `Currency "${payload.currency}" does not match ad account "${payload.adAccountId}" native currency "${domainAccount.currency}".`,
+                    retryable: false,
+                  },
+                });
+              }
               const { budgetDeltaPct, learningPhaseWarning } = yield* evaluateProposedBudgetDelta(
                 payload,
-                Option.getOrUndefined(safetyOpt),
+                domainAccount?.changeLimits ??
+                  Option.getOrElse(safetyOpt, () => DEFAULT_AD_CHANGE_LIMITS),
               );
+              const described = describeAdChange({
+                currency: domainAccount?.currency ?? payload.currency,
+                kind: payload.kind,
+                proposedDailyBudgetCents: payload.proposedDailyBudgetMinorUnits ?? 0,
+                proposedValue: payload.proposedValue,
+              });
 
               const nowMs = yield* Clock.currentTimeMillis;
               const id = `acs_prop_${randomTokenHex(8)}`;
@@ -3350,16 +3439,6 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                       ),
                     ),
                   );
-
-                yield* notifyOwnersOfAdChangeProposal({
-                  currentValue: payload.currentValue,
-                  field: payload.field,
-                  network: payload.network,
-                  proposalId: id,
-                  proposedValue: payload.proposedValue,
-                  rationale: payload.rationale,
-                  workspaceId,
-                });
               }
 
               const sheet: AdChangeSheetDto = {
@@ -3368,15 +3447,18 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 budgetDeltaPct,
                 createdAt: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
                 currency: payload.currency,
-                currentValue: payload.currentValue,
+                currentDailyBudgetMinorUnits: null,
+                currentValue: described.currentValue,
                 field: payload.field,
                 id,
                 kind: payload.kind,
                 learningPhaseWarning,
                 network: payload.network,
                 proposedBy: actor.userId,
+                proposedByCredentialId: credentialIdOf(actor),
                 proposedByKind: actor.via._tag === "Session" ? "member" : "agent",
-                proposedValue: payload.proposedValue,
+                proposedDailyBudgetMinorUnits: payload.proposedDailyBudgetMinorUnits ?? 0,
+                proposedValue: described.proposedValue,
                 rationale: payload.rationale,
                 status: "pendingApproval",
                 targetRef: payload.targetRef,
@@ -3431,7 +3513,6 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
           const nowMs = yield* Clock.currentTimeMillis;
           const merged = mergeDomainChangeSheet({
             fallbackCreatedAt: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
-            fallbackProposedBy: "domain",
             id: params.changeSheetId,
             storedSheet: found,
             view: adsView,
@@ -3449,7 +3530,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
           return { data: merged };
         }),
       )
-      .handle("approveAdChangeSheet", ({ params, request }) =>
+      .handle("approveAdChangeSheet", ({ params, payload, request }) =>
         Effect.gen(function* () {
           const { actor, workspaceId } = yield* requireWorkspace(request.headers, {
             humanSessionAction: "Approving paid ad Change Sheets",
@@ -3471,7 +3552,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               headers: request.headers,
               method: "POST",
               path: `/v1/ads/change-sheets/${params.changeSheetId}/approve`,
-              payload: { changeSheetId: params.changeSheetId },
+              payload: { changeSheetId: params.changeSheetId, ...payload },
               responseCodec: Schema.Struct({ data: AdChangeSheetDto }),
               workspaceId,
             },
@@ -3521,6 +3602,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                   .ApproveAdChange(
                     new ApproveAdChange({
                       adAccountId: AdAccountId.make(adAccountId),
+                      expectedDailyBudgetCents: payload.expectedDailyBudgetMinorUnits,
                       proposalId: AdChangeProposalId.make(params.changeSheetId),
                       workspaceId: WorkspaceId.make(workspaceId),
                     }),
@@ -3563,7 +3645,6 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 const nowMs = yield* Clock.currentTimeMillis;
                 const merged = mergeDomainChangeSheet({
                   fallbackCreatedAt: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
-                  fallbackProposedBy: actor.userId,
                   id: params.changeSheetId,
                   storedSheet: syncedOpt,
                   view: updatedView ?? adsView,
@@ -3593,6 +3674,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                   approvedBy: actor.userId,
                   changeSheetId: params.changeSheetId,
                   currentMonthSpendMinorUnits: 0,
+                  expectedDailyBudgetMinorUnits: payload.expectedDailyBudgetMinorUnits,
                   workspaceId,
                 })
                 .pipe(
@@ -3622,6 +3704,13 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                     retryable: false,
                   },
                 });
+              }
+
+              if (result.kind === "amount_mismatch") {
+                return yield* mapDomainAdError(
+                  { humanAction: "Approving paid ad Change Sheets" },
+                  { _tag: "AdChangeAmountMismatch" },
+                );
               }
 
               if (result.kind === "read_only") {
@@ -3715,7 +3804,6 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             const nowMs = yield* Clock.currentTimeMillis;
             const merged = mergeDomainChangeSheet({
               fallbackCreatedAt: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
-              fallbackProposedBy: actor.userId,
               id: params.changeSheetId,
               storedSheet: syncedOpt,
               view: updatedView,
@@ -3788,9 +3876,25 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
           }
 
           if (Option.isSome(maybePealClient)) {
+            const adAccountId = yield* findChangeSheetAccountId(
+              workspaceId,
+              params.changeSheetId,
+              request.headers,
+            );
+            if (adAccountId === undefined) {
+              return yield* new ApiNotFoundError({
+                error: {
+                  code: "NOT_FOUND",
+                  message: `Change Sheet "${params.changeSheetId}" was not found.`,
+                  retryable: false,
+                },
+              });
+            }
+
             const rollbackCommit = yield* maybePealClient.value
               .RollbackAdChange(
                 new RollbackAdChange({
+                  adAccountId: AdAccountId.make(adAccountId),
                   proposalId: AdChangeProposalId.make(params.changeSheetId),
                   workspaceId: WorkspaceId.make(workspaceId),
                 }),
@@ -3800,6 +3904,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 Effect.mapError((err) =>
                   mapDomainAdError(
                     {
+                      adAccountId,
                       changeSheetId: params.changeSheetId,
                       humanAction: "Rolling back paid ad Change Sheets",
                     },
@@ -3831,7 +3936,6 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             const nowMs = yield* Clock.currentTimeMillis;
             const merged = mergeDomainChangeSheet({
               fallbackCreatedAt: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
-              fallbackProposedBy: actor.userId,
               id: params.changeSheetId,
               storedSheet: syncedOpt,
               view: updatedView,

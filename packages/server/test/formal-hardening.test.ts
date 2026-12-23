@@ -192,7 +192,11 @@ describe("Formal verification hardening regressions (TLA-ts / Z3 / Tear)", () =>
 
       const approveReadOnly = await handler(
         new Request(`http://peal.test/v1/ads/change-sheets/${sheet1Id}/approve`, {
-          headers: { authorization: "Bearer sess_owner_formal" },
+          body: JSON.stringify({ expectedDailyBudgetMinorUnits: 6_000 }),
+          headers: {
+            authorization: "Bearer sess_owner_formal",
+            "content-type": "application/json",
+          },
           method: "POST",
         }),
       );
@@ -222,7 +226,11 @@ describe("Formal verification hardening regressions (TLA-ts / Z3 / Tear)", () =>
 
       const reapproveRejected = await handler(
         new Request(`http://peal.test/v1/ads/change-sheets/${sheet1Id}/approve`, {
-          headers: { authorization: "Bearer sess_owner_formal" },
+          body: JSON.stringify({ expectedDailyBudgetMinorUnits: 6_000 }),
+          headers: {
+            authorization: "Bearer sess_owner_formal",
+            "content-type": "application/json",
+          },
           method: "POST",
         }),
       );

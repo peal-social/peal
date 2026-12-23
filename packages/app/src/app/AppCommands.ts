@@ -1581,6 +1581,7 @@ export const ApproveAdChangeCommand = Command.make(
   {
     args: Schema.Struct({
       adAccountId: Schema.String,
+      expectedDailyBudgetCents: Schema.Finite,
       proposalId: Schema.String,
       workspaceId: Schema.String,
     }),
@@ -1602,7 +1603,13 @@ export const RejectAdChangeCommand = Command.make(
 
 export const RollbackAdChangeCommand = Command.make(
   "RollbackAdChange",
-  { args: Schema.Struct({ proposalId: Schema.String, workspaceId: Schema.String }) },
+  {
+    args: Schema.Struct({
+      adAccountId: Schema.String,
+      proposalId: Schema.String,
+      workspaceId: Schema.String,
+    }),
+  },
   (args) => Effect.promise(() => rollbackAdChangeRpc(args)),
 );
 

@@ -27,7 +27,7 @@ export interface LegalHubItem {
 }
 
 /** How many tools the MCP server gives an agent. `site.test.ts` checks it against `pealMcpExpose`. */
-export const mcpToolCount = 17;
+export const mcpToolCount = 18;
 
 const comparedTiers = ["free", "pro", "agency", "scale", "selfHosted"] as const;
 

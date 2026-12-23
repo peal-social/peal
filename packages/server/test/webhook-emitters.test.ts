@@ -84,6 +84,7 @@ import { PublishDispatcherLive } from "../src/workers/PostDispatchWorker.ts";
 import { WebhookDeliveryPayloadSchema } from "../src/workers/WebhookDeliveryWorker.ts";
 import { enqueueWorkspaceWebhookEvent } from "../src/workers/WebhookEmitter.ts";
 import { PNG_BYTES } from "./media-harness.ts";
+import { syncIdleAdAccount } from "./support/adBudget.ts";
 
 const WebhookDeliveryBodyJson = Schema.fromJsonString(WebhookDeliveryBody);
 
@@ -245,6 +246,12 @@ describe("PR D: domain and REST webhook emitters", () => {
                 previousValueSnapshot: "prev",
               };
             }),
+            readCampaignBudget: () =>
+              Effect.succeed({
+                active: false,
+                budgetRef: "synthetic-budget",
+                dailyBudgetCents: 5000,
+              }),
             rollbackChange: () => Effect.succeed({ reverted: true }),
           }),
         ),
@@ -465,6 +472,7 @@ describe("PR D: domain and REST webhook emitters", () => {
           }),
           ownerHeaders,
         );
+        yield* syncIdleAdAccount(wsId, adAccountId);
         yield* peal.ConfigureAdAccountWrites(
           new ConfigureAdAccountWrites({
             adAccountId,
@@ -507,12 +515,23 @@ describe("PR D: domain and REST webhook emitters", () => {
           );
         }
 
+        yield* runtime.control.drain;
         yield* peal.ApproveAdChange(
-          new ApproveAdChange({ adAccountId, proposalId: propRollback, workspaceId: wsId }),
+          new ApproveAdChange({
+            adAccountId,
+            expectedDailyBudgetCents: 6000,
+            proposalId: propRollback,
+            workspaceId: wsId,
+          }),
           ownerHeaders,
         );
         yield* peal.ApproveAdChange(
-          new ApproveAdChange({ adAccountId, proposalId: propFail, workspaceId: wsId }),
+          new ApproveAdChange({
+            adAccountId,
+            expectedDailyBudgetCents: 6000,
+            proposalId: propFail,
+            workspaceId: wsId,
+          }),
           ownerHeaders,
         );
         yield* peal.RejectAdChange(
@@ -527,7 +546,7 @@ describe("PR D: domain and REST webhook emitters", () => {
 
         // Now rollback the verified proposal
         yield* peal.RollbackAdChange(
-          new RollbackAdChange({ proposalId: propRollback, workspaceId: wsId }),
+          new RollbackAdChange({ adAccountId, proposalId: propRollback, workspaceId: wsId }),
           ownerHeaders,
         );
         yield* runtime.control.drain;
@@ -561,30 +580,30 @@ describe("PR D: domain and REST webhook emitters", () => {
           Record<(typeof ALL_18_NEW_EVENT_TYPES)[number], readonly string[]>
         > = {
           "ad_change.approved": [
-            `wh:${wsId}:${endpointId}:${propRollback}:ad_change.approved:seq_2`,
-            `wh:${wsId}:${endpointId}:${propFail}:ad_change.approved:seq_2`,
+            `wh:${wsId}:${endpointId}:${propRollback}:ad_change.approved:seq_3`,
+            `wh:${wsId}:${endpointId}:${propFail}:ad_change.approved:seq_3`,
           ],
-          "ad_change.failed": [`wh:${wsId}:${endpointId}:${propFail}:ad_change.failed:seq_3`],
+          "ad_change.failed": [`wh:${wsId}:${endpointId}:${propFail}:ad_change.failed:seq_4`],
           "ad_change.proposed": [
             `wh:${wsId}:${endpointId}:${propRollback}:ad_change.proposed:seq_1`,
             `wh:${wsId}:${endpointId}:${propFail}:ad_change.proposed:seq_1`,
             `wh:${wsId}:${endpointId}:${propReject}:ad_change.proposed:seq_1`,
           ],
-          "ad_change.rejected": [`wh:${wsId}:${endpointId}:${propReject}:ad_change.rejected:seq_2`],
+          "ad_change.rejected": [`wh:${wsId}:${endpointId}:${propReject}:ad_change.rejected:seq_3`],
           "ad_change.rolled_back": [
-            `wh:${wsId}:${endpointId}:${propRollback}:ad_change.rolled_back:seq_5`,
+            `wh:${wsId}:${endpointId}:${propRollback}:ad_change.rolled_back:seq_6`,
           ],
           "ad_change.updated": [
-            `wh:${wsId}:${endpointId}:${propRollback}:ad_change.updated:seq_2`,
             `wh:${wsId}:${endpointId}:${propRollback}:ad_change.updated:seq_3`,
             `wh:${wsId}:${endpointId}:${propRollback}:ad_change.updated:seq_4`,
             `wh:${wsId}:${endpointId}:${propRollback}:ad_change.updated:seq_5`,
-            `wh:${wsId}:${endpointId}:${propFail}:ad_change.updated:seq_2`,
+            `wh:${wsId}:${endpointId}:${propRollback}:ad_change.updated:seq_6`,
             `wh:${wsId}:${endpointId}:${propFail}:ad_change.updated:seq_3`,
-            `wh:${wsId}:${endpointId}:${propReject}:ad_change.updated:seq_2`,
+            `wh:${wsId}:${endpointId}:${propFail}:ad_change.updated:seq_4`,
+            `wh:${wsId}:${endpointId}:${propReject}:ad_change.updated:seq_3`,
           ],
           "ad_change.verified": [
-            `wh:${wsId}:${endpointId}:${propRollback}:ad_change.verified:seq_3`,
+            `wh:${wsId}:${endpointId}:${propRollback}:ad_change.verified:seq_4`,
           ],
           "connection.connected": [`wh:${wsId}:${endpointId}:${saId}:connection.connected:seq_1`],
           "connection.reauth_required": [
@@ -1086,6 +1105,7 @@ describe("PR D: domain and REST webhook emitters", () => {
           }),
           ownerHeaders,
         );
+        yield* syncIdleAdAccount(wsId, adAccountId);
         yield* peal.ConfigureAdAccountWrites(
           new ConfigureAdAccountWrites({
             adAccountId,
@@ -1115,8 +1135,14 @@ describe("PR D: domain and REST webhook emitters", () => {
           }),
           ownerHeaders,
         );
+        yield* runtime.control.drain;
         yield* peal.ApproveAdChange(
-          new ApproveAdChange({ adAccountId, proposalId, workspaceId: wsId }),
+          new ApproveAdChange({
+            adAccountId,
+            expectedDailyBudgetCents: 6000,
+            proposalId,
+            workspaceId: wsId,
+          }),
           ownerHeaders,
         );
         yield* runtime.control.drain;
@@ -1254,6 +1280,12 @@ describe("PR D: domain and REST webhook emitters", () => {
                   reason: `Upstream 401 ${bearerSecret} key=${secretToken} ?access_token=topsecret123 contact ${email} ${longSuffix}`,
                 }),
               ),
+            readCampaignBudget: () =>
+              Effect.succeed({
+                active: false,
+                budgetRef: "synthetic-budget",
+                dailyBudgetCents: 5000,
+              }),
             rollbackChange: () => Effect.succeed({ reverted: true }),
           }),
         ),
@@ -1291,6 +1323,7 @@ describe("PR D: domain and REST webhook emitters", () => {
           }),
           ownerHeaders,
         );
+        yield* syncIdleAdAccount(wsId, adAccountId);
         yield* peal.ConfigureAdAccountWrites(
           new ConfigureAdAccountWrites({
             adAccountId,
@@ -1320,8 +1353,14 @@ describe("PR D: domain and REST webhook emitters", () => {
           }),
           ownerHeaders,
         );
+        yield* runtime.control.drain;
         yield* peal.ApproveAdChange(
-          new ApproveAdChange({ adAccountId, proposalId, workspaceId: wsId }),
+          new ApproveAdChange({
+            adAccountId,
+            expectedDailyBudgetCents: 6000,
+            proposalId,
+            workspaceId: wsId,
+          }),
           ownerHeaders,
         );
         yield* runtime.control.drain;

@@ -18,6 +18,7 @@ import {
   requireInteractiveHumanOwner,
   requireReviewAccess,
   ReviewBatchState,
+  RollbackAdChange,
   WorkspaceState,
 } from "@peal/domain";
 import * as Cause from "effect/Cause";
@@ -46,10 +47,13 @@ const isRefusal = Schema.is(RefusalSchema);
 const isCommandIdReused = Schema.is(Domain.CommandIdReused);
 const isWorkspaceState = Schema.is(WorkspaceState);
 const isApproveAdChange = Schema.is(ApproveAdChange);
+const isRollbackAdChange = Schema.is(RollbackAdChange);
 const isRecordReviewDecision = Schema.is(RecordReviewDecision);
 const isReviewBatchState = Schema.is(ReviewBatchState);
 const encodeInput = Schema.encodeUnknownEffect(
-  Schema.fromJsonString(Schema.toCodecJson(Schema.Union([ApproveAdChange, RecordReviewDecision]))),
+  Schema.fromJsonString(
+    Schema.toCodecJson(Schema.Union([ApproveAdChange, RecordReviewDecision, RollbackAdChange])),
+  ),
 );
 const encodeIdParts = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(Schema.String)));
 
@@ -156,6 +160,8 @@ const authorizeDecision = (
   Effect.gen(function* () {
     if (isApproveAdChange(command)) {
       yield* requireInteractiveHumanOwner(command.workspaceId, "approve an ad change proposal");
+    } else if (isRollbackAdChange(command)) {
+      yield* requireInteractiveHumanOwner(command.workspaceId, "roll back an ad change");
     } else if (isRecordReviewDecision(command)) {
       const batch = yield* readReviewBatch(command.reviewBatchId);
       // The command itself answers that a batch doesn't exist.

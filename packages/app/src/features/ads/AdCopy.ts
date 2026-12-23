@@ -1,16 +1,5 @@
-import type { AdChangeKind } from "@peal/shared/Ads";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-
-/** Plain-language names for each kind of proposed ad change. */
-export const adChangeKindLabel: Readonly<Record<AdChangeKind, string>> = {
-  addNegativeKeyword: "Negative keywords",
-  boostOrganicPost: "Post boost",
-  createPausedCampaign: "New campaign",
-  pauseCampaign: "Pause campaign",
-  resumeCampaign: "Resume campaign",
-  updateBudget: "Budget change",
-};
 
 /** Turns an API token such as `dailyBudget` or `demo_booked` into "Daily budget" or "Demo booked". */
 export const formatAdToken = (token: string): string => {

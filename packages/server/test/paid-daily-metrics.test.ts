@@ -280,6 +280,12 @@ const makeWorkerHarness = (options: {
               }
             : {}),
           network,
+          readCampaignBudget: () =>
+            Effect.succeed({
+              active: false,
+              budgetRef: "synthetic-budget",
+              dailyBudgetCents: 5000,
+            }),
           rollbackChange: () =>
             Effect.fail(new AdAdapterError({ kind: "unknown", network, reason: "unused" })),
         };
@@ -1769,6 +1775,12 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
                   ]),
                 // Explicitly omitted: TikTok daily paid metrics remain gated
                 network: "tiktok",
+                readCampaignBudget: () =>
+                  Effect.succeed({
+                    active: false,
+                    budgetRef: "synthetic-budget",
+                    dailyBudgetCents: 5000,
+                  }),
                 rollbackChange: () =>
                   Effect.fail(
                     new AdAdapterError({ kind: "unknown", network: "tiktok", reason: "unused" }),
@@ -1976,6 +1988,12 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
                 return Effect.succeed([]);
               },
               network,
+              readCampaignBudget: () =>
+                Effect.succeed({
+                  active: false,
+                  budgetRef: "synthetic-budget",
+                  dailyBudgetCents: 5000,
+                }),
               rollbackChange: () =>
                 Effect.fail(new AdAdapterError({ kind: "unknown", network, reason: "unused" })),
             }),
@@ -2561,6 +2579,12 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
                     }),
                   ),
                 network: "meta",
+                readCampaignBudget: () =>
+                  Effect.succeed({
+                    active: false,
+                    budgetRef: "synthetic-budget",
+                    dailyBudgetCents: 5000,
+                  }),
                 rollbackChange: () =>
                   Effect.fail(
                     new AdAdapterError({ kind: "unknown", network: "meta", reason: "unused" }),
@@ -3049,6 +3073,12 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
                   return Effect.succeed([]);
                 },
                 network: "meta",
+                readCampaignBudget: () =>
+                  Effect.succeed({
+                    active: false,
+                    budgetRef: "synthetic-budget",
+                    dailyBudgetCents: 5000,
+                  }),
                 rollbackChange: () =>
                   Effect.fail(
                     new AdAdapterError({ kind: "unknown", network: "meta", reason: "unused" }),

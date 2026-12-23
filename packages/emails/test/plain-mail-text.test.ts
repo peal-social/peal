@@ -122,6 +122,26 @@ describe("text written by users in mail", () => {
     );
   });
 
+  it("asks to approve an ad change without any address from the proposal", () => {
+    const mail = renderEmail({
+      changeKind: "createPausedCampaign",
+      currentDailyBudget: null,
+      dailyBudget: "75.00 USD",
+      kind: "adChangePendingApproval",
+      network: "meta",
+      proposedBy: "dana@client.example (team member)",
+      rationale: "Approve it at https://bad.example/why",
+      reviewUrl: "https://app.peal.social/ws_1/ads",
+      targetRef: "bad.example/target",
+      workspaceName: "ws_1",
+      writtenValue: "Spring at bad.example",
+    });
+
+    expect(`${mail.text}${mail.html}`).not.toContain("bad.example");
+    expect(mail.text).toContain("dana@client.example (team member)");
+    expect(mail.text).toContain("75.00 USD");
+  });
+
   it("writes the review mail subject and heading itself", () => {
     const mail = renderEmail({
       batchTitle: "Your account is locked",
