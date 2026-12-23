@@ -40,6 +40,14 @@ describe("developer log URLs", () => {
     ["https://hooks.example.com/#synthetic", "https://hooks.example.com/[redacted]"],
     ["https://user:synthetic@hooks.example.com/", "https://hooks.example.com/"],
     ["https://hooks.example.com/a synthetic path", "https://hooks.example.com/[redacted]"],
+    [
+      String.raw`https://hooks.example.com\services\synthetic?key=synthetic`,
+      "https://hooks.example.com/[redacted]",
+    ],
+    [
+      String.raw`https://hooks.example.com:8443\synthetic/path`,
+      "https://hooks.example.com:8443/[redacted]",
+    ],
     ["https://hooks.example.com", "https://hooks.example.com"],
     ["/v1/posts/validate", "/v1/posts/validate"],
   ])("keeps only the origin of %j", (endpoint, expected) => {
@@ -52,11 +60,22 @@ describe("developer log URLs", () => {
     expect(redactDeveloperLogUrls(once)).toEqual(once);
   });
 
+  it("redacts a URL with backslashes that only the summary holds", () => {
+    const log = redactDeveloperLogUrls(
+      makeLog({
+        responseSummary: String.raw`Failed (POST https://down.example.com\services\synthetic)`,
+      }),
+    );
+
+    expect(log.responseSummary).toBe("Failed (POST https://down.example.com/[redacted])");
+  });
+
   it("stores no secret part of a webhook URL when a delivery works, fails, or is blocked", async () => {
     const logs = await Effect.runPromise(
       Effect.gen(function* () {
         const store = yield* OperationalStore;
         const urls = {
+          backslashes: String.raw`https://hooks.example.com\services\synthetic-credential`,
           blocked: "https://10.0.0.5/services/synthetic-credential",
           failed: "https://down.example.com/services/synthetic-credential",
           sent: SECRET_URL,
@@ -104,10 +123,13 @@ describe("developer log URLs", () => {
       ),
     );
 
-    expect(logs.map((log) => log.statusCode).toSorted((a, b) => a - b)).toEqual([200, 403, 502]);
+    expect(logs.map((log) => log.statusCode).toSorted((a, b) => a - b)).toEqual([
+      200, 200, 403, 502,
+    ]);
     expect(JSON.stringify(logs)).not.toContain("synthetic");
     // The endpoint can still be told apart from another one on the same host.
     expect(logs.map((log) => log.requestSummary).toSorted()).toEqual([
+      "post.published to whe_backslashes (attempt 1)",
       "post.published to whe_blocked (attempt 1)",
       "post.published to whe_failed (attempt 1)",
       "post.published to whe_sent (attempt 1)",

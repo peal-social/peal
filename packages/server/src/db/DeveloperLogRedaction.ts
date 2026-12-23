@@ -1,8 +1,9 @@
 import type { DeveloperLogRecord } from "./OperationalStoreTypes.ts";
 
-const WHOLE_URL_PATTERN = /^(https?:\/\/)([^/?#]*)([\s\S]*)$/iu;
+// In an https URL, `\` ends the host as `/` does.
+const WHOLE_URL_PATTERN = /^(https?:\/\/)([^/?#\\]*)([\s\S]*)$/iu;
 // A `)` right after the URL belongs to the sentence around it.
-const URL_IN_TEXT_PATTERN = /(https?:\/\/)([^\s/?#)]*)(\S*?)(\)?)(?=\s|$)/giu;
+const URL_IN_TEXT_PATTERN = /(https?:\/\/)([^\s/?#)\\]*)(\S*?)(\)?)(?=\s|$)/giu;
 
 const toOriginOnly = (scheme: string, authority: string, rest: string): string => {
   const host = authority.slice(authority.lastIndexOf("@") + 1);
