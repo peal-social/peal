@@ -23,6 +23,7 @@ import { PlatformStore } from "../db/PlatformStore.ts";
 import { PLATFORM_STORE_TABLE_COUNT } from "../db/PlatformStoreDdl.ts";
 import { MediaStorage } from "../media/MediaStorage.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
+import { deleteWorkspaceDomainObjects } from "../runtime/DomainObjectOwnership.ts";
 import { invalidatePostgresObjectCacheForWorkspace } from "../runtime/PostgresClusterRuntime.ts";
 import { PostHogService } from "../telemetry/PostHogService.ts";
 import {
@@ -144,9 +145,6 @@ const cancelWorkspaceStripeBilling = (
 
     yield* Effect.all([cancelSub, detachMethods], { concurrency: 2, discard: true });
   });
-
-const escapeLikePattern = (value: string): string =>
-  value.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_");
 
 const collectUnseenIds = (
   items: readonly string[],
@@ -360,34 +358,20 @@ const executeWorkspaceCascade = (input: {
     // 5. Delete domain event/state rows for this workspace in Postgres when SqlClient is available.
     if (Option.isSome(maybeSql)) {
       const sql = maybeSql.value;
-      const escapedWorkspaceId = escapeLikePattern(input.workspaceId);
-      const exactSuffixPattern = `%/${escapedWorkspaceId}`;
-      const prefixedChildPattern = `%/${escapedWorkspaceId}:%`;
-      const jsonWorkspacePattern = `%"workspaceId":"${escapedWorkspaceId}"%`;
-      // Delete every domain event, receipt, alarm, view, and child aggregate belonging to this
-      // workspace while preserving ONLY the PII-free `meta` tombstone (`{"_tag":"Erased"}`) on
-      // the Workspace aggregate so `ErasedWorkspaceStaysErased` still holds across cold restarts.
-      // Escaped LIKE patterns ensure `_` in workspace IDs (e.g. `ws_1`) never match sibling
-      // workspaces (`ws_10`, `wsA1`).
+      // Delete every domain event, receipt, alarm, view, and child aggregate this workspace owns
+      // while preserving ONLY the PII-free `meta` tombstone (`{"_tag":"Erased"}`) on the Workspace
+      // aggregate so `ErasedWorkspaceStaysErased` still holds across cold restarts.
       // Invalidate cached instances BEFORE deleting rows so any in-flight transaction drains or
       // aborts instead of flushing pre-erasure state back to Postgres, then invalidate again
       // AFTER the DELETE to discard anything hydrated concurrently during the delete.
       yield* invalidatePostgresObjectCacheForWorkspace(input.workspaceId);
-      yield* sql`
-        DELETE FROM alchemy_domain_objects
-        WHERE object IN (
-          SELECT DISTINCT object
-          FROM alchemy_domain_objects
-          WHERE object LIKE ${exactSuffixPattern} ESCAPE '\\'
-             OR object LIKE ${prefixedChildPattern} ESCAPE '\\'
-             OR value LIKE ${jsonWorkspacePattern} ESCAPE '\\'
-        )
-        AND NOT (
-          key = 'meta'
-          AND value LIKE '%"_tag":"Erased"%' ESCAPE '\\'
-        )
-      `.pipe(
-        Effect.andThen(invalidatePostgresObjectCacheForWorkspace(input.workspaceId)),
+      yield* deleteWorkspaceDomainObjects(sql, input.workspaceId).pipe(
+        Effect.flatMap((deleted) =>
+          invalidatePostgresObjectCacheForWorkspace(
+            input.workspaceId,
+            new Set(deleted.map((row) => row.object)),
+          ),
+        ),
         Effect.mapError(
           (err) =>
             new ErasureDeliveryFailed({

@@ -34,6 +34,7 @@ import { SqlClient } from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import { WorkflowEngine } from "effect/workflow";
+import { domainObjectBelongsToWorkspace } from "./DomainObjectOwnership.ts";
 
 const MAX_CACHED_INSTANCES = 4096;
 const SQL_BATCH_CHUNK_SIZE = 1000;
@@ -160,20 +161,24 @@ const isCallableMethod = (
 
 const isPropertyKeyString = Schema.is(Schema.String);
 
-const workspaceCacheInvalidators = new Set<(workspaceId: string) => Effect.Effect<void>>();
+const workspaceCacheInvalidators = new Set<
+  (workspaceId: string, deletedObjects: ReadonlySet<string>) => Effect.Effect<void>
+>();
 const domainKeyPruners = new Set<(rows: readonly DeletedDomainRow[]) => void>();
 
 /**
  * Evicts any cached single-node Postgres domain object instances belonging to `workspaceId`
  * after direct SQL GDPR erasure (`DELETE FROM alchemy_domain_objects`) so subsequent reads
  * re-hydrate from Postgres (observing only the preserved `Erased` workspace tombstone).
+ * `deletedObjects` names the objects the erasure deleted, which are evicted as well.
  */
 export const invalidatePostgresObjectCacheForWorkspace = (
   workspaceId: string,
+  deletedObjects: ReadonlySet<string> = new Set(),
 ): Effect.Effect<void> =>
   Effect.forEach(
     [...workspaceCacheInvalidators],
-    (invalidate) => invalidate(workspaceId).pipe(Effect.ignore),
+    (invalidate) => invalidate(workspaceId, deletedObjects).pipe(Effect.ignore),
     { concurrency: "unbounded", discard: true },
   );
 
@@ -869,18 +874,8 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
             }),
           );
 
-        const matchesWorkspace = (workspaceId: string): boolean => {
-          if (fullId.endsWith(`/${workspaceId}`) || fullId.includes(`/${workspaceId}:`)) {
-            return true;
-          }
-          const needle = `"workspaceId":"${workspaceId}"`;
-          for (const raw of cache.values()) {
-            if (raw.includes(needle)) {
-              return true;
-            }
-          }
-          return false;
-        };
+        const matchesWorkspace = (workspaceId: string): boolean =>
+          domainObjectBelongsToWorkspace(fullId, cache, workspaceId);
 
         return {
           isDisposed,
@@ -959,12 +954,15 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
         }
       }
 
-      const invalidateWorkspace = (workspaceId: string): Effect.Effect<void> =>
+      const invalidateWorkspace = (
+        workspaceId: string,
+        deletedObjects: ReadonlySet<string>,
+      ): Effect.Effect<void> =>
         Effect.gen(function* () {
           recordWorkspaceInvalidation(workspaceId);
           const toDispose: RunningObjectInstance[] = [];
           for (const [fullId, instance] of instances) {
-            if (instance.matchesWorkspace(workspaceId)) {
+            if (deletedObjects.has(fullId) || instance.matchesWorkspace(workspaceId)) {
               // Mark invalidated synchronously BEFORE awaiting gate.exclusive so any in-flight
               // transaction refuses to flush pre-erasure state back to Postgres WITHOUT clearing
               // cached reads mid-transaction; cache.clear() happens inside dispose() under gate.exclusive.

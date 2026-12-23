@@ -78,6 +78,7 @@ import {
   PublicHttpLive,
   resolveAndValidateOutboundUrl,
 } from "../src/outbound/PublicHttp.ts";
+import { domainObjectBelongsToWorkspace } from "../src/runtime/DomainObjectOwnership.ts";
 import {
   PealRuntimePostgres,
   makeAdExecutorMemory,
@@ -230,7 +231,7 @@ const makeFakeDomainObjectsSqlClient = (options?: {
         return [];
       }
 
-      if (normalized.startsWith("DELETE FROM ALCHEMY_DOMAIN_OBJECTS")) {
+      if (normalized.includes("DELETE FROM ALCHEMY_DOMAIN_OBJECTS")) {
         if (options?.failOnDelete === true) {
           return yield* makeSqlConnectionError(
             "Simulated DELETE FROM alchemy_domain_objects failure",
@@ -246,15 +247,9 @@ const makeFakeDomainObjectsSqlClient = (options?: {
           }
           return [];
         }
-        const exactParam = readSqlStringParam(params, 0)
-          .replace(/^%\//u, "")
-          .replace(/\\([\\_%])/gu, "$1");
-        const needle = `"workspaceId":"${exactParam}"`;
+        const workspaceId = readSqlStringParam(params, 0).split("/")[1] ?? "";
         for (const [obj, kv] of rows) {
-          const matches =
-            obj.endsWith(`/${exactParam}`) ||
-            obj.includes(`/${exactParam}:`) ||
-            Array.from(kv.values()).some((val) => val.includes(needle));
+          const matches = domainObjectBelongsToWorkspace(obj, kv, workspaceId);
           if (matches) {
             for (const key of Array.from(kv.keys())) {
               const val = kv.get(key) ?? "";

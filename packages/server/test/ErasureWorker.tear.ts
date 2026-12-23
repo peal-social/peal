@@ -46,6 +46,7 @@ import {
 import { MailerMemory } from "../src/mail/Mailer.ts";
 import { MediaStorage, MediaStorageError } from "../src/media/MediaStorage.ts";
 import { PublicHttp } from "../src/outbound/PublicHttp.ts";
+import { domainObjectBelongsToWorkspace } from "../src/runtime/DomainObjectOwnership.ts";
 import { PostHogService, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import {
   ErasureCascadeLive,
@@ -290,21 +291,15 @@ const makeFakeDomainSqlLayer = (
   ): Effect.Effect<readonly Readonly<Record<string, boolean | string>>[], SqlError.SqlError> =>
     Effect.gen(function* () {
       const normalized = sqlText.replace(/\s+/gu, " ").trim().toUpperCase();
-      if (normalized.startsWith("DELETE FROM ALCHEMY_DOMAIN_OBJECTS")) {
+      if (normalized.includes("DELETE FROM ALCHEMY_DOMAIN_OBJECTS")) {
         yield* Effect.yieldNow;
         if (boundaries.faults.sql) {
           return yield* makeSqlConnectionError("Simulated DELETE FROM alchemy_domain_objects 503");
         }
 
-        const exactParam = readSqlStringParam(params, 0)
-          .replace(/^%\//u, "")
-          .replace(/\\([\\_%])/gu, "$1");
-        const needle = `"workspaceId":"${exactParam}"`;
+        const workspaceId = readSqlStringParam(params, 0).split("/")[1] ?? "";
         for (const [obj, kv] of boundaries.domainRows) {
-          const matches =
-            obj.endsWith(`/${exactParam}`) ||
-            obj.includes(`/${exactParam}:`) ||
-            Array.from(kv.values()).some((val) => val.includes(needle));
+          const matches = domainObjectBelongsToWorkspace(obj, kv, workspaceId);
           if (!matches) {
             continue;
           }
@@ -343,29 +338,37 @@ const makeFakeDomainSqlLayer = (
   );
 };
 
+const TARGET_WORKSPACE_OBJECT = `Peal.WorkspaceAggregate/${TARGET_WS}`;
+const TARGET_POST_OBJECT = "Peal.PostAggregate/post_1";
+const SIBLING_WORKSPACE_OBJECT = `Peal.WorkspaceAggregate/${SIBLING_WS}`;
+// The sibling's post has the target workspace's id as its own id.
+const SIBLING_POST_OBJECT = `Peal.PostAggregate/${TARGET_WS}`;
+
 const makeInitialBoundaries = (): ExternalBoundaries => {
   const domainRows = new Map<string, Map<string, string>>();
   domainRows.set(
-    `Workspace/${TARGET_WS}`,
+    TARGET_WORKSPACE_OBJECT,
     new Map([
-      ["meta", JSON.stringify({ _tag: "Erased", workspaceId: TARGET_WS })],
+      ["meta", JSON.stringify({ state: { _tag: "Erased" } })],
       ["events/1", JSON.stringify({ email: "owner@ws1.example", workspaceId: TARGET_WS })],
     ]),
   );
   domainRows.set(
-    `Post/${TARGET_WS}:post_1`,
-    new Map([["state", JSON.stringify({ body: "secret launch", workspaceId: TARGET_WS })]]),
+    TARGET_POST_OBJECT,
+    new Map([
+      ["meta", JSON.stringify({ state: { body: "secret launch", workspaceId: TARGET_WS } })],
+    ]),
   );
   domainRows.set(
-    `Workspace/${SIBLING_WS}`,
+    SIBLING_WORKSPACE_OBJECT,
     new Map([
-      ["meta", JSON.stringify({ _tag: "Active", workspaceId: SIBLING_WS })],
+      ["meta", JSON.stringify({ state: { _tag: "Active", workspaceId: SIBLING_WS } })],
       ["events/1", JSON.stringify({ email: "keep@ws10.example", workspaceId: SIBLING_WS })],
     ]),
   );
   domainRows.set(
-    `Post/${SIBLING_WS}:post_1`,
-    new Map([["state", JSON.stringify({ body: "keep post", workspaceId: SIBLING_WS })]]),
+    SIBLING_POST_OBJECT,
+    new Map([["meta", JSON.stringify({ state: { body: "keep post", workspaceId: SIBLING_WS } })]]),
   );
 
   return {
@@ -1140,23 +1143,25 @@ const captureSnapshot = (
     const siblingPublishJob = yield* store.getJob("pub_ws10_0");
     const posthogErasures = yield* posthog.getErasures;
 
-    const targetWorkspaceDom = app.boundaries.domainRows.get(`Workspace/${TARGET_WS}`);
-    const targetPostDom = app.boundaries.domainRows.get(`Post/${TARGET_WS}:post_1`);
+    const targetWorkspaceDom = app.boundaries.domainRows.get(TARGET_WORKSPACE_OBJECT);
+    const targetPostDom = app.boundaries.domainRows.get(TARGET_POST_OBJECT);
     const targetDomainTombstonePresent = (targetWorkspaceDom?.get("meta") ?? "").includes(
       '"_tag":"Erased"',
     );
     const targetDomainNonTombstoneKeys = [
       ...Array.from(targetWorkspaceDom?.keys() ?? [])
         .filter((k) => k !== "meta")
-        .map((k) => `Workspace/${TARGET_WS}:${k}`),
-      ...Array.from(targetPostDom?.keys() ?? []).map((k) => `Post/${TARGET_WS}:post_1:${k}`),
+        .map((k) => `${TARGET_WORKSPACE_OBJECT}:${k}`),
+      ...Array.from(targetPostDom?.keys() ?? []).map((k) => `${TARGET_POST_OBJECT}:${k}`),
     ].toSorted();
 
-    const siblingWorkspaceDom = app.boundaries.domainRows.get(`Workspace/${SIBLING_WS}`);
-    const siblingPostDom = app.boundaries.domainRows.get(`Post/${SIBLING_WS}:post_1`);
+    const siblingWorkspaceDom = app.boundaries.domainRows.get(SIBLING_WORKSPACE_OBJECT);
+    const siblingPostDom = app.boundaries.domainRows.get(SIBLING_POST_OBJECT);
     const siblingDomainKeys = [
-      ...Array.from(siblingWorkspaceDom?.keys() ?? []).map((k) => `Workspace/${SIBLING_WS}:${k}`),
-      ...Array.from(siblingPostDom?.keys() ?? []).map((k) => `Post/${SIBLING_WS}:post_1:${k}`),
+      ...Array.from(siblingWorkspaceDom?.keys() ?? []).map(
+        (k) => `${SIBLING_WORKSPACE_OBJECT}:${k}`,
+      ),
+      ...Array.from(siblingPostDom?.keys() ?? []).map((k) => `${SIBLING_POST_OBJECT}:${k}`),
     ].toSorted();
 
     return {
@@ -1656,9 +1661,9 @@ export default test<Act, State, { readonly worker: typeof erasureHost }>({
       `Unrelated workspace ${SIBLING_WS} publish job was deleted`,
     );
     expect(snap.siblingDomainKeys, "unrelated-ws-domain-objects-preserved").toEqual([
-      `Post/${SIBLING_WS}:post_1:state`,
-      `Workspace/${SIBLING_WS}:events/1`,
-      `Workspace/${SIBLING_WS}:meta`,
+      `${SIBLING_POST_OBJECT}:meta`,
+      `${SIBLING_WORKSPACE_OBJECT}:events/1`,
+      `${SIBLING_WORKSPACE_OBJECT}:meta`,
     ]);
     assert(
       !snap.posthogErasures.includes(KEEP_USER),
