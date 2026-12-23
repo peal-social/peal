@@ -12,7 +12,7 @@ import {
 } from "@peal/domain";
 import { remainingDaysInUtcMonth } from "@peal/shared/Ads";
 import { ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
-import { entitlementsFor } from "@peal/shared/Pricing";
+import { entitlementsFor, socialAccountLimit } from "@peal/shared/Pricing";
 import * as Clock from "effect/Clock";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
@@ -342,7 +342,11 @@ export const AuthServiceLive: Layer.Layer<AuthService, never, OperationalStore |
           activeSocialAccountCount,
           adsWriteApprovalEnabled: limits.adsWriteApprovalEnabled,
           clientConnectLinksIncluded: limits.clientConnectLinksIncluded,
-          maxSocialAccounts: limits.maxSocialAccounts,
+          maxSocialAccounts: socialAccountLimit({
+            billingEnabled,
+            freeAllowanceTaken: billing?.freeAllowanceTaken,
+            tier,
+          }),
         };
       };
 

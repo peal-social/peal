@@ -5,6 +5,7 @@ import {
   extraSocialAccounts,
   monthlyPlanUsdCents,
   planRateCard,
+  socialAccountLimit,
   xApiCostCents,
 } from "@peal/shared/Pricing";
 import type { PealFilterBarMenu, PealSelectOption } from "@peal/ui/app";
@@ -46,6 +47,7 @@ import type {
   SampleTeamMember,
   SampleWorkspace,
 } from "../../state/WorkspaceData.ts";
+import { activeConnections } from "../../state/WorkspaceData.ts";
 
 type ConnectionsHealthFilter = "all" | ConnectionHealth;
 type ConnectionsPlatformFilter = "all" | SocialPlatform;
@@ -106,7 +108,7 @@ const cloudTiers: readonly PlanTier[] = ["free", "pro", "agency", "scale"];
 /** Position in the cloud plan ladder, so only an upgrade reads as the primary choice. */
 const planRank = (tier: PlanTier): number => cloudTiers.indexOf(tier);
 
-const planDisplayName: Readonly<Record<PlanTier, string>> = {
+export const planDisplayName: Readonly<Record<PlanTier, string>> = {
   agency: "Agency",
   free: "Free",
   pro: "Pro",
@@ -184,6 +186,10 @@ const connectionPlatformLabel = (connection: SampleConnection): string => {
 };
 
 const connectionBadgeLabel = (connection: SampleConnection): string => {
+  if (connection.paused === true) {
+    return "Paused";
+  }
+
   if (connection.health === "connected") {
     return "Connected";
   }
@@ -642,12 +648,55 @@ interface WorkspaceConnectionsViewOptions<M> {
   readonly onToggleXAnalyticsOptIn: (connectionId: string, enabled: boolean) => M;
   readonly onlyExpiring: boolean;
   readonly openFilterBarMenu: PealFilterBarMenu | null;
+  readonly onResumeConnections: (connectionIds: readonly string[]) => M;
+  readonly onSeePlans: M;
   readonly openRowMenuId: string | null;
   readonly platformFilter: ConnectionsPlatformFilter;
   readonly searchQuery: string;
   readonly sort: ConnectionsSort;
   readonly workspace: SampleWorkspace;
 }
+
+/** Explains why accounts are paused, or why this Free workspace can't use any. */
+const accountLimitNotice = (input: {
+  readonly activeCount: number;
+  readonly limit: number | null;
+  readonly pausedCount: number;
+  readonly workspace: SampleWorkspace;
+}): { readonly body: string; readonly title: string } | null => {
+  const { activeCount, limit, pausedCount, workspace } = input;
+
+  if (limit === 0) {
+    return {
+      body: "Only one of your Free workspaces can use social accounts. Choose a paid plan to use them here.",
+      title: "You already have a Free workspace",
+    };
+  }
+
+  if (pausedCount === 0) {
+    return null;
+  }
+
+  const title = `${String(pausedCount)} ${pausedCount === 1 ? "account is" : "accounts are"} paused`;
+  if (limit !== null) {
+    return {
+      body: `${planDisplayName[workspace.planTier]} covers ${String(limit)}. Paused accounts stay connected but don't publish. Upgrade to bring them back, or disconnect an active one to make room.`,
+      title,
+    };
+  }
+
+  const extraCents =
+    monthlyPlanUsdCents(workspace.planTier, activeCount + pausedCount) -
+    monthlyPlanUsdCents(workspace.planTier, activeCount);
+
+  return {
+    body:
+      extraCents > 0
+        ? `They stay connected but don't publish. Resuming all of them adds ${formatUsdCents(extraCents)} a month.`
+        : "They stay connected but don't publish. Your plan covers them, so you can resume them now.",
+    title,
+  };
+};
 
 /** `/:workspace/settings/connections` — Filterable/sortable social account connections table. */
 export const WorkspaceConnectionsSettingsView = <M>(
@@ -705,7 +754,40 @@ export const WorkspaceConnectionsSettingsView = <M>(
   const healthCount = (health: ConnectionHealth): number =>
     workspace.connections.filter((c) => c.health === health).length;
 
+  const paused = workspace.connections.filter((connection) => connection.paused === true);
+  const activeCount = activeConnections(workspace).length;
+  const limit = socialAccountLimit({
+    billingEnabled: workspace.planTier !== "selfHosted",
+    freeAllowanceTaken: workspace.freeAllowanceTaken,
+    tier: workspace.planTier,
+  });
+  const canResume = limit === null || activeCount < limit;
+  const canResumeAll = limit === null || workspace.connections.length <= limit;
+  const notice = accountLimitNotice({ activeCount, limit, pausedCount: paused.length, workspace });
+
   return h.div.class("space-y-4").children(
+    notice !== null &&
+      PealCallout(h, {
+        action: [
+          canResumeAll && paused.length > 0
+            ? PealButton(h, {
+                children: ["Resume all"],
+                onPress: options.onResumeConnections(paused.map((connection) => connection.id)),
+                size: "sm",
+                variant: "primary",
+              })
+            : PealButton(h, {
+                children: ["See plans"],
+                onPress: options.onSeePlans,
+                size: "sm",
+                variant: "primary",
+              }),
+        ],
+        body: notice.body,
+        key: "account-limit-notice",
+        title: notice.title,
+        tone: "warning",
+      }),
     PealFilterSortBar(h, {
       activeFilterCategory: options.activeFilterCategory,
       display: {
@@ -864,11 +946,12 @@ export const WorkspaceConnectionsSettingsView = <M>(
                 .children(
                   PealBadge(h, {
                     label: connectionBadgeLabel(connection),
-                    tone: healthTone[connection.health],
+                    tone: connection.paused === true ? "neutral" : healthTone[connection.health],
                   }),
                   showRenewal &&
                     connection.expiresInDays !== null &&
                     connection.health === "connected" &&
+                    connection.paused !== true &&
                     h.span
                       .class("text-xs tabular-nums text-muted-foreground")
                       .children(
@@ -898,6 +981,15 @@ export const WorkspaceConnectionsSettingsView = <M>(
                       name: `x-analytics-${connection.id}`,
                       onToggle: (enabled) =>
                         options.onToggleXAnalyticsOptIn(connection.id, enabled),
+                    }),
+                  connection.paused === true &&
+                    canResume &&
+                    PealButton(h, {
+                      ariaLabel: `Resume ${connection.name}`,
+                      children: ["Resume"],
+                      onPress: options.onResumeConnections([connection.id]),
+                      size: "sm",
+                      variant: "secondary",
                     }),
                   connection.health !== "connected" &&
                     PealButton(h, {
@@ -1542,7 +1634,7 @@ export const WorkspaceBillingSettingsView = <M>(
     options.serverBillingEnabled === false || workspace.planTier === "selfHosted";
   const effectiveTier: PlanTier = isSelfHosted ? "selfHosted" : workspace.planTier;
   const current = planRateCard[effectiveTier];
-  const connectedAccounts = workspace.connections.length;
+  const connectedAccounts = activeConnections(workspace).length;
   const accountsPct =
     current.includedSocialAccounts === null
       ? 0

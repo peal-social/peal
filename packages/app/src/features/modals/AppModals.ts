@@ -1,5 +1,6 @@
 import type { MediaType, SocialPlatform } from "@peal/shared/Platforms";
 import { allSocialPlatforms } from "@peal/shared/Platforms";
+import type { PlanTier } from "@peal/shared/Pricing";
 import { entitlementsFor, extraSocialAccounts, planRateCard } from "@peal/shared/Pricing";
 import {
   cx,
@@ -20,7 +21,10 @@ import type { LinkedInLoginKind, OAuthProvidersStatus } from "../../api/PealBack
 import type { ApiKeyScopePreset } from "../../app/AppHelpers.ts";
 import { allApiKeyScopes, isMemberRole } from "../../app/AppHelpers.ts";
 import type { SampleTeamMember, SampleWorkspace } from "../../state/WorkspaceData.ts";
+import { activeConnections } from "../../state/WorkspaceData.ts";
 import { allWebhookEvents, webhookEventGroups } from "../settings/WebhookEventCatalog.ts";
+import { planDisplayName } from "../settings/WorkspaceSettingsViews.ts";
+import { KeepAccountsModal } from "./KeepAccountsModal.ts";
 
 export { allWebhookEvents, webhookEventGroups };
 
@@ -38,6 +42,7 @@ type ActiveModalKind =
   | "deleteWorkspace"
   | "deleteAccount"
   | "cancelPlan"
+  | "keepAccounts"
   | "withdrawContract"
   | "recoveryCodes"
   | "twoFactorSetup";
@@ -90,7 +95,12 @@ interface AppModalsOptions<M> {
   readonly onChangeWithdrawEmail?: (value: string) => M;
   readonly onChangeWithdrawName?: (value: string) => M;
   readonly onClose: M;
+  readonly keepAccountsTier?: PlanTier;
+  readonly keptAccountIds?: readonly string[];
+  readonly onChooseAccountsToKeep?: M;
   readonly onConfirmCancelPlan: M;
+  readonly onConfirmKeptAccounts?: M;
+  readonly onToggleKeptAccount?: (connectionId: string) => M;
   readonly onConfirmDeleteAccount: M;
   readonly onConfirmDeleteWorkspace: M;
   readonly onConfirmTwoFactorSetup?: M;
@@ -522,7 +532,10 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
 
     const plan = planRateCard[options.workspace.planTier];
     const nextAccountCostsExtra =
-      extraSocialAccounts(options.workspace.planTier, options.workspace.connections.length + 1) > 0;
+      extraSocialAccounts(
+        options.workspace.planTier,
+        activeConnections(options.workspace).length + 1,
+      ) > 0;
 
     return PealModal(h, {
       children: [
@@ -1091,9 +1104,49 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
     });
   }
 
+  if (
+    activeModal === "keepAccounts" &&
+    options.onConfirmKeptAccounts !== undefined &&
+    options.onToggleKeptAccount !== undefined
+  ) {
+    const tier = options.keepAccountsTier ?? "free";
+
+    return KeepAccountsModal(h, {
+      keptAccountIds: options.keptAccountIds ?? [],
+      onClose: options.onClose,
+      onConfirm: options.onConfirmKeptAccounts,
+      onToggle: options.onToggleKeptAccount,
+      planName: planDisplayName[tier],
+      submitting: busy,
+      tier,
+      workspace,
+    });
+  }
+
   if (activeModal === "cancelPlan") {
+    const freeAccounts = planRateCard.free.includedSocialAccounts ?? 0;
+    const pausedOnFree = workspace.connections.length - freeAccounts;
+
     return PealModal(h, {
       children: [
+        pausedOnFree > 0 &&
+          PealCallout(h, {
+            ...(options.onChooseAccountsToKeep !== undefined
+              ? {
+                  action: [
+                    PealButton(h, {
+                      children: ["Choose accounts"],
+                      onPress: options.onChooseAccountsToKeep,
+                      size: "sm",
+                      variant: "secondary",
+                    }),
+                  ],
+                }
+              : {}),
+            body: "They stay connected and keep their history, but stop publishing. Peal keeps your busiest accounts unless you choose.",
+            key: "cancel-paused-accounts",
+            title: `Free covers ${String(freeAccounts)} accounts, so ${String(pausedOnFree)} will be paused`,
+          }),
         h.p
           .class("text-[13px] leading-relaxed text-muted-foreground")
           .children(

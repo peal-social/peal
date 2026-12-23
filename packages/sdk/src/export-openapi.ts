@@ -775,6 +775,17 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     },
   ],
   [
+    "/v1/ResumeSocialAccount",
+    {
+      description:
+        "Puts a paused account back to work. Accounts are paused when a workspace has more than its plan covers. If the plan has no room, you get a 403. On Scale, each account past 100 costs $1 a month.",
+      group: "connections",
+      method: "resumeSocialAccount",
+      summary: "Resume a paused account",
+      tag: "Connections",
+    },
+  ],
+  [
     "/v1/SetXAnalyticsOptIn",
     {
       description:

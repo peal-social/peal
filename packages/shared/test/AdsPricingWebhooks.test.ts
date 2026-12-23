@@ -12,6 +12,7 @@ import {
 } from "../src/Ids.ts";
 import type { PlanTier, XBillingMode } from "../src/Pricing.ts";
 import {
+  accountLimitReason,
   canUseAtCostCappedX,
   computeXPostUsageChargeCents,
   effectiveMonthlyXUsage,
@@ -22,6 +23,7 @@ import {
   monthlyPlanUsdCents,
   planRateCard,
   planSubscriptionQuantity,
+  socialAccountLimit,
   utcYearMonth,
   xApiCostCents,
 } from "../src/Pricing.ts";
@@ -140,6 +142,21 @@ describe("Flat USD pricing and role permissions", () => {
       1, 1, 101,
     ]);
     expect(planSubscriptionQuantity("pro", 500)).toBe(1);
+  });
+
+  it("takes the accounts away from a second Free workspace, and from nothing else", () => {
+    const limit = (tier: PlanTier, freeAllowanceTaken?: boolean, billingEnabled = true) =>
+      socialAccountLimit({ billingEnabled, freeAllowanceTaken, tier });
+
+    expect(limit("free")).toBe(3);
+    expect(limit("free", false)).toBe(3);
+    expect(limit("free", true)).toBe(0);
+    expect(limit("pro", true)).toBe(10);
+    expect(limit("scale", true)).toBeNull();
+    expect(limit("free", true, false)).toBeNull();
+
+    expect(accountLimitReason(0)).toContain("already have a Free workspace");
+    expect(accountLimitReason(10)).toContain("Plan limit reached (10 connected social accounts)");
   });
 
   it("restricts ad spend approvals and spend-cap changes exclusively to workspace owners", () => {

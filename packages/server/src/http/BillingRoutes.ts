@@ -53,6 +53,10 @@ const CheckoutRequestSchema = Schema.Struct({
   tier: PaidPlanTierSchema,
 });
 
+const KeepAccountsRequestSchema = Schema.Struct({
+  accountIds: Schema.Array(Schema.String).check(Schema.isMaxLength(1000)),
+});
+
 const PortalRequestSchema = Schema.Struct({
   returnUrl: Schema.optional(Schema.String),
 });
@@ -1147,6 +1151,40 @@ export const BillingRoutes = HttpRouter.use(
           sessionId: session.id,
           url: session.url,
         });
+      }).pipe(
+        Effect.catch((res) => Effect.succeed(res)),
+        withServices,
+      ),
+    );
+
+    // Saves which accounts stay active if the plan shrinks. `AccountLimitsWorker` applies it.
+    yield* router.add("POST", "/api/billing/:workspaceId/keep-accounts", (request) =>
+      Effect.gen(function* () {
+        const { workspaceId = "" } = yield* HttpRouter.params;
+        const owner = yield* requireHumanOwnerActor(request.headers, workspaceId);
+        const body = yield* readBoundedJsonBody(request, KeepAccountsRequestSchema);
+
+        yield* store
+          .setKeptAccounts(workspaceId, body.accountIds)
+          .pipe(
+            Effect.mapError((err) =>
+              HttpServerResponse.jsonUnsafe(
+                { error: `Failed to save the accounts to keep: ${err.reason}` },
+                { status: 500 },
+              ),
+            ),
+          );
+        yield* recordOwnerAudit({
+          action: "billing.kept_accounts_chosen",
+          category: "workspace",
+          metadata: { count: String(body.accountIds.length) },
+          store,
+          targetId: workspaceId,
+          userId: owner.userId,
+          workspaceId,
+        });
+
+        return HttpServerResponse.jsonUnsafe({ ok: true });
       }).pipe(
         Effect.catch((res) => Effect.succeed(res)),
         withServices,

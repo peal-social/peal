@@ -48,7 +48,11 @@ export interface EncryptedOAuthTokenRecord {
   readonly externalAccountId: string;
   readonly handle: string;
   readonly loginCustomerId: string | null;
+  /** Chosen by an owner to stay active when the plan shrinks. Only `setKeptAccounts` changes it. */
+  readonly keepOnDowngrade?: boolean;
   readonly oauthClientId?: string | null;
+  /** Over the plan limit. Only `setTokenPaused` changes it, never a reconnect or a token refresh. */
+  readonly paused?: boolean;
   readonly platform: string;
   readonly providerUserId?: string | null;
   readonly refreshTokenCiphertext: string | null;
@@ -172,6 +176,14 @@ export interface OAuthStateExpectation {
   readonly provider: string;
 }
 
+export interface AccountAllowanceRecord {
+  readonly activeAccounts: number;
+  readonly freeAllowanceTaken: boolean;
+  readonly pausedAccounts: number;
+  readonly tier: PlanTier;
+  readonly workspaceId: string;
+}
+
 export interface ScaleSubscriptionRecord {
   readonly connectedAccounts: number;
   readonly stripeSubscriptionId: string;
@@ -181,6 +193,8 @@ export interface ScaleSubscriptionRecord {
 export interface WorkspaceBillingSnapshot {
   readonly billingEnabled: boolean;
   readonly byoXAppConfigured: boolean;
+  /** An older Free workspace of the same owner uses the Free allowance. Computed, never stored. */
+  readonly freeAllowanceTaken?: boolean;
   readonly lastStripeEventCreated?: number | null;
   readonly stripeCustomerId: string | null;
   readonly stripeSubscriptionId: string | null;
@@ -405,6 +419,11 @@ export interface OperationalStoreShape {
   ) => Effect.Effect<EncryptedOAuthTokenRecord | null, OperationalStoreError>;
   readonly listDistinctTokenWorkspaces: Effect.Effect<readonly string[], OperationalStoreError>;
   readonly listDistinctWorkspaces: Effect.Effect<readonly string[], OperationalStoreError>;
+  /** Workspaces on a billed plan that have social accounts, with their active and paused counts. */
+  readonly listAccountAllowances: Effect.Effect<
+    readonly AccountAllowanceRecord[],
+    OperationalStoreError
+  >;
   /** Live Scale subscriptions with their connected social account count, read in one query. */
   readonly listScaleSubscriptions: Effect.Effect<
     readonly ScaleSubscriptionRecord[],
@@ -419,6 +438,16 @@ export interface OperationalStoreShape {
   ) => Effect.Effect<readonly EncryptedOAuthTokenRecord[], OperationalStoreError>;
   readonly saveEncryptedToken: (
     record: EncryptedOAuthTokenRecord,
+  ) => Effect.Effect<void, OperationalStoreError>;
+  /** Records which accounts an owner wants to keep if the plan shrinks. Replaces the last choice. */
+  readonly setKeptAccounts: (
+    workspaceId: string,
+    accountRefIds: readonly string[],
+  ) => Effect.Effect<void, OperationalStoreError>;
+  readonly setTokenPaused: (
+    workspaceId: string,
+    accountRefId: string,
+    paused: boolean,
   ) => Effect.Effect<void, OperationalStoreError>;
   readonly stampMissingXClientId: (
     workspaceId: string,

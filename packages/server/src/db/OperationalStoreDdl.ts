@@ -83,6 +83,13 @@ export const ensureOperationalTables = (
               AND table_name = 'peal_oauth_tokens'
               AND column_name = 'oauth_client_id'
           )
+          AND EXISTS (
+            SELECT 1
+            FROM information_schema.columns
+            WHERE table_schema = current_schema()
+              AND table_name = 'peal_oauth_tokens'
+              AND column_name = 'keep_on_downgrade'
+          )
         ) AS ready
       `,
     });
@@ -159,6 +166,16 @@ export const ensureOperationalTables = (
     yield* sql`
       ALTER TABLE peal_oauth_tokens
       ADD COLUMN IF NOT EXISTS oauth_client_id TEXT
+    `;
+
+    yield* sql`
+      ALTER TABLE peal_oauth_tokens
+      ADD COLUMN IF NOT EXISTS paused BOOLEAN NOT NULL DEFAULT false
+    `;
+
+    yield* sql`
+      ALTER TABLE peal_oauth_tokens
+      ADD COLUMN IF NOT EXISTS keep_on_downgrade BOOLEAN NOT NULL DEFAULT false
     `;
 
     yield* sql`

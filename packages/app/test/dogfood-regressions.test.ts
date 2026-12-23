@@ -562,6 +562,8 @@ describe("Production dogfooding UI & session regressions", () => {
               onOpenFilterCategory: () => ProbeMessage.Noop(),
               onReconnectConnection: () => ProbeMessage.Noop(),
               onResetDisplay: ProbeMessage.Noop(),
+              onResumeConnections: () => ProbeMessage.Noop(),
+              onSeePlans: ProbeMessage.Noop(),
               onToggleDisplayProp: () => ProbeMessage.Noop(),
               onToggleFilterBarMenu: () => ProbeMessage.Noop(),
               onToggleOnlyExpiring: () => ProbeMessage.Noop(),

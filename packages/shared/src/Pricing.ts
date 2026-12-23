@@ -125,6 +125,25 @@ export const planRateCard: Readonly<Record<PlanTier, PlanEntitlements>> = {
 export const entitlementsFor = (tier: PlanTier, billingEnabled = true): PlanEntitlements =>
   billingEnabled ? planRateCard[tier] : planRateCard.selfHosted;
 
+/**
+ * How many social accounts a workspace can use, or `null` for no limit. An owner's Free allowance
+ * covers their oldest Free workspace only, so splitting accounts across Free workspaces gains nothing.
+ */
+export const socialAccountLimit = (input: {
+  readonly billingEnabled: boolean;
+  readonly freeAllowanceTaken?: boolean | undefined;
+  readonly tier: PlanTier;
+}): number | null =>
+  input.billingEnabled && input.tier === "free" && input.freeAllowanceTaken === true
+    ? 0
+    : entitlementsFor(input.tier, input.billingEnabled).maxSocialAccounts;
+
+/** Why a workspace can't connect or resume another account. */
+export const accountLimitReason = (limit: number): string =>
+  limit === 0
+    ? "You already have a Free workspace, and only one can use accounts. Choose a paid plan for this one."
+    : `Plan limit reached (${String(limit)} connected social accounts). Upgrade your plan, or disconnect an account you no longer use.`;
+
 /** Connected accounts billed on top of the plan price. Always 0 on plans that sell no extra accounts. */
 export const extraSocialAccounts = (tier: PlanTier, connectedAccounts: number): number => {
   const { extraSocialAccountUsdCents, includedSocialAccounts } = planRateCard[tier];

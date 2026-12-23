@@ -121,6 +121,48 @@ describe("X posts on the Free plan", () => {
     }),
   );
 
+  it.effect("asks which accounts to keep before a smaller plan, then pauses the others", () =>
+    Effect.gen(function* () {
+      const snapshot = makeInitialWorkspaceSnapshot();
+      const base = snapshot.workspaces[0];
+      assert.isDefined(base);
+      const s = yield* Story.make(App, {
+        route: AppRoute.SettingsBilling({ params: { workspace: base.slug } }),
+      }).pipe(
+        Effect.provide([
+          Router.memory({ routes: AppRoute, url: `/${base.slug}/settings/billing` }),
+          WorkspaceSnapshotQuery.layerSample,
+          makeAppPersistenceLayer("user_test", base.id),
+        ]),
+      );
+      s.loaded("persistedWorkspace", snapshot);
+      s.send(AppMessage.ChangedPlanTier({ tier: "free" }));
+      assert.equal(s.model.activeModal, "keepAccounts");
+      assert.equal(s.model.keptAccountIds.length, 3);
+      assert.equal(s.model.snapshot.workspaces[0]?.planTier, base.planTier);
+
+      const swapped = base.connections.at(-1);
+      const dropped = s.model.keptAccountIds[0];
+      assert.isDefined(swapped);
+      assert.isDefined(dropped);
+      s.send(AppMessage.ToggledKeptAccount({ connectionId: dropped }));
+      s.send(AppMessage.ToggledKeptAccount({ connectionId: swapped.id }));
+      s.send(AppMessage.ConfirmedKeptAccounts());
+
+      const after = s.model.snapshot.workspaces[0];
+      assert.equal(s.model.activeModal, "none");
+      assert.equal(after?.planTier, "free");
+      const active = after?.connections.filter((item) => item.paused !== true) ?? [];
+      assert.equal(active.length, 3);
+      assert.isTrue(active.some((item) => item.id === swapped.id));
+      assert.isFalse(active.some((item) => item.id === dropped));
+
+      // A bigger plan needs no question.
+      s.send(AppMessage.ChangedPlanTier({ tier: "scale" }));
+      assert.equal(s.model.activeModal, "none");
+    }).pipe(Effect.scoped),
+  );
+
   it("blocks only X in the composer, whether or not the post has a link", () => {
     const evaluate = (
       text: string,
@@ -170,6 +212,14 @@ describe("X posts on the Free plan", () => {
           );
           s.loaded("persistedWorkspace", snapshot);
           s.send(AppMessage.ChangedPlanTier({ tier: planTier }));
+          if (s.model.activeModal === "keepAccounts") {
+            const xAccount = base.connections.find((item) => item.platform === "x");
+            assert.isDefined(xAccount);
+            for (const connectionId of [...s.model.keptAccountIds, xAccount.id]) {
+              s.send(AppMessage.ToggledKeptAccount({ connectionId }));
+            }
+            s.send(AppMessage.ConfirmedKeptAccounts());
+          }
           if (ownXApp) {
             s.send(AppMessage.ChangedByoXClientId({ value: "x_client_free" }));
             s.send(AppMessage.ChangedByoXClientSecret({ value: "secret_synthetic_value" }));

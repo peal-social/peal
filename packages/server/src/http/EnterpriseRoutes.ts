@@ -996,19 +996,21 @@ export const EnterpriseRoutes = HttpRouter.use(
           requiredCapability: "workspace:write",
         });
 
-        const [saml, scimCfg, oauthApps, apiKeys, auditLogs, developerLogs] = yield* Effect.all(
-          [
-            store.getSamlConfig(workspaceId).pipe(Effect.orElseSucceed(() => null)),
-            store.getScimConfig(workspaceId).pipe(Effect.orElseSucceed(() => null)),
-            store.listOAuthApps(workspaceId).pipe(Effect.orElseSucceed(() => [])),
-            store.listApiKeys(workspaceId).pipe(Effect.orElseSucceed(() => [])),
-            member.isOwner
-              ? store.listAuditEvents(workspaceId, 100).pipe(Effect.orElseSucceed(() => []))
-              : Effect.succeed([]),
-            store.listDeveloperLogs(workspaceId, 100).pipe(Effect.orElseSucceed(() => [])),
-          ],
-          { concurrency: 6 },
-        );
+        const [saml, scimCfg, oauthApps, apiKeys, auditLogs, developerLogs, billing] =
+          yield* Effect.all(
+            [
+              store.getSamlConfig(workspaceId).pipe(Effect.orElseSucceed(() => null)),
+              store.getScimConfig(workspaceId).pipe(Effect.orElseSucceed(() => null)),
+              store.listOAuthApps(workspaceId).pipe(Effect.orElseSucceed(() => [])),
+              store.listApiKeys(workspaceId).pipe(Effect.orElseSucceed(() => [])),
+              member.isOwner
+                ? store.listAuditEvents(workspaceId, 100).pipe(Effect.orElseSucceed(() => []))
+                : Effect.succeed([]),
+              store.listDeveloperLogs(workspaceId, 100).pipe(Effect.orElseSucceed(() => [])),
+              store.getWorkspaceBilling(workspaceId).pipe(Effect.orElseSucceed(() => null)),
+            ],
+            { concurrency: 7 },
+          );
 
         const resolvedSaml = saml ?? defaultSamlConfig(workspaceId, config.apiUrl);
         const resolvedScim = scimCfg ?? defaultScimConfig(workspaceId, config.apiUrl);
@@ -1024,6 +1026,7 @@ export const EnterpriseRoutes = HttpRouter.use(
           })),
           auditLogs: member.isOwner ? auditLogs : [],
           developerLogs,
+          freeAllowanceTaken: billing?.freeAllowanceTaken === true,
           oauthApps,
           saml: member.isOwner
             ? resolvedSaml

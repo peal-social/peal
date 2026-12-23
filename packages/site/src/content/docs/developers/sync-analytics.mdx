@@ -70,6 +70,7 @@ To run it only when there's something new, subscribe to the `analytics.synced` [
 
 - **`null` isn't zero.** It means the network doesn't provide that number. Keep it as `null` in your database.
 - **`202` means not yet.** If you filter by an account you've just connected, its history may still be loading. `estimatedReadyInSeconds` tells you when to try again.
+- **Paused accounts add no new rows.** They start again when the account is resumed.
 - **Ad rows need `ads:read`.** Without that scope, `paidAds` is empty and `paidAdsIncluded` is `false`.
 - **Peal doesn't keep rows forever.** They're deleted after 29 days for X and YouTube, and 90 days for the rest, or when the account is disconnected. The API doesn't tell you when a row is deleted. Check each network's rules on how long you may keep your own copy.
 - **Amounts** are in the ad account's currency and its smallest unit. `4250` with `USD` is $42.50.

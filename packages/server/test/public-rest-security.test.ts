@@ -696,6 +696,7 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
       expect(afterPut).toEqual({
         billingEnabled: true,
         byoXAppConfigured: true,
+        freeAllowanceTaken: false,
         lastStripeEventCreated: 1_750_000_000,
         stripeCustomerId: "cus_test_synthetic_paid",
         stripeSubscriptionId: "sub_test_synthetic_paid",
@@ -716,6 +717,7 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
       expect(afterDel).toEqual({
         billingEnabled: true,
         byoXAppConfigured: false,
+        freeAllowanceTaken: false,
         lastStripeEventCreated: 1_750_000_000,
         stripeCustomerId: "cus_test_synthetic_paid",
         stripeSubscriptionId: "sub_test_synthetic_paid",

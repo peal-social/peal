@@ -9,7 +9,7 @@ import {
 import { AdNetwork } from "@peal/shared/Ads";
 import { ConnectLinkId, PostId, ReviewBatchId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import { SocialLoginKind, SocialPlatform } from "@peal/shared/Platforms";
-import { entitlementsFor } from "@peal/shared/Pricing";
+import { socialAccountLimit } from "@peal/shared/Pricing";
 import { TimeZone } from "@peal/shared/TimeZone";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -265,6 +265,32 @@ const resolveConnectStartRedirect = (input: {
     returnTo: `${stripTrailingSlashes(input.appUrl)}/connect/${encodeURIComponent(input.rawToken)}?connected=${encodeURIComponent(input.provider)}`,
   };
 };
+
+/** How many accounts the workspace behind a public link can use, and whether it is full. */
+const readAccountLimit = (
+  store: OperationalStore["Service"],
+  workspaceId: string,
+  defaultBillingEnabled: boolean,
+): Effect.Effect<{ readonly atPlanLimit: boolean; readonly maxSocialAccounts: number | null }> =>
+  Effect.gen(function* () {
+    const billing = yield* store
+      .getWorkspaceBilling(workspaceId)
+      .pipe(Effect.orElseSucceed(() => null));
+    const maxSocialAccounts = socialAccountLimit({
+      billingEnabled: billing?.billingEnabled ?? defaultBillingEnabled,
+      freeAllowanceTaken: billing?.freeAllowanceTaken,
+      tier: billing?.tier ?? "free",
+    });
+    if (maxSocialAccounts === null) {
+      return { atPlanLimit: false, maxSocialAccounts };
+    }
+
+    const activeCount = yield* store
+      .countWorkspaceTokens(workspaceId, "social")
+      .pipe(Effect.orElseSucceed(() => 0));
+
+    return { atPlanLimit: activeCount >= maxSocialAccounts, maxSocialAccounts };
+  });
 
 /**
  * Durable public visitor endpoints (`/api/public/review/:token`, `/api/public/connect/:token`),
@@ -826,30 +852,20 @@ export const PublicVisitorRoutes = HttpRouter.use(
                   ),
                 );
 
-          const billing = yield* store
-            .getWorkspaceBilling(record.workspaceId)
-            .pipe(Effect.orElseSucceed(() => null));
-          const planEntitlement = entitlementsFor(
-            billing?.tier ?? "free",
-            billing?.billingEnabled ?? config.billingEnabled,
+          const { atPlanLimit, maxSocialAccounts } = yield* readAccountLimit(
+            store,
+            record.workspaceId,
+            config.billingEnabled,
           );
-          const activeCount =
-            planEntitlement.maxSocialAccounts !== null
-              ? yield* store
-                  .countWorkspaceTokens(record.workspaceId, "social")
-                  .pipe(Effect.orElseSucceed(() => 0))
-              : 0;
-          const atPlanLimit =
-            planEntitlement.maxSocialAccounts !== null &&
-            activeCount >= planEntitlement.maxSocialAccounts;
 
           const limitRejection = yield* enforceSocialStartPlanLimit({
             atPlanLimit,
             auth,
-            maxSocialAccounts: planEntitlement.maxSocialAccounts,
+            maxSocialAccounts,
             peal,
             platform: platformOpt.value,
-            planLimitErrorMessage: `Workspace plan limit reached (${String(planEntitlement.maxSocialAccounts)} connected social accounts).`,
+            planLimitErrorMessage:
+              "This workspace can't take more accounts right now. Ask the person who sent you this link to make room.",
             ...(body.reconnectAccountId !== undefined
               ? { reconnectAccountId: body.reconnectAccountId }
               : {}),

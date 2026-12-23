@@ -12,7 +12,8 @@ export type PealWorkerName =
   | "erasure"
   | "user-cleanup"
   | "scheduled-job-prune"
-  | "account-billing";
+  | "account-billing"
+  | "account-limits";
 
 export const workerCycleDurationMs = Metric.histogram("peal.worker.cycle_duration_ms", {
   boundaries: Metric.exponentialBoundaries({ count: 14, factor: 2, start: 5 }),

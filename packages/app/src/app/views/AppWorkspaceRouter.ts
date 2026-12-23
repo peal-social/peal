@@ -11,6 +11,7 @@ import { OverviewView } from "../../features/overview/OverviewView.ts";
 import { PublishView } from "../../features/publish/PublishView.ts";
 import { AppRoute } from "../../routes.ts";
 import type { SampleWorkspace } from "../../state/WorkspaceData.ts";
+import { activeConnections } from "../../state/WorkspaceData.ts";
 import { isOverviewRoute } from "../AppHelpers.ts";
 import type { AppModel } from "../handlers/shared.ts";
 import { AppMessage, isLiveMutating, resolveActiveTikTokCreatorInfo } from "../handlers/shared.ts";
@@ -143,7 +144,7 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
       calendarPeriodOffset: model.calendarPeriodOffset,
       calendarRange: model.calendarRange,
       composer: {
-        connections: workspace.connections,
+        connections: activeConnections(workspace),
         draft: model.composerDraft,
         mediaAssets: workspace.mediaAssets,
         onChangeFirstComment: (value) => AppMessage.ChangedComposerFirstComment({ value }),
@@ -452,7 +453,12 @@ export const renderWorkspaceModals = (h: Html.H<AppMessage>, ctx: WorkspaceRende
     onChangeWithdrawEmail: (value) => AppMessage.ChangedWithdrawEmail({ value }),
     onChangeWithdrawName: (value) => AppMessage.ChangedWithdrawName({ value }),
     onClose: AppMessage.ClosedModal(),
+    keepAccountsTier: model.keepAccountsTier,
+    keptAccountIds: model.keptAccountIds,
+    onChooseAccountsToKeep: AppMessage.ChangedPlanTier({ tier: "free" }),
     onConfirmCancelPlan: AppMessage.CancelledSubscription(),
+    onConfirmKeptAccounts: AppMessage.ConfirmedKeptAccounts(),
+    onToggleKeptAccount: (connectionId) => AppMessage.ToggledKeptAccount({ connectionId }),
     onConfirmDeleteAccount: AppMessage.DeletedAccount(),
     onConfirmDeleteWorkspace: AppMessage.ErasedWorkspace(),
     onConfirmTwoFactorSetup: AppMessage.ConfirmedTwoFactorSetup(),
