@@ -14,6 +14,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { registerLocalMediaResolver } from "../adapters/social/MediaFetch.ts";
 import { AuthService } from "../auth/AuthService.ts";
+import { adoptDirectoryMembers, makeDirectoryMembers } from "../auth/DirectoryMembers.ts";
 import { PEAL_OAUTH_SCOPES, PealBetterAuth } from "../auth/EnterpriseAuth.ts";
 import { processStripeWebhook } from "../billing/StripeWebhook.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
@@ -392,6 +393,33 @@ export const EnterpriseRoutes = HttpRouter.use(
         Effect.provideService(AuthService, auth),
         Effect.provideService(PealApi.Client, peal),
         Effect.provideService(OperationalStore, store),
+      );
+
+    const directoryMembers = yield* makeDirectoryMembers;
+    betterAuth.bindDirectoryMembers(directoryMembers);
+    yield* betterAuth.listDirectoryMembers.pipe(
+      Effect.flatMap((listed) => adoptDirectoryMembers(directoryMembers, listed)),
+      Effect.catchCause((cause) =>
+        Effect.logError("Could not list earlier directory members", cause),
+      ),
+      Effect.forkScoped,
+    );
+
+    const requireVerifiedDomain = (workspaceId: string) =>
+      store.getSamlConfig(workspaceId).pipe(
+        Effect.mapError((err) =>
+          HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
+        ),
+        Effect.flatMap((saml) =>
+          saml !== null && saml.domainVerified && saml.domain.length > 0
+            ? Effect.void
+            : Effect.fail(
+                HttpServerResponse.jsonUnsafe(
+                  { error: "Verify this workspace's domain before you turn on Directory Sync." },
+                  { status: 409 },
+                ),
+              ),
+        ),
       );
 
     // 1. Better Auth Enterprise mount + session discovery + OAuth 2.1 / OIDC discovery
@@ -1109,15 +1137,6 @@ export const EnterpriseRoutes = HttpRouter.use(
           }
         }
 
-        const domainChanged = existing === null || existing.domain !== normalizedDomain;
-        let verificationToken = existing?.verificationToken ?? "";
-        if (normalizedDomain.length === 0) {
-          verificationToken = "";
-        } else if (domainChanged || verificationToken.length === 0) {
-          verificationToken = `peal-sso-verify=${randomTokenHex(16)}`;
-        }
-        const domainVerified = domainChanged ? false : (existing?.domainVerified ?? false);
-
         const resolvedCertificate =
           body.certificate !== undefined ? body.certificate.trim() : (existing?.certificate ?? "");
         let resolvedIssuer = normalizedMetadataUrl;
@@ -1133,6 +1152,22 @@ export const EnterpriseRoutes = HttpRouter.use(
         } else if (existing?.entityId && existing.entityId.length > 0) {
           resolvedEntityId = existing.entityId;
         }
+
+        // A TXT record vouches for one identity provider. Pointing the domain at another one needs
+        // a new record, so an owner without DNS access can't sign in as someone else.
+        const proofOutdated =
+          existing === null ||
+          existing.domain !== normalizedDomain ||
+          existing.certificate !== resolvedCertificate ||
+          existing.issuer !== resolvedIssuer ||
+          (existing.entryPoint ?? "") !== normalizedEntryPoint;
+        let verificationToken = existing?.verificationToken ?? "";
+        if (normalizedDomain.length === 0) {
+          verificationToken = "";
+        } else if (proofOutdated || verificationToken.length === 0) {
+          verificationToken = `peal-sso-verify=${randomTokenHex(16)}`;
+        }
+        const domainVerified = proofOutdated ? false : existing.domainVerified;
 
         const updated: EnterpriseSamlRecord = {
           acsUrl: base.acsUrl,
@@ -1342,6 +1377,9 @@ export const EnterpriseRoutes = HttpRouter.use(
         const workspaceId = params["workspaceId"] ?? "";
         const owner = yield* requireHumanOwnerActor(request.headers, workspaceId);
         const body = yield* readBoundedJsonBody(request, ScimToggleBodySchema);
+        if (body.enabled) {
+          yield* requireVerifiedDomain(workspaceId);
+        }
         const existingRow = yield* store
           .getScimConfig(workspaceId)
           .pipe(
@@ -1395,6 +1433,7 @@ export const EnterpriseRoutes = HttpRouter.use(
         const params = yield* HttpRouter.params;
         const workspaceId = params["workspaceId"] ?? "";
         const owner = yield* requireHumanOwnerActor(request.headers, workspaceId);
+        yield* requireVerifiedDomain(workspaceId);
         const existingRow = yield* store
           .getScimConfig(workspaceId)
           .pipe(

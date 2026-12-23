@@ -962,6 +962,15 @@ describePostgres(
 
                 expect(samlRes.status).toBe(200);
 
+                const savedSaml = yield* store.getSamlConfig(workspaceId);
+
+                if (savedSaml !== null) {
+                  yield* store.upsertSamlConfig({
+                    ...savedSaml,
+                    domainVerified: true,
+                  });
+                }
+
                 const scimRes = yield* Effect.promise(
                   async () =>
                     await handler(
