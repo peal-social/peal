@@ -40,7 +40,7 @@ import type { CompiledQuery, DatabaseConnection, Dialect, Driver, QueryResult } 
 import { PostgresAdapter, PostgresIntrospector, PostgresQueryCompiler } from "kysely";
 import type { ServerConfigValues } from "../config/ServerConfig.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
-import type { OperationalStoreShape } from "../db/OperationalStore.ts";
+import type { OperationalStoreError, OperationalStoreShape } from "../db/OperationalStore.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import type { MailerShape } from "../mail/Mailer.ts";
 import { Mailer } from "../mail/Mailer.ts";
@@ -123,10 +123,31 @@ const UserCleanupJobPayloadJson = Schema.fromJsonString(
 );
 const encodeUserCleanupPayload = Schema.encodeEffect(UserCleanupJobPayloadJson);
 
+/** Stores the job that deletes what is left of a deleted account, due after `delayMs`. */
+export const recordUserCleanup = (
+  store: OperationalStoreShape,
+  userId: string,
+  delayMs: number,
+): Effect.Effect<void, OperationalStoreError> =>
+  Effect.gen(function* () {
+    const nowMs = yield* Clock.currentTimeMillis;
+    const payloadJson = yield* encodeUserCleanupPayload({ userId }).pipe(Effect.orDie);
+    yield* store.enqueueJob({
+      fingerprint: null,
+      id: `user_cleanup_${userId}`,
+      kind: "userCleanup",
+      maxAttempts: 5,
+      payloadJson,
+      runAtMs: nowMs + delayMs,
+      targetRef: userId,
+      workspaceId: USER_CLEANUP_JOB_WORKSPACE_ID,
+    });
+  });
+
 /**
  * Deletes a deleted user's operational memberships and revokes API keys with bounded retries,
- * then always enqueues a durable `userCleanup` job so the erasure worker purges their PostHog
- * analytics profile (and retries local operational cleanup if needed).
+ * then sets when the durable `userCleanup` job, stored before the account was deleted, purges their
+ * PostHog analytics profile (and retries local operational cleanup if needed).
  *
  * When immediate local cleanup succeeds, the job waits 60 seconds because PostHog only deletes
  * events captured before the bulk-delete request, giving the client time to reset and flush
@@ -141,37 +162,20 @@ export const cleanupDeletedUserOperationalData = (
     Effect.as(USER_ANALYTICS_ERASURE_DELAY_MS),
     Effect.catchCause((cause) =>
       Effect.logError(
-        `CRITICAL: post-delete operational cleanup exhausted retries for deleted user ${userId}; enqueueing durable userCleanup job`,
+        `CRITICAL: post-delete operational cleanup exhausted retries for deleted user ${userId}; leaving it to the durable userCleanup job`,
         cause,
       ).pipe(Effect.as(USER_CLEANUP_RETRY_DELAY_MS)),
     ),
     Effect.flatMap((delayMs) =>
-      Effect.gen(function* () {
-        const nowMs = yield* Clock.currentTimeMillis;
-        const payloadJson = yield* encodeUserCleanupPayload({ userId }).pipe(
-          Effect.orElseSucceed(() => "{}"),
-        );
-        yield* store
-          .enqueueJob({
-            fingerprint: null,
-            id: `user_cleanup_${userId}`,
-            kind: "userCleanup",
-            maxAttempts: 5,
-            payloadJson,
-            runAtMs: nowMs + delayMs,
-            targetRef: userId,
-            workspaceId: USER_CLEANUP_JOB_WORKSPACE_ID,
-          })
-          .pipe(
-            Effect.retry(USER_CLEANUP_RETRY_SCHEDULE),
-            Effect.catchCause((enqueueCause) =>
-              Effect.logError(
-                `CRITICAL: failed to enqueue durable userCleanup fallback job for deleted user ${userId}`,
-                enqueueCause,
-              ),
-            ),
-          );
-      }),
+      recordUserCleanup(store, userId, delayMs).pipe(
+        Effect.retry(USER_CLEANUP_RETRY_SCHEDULE),
+        Effect.catchCause((cause) =>
+          Effect.logError(
+            `Failed to reschedule the userCleanup job of deleted user ${userId}`,
+            cause,
+          ),
+        ),
+      ),
     ),
   );
 
@@ -1119,6 +1123,16 @@ const buildBetterAuthInstance = (input: {
           if (transferOwnedSsoProviders !== null) {
             await transferOwnedSsoProviders(targetUser.id, safety.survivingOwnersByWorkspace);
           }
+
+          // Recorded before the account goes, so that a server stop can't leave its data behind.
+          await Effect.runPromise(
+            recordUserCleanup(store, targetUser.id, USER_ANALYTICS_ERASURE_DELAY_MS),
+          ).catch(() => {
+            throw new APIError("INTERNAL_SERVER_ERROR", {
+              code: "ACCOUNT_DELETE_PRECHECK_FAILED",
+              message: "Could not prepare the deletion of your account. Try again.",
+            });
+          });
         },
         enabled: true,
       },
@@ -1380,6 +1394,7 @@ export interface PealBetterAuthShape {
     { readonly clientId: string; readonly workspaceId: string } | null,
     EnterpriseAuthError
   >;
+  readonly userExists: (userId: string) => Effect.Effect<boolean, EnterpriseAuthError>;
   readonly verifyOAuthBearer: (token: string) => Effect.Effect<OAuthIntrospectionOutcome>;
   readonly verifySamlDomainDns: (input: {
     readonly domain: string;
@@ -1730,6 +1745,14 @@ export const PealBetterAuthLive: Layer.Layer<
         catch: (err) =>
           new EnterpriseAuthError({ reason: `Failed to revoke app access: ${String(err)}` }),
         try: async () => revokeStoredOAuthGrant((await auth.$context).adapter, grantId, owner),
+      });
+
+    const userExists: PealBetterAuthShape["userExists"] = (userId) =>
+      Effect.tryPromise({
+        catch: (err) =>
+          new EnterpriseAuthError({ reason: `Failed to look up an account: ${String(err)}` }),
+        try: async () =>
+          (await (await auth.$context).internalAdapter.findUserById(userId)) !== null,
       });
 
     const deleteMemberOAuthGrants: PealBetterAuthShape["deleteMemberOAuthGrants"] = (
@@ -2280,6 +2303,7 @@ export const PealBetterAuthLive: Layer.Layer<
       revokeOAuthClient,
       revokeOAuthClientStrict,
       revokeOAuthGrant,
+      userExists,
       verifyOAuthBearer,
       verifySamlDomainDns,
     };

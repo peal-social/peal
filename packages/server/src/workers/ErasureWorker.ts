@@ -13,6 +13,7 @@ import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { SqlClient } from "effect/sql/SqlClient";
+import type * as SqlError from "effect/sql/SqlError";
 import { PealBetterAuth } from "../auth/EnterpriseAuth.ts";
 import type {
   EndedStripeSubscription,
@@ -32,7 +33,10 @@ import { PlatformStore } from "../db/PlatformStore.ts";
 import { PLATFORM_STORE_TABLE_COUNT } from "../db/PlatformStoreDdl.ts";
 import { MediaStorage } from "../media/MediaStorage.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
-import { deleteWorkspaceDomainObjects } from "../runtime/DomainObjectOwnership.ts";
+import {
+  deleteWorkspaceDomainObjects,
+  listLostErasures,
+} from "../runtime/DomainObjectOwnership.ts";
 import { invalidatePostgresObjectCacheForWorkspace } from "../runtime/PostgresClusterRuntime.ts";
 import { PostHogService } from "../telemetry/PostHogService.ts";
 import { erasureJobId } from "./JobIds.ts";
@@ -243,7 +247,8 @@ const claimFencedCompletion = (
     );
   });
 
-const enqueueContinuationJob = (
+/** Stores the job that finishes an erasure if nothing else does. A running one is left alone. */
+const scheduleErasureJob = (
   store: OperationalStore["Service"],
   input: {
     readonly actorUserId?: string;
@@ -259,16 +264,7 @@ const enqueueContinuationJob = (
       ...(input.actorUserId !== undefined ? { actorUserId: input.actorUserId } : {}),
       memberUserIds: [...input.memberUserIds],
       workspaceId: input.workspaceId,
-    }).pipe(
-      orElseWarnWorkerFailure({
-        entityId: input.jobId,
-        fallback: () => "{}",
-        message: "Failed to encode erasure continuation job payload",
-        operation: "encode_job_payload",
-        worker: "erasure",
-        workspaceId: input.workspaceId,
-      }),
-    );
+    }).pipe(Effect.orDie);
     yield* store.enqueueJob({
       fingerprint: null,
       id: input.jobId,
@@ -293,65 +289,35 @@ type CascadeExecutionResult =
       readonly leaseLost: true;
     };
 
-const purgePlatformStoreIfNeeded = (input: {
-  readonly actorUserId: string | undefined;
-  readonly leaseFence: { readonly expectedAttempts: number; readonly jobId: string } | undefined;
-  readonly maybePlatformStore: Option.Option<PlatformStore["Service"]>;
-  readonly memberUserIds: ReadonlySet<string>;
-  readonly purgedTables: number;
-  readonly store: OperationalStore["Service"];
-  readonly workspaceId: string;
-}): Effect.Effect<number, ErasureDeliveryFailed> =>
-  Effect.gen(function* () {
-    if (
-      input.purgedTables >= 18 + PLATFORM_STORE_TABLE_COUNT ||
-      Option.isNone(input.maybePlatformStore)
-    ) {
-      return input.purgedTables;
-    }
-
-    const platformDeleteOutcome = yield* input.maybePlatformStore.value
-      .deleteWorkspaceData(input.workspaceId)
-      .pipe(
-        Effect.mapError(
-          (err) =>
+/**
+ * In-memory mode stores `PlatformStore` separately from `OperationalStore`, whereas
+ * `OperationalStorePostgres.deleteWorkspaceData` purges all 18 operational + 9 platform tables
+ * atomically inside one SQL transaction and returns `purgedTables: 27`.
+ */
+const purgePlatformStoreIfNeeded = (
+  maybePlatformStore: Option.Option<PlatformStore["Service"]>,
+  workspaceId: string,
+  purgedTables: number,
+): Effect.Effect<number, ErasureDeliveryFailed> =>
+  purgedTables >= 18 + PLATFORM_STORE_TABLE_COUNT || Option.isNone(maybePlatformStore)
+    ? Effect.succeed(purgedTables)
+    : maybePlatformStore.value.deleteWorkspaceData(workspaceId).pipe(
+        Effect.mapBoth({
+          onFailure: (err) =>
             new ErasureDeliveryFailed({
               reason: `PlatformStore workspace erasure failed: ${err.reason}`,
             }),
-        ),
-        Effect.result,
+          onSuccess: (platform) => purgedTables + platform.purgedTables,
+        }),
       );
-
-    if (Result.isFailure(platformDeleteOutcome)) {
-      if (input.leaseFence !== undefined) {
-        yield* enqueueContinuationJob(input.store, {
-          ...(input.actorUserId !== undefined ? { actorUserId: input.actorUserId } : {}),
-          delayMs: 60_000,
-          jobId: erasureJobId(input.workspaceId),
-          memberUserIds: [...input.memberUserIds],
-          workspaceId: input.workspaceId,
-        }).pipe(
-          catchAndWarnWorkerFailure({
-            entityId: erasureJobId(input.workspaceId),
-            message: "Failed to enqueue platform store erasure retry job",
-            operation: "enqueue_erasure_retry",
-            worker: "erasure",
-            workspaceId: input.workspaceId,
-          }),
-        );
-      }
-
-      return yield* platformDeleteOutcome.failure;
-    }
-
-    return input.purgedTables + platformDeleteOutcome.success.purgedTables;
-  });
 
 const executeWorkspaceCascade = (input: {
   readonly actorUserId?: string;
   readonly isLastAttempt?: boolean;
   readonly leaseFence?: { readonly expectedAttempts: number; readonly jobId: string };
   readonly memberUserIds?: readonly string[];
+  /** The job, stored before this run, that finishes the erasure if this run stops. */
+  readonly recordedJobId?: string;
   readonly workspaceId: string;
 }): Effect.Effect<
   CascadeExecutionResult,
@@ -492,7 +458,7 @@ const executeWorkspaceCascade = (input: {
     // 7. When running under a leased worker job, arm a durable continuation job BEFORE the
     //    atomic completion CAS so a crash/SIGTERM between `completeJob` and `deleteWorkspaceData`
     //    never strands operational PII behind a permanently `completed` job.
-    let armedContinuationJobId: string | null = null;
+    let recordedJobId = input.recordedJobId;
     if (input.leaseFence !== undefined) {
       const preCheck = yield* store.getJob(input.leaseFence.jobId);
       if (
@@ -504,7 +470,7 @@ const executeWorkspaceCascade = (input: {
       }
 
       const continuationJobId = `${input.leaseFence.jobId}:c${String(input.leaseFence.expectedAttempts)}`;
-      yield* enqueueContinuationJob(store, {
+      yield* scheduleErasureJob(store, {
         ...(input.actorUserId !== undefined ? { actorUserId: input.actorUserId } : {}),
         delayMs: DEFAULT_JOB_LEASE_MS,
         jobId: continuationJobId,
@@ -539,85 +505,60 @@ const executeWorkspaceCascade = (input: {
         return { leaseLost: true };
       }
 
-      armedContinuationJobId = continuationJobId;
+      recordedJobId = continuationJobId;
     }
 
-    // 8. Delete all operational tables for this workspace once external/domain purges succeed.
-    //    On success, `deleteWorkspaceData` removes both the completed job and the armed
-    //    continuation job atomically along with all other workspace operational rows.
-    const deleteOutcome = yield* store.deleteWorkspaceData(input.workspaceId).pipe(Effect.result);
-    if (Result.isFailure(deleteOutcome)) {
-      if (armedContinuationJobId !== null) {
-        // Shorten the already-armed continuation retry delay to 60s instead of waiting the full lease.
-        yield* enqueueContinuationJob(store, {
-          ...(input.actorUserId !== undefined ? { actorUserId: input.actorUserId } : {}),
-          delayMs: 60_000,
-          jobId: armedContinuationJobId,
-          memberUserIds: [...memberUserIds],
-          workspaceId: input.workspaceId,
-        }).pipe(
-          catchAndWarnWorkerFailure({
-            entityId: armedContinuationJobId,
-            message: "Failed to shorten erasure continuation job retry delay",
-            operation: "enqueue_erasure_retry",
-            worker: "erasure",
-            workspaceId: input.workspaceId,
-          }),
-        );
+    const finish = Effect.gen(function* () {
+      // 8. Delete all operational tables for this workspace once external/domain purges succeed.
+      //    The recorded job outlives them: after this step nothing else says that step 9 is due.
+      const operational = yield* store.deleteWorkspaceData(input.workspaceId, recordedJobId);
+      const purgedTables = yield* purgePlatformStoreIfNeeded(
+        maybePlatformStore,
+        input.workspaceId,
+        operational.purgedTables,
+      );
+
+      // 9. Post-purge external catch-up sweep: delete any S3 media objects or Better Auth SSO
+      //    providers written by in-flight requests between Steps 2-4 and `deleteWorkspaceData`.
+      const [secondPassMedia] = yield* Effect.all([deleteMedia(), deleteBetterAuth()], {
+        concurrency: 2,
+      });
+
+      if (recordedJobId !== undefined) {
+        yield* store.cancelJob(input.workspaceId, recordedJobId);
       }
 
-      return yield* deleteOutcome.failure;
-    }
-
-    // 8b. In-memory mode stores `PlatformStore` separately from `OperationalStore` (whereas
-    //     `OperationalStorePostgres.deleteWorkspaceData` purges all 18 operational + 9 platform
-    //     tables atomically inside one SQL transaction and returns `purgedTables: 27`).
-    const purgedTables = yield* purgePlatformStoreIfNeeded({
-      actorUserId: input.actorUserId,
-      leaseFence: input.leaseFence,
-      maybePlatformStore,
-      memberUserIds,
-      purgedTables: deleteOutcome.success.purgedTables,
-      store,
-      workspaceId: input.workspaceId,
+      return {
+        erasedMembers,
+        leaseLost: false as const,
+        posthogPurged,
+        purgedMediaObjects: firstPassMedia + secondPassMedia,
+        purgedTables,
+      };
     });
 
-    // 9. Post-purge external catch-up sweep: delete any S3 media objects or Better Auth SSO
-    //    providers written by in-flight requests between Steps 2-4 and `deleteWorkspaceData`.
-    const secondPassOutcome = yield* Effect.all([deleteMedia(), deleteBetterAuth()], {
-      concurrency: 2,
-    }).pipe(Effect.result);
-    if (Result.isFailure(secondPassOutcome)) {
-      if (input.leaseFence !== undefined) {
-        yield* enqueueContinuationJob(store, {
-          ...(input.actorUserId !== undefined ? { actorUserId: input.actorUserId } : {}),
-          delayMs: 60_000,
-          jobId: erasureJobId(input.workspaceId),
-          memberUserIds: [...memberUserIds],
-          workspaceId: input.workspaceId,
-        }).pipe(
-          catchAndWarnWorkerFailure({
-            entityId: erasureJobId(input.workspaceId),
-            message: "Failed to enqueue post-purge erasure catch-up retry job",
-            operation: "enqueue_erasure_retry",
-            worker: "erasure",
-            workspaceId: input.workspaceId,
-          }),
-        );
-      }
-
-      return yield* secondPassOutcome.failure;
-    }
-
-    const [secondPassMedia] = secondPassOutcome.success;
-
-    return {
-      erasedMembers,
-      leaseLost: false,
-      posthogPurged,
-      purgedMediaObjects: firstPassMedia + secondPassMedia,
-      purgedTables,
-    };
+    // The job this worker claimed is already completed, so bring the continuation forward instead.
+    return yield* finish.pipe(
+      Effect.tapError(() =>
+        input.leaseFence !== undefined && recordedJobId !== undefined
+          ? scheduleErasureJob(store, {
+              ...(input.actorUserId !== undefined ? { actorUserId: input.actorUserId } : {}),
+              delayMs: 60_000,
+              jobId: recordedJobId,
+              memberUserIds: [...memberUserIds],
+              workspaceId: input.workspaceId,
+            }).pipe(
+              catchAndWarnWorkerFailure({
+                entityId: recordedJobId,
+                message: "Failed to shorten erasure continuation job retry delay",
+                operation: "enqueue_erasure_retry",
+                worker: "erasure",
+                workspaceId: input.workspaceId,
+              }),
+            )
+          : Effect.void,
+      ),
+    );
   });
 
 /**
@@ -637,6 +578,7 @@ const executeWorkspaceCascade = (input: {
 export const eraseWorkspaceCascade = (input: {
   readonly actorUserId?: string;
   readonly memberUserIds?: readonly string[];
+  readonly recordedJobId?: string;
   readonly workspaceId: string;
 }): Effect.Effect<
   {
@@ -804,8 +746,33 @@ export const runErasureOnce = (
     return { erasedWorkspaces, failedErasures, purgedTablesTotal };
   });
 
+/** Gives every erased workspace that still holds data, and that no job would delete, a new job. */
+export const resumeLostErasures = (
+  sql: SqlClient,
+): Effect.Effect<
+  number,
+  OperationalStoreError | SqlError.SqlError | Schema.SchemaError,
+  OperationalStore
+> =>
+  Effect.gen(function* () {
+    const store = yield* OperationalStore;
+    const lost = yield* listLostErasures(sql);
+    for (const workspaceId of lost) {
+      // Not due at once: the workspace may have been erased a moment ago, by a run just starting.
+      yield* scheduleErasureJob(store, {
+        delayMs: DEFAULT_JOB_LEASE_MS,
+        // An id of its own, since a completed job under the usual one can't be scheduled again.
+        jobId: `${erasureJobId(workspaceId)}:resumed`,
+        memberUserIds: [],
+        workspaceId,
+      });
+    }
+
+    return lost.length;
+  });
+
 /**
- * Claims pending `userCleanup` jobs enqueued after account deletion, idempotently purging any
+ * Claims pending `userCleanup` jobs stored by an account deletion, idempotently purging any
  * remaining operational memberships and API keys and erasing the user's PostHog analytics profile.
  */
 export const runUserCleanupOnce = (
@@ -814,6 +781,7 @@ export const runUserCleanupOnce = (
   Effect.gen(function* () {
     const store = yield* OperationalStore;
     const posthog = yield* PostHogService;
+    const maybeBetterAuth = yield* Effect.serviceOption(PealBetterAuth);
     const jobs = yield* store.claimDueJobs("userCleanup", limit).pipe(
       orElseWarnWorkerFailure({
         fallback: () => [],
@@ -866,9 +834,19 @@ export const runUserCleanupOnce = (
             return;
           }
 
-          const outcome = yield* store
-            .deleteUserData(parsed.userId)
-            .pipe(Effect.andThen(posthog.erasePerson(parsed.userId)), Effect.result);
+          const outcome = yield* Effect.gen(function* () {
+            // The job is stored before the account is deleted, and that deletion can fail.
+            if (
+              Option.isSome(maybeBetterAuth) &&
+              (yield* maybeBetterAuth.value.userExists(parsed.userId))
+            ) {
+              return "accountKept" as const;
+            }
+            yield* store.deleteUserData(parsed.userId);
+            yield* posthog.erasePerson(parsed.userId);
+
+            return "cleaned" as const;
+          }).pipe(Effect.result);
           if (Result.isFailure(outcome)) {
             const nowMs = yield* Clock.currentTimeMillis;
             const canRetry = job.attempts < job.maxAttempts;
@@ -903,6 +881,21 @@ export const runUserCleanupOnce = (
                 }),
               );
             failedCleanups += 1;
+
+            return;
+          }
+
+          if (outcome.success === "accountKept") {
+            // Removed rather than completed, so that a later deletion can store its own.
+            yield* store.cancelJob(job.workspaceId, job.id).pipe(
+              catchAndWarnWorkerFailure({
+                entityId: job.id,
+                message: "Failed to remove the userCleanup job of an account that was kept",
+                operation: "cancel_job",
+                worker: "erasure",
+                workspaceId: job.workspaceId,
+              }),
+            );
 
             return;
           }
@@ -946,7 +939,8 @@ export const runUserCleanupOnce = (
 /**
  * Production `ErasureNotifier` ExternalSystem executing full GDPR cascade erasure
  * (Stripe cancel/detach, S3/R2 purge, Better Auth SSO/OAuth purge, Postgres operational & domain purge,
- * and PostHog person deletion for all workspace members) and queueing a durable retry job on failure.
+ * and PostHog person deletion for all workspace members). A durable job is stored first, so a stop
+ * or a failure at any point leaves the erasure to the worker.
  */
 export const ErasureCascadeLive = ErasureNotifier.toLayer(
   Effect.gen(function* () {
@@ -959,22 +953,30 @@ export const ErasureCascadeLive = ErasureNotifier.toLayer(
         function* (args) {
           if (Option.isSome(maybeStore)) {
             const store = maybeStore.value;
-            const initialMembers = yield* store.listWorkspaceMembers(args.workspaceId).pipe(
-              orElseWarnWorkerFailure({
-                fallback: () => [],
-                message: "Failed to snapshot workspace members before erasure",
-                operation: "list_workspace_members",
-                worker: "erasure",
+            const recordedJobId = erasureJobId(args.workspaceId);
+            const scheduleJob = (memberUserIds: readonly string[], delayMs: number) =>
+              scheduleErasureJob(store, {
+                actorUserId: args.erasedBy,
+                delayMs,
+                jobId: recordedJobId,
+                memberUserIds,
                 workspaceId: args.workspaceId,
-              }),
-            );
-            const memberUserIds = Array.from(
-              new Set<string>([...initialMembers.map((member) => member.userId), args.erasedBy]),
+              });
+
+            // The cascade deletes the event that asked for this erasure, so it is recorded first,
+            // due once this run must be over. If that fails, dying has the event delivered again.
+            const memberUserIds = yield* store.listWorkspaceMembers(args.workspaceId).pipe(
+              Effect.map((members) =>
+                Array.from(new Set<string>([...members.map((m) => m.userId), args.erasedBy])),
+              ),
+              Effect.tap((userIds) => scheduleJob(userIds, DEFAULT_JOB_LEASE_MS)),
+              Effect.orDie,
             );
 
             const outcome = yield* eraseWorkspaceCascade({
               actorUserId: args.erasedBy,
               memberUserIds,
+              recordedJobId,
               workspaceId: args.workspaceId,
             }).pipe(
               Effect.provideService(OperationalStore, store),
@@ -983,40 +985,15 @@ export const ErasureCascadeLive = ErasureNotifier.toLayer(
             );
 
             if (Result.isFailure(outcome)) {
-              const nowMs = yield* Clock.currentTimeMillis;
-              const payloadJson = yield* Schema.encodeEffect(ErasureJobPayloadSchema)({
-                actorUserId: args.erasedBy,
-                memberUserIds,
-                workspaceId: args.workspaceId,
-              }).pipe(
-                orElseWarnWorkerFailure({
-                  fallback: () => "{}",
-                  message: "Failed to encode erasure retry job payload",
-                  operation: "encode_job_payload",
+              yield* scheduleJob(memberUserIds, 15_000).pipe(
+                catchAndWarnWorkerFailure({
+                  entityId: recordedJobId,
+                  message: "Failed to bring the recorded erasure job forward",
+                  operation: "enqueue_erasure_retry",
                   worker: "erasure",
                   workspaceId: args.workspaceId,
                 }),
               );
-              yield* store
-                .enqueueJob({
-                  fingerprint: null,
-                  id: erasureJobId(args.workspaceId),
-                  kind: "erasure",
-                  maxAttempts: 5,
-                  payloadJson,
-                  runAtMs: nowMs + 15_000,
-                  targetRef: args.workspaceId,
-                  workspaceId: args.workspaceId,
-                })
-                .pipe(
-                  catchAndWarnWorkerFailure({
-                    entityId: erasureJobId(args.workspaceId),
-                    message: "Failed to enqueue durable erasure retry job",
-                    operation: "enqueue_erasure_retry",
-                    worker: "erasure",
-                    workspaceId: args.workspaceId,
-                  }),
-                );
 
               return yield* outcome.failure;
             }

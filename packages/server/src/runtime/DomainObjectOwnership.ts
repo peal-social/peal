@@ -1,4 +1,4 @@
-import type * as Effect from "effect/Effect";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { SqlClient } from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
@@ -81,6 +81,40 @@ export const domainObjectBelongsToWorkspace = (
     ? state.includes(ownerField(workspaceId))
     : someRow(rows, "event:", ownerField(workspaceId));
 };
+
+const WorkspaceRow = Schema.Struct({ workspace_id: Schema.String });
+
+/**
+ * Lists erased workspaces that still hold data while no job is due to delete it. Earlier versions
+ * left them when the server stopped in the middle of an erasure.
+ */
+export const listLostErasures = (
+  sql: SqlClient,
+): Effect.Effect<readonly string[], SqlError.SqlError | Schema.SchemaError> =>
+  SqlSchema.findAll({
+    Request: Schema.Void,
+    Result: WorkspaceRow,
+    execute: () => sql`
+      SELECT held.workspace_id FROM (
+        SELECT workspace_id FROM peal_workspace_memberships
+        UNION SELECT workspace_id FROM peal_oauth_tokens
+        UNION SELECT workspace_id FROM peal_api_keys
+        UNION SELECT workspace_id FROM peal_workspace_billing
+      ) AS held
+      WHERE EXISTS (
+        SELECT 1 FROM alchemy_domain_objects AS erased
+        WHERE erased.object = 'Peal.WorkspaceAggregate/' || held.workspace_id
+          AND erased.key = 'meta'
+          AND erased.value LIKE '%"_tag":"Erased"%'
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM peal_scheduled_jobs AS job
+        WHERE job.workspace_id = held.workspace_id
+          AND job.kind = 'erasure'
+          AND job.status IN ('pending', 'running')
+      )
+    `,
+  })(undefined).pipe(Effect.map((rows) => rows.map((row) => row.workspace_id)));
 
 const DeletedObjectRow = Schema.Struct({ object: Schema.String });
 

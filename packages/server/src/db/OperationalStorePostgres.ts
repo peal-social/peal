@@ -1984,13 +1984,16 @@ export const OperationalStorePostgres: Layer.Layer<
           )
           .pipe(Effect.mapError(mapSqlError)),
 
-      deleteWorkspaceData: (workspaceId) =>
+      deleteWorkspaceData: (workspaceId, keptJobId) =>
         sql
           .withTransaction(
             Effect.gen(function* () {
               yield* sql`DELETE FROM peal_oauth_tokens WHERE workspace_id = ${workspaceId}`;
               yield* sql`DELETE FROM peal_api_keys WHERE workspace_id = ${workspaceId}`;
-              yield* sql`DELETE FROM peal_scheduled_jobs WHERE workspace_id = ${workspaceId}`;
+              yield* sql`
+                DELETE FROM peal_scheduled_jobs
+                WHERE workspace_id = ${workspaceId} AND id <> ${keptJobId ?? ""}
+              `;
               yield* sql`DELETE FROM peal_publish_fingerprints WHERE workspace_id = ${workspaceId}`;
               yield* sql`DELETE FROM peal_webhook_deliveries WHERE workspace_id = ${workspaceId}`;
               yield* sql`DELETE FROM peal_webhook_endpoints WHERE workspace_id = ${workspaceId}`;

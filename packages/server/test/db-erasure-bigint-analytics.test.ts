@@ -1083,7 +1083,7 @@ describe("DB regressions: complete workspace erasure, BIGINT ad money columns, a
         expect(strayJob).toBeNull();
 
         // 3. When PlatformStore.deleteWorkspaceData fails under leased runErasureOnce,
-        //    a durable continuation job `erase:<wsId>` is enqueued with actorUserId preserved.
+        //    the durable continuation job stays, with actorUserId preserved.
         const retryCheck = yield* Effect.gen(function* () {
           const op = yield* OperationalStore;
           yield* op.enqueueJob({
@@ -1101,7 +1101,7 @@ describe("DB regressions: complete workspace erasure, BIGINT ad money columns, a
           });
 
           const summary = yield* runErasureOnce(5);
-          const retryJob = yield* op.getJob("erase:ws_fail_leased");
+          const retryJob = yield* op.getJob("job_erase_platform_fail:c1");
 
           return { retryJob, summary };
         }).pipe(
@@ -1109,7 +1109,7 @@ describe("DB regressions: complete workspace erasure, BIGINT ad money columns, a
         );
 
         expect(retryCheck.summary.failedErasures).toBe(1);
-        expect(retryCheck.retryJob).not.toBeNull();
+        expect(retryCheck.retryJob?.status).toBe("pending");
         expect(retryCheck.retryJob?.payloadJson).toContain('"actorUserId":"usr_leased_actor"');
       }).pipe(Effect.provide([OperationalStoreMemory, PlatformStoreMemory])),
   );

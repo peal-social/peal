@@ -398,8 +398,10 @@ export interface OperationalStoreShape {
     { readonly deletedMemberships: number; readonly revokedApiKeys: number },
     OperationalStoreError
   >;
+  /** `keptJobId` names a job to keep: the one that finishes an erasure if the server stops. */
   readonly deleteWorkspaceData: (
     workspaceId: string,
+    keptJobId?: string,
   ) => Effect.Effect<{ readonly purgedTables: number }, OperationalStoreError>;
   readonly getMembership: (
     workspaceId: string,

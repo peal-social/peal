@@ -26,7 +26,7 @@ import { runAccountBillingOnce } from "./AccountBillingWorker.ts";
 import { runAccountLimitsOnce } from "./AccountLimitsWorker.ts";
 import { pruneDomainOrganicMetricsOnce } from "./DomainAnalyticsRetention.ts";
 import { pruneDomainPaidDataOnce } from "./DomainPaidRetention.ts";
-import { runErasureOnce, runUserCleanupOnce } from "./ErasureWorker.ts";
+import { resumeLostErasures, runErasureOnce, runUserCleanupOnce } from "./ErasureWorker.ts";
 import { runLiveVerificationOnce } from "./LiveVerificationWorker.ts";
 import { runMetricsSyncAllWorkspacesOnce } from "./MetricsSyncWorker.ts";
 import { runPostDispatchOnce } from "./PostDispatchWorker.ts";
@@ -78,6 +78,7 @@ export interface ScheduledJobRetentionSummary {
   readonly domainPaidCampaignsPurged: number;
   readonly idempotencyKeysPruned: number;
   readonly leftoverAdTokensDeleted: number;
+  readonly lostErasuresResumed: number;
   readonly oauthStatesPruned: number;
   readonly prunedCount: number;
   readonly publishFingerprintsPruned: number;
@@ -213,7 +214,16 @@ export const runScheduledJobRetentionOnce = (
     }
 
     let domainDedupeRowsPruned = 0;
+    let lostErasuresResumed = 0;
     if (Option.isSome(maybeSql)) {
+      lostErasuresResumed = yield* resumeLostErasures(maybeSql.value).pipe(
+        orElseWarnWorkerFailure({
+          fallback: () => 0,
+          message: "Failed to resume workspace erasures that lost their job",
+          operation: "resume_lost_erasures",
+          worker: "scheduled-job-prune",
+        }),
+      );
       const domainSummary = yield* prunePostgresDomainRetentionOnce(maybeSql.value).pipe(
         orElseWarnWorkerFailure({
           fallback: () => ({
@@ -250,6 +260,7 @@ export const runScheduledJobRetentionOnce = (
       domainPaidCampaignsPurged,
       idempotencyKeysPruned,
       leftoverAdTokensDeleted,
+      lostErasuresResumed,
       oauthStatesPruned,
       prunedCount,
       publishFingerprintsPruned,
@@ -567,6 +578,7 @@ export const makePealWorkersLive = (
               domainPaidCampaignsPurged: summary.domainPaidCampaignsPurged,
               idempotencyKeysPruned: summary.idempotencyKeysPruned,
               leftoverAdTokensDeleted: summary.leftoverAdTokensDeleted,
+              lostErasuresResumed: summary.lostErasuresResumed,
               oauthStatesPruned: summary.oauthStatesPruned,
               prunedCount: summary.prunedCount,
               publishFingerprintsPruned: summary.publishFingerprintsPruned,
@@ -586,7 +598,8 @@ export const makePealWorkersLive = (
               summary.domainOrganicEventsTrimmed +
               summary.domainPaidCampaignsPurged +
               summary.disconnectedAdAccountsScrubbed +
-              summary.leftoverAdTokensDeleted,
+              summary.leftoverAdTokensDeleted +
+              summary.lostErasuresResumed,
             retried: 0,
           }),
         );

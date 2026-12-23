@@ -870,7 +870,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           return [{ deletedMemberships, revokedApiKeys }, nextState] as const;
         }),
 
-      deleteWorkspaceData: (workspaceId) =>
+      deleteWorkspaceData: (workspaceId, keptJobId) =>
         Ref.modify(stateRef, (state) => {
           for (const mark of syncMarks.values()) {
             if (mark.workspaceId === workspaceId) {
@@ -893,7 +893,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           );
           const nextJobs = new Map(
             Array.from(state.jobs.entries()).filter(
-              ([, rec]) => rec.job.workspaceId !== workspaceId,
+              ([id, rec]) => rec.job.workspaceId !== workspaceId || id === keptJobId,
             ),
           );
           const nextApps = new Map(
