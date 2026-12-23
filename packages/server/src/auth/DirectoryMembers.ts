@@ -16,7 +16,7 @@ import { AuthService } from "./AuthContext.ts";
 export const isEmailOnDomain = (email: string, domain: string): boolean => {
   const match = /^[^\s@,;:<>()[\]\\"]+@([^\s@,;:<>()[\]\\"]+)$/u.exec(email.trim().toLowerCase());
 
-  return domain.length > 0 && match?.[1] === domain.trim().toLowerCase();
+  return match?.[1] === domain.trim().toLowerCase();
 };
 
 /** `conflict` marks a state the workspace has to change first; anything else can be retried. */

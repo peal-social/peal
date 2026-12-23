@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { normalizeHttpRoute } from "../src/http/PealHttpServer.ts";
 import { truncateAtWord } from "../src/shared/ServerHelpers.ts";
 import { redactTelemetryText } from "../src/telemetry/Observability.ts";
 import { redactWorkerReason } from "../src/workers/WorkerMetrics.ts";
@@ -95,6 +96,11 @@ describe("secrets at the telemetry cap", () => {
     expect(truncateAtWord("undivided", 4)).toBe("");
   });
 
+  it("keeps a worker error whole up to the limit, and marks a longer one", () => {
+    expect(redactWorkerReason("!".repeat(300))).toBe("!".repeat(300));
+    expect(redactWorkerReason("!".repeat(301))).toBe(`${"!".repeat(300)}...`);
+  });
+
   it("caps worker errors without half a secret", () => {
     const scrubbed = redactWorkerReason(
       `${"!".repeat(150)} ${fill(" ", 1840)} customer@northwind.example`,
@@ -102,6 +108,16 @@ describe("secrets at the telemetry cap", () => {
 
     expect(scrubbed).not.toContain("customer");
     expect(scrubbed).toEndWith("...");
+  });
+});
+
+describe("routes in telemetry", () => {
+  it.each([
+    ["/api/oauth-grants/grant_1", "/api/oauth-grants/:grantId"],
+    ["/api/auth/sso/saml2/sp/acs/peal_ws_1", "/api/auth/sso/saml2/sp/acs/:provider"],
+    ["/v1/WorkspacePosts/ws_1/watch", "/v1/WorkspacePosts/:key/watch"],
+  ])("name no id in %j", (pathname, route) => {
+    expect(normalizeHttpRoute(pathname)).toBe(route);
   });
 });
 

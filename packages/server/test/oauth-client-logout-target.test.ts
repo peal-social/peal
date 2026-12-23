@@ -63,7 +63,7 @@ describe("sign-out address of an OAuth app", () => {
     );
   });
 
-  it.skipIf(postgresUrl === undefined)(
+  it.skipIf(!postgresUrl)(
     "is removed at start from an app registered before",
     async () => {
       const clientId = `client_logout_${String(Date.now())}`;

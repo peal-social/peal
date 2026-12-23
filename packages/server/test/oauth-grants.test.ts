@@ -20,6 +20,7 @@ import {
   PealBetterAuthLive,
   sha256Base64UrlUnpadded,
 } from "../src/auth/EnterpriseAuth.ts";
+import { splitScopes } from "../src/auth/OAuthGrants.ts";
 import { AdCredentialStoreVaultLive, TokenVaultLive } from "../src/auth/TokenVault.ts";
 import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
 import { ServerConfigTest } from "../src/config/ServerConfig.ts";
@@ -453,6 +454,14 @@ const makeHarness = Effect.fn(function* (databaseUrl: string | null) {
 });
 
 type Harness = Effect.Success<ReturnType<typeof makeHarness>>;
+
+describe("scopes of a grant", () => {
+  it("are none for an empty text, and separate words otherwise", () => {
+    expect(splitScopes("")).toEqual([]);
+    expect(splitScopes(" openid  workspace:read ")).toEqual(["openid", "workspace:read"]);
+    expect(splitScopes(["openid"])).toEqual(["openid"]);
+  });
+});
 
 const grantSuite = (
   run: (

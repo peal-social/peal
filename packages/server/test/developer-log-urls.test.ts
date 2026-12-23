@@ -172,7 +172,7 @@ describe("developer log URLs", () => {
     ]);
   });
 
-  it.skipIf(postgresUrl === undefined)(
+  it.skipIf(!postgresUrl)(
     "redacts in PostgreSQL when a log is written, and when an older one is read",
     async () => {
       const workspaceId = `ws_logs_${String(Date.now())}`;
