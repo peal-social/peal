@@ -13,7 +13,7 @@ import { AppRoute } from "../../routes.ts";
 import type { SampleWorkspace } from "../../state/WorkspaceData.ts";
 import { planBadgeLabel } from "../AppHelpers.ts";
 import type { AppModel } from "../handlers/shared.ts";
-import { AppMessage, isLiveMutating } from "../handlers/shared.ts";
+import { AppMessage, isLiveMutating, resolveActiveTikTokCreatorInfo } from "../handlers/shared.ts";
 import { renderSettingsRoute } from "./AppSettingsRouter.ts";
 
 interface WorkspaceRenderContext {
@@ -135,8 +135,10 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
   const { model, workspace } = ctx;
   const composerOpen = model.route._tag === "PublishNew" || model.route._tag === "PublishPost";
 
-  const renderPublishContent = () =>
-    PublishView(h, {
+  const renderPublishContent = () => {
+    const activeTikTok = resolveActiveTikTokCreatorInfo(model, workspace);
+
+    return PublishView(h, {
       activeFilterCategory: model.activeFilterCategory,
       calendarPeriodOffset: model.calendarPeriodOffset,
       calendarRange: model.calendarRange,
@@ -159,6 +161,7 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
           ? { onPickNextQueueSlot: AppMessage.PickedNextQueueSlot() }
           : {}),
         onRemoveXLinksForCloud: AppMessage.RemovedXLinksForCloud(),
+        onRetryTikTokCreatorInfo: AppMessage.RetriedTikTokCreatorInfo(),
         onSaveDraft: AppMessage.SavedComposerPost({ status: "draft" }),
         onSchedulePost: AppMessage.SavedComposerPost({ status: "scheduled" }),
         onSelectPreviewPlatform: (platform) => AppMessage.ChangedPreviewPlatform({ platform }),
@@ -169,9 +172,9 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
         isLiveMode: isLiveMutating(model),
         previewPlatform: model.composerPreviewPlatform,
         savedNotice: model.composerSavedNotice,
-        tiktokCreatorInfo: model.composerTikTokCreatorInfo,
-        tiktokCreatorInfoError: model.composerTikTokCreatorInfoError,
-        tiktokCreatorInfoStatus: model.composerTikTokCreatorInfoStatus,
+        tiktokCreatorInfo: activeTikTok.creatorInfo,
+        tiktokCreatorInfoError: activeTikTok.creatorInfoError,
+        tiktokCreatorInfoStatus: activeTikTok.creatorInfoStatus,
         timeZone: workspace.timezone,
         xLinkPostsBlockedOnCloud: isXLinkPostBlocked({
           billingEnabled: model.serverBillingEnabled ?? workspace.planTier !== "selfHosted",
@@ -240,6 +243,7 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
       useCurrentDate: isLiveMutating(model),
       viewMode: model.publishViewMode,
     });
+  };
 
   const renderOverview = () =>
     OverviewView(h, {

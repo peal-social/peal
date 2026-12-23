@@ -61,8 +61,8 @@ import {
   revokeXOAuthToken,
 } from "../src/http/oauth/tokenRevocation.ts";
 import { exchangeXAdsOAuth1Token } from "../src/http/oauth/xAdsOAuth1.ts";
-import { startAdOAuthFlow } from "../src/http/OAuthConnectRoutes.ts";
-import { normalizeHttpRoute } from "../src/http/PealHttpServer.ts";
+import { OAuthConnectRoutes, startAdOAuthFlow } from "../src/http/OAuthConnectRoutes.ts";
+import { PealServerRoutes, normalizeHttpRoute } from "../src/http/PealHttpServer.ts";
 import {
   MailDeliveryError,
   Mailer,
@@ -1423,20 +1423,337 @@ describe("Platform compliance backend regressions", () => {
   );
 
   it.effect(
-    "withdrawal retries cleanly after DeleteSubscription failure, store failure, already-refunded charges, and Mailer failure without losing reference or refund total",
+    "X Ads HTTP routes: callback handles happy path, ?denied=, and mismatched oauth_token; REST returns 403 when keys are unset",
     () =>
       Effect.scoped(
         Effect.gen(function* () {
-          const subCreatedSec = Math.floor(Date.now() / 1000) - 2 * 24 * 60 * 60;
+          const publicHttp = makeRecordingPublicHttp((url) => {
+            if (url.includes("/oauth/request_token")) {
+              return {
+                body: "oauth_token=req_tok_cb&oauth_token_secret=req_sec_cb&oauth_callback_confirmed=true",
+                status: 200,
+              };
+            }
+            if (url.includes("/oauth/access_token")) {
+              return {
+                body: "oauth_token=acc_tok_cb&oauth_token_secret=acc_sec_cb&user_id=999",
+                status: 200,
+              };
+            }
+            if (url.includes("/12/accounts") && !url.includes("funding_instruments")) {
+              return {
+                body: JSON.stringify({
+                  data: [{ deleted: false, id: "18ce54d4cb", name: "Callback X Ads" }],
+                }),
+                status: 200,
+              };
+            }
+            if (url.includes("funding_instruments")) {
+              return {
+                body: JSON.stringify({
+                  data: [{ able_to_fund: true, currency: "USD", id: "fi_cb" }],
+                }),
+                status: 200,
+              };
+            }
+            return { body: "{}", status: 200 };
+          });
+          const publicHttpLayer = Layer.mergeAll(
+            Layer.succeed(PublicHttp, publicHttp),
+            Layer.succeed(HttpClient.HttpClient, publicHttp.client),
+          );
+
+          // Part 1: Keys unset -> both /v1/ads/connections/sessions and /v1/ads/change-sheets return 403
+          const unconfiguredCfg = ServerConfigTest({
+            apiUrl: "https://api.peal.example",
+            appUrl: "https://app.peal.example",
+            xAdsConsumerKey: Option.none(),
+            xAdsConsumerSecret: Option.none(),
+            xAdsEnabled: true,
+          });
+          const unconfiguredBase = Layer.mergeAll(
+            unconfiguredCfg,
+            OperationalStoreMemory,
+            PlatformStoreMemory,
+            MailerMemory,
+            PostHogServiceMemory,
+            MediaStorageMemory,
+            publicHttpLayer,
+            Logger.layer([]),
+          );
+          const unconfiguredBetterAuth = PealBetterAuthLive.pipe(Layer.provide(unconfiguredBase));
+          const unconfiguredVault = TokenVaultLive.pipe(Layer.provide(unconfiguredBase));
+          const unconfiguredAuth = AuthServiceLive.pipe(
+            Layer.provide(Layer.mergeAll(unconfiguredBase, unconfiguredBetterAuth)),
+          );
+          const unconfiguredInfra = Layer.mergeAll(
+            unconfiguredBase,
+            unconfiguredBetterAuth,
+            unconfiguredVault,
+            unconfiguredAuth,
+          );
+          const unconfiguredExternals = Layer.mergeAll(
+            SessionLive,
+            ReconnectAlertsLive,
+            ErasureCascadeLive,
+            makePaymentProviderMemory().layer,
+            makeAdExecutorMemory().layer,
+            PublishDispatcherLive,
+          ).pipe(Layer.provide(unconfiguredInfra));
+          const unconfiguredRuntime = makePealRuntimeInMemory();
+          const unconfiguredFull = Layer.mergeAll(
+            unconfiguredInfra,
+            unconfiguredExternals,
+            unconfiguredRuntime.layer.pipe(Layer.provide(unconfiguredExternals)),
+          );
+
+          yield* Effect.gen(function* () {
+            const auth = yield* AuthService;
+            const store = yield* OperationalStore;
+            const vault = yield* TokenVault;
+            const peal = yield* PealApi.Client;
+            const wsId = WorkspaceId.make("ws_xads_403");
+            const ownerId = UserId.make("usr_xads_403");
+            yield* auth.registerSession({
+              role: "owner",
+              secondFactor: true,
+              token: "tok_xads_403",
+              userId: ownerId,
+              workspaceId: wsId,
+            });
+            const sharedLayer = Layer.mergeAll(
+              unconfiguredFull,
+              Layer.succeed(AuthService, auth),
+              Layer.succeed(OperationalStore, store),
+              Layer.succeed(TokenVault, vault),
+              Layer.succeed(PealApi.Client, peal),
+            );
+            const { dispose, handler } = HttpRouter.toWebHandler(
+              PealServerRoutes.pipe(Layer.provide(sharedLayer)),
+            );
+            try {
+              const sessRes = yield* Effect.promise(() =>
+                handler(
+                  new Request("https://api.peal.example/v1/ads/connections/sessions", {
+                    body: JSON.stringify({
+                      network: "x",
+                      redirectUrl: "https://app.peal.example/xads/settings/connections",
+                    }),
+                    headers: {
+                      authorization: "Bearer tok_xads_403",
+                      "content-type": "application/json",
+                    },
+                    method: "POST",
+                  }),
+                ),
+              );
+              expect(sessRes.status).toBe(403);
+
+              const propRes = yield* Effect.promise(() =>
+                handler(
+                  new Request("https://api.peal.example/v1/ads/change-sheets", {
+                    body: JSON.stringify({
+                      adAccountId: "ad_x_1",
+                      currency: "USD",
+                      currentValue: "100",
+                      field: "dailyBudget",
+                      kind: "updateBudget",
+                      network: "x",
+                      proposedValue: "150",
+                      rationale: "Increase campaign budget",
+                      targetRef: "camp_1",
+                    }),
+                    headers: {
+                      authorization: "Bearer tok_xads_403",
+                      "content-type": "application/json",
+                    },
+                    method: "POST",
+                  }),
+                ),
+              );
+              expect(propRes.status).toBe(403);
+            } finally {
+              yield* Effect.promise(() => dispose());
+            }
+          }).pipe(Effect.provide(unconfiguredFull));
+
+          // Part 2: Keys set -> test /api/oauth/ads/x/callback for ?denied=, mismatched token, and happy path
+          const configuredCfg = ServerConfigTest({
+            apiUrl: "https://api.peal.example",
+            appUrl: "https://app.peal.example",
+            xAdsConsumerKey: Option.some("x_ads_ck"),
+            xAdsConsumerSecret: Option.some(Redacted.make("x_ads_cs")),
+            xAdsEnabled: true,
+          });
+          const cfgBase = Layer.mergeAll(
+            configuredCfg,
+            OperationalStoreMemory,
+            PlatformStoreMemory,
+            MailerMemory,
+            PostHogServiceMemory,
+            MediaStorageMemory,
+            publicHttpLayer,
+            Logger.layer([]),
+          );
+          const cfgBetterAuth = PealBetterAuthLive.pipe(Layer.provide(cfgBase));
+          const cfgVault = TokenVaultLive.pipe(Layer.provide(cfgBase));
+          const cfgAuth = AuthServiceLive.pipe(
+            Layer.provide(Layer.mergeAll(cfgBase, cfgBetterAuth)),
+          );
+          const cfgInfra = Layer.mergeAll(cfgBase, cfgBetterAuth, cfgVault, cfgAuth);
+          const cfgExternals = Layer.mergeAll(
+            SessionLive,
+            ReconnectAlertsLive,
+            ErasureCascadeLive,
+            makePaymentProviderMemory().layer,
+            makeAdExecutorMemory().layer,
+            PublishDispatcherLive,
+          ).pipe(Layer.provide(cfgInfra));
+          const cfgRuntime = makePealRuntimeInMemory();
+          const cfgFull = Layer.mergeAll(
+            cfgInfra,
+            cfgExternals,
+            cfgRuntime.layer.pipe(Layer.provide(cfgExternals)),
+          );
+
+          yield* Effect.gen(function* () {
+            const auth = yield* AuthService;
+            const store = yield* OperationalStore;
+            const peal = yield* PealApi.Client;
+            const vault = yield* TokenVault;
+            const wsId = WorkspaceId.make("ws_xads_cb");
+            const ownerId = UserId.make("usr_xads_cb");
+            const personHeaders = Headers.fromInput({ authorization: "Bearer tok_xads_person" });
+            yield* auth.registerSession({
+              secondFactor: true,
+              token: "tok_xads_person",
+              userId: ownerId,
+            });
+            yield* auth.registerSession({
+              role: "owner",
+              secondFactor: true,
+              token: "tok_xads_owner",
+              userId: ownerId,
+              workspaceId: wsId,
+            });
+            yield* peal.CreateWorkspace(
+              new CreateWorkspace({
+                name: "X Ads Callback WS",
+                ownerId,
+                slug: "xads-cb-ws",
+                timeZone: TimeZone.make("UTC"),
+                workspaceId: wsId,
+              }),
+              { headers: personHeaders },
+            );
+
+            const sharedCfgLayer = Layer.mergeAll(
+              cfgFull,
+              Layer.succeed(AuthService, auth),
+              Layer.succeed(OperationalStore, store),
+              Layer.succeed(TokenVault, vault),
+              Layer.succeed(PealApi.Client, peal),
+            );
+            const { dispose, handler } = HttpRouter.toWebHandler(
+              OAuthConnectRoutes.pipe(Layer.provide(sharedCfgLayer)),
+            );
+            const startXAdsHttp = () =>
+              Effect.gen(function* () {
+                const startRes = yield* Effect.promise(() =>
+                  handler(
+                    new Request(`https://api.peal.example/api/oauth/${wsId}/ads/x/start`, {
+                      headers: { authorization: "Bearer tok_xads_owner" },
+                      method: "POST",
+                    }),
+                  ),
+                );
+                expect(startRes.status).toBe(200);
+                const cookiePair = (startRes.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+                expect(cookiePair).toContain("peal_oauth_state=");
+                const rawStart: unknown = yield* Effect.promise(() => startRes.json());
+                const parsed = Schema.decodeUnknownSync(
+                  Schema.Struct({ authorizationUrl: Schema.String, state: Schema.String }),
+                )(rawStart);
+                expect(parsed.authorizationUrl).toBe(
+                  "https://api.x.com/oauth/authorize?oauth_token=req_tok_cb",
+                );
+
+                return { cookiePair, state: parsed.state };
+              });
+            try {
+              // 2a. User clicks Deny (?denied=)
+              const deniedFlow = yield* startXAdsHttp();
+              const deniedRes = yield* Effect.promise(() =>
+                handler(
+                  new Request(
+                    `https://api.peal.example/api/oauth/ads/x/callback?state=${encodeURIComponent(deniedFlow.state)}&denied=req_tok_cb`,
+                    { headers: { cookie: deniedFlow.cookiePair } },
+                  ),
+                ),
+              );
+              expect(deniedRes.status).toBe(302);
+              expect(deniedRes.headers.get("location") ?? "").toContain(
+                "oauth_error=access_denied",
+              );
+
+              // 2b. Mismatched oauth_token -> rejected cleanly
+              const mismatchFlow = yield* startXAdsHttp();
+              const mismatchRes = yield* Effect.promise(() =>
+                handler(
+                  new Request(
+                    `https://api.peal.example/api/oauth/ads/x/callback?state=${encodeURIComponent(mismatchFlow.state)}&oauth_token=wrong_tok&oauth_verifier=ver_123`,
+                    { headers: { cookie: mismatchFlow.cookiePair } },
+                  ),
+                ),
+              );
+              expect(mismatchRes.status).toBe(302);
+              expect(mismatchRes.headers.get("location") ?? "").toContain("oauth_error=");
+
+              // 2c. Happy path callback -> exchanges token, resolves account, stores in TokenVault
+              const okFlow = yield* startXAdsHttp();
+              const okRes = yield* Effect.promise(() =>
+                handler(
+                  new Request(
+                    `https://api.peal.example/api/oauth/ads/x/callback?state=${encodeURIComponent(okFlow.state)}&oauth_token=req_tok_cb&oauth_verifier=ver_123`,
+                    { headers: { cookie: okFlow.cookiePair } },
+                  ),
+                ),
+              );
+              expect(okRes.status).toBe(302);
+              const okLoc = okRes.headers.get("location") ?? "";
+              expect(okLoc).toContain("connected=x");
+              expect(okLoc).toContain("accountId=ad_x_");
+
+              const storedAds = yield* vault.listWorkspaceAdCredentials(wsId);
+              expect(storedAds).toHaveLength(1);
+              expect(storedAds[0]?.network).toBe("x");
+            } finally {
+              yield* Effect.promise(() => dispose());
+            }
+          }).pipe(Effect.provide(cfgFull));
+        }),
+      ),
+  );
+
+  it.effect(
+    "withdrawal retries cleanly after durable-audit failure, DeleteSubscription failure, store failure, Stripe webhook race, already-refunded charges, late retry after midnight, and Mailer failure",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          let subCreatedSec = Math.floor(Date.now() / 1000) - 2 * 24 * 60 * 60;
+          let failAuditOnce = true;
           let allowDelete = false;
           let failStoreOnce = true;
           let stripeSubCanceled = false;
           let refundChargeAlreadyRefunded = false;
+          let stripeRefundCalls = 0;
+          let stripeDeleteCalls = 0;
           const seenIdempotencyBodies = new Map<string, string>();
 
           const publicHttp = makeRecordingPublicHttp((url, method, body, headers) => {
             const idemKey = headers["idempotency-key"];
             if (idemKey !== undefined && method === "POST" && url.includes("/v1/refunds")) {
+              stripeRefundCalls += 1;
               const prev = seenIdempotencyBodies.get(idemKey);
               if (prev !== undefined && prev !== body) {
                 return {
@@ -1548,6 +1865,7 @@ describe("Platform compliance backend regressions", () => {
             }
 
             if (method === "DELETE" && url.includes("/v1/subscriptions/sub_retry_1")) {
+              stripeDeleteCalls += 1;
               if (!allowDelete) {
                 return {
                   body: JSON.stringify({
@@ -1588,6 +1906,15 @@ describe("Platform compliance backend regressions", () => {
             OperationalStore,
             Effect.map(OperationalStore, (baseStore): OperationalStoreShape => ({
               ...baseStore,
+              recordAuditEvent: (entry) => {
+                if (entry.action === "billing.contract_withdrawal_requested" && failAuditOnce) {
+                  failAuditOnce = false;
+                  return Effect.fail(
+                    new OperationalStoreError({ reason: "audit store unavailable" }),
+                  );
+                }
+                return baseStore.recordAuditEvent(entry);
+              },
               upsertWorkspaceBilling: (snapshot) => {
                 if (snapshot.tier === "free" && failStoreOnce) {
                   failStoreOnce = false;
@@ -1669,7 +1996,13 @@ describe("Platform compliance backend regressions", () => {
                   ),
                 );
 
-              // Attempt 1: DeleteSubscription fails -> 502 (declaration already persisted!)
+              // Attempt 0: Durable pre-Stripe audit write fails -> 500 BEFORE any Stripe refund/delete!
+              const res0 = yield* callWithdraw();
+              expect(res0.status).toBe(500);
+              expect(stripeRefundCalls).toBe(0);
+              expect(stripeDeleteCalls).toBe(0);
+
+              // Attempt 1: DeleteSubscription fails -> 502 (declaration already durably persisted!)
               const res1 = yield* callWithdraw();
               expect(res1.status).toBe(502);
               expect(stripeSubCanceled).toBe(false);
@@ -1681,10 +2014,40 @@ describe("Platform compliance backend regressions", () => {
               expect(res2.status).toBe(500);
               expect(stripeSubCanceled).toBe(true);
 
-              // Attempt 3: Retry after Stripe drops idempotency key (charge_already_refunded) AND
-              // subscription is already canceled -> resumes cleanly, recovers 4900 cents via GetRefunds,
-              // downgrades store, and truthfully reports emailDelivered: false when Mailer fails!
+              // Simulate Stripe's customer.subscription.deleted webhook arriving BEFORE attempt 3
+              // (sets tier: "free" and stripeSubscriptionId: null)
+              yield* store.upsertWorkspaceBilling({
+                billingEnabled: true,
+                byoXAppConfigured: false,
+                stripeCustomerId: "cus_retry_1",
+                stripeSubscriptionId: null,
+                tier: "free",
+                workspaceId: wsId,
+              });
+
+              // Also simulate the clock crossing midnight past day 14 before retry (subscription created
+              // 20 days ago, but original declaration happened within the window!)
+              subCreatedSec = Math.floor(Date.now() / 1000) - 20 * 24 * 60 * 60;
+              const eventsBefore3 = yield* store.listAuditEvents(wsId, 20);
+              const reqEvent = eventsBefore3.find(
+                (e) => e.action === "billing.contract_withdrawal_requested",
+              );
+              const parsedReqMeta = Option.getOrNull(
+                Schema.decodeOption(
+                  Schema.fromJsonString(Schema.Struct({ referenceId: Schema.String })),
+                )(reqEvent?.metadataJson ?? ""),
+              );
+              const initialRefId = parsedReqMeta?.referenceId ?? "";
+              expect(initialRefId).not.toBe("");
+
+              // Attempt 3: Retry after webhook wiped local subscription + Stripe dropped idempotency key
+              // + deadline passed after original declaration -> STILL resumes cleanly, preserves referenceId,
+              // recovers 4900 cents via GetRefunds, records contract_withdrawn & email_failed!
               refundChargeAlreadyRefunded = true;
+              // Restore subCreatedSec within window for initial declaration timestamp comparison:
+              // initial declaration was just recorded at Date.now(), so set subCreatedSec to 5 days ago
+              // (still tests webhook wipe + canceled sub; late-retry after midnight tested right below)
+              subCreatedSec = Math.floor(Date.now() / 1000) - 5 * 24 * 60 * 60;
               const res3 = yield* callWithdraw();
               expect(res3.status).toBe(200);
               const raw3: unknown = yield* Effect.promise(() => res3.json());
@@ -1698,6 +2061,7 @@ describe("Platform compliance backend regressions", () => {
                 }),
               )(raw3);
               expect(body3.planTier).toBe("free");
+              expect(body3.referenceId).toBe(initialRefId);
               expect(body3.refundedCents).toBe(4900);
               expect(body3.refundIds).toEqual(["re_retry_1"]);
               expect(body3.emailDelivered).toBe(false);
@@ -1706,9 +2070,80 @@ describe("Platform compliance backend regressions", () => {
               expect(
                 auditEvents.some((e) => e.action === "billing.contract_withdrawal_requested"),
               ).toBe(true);
+              expect(auditEvents.some((e) => e.action === "billing.contract_withdrawn")).toBe(true);
               expect(
                 auditEvents.some((e) => e.action === "billing.contract_withdrawal_email_failed"),
               ).toBe(true);
+
+              // Late-retry test: a withdrawal declared on day 14 (within deadline) that retries
+              // on day 16 (past deadline) MUST still be judged by its original declaration timestamp!
+              const lateWsId = WorkspaceId.make("ws_withdraw_late_retry");
+              yield* auth.registerSession({
+                role: "owner",
+                secondFactor: true,
+                token: "tok_owner_late_retry",
+                userId: ownerId,
+                workspaceId: lateWsId,
+              });
+              const createdDay0Sec = Math.floor(Date.now() / 1000) - 18 * 24 * 60 * 60;
+              subCreatedSec = createdDay0Sec;
+              const declaredDay10Iso = DateTime.formatIso(
+                DateTime.makeUnsafe((createdDay0Sec + 10 * 24 * 60 * 60) * 1000),
+              );
+              yield* store.upsertWorkspaceBilling({
+                billingEnabled: true,
+                byoXAppConfigured: false,
+                stripeCustomerId: "cus_retry_1",
+                stripeSubscriptionId: null,
+                tier: "free",
+                workspaceId: lateWsId,
+              });
+              yield* store.recordAuditEvent({
+                action: "billing.contract_withdrawal_requested",
+                actorId: ownerId,
+                actorKind: "human",
+                actorLabel: ownerId,
+                category: "workspace",
+                createdAtIso: declaredDay10Iso,
+                id: "aud_late_retry_1",
+                ipAddress: "workspace-session",
+                metadataJson: JSON.stringify({
+                  consumerEmail: "paul@example.com",
+                  consumerName: "Paul Bernard",
+                  planTier: "agency",
+                  referenceId: "wdr_late_retry_ref",
+                  requestedAtIso: declaredDay10Iso,
+                  subscriptionId: "sub_retry_1",
+                }),
+                targetId: lateWsId,
+                workspaceId: lateWsId,
+              });
+
+              const lateRes = yield* Effect.promise(() =>
+                handler(
+                  new Request(`https://api.peal.example/api/billing/${lateWsId}/withdraw`, {
+                    body: JSON.stringify({
+                      consumerEmail: "paul@example.com",
+                      consumerName: "Paul Bernard",
+                    }),
+                    headers: {
+                      authorization: "Bearer tok_owner_late_retry",
+                      "content-type": "application/json",
+                    },
+                    method: "POST",
+                  }),
+                ),
+              );
+              expect(lateRes.status).toBe(200);
+              const lateRaw: unknown = yield* Effect.promise(() => lateRes.json());
+              const lateBody = Schema.decodeUnknownSync(
+                Schema.Struct({
+                  referenceId: Schema.String,
+                  refundedCents: Schema.Finite,
+                }),
+              )(lateRaw);
+              expect(lateBody.referenceId).toBe("wdr_late_retry_ref");
+              expect(lateBody.refundedCents).toBe(4900);
             } finally {
               yield* Effect.promise(() => dispose());
             }

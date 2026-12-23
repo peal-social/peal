@@ -110,6 +110,20 @@ const toConnectSessionDto = (session: ConnectSessionRecord): typeof ConnectSessi
   updatedAt: session.updatedAt,
 });
 
+const makeXAdsDisabledError = (xAdsEnabled: boolean) =>
+  new ApiForbiddenError({
+    error: {
+      code: "FEATURE_DISABLED",
+      hint: xAdsEnabled
+        ? "Set X_ADS_CONSUMER_KEY and X_ADS_CONSUMER_SECRET to enable X Ads."
+        : "Set X_ADS_ENABLED=true with approved X Ads partner credentials to enable X Ads.",
+      message: xAdsEnabled
+        ? "X Ads v12 is not configured on this deployment."
+        : "X Ads v12 is disabled on this deployment.",
+      retryable: false,
+    },
+  });
+
 const mapBlueskyConnectError = (err: BlueskyConnectFlowError) =>
   Match.value(err).pipe(
     Match.when(
@@ -2926,18 +2940,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
           });
 
           if (payload.network === "x" && resolveAdAppCredentials(config, "x") === null) {
-            return yield* new ApiForbiddenError({
-              error: {
-                code: "FEATURE_DISABLED",
-                hint: config.xAdsEnabled
-                  ? "Set X_ADS_CONSUMER_KEY and X_ADS_CONSUMER_SECRET to enable X Ads."
-                  : "Set X_ADS_ENABLED=true with approved X Ads partner credentials to enable X Ads.",
-                message: config.xAdsEnabled
-                  ? "X Ads v12 is not configured on this deployment."
-                  : "X Ads v12 is disabled on this deployment.",
-                retryable: false,
-              },
-            });
+            return yield* makeXAdsDisabledError(config.xAdsEnabled);
           }
 
           if (payload.network === "tiktok" && resolveAdAppCredentials(config, "tiktok") === null) {
@@ -3146,14 +3149,8 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             requiredCapability: "ads:propose",
           });
 
-          if (payload.network === "x" && !config.xAdsEnabled) {
-            return yield* new ApiForbiddenError({
-              error: {
-                code: "FEATURE_DISABLED",
-                message: "X Ads v12 is disabled on this deployment.",
-                retryable: false,
-              },
-            });
+          if (payload.network === "x" && resolveAdAppCredentials(config, "x") === null) {
+            return yield* makeXAdsDisabledError(config.xAdsEnabled);
           }
 
           return yield* withIdempotency(

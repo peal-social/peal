@@ -46,7 +46,11 @@ import {
 } from "../../state/WorkspaceData.ts";
 import { AnalyticsConsent } from "../../telemetry/AnalyticsConsent.ts";
 import { groupAppWorkspace } from "../../telemetry/PostHogClient.ts";
-import { HydrateWorkspaceCommand, LoadBrowserSessionCommand } from "../AppCommands.ts";
+import {
+  HydrateWorkspaceCommand,
+  LoadBrowserSessionCommand,
+  LoadTikTokCreatorInfoCommand,
+} from "../AppCommands.ts";
 import {
   activeWorkspaceOf,
   derivePostTitle,
@@ -582,6 +586,7 @@ export const AppMessage = UiSchema.TaggedEnum({
     decision: Schema.Literals(["approved", "changesRequested"]),
     postId: Schema.String,
   },
+  RetriedTikTokCreatorInfo: {},
   RevokedAllOtherSessions: {},
   RevokedApiKey: { keyId: Schema.String },
   RevokedConnectLink: { connectLinkId: Schema.String },
@@ -645,6 +650,7 @@ export const AppMessage = UiSchema.TaggedEnum({
     creatorInfo: Schema.NullOr(TikTokCreatorInfoSchema),
     error: Schema.optional(Schema.NullOr(Schema.String)),
     ok: Schema.optional(Schema.Boolean),
+    socialAccountId: Schema.optional(Schema.String),
     workspaceId: Schema.String,
   },
   ToggledAccountOAuthProvider: { provider: Schema.Literals(["google", "github"]) },
@@ -770,6 +776,7 @@ export const AppModel = Schema.Struct({
   composerPreviewPlatform: Schema.NullOr(SocialPlatform),
   composerSavedNotice: Schema.NullOr(Schema.String),
   composerTikTokCreatorInfo: Schema.NullOr(TikTokCreatorInfoSchema),
+  composerTikTokCreatorInfoAccountId: Schema.NullOr(Schema.String),
   composerTikTokCreatorInfoError: Schema.NullOr(Schema.String),
   composerTikTokCreatorInfoStatus: Schema.Literals(["idle", "loading", "loaded", "error"]),
   connectionsDisplayProps: Schema.Array(Schema.String),
@@ -915,6 +922,148 @@ export type AppUpdate<Tag extends AppMessage["_tag"]> = Component.Update<
 >;
 
 export type AppMsg<Tag extends AppMessage["_tag"]> = Extract<AppMessage, { readonly _tag: Tag }>;
+
+export const resetTikTokCreatorInfoPatch = {
+  composerTikTokCreatorInfo: null,
+  composerTikTokCreatorInfoAccountId: null,
+  composerTikTokCreatorInfoError: null,
+  composerTikTokCreatorInfoStatus: "idle" as const,
+};
+
+/**
+ * Resolves the active TikTok creator info strictly scoped to the active workspace's connected
+ * TikTok account ID so creator settings can never leak across workspaces or accounts.
+ */
+export const resolveActiveTikTokCreatorInfo = (
+  model: {
+    readonly composerTikTokCreatorInfo: typeof TikTokCreatorInfoSchema.Type | null;
+    readonly composerTikTokCreatorInfoAccountId: string | null;
+    readonly composerTikTokCreatorInfoError: string | null;
+    readonly composerTikTokCreatorInfoStatus: "idle" | "loading" | "loaded" | "error";
+  },
+  workspace: SampleWorkspace,
+) => {
+  const activeTikTokId = workspace.connections.find((c) => c.platform === "tiktok")?.id ?? null;
+  if (activeTikTokId === null || model.composerTikTokCreatorInfoAccountId !== activeTikTokId) {
+    return {
+      creatorInfo: null,
+      creatorInfoError: null,
+      creatorInfoStatus: "idle" as const,
+    };
+  }
+
+  return {
+    creatorInfo: model.composerTikTokCreatorInfo,
+    creatorInfoError: model.composerTikTokCreatorInfoError,
+    creatorInfoStatus: model.composerTikTokCreatorInfoStatus,
+  };
+};
+
+/**
+ * Single helper coordinating TikTok `creator_info` hydration and reset across every path that
+ * activates a live draft (new post, open post, route change, session/workspace hydration,
+ * workspace switch, media attach, platform toggle, and explicit retry).
+ */
+export const prepareTikTokCreatorInfoForDraft = (
+  model: {
+    readonly composerTikTokCreatorInfoAccountId: string | null;
+    readonly composerTikTokCreatorInfoStatus: "idle" | "loading" | "loaded" | "error";
+    readonly isDemoMode: boolean;
+  },
+  workspace: SampleWorkspace,
+  draft: ComposerDraft,
+  options?: {
+    readonly forceReload?: boolean;
+    readonly isLiveOverride?: boolean;
+  },
+) => {
+  const tiktokConn = workspace.connections.find((c) => c.platform === "tiktok");
+  const isLive = options?.isLiveOverride ?? isLiveMutating(model);
+
+  if (!draft.platforms.includes("tiktok") || tiktokConn === undefined || !isLive) {
+    return {
+      cmd: null,
+      patch: resetTikTokCreatorInfoPatch,
+    };
+  }
+
+  const sameAccount = model.composerTikTokCreatorInfoAccountId === tiktokConn.id;
+  if (
+    options?.forceReload !== true &&
+    sameAccount &&
+    (model.composerTikTokCreatorInfoStatus === "loaded" ||
+      model.composerTikTokCreatorInfoStatus === "loading")
+  ) {
+    return {
+      cmd: null,
+      patch: {},
+    };
+  }
+
+  const cmd = LoadTikTokCreatorInfoCommand.make({
+    socialAccountId: tiktokConn.id,
+    workspaceId: workspace.id,
+  }).pipe(
+    Command.map((res) =>
+      AppMessage.TikTokCreatorInfoLoaded({
+        creatorInfo: res.ok ? res.data.creatorInfo : null,
+        error: res.ok ? null : res.error,
+        ok: res.ok,
+        socialAccountId: tiktokConn.id,
+        workspaceId: workspace.id,
+      }),
+    ),
+  );
+
+  return {
+    cmd,
+    patch: {
+      composerTikTokCreatorInfo: null,
+      composerTikTokCreatorInfoAccountId: tiktokConn.id,
+      composerTikTokCreatorInfoError: null,
+      composerTikTokCreatorInfoStatus: "loading" as const,
+    },
+  };
+};
+
+export const resolveMatchingActiveTikTokAccountId = (
+  model: { readonly isDemoMode: boolean; readonly snapshot: WorkspaceSnapshot },
+  workspaceId: string,
+  socialAccountId: string | undefined,
+): string | null => {
+  if (!isTargetWorkspaceActive(model, workspaceId)) {
+    return null;
+  }
+  const activeTikTokId =
+    activeWorkspaceOf(model.snapshot).connections.find((conn) => conn.platform === "tiktok")?.id ??
+    null;
+  if (
+    activeTikTokId === null ||
+    (socialAccountId !== undefined && socialAccountId !== activeTikTokId)
+  ) {
+    return null;
+  }
+
+  return activeTikTokId;
+};
+
+export const maybePrepareTikTokCreatorInfoForDraft = (
+  enabled: boolean,
+  model: {
+    readonly composerTikTokCreatorInfoAccountId: string | null;
+    readonly composerTikTokCreatorInfoStatus: "idle" | "loading" | "loaded" | "error";
+    readonly isDemoMode: boolean;
+  },
+  workspace: SampleWorkspace,
+  draft: ComposerDraft,
+  options?: {
+    readonly forceReload?: boolean;
+    readonly isLiveOverride?: boolean;
+  },
+) =>
+  enabled
+    ? prepareTikTokCreatorInfoForDraft(model, workspace, draft, options)
+    : { cmd: null, patch: {} };
 
 export const isLiveMutating = (model: { readonly isDemoMode: boolean }): boolean =>
   isLiveBrowserSession() && !model.isDemoMode;
@@ -1633,6 +1782,7 @@ export const resetSessionStatePatch = (model: AppModel) => ({
   composerPreviewPlatform: null,
   composerSavedNotice: null,
   composerTikTokCreatorInfo: null,
+  composerTikTokCreatorInfoAccountId: null,
   composerTikTokCreatorInfoError: null,
   composerTikTokCreatorInfoStatus: "idle" as const,
   copiedFieldId: null,

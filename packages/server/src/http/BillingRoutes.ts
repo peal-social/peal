@@ -36,6 +36,7 @@ import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
 import {
+  randomTokenHex,
   readBoundedJsonBody,
   recordOwnerAudit,
   requireHumanOwnerActor,
@@ -329,18 +330,198 @@ const resolvePaidSubscriptionForWithdrawal = (
   return { billing, currentPlanTier: billing.tier, existingSubscriptionId };
 };
 
-const verifyEligibleWithdrawalSubscription = (input: {
-  readonly nowMs: number;
-  readonly publicHttp: PublicHttp["Service"];
-  readonly store: OperationalStore["Service"];
-  readonly stripeCredsLayer: Layer.Layer<StripeCredentials.Credentials>;
-  readonly workspaceId: string;
-}) =>
-  Effect.gen(function* () {
-    const rawBilling = yield* loadWorkspaceBillingOr500(input.store, input.workspaceId);
-    const active = resolvePaidSubscriptionForWithdrawal(rawBilling);
+interface PendingWithdrawalRecord {
+  readonly planTier: string;
+  readonly referenceId: string;
+  readonly requestedAtIso: string;
+  readonly requestedAtMs: number;
+  readonly subscriptionId: string;
+}
 
-    if (active === null) {
+const WithdrawalAuditMetaJsonSchema = Schema.fromJsonString(
+  Schema.Struct({
+    planTier: Schema.optional(Schema.String),
+    referenceId: Schema.optional(Schema.String),
+    requestedAtIso: Schema.optional(Schema.String),
+    subscriptionId: Schema.optional(Schema.String),
+  }),
+);
+
+const WithdrawalDeclarationJsonSchema = Schema.fromJsonString(
+  Schema.Struct({
+    consumerEmail: Schema.String,
+    consumerName: Schema.String,
+    planTier: Schema.String,
+    referenceId: Schema.String,
+    requestedAtIso: Schema.String,
+    subscriptionId: Schema.String,
+  }),
+);
+
+const decodeWithdrawalAuditMeta = (metadataJson: string) =>
+  Option.getOrNull(Schema.decodeOption(WithdrawalAuditMetaJsonSchema)(metadataJson));
+
+const collectCompletedWithdrawalRefs = (
+  events: readonly { readonly action: string; readonly metadataJson: string }[],
+): ReadonlySet<string> => {
+  const completedRefs = new Set<string>();
+  for (const ev of events) {
+    if (ev.action !== "billing.contract_withdrawn") {
+      continue;
+    }
+    const ref = decodeWithdrawalAuditMeta(ev.metadataJson)?.referenceId ?? "";
+    if (ref.length > 0) {
+      completedRefs.add(ref);
+    }
+  }
+
+  return completedRefs;
+};
+
+const toPendingWithdrawalRecord = (
+  ev: { readonly action: string; readonly createdAtIso: string; readonly metadataJson: string },
+  completedRefs: ReadonlySet<string>,
+): PendingWithdrawalRecord | null => {
+  if (ev.action !== "billing.contract_withdrawal_requested") {
+    return null;
+  }
+  const meta = decodeWithdrawalAuditMeta(ev.metadataJson);
+  const referenceId = meta?.referenceId ?? "";
+  const subscriptionId = meta?.subscriptionId ?? "";
+  if (referenceId.length === 0 || subscriptionId.length === 0 || completedRefs.has(referenceId)) {
+    return null;
+  }
+  const requestedAtIso = meta?.requestedAtIso ?? ev.createdAtIso;
+  const parsedDt = Option.orElse(DateTime.make(requestedAtIso), () =>
+    DateTime.make(ev.createdAtIso),
+  );
+
+  return {
+    planTier: meta?.planTier ?? "pro",
+    referenceId,
+    requestedAtIso,
+    requestedAtMs: Option.isSome(parsedDt) ? DateTime.toEpochMillis(parsedDt.value) : 0,
+    subscriptionId,
+  };
+};
+
+const findPendingWithdrawalRequest = (
+  store: OperationalStore["Service"],
+  workspaceId: string,
+): Effect.Effect<PendingWithdrawalRecord | null, HttpServerResponse.HttpServerResponse> =>
+  Effect.gen(function* () {
+    const events = yield* store
+      .listAuditEvents(workspaceId, 50)
+      .pipe(
+        Effect.mapError((err) =>
+          HttpServerResponse.jsonUnsafe(
+            { error: `Failed to inspect pending withdrawal records: ${err.reason}` },
+            { status: 500 },
+          ),
+        ),
+      );
+    const completedRefs = collectCompletedWithdrawalRefs(events);
+    for (const ev of events) {
+      const pending = toPendingWithdrawalRecord(ev, completedRefs);
+      if (pending !== null) {
+        return pending;
+      }
+    }
+
+    return null;
+  });
+
+const recordDurableWithdrawalDeclaration = (input: {
+  readonly consumerEmail: string;
+  readonly consumerName: string;
+  readonly planTier: string;
+  readonly referenceId: string;
+  readonly requestedAtIso: string;
+  readonly store: OperationalStore["Service"];
+  readonly subscriptionId: string;
+  readonly userId: string;
+  readonly workspaceId: string;
+}): Effect.Effect<void, HttpServerResponse.HttpServerResponse> =>
+  Effect.gen(function* () {
+    const metadataJson = yield* Schema.encodeEffect(WithdrawalDeclarationJsonSchema)({
+      consumerEmail: input.consumerEmail,
+      consumerName: input.consumerName,
+      planTier: input.planTier,
+      referenceId: input.referenceId,
+      requestedAtIso: input.requestedAtIso,
+      subscriptionId: input.subscriptionId,
+    }).pipe(Effect.orElseSucceed(() => "{}"));
+
+    yield* input.store
+      .recordAuditEvent({
+        action: "billing.contract_withdrawal_requested",
+        actorId: input.userId,
+        actorKind: "human",
+        actorLabel: input.userId,
+        category: "workspace",
+        createdAtIso: input.requestedAtIso,
+        id: `aud_${randomTokenHex(10)}`,
+        ipAddress: "workspace-session",
+        metadataJson,
+        targetId: input.workspaceId,
+        workspaceId: input.workspaceId,
+      })
+      .pipe(
+        Effect.mapError((err) =>
+          HttpServerResponse.jsonUnsafe(
+            { error: `Failed to record withdrawal declaration: ${err.reason}` },
+            { status: 500 },
+          ),
+        ),
+      );
+  });
+
+const makeFallbackFreeBilling = (workspaceId: string): WorkspaceBillingSnapshot => ({
+  billingEnabled: true,
+  byoXAppConfigured: false,
+  stripeCustomerId: null,
+  stripeSubscriptionId: null,
+  tier: "free",
+  workspaceId,
+});
+
+const resolveWithdrawalTarget = (input: {
+  readonly nowMs: number;
+  readonly nowIso: string;
+  readonly pending: PendingWithdrawalRecord | null;
+  readonly preBilling: WorkspaceBillingSnapshot | null;
+  readonly workspaceId: string;
+}): Effect.Effect<
+  {
+    readonly billing: WorkspaceBillingSnapshot;
+    readonly currentPlanTier: string;
+    readonly declarationAtIso: string;
+    readonly declarationTimeMs: number;
+    readonly existingSubscriptionId: string;
+    readonly hasExistingPending: boolean;
+    readonly referenceId: string;
+  },
+  HttpServerResponse.HttpServerResponse
+> =>
+  Effect.gen(function* () {
+    const active = resolvePaidSubscriptionForWithdrawal(input.preBilling);
+    if (active !== null) {
+      const referenceId = `wdr_${(yield* sha256Hex(`withdraw:${input.workspaceId}:${active.existingSubscriptionId}`)).slice(0, 16)}`;
+      const matchingPending =
+        input.pending?.subscriptionId === active.existingSubscriptionId ? input.pending : null;
+
+      return {
+        billing: active.billing,
+        currentPlanTier: active.currentPlanTier,
+        declarationAtIso: matchingPending?.requestedAtIso ?? input.nowIso,
+        declarationTimeMs: matchingPending?.requestedAtMs ?? input.nowMs,
+        existingSubscriptionId: active.existingSubscriptionId,
+        hasExistingPending: matchingPending !== null,
+        referenceId,
+      };
+    }
+
+    if (input.pending === null) {
       return yield* Effect.fail(
         HttpServerResponse.jsonUnsafe(
           { error: "No active paid subscription exists for this workspace" },
@@ -349,9 +530,26 @@ const verifyEligibleWithdrawalSubscription = (input: {
       );
     }
 
-    const { billing, currentPlanTier, existingSubscriptionId } = active;
+    return {
+      billing: input.preBilling ?? makeFallbackFreeBilling(input.workspaceId),
+      currentPlanTier: input.pending.planTier,
+      declarationAtIso: input.pending.requestedAtIso,
+      declarationTimeMs: input.pending.requestedAtMs,
+      existingSubscriptionId: input.pending.subscriptionId,
+      hasExistingPending: true,
+      referenceId: input.pending.referenceId,
+    };
+  });
+
+const verifyEligibleWithdrawalSubscription = (input: {
+  readonly declarationTimeMs: number;
+  readonly existingSubscriptionId: string;
+  readonly publicHttp: PublicHttp["Service"];
+  readonly stripeCredsLayer: Layer.Layer<StripeCredentials.Credentials>;
+}) =>
+  Effect.gen(function* () {
     const existingSub = yield* GetSubscription({
-      subscription_exposed_id: existingSubscriptionId,
+      subscription_exposed_id: input.existingSubscriptionId,
     }).pipe(
       Effect.provide(input.stripeCredsLayer),
       Effect.provideService(HttpClient.HttpClient, input.publicHttp.client),
@@ -375,7 +573,7 @@ const verifyEligibleWithdrawalSubscription = (input: {
 
     const subscribedAtMs = existingSub.created * 1000;
     const deadlineMs = computeFrenchWithdrawalDeadlineMs(subscribedAtMs);
-    if (input.nowMs > deadlineMs) {
+    if (input.declarationTimeMs > deadlineMs) {
       const startedDate = parisDateFormatter.format(subscribedAtMs);
 
       return yield* Effect.fail(
@@ -388,9 +586,7 @@ const verifyEligibleWithdrawalSubscription = (input: {
       );
     }
 
-    const alreadyCanceledInStripe = existingSub.status === "canceled";
-
-    return { alreadyCanceledInStripe, billing, currentPlanTier, existingSubscriptionId };
+    return { alreadyCanceledInStripe: existingSub.status === "canceled" };
   });
 
 const syncDowngradedBillingDomain = (input: {
@@ -448,8 +644,26 @@ const sendWithdrawalAcknowledgmentEmail = (input: {
   readonly withdrawnAtIso: string;
   readonly workspaceId: string;
 }): Effect.Effect<boolean> => {
+  const recordEmailFailure = (error: string) =>
+    recordOwnerAudit({
+      action: "billing.contract_withdrawal_email_failed",
+      category: "workspace",
+      metadata: {
+        consumerEmail: input.consumerEmail,
+        consumerName: input.consumerName,
+        error,
+        referenceId: input.referenceId,
+        refundedCents: String(input.refundedCents),
+        withdrawnAtIso: input.withdrawnAtIso,
+      },
+      store: input.store,
+      targetId: input.workspaceId,
+      userId: input.userId,
+      workspaceId: input.workspaceId,
+    }).pipe(Effect.as(false));
+
   if (Option.isNone(input.maybeMailer)) {
-    return Effect.succeed(false);
+    return recordEmailFailure("Mailer service unavailable");
   }
 
   const appOrigin = input.config.appUrl.replace(/\/+$/u, "");
@@ -478,33 +692,14 @@ const sendWithdrawalAcknowledgmentEmail = (input: {
       }),
       Effect.as(true),
       Effect.catch((err) =>
-        Effect.gen(function* () {
-          yield* Effect.logWarning("Failed to deliver withdrawal acknowledgment email").pipe(
-            Effect.annotateLogs({
-              error: err.reason,
-              referenceId: input.referenceId,
-              workspaceId: input.workspaceId,
-            }),
-          );
-          yield* recordOwnerAudit({
-            action: "billing.contract_withdrawal_email_failed",
-            category: "workspace",
-            metadata: {
-              consumerEmail: input.consumerEmail,
-              consumerName: input.consumerName,
-              error: err.reason,
-              referenceId: input.referenceId,
-              refundedCents: String(input.refundedCents),
-              withdrawnAtIso: input.withdrawnAtIso,
-            },
-            store: input.store,
-            targetId: input.workspaceId,
-            userId: input.userId,
+        Effect.logWarning("Failed to deliver withdrawal acknowledgment email").pipe(
+          Effect.annotateLogs({
+            error: err.reason,
+            referenceId: input.referenceId,
             workspaceId: input.workspaceId,
-          });
-
-          return false;
-        }),
+          }),
+          Effect.andThen(recordEmailFailure(err.reason)),
+        ),
       ),
     );
 };
@@ -1018,144 +1213,147 @@ export const BillingRoutes = HttpRouter.use(
     );
 
     yield* router.add("POST", "/api/billing/:workspaceId/withdraw", (request) =>
-      Effect.gen(function* () {
-        const params = yield* HttpRouter.params;
-        const workspaceId = params["workspaceId"] ?? "";
-        const { owner, stripeCredsLayer: activeStripeCreds } = yield* requireStripeBillingOwner({
-          config,
-          headers: request.headers,
-          stripeCredsLayer,
-          workspaceId,
-        });
-        const { consumerEmail, consumerName } = yield* parseWithdrawalInput(request);
-        const nowMs = yield* Clock.currentTimeMillis;
-        const withdrawnAtIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
+      Effect.uninterruptible(
+        Effect.gen(function* () {
+          const params = yield* HttpRouter.params;
+          const workspaceId = params["workspaceId"] ?? "";
+          const { owner, stripeCredsLayer: activeStripeCreds } = yield* requireStripeBillingOwner({
+            config,
+            headers: request.headers,
+            stripeCredsLayer,
+            workspaceId,
+          });
+          const { consumerEmail, consumerName } = yield* parseWithdrawalInput(request);
+          const nowMs = yield* Clock.currentTimeMillis;
+          const nowIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
 
-        // Record the consumer's timely withdrawal declaration durably BEFORE any upstream
-        // Stripe call so proof of dispatch survives Stripe outages (Art. L221-21).
-        const preBilling = yield* loadWorkspaceBillingOr500(store, workspaceId);
-        const preSubId = nonEmptyOrNull(preBilling?.stripeSubscriptionId);
-        const deterministicSeed = `withdraw:${workspaceId}:${preSubId ?? "none"}`;
-        const referenceId = `wdr_${(yield* sha256Hex(deterministicSeed)).slice(0, 16)}`;
-
-        yield* recordOwnerAudit({
-          action: "billing.contract_withdrawal_requested",
-          category: "workspace",
-          metadata: {
-            consumerEmail,
-            consumerName,
-            planTier: preBilling?.tier ?? "free",
-            referenceId,
-            requestedAtIso: withdrawnAtIso,
-            subscriptionId: preSubId ?? "",
-          },
-          store,
-          targetId: workspaceId,
-          userId: owner.userId,
-          workspaceId,
-        });
-
-        const { alreadyCanceledInStripe, billing, currentPlanTier, existingSubscriptionId } =
-          yield* verifyEligibleWithdrawalSubscription({
+          const preBilling = yield* loadWorkspaceBillingOr500(store, workspaceId);
+          const pending = yield* findPendingWithdrawalRequest(store, workspaceId);
+          const target = yield* resolveWithdrawalTarget({
+            nowIso,
             nowMs,
-            publicHttp,
-            store,
-            stripeCredsLayer: activeStripeCreds,
+            pending,
+            preBilling,
             workspaceId,
           });
 
-        const { refundedCents, refundIds } = yield* refundSubscriptionPaidInvoices({
-          publicHttp,
-          referenceId,
-          stripeCredsLayer: activeStripeCreds,
-          subscriptionId: existingSubscriptionId,
-          workspaceId,
-        });
+          // Persist the timely withdrawal declaration durably BEFORE any Stripe call (fails with
+          // 500 on store error) so proof of dispatch survives Stripe outages and late retries.
+          if (!target.hasExistingPending) {
+            yield* recordDurableWithdrawalDeclaration({
+              consumerEmail,
+              consumerName,
+              planTier: target.currentPlanTier,
+              referenceId: target.referenceId,
+              requestedAtIso: target.declarationAtIso,
+              store,
+              subscriptionId: target.existingSubscriptionId,
+              userId: owner.userId,
+              workspaceId,
+            });
+          }
 
-        if (!alreadyCanceledInStripe) {
-          yield* DeleteSubscription({
-            subscription_exposed_id: existingSubscriptionId,
-          }).pipe(
-            Effect.provide(activeStripeCreds),
-            Effect.provideService(HttpClient.HttpClient, publicHttp.client),
-            Effect.catchIf(isStripeAlreadyGoneError, () => Effect.void),
-            Effect.mapError((err) =>
-              HttpServerResponse.jsonUnsafe(
-                { error: `Failed to terminate Stripe subscription after refund: ${String(err)}` },
-                { status: 502 },
+          const { alreadyCanceledInStripe } = yield* verifyEligibleWithdrawalSubscription({
+            declarationTimeMs: target.declarationTimeMs,
+            existingSubscriptionId: target.existingSubscriptionId,
+            publicHttp,
+            stripeCredsLayer: activeStripeCreds,
+          });
+
+          const { refundedCents, refundIds } = yield* refundSubscriptionPaidInvoices({
+            publicHttp,
+            referenceId: target.referenceId,
+            stripeCredsLayer: activeStripeCreds,
+            subscriptionId: target.existingSubscriptionId,
+            workspaceId,
+          });
+
+          if (!alreadyCanceledInStripe) {
+            yield* DeleteSubscription({
+              subscription_exposed_id: target.existingSubscriptionId,
+            }).pipe(
+              Effect.provide(activeStripeCreds),
+              Effect.provideService(HttpClient.HttpClient, publicHttp.client),
+              Effect.catchIf(isStripeAlreadyGoneError, () => Effect.void),
+              Effect.mapError((err) =>
+                HttpServerResponse.jsonUnsafe(
+                  { error: `Failed to terminate Stripe subscription after refund: ${String(err)}` },
+                  { status: 502 },
+                ),
               ),
-            ),
-          );
-        }
+            );
+          }
 
-        yield* store
-          .upsertWorkspaceBilling({
-            ...billing,
-            stripeSubscriptionId: null,
-            tier: "free",
-          })
-          .pipe(
-            Effect.mapError((err) =>
-              HttpServerResponse.jsonUnsafe(
-                { error: `Failed to persist downgraded workspace billing state: ${err.reason}` },
-                { status: 500 },
+          yield* store
+            .upsertWorkspaceBilling({
+              ...target.billing,
+              stripeSubscriptionId: null,
+              tier: "free",
+            })
+            .pipe(
+              Effect.mapError((err) =>
+                HttpServerResponse.jsonUnsafe(
+                  { error: `Failed to persist downgraded workspace billing state: ${err.reason}` },
+                  { status: 500 },
+                ),
               ),
-            ),
-          );
+            );
 
-        yield* syncDowngradedBillingDomain({
-          auth,
-          maybePeal,
-          stripeCustomerId: billing.stripeCustomerId,
-          workspaceId,
-        });
+          yield* syncDowngradedBillingDomain({
+            auth,
+            maybePeal,
+            stripeCustomerId: target.billing.stripeCustomerId,
+            workspaceId,
+          });
 
-        yield* recordOwnerAudit({
-          action: "billing.contract_withdrawn",
-          category: "workspace",
-          metadata: {
+          const emailDelivered = yield* sendWithdrawalAcknowledgmentEmail({
+            config,
             consumerEmail,
             consumerName,
-            referenceId,
-            refundedCents: String(refundedCents),
-            refundIds: refundIds.join(","),
-            subscriptionId: existingSubscriptionId,
-            withdrawnAtIso,
-          },
-          store,
-          targetId: workspaceId,
-          userId: owner.userId,
-          workspaceId,
-        });
+            currentPlanTier: target.currentPlanTier,
+            maybeMailer,
+            referenceId: target.referenceId,
+            refundedCents,
+            store,
+            subscriptionId: target.existingSubscriptionId,
+            userId: owner.userId,
+            withdrawnAtIso: target.declarationAtIso,
+            workspaceId,
+          });
 
-        const emailDelivered = yield* sendWithdrawalAcknowledgmentEmail({
-          config,
-          consumerEmail,
-          consumerName,
-          currentPlanTier,
-          maybeMailer,
-          referenceId,
-          refundedCents,
-          store,
-          subscriptionId: existingSubscriptionId,
-          userId: owner.userId,
-          withdrawnAtIso,
-          workspaceId,
-        });
+          yield* recordOwnerAudit({
+            action: "billing.contract_withdrawn",
+            category: "workspace",
+            metadata: {
+              consumerEmail,
+              consumerName,
+              emailDelivered: String(emailDelivered),
+              referenceId: target.referenceId,
+              refundedCents: String(refundedCents),
+              refundIds: refundIds.join(","),
+              subscriptionId: target.existingSubscriptionId,
+              withdrawnAtIso: target.declarationAtIso,
+            },
+            store,
+            targetId: workspaceId,
+            userId: owner.userId,
+            workspaceId,
+          });
 
-        return HttpServerResponse.jsonUnsafe({
-          acknowledgedEmail: consumerEmail,
-          emailDelivered,
-          planTier: "free",
-          referenceId,
-          refundedCents,
-          refundIds,
-          subscriptionId: existingSubscriptionId,
-          withdrawnAtIso,
-        });
-      }).pipe(
-        Effect.catch((res) => Effect.succeed(res)),
-        withServices,
+          return HttpServerResponse.jsonUnsafe({
+            acknowledgedEmail: consumerEmail,
+            emailDelivered,
+            planTier: "free",
+            referenceId: target.referenceId,
+            refundedCents,
+            refundIds,
+            subscriptionId: target.existingSubscriptionId,
+            withdrawnAtIso: target.declarationAtIso,
+          });
+        }).pipe(
+          Effect.catch((res) => Effect.succeed(res)),
+          withServices,
+        ),
       ),
     );
   }),

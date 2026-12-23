@@ -1,9 +1,18 @@
 import { assert, describe, it } from "@effect/vitest";
 import { socialPlatformMeta } from "@peal/ui/app";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { UiSchema } from "effect/ui";
+import { Router, UiSchema } from "effect/ui";
 import { Html, HtmlServer } from "effect/ui/html";
+import { Story } from "effect/ui/testing";
+import { App, AppMessage } from "../src/App.ts";
+import {
+  HydrateWorkspaceCommand,
+  LoadBrowserSessionCommand,
+  LoadTikTokCreatorInfoCommand,
+} from "../src/app/AppCommands.ts";
+import { AppNavigation } from "../src/app/AppHelpers.ts";
 import { AnalyticsView } from "../src/features/analytics/AnalyticsView.ts";
 import { AuthScreenView } from "../src/features/auth/AuthViews.ts";
 import {
@@ -14,7 +23,14 @@ import {
 import { AppModals } from "../src/features/modals/AppModals.ts";
 import { ClientConnectView } from "../src/features/review/ClientConnectView.ts";
 import { WorkspaceBillingSettingsView } from "../src/features/settings/WorkspaceSettingsViews.ts";
-import { makeDemoWorkspaceSnapshot } from "../src/state/WorkspaceData.ts";
+import { makeAppPersistenceLayer } from "../src/persistence/AppPersistence.ts";
+import { AppRoute } from "../src/routes.ts";
+import {
+  makeDemoWorkspaceSnapshot,
+  makeEmptyWorkspaceRecord,
+  makeEmptyWorkspaceSnapshot,
+  WorkspaceSnapshotQuery,
+} from "../src/state/WorkspaceData.ts";
 import type {
   SampleConnection,
   SampleMediaAsset,
@@ -572,6 +588,336 @@ describe("Platform compliance UI and branding invariants", () => {
         assert.include(withdrawModalHtml.html, "Withdraw from contract");
         assert.include(withdrawModalHtml.html, "Confirm withdrawal");
         assert.include(withdrawModalHtml.html, "Articles L221-18 and L221-21");
+
+        // TikTok creator_info error state renders explicit Retry button
+        const TikTokErrorProbe = Html.component({
+          message: ProbeMessage,
+          model: Schema.Null,
+          name: "ComplianceTikTokErrorProbe",
+        }).make({
+          init: ($) => $.set(null),
+          update: { Noop: ($) => $.model },
+          view: (h) =>
+            ComposerView(h, {
+              connections: [tiktokConnection],
+              draft: {
+                ...makeDefaultComposerDraft([tiktokConnection], "UTC"),
+                mediaIds: [sampleVideo.id],
+                platforms: ["tiktok"],
+                text: "Clip caption",
+                tiktokMode: "directPost",
+              },
+              isLiveMode: true,
+              mediaAssets: [sampleVideo],
+              onChangeFirstComment: () => ProbeMessage.Noop(),
+              onChangeInstagramFormat: () => ProbeMessage.Noop(),
+              onChangeScheduledAt: () => ProbeMessage.Noop(),
+              onChangeText: () => ProbeMessage.Noop(),
+              onChangeThreadFollowUp: () => ProbeMessage.Noop(),
+              onChangeTiktokMode: () => ProbeMessage.Noop(),
+              onChangeTiktokOptions: () => ProbeMessage.Noop(),
+              onChangeTitle: () => ProbeMessage.Noop(),
+              onChangeXOverride: () => ProbeMessage.Noop(),
+              onChangeYoutubeOptions: () => ProbeMessage.Noop(),
+              onMoveXLinkToReply: ProbeMessage.Noop(),
+              onRemoveXLinksForCloud: ProbeMessage.Noop(),
+              onRetryTikTokCreatorInfo: ProbeMessage.Noop(),
+              onSaveDraft: ProbeMessage.Noop(),
+              onSchedulePost: ProbeMessage.Noop(),
+              onSelectPreviewPlatform: () => ProbeMessage.Noop(),
+              onSubmitForReview: ProbeMessage.Noop(),
+              onToggleMedia: () => ProbeMessage.Noop(),
+              onTogglePlatform: () => ProbeMessage.Noop(),
+              onToggleXLinkCapConfirmed: () => ProbeMessage.Noop(),
+              previewPlatform: "tiktok",
+              savedNotice: null,
+              tiktokCreatorInfo: null,
+              tiktokCreatorInfoError: "TikTok API timeout",
+              tiktokCreatorInfoStatus: "error",
+              timeZone: "UTC",
+              xLinkPostsBlockedOnCloud: true,
+            }),
+        });
+        const ttErrHtml = yield* HtmlServer.renderToHtml(TikTokErrorProbe, {});
+        assert.include(ttErrHtml.html, "TikTok creator settings unavailable");
+        assert.include(ttErrHtml.html, "Retry loading TikTok settings");
+      }),
+  );
+
+  it.effect(
+    "App loads TikTok creator_info across all composer activation paths, supports retry, and never leaks creator settings across workspaces",
+    () =>
+      Effect.gen(function* () {
+        const makeLiveLayer = (initialPath: string) =>
+          Layer.mergeAll(
+            Router.memory({ routes: AppRoute, url: initialPath }),
+            WorkspaceSnapshotQuery.layerSample,
+            makeAppPersistenceLayer("user_tt_app_test", "ws_tt_a"),
+          );
+
+        const wsA = {
+          ...makeEmptyWorkspaceRecord({ id: "ws_tt_a", name: "Alpha Studio", slug: "alpha" }),
+          connections: [{ ...tiktokConnection, handle: "@alpha_tt", id: "soc_tt_a" }],
+          mediaAssets: [sampleVideo],
+          summaryOnly: false,
+        };
+        const wsB = {
+          ...makeEmptyWorkspaceRecord({ id: "ws_tt_b", name: "Beta Studio", slug: "beta" }),
+          connections: [{ ...tiktokConnection, handle: "@beta_tt", id: "soc_tt_b" }],
+          mediaAssets: [sampleVideo],
+          summaryOnly: false,
+        };
+
+        const creatorA = {
+          canPost: true,
+          commentDisabled: false,
+          creatorNickname: "Alpha Creator",
+          creatorUsername: "alpha_tt",
+          duetDisabled: false,
+          maxVideoPostDurationSec: 600,
+          privacyLevelOptions: ["PUBLIC_TO_EVERYONE" as const],
+          stitchDisabled: false,
+        };
+        const creatorB = {
+          canPost: false,
+          cannotPostReason: "Beta hit daily limit",
+          commentDisabled: true,
+          creatorNickname: "Beta Creator",
+          creatorUsername: "beta_tt",
+          duetDisabled: true,
+          maxVideoPostDurationSec: 60,
+          privacyLevelOptions: ["SELF_ONLY" as const],
+          stitchDisabled: true,
+        };
+
+        const origWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+        const origLocation = Object.getOwnPropertyDescriptor(globalThis, "location");
+        const mockLocation = {
+          assign: () => undefined,
+          href: "https://app.peal.example/alpha/publish/new",
+          origin: "https://app.peal.example",
+          pathname: "/alpha/publish/new",
+          protocol: "https:",
+          search: "",
+        };
+        Object.defineProperty(globalThis, "window", {
+          configurable: true,
+          value: { location: mockLocation },
+          writable: true,
+        });
+        Object.defineProperty(globalThis, "location", {
+          configurable: true,
+          value: mockLocation,
+          writable: true,
+        });
+
+        const makeSessionBundle = (workspaces: readonly (typeof wsA)[]) => ({
+          billingEnabled: true,
+          oauthProviders: null,
+          runtimeConfig: {
+            apiUrl: "https://api.peal.example",
+            appUrl: "https://app.peal.example",
+            billingEnabled: true,
+            posthogHost: "https://eu.i.posthog.com",
+            posthogProxyPath: "/ingest",
+            posthogPublicKey: null,
+            providers: { github: false, google: false, saml: false },
+          },
+          session: {
+            authenticated: true,
+            linkedProviders: [] as readonly string[],
+            user: {
+              email: "maya@alpha.example",
+              id: "usr_maya",
+              name: "Maya",
+              twoFactorEnabled: false,
+            },
+            workspaces: [] as readonly never[],
+          },
+          sessionError: null,
+          sessions: [] as readonly never[],
+          workspaces,
+        });
+
+        try {
+          // 1. BrowserSessionHydrated directly on /alpha/publish/new starts loading creator_info (never stuck in idle)
+          const story = yield* Story.make(App, {
+            route: AppRoute.PublishNew({ params: { workspace: "alpha" } }),
+          }).pipe(Effect.provide(makeLiveLayer("/alpha/publish/new")));
+          story.loaded("persistedWorkspace", makeEmptyWorkspaceSnapshot());
+          story.resolve(LoadBrowserSessionCommand, makeSessionBundle([wsA, wsB]));
+          story.loaded("persistedWorkspace", story.model.snapshot);
+          assert.strictEqual(story.model.composerTikTokCreatorInfoStatus, "loading");
+          assert.strictEqual(story.model.composerTikTokCreatorInfoAccountId, "soc_tt_a");
+
+          // Simulate initial failure -> error state, then explicit RetriedTikTokCreatorInfo -> loading -> loaded
+          story.resolve(LoadTikTokCreatorInfoCommand, {
+            error: "TikTok timeout",
+            ok: false,
+            status: 502,
+          });
+          assert.strictEqual(story.model.composerTikTokCreatorInfoStatus, "error");
+          assert.strictEqual(story.model.composerTikTokCreatorInfoError, "TikTok timeout");
+
+          story.send(AppMessage.RetriedTikTokCreatorInfo());
+          assert.strictEqual(story.model.composerTikTokCreatorInfoStatus, "loading");
+          story.resolve(LoadTikTokCreatorInfoCommand, {
+            data: { creatorInfo: creatorA },
+            ok: true,
+          });
+          assert.strictEqual(story.model.composerTikTokCreatorInfoStatus, "loaded");
+          assert.strictEqual(
+            story.model.composerTikTokCreatorInfo?.creatorNickname,
+            "Alpha Creator",
+          );
+
+          // 2. Switching from Workspace A to Workspace B immediately clears CREATOR_A and loads soc_tt_b
+          story.send(AppMessage.SelectedWorkspace({ workspaceId: "ws_tt_b" }));
+          story.loaded("persistedWorkspace", story.model.snapshot);
+          story.resolve(
+            AppNavigation.Publish.push({
+              params: { workspace: "beta" },
+              search: { view: "list" },
+            }),
+            "navigated",
+          );
+          story.keepPending(HydrateWorkspaceCommand);
+          assert.isNull(story.model.composerTikTokCreatorInfo);
+          assert.strictEqual(story.model.composerTikTokCreatorInfoAccountId, "soc_tt_b");
+          assert.strictEqual(story.model.composerTikTokCreatorInfoStatus, "loading");
+
+          // Stale response for Workspace A / soc_tt_a MUST be ignored while Workspace B is active
+          story.keepPending(LoadTikTokCreatorInfoCommand);
+          story.send(
+            AppMessage.TikTokCreatorInfoLoaded({
+              creatorInfo: creatorA,
+              error: null,
+              ok: true,
+              socialAccountId: "soc_tt_a",
+              workspaceId: "ws_tt_a",
+            }),
+          );
+          assert.isNull(story.model.composerTikTokCreatorInfo);
+          assert.strictEqual(story.model.composerTikTokCreatorInfoStatus, "loading");
+
+          // Attempting to schedule in Workspace B before Beta creator_info finishes MUST block
+          // (never falls back to Alpha Creator's cached settings!)
+          story.send(AppMessage.ChangedComposerText({ value: "Beta post text" }));
+          story.send(AppMessage.ToggledComposerMedia({ mediaId: sampleVideo.id }));
+          story.send(
+            AppMessage.ChangedComposerTiktokOptions({
+              options: { privacyLevel: "PUBLIC_TO_EVERYONE" },
+            }),
+          );
+          const toastsBefore = story.model.toasts.length;
+          story.send(AppMessage.SavedComposerPost({ status: "scheduled" }));
+          assert.isAbove(story.model.toasts.length, toastsBefore);
+          assert.strictEqual(story.model.toasts.at(-1)?.tone, "danger");
+
+          // Resolve Beta's creator_info -> Beta cannot post
+          const currentCreator = () => story.model.composerTikTokCreatorInfo;
+          story.resolve(LoadTikTokCreatorInfoCommand, {
+            data: { creatorInfo: creatorB },
+            ok: true,
+          });
+          assert.strictEqual(currentCreator()?.creatorNickname, "Beta Creator");
+          assert.strictEqual(currentCreator()?.canPost, false);
+
+          // Settle pending workspace hydration for Beta (and verify WorkspaceHydratedRemote keeps Beta creator_info)
+          story.resolve(HydrateWorkspaceCommand, {
+            workspace: wsB,
+          });
+          assert.strictEqual(currentCreator()?.creatorNickname, "Beta Creator");
+
+          // 3. OpenedNewPost / OpenedNewPostForDate / AttachedMediaToComposer / ChangedRoute on a fresh
+          // idle workspace all trigger creator_info loading automatically
+          const freshStory = yield* Story.make(App, {
+            route: AppRoute.Publish({ params: { workspace: "alpha" } }),
+          }).pipe(Effect.provide(makeLiveLayer("/alpha/publish")));
+          freshStory.loaded("persistedWorkspace", makeEmptyWorkspaceSnapshot());
+          freshStory.resolve(LoadBrowserSessionCommand, makeSessionBundle([wsA]));
+          freshStory.loaded("persistedWorkspace", freshStory.model.snapshot);
+          // On /publish (non-composer route), idle until composer opens
+          assert.strictEqual(freshStory.model.composerTikTokCreatorInfoStatus, "idle");
+
+          // OpenedNewPost starts load immediately
+          freshStory.send(AppMessage.OpenedNewPost());
+          freshStory.resolve(
+            AppNavigation.PublishNew.push({ params: { workspace: "alpha" } }),
+            "navigated",
+          );
+          assert.strictEqual(freshStory.model.composerTikTokCreatorInfoStatus, "loading");
+          assert.strictEqual(freshStory.model.composerTikTokCreatorInfoAccountId, "soc_tt_a");
+          freshStory.resolve(LoadTikTokCreatorInfoCommand, {
+            data: { creatorInfo: creatorA },
+            ok: true,
+          });
+          assert.strictEqual(freshStory.model.composerTikTokCreatorInfoStatus, "loaded");
+
+          // OpenedNewPostForDate on idle state starts load immediately
+          freshStory.send(AppMessage.ToggledComposerPlatform({ platform: "tiktok" }));
+          assert.strictEqual(freshStory.model.composerTikTokCreatorInfoStatus, "idle");
+          freshStory.send(AppMessage.OpenedNewPostForDate({ date: "2026-12-25" }));
+          freshStory.resolve(
+            AppNavigation.PublishNew.push({ params: { workspace: "alpha" } }),
+            "navigated",
+          );
+          assert.strictEqual(freshStory.model.composerTikTokCreatorInfoStatus, "loading");
+          freshStory.resolve(LoadTikTokCreatorInfoCommand, {
+            data: { creatorInfo: creatorA },
+            ok: true,
+          });
+
+          // ChangedRoute directly to PublishNew starts load when idle
+          freshStory.send(AppMessage.ToggledComposerPlatform({ platform: "tiktok" }));
+          assert.strictEqual(freshStory.model.composerTikTokCreatorInfoStatus, "idle");
+          freshStory.send(AppMessage.ToggledComposerPlatform({ platform: "tiktok" }));
+          assert.strictEqual(freshStory.model.composerTikTokCreatorInfoStatus, "loading");
+          freshStory.resolve(LoadTikTokCreatorInfoCommand, {
+            data: { creatorInfo: creatorA },
+            ok: true,
+          });
+          assert.strictEqual(freshStory.model.composerTikTokCreatorInfoStatus, "loaded");
+
+          // AttachedMediaToComposer starts load on a fresh idle draft containing TikTok
+          const attachStory = yield* Story.make(App, {
+            route: AppRoute.Media({ params: { workspace: "alpha" } }),
+          }).pipe(Effect.provide(makeLiveLayer("/alpha/media")));
+          attachStory.loaded("persistedWorkspace", makeEmptyWorkspaceSnapshot());
+          attachStory.resolve(LoadBrowserSessionCommand, makeSessionBundle([wsA]));
+          attachStory.loaded("persistedWorkspace", attachStory.model.snapshot);
+          assert.strictEqual(attachStory.model.composerTikTokCreatorInfoStatus, "idle");
+          attachStory.send(AppMessage.AttachedMediaToComposer({ assetId: sampleVideo.id }));
+          attachStory.resolve(
+            AppNavigation.PublishNew.push({ params: { workspace: "alpha" } }),
+            "navigated",
+          );
+          assert.strictEqual(attachStory.model.composerTikTokCreatorInfoStatus, "loading");
+          attachStory.resolve(LoadTikTokCreatorInfoCommand, {
+            data: { creatorInfo: creatorA },
+            ok: true,
+          });
+          assert.strictEqual(attachStory.model.composerTikTokCreatorInfoStatus, "loaded");
+        } finally {
+          if (origWindow !== undefined) {
+            Object.defineProperty(globalThis, "window", origWindow);
+          } else {
+            Object.defineProperty(globalThis, "window", {
+              configurable: true,
+              value: undefined,
+              writable: true,
+            });
+          }
+          if (origLocation !== undefined) {
+            Object.defineProperty(globalThis, "location", origLocation);
+          } else {
+            Object.defineProperty(globalThis, "location", {
+              configurable: true,
+              value: undefined,
+              writable: true,
+            });
+          }
+        }
       }),
   );
 });

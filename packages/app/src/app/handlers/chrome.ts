@@ -40,7 +40,9 @@ import {
   makeSessionHydrateCommand,
   mapPublicConnectPayload,
   mapPublicReviewPayload,
+  prepareTikTokCreatorInfoForDraft,
   resetSessionStatePatch,
+  resetTikTokCreatorInfoPatch,
   syncDraftsForWorkspace,
 } from "./shared.ts";
 
@@ -333,6 +335,26 @@ export const chromeHandlers = {
         ? makeDefaultComposerDraft(workspace.connections, workspace.timezone)
         : undefined;
 
+    const effectiveComposerDraft =
+      composerRoutePatch.composerDraft ?? resetComposerDraft ?? $.model.composerDraft;
+    const isComposerRoute = route._tag === "PublishNew" || route._tag === "PublishPost";
+    const tiktokRouteLoad = (() => {
+      if (isComposerRoute) {
+        return prepareTikTokCreatorInfoForDraft($.model, workspace, effectiveComposerDraft, {
+          forceReload: activeWorkspaceChanged,
+          isLiveOverride: !nextIsDemo && liveBrowser && $.model.authStatus === "authenticated",
+        });
+      }
+      if (activeWorkspaceChanged || sessionReset !== undefined) {
+        return { cmd: null, patch: resetTikTokCreatorInfoPatch };
+      }
+
+      return { cmd: null, patch: {} };
+    })();
+    if (tiktokRouteLoad.cmd !== null) {
+      commands.push(tiktokRouteLoad.cmd);
+    }
+
     const nextState = $.evolve({
       ...(sessionReset !== undefined && resetComposerDraft !== undefined
         ? {
@@ -352,6 +374,7 @@ export const chromeHandlers = {
       commandPaletteOpen: false,
       commandQuery: "",
       ...composerRoutePatch,
+      ...tiktokRouteLoad.patch,
       copiedFieldId: null,
       filterPopoverQuery: "",
       hoveredChartIndex: null,

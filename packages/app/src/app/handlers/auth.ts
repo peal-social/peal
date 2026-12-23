@@ -58,7 +58,9 @@ import {
   makeSessionHydrateCommand,
   mergeHydratedWorkspace,
   needsWorkspaceHydration,
+  prepareTikTokCreatorInfoForDraft,
   resetSessionStatePatch,
+  resetTikTokCreatorInfoPatch,
   syncDraftsForWorkspace,
 } from "./shared.ts";
 
@@ -612,6 +614,15 @@ export const authHandlers = {
       ? allocateWorkspaceHydration($.model, matchedWorkspace.id)
       : undefined;
 
+    const isComposerRoute =
+      currentRoute._tag === "PublishNew" || currentRoute._tag === "PublishPost";
+    const tiktokSessionLoad = isComposerRoute
+      ? prepareTikTokCreatorInfoForDraft($.model, matchedWorkspace, hydratedComposerDraft, {
+          forceReload: true,
+          isLiveOverride: !$.model.isDemoMode && isLiveBrowserSession(),
+        })
+      : { cmd: null, patch: resetTikTokCreatorInfoPatch };
+
     const nextState = $.evolve({
       ...consentSwitchPatch,
       acctAvatarDraft: nextAvatar,
@@ -621,6 +632,7 @@ export const authHandlers = {
       authStatus: "authenticated" as const,
       composerBaselineDraft: hydratedComposerDraft,
       composerDraft: hydratedComposerDraft,
+      ...tiktokSessionLoad.patch,
       githubAuthEnabled: githubEnabled,
       googleAuthEnabled: googleEnabled,
       oauthProviders,
@@ -660,6 +672,10 @@ export const authHandlers = {
           true,
         ),
       );
+    }
+
+    if (tiktokSessionLoad.cmd !== null) {
+      commands.push(tiktokSessionLoad.cmd);
     }
 
     return commands.length > 0 ? nextState.run(...commands) : nextState;

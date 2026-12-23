@@ -166,6 +166,7 @@ export interface ComposerViewOptions<M> {
   readonly onMoveXLinkToReply: M;
   readonly onPickNextQueueSlot?: M;
   readonly onRemoveXLinksForCloud: M;
+  readonly onRetryTikTokCreatorInfo?: M;
   readonly onSaveDraft: M;
   readonly onSchedulePost: M;
   readonly onSelectPreviewPlatform: (platform: SocialPlatform) => M;
@@ -1048,6 +1049,7 @@ const renderTikTokCreatorStatusCallout = <M>(
     readonly creatorInfoError?: string | null;
     readonly creatorInfoStatus?: TikTokCreatorInfoStatus;
     readonly isLiveMode?: boolean;
+    readonly onRetry?: M;
   },
 ) => {
   if (input.creatorInfo !== null) {
@@ -1069,13 +1071,22 @@ const renderTikTokCreatorStatusCallout = <M>(
   }
 
   if (input.creatorInfoStatus === "error") {
-    return PealCallout(h, {
-      body:
-        input.creatorInfoError ??
-        "Could not query TikTok creator settings. Reconnect TikTok or retry before Direct Posting.",
-      title: "TikTok creator settings unavailable",
-      tone: "danger",
-    });
+    return h.div.class("space-y-2").children(
+      PealCallout(h, {
+        body:
+          input.creatorInfoError ??
+          "Could not query TikTok creator settings. Reconnect TikTok or retry before Direct Posting.",
+        title: "TikTok creator settings unavailable",
+        tone: "danger",
+      }),
+      input.onRetry !== undefined &&
+        PealButton(h, {
+          children: ["Retry loading TikTok settings"],
+          onPress: input.onRetry,
+          size: "sm",
+          variant: "secondary",
+        }),
+    );
   }
 
   return PealCallout(h, {
@@ -1093,6 +1104,7 @@ const renderTikTokDirectPostPanel = <M>(
     readonly creatorInfoError?: string | null;
     readonly creatorInfoStatus?: TikTokCreatorInfoStatus;
     readonly isLiveMode?: boolean;
+    readonly onRetryCreatorInfo?: M;
     readonly onUpdateTikTok: (options: ComposerTikTokOptions) => M;
     readonly tiktokOptions: ComposerTikTokOptions;
   },
@@ -1103,6 +1115,7 @@ const renderTikTokDirectPostPanel = <M>(
     creatorInfoError,
     creatorInfoStatus,
     isLiveMode,
+    onRetryCreatorInfo,
     onUpdateTikTok,
     tiktokOptions,
   } = input;
@@ -1142,6 +1155,7 @@ const renderTikTokDirectPostPanel = <M>(
         ...(creatorInfoError !== undefined ? { creatorInfoError } : {}),
         ...(creatorInfoStatus !== undefined ? { creatorInfoStatus } : {}),
         ...(isLiveMode !== undefined ? { isLiveMode } : {}),
+        ...(onRetryCreatorInfo !== undefined ? { onRetry: onRetryCreatorInfo } : {}),
       }),
       renderTikTokPrivacySelect(h, {
         allowedOptions,
@@ -1785,6 +1799,9 @@ export const ComposerView = <M>(
                         : {}),
                       ...(options.isLiveMode !== undefined
                         ? { isLiveMode: options.isLiveMode }
+                        : {}),
+                      ...(options.onRetryTikTokCreatorInfo !== undefined
+                        ? { onRetryCreatorInfo: options.onRetryTikTokCreatorInfo }
                         : {}),
                       onUpdateTikTok: options.onChangeTiktokOptions,
                       tiktokOptions,

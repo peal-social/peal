@@ -53,9 +53,11 @@ import {
   isComposerDraftDirty,
   isLiveMutating,
   makeHydrateWorkspaceCmd,
+  maybePrepareTikTokCreatorInfoForDraft,
   mergeHydratedWorkspace,
   needsWorkspaceHydration,
   persistWorkspaceLocalMeta,
+  resetTikTokCreatorInfoPatch,
   syncDraftsForWorkspace,
 } from "./shared.ts";
 
@@ -433,7 +435,7 @@ export const workspaceHandlers = {
     if (acknowledgedEmail !== null) {
       deliveryPart = emailDelivered
         ? ` — receipt sent to ${acknowledgedEmail}`
-        : ` — save this reference; acknowledgment email to ${acknowledgedEmail} is delayed`;
+        : ` — save this reference; acknowledgment email to ${acknowledgedEmail} could not be sent`;
     }
 
     return $.evolve({
@@ -1211,22 +1213,34 @@ export const workspaceHandlers = {
       params: { workspace: target.slug },
       search: { view: $.model.publishViewMode },
     }).pipe(Command.asNoop);
-    const shouldHydrate = isLiveMutating($.model) && workspaceChanged && target.id.length > 0;
-    const hydration = shouldHydrate ? allocateWorkspaceHydration($.model, target.id) : undefined;
+    const hydration =
+      isLiveMutating($.model) && workspaceChanged && target.id.length > 0
+        ? allocateWorkspaceHydration($.model, target.id)
+        : undefined;
     const switchedDraft = workspaceChanged
       ? makeDefaultComposerDraft(target.connections, target.timezone)
       : undefined;
-    const next = $.evolve({
-      ...modalClosePatch,
-      commandPaletteOpen: false,
-      commandQuery: "",
-      ...(switchedDraft !== undefined
+    const switchedDraftPatch =
+      switchedDraft !== undefined
         ? {
             composerBaselineDraft: switchedDraft,
             composerDraft: switchedDraft,
             composerPreviewPlatform: null,
           }
-        : {}),
+        : {};
+    const tiktokSwitchLoad = maybePrepareTikTokCreatorInfoForDraft(
+      workspaceChanged,
+      $.model,
+      target,
+      switchedDraft ?? $.model.composerDraft,
+      { forceReload: true },
+    );
+    const next = $.evolve({
+      ...modalClosePatch,
+      commandPaletteOpen: false,
+      commandQuery: "",
+      ...switchedDraftPatch,
+      ...tiktokSwitchLoad.patch,
       composerSavedNotice: null,
       modalSubmitting: false,
       openFilterBarMenu: null,
@@ -1242,9 +1256,14 @@ export const workspaceHandlers = {
       ...syncDraftsForWorkspace(target),
     });
 
-    return hydration !== undefined
-      ? next.run(navCmd, makeHydrateWorkspaceCmd($.model, target, hydration.hydrationSeq, true))
-      : next.run(navCmd);
+    const optionalCmds = [
+      hydration !== undefined
+        ? makeHydrateWorkspaceCmd($.model, target, hydration.hydrationSeq, true)
+        : null,
+      tiktokSwitchLoad.cmd,
+    ].filter((cmd) => cmd !== null);
+
+    return next.run(navCmd, ...optionalCmds);
   },
 
   ToggledMembersDisplayProp: (
@@ -1395,6 +1414,7 @@ export const workspaceHandlers = {
       adMonthlyCeilingDrafts: {},
       composerPreviewPlatform: null,
       composerSavedNotice: null,
+      ...resetTikTokCreatorInfoPatch,
       erasureCompleted: true,
       modalSubmitting: false,
       nextSeq: seq + 1,
@@ -1470,8 +1490,17 @@ export const workspaceHandlers = {
       wasRollback,
     );
 
-    return $.evolve({
+    const effectiveDraft = draftPatch.composerDraft ?? $.model.composerDraft;
+    const tiktokHydratedLoad = maybePrepareTikTokCreatorInfoForDraft(
+      isTargetActive,
+      $.model,
+      merged,
+      effectiveDraft,
+    );
+
+    const nextState = $.evolve({
       ...draftPatch,
+      ...tiktokHydratedLoad.patch,
       ...warningPatch,
       snapshot: {
         ...$.model.snapshot,
@@ -1479,5 +1508,7 @@ export const workspaceHandlers = {
       },
       staleWorkspaceIds: nextStaleWorkspaceIds,
     });
+
+    return tiktokHydratedLoad.cmd !== null ? nextState.run(tiktokHydratedLoad.cmd) : nextState;
   },
 };
