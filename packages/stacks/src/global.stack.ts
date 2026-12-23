@@ -12,6 +12,15 @@ const githubOwner = "peal-social";
 const mainRepository = "peal";
 
 /**
+ * The owner approves every job that enters one of these environments. The owner also opens
+ * most pull requests, so self-review stays allowed.
+ */
+const ownerApproval = {
+  preventSelfReview: false,
+  reviewers: { users: ["maximebrmd"] },
+} satisfies Pick<GitHub.EnvironmentProps, "preventSelfReview" | "reviewers">;
+
+/**
  * Global GitHub governance stack persisted in remote Cloudflare state:
  * - External Apache-2.0 Fern SDK repositories (`peal-social/peal-typescript-sdk`
  *   and `peal-social/peal-python-sdk`) outside the AGPL-3.0-only monorepo
@@ -19,6 +28,11 @@ const mainRepository = "peal";
  *   deployment environments (`site-preview`, `stacks-plan`, `stacks-drift`, `staging`,
  *   `production`, `npm-release`), and least-privilege account-owned Cloudflare API tokens
  *   wired into `site-preview`, `stacks-plan`, `stacks-drift`, `staging`, and `production`.
+ * - Release tag ruleset (`refs/tags/v*`): only repository admins create, move, or delete them.
+ *
+ * Every token below reaches the account that also holds production Workers and the shared Alchemy
+ * state, so each environment waits for the owner's approval. `stacks-drift` runs on a schedule and
+ * is limited to `main` instead.
  */
 export const globalStackProgram = Effect.gen(function* () {
   const typescriptSdkRepo = yield* GitHub.Repository("PealTypeScriptSdkRepo", {
@@ -100,16 +114,40 @@ export const globalStackProgram = Effect.gen(function* () {
     target: "branch",
   }).pipe(adopt(true));
 
+  // Releases, `:latest` images, and staging deploys all start from a `v*` tag.
+  yield* GitHub.Ruleset("PealReleaseTagRuleset", {
+    bypassActors: [
+      {
+        actorId: 5,
+        actorType: "RepositoryRole",
+        bypassMode: "always",
+      },
+    ],
+    conditions: {
+      include: ["refs/tags/v*", "refs/tags/v*/**/*"],
+    },
+    creation: true,
+    deletion: true,
+    enforcement: "active",
+    name: "release tags: admins only",
+    owner: githubOwner,
+    repository: mainRepository,
+    target: "tag",
+    update: true,
+  });
+
   const sitePreviewEnv = yield* GitHub.Environment("PealSitePreviewEnv", {
+    ...ownerApproval,
     name: "site-preview",
     owner: githubOwner,
     repository: mainRepository,
   });
 
   // Matches `PealSitePreviewEnv`: deploymentBranchPolicy is omitted so same-repo PR
-  // branches and `main` can run read-only `alchemy plan` checks
+  // branches and `main` can run read-only `alchemy plan` checks once the owner approves
   // (GitHub blocks fork PRs from environment secrets and workflows gate to same-repo PRs).
   const stacksPlanEnv = yield* GitHub.Environment("PealStacksPlanEnv", {
+    ...ownerApproval,
     name: "stacks-plan",
     owner: githubOwner,
     repository: mainRepository,
@@ -127,6 +165,7 @@ export const globalStackProgram = Effect.gen(function* () {
   });
 
   const stagingEnv = yield* GitHub.Environment("PealStagingEnv", {
+    ...ownerApproval,
     deploymentBranchPolicy: {
       customBranchPolicies: ["main"],
       customTagPolicies: ["v*"],
@@ -137,20 +176,18 @@ export const globalStackProgram = Effect.gen(function* () {
   });
 
   const productionEnv = yield* GitHub.Environment("PealProductionEnv", {
+    ...ownerApproval,
     deploymentBranchPolicy: {
       customBranchPolicies: ["main"],
       customTagPolicies: ["v*"],
     },
     name: "production",
     owner: githubOwner,
-    preventSelfReview: false,
     repository: mainRepository,
-    reviewers: {
-      users: ["maximebrmd"],
-    },
   });
 
   const npmReleaseEnv = yield* GitHub.Environment("PealNpmReleaseEnv", {
+    ...ownerApproval,
     deploymentBranchPolicy: {
       customTagPolicies: ["v*"],
     },
