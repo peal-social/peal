@@ -52,6 +52,7 @@ import {
   unregisterRequestDomainSyncSlot,
 } from "./DomainSync.ts";
 import { EnterpriseRoutes } from "./EnterpriseRoutes.ts";
+import { guardedPathOf, requestPathname } from "./GuardedPaths.ts";
 import { randomTokenHex, readBoundedRequestText } from "./HttpHelpers.ts";
 import { MetaDataDeletionRoutes } from "./MetaDataDeletionRoutes.ts";
 import { OAuthConnectRoutes } from "./OAuthConnectRoutes.ts";
@@ -509,9 +510,8 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
 
         return Effect.gen(function* () {
           const request = yield* HttpServerRequest.HttpServerRequest;
-          const parsedUrl = new URL(request.url, config.apiUrl);
-          const pathname = parsedUrl.pathname;
-          const normalizedPath = stripTrailingSlashesKeepRoot(pathname);
+          const pathname = requestPathname(request.url);
+          const guardedPath = guardedPathOf(request.method, request.url);
           const metricRoute = normalizeHttpRoute(pathname);
           const method = request.method.toUpperCase();
           const requestStartedAtMs = yield* Clock.currentTimeMillis;
@@ -569,7 +569,7 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
 
           // 2. RFC 9728 OAuth 2.1 Protected Resource HTTP 401 gate on `/api/mcp`
           let resolvedActor: Actor | null = null;
-          if (normalizedPath === "/api/mcp" && method !== "OPTIONS") {
+          if (guardedPath === "mcp" && method !== "OPTIONS") {
             const actorOutcome = yield* auth.resolveHeaders(request.headers).pipe(Effect.result);
             if (Result.isFailure(actorOutcome)) {
               return yield* finishWithMetrics(
@@ -590,17 +590,11 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
             resolvedActor = actorOutcome.success;
           }
 
-          const isRestMutation = MUTATION_METHODS.has(method) && pathname.startsWith("/v1/");
-          const isDomainRpcCall =
-            method === "POST" &&
-            normalizedPath === "/rpc" &&
-            request.headers["upgrade"]?.toLowerCase() !== "websocket";
-          const isDomainMcpCall = method === "POST" && normalizedPath === "/api/mcp";
-          const isApiLoggedPath = pathname.startsWith("/v1/") || normalizedPath === "/api/mcp";
+          const isApiLoggedPath = guardedPath === "rest" || guardedPath === "mcp";
           const startedAtMs = isApiLoggedPath ? requestStartedAtMs : 0;
 
           // Enforce a 2 MiB hard body limit before forwarding `/v1/*`, `/rpc`, or `/api/mcp` payloads.
-          if (isRestMutation || isDomainRpcCall || isDomainMcpCall) {
+          if (MUTATION_METHODS.has(method) && guardedPath !== undefined) {
             const declaredLen = Number(request.headers["content-length"]);
             if (Number.isFinite(declaredLen) && declaredLen > MAX_DOMAIN_BODY_BYTES) {
               return yield* finishWithMetrics(
@@ -638,6 +632,9 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
           registerRequestDomainSyncSlot(session, requestSyncId, syncErrorSlot);
 
           const appOutcome = yield* app.pipe(
+            // Every other route that reads a whole body gets the same limit. Uploads, webhooks and
+            // the analytics relay read the stream and count it against limits of their own.
+            Effect.provideService(HttpServerRequest.MaxBodySize, MAX_DOMAIN_BODY_SIZE),
             Effect.provideService(RequestDomainSyncSlot, syncErrorSlot),
             Effect.provideService(RequestDomainSyncId, requestSyncId),
             Effect.ensuring(

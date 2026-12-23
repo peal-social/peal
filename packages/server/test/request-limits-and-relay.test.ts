@@ -4,6 +4,7 @@ import { ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import { maxMediaPerPost, maxPostParts, maxPostTargets } from "@peal/shared/PostText";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -14,7 +15,7 @@ import { PealBetterAuthLive } from "../src/auth/EnterpriseAuth.ts";
 import { TokenVaultLive } from "../src/auth/TokenVault.ts";
 import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
 import { ServerConfigTest } from "../src/config/ServerConfig.ts";
-import { OperationalStoreMemory } from "../src/db/OperationalStore.ts";
+import { OperationalStore, OperationalStoreMemory } from "../src/db/OperationalStore.ts";
 import { PealFullServerRoutes } from "../src/http/PealHttpServer.ts";
 import { MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
 import { MediaStorageMemory } from "../src/media/MediaStorage.ts";
@@ -26,6 +27,14 @@ import { PublishDispatcherLive } from "../src/workers/PostDispatchWorker.ts";
 
 const scope = Scope.makeUnsafe();
 let handler: (request: Request) => Promise<Response>;
+let loggedEndpoints: Effect.Effect<ReadonlyArray<string>, unknown>;
+
+/** A route that reads its whole body and sets no limit of its own. */
+const EchoLengthRoute = HttpRouter.use((router) =>
+  router.add("POST", "/test/echo-length", (request) =>
+    Effect.map(request.text, (text) => HttpServerResponse.jsonUnsafe({ length: text.length })),
+  ),
+);
 
 /** What each path of the synthetic PostHog host answers. */
 const upstream = new Map([
@@ -97,9 +106,23 @@ beforeAll(async () => {
         userId,
         workspaceId: wsId,
       });
-      const web = HttpRouter.toWebHandler(PealFullServerRoutes.pipe(Layer.provide(context)), {
-        disableLogger: true,
+      yield* auth.registerApiKey({
+        apiKeyId: ApiKeyId.make("key_uploads"),
+        revoked: false,
+        role: "editor",
+        scopes: ["workspace:write"],
+        secret: "peal_sk_uploads",
+        userId,
+        workspaceId: wsId,
       });
+      const store = yield* Effect.provide(OperationalStore, context);
+      loggedEndpoints = store
+        .listDeveloperLogs(wsId)
+        .pipe(Effect.map((logs) => logs.map((log) => log.endpoint ?? "")));
+      const web = HttpRouter.toWebHandler(
+        Layer.mergeAll(PealFullServerRoutes, EchoLengthRoute).pipe(Layer.provide(context)),
+        { disableLogger: true },
+      );
       yield* Scope.addFinalizer(
         scope,
         Effect.promise(() => web.dispose()),
@@ -223,6 +246,91 @@ describe("REST body limit", () => {
       (await send("PUT", "/v1/profiles/by-external/ext_1", '{"displayName":"Synthetic"}')).status,
     ).toBe(403);
     expect((await send("DELETE", "/v1/media/uploads/med_1")).status).toBe(403);
+  });
+});
+
+describe("other spellings of a path", () => {
+  const oversized = JSON.stringify({ text: "a".repeat(2 * 1024 * 1024) });
+  const validPost = JSON.stringify({
+    parts: [{ text: "Synthetic post" }],
+    targets: [{ platform: "linkedin", targetId: "li_1" }],
+  });
+  const mcpInitialize = JSON.stringify({
+    id: 1,
+    jsonrpc: "2.0",
+    method: "initialize",
+    params: {
+      capabilities: {},
+      clientInfo: { name: "synthetic", version: "1.0.0" },
+      protocolVersion: "2025-11-25",
+    },
+  });
+
+  it.each([
+    "//v1/posts/validate",
+    "/v1//posts/validate",
+    "/%761/posts/validate",
+    "/V1/posts/validate",
+    "/v1/posts/validate/;a=b",
+  ])("serves %s with the REST body limit and log", async (path) => {
+    expect((await send("POST", path, validPost)).status).toBe(200);
+    expect((await send("POST", path, oversized)).status).toBe(413);
+    expect(await Effect.runPromise(loggedEndpoints)).toContain(
+      path.replace("//", "/").replace(/;.*$/u, ""),
+    );
+  });
+
+  it.each([
+    ["PUT", "//v1/profiles/by-external/ext_1"],
+    ["PATCH", "/%761/ads/accounts/ad_1"],
+    ["DELETE", "/V1/media/uploads/med_1"],
+    ["POST", "/rpc"],
+    ["POST", "//rpc"],
+    ["POST", "/%72pc"],
+    ["POST", "/RPC;a"],
+    ["POST", "//api/mcp"],
+    ["POST", "/api/%6dcp"],
+    ["POST", "/API/mcp/"],
+  ])("refuses an oversized %s %s body", async (method, path) => {
+    expect((await send(method, path, oversized)).status).toBe(413);
+  });
+
+  it("keeps the RPC limit when the request claims to be a WebSocket upgrade", async () => {
+    expect((await send("POST", "/rpc", oversized, { upgrade: "websocket" })).status).toBe(413);
+  });
+
+  it.each(["/api/mcp", "//api/mcp", "/api//mcp", "/api/%6dcp", "/API/MCP", "/api/mcp;a"])(
+    "asks for sign-in on %s",
+    async (path) => {
+      const accept = { accept: "application/json, text/event-stream" };
+      const anonymous = await send("POST", path, mcpInitialize, { ...accept, authorization: "" });
+      expect(anonymous.status).toBe(401);
+      expect(anonymous.headers.get("www-authenticate")).toContain("resource_metadata=");
+
+      expect((await send("POST", path, mcpInitialize, accept)).status).toBe(200);
+    },
+  );
+});
+
+describe("body limit of routes without their own", () => {
+  it("applies the server's default", async () => {
+    expect((await send("POST", "/test/echo-length", "a".repeat(1024))).status).toBe(200);
+    expect((await send("POST", "/test/echo-length", "a".repeat(2 * 1024 * 1024 + 1))).status).toBe(
+      413,
+    );
+  });
+
+  it("does not lower the limit of media uploads", async () => {
+    const byteSize = 3 * 1024 * 1024;
+    const response = await send(
+      "PUT",
+      "/api/media/local/ws_limits/med_large",
+      "a".repeat(byteSize),
+      { authorization: "Bearer peal_sk_uploads", "content-type": "image/png" },
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ byteSize });
   });
 });
 
