@@ -1888,11 +1888,24 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           const hashedOpaque = yield* sha256Base64UrlUnpadded(rawOpaque);
           yield* Effect.promise(async () => {
             const ctx = await betterAuth.auth.$context;
+            const grantedAt = new Date();
             await ctx.adapter.create({
               data: {
                 clientId: dcrData.client_id,
-                createdAt: new Date(),
+                createdAt: grantedAt,
+                referenceId: wsId,
+                scopes: ["workspace:read"],
+                updatedAt: grantedAt,
+                userId: ownerId,
+              },
+              model: "oauthConsent",
+            });
+            await ctx.adapter.create({
+              data: {
+                clientId: dcrData.client_id,
+                createdAt: grantedAt,
                 expiresAt: new Date(Date.now() + 3_600_000),
+                referenceId: wsId,
                 revoked: new Date(),
                 scopes: ["workspace:read"],
                 token: hashedOpaque,

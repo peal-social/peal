@@ -27,6 +27,7 @@ import * as Path from "effect/Path";
 import * as Result from "effect/Result";
 import { SqlClient } from "effect/sql/SqlClient";
 import { AuthService, RequestAuthMemo } from "../auth/AuthService.ts";
+import { PealBetterAuth } from "../auth/EnterpriseAuth.ts";
 import { TokenVault } from "../auth/TokenVault.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
@@ -71,6 +72,7 @@ const EXACT_METRIC_ROUTES = new Set([
   "/api/config",
   "/api/mcp",
   "/api/media/presign",
+  "/api/oauth-grants",
   "/api/oauth/providers",
   "/api/session",
   "/api/webhooks/resend",
@@ -87,6 +89,7 @@ const ENTERPRISE_ROUTE_SECTIONS = new Set([
   "audit-logs",
   "developer-logs",
   "oauth-apps",
+  "oauth-grants",
   "saml",
   "scim",
   "webhooks",
@@ -160,6 +163,10 @@ export const normalizeHttpRoute = (pathname: string): string => {
   }
   if (clean.startsWith("/api/auth/")) {
     return "/api/auth/*";
+  }
+
+  if (clean.startsWith("/api/oauth-grants/")) {
+    return "/api/oauth-grants/:grantId";
   }
 
   if (clean.startsWith("/api/oauth/")) {
@@ -461,12 +468,14 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
     const auth = yield* AuthService;
     const peal = yield* PealApi.Client;
     const session = yield* Session;
+    const maybeBetterAuth = yield* Effect.serviceOption(PealBetterAuth);
     const maybeStore = yield* Effect.serviceOption(OperationalStore);
     const maybeVault = yield* Effect.serviceOption(TokenVault);
     const maybeMailer = yield* Effect.serviceOption(Mailer);
     const maybePublicHttp = yield* Effect.serviceOption(PublicHttp);
 
     bindDomainSyncServices(session, {
+      betterAuth: Option.getOrUndefined(maybeBetterAuth),
       config,
       mailer: Option.getOrUndefined(maybeMailer),
       peal,

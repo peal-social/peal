@@ -40,6 +40,8 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 import { AuthService } from "../auth/AuthContext.ts";
+import type { PealBetterAuthShape } from "../auth/EnterpriseAuth.ts";
+import { PealBetterAuth } from "../auth/EnterpriseAuth.ts";
 import type { TokenVaultShape } from "../auth/TokenVault.ts";
 import { encryptSecret, TokenVault } from "../auth/TokenVault.ts";
 import type { ServerConfigValues } from "../config/ServerConfig.ts";
@@ -135,6 +137,7 @@ export const INTERNAL_DOMAIN_SYNC_HEADER = "x-peal-internal-domain-sync-id";
 type PealApiClientService = Context.Service.Shape<typeof PealApi.Client>;
 
 export interface DomainSyncBoundServices {
+  readonly betterAuth?: PealBetterAuthShape | undefined;
   readonly config?: ServerConfigValues | undefined;
   readonly mailer?: MailerShape | undefined;
   readonly peal?: PealApiClientService | undefined;
@@ -144,6 +147,7 @@ export interface DomainSyncBoundServices {
 }
 
 interface DomainSyncRuntimeBinding {
+  betterAuth?: PealBetterAuthShape | undefined;
   config?: ServerConfigValues | undefined;
   mailer?: MailerShape | undefined;
   peal?: PealApiClientService | undefined;
@@ -179,6 +183,7 @@ export const bindDomainSyncServices = (
   services: DomainSyncBoundServices,
 ): void => {
   const binding = getOrCreateBinding(session);
+  binding.betterAuth = services.betterAuth ?? binding.betterAuth;
   binding.config = services.config ?? binding.config;
   binding.mailer = services.mailer ?? binding.mailer;
   binding.peal = services.peal ?? binding.peal;
@@ -379,6 +384,7 @@ const syncCommandCore = (input: {
   ServerConfig | AuthService | typeof PealApi.Client.Identifier
 > =>
   Effect.gen(function* () {
+    const maybeBetterAuth = yield* Effect.serviceOption(PealBetterAuth);
     const maybeStore = yield* Effect.serviceOption(OperationalStore);
     const maybeVault = yield* Effect.serviceOption(TokenVault);
     const maybeMailer = yield* Effect.serviceOption(Mailer);
@@ -392,6 +398,15 @@ const syncCommandCore = (input: {
     const encoding = input.encoding;
     const nowMs = yield* Clock.currentTimeMillis;
     const appBase = config.appUrl.replace(/\/+$/u, "");
+
+    const deleteMemberOAuthGrants = (workspaceId: string, userId: string) =>
+      whenPresent(maybeBetterAuth, (betterAuth) =>
+        retryTransientSync(() =>
+          betterAuth
+            .deleteMemberOAuthGrants(workspaceId, userId)
+            .pipe(Effect.mapError(mapSyncError(commandName, "deleteMemberOAuthGrants failed"))),
+        ),
+      );
 
     const syncMediaAsset = (
       workspaceId: string,
@@ -619,6 +634,15 @@ const syncCommandCore = (input: {
                   return role;
                 }),
               );
+              // A grant older than the membership belongs to an earlier one and must not work again.
+              const existing = yield* retryTransientSync(() =>
+                store
+                  .getMembership(data.workspaceId, data.userId)
+                  .pipe(Effect.mapError(mapSyncError(commandName, "getMembership failed"))),
+              );
+              if (existing === null) {
+                yield* deleteMemberOAuthGrants(data.workspaceId, data.userId);
+              }
               const memberEmail = input.actorEmail ?? data.email;
               yield* retryTransientSync(() =>
                 store
@@ -688,6 +712,7 @@ const syncCommandCore = (input: {
                 .pipe(Effect.mapError(mapSyncError(commandName, "deleteMembership failed"))),
             ),
           );
+          yield* deleteMemberOAuthGrants(data.workspaceId, data.userId);
         }),
       ),
       Match.when("IssueApiKey", () =>
@@ -1144,6 +1169,9 @@ const provideBoundServices = (
     Effect.provideService(ServerConfig, config),
     Effect.provideService(PealApi.Client, peal),
   );
+  if (binding.betterAuth !== undefined) {
+    provided = Effect.provideService(provided, PealBetterAuth, binding.betterAuth);
+  }
   if (binding.store !== undefined) {
     provided = Effect.provideService(provided, OperationalStore, binding.store);
   }

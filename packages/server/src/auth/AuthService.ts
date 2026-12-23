@@ -477,7 +477,12 @@ export const AuthServiceLive: Layer.Layer<AuthService, never, OperationalStore |
 
             const oauth = yield* betterAuthService.verifyOAuthBearer(token);
 
-            if (oauth.active && oauth.userId !== undefined && oauth.clientId !== undefined) {
+            if (
+              oauth.active &&
+              oauth.userId !== undefined &&
+              oauth.clientId !== undefined &&
+              oauth.workspaceId !== undefined
+            ) {
               const apiScopes = oauth.scopes.filter(isApiScope);
 
               // Never inflate OIDC-only scopes (e.g. ["openid"]) to workspace:read!
@@ -485,10 +490,8 @@ export const AuthServiceLive: Layer.Layer<AuthService, never, OperationalStore |
                 return yield* new NotSignedIn();
               }
 
-              // Enforce workspace binding when the OAuth app belongs to a specific workspace.
-              const effectiveWorkspaceId = oauth.workspaceId ?? requestedWorkspaceId;
+              // The user picked this workspace at consent. A header can't move the token to another.
               if (
-                oauth.workspaceId !== undefined &&
                 requestedWorkspaceId !== undefined &&
                 requestedWorkspaceId.trim().length > 0 &&
                 requestedWorkspaceId.trim() !== oauth.workspaceId
@@ -497,7 +500,7 @@ export const AuthServiceLive: Layer.Layer<AuthService, never, OperationalStore |
               }
 
               const memberCtx = yield* store
-                .resolveMemberAuthContext(oauth.userId, effectiveWorkspaceId)
+                .resolveMemberAuthContext(oauth.userId, oauth.workspaceId)
                 .pipe(Effect.orElseSucceed(() => null));
 
               // Never escalate an OAuth bearer token to a human Person actor!
@@ -637,6 +640,7 @@ export const SessionLive: Layer.Layer<Session, never, AuthService> = Layer.effec
   Session,
   Effect.gen(function* () {
     const auth = yield* AuthService;
+    const maybeBetterAuth = yield* Effect.serviceOption(PealBetterAuth);
     const maybeConfig = yield* Effect.serviceOption(ServerConfig);
     const maybeStore = yield* Effect.serviceOption(OperationalStore);
     const maybeVault = yield* Effect.serviceOption(TokenVault);
@@ -676,6 +680,7 @@ export const SessionLive: Layer.Layer<Session, never, AuthService> = Layer.effec
       });
 
     bindDomainSyncServices(middleware, {
+      betterAuth: Option.getOrUndefined(maybeBetterAuth),
       config,
       mailer,
       publicHttp,

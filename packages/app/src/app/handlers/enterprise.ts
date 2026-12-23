@@ -502,6 +502,7 @@ export const enterpriseHandlers = {
   DeletedOAuthApp: ($: AppUpdate<"DeletedOAuthApp">, { appId }: AppMsg<"DeletedOAuthApp">) => {
     const seq = $.model.nextSeq;
     const workspace = activeWorkspaceOf($.model.snapshot);
+    const clientId = workspace.oauthApps.find((app) => app.id === appId)?.clientId;
 
     if (isLiveMutating($.model)) {
       return $.evolve({ openRowMenuId: null }).run(
@@ -511,6 +512,7 @@ export const enterpriseHandlers = {
               authoritative: true,
               error: res.ok ? null : res.error,
               notice: res.ok ? "OAuth application deleted" : null,
+              ...(res.ok && clientId !== undefined ? { revokedClientId: clientId } : {}),
               state: res.state,
               workspaceId: workspace.id,
             }),
@@ -564,23 +566,41 @@ export const enterpriseHandlers = {
 
   EnterpriseStateHydrated: (
     $: AppUpdate<"EnterpriseStateHydrated">,
-    { authoritative, error, notice, state, workspaceId }: AppMsg<"EnterpriseStateHydrated">,
+    {
+      authoritative,
+      error,
+      notice,
+      revokedClientId,
+      state,
+      workspaceId,
+    }: AppMsg<"EnterpriseStateHydrated">,
   ) => {
     const isTargetActive = isTargetWorkspaceActive($.model, workspaceId);
-    const clearModal = clearModalSubmittingForWorkspace($.model, workspaceId, isTargetActive);
+    const connectedApps = $.model.oauthGrants;
+    const settled = {
+      ...clearModalSubmittingForWorkspace($.model, workspaceId, isTargetActive),
+      ...(revokedClientId !== undefined && connectedApps !== null
+        ? {
+            oauthGrants: {
+              ...connectedApps,
+              grants: connectedApps.grants.filter((grant) => grant.clientId !== revokedClientId),
+            },
+          }
+        : {}),
+    };
     if (!hasWorkspaceId($.model.snapshot, workspaceId)) {
-      return Object.keys(clearModal).length > 0 ? $.evolve(clearModal) : $.model;
+      return Object.keys(settled).length > 0 ? $.evolve(settled) : $.model;
     }
 
     const seq = $.model.nextSeq;
 
     if (error !== undefined && error !== null) {
       if (!isTargetActive) {
-        return Object.keys(clearModal).length > 0 ? $.evolve(clearModal) : $.model;
+        return Object.keys(settled).length > 0 ? $.evolve(settled) : $.model;
       }
 
       return $.evolve({
-        ...clearModal,
+        ...settled,
         nextSeq: seq + 1,
         toasts: appendToast($.model.toasts, seq, "Action failed", "danger", error),
       });
@@ -589,23 +609,23 @@ export const enterpriseHandlers = {
     const decoded = Schema.decodeUnknownOption(EnterpriseBackendStateSchema)(state);
     if (Option.isNone(decoded)) {
       if (!isTargetActive) {
-        return Object.keys(clearModal).length > 0 ? $.evolve(clearModal) : $.model;
+        return Object.keys(settled).length > 0 ? $.evolve(settled) : $.model;
       }
 
       return notice !== undefined && notice !== null
         ? $.evolve({
-            ...clearModal,
+            ...settled,
             nextSeq: seq + 1,
             toasts: appendToast($.model.toasts, seq, notice, "info"),
           })
-        : $.evolve(clearModal);
+        : $.evolve(settled);
     }
 
     const remote = decoded.value;
     const useAuthoritative = authoritative === true || !$.model.isDemoMode;
 
     return $.evolve({
-      ...clearModal,
+      ...settled,
       ...(isTargetActive
         ? {
             ...(notice !== undefined && notice !== null
@@ -824,6 +844,7 @@ export const enterpriseHandlers = {
   RevokedOAuthApp: ($: AppUpdate<"RevokedOAuthApp">, { appId }: AppMsg<"RevokedOAuthApp">) => {
     const seq = $.model.nextSeq;
     const workspace = activeWorkspaceOf($.model.snapshot);
+    const clientId = workspace.oauthApps.find((app) => app.id === appId)?.clientId;
 
     if (isLiveMutating($.model)) {
       return $.evolve({ openRowMenuId: null }).run(
@@ -833,6 +854,7 @@ export const enterpriseHandlers = {
               authoritative: true,
               error: res.ok ? null : res.error,
               notice: res.ok ? "OAuth application revoked" : null,
+              ...(res.ok && clientId !== undefined ? { revokedClientId: clientId } : {}),
               state: res.state,
               workspaceId: workspace.id,
             }),

@@ -756,11 +756,24 @@ describe("POST /api/auth/delete-user account deletion & security invariants", ()
           const aliceOAuthHash = yield* sha256Base64UrlUnpadded(aliceOAuthRawToken);
           yield* Effect.promise(async () => {
             const ctx = await betterAuth.auth.$context;
+            const grantedAt = new Date();
             await ctx.adapter.create({
               data: {
                 clientId: registeredClient.clientId,
-                createdAt: new Date(),
+                createdAt: grantedAt,
+                referenceId: "ws_shared",
+                scopes: ["workspace:read"],
+                updatedAt: grantedAt,
+                userId: alice.id,
+              },
+              model: "oauthConsent",
+            });
+            await ctx.adapter.create({
+              data: {
+                clientId: registeredClient.clientId,
+                createdAt: grantedAt,
                 expiresAt: new Date(Date.now() + 3_600_000),
+                referenceId: "ws_shared",
                 resources: [`${apiUrl}/api/mcp`],
                 scopes: ["workspace:read"],
                 token: aliceOAuthHash,
@@ -1794,11 +1807,24 @@ describe.skipIf(!postgresUrl)(
             const pgOAuthHash = yield* sha256Base64UrlUnpadded(pgOAuthToken);
             yield* Effect.promise(async () => {
               const ctx = await betterAuth.auth.$context;
+              const grantedAt = new Date();
               await ctx.adapter.create({
                 data: {
                   clientId: pgClient.clientId,
-                  createdAt: new Date(),
+                  createdAt: grantedAt,
+                  referenceId: workspaceId,
+                  scopes: ["workspace:read"],
+                  updatedAt: grantedAt,
+                  userId: user.id,
+                },
+                model: "oauthConsent",
+              });
+              await ctx.adapter.create({
+                data: {
+                  clientId: pgClient.clientId,
+                  createdAt: grantedAt,
                   expiresAt: new Date(Date.now() + 3_600_000),
+                  referenceId: workspaceId,
                   resources: [`${apiUrl}/api/mcp`],
                   scopes: ["workspace:read"],
                   token: pgOAuthHash,

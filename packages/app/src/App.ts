@@ -33,6 +33,7 @@ import { chromeHandlers } from "./app/handlers/chrome.ts";
 import { connectionsHandlers } from "./app/handlers/connections.ts";
 import { enterpriseHandlers } from "./app/handlers/enterprise.ts";
 import { mediaHandlers } from "./app/handlers/media.ts";
+import { oauthGrantHandlers, oauthSubscriptions } from "./app/handlers/oauthGrants.ts";
 import {
   analyticsUserIdOf,
   effectiveAnalyticsConsentOf,
@@ -332,6 +333,9 @@ export const App = Html.component({
       newWorkspaceName: "",
       newWorkspaceSlug: "",
       nextSeq: 100,
+      oauthConsentDetails: null,
+      oauthConsentWorkspaceId: "",
+      oauthGrants: null,
       oauthProviders: null,
       onboardingRole,
       onboardingWorkspaceName: "",
@@ -512,6 +516,7 @@ export const App = Html.component({
         model.analyticsConsentUserId === analyticsUserId &&
         Subscription.make("postHog", analyticsUserId, () => postHogWhileGranted),
       keyboardSubscriptionFor(model),
+      ...oauthSubscriptions(model),
     ];
   },
   update: {
@@ -521,6 +526,7 @@ export const App = Html.component({
     ...connectionsHandlers,
     ...enterpriseHandlers,
     ...mediaHandlers,
+    ...oauthGrantHandlers,
     ...privacyHandlers,
     ...publishHandlers,
     ...workspaceHandlers,

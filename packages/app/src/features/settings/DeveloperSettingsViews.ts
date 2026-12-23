@@ -16,8 +16,10 @@ import {
   PealTabs,
 } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
+import type { OAuthGrantRemote } from "../../api/PealBackendClient.ts";
 import { formatUtcDateBucket, parseLogTimestampMs } from "../../app/AppHelpers.ts";
 import type { SampleDeveloperLog, SampleWorkspace } from "../../state/WorkspaceData.ts";
+import { ConnectedAppsCard } from "./ConnectedAppsCard.ts";
 import { webhookEventLabel } from "./WebhookEventCatalog.ts";
 
 type McpClientTab = "claude" | "cursor" | "codex" | "generic";
@@ -288,6 +290,12 @@ export const DeveloperApiKeysSettingsView = <M>(
   );
 
 interface DeveloperOAuthAppsViewOptions<M> {
+  /** Undefined in the demo, which has no consent page. */
+  readonly connectedApps?: {
+    readonly error: string | null;
+    readonly grants: readonly OAuthGrantRemote[] | null;
+    readonly onRevoke: (grantId: string) => M;
+  };
   readonly copiedFieldId: string | null;
   readonly onCloseMenus: M;
   readonly onCopyClientId: (appId: string, clientId: string) => M;
@@ -315,7 +323,8 @@ export const DeveloperOAuthAppsSettingsView = <M>(
             variant: "primary",
           }),
         ],
-        description: "Register an OAuth 2.1 app or connect an MCP client to see it listed here.",
+        description:
+          "Register an OAuth 2.1 app that signs people in to this workspace. MCP clients don't need one.",
         icon: pealIcons.appWindow,
         title: "No OAuth apps yet",
         variant: "oauth",
@@ -411,6 +420,17 @@ export const DeveloperOAuthAppsSettingsView = <M>(
           "application",
         ),
         headerClassName: "md:grid-cols-12",
+      }),
+    options.connectedApps !== undefined &&
+      ConnectedAppsCard(h, {
+        description:
+          "Apps and agents that act in this workspace. Owners see everyone's, other members see their own. Revoking access stops the app right away.",
+        emptyText: "No app or agent is connected to this workspace.",
+        error: options.connectedApps.error,
+        grants: options.connectedApps.grants,
+        key: "workspace-connected-apps",
+        onRevoke: options.connectedApps.onRevoke,
+        ownerLabel: (grant) => grant.memberEmail || "Deleted account",
       }),
   );
 

@@ -62,6 +62,7 @@ describe("database restore runbook", () => {
     for (const statement of [
       'DELETE FROM "session"',
       'DELETE FROM "oauthRefreshToken"',
+      'DELETE FROM "oauthConsent"',
       "UPDATE peal_visitor_tokens SET revoked = true",
       "UPDATE peal_api_keys SET revoked = true WHERE id = %L",
       "psql_peal peal_damaged < access.sql",

@@ -11,6 +11,8 @@ export interface PealSelectOption {
 
 export interface PealSelectOptions<M> {
   readonly className?: string;
+  /** Id of the text that explains the choice, for screen readers. */
+  readonly describedBy?: string;
   readonly disabled?: boolean;
   readonly hideLabel?: boolean;
   readonly id: string;
@@ -35,6 +37,7 @@ export const PealSelect = <M>(h: Html.H<M>, options: PealSelectOptions<M>) => {
       h.div.class("relative").children(
         h.select
           .attrs({
+            "aria-describedby": options.describedBy,
             "data-slot": "select",
             disabled: isDisabled ? "" : undefined,
             id: options.id,
