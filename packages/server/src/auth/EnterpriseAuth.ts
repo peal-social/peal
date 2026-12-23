@@ -468,6 +468,17 @@ const buildBetterAuthInstance = (input: {
         }
       : {};
 
+  /** A confirmation link always leads back to the app, which may be on another host than the API. */
+  const leadBackToApp = (verifyUrl: string): string => {
+    const link = new URL(verifyUrl);
+    const target = link.searchParams.get("callbackURL") ?? "/";
+    if (!URL.canParse(target)) {
+      link.searchParams.set("callbackURL", `${appBase}/${target.replace(/^\/+/u, "")}`);
+    }
+
+    return link.href;
+  };
+
   const sendVerificationEmail = async (input: {
     readonly url: string;
     readonly user: { readonly email: string; readonly name: string };
@@ -482,7 +493,7 @@ const buildBetterAuthInstance = (input: {
           email: {
             kind: "verifyEmail",
             recipientName: input.user.name || input.user.email,
-            verifyUrl: input.url,
+            verifyUrl: leadBackToApp(input.url),
           },
           to: input.user.email,
         })

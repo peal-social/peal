@@ -35,6 +35,7 @@ export const AppRoute = Route.union({
   }),
   Login: Route.make("/login", {
     search: {
+      confirm: Schema.optional(Schema.String),
       redirect: Schema.optional(Schema.String),
     },
   }),

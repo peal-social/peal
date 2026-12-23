@@ -944,7 +944,16 @@ export const currentBrowserRelativePath = (route: AppRoute): string => {
   if (typeof globalThis.window !== "undefined") {
     const { pathname, search } = globalThis.window.location;
     if (isSafeRelativeRedirect(pathname)) {
-      return `${pathname}${search}`;
+      const params = new URLSearchParams(search);
+      if (!params.has("error")) {
+        return `${pathname}${search}`;
+      }
+
+      // The sign-in page already explains this error, so it must not come back after signing in.
+      params.delete("error");
+      const rest = params.toString();
+
+      return rest.length > 0 ? `${pathname}?${rest}` : pathname;
     }
   }
 
@@ -1059,6 +1068,10 @@ export const readSignInReply = (params: URLSearchParams) => ({
       ? "Enter your password to confirm your email address. If you didn't choose one, create the account again with your own."
       : null,
 });
+
+/** For a link that needs a password, opened while this browser is signed in to another account. */
+export const confirmWhileSignedInNotice = (signedInAs: string): string =>
+  `Your new address isn't confirmed yet, and you're signed in as ${signedInAs}. To confirm the new address, enter it here with its password. If you didn't choose a password, create the account again with your own.`;
 
 export const extractPendingOAuthQueryFromWindow = (): string => {
   const raw = (globalThis.window?.location?.search ?? "").replace(/^\?/u, "");

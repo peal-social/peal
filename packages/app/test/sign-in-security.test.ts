@@ -194,13 +194,76 @@ describe("Coming back to the sign-in page", () => {
           workspaces: [],
         });
         if (!path.startsWith("/login")) {
-          const search = { redirect: path };
-          scene.resolve(AppNavigation.Login.replace({ search }), "navigated");
+          // The page to come back to never repeats the error.
+          scene.resolve(AppNavigation.Login.replace({ search: {} }), "navigated");
         }
         scene.expect(Locator.text(message)).toExist();
       }).pipe(Effect.scoped),
     );
   }
+
+  const signedIn = {
+    billingEnabled: false,
+    oauthProviders: null,
+    runtimeConfig: null,
+    session: {
+      authenticated: true,
+      user: {
+        email: "personal@peal.example",
+        id: "usr_personal",
+        name: "Personal",
+        twoFactorEnabled: false,
+      },
+      workspaces: [],
+    },
+    sessionError: null,
+    sessions: [],
+    workspaces: [makeEmptyWorkspaceRecord({ id: "ws_own", name: "Own", slug: "own" })],
+  };
+
+  it.effect("keeps the confirmation on screen when another account is signed in", () =>
+    Effect.gen(function* () {
+      const path = "/login?confirm=email";
+      yield* liveBrowser(path, () => Promise.reject(new Error("offline")));
+      const scene = yield* HtmlScene.make(App, {
+        route: AppRoute.Login({ search: { confirm: "email" } }),
+      }).pipe(Effect.provide(appLayer(path)));
+      scene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+      scene.resolve(LoadBrowserSessionCommand.make({}), signedIn);
+
+      scene.expect(Locator.text("Your new address isn't confirmed yet")).toExist();
+      scene.expect(Locator.text("personal@peal.example")).toExist();
+      scene.type(HtmlLocator.label("Email"), "work@peal.example");
+      scene.type(HtmlLocator.label("Password"), "SyntheticPassword!1");
+      scene.click(HtmlLocator.role("button", { name: "Sign in with email" }));
+      scene.resolve(
+        SubmitEmailAuthCommand.make({
+          email: "work@peal.example",
+          mode: "login",
+          name: "",
+          password: "SyntheticPassword!1",
+        }),
+        codeRequired,
+      );
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("explains a link that failed to someone signed in to another account", () =>
+    Effect.gen(function* () {
+      const path = "/?error=TOKEN_EXPIRED";
+      yield* liveBrowser(path, () => Promise.reject(new Error("offline")));
+      const scene = yield* HtmlScene.make(App, { route: AppRoute.Index() }).pipe(
+        Effect.provide(appLayer(path)),
+      );
+      scene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+      scene.resolve(LoadBrowserSessionCommand.make({}), signedIn);
+      scene.resolve(AppNavigation.Publish.replace({ params: { workspace: "own" } }), "navigated");
+      scene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+
+      scene.expect(Locator.text("You're signed in as personal@peal.example")).toExist();
+      scene.expect(Locator.text("This confirmation link has expired.")).toExist();
+    }).pipe(Effect.scoped),
+  );
 });
 
 describe("Members of a live workspace", () => {

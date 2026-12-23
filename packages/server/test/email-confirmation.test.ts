@@ -1,5 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
+import { createEmailVerificationToken } from "better-auth/api";
 import * as Effect from "effect/Effect";
+import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type { TestBrowser } from "./identity-harness.ts";
 import { APP_URL, makeIdentityApp, readJson } from "./identity-harness.ts";
@@ -9,13 +11,15 @@ const postgresUrl = process.env["PEAL_TEST_POSTGRES_URL"];
 const OWN_PASSWORD = "InboxOwner!2026";
 const OTHER_PASSWORD = "SomeoneElse!2026";
 
+const AUTH_SECRET = "synthetic-secret-for-confirmation-links-0001";
+
 const Refusal = Schema.Struct({ code: Schema.String, message: Schema.String });
 
 const confirmationApp = (postgres: string | undefined) =>
   Effect.gen(function* () {
     // Like production: a password only works once the address is confirmed.
     const app = yield* makeIdentityApp({
-      config: { nodeEnv: "production" },
+      config: { authSecret: Redacted.make(AUTH_SECRET), nodeEnv: "production" },
       ...(postgres !== undefined ? { postgresUrl: postgres } : {}),
     });
     const email = `inbox-${crypto.randomUUID().slice(0, 8)}@elsewhere.example`;
@@ -115,8 +119,63 @@ const suite = (postgres: string | undefined) => {
           message: "Confirm your email address first. We've sent you a new link.",
         });
         expect(await mailCount()).toBe(2);
-        await openMail(later);
+        const opened = await openMail(later);
+        // The API runs on another host and has no page to show.
+        expect(opened.headers.get("location")).toBe(`${APP_URL}/`);
         expect((await later.session()).user?.emailVerified).toBe(true);
+      });
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("leads back to the app when a link has expired, however it was asked for", () =>
+    Effect.gen(function* () {
+      const { app, email, signIn, signUp } = yield* confirmationApp(postgres);
+      yield* Effect.promise(async () => {
+        const browser = app.newBrowser();
+        const expired = await createEmailVerificationToken(AUTH_SECRET, email, undefined, -60);
+        const openExpired = async () => {
+          const sent = (await app.sentMail()).findLast((mail) => mail.to === email);
+          const link = new URL(sent?.email.kind === "verifyEmail" ? sent.email.verifyUrl : "");
+          link.searchParams.set("token", expired);
+          const opened = await browser.send(`${link.pathname}${link.search}`);
+
+          return opened.headers.get("location");
+        };
+        await signUp(browser, OWN_PASSWORD);
+        expect((await signIn(browser, OWN_PASSWORD)).status).toBe(403);
+        expect(await openExpired()).toBe(`${APP_URL}/?error=TOKEN_EXPIRED`);
+
+        const askForLink = async (body: Readonly<Record<string, string>>) => {
+          const res = await browser.send("/api/auth/send-verification-email", {
+            body: { email, ...body },
+          });
+          expect(res.status).toBe(200);
+        };
+        await askForLink({});
+        expect(await openExpired()).toBe(`${APP_URL}/?error=TOKEN_EXPIRED`);
+        await askForLink({ callbackURL: "/onboarding/welcome" });
+        expect(await openExpired()).toBe(`${APP_URL}/onboarding/welcome?error=TOKEN_EXPIRED`);
+        await askForLink({ callbackURL: `${APP_URL}/signup` });
+        expect(await openExpired()).toBe(`${APP_URL}/signup?error=TOKEN_EXPIRED`);
+      });
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("confirms with the password in a browser signed in to another account", () =>
+    Effect.gen(function* () {
+      const { app, email, openMail, signIn, signUp } = yield* confirmationApp(postgres);
+      yield* Effect.promise(async () => {
+        const other = await app.signUp(
+          `other-${crypto.randomUUID().slice(0, 8)}@elsewhere.example`,
+        );
+        await signUp(app.newBrowser(), OWN_PASSWORD);
+
+        const opened = await openMail(other.browser);
+        expect(opened.headers.get("location")).toBe(`${APP_URL}/login?confirm=email`);
+        expect((await other.browser.session()).user?.email).toBe(other.email);
+
+        expect((await signIn(other.browser, OWN_PASSWORD)).status).toBe(200);
+        expect((await other.browser.session()).user).toMatchObject({ email, emailVerified: true });
       });
     }).pipe(Effect.scoped),
   );
