@@ -63,62 +63,59 @@ describe("sign-out address of an OAuth app", () => {
     );
   });
 
-  it.skipIf(!postgresUrl)(
-    "is removed at start from an app registered before",
-    async () => {
-      const clientId = `client_logout_${String(Date.now())}`;
-      const where = [{ field: "clientId", value: clientId }];
+  it.skipIf(!postgresUrl)("is removed at start from an app registered before", async () => {
+    const clientId = `client_logout_${String(Date.now())}`;
+    const where = [{ field: "clientId", value: clientId }];
 
-      /** Starts the auth service as a new server process would. */
-      const withServer = <A>(run: (auth: PealBetterAuth["Service"]["auth"]) => Promise<A>) => {
-        const sqlLayer = makePostgresSqlLayer(Redacted.make(postgresUrl ?? ""), 2);
+    /** Starts the auth service as a new server process would. */
+    const withServer = <A>(run: (auth: PealBetterAuth["Service"]["auth"]) => Promise<A>) => {
+      const sqlLayer = makePostgresSqlLayer(Redacted.make(postgresUrl ?? ""), 2);
 
-        return Effect.runPromise(
-          Effect.flatMap(PealBetterAuth, ({ auth }) => Effect.promise(() => run(auth))).pipe(
-            Effect.provide(
-              PealBetterAuthLive.pipe(
-                Layer.provide(
-                  Layer.mergeAll(
-                    ServerConfigTest({
-                      apiUrl: API_URL,
-                      databaseUrl: Option.some(Redacted.make(postgresUrl ?? "")),
-                    }),
-                    sqlLayer,
-                    OperationalStorePostgres.pipe(Layer.provide(sqlLayer)),
-                  ),
+      return Effect.runPromise(
+        Effect.flatMap(PealBetterAuth, ({ auth }) => Effect.promise(() => run(auth))).pipe(
+          Effect.provide(
+            PealBetterAuthLive.pipe(
+              Layer.provide(
+                Layer.mergeAll(
+                  ServerConfigTest({
+                    apiUrl: API_URL,
+                    databaseUrl: Option.some(Redacted.make(postgresUrl ?? "")),
+                  }),
+                  sqlLayer,
+                  OperationalStorePostgres.pipe(Layer.provide(sqlLayer)),
                 ),
               ),
             ),
           ),
-        );
-      };
+        ),
+      );
+    };
 
-      await withServer(async (auth) => {
-        const { adapter } = await auth.$context;
-        await adapter.create({
-          data: {
-            backchannelLogoutUri: LOGOUT_URL,
-            clientId,
-            createdAt: new Date(),
-            redirectUris: ["https://client.example.com/callback"],
-            updatedAt: new Date(),
-          },
-          model: "oauthClient",
-        });
+    await withServer(async (auth) => {
+      const { adapter } = await auth.$context;
+      await adapter.create({
+        data: {
+          backchannelLogoutUri: LOGOUT_URL,
+          clientId,
+          createdAt: new Date(),
+          redirectUris: ["https://client.example.com/callback"],
+          updatedAt: new Date(),
+        },
+        model: "oauthClient",
       });
+    });
 
-      const client = await withServer(async (auth) => {
-        const { adapter } = await auth.$context;
-        const found = await adapter.findOne<{ readonly backchannelLogoutUri: string | null }>({
-          model: "oauthClient",
-          where,
-        });
-        await adapter.delete({ model: "oauthClient", where });
-
-        return found;
+    const client = await withServer(async (auth) => {
+      const { adapter } = await auth.$context;
+      const found = await adapter.findOne<{ readonly backchannelLogoutUri: string | null }>({
+        model: "oauthClient",
+        where,
       });
+      await adapter.delete({ model: "oauthClient", where });
 
-      expect(client).toMatchObject({ backchannelLogoutUri: null });
-    },
-  );
+      return found;
+    });
+
+    expect(client).toMatchObject({ backchannelLogoutUri: null });
+  });
 });
