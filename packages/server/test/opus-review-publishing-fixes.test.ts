@@ -71,6 +71,7 @@ import { MediaStorageMemory } from "../src/media/MediaStorage.ts";
 import { PublicHttp, PublicHttpFake } from "../src/outbound/PublicHttp.ts";
 import { makeAdExecutorMemory, makePealRuntimeInMemory } from "../src/runtime/PealRuntime.ts";
 import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
+import { publishJobId } from "../src/workers/JobIds.ts";
 import { PublishDispatcherLive, runPostDispatchOnce } from "../src/workers/PostDispatchWorker.ts";
 import { runWebhookDeliveryOnce } from "../src/workers/WebhookDeliveryWorker.ts";
 
@@ -411,7 +412,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
           }),
           { headers: ownerHeaders },
         );
-        yield* waitForPendingJob(harness.runtime, `pub_${wsId}_${postId}`);
+        yield* waitForPendingJob(harness.runtime, publishJobId(wsId, postId).id);
 
         const firstRun = yield* runPostDispatchOnce(10);
         expect(firstRun.publishedTargets).toBe(1);
@@ -457,7 +458,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
           }),
           { headers: ownerHeaders },
         );
-        yield* waitForPendingJob(harness.runtime, `pub_${wsId}_${postId}`);
+        yield* waitForPendingJob(harness.runtime, publishJobId(wsId, postId).id);
 
         const secondRun = yield* runPostDispatchOnce(10);
         expect(secondRun.publishedTargets).toBe(1);
@@ -580,7 +581,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
               }),
               { headers: ownerHeaders },
             );
-            const jobId = `pub_${wsId}_${postId}`;
+            const jobId = publishJobId(wsId, postId).id;
             yield* waitForPendingJob(harness.runtime, jobId);
 
             // Attempt 1 & 2: rate_limited -> rescheduled
@@ -589,7 +590,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
               expect(run.retriedJobs).toBe(1);
               expect(adapterSuccesses).toBe(0);
               const t = yield* Clock.currentTimeMillis;
-              yield* store.failJob(jobId, "re-arm due immediately", t - 1_000);
+              yield* store.failJob(wsId, jobId, "re-arm due immediately", t - 1_000);
               const j = yield* store.getJob(jobId);
               expect(j?.attempts).toBe(expectedAttempt);
             }
@@ -712,7 +713,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
           );
           yield* harnessA.runtime.control.drain;
 
-          const jobId = `pub_${wsId}_${postId}`;
+          const jobId = publishJobId(wsId, postId).id;
           yield* waitForPendingJobTestClock(harnessA.runtime, jobId);
           // Replace job with maxAttempts: 1 so the first dispatch is the final attempt.
           const afterWaitMs = yield* Clock.currentTimeMillis;
@@ -817,7 +818,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
           );
           yield* harnessB.runtime.control.drain;
 
-          const jobId = `pub_${wsId}_${postId}`;
+          const jobId = publishJobId(wsId, postId).id;
           yield* waitForPendingJobTestClock(harnessB.runtime, jobId);
           const afterWaitMsB = yield* Clock.currentTimeMillis;
           yield* store.enqueueJob({
@@ -905,7 +906,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
             }),
             { headers: ownerHeaders },
           );
-          const jobId = `pub_${wsId}_${postId}`;
+          const jobId = publishJobId(wsId, postId).id;
           yield* waitForPendingJobTestClock(harness.runtime, jobId);
           yield* peal.StartPostPublishing(new StartPostPublishing({ postId, workspaceId: wsId }), {
             headers: sysHeaders,
@@ -938,8 +939,8 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
         yield* runPostDispatchOnce(10);
         yield* harness.runtime.control.drain;
 
-        const job1AfterTick1 = yield* store.getJob(`pub_${wsId}_${postIds[0]}`);
-        const job11AfterTick1 = yield* store.getJob(`pub_${wsId}_${postIds[10]}`);
+        const job1AfterTick1 = yield* store.getJob(publishJobId(wsId, String(postIds[0])).id);
+        const job11AfterTick1 = yield* store.getJob(publishJobId(wsId, String(postIds[10])).id);
         expect(job1AfterTick1?.status).toBe("running");
         expect(job11AfterTick1?.status).toBe("running");
 
@@ -947,7 +948,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
         yield* runPostDispatchOnce(10);
         yield* harness.runtime.control.drain;
 
-        const job11AfterTick2 = yield* store.getJob(`pub_${wsId}_${postIds[10]}`);
+        const job11AfterTick2 = yield* store.getJob(publishJobId(wsId, String(postIds[10])).id);
         expect(job11AfterTick2?.status).toBe("failed");
 
         // Advance clock past DEFAULT_JOB_LEASE_MS so job 1 (whose view read failed) expires its
@@ -961,7 +962,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
         const finalView = yield* peal.WorkspacePosts.get(wsId, { headers: ownerHeaders });
         for (const postId of postIds) {
           expect(finalView?.posts[postId]?.status).toBe("failed");
-          const finalJob = yield* store.getJob(`pub_${wsId}_${postId}`);
+          const finalJob = yield* store.getJob(publishJobId(wsId, postId).id);
           expect(finalJob?.status).toBe("failed");
         }
       }).pipe(Effect.provide(harness.fullLayer));
@@ -1206,7 +1207,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
             }),
             { headers: ownerHeaders },
           );
-          const jobId = `pub_${wsId}_${postId}`;
+          const jobId = publishJobId(wsId, postId).id;
           yield* waitForPendingJob(harness.runtime, jobId);
 
           // Attempt 1 fails pre-flight DNS -> pre_publish_error -> fingerprint released & retried
@@ -1215,7 +1216,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
           expect(createPostHits).toBe(0);
 
           const t2 = yield* Clock.currentTimeMillis;
-          yield* store.failJob(jobId, "re-arm due immediately", t2 - 1_000);
+          yield* store.failJob(wsId, jobId, "re-arm due immediately", t2 - 1_000);
 
           // Attempt 2 succeeds!
           const run2 = yield* runPostDispatchOnce(10);
@@ -1504,8 +1505,8 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
           expect(pendingSummary.delivered).toBe(2);
           expect([...deliveredIds].toSorted()).toEqual(
             [
-              `wh_ep_r3f10_${postId}_post.scheduled_seq_2`,
-              `wh_ep_r3f10_${postId}_post.scheduled_seq_4`,
+              `wh:${wsId}:ep_r3f10:${postId}:post.scheduled:seq_2`,
+              `wh:${wsId}:ep_r3f10:${postId}:post.scheduled:seq_4`,
             ].toSorted(),
           );
 
@@ -1518,7 +1519,9 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
           });
           // Claim seq_6 so it is actively `running`
           const claimed = yield* store.claimDueJobs("webhookDelivery", 10);
-          expect(claimed.map((j) => j.id)).toEqual([`wh_ep_r3f10_${postId}_post.failed_seq_6`]);
+          expect(claimed.map((j) => j.id)).toEqual([
+            `wh:${wsId}:ep_r3f10:${postId}:post.failed:seq_6`,
+          ]);
 
           // Emit seq_8 while seq_6 is `running`, plus redeliver seq_6 while `running`
           yield* dispatcher.emitWebhook({
@@ -1534,14 +1537,14 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
             workspaceId: wsId,
           });
 
-          const job6 = yield* store.getJob(`wh_ep_r3f10_${postId}_post.failed_seq_6`);
-          const job8 = yield* store.getJob(`wh_ep_r3f10_${postId}_post.failed_seq_8`);
+          const job6 = yield* store.getJob(`wh:${wsId}:ep_r3f10:${postId}:post.failed:seq_6`);
+          const job8 = yield* store.getJob(`wh:${wsId}:ep_r3f10:${postId}:post.failed:seq_8`);
           expect(job6?.status).toBe("running");
           expect(job8?.status).toBe("pending");
 
           const runningSummary = yield* runWebhookDeliveryOnce(10);
           expect(runningSummary.delivered).toBe(1);
-          expect(deliveredIds[2]).toBe(`wh_ep_r3f10_${postId}_post.failed_seq_8`);
+          expect(deliveredIds[2]).toBe(`wh:${wsId}:ep_r3f10:${postId}:post.failed:seq_8`);
         }).pipe(Effect.provide(fullLayer));
       }),
   );
@@ -1661,7 +1664,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
             }),
             { headers: ownerHeaders },
           );
-          yield* waitForPendingJob(harness.runtime, `pub_${wsId}_${pId}`);
+          yield* waitForPendingJob(harness.runtime, publishJobId(wsId, pId).id);
         }
 
         const summary = yield* runPostDispatchOnce(10);
@@ -1839,7 +1842,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
           }),
           { headers: ws29.ownerHeaders },
         );
-        yield* waitForPendingJob(harness.runtime, `pub_${ws29.wsId}_${post29}`);
+        yield* waitForPendingJob(harness.runtime, publishJobId(ws29.wsId, post29).id);
 
         const run29 = yield* runPostDispatchOnce(10);
         expect(run29.failedTargets).toBe(1);
@@ -1878,7 +1881,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
           }),
           { headers: ws29.ownerHeaders },
         );
-        yield* waitForPendingJob(harness.runtime, `pub_${ws29.wsId}_${post29Blank}`);
+        yield* waitForPendingJob(harness.runtime, publishJobId(ws29.wsId, post29Blank).id);
         const run29Blank = yield* runPostDispatchOnce(10);
         expect(run29Blank.publishedTargets).toBe(1);
         expect(xTweetCreates).toBe(1);
@@ -1924,7 +1927,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
           }),
           { headers: ws28.ownerHeaders },
         );
-        yield* waitForPendingJob(harness.runtime, `pub_${ws28.wsId}_${post28}`);
+        yield* waitForPendingJob(harness.runtime, publishJobId(ws28.wsId, post28).id);
 
         const run28 = yield* runPostDispatchOnce(10);
         expect(run28.publishedTargets).toBe(1);
@@ -2001,7 +2004,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
         );
         yield* waitForPendingJob(
           harness.runtime,
-          `pub_${wsIneligibleFree.wsId}_${postIneligibleFree}`,
+          publishJobId(wsIneligibleFree.wsId, postIneligibleFree).id,
         );
 
         // Also test paid `pro` tier whose payment method was removed while stale `atCostCapped` remained set!
@@ -2077,7 +2080,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
         );
         yield* waitForPendingJob(
           harness.runtime,
-          `pub_${wsIneligibleNoCard.wsId}_${postIneligibleNoCard}`,
+          publishJobId(wsIneligibleNoCard.wsId, postIneligibleNoCard).id,
         );
 
         const beforeBlockedCreates = xTweetCreates;
@@ -2162,7 +2165,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
             }),
             { headers: ws.ownerHeaders },
           );
-          yield* waitForPendingJob(runtime, `pub_${ws.wsId}_${postId}`);
+          yield* waitForPendingJob(runtime, publishJobId(ws.wsId, postId).id);
           const run = yield* runPostDispatchOnce(10);
           yield* runtime.control.drain;
 
@@ -2403,7 +2406,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
           );
           yield* harnessA.runtime.control.drain;
 
-          const jobId = `pub_${wsId}_${postId}`;
+          const jobId = publishJobId(wsId, postId).id;
           yield* waitForPendingJobTestClock(harnessA.runtime, jobId);
           const afterWaitMs = yield* Clock.currentTimeMillis;
           yield* store.enqueueJob({
@@ -2559,7 +2562,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
           );
           yield* harnessB.runtime.control.drain;
 
-          const jobId = `pub_${wsId}_${postId}`;
+          const jobId = publishJobId(wsId, postId).id;
           yield* waitForPendingJobTestClock(harnessB.runtime, jobId);
           const afterWaitMs = yield* Clock.currentTimeMillis;
           yield* store.enqueueJob({

@@ -454,7 +454,8 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
   [
     "/v1/CreateWorkspace",
     {
-      description: "Creates a workspace owned by the signed-in person.",
+      description:
+        "Creates a workspace owned by the signed-in person. Peal generates its id and returns it in `reply.workspaceId`. If you send a `workspaceId`, it is ignored. Send a `commandId` so a retry returns the same workspace. Without one, each request creates another.",
       group: "workspaces",
       method: "create",
       summary: "Create a workspace",

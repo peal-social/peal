@@ -478,8 +478,8 @@ describe.skipIf(!postgresUrl)(
           expect(myJob2?.attempts).toBe(2);
 
           // Stale attempt=1 failJob must NOT touch attempt=2
-          yield* opStore.failJob(jobId, "stale", nowMs - 5_000, 1);
-          yield* opStore.completeJob(jobId, 2);
+          yield* opStore.failJob(ws, jobId, "stale", nowMs - 5_000, 1);
+          yield* opStore.completeJob(ws, jobId, 2);
 
           const zombieId = `job_pg_zombie_${suffix}`;
           yield* opStore.enqueueJob({

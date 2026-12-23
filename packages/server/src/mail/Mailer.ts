@@ -14,6 +14,7 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
+import { compositeKey } from "../shared/CompositeKey.ts";
 
 export const mailDeliveryFailuresTotal = Metric.counter("peal.mail.failures", {
   description: "Total transactional email delivery failures",
@@ -142,10 +143,16 @@ export const MailerLive: Layer.Layer<Mailer, never, ServerConfig | HttpClient.Ht
           return record;
         }
 
+        // Resend refuses a key over 256 characters, and ids and addresses alone can take more.
+        const providerKey =
+          idempotencyKey !== undefined
+            ? { idempotencyKey: yield* sha256Hex(idempotencyKey) }
+            : undefined;
+
         const response = yield* createEmail({
           from: config.emailFrom,
           html: rendered.html,
-          ...(idempotencyKey !== undefined ? { idempotencyKey } : {}),
+          ...providerKey,
           subject: rendered.subject,
           text: rendered.text,
           to,
@@ -246,7 +253,14 @@ export const ReconnectAlertsLive = ReconnectAlerts.toLayer(
                   reconnectUrl,
                   workspaceName: args.workspaceId,
                 },
-                idempotencyKey: `reconnect-${args.workspaceId}-${args.socialAccountId}-${eventBucket}-${reasonDigest}-${recipient}`,
+                idempotencyKey: compositeKey(
+                  "reconnect",
+                  args.workspaceId,
+                  args.socialAccountId,
+                  eventBucket,
+                  reasonDigest,
+                  recipient,
+                ),
                 to: recipient,
               })
               .pipe(Effect.mapError((err) => new ReconnectAlertFailed({ reason: err.reason }))),

@@ -1174,7 +1174,7 @@ describePostgres(
                 expect(
                   claimed.some((job) => job.id === `job_pg_${suffix}`)
                 ).toBe(true);
-                yield* store.completeJob(`job_pg_${suffix}`);
+                yield* store.completeJob(workspaceId, `job_pg_${suffix}`);
 
                 // 5. Enterprise state survived restart
                 const stateRes = yield* Effect.promise(
@@ -1410,8 +1410,9 @@ describePostgres(
                 const [completedJobId] = jobIds;
 
                 if (completedJobId !== undefined) {
-                  yield* store.completeJob(completedJobId);
+                  yield* store.completeJob(wsId, completedJobId);
                   yield* store.failJob(
+                    wsId,
                     completedJobId,
                     "late timeout",
                     nowMs - 10_000

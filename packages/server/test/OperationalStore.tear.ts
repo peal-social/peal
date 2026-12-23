@@ -175,7 +175,7 @@ const storeHost = host<StoreApp, Act, typeof ReplySchema.Type, Snap>({
       const after = await app.runtime.runPromise(
         Effect.gen(function* () {
           const store = yield* OperationalStore;
-          yield* store.completeJob(action.jobId, action.attempts);
+          yield* store.completeJob("ws_tear", action.jobId, action.attempts);
           yield* refreshStoreSnapshot(app);
 
           return yield* store.getJob(action.jobId);
@@ -194,7 +194,7 @@ const storeHost = host<StoreApp, Act, typeof ReplySchema.Type, Snap>({
       const after = await app.runtime.runPromise(
         Effect.gen(function* () {
           const store = yield* OperationalStore;
-          yield* store.completeJob(action.jobId, action.staleAttempts);
+          yield* store.completeJob("ws_tear", action.jobId, action.staleAttempts);
           yield* refreshStoreSnapshot(app);
 
           return yield* store.getJob(action.jobId);
@@ -213,7 +213,13 @@ const storeHost = host<StoreApp, Act, typeof ReplySchema.Type, Snap>({
       const after = await app.runtime.runPromise(
         Effect.gen(function* () {
           const store = yield* OperationalStore;
-          yield* store.failJob(action.jobId, "429 rate limited", FIXED_RUN_AT_MS, action.attempts);
+          yield* store.failJob(
+            "ws_tear",
+            action.jobId,
+            "429 rate limited",
+            FIXED_RUN_AT_MS,
+            action.attempts,
+          );
           yield* refreshStoreSnapshot(app);
 
           return yield* store.getJob(action.jobId);

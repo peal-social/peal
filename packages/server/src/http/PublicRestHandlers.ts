@@ -72,6 +72,7 @@ import {
   sanitizeFilename,
 } from "../media/MediaStorage.ts";
 import { PublicHttp, validateOutboundUrl } from "../outbound/PublicHttp.ts";
+import { compositeKey } from "../shared/CompositeKey.ts";
 import { stripTrailingSlashes } from "../shared/ServerHelpers.ts";
 import { buildCapabilitiesFromConfig, PostHogService } from "../telemetry/PostHogService.ts";
 import { WEBHOOK_MAX_ATTEMPTS } from "../workers/WebhookDeliveryWorker.ts";
@@ -1406,7 +1407,12 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                       reviewUrl,
                       workspaceName: input.workspaceId,
                     },
-                    idempotencyKey: `ad-proposal-${input.proposalId}-${to}`,
+                    idempotencyKey: compositeKey(
+                      "ad-proposal",
+                      input.workspaceId,
+                      input.proposalId,
+                      to,
+                    ),
                     to,
                   })
                   .pipe(

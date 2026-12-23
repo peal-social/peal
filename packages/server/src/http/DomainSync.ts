@@ -51,6 +51,7 @@ import { Mailer } from "../mail/Mailer.ts";
 import { isSafeMediaObjectKey, resolveMediaPublicUrl } from "../media/MediaStorage.ts";
 import type { PublicHttpShape } from "../outbound/PublicHttp.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
+import { compositeKey } from "../shared/CompositeKey.ts";
 import { revokeTikTokAdsTokenIfUnused } from "./oauth/tiktokAdsToken.ts";
 import {
   revokeGoogleOAuthToken,
@@ -575,7 +576,12 @@ const syncCommandCore = (input: {
                     role: data.role,
                     workspaceName: data.workspaceId,
                   },
-                  idempotencyKey: `invite-${data.workspaceId}-${data.invitationId}-${data.email}`,
+                  idempotencyKey: compositeKey(
+                    "invite",
+                    data.workspaceId,
+                    data.invitationId,
+                    data.email,
+                  ),
                   to: data.email,
                 })
                 .pipe(
@@ -1013,7 +1019,12 @@ const syncCommandCore = (input: {
                             reviewUrl,
                             workspaceName: data.workspaceId,
                           },
-                          idempotencyKey: `ad-proposal-${data.proposalId}-${to}`,
+                          idempotencyKey: compositeKey(
+                            "ad-proposal",
+                            data.workspaceId,
+                            data.proposalId,
+                            to,
+                          ),
                           to,
                         })
                         .pipe(

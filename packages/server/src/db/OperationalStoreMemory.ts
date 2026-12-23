@@ -27,6 +27,7 @@ import type {
 import {
   DEFAULT_JOB_LEASE_MS,
   FINAL_ATTEMPT_LEASE_EXPIRED_ERROR,
+  foreignJobIdError,
   OperationalStore,
   OperationalStoreError,
   evaluateUserDeletionSafety,
@@ -98,6 +99,16 @@ const emptyMemoryState: MemoryStoreState = {
   webhookDeliveries: [],
   webhookEndpoints: new Map(),
   workspaceBilling: new Map(),
+};
+
+const findWorkspaceJob = (
+  state: MemoryStoreState,
+  workspaceId: string,
+  jobId: string,
+): MemoryJobEntry | undefined => {
+  const entry = state.jobs.get(jobId);
+
+  return entry?.job.workspaceId === workspaceId ? entry : undefined;
 };
 
 const membershipKey = (workspaceId: string, userId: string): string => `${workspaceId}:${userId}`;
@@ -228,9 +239,9 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
     const stateRef = yield* Ref.make<MemoryStoreState>(emptyMemoryState);
 
     return {
-      cancelJob: (jobId) =>
+      cancelJob: (workspaceId, jobId) =>
         Ref.update(stateRef, (state) => {
-          const entry = state.jobs.get(jobId);
+          const entry = findWorkspaceJob(state, workspaceId, jobId);
           if (entry === undefined || entry.job.status === "completed") {
             return state;
           }
@@ -411,12 +422,12 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           });
         }),
 
-      completeJob: (jobId, expectedAttempts) =>
+      completeJob: (workspaceId, jobId, expectedAttempts) =>
         Effect.gen(function* () {
           const now = yield* Clock.currentTimeMillis;
 
           yield* Ref.update(stateRef, (state) => {
-            const entry = state.jobs.get(jobId);
+            const entry = findWorkspaceJob(state, workspaceId, jobId);
 
             if (entry === undefined) {
               return state;
@@ -711,15 +722,13 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
         Effect.gen(function* () {
           const now = yield* Clock.currentTimeMillis;
 
-          yield* Ref.update(stateRef, (state) => {
+          const stored = yield* Ref.modify(stateRef, (state) => {
             const existing = state.jobs.get(job.id);
-            if (
-              existing !== undefined &&
-              (existing.job.workspaceId !== job.workspaceId ||
-                existing.job.status === "completed" ||
-                existing.job.status === "running")
-            ) {
-              return state;
+            if (existing !== undefined && existing.job.workspaceId !== job.workspaceId) {
+              return [false, state] as const;
+            }
+            if (existing?.job.status === "completed" || existing?.job.status === "running") {
+              return [true, state] as const;
             }
 
             const next = new Map(state.jobs);
@@ -734,16 +743,19 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
               updatedAtMs: now,
             });
 
-            return { ...state, jobs: next };
+            return [true, { ...state, jobs: next }] as const;
           });
+          if (!stored) {
+            return yield* foreignJobIdError(job.id);
+          }
         }),
 
-      failJob: (jobId, reason, retryAtMs, expectedAttempts) =>
+      failJob: (workspaceId, jobId, reason, retryAtMs, expectedAttempts) =>
         Effect.gen(function* () {
           const now = yield* Clock.currentTimeMillis;
 
           yield* Ref.update(stateRef, (state) => {
-            const entry = state.jobs.get(jobId);
+            const entry = findWorkspaceJob(state, workspaceId, jobId);
 
             if (entry === undefined || entry.job.status === "completed") {
               return state;

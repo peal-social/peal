@@ -42,6 +42,7 @@ import { MediaStorageMemory } from "../src/media/MediaStorage.ts";
 import { makeAdExecutorMemory, makePealRuntimeInMemory } from "../src/runtime/PealRuntime.ts";
 import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
+import { publishJobId } from "../src/workers/JobIds.ts";
 import {
   PUBLISH_DEDUPE_WINDOW_MS,
   PublishDispatcherLive,
@@ -274,7 +275,7 @@ const patchSubtleForTrial = (sched: EffectHostScheduler): (() => void) => {
   };
 };
 
-const jobIdForPost = (postId: string): string => `pub_${WORKSPACE_ID}_${postId}`;
+const jobIdForPost = (postId: string): string => publishJobId(WORKSPACE_ID, postId).id;
 
 const accountKeyForExternalId = (externalAccountId: string): AccountKey =>
   externalAccountId === "did:plc:tear_a" ? "soc_a" : "soc_b";

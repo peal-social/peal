@@ -46,6 +46,7 @@ import { MediaStorageMemory } from "../src/media/MediaStorage.ts";
 import { PublicHttpFake } from "../src/outbound/PublicHttp.ts";
 import { makeAdExecutorMemory, makePealRuntimeInMemory } from "../src/runtime/PealRuntime.ts";
 import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
+import { publishJobId } from "../src/workers/JobIds.ts";
 import {
   computePublishFingerprint,
   PublishDispatcherLive,
@@ -345,7 +346,7 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
           }),
           { headers: ownerHeaders },
         );
-        yield* waitForPendingJob(harness.runtime, `pub_${wsId}_${postId}`);
+        yield* waitForPendingJob(harness.runtime, publishJobId(wsId, postId).id);
         yield* TestClock.adjust("1 minute");
 
         const warningMetric = Metric.withAttributes(workerOpFailuresTotal, {
@@ -458,7 +459,7 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
           }),
           { headers: ownerHeaders },
         );
-        yield* waitForPendingJob(harness.runtime, `pub_${wsId}_${postId}`);
+        yield* waitForPendingJob(harness.runtime, publishJobId(wsId, postId).id);
         yield* TestClock.adjust("1 minute");
 
         const summary = yield* runPostDispatchOnce(10);
@@ -535,7 +536,7 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
             }),
             { headers: ownerHeaders },
           );
-          yield* waitForPendingJob(harness.runtime, `pub_${wsId}_${id}`);
+          yield* waitForPendingJob(harness.runtime, publishJobId(wsId, id).id);
         }
         yield* TestClock.adjust("1 minute");
 
@@ -648,7 +649,7 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
           }),
           { headers: ownerHeaders },
         );
-        yield* waitForPendingJob(harness.runtime, `pub_${wsId}_${postId}`);
+        yield* waitForPendingJob(harness.runtime, publishJobId(wsId, postId).id);
         yield* TestClock.adjust("1 minute");
 
         const summary = yield* runPostDispatchOnce(10);
@@ -685,7 +686,7 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
           }),
           { headers: ownerHeaders },
         );
-        yield* waitForPendingJob(harness.runtime, `pub_${wsId}_${secondPostId}`);
+        yield* waitForPendingJob(harness.runtime, publishJobId(wsId, secondPostId).id);
         yield* TestClock.adjust("1 minute");
 
         const dedupeCheckSummary = yield* runPostDispatchOnce(10);
@@ -735,7 +736,7 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
           }),
           { headers: ownerHeaders },
         );
-        yield* waitForPendingJob(harness.runtime, `pub_${wsId}_${expPostId}`);
+        yield* waitForPendingJob(harness.runtime, publishJobId(wsId, expPostId).id);
         yield* peal.StartPostPublishing(
           new StartPostPublishing({ postId: expPostId, workspaceId: wsId }),
           { headers: ownerHeaders },
@@ -760,13 +761,13 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
         yield* store.confirmPublishFingerprint(wsId, liAcc, expFp);
 
         // Drive the job to its final attempt and expire its lease so settleExpiredFinalAttemptJobs runs.
-        const jobId = `pub_${wsId}_${expPostId}`;
+        const jobId = publishJobId(wsId, expPostId).id;
         for (let attempt = 1; attempt <= 3; attempt += 1) {
           yield* TestClock.adjust("1 minute");
           yield* store.claimDueJobs("publishPost", 10);
           if (attempt < 3) {
             const nowAfterClaim = yield* Clock.currentTimeMillis;
-            yield* store.failJob(jobId, "transient", nowAfterClaim, attempt);
+            yield* store.failJob(wsId, jobId, "transient", nowAfterClaim, attempt);
           }
         }
         yield* TestClock.adjust(Duration.minutes(10));
@@ -830,7 +831,7 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
           }),
           { headers: ytGranted.ownerHeaders },
         );
-        yield* waitForPendingJob(harness.runtime, `pub_${ytGranted.wsId}_${grantedPostId}`);
+        yield* waitForPendingJob(harness.runtime, publishJobId(ytGranted.wsId, grantedPostId).id);
         yield* TestClock.adjust("1 minute");
 
         const missingScopeMetric = Metric.withAttributes(workerOpFailuresTotal, {
@@ -895,7 +896,7 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
           }),
           { headers: legacy.ownerHeaders },
         );
-        yield* waitForPendingJob(harness.runtime, `pub_${legacy.wsId}_${legacyPostId}`);
+        yield* waitForPendingJob(harness.runtime, publishJobId(legacy.wsId, legacyPostId).id);
         yield* TestClock.adjust("1 minute");
 
         const legacySummary = yield* runPostDispatchOnce(10);
@@ -1072,7 +1073,7 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
           }),
           { headers: ownerHeaders },
         );
-        yield* waitForPendingJob(runtime, `pub_${wsId}_${postId}`);
+        yield* waitForPendingJob(runtime, publishJobId(wsId, postId).id);
         yield* TestClock.adjust("1 minute");
 
         const summary = yield* runPostDispatchOnce(10);

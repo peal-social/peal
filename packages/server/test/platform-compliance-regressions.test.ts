@@ -78,6 +78,7 @@ import {
   buildCapabilitiesFromConfig,
 } from "../src/telemetry/PostHogService.ts";
 import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
+import { publishJobId } from "../src/workers/JobIds.ts";
 import {
   PublishDispatcherLive,
   computeXCrossAccountFingerprint,
@@ -1092,7 +1093,7 @@ describe("Platform compliance backend regressions", () => {
               }),
               { headers: ownerHeaders },
             );
-            const jobId = `pub_${wsId}_${input.postId}`;
+            const jobId = publishJobId(wsId, input.postId).id;
             yield* runtime.control.drain;
             let job = yield* store.getJob(jobId);
             for (let attempt = 0; attempt < 50 && job === null; attempt += 1) {
@@ -1232,14 +1233,14 @@ describe("Platform compliance backend regressions", () => {
 
         // Re-arm and run attempt 2 (2 < 3) -> transient retry
         const now2 = yield* Clock.currentTimeMillis;
-        yield* store.failJob(errPost.jobId, "re-arm attempt 2", now2 - 1_000);
+        yield* store.failJob(wsId, errPost.jobId, "re-arm attempt 2", now2 - 1_000);
         const attempt2 = yield* runPostDispatchOnce(10);
         expect(attempt2.retriedJobs).toBe(1);
         expect(attempt2.failedTargets).toBe(0);
 
         // Re-arm and run final attempt 3 (3 === 3) -> fails target permanently
         const now3 = yield* Clock.currentTimeMillis;
-        yield* store.failJob(errPost.jobId, "re-arm attempt 3", now3 - 1_000);
+        yield* store.failJob(wsId, errPost.jobId, "re-arm attempt 3", now3 - 1_000);
         const attempt3 = yield* runPostDispatchOnce(10);
         expect(attempt3.retriedJobs).toBe(0);
         expect(attempt3.failedTargets).toBe(1);

@@ -609,7 +609,7 @@ describe("PR F: analytics.synced webhook emission in MetricsSyncWorker", () => {
           const expectedSubject = `${harness.workspaceId}_organicPost`;
           const expectedIdentity = `cursor_${String(expectedHighestSeq)}`;
           expect(job.id).toBe(
-            `wh_${harness.endpointId}_${expectedSubject}_analytics.synced_${expectedIdentity}`,
+            `wh:${harness.workspaceId}:${harness.endpointId}:${expectedSubject}:analytics.synced:${expectedIdentity}`,
           );
           expect(job.targetRef).toBe(harness.endpointId);
 
@@ -726,7 +726,7 @@ describe("PR F: analytics.synced webhook emission in MetricsSyncWorker", () => {
           const expectedSubject = `${harness.workspaceId}_adCampaign`;
           const expectedIdentity = `cursor_${String(expectedHighestPaidSeq)}`;
           expect(job.id).toBe(
-            `wh_${harness.endpointId}_${expectedSubject}_analytics.synced_${expectedIdentity}`,
+            `wh:${harness.workspaceId}:${harness.endpointId}:${expectedSubject}:analytics.synced:${expectedIdentity}`,
           );
 
           const { envelope } = decodeAnalyticsSyncedJob(job.payloadJson);
@@ -823,7 +823,7 @@ describe("PR F: analytics.synced webhook emission in MetricsSyncWorker", () => {
             expect(organicEvt.envelope.data.deltaCursor).toBe(String(organicSeq1));
             expect(organicEvt.envelope.data.window).toBeUndefined();
             expect(organicEvt.id).toBe(
-              `wh_${harness.endpointId}_${harness.workspaceId}_organicPost_analytics.synced_cursor_${String(organicSeq1)}`,
+              `wh:${harness.workspaceId}:${harness.endpointId}:${harness.workspaceId}_organicPost:analytics.synced:cursor_${String(organicSeq1)}`,
             );
           }
           if (paidEvt?.envelope.type === "analytics.synced") {
@@ -834,7 +834,7 @@ describe("PR F: analytics.synced webhook emission in MetricsSyncWorker", () => {
               until: "2026-12-18",
             });
             expect(paidEvt.id).toBe(
-              `wh_${harness.endpointId}_${harness.workspaceId}_adCampaign_analytics.synced_cursor_${String(paidSeq1)}`,
+              `wh:${harness.workspaceId}:${harness.endpointId}:${harness.workspaceId}_adCampaign:analytics.synced:cursor_${String(paidSeq1)}`,
             );
           }
 
@@ -897,7 +897,7 @@ describe("PR F: analytics.synced webhook emission in MetricsSyncWorker", () => {
                       new OperationalStoreError({ reason: "simulated_enqueue_failure" }),
                     );
                   }
-                  if (faultMode === "defect_organic_only" && job.id.includes("_organicPost_")) {
+                  if (faultMode === "defect_organic_only" && job.id.includes("_organicPost:")) {
                     throw new Error("simulated_sync_defect");
                   }
                 }

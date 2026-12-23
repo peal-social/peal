@@ -2,7 +2,10 @@ import * as Domain from "@alchemy.run/domain";
 import { SAFE_ID_PATTERN, UserId, WorkspaceId } from "@peal/shared/Ids";
 import { WorkspaceRole } from "@peal/shared/Roles";
 import { TimeZone } from "@peal/shared/TimeZone";
+import * as Digest from "effect/crypto/Digest";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import * as SchemaGetter from "effect/SchemaGetter";
 import { Forbidden, HumanSessionRequired } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
 
@@ -75,19 +78,94 @@ export class WorkspaceErased extends Domain.Event("WorkspaceErased", {
 
 // --- Commands ---
 
+const randomHex = (): string =>
+  Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+
+/** The id of a new workspace. Only the server picks it, so it can never equal another object's id. */
+export const generateWorkspaceId = (): WorkspaceId => WorkspaceId.make(`ws_${randomHex()}`);
+
+const createWorkspaceInput = {
+  name: WorkspaceName,
+  ownerId: UserId,
+  slug: WorkspaceSlug,
+  timeZone: TimeZone,
+  workspaceId: WorkspaceId,
+};
+
+/** Marks an id that code in this process passed to its own `PealApi` client. Never sent to a caller. */
+const inProcessMark = `${randomHex()}.`;
+
+/**
+ * The id of the workspace a `CreateWorkspace` request creates. The same `commandId` from the same
+ * owner gives the same id, so a retry reaches the workspace the first attempt created. It is a hash,
+ * so a caller can't pick a `commandId` that gives an id already in use.
+ */
+const requestedWorkspaceId = (ownerId: UserId, commandId: string | undefined) =>
+  commandId === undefined
+    ? Effect.sync(generateWorkspaceId)
+    : Digest.Digest.use((digest) =>
+        // A user id never contains `:`, so two different pairs never give the same text.
+        digest.digestHex(
+          Digest.sha256,
+          new TextEncoder().encode(`CreateWorkspace:${ownerId}:${commandId}`),
+        ),
+      ).pipe(
+        Effect.provide(Digest.layerWebCrypto),
+        Effect.map((hash) => WorkspaceId.make(`ws_${hash.slice(0, 32)}`)),
+      );
+
 export class CreateWorkspace extends Domain.Command("CreateWorkspace", {
   events: [WorkspaceCreated],
-  input: {
-    name: WorkspaceName,
-    ownerId: UserId,
-    slug: WorkspaceSlug,
-    timeZone: TimeZone,
-    workspaceId: WorkspaceId,
-  },
+  input: createWorkspaceInput,
   middleware: [Session],
   rejects: [Forbidden, HumanSessionRequired, WorkspaceAlreadyExists],
   reply: { workspaceId: WorkspaceId },
-}) {}
+}) {
+  /**
+   * The payload as it travels to the server. A request over `/v1`, `/rpc` or the CLI can't carry this
+   * process's mark, so its `workspaceId` is replaced. An id the server generated itself (workspace
+   * bootstrap) comes back through its in-process client unchanged.
+   */
+  static {
+    const payload = this.rpc.payloadSchema;
+    const wire = Schema.Struct({
+      ...payload.fields,
+      input: Schema.Struct({
+        ...createWorkspaceInput,
+        workspaceId: Schema.optionalKey(
+          Schema.String.annotate({
+            description:
+              "Ignored. Peal generates the workspace's id and returns it in `reply.workspaceId`.",
+          }),
+        ),
+      }),
+    });
+    const generated = wire.pipe(
+      Schema.decodeTo(Schema.toType(payload), {
+        decode: SchemaGetter.transformEffect(
+          Effect.fnUntraced(function* ({ input, ...sent }: typeof wire.Type) {
+            const workspaceId =
+              input.workspaceId?.startsWith(inProcessMark) === true
+                ? WorkspaceId.make(input.workspaceId.slice(inProcessMark.length))
+                : yield* requestedWorkspaceId(input.ownerId, sent.commandId);
+
+            return { ...sent, input: { ...input, workspaceId } };
+          }),
+        ),
+        encode: SchemaGetter.transform((sent) => ({
+          ...sent,
+          input: { ...sent.input, workspaceId: `${inProcessMark}${sent.input.workspaceId}` },
+        })),
+      }),
+    );
+    // The Api and the CLI read the payload's fields, so it stays a struct.
+    Object.defineProperty(this, "rpc", {
+      value: this.rpc.setPayload(wire.rebuild(generated.ast)),
+    });
+  }
+}
 
 export class RenameWorkspace extends Domain.Command("RenameWorkspace", {
   events: [WorkspaceRenamed],

@@ -224,6 +224,9 @@ export class OperationalStoreError extends Schema.TaggedError<
 }) {}
 
 export const DEFAULT_JOB_LEASE_MS = 5 * 60 * 1000;
+export const foreignJobIdError = (jobId: string): OperationalStoreError =>
+  new OperationalStoreError({ reason: `Job "${jobId}" belongs to another workspace` });
+
 export const FINAL_ATTEMPT_LEASE_EXPIRED_ERROR = "Job lease expired on final attempt";
 
 const StringArrayJson = Schema.fromJsonString(Schema.Array(Schema.String));
@@ -425,7 +428,10 @@ export interface OperationalStoreShape {
   ) => Effect.Effect<void, OperationalStoreError>;
 
   // Scheduled jobs + 23h publish dedupe fingerprint
-  readonly cancelJob: (jobId: string) => Effect.Effect<void, OperationalStoreError>;
+  readonly cancelJob: (
+    workspaceId: string,
+    jobId: string,
+  ) => Effect.Effect<void, OperationalStoreError>;
   readonly checkAndRecordFingerprint: (input: {
     readonly fingerprint: string;
     readonly postId: string;
@@ -452,13 +458,16 @@ export interface OperationalStoreShape {
     leaseMs?: number,
   ) => Effect.Effect<readonly ScheduledJobRecord[], OperationalStoreError>;
   readonly completeJob: (
+    workspaceId: string,
     jobId: string,
     expectedAttempts?: number,
   ) => Effect.Effect<void, OperationalStoreError>;
+  /** Fails when another workspace already has a job with this id. */
   readonly enqueueJob: (
     job: Omit<ScheduledJobRecord, "attempts" | "lastError" | "status">,
   ) => Effect.Effect<void, OperationalStoreError>;
   readonly failJob: (
+    workspaceId: string,
     jobId: string,
     reason: string,
     retryAtMs: number | null,

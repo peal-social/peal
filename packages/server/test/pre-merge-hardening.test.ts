@@ -85,6 +85,7 @@ import {
   PostHogServiceMemory,
 } from "../src/telemetry/PostHogService.ts";
 import { ErasureCascadeLive, eraseWorkspaceCascade } from "../src/workers/ErasureWorker.ts";
+import { publishJobId } from "../src/workers/JobIds.ts";
 import { runLiveVerificationOnce } from "../src/workers/LiveVerificationWorker.ts";
 import { runMetricsSyncAllWorkspacesOnce } from "../src/workers/MetricsSyncWorker.ts";
 import { PublishDispatcherLive, runPostDispatchOnce } from "../src/workers/PostDispatchWorker.ts";
@@ -894,12 +895,21 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
               name: "Hardened Corp",
               slug: "hardened-corp",
               timeZone: "UTC",
-              workspaceId: wsA,
             }),
             headers: { authorization: "Bearer hard_person_a", "content-type": "application/json" },
             method: "POST",
           });
           expect(bootRes.status).toBe(201);
+          yield* peal.CreateWorkspace(
+            new CreateWorkspace({
+              name: "Hardened Corp",
+              ownerId: ownerA,
+              slug: "hardened-corp",
+              timeZone: TimeZone.make("UTC"),
+              workspaceId: wsA,
+            }),
+            { headers: Headers.fromInput({ authorization: "Bearer hard_person_a" }) },
+          );
 
           // Free tier blocked from creating Client Connect Links (403)
           const freeConnectLink = yield* req(`/api/workspaces/${wsA}/connect-links`, {
@@ -1744,12 +1754,10 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             token: "tok_reg_owner",
             userId: ownerId,
           });
-          const wsId = WorkspaceId.make("ws_reg_1");
           const bootRes = yield* req("/api/workspaces/bootstrap", {
             body: JSON.stringify({
               name: "Acme Social Corp",
               slug: "acme-social-corp",
-              workspaceId: wsId,
             }),
             headers: {
               cookie: "better-auth.session_token=tok_reg_owner",
@@ -1759,6 +1767,10 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             method: "POST",
           });
           expect(bootRes.status).toBe(201);
+          const bootBody = yield* Effect.promise(() => bootRes.json());
+          const { workspaceId: wsId } = Schema.decodeUnknownSync(
+            Schema.Struct({ workspaceId: WorkspaceId }),
+          )(bootBody);
           yield* runtime.control.drain;
 
           const ownerMembership = yield* store.getMembership(wsId, ownerId);
@@ -4416,7 +4428,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             const cloudPosts = yield* peal.WorkspacePosts.get(wsCloud, { headers: cloudHeaders });
             const blockedPost = cloudPosts?.posts[blockedPostId];
             expect(blockedPost?.status).toBe("failed");
-            const blockedJob = yield* store.getJob(`pub_${wsCloud}_${blockedPostId}`);
+            const blockedJob = yield* store.getJob(publishJobId(wsCloud, blockedPostId).id);
             expect(blockedJob?.lastError).toBe(
               "This X account was connected with a different X app. Reconnect it in Settings → Connections to publish with your own X app.",
             );
@@ -4874,13 +4886,13 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
               yield* runPostDispatchOnce();
               yield* runtime.control.drain;
               if (attempt < 3) {
-                const pendingJob = yield* store.getJob(`pub_${wsId}_${postPlatId}`);
+                const pendingJob = yield* store.getJob(publishJobId(wsId, postPlatId).id);
                 expect(pendingJob?.status).toBe("pending");
                 yield* TestClock.adjust("5 minutes");
               }
             }
             expect((yield* Ref.get(xPublishCalls)).length).toBe(0);
-            const failedPlatJob = yield* store.getJob(`pub_${wsId}_${postPlatId}`);
+            const failedPlatJob = yield* store.getJob(publishJobId(wsId, postPlatId).id);
             expect(failedPlatJob?.status).toBe("failed");
             expect(failedPlatJob?.lastError).toContain("temporarily unavailable");
 
@@ -4918,7 +4930,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             yield* runPostDispatchOnce();
             yield* runtime.control.drain;
             expect((yield* Ref.get(xPublishCalls)).length).toBe(0);
-            const retriedByoJob = yield* store.getJob(`pub_${wsId}_${postByoLinkId}`);
+            const retriedByoJob = yield* store.getJob(publishJobId(wsId, postByoLinkId).id);
             expect(retriedByoJob?.status).toBe("pending");
             expect(retriedByoJob?.lastError).toContain("temporarily unavailable");
 
@@ -4967,13 +4979,13 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
               yield* runPostDispatchOnce();
               yield* runtime.control.drain;
               if (attempt < 3) {
-                const pendingEntJob = yield* store.getJob(`pub_${wsId}_${postEntId}`);
+                const pendingEntJob = yield* store.getJob(publishJobId(wsId, postEntId).id);
                 expect(pendingEntJob?.status).toBe("pending");
                 yield* TestClock.adjust("5 minutes");
               }
             }
             expect((yield* Ref.get(xPublishCalls)).length).toBe(1);
-            const failedEntJob = yield* store.getJob(`pub_${wsId}_${postEntId}`);
+            const failedEntJob = yield* store.getJob(publishJobId(wsId, postEntId).id);
             expect(failedEntJob?.status).toBe("failed");
             expect(failedEntJob?.lastError).toContain("temporarily unavailable");
             failEntitlementsRead = false;
@@ -5179,7 +5191,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             const posts = yield* peal.WorkspacePosts.get(wsId, { headers: ownerHeaders });
             expect(posts?.posts[postId]?.status).toBe("failed");
 
-            const job = yield* store.getJob(`pub_${wsId}_${postId}`);
+            const job = yield* store.getJob(publishJobId(wsId, postId).id);
             expect(job?.status).toBe("failed");
             expect(job?.attempts).toBe(1);
             expect(job?.lastError).toContain("Settings → Billing");

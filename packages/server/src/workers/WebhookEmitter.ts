@@ -8,6 +8,7 @@ import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import type { OperationalStoreError } from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
+import { enqueueJobOnce, findJob, webhookJobId } from "./JobIds.ts";
 import { WEBHOOK_MAX_ATTEMPTS, WebhookDeliveryPayloadSchema } from "./WebhookDeliveryWorker.ts";
 import { redactWorkerReason } from "./WorkerMetrics.ts";
 
@@ -159,10 +160,15 @@ export const enqueueWorkspaceWebhookEvent = (
       endpoints,
       (endpoint) =>
         Effect.gen(function* () {
-          const jobId = `wh_${endpoint.id}_${input.subjectId}_${sanitizedEvent.type}_${input.eventIdentity}`;
-          const existing = yield* store.getJob(jobId);
+          const jobId = webhookJobId({
+            endpointId: endpoint.id,
+            eventType: sanitizedEvent.type,
+            identity: input.eventIdentity,
+            subjectId: input.subjectId,
+            workspaceId: input.workspaceId,
+          });
 
-          if (existing !== null && existing.workspaceId === input.workspaceId) {
+          if ((yield* findJob(store, input.workspaceId, jobId)) !== null) {
             return false;
           }
 
@@ -198,9 +204,8 @@ export const enqueueWorkspaceWebhookEvent = (
             ),
           );
 
-          yield* store.enqueueJob({
+          yield* enqueueJobOnce(store, jobId, {
             fingerprint: null,
-            id: jobId,
             kind: "webhookDelivery",
             maxAttempts: WEBHOOK_MAX_ATTEMPTS,
             payloadJson: deliveryPayloadJson,

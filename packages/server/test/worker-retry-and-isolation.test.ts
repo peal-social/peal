@@ -82,6 +82,7 @@ import {
 import { makeAdExecutorMemory, makePealRuntimeInMemory } from "../src/runtime/PealRuntime.ts";
 import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
+import { publishJobId } from "../src/workers/JobIds.ts";
 import { runLiveVerificationOnce } from "../src/workers/LiveVerificationWorker.ts";
 import {
   LiveVerificationPayloadSchema,
@@ -355,7 +356,7 @@ const createAndScheduleDuePost = (input: {
       { headers: input.ownerHeaders },
     );
 
-    const jobId = `pub_${input.workspaceId}_${input.postId}`;
+    const jobId = publishJobId(input.workspaceId, input.postId).id;
     yield* input.runtime.control.drain;
     let job = yield* store.getJob(jobId);
     for (let attempt = 0; attempt < 50 && job === null; attempt += 1) {
@@ -794,7 +795,7 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
 
           // Re-arm job due now and run attempt 2: must NOT settle as unconfirmed, must publish!
           const nowMs = yield* Clock.currentTimeMillis;
-          yield* store.failJob(jobId, "retry now", nowMs - 1_000);
+          yield* store.failJob(wsId, jobId, "retry now", nowMs - 1_000);
           const second = yield* runPostDispatchOnce(10);
           expect(second.publishedTargets).toBe(1);
           expect(second.failedTargets).toBe(0);
@@ -1098,7 +1099,7 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
 
           // Attempt 2 runs: hits confirmed fingerprint branch, records published in domain, zero duplicate publish!
           const nowMs = yield* Clock.currentTimeMillis;
-          yield* store.failJob(jobId, "reclaim", nowMs - 1_000);
+          yield* store.failJob(wsId, jobId, "reclaim", nowMs - 1_000);
           const second = yield* runPostDispatchOnce(10);
           expect(second.deduplicatedTargets).toBe(1);
           expect(second.completedJobs).toBe(1);
@@ -1231,7 +1232,7 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
           // Store recovers -> attempt 2 publishes cleanly!
           failTokenRead = false;
           const nowMs = yield* Clock.currentTimeMillis;
-          yield* store.failJob(jobId, "retry now", nowMs - 1_000);
+          yield* store.failJob(wsId, jobId, "retry now", nowMs - 1_000);
           const second = yield* runPostDispatchOnce(10);
           expect(second.publishedTargets).toBe(1);
 
