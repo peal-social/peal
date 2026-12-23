@@ -163,7 +163,7 @@ export const legalHubItems: readonly LegalHubItem[] = [
   {
     href: "/legal/terms-of-service",
     icon: "fileText",
-    meta: "Last updated: December 22, 2026",
+    meta: "Last updated: December 23, 2026",
     title: "Terms of service",
   },
   {
