@@ -4,6 +4,7 @@ import {
   PealApi,
   PealHttp,
   PealPublicHttpApi,
+  pealRpcExpose,
   Session,
 } from "@peal/domain";
 import * as ByteSize from "effect/ByteSize";
@@ -25,6 +26,8 @@ import * as Metric from "effect/Metric";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Result from "effect/Result";
+import * as RpcSerialization from "effect/rpc/RpcSerialization";
+import * as Schema from "effect/Schema";
 import { SqlClient } from "effect/sql/SqlClient";
 import { AuthService, RequestAuthMemo } from "../auth/AuthService.ts";
 import { TokenVault } from "../auth/TokenVault.ts";
@@ -425,24 +428,66 @@ const OAuthDiscoveryRoute = HttpRouter.use(
   }),
 );
 
+const RPC_CALLS: ReadonlySet<string> = new Set(pealRpcExpose);
+
+const isRpcCall = Schema.is(Schema.Struct({ tag: Schema.Unknown }));
+
+/**
+ * The calls named in an `/rpc` body, read with the parser the RPC server uses on it, or `null`
+ * when it does not parse.
+ */
+const rpcCallsOf = (body: string): readonly string[] | null => {
+  try {
+    return RpcSerialization.ndjson
+      .makeUnsafe()
+      .decode(`${body}\n`)
+      .filter(isRpcCall)
+      .map((message) => String(message.tag));
+  } catch {
+    return null;
+  }
+};
+
 /**
  * Effect RPC HTTP transport at `/rpc` consumed by `@peal-social/cli` (`Domain.protocolHttp`)
- * and Effect UI browser clients — backed by the exact same hosted `PealApi` instance.
+ * and Effect UI browser clients — backed by the exact same hosted `PealApi` instance, and
+ * limited to the calls in `pealRpcExpose`.
  */
 const PealRpcRoute = HttpRouter.use(
   Effect.fn(function* (router) {
     const server = yield* PealApi;
 
-    yield* router.add("*", "/rpc", server.fetch);
+    yield* router.add("POST", "/rpc", (request) =>
+      Effect.gen(function* () {
+        const calls = yield* request.text.pipe(Effect.option, Effect.map(Option.map(rpcCallsOf)));
+        if (Option.isNone(calls) || calls.value === null) {
+          return HttpServerResponse.jsonUnsafe({ error: "Malformed RPC request" }, { status: 400 });
+        }
+
+        const refused = calls.value.find((call) => !RPC_CALLS.has(call));
+
+        return refused === undefined
+          ? yield* server.fetch
+          : HttpServerResponse.jsonUnsafe(
+              { error: "This operation is not available on /rpc" },
+              { status: 404 },
+            );
+      }),
+    );
   }),
 );
 
+/**
+ * What went wrong inside is for the server log: it can quote the database or the mail provider.
+ * The caller learns that the change was kept and how to finish it.
+ */
 const buildStrictSyncErrorResponse = (err: DomainSyncError) =>
   HttpServerResponse.jsonUnsafe(
     {
       commandName: err.commandName,
       error: "DomainSyncError",
-      reason: err.reason,
+      reason:
+        "Your change was saved, but Peal couldn't finish applying it. Send the same request again with the same commandId to finish it.",
     },
     { status: 500 },
   );

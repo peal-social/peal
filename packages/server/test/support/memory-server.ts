@@ -1,0 +1,117 @@
+import type { Session } from "@peal/domain";
+import { PealApi } from "@peal/domain";
+import { UserId, WorkspaceId } from "@peal/shared/Ids";
+import type { WorkspaceRole } from "@peal/shared/Roles";
+import * as Effect from "effect/Effect";
+import * as HttpRouter from "effect/http/HttpRouter";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import { AuthService, AuthServiceMemory, SessionLive } from "../../src/auth/AuthService.ts";
+import { TokenVaultLive } from "../../src/auth/TokenVault.ts";
+import { makePaymentProviderMemory } from "../../src/billing/StripePaymentProvider.ts";
+import { ServerConfigTest } from "../../src/config/ServerConfig.ts";
+import { OperationalStore, OperationalStoreMemory } from "../../src/db/OperationalStore.ts";
+import { PealServerRoutes } from "../../src/http/PealHttpServer.ts";
+import { MailerMemory, ReconnectAlertsLive } from "../../src/mail/Mailer.ts";
+import { MediaStorageMemory } from "../../src/media/MediaStorage.ts";
+import { PublicHttpLive } from "../../src/outbound/PublicHttp.ts";
+import {
+  makeAdExecutorMemory,
+  makePealRuntimeInMemory,
+  makePublishDispatcherMemory,
+} from "../../src/runtime/PealRuntime.ts";
+import { ErasureNotifierLive, PostHogServiceMemory } from "../../src/telemetry/PostHogService.ts";
+
+const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Json));
+
+/** The whole server in memory: its HTTP routes, and the services behind them. */
+export const startMemoryServer = (options?: {
+  readonly sessionLayer?: Layer.Layer<Session, never, AuthService>;
+  readonly storeLayer?: Layer.Layer<OperationalStore>;
+}) =>
+  Effect.gen(function* () {
+    const runtime = makePealRuntimeInMemory();
+    const coreInfra = Layer.mergeAll(
+      AuthServiceMemory,
+      options?.storeLayer ?? OperationalStoreMemory,
+      MailerMemory,
+      MediaStorageMemory,
+      PostHogServiceMemory,
+      PublicHttpLive(),
+      ServerConfigTest({
+        apiUrl: "https://api.peal.example",
+        appUrl: "https://app.peal.example",
+        strictDomainSync: true,
+      }),
+    );
+    const infra = Layer.mergeAll(coreInfra, TokenVaultLive.pipe(Layer.provide(coreInfra)));
+    const externals = Layer.mergeAll(
+      options?.sessionLayer ?? SessionLive,
+      ErasureNotifierLive,
+      ReconnectAlertsLive,
+      makePaymentProviderMemory().layer,
+      makePublishDispatcherMemory().layer,
+      makeAdExecutorMemory().layer,
+    ).pipe(Layer.provide(infra));
+    const context = yield* Layer.build(
+      Layer.mergeAll(infra, externals, runtime.layer.pipe(Layer.provide(externals))),
+    );
+    const services = yield* Effect.all(
+      {
+        auth: AuthService,
+        peal: PealApi.Client,
+        store: OperationalStore,
+      },
+      { concurrency: 1 },
+    ).pipe(Effect.provide(context));
+
+    const { dispose, handler } = HttpRouter.toWebHandler(
+      PealServerRoutes.pipe(Layer.provide(Layer.succeedContext(context))),
+      { disableLogger: true },
+    );
+    yield* Effect.addFinalizer(() => Effect.promise(dispose));
+
+    const post = (path: string, token: string, body: string) =>
+      Effect.promise(async () => {
+        const response = await handler(
+          new Request(`https://api.peal.example${path}`, {
+            body,
+            headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+            method: "POST",
+          }),
+        );
+
+        return { status: response.status, text: await response.text() };
+      });
+
+    return {
+      ...services,
+      handler,
+      rpc: (token: string, messages: readonly Schema.Json[]) =>
+        post("/rpc", token, messages.map((message) => `${encodeJson(message)}\n`).join("")),
+      runtime,
+      /** Sends a command over `/v1`, as an SDK does. */
+      send: (token: string, command: string, input: Schema.Json, commandId?: string) =>
+        post(
+          `/v1/${command}`,
+          token,
+          encodeJson(commandId === undefined ? { input } : { commandId, input }),
+        ),
+      /** Signs `userId` in under `token`, in `workspaceId` when it is given a role. */
+      signIn: (
+        token: string,
+        userId: string,
+        workspace?: { readonly id: string; readonly role: WorkspaceRole },
+      ) =>
+        services.auth.registerSession({
+          email: `${userId}@peal.example`,
+          emailVerified: true,
+          secondFactor: true,
+          token,
+          userId: UserId.make(userId),
+          ...(workspace === undefined
+            ? {}
+            : { role: workspace.role, workspaceId: WorkspaceId.make(workspace.id) }),
+        }),
+    };
+  });

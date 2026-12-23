@@ -141,6 +141,18 @@ export const pealCliExpose = [
 ] as const satisfies readonly DomainCli.Exposable<typeof PealApi>[];
 
 /**
+ * Explicit allowlist of calls served on `/rpc`, for the two clients that speak it: the `peal` CLI
+ * and the web app. The server's own calls run in process and need no entry here.
+ *
+ * Views are reachable through `get` alone. Their `list` and `events` calls carry each event's
+ * envelope, command id included, and stay in process.
+ */
+export const pealRpcExpose = [
+  ...pealCliExpose,
+  "ChangeQueueSlots",
+] as const satisfies readonly DomainCli.Exposable<typeof PealApi>[];
+
+/**
  * Explicit allowlist of MCP tools exposed to AI agents via `@alchemy.run/domain/Ai` (`toMcp`).
  *
  * Safety invariant: human-owner-only ad approval/rollback/write-config commands and
