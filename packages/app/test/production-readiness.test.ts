@@ -481,7 +481,6 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
             onChangeByoXClientSecret: () => ProbeMessage.Noop(),
             onChangePlanTier: () => ProbeMessage.Noop(),
             onChangeXBillingMode: () => ProbeMessage.Noop(),
-            onChangeXMonthlyCapDollars: () => ProbeMessage.Noop(),
             onOpenBillingPortal: ProbeMessage.Noop(),
             onOpenCancelPlanModal: ProbeMessage.Noop(),
             onRemoveByoXApp: ProbeMessage.Noop(),
@@ -489,7 +488,6 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
             onSaveByoXApp: ProbeMessage.Noop(),
             serverBillingEnabled: false,
             workspace: northstar,
-            xMonthlyCapDraft: "",
           }),
       });
 

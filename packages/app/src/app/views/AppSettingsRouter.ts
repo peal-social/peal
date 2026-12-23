@@ -147,8 +147,6 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
         onChangeByoXClientSecret: (value) => AppMessage.ChangedByoXClientSecret({ value }),
         onChangePlanTier: (tier) => AppMessage.ChangedPlanTier({ tier }),
         onChangeXBillingMode: (mode) => AppMessage.ChangedXBillingMode({ mode }),
-        onChangeXMonthlyCapDollars: (dollars) => AppMessage.ChangedXMonthlyCapDollars({ dollars }),
-        onCommitXMonthlyCap: AppMessage.CommittedXMonthlyCap(),
         onOpenBillingPortal: AppMessage.OpenedBillingPortal(),
         onOpenCancelPlanModal: AppMessage.OpenedModal({ modal: "cancelPlan" }),
         onOpenConnectionsSettings: AppMessage.NavigatedToSettings({ page: "connections" }),
@@ -158,7 +156,6 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
         onSaveByoXApp: AppMessage.SavedByoXApp(),
         serverBillingEnabled: model.serverBillingEnabled,
         workspace,
-        xMonthlyCapDraft: model.xMonthlyCapDraft,
       }),
     SettingsConnections: () =>
       WorkspaceConnectionsSettingsView(h, {

@@ -120,13 +120,17 @@ const config = (billingEnabled = true) =>
     stripePriceScale: Option.some("price_test_scale"),
   });
 
-const setTier = (tier: "agency" | "free" | "scale", subscriptionId: string | null = SUBSCRIPTION) =>
+const setTier = (
+  tier: "agency" | "free" | "scale",
+  subscriptionId: string | null = SUBSCRIPTION,
+  customerId: string | null = "cus_1",
+) =>
   Effect.gen(function* () {
     const store = yield* OperationalStore;
     yield* store.upsertWorkspaceBilling({
       billingEnabled: true,
       byoXAppConfigured: false,
-      stripeCustomerId: "cus_1",
+      stripeCustomerId: customerId,
       stripeSubscriptionId: subscriptionId,
       tier,
       workspaceId: WORKSPACE,
@@ -381,7 +385,11 @@ describe("Scale accounts past 100", () => {
 });
 
 describe("Plan checkout with more than 100 accounts", () => {
-  const checkout = (tier: "pro" | "scale", subscribed: boolean) =>
+  const checkout = (
+    tier: "pro" | "scale",
+    subscribed: boolean,
+    customerId: string | null = "cus_1",
+  ) =>
     Effect.gen(function* () {
       const stripe = makeFakeStripe();
       stripe.state.quantity = 150;
@@ -391,7 +399,11 @@ describe("Plan checkout with more than 100 accounts", () => {
         Effect.gen(function* () {
           const auth = yield* AuthService;
           const store = yield* OperationalStore;
-          yield* setTier(subscribed ? "scale" : "free", subscribed ? SUBSCRIPTION : null);
+          yield* setTier(
+            subscribed ? "scale" : "free",
+            subscribed ? SUBSCRIPTION : null,
+            customerId,
+          );
           yield* connectAccounts(0, 150);
           yield* auth.registerSession({
             role: "owner",
@@ -444,6 +456,25 @@ describe("Plan checkout with more than 100 accounts", () => {
       const item = "flow_data[subscription_update_confirm][items][0]";
       expect(downgrade.portalForm.get(`${item}[price]`)).toBe("price_test_pro");
       expect(downgrade.portalForm.get(`${item}[quantity]`)).toBe("1");
+    }),
+  );
+
+  it.effect("sells through Managed Payments, without the options Stripe refuses there", () =>
+    Effect.gen(function* () {
+      for (const customerId of [null, "cus_1"]) {
+        const form = (yield* checkout("pro", false, customerId)).checkoutForm;
+        expect(form.get("managed_payments[enabled]")).toBe("true");
+        expect(form.get("customer")).toBe(customerId);
+        const refused = [
+          "adaptive_pricing",
+          "automatic_tax",
+          "customer_update",
+          "tax_id_collection",
+        ];
+        expect(
+          [...form.keys()].filter((key) => refused.some((name) => key.startsWith(name))),
+        ).toStrictEqual([]);
+      }
     }),
   );
 });

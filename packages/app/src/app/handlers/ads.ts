@@ -1,5 +1,5 @@
 import { currencyOffset, exceedsSpendCeiling, majorDecimalToMinorUnits } from "@peal/shared/Ads";
-import { formatMinorCurrency, formatUsdCents } from "@peal/ui/app";
+import { formatMinorCurrency } from "@peal/ui/app";
 import { Command } from "effect/ui";
 import { buildOrganicCsv } from "../../features/analytics/AnalyticsView.ts";
 import type { SampleChangeProposal, SampleWorkspace } from "../../state/WorkspaceData.ts";
@@ -233,68 +233,6 @@ export const adsHandlers = {
     }
 
     return next;
-  },
-
-  ChangedXMonthlyCapDollars: (
-    $: AppUpdate<"ChangedXMonthlyCapDollars">,
-    { dollars }: AppMsg<"ChangedXMonthlyCapDollars">,
-  ) => {
-    const trimmed = dollars.trim();
-    const parsed = trimmed.length > 0 ? Number(trimmed) : 0;
-    const cents = Number.isFinite(parsed) && parsed >= 0 ? Math.round(parsed * 100) : 0;
-
-    return $.evolve({
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
-        xMonthlyCapCents: cents,
-      })),
-      xMonthlyCapDraft: dollars,
-    });
-  },
-
-  CommittedXMonthlyCap: ($: AppUpdate<"CommittedXMonthlyCap">) => {
-    const workspace = activeWorkspaceOf($.model.snapshot);
-    const trimmed = $.model.xMonthlyCapDraft.trim();
-    const parsed = trimmed.length > 0 ? Number(trimmed) : 0;
-    const cents = Number.isFinite(parsed) && parsed >= 0 ? Math.round(parsed * 100) : 0;
-    const seq = $.model.nextSeq;
-
-    if (!isLiveMutating($.model)) {
-      return $.evolve({
-        nextSeq: seq + 1,
-        snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-          ...ws,
-          xMonthlyCapCents: cents,
-        })),
-        toasts: appendToast(
-          $.model.toasts,
-          seq,
-          `Monthly X cap updated to ${formatUsdCents(cents)}`,
-          "success",
-        ),
-      });
-    }
-
-    return $.evolve({
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
-        xMonthlyCapCents: cents,
-      })),
-    }).run(
-      ConfigureXGuardrailCommand.make({
-        mode: workspace.xBillingMode,
-        monthlyCapCents: cents,
-        workspaceId: workspace.id,
-      }).pipe(
-        Command.map((res) =>
-          AppMessage.RemoteActionCompleted({
-            error: res.ok ? null : res.error,
-            ok: res.ok,
-            successMessage: res.ok ? `Monthly X cap saved (${formatUsdCents(cents)})` : null,
-          }),
-        ),
-      ),
-    );
   },
 
   CreatedBoostProposal: (

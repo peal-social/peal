@@ -315,6 +315,21 @@ describe("Phase 0C operability signals", () => {
         });
         expect(actionRequired.handled).toBe(true);
 
+        const unbillable = yield* sendEvent({
+          created: 5_150,
+          data: {
+            object: {
+              amount_due: 2900,
+              currency: "usd",
+              id: "in_sig_no_tax_location",
+              metadata: { workspaceId: wsId },
+            },
+          },
+          id: "evt_sig_finalization_failed",
+          type: "invoice.finalization_failed",
+        });
+        expect(unbillable.handled).toBe(true);
+
         const disputeWithWs = yield* sendEvent({
           created: 5_200,
           data: {
@@ -381,6 +396,7 @@ describe("Phase 0C operability signals", () => {
         const auditActions = new Set(auditEvents.map((e) => e.action));
         expect(auditActions.has("billing.stripe.invoice.payment_failed")).toBe(true);
         expect(auditActions.has("billing.stripe.invoice.payment_action_required")).toBe(true);
+        expect(auditActions.has("billing.stripe.invoice.finalization_failed")).toBe(true);
         expect(auditActions.has("billing.stripe.charge.dispute.created")).toBe(true);
         expect(auditActions.has("billing.stripe.charge.refunded")).toBe(true);
 
@@ -421,7 +437,7 @@ describe("Phase 0C operability signals", () => {
         const alertLogs = logCapture.entries.filter((e) =>
           e.message.includes("Stripe billing alert webhook received"),
         );
-        expect(alertLogs.length).toBe(5);
+        expect(alertLogs.length).toBe(6);
         expect(JSON.stringify(alertLogs)).not.toContain(secret);
 
         const capturedFunnel = yield* posthog.getCapturedEvents;

@@ -523,6 +523,8 @@ export const appStackProgram = Effect.gen(function* () {
       "Peal V2 cloud workspace: 8 social networks, Remote MCP, and Meta/Google Ads Change Sheets.",
     name: isProd ? "Peal Cloud" : `Peal Cloud (${stage})`,
     statementDescriptor: "PEAL SOCIAL",
+    // Software as a service, business use. Managed Payments only sells products with an eligible code.
+    taxCode: "txcd_10103001",
   });
 
   const proPrice = yield* Stripe.Price("PealProPrice", {
@@ -531,6 +533,7 @@ export const appStackProgram = Effect.gen(function* () {
     nickname: "Pro ($29/mo · 10 connections)",
     product,
     recurring: { interval: "month" },
+    taxBehavior: "exclusive",
     unitAmount: planRateCard.pro.monthlyPriceUsdCents,
   });
 
@@ -540,6 +543,7 @@ export const appStackProgram = Effect.gen(function* () {
     nickname: "Agency ($49/mo · 30 connections + client links)",
     product,
     recurring: { interval: "month" },
+    taxBehavior: "exclusive",
     unitAmount: planRateCard.agency.monthlyPriceUsdCents,
   });
 
@@ -549,6 +553,7 @@ export const appStackProgram = Effect.gen(function* () {
     nickname: "Scale ($99/mo · 100 connections, then $1 each)",
     product,
     recurring: { interval: "month" },
+    taxBehavior: "exclusive",
     // The server sets the subscription quantity to the connected account count.
     tiers: [
       {
@@ -563,9 +568,15 @@ export const appStackProgram = Effect.gen(function* () {
 
   // Stripe rejects two prices with the same product, currency and interval in one portal
   // configuration, so each paid plan gets its own switch configuration offering only that price.
+  const editableCustomerDetails: Stripe.CustomerUpdateAllowedUpdate[] = [
+    "address",
+    "name",
+    "tax_id",
+  ];
   const portalDefaults = {
     defaultReturnUrl: `${appUrl}/settings/billing`,
     features: {
+      customerUpdate: { allowedUpdates: editableCustomerDetails, enabled: true },
       invoiceHistory: { enabled: true },
       paymentMethodUpdate: { enabled: true },
       subscriptionCancel: { enabled: true, mode: "at_period_end" as const },
@@ -612,6 +623,7 @@ export const appStackProgram = Effect.gen(function* () {
       "customer.subscription.created",
       "customer.subscription.updated",
       "customer.subscription.deleted",
+      "invoice.finalization_failed",
       "invoice.paid",
       "invoice.payment_failed",
       "invoice.payment_action_required",

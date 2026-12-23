@@ -1114,6 +1114,9 @@ export const BillingRoutes = HttpRouter.use(
           client_reference_id: workspaceId,
           ...(existingCustomerId !== null ? { customer: existingCustomerId } : {}),
           line_items: [{ price: priceIdOpt.value, quantity }],
+          // Stripe is the merchant of record: it charges, files and pays sales tax and VAT in 80+
+          // countries. It sets the currency, tax and address options, and refuses them from us.
+          managed_payments: { enabled: true },
           metadata: {
             planTier: body.tier,
             workspaceId,

@@ -2135,7 +2135,7 @@
           }
         },
         "summary": "Set X spending",
-        "description": "Chooses what happens after the plan's X posts are used up, and sets the monthly cap for extra ones.",
+        "description": "Chooses whether X posts use the plan's monthly number or your own X app.",
         "x-fern-sdk-group-name": "billing",
         "x-fern-sdk-method-name": "configureXGuardrail"
       }
@@ -13600,7 +13600,7 @@
           "atCostCapped",
           "byoApp"
         ],
-        "description": "How a workspace handles X API publishing costs beyond its included monthly standard-post allowance."
+        "description": "How a workspace publishes to X: includedAllowance uses the plan's monthly posts, byoApp uses its own X app. atCostCapped is retired and behaves like includedAllowance."
       },
       "PlanTier": {
         "type": "string",

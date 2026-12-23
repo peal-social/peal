@@ -109,7 +109,6 @@ const postErasureDraftsFor = (nextWs: SampleWorkspace | undefined) => {
     wsNameDraft: "",
     wsSlugDraft: "",
     wsTimezoneDraft: "",
-    xMonthlyCapDraft: "0",
   };
 };
 

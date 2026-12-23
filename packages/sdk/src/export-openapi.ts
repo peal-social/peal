@@ -321,7 +321,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/ConfigureXGuardrail",
     {
       description:
-        "Chooses what happens after the plan's X posts are used up, and sets the monthly cap for extra ones.",
+        "Chooses whether X posts use the plan's monthly number or your own X app.",
       group: "billing",
       method: "configureXGuardrail",
       summary: "Set X spending",

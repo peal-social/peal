@@ -13,7 +13,6 @@ import {
 import type { PlanTier, XBillingMode } from "../src/Pricing.ts";
 import {
   accountLimitReason,
-  canUseAtCostCappedX,
   computeXPostUsageChargeCents,
   effectiveMonthlyXUsage,
   entitlementsFor,
@@ -239,35 +238,6 @@ describe("Standard Webhooks catalogue", () => {
     expect(
       isXLinkPostBlocked({
         billingEnabled: false,
-        tier: "pro",
-        xBillingMode: "includedAllowance",
-      }),
-    ).toBe(false);
-
-    expect(
-      canUseAtCostCappedX({
-        hasPaymentMethod: true,
-        tier: "pro",
-        xBillingMode: "atCostCapped",
-      }),
-    ).toBe(true);
-    expect(
-      canUseAtCostCappedX({
-        hasPaymentMethod: true,
-        tier: "free",
-        xBillingMode: "atCostCapped",
-      }),
-    ).toBe(false);
-    expect(
-      canUseAtCostCappedX({
-        hasPaymentMethod: false,
-        tier: "pro",
-        xBillingMode: "atCostCapped",
-      }),
-    ).toBe(false);
-    expect(
-      canUseAtCostCappedX({
-        hasPaymentMethod: true,
         tier: "pro",
         xBillingMode: "includedAllowance",
       }),

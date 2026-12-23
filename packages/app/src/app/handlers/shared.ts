@@ -349,7 +349,6 @@ export const AppMessage = UiSchema.TaggedEnum({
   ChangedWorkspaceSlugDraft: { slug: Schema.String },
   ChangedWorkspaceTimezoneDraft: { timezone: Schema.String },
   ChangedXBillingMode: { mode: XBillingMode },
-  ChangedXMonthlyCapDollars: { dollars: Schema.String },
   ChoseAnalyticsConsent: { choice: Schema.Literals(["granted", "declined"]) },
   ClearedAuditFilters: {},
   ClearedConnectionsFilters: {},
@@ -366,7 +365,6 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClosedComposer: {},
   ClosedModal: {},
   ClosedOverlays: {},
-  CommittedXMonthlyCap: {},
   ConfirmedTwoFactorSetup: {},
   ConfirmedWithdrawContract: {},
   ConnectedClientAdNetwork: { network: AdNetwork },
@@ -909,7 +907,6 @@ export const AppModel = Schema.Struct({
   wsNameDraft: Schema.String,
   wsSlugDraft: Schema.String,
   wsTimezoneDraft: Schema.String,
-  xMonthlyCapDraft: Schema.String,
 });
 
 export type AppModel = typeof AppModel.Type;
@@ -1750,7 +1747,6 @@ export const syncDraftsForWorkspace = (workspace: SampleWorkspace) => ({
   wsNameDraft: workspace.name,
   wsSlugDraft: workspace.slug,
   wsTimezoneDraft: workspace.timezone,
-  xMonthlyCapDraft: String(Math.round(workspace.xMonthlyCapCents / 100)),
 });
 
 /**
@@ -1838,7 +1834,6 @@ export const resetSessionStatePatch = (model: AppModel) => ({
   wsNameDraft: "",
   wsSlugDraft: "",
   wsTimezoneDraft: "",
-  xMonthlyCapDraft: "0",
 });
 
 export const activateWorkspaceSideEffects = (

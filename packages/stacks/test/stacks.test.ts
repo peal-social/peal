@@ -98,12 +98,19 @@ const assertValidStripeBillingPortals = (
   resources: Record<string, Alchemy.ResourceLike>,
 ) => {
   const expectedPriceIds = ["PealAgencyPrice", "PealProPrice", "PealScalePrice"] as const;
+  // Managed Payments refuses to sell a product without an eligible tax code.
+  assert.equal(readProp(resources, "PealCloudProduct", "taxCode"), "txcd_10103001");
 
   for (const priceId of expectedPriceIds) {
     assert.deepEqual(
       upstreamResourceIds(readProp(resources, priceId, "product")),
       ["PealCloudProduct"],
       `${stageLabel}: ${priceId} must still reference PealCloudProduct`,
+    );
+    assert.equal(
+      readProp(resources, priceId, "taxBehavior"),
+      "exclusive",
+      `${stageLabel}: VAT must be added to ${priceId}, not taken out of it`,
     );
   }
 

@@ -30,7 +30,7 @@ import {
   XMonthlyCapExceeded,
   XPostUsageRecorded,
 } from "../src/billing/BillingAccount.command.ts";
-import { PaymentProvider, PaymentSyncFailed } from "../src/billing/PaymentProvider.external.ts";
+import { PaymentProvider } from "../src/billing/PaymentProvider.external.ts";
 import {
   WorkspaceEntitlements,
   WorkspaceEntitlementsViewState,
@@ -114,7 +114,7 @@ describe("Billing model", () => {
           );
         }),
         // X API margin guardrail: standard post is included ($0); link posts ($0.20) are hard-blocked on Peal Cloud
-        // under both includedAllowance and atCostCapped, and only permitted with BYO X App or self-hosted.
+        // and only permitted with BYO X App or self-hosted.
         Story.when(new RecordXPostUsage({ hasLink: false, workspaceId: wsId })),
         Story.then(
           billingRef,
@@ -128,24 +128,6 @@ describe("Billing model", () => {
             workspaceId: wsId,
           }),
         ),
-        Story.when(new RecordXPostUsage({ hasLink: true, workspaceId: wsId })),
-        Story.rejected(new XLinkPostBlockedOnCloud()),
-        Story.when(
-          new ConfigureXGuardrail({
-            mode: "atCostCapped",
-            monthlyCapCents: 30,
-            workspaceId: wsId,
-          }),
-        ),
-        Story.then(
-          billingRef,
-          new XGuardrailConfigured({
-            mode: "atCostCapped",
-            monthlyCapCents: 30,
-            workspaceId: wsId,
-          }),
-        ),
-        // Even with atCostCapped configured, $0.20 link posts stay blocked on Peal Cloud
         Story.when(new RecordXPostUsage({ hasLink: true, workspaceId: wsId })),
         Story.rejected(new XLinkPostBlockedOnCloud()),
         // Switching to BYO X App on Cloud is blocked until real BYO credentials are configured
@@ -346,7 +328,7 @@ describe("Billing model", () => {
         Story.clock("2027-01-01T00:05:00Z"),
         Story.when(new RecordXPostUsage({ hasLink: false, workspaceId: freeWs })),
         Story.rejected(new XMonthlyCapExceeded({ capCents: 0, projectedSpendCents: 2 })),
-        // Free workspaces without a paid plan/payment method cannot enable atCostCapped
+        // Nobody can turn on paid extra posts
         Story.when(
           new ConfigureXGuardrail({
             mode: "atCostCapped",
@@ -356,7 +338,8 @@ describe("Billing model", () => {
         ),
         Story.rejected(
           new Forbidden({
-            reason: "At-cost capped X publishing requires a paid plan with a saved payment method.",
+            reason:
+              "Peal doesn't sell extra X posts. To post more, choose a bigger plan or use your own X app.",
           }),
         ),
         // With its own X app, Free publishes standard and link posts at no charge from Peal
@@ -545,167 +528,54 @@ describe("Billing model", () => {
     },
   );
 
-  it.live(
-    "restricts atCostCapped to paid plans with a saved payment method, bills Stripe invoice items for overages, and enforces includedAllowance after downgrade or card removal",
-    () => {
-      const paidWs = WorkspaceId.make("ws_paid_guardrail");
-      const paidRef = BillingAccount.ref(paidWs);
+  it.live("never sells X posts past the allowance, even to a paid plan with a saved card", () => {
+    const paidWs = WorkspaceId.make("ws_paid_guardrail");
+    const paidRef = BillingAccount.ref(paidWs);
+    const pro = {
+      hasPaymentMethod: true,
+      stripeCustomerId: "cus_paid_guardrail",
+      stripeSubscriptionId: "sub_paid_guardrail",
+      tier: "pro",
+      workspaceId: paidWs,
+    } as const;
 
-      return story(
-        Story.clock("2026-12-15T12:00:00Z"),
-        Story.provide(CurrentActor, system("workspace-init")),
-        Story.when(new InitializeBilling({ billingEnabled: true, workspaceId: paidWs })),
-        Story.then(
-          paidRef,
-          new BillingInitialized({ billingEnabled: true, tier: "free", workspaceId: paidWs }),
-        ),
-        // Paid tier WITHOUT a saved payment method must still be rejected for atCostCapped
-        Story.when(
-          new ChangePlanTier({
-            hasPaymentMethod: false,
-            stripeCustomerId: "cus_paid_guardrail",
-            stripeSubscriptionId: "sub_paid_guardrail",
-            tier: "pro",
-            workspaceId: paidWs,
-          }),
-        ),
-        Story.then(
-          paidRef,
-          new PlanTierChanged({
-            hasPaymentMethod: false,
-            stripeCustomerId: "cus_paid_guardrail",
-            stripeSubscriptionId: "sub_paid_guardrail",
-            tier: "pro",
-            workspaceId: paidWs,
-          }),
-        ),
-        Story.provide(CurrentActor, humanMember(paidWs, ownerId, "owner")),
-        Story.when(
-          new ConfigureXGuardrail({
-            mode: "atCostCapped",
-            monthlyCapCents: 4,
-            workspaceId: paidWs,
-          }),
-        ),
-        Story.rejected(
-          new Forbidden({
-            reason: "At-cost capped X publishing requires a paid plan with a saved payment method.",
-          }),
-        ),
-        // Paid tier WITH a saved payment method succeeds
-        Story.provide(CurrentActor, system("stripe-webhook")),
-        Story.when(
-          new ChangePlanTier({
-            hasPaymentMethod: true,
-            stripeCustomerId: "cus_paid_guardrail",
-            stripeSubscriptionId: "sub_paid_guardrail",
-            tier: "pro",
-            workspaceId: paidWs,
-          }),
-        ),
-        Story.then(
-          paidRef,
-          new PlanTierChanged({
-            hasPaymentMethod: true,
-            stripeCustomerId: "cus_paid_guardrail",
-            stripeSubscriptionId: "sub_paid_guardrail",
-            tier: "pro",
-            workspaceId: paidWs,
-          }),
-        ),
-        Story.provide(CurrentActor, humanMember(paidWs, ownerId, "owner")),
-        Story.when(
-          new ConfigureXGuardrail({
-            mode: "atCostCapped",
-            monthlyCapCents: 4,
-            workspaceId: paidWs,
-          }),
-        ),
-        Story.then(
-          paidRef,
-          new XGuardrailConfigured({
-            mode: "atCostCapped",
-            monthlyCapCents: 4,
-            workspaceId: paidWs,
-          }),
-        ),
-        // Consume all 200 included Pro posts (0 billed cents -> no Stripe invoice item)
-        Story.when(new RecordXPostUsage({ hasLink: false, postCount: 200, workspaceId: paidWs })),
-        Story.then(
-          paidRef,
-          new XPostUsageRecorded({
-            billedCents: 0,
-            hasLink: false,
-            monthSpendAfterCents: 0,
-            standardPostsUsedAfter: 200,
-            stripeCustomerId: "cus_paid_guardrail",
-            usageMonth: "2026-12",
-            workspaceId: paidWs,
-          }),
-        ),
-        // 2 overage posts cost 4 cents (exact cap 4 === 4) and create a Stripe invoice item with retry
-        Story.when(new RecordXPostUsage({ hasLink: false, postCount: 2, workspaceId: paidWs })),
-        Story.then(
-          paidRef,
-          new XPostUsageRecorded({
-            billedCents: 4,
-            hasLink: false,
-            monthSpendAfterCents: 4,
-            standardPostsUsedAfter: 202,
-            stripeCustomerId: "cus_paid_guardrail",
-            usageMonth: "2026-12",
-            workspaceId: paidWs,
-          }),
-        ),
-        Story.call(PaymentProvider.createInvoiceItem, {
-          amountCents: 4,
+    return story(
+      Story.clock("2026-12-15T12:00:00Z"),
+      Story.provide(CurrentActor, system("workspace-init")),
+      Story.when(new InitializeBilling({ billingEnabled: true, workspaceId: paidWs })),
+      Story.then(
+        paidRef,
+        new BillingInitialized({ billingEnabled: true, tier: "free", workspaceId: paidWs }),
+      ),
+      Story.when(new ChangePlanTier(pro)),
+      Story.then(paidRef, new PlanTierChanged(pro)),
+      Story.provide(CurrentActor, humanMember(paidWs, ownerId, "owner")),
+      Story.when(
+        new ConfigureXGuardrail({ mode: "atCostCapped", monthlyCapCents: 4, workspaceId: paidWs }),
+      ),
+      Story.rejected(
+        new Forbidden({
+          reason:
+            "Peal doesn't sell extra X posts. To post more, choose a bigger plan or use your own X app.",
+        }),
+      ),
+      Story.when(new RecordXPostUsage({ hasLink: false, postCount: 200, workspaceId: paidWs })),
+      Story.then(
+        paidRef,
+        new XPostUsageRecorded({
+          billedCents: 0,
+          hasLink: false,
+          monthSpendAfterCents: 0,
+          standardPostsUsedAfter: 200,
           stripeCustomerId: "cus_paid_guardrail",
           usageMonth: "2026-12",
           workspaceId: paidWs,
         }),
-        Story.fail(
-          PaymentProvider.createInvoiceItem,
-          new PaymentSyncFailed({ reason: "Stripe 503 transient" }),
-        ),
-        Story.call(PaymentProvider.createInvoiceItem, {
-          amountCents: 4,
-          stripeCustomerId: "cus_paid_guardrail",
-          usageMonth: "2026-12",
-          workspaceId: paidWs,
-        }),
-        Story.succeed(PaymentProvider.createInvoiceItem, { invoiceItemId: "ii_overage_1" }),
-        // Next post exceeds the 4-cent cap (6 > 4)
-        Story.when(new RecordXPostUsage({ hasLink: false, workspaceId: paidWs })),
-        Story.rejected(new XMonthlyCapExceeded({ capCents: 4, projectedSpendCents: 6 })),
-        // Downgrade to Free while atCostCapped is still stored -> next month, the first
-        // X post is blocked with capCents: 0 even though xBillingMode remained atCostCapped
-        Story.provide(CurrentActor, system("stripe-webhook")),
-        Story.when(
-          new ChangePlanTier({
-            hasPaymentMethod: true,
-            stripeCustomerId: "cus_paid_guardrail",
-            stripeSubscriptionId: null,
-            tier: "free",
-            workspaceId: paidWs,
-          }),
-        ),
-        Story.then(
-          paidRef,
-          new PlanTierChanged({
-            hasPaymentMethod: true,
-            stripeCustomerId: "cus_paid_guardrail",
-            stripeSubscriptionId: null,
-            tier: "free",
-            workspaceId: paidWs,
-          }),
-        ),
-        Story.clock("2027-01-05T12:00:00Z"),
-        Story.provide(CurrentActor, humanMember(paidWs, ownerId, "owner")),
-        Story.when(new RecordXPostUsage({ hasLink: false, workspaceId: paidWs })),
-        Story.rejected(new XMonthlyCapExceeded({ capCents: 0, projectedSpendCents: 2 })),
-      );
-    },
-  );
+      ),
+      Story.when(new RecordXPostUsage({ hasLink: false, workspaceId: paidWs })),
+      Story.rejected(new XMonthlyCapExceeded({ capCents: 0, projectedSpendCents: 2 })),
+    );
+  });
 
   it.effect(
     "ignores ResetBillingPeriod within the same UTC month so paid workspaces cannot get 2x allowance",

@@ -14,7 +14,6 @@ import { SocialPlatform } from "@peal/shared/Platforms";
 import { rulesFor } from "@peal/shared/PostText";
 import type { PlanTier } from "@peal/shared/Pricing";
 import {
-  canUseAtCostCappedX,
   isXLinkPostBlocked,
   isXPostingUnavailableOnPlan,
   xApiCostCents,
@@ -782,13 +781,6 @@ const resolveEffectiveXBillingMode = (
     entitlements.billingEnabled &&
     byoXResult._tag === "ok" &&
     byoXResult.byoXApp === null
-  ) {
-    return "includedAllowance";
-  }
-  if (
-    entitlements.xBillingMode === "atCostCapped" &&
-    entitlements.billingEnabled &&
-    !canUseAtCostCappedX(entitlements)
   ) {
     return "includedAllowance";
   }
@@ -2230,7 +2222,7 @@ export const runPostDispatchOnce = (
                   return;
                 }
 
-                // Pre-check X monthly standard-post allowance & spend cap on Peal Cloud BEFORE calling X API
+                // Pre-check X monthly standard-post allowance on Peal Cloud BEFORE calling X API
                 // so exhausted workspaces never incur unbilled X API usage (rolling over automatically on
                 // new UTC calendar months and counting every tweet in a multi-part thread).
                 if (
@@ -2254,19 +2246,13 @@ export const runPostDispatchOnce = (
                         tier: entitlements.tier,
                         xBillingMode: effectiveXBillingMode,
                       });
-                  const effectiveCap =
-                    effectiveXBillingMode === "atCostCapped" ? entitlements.xMonthlyCapCents : 0;
 
-                  if (
-                    !isLinkPost &&
-                    projectedCharge > 0 &&
-                    usage.xMonthSpendCents + projectedCharge > effectiveCap
-                  ) {
+                  if (!isLinkPost && projectedCharge > 0) {
                     yield* releasePublishLocks(
-                      "Failed to release publish fingerprint after X cap block",
+                      "Failed to release publish fingerprint after X allowance block",
                     );
                     const reason =
-                      "X monthly standard-post allowance / spend cap exceeded. Upgrade plan, raise cap, or connect a BYO X Developer App.";
+                      "This workspace has used its X posts for the month. Choose a bigger plan, or add your own X app in Settings → Billing.";
                     deferredFailures.push({
                       countInSummary: true,
                       failureReason: reason,

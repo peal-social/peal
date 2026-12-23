@@ -39,6 +39,8 @@ export const stripeWebhookErrorsCounter = Metric.counter("peal.billing.webhook_e
 });
 
 const STRIPE_ALERT_EVENT_TYPES = new Set([
+  // Stripe can't work out the tax, usually a bad address: the invoice is never charged.
+  "invoice.finalization_failed",
   "invoice.payment_failed",
   "invoice.payment_action_required",
   "charge.dispute.created",
