@@ -18,7 +18,7 @@ Mint short-lived `/connect/:token` OAuth links for your end users without sharin
 
 ## Zero-Buffering S3 Multipart Media & URL Ingest
 
-- `POST /v1/media/uploads`: returns a presigned single `PUT` (`<= 90 MiB`) or S3 multipart presigned part URLs (`> 90 MiB`, `5 MiB` minimum part size, up to `1 GiB` video cap) with zero API byte buffering and zero re-compression.
-- `POST /v1/media/uploads/{mediaId}/parts/resign`: re-signs expired multipart part URLs.
-- `POST /v1/media/uploads/{mediaId}/complete` and `DELETE /v1/media/uploads/{mediaId}` (abort).
-- `POST /v1/media/from-url`: registers media from an SSRF-checked public `https://` URL.
+- `POST /v1/media/uploads`: returns a presigned single `PUT` (`<= 90 MiB`) or S3 multipart presigned part URLs (`> 90 MiB`, `5 MiB` minimum part size, up to `1 GiB` video cap) with zero API byte buffering and zero re-compression. Send every returned header; each address creates one object and never overwrites it.
+- `POST /v1/media/uploads/{mediaId}/parts/resign`: re-signs expired multipart part URLs. Each part must be exactly `partSizeBytes` long, except the last.
+- `POST /v1/media/uploads/{mediaId}/complete` and `DELETE /v1/media/uploads/{mediaId}` (abort). Completing lists every part once; an object whose size isn't the declared `byteSize` is deleted.
+- `POST /v1/media/from-url`: downloads an SSRF-checked public `https://` file once and stores Peal's own copy (images up to 50 MiB, videos and PDFs up to 100 MiB; no redirects).
