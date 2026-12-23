@@ -67,6 +67,7 @@ import { Mailer } from "../mail/Mailer.ts";
 import { downloadMedia, withIngestSlot } from "../media/MediaIngest.ts";
 import type { MultipartPlan } from "../media/MediaStorage.ts";
 import {
+  makeStorageHttpClient,
   MediaStorage,
   MediaStorageMemory,
   MULTIPART_THRESHOLD_BYTES,
@@ -110,8 +111,6 @@ const toConnectSessionDto = (session: ConnectSessionRecord): typeof ConnectSessi
   status: session.status,
   updatedAt: session.updatedAt,
 });
-
-const STORAGE_TIMEOUT_MS = 120_000;
 
 const mediaUnavailable = (message: string) =>
   new ApiServiceUnavailableError({
@@ -912,16 +911,9 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
     const fallbackMedia = yield* Effect.provide(MediaStorage, MediaStorageMemory);
     const store = Option.isSome(maybePlatformStore) ? maybePlatformStore.value : fallbackStore;
     const mediaStorage = Option.isSome(maybeMediaStorage) ? maybeMediaStorage.value : fallbackMedia;
-    // Reading a stored object's size or storing one outlasts the limits kept for third-party calls.
     const storageHttpClient = Option.match(maybePublicHttp, {
       onNone: () => maybeHttpClient,
-      onSome: (publicHttp) =>
-        Option.some(
-          publicHttp.clientWithPolicy({
-            maxBytes: Number.MAX_SAFE_INTEGER,
-            timeoutMs: STORAGE_TIMEOUT_MS,
-          }),
-        ),
+      onSome: (publicHttp) => Option.some(makeStorageHttpClient(publicHttp)),
     });
     const storageClientInput = Option.isSome(storageHttpClient)
       ? { httpClient: storageHttpClient.value }
@@ -1219,7 +1211,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               pending.mimeType ??
               inferMediaMimeTypeFromName(fileName) ??
               "application/octet-stream";
-            const saved = yield* opStore
+            const registered = yield* opStore
               .saveMediaAsset({
                 byteSize,
                 contentType,
@@ -1232,20 +1224,20 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               })
               .pipe(
                 Effect.flatMap((outcome) =>
-                  outcome === "exists"
-                    ? opStore.getMediaAsset(workspaceId, pending.mediaId)
-                    : Effect.succeed(null),
+                  outcome === "saved"
+                    ? Effect.succeed(true)
+                    : opStore
+                        .getMediaAsset(workspaceId, pending.mediaId)
+                        .pipe(Effect.map((saved) => saved?.objectKey === pending.objectKey)),
                 ),
                 Effect.tapError(() =>
-                  pending.uploadId === undefined
-                    ? store
-                        .finalizeUploadSession({
-                          mediaId: pending.mediaId,
-                          nextStatus: "open",
-                          workspaceId,
-                        })
-                        .pipe(Effect.ignore)
-                    : Effect.void,
+                  store
+                    .finalizeUploadSession({
+                      mediaId: pending.mediaId,
+                      nextStatus: "open",
+                      workspaceId,
+                    })
+                    .pipe(Effect.ignore),
                 ),
                 Effect.mapError(
                   (err) =>
@@ -1259,12 +1251,12 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 ),
               );
 
-            // The id may already be registered for this same upload, never for another file.
-            if (saved !== null && saved.objectKey !== pending.objectKey) {
+            // The id may already be registered for this same upload, never for another or deleted file.
+            if (!registered) {
               return yield* new ApiConflictError({
                 error: {
                   code: "CONFLICT",
-                  message: `Media "${pending.mediaId}" already names another file. Start a new upload.`,
+                  message: `Media "${pending.mediaId}" was deleted or names another file. Start a new upload.`,
                   retryable: false,
                 },
               });
@@ -2148,12 +2140,25 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                   uploadId,
                 })
                 .pipe(
-                  Effect.mapError(
-                    (err) =>
-                      new ApiBadRequestError({
-                        error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-                      }),
+                  Effect.tapErrorTag("MediaStorageUnavailableError", (err) =>
+                    Effect.logWarning("Storage didn't confirm a multipart upload").pipe(
+                      Effect.annotateLogs({ objectKey, reason: err.reason, workspaceId }),
+                    ),
                   ),
+                  Effect.catchTags({
+                    MediaStorageError: (err) =>
+                      Effect.fail(
+                        new ApiBadRequestError({
+                          error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
+                        }),
+                      ),
+                    MediaStorageUnavailableError: () =>
+                      Effect.fail(
+                        mediaUnavailable(
+                          "Storage didn't confirm the file yet. Send this request again; the uploaded parts are kept.",
+                        ),
+                      ),
+                  }),
                 );
             }).pipe(
               Effect.tapError(() =>
@@ -2177,7 +2182,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               return yield* new ApiBadRequestError({
                 error: {
                   code: "INVALID_REQUEST",
-                  message: `The uploaded file couldn't be confirmed as ${String(pending.byteSize ?? 0)} bytes, so it was deleted. Start a new upload with the file's exact byteSize.`,
+                  message: `The uploaded file isn't ${String(pending.byteSize ?? 0)} bytes, so it was deleted. Start a new upload with the file's exact byteSize.`,
                   retryable: false,
                 },
               });
@@ -2365,6 +2370,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               const opStore = maybeOpStore.value;
               const mediaId = MediaAssetId.make(`med_${randomTokenHex(10)}`);
               const { byteSize, mimeType, objectKey, publicUrl } = yield* withIngestSlot(
+                workspaceId,
                 Effect.gen(function* () {
                   const file = yield* downloadMedia({
                     expectedMimeType: resolvedMimeType,
@@ -2401,6 +2407,14 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                     mimeType: file.mimeType,
                   };
                 }),
+              ).pipe(
+                Effect.catchTag("MediaIngestBusyError", () =>
+                  Effect.fail(
+                    mediaUnavailable(
+                      "Peal is still downloading other files. Send this request again in a moment.",
+                    ),
+                  ),
+                ),
               );
               const nowMs = yield* Clock.currentTimeMillis;
               const now = DateTime.makeUnsafe(nowMs);

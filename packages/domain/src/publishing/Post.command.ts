@@ -7,6 +7,7 @@ import { FinishedWebhookTarget, LiveVerificationState } from "@peal/shared/Webho
 import * as Schema from "effect/Schema";
 import { Forbidden, HumanSessionRequired } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
+import { StoredMedia } from "./StoredMedia.middleware.ts";
 
 export const PostPart = Schema.Struct({
   altTextByMediaId: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
@@ -146,7 +147,7 @@ export class CreatePost extends Domain.Command("CreatePost", {
     title: Schema.optionalKey(PostTitle),
     workspaceId: WorkspaceId,
   },
-  middleware: [Session],
+  middleware: [Session, StoredMedia],
   rejects: [Forbidden, PostAlreadyExists, EmptyPostParts, EmptyPostTargets],
   reply: { postId: PostId },
 }) {}
@@ -160,7 +161,7 @@ export class UpdatePost extends Domain.Command("UpdatePost", {
     title: Schema.optionalKey(PostTitle),
     workspaceId: WorkspaceId,
   },
-  middleware: [Session],
+  middleware: [Session, StoredMedia],
   rejects: [Forbidden, PostNotFound, PostNotEditable, EmptyPostParts, EmptyPostTargets],
 }) {}
 

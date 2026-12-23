@@ -267,6 +267,7 @@ export const pealMediaAssets = pgTable(
     byteSize: integer("byte_size").notNull(),
     contentType: text("content_type").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
     fileName: text("file_name").notNull(),
     mediaAssetId: text("media_asset_id").notNull(),
     objectKey: text("object_key").notNull(),

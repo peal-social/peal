@@ -26,9 +26,18 @@ const allParts = [3, 1, 2].map((partNumber) => ({
 const startUpload = (workspaceId: string) =>
   Effect.gen(function* () {
     const s3 = makeFakeS3();
+    /** Methods storage fails on, before or after doing the work. */
+    const failing = { after: "", before: "" };
     const server = yield* makeMediaServer({
       config: withS3,
-      outbound: (request) => s3.handle(request) ?? { status: 404 },
+      outbound: (request) => {
+        if (request.method === failing.before) {
+          return { status: 503 };
+        }
+        const reply = s3.handle(request) ?? { status: 404 };
+
+        return request.method === failing.after ? { status: 503 } : reply;
+      },
     });
     const { apiKey, wsId } = yield* seedWorkspaceWithKey({
       scopes: ["workspace:read", "workspace:write"],
@@ -48,7 +57,7 @@ const startUpload = (workspaceId: string) =>
     const post = (action: string, body: Schema.Json) =>
       server.request("POST", `/v1/media/uploads/${upload.mediaId}/${action}`, apiKey, body);
 
-    return { post, s3, store, upload, wsId };
+    return { failing, post, s3, store, upload, wsId };
   });
 
 const signedHeaders = (uploadUrl: string): readonly string[] =>
@@ -125,4 +134,55 @@ describe("multipart upload sizes", () => {
       }).pipe(Effect.scoped),
     );
   }
+
+  for (const [label, failure] of [
+    ["the size can't be read", { after: "", before: "HEAD" }],
+    ["the answer to joining the parts is lost", { after: "POST", before: "HEAD" }],
+  ] as const) {
+    it.live(
+      `keeps a correct file when ${label}, and confirms it on the next try`,
+      () =>
+        Effect.gen(function* () {
+          const { failing, post, s3, store, upload, wsId } = yield* startUpload(
+            failure.after === "" ? "ws_parts_unread" : "ws_parts_unheard",
+          );
+          s3.nextMultipartSize.value = DECLARED_BYTES;
+          Object.assign(failing, failure);
+          const outage = yield* post("complete", { parts: allParts });
+          expect(outage.status).toBe(503);
+          const outageBody = yield* Effect.promise(() => outage.text());
+          expect(outageBody).toContain('"retryable":true');
+          expect(s3.objects.has(upload.objectKey)).toBe(true);
+          const early = yield* store.getMediaAsset(wsId, upload.mediaId);
+          expect(early).toBeNull();
+
+          Object.assign(failing, { after: "", before: "" });
+          expect((yield* post("complete", { parts: allParts })).status).toBe(200);
+          expect(s3.completedUploads).toEqual([upload.objectKey]);
+          const saved = yield* store.getMediaAsset(wsId, upload.mediaId);
+          expect(saved?.byteSize).toBe(DECLARED_BYTES);
+        }).pipe(Effect.scoped),
+      30_000,
+    );
+  }
+
+  it.live(
+    "tries again to delete a wrong file that storage failed to delete",
+    () =>
+      Effect.gen(function* () {
+        const { failing, post, s3, store, upload, wsId } = yield* startUpload("ws_parts_undeleted");
+        s3.nextMultipartSize.value = 3 * 1024 * MIB;
+        failing.before = "DELETE";
+        expect((yield* post("complete", { parts: allParts })).status).toBe(503);
+        const early = yield* store.getMediaAsset(wsId, upload.mediaId);
+        expect(early).toBeNull();
+
+        failing.before = "";
+        expect((yield* post("complete", { parts: allParts })).status).toBe(400);
+        expect(s3.objects.has(upload.objectKey)).toBe(false);
+        const late = yield* store.getMediaAsset(wsId, upload.mediaId);
+        expect(late).toBeNull();
+      }).pipe(Effect.scoped),
+    30_000,
+  );
 });

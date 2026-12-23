@@ -637,6 +637,7 @@ const makeBoundaryLayers = (
 
         return count;
       }),
+    hasObject: () => Effect.fail(new MediaStorageError({ reason: "Unused in erasure test" })),
     initiateMultipartUpload: () =>
       Effect.fail(new MediaStorageError({ reason: "Unused in erasure test" })),
     presignDownload: (objectKey) => Effect.succeed(`https://cdn.peal.example/${objectKey}`),

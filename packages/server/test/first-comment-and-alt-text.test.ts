@@ -710,8 +710,8 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
           createdAtIso: "2026-12-20T00:00:00Z",
           fileName: "exp.jpg",
           mediaAssetId: expMediaId,
-          objectKey: `${wsId}/${expMediaId}.jpg`,
-          publicUrl: "https://cdn.peal.example/exp.jpg",
+          objectKey: `workspaces/${wsId}/media/${expMediaId}/exp.jpg`,
+          publicUrl: `https://cdn.peal.example/workspaces/${wsId}/media/${expMediaId}/exp.jpg`,
           workspaceId: wsId,
         });
         const expPostId = PostId.make("post_exp_fc_1");
@@ -753,7 +753,7 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
 
         const expFp = yield* computePublishFingerprint({
           firstComment: "Expired lease first comment",
-          mediaUrls: ["https://cdn.peal.example/exp.jpg"],
+          mediaUrls: [`https://cdn.peal.example/workspaces/${wsId}/media/${expMediaId}/exp.jpg`],
           platform: "linkedin",
           socialAccountId: liAcc,
           text: "Expired lease post",

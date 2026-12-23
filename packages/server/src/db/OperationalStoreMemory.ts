@@ -59,7 +59,8 @@ interface MemoryStoreState {
     }
   >;
   readonly jobs: ReadonlyMap<string, MemoryJobEntry>;
-  readonly mediaAssets: ReadonlyMap<string, MediaAssetRecord>;
+  /** `null` marks a deleted file: its id is never given to another one. */
+  readonly mediaAssets: ReadonlyMap<string, MediaAssetRecord | null>;
   readonly memberships: ReadonlyMap<string, WorkspaceMembershipRecord>;
   readonly oauthApps: ReadonlyMap<string, EnterpriseOAuthAppRecord>;
   readonly oauthStates: ReadonlyMap<string, OAuthConnectStateRecord>;
@@ -659,7 +660,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           );
           const nextMediaAssets = new Map(
             Array.from(state.mediaAssets.entries()).filter(
-              ([, rec]) => rec.workspaceId !== workspaceId,
+              ([key]) => !key.startsWith(`${workspaceId}:`),
             ),
           );
           const nextSaml = new Map(state.samlConfigs);
@@ -812,7 +813,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
             return state;
           }
           const next = new Map(state.mediaAssets);
-          next.delete(key);
+          next.set(key, null);
 
           return { ...state, mediaAssets: next };
         }),
@@ -828,7 +829,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
             const capped = Math.max(1, Math.min(500, Math.trunc(limit)));
             const items: MediaAssetRecord[] = [];
             for (const record of state.mediaAssets.values()) {
-              if (record.workspaceId === workspaceId) {
+              if (record !== null && record.workspaceId === workspaceId) {
                 items.push(record);
               }
             }
@@ -1415,8 +1416,8 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
       setMediaAssetByteSize: (workspaceId, mediaAssetId, byteSize) =>
         Ref.update(stateRef, (state) => {
           const key = `${workspaceId}:${mediaAssetId}`;
-          const existing = state.mediaAssets.get(key);
-          if (existing === undefined) {
+          const existing = state.mediaAssets.get(key) ?? null;
+          if (existing === null) {
             return state;
           }
           const next = new Map(state.mediaAssets);

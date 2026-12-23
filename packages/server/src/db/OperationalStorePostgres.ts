@@ -702,7 +702,9 @@ export const OperationalStorePostgres: Layer.Layer<
       execute: (req) =>
         sql`
           SELECT * FROM peal_media_assets
-          WHERE workspace_id = ${req.workspaceId} AND media_asset_id = ${req.mediaAssetId}
+          WHERE workspace_id = ${req.workspaceId}
+            AND media_asset_id = ${req.mediaAssetId}
+            AND deleted_at IS NULL
           LIMIT 1
         `,
     });
@@ -713,7 +715,7 @@ export const OperationalStorePostgres: Layer.Layer<
       execute: (req) =>
         sql`
           SELECT * FROM peal_media_assets
-          WHERE workspace_id = ${req.workspaceId}
+          WHERE workspace_id = ${req.workspaceId} AND deleted_at IS NULL
           ORDER BY created_at DESC
           LIMIT ${req.limit}
         `,
@@ -1717,8 +1719,11 @@ export const OperationalStorePostgres: Layer.Layer<
 
       deleteMediaAsset: (workspaceId, mediaAssetId) =>
         sql`
-          DELETE FROM peal_media_assets
-          WHERE workspace_id = ${workspaceId} AND media_asset_id = ${mediaAssetId}
+          UPDATE peal_media_assets
+          SET deleted_at = now()
+          WHERE workspace_id = ${workspaceId}
+            AND media_asset_id = ${mediaAssetId}
+            AND deleted_at IS NULL
         `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
 
       getMediaAsset: (workspaceId, mediaAssetId) =>

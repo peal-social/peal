@@ -48,7 +48,11 @@ import type { MediaAssetRecord, OperationalStoreShape } from "../db/OperationalS
 import { OperationalStore } from "../db/OperationalStore.ts";
 import type { MailerShape } from "../mail/Mailer.ts";
 import { Mailer } from "../mail/Mailer.ts";
-import { isSafeMediaObjectKey, resolveMediaPublicUrl } from "../media/MediaStorage.ts";
+import {
+  isObjectKeyOfMedia,
+  isSafeMediaObjectKey,
+  resolveMediaPublicUrl,
+} from "../media/MediaStorage.ts";
 import type { PublicHttpShape } from "../outbound/PublicHttp.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
 import { revokeTikTokAdsTokenIfUnused } from "./oauth/tiktokAdsToken.ts";
@@ -413,10 +417,10 @@ const syncCommandCore = (input: {
         ReserveMediaUploadSchemas,
         encoding,
       );
-      if (!isSafeMediaObjectKey(data.storageKey, data.workspaceId)) {
+      if (!isObjectKeyOfMedia(data.storageKey, data.workspaceId, data.mediaId)) {
         return yield* new DomainSyncError({
           commandName,
-          reason: `Invalid storageKey for workspace "${data.workspaceId}": key belongs to another workspace or contains unsafe path segments`,
+          reason: `Invalid storageKey for workspace "${data.workspaceId}": key belongs to another workspace, belongs to another media or contains unsafe path segments`,
         });
       }
       yield* whenPresent(maybeStore, (store) =>
@@ -452,7 +456,7 @@ const syncCommandCore = (input: {
           if (existing?.objectKey !== data.storageKey) {
             return yield* new DomainSyncError({
               commandName,
-              reason: `Media "${data.mediaId}" already names another file; use a new mediaId`,
+              reason: `Media "${data.mediaId}" was deleted or names another file; use a new mediaId`,
             });
           }
         }),

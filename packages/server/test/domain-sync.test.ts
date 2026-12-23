@@ -66,6 +66,7 @@ import {
   makePublishDispatcherMemory,
 } from "../src/runtime/PealRuntime.ts";
 import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
+import { SessionWithoutMediaCheck } from "./media-harness.ts";
 
 const wsId = WorkspaceId.make("ws_domain_sync_1");
 const ownerId = UserId.make("usr_domain_sync_owner");
@@ -113,6 +114,7 @@ const createSyncWorkspace = (handler: WebHandler, slug: string) =>
   });
 
 const makeFullDomainSyncHarness = (options: {
+  readonly checkPostMedia?: boolean;
   readonly config?: Partial<ServerConfigValues>;
   readonly mailerLayer?: Layer.Layer<Mailer>;
   readonly storeLayer?: Layer.Layer<OperationalStore>;
@@ -147,7 +149,7 @@ const makeFullDomainSyncHarness = (options: {
   const infra = Layer.mergeAll(coreInfra, vaultLayer, betterAuthLayer);
 
   const externals = Layer.mergeAll(
-    SessionLive,
+    options.checkPostMedia === false ? SessionWithoutMediaCheck : SessionLive,
     ErasureNotifierLive,
     ReconnectAlertsLive,
     payments.layer,
@@ -1947,7 +1949,7 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
           storageKey: "workspaces/ws_victim/media/med_secret/plan.png",
           workspaceId: wsAttacker,
         });
-        expect(foreignReserveRes.status).toBe(500);
+        expect(foreignReserveRes.status).toBe(403);
         expect(saveMediaAttempts).toBe(0);
         const poisonedAsset = yield* store.getMediaAsset(wsAttacker, "med_poison_1");
         expect(poisonedAsset).toBeNull();
@@ -2003,6 +2005,7 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
     () =>
       Effect.gen(function* () {
         const harness = makeFullDomainSyncHarness({
+          checkPostMedia: false,
           config: {
             s3AccessKeyId: Option.some(Redacted.make("AKIA_TEST_SYNTHETIC_KEY")),
             s3Bucket: "peal-private-bucket",

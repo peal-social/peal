@@ -952,6 +952,7 @@ describe("Background workers hardening (PostDispatch, Erasure, LiveVerification,
             Effect.fail(new MediaStorageError({ reason: "Unused in erasure test" })),
           deleteWorkspaceMedia: () =>
             Effect.fail(new MediaStorageError({ reason: "S3 503 during deleteObjects" })),
+          hasObject: () => Effect.fail(new MediaStorageError({ reason: "unused" })),
           initiateMultipartUpload: () =>
             Effect.fail(new MediaStorageError({ reason: "Unused in erasure test" })),
           presignDownload: () => Effect.succeed("https://cdn.peal.example/file"),
@@ -2169,6 +2170,7 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
           completeMultipartUpload: () => Effect.fail(new MediaStorageError({ reason: "unused" })),
           deleteWorkspaceMedia: () =>
             Effect.fail(new MediaStorageError({ reason: "Transient S3 error" })),
+          hasObject: () => Effect.fail(new MediaStorageError({ reason: "unused" })),
           initiateMultipartUpload: () => Effect.fail(new MediaStorageError({ reason: "unused" })),
           presignDownload: () => Effect.succeed("https://cdn.peal.example/file"),
           presignUpload: () => Effect.fail(new MediaStorageError({ reason: "unused" })),

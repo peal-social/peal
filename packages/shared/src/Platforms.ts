@@ -56,6 +56,9 @@ export const MediaType = Schema.Literals([
 });
 export type MediaType = typeof MediaType.Type;
 
+/** Headers a browser sends with every file it uploads to media storage. The bucket has to allow them. */
+export const mediaUploadHeaders = ["content-length", "content-type", "if-none-match"] as const;
+
 /** High-level media category for platform compatibility checks. */
 export type MediaKind = "document" | "image" | "video";
 

@@ -1,4 +1,4 @@
-import { CreateWorkspace, PealApi } from "@peal/domain";
+import { CreateWorkspace, PealApi, StoredMedia } from "@peal/domain";
 import { ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import type { ApiScope } from "@peal/shared/Roles";
 import { TimeZone } from "@peal/shared/TimeZone";
@@ -31,6 +31,12 @@ import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
 import { PublishDispatcherLive } from "../src/workers/PostDispatchWorker.ts";
 
+/** For posts written before their files were checked: publishing and reviews still guard those. */
+export const SessionWithoutMediaCheck = Layer.merge(
+  SessionLive,
+  Layer.succeed(StoredMedia, (effect) => effect),
+);
+
 export const S3_ORIGIN = "https://s3.peal.example";
 export const S3_BUCKET = "peal-test-media";
 export const CDN_ORIGIN = "https://cdn.peal.example";
@@ -48,6 +54,8 @@ interface FakeS3 {
   readonly completedUploads: string[];
   readonly handle: (request: HttpClientRequest.HttpClientRequest) => FakeHttpReply | null;
   readonly objects: Map<string, FakeS3Object>;
+  /** Multipart uploads whose parts can still be joined. */
+  readonly openUploads: Set<string>;
   /** Size the next completed multipart object really has. */
   readonly nextMultipartSize: { value: number };
 }
@@ -56,6 +64,7 @@ interface FakeS3 {
 export const makeFakeS3 = (): FakeS3 => {
   const objects = new Map<string, FakeS3Object>();
   const completedUploads: string[] = [];
+  const openUploads = new Set<string>();
   const nextMultipartSize = { value: 0 };
   const prefix = `/${S3_BUCKET}/`;
 
@@ -75,6 +84,7 @@ export const makeFakeS3 = (): FakeS3 => {
       const key = decodeURIComponent(url.pathname.slice(prefix.length));
       const xml = { "content-type": "application/xml" };
       if (request.method === "POST" && query.has("uploads")) {
+        openUploads.add(key);
         return {
           body: `<?xml version="1.0"?><InitiateMultipartUploadResult><Bucket>${S3_BUCKET}</Bucket><Key>${key}</Key><UploadId>mpu-1</UploadId></InitiateMultipartUploadResult>`,
           headers: xml,
@@ -82,6 +92,13 @@ export const makeFakeS3 = (): FakeS3 => {
         };
       }
       if (request.method === "POST" && query.has("uploadId")) {
+        if (!openUploads.delete(key)) {
+          return {
+            body: `<?xml version="1.0"?><Error><Code>NoSuchUpload</Code><Message>The upload does not exist.</Message></Error>`,
+            headers: xml,
+            status: 404,
+          };
+        }
         completedUploads.push(key);
         objects.set(key, { contentType: undefined, size: nextMultipartSize.value });
         return {
@@ -115,6 +132,7 @@ export const makeFakeS3 = (): FakeS3 => {
     },
     nextMultipartSize,
     objects,
+    openUploads,
   };
 };
 
@@ -136,6 +154,7 @@ export const withoutS3 = {
 
 /** The whole HTTP surface, worker and in-memory stores, with outbound HTTP answered by `outbound`. */
 export const makeMediaServer = (input: {
+  readonly checkPostMedia?: boolean;
   readonly config: Parameters<typeof ServerConfigTest>[0];
   readonly onPublish?: (post: PublishPostInput) => Effect.Effect<void, SocialAdapterError>;
   readonly outbound?: (request: HttpClientRequest.HttpClientRequest) => FakeHttpReply;
@@ -197,7 +216,7 @@ export const makeMediaServer = (input: {
       AdCredentialStoreVaultLive.pipe(Layer.provide(authAndVault)),
     );
     const externals = Layer.mergeAll(
-      SessionLive,
+      input.checkPostMedia === false ? SessionWithoutMediaCheck : SessionLive,
       ErasureCascadeLive,
       ReconnectAlertsLive,
       makePaymentProviderMemory().layer,

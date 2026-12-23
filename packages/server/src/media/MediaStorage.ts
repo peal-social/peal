@@ -1,3 +1,4 @@
+import * as S3Category from "@distilled.cloud/s3/Category";
 import * as S3Credentials from "@distilled.cloud/s3/Credentials";
 import * as S3Endpoint from "@distilled.cloud/s3/Endpoint";
 import * as S3Presign from "@distilled.cloud/s3/Presign";
@@ -5,15 +6,18 @@ import * as S3Region from "@distilled.cloud/s3/Region";
 import * as S3 from "@distilled.cloud/s3/s3";
 import type { MediaAssetId, WorkspaceId } from "@peal/shared/Ids";
 import { SAFE_ID_PATTERN } from "@peal/shared/Ids";
+import type { mediaUploadHeaders } from "@peal/shared/Platforms";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import type { ServerConfigValues } from "../config/ServerConfig.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import type { MediaAssetRecord } from "../db/OperationalStoreTypes.ts";
+import type { PublicHttpShape } from "../outbound/PublicHttp.ts";
 import { stripTrailingSlashes } from "../shared/ServerHelpers.ts";
 
 export class MediaStorageError extends Schema.TaggedError<
@@ -22,6 +26,23 @@ export class MediaStorageError extends Schema.TaggedError<
 >()("MediaStorageError", {
   reason: Schema.String,
 }) {}
+
+/** Storage didn't answer, so nothing is known about the file. Trying again can work. */
+export class MediaStorageUnavailableError extends Schema.TaggedError<
+  MediaStorageUnavailableError,
+  { readonly brand: unique symbol }
+>()("MediaStorageUnavailableError", {
+  reason: Schema.String,
+}) {}
+
+const STORAGE_TIMEOUT_MS = 120_000;
+
+/** Reading a stored object's size or storing one outlasts the limits kept for third-party calls. */
+export const makeStorageHttpClient = (publicHttp: PublicHttpShape): HttpClient.HttpClient =>
+  publicHttp.clientWithPolicy({
+    maxBytes: Number.MAX_SAFE_INTEGER,
+    timeoutMs: STORAGE_TIMEOUT_MS,
+  });
 
 export const ALLOWED_MEDIA_MIME_TYPES = new Set([
   "image/jpeg",
@@ -120,16 +141,21 @@ export interface MediaStorageShape {
   }) => Effect.Effect<void, MediaStorageError>;
   /**
    * Joins the uploaded parts and reads the stored object's size. Answers `rejected`, with the object
-   * deleted, when that size isn't the declared `byteSize` or can't be read.
+   * deleted, when that size isn't the declared `byteSize`. When storage doesn't answer, the object is
+   * kept and calling this again finishes the check, also if the parts were joined the first time.
    */
   readonly completeMultipartUpload: (
     input: CompleteMultipartUploadInput & { readonly httpClient?: HttpClient.HttpClient },
-  ) => Effect.Effect<"rejected" | "stored", MediaStorageError>;
+  ) => Effect.Effect<"rejected" | "stored", MediaStorageError | MediaStorageUnavailableError>;
   /** Deletes all objects under `workspaces/<workspaceId>/` during GDPR workspace erasure. */
   readonly deleteWorkspaceMedia: (
     workspaceId: WorkspaceId,
     httpClient?: HttpClient.HttpClient,
   ) => Effect.Effect<number, MediaStorageError>;
+  readonly hasObject: (input: {
+    readonly httpClient?: HttpClient.HttpClient;
+    readonly objectKey: string;
+  }) => Effect.Effect<boolean, MediaStorageError | MediaStorageUnavailableError>;
   readonly initiateMultipartUpload: (
     input: PresignUploadInput & {
       readonly httpClient?: HttpClient.HttpClient;
@@ -302,6 +328,48 @@ export const resolveMediaDeliveryUrl = (input: {
     return yield* maybeMediaStorage.value.presignDownload(asset.objectKey, input.expiresInSeconds);
   });
 
+/**
+ * Whether the file an asset names is really in storage. A row can exist before its file does,
+ * because an upload address is given out first.
+ */
+export const isMediaFileStored = (input: {
+  readonly asset: MediaAssetRecord;
+  readonly config: ServerConfigValues;
+  readonly hasLocalFile: (workspaceId: string, mediaAssetId: string) => boolean;
+  readonly httpClient: HttpClient.HttpClient | undefined;
+  readonly maybeMediaStorage: Option.Option<MediaStorageShape>;
+}): Effect.Effect<boolean, MediaStorageError | MediaStorageUnavailableError> =>
+  Effect.gen(function* () {
+    const { asset, config, httpClient, maybeMediaStorage } = input;
+    const maybeUrl = yield* resolveMediaDeliveryUrl({
+      asset,
+      config,
+      expiresInSeconds: 60,
+      maybeMediaStorage,
+    }).pipe(
+      Effect.asSome,
+      Effect.catchTag("MediaNotStoredError", () => Effect.succeed(Option.none<string>())),
+    );
+    if (Option.isNone(maybeUrl)) {
+      return false;
+    }
+    if (isOwnLocalMediaUrl(config, asset)) {
+      return input.hasLocalFile(asset.workspaceId, asset.mediaAssetId);
+    }
+    // Without storage credentials Peal gives out no upload address, so nobody can fill the row later.
+    if (Option.isNone(config.s3AccessKeyId) || Option.isNone(config.s3SecretAccessKey)) {
+      return true;
+    }
+    if (Option.isNone(maybeMediaStorage)) {
+      return yield* new MediaStorageError({ reason: "Media storage is not available" });
+    }
+
+    return yield* maybeMediaStorage.value.hasObject({
+      ...(httpClient !== undefined ? { httpClient } : {}),
+      objectKey: asset.objectKey,
+    });
+  });
+
 const isUnsafeObjectKeySegment = (segment: string): boolean => {
   const trimmed = segment.trim();
 
@@ -388,6 +456,28 @@ export const isSafeMediaObjectKey = (objectKey: string, expectedWorkspaceId?: st
   return true;
 };
 
+/** Storage refuses the write when the object exists, so an upload address can't replace a file. */
+const CREATE_ONLY_HEADERS = { "if-none-match": "*" } as const;
+
+const singleUploadHeaders = (input: Pick<PresignUploadInput, "byteSize" | "mimeType">) =>
+  ({
+    ...CREATE_ONLY_HEADERS,
+    "content-length": String(input.byteSize),
+    "content-type": input.mimeType,
+  }) satisfies Record<(typeof mediaUploadHeaders)[number], string>;
+
+const mediaObjectPrefix = (workspaceId: string, mediaAssetId: string): string =>
+  `workspaces/${workspaceId}/media/${mediaAssetId}/`;
+
+/** Whether `objectKey` is one Peal gave out together with this media id. */
+export const isObjectKeyOfMedia = (
+  objectKey: string,
+  workspaceId: string,
+  mediaAssetId: string,
+): boolean =>
+  isSafeMediaObjectKey(objectKey, workspaceId) &&
+  objectKey.startsWith(mediaObjectPrefix(workspaceId, mediaAssetId));
+
 export const validateMediaObjectKey = (
   objectKey: string,
   expectedWorkspaceId?: string,
@@ -459,13 +549,10 @@ export const validateMediaUpload = (
   return Effect.void;
 };
 
-/** Storage refuses the write when the object exists, so an upload address can't replace a file. */
-const CREATE_ONLY_HEADERS = { "if-none-match": "*" } as const;
-
 const mediaObjectKey = (
   input: Pick<PresignUploadInput, "filename" | "mediaAssetId" | "workspaceId">,
 ): string =>
-  `workspaces/${input.workspaceId}/media/${input.mediaAssetId}/${sanitizeFilename(input.filename)}`;
+  `${mediaObjectPrefix(input.workspaceId, input.mediaAssetId)}${sanitizeFilename(input.filename)}`;
 
 const partCountOf = (plan: MultipartPlan): number =>
   Math.max(1, Math.ceil(plan.byteSize / plan.partSizeBytes));
@@ -542,6 +629,11 @@ const validateCompletedParts = (
     ),
   );
 };
+
+const isStorageOutage = (error: Schema.Top["Type"]): boolean =>
+  S3Category.isTransientError(error) ||
+  S3Category.isServerError(error) ||
+  S3Category.isTimeoutError(error);
 
 /**
  * Live `MediaStorage` signing direct PUT/GET URLs with SigV4 via `@distilled.cloud/s3/Presign`.
@@ -626,11 +718,7 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
       const expiresInSeconds = input.expiresInSeconds ?? 900;
       const objectKey = mediaObjectKey(input);
       const encodedObjectKey = encodeObjectKeyPath(objectKey);
-      const headers = {
-        ...CREATE_ONLY_HEADERS,
-        "content-length": String(input.byteSize),
-        "content-type": input.mimeType,
-      };
+      const headers = singleUploadHeaders(input);
       const uploadUrl = yield* S3Presign.presignUrl({
         expiresIn: expiresInSeconds,
         headers,
@@ -851,13 +939,34 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
       },
     );
 
+    /** The stored object's size, or `none` when storage answers that there is no such object. */
+    const headObject = (
+      objectKey: string,
+      s3ClientLayer: Effect.Success<ReturnType<typeof requireS3ClientLayer>>,
+    ): Effect.Effect<Option.Option<number | undefined>, MediaStorageUnavailableError> =>
+      S3.headObject({ Bucket: config.s3Bucket, Key: objectKey, region: config.s3Region }).pipe(
+        Effect.map((found) => Option.some(found.ContentLength)),
+        Effect.catchTag("NotFound", () => Effect.succeed(Option.none<number | undefined>())),
+        Effect.provide(s3ClientLayer),
+        Effect.mapError((err) => new MediaStorageUnavailableError({ reason: String(err) })),
+      );
+
+    const hasObject: MediaStorageShape["hasObject"] = Effect.fn(function* (input) {
+      yield* validateMediaObjectKey(input.objectKey);
+      const s3ClientLayer = yield* requireS3ClientLayer(input.httpClient);
+
+      const found = yield* headObject(input.objectKey, s3ClientLayer);
+
+      return Option.isSome(found);
+    });
+
     const completeMultipartUpload: MediaStorageShape["completeMultipartUpload"] = Effect.fn(
       function* (input) {
         yield* validateMediaObjectKey(input.objectKey);
         yield* validateCompletedParts(input);
         const s3ClientLayer = yield* requireS3ClientLayer(input.httpClient);
 
-        yield* S3.completeMultipartUpload({
+        const joined = yield* S3.completeMultipartUpload({
           Bucket: config.s3Bucket,
           Key: input.objectKey,
           MultipartUpload: {
@@ -870,31 +979,35 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
           },
           UploadId: input.uploadId,
           region: config.s3Region,
-        }).pipe(
-          Effect.provide(s3ClientLayer),
-          Effect.mapError((err) => new MediaStorageError({ reason: String(err) })),
-        );
+        }).pipe(Effect.provide(s3ClientLayer), Effect.result);
 
-        const object = {
+        // Read even when joining failed: an earlier call may have joined the parts already.
+        const stored = yield* headObject(input.objectKey, s3ClientLayer);
+        if (Option.isNone(stored)) {
+          if (Result.isFailure(joined) && !isStorageOutage(joined.failure)) {
+            return yield* new MediaStorageError({ reason: String(joined.failure) });
+          }
+
+          return yield* new MediaStorageUnavailableError({
+            reason: "The joined file isn't in storage yet",
+          });
+        }
+        if (stored.value === input.byteSize) {
+          return "stored";
+        }
+        if (stored.value === undefined) {
+          return yield* new MediaStorageUnavailableError({
+            reason: "Storage didn't give the size of the joined file",
+          });
+        }
+
+        yield* S3.deleteObject({
           Bucket: config.s3Bucket,
           Key: input.objectKey,
           region: config.s3Region,
-        };
-        const stored = yield* S3.headObject(object).pipe(
+        }).pipe(
           Effect.provide(s3ClientLayer),
-          Effect.option,
-        );
-        if (Option.isSome(stored) && stored.value.ContentLength === input.byteSize) {
-          return "stored";
-        }
-
-        yield* S3.deleteObject(object).pipe(
-          Effect.provide(s3ClientLayer),
-          Effect.catch((err) =>
-            Effect.logError("Failed to delete a rejected multipart upload").pipe(
-              Effect.annotateLogs({ objectKey: input.objectKey, reason: String(err) }),
-            ),
-          ),
+          Effect.mapError((err) => new MediaStorageUnavailableError({ reason: String(err) })),
         );
 
         return "rejected";
@@ -956,6 +1069,7 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
       abortMultipartUpload,
       completeMultipartUpload,
       deleteWorkspaceMedia,
+      hasObject,
       initiateMultipartUpload,
       presignDownload,
       presignUpload,
@@ -986,6 +1100,11 @@ export const MediaStorageMemory: Layer.Layer<MediaStorage> = Layer.succeed(Media
     yield* validateSafeStorageId("workspaceId", workspaceId);
 
     return 0;
+  }),
+  hasObject: Effect.fn(function* (input: { readonly objectKey: string }) {
+    yield* validateMediaObjectKey(input.objectKey);
+
+    return true;
   }),
   initiateMultipartUpload: Effect.fn(function* (
     input: PresignUploadInput & {
@@ -1031,11 +1150,7 @@ export const MediaStorageMemory: Layer.Layer<MediaStorage> = Layer.succeed(Media
     return {
       bucket: "peal-local-media",
       expiresInSeconds,
-      headers: {
-        ...CREATE_ONLY_HEADERS,
-        "content-length": String(input.byteSize),
-        "content-type": input.mimeType,
-      },
+      headers: singleUploadHeaders(input),
       objectKey,
       publicUrl: `https://cdn.peal.local/${objectKey}`,
       uploadUrl: `https://storage.peal.local/upload/${objectKey}?expires=${String(expiresInSeconds)}`,

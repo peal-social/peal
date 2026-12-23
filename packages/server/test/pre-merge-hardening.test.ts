@@ -90,6 +90,7 @@ import { runMetricsSyncAllWorkspacesOnce } from "../src/workers/MetricsSyncWorke
 import { PublishDispatcherLive, runPostDispatchOnce } from "../src/workers/PostDispatchWorker.ts";
 import { runTokenHealthOnce } from "../src/workers/TokenHealthWorker.ts";
 import { runWebhookDeliveryOnce } from "../src/workers/WebhookDeliveryWorker.ts";
+import { SessionWithoutMediaCheck } from "./media-harness.ts";
 import { isHostOrSubdomain, matchesRoute, matchesRoutePrefix } from "./mock-url.ts";
 
 describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () => {
@@ -3375,7 +3376,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
               AdCredentialStoreVaultLive.pipe(Layer.provide(authAndVault)),
             );
             const externals = Layer.mergeAll(
-              SessionLive,
+              SessionWithoutMediaCheck,
               ErasureCascadeLive,
               ReconnectAlertsLive,
               payments.layer,

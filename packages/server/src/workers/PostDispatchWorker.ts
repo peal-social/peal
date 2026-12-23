@@ -53,7 +53,7 @@ import {
   formatTaggedError,
   isolateWorkerItemDefect,
   orElseWarnWorkerFailure,
-  redactWorkerReason,
+  redactMemberReason,
   warnWorkerFailure,
 } from "./WorkerMetrics.ts";
 
@@ -2347,7 +2347,7 @@ export const runPostDispatchOnce = (
                 targetPublishPhase = "failed_known";
                 const err = publishResult.failure;
                 // Recorded on the post and emailed, so it must not carry a presigned address.
-                const failureReason = redactWorkerReason(err.reason);
+                const failureReason = redactMemberReason(err.reason);
                 yield* warnWorkerFailure({
                   entityId: target.targetId,
                   errorTag: err.kind,

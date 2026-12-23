@@ -36,6 +36,7 @@ const publishWith = (input: {
 }) =>
   Effect.gen(function* () {
     const server = yield* makeMediaServer({
+      checkPostMedia: false,
       config: input.config,
       ...(input.onPublish !== undefined ? { onPublish: input.onPublish } : {}),
     });

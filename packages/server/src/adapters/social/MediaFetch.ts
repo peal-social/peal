@@ -25,6 +25,10 @@ export const registerLocalMediaResolver = (
   return previous;
 };
 
+/** Whether a file uploaded to this process is still in its memory. */
+export const hasLocalMediaFile = (workspaceId: string, assetId: string): boolean =>
+  (registeredLocalMediaResolver?.(workspaceId, assetId) ?? null) !== null;
+
 /** What went wrong, without the request address: that can carry a presigned storage signature. */
 const describeHttpFailure = (err: HttpClientError): string =>
   err.reason.description ?? err.reason._tag;

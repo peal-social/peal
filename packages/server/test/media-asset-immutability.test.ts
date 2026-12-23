@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import { mediaUploadHeaders } from "@peal/shared/Platforms";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { OperationalStore } from "../src/db/OperationalStore.ts";
@@ -101,6 +102,10 @@ describe("uploaded media can't be replaced", () => {
 
         for (const upload of [web, restUpload]) {
           expect(upload.headers["if-none-match"]).toBe("*");
+          // The bucket's CORS rule allows exactly these.
+          expect(Object.keys(upload.headers).toSorted()).toEqual(
+            [...mediaUploadHeaders].toSorted(),
+          );
           // Signed, so storage refuses the upload when the sender leaves the header out.
           const signed = new URL(upload.uploadUrl).searchParams.get("X-Amz-SignedHeaders") ?? "";
           expect(signed.split(";")).toContain("if-none-match");
@@ -203,7 +208,7 @@ describe("uploaded media can't be replaced", () => {
           },
         });
 
-        expect(response.status).toBe(500);
+        expect(response.status).toBe(403);
         const kept = yield* store.getMediaAsset(wsId, "med_approved");
         expect(kept).toEqual(approvedAsset(wsId));
       }).pipe(Effect.provide(server.services));

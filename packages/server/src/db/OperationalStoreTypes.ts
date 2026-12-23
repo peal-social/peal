@@ -592,6 +592,7 @@ export interface OperationalStoreShape {
   ) => Effect.Effect<void, OperationalStoreError>;
 
   // Uploaded media asset metadata
+  /** Hides the file for good. Its row stays, so its id can never name another file. */
   readonly deleteMediaAsset: (
     workspaceId: string,
     mediaAssetId: string,
@@ -604,7 +605,10 @@ export interface OperationalStoreShape {
     workspaceId: string,
     limit?: number,
   ) => Effect.Effect<readonly MediaAssetRecord[], OperationalStoreError>;
-  /** Creates the row. An existing row is left untouched, so an id always names the same file. */
+  /**
+   * Creates the row. Answers `exists` when the id was ever used, also by a file deleted since, and
+   * changes nothing: an id always names the same file.
+   */
   readonly saveMediaAsset: (
     record: MediaAssetRecord,
   ) => Effect.Effect<"exists" | "saved", OperationalStoreError>;

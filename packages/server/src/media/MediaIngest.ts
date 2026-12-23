@@ -1,8 +1,9 @@
 import type { MediaType } from "@peal/shared/Platforms";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
-import * as Semaphore from "effect/Semaphore";
 import type { PublicHttpShape } from "../outbound/PublicHttp.ts";
 import { MAX_IMAGE_BYTES } from "./MediaStorage.ts";
 
@@ -10,10 +11,45 @@ import { MAX_IMAGE_BYTES } from "./MediaStorage.ts";
 export const MAX_INGEST_BYTES = 100 * 1024 * 1024;
 const INGEST_TIMEOUT_MS = 60_000;
 const MAX_CONCURRENT_INGESTS = 4;
-const ingestSlots = Semaphore.makeUnsafe(MAX_CONCURRENT_INGESTS);
+const INGEST_SLOT_WAIT = Schedule.spaced(Duration.millis(250)).pipe(
+  Schedule.upTo({ duration: Duration.seconds(10) }),
+);
+const ingestingWorkspaces = new Set<string>();
 
-/** Bounds how many files are held in memory between their download and their copy to storage. */
-export const withIngestSlot = ingestSlots.withPermits(1);
+/** Every download slot this workspace could use is taken. */
+export class MediaIngestBusyError extends Schema.TaggedError<
+  MediaIngestBusyError,
+  { readonly brand: unique symbol }
+>()("MediaIngestBusyError", {}) {}
+
+const isIngestBusy = Schema.is(MediaIngestBusyError);
+
+const claimIngestSlot = (workspaceId: string): Effect.Effect<void, MediaIngestBusyError> =>
+  Effect.suspend(() => {
+    if (
+      ingestingWorkspaces.size >= MAX_CONCURRENT_INGESTS ||
+      ingestingWorkspaces.has(workspaceId)
+    ) {
+      return Effect.fail(new MediaIngestBusyError());
+    }
+    ingestingWorkspaces.add(workspaceId);
+
+    return Effect.void;
+  });
+
+/**
+ * Bounds how many files are held in memory between their download and their copy to storage. A
+ * workspace has one at a time, so it can't keep the others waiting, and gives up after a few seconds.
+ */
+export const withIngestSlot = <A, E, R>(
+  workspaceId: string,
+  ingest: Effect.Effect<A, E, R>,
+): Effect.Effect<A, E | MediaIngestBusyError, R> =>
+  Effect.acquireUseRelease(
+    claimIngestSlot(workspaceId),
+    () => ingest,
+    () => Effect.sync(() => ingestingWorkspaces.delete(workspaceId)),
+  ).pipe(Effect.retry({ schedule: INGEST_SLOT_WAIT, while: isIngestBusy }));
 
 export class MediaIngestError extends Schema.TaggedError<
   MediaIngestError,

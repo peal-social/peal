@@ -94,6 +94,27 @@ export const redactWorkerReason = (raw: string): string => {
     : scrubbed;
 };
 
+const MAX_MEMBER_REASON_LENGTH = 2000;
+const LONG_AUTH_VALUE_RE = /\b(bearer|basic)\s+[A-Za-z0-9\-._~+/]{20,}=*/giu;
+/** Only a long value with a digit in it: an ordinary word after "token:" isn't a credential. */
+const CREDENTIAL_VALUE_RE =
+  /\b(authorization|access_token|refresh_token|client_secret|api_key|apikey|password|secret|token)(\s*[:=]\s*["']?)(?=[^\s"',;}]*\d)[^\s"',;}]{16,}/giu;
+
+/**
+ * Takes credentials out of a failure reason that members read, and leaves the sentence as the
+ * network wrote it. Logs use the stricter `redactWorkerReason`.
+ */
+export const redactMemberReason = (raw: string): string =>
+  raw
+    .slice(0, MAX_MEMBER_REASON_LENGTH)
+    .replace(LONG_AUTH_VALUE_RE, "$1 [redacted]")
+    .replace(DISCORD_WEBHOOK_URL_RE, "[redacted-secret]")
+    .replace(QUERY_SECRET_RE, "$1[redacted]")
+    .replace(PRESIGNED_PARAM_RE, "$1[redacted]")
+    .replace(CREDENTIAL_VALUE_RE, "$1$2[redacted]")
+    .replace(KNOWN_SECRET_PREFIX_RE, "[redacted-secret]")
+    .replace(JWT_RE, "[redacted-jwt]");
+
 export interface WorkerWarningContext {
   readonly entityId?: string;
   readonly errorTag?: string;

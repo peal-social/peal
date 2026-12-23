@@ -13,6 +13,7 @@ import {
   PublishDispatcher,
   ReconnectAlerts,
   Session,
+  StoredMedia,
   humanMember,
   person,
 } from "@peal/domain";
@@ -100,6 +101,7 @@ const ExternalStubs = Layer.mergeAll(
 const HostedPeal = Layer.mergeAll(
   Peal.layer(PealHandlers).pipe(Layer.provide(ExternalStubs)),
   TestSessionLive,
+  Layer.succeed(StoredMedia, (effect) => effect),
 ).pipe(Layer.provide(InMemory));
 
 const CliEnvironment = Layer.mergeAll(
