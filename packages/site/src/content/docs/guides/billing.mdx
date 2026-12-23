@@ -1,8 +1,9 @@
 ---
 title: Billing
-description: Upgrade, control X spending, cancel, remove your card, or delete your workspace.
+description: Upgrade, add accounts past 100, control X spending, cancel, remove your card, or delete your workspace.
 sources:
   - packages/server/src/http/BillingRoutes.ts
+  - packages/server/src/workers/AccountBillingWorker.ts
   - packages/domain/src/billing/BillingAccount.aggregate.ts
 ---
 
@@ -12,9 +13,15 @@ Owners manage all of this in **Settings > Billing**. Prices are in US dollars, b
 
 Pick a plan and pay with a card. The new limits apply as soon as the payment goes through. Already on a paid plan? Pick another one and confirm the change in Stripe. Invoices and payment details are under **Manage in Stripe**.
 
+## Go past 100 accounts on Scale
+
+Scale includes 100 connected accounts. Keep connecting after that, and each extra account adds $1 a month. There's nothing to turn on. **Settings > Billing** shows how many extra accounts you have and what they add up to.
+
+Stripe prorates accounts you connect or disconnect during the month and puts the difference on your next invoice. Accounts that clients connect through your [connect links](/docs/guides/client-connect-links) count too. [See examples](/docs/plans-and-limits#when-you-reach-the-account-limit)
+
 ## Limit what you spend on X
 
-X is the only thing that can cost more than your plan, and only if you turn it on. Choose one of three modes:
+Extra X posts can also cost more than your plan, but only if you turn them on. Choose one of three modes:
 
 - **Included allowance:** X posts stop when you've used the ones in your plan. This is the default. The Free plan has none.
 - **At-cost (capped):** on a paid plan, keep posting at 2 cents per extra post, up to the monthly cap you set.

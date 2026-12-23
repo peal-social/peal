@@ -1,7 +1,12 @@
 import type { SocialPlatform } from "@peal/shared/Platforms";
 import { allSocialPlatforms } from "@peal/shared/Platforms";
 import type { PlanTier, XBillingMode } from "@peal/shared/Pricing";
-import { planRateCard, xApiCostCents } from "@peal/shared/Pricing";
+import {
+  extraSocialAccounts,
+  monthlyPlanUsdCents,
+  planRateCard,
+  xApiCostCents,
+} from "@peal/shared/Pricing";
 import type { PealFilterBarMenu, PealSelectOption } from "@peal/ui/app";
 import {
   cx,
@@ -1498,7 +1503,36 @@ const renderUsageStat = <M>(
     h.p.class("mt-2 text-xs tabular-nums text-muted-foreground").children(stat.caption),
   );
 
-/** `/:workspace/settings/billing` — Clean 2-column usage cards, flat USD plans (or self-hosted $0 view), and upfront X caps. */
+const accountAllowanceFeature = (tier: PlanTier): string => {
+  const { extraSocialAccountUsdCents, includedSocialAccounts } = planRateCard[tier];
+  if (includedSocialAccounts === null) {
+    return "Unlimited social accounts";
+  }
+
+  return extraSocialAccountUsdCents === null
+    ? `${String(includedSocialAccounts)} social accounts`
+    : `${String(includedSocialAccounts)} social accounts, then ${formatUsdCents(extraSocialAccountUsdCents)} each`;
+};
+
+const accountUsageCaption = (tier: PlanTier, connectedAccounts: number): string => {
+  const { extraSocialAccountUsdCents, includedSocialAccounts } = planRateCard[tier];
+  if (includedSocialAccounts === null) {
+    return "Unlimited connected accounts";
+  }
+
+  const extraAccounts = extraSocialAccounts(tier, connectedAccounts);
+  if (extraAccounts > 0 && extraSocialAccountUsdCents !== null) {
+    return `${String(includedSocialAccounts)} included, ${String(extraAccounts)} extra for ${formatUsdCents(extraAccounts * extraSocialAccountUsdCents)}/mo`;
+  }
+
+  const remaining = `${String(Math.max(0, includedSocialAccounts - connectedAccounts))} remaining of ${String(includedSocialAccounts)}`;
+
+  return extraSocialAccountUsdCents === null
+    ? remaining
+    : `${remaining}, then ${formatUsdCents(extraSocialAccountUsdCents)}/mo each`;
+};
+
+/** `/:workspace/settings/billing` — Clean 2-column usage cards, USD plans (or self-hosted $0 view), and upfront X caps. */
 export const WorkspaceBillingSettingsView = <M>(
   h: Html.H<M>,
   options: WorkspaceBillingViewOptions<M>,
@@ -1508,12 +1542,11 @@ export const WorkspaceBillingSettingsView = <M>(
     options.serverBillingEnabled === false || workspace.planTier === "selfHosted";
   const effectiveTier: PlanTier = isSelfHosted ? "selfHosted" : workspace.planTier;
   const current = planRateCard[effectiveTier];
-  const accountLimit = current.maxSocialAccounts ?? 100;
+  const connectedAccounts = workspace.connections.length;
   const accountsPct =
-    current.maxSocialAccounts === null
+    current.includedSocialAccounts === null
       ? 0
-      : Math.min(100, Math.round((workspace.connections.length / accountLimit) * 100));
-  const accountsRemaining = Math.max(0, accountLimit - workspace.connections.length);
+      : Math.min(100, Math.round((connectedAccounts / current.includedSocialAccounts) * 100));
   const { includedModeCopy, showByoXAppSection, xPct, xUsageCaption } = resolveXUsageSummary({
     byoXAppConfigured: workspace.byoXAppConfigured,
     effectiveTier,
@@ -1532,13 +1565,10 @@ export const WorkspaceBillingSettingsView = <M>(
         h.div.class("space-y-6 pt-2").children(
           h.div.class("grid grid-cols-1 gap-x-10 gap-y-6 sm:grid-cols-2").children(
             renderUsageStat(h, {
-              caption:
-                current.maxSocialAccounts === null
-                  ? "Unlimited connected accounts"
-                  : `${String(accountsRemaining)} remaining of ${String(current.maxSocialAccounts)}`,
+              caption: accountUsageCaption(effectiveTier, connectedAccounts),
               label: "Connected accounts",
               percent: accountsPct,
-              value: String(workspace.connections.length),
+              value: String(connectedAccounts),
             }),
             renderUsageStat(h, {
               caption: xUsageCaption,
@@ -1558,7 +1588,7 @@ export const WorkspaceBillingSettingsView = <M>(
       ],
       description: isSelfHosted
         ? "Running self-hosted AGPL-3.0 mode with $0 Peal subscription charges and unlimited seats."
-        : "A flat monthly price in USD, with unlimited team seats.",
+        : "Billed monthly in USD, with unlimited team seats.",
       fullWidth: true,
       headerAction: [
         PealBadge(h, {
@@ -1569,7 +1599,7 @@ export const WorkspaceBillingSettingsView = <M>(
 
             return workspace.billingCancelled
               ? "Cancelled (period end)"
-              : `${planDisplayName[effectiveTier]} · ${formatUsdCents(current.monthlyPriceUsdCents)}/mo`;
+              : `${planDisplayName[effectiveTier]} · ${formatUsdCents(monthlyPlanUsdCents(effectiveTier, connectedAccounts))}/mo`;
           })(),
           tone: workspace.billingCancelled ? "yellow" : "blue",
         }),
@@ -1587,7 +1617,7 @@ export const WorkspaceBillingSettingsView = <M>(
               const ent = planRateCard[tier];
               const isCurrent = workspace.planTier === tier;
               const features: readonly string[] = [
-                `${String(ent.maxSocialAccounts ?? "Unlimited")} social accounts`,
+                accountAllowanceFeature(tier),
                 xAllowanceFeature(ent.includedMonthlyStandardXPosts),
                 "Unlimited team seats",
                 ent.clientConnectLinksIncluded

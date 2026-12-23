@@ -28,6 +28,10 @@ export class WorkspaceEntitlements extends Domain.View("WorkspaceEntitlements", 
       entitlementsFor(view.tier, view.billingEnabled).adsWriteApprovalEnabled,
     clientConnectLinksIncluded: (view) =>
       entitlementsFor(view.tier, view.billingEnabled).clientConnectLinksIncluded,
+    extraSocialAccountUsdCents: (view) =>
+      entitlementsFor(view.tier, view.billingEnabled).extraSocialAccountUsdCents,
+    includedSocialAccounts: (view) =>
+      entitlementsFor(view.tier, view.billingEnabled).includedSocialAccounts,
     maxSocialAccounts: (view) => entitlementsFor(view.tier, view.billingEnabled).maxSocialAccounts,
     monthlyPriceUsdCents: (view) =>
       entitlementsFor(view.tier, view.billingEnabled).monthlyPriceUsdCents,

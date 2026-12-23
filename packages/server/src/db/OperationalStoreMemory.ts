@@ -921,6 +921,27 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
         }),
       ),
 
+      listScaleSubscriptions: Ref.get(stateRef).pipe(
+        Effect.map((state) =>
+          Array.from(state.workspaceBilling.values()).flatMap((billing) =>
+            billing.tier === "scale" &&
+            billing.billingEnabled &&
+            billing.stripeSubscriptionId !== null
+              ? [
+                  {
+                    connectedAccounts: Array.from(state.tokens.values()).filter(
+                      (token) =>
+                        token.workspaceId === billing.workspaceId && token.accountKind === "social",
+                    ).length,
+                    stripeSubscriptionId: billing.stripeSubscriptionId,
+                    workspaceId: billing.workspaceId,
+                  },
+                ]
+              : [],
+          ),
+        ),
+      ),
+
       listExpiringTokens: (withinMs) =>
         Effect.gen(function* () {
           const now = yield* Clock.currentTimeMillis;

@@ -249,6 +249,11 @@ const MemberAuthContextRowSchema = Schema.Struct({
 });
 
 const CountRowSchema = Schema.Struct({ cnt: PgBigIntSchema });
+const ScaleSubscriptionRowSchema = Schema.Struct({
+  connected_accounts: PgBigIntSchema,
+  stripe_subscription_id: Schema.String,
+  workspace_id: Schema.String,
+});
 const WorkspaceIdRowSchema = Schema.Struct({ workspace_id: Schema.String });
 const MembershipRoleRowSchema = Schema.Struct({
   role: Schema.String,
@@ -780,6 +785,20 @@ export const OperationalStorePostgres: Layer.Layer<
       Request: Schema.Void,
       Result: WorkspaceIdRowSchema,
       execute: () => sql`SELECT DISTINCT workspace_id FROM peal_oauth_tokens`,
+    });
+
+    const listScaleSubscriptionsQuery = SqlSchema.findAll({
+      Request: Schema.Void,
+      Result: ScaleSubscriptionRowSchema,
+      execute: () => sql`
+        SELECT b.workspace_id, b.stripe_subscription_id,
+          COUNT(t.account_ref_id)::int AS connected_accounts
+        FROM peal_workspace_billing b
+        LEFT JOIN peal_oauth_tokens t
+          ON t.workspace_id = b.workspace_id AND t.account_kind = 'social'
+        WHERE b.tier = 'scale' AND b.billing_enabled AND b.stripe_subscription_id IS NOT NULL
+        GROUP BY b.workspace_id, b.stripe_subscription_id
+      `,
     });
 
     const listDistinctWorkspacesQuery = SqlSchema.findAll({
@@ -1887,6 +1906,18 @@ export const OperationalStorePostgres: Layer.Layer<
         Effect.mapBoth({
           onFailure: mapSqlError,
           onSuccess: (rows) => rows.map((row) => row.workspace_id),
+        }),
+      ),
+
+      listScaleSubscriptions: listScaleSubscriptionsQuery(undefined).pipe(
+        Effect.mapBoth({
+          onFailure: mapSqlError,
+          onSuccess: (rows) =>
+            rows.map((row) => ({
+              connectedAccounts: Number(row.connected_accounts),
+              stripeSubscriptionId: row.stripe_subscription_id,
+              workspaceId: row.workspace_id,
+            })),
         }),
       ),
 

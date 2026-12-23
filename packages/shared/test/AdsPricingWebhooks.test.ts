@@ -19,7 +19,9 @@ import {
   hasUsageMonthAdvanced,
   isXLinkPostBlocked,
   isXPostingUnavailableOnPlan,
+  monthlyPlanUsdCents,
   planRateCard,
+  planSubscriptionQuantity,
   utcYearMonth,
   xApiCostCents,
 } from "../src/Pricing.ts";
@@ -115,7 +117,8 @@ describe("Flat USD pricing and role permissions", () => {
     expect(planRateCard.agency.clientConnectLinksIncluded).toBe(true);
 
     expect(planRateCard.scale.monthlyPriceUsdCents).toBe(9900);
-    expect(planRateCard.scale.maxSocialAccounts).toBe(100);
+    expect(planRateCard.scale.includedSocialAccounts).toBe(100);
+    expect(planRateCard.scale.maxSocialAccounts).toBeNull();
 
     const selfHosted = entitlementsFor("free", false);
 
@@ -123,6 +126,20 @@ describe("Flat USD pricing and role permissions", () => {
     expect(selfHosted.maxSocialAccounts).toBeNull();
     expect(selfHosted.adsWriteApprovalEnabled).toBe(true);
     expect(xApiCostCents.linkPost).toBe(20);
+  });
+
+  it("charges $1 for each Scale account past 100 and nothing extra on other plans", () => {
+    expect([0, 100, 101, 150, 500].map((count) => monthlyPlanUsdCents("scale", count))).toEqual([
+      9900, 9900, 10_000, 14_900, 49_900,
+    ]);
+    expect(monthlyPlanUsdCents("agency", 500)).toBe(4900);
+    expect(monthlyPlanUsdCents("selfHosted", 500)).toBe(0);
+
+    // Stripe multiplies a flat price by the quantity, so only Scale may go above 1.
+    expect([0, 100, 101].map((count) => planSubscriptionQuantity("scale", count))).toEqual([
+      1, 1, 101,
+    ]);
+    expect(planSubscriptionQuantity("pro", 500)).toBe(1);
   });
 
   it("restricts ad spend approvals and spend-cap changes exclusively to workspace owners", () => {

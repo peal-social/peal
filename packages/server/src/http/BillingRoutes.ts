@@ -16,6 +16,7 @@ import {
 } from "@distilled.cloud/stripe/stripe";
 import { ChangePlanTier, PealApi, StripeId } from "@peal/domain";
 import { WorkspaceId } from "@peal/shared/Ids";
+import { planSubscriptionQuantity } from "@peal/shared/Pricing";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -892,6 +893,7 @@ const tryStartPlanSwitchPortalSession = (input: {
   readonly existingSubscriptionId: string;
   readonly ownerUserId: string;
   readonly publicHttp: PublicHttp["Service"];
+  readonly quantity: number;
   readonly store: OperationalStore["Service"];
   readonly stripeCredsLayer: Layer.Layer<StripeCredentials.Credentials>;
   readonly successUrl: string;
@@ -948,7 +950,7 @@ const tryStartPlanSwitchPortalSession = (input: {
             type: "redirect",
           },
           subscription_update_confirm: {
-            items: [{ id: firstItem.id, price: input.targetPriceId, quantity: 1 }],
+            items: [{ id: firstItem.id, price: input.targetPriceId, quantity: input.quantity }],
             subscription: input.existingSubscriptionId,
           },
           type: "subscription_update_confirm",
@@ -1065,6 +1067,17 @@ export const BillingRoutes = HttpRouter.use(
         const billing = yield* loadWorkspaceBillingOr500(store, workspaceId);
         const existingCustomerId = nonEmptyOrNull(billing?.stripeCustomerId);
         const existingSubscriptionId = nonEmptyOrNull(billing?.stripeSubscriptionId);
+        const connectedAccounts = yield* store
+          .countWorkspaceTokens(workspaceId, "social")
+          .pipe(
+            Effect.mapError((err) =>
+              HttpServerResponse.jsonUnsafe(
+                { error: `Failed to count connected accounts: ${err.reason}` },
+                { status: 500 },
+              ),
+            ),
+          );
+        const quantity = planSubscriptionQuantity(body.tier, connectedAccounts);
 
         // When a workspace already has a non-terminal Stripe subscription, NEVER create a second
         // Checkout subscription (which would double-bill). Open a Stripe-hosted Billing Portal
@@ -1078,6 +1091,7 @@ export const BillingRoutes = HttpRouter.use(
             existingSubscriptionId,
             ownerUserId: owner.userId,
             publicHttp,
+            quantity,
             store,
             stripeCredsLayer: activeStripeCreds,
             successUrl,
@@ -1095,7 +1109,7 @@ export const BillingRoutes = HttpRouter.use(
           cancel_url: cancelUrl,
           client_reference_id: workspaceId,
           ...(existingCustomerId !== null ? { customer: existingCustomerId } : {}),
-          line_items: [{ price: priceIdOpt.value, quantity: 1 }],
+          line_items: [{ price: priceIdOpt.value, quantity }],
           metadata: {
             planTier: body.tier,
             workspaceId,
