@@ -859,6 +859,7 @@ export const mergeEnterpriseStateIntoWorkspace = (
 
   return {
     ...ws,
+    ...(remote.boughtAsBusiness !== undefined ? { boughtAsBusiness: remote.boughtAsBusiness } : {}),
     ...(remote.freeAllowanceTaken !== undefined
       ? { freeAllowanceTaken: remote.freeAllowanceTaken }
       : {}),

@@ -1694,9 +1694,11 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
             nextWatermark = incomingWatermark ?? existingWatermark;
           }
 
+          const boughtAsBusiness = snapshot.boughtAsBusiness ?? existing?.boughtAsBusiness;
           const next = new Map(state.workspaceBilling);
           next.set(snapshot.workspaceId, {
             billingEnabled: snapshot.billingEnabled,
+            ...(boughtAsBusiness !== undefined ? { boughtAsBusiness } : {}),
             byoXAppConfigured: snapshot.byoXAppConfigured,
             ...(nextWatermark !== null ? { lastStripeEventCreated: nextWatermark } : {}),
             stripeCustomerId: snapshot.stripeCustomerId,

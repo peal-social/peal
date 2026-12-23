@@ -1283,6 +1283,21 @@ export const BillingRoutes = HttpRouter.use(
           const nowIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
 
           const preBilling = yield* loadWorkspaceBillingOr500(store, workspaceId);
+
+          // The right of withdrawal belongs to consumers (Code de la consommation, article liminaire
+          // and L. 221-18). L. 221-3 extends it to small businesses only for contracts signed in person.
+          if (preBilling?.boughtAsBusiness === true) {
+            return yield* Effect.fail(
+              HttpServerResponse.jsonUnsafe(
+                {
+                  error:
+                    "This plan was bought with a business tax ID, so the consumer right of withdrawal doesn't apply. If you bought it as a consumer, email legal@peal.social.",
+                },
+                { status: 422 },
+              ),
+            );
+          }
+
           const pending = yield* findPendingWithdrawalRequest(store, workspaceId);
           const target = yield* resolveWithdrawalTarget({
             nowIso,
@@ -1342,6 +1357,7 @@ export const BillingRoutes = HttpRouter.use(
           yield* store
             .upsertWorkspaceBilling({
               ...target.billing,
+              boughtAsBusiness: false,
               stripeSubscriptionId: null,
               tier: "free",
             })

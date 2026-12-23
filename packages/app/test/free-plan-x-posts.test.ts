@@ -37,6 +37,7 @@ const renderBilling = (workspace: SampleWorkspace, serverBillingEnabled = true) 
           onChangePlanTier: noop,
           onChangeXBillingMode: noop,
           onOpenCancelPlanModal: noop(),
+          onOpenWithdrawModal: noop(),
           onRemovePaymentMethod: noop(),
           onSaveByoXApp: noop(),
           serverBillingEnabled,
@@ -96,6 +97,21 @@ describe("X posts on the Free plan", () => {
         assert.notInclude(selfHosted, "Not included in");
         assert.notInclude(selfHosted, "X OAuth 2.0 Client ID");
       }),
+  );
+
+  it.effect("offers the withdrawal button to consumers, and explains why a business has none", () =>
+    Effect.gen(function* () {
+      const button = "Withdraw from contract here";
+      const paid: SampleWorkspace = { ...free, planTier: "pro" };
+      for (const workspace of [paid, { ...paid, boughtAsBusiness: false }]) {
+        const consumer = yield* renderBilling(workspace);
+        assert.include(consumer, button);
+      }
+
+      const business = yield* renderBilling({ ...paid, boughtAsBusiness: true });
+      assert.notInclude(business, button);
+      assert.include(business, "legal@peal.social");
+    }),
   );
 
   it.effect("shows what accounts past 100 cost on Scale", () =>
