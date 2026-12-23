@@ -14,6 +14,8 @@ If you haven't sent a request yet, start with the [API quickstart](/docs/api-qui
 
 `posts.create` saves whatever you send, even if a network would refuse it. Run [`posts.validate`](/docs/api-reference/posts/validate) before you schedule so you find problems now and not at publishing time. It doesn't save anything.
 
+Whatever the network, a post can have up to 25 parts and go to up to 100 accounts. Each part can have up to 65,536 characters of text and 35 files, with up to 5,000 characters of alt text per file. Peal refuses anything larger with a `400`. A check returns at most 500 issues and 500 warnings.
+
 <CodeGroup>
 
 ```ts

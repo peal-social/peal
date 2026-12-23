@@ -78,6 +78,8 @@ curl -X POST "https://api.peal.social/v1/connect-sessions" \
 
 Send your customer to `session.connectUrl`. A session covers one platform and works once. It lasts 15 minutes unless you set `ttlSeconds`, from 60 to 3600.
 
+Anyone who has the session's ID can open its connect page until the session is used or expires, so share it only with that customer. **Settings > Logs** shows `[redacted]` in its place.
+
 `redirectUrl` has to use HTTPS. `http://localhost` works while you develop.
 
 ### Welcome them back

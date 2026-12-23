@@ -8,6 +8,7 @@ import { SqlClient } from "effect/sql/SqlClient";
 import * as SqlError from "effect/sql/SqlError";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import { isWorkspaceRole, mapWorkspaceBillingSnapshot, toMs } from "../shared/ServerHelpers.ts";
+import { redactDeveloperLogUrls } from "./DeveloperLogRedaction.ts";
 import { ensureOperationalTables } from "./OperationalStoreDdl.ts";
 import type {
   ApiKeyAuthContextRecord,
@@ -1952,18 +1953,20 @@ export const OperationalStorePostgres: Layer.Layer<
           Effect.mapBoth({
             onFailure: mapSqlError,
             onSuccess: (rows) =>
-              rows.map((row): DeveloperLogRecord => ({
-                createdAtIso: toIso(row.created_at),
-                endpoint: row.endpoint,
-                id: row.id,
-                kind: row.kind === "webhook" ? "webhook" : "api",
-                latencyMs: row.latency_ms,
-                method: row.method,
-                requestSummary: row.request_summary,
-                responseSummary: row.response_summary,
-                statusCode: row.status_code,
-                workspaceId: row.workspace_id,
-              })),
+              rows.map((row): DeveloperLogRecord =>
+                redactDeveloperLogUrls({
+                  createdAtIso: toIso(row.created_at),
+                  endpoint: row.endpoint,
+                  id: row.id,
+                  kind: row.kind === "webhook" ? "webhook" : "api",
+                  latencyMs: row.latency_ms,
+                  method: row.method,
+                  requestSummary: row.request_summary,
+                  responseSummary: row.response_summary,
+                  statusCode: row.status_code,
+                  workspaceId: row.workspace_id,
+                }),
+              ),
           }),
         ),
 
@@ -2079,8 +2082,10 @@ export const OperationalStorePostgres: Layer.Layer<
           ON CONFLICT (id) DO NOTHING
         `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
 
-      recordDeveloperLog: (log) =>
-        sql`
+      recordDeveloperLog: (record) => {
+        const log = redactDeveloperLogUrls(record);
+
+        return sql`
           INSERT INTO peal_developer_logs (
             id, workspace_id, kind, method, endpoint, status_code,
             latency_ms, request_summary, response_summary, created_at
@@ -2090,7 +2095,8 @@ export const OperationalStorePostgres: Layer.Layer<
             ${log.statusCode}, ${log.latencyMs}, ${log.requestSummary}, ${log.responseSummary},
             COALESCE(NULLIF(${log.createdAtIso}, '')::timestamptz, now())
           )
-        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError));
+      },
 
       recordStripeEventIfNew: (eventId) =>
         insertStripeEventQuery(eventId).pipe(

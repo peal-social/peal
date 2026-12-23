@@ -11,6 +11,10 @@ Always run `POST /v1/posts/validate` before scheduling or publishing to catch pl
 - **Threads**: Unicode code points, except that an emoji counts as its UTF-8 byte length (`500` max).
 - **TikTok**: UTF-16 code units (`2,200` max).
 
+## Request Limits
+
+One post holds at most 25 parts and 100 targets. Each part holds at most 65,536 characters of text and 35 media items, with up to 5,000 characters of alt text each. Larger requests return `400`. `posts/validate` returns at most 500 issues and 500 warnings.
+
 ## TikTok Commercial Disclosures & Delivery
 
 - Direct Posts require an explicit `privacyLevel` selection (no default audience is pre-selected), and viewer interactions (`disableComment`, `disableDuet`, `disableStitch`) default to disabled (`true`) unless explicitly opted in.

@@ -236,20 +236,16 @@ const queryCharacter = "[a-z0-9!?*'@\\(\\);:&=+$\\/%#\\[\\]\\-_.,~|]";
 
 const queryEnding = "[a-z0-9\\-_&=#\\/]";
 
-const preceding = supplant(
-  "(?:[^A-Za-z0-9@＠$#＃#{invalidCharacters}]|[#{directionalMarkers}]|^)",
-  parts,
+// The character a link may follow; it may also begin the text.
+const precedingCharacter = new RegExp(
+  supplant("^(?:[^A-Za-z0-9@＠$#＃#{invalidCharacters}]|[#{directionalMarkers}])$", parts),
+  "u",
 );
 
-// Non-backtracking candidate matcher for a dotted host chain (without the 1,574-TLD
-// alternation). TLD validity is checked in O(1) against `asciiTldSet` / `nonAsciiTldPattern`.
-const hostCandidatePattern = new RegExp(
-  supplant("(?<before>#{preceding})(?<scheme>https?:\\/\\/)?(?<cand>(?:#{label}\\.)+#{label})", {
-    label: labelPart,
-    preceding,
-  }),
-  "giu",
-);
+// A whole run of label characters. Each run is read once, so finding hosts takes time
+// proportional to the text, however it is written.
+const labelRunPattern = new RegExp(`(?:${domainCharacter}|[_\\-])+`, "gu");
+const labelCharacterPattern = new RegExp(domainCharacter, "yu");
 
 const urlTailPattern = new RegExp(
   supplant("(?::[0-9]+)?(?<path>\\/#{path}*)?(?:\\?#{query}*#{queryEnding})?", {
@@ -358,55 +354,45 @@ const matchTldLengthAt = (input: string, tldStart: number): number => {
   return 0;
 };
 
-// Finds the longest valid domain end offset inside `input[candStart..candEnd]` where the
-// penultimate label contains no `_` and the final label starts with a valid TLD.
+// Where the domain that has its last dot at `dot` ends, or -1: the label before the dot,
+// from `labelStart`, may not contain `_`, and a top-level domain X knows must follow.
+const domainEndAt = (
+  input: string,
+  labelStart: number,
+  dot: number,
+  allowUnderscoreInPenultimate: boolean,
+): number => {
+  if (!allowUnderscoreInPenultimate) {
+    for (let k = labelStart; k < dot; k += 1) {
+      if (input.charCodeAt(k) === 95) {
+        return -1;
+      }
+    }
+  }
+
+  const tldLength = matchTldLengthAt(input, dot + 1);
+
+  return tldLength > 0 ? dot + 1 + tldLength : -1;
+};
+
+// Finds the longest valid domain end offset inside `input[candStart..candEnd]`.
 const findLongestValidDomainEnd = (
   input: string,
   candStart: number,
   candEnd: number,
   allowUnderscoreInPenultimate: boolean,
 ): number => {
-  const dotPositions: number[] = [];
+  let labelStart = candStart;
+  let longest = -1;
 
   for (let i = candStart; i < candEnd; i += 1) {
     if (input.charCodeAt(i) === 46) {
-      dotPositions.push(i);
+      longest = Math.max(longest, domainEndAt(input, labelStart, i, allowUnderscoreInPenultimate));
+      labelStart = i + 1;
     }
   }
 
-  for (let idx = dotPositions.length - 1; idx >= 0; idx -= 1) {
-    const dotPos = dotPositions[idx];
-
-    if (dotPos === undefined) {
-      continue;
-    }
-
-    const prevDot = idx > 0 ? dotPositions[idx - 1] : undefined;
-    const penStart = prevDot !== undefined ? prevDot + 1 : candStart;
-
-    if (!allowUnderscoreInPenultimate) {
-      let hasUnderscore = false;
-
-      for (let k = penStart; k < dotPos; k += 1) {
-        if (input.charCodeAt(k) === 95) {
-          hasUnderscore = true;
-          break;
-        }
-      }
-
-      if (hasUnderscore) {
-        continue;
-      }
-    }
-
-    const tldLen = matchTldLengthAt(input, dotPos + 1);
-
-    if (tldLen > 0) {
-      return dotPos + 1 + tldLen;
-    }
-  }
-
-  return -1;
+  return longest;
 };
 
 const hasValidAsciiDomain = (input: string): boolean => {
@@ -558,14 +544,16 @@ const asciiLabel = (label: string): string =>
 // Whether a domain can be written in ASCII, each label 1 to 63 long. The
 // patterns read `folded`; the labels are encoded as written.
 const isValidDomain = (folded: string, host: string): boolean => {
-  if (folded.startsWith("xn--") && !hasValidAsciiDomain(folded)) {
-    return false;
-  }
-
   let labelStart = 0;
 
   for (let i = 0; i <= host.length; i += 1) {
     if (i === host.length || host.charCodeAt(i) === 46) {
+      // Punycode writes at least one character for each one in the label, which takes at
+      // most two UTF-16 units, so a longer label needs no encoding to be refused.
+      if (i - labelStart > maxLabelLength * 2) {
+        return false;
+      }
+
       const label = host.slice(labelStart, i);
       const length = nonAscii.test(label) ? asciiLabel(label).length : label.length;
 
@@ -577,7 +565,7 @@ const isValidDomain = (folded: string, host: string): boolean => {
     }
   }
 
-  return true;
+  return !folded.startsWith("xn--") || hasValidAsciiDomain(folded);
 };
 
 // Unicode-aware patterns ignore case by Unicode's folding, which maps the
@@ -706,8 +694,8 @@ const emitLinksOf = (
   const urlLen = end - start;
 
   const valid =
-    isValidDomain(folded.slice(checkedFrom, hostEnd), text.slice(checkedFrom, hostEnd)) &&
-    (bare ? defaultScheme : scheme).length + urlLen + halfBefore <= maxLinkLength;
+    (bare ? defaultScheme : scheme).length + urlLen + halfBefore <= maxLinkLength &&
+    isValidDomain(folded.slice(checkedFrom, hostEnd), text.slice(checkedFrom, hostEnd));
 
   if (!valid) {
     return;
@@ -734,24 +722,164 @@ const emitLinksOf = (
   }
 };
 
-// If an unmatched dotted chain ended right before `://` (e.g. `foo.bar.https://x.com`),
-// rewind `lastIndex` to the delimiter right before `http`/`https` so the schemed URL is matched.
+// A dotted chain of labels that may hold a domain, and where the text before it begins.
+interface HostCandidate {
+  readonly before: string;
+  // Where its first dot lies.
+  readonly firstDot: number;
+  readonly scheme: string;
+  readonly start: number;
+}
+
+const isLabelJoiner = (code: number): boolean => code === 45 || code === 95;
+
+const isLabelCharacterAt = (folded: string, index: number): boolean => {
+  labelCharacterPattern.lastIndex = index;
+
+  return labelCharacterPattern.test(folded);
+};
+
+// The character that ends at `index`, whole when it takes two UTF-16 units.
+const characterBefore = (folded: string, index: number): string => {
+  const pair = index >= 2 ? (folded.codePointAt(index - 2) ?? 0) : 0;
+
+  return folded.slice(pair > 0xffff ? index - 2 : index - 1, index);
+};
+
+// The `http://` or `https://` that ends at `index`, when a link may begin with it.
+const schemeBefore = (folded: string, from: number, index: number): HostCandidate | undefined => {
+  const tail = folded.slice(Math.max(0, index - defaultScheme.length), index);
+  const scheme = /https?:\/\/$/iu.exec(tail)?.[0];
+
+  if (scheme === undefined) {
+    return undefined;
+  }
+
+  const start = index - scheme.length;
+  const before = start === 0 ? "" : characterBefore(folded, start);
+
+  return start - before.length >= from && (before === "" || precedingCharacter.test(before))
+    ? { before, firstDot: index, scheme, start }
+    : undefined;
+};
+
+// The first place in the run of label characters `folded[runStart..runEnd]`, which a dot
+// follows, where a link without a scheme may begin.
+const bareStartIn = (
+  folded: string,
+  from: number,
+  runStart: number,
+  runEnd: number,
+): HostCandidate | undefined => {
+  let before = runStart === 0 ? "" : characterBefore(folded, runStart);
+  let start = runStart;
+
+  while (start < runEnd) {
+    const character = String.fromCodePoint(folded.codePointAt(start) ?? 0);
+    const next = start + character.length;
+
+    // At the start of the text, the pattern X uses first tries the first character as the
+    // one before the link.
+    const skipsFirst =
+      start === 0 &&
+      next < runEnd &&
+      precedingCharacter.test(character) &&
+      !isLabelJoiner(folded.charCodeAt(next));
+
+    if (
+      !skipsFirst &&
+      !isLabelJoiner(folded.charCodeAt(start)) &&
+      start - before.length >= from &&
+      (start === 0 || precedingCharacter.test(before))
+    ) {
+      return { before, firstDot: runEnd, scheme: "", start };
+    }
+
+    before = character;
+    start = next;
+  }
+
+  return undefined;
+};
+
+// The next dotted chain of labels at or after `from`.
+const nextHostCandidate = (folded: string, from: number): HostCandidate | undefined => {
+  let position = from;
+
+  while (true) {
+    labelRunPattern.lastIndex = position;
+    const run = labelRunPattern.exec(folded);
+
+    if (run === null) {
+      return undefined;
+    }
+
+    const runStart = run.index;
+    const runEnd = runStart + run[0].length;
+    position = runEnd;
+
+    if (
+      folded.charCodeAt(runEnd) !== 46 ||
+      isLabelJoiner(folded.charCodeAt(runEnd - 1)) ||
+      !isLabelCharacterAt(folded, runEnd + 1)
+    ) {
+      continue;
+    }
+
+    const schemed = isLabelJoiner(folded.charCodeAt(runStart))
+      ? undefined
+      : schemeBefore(folded, from, runStart);
+    const found =
+      schemed === undefined
+        ? bareStartIn(folded, from, runStart, runEnd)
+        : { ...schemed, firstDot: runEnd };
+
+    if (found !== undefined) {
+      return found;
+    }
+  }
+};
+
+// Where the chain of labels that has a dot at `firstDot` ends.
+const chainEndAfter = (folded: string, firstDot: number): number => {
+  let dot = firstDot;
+
+  while (true) {
+    labelRunPattern.lastIndex = dot + 1;
+    const run = labelRunPattern.exec(folded);
+    let end = dot + 1 + (run?.[0].length ?? 0);
+
+    if (
+      folded.charCodeAt(end) === 46 &&
+      !isLabelJoiner(folded.charCodeAt(end - 1)) &&
+      isLabelCharacterAt(folded, end + 1)
+    ) {
+      dot = end;
+      continue;
+    }
+
+    while (isLabelJoiner(folded.charCodeAt(end - 1))) {
+      end -= 1;
+    }
+
+    return end;
+  }
+};
+
+// If an unmatched dotted chain ended right before `://` (e.g. `foo.bar.https://x.com`), read
+// again from the character before `http`/`https`, so the link with that scheme is found.
 const rewindBeforeEmbeddedScheme = (folded: string, candStart: number, candEnd: number): number => {
-  if (!folded.startsWith("://", candEnd)) {
+  const scheme = folded.startsWith("://", candEnd)
+    ? /https?$/iu.exec(folded.slice(Math.max(candStart, candEnd - 6), candEnd))?.[0]
+    : undefined;
+
+  if (scheme === undefined || candEnd - scheme.length <= candStart) {
     return candEnd;
   }
 
-  const tail = folded.slice(Math.max(candStart, candEnd - 6), candEnd).toLowerCase();
+  const start = candEnd - scheme.length;
 
-  if (tail.endsWith("https") && candEnd - 6 >= candStart) {
-    return candEnd - 6;
-  }
-
-  if (tail.endsWith("http") && candEnd - 5 >= candStart) {
-    return candEnd - 5;
-  }
-
-  return candEnd;
+  return start - characterBefore(folded, start).length;
 };
 
 /**
@@ -770,26 +898,31 @@ export const xLinksIn = (text: string): readonly XLink[] => {
     text.includes("ſ") || text.includes("K") ? text.replaceAll(asciiFolding, unfolded) : text;
   const results: XLink[] = [];
 
-  hostCandidatePattern.lastIndex = 0;
+  let from = 0;
+  let chainEnd = -1;
 
   while (true) {
-    const match = hostCandidatePattern.exec(folded);
+    const candidate = nextHostCandidate(folded, from);
 
-    if (match === null) {
+    if (candidate === undefined) {
       break;
     }
 
-    const before = match.groups?.["before"] ?? "";
-    const scheme = match.groups?.["scheme"] ?? "";
-    const cand = match.groups?.["cand"] ?? "";
-    const start = match.index + before.length;
+    const { before, firstDot, scheme, start } = candidate;
     const hostStart = start + scheme.length;
-    const candEnd = hostStart + cand.length;
+    let hostEnd: number;
 
-    const hostEnd = findLongestValidDomainEnd(folded, hostStart, candEnd, false);
+    if (firstDot < chainEnd) {
+      // Still in the chain of the previous link, which took its longest domain: only the
+      // first label, which that link cut short, can make another one.
+      hostEnd = domainEndAt(folded, hostStart, firstDot, false);
+    } else {
+      chainEnd = chainEndAfter(folded, firstDot);
+      hostEnd = findLongestValidDomainEnd(folded, hostStart, chainEnd, false);
+    }
 
     if (hostEnd === -1) {
-      hostCandidatePattern.lastIndex = rewindBeforeEmbeddedScheme(folded, hostStart, candEnd);
+      from = rewindBeforeEmbeddedScheme(folded, hostStart, chainEnd);
       continue;
     }
 
@@ -801,7 +934,7 @@ export const xLinksIn = (text: string): readonly XLink[] => {
 
     emitLinksOf(text, folded, before, scheme, start, hostStart, hostEnd, end, hasPath, results);
 
-    hostCandidatePattern.lastIndex = end;
+    from = end;
   }
 
   return results;

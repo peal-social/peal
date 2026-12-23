@@ -164,7 +164,7 @@ const persistWebhookAttempt = (input: {
 }): Effect.Effect<void> => {
   // The log is where a person finds the id to replay, so it only names a delivery that is kept.
   const attemptLabel = `attempt ${String(input.attempt)}`;
-  const requestSummary = `${input.eventType} (${
+  const requestSummary = `${input.eventType} to ${input.endpointId} (${
     input.replayable ? `${attemptLabel}, delivery ${input.deliveryId}` : attemptLabel
   })`;
 

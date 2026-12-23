@@ -17,6 +17,7 @@ import * as Schema from "effect/Schema";
 import type { ServerConfigValues } from "../config/ServerConfig.ts";
 import { ServerConfig, resolveAxiomOtlpConfig } from "../config/ServerConfig.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
+import { truncateAtWord } from "../shared/ServerHelpers.ts";
 
 const REDACTED = "[REDACTED]";
 const REDACTED_EMAIL = "[REDACTED_EMAIL]";
@@ -130,27 +131,32 @@ const classifySensitiveKey = (key: string | undefined): string | null => {
   return null;
 };
 
+// Untrusted text reaches every pattern below, so each one takes time proportional to the text:
+// no two neighbouring parts can match the same characters, and a pattern that could start again
+// at every character of a run (words, URLs, addresses) matches the whole run and checks it after.
+
+// A block with no end line was cut short, so everything after its first line goes.
 const PEM_BLOCK_PATTERN =
-  /-----BEGIN [A-Z0-9 ]+-----[\s\S]*?-----END [A-Z0-9 ]+-----|-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*/gu;
+  /-----BEGIN [A-Z0-9 ]{1,64}-----[\s\S]*?(?:-----END [A-Z0-9 ]{1,64}-----|$)/gu;
 const AUTH_SCHEME_HEADER_PATTERN =
   /\b((?:proxy-)?authorization\s*[:=]\s*["']?(?:bearer|basic|digest|token)\s+)[^\s"',;}\])]+/giu;
 const AUTH_GENERIC_HEADER_PATTERN =
   /\b((?:proxy-)?authorization\s*[:=]\s*["']?)[^\r\n"',;}\])]+/giu;
 const COOKIE_HEADER_PATTERN = /\b((?:set-)?cookie\s*[:=]\s*)[^\r\n]+/giu;
 const BEARER_OR_BASIC_PATTERN = /\b((?:bearer|basic)\s+)[A-Za-z0-9._~+/=-]{8,}/giu;
-const URL_USERINFO_PATTERN = /\b([a-z][a-z0-9+.-]*:\/\/)[^/\s:@"'?#]+:[^/\s@"'?#]+@/giu;
-const URL_QUERY_BLOCK_PATTERN =
-  /((?:https?:\/\/[^\s"'<>)]+|\/[A-Za-z0-9._~/-]+)\?)([^\s#"'<>)]+)/giu;
+const URL_USERINFO_PATTERN = /\b([a-z][a-z0-9+.-]{0,31}:\/\/)[^/\s:@"'?#]+:[^/\s@"'?#]+@/giu;
+const WORD_PATTERN = /[^\s"'<>)]+/gu;
 const STANDALONE_SECRET_PARAM_PATTERN =
   /([?&#](?:access_token|refresh_token|id_token|oauth_token|oauth_verifier|session_token|x-amz-signature|x-amz-security-token|x-amz-credential|client_secret|api_key|apikey|code_verifier|code|state|token|secret|password|signature|sig|auth|session|jwt|key)=)[^&#\s"'<>)]*/giu;
-const JWT_PATTERN = /\beyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\b/gu;
+const DOTTED_RUN_PATTERN = /[A-Za-z0-9_.-]+/gu;
+const JWT_HEADER_PATTERN = /\beyJ[A-Za-z0-9_-]{6,}$/u;
 const DISCORD_WEBHOOK_URL_PATTERN =
   /https:\/\/(?:canary\.|ptb\.)?discord(?:app)?\.com\/api\/webhooks\/[^\s"'<>)]+/giu;
 const KNOWN_SECRET_TOKEN_PATTERN =
   /\b(?:peal_sk_[A-Za-z0-9._-]+|peal_mcp_[A-Za-z0-9._-]+|peal_dev_[A-Za-z0-9._-]+|peal_scim_[A-Za-z0-9._-]+|rev_[A-Za-z0-9._-]{8,}|con_[A-Za-z0-9._-]{8,}|cs_[0-9a-f]{24}|acs_[0-9a-f]{20}|whsec_[A-Za-z0-9._-]+|(?:sk|rk)_(?:live|test)_[A-Za-z0-9._-]+|sk-ant-[A-Za-z0-9_-]{8,}|sk-proj-[A-Za-z0-9_-]{8,}|re_(?:live|test)_[A-Za-z0-9_-]+|re_[A-Za-z0-9]{16,}|phx_[A-Za-z0-9_-]{12,}|phc_[A-Za-z0-9_-]{12,}|xaat-[A-Za-z0-9_-]{12,}|xapt-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}|AIza[0-9A-Za-z_-]{20,}|EAA[A-Za-z0-9]{20,})\b/gu;
 const INLINE_SECRET_KV_PATTERN =
   /\b((?:client_secret|access_token|refresh_token|id_token|session_token|csrf_token|oauth_code|auth_code|code_verifier|api_key|apikey|webhook_secret|signing_secret|encryption_key|developer_token|private_key|password|passwd|secret|token|state|code)\s*[:=]\s*["']?)[^\s"',;}\])&]+/giu;
-const EMAIL_PATTERN = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/gu;
+const EMAIL_PATTERN = /[A-Za-z0-9._%+-]+(@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b)?/gu;
 const IPV6_BRACKETED_PATTERN =
   /\[(?:(?:[0-9a-fA-F]{1,4}:){2,7}[0-9a-fA-F]{1,4}|(?:[0-9a-fA-F]{0,4}:){1,6}:(?:[0-9a-fA-F]{0,4}(?::|\b)|(?:\d{1,3}\.){3}\d{1,3})|::1)\]/gu;
 const IPV6_PATTERN =
@@ -159,7 +165,9 @@ const IPV4_PATTERN =
   /(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?![\d.])/gu;
 const STACK_LOCALS_LINE_PATTERN =
   /^([ \t]*(?:locals|local\s+variables|frame\s+locals|arguments|args|bindings|env)\s*[:=]\s*).+$/gim;
-const STACK_FRAME_PAYLOAD_PATTERN = /^([ \t]*at\s+[^\r\n]+?\))\s*(?:\{[\s\S]*\}|\[[\s\S]*\])$/gm;
+// A payload with no closing bracket was cut short, so everything after the frame goes.
+const STACK_FRAME_PAYLOAD_PATTERN =
+  /^([ \t]*at[ \t][^\r\n]*?\))\s*(?:\{(?:[\s\S]*\}$|[\s\S]*)|\[(?:[\s\S]*\]$|[\s\S]*))/gm;
 const USER_HOME_PATH_PATTERN = /\/(?:Users|home)\/[^/\s:)]+/gu;
 
 const redactQueryPairs = (query: string): string =>
@@ -178,13 +186,66 @@ const redactQueryPairs = (query: string): string =>
     })
     .join("&");
 
+/** Redacts the query values of the URL or path in one word of text. */
+const redactUrlQueries = (word: string): string => {
+  if (!word.includes("?")) {
+    return word;
+  }
+
+  let inUrl = false;
+
+  return word
+    .split("#")
+    .map((piece) => {
+      const slashIndex = piece.indexOf("/");
+      const queryIndex =
+        inUrl || slashIndex !== -1 ? piece.indexOf("?", inUrl ? 0 : slashIndex) : -1;
+      inUrl ||= slashIndex !== -1;
+
+      return queryIndex === -1 || queryIndex === piece.length - 1
+        ? piece
+        : `${piece.slice(0, queryIndex + 1)}${redactQueryPairs(piece.slice(queryIndex + 1))}`;
+    })
+    .join("#");
+};
+
+const isJwtPart = (part: string | undefined): boolean => part !== undefined && part.length >= 6;
+
+/** Redacts each JWT (header, payload, and signature) in a run of dotted base64url text. */
+const redactJwts = (run: string): string => {
+  if (!run.includes("eyJ")) {
+    return run;
+  }
+
+  const segments = run.split(".");
+  const kept: string[] = [];
+
+  for (let index = 0; index < segments.length; index += 1) {
+    const segment = segments[index] ?? "";
+    const headerIndex =
+      isJwtPart(segments[index + 1]) && isJwtPart(segments[index + 2])
+        ? segment.search(JWT_HEADER_PATTERN)
+        : -1;
+
+    if (headerIndex === -1) {
+      kept.push(segment);
+    } else {
+      kept.push(`${segment.slice(0, headerIndex)}${REDACTED_JWT}`);
+      index += 2;
+    }
+  }
+
+  return kept.join(".");
+};
+
 /**
  * Deterministically scrubs secrets, bearer/cookie headers, OAuth codes, JWTs, PEM blocks,
  * credentialed URLs, URL query parameter values, emails, IPv4/IPv6 addresses, home paths,
  * and raw stack local dumps from telemetry text.
  */
 export const redactTelemetryText = (input: string): string => {
-  let scrubbed = input
+  const bounded = truncateAtWord(input, MAX_TELEMETRY_STRING_LENGTH);
+  const scrubbed = bounded
     .replace(PEM_BLOCK_PATTERN, REDACTED_PEM)
     .replace(STACK_LOCALS_LINE_PATTERN, `$1${REDACTED_LOCALS}`)
     .replace(STACK_FRAME_PAYLOAD_PATTERN, `$1 ${REDACTED_LOCALS}`)
@@ -194,25 +255,22 @@ export const redactTelemetryText = (input: string): string => {
     .replace(BEARER_OR_BASIC_PATTERN, `$1${REDACTED}`)
     .replace(URL_USERINFO_PATTERN, `$1${REDACTED}:${REDACTED}@`)
     .replace(DISCORD_WEBHOOK_URL_PATTERN, REDACTED)
-    .replace(
-      URL_QUERY_BLOCK_PATTERN,
-      (_match, prefix: string, query: string) => `${prefix}${redactQueryPairs(query)}`,
-    )
+    .replace(WORD_PATTERN, redactUrlQueries)
     .replace(STANDALONE_SECRET_PARAM_PATTERN, `$1${REDACTED}`)
-    .replace(JWT_PATTERN, REDACTED_JWT)
+    .replace(DOTTED_RUN_PATTERN, redactJwts)
     .replace(KNOWN_SECRET_TOKEN_PATTERN, REDACTED)
     .replace(INLINE_SECRET_KV_PATTERN, `$1${REDACTED}`)
-    .replace(EMAIL_PATTERN, REDACTED_EMAIL)
+    .replace(EMAIL_PATTERN, (match, domain: string | undefined) =>
+      domain === undefined ? match : REDACTED_EMAIL,
+    )
     .replace(IPV6_BRACKETED_PATTERN, REDACTED_IP)
     .replace(IPV6_PATTERN, REDACTED_IP)
     .replace(IPV4_PATTERN, REDACTED_IP)
     .replace(USER_HOME_PATH_PATTERN, REDACTED_HOME);
 
-  if (scrubbed.length > MAX_TELEMETRY_STRING_LENGTH) {
-    scrubbed = `${scrubbed.slice(0, MAX_TELEMETRY_STRING_LENGTH)}...[TRUNCATED]`;
-  }
-
-  return scrubbed;
+  return bounded.length < input.length || scrubbed.length > MAX_TELEMETRY_STRING_LENGTH
+    ? `${scrubbed.slice(0, MAX_TELEMETRY_STRING_LENGTH)}...[TRUNCATED]`
+    : scrubbed;
 };
 
 const isJsonArray = (value: Schema.Json | undefined): value is readonly Schema.Json[] =>
