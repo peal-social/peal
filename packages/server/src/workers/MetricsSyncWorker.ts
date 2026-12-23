@@ -1449,6 +1449,16 @@ export const syncWorkspaceMetricsUnserialized = (
             return;
           }
 
+          // Before anything is read from the network, so an account whose sync fails gets them too.
+          yield* adoptSavedChangeLimits({
+            accountRefId: storedAd.accountRefId,
+            alreadyEnforced: domainAd === undefined || domainAd.changeLimits !== undefined,
+            headers,
+            maybePlatformStore,
+            peal,
+            workspaceId,
+          });
+
           const adapter = adRegistry.get(storedAd.network);
           const currencyOutcome = yield* resolveAdAccountSyncCurrency({
             accountRefId: storedAd.accountRefId,
@@ -1552,28 +1562,20 @@ export const syncWorkspaceMetricsUnserialized = (
 
           // Campaigns that already run spend toward the monthly ceiling too. Keep the last known
           // total when it can't be read, rather than making room that isn't there.
-          const activeDailyBudgetCents =
-            adapter.fetchActiveDailyBudget === undefined
+          const readAtMs = yield* Clock.currentTimeMillis;
+          const runningBudgets =
+            adapter.fetchRunningBudgets === undefined
               ? null
-              : yield* adapter.fetchActiveDailyBudget(credentialsWithCurrency).pipe(
+              : yield* adapter.fetchRunningBudgets(credentialsWithCurrency).pipe(
                   orElseWarnWorkerFailure({
                     entityId: storedAd.accountRefId,
                     fallback: () => null,
                     message: `Failed to read ${storedAd.network} running daily budgets; keeping the prior total`,
-                    operation: "fetch_active_daily_budget",
+                    operation: "fetch_running_budgets",
                     worker: "metrics-sync",
                     workspaceId: input.workspaceId,
                   }),
                 );
-
-          yield* adoptSavedChangeLimits({
-            accountRefId: storedAd.accountRefId,
-            alreadyEnforced: domainAd === undefined || domainAd.changeLimits !== undefined,
-            headers,
-            maybePlatformStore,
-            peal,
-            workspaceId,
-          });
 
           // `SyncAdAccountMonthSpend` runs FIRST: the `AdAccount` aggregate rejects it for a
           // disconnected or removed account, so a disconnect racing the upstream fetch stops
@@ -1581,12 +1583,20 @@ export const syncWorkspaceMetricsUnserialized = (
           const spendSynced = yield* peal
             .SyncAdAccountMonthSpend(
               new SyncAdAccountMonthSpend({
-                ...(activeDailyBudgetCents !== null
-                  ? { activeDailyBudgetCents: clampNonNegInt(activeDailyBudgetCents) }
-                  : {}),
                 adAccountId,
                 currency: resolvedCurrency,
                 currentMonthSpendCents: monthSpendCents,
+                ...(runningBudgets !== null
+                  ? {
+                      running: {
+                        // In one order, so the same budgets are not recorded as news.
+                        budgets: runningBudgets.toSorted((left, right) =>
+                          left.targetRef < right.targetRef ? -1 : 1,
+                        ),
+                        readAtMs,
+                      },
+                    }
+                  : {}),
                 workspaceId,
               }),
               { headers },

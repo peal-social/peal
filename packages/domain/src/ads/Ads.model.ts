@@ -14,6 +14,7 @@ import { AdAccountId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Match from "effect/Match";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { system } from "../shared/Actor.ts";
 import { requireWorkspaceAccess } from "../shared/Authorization.ts";
@@ -27,6 +28,7 @@ import {
   AuthorizeAdAccountWrite,
   ReleaseAdAccountCommittedSpend,
   ScrubDisconnectedAdAccount,
+  SettleAdAccountChange,
 } from "./AdAccount.aggregate.ts";
 import {
   AdChangeApproved,
@@ -35,12 +37,14 @@ import {
   AdChangeProposed,
   AdChangeRollbackRequested,
   ApproveAdChangeDecision,
+  commitmentRefOf,
   MarkAdChangeFailed,
   MarkAdChangeRollbackFailed,
   MarkAdChangeRolledBack,
   MarkAdChangeVerified,
   RecordAdChangeCurrentBudget,
   RollbackAdChangeDecision,
+  rollbackChangeId,
 } from "./AdChangeProposal.aggregate.ts";
 import { AdChangeWebhooks, AdChangeWebhooksLive } from "./AdChangeWebhooks.policy.ts";
 import { AdExecutionError, AdExecutor } from "./AdExecutor.external.ts";
@@ -55,6 +59,15 @@ export class AdChangeExecution extends Domain.Policy("AdChangeExecution", {
 /** The kinds that act on a campaign the ad network already has. */
 const actsOnExistingCampaign = (kind: AdChangeKind): boolean =>
   kind === "updateBudget" || kind === "pauseCampaign" || kind === "resumeCampaign";
+
+/** Whether a budget really changed. `undefined` when a write may or may not have gone through. */
+const budgetChangedBy = <A>(outcome: Result.Result<A, AdExecutionError>): boolean | undefined => {
+  if (Result.isSuccess(outcome)) {
+    return true;
+  }
+
+  return outcome.failure.nothingWritten === true ? false : undefined;
+};
 
 export const AdChangeExecutionLive = AdChangeExecution.toLayer(
   Effect.gen(function* () {
@@ -96,6 +109,78 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
         );
 
     /**
+     * Tells the account that a change ran or failed. Sent before the proposal hears about it, so the
+     * budget is no longer awaited when a failed change gives it back.
+     */
+    const settleChange = (args: {
+      readonly adAccountId: AdAccountId;
+      readonly budgetChanged: boolean | undefined;
+      readonly changeId: string;
+      readonly targetRef: string;
+      readonly workspaceId: WorkspaceId;
+    }) =>
+      accounts
+        .send(
+          new SettleAdAccountChange({
+            adAccountId: args.adAccountId,
+            ...(args.budgetChanged !== undefined ? { budgetChanged: args.budgetChanged } : {}),
+            changeId: args.changeId,
+            targetRef: args.targetRef,
+            workspaceId: args.workspaceId,
+          }),
+        )
+        .pipe(
+          Effect.asVoid,
+          Effect.provideService(CurrentActor, system("ads-executor")),
+          Effect.catchTags({
+            AdAccountNotFound: () => Effect.void,
+            Forbidden: (error) =>
+              Effect.logWarning("AdChangeExecution.settleChange rejected").pipe(
+                Effect.annotateLogs({
+                  adAccountId: args.adAccountId,
+                  reason: error.reason,
+                  workspaceId: args.workspaceId,
+                }),
+              ),
+          }),
+        );
+
+    /** Refuses a rollback that would raise a budget from another amount than the limits were checked on. */
+    const requireRollbackStart = (rollback: AdChangeRollbackRequested) => {
+      const expected = rollback.currentDailyBudgetCents;
+
+      return expected === undefined
+        ? Effect.void
+        : executor
+            .readCampaignBudget({
+              adAccountId: rollback.adAccountId,
+              network: rollback.network,
+              proposalId: rollback.proposalId,
+              targetRef: rollback.targetRef,
+              workspaceId: rollback.workspaceId,
+            })
+            .pipe(
+              Effect.retry(policyRetrySchedule),
+              Effect.mapError(
+                (error) => new AdExecutionError({ nothingWritten: true, reason: error.reason }),
+              ),
+              Effect.flatMap((campaign) =>
+                campaign.dailyBudgetCents === expected ||
+                (campaign.dailyBudgetCents ?? 0) >=
+                  (rollback.maxDailyBudgetCents ?? Number.POSITIVE_INFINITY)
+                  ? Effect.void
+                  : Effect.fail(
+                      new AdExecutionError({
+                        nothingWritten: true,
+                        reason:
+                          "The campaign's daily budget changed since. Propose the budget you want instead.",
+                      }),
+                    ),
+              ),
+            );
+    };
+
+    /**
      * An approval can wait in the queue. Asks the account again right before writing, so nothing
      * reaches the ad network once the owner turned writes off or lowered the daily cap.
      */
@@ -110,17 +195,27 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
         Effect.catchTags({
           AdAccountNotApprovedForWrites: () =>
             Effect.fail(
-              new AdExecutionError({ reason: "Ad writes were turned off before this change ran." }),
+              new AdExecutionError({
+                nothingWritten: true,
+                reason: "Ad writes were turned off before this change ran.",
+              }),
             ),
           AdAccountNotFound: () =>
-            Effect.fail(new AdExecutionError({ reason: "The ad account is no longer connected." })),
+            Effect.fail(
+              new AdExecutionError({
+                nothingWritten: true,
+                reason: "The ad account is no longer connected.",
+              }),
+            ),
           AdSpendCeilingExceeded: () =>
             Effect.fail(
               new AdExecutionError({
+                nothingWritten: true,
                 reason: "The daily cap was lowered below this budget before the change ran.",
               }),
             ),
-          Forbidden: (error) => Effect.fail(new AdExecutionError({ reason: error.reason })),
+          Forbidden: (error) =>
+            Effect.fail(new AdExecutionError({ nothingWritten: true, reason: error.reason })),
         }),
       );
 
@@ -154,6 +249,20 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
               ),
               Effect.result,
             );
+
+            yield* settleChange({
+              adAccountId: approved.adAccountId,
+              budgetChanged: budgetChangedBy(outcome),
+              changeId: approved.proposalId,
+              targetRef: commitmentRefOf({
+                commitmentRef: approved.commitmentRef ?? "",
+                kind: approved.kind,
+                previousValueSnapshot:
+                  outcome._tag === "Success" ? outcome.success.previousValueSnapshot : null,
+                targetRef: approved.targetRef,
+              }),
+              workspaceId: approved.workspaceId,
+            });
 
             if (outcome._tag === "Success") {
               yield* proposals
@@ -291,9 +400,14 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
             const commitmentRef = rollback.commitmentRef ?? rollback.targetRef;
             const outcome = yield* authorizeWrite({
               adAccountId: rollback.adAccountId,
-              dailyBudgetCents: 0,
+              // Only a rollback that spends more again has to fit the daily cap.
+              dailyBudgetCents:
+                rollback.committedDailyBudgetBeforeCents === undefined
+                  ? 0
+                  : (rollback.maxDailyBudgetCents ?? 0),
               workspaceId: rollback.workspaceId,
             }).pipe(
+              Effect.andThen(requireRollbackStart(rollback)),
               Effect.andThen(
                 executor
                   .rollbackChange({
@@ -312,6 +426,14 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
               ),
               Effect.result,
             );
+
+            yield* settleChange({
+              adAccountId: rollback.adAccountId,
+              budgetChanged: budgetChangedBy(outcome),
+              changeId: rollbackChangeId(rollback.proposalId),
+              targetRef: commitmentRef,
+              workspaceId: rollback.workspaceId,
+            });
 
             if (outcome._tag === "Failure") {
               yield* Effect.logWarning(

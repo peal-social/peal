@@ -4,8 +4,14 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import {
   AdAccount,
+  awaitsChange,
+  dailyBudgetOf,
+  isSameRead,
   rememberBudgetChange,
   rememberCampaignCreated,
+  settleBudgetChange,
+  totalDailyBudget,
+  totalDailyBudgetWith,
 } from "../src/ads/AdAccount.aggregate.ts";
 import { holdsFor, proofTimeoutMs } from "./proof.ts";
 
@@ -17,8 +23,17 @@ describe("AdAccount formal SMT proofs (Prove)", () => {
     () =>
       Effect.gen(function* () {
         const report = yield* Prove.report(AdAccount, {
-          // The 24-hour history plays no part in these rules.
-          opaque: [rememberBudgetChange, rememberCampaignCreated],
+          // The rules hold whatever these return: the total never drops below what Peal committed.
+          opaque: [
+            awaitsChange,
+            dailyBudgetOf,
+            isSameRead,
+            rememberBudgetChange,
+            rememberCampaignCreated,
+            settleBudgetChange,
+            totalDailyBudget,
+            totalDailyBudgetWith,
+          ],
           source: at("src/ads/AdAccount.aggregate.ts"),
         });
 
@@ -38,6 +53,7 @@ describe("AdAccount formal SMT proofs (Prove)", () => {
               "DisconnectAdAccount",
               "AuthorizeAdAccountWrite",
               "AdoptAdAccountChangeLimits",
+              "SettleAdAccountChange",
             ],
           ),
         ).toEqual([]);

@@ -222,7 +222,7 @@ const resolveBudgetChangeBlocker = (
   const current = proposal.currentDailyBudgetCents ?? 0;
   if (current <= 0) {
     return {
-      body: "Peal hasn't read this campaign's daily budget from the ad network. If this doesn't change in a minute, reject this proposal and propose it again.",
+      body: "Peal hasn't read this campaign's daily budget from the ad network yet. Refresh the page in a minute. If this message is still here, reject the proposal and propose it again.",
       title: "Current budget not confirmed",
     };
   }

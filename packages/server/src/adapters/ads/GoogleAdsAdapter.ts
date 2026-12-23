@@ -6,6 +6,7 @@ import {
   searchCustomersGoogleAds,
 } from "@distilled.cloud/gcp/googleads_v26";
 import * as GcpRetry from "@distilled.cloud/gcp/Retry";
+import type { RunningDailyBudget } from "@peal/domain";
 import { majorDecimalToMinorUnits, microsToMinorUnits, minorUnitsToMicros } from "@peal/shared/Ads";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
@@ -555,7 +556,7 @@ export const makeGoogleAdsAdapter = (
       Effect.tapError(recordAdAdapterErrorMetric),
     ),
 
-    fetchActiveDailyBudget: Effect.fn(function* (credentials) {
+    fetchRunningBudgets: Effect.fn(function* (credentials) {
       const currency = yield* requireAdCurrency("google", credentials.currency);
       const httpClient = yield* resolveHttpClient();
       const rows = yield* searchGoogleAdsAllPages({
@@ -568,19 +569,21 @@ export const makeGoogleAdsAdapter = (
       });
 
       // Campaigns can share one budget, which Google spends once.
-      const budgets = new Map<string, number>();
+      const budgets = new Map<string, RunningDailyBudget>();
       for (const row of rows) {
         const budgetRef = row.campaignBudget?.resourceName;
-        if (budgetRef !== undefined) {
-          budgets.set(budgetRef, microsToMinor(row.campaignBudget?.amountMicros, currency));
+        const dailyBudgetCents = microsToMinor(row.campaignBudget?.amountMicros, currency);
+        if (budgetRef !== undefined && dailyBudgetCents > 0) {
+          budgets.set(budgetRef, {
+            dailyBudgetCents,
+            targetRef: budgets.has(budgetRef)
+              ? budgetRef
+              : (row.campaign?.resourceName ?? budgetRef),
+          });
         }
       }
-      let total = 0;
-      for (const dailyBudgetCents of budgets.values()) {
-        total += dailyBudgetCents;
-      }
 
-      return total;
+      return [...budgets.values()];
     }, Effect.tapError(recordAdAdapterErrorMetric)),
 
     fetchAccountCurrency: Effect.fn(function* (credentials) {

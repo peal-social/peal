@@ -4,10 +4,14 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import {
   budgetBaselineOver24h,
+  dailyBudgetBefore,
   exceeds24hBudgetChange,
+  isSharedBudget,
+  passesMonthlyCeiling,
   reachedCampaignCreationLimit,
   rememberBudgetChange,
   rememberCampaignCreated,
+  totalDailyBudgetWith,
 } from "../src/ads/AdAccount.aggregate.ts";
 import { ApproveAdChangeDecision } from "../src/ads/AdChangeProposal.aggregate.ts";
 import { proofTimeoutMs } from "./proof.ts";
@@ -20,13 +24,17 @@ describe("ApproveAdChangeDecision formal SMT proofs (Prove)", () => {
     () =>
       Effect.gen(function* () {
         const report = yield* Prove.decisionReport(ApproveAdChangeDecision, {
-          // Whether the 24-hour limits refuse an approval may go either way: the rules hold in both.
+          // Whether a limit refuses an approval may go either way: the rules hold in both.
           opaque: [
             budgetBaselineOver24h,
+            dailyBudgetBefore,
             exceeds24hBudgetChange,
+            isSharedBudget,
+            passesMonthlyCeiling,
             reachedCampaignCreationLimit,
             rememberBudgetChange,
             rememberCampaignCreated,
+            totalDailyBudgetWith,
           ],
           source: at("src/ads/AdChangeProposal.aggregate.ts"),
         });

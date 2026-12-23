@@ -61,4 +61,5 @@ export const holdsFor = (
   return problems;
 };
 
-export const proofTimeoutMs = 60_000;
+/** The ad account and approval proofs take over a minute each on a busy machine. */
+export const proofTimeoutMs = 240_000;

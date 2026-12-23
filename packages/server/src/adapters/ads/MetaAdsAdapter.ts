@@ -36,6 +36,7 @@ import {
   requireRollbackWithinLimit,
   runAdDistilled,
   validateDailyMetricRange,
+  runningBudgetsOf,
 } from "./AdAdapter.ts";
 
 /**
@@ -593,7 +594,7 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
       Effect.tapError(recordAdAdapterErrorMetric),
     ),
 
-  fetchActiveDailyBudget: Effect.fn(function* (credentials) {
+  fetchRunningBudgets: Effect.fn(function* (credentials) {
     const currency = yield* requireAdCurrency("meta", credentials.currency);
     const creds = MetaCredentials.fromAccessToken({
       accessToken: credentials.accessToken,
@@ -601,15 +602,21 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
     const request = {
       ad_account_id: credentials.externalAccountId,
       effective_status: ["ACTIVE"],
-      fields: ["id", "daily_budget"],
       limit: 200,
     };
 
     // A campaign has its budget on the campaign or on its ad sets, never on both.
     const [campaignPages, adSetPages] = yield* Effect.all(
       [
-        Stream.runCollect(listAdAccountCampaigns.pages(request)),
-        Stream.runCollect(listAdAccountAdsets.pages(request)),
+        Stream.runCollect(
+          listAdAccountCampaigns.pages({ ...request, fields: ["id", "daily_budget"] }),
+        ),
+        Stream.runCollect(
+          listAdAccountAdsets.pages({
+            ...request,
+            fields: ["id", "campaign_id", "daily_budget"],
+          }),
+        ),
       ],
       { concurrency: 2 },
     ).pipe(
@@ -617,12 +624,19 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
       Effect.provideService(HttpClient.HttpClient, httpClient),
       Effect.mapError((err) => classifyAdAdapterError("meta", err)),
     );
-    const budgets = [...campaignPages, ...adSetPages].flatMap((page) => page.data ?? []);
+    const campaigns = campaignPages.flatMap((page) => page.data ?? []);
+    const adSets = adSetPages.flatMap((page) => page.data ?? []);
 
-    return budgets.reduce(
-      (total, item) => total + (parseMetaDailyBudget(item.daily_budget, currency) ?? 0),
-      0,
-    );
+    return runningBudgetsOf([
+      ...campaigns.map((campaign) => ({
+        dailyBudgetCents: parseMetaDailyBudget(campaign.daily_budget, currency),
+        targetRef: campaign.id ?? "unknown",
+      })),
+      ...adSets.map((adSet) => ({
+        dailyBudgetCents: parseMetaDailyBudget(adSet.daily_budget, currency),
+        targetRef: adSet.campaign_id ?? adSet.id ?? "unknown",
+      })),
+    ]);
   }, Effect.tapError(recordAdAdapterErrorMetric)),
 
   fetchAccountCurrency: Effect.fn(function* (credentials) {

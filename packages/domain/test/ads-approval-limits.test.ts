@@ -302,7 +302,7 @@ describe("campaigns that already run", () => {
     return Effect.gen(function* () {
       yield* world.connect;
       yield* world.configure({ monthlySpendCeilingCents: 1_000_000 });
-      yield* world.syncSpend({ activeDailyBudgetCents: 80_000, currentMonthSpendCents: 0 });
+      yield* world.sync();
 
       const resume = yield* world.change({
         dailyBudgetCents: 30_000,
@@ -323,7 +323,7 @@ describe("campaigns that already run", () => {
     return Effect.gen(function* () {
       yield* world.connect;
       yield* world.configure({ monthlySpendCeilingCents: 1_000_000 });
-      yield* world.syncSpend({ activeDailyBudgetCents: 80_000, currentMonthSpendCents: 0 });
+      yield* world.sync();
 
       const over = yield* world.change({
         dailyBudgetCents: 81_000,
@@ -349,7 +349,7 @@ describe("campaigns that already run", () => {
     return Effect.gen(function* () {
       yield* world.connect;
       yield* world.configure({ monthlySpendCeilingCents: 200_000 });
-      yield* world.syncSpend({ activeDailyBudgetCents: 60_000, currentMonthSpendCents: 0 });
+      yield* world.sync();
 
       const lower = yield* world.change({
         dailyBudgetCents: 40_000,
@@ -519,6 +519,38 @@ describe("writes that are no longer allowed", () => {
       yield* world.settle;
       expect(world.network.get("camp_1")?.active).toBe(true);
       expect((yield* world.view).accounts[adAccountId]?.committedDailyBudgetCents).toBe(20_000);
+    }).pipe(Effect.provide(world.layer));
+  });
+
+  it.effect("rollback can't restart a campaign above a cap lowered since", () => {
+    const world = makeAdsWorld({ camp_1: { active: true, dailyBudgetCents: 20_000 } });
+
+    return Effect.gen(function* () {
+      yield* world.connect;
+      yield* world.configure({});
+      const paused = yield* world.change({
+        dailyBudgetCents: 0,
+        id: "prop_pause",
+        kind: "pauseCampaign",
+        targetRef: "camp_1",
+      });
+      // Its budget is counted again although it doesn't run.
+      yield* world.change({
+        dailyBudgetCents: 20_000,
+        id: "prop_same",
+        kind: "updateBudget",
+        targetRef: "camp_1",
+      });
+      yield* world.configure({ dailyBudgetCapCents: 5000 });
+      const atRequest = yield* world.rollback(paused.proposalId);
+      expect(atRequest).toBe("AdSpendCeilingExceeded");
+
+      yield* world.configure({ dailyBudgetCapCents: 20_000 });
+      const beforeLowering = yield* world.rollback(paused.proposalId);
+      expect(beforeLowering).toBeNull();
+      yield* world.configure({ dailyBudgetCapCents: 5000 });
+      expect(world.network.get("camp_1")?.active).toBe(false);
+      expect((yield* world.view).proposals[paused.proposalId]?.status).toBe("verified");
     }).pipe(Effect.provide(world.layer));
   });
 

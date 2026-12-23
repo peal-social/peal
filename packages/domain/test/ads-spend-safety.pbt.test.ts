@@ -6,32 +6,40 @@ import { HOUR_MS, makeAdsWorld } from "./support/adNetwork.ts";
 
 const DAYS_LEFT = 10;
 const MONTHLY_CEILING = 300_000;
-const MAX_DELTA_PCT = 50;
-const CAMPAIGNS = ["camp_1", "camp_2"] as const;
+const MAX_DELTA_PCT = 25;
+/** The last one only exists once Peal created it. */
+const CAMPAIGNS = ["camp_1", "camp_2", "created_1"] as const;
 
 const step = gen.record({
   campaign: gen.constantFrom(...CAMPAIGNS),
-  dailyBudgetCents: gen.int({ max: 24_000, min: 0 }),
+  // Close to the limits, so most changes run and any two campaigns can pass the ceiling together.
+  dailyBudgetCents: gen.constantFrom(0, 4000, 9000, 12_000, 15_000, 18_000, 20_000, 24_000),
   hours: gen.int({ max: 30, min: 0 }),
   kind: gen.constantFrom(
     "updateBudget",
     "pauseCampaign",
     "resumeCampaign",
     "rollback",
+    "createPausedCampaign",
     "lowerCap",
     "raiseCap",
+    "sync",
+    "proposeForLater",
+    "approveOldest",
+    "pausedOutsidePeal",
+    "loweredOutsidePeal",
   ),
 });
 
-describe("ad spend safety over any sequence of approvals and rollbacks", () => {
+describe("ad spend safety over any sequence of approvals, rollbacks and syncs", () => {
   it("never raises a budget past the caps or the 24-hour limit", async () => {
     await checkProperty(
-      { maxRuns: 150 },
-      gen.array(step, { maxLength: 8, minLength: 1 }),
+      { maxRuns: 400 },
+      gen.array(step, { maxLength: 12, minLength: 1 }),
       (steps) => {
         const world = makeAdsWorld({
-          camp_1: { active: true, dailyBudgetCents: 10_000 },
-          camp_2: { active: false, dailyBudgetCents: 8000 },
+          camp_1: { active: true, dailyBudgetCents: 14_000 },
+          camp_2: { active: false, dailyBudgetCents: 17_000 },
         });
 
         return Effect.runPromise(
@@ -39,6 +47,10 @@ describe("ad spend safety over any sequence of approvals and rollbacks", () => {
             let cap = 20_000;
             let hoursPassed = 0;
             const verified: AdChangeProposalId[] = [];
+            const waiting: {
+              readonly dailyBudgetCents: number;
+              readonly proposalId: AdChangeProposalId;
+            }[] = [];
             const history = CAMPAIGNS.map((campaign) => ({
               at: Number.NEGATIVE_INFINITY,
               budget: world.network.get(campaign)?.dailyBudgetCents ?? 0,
@@ -57,14 +69,26 @@ describe("ad spend safety over any sequence of approvals and rollbacks", () => {
               max24hBudgetDeltaPct: MAX_DELTA_PCT,
               monthlySpendCeilingCents: MONTHLY_CEILING,
             });
-            yield* world.syncSpend({
-              activeDailyBudgetCents: running(),
-              currentMonthSpendCents: 0,
-            });
+            yield* world.sync();
 
             for (const [index, next] of steps.entries()) {
               yield* world.advance(next.hours * HOUR_MS);
               hoursPassed += next.hours;
+              if (world.network.has(next.campaign)) {
+                if (next.kind === "pausedOutsidePeal") {
+                  yield* world.outsidePeal(next.campaign, { active: false });
+                } else if (next.kind === "loweredOutsidePeal") {
+                  const live = world.network.get(next.campaign)?.dailyBudgetCents ?? 0;
+                  yield* world.outsidePeal(next.campaign, {
+                    dailyBudgetCents: Math.floor(live / 4),
+                  });
+                  history.push({
+                    at: hoursPassed,
+                    budget: Math.floor(live / 4),
+                    campaign: next.campaign,
+                  });
+                }
+              }
               const before = CAMPAIGNS.map((id) => ({ ...world.network.get(id) }));
 
               if (next.kind === "lowerCap" || next.kind === "raiseCap") {
@@ -79,7 +103,31 @@ describe("ad spend safety over any sequence of approvals and rollbacks", () => {
                   yield* world.rollback(last);
                   yield* world.settle;
                 }
-              } else {
+              } else if (next.kind === "sync") {
+                yield* world.sync();
+              } else if (next.kind === "proposeForLater") {
+                if (world.network.has(next.campaign)) {
+                  const proposalId = yield* world.propose({
+                    dailyBudgetCents: next.dailyBudgetCents,
+                    id: `prop_${String(index)}`,
+                    kind: "updateBudget",
+                    targetRef: next.campaign,
+                  });
+                  waiting.push({ dailyBudgetCents: next.dailyBudgetCents, proposalId });
+                }
+              } else if (next.kind === "approveOldest") {
+                const oldest = waiting.shift();
+                if (oldest !== undefined) {
+                  yield* world.approve(oldest.proposalId, {
+                    seenDailyBudgetCents: oldest.dailyBudgetCents,
+                  });
+                  yield* world.settle;
+                }
+              } else if (
+                next.kind !== "pausedOutsidePeal" &&
+                next.kind !== "loweredOutsidePeal" &&
+                (next.kind === "createPausedCampaign" || world.network.has(next.campaign))
+              ) {
                 const done = yield* world.change({
                   dailyBudgetCents: next.dailyBudgetCents,
                   id: `prop_${String(index)}`,
@@ -94,7 +142,15 @@ describe("ad spend safety over any sequence of approvals and rollbacks", () => {
               for (const [position, campaign] of CAMPAIGNS.entries()) {
                 const was = before[position];
                 const now = world.network.get(campaign);
-                if (was === undefined || now === undefined) {
+                if (was?.dailyBudgetCents === undefined || now === undefined) {
+                  // A new campaign starts on the budget it was created with.
+                  if (now !== undefined) {
+                    history.push({
+                      at: Number.NEGATIVE_INFINITY,
+                      budget: now.dailyBudgetCents,
+                      campaign,
+                    });
+                  }
                   continue;
                 }
                 const spentBefore = was.active === true ? (was.dailyBudgetCents ?? 0) : 0;

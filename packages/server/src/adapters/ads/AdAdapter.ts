@@ -1,3 +1,4 @@
+import type { RunningDailyBudget } from "@peal/domain";
 import type { AdChangeKind, AdNetwork, AttributionWindow, Iso4217Currency } from "@peal/shared/Ads";
 import { formatMinorUnits, Iso4217Currency as Iso4217CurrencySchema } from "@peal/shared/Ads";
 import * as Context from "effect/Context";
@@ -92,6 +93,8 @@ export class AdAdapterError extends Schema.TaggedError<
 >()("AdAdapterError", {
   kind: AdAdapterErrorKind,
   network: Schema.String,
+  /** Set only when it is certain that the ad network was left as it was. */
+  nothingWritten: Schema.optionalKey(Schema.Literal(true)),
   reason: Schema.String,
 }) {}
 
@@ -484,6 +487,23 @@ export interface ApplyAdChangeResult {
   readonly previousValueSnapshot: string;
 }
 
+/** Lists running budgets, adding up the ones of a campaign and leaving out the empty ones. */
+export const runningBudgetsOf = (
+  items: readonly { readonly dailyBudgetCents: number | null; readonly targetRef: string }[],
+): readonly RunningDailyBudget[] => {
+  const byCampaign = new Map<string, number>();
+  for (const item of items) {
+    if (item.targetRef !== "" && item.dailyBudgetCents !== null && item.dailyBudgetCents > 0) {
+      byCampaign.set(item.targetRef, (byCampaign.get(item.targetRef) ?? 0) + item.dailyBudgetCents);
+    }
+  }
+
+  return [...byCampaign].map(([targetRef, dailyBudgetCents]) => ({
+    dailyBudgetCents,
+    targetRef,
+  }));
+};
+
 /** One campaign as the ad network reports it now, in the account's own minor units. */
 export interface LiveCampaignBudget {
   readonly active: boolean;
@@ -510,6 +530,7 @@ export const requireApprovedCurrentBudget = (
         new AdAdapterError({
           kind: "invalid_request",
           network,
+          nothingWritten: true,
           reason: `The campaign's daily budget is now ${formatMinorUnits(liveDailyBudgetCents, currency)}, not the ${formatMinorUnits(approvedCurrentDailyBudgetCents, currency)} this change was approved from. Propose it again.`,
         }),
       );
@@ -552,10 +573,10 @@ export interface AdNetworkAdapter {
   readonly fetchAccountCurrency?: (
     credentials: AdCredentials,
   ) => Effect.Effect<Iso4217Currency | null, AdAdapterError>;
-  /** Adds up the daily budgets of every campaign that runs now, in minor units. */
-  readonly fetchActiveDailyBudget?: (
+  /** Every daily budget that runs now, in minor units, with the campaigns that spend from it. */
+  readonly fetchRunningBudgets?: (
     credentials: AdCredentials,
-  ) => Effect.Effect<number, AdAdapterError>;
+  ) => Effect.Effect<readonly RunningDailyBudget[], AdAdapterError>;
   readonly fetchCampaignSnapshots: (input: {
     readonly attributionWindow: AttributionWindow;
     readonly conversionAction: string;

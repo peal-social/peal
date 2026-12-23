@@ -3051,7 +3051,20 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
           }
 
           let effectiveCurrency = payload.currency;
-          let earlierLimits: AdChangeLimits = DEFAULT_AD_CHANGE_LIMITS;
+          // Limits saved before the ad account enforced them only exist in the store until the next
+          // metrics sync, so read them there and hand them over with this change.
+          const savedSafety = yield* store.getAdAccountSafety(workspaceId, params.adAccountId).pipe(
+            Effect.mapError(
+              (err) =>
+                new ApiBadRequestError({
+                  error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
+                }),
+            ),
+          );
+          let earlierLimits: AdChangeLimits = Option.getOrElse(
+            savedSafety,
+            () => DEFAULT_AD_CHANGE_LIMITS,
+          );
           // Execute domain ConfigureAdAccountWrites FIRST so domain is the single authority
           // for account existence, native currency, ownership, and write ceilings.
           if (Option.isSome(maybePealClient)) {
@@ -3080,6 +3093,8 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             if (domainAccount?.changeLimits !== undefined) {
               earlierLimits = domainAccount.changeLimits;
             }
+            const sendsLimits =
+              domainAccount?.changeLimits === undefined && Option.isSome(savedSafety);
 
             yield* maybePealClient.value
               .ConfigureAdAccountWrites(
@@ -3088,14 +3103,25 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                   currency: payload.currency,
                   dailyBudgetCapCents: payload.dailyBudgetCapMinorUnits,
                   enableWrites: payload.enableWrites,
-                  ...(payload.learningPhaseWarnDeltaPct !== undefined
-                    ? { learningPhaseWarnDeltaPct: payload.learningPhaseWarnDeltaPct }
+                  ...(sendsLimits || payload.learningPhaseWarnDeltaPct !== undefined
+                    ? {
+                        learningPhaseWarnDeltaPct:
+                          payload.learningPhaseWarnDeltaPct ??
+                          earlierLimits.learningPhaseWarnDeltaPct,
+                      }
                     : {}),
-                  ...(payload.max24hBudgetDeltaPct !== undefined
-                    ? { max24hBudgetDeltaPct: payload.max24hBudgetDeltaPct }
+                  ...(sendsLimits || payload.max24hBudgetDeltaPct !== undefined
+                    ? {
+                        max24hBudgetDeltaPct:
+                          payload.max24hBudgetDeltaPct ?? earlierLimits.max24hBudgetDeltaPct,
+                      }
                     : {}),
-                  ...(payload.maxCampaignsCreatedPer24h !== undefined
-                    ? { maxCampaignsCreatedPer24h: payload.maxCampaignsCreatedPer24h }
+                  ...(sendsLimits || payload.maxCampaignsCreatedPer24h !== undefined
+                    ? {
+                        maxCampaignsCreatedPer24h:
+                          payload.maxCampaignsCreatedPer24h ??
+                          earlierLimits.maxCampaignsCreatedPer24h,
+                      }
                     : {}),
                   monthlySpendCeilingCents: payload.monthlySpendCeilingMinorUnits,
                   workspaceId: WorkspaceId.make(workspaceId),

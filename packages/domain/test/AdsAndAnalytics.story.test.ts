@@ -16,6 +16,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import {
   AdAccount,
+  AdAccountChangeSettled,
   AdAccountCommittedSpendUpdated,
   AdAccountConnected,
   AdAccountCurrencyUnknown,
@@ -49,6 +50,7 @@ import {
   ProposalNotFound,
   ProposeAdChange,
   RollbackAdChange,
+  rollbackChangeId,
 } from "../src/ads/AdChangeProposal.aggregate.ts";
 import {
   AdExecutionError,
@@ -137,6 +139,20 @@ const expectBudgetRead = (
     ),
   ];
 };
+
+/** Peal reads the live budget again before it rolls one back. */
+const expectRollbackStart = (
+  proposalId: AdChangeProposalId,
+  targetRef: string,
+  dailyBudgetCents: number,
+) => [
+  Story.call(AdExecutor.readCampaignBudget, { proposalId, targetRef }),
+  Story.succeed(AdExecutor.readCampaignBudget, {
+    active: true,
+    budgetRef: targetRef,
+    dailyBudgetCents,
+  }),
+];
 
 const adsStory = Story.make(Ads, {
   layer: AdsHandlers.pipe(Layer.provide(NoopPublishDispatcher)),
@@ -378,6 +394,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
           new AdAccountCommittedSpendUpdated({
             adAccountId,
             budgetChange: { budgetRef: "campaign:camp_1", previousDailyBudgetCents: 7500 },
+            changeId: proposalId,
             committedDailyBudgetCents: 7500,
             targetDailyBudgetCents: 7500,
             targetRef: "campaign:camp_1",
@@ -399,6 +416,16 @@ describe("Ads Change Sheet & Analytics separation", () => {
           liveVerifiedValue: "$75.00/day",
           previousValueSnapshot: "$50.00/day",
         }),
+        Story.then(
+          adAccountRef,
+          new AdAccountChangeSettled({
+            adAccountId,
+            budgetChanged: true,
+            changeId: proposalId,
+            targetRef: "campaign:camp_1",
+            workspaceId: wsId,
+          }),
+        ),
         Story.then(
           proposalRef,
           new AdChangeVerified({
@@ -427,6 +454,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
           new AdChangeRollbackRequested({
             adAccountId,
             commitmentRef: "campaign:camp_1",
+            currentDailyBudgetCents: 7500,
             expectedTargetDailyBudgetCents: 7500,
             field: "dailyBudgetCents",
             kind: "updateBudget",
@@ -446,12 +474,14 @@ describe("Ads Change Sheet & Analytics separation", () => {
           new AdAccountCommittedSpendUpdated({
             adAccountId,
             budgetChange: { budgetRef: "campaign:camp_1", previousDailyBudgetCents: 7500 },
+            changeId: rollbackChangeId(proposalId),
             committedDailyBudgetCents: 7500,
             targetDailyBudgetCents: 7500,
             targetRef: "campaign:camp_1",
             workspaceId: wsId,
           }),
         ),
+        ...expectRollbackStart(proposalId, "campaign:camp_1", 7500),
         Story.call(AdExecutor.rollbackChange, {
           adAccountId,
           field: "dailyBudgetCents",
@@ -462,6 +492,16 @@ describe("Ads Change Sheet & Analytics separation", () => {
           workspaceId: wsId,
         }),
         Story.succeed(AdExecutor.rollbackChange, { reverted: true }),
+        Story.then(
+          adAccountRef,
+          new AdAccountChangeSettled({
+            adAccountId,
+            budgetChanged: true,
+            changeId: rollbackChangeId(proposalId),
+            targetRef: "campaign:camp_1",
+            workspaceId: wsId,
+          }),
+        ),
         Story.then(
           proposalRef,
           new AdChangeRolledBack({
@@ -1226,6 +1266,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
           new AdAccountCommittedSpendUpdated({
             adAccountId,
             budgetChange: { budgetRef: "campaign:camp_a", previousDailyBudgetCents: 4000 },
+            changeId: propA,
             committedDailyBudgetCents: 4000,
             targetDailyBudgetCents: 4000,
             targetRef: "campaign:camp_a",
@@ -1247,6 +1288,16 @@ describe("Ads Change Sheet & Analytics separation", () => {
           liveVerifiedValue: "$40.00/day",
           previousValueSnapshot: "$0/day",
         }),
+        Story.then(
+          adAccountRef,
+          new AdAccountChangeSettled({
+            adAccountId,
+            budgetChanged: true,
+            changeId: propA,
+            targetRef: "campaign:camp_a",
+            workspaceId: wsId,
+          }),
+        ),
         Story.then(
           AdChangeProposal.ref(propA),
           new AdChangeVerified({
@@ -1520,6 +1571,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
         new AdAccountCommittedSpendUpdated({
           adAccountId,
           budgetChange: { budgetRef: "campaign:camp_1", previousDailyBudgetCents: 5000 },
+          changeId: propInitial,
           committedDailyBudgetCents: 5000,
           targetDailyBudgetCents: 5000,
           targetRef: "campaign:camp_1",
@@ -1541,6 +1593,16 @@ describe("Ads Change Sheet & Analytics separation", () => {
         liveVerifiedValue: "$50.00/day",
         previousValueSnapshot: "$25.00/day",
       }),
+      Story.then(
+        accountRef,
+        new AdAccountChangeSettled({
+          adAccountId,
+          budgetChanged: true,
+          changeId: propInitial,
+          targetRef: "campaign:camp_1",
+          workspaceId: wsId,
+        }),
+      ),
       Story.then(
         AdChangeProposal.ref(propInitial),
         new AdChangeVerified({
@@ -1631,6 +1693,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
         new AdAccountCommittedSpendUpdated({
           adAccountId,
           budgetChange: { budgetRef: "campaign:camp_1", previousDailyBudgetCents: 6000 },
+          changeId: propRaise,
           committedDailyBudgetCents: 6000,
           targetDailyBudgetCents: 6000,
           targetRef: "campaign:camp_1",
@@ -1652,6 +1715,16 @@ describe("Ads Change Sheet & Analytics separation", () => {
         liveVerifiedValue: "$60.00/day",
         previousValueSnapshot: "$50.00/day",
       }),
+      Story.then(
+        accountRef,
+        new AdAccountChangeSettled({
+          adAccountId,
+          budgetChanged: true,
+          changeId: propRaise,
+          targetRef: "campaign:camp_1",
+          workspaceId: wsId,
+        }),
+      ),
       Story.then(
         AdChangeProposal.ref(propRaise),
         new AdChangeVerified({
@@ -1824,6 +1897,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
         accountRef,
         new AdAccountCommittedSpendUpdated({
           adAccountId,
+          changeId: propPause,
           committedDailyBudgetCents: 0,
           targetDailyBudgetCents: 0,
           targetRef: "campaign:camp_1",
@@ -1845,6 +1919,16 @@ describe("Ads Change Sheet & Analytics separation", () => {
         liveVerifiedValue: "PAUSED",
         previousValueSnapshot: "ACTIVE",
       }),
+      Story.then(
+        accountRef,
+        new AdAccountChangeSettled({
+          adAccountId,
+          budgetChanged: true,
+          changeId: propPause,
+          targetRef: "campaign:camp_1",
+          workspaceId: wsId,
+        }),
+      ),
       Story.then(
         AdChangeProposal.ref(propPause),
         new AdChangeVerified({
@@ -1873,6 +1957,10 @@ describe("Ads Change Sheet & Analytics separation", () => {
       const propPauseZeroCap = AdChangeProposalId.make("prop_tla_pause_0");
       const propNegZeroCap = AdChangeProposalId.make("prop_tla_neg_0");
       const propBudgetZeroCap = AdChangeProposalId.make("prop_tla_budget_0");
+      const staleRead = {
+        budgets: [{ dailyBudgetCents: 2000, targetRef: "campaign:camp_a" }],
+        readAtMs: 0,
+      };
 
       return adsStory(
         Story.provide(CurrentActor, system("oauth")),
@@ -2005,6 +2093,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
           new AdAccountCommittedSpendUpdated({
             adAccountId,
             budgetChange: { budgetRef: "campaign:camp_a", previousDailyBudgetCents: 5000 },
+            changeId: propA,
             committedDailyBudgetCents: 5000,
             targetDailyBudgetCents: 5000,
             targetRef: "campaign:camp_a",
@@ -2026,6 +2115,16 @@ describe("Ads Change Sheet & Analytics separation", () => {
           liveVerifiedValue: "$50.00/day",
           previousValueSnapshot: "$0/day",
         }),
+        Story.then(
+          accountRef,
+          new AdAccountChangeSettled({
+            adAccountId,
+            budgetChanged: true,
+            changeId: propA,
+            targetRef: "campaign:camp_a",
+            workspaceId: ws,
+          }),
+        ),
         Story.then(
           AdChangeProposal.ref(propA),
           new AdChangeVerified({
@@ -2114,6 +2213,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
           new AdAccountCommittedSpendUpdated({
             adAccountId,
             budgetChange: { budgetRef: "campaign:camp_b", previousDailyBudgetCents: 5000 },
+            changeId: propB,
             committedDailyBudgetCents: 10_000,
             targetDailyBudgetCents: 5000,
             targetRef: "campaign:camp_b",
@@ -2136,6 +2236,16 @@ describe("Ads Change Sheet & Analytics separation", () => {
           previousValueSnapshot: "$0/day",
         }),
         Story.then(
+          accountRef,
+          new AdAccountChangeSettled({
+            adAccountId,
+            budgetChanged: true,
+            changeId: propB,
+            targetRef: "campaign:camp_b",
+            workspaceId: ws,
+          }),
+        ),
+        Story.then(
           AdChangeProposal.ref(propB),
           new AdChangeVerified({
             adAccountId,
@@ -2147,13 +2257,13 @@ describe("Ads Change Sheet & Analytics separation", () => {
           }),
         ),
         ...expectAdWebhooks(propB, 4, ws),
-        // Stale SyncAdAccountMonthSpend reporting activeDailyBudgetCents=2000 MUST clamp to 10_000
+        // A sync that read 2000 before these changes were over MUST NOT replace the 10_000
         Story.provide(CurrentActor, system("metrics")),
         Story.when(
           new SyncAdAccountMonthSpend({
-            activeDailyBudgetCents: 2000,
             adAccountId,
             currentMonthSpendCents: 15_000,
+            running: staleRead,
             workspaceId: ws,
           }),
         ),
@@ -2163,6 +2273,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
             activeDailyBudgetCents: 10_000,
             adAccountId,
             currentMonthSpendCents: 15_000,
+            running: staleRead,
             workspaceId: ws,
           }),
         ),
@@ -2247,6 +2358,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
           new AdAccountCommittedSpendUpdated({
             adAccountId,
             budgetChange: { budgetRef: "campaign:camp_c", previousDailyBudgetCents: 4000 },
+            changeId: propFail,
             committedDailyBudgetCents: 14_000,
             targetDailyBudgetCents: 4000,
             targetRef: "campaign:camp_c",
@@ -2267,6 +2379,15 @@ describe("Ads Change Sheet & Analytics separation", () => {
         Story.fail(
           AdExecutor.applyAndVerify,
           new AdExecutionError({ reason: "Google Ads API rejected campaign budget" }),
+        ),
+        Story.then(
+          accountRef,
+          new AdAccountChangeSettled({
+            adAccountId,
+            changeId: propFail,
+            targetRef: "campaign:camp_c",
+            workspaceId: ws,
+          }),
         ),
         Story.then(
           AdChangeProposal.ref(propFail),
@@ -2490,6 +2611,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
           accountRef,
           new AdAccountCommittedSpendUpdated({
             adAccountId,
+            changeId: propPauseZeroCap,
             committedDailyBudgetCents: 5000,
             targetDailyBudgetCents: 0,
             targetRef: "campaign:camp_a",
@@ -2511,6 +2633,16 @@ describe("Ads Change Sheet & Analytics separation", () => {
           liveVerifiedValue: "PAUSED",
           previousValueSnapshot: "ACTIVE",
         }),
+        Story.then(
+          accountRef,
+          new AdAccountChangeSettled({
+            adAccountId,
+            budgetChanged: true,
+            changeId: propPauseZeroCap,
+            targetRef: "campaign:camp_a",
+            workspaceId: ws,
+          }),
+        ),
         Story.then(
           AdChangeProposal.ref(propPauseZeroCap),
           new AdChangeVerified({
@@ -2792,6 +2924,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
           new AdAccountCommittedSpendUpdated({
             adAccountId,
             budgetChange: { budgetRef: "camp_tokyo_1", previousDailyBudgetCents: 5000 },
+            changeId: proposalId,
             committedDailyBudgetCents: 5000,
             targetDailyBudgetCents: 5000,
             targetRef: "camp_tokyo_1",
@@ -2813,6 +2946,16 @@ describe("Ads Change Sheet & Analytics separation", () => {
           liveVerifiedValue: "5000",
           previousValueSnapshot: "3000",
         }),
+        Story.then(
+          accountRef,
+          new AdAccountChangeSettled({
+            adAccountId,
+            budgetChanged: true,
+            changeId: proposalId,
+            targetRef: "camp_tokyo_1",
+            workspaceId: ws,
+          }),
+        ),
         Story.then(
           proposalRef,
           new AdChangeVerified({
@@ -2927,6 +3070,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
           new AdChangeRollbackRequested({
             adAccountId,
             commitmentRef: "campaign:camp_eu_1",
+            currentDailyBudgetCents: 7500,
             expectedTargetDailyBudgetCents: 7500,
             field: "dailyBudgetCents",
             kind: "updateBudget",
@@ -2947,12 +3091,14 @@ describe("Ads Change Sheet & Analytics separation", () => {
           new AdAccountCommittedSpendUpdated({
             adAccountId,
             budgetChange: { budgetRef: "campaign:camp_eu_1", previousDailyBudgetCents: 7500 },
+            changeId: rollbackChangeId(proposalId),
             committedDailyBudgetCents: 7500,
             targetDailyBudgetCents: 7500,
             targetRef: "campaign:camp_eu_1",
             workspaceId: ws,
           }),
         ),
+        ...expectRollbackStart(proposalId, "campaign:camp_eu_1", 7500),
         Story.call(AdExecutor.rollbackChange, {
           adAccountId,
           field: "dailyBudgetCents",
@@ -2991,6 +3137,15 @@ describe("Ads Change Sheet & Analytics separation", () => {
         Story.fail(
           AdExecutor.rollbackChange,
           new AdExecutionError({ reason: "Meta API 503 outage" }),
+        ),
+        Story.then(
+          accountRef,
+          new AdAccountChangeSettled({
+            adAccountId,
+            changeId: rollbackChangeId(proposalId),
+            targetRef: "campaign:camp_eu_1",
+            workspaceId: ws,
+          }),
         ),
         Story.then(
           proposalRef,
@@ -3015,6 +3170,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
           new AdChangeRollbackRequested({
             adAccountId,
             commitmentRef: "campaign:camp_eu_1",
+            currentDailyBudgetCents: 7500,
             expectedTargetDailyBudgetCents: 7500,
             field: "dailyBudgetCents",
             kind: "updateBudget",
@@ -3035,12 +3191,14 @@ describe("Ads Change Sheet & Analytics separation", () => {
           new AdAccountCommittedSpendUpdated({
             adAccountId,
             budgetChange: { budgetRef: "campaign:camp_eu_1", previousDailyBudgetCents: 7500 },
+            changeId: rollbackChangeId(proposalId),
             committedDailyBudgetCents: 7500,
             targetDailyBudgetCents: 7500,
             targetRef: "campaign:camp_eu_1",
             workspaceId: ws,
           }),
         ),
+        ...expectRollbackStart(proposalId, "campaign:camp_eu_1", 7500),
         Story.call(AdExecutor.rollbackChange, {
           adAccountId,
           field: "dailyBudgetCents",
@@ -3051,6 +3209,16 @@ describe("Ads Change Sheet & Analytics separation", () => {
           workspaceId: ws,
         }),
         Story.succeed(AdExecutor.rollbackChange, { reverted: true }),
+        Story.then(
+          accountRef,
+          new AdAccountChangeSettled({
+            adAccountId,
+            budgetChanged: true,
+            changeId: rollbackChangeId(proposalId),
+            targetRef: "campaign:camp_eu_1",
+            workspaceId: ws,
+          }),
+        ),
         Story.then(
           proposalRef,
           new AdChangeRolledBack({

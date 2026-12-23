@@ -29,6 +29,7 @@ import {
   requireApprovedCurrentBudget,
   requireRollbackWithinLimit,
   runAdDistilled,
+  runningBudgetsOf,
 } from "./AdAdapter.ts";
 
 export const X_ADS_BASE = XAdsCredentials.DEFAULT_API_BASE_URL;
@@ -530,7 +531,7 @@ export const makeXAdsAdapter = (
       );
     }, Effect.tapError(recordAdAdapterErrorMetric)),
 
-    fetchActiveDailyBudget: Effect.fn(function* (credentials) {
+    fetchRunningBudgets: Effect.fn(function* (credentials) {
       const credsLayer = yield* buildCredentialsLayer(credentials.accessToken);
       const currency = yield* requireAdCurrency("x", credentials.currency);
       const pages = yield* listCampaigns
@@ -541,14 +542,19 @@ export const makeXAdsAdapter = (
           Effect.provideService(HttpClient.HttpClient, httpClient),
           Effect.mapError((err) => classifyAdAdapterError("x", err)),
         );
-      let total = 0;
-      for (const campaign of pages.flatMap((page) => page.data ?? [])) {
-        if (campaign.entity_status === "ACTIVE") {
-          total += microsToMinorUnits(campaign.daily_budget_amount_local_micro ?? 0, currency);
-        }
-      }
 
-      return total;
+      return runningBudgetsOf(
+        pages
+          .flatMap((page) => page.data ?? [])
+          .filter((campaign) => campaign.entity_status === "ACTIVE")
+          .map((campaign) => ({
+            dailyBudgetCents: microsToMinorUnits(
+              campaign.daily_budget_amount_local_micro ?? 0,
+              currency,
+            ),
+            targetRef: campaign.id ?? "unknown",
+          })),
+      );
     }, Effect.tapError(recordAdAdapterErrorMetric)),
 
     fetchAccountCurrency: Effect.fn(function* (credentials) {

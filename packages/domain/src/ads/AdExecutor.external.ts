@@ -6,7 +6,11 @@ import * as Schema from "effect/Schema";
 export class AdExecutionError extends Schema.TaggedError<
   AdExecutionError,
   { readonly brand: unique symbol }
->()("AdExecutionError", { reason: Schema.String }) {}
+>()("AdExecutionError", {
+  /** Set only when it is certain that the ad network was left as it was. */
+  nothingWritten: Schema.optionalKey(Schema.Literal(true)),
+  reason: Schema.String,
+}) {}
 
 /** External Meta & Google Ads mutation executor with live post-write verification and 1-click rollback. */
 export class AdExecutor extends Domain.ExternalSystem("AdExecutor", {

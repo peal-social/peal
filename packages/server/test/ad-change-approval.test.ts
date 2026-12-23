@@ -117,7 +117,7 @@ const makeHarness = () =>
         }),
       );
 
-    return { call, dispose, executor, handler, mailer };
+    return { call, dispose, executor, handler, mailer, platformStore };
   }).pipe(
     Effect.provide([
       AuthServiceMemory,
@@ -277,6 +277,36 @@ describe("ad change approval over HTTP", () => {
       expect(over.status).toBeGreaterThanOrEqual(400);
       expect(over.body).toContain("AdBudgetChangeLimitExceeded");
       expect((await approve("prop_within", 11_000)).status).toBe(200);
+    }));
+
+  test("limits saved before the ad account enforced them survive a change to the caps alone", () =>
+    withHarness(async (harness) => {
+      const saved = { learningPhaseWarnDeltaPct: 15, max24hBudgetDeltaPct: 10 };
+      await Effect.runPromise(
+        harness.platformStore.upsertAdAccountSafety(workspaceId, {
+          ...saved,
+          adAccountId: "ad_approval",
+          currency: "EUR",
+          dailyBudgetCapMinorUnits: 5000,
+          enableWrites: true,
+          maxCampaignsCreatedPer24h: 3,
+          monthlySpendCeilingMinorUnits: 50_000,
+          status: "writesApproved",
+        }),
+      );
+
+      const configured = await configure(harness, { maxCampaignsCreatedPer24h: 4 });
+      expect(await configured.json()).toMatchObject({
+        data: { ...saved, maxCampaignsCreatedPer24h: 4 },
+      });
+      // The ad account enforces them from now on, without waiting for a metrics sync.
+      await proposeThroughDomain(harness, "prop_over", 11_100);
+      await waitForCurrentBudget(harness.handler, sheetUrl("prop_over"), OWNER);
+      const approval = await harness.call("/v1/ads/change-sheets/prop_over/approve", OWNER, {
+        expectedDailyBudgetMinorUnits: 11_100,
+      });
+      expect(approval.status).toBeGreaterThanOrEqual(400);
+      expect(await Effect.runPromise(harness.executor.getExecutions())).toEqual([]);
     }));
 
   test("the owner email names the real amount, the target, and who asked", () =>

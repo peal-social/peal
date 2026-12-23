@@ -72,7 +72,7 @@ interface FakeCampaign {
 export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
   const network = new Map<string, FakeCampaign>(Object.entries(campaigns));
   const applied: string[] = [];
-  const hooks = { failReads: false };
+  const hooks = { failAfterWrite: false, failReads: false };
   let nowMs = Date.UTC(2026, 11, 21, 9);
   let created = 0;
 
@@ -101,9 +101,15 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
               args.currentDailyBudgetCents !== undefined &&
               args.currentDailyBudgetCents !== previous
             ) {
-              return yield* new AdExecutionError({ reason: "The live budget changed" });
+              return yield* new AdExecutionError({
+                nothingWritten: true,
+                reason: "The live budget changed",
+              });
             }
             campaign.dailyBudgetCents = args.proposedDailyBudgetCents;
+            if (hooks.failAfterWrite) {
+              return yield* new AdExecutionError({ reason: "The network did not answer" });
+            }
 
             return {
               liveVerifiedValue: String(args.proposedDailyBudgetCents),
@@ -133,15 +139,28 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
           };
         }),
       rollbackChange: (args) =>
-        Effect.sync(() => {
+        Effect.gen(function* () {
           const campaign = network.get(args.targetRef);
+          if (args.previousValueSnapshot.startsWith("delete:")) {
+            network.delete(args.previousValueSnapshot.slice("delete:".length));
+
+            return { reverted: true };
+          }
           if (campaign === undefined) {
             return { reverted: true };
+          }
+          const allowed = args.maxDailyBudgetCents ?? Number.POSITIVE_INFINITY;
+          const restored = Number(args.previousValueSnapshot);
+          if (
+            (args.previousValueSnapshot === "ACTIVE" && campaign.dailyBudgetCents > allowed) ||
+            restored > allowed
+          ) {
+            return yield* new AdExecutionError({ reason: "Above the budget allowed" });
           }
           if (args.previousValueSnapshot === "ACTIVE" || args.previousValueSnapshot === "PAUSED") {
             campaign.active = args.previousValueSnapshot === "ACTIVE";
           } else {
-            campaign.dailyBudgetCents = Number(args.previousValueSnapshot);
+            campaign.dailyBudgetCents = restored;
           }
 
           return { reverted: true };
@@ -213,16 +232,49 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
       yield* settle;
     });
 
-  const syncSpend = (input: {
-    readonly activeDailyBudgetCents?: number;
-    readonly currentMonthSpendCents: number;
+  /** Every budget the pretend network spends now, a shared one once. */
+  const readRunning = () => {
+    const running = [...network].filter(
+      ([, campaign]) => campaign.active && campaign.dailyBudgetCents > 0,
+    );
+    const budgets = new Map(
+      running.map(([id, { budgetRef = id, dailyBudgetCents }]) => {
+        const shared = running.filter(([, other]) => other.budgetRef === budgetRef).length > 1;
+
+        return [budgetRef, { dailyBudgetCents, targetRef: shared ? budgetRef : id }] as const;
+      }),
+    );
+
+    return { budgets: [...budgets.values()], readAtMs: nowMs };
+  };
+
+  /** One metrics sync, a minute after whatever happened before it. */
+  const sync = (options?: {
+    readonly currentMonthSpendCents?: number;
+    /** What an earlier `readRunning` saw, for a sync that was slow to arrive. */
+    readonly running?: ReturnType<typeof readRunning>;
   }) =>
     Effect.gen(function* () {
+      nowMs += 60_000;
       const accounts = yield* AdAccount;
       yield* accounts
-        .send(new SyncAdAccountMonthSpend({ adAccountId, workspaceId, ...input }))
+        .send(
+          new SyncAdAccountMonthSpend({
+            adAccountId,
+            currentMonthSpendCents: options?.currentMonthSpendCents ?? 0,
+            running: options?.running ?? readRunning(),
+            workspaceId,
+          }),
+        )
         .pipe(as(system("metrics-sync")));
       yield* settle;
+    });
+
+  /** Changes a campaign on the network without Peal knowing. */
+  const outsidePeal = (id: string, campaign: Partial<FakeCampaign>) =>
+    Effect.sync(() => {
+      const known = network.get(id) ?? { active: false, dailyBudgetCents: 0 };
+      network.set(id, { ...known, ...campaign });
     });
 
   const propose = (input: {
@@ -325,10 +377,12 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
     hooks,
     layer,
     network,
+    outsidePeal,
     propose,
+    readRunning,
     rollback,
     settle,
-    syncSpend,
+    sync,
     view,
   };
 };

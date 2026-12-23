@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import type { RunningDailyBudget } from "@peal/domain";
 import { ConfigureAdAccountWrites, ConnectAdAccount, PealApi } from "@peal/domain";
 import { AdAccountId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import * as Effect from "effect/Effect";
@@ -31,9 +32,15 @@ const unused = Effect.fail(
   new AdAdapterError({ kind: "unknown", network: "meta", reason: "unused" }),
 );
 
+const running = (
+  dailyBudgetCents: number,
+): Effect.Effect<readonly RunningDailyBudget[], AdAdapterError> =>
+  Effect.succeed([{ dailyBudgetCents, targetRef: "camp_running" }]);
+
 const makeWorld = () => {
   const network = {
-    runningBudgets: Effect.succeed(80_000) as Effect.Effect<number, AdAdapterError>,
+    campaigns: Effect.succeed([]) as ReturnType<AdNetworkAdapter["fetchCampaignSnapshots"]>,
+    runningBudgets: running(80_000),
   };
   const runtime = makePealRuntimeInMemory({ manual: true });
   const base = Layer.mergeAll(
@@ -55,8 +62,8 @@ const makeWorld = () => {
   ).pipe(Layer.provide(base));
   const adapter: AdNetworkAdapter = {
     applyAndVerify: () => unused,
-    fetchActiveDailyBudget: () => Effect.suspend(() => network.runningBudgets),
-    fetchCampaignSnapshots: () => Effect.succeed([]),
+    fetchRunningBudgets: () => Effect.suspend(() => network.runningBudgets),
+    fetchCampaignSnapshots: () => Effect.suspend(() => network.campaigns),
     network: "meta",
     readCampaignBudget: () => unused,
     rollbackChange: () => unused,
@@ -135,7 +142,7 @@ describe("metrics sync of ad accounts", () => {
         world.network.runningBudgets = unused;
         expect((yield* world.syncAndRead)?.committedDailyBudgetCents).toBe(80_000);
 
-        world.network.runningBudgets = Effect.succeed(30_000);
+        world.network.runningBudgets = running(30_000);
         expect((yield* world.syncAndRead)?.committedDailyBudgetCents).toBe(30_000);
       }).pipe(Effect.provide(world.layer)),
     );
@@ -160,6 +167,8 @@ describe("metrics sync of ad accounts", () => {
           status: "connectedReadOnly",
         });
 
+        // Even when nothing can be read from the network.
+        world.network.campaigns = unused;
         const adopted = yield* world.syncAndRead;
         expect(adopted?.changeLimits).toMatchObject({
           max24hBudgetDeltaPct: 15,

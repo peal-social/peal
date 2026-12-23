@@ -14,6 +14,7 @@ import * as Schema from "effect/Schema";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
+import type { AdAdapterError } from "./ads/AdAdapter.ts";
 import { AdAdapterRegistry, AdCredentialStore } from "./ads/AdAdapter.ts";
 import { makeGoogleAdsAdapter } from "./ads/GoogleAdsAdapter.ts";
 import { makeMetaAdsAdapter } from "./ads/MetaAdsAdapter.ts";
@@ -139,6 +140,12 @@ export const AdAdapterRegistryLive: Layer.Layer<AdAdapterRegistry, never, HttpCl
     }),
   );
 
+const toExecutionError = (err: AdAdapterError | AdExecutionError): AdExecutionError =>
+  new AdExecutionError({
+    ...(err.nothingWritten === true ? { nothingWritten: true as const } : {}),
+    reason: err.reason,
+  });
+
 /**
  * Live domain `AdExecutor` ExternalSystem wired to `MetaAdsAdapter` and `GoogleAdsAdapter`.
  */
@@ -155,6 +162,7 @@ export const AdExecutorLive = AdExecutor.toLayer(
         Effect.mapError(
           () =>
             new AdExecutionError({
+              nothingWritten: true,
               reason: "Could not check the workspace plan. Nothing was sent.",
             }),
         ),
@@ -166,6 +174,7 @@ export const AdExecutorLive = AdExecutor.toLayer(
             ? Effect.void
             : Effect.fail(
                 new AdExecutionError({
+                  nothingWritten: true,
                   reason: "The workspace plan no longer includes ad changes.",
                 }),
               );
@@ -173,65 +182,56 @@ export const AdExecutorLive = AdExecutor.toLayer(
       );
 
     return {
-      applyAndVerify: Effect.fn(
-        function* (args) {
-          yield* requireAdWritesInPlan(args.workspaceId);
-          const credentials = yield* credentialsStore.resolve(args.adAccountId, {
-            network: args.network,
-            workspaceId: args.workspaceId,
-          });
-          const adapter = registry.get(args.network);
-          const result = yield* adapter.applyAndVerify({
-            credentials,
-            ...(args.currentDailyBudgetCents !== undefined
-              ? { currentDailyBudgetCents: args.currentDailyBudgetCents }
-              : {}),
-            field: args.field,
-            kind: args.kind,
-            proposedDailyBudgetCents: args.proposedDailyBudgetCents,
-            proposedValue: args.proposedValue,
-            targetRef: args.targetRef,
-          });
+      applyAndVerify: Effect.fn(function* (args) {
+        yield* requireAdWritesInPlan(args.workspaceId);
+        const credentials = yield* credentialsStore.resolve(args.adAccountId, {
+          network: args.network,
+          workspaceId: args.workspaceId,
+        });
+        const adapter = registry.get(args.network);
+        const result = yield* adapter.applyAndVerify({
+          credentials,
+          ...(args.currentDailyBudgetCents !== undefined
+            ? { currentDailyBudgetCents: args.currentDailyBudgetCents }
+            : {}),
+          field: args.field,
+          kind: args.kind,
+          proposedDailyBudgetCents: args.proposedDailyBudgetCents,
+          proposedValue: args.proposedValue,
+          targetRef: args.targetRef,
+        });
 
-          return result;
-        },
-        Effect.mapError((err) => new AdExecutionError({ reason: err.reason })),
-      ),
-      readCampaignBudget: Effect.fn(
-        function* (args) {
-          const credentials = yield* credentialsStore.resolve(args.adAccountId, {
-            network: args.network,
-            workspaceId: args.workspaceId,
-          });
+        return result;
+      }, Effect.mapError(toExecutionError)),
+      readCampaignBudget: Effect.fn(function* (args) {
+        const credentials = yield* credentialsStore.resolve(args.adAccountId, {
+          network: args.network,
+          workspaceId: args.workspaceId,
+        });
 
-          return yield* registry
-            .get(args.network)
-            .readCampaignBudget({ credentials, targetRef: args.targetRef });
-        },
-        Effect.mapError((err) => new AdExecutionError({ reason: err.reason })),
-      ),
-      rollbackChange: Effect.fn(
-        function* (args) {
-          yield* requireAdWritesInPlan(args.workspaceId);
-          const credentials = yield* credentialsStore.resolve(args.adAccountId, {
-            network: args.network,
-            workspaceId: args.workspaceId,
-          });
-          const adapter = registry.get(args.network);
-          const result = yield* adapter.rollbackChange({
-            credentials,
-            field: args.field,
-            ...(args.maxDailyBudgetCents !== undefined
-              ? { maxDailyBudgetCents: args.maxDailyBudgetCents }
-              : {}),
-            previousValueSnapshot: args.previousValueSnapshot,
-            targetRef: args.targetRef,
-          });
+        return yield* registry
+          .get(args.network)
+          .readCampaignBudget({ credentials, targetRef: args.targetRef });
+      }, Effect.mapError(toExecutionError)),
+      rollbackChange: Effect.fn(function* (args) {
+        yield* requireAdWritesInPlan(args.workspaceId);
+        const credentials = yield* credentialsStore.resolve(args.adAccountId, {
+          network: args.network,
+          workspaceId: args.workspaceId,
+        });
+        const adapter = registry.get(args.network);
+        const result = yield* adapter.rollbackChange({
+          credentials,
+          field: args.field,
+          ...(args.maxDailyBudgetCents !== undefined
+            ? { maxDailyBudgetCents: args.maxDailyBudgetCents }
+            : {}),
+          previousValueSnapshot: args.previousValueSnapshot,
+          targetRef: args.targetRef,
+        });
 
-          return result;
-        },
-        Effect.mapError((err) => new AdExecutionError({ reason: err.reason })),
-      ),
+        return result;
+      }, Effect.mapError(toExecutionError)),
     };
   }),
 );
