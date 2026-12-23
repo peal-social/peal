@@ -1,7 +1,9 @@
 ---
 import type { PealIconName } from "@peal/ui/tokens";
 
+import type { BrandLogoId } from "@peal/ui/icons";
 import AsciiField from "../primitives/ascii-field.astro";
+import BrandLogo from "../primitives/brand-logo.astro";
 import ButtonLink from "../primitives/button-link.astro";
 import Icon from "../primitives/icon.astro";
 
@@ -12,7 +14,7 @@ interface HeroAction {
 }
 
 export interface HeroProofItem {
-  icon: PealIconName;
+  icon: PealIconName | { readonly logo: BrandLogoId };
   label: string;
 }
 
@@ -160,7 +162,11 @@ const proofCells = proofItems.map((item, idx) => {
       <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">
         {proofCells.map((cell) => (
           <div title={cell.label} class={cell.cellClass}>
-            <Icon name={cell.icon} size={22} class="text-foreground" />
+            {typeof cell.icon === "string" ? (
+              <Icon name={cell.icon} size={22} class="text-foreground" />
+            ) : (
+              <BrandLogo logo={cell.icon.logo} size={22} class="text-foreground" />
+            )}
             <span class="text-muted-foreground font-mono text-[11px] leading-none tracking-[-0.02em]">
               {cell.label}
             </span>

@@ -1,5 +1,7 @@
 ---
+import type { BrandLogoId } from "@peal/ui/icons";
 import AsciiArt from "../primitives/ascii-art.astro";
+import BrandLogo from "../primitives/brand-logo.astro";
 import SectionFrame from "./section-frame.astro";
 import SectionHeader from "./section-header.astro";
 
@@ -7,6 +9,7 @@ export interface PlatformMatrixItem {
   art: string;
   description: string;
   href: string;
+  logo: BrandLogoId;
   title: string;
 }
 
@@ -52,7 +55,8 @@ const cellClass =
             class="mx-auto"
           />
           <div class="space-y-1.5">
-            <h3 class="text-foreground group-hover:text-peal-blue-accent text-[17px] leading-[1.3] font-medium tracking-[-0.02em] transition-colors duration-150">
+            <h3 class="text-foreground group-hover:text-peal-blue-accent flex items-center gap-2 text-[17px] leading-[1.3] font-medium tracking-[-0.02em] transition-colors duration-150">
+              <BrandLogo logo={item.logo} />
               {item.title}
             </h3>
             <p class="text-muted-foreground text-[14px] leading-[1.45] tracking-[-0.015em]">
@@ -72,7 +76,8 @@ const cellClass =
           >
             <AsciiArt art={item.art} size="clamp(3px, 0.8vw, 4px)" />
             <div class="space-y-1.5">
-              <h3 class="text-foreground group-hover:text-peal-blue-accent text-[17px] leading-[1.3] font-medium tracking-[-0.02em] transition-colors duration-150">
+              <h3 class="text-foreground group-hover:text-peal-blue-accent flex items-center gap-2 text-[17px] leading-[1.3] font-medium tracking-[-0.02em] transition-colors duration-150">
+                <BrandLogo logo={item.logo} />
                 {item.title}
               </h3>
               <p class="text-muted-foreground max-w-[320px] text-[14px] leading-[1.45] tracking-[-0.015em]">

@@ -111,7 +111,7 @@ describe("Flat USD pricing and role permissions", () => {
 
     expect(planRateCard.agency.monthlyPriceUsdCents).toBe(4900);
     expect(planRateCard.agency.maxSocialAccounts).toBe(30);
-    expect(planRateCard.agency.unlimitedWeeklyReviewLinks).toBe(true);
+    expect(Object.values(planRateCard).every((plan) => plan.unlimitedWeeklyReviewLinks)).toBe(true);
     expect(planRateCard.agency.clientConnectLinksIncluded).toBe(true);
 
     expect(planRateCard.scale.monthlyPriceUsdCents).toBe(9900);

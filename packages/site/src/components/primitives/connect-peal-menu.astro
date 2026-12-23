@@ -1,4 +1,6 @@
 ---
+import type { BrandLogoId } from "@peal/ui/icons";
+import BrandLogo from "./brand-logo.astro";
 import Icon from "./icon.astro";
 
 const MCP_URL = "https://api.peal.social/api/mcp";
@@ -18,8 +20,8 @@ interface AgentConnectItem {
   readonly copyText: string;
   readonly description: string;
   readonly href: string;
-  readonly id: "claude" | "codex" | "cursor" | "vscode";
   readonly label: string;
+  readonly logo: BrandLogoId;
 }
 
 const agentItems: readonly AgentConnectItem[] = [
@@ -28,7 +30,7 @@ const agentItems: readonly AgentConnectItem[] = [
     copyText: `claude mcp add --transport http peal ${MCP_URL}`,
     description: "Run one command in your terminal",
     href: "/docs/mcp#claude-code",
-    id: "claude",
+    logo: "claude",
     label: "Claude Code",
   },
   {
@@ -36,7 +38,7 @@ const agentItems: readonly AgentConnectItem[] = [
     copyText: MCP_URL,
     description: "Opens Cursor and adds Peal",
     href: cursorDeeplink,
-    id: "cursor",
+    logo: "cursor",
     label: "Cursor",
   },
   {
@@ -44,7 +46,7 @@ const agentItems: readonly AgentConnectItem[] = [
     copyText: MCP_URL,
     description: "Add two lines to your config",
     href: "/docs/mcp#codex",
-    id: "codex",
+    logo: "openai",
     label: "Codex",
   },
   {
@@ -52,7 +54,7 @@ const agentItems: readonly AgentConnectItem[] = [
     copyText: MCP_URL,
     description: "Opens VS Code and adds Peal",
     href: vscodeDeeplink,
-    id: "vscode",
+    logo: "vscode",
     label: "VS Code",
   },
 ];
@@ -70,19 +72,13 @@ const agentItems: readonly AgentConnectItem[] = [
     <!-- Stacked AI agent micro-logos on trigger (Claude, Cursor, Codex) -->
     <span aria-hidden="true" class="flex items-center -space-x-1.5">
       <span class="border-border bg-background inline-flex size-[22px] items-center justify-center rounded-full border text-[#d97757]">
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M12 1.5l1.6 7.1 5.9-4.2-4.2 5.9 7.2 1.7-7.2 1.7 4.2 5.9-5.9-4.2-1.6 7.1-1.6-7.1-5.9 4.2 4.2-5.9L1.5 12l7.2-1.7-4.2-5.9 5.9 4.2z" />
-        </svg>
+        <BrandLogo logo="claude" size={12} />
       </span>
       <span class="border-border bg-background text-foreground inline-flex size-[22px] items-center justify-center rounded-full border">
-        <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M12 1.75L21.25 7v10L12 22.25 2.75 17V7L12 1.75zm0 2.3L5.2 7.9l6.8 3.85 6.8-3.85L12 4.05zm7.25 5.4l-6.35 3.6v7.1l6.35-3.6v-7.1z" />
-        </svg>
+        <BrandLogo logo="cursor" size={12} />
       </span>
       <span class="border-border bg-background text-foreground inline-flex size-[22px] items-center justify-center rounded-full border">
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M22.28 9.82a5.98 5.98 0 0 0-.52-4.91 6.05 6.05 0 0 0-6.51-2.9A6.07 6.07 0 0 0 4.98 4.18a5.98 5.98 0 0 0-4 2.9 6.05 6.05 0 0 0 .74 7.1 5.98 5.98 0 0 0 .51 4.91 6.05 6.05 0 0 0 6.51 2.9A5.98 5.98 0 0 0 13.26 24a6.06 6.06 0 0 0 5.77-4.21 5.99 5.99 0 0 0 4-2.9 6.06 6.06 0 0 0-.75-7.07zm-9.02 12.61a4.48 4.48 0 0 1-2.88-1.04l.14-.08 4.78-2.76a.8.8 0 0 0 .39-.68v-6.74l2.02 1.17a.07.07 0 0 1 .04.05v5.58a4.5 4.5 0 0 1-4.49 4.5zM3.6 18.3a4.47 4.47 0 0 1-.54-3.01l.14.08 4.78 2.76a.77.77 0 0 0 .78 0l5.84-3.37v2.33a.08.08 0 0 1-.03.06l-4.84 2.79a4.5 4.5 0 0 1-6.13-1.64zM2.34 7.9a4.49 4.49 0 0 1 2.37-1.97V11.6a.77.77 0 0 0 .39.68l5.81 3.35-2.02 1.17a.08.08 0 0 1-.07 0L3.99 14a4.5 4.5 0 0 1-1.65-6.1zm16.6 3.86l-5.84-3.37 2.02-1.17a.08.08 0 0 1 .07 0l4.83 2.79a4.5 4.5 0 0 1-.68 8.11V12.44a.79.79 0 0 0-.4-.68zm2.01-3.02l-.14-.09-4.77-2.78a.78.78 0 0 0-.79 0L9.41 9.23V6.9a.07.07 0 0 1 .03-.06l4.83-2.79a4.5 4.5 0 0 1 6.68 4.69zM8.31 12.86l-2.02-1.16a.08.08 0 0 1-.04-.06V6.07a4.5 4.5 0 0 1 7.38-3.45l-.14.08-4.78 2.76a.8.8 0 0 0-.39.68zm1.1-2.37l2.6-1.5 2.6 1.5v3l-2.6 1.5-2.6-1.5z" />
-        </svg>
+        <BrandLogo logo="openai" size={12} />
       </span>
     </span>
     <span>Connect your agent</span>
@@ -114,43 +110,11 @@ const agentItems: readonly AgentConnectItem[] = [
             class="focus-visible:ring-peal-blue-accent flex min-w-0 flex-1 items-center gap-2.5 rounded-[6px] focus-visible:ring-2 focus-visible:outline-none"
           >
             <span class="border-border bg-background inline-flex size-7 shrink-0 items-center justify-center rounded-[7px] border">
-              {item.id === "claude" && (
-                <svg
-                  width="15"
-                  height="15"
-                  viewBox="0 0 24 24"
-                  fill="currentColor"
-                  aria-hidden="true"
-                  class="text-[#d97757]"
-                >
-                  <path d="M12 1.5l1.6 7.1 5.9-4.2-4.2 5.9 7.2 1.7-7.2 1.7 4.2 5.9-5.9-4.2-1.6 7.1-1.6-7.1-5.9 4.2 4.2-5.9L1.5 12l7.2-1.7-4.2-5.9 5.9 4.2z" />
-                </svg>
-              )}
-              {item.id === "cursor" && (
-                <svg
-                  width="14"
-                  height="14"
-                  viewBox="0 0 24 24"
-                  fill="currentColor"
-                  aria-hidden="true"
-                  class="text-foreground"
-                >
-                  <path d="M12 1.75L21.25 7v10L12 22.25 2.75 17V7L12 1.75zm0 2.3L5.2 7.9l6.8 3.85 6.8-3.85L12 4.05zm7.25 5.4l-6.35 3.6v7.1l6.35-3.6v-7.1z" />
-                </svg>
-              )}
-              {item.id === "codex" && (
-                <svg
-                  width="15"
-                  height="15"
-                  viewBox="0 0 24 24"
-                  fill="currentColor"
-                  aria-hidden="true"
-                  class="text-foreground"
-                >
-                  <path d="M22.28 9.82a5.98 5.98 0 0 0-.52-4.91 6.05 6.05 0 0 0-6.51-2.9A6.07 6.07 0 0 0 4.98 4.18a5.98 5.98 0 0 0-4 2.9 6.05 6.05 0 0 0 .74 7.1 5.98 5.98 0 0 0 .51 4.91 6.05 6.05 0 0 0 6.51 2.9A5.98 5.98 0 0 0 13.26 24a6.06 6.06 0 0 0 5.77-4.21 5.99 5.99 0 0 0 4-2.9 6.06 6.06 0 0 0-.75-7.07zm-9.02 12.61a4.48 4.48 0 0 1-2.88-1.04l.14-.08 4.78-2.76a.8.8 0 0 0 .39-.68v-6.74l2.02 1.17a.07.07 0 0 1 .04.05v5.58a4.5 4.5 0 0 1-4.49 4.5zM3.6 18.3a4.47 4.47 0 0 1-.54-3.01l.14.08 4.78 2.76a.77.77 0 0 0 .78 0l5.84-3.37v2.33a.08.08 0 0 1-.03.06l-4.84 2.79a4.5 4.5 0 0 1-6.13-1.64zM2.34 7.9a4.49 4.49 0 0 1 2.37-1.97V11.6a.77.77 0 0 0 .39.68l5.81 3.35-2.02 1.17a.08.08 0 0 1-.07 0L3.99 14a4.5 4.5 0 0 1-1.65-6.1zm16.6 3.86l-5.84-3.37 2.02-1.17a.08.08 0 0 1 .07 0l4.83 2.79a4.5 4.5 0 0 1-.68 8.11V12.44a.79.79 0 0 0-.4-.68zm2.01-3.02l-.14-.09-4.77-2.78a.78.78 0 0 0-.79 0L9.41 9.23V6.9a.07.07 0 0 1 .03-.06l4.83-2.79a4.5 4.5 0 0 1 6.68 4.69zM8.31 12.86l-2.02-1.16a.08.08 0 0 1-.04-.06V6.07a4.5 4.5 0 0 1 7.38-3.45l-.14.08-4.78 2.76a.8.8 0 0 0-.39.68zm1.1-2.37l2.6-1.5 2.6 1.5v3l-2.6 1.5-2.6-1.5z" />
-                </svg>
-              )}
-              {item.id === "vscode" && <Icon name="code" size={14} />}
+              <BrandLogo
+                logo={item.logo}
+                size={15}
+                class={item.logo === "claude" ? "text-[#d97757]" : undefined}
+              />
             </span>
 
             <span class="min-w-0 flex-1">

@@ -47,11 +47,11 @@ const signUpHref = "https://app.peal.social/onboarding/welcome";
 
 const proofItems: readonly HeroProofItem[] = [
   { icon: "globe", label: "8 networks" },
-  { icon: "megaphone", label: "Meta Ads" },
-  { icon: "search", label: "Google Ads" },
+  { icon: { logo: "meta" }, label: "Meta Ads" },
+  { icon: { logo: "google-ads" }, label: "Google Ads" },
   { icon: "bot", label: "MCP server" },
   { icon: "code", label: "API and SDKs" },
-  { icon: "gitBranch", label: "Open source" },
+  { icon: { logo: "github" }, label: "Open source" },
 ];
 
 const stats: readonly StatItem[] = [
@@ -117,6 +117,7 @@ const platformItems: readonly PlatformMatrixItem[] = marketingPlatformSpecs.map(
     art: `platforms/${spec.id}`,
     description: describePlatform(spec),
     href: `/docs/platforms/${spec.id}`,
+    logo: spec.id,
     title: spec.label,
   })
 );
@@ -126,6 +127,7 @@ const adItems: readonly PlatformMatrixItem[] = marketingAdNetworks.map(
     art: `platforms/${network.id}-ads`,
     description: network.description,
     href: `/docs/platforms/${network.id}-ads`,
+    logo: network.id === "google" ? "google-ads" : network.id,
     title: network.label,
   })
 );

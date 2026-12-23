@@ -86,7 +86,7 @@ export const planComparisonRows: readonly ComparisonRow[] = [
   {
     category: "workspace",
     feature: "Links for clients to review posts",
-    values: perPlan(() => true),
+    values: perPlan((plan) => plan.unlimitedWeeklyReviewLinks),
   },
   {
     category: "workspace",

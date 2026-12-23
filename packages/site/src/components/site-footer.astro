@@ -1,5 +1,6 @@
 ---
 import PealMark from "./peal-mark.astro";
+import BrandLogo from "./primitives/brand-logo.astro";
 import Icon from "./primitives/icon.astro";
 import ThemeToggle from "./primitives/theme-toggle.astro";
 
@@ -50,22 +51,14 @@ const columns: readonly FooterColumn[] = [
 
 const iconLinks = [
   {
-    external: true,
     href: "https://github.com/peal-social/peal",
-    icon: "gitBranch" as const,
     label: "Peal on GitHub",
+    logo: "github",
   },
   {
-    external: false,
-    href: "/docs",
-    icon: "bookOpen" as const,
-    label: "Peal documentation",
-  },
-  {
-    external: false,
-    href: "/rss.xml",
-    icon: "rss" as const,
-    label: "Peal changelog feed",
+    href: "https://discord.gg/VBZ5pPT9ss",
+    label: "Peal on Discord",
+    logo: "discord",
   },
 ] as const;
 ---
@@ -118,14 +111,14 @@ const iconLinks = [
           {iconLinks.map((item) => (
             <a
               href={item.href}
-              target={item.external ? "_blank" : undefined}
-              rel={item.external ? "noopener noreferrer" : undefined}
+              target="_blank"
+              rel="noopener noreferrer"
               data-slot="icon-button"
               aria-label={item.label}
               title={item.label}
               class="border-border text-muted-foreground hover:border-border-node hover:text-foreground focus-visible:ring-offset-background inline-flex size-9 items-center justify-center rounded-full border bg-transparent p-[10px] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:ring-peal-blue-accent focus-visible:ring-offset-2 focus-visible:outline-none"
             >
-              <Icon name={item.icon} size={16} />
+              <BrandLogo logo={item.logo} />
             </a>
           ))}
         </div>
