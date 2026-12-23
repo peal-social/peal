@@ -5,6 +5,7 @@ import {
   AdExecutor,
   CurrentActor,
   ErasureNotifier,
+  IssuedShareLink,
   NotSignedIn,
   PaymentProvider,
   Peal,
@@ -13,6 +14,7 @@ import {
   PublishDispatcher,
   ReconnectAlerts,
   Session,
+  ShareLinkIssuer,
   humanMember,
   person,
 } from "@peal/domain";
@@ -65,6 +67,10 @@ const TestSessionLive = Layer.succeed(Session, (effect, { headers }) =>
   }),
 );
 
+const TestShareLinkIssuerLive = Layer.succeed(ShareLinkIssuer, (effect) =>
+  Effect.provideService(effect, IssuedShareLink, { digest: "cli_test_digest" }),
+);
+
 const ExternalStubs = Layer.mergeAll(
   ErasureNotifier.toLayer(
     Effect.succeed({ purgeWorkspace: () => Effect.succeed({ purged: true }) }),
@@ -100,6 +106,7 @@ const ExternalStubs = Layer.mergeAll(
 const HostedPeal = Layer.mergeAll(
   Peal.layer(PealHandlers).pipe(Layer.provide(ExternalStubs)),
   TestSessionLive,
+  TestShareLinkIssuerLive,
 ).pipe(Layer.provide(InMemory));
 
 const CliEnvironment = Layer.mergeAll(

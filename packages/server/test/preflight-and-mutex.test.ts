@@ -307,7 +307,9 @@ describe("PR #5 Pre-flight validation, HumanSession YouTube approval & rotating-
       // Missing post returns 404 even for an interactive human session
       const missingApprove = await handler(
         new Request("https://api.peal.example/v1/posts/post_does_not_exist/approve", {
+          body: JSON.stringify({ revision: 0 }),
           headers: {
+            "content-type": "application/json",
             authorization: "Bearer human_pf_session",
             origin: "https://app.peal.example",
           },
@@ -319,7 +321,8 @@ describe("PR #5 Pre-flight validation, HumanSession YouTube approval & rotating-
       // API key is rejected with 403 HUMAN_SESSION_REQUIRED on POST /v1/posts/:postId/approve
       const apiKeyApprove = await handler(
         new Request("https://api.peal.example/v1/posts/post_yt_1/approve", {
-          headers: { authorization: "Bearer sk_pf_1" },
+          body: JSON.stringify({ revision: 0 }),
+          headers: { authorization: "Bearer sk_pf_1", "content-type": "application/json" },
           method: "POST",
         }),
       );
@@ -328,7 +331,9 @@ describe("PR #5 Pre-flight validation, HumanSession YouTube approval & rotating-
       // Interactive human session succeeds and commits ReviewPost in domain
       const humanApprove = await handler(
         new Request("https://api.peal.example/v1/posts/post_yt_1/approve", {
+          body: JSON.stringify({ revision: 0 }),
           headers: {
+            "content-type": "application/json",
             authorization: "Bearer human_pf_session",
             origin: "https://app.peal.example",
           },

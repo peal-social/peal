@@ -12,6 +12,7 @@ import {
 import { AdAccountId, ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import { TimeZone } from "@peal/shared/TimeZone";
 import * as ConfigProvider from "effect/ConfigProvider";
+import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -47,6 +48,7 @@ import {
   syncDomainCommandPayload,
 } from "../src/http/DomainSync.ts";
 import { PealFullServerRoutes, PealServerRoutes } from "../src/http/PealHttpServer.ts";
+import { issueShareLink } from "../src/http/ShareLinks.ts";
 import type { MailerShape } from "../src/mail/Mailer.ts";
 import {
   MailDeliveryError,
@@ -1341,13 +1343,22 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         expect(storedKey?.id).toBe("key_retry_ok");
 
         // Pre-seed a visitor token owned by another workspace to verify non-retryable conflict
+        const conflictNow = yield* DateTime.now;
+        const conflictExpiry = DateTime.add(conflictNow, { days: 7 });
+        const config = yield* ServerConfig.pipe(Effect.provide(harness.runtimeLayer));
+        const conflictLink = yield* issueShareLink(config, {
+          expiresAt: conflictExpiry,
+          kind: "review",
+          resourceId: "rvb_conflict_1",
+          workspaceId: wsId,
+        });
         yield* store.saveVisitorToken({
           expiresAtMs: Date.UTC(2028, 0, 1),
           kind: "review",
           metadataJson: "{}",
           resourceId: "rvb_other_ws",
           revoked: false,
-          tokenHash: "shared_conflict_digest",
+          tokenHash: conflictLink.digest,
           workspaceId: "ws_other_tenant",
         });
         saveVisitorAttempts = 0;
@@ -1366,11 +1377,10 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
 
         // Cross-workspace token collision is non-retryable (fails on attempt 1 with 500)
         const conflictRes = yield* postV1(handler, "CreateReviewBatch", "owner_token", {
-          expiresAt: "2028-01-01T00:00:00.000Z",
+          expiresAt: DateTime.formatIso(conflictExpiry),
           postIds: ["post_conflict_1"],
           reviewBatchId: "rvb_conflict_1",
           title: "Conflict Review",
-          tokenDigest: "shared_conflict_digest",
           workspaceId: wsId,
         });
         expect(conflictRes.status).toBe(500);
@@ -1411,18 +1421,26 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         const wsRes = yield* createSyncWorkspace(handler, "visitor-sync-ws");
         expect(wsRes.status).toBe(200);
 
+        const linkStart = yield* DateTime.now;
+        const expiresAt = DateTime.formatIso(DateTime.add(linkStart, { days: 7 }));
+        const linkTokenOf = (res: Response) =>
+          Effect.map(
+            Effect.promise(() => res.text()),
+            (text) =>
+              /\/(?:review|connect)\/((?:rev|con)_[0-9a-f]{40})/u.exec(text)?.[1] ??
+              "no-link-in-reply",
+          );
+
         // 1. /v1/CreateReviewBatch -> public review GET + decision POST -> /v1/RevokeReviewBatch -> 404
-        const v1ReviewToken = "rev_v1_visitor_token_123456";
-        const v1ReviewDigest = yield* sha256Hex(v1ReviewToken);
         const v1ReviewRes = yield* postV1(handler, "CreateReviewBatch", "owner_token", {
-          expiresAt: "2028-01-01T00:00:00.000Z",
+          expiresAt,
           postIds: ["post_v1_rev_1"],
           reviewBatchId: "rvb_v1_sync_1",
           title: "V1 Launch Review",
-          tokenDigest: v1ReviewDigest,
           workspaceId: wsId,
         });
         expect(v1ReviewRes.status).toBe(200);
+        const v1ReviewToken = yield* linkTokenOf(v1ReviewRes);
 
         const publicV1Review = yield* Effect.promise(() =>
           handler(new Request(`https://api.peal.example/api/public/review/${v1ReviewToken}`)),
@@ -1453,8 +1471,6 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         expect(publicV1ReviewAfterRevoke.status).toBe(404);
 
         // 2. /api/mcp Peal_CreateReviewBatch_send -> public review GET returns 200
-        const mcpReviewToken = "rev_mcp_visitor_token_123456";
-        const mcpReviewDigest = yield* sha256Hex(mcpReviewToken);
         const mcpInit = yield* Effect.promise(() =>
           handler(
             new Request("https://api.peal.example/api/mcp", {
@@ -1491,11 +1507,10 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
                 params: {
                   arguments: {
                     input: {
-                      expiresAt: "2028-01-01T00:00:00.000Z",
+                      expiresAt,
                       postIds: ["post_mcp_rev_1"],
                       reviewBatchId: "rvb_mcp_sync_1",
                       title: "MCP Launch Review",
-                      tokenDigest: mcpReviewDigest,
                       workspaceId: wsId,
                     },
                   },
@@ -1514,7 +1529,7 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
           ),
         );
         expect(mcpReviewRes.status).toBe(200);
-        yield* Effect.promise(() => mcpReviewRes.text());
+        const mcpReviewToken = yield* linkTokenOf(mcpReviewRes);
 
         const publicMcpReview = yield* Effect.promise(() =>
           handler(new Request(`https://api.peal.example/api/public/review/${mcpReviewToken}`)),
@@ -1522,19 +1537,17 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         expect(publicMcpReview.status).toBe(200);
 
         // 3. /v1/CreateConnectLink and /rpc CreateConnectLink -> public connect GET returns 200
-        const v1ConnectToken = "con_v1_visitor_token_123456";
-        const v1ConnectDigest = yield* sha256Hex(v1ConnectToken);
         const v1ConnectRes = yield* postV1(handler, "CreateConnectLink", "owner_token", {
           allowedAdNetworks: ["meta"],
           allowedPlatforms: ["linkedin", "x"],
           connectLinkId: "clk_v1_sync_1",
-          expiresAt: "2028-01-01T00:00:00.000Z",
+          expiresAt,
           label: "Client V1 Connect",
           maxUses: 3,
-          tokenDigest: v1ConnectDigest,
           workspaceId: wsId,
         });
         expect(v1ConnectRes.status).toBe(200);
+        const v1ConnectToken = yield* linkTokenOf(v1ConnectRes);
 
         const publicV1Connect = yield* Effect.promise(() =>
           handler(new Request(`https://api.peal.example/api/public/connect/${v1ConnectToken}`)),
@@ -1556,8 +1569,6 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         expect(publicV1ConnectBody.allowedPlatforms).toEqual(["linkedin", "x"]);
         expect(publicV1ConnectBody.allowedAdNetworks).toEqual(["meta"]);
 
-        const rpcConnectToken = "con_rpc_visitor_token_123456";
-        const rpcConnectDigest = yield* sha256Hex(rpcConnectToken);
         const rpcConnectRes = yield* Effect.promise(() =>
           handler(
             new Request("https://api.peal.example/rpc", {
@@ -1570,10 +1581,9 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
                     allowedAdNetworks: ["google"],
                     allowedPlatforms: ["instagram"],
                     connectLinkId: "clk_rpc_sync_1",
-                    expiresAt: "2028-01-01T00:00:00.000Z",
+                    expiresAt,
                     label: "Client RPC Connect",
                     maxUses: 2,
-                    tokenDigest: rpcConnectDigest,
                     workspaceId: wsId,
                   },
                 },
@@ -1588,7 +1598,7 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
           ),
         );
         expect(rpcConnectRes.status).toBe(200);
-        yield* Effect.promise(() => rpcConnectRes.text());
+        const rpcConnectToken = yield* linkTokenOf(rpcConnectRes);
 
         const publicRpcConnect = yield* Effect.promise(() =>
           handler(new Request(`https://api.peal.example/api/public/connect/${rpcConnectToken}`)),
@@ -1607,6 +1617,17 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         expect(publicV1ConnectAfterRevoke.status).toBe(404);
 
         // 4. /api/workspaces/:workspaceId/{review-batches,connect-links} persist visitor token exactly ONCE (no double-write)
+        const routePostRes = yield* postV1(handler, "CreatePost", "owner_token", {
+          idempotencyKey: "idem_route_1",
+          parts: [{ mediaIds: [], text: "Shared through the app route" }],
+          postId: "post_route_1",
+          targets: [
+            { platform: "linkedin", socialAccountId: "sa_li_route", targetId: "tgt_route_1" },
+          ],
+          workspaceId: wsId,
+        });
+        expect(routePostRes.status).toBe(200);
+
         saveVisitorWrites = 0;
         const routeReviewRes = yield* Effect.promise(() =>
           handler(

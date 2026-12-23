@@ -19,6 +19,7 @@ import {
 import {
   PostCancelled,
   PostPart,
+  PostRevision,
   PostScheduled,
   PostStatus,
   PostTargetSpec,
@@ -270,6 +271,7 @@ const PostSummary = Schema.Struct({
   parts: Schema.optionalKey(Schema.Array(PostPart)),
   previewText: Schema.String,
   publishedAt: Schema.optionalKey(Schema.NullOr(Schema.DateTimeUtc)),
+  revision: Schema.optionalKey(PostRevision),
   scheduledAt: Schema.NullOr(Schema.DateTimeUtc),
   status: PostStatus,
   targetCount: Schema.Int,
@@ -417,6 +419,7 @@ export class WorkspacePosts extends Domain.View("WorkspacePosts", {
             partCount: event.parts.length,
             parts: event.parts,
             previewText: (event.parts[0]?.text ?? "").slice(0, 140),
+            ...(event.revision !== undefined ? { revision: event.revision } : {}),
             targetCount: nextTargets.length,
             targets: nextTargets,
             ...(event.title !== undefined ? { title: event.title.trim() } : {}),

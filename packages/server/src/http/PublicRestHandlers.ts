@@ -460,6 +460,7 @@ type PostDomainCallError =
   | { readonly _tag: "Forbidden"; readonly reason: string }
   | { readonly _tag: "HumanSessionRequired"; readonly action: string }
   | { readonly _tag: "PostCannotSchedule" }
+  | { readonly _tag: "PostContentChanged"; readonly reason: string }
   | { readonly _tag: "PostNotEditable" }
   | { readonly _tag: "PostNotFound" }
   | { readonly _tag: string };
@@ -484,6 +485,16 @@ const mapPostDomainError = (
       error: {
         code: "CONFLICT",
         message: `Post "${postId}" is not in a state that allows "${actionLabel}".`,
+        retryable: false,
+      },
+    });
+  }
+
+  if (err._tag === "PostContentChanged") {
+    return new ApiConflictError({
+      error: {
+        code: "CONFLICT",
+        message: "reason" in err ? err.reason : `Post "${postId}" changed since it was read.`,
         retryable: false,
       },
     });
@@ -2435,7 +2446,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
           };
         }),
       )
-      .handle("approvePost", ({ params, request }) =>
+      .handle("approvePost", ({ params, payload, request }) =>
         Effect.gen(function* () {
           const { actor, workspaceId } = yield* requireWorkspace(request.headers, {
             humanSessionAction: "Approving posts",
@@ -2458,6 +2469,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 decision: "approved",
                 postId,
                 reviewerName,
+                revision: payload.revision,
                 workspaceId: wsId,
               }),
               { headers: request.headers },

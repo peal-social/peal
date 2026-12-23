@@ -46,7 +46,8 @@ describe("Peal transactional emails", () => {
       workspaceName: "Northwind Agency",
     });
 
-    expect(review.subject).toContain("Week of Dec 16");
+    expect(review.subject).toBe("Posts are ready for your review on Peal");
+    expect(review.text).toContain("Week of Dec 16");
     expect(review.html).toContain(
       "https://app.peal.social/review/tok_synthetic"
     );

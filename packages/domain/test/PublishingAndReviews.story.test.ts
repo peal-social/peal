@@ -99,6 +99,7 @@ import { apiKeyMember, humanMember, mcpMember, system, visitor } from "../src/sh
 import { CurrentActor } from "../src/shared/CurrentActor.context.ts";
 import { Forbidden, HumanSessionRequired } from "../src/shared/Rejections.ts";
 import { Session } from "../src/shared/Session.middleware.ts";
+import { IssuedShareLink } from "../src/shared/ShareLink.ts";
 
 const publishingStory = Story.make(Publishing, {
   layer: PublishingHandlers,
@@ -263,6 +264,7 @@ describe("Publishing & Reviews models", () => {
         Story.when(
           new SchedulePost({
             postId,
+            revision: 0,
             scheduledAt,
             timeZone: TimeZone.make("America/New_York"),
             workspaceId: wsId,
@@ -382,14 +384,32 @@ describe("Publishing & Reviews models", () => {
 
     return reviewsStory(
       Story.clock("2026-12-16T09:00:00Z"),
+      ...[p1, p2].map((id) =>
+        Story.given(
+          Post.ref(id),
+          new PostCreated({
+            idempotencyKey: `idem_${id}`,
+            parts: [{ mediaIds: [], text: `Copy of ${id}` }],
+            postId: id,
+            targets: [
+              {
+                platform: "linkedin",
+                socialAccountId: SocialAccountId.make("sa_li_rev"),
+                targetId: PostTargetId.make(`tgt_${id}`),
+              },
+            ],
+            workspaceId: wsId,
+          }),
+        ),
+      ),
       Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+      Story.provide(IssuedShareLink, { digest: "rev_digest_ok" }),
       Story.when(
         new CreateReviewBatch({
           expiresAt,
           postIds: [p1, p2],
           reviewBatchId: batchId,
           title: "Week of Dec 16 — Client Calendar",
-          tokenDigest: Redacted.make("rev_digest_ok"),
           workspaceId: wsId,
         }),
       ),
@@ -413,7 +433,6 @@ describe("Publishing & Reviews models", () => {
           postIds: [p1],
           reviewBatchId: batchId,
           title: "Duplicate batch",
-          tokenDigest: Redacted.make("rev_digest_ok"),
           workspaceId: wsId,
         }),
       ),
@@ -426,6 +445,7 @@ describe("Publishing & Reviews models", () => {
           postId: p1,
           reviewBatchId: batchId,
           reviewerName: "Jordan Client",
+          revision: 0,
           tokenDigest: "bad_digest",
         }),
       ),
@@ -439,6 +459,7 @@ describe("Publishing & Reviews models", () => {
           postId: p1,
           reviewBatchId: batchId,
           reviewerName: "Jordan Client",
+          revision: 0,
           tokenDigest: "wrong_cmd_digest",
         }),
       ),
@@ -451,6 +472,7 @@ describe("Publishing & Reviews models", () => {
           postId: p1,
           reviewBatchId: batchId,
           reviewerName: "Jordan Client",
+          revision: 0,
           tokenDigest: "rev_digest_ok",
         }),
       ),
@@ -465,6 +487,7 @@ describe("Publishing & Reviews models", () => {
           postId: p1,
           reviewBatchId: batchId,
           reviewerName: "Jordan Client",
+          revision: 0,
           workspaceId: wsId,
         }),
       ),
@@ -477,6 +500,7 @@ describe("Publishing & Reviews models", () => {
           postId: p1,
           reviewBatchId: batchId,
           reviewerName: "Jordan Client",
+          revision: 0,
           tokenDigest: "rev_digest_ok",
         }),
       ),
@@ -491,6 +515,7 @@ describe("Publishing & Reviews models", () => {
           postId: p1,
           reviewBatchId: batchId,
           reviewerName: "Jordan Client",
+          revision: 0,
           workspaceId: wsId,
         }),
       ),
@@ -502,6 +527,7 @@ describe("Publishing & Reviews models", () => {
           postId: p2,
           reviewBatchId: batchId,
           reviewerName: "Jordan Client",
+          revision: 0,
           tokenDigest: "rev_digest_ok",
         }),
       ),
@@ -516,6 +542,7 @@ describe("Publishing & Reviews models", () => {
           postId: p2,
           reviewBatchId: batchId,
           reviewerName: "Jordan Client",
+          revision: 0,
           workspaceId: wsId,
         }),
       ),
@@ -536,6 +563,7 @@ describe("Publishing & Reviews models", () => {
           postId: p1,
           reviewBatchId: batchId,
           reviewerName: "Jordan Client",
+          revision: 0,
           tokenDigest: "rev_digest_ok",
         }),
       ),
@@ -622,6 +650,7 @@ describe("Publishing & Reviews models", () => {
             decision: "approved",
             postId: ytPostId,
             reviewerName: "Agent",
+            revision: 0,
             workspaceId: wsId,
           }),
         ),
@@ -634,6 +663,7 @@ describe("Publishing & Reviews models", () => {
             decision: "approved",
             postId: ytPostId,
             reviewerName: "Maya Chen",
+            revision: 0,
             workspaceId: wsId,
           }),
         ),
@@ -644,6 +674,7 @@ describe("Publishing & Reviews models", () => {
             decision: "approved",
             postId: ytPostId,
             reviewerName: "Maya Chen",
+            revision: 0,
             workspaceId: wsId,
           }),
         ),
@@ -710,6 +741,7 @@ describe("Publishing & Reviews models", () => {
           new PostUpdated({
             parts: [{ mediaIds: [], text: "Swapped YouTube content" }],
             postId: ytPostId,
+            revision: 1,
             targets: [
               {
                 platform: "youtube",
@@ -848,6 +880,7 @@ describe("Publishing & Reviews models", () => {
             decision: "approved",
             postId: ytPostId,
             reviewerName: "Maya Chen",
+            revision: 0,
             workspaceId: wsId,
           }),
         ),
@@ -858,6 +891,7 @@ describe("Publishing & Reviews models", () => {
             decision: "approved",
             postId: ytPostId,
             reviewerName: "Maya Chen",
+            revision: 0,
             workspaceId: wsId,
           }),
         ),
@@ -890,6 +924,7 @@ describe("Publishing & Reviews models", () => {
           new PostUpdated({
             parts: [{ mediaIds: [], text: "YouTube release walkthrough #Shorts" }],
             postId: ytPostId,
+            revision: 1,
             targets: [
               {
                 firstComment: "Unapproved edited first comment",
@@ -928,6 +963,7 @@ describe("Publishing & Reviews models", () => {
             decision: "approved",
             postId: ytPostId,
             reviewerName: "Maya Chen",
+            revision: 1,
             workspaceId: wsId,
           }),
         ),
@@ -938,6 +974,7 @@ describe("Publishing & Reviews models", () => {
             decision: "approved",
             postId: ytPostId,
             reviewerName: "Maya Chen",
+            revision: 1,
             workspaceId: wsId,
           }),
         ),
@@ -1023,6 +1060,7 @@ describe("Publishing & Reviews models", () => {
             decision: "approved",
             postId: retryPostId,
             reviewerName: "Maya Chen",
+            revision: 0,
             workspaceId: wsId,
           }),
         ),
@@ -1033,6 +1071,7 @@ describe("Publishing & Reviews models", () => {
             decision: "approved",
             postId: retryPostId,
             reviewerName: "Maya Chen",
+            revision: 0,
             workspaceId: wsId,
           }),
         ),
@@ -1053,6 +1092,7 @@ describe("Publishing & Reviews models", () => {
           new PostUpdated({
             parts: [{ mediaIds: [], text: "Updated announcement" }],
             postId: retryPostId,
+            revision: 1,
             targets: [
               { platform: "linkedin", socialAccountId: liAcc, targetId: tgtLi },
               { platform: "x", socialAccountId: xAcc, targetId: tgtX },
@@ -1073,6 +1113,7 @@ describe("Publishing & Reviews models", () => {
             decision: "approved",
             postId: retryPostId,
             reviewerName: "Maya Chen",
+            revision: 1,
             workspaceId: wsId,
           }),
         ),
@@ -1083,6 +1124,7 @@ describe("Publishing & Reviews models", () => {
             decision: "approved",
             postId: retryPostId,
             reviewerName: "Maya Chen",
+            revision: 1,
             workspaceId: wsId,
           }),
         ),
@@ -1478,6 +1520,7 @@ describe("Publishing & Reviews models", () => {
             decision: "approved",
             postId: multiPostId,
             reviewerName: "Owner",
+            revision: 0,
             workspaceId: wsId,
           }),
         ),
@@ -1488,6 +1531,7 @@ describe("Publishing & Reviews models", () => {
             decision: "approved",
             postId: multiPostId,
             reviewerName: "Owner",
+            revision: 0,
             workspaceId: wsId,
           }),
         ),
@@ -1681,6 +1725,7 @@ describe("Publishing & Reviews models", () => {
         Story.when(
           new SchedulePost({
             postId: partialPostId,
+            revision: 0,
             scheduledAt,
             timeZone: TimeZone.make("UTC"),
             workspaceId: wsId,
@@ -1825,6 +1870,7 @@ describe("Publishing & Reviews models", () => {
           new PostUpdated({
             parts: [{ mediaIds: [], text: "Fixed post copy for X" }],
             postId: partialPostId,
+            revision: 1,
             targets: [
               { platform: "linkedin", socialAccountId: saLi, targetId: tgtA },
               { platform: "x", socialAccountId: saX, targetId: tgtB },
@@ -1847,6 +1893,7 @@ describe("Publishing & Reviews models", () => {
         Story.when(
           new SchedulePost({
             postId: partialPostId,
+            revision: 1,
             scheduledAt: retryScheduledAt,
             timeZone: TimeZone.make("UTC"),
             workspaceId: wsId,
@@ -1974,6 +2021,7 @@ describe("Publishing & Reviews models", () => {
         Story.when(
           new SchedulePost({
             postId: dropFailedPostId,
+            revision: 0,
             scheduledAt,
             timeZone: TimeZone.make("UTC"),
             workspaceId: wsId,
@@ -2107,6 +2155,7 @@ describe("Publishing & Reviews models", () => {
           new PostUpdated({
             parts: [{ mediaIds: [], text: "Drop failed target test" }],
             postId: dropFailedPostId,
+            revision: 1,
             targets: [{ platform: "linkedin", socialAccountId: saLi, targetId: tgtA }],
             workspaceId: wsId,
           }),
@@ -2286,6 +2335,7 @@ describe("Publishing & Reviews models", () => {
           new PostUpdated({
             parts: updatedParts,
             postId,
+            revision: 1,
             targets: updatedTargets,
             workspaceId: wsId,
           }),
@@ -2489,6 +2539,7 @@ describe("Publishing & Reviews models", () => {
           new PostUpdated({
             parts: [{ mediaIds: [], text: "Edited body without title" }],
             postId: titledPostId,
+            revision: 1,
             targets,
             workspaceId: wsId,
           }),
@@ -2522,6 +2573,7 @@ describe("Publishing & Reviews models", () => {
           new PostUpdated({
             parts: [{ mediaIds: [], text: "Final body" }],
             postId: titledPostId,
+            revision: 2,
             targets,
             title: "  Q4 Launch Final  ",
             workspaceId: wsId,
@@ -2547,6 +2599,7 @@ describe("Publishing & Reviews models", () => {
             decision: "approved",
             postId: titledPostId,
             reviewerName: "Alex",
+            revision: 2,
             workspaceId: wsId,
           }),
         ),
@@ -2557,12 +2610,14 @@ describe("Publishing & Reviews models", () => {
             decision: "approved",
             postId: titledPostId,
             reviewerName: "Alex",
+            revision: 2,
             workspaceId: wsId,
           }),
         ),
         Story.when(
           new SchedulePost({
             postId: titledPostId,
+            revision: 2,
             scheduledAt,
             timeZone: TimeZone.make("UTC"),
             workspaceId: wsId,
@@ -2749,6 +2804,7 @@ describe("Publishing & Reviews models", () => {
           new PostUpdated({
             parts: [{ mediaIds: [], text: "Clearable post" }],
             postId: clearedPostId,
+            revision: 1,
             targets,
             title: "   ",
             workspaceId: wsId,
@@ -2781,6 +2837,7 @@ describe("Publishing & Reviews models", () => {
           new PostUpdated({
             parts: [{ mediaIds: [], text: "Clearable post v2" }],
             postId: clearedPostId,
+            revision: 2,
             targets,
             title: "",
             workspaceId: wsId,
@@ -2890,6 +2947,7 @@ describe("Publishing & Reviews models", () => {
           new PostUpdated({
             parts: [{ mediaIds: [], text: "Edited copy after removing X" }],
             postId: postIdOnlyPublished,
+            revision: 1,
             targets: [
               {
                 platform: "linkedin",
@@ -3007,6 +3065,7 @@ describe("Publishing & Reviews models", () => {
           new PostUpdated({
             parts: [{ mediaIds: [], text: "Edited copy with Bluesky replacement" }],
             postId: postIdWithNewSibling,
+            revision: 1,
             targets: [
               {
                 platform: "linkedin",

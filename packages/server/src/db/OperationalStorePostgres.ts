@@ -40,6 +40,7 @@ import {
   decodeStringArrayOption,
   encodeStringArrayEffect,
   evaluateUserDeletionSafety,
+  utcDayStartMs,
 } from "./OperationalStoreTypes.ts";
 import {
   PLATFORM_STORE_TABLE_COUNT,
@@ -77,6 +78,12 @@ const FingerprintRowSchema = Schema.Struct({ fingerprint: Schema.String });
 const EmailRowSchema = Schema.Struct({ email: Schema.String });
 const IdRowSchema = Schema.Struct({ id: Schema.String });
 const AccountRefIdRowSchema = Schema.Struct({ account_ref_id: Schema.String });
+/** Rolls the transaction back when one of the allowances is used up. */
+class MailAllowanceSpent extends Schema.TaggedError<
+  MailAllowanceSpent,
+  { readonly brand: unique symbol }
+>()("MailAllowanceSpent", {}) {}
+
 const TokenHashRowSchema = Schema.Struct({ token_hash: Schema.String });
 
 const ScheduledJobRowSchema = Schema.Struct({
@@ -994,6 +1001,39 @@ export const OperationalStorePostgres: Layer.Layer<
         `,
     });
 
+    const takeMailAllowanceQuery = SqlSchema.findOneOption({
+      Request: Schema.Struct({
+        dayStartIso: Schema.String,
+        key: Schema.String,
+        limit: Schema.Finite,
+      }),
+      Result: Schema.Struct({ sent: Schema.Finite }),
+      execute: (req) =>
+        sql`
+          INSERT INTO peal_mail_allowances (allowance_key, day_start, sent)
+          SELECT ${req.key}, ${req.dayStartIso}::timestamptz, 1
+          WHERE ${req.limit}::int >= 1
+          ON CONFLICT (allowance_key, day_start) DO UPDATE SET
+            sent = peal_mail_allowances.sent + 1
+          WHERE peal_mail_allowances.sent < ${req.limit}::int
+          RETURNING sent
+        `,
+    });
+
+    const pruneMailAllowancesQuery = SqlSchema.findOneOption({
+      Request: Schema.String,
+      Result: Schema.Struct({ deleted_count: Schema.Finite }),
+      execute: (beforeIso) =>
+        sql`
+          WITH deleted AS (
+            DELETE FROM peal_mail_allowances
+            WHERE day_start < ${beforeIso}::timestamptz
+            RETURNING allowance_key
+          )
+          SELECT count(*)::int AS deleted_count FROM deleted
+        `,
+    });
+
     const pruneExpiredOAuthStatesQuery = SqlSchema.findOneOption({
       Request: Schema.String,
       Result: Schema.Struct({ deleted_count: Schema.Finite }),
@@ -1208,7 +1248,7 @@ export const OperationalStorePostgres: Layer.Layer<
           )
           ON CONFLICT (token_hash) DO UPDATE SET
             metadata_json = excluded.metadata_json,
-            revoked = excluded.revoked,
+            revoked = peal_visitor_tokens.revoked OR excluded.revoked,
             expires_at = excluded.expires_at
           WHERE peal_visitor_tokens.workspace_id = excluded.workspace_id
           RETURNING token_hash
@@ -1933,6 +1973,37 @@ export const OperationalStorePostgres: Layer.Layer<
             onSuccess: (rows) => rows.map(mapTokenRow),
           }),
         ),
+
+      pruneMailAllowances: (beforeMs) =>
+        pruneMailAllowancesQuery(isoFromMs(beforeMs)).pipe(
+          Effect.mapBoth({
+            onFailure: mapSqlError,
+            onSuccess: (row) => (Option.isSome(row) ? row.value.deleted_count : 0),
+          }),
+        ),
+
+      takeMailAllowance: (allowances, nowMs) =>
+        sql
+          .withTransaction(
+            Effect.gen(function* () {
+              const dayStartIso = isoFromMs(utcDayStartMs(nowMs));
+              // Same order in every transaction, so two of them can't wait for each other.
+              const ordered = allowances.toSorted((left, right) => (left.key < right.key ? -1 : 1));
+
+              for (const { key, limit } of ordered) {
+                const taken = yield* takeMailAllowanceQuery({ dayStartIso, key, limit });
+                if (Option.isNone(taken)) {
+                  return yield* new MailAllowanceSpent();
+                }
+              }
+
+              return true;
+            }),
+          )
+          .pipe(
+            Effect.catchTag("MailAllowanceSpent", () => Effect.succeed(false)),
+            Effect.mapError(mapSqlError),
+          ),
 
       pruneExpiredOAuthStates: (nowMs) =>
         pruneExpiredOAuthStatesQuery(isoFromMs(nowMs)).pipe(

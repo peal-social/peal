@@ -42,6 +42,7 @@ import { PublishDispatcher } from "../src/publishing/PublishDispatcher.external.
 import { humanMember, system, visitor } from "../src/shared/Actor.ts";
 import { CurrentActor } from "../src/shared/CurrentActor.context.ts";
 import { Forbidden } from "../src/shared/Rejections.ts";
+import { IssuedShareLink } from "../src/shared/ShareLink.ts";
 
 const NoopPublishDispatcher = PublishDispatcher.toLayer(
   Effect.succeed({
@@ -253,6 +254,7 @@ describe("Accounts model", () => {
       return story(
         Story.clock("2026-12-15T12:00:00Z"),
         Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.provide(IssuedShareLink, { digest: "digest_good_1" }),
         Story.when(
           new CreateConnectLink({
             allowedAdNetworks: ["meta"],
@@ -261,7 +263,6 @@ describe("Accounts model", () => {
             expiresAt,
             label: "Client Onboarding",
             maxUses: 1,
-            tokenDigest: Redacted.make("digest_good_1"),
             workspaceId: wsId,
           }),
         ),
@@ -314,6 +315,7 @@ describe("Accounts model", () => {
         ),
         Story.rejected(new ConnectLinkExhausted()),
         Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.provide(IssuedShareLink, { digest: "digest_good_2" }),
         Story.when(
           new CreateConnectLink({
             allowedAdNetworks: ["google"],
@@ -322,7 +324,6 @@ describe("Accounts model", () => {
             expiresAt,
             label: "Expiring Link",
             maxUses: 3,
-            tokenDigest: Redacted.make("digest_good_2"),
             workspaceId: wsId,
           }),
         ),
@@ -373,7 +374,6 @@ describe("Accounts model", () => {
             expiresAt,
             label: "Blocked on Free",
             maxUses: 1,
-            tokenDigest: Redacted.make("digest_free"),
             workspaceId: wsId,
           }),
         ),

@@ -48,10 +48,12 @@ import type { MediaAssetRecord, OperationalStoreShape } from "../db/OperationalS
 import { OperationalStore } from "../db/OperationalStore.ts";
 import type { MailerShape } from "../mail/Mailer.ts";
 import { Mailer } from "../mail/Mailer.ts";
+import { takeUserMail } from "../mail/UserMail.ts";
 import { isSafeMediaObjectKey, resolveMediaPublicUrl } from "../media/MediaStorage.ts";
 import type { PublicHttpShape } from "../outbound/PublicHttp.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
 import { revokeTikTokAdsTokenIfUnused } from "./oauth/tiktokAdsToken.ts";
+import { issueShareLink } from "./ShareLinks.ts";
 
 export class DomainSyncError extends Schema.TaggedError<
   DomainSyncError,
@@ -558,26 +560,44 @@ const syncCommandCore = (input: {
             InviteMemberSchemas,
             encoding,
           );
-          yield* whenPresent(maybeMailer, (mailer) => {
-            const inviteUrl = `${appBase}/invite/${encodeURIComponent(data.invitationId)}?workspace=${encodeURIComponent(data.workspaceId)}`;
-            return deliverBestEffortSyncEmail(commandName, "workspaceInvitation email failed", () =>
-              mailer
-                .send({
-                  email: {
-                    inviterName: input.actorEmail ?? input.actorUserId ?? "A workspace owner",
-                    inviteUrl,
-                    kind: "workspaceInvitation",
-                    role: data.role,
-                    workspaceName: data.workspaceId,
-                  },
-                  idempotencyKey: `invite-${data.workspaceId}-${data.invitationId}-${data.email}`,
-                  to: data.email,
-                })
-                .pipe(
-                  Effect.mapError(mapSyncError(commandName, "workspaceInvitation email failed")),
-                ),
-            );
-          });
+          yield* whenPresent(Option.all([maybeStore, maybeMailer]), ([store, mailer]) =>
+            Effect.gen(function* () {
+              const allowed = yield* takeUserMail({
+                billingEnabled: config.billingEnabled,
+                store,
+                to: data.email,
+                userId: input.actorUserId ?? data.workspaceId,
+                workspaceId: data.workspaceId,
+              });
+              if (!allowed) {
+                return;
+              }
+
+              const inviteUrl = `${appBase}/invite/${encodeURIComponent(data.invitationId)}?workspace=${encodeURIComponent(data.workspaceId)}`;
+              yield* deliverBestEffortSyncEmail(
+                commandName,
+                "workspaceInvitation email failed",
+                () =>
+                  mailer
+                    .send({
+                      email: {
+                        inviterName: input.actorEmail ?? input.actorUserId ?? "A workspace owner",
+                        inviteUrl,
+                        kind: "workspaceInvitation",
+                        role: data.role,
+                        workspaceName: data.workspaceId,
+                      },
+                      idempotencyKey: `invite-${data.workspaceId}-${data.invitationId}-${data.email}`,
+                      to: data.email,
+                    })
+                    .pipe(
+                      Effect.mapError(
+                        mapSyncError(commandName, "workspaceInvitation email failed"),
+                      ),
+                    ),
+              );
+            }),
+          );
         }),
       ),
       Match.when("AcceptInvitation", () =>
@@ -861,6 +881,12 @@ const syncCommandCore = (input: {
               }).pipe(
                 Effect.mapError(mapSyncError(commandName, "encode ReviewVisitorMetadata failed")),
               );
+              const link = yield* issueShareLink(config, {
+                expiresAt: data.expiresAt,
+                kind: "review",
+                resourceId: data.reviewBatchId,
+                workspaceId: data.workspaceId,
+              });
               yield* retryTransientSync(() =>
                 store
                   .saveVisitorToken({
@@ -869,7 +895,7 @@ const syncCommandCore = (input: {
                     metadataJson,
                     resourceId: data.reviewBatchId,
                     revoked: false,
-                    tokenHash: Redacted.value(data.tokenDigest),
+                    tokenHash: link.digest,
                     workspaceId: data.workspaceId,
                   })
                   .pipe(Effect.mapError(mapSyncError(commandName, "saveVisitorToken failed"))),
@@ -915,6 +941,12 @@ const syncCommandCore = (input: {
               }).pipe(
                 Effect.mapError(mapSyncError(commandName, "encode ConnectVisitorMetadata failed")),
               );
+              const link = yield* issueShareLink(config, {
+                expiresAt: data.expiresAt,
+                kind: "connect",
+                resourceId: data.connectLinkId,
+                workspaceId: data.workspaceId,
+              });
               yield* retryTransientSync(() =>
                 store
                   .saveVisitorToken({
@@ -923,7 +955,7 @@ const syncCommandCore = (input: {
                     metadataJson,
                     resourceId: data.connectLinkId,
                     revoked: false,
-                    tokenHash: Redacted.value(data.tokenDigest),
+                    tokenHash: link.digest,
                     workspaceId: data.workspaceId,
                   })
                   .pipe(Effect.mapError(mapSyncError(commandName, "saveVisitorToken failed"))),

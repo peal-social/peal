@@ -86,6 +86,12 @@ export interface AuditEventRecord {
   readonly workspaceId: string;
 }
 
+/** One daily counter of outgoing mail and the most it may reach. */
+export interface MailAllowance {
+  readonly key: string;
+  readonly limit: number;
+}
+
 export interface DeveloperLogRecord {
   readonly createdAtIso: string;
   readonly endpoint: string;
@@ -238,6 +244,9 @@ export const decodeApiScopes = (raw: string): readonly ApiScope[] =>
   decodeStringArrayOption(raw).filter(isApiScope);
 
 const utf8Encoder = new TextEncoder();
+
+/** Start of the UTC day that holds `nowMs`. */
+export const utcDayStartMs = (nowMs: number): number => nowMs - (nowMs % 86_400_000);
 
 export const sha256Hex = (value: string): Effect.Effect<string> =>
   Effect.promise(async () => {
@@ -561,6 +570,14 @@ export interface OperationalStoreShape {
   readonly saveWebhookEndpoint: (
     record: WebhookEndpointRecord,
   ) => Effect.Effect<void, OperationalStoreError>;
+
+  // Daily allowances for mail a user can trigger
+  readonly pruneMailAllowances: (beforeMs: number) => Effect.Effect<number, OperationalStoreError>;
+  /** Takes one place in every listed allowance of the current UTC day, or in none of them. */
+  readonly takeMailAllowance: (
+    allowances: readonly MailAllowance[],
+    nowMs: number,
+  ) => Effect.Effect<boolean, OperationalStoreError>;
 
   // Durable Visitor Tokens (/review/:token, /connect/:token)
   readonly findVisitorTokenByHash: (

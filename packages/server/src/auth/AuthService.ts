@@ -1,4 +1,4 @@
-import type { Actor, MemberEntitlements } from "@peal/domain";
+import type { Actor, MemberEntitlements, ShareLinkIssuer } from "@peal/domain";
 import {
   CurrentActor,
   NotSignedIn,
@@ -30,6 +30,7 @@ import {
   bindDomainSyncServices,
   runSessionDomainSync,
 } from "../http/DomainSync.ts";
+import { ShareLinkIssuerLive } from "../http/ShareLinks.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
 import { isApiScope, timingSafeEqualString } from "../shared/ServerHelpers.ts";
@@ -632,8 +633,9 @@ export const AuthServiceLive: Layer.Layer<AuthService, never, OperationalStore |
  * `@alchemy.run/domain` `Session` RPC middleware backed by `AuthService`.
  * Runs verified post-commit `DomainSync` side effects immediately after a domain command succeeds,
  * covering `/rpc`, `/v1/*`, `/api/mcp`, and direct in-process `PealApi.Client` calls.
+ * Comes with `ShareLinkIssuer`, which makes the tokens of review and connect links.
  */
-export const SessionLive: Layer.Layer<Session, never, AuthService> = Layer.effect(
+export const SessionLive: Layer.Layer<Session | ShareLinkIssuer, never, AuthService> = Layer.effect(
   Session,
   Effect.gen(function* () {
     const auth = yield* AuthService;
@@ -685,4 +687,4 @@ export const SessionLive: Layer.Layer<Session, never, AuthService> = Layer.effec
 
     return middleware;
   }),
-);
+).pipe(Layer.merge(ShareLinkIssuerLive));

@@ -29,6 +29,7 @@ export const REQUIRED_OPERATIONAL_RELATIONS: readonly string[] = [
   "peal_workspace_billing",
   "peal_token_health_alerts",
   "peal_media_assets",
+  "peal_mail_allowances",
   "idx_peal_enterprise_scim_token",
   "idx_peal_scheduled_jobs_running_lease",
 ];
@@ -46,6 +47,7 @@ export const ensureOperationalTables = (
       execute: () => sql`
         SELECT (
           to_regclass('peal_media_assets') IS NOT NULL
+          AND to_regclass('peal_mail_allowances') IS NOT NULL
           AND to_regclass('idx_peal_scheduled_jobs_running_lease') IS NOT NULL
           AND to_regclass('idx_peal_enterprise_scim_token') IS NOT NULL
           AND EXISTS (
@@ -400,6 +402,22 @@ export const ensureOperationalTables = (
         public_url TEXT NOT NULL,
         created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
         PRIMARY KEY (workspace_id, media_asset_id)
+      )
+    `;
+
+    // Links made before their lifetime was limited end 30 days after they were created.
+    yield* sql`
+      UPDATE peal_visitor_tokens
+      SET expires_at = created_at + INTERVAL '30 days'
+      WHERE expires_at > created_at + INTERVAL '30 days 1 hour'
+    `;
+
+    yield* sql`
+      CREATE TABLE IF NOT EXISTS peal_mail_allowances (
+        allowance_key TEXT NOT NULL,
+        day_start TIMESTAMPTZ NOT NULL,
+        sent INTEGER NOT NULL,
+        PRIMARY KEY (allowance_key, day_start)
       )
     `;
 

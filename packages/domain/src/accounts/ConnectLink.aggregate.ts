@@ -7,6 +7,7 @@ import * as Schema from "effect/Schema";
 import { requireHumanOwner } from "../shared/Authorization.ts";
 import { CurrentActor } from "../shared/CurrentActor.context.ts";
 import { Forbidden } from "../shared/Rejections.ts";
+import { IssuedShareLink, requireShareLinkExpiry } from "../shared/ShareLink.ts";
 import {
   AllowedAdNetworks,
   AllowedPlatforms,
@@ -77,6 +78,9 @@ export class ConnectLink extends Domain.Aggregate("ConnectLink", {
         return yield* new ConnectLinkAlreadyExists();
       }
 
+      yield* requireShareLinkExpiry(cmd.expiresAt);
+      const link = yield* IssuedShareLink;
+
       return [
         new ConnectLinkCreated({
           allowedAdNetworks: cmd.allowedAdNetworks,
@@ -85,7 +89,7 @@ export class ConnectLink extends Domain.Aggregate("ConnectLink", {
           expiresAt: cmd.expiresAt,
           label: cmd.label,
           maxUses: cmd.maxUses,
-          tokenDigest: cmd.tokenDigest,
+          tokenDigest: Redacted.make(link.digest),
           workspaceId: cmd.workspaceId,
         }),
       ];

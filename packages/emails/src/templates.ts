@@ -4,6 +4,7 @@ import type { WorkspaceRole } from "@peal/shared/Roles";
 
 import {
   escapeHtml,
+  plainMailText,
   safeHttpUrl,
   safePlainHttpUrl,
   sanitizeEmailHeader,
@@ -141,7 +142,7 @@ export const renderEmail = (email: PealEmail): RenderedEmail => {
         accentColor: "#415eee",
         badgeText: "Peal Account",
         bodyParagraphs: [
-          `Hi ${email.recipientName},`,
+          `Hi ${plainMailText(email.recipientName, 60) || "there"},`,
           "Confirm your email address to sign in to Peal and activate your workspace.",
         ],
         ctaLabel: "Verify email address",
@@ -152,17 +153,26 @@ export const renderEmail = (email: PealEmail): RenderedEmail => {
     }
 
     case "workspaceInvitation": {
+      const workspaceName = plainMailText(email.workspaceName, 80);
+
+      // The inviter's own address says who is asking; any other text is cleaned like the rest.
+      const inviterName = /^[^\s@]{1,64}@[^\s@]{1,189}$/u.test(
+        email.inviterName
+      )
+        ? email.inviterName
+        : plainMailText(email.inviterName, 80);
+
       return renderFrame({
         accentColor: "#415eee",
         badgeText: "Team Invitation",
         bodyParagraphs: [
-          `${email.inviterName} invited you to join ${email.workspaceName} on Peal as a workspace ${email.role}.`,
+          `${inviterName} invited you to join ${workspaceName} on Peal as a workspace ${email.role}.`,
           "Accept the invitation to review drafts, manage connections, or schedule posts.",
         ],
         ctaLabel: "Accept invitation",
         ctaUrl: email.inviteUrl,
-        heading: `Join ${email.workspaceName} on Peal`,
-        subject: `You're invited to ${email.workspaceName} on Peal`,
+        heading: `Join ${workspaceName} on Peal`,
+        subject: `You're invited to ${workspaceName} on Peal`,
       });
     }
 
@@ -206,13 +216,14 @@ export const renderEmail = (email: PealEmail): RenderedEmail => {
         accentColor: "#b9a6ff",
         badgeText: "Zero-Login Client Review",
         bodyParagraphs: [
-          `${email.workspaceName} shared "${email.batchTitle}" (${String(email.postCount)} post(s)) for your review.`,
+          `${plainMailText(email.workspaceName, 80)} shared ${String(email.postCount)} post(s) for your review: "${plainMailText(email.batchTitle, 80)}".`,
           "No account or password is required—approve or leave comments directly from your phone or desktop.",
         ],
         ctaLabel: "Review posts now",
         ctaUrl: email.reviewUrl,
-        heading: `Ready for review: ${email.batchTitle}`,
-        subject: `Review ready: ${email.batchTitle} (${email.workspaceName})`,
+        // Fixed, so a sender can't write the first thing the recipient reads.
+        heading: "Posts are ready for your review",
+        subject: "Posts are ready for your review on Peal",
       });
     }
 
@@ -224,8 +235,8 @@ export const renderEmail = (email: PealEmail): RenderedEmail => {
         badgeText: `${networkLabel} · Change Sheet Approval`,
         bodyParagraphs: [
           `A proposed ${networkLabel} change in ${email.workspaceName} is waiting for your approval before any ad spend changes.`,
-          `Field: ${email.field} (${email.currentValue} -> ${email.proposedValue})`,
-          `Rationale: ${email.rationale}`,
+          `Field: ${plainMailText(email.field, 80)} (${plainMailText(email.currentValue, 120)} -> ${plainMailText(email.proposedValue, 120)})`,
+          `Rationale: ${plainMailText(email.rationale, 500)}`,
         ],
         ctaLabel: "Inspect Change Sheet",
         ctaUrl: email.reviewUrl,

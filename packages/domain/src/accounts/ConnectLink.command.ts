@@ -5,6 +5,7 @@ import { SocialPlatform } from "@peal/shared/Platforms";
 import * as Schema from "effect/Schema";
 import { Forbidden, HumanSessionRequired } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
+import { ShareLinkExpiryOutOfRange, ShareLinkIssuer } from "../shared/ShareLink.ts";
 
 export const ConnectLinkLabel = Schema.NonEmptyString.check(Schema.isMaxLength(120));
 export const ConnectTokenDigest = Schema.Redacted(
@@ -52,12 +53,18 @@ export class CreateConnectLink extends Domain.Command("CreateConnectLink", {
     expiresAt: Schema.DateTimeUtc,
     label: ConnectLinkLabel,
     maxUses: Schema.Int.check(Schema.isBetween({ maximum: 50, minimum: 1 })),
-    tokenDigest: ConnectTokenDigest,
     workspaceId: WorkspaceId,
   },
-  middleware: [Session],
-  rejects: [Forbidden, HumanSessionRequired, ConnectLinkAlreadyExists],
-  reply: { connectLinkId: ConnectLinkId },
+  middleware: [Session, ShareLinkIssuer],
+  rejects: [Forbidden, HumanSessionRequired, ConnectLinkAlreadyExists, ShareLinkExpiryOutOfRange],
+  reply: {
+    connectLinkId: ConnectLinkId,
+    connectUrl: Schema.optionalKey(
+      Schema.String.annotate({
+        description: "The private link to send to the client. Shown only in this reply.",
+      }),
+    ),
+  },
 }) {}
 
 export class RecordConnectLinkUse extends Domain.Command("RecordConnectLinkUse", {

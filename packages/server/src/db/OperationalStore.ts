@@ -16,6 +16,7 @@ export {
   type EnterpriseOAuthAppRecord,
   type EnterpriseSamlRecord,
   type EnterpriseScimRecord,
+  type MailAllowance,
   type MediaAssetRecord,
   type MemberAuthContextRecord,
   type OAuthConnectStateRecord,

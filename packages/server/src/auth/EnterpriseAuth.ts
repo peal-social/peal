@@ -37,6 +37,7 @@ import type { OperationalStoreShape } from "../db/OperationalStore.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import type { MailerShape } from "../mail/Mailer.ts";
 import { Mailer } from "../mail/Mailer.ts";
+import { takeVerificationMail } from "../mail/UserMail.ts";
 import { releasePostgresAdvisoryLock } from "../shared/AdvisoryLock.ts";
 import { stripTrailingSlashes, toMs } from "../shared/ServerHelpers.ts";
 import type { PostHogServiceShape } from "../telemetry/PostHogService.ts";
@@ -536,6 +537,10 @@ const buildBetterAuthInstance = (input: {
       sendOnSignUp: true,
       sendVerificationEmail: async ({ url, user }) => {
         if (mailer === null) {
+          return;
+        }
+
+        if (!(await Effect.runPromise(takeVerificationMail(store, user.email)))) {
           return;
         }
 

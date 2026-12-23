@@ -3,10 +3,15 @@ import { WorkspaceId } from "@peal/shared/Ids";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import { Post } from "../publishing/Post.aggregate.ts";
 import { requireWorkspaceAccess } from "../shared/Authorization.ts";
 import { Forbidden } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
-import { ReviewBatch, ReviewBatchStatus } from "./ReviewBatch.aggregate.ts";
+import {
+  RecordReviewDecisionDecision,
+  ReviewBatch,
+  ReviewBatchStatus,
+} from "./ReviewBatch.aggregate.ts";
 import { ReviewWebhooks, ReviewWebhooksLive } from "./ReviewWebhooks.policy.ts";
 
 export {
@@ -15,9 +20,12 @@ export {
   isFirstReviewDecision,
   isReviewBatchCompletedAfterDecision,
   matchesReviewToken,
+  maxReviewBatchPosts,
+  maxReviewBatchTitleLength,
   PostNotInReviewBatch,
   putReviewDecision,
   RecordReviewDecision,
+  RecordReviewDecisionDecision,
   ReviewAuditEntry,
   ReviewBatch,
   ReviewBatchAlreadyExists,
@@ -114,7 +122,8 @@ export const WorkspaceReviewsLive = WorkspaceReviews.toLayer(
 
 /** Zero-login weekly/campaign external review batches with immutable reviewer audit trails. */
 export class Reviews extends Domain.Model("Reviews", {
-  aggregates: [ReviewBatch],
+  aggregates: [ReviewBatch, Post],
+  decisions: [RecordReviewDecisionDecision],
   policies: [ReviewWebhooks],
   views: [WorkspaceReviews],
 }) {}

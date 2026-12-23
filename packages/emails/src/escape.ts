@@ -35,6 +35,46 @@ export const safePlainHttpUrl = (rawUrl: string): string => {
 export const safeHttpUrl = (rawUrl: string): string =>
   escapeHtml(safePlainHttpUrl(rawUrl));
 
+/** What replaces a web or email address found in text a user wrote. */
+const removedAddress = "[address removed]";
+
+const addressPatterns = [
+  /[a-z][a-z0-9+.-]*:\/\/\S*/giu,
+  /[^\s@]+@[^\s@]+/gu,
+  /(?:[\p{L}\p{N}_-]+\.)+\p{L}{2,}(?:[/:?#]\S*)?/gu,
+  /(?:\d{1,3}\.){3}\d{1,3}(?:[/:?#]\S*)?/gu,
+];
+
+/**
+ * Text a user wrote, made safe for mail sent from Peal's address: one line, at most `maxLength`
+ * characters, and no address a mail app could turn into a link.
+ */
+export const plainMailText = (value: string, maxLength: number): string => {
+  const visible = value
+    .normalize("NFKC")
+    .replaceAll(/\p{Cf}/gu, "")
+    .replaceAll(/[\p{Cc}\s]+/gu, " ")
+    .replaceAll(/[\u3002\uFF0E\uFF61]/gu, ".");
+
+  let text = visible;
+
+  for (const pattern of addressPatterns) {
+    text = text.replaceAll(pattern, removedAddress);
+  }
+
+  const characters = Array.from(
+    new Intl.Segmenter("en").segment(text.trim()),
+    ({ segment }) => segment
+  );
+
+  return characters.length > maxLength
+    ? `${characters
+        .slice(0, maxLength - 1)
+        .join("")
+        .trimEnd()}…`
+    : characters.join("");
+};
+
 /** Strips CR/LF characters to prevent SMTP header injection in email subjects. */
 export const sanitizeEmailHeader = (value: string): string =>
   value.replaceAll(/[\r\n]+/gu, " ").trim();

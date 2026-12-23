@@ -23,6 +23,11 @@ export const PostTitle = Schema.String.check(Schema.isMaxLength(maxPostTitleLeng
     "Internal title shown in Peal and on client review links. Never published to a platform. Omit on update to keep the current title; send an empty string to clear it.",
 });
 
+export const PostRevision = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).annotate({
+  description:
+    "Revision of the post's content: `0` when created, one more after each update. Read it from `WorkspacePosts` and send back the one you reviewed.",
+});
+
 export const PostTargetSpec = Schema.Struct({
   firstComment: Schema.optionalKey(Schema.String),
   options: Schema.optionalKey(TargetOptionsSchema),
@@ -64,6 +69,13 @@ export class PostNotEditable extends Domain.Rejection("PostNotEditable") {}
 export class PostCannotSchedule extends Domain.Rejection("PostCannotSchedule") {}
 export class TargetNotFound extends Domain.Rejection("TargetNotFound") {}
 
+/** The post changed after the caller read the content it is approving. */
+export class PostContentChanged extends Domain.Rejection(
+  "PostContentChanged",
+  { currentRevision: PostRevision, reason: Schema.String },
+  { httpApiStatus: 409 },
+) {}
+
 export class PostCreated extends Domain.Event("PostCreated", {
   idempotencyKey: Schema.NonEmptyString,
   parts: Schema.Array(PostPart),
@@ -76,6 +88,7 @@ export class PostCreated extends Domain.Event("PostCreated", {
 export class PostUpdated extends Domain.Event("PostUpdated", {
   parts: Schema.Array(PostPart),
   postId: PostId,
+  revision: Schema.optionalKey(PostRevision),
   targets: Schema.Array(PostTargetSpec),
   title: Schema.optionalKey(PostTitle),
   workspaceId: WorkspaceId,
@@ -91,6 +104,7 @@ export class PostReviewed extends Domain.Event("PostReviewed", {
   decision: Schema.Literals(["approved", "changesRequested"]),
   postId: PostId,
   reviewerName: Schema.NonEmptyString,
+  revision: Schema.optionalKey(PostRevision),
   workspaceId: WorkspaceId,
 }) {}
 
@@ -162,6 +176,7 @@ export class UpdatePost extends Domain.Command("UpdatePost", {
   },
   middleware: [Session],
   rejects: [Forbidden, PostNotFound, PostNotEditable, EmptyPostParts, EmptyPostTargets],
+  reply: { revision: PostRevision },
 }) {}
 
 export class SubmitPostForReview extends Domain.Command("SubmitPostForReview", {
@@ -181,22 +196,24 @@ export class ReviewPost extends Domain.Command("ReviewPost", {
     decision: Schema.Literals(["approved", "changesRequested"]),
     postId: PostId,
     reviewerName: Schema.NonEmptyString,
+    revision: PostRevision,
     workspaceId: WorkspaceId,
   },
   middleware: [Session],
-  rejects: [Forbidden, HumanSessionRequired, PostNotFound, PostNotEditable],
+  rejects: [Forbidden, HumanSessionRequired, PostNotFound, PostNotEditable, PostContentChanged],
 }) {}
 
 export class SchedulePost extends Domain.Command("SchedulePost", {
   events: [PostScheduled],
   input: {
     postId: PostId,
+    revision: Schema.optionalKey(PostRevision),
     scheduledAt: Schema.DateTimeUtc,
     timeZone: TimeZone,
     workspaceId: WorkspaceId,
   },
   middleware: [Session],
-  rejects: [Forbidden, HumanSessionRequired, PostNotFound, PostCannotSchedule],
+  rejects: [Forbidden, HumanSessionRequired, PostNotFound, PostCannotSchedule, PostContentChanged],
 }) {}
 
 export class StartPostPublishing extends Domain.Command("StartPostPublishing", {

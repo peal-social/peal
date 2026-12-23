@@ -21,12 +21,14 @@ import {
   PostAlreadyExists,
   PostCancelled,
   PostCannotSchedule,
+  PostContentChanged,
   PostCreated,
   PostNotEditable,
   PostNotFound,
   PostPart,
   PostPublishingStarted,
   PostReviewed,
+  PostRevision,
   PostScheduled,
   PostStatus,
   PostSubmittedForReview,
@@ -63,6 +65,8 @@ export const PostState = Schema.Union([
     idempotencyKey: Schema.NonEmptyString,
     parts: Schema.Array(PostPart),
     postId: PostId,
+    // Posts stored before revisions existed are at revision 0.
+    revision: PostRevision.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
     round: Schema.Int,
     scheduledAt: Schema.NullOr(Schema.DateTimeUtc),
     status: PostStatus,
@@ -83,6 +87,21 @@ const existingPost = (
   state._tag === "Existing" && state.workspaceId === workspaceId
     ? Effect.succeed(state)
     : Effect.fail(new PostNotFound());
+
+/** Refuses an approval given for content that has changed since. */
+export const requireReviewedRevision = (
+  post: { readonly revision: number },
+  reviewed: number,
+): Effect.Effect<void, PostContentChanged> =>
+  post.revision === reviewed
+    ? Effect.void
+    : Effect.fail(
+        new PostContentChanged({
+          currentRevision: post.revision,
+          reason:
+            "This post changed after you opened it. Check the new version, then decide again.",
+        }),
+      );
 
 const editableStatuses: ReadonlySet<PostStatus> = new Set([
   "draft",
@@ -547,12 +566,15 @@ export class Post extends Domain.Aggregate("Post", {
         return yield* new PostNotEditable();
       }
 
+      yield* requireReviewedRevision(post, cmd.revision);
+
       return [
         new PostReviewed({
           comment: cmd.comment,
           decision: cmd.decision,
           postId: cmd.postId,
           reviewerName: cmd.reviewerName,
+          revision: cmd.revision,
           workspaceId: cmd.workspaceId,
         }),
       ];
@@ -575,18 +597,20 @@ export class Post extends Domain.Aggregate("Post", {
         return yield* new PostCannotSchedule();
       }
 
-      const targetsYouTube = hasYouTubeTarget(post.targets);
-      const isHumanSession = actor._tag === "Member" && actor.via._tag === "Session";
+      yield* requireReviewedRevision(post, cmd.revision ?? post.revision);
 
-      // Google YouTube OAuth compliance: any non-human-session schedule request (including System
-      // workers and API/MCP agents) MUST have prior explicit human approval.
-      if (targetsYouTube && !isHumanSession && !post.approvedByHuman) {
+      // A person scheduling a post approves it only when they say which revision they saw.
+      const approvedByHuman =
+        post.approvedByHuman ||
+        (cmd.revision !== undefined && actor._tag === "Member" && actor.via._tag === "Session");
+
+      // Google YouTube OAuth compliance: any other schedule request (including System workers and
+      // API/MCP agents) MUST have prior explicit human approval.
+      if (!approvedByHuman && hasYouTubeTarget(post.targets)) {
         return yield* new HumanSessionRequired({
           action: "schedule a YouTube post without explicit human approval",
         });
       }
-
-      const approvedByHuman = isHumanSession || post.approvedByHuman;
 
       return [
         new PostScheduled({
@@ -669,6 +693,7 @@ export class Post extends Domain.Aggregate("Post", {
         new PostUpdated({
           parts: cmd.parts,
           postId: cmd.postId,
+          revision: post.revision + 1,
           targets: cmd.targets,
           ...(cmd.title !== undefined ? { title: cmd.title } : {}),
           workspaceId: cmd.workspaceId,
@@ -691,6 +716,7 @@ export class Post extends Domain.Aggregate("Post", {
       idempotencyKey: event.idempotencyKey,
       parts: event.parts,
       postId: event.postId,
+      revision: 0,
       round: 0,
       scheduledAt: null,
       status: "draft" as const,
@@ -747,6 +773,7 @@ export class Post extends Domain.Aggregate("Post", {
               ...nextBase,
               approvedByHuman: false,
               parts: event.parts,
+              revision: event.revision ?? state.revision,
               targets: nextTargets,
               ...(event.title !== undefined ? { title: event.title } : {}),
             };
@@ -783,6 +810,7 @@ export class Post extends Domain.Aggregate("Post", {
     CreatePost: (state) => ({
       postId: state._tag === "Existing" ? state.postId : PostId.make("absent"),
     }),
+    UpdatePost: (state) => ({ revision: state._tag === "Existing" ? state.revision : 0 }),
   },
   state: PostState,
   transitions: {

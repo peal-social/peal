@@ -1,4 +1,4 @@
-export { escapeHtml, safeHttpUrl } from "./escape.ts";
+export { escapeHtml, plainMailText, safeHttpUrl } from "./escape.ts";
 
 export {
   emailTemplateNames,

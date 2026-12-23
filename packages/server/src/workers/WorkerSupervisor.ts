@@ -144,6 +144,16 @@ export const runScheduledJobRetentionOnce = (
       }),
     );
 
+    // Allowances count one UTC day, so a day-old counter is never read again.
+    yield* store.pruneMailAllowances(nowMs - 2 * 24 * 60 * 60 * 1000).pipe(
+      orElseWarnWorkerFailure({
+        fallback: () => 0,
+        message: "Failed to prune expired mail allowance rows",
+        operation: "prune_mail_allowances",
+        worker: "scheduled-job-prune",
+      }),
+    );
+
     const publishFingerprintsPruned = yield* store.pruneExpiredPublishFingerprints(nowMs).pipe(
       orElseWarnWorkerFailure({
         fallback: () => 0,
