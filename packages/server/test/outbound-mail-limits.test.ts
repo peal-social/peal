@@ -103,4 +103,24 @@ describe("mail a user can trigger is limited", () => {
       expect(sent[0]?.rendered.text).not.toContain("attacker.example");
     }).pipe(Effect.scoped),
   );
+
+  it.live("refuses a sign-up name that is longer than a name", () =>
+    Effect.gen(function* () {
+      const server = yield* makeReviewServer();
+      const signUp = (email: string, name: string) =>
+        server.request("/api/auth/sign-up/email", {
+          body: { email, name, password: "correct-horse-battery-staple" },
+          headers: { origin: "https://app.peal.example" },
+        });
+
+      const refused = yield* signUp("long@client.example", "a".repeat(20_000));
+      expect(refused.status).toBe(400);
+      expect(refused.text).toContain("NAME_TOO_LONG");
+      const sent = yield* server.mailer.getSentEmails;
+      expect(sent).toHaveLength(0);
+
+      const accepted = yield* signUp("longest@client.example", "a".repeat(120));
+      expect(accepted.status).toBe(200);
+    }).pipe(Effect.scoped),
+  );
 });

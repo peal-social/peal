@@ -32,6 +32,15 @@ export const ReviewContent = Schema.Struct({
 });
 export type ReviewContent = typeof ReviewContent.Type;
 
+/** Every media file a reviewer has to see: shared, in an account's own version, and covers. */
+export const reviewMediaIds = (content: ReviewContent): readonly string[] => [
+  ...content.parts.flatMap((part) => part.mediaIds),
+  ...content.targets.flatMap((target) => [
+    ...(target.parts ?? []).flatMap((part) => part.mediaIds),
+    ...(target.coverMediaId !== undefined ? [target.coverMediaId] : []),
+  ]),
+];
+
 interface ReviewPartSource {
   readonly altTextByMediaId?: Readonly<Record<string, string>> | undefined;
   readonly mediaIds: readonly string[];

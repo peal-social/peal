@@ -226,6 +226,7 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
       queueSlotTimeDraft: model.queueSlotTimeDraft,
       queueSlots: workspace.queueSlots ?? [],
       reviewBatches: workspace.reviewBatches ?? [],
+      reviewMedia: workspace.reviewMedia ?? [],
       searchQuery: model.publishSearchQuery,
       showPublished: model.publishShowPublished,
       sort: model.publishSort,

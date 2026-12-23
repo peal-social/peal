@@ -94,6 +94,33 @@ describe("review approvals are tied to the content that was reviewed", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.live("offers no approval for a post that does not exist yet", () =>
+    Effect.gen(function* () {
+      const server = yield* makeReviewServer();
+      const res = yield* server.v1("CreateReviewBatch", "agent_token", {
+        expiresAt: yield* inDays(7),
+        postIds: ["post_later"],
+        reviewBatchId: "rvb_later",
+        title: "Coming soon",
+        workspaceId: reviewWorkspaceId,
+      });
+      expect(res.status).toBe(200);
+      const token = /\/review\/(rev_[0-9a-f]{40})/u.exec(res.text)?.[1] ?? "";
+
+      const blankPage = yield* openBatch(server, token);
+      expect(blankPage.get("post_later")).toBe("");
+
+      // Not even with the digest a text-only first revision will have.
+      const firstDigest = yield* sha256Hex(JSON.stringify(["post_later", 0, []]));
+      expect((yield* decide(server, token, "post_later", firstDigest)).status).toBe(409);
+
+      yield* server.createPost("post_later", "Never shown on the blank page");
+      const loaded = yield* openBatch(server, token);
+      expect(loaded.get("post_later")).toBe(firstDigest);
+      expect((yield* decide(server, token, "post_later", firstDigest)).status).toBe(200);
+    }).pipe(Effect.scoped),
+  );
+
   it.live("refuses a public approval when a media file was replaced or is missing", () =>
     Effect.gen(function* () {
       const server = yield* makeReviewServer();

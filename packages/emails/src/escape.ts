@@ -48,13 +48,22 @@ const addressPatterns = [
 /**
  * Text a user wrote, made safe for mail sent from Peal's address: one line, at most `maxLength`
  * characters, and no address a mail app could turn into a link.
+ *
+ * Only the start of the text is read. The address patterns take quadratic time, so they must never
+ * see text whose length a user chose. Normalizing can make text longer, so it is cut twice.
  */
 export const plainMailText = (value: string, maxLength: number): string => {
+  const readLength = maxLength * 4;
+
   const visible = value
+    .slice(0, readLength)
     .normalize("NFKC")
     .replaceAll(/\p{Cf}/gu, "")
     .replaceAll(/[\p{Cc}\s]+/gu, " ")
-    .replaceAll(/[\u3002\uFF0E\uFF61]/gu, ".");
+    .replaceAll(/[\u3002\uFF0E\uFF61]/gu, ".")
+    .slice(0, readLength)
+    // A cut can split one character in two.
+    .replaceAll(/\p{Cs}/gu, "");
 
   let text = visible;
 

@@ -90,7 +90,7 @@ import {
   rebuildTail,
 } from "../state/PreservedPostParts.ts";
 import type { ReviewContent } from "../state/ReviewContent.ts";
-import { toReviewPart, toReviewTarget } from "../state/ReviewContent.ts";
+import { reviewMediaIds, toReviewPart, toReviewTarget } from "../state/ReviewContent.ts";
 import type {
   ConnectionHealth,
   PostStatus,
@@ -107,12 +107,17 @@ import type {
   SampleWorkspace,
   WorkspaceHydrationSection,
 } from "../state/WorkspaceData.ts";
-import type { BrowserSessionState, RemoteResult } from "./PealBackendClient.ts";
+import type {
+  BrowserSessionState,
+  RemoteResult,
+  WorkspaceMediaAssetRemote,
+} from "./PealBackendClient.ts";
 import {
   apiUrl,
   BrowserApiHttpLayer,
   defaultApiHeaders,
   fetchEnterpriseState,
+  fetchMediaByIdRemote,
   fetchWorkspaceMediaRemote,
   getByoXAppRemote,
   isLiveBrowserSession,
@@ -1057,12 +1062,13 @@ const collectHydratedAltTextByMediaId = (
   return altTextById;
 };
 
-const applyRemoteMediaData = (
-  workspace: SampleWorkspace,
-  remoteMedia: NonNullable<Awaited<ReturnType<typeof fetchWorkspaceMediaRemote>>>,
-): SampleWorkspace => {
-  const altTextByMediaId = collectHydratedAltTextByMediaId(workspace.posts);
-  const mediaAssets: SampleMediaAsset[] = remoteMedia.map((item) => {
+const toMediaAssets = (
+  posts: readonly SamplePost[],
+  remoteMedia: readonly WorkspaceMediaAssetRemote[],
+): readonly SampleMediaAsset[] => {
+  const altTextByMediaId = collectHydratedAltTextByMediaId(posts);
+
+  return remoteMedia.map((item) => {
     const parsedType = Schema.decodeUnknownOption(MediaType)(item.contentType);
     const contentType: MediaType = Option.isSome(parsedType) ? parsedType.value : "image/jpeg";
     const resolvedUrl = item.publicUrl.startsWith("/") ? apiUrl(item.publicUrl) : item.publicUrl;
@@ -1079,8 +1085,41 @@ const applyRemoteMediaData = (
       zeroRecompression: true,
     };
   });
+};
 
-  return { ...workspace, mediaAssets, mediaSynced: true };
+const applyRemoteMediaData = (
+  workspace: SampleWorkspace,
+  remoteMedia: readonly WorkspaceMediaAssetRemote[],
+): SampleWorkspace => ({
+  ...workspace,
+  mediaAssets: toMediaAssets(workspace.posts, remoteMedia),
+  mediaSynced: true,
+});
+
+/**
+ * Loads the files that posts in review use and the media list left out: it holds only the newest
+ * ones, and it can fail to load. Without them a reviewer couldn't approve those posts.
+ */
+const loadReviewMedia = async (
+  workspaceId: string,
+  workspace: SampleWorkspace,
+  listed: readonly WorkspaceMediaAssetRemote[] | null,
+): Promise<SampleWorkspace> => {
+  const listedIds = new Set((listed ?? []).map((item) => item.id));
+  const missingIds = [
+    ...new Set(
+      workspace.posts.flatMap((post) =>
+        post.status === "inReview" && post.reviewContent !== undefined
+          ? reviewMediaIds(post.reviewContent)
+          : [],
+      ),
+    ),
+  ].filter((mediaId) => !listedIds.has(mediaId));
+  const found = missingIds.length === 0 ? [] : await fetchMediaByIdRemote(workspaceId, missingIds);
+
+  return found === null
+    ? workspace
+    : { ...workspace, reviewMedia: toMediaAssets(workspace.posts, found) };
 };
 
 interface SectionAccum {
@@ -1290,6 +1329,10 @@ export const hydrateLiveWorkspaceDetailed = async (
   }));
   acc = applyOptionalRead(acc, "enterprise", enterpriseState, applyEnterpriseData);
   acc = applyOptionalRead(acc, "media", remoteMedia, applyRemoteMediaData);
+
+  if (acc.loadedSections.includes("posts")) {
+    acc = { ...acc, workspace: await loadReviewMedia(workspaceId, acc.workspace, remoteMedia) };
+  }
 
   const hasCoreData =
     acc.loadedSections.includes("members") ||

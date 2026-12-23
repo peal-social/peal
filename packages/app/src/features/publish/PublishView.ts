@@ -303,6 +303,8 @@ interface PublishViewOptions<M> {
   readonly queueSlotTimeDraft?: string;
   readonly queueSlots?: readonly SampleQueueSlot[];
   readonly reviewBatches?: readonly SampleReviewBatchSummary[];
+  /** Files that posts in review use and the media library list left out. */
+  readonly reviewMedia?: readonly SampleMediaAsset[];
   readonly searchQuery: string;
   readonly showPublished: boolean;
   readonly sort: PublishSort;
@@ -327,7 +329,8 @@ const isPublishPlatformFilter = (value: string): value is PublishPlatformFilter 
 const isPublishSort = (value: string): value is PublishSort =>
   value === "soonest" || value === "latest" || value === "status" || value === "title";
 
-const compareScheduledOrder = (
+/** Orders posts by date. Posts without one come last, in the order of the list. */
+export const compareScheduledOrder = (
   left: SamplePost,
   right: SamplePost,
   direction: "asc" | "desc",
@@ -516,6 +519,8 @@ const renderPostCardActions = <M>(
     PealActionMenu(h, {
       ariaLabel: `Actions for ${post.title}`,
       items: menuItems,
+      // Two posts can have the same title.
+      key: `post-menu-${post.id}`,
       onClose: options.onCloseMenus,
       onToggle: options.onToggleRowMenu(`post-${post.id}`),
       open: options.openRowMenuId === `post-${post.id}`,
@@ -698,7 +703,10 @@ const renderPostCardRow = <M>(
   // Approving needs the whole post on screen, so a card without previews opens the post instead.
   const review =
     post.status === "inReview" && flags.showPreview
-      ? resolvePostReview(post, options.composer.connections, options.composer.mediaAssets)
+      ? resolvePostReview(post, options.composer.connections, [
+          ...(options.reviewMedia ?? []),
+          ...options.composer.mediaAssets,
+        ])
       : null;
 
   return h.article
@@ -1138,6 +1146,8 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
                   PealActionMenu(h, {
                     ariaLabel: `Actions for ${post.title}`,
                     items: buildMenuItems(post),
+                    // Two posts can have the same title.
+                    key: `post-menu-${post.id}`,
                     onClose: options.onCloseMenus,
                     onToggle: options.onToggleRowMenu(`post-${post.id}`),
                     open: options.openRowMenuId === `post-${post.id}`,

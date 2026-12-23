@@ -176,6 +176,9 @@ const renderReviewView = (
           ...buildPublicReviewLookups(publicRev),
           error: publicRev.error,
           loading: publicRev.loading,
+          unavailablePostIds: publicRev.posts
+            .filter((post) => post.contentDigest === undefined)
+            .map((post) => post.id),
         }
       : {};
 

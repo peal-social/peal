@@ -1330,6 +1330,7 @@ const applyLoadedCoreSections = (
       ...next,
       posts: mergeHydratedPostsList(existing, persisted, incoming),
       postsSynced: true,
+      ...(incoming.reviewMedia !== undefined ? { reviewMedia: incoming.reviewMedia } : {}),
     };
   }
   if (loaded.has("reviews") && incoming.reviewBatches !== undefined) {

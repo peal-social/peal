@@ -37,6 +37,8 @@ interface ExternalReviewViewOptions<M> {
   readonly reviewerName: string;
   readonly submittingPostId?: string | null;
   readonly token: string;
+  /** Posts whose content the server could not return: nobody can decide on them. */
+  readonly unavailablePostIds?: readonly string[];
   readonly workspaceName: string;
 }
 
@@ -191,9 +193,10 @@ export const ExternalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewO
                       (item) => [item.id, item] as const,
                     ),
                   ]);
-                  const canApprove =
-                    targets === undefined ||
-                    missingReviewMedia(parts, targets, mediaById).length === 0;
+                  const isUnavailable = options.unavailablePostIds?.includes(post.id) === true;
+                  const isMediaMissing =
+                    targets !== undefined &&
+                    missingReviewMedia(parts, targets, mediaById).length > 0;
 
                   return PealCard(h, {
                     action: [
@@ -219,14 +222,15 @@ export const ExternalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewO
                               ),
                           ),
                         ),
-                        renderPostVersions(h, {
-                          explicitXParts: options.postXPartsById?.[post.id],
-                          keyPrefix: `rev-${post.id}`,
-                          mediaById,
-                          post,
-                          shared: parts,
-                          targets,
-                        }),
+                        !isUnavailable &&
+                          renderPostVersions(h, {
+                            explicitXParts: options.postXPartsById?.[post.id],
+                            keyPrefix: `rev-${post.id}`,
+                            mediaById,
+                            post,
+                            shared: parts,
+                            targets,
+                          }),
                         (() => {
                           const commentLines = formatFirstCommentLines({
                             connections: targets?.map((target) => ({
@@ -267,7 +271,13 @@ export const ExternalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewO
                             .children(
                               `Recorded by ${decision.reviewerName}${decision.decidedAt !== null ? ` · ${decision.decidedAt}` : ""}: ${decisionLabel[decision.decision]}${decision.comment.length > 0 ? ` — "${decision.comment}"` : ""}`,
                             ),
-                        !canApprove &&
+                        isUnavailable &&
+                          PealCallout(h, {
+                            body: "Reload the page. If the post still doesn't show, ask the sender to check it.",
+                            title: "This post can't be shown yet",
+                            tone: "danger",
+                          }),
+                        isMediaMissing &&
                           PealCallout(h, {
                             body: "Some media in this post can't be shown here, so it can't be approved. Ask the sender to check it.",
                             title: "Media missing",
@@ -276,7 +286,7 @@ export const ExternalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewO
                         h.div.class("flex flex-wrap items-center justify-end gap-2 pt-1").children(
                           PealButton(h, {
                             children: [isBusy ? "Saving…" : "Request changes"],
-                            disabled: !nameValid || isBusy,
+                            disabled: !nameValid || isBusy || isUnavailable,
                             focusableWhenDisabled: true,
                             onPress: options.onRecordDecision(post.id, "changesRequested"),
                             size: "sm",
@@ -284,7 +294,7 @@ export const ExternalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewO
                           }),
                           PealButton(h, {
                             children: [isBusy ? "Saving…" : "Approve"],
-                            disabled: !nameValid || isBusy || !canApprove,
+                            disabled: !nameValid || isBusy || isUnavailable || isMediaMissing,
                             focusableWhenDisabled: true,
                             onPress: options.onRecordDecision(post.id, "approved"),
                             size: "sm",

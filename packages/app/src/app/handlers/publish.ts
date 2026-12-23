@@ -11,7 +11,10 @@ import {
   evaluateComposerDraft,
   makeDefaultComposerDraft,
 } from "../../features/composer/ComposerView.ts";
-import { defaultPublishDisplayProps } from "../../features/publish/PublishView.ts";
+import {
+  compareScheduledOrder,
+  defaultPublishDisplayProps,
+} from "../../features/publish/PublishView.ts";
 import type {
   SampleMediaAsset,
   SamplePost,
@@ -1040,12 +1043,14 @@ export const publishHandlers = {
     const workspace = activeWorkspaceOf($.model.snapshot);
 
     if (isLiveMutating($.model)) {
-      const postIds = workspace.posts
-        .filter((post) => post.status === "inReview" || post.status === "draft")
-        .map((post) => post.id);
-      if (postIds.length === 0 || postIds.length > maxReviewBatchPosts) {
-        const seq = $.model.nextSeq;
-
+      const seq = $.model.nextSeq;
+      const shareable = (["inReview", "draft"] as const).flatMap((status) =>
+        workspace.posts
+          .filter((post) => post.status === status)
+          .toSorted((left, right) => compareScheduledOrder(left, right, "asc")),
+      );
+      const postIds = shareable.slice(0, maxReviewBatchPosts).map((post) => post.id);
+      if (postIds.length === 0) {
         return $.evolve({
           commandPaletteOpen: false,
           commandQuery: "",
@@ -1053,15 +1058,28 @@ export const publishHandlers = {
           toasts: appendToast(
             $.model.toasts,
             seq,
-            postIds.length === 0
-              ? "Create or submit at least one post before sharing a review link"
-              : `A review link holds up to ${String(maxReviewBatchPosts)} posts`,
+            "Create or submit at least one post before sharing a review link",
             "info",
           ),
         });
       }
 
-      return $.evolve({ commandPaletteOpen: false, commandQuery: "" }).run(
+      return $.evolve({
+        commandPaletteOpen: false,
+        commandQuery: "",
+        ...(postIds.length < shareable.length
+          ? {
+              nextSeq: seq + 1,
+              toasts: appendToast(
+                $.model.toasts,
+                seq,
+                `Sharing ${String(postIds.length)} of ${String(shareable.length)} posts`,
+                "info",
+                `A review link holds up to ${String(maxReviewBatchPosts)} posts: posts in review first, then drafts by date.`,
+              ),
+            }
+          : {}),
+      }).run(
         CreateReviewBatchCommand.make({
           postIds,
           title: `${workspace.name} Review Batch`,
@@ -1315,10 +1333,18 @@ export const publishHandlers = {
       return $.model;
     }
 
+    const previous = $.model.publicReview?.token === token ? $.model.publicReview : null;
+    const digestBefore = new Map(previous?.posts.map((post) => [post.id, post.contentDigest]));
+    const digestNow = new Map(posts.map((post) => [post.id, post.contentDigest]));
+
     return $.evolve({
       publicReview: {
-        // Decisions already recorded stay when the same page is loaded again.
-        decisions: $.model.publicReview?.token === token ? [...$.model.publicReview.decisions] : [],
+        // When the page loads again, a decision stays only on a post that is still the same.
+        decisions: (previous?.decisions ?? []).filter(({ postId }) => {
+          const digest = digestNow.get(postId);
+
+          return digest !== undefined && digest === digestBefore.get(postId);
+        }),
         error: ok ? null : (error ?? "Review link is invalid or expired."),
         loading: false,
         posts: [...posts],
@@ -1342,6 +1368,18 @@ export const publishHandlers = {
       ) ?? null;
     const previousPostStatus =
       activeWorkspace.posts.find((post) => post.id === postId)?.status ?? null;
+    const contentDigest = $.model.publicReview?.posts.find(
+      (post) => post.id === postId,
+    )?.contentDigest;
+    const publicToken =
+      isLiveMutating($.model) && $.model.route._tag === "Review"
+        ? $.model.route.params.token
+        : undefined;
+
+    // The page shows no content for this post, so there is nothing to decide on.
+    if (publicToken !== undefined && contentDigest === undefined) {
+      return $.model;
+    }
 
     if (decision === "approved") {
       captureAppEvent("review_batch_approved", { postId });
@@ -1372,18 +1410,17 @@ export const publishHandlers = {
       })),
     });
 
-    if (isLiveMutating($.model) && $.model.route._tag === "Review") {
+    if (publicToken !== undefined && contentDigest !== undefined) {
       return next.run(
         buildPublicReviewDecisionCommand({
           comment,
-          contentDigest:
-            $.model.publicReview?.posts.find((post) => post.id === postId)?.contentDigest ?? "",
+          contentDigest,
           decision,
           postId,
           previousDecision,
           previousPostStatus,
           reviewerName: reviewer,
-          token: $.model.route.params.token,
+          token: publicToken,
         }),
       );
     }

@@ -390,6 +390,8 @@ export const SampleWorkspace = Schema.Struct({
   queueSlotsSynced: Schema.optional(Schema.Boolean),
   reviewBatches: Schema.optional(Schema.Array(SampleReviewBatchSummary)),
   reviewDecisions: Schema.Array(SampleReviewDecision),
+  /** Files that posts in review use and `mediaAssets` left out. */
+  reviewMedia: Schema.optional(Schema.Array(SampleMediaAsset)),
   reviewShareLink: Schema.String,
   samlSso: SampleSamlConfig,
   sampleDataActive: Schema.Boolean,

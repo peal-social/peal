@@ -24,7 +24,7 @@ interface PatchedBrowser {
 const patchBrowser = (pathname: string, local: Map<string, string>): PatchedBrowser => {
   const localStorage = makeMemoryStorage(local);
   const sessionStorage = makeMemoryStorage(new Map());
-  const names = ["window", "localStorage", "sessionStorage"] as const;
+  const names = ["window", "localStorage", "sessionStorage", "location"] as const;
   const original = names.map((name) => Object.getOwnPropertyDescriptor(globalThis, name));
   const location = {
     assign: () => undefined,
@@ -34,7 +34,12 @@ const patchBrowser = (pathname: string, local: Map<string, string>): PatchedBrow
     protocol: "https:",
     search: "",
   };
-  const values = [{ localStorage, location, sessionStorage }, localStorage, sessionStorage];
+  const values = [
+    { localStorage, location, sessionStorage },
+    localStorage,
+    sessionStorage,
+    location,
+  ];
   for (const [index, name] of names.entries()) {
     Object.defineProperty(globalThis, name, {
       configurable: true,

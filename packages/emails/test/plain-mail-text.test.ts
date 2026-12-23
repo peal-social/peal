@@ -41,6 +41,45 @@ describe("text written by users in mail", () => {
     expect(plainMailText("a".repeat(500), 80)).toHaveLength(80);
   });
 
+  it("handles very long text in time that does not grow with its length", () => {
+    const hostile = [
+      "a".repeat(500_000),
+      "a.".repeat(250_000),
+      "a@".repeat(250_000),
+      "\u200B".repeat(500_000),
+      // One character that becomes eighteen once normalized.
+      "\uFDFA".repeat(500_000),
+    ];
+
+    const startedAt = performance.now();
+
+    for (const text of hostile) {
+      expect(plainMailText(text, 60).length).toBeLessThanOrEqual(60);
+    }
+
+    expect(performance.now() - startedAt).toBeLessThan(250);
+  });
+
+  it("leaves no address where long text is cut", () => {
+    const address = "https://login.bad.example/reset";
+
+    for (let padding = 150; padding < 260; padding += 1) {
+      const text = plainMailText(
+        `${"x ".repeat(padding / 2)}${address} ${"y".repeat(400)}`,
+        60
+      );
+
+      expect(text).not.toContain("bad");
+    }
+
+    const manyAddresses = plainMailText(`${address} `.repeat(200), 60);
+    expect(manyAddresses).not.toContain("bad");
+    expect(manyAddresses.isWellFormed()).toBe(true);
+    expect(plainMailText("\u{1F600}x".repeat(200), 60).isWellFormed()).toBe(
+      true
+    );
+  });
+
   it("greets a new account without any address from the sign-up name", () => {
     const mail = renderEmail({
       kind: "verifyEmail",

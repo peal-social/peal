@@ -172,7 +172,7 @@ const WorkspaceMediaListResponseSchema = Schema.Struct({
   mediaAssets: Schema.Array(WorkspaceMediaAssetRemoteSchema),
 });
 
-type WorkspaceMediaAssetRemote = typeof WorkspaceMediaAssetRemoteSchema.Type;
+export type WorkspaceMediaAssetRemote = typeof WorkspaceMediaAssetRemoteSchema.Type;
 
 const PresignResponseSchema = Schema.Struct({
   headers: Schema.Record(Schema.String, Schema.String),
@@ -768,6 +768,37 @@ export const fetchWorkspaceMediaRemote = async (
   );
 
   return res === null ? null : res.mediaAssets;
+};
+
+/** Most files one lookup by ID may ask for. */
+const maxMediaLookupIds = 100;
+
+/** Finds media files by ID, including ones too old for `fetchWorkspaceMediaRemote`. */
+export const fetchMediaByIdRemote = async (
+  workspaceId: string,
+  mediaIds: readonly string[],
+): Promise<readonly WorkspaceMediaAssetRemote[] | null> => {
+  const batches = Array.from(
+    { length: Math.ceil(mediaIds.length / maxMediaLookupIds) },
+    (_, index) => mediaIds.slice(index * maxMediaLookupIds, (index + 1) * maxMediaLookupIds),
+  );
+  const results = await Promise.all(
+    batches.map((ids) =>
+      runBrowserRequest(
+        () =>
+          HttpClientRequest.get(
+            apiUrl(
+              `/api/media/${encodeURIComponent(workspaceId)}?ids=${encodeURIComponent(ids.join(","))}`,
+            ),
+          ).pipe(HttpClientRequest.setHeaders(defaultApiHeaders(workspaceId))),
+        WorkspaceMediaListResponseSchema,
+      ),
+    ),
+  );
+
+  return results.some((res) => res === null)
+    ? null
+    : results.flatMap((res) => res?.mediaAssets ?? []);
 };
 
 export const saveSamlConfigRemote = (

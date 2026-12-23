@@ -122,18 +122,25 @@ const ContentDigestJson = Schema.fromJsonString(
 );
 
 /**
+ * Whether the page can show all of a post. A post that isn't in the view yet, or that an old version
+ * saved without its content, can't be shown, so nobody can decide on it.
+ */
+const isReviewable = (summary: ReviewPostSummaryRef | undefined): summary is ReviewPostSummaryRef =>
+  summary?.parts !== undefined && summary.parts.length > 0 && summary.targets !== undefined;
+
+/**
  * Identifies what a reviewer was shown for one post: the revision of its content (text, targets,
  * settings, media choice) and the files behind its media, including the ones that are missing.
  */
 const reviewContentDigest = (
   postId: string,
-  revision: number,
+  summary: ReviewPostSummaryRef,
   mediaIds: readonly string[],
   mediaById: ReadonlyMap<string, ResolvedReviewMediaEntry>,
 ): Effect.Effect<string> =>
   Schema.encodeEffect(ContentDigestJson)([
     postId,
-    revision,
+    summary.revision ?? 0,
     mediaIds.map((mediaId) => [mediaId, mediaById.get(mediaId)?.identity ?? null] as const),
   ]).pipe(Effect.orDie, Effect.flatMap(sha256Hex));
 
@@ -141,6 +148,14 @@ const contentChangedResponse = HttpServerResponse.jsonUnsafe(
   {
     code: "CONTENT_CHANGED",
     error: "This post changed after you opened it. Check the new version, then decide again.",
+  },
+  { status: 409 },
+);
+
+const contentUnavailableResponse = HttpServerResponse.jsonUnsafe(
+  {
+    code: "CONTENT_UNAVAILABLE",
+    error: "This post can't be shown right now, so no decision was recorded. Reload the page.",
   },
   { status: 409 },
 );
@@ -732,12 +747,17 @@ export const PublicVisitorRoutes = HttpRouter.use(
                 const summary = postsView?.posts[postId];
                 const refs = postMediaRefs.get(postId);
                 return {
-                  contentDigest: yield* reviewContentDigest(
-                    postId,
-                    summary?.revision ?? 0,
-                    refs?.mediaIds ?? [],
-                    resolvedMediaById,
-                  ),
+                  // Without a digest the page offers no decision.
+                  ...(isReviewable(summary)
+                    ? {
+                        contentDigest: yield* reviewContentDigest(
+                          postId,
+                          summary,
+                          refs?.mediaIds ?? [],
+                          resolvedMediaById,
+                        ),
+                      }
+                    : {}),
                   media: pickMediaItems(refs?.mediaIds ?? [], refs?.altTextByMediaId),
                   partCount: summary?.partCount ?? 0,
                   parts: summary?.parts ?? [],
@@ -807,6 +827,11 @@ export const PublicVisitorRoutes = HttpRouter.use(
           const postsView = yield* peal.WorkspacePosts.get(WorkspaceId.make(record.workspaceId), {
             headers: sysHeaders,
           }).pipe(Effect.orElseSucceed(() => null));
+          const summary = postsView?.posts[body.postId];
+          if (!isReviewable(summary)) {
+            return contentUnavailableResponse;
+          }
+
           const { distinctMediaIds } = collectReviewBatchMediaRefs([body.postId], postsView?.posts);
           const mediaById = yield* resolvePublicReviewMediaMap({
             config,
@@ -815,10 +840,9 @@ export const PublicVisitorRoutes = HttpRouter.use(
             store,
             workspaceId: record.workspaceId,
           });
-          const revision = postsView?.posts[body.postId]?.revision ?? 0;
           const currentDigest = yield* reviewContentDigest(
             body.postId,
-            revision,
+            summary,
             distinctMediaIds,
             mediaById,
           );
@@ -848,7 +872,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
                 postId: body.postId,
                 reviewBatchId: ReviewBatchId.make(record.resourceId),
                 reviewerName: body.reviewerName,
-                revision,
+                revision: summary.revision ?? 0,
                 tokenDigest: tokenHash,
               }),
               { headers: visitorHeaders },

@@ -234,6 +234,34 @@ describe("reviewers see what every account publishes", () => {
   );
 });
 
+describe("posts the server could not show", () => {
+  it.effect("offers no decision on a post without content", () =>
+    Effect.gen(function* () {
+      const { contentDigest: _, ...blank } = publicPost({
+        parts: [],
+        previewText: "Only the start of the text",
+        targets: [],
+      });
+      const path = `/review/${token}`;
+      yield* liveBrowser(path);
+      const scene = yield* HtmlScene.make(App, {
+        route: AppRoute.Review({ params: { token } }),
+      }).pipe(Effect.provide(appLayer(path)));
+      scene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+      scene.resolve(LoadPublicReviewCommand.make({ token }), {
+        data: { ...publicBatch({}), posts: [blank] },
+        ok: true,
+      });
+      scene.type(HtmlLocator.role("textbox", { name: "Your name" }), "Dana");
+
+      scene.expect(Locator.text("This post can't be shown yet")).toExist();
+      for (const name of ["Approve", "Request changes"]) {
+        scene.expect(HtmlLocator.role("button", { name })).toHaveAttribute("aria-disabled", "true");
+      }
+    }),
+  );
+});
+
 describe("decisions name the content on screen", () => {
   const reviewStory = Effect.gen(function* () {
     const story = yield* Story.make(App, {
@@ -281,6 +309,55 @@ describe("decisions name the content on screen", () => {
         });
         assert.strictEqual(story.model.publicReview?.posts[0]?.text, "Changed copy");
         assert.strictEqual(story.model.publicReview?.posts[0]?.contentDigest, "digest_new");
+      });
+    }),
+  );
+
+  it.effect("drops earlier decisions on posts that changed when the page loads again", () =>
+    Effect.gen(function* () {
+      const story = yield* reviewStory;
+      const batchOf = (digests: Readonly<Record<string, string>>): PublicReviewBatchPayload => ({
+        ...publicBatch({}),
+        posts: Object.entries(digests).map(([postId, contentDigest]) =>
+          publicPost({ contentDigest, postId, targets: [target("linkedin", "li")] }),
+        ),
+      });
+      withLiveBrowser(`/review/${token}`, () => {
+        story.send(
+          AppMessage.PublicReviewLoaded(
+            mapPublicReviewPayload(token, batchOf({ post_a: "a1", post_b: "b1", post_c: "c1" })),
+          ),
+        );
+        story.send(AppMessage.ChangedReviewerName({ name: "Dana" }));
+        const decide = (postId: string, contentDigest: string, ok: boolean) => {
+          story.send(AppMessage.RecordedReviewDecision({ decision: "approved", postId }));
+          story.resolve(
+            SubmitPublicReviewDecisionCommand.make({
+              comment: null,
+              contentDigest,
+              decision: "approved",
+              postId,
+              reviewerName: "Dana",
+              token,
+            }),
+            ok
+              ? { data: undefined, ok: true }
+              : { error: "This post changed after you opened it.", ok: false, status: 409 },
+          );
+        };
+        decide("post_a", "a1", true);
+        decide("post_c", "c1", true);
+        decide("post_b", "b1", false);
+
+        // Post A changed too, so its new text was never approved. Post C is the same.
+        story.resolve(LoadPublicReviewCommand.make({ token }), {
+          data: batchOf({ post_a: "a2", post_b: "b2", post_c: "c1" }),
+          ok: true,
+        });
+        assert.deepStrictEqual(
+          story.model.publicReview?.decisions.map(({ postId }) => postId),
+          ["post_c"],
+        );
       });
     }),
   );

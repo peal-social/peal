@@ -233,6 +233,15 @@ const ScimUserRowSchema = Schema.Struct({
   name: Schema.optional(Schema.NullOr(Schema.String)),
 });
 
+/** Longest name an account can have, in UTF-16 code units. */
+const maxUserNameLength = 120;
+
+const namedAccountPaths = new Set(["/sign-up/email", "/update-user"]);
+
+const hasTooLongName = Schema.is(
+  Schema.Struct({ name: Schema.String.check(Schema.isMinLength(maxUserNameLength + 1)) }),
+);
+
 const DeleteUserBodySchema = Schema.Struct({
   password: Schema.optional(Schema.String),
   token: Schema.optional(Schema.String),
@@ -560,6 +569,13 @@ const buildBetterAuthInstance = (input: {
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        if (namedAccountPaths.has(ctx.path) && hasTooLongName(ctx.body)) {
+          throw new APIError("BAD_REQUEST", {
+            code: "NAME_TOO_LONG",
+            message: `Use a name of at most ${String(maxUserNameLength)} characters.`,
+          });
+        }
+
         if (ctx.path !== "/delete-user") {
           return;
         }

@@ -1,4 +1,6 @@
+import { SingleEmailAddress } from "@peal/shared/EmailAddress";
 import { initialsOf } from "@peal/ui/app";
+import * as Schema from "effect/Schema";
 import { Command } from "effect/ui";
 import { appUrl, setActiveBackendWorkspaceId } from "../../api/PealBackendClient.ts";
 import { makeDefaultComposerDraft } from "../../features/composer/ComposerView.ts";
@@ -57,6 +59,8 @@ import {
   persistWorkspaceLocalMeta,
   syncDraftsForWorkspace,
 } from "./shared.ts";
+
+const isSingleEmailAddress = Schema.is(SingleEmailAddress);
 
 const CORE_HYDRATION_SECTIONS = new Set(["members", "posts", "connections", "entitlements"]);
 
@@ -604,6 +608,20 @@ export const workspaceHandlers = {
     }
 
     const seq = $.model.nextSeq;
+
+    if (!isSingleEmailAddress(email)) {
+      return $.evolve({
+        nextSeq: seq + 1,
+        toasts: appendToast(
+          $.model.toasts,
+          seq,
+          "Invitation not sent",
+          "danger",
+          "Enter one email address, such as teammate@company.example.",
+        ),
+      });
+    }
+
     const workspace = activeWorkspaceOf($.model.snapshot);
     const role = $.model.inviteRole;
 
