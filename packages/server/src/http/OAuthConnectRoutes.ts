@@ -28,6 +28,7 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import { queryTikTokCreatorInfo } from "../adapters/social/TikTokAdapter.ts";
 import { AuthService } from "../auth/AuthService.ts";
 import type { StoredByoXAppCredentials } from "../auth/TokenVault.ts";
 import { TokenVault } from "../auth/TokenVault.ts";
@@ -46,6 +47,7 @@ import {
   readBoundedRequestText,
   recordOwnerAudit,
   requireHumanOwnerActor,
+  requireWorkspaceMemberActor,
   resolveSafeAppRedirectUrl,
   sha256Base64Url,
 } from "./HttpHelpers.ts";
@@ -72,6 +74,7 @@ import {
   OAuthProfileLookupError,
   resolveAdAccountProfile,
   resolveMetaAppScopedUserId,
+  resolveMetaGrantedPermissions,
   resolveSocialProfile,
 } from "./oauth/profiles.ts";
 import {
@@ -84,7 +87,7 @@ import {
   upgradeThreadsShortLivedToken,
 } from "./oauth/refresh.ts";
 import type { RefreshedOAuthToken } from "./oauth/refresh.ts";
-import { exchangeTikTokAdsCode } from "./oauth/tiktokAdsToken.ts";
+import { exchangeTikTokAdsCode, revokeTikTokAdsTokenIfUnused } from "./oauth/tiktokAdsToken.ts";
 import {
   repairTikTokSiblingTokens,
   resolveTikTokAdAccountProfile,
@@ -1113,26 +1116,15 @@ export const startSocialOAuthFlow = (input: {
       effectiveLoginKind === "linkedinPage"
         ? `${LINKEDIN_PAGE_STATE_PREFIX}${randomTokenHex(24)}`
         : `ost_${randomTokenHex(24)}`;
-    const codeVerifier = randomBase64Url(48);
-    const codeChallenge = yield* sha256Base64Url(codeVerifier);
-    const nowMs = yield* Clock.currentTimeMillis;
-
-    yield* store
-      .saveOAuthState({
-        codeVerifier,
-        connectTokenHash: input.connectTokenHash ?? null,
-        expiresAtMs: nowMs + OAUTH_STATE_TTL_MS,
-        kind: "social",
-        provider: input.platform,
-        redirectAfter: redirectReturnTo,
-        state,
-        workspaceId: input.workspaceId,
-      })
-      .pipe(
-        Effect.mapError((err) =>
-          HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
-        ),
-      );
+    const { codeChallenge } = yield* persistOAuthPkceState({
+      connectTokenHash: input.connectTokenHash ?? null,
+      kind: "social",
+      provider: input.platform,
+      redirectAfter: redirectReturnTo,
+      state,
+      store,
+      workspaceId: input.workspaceId,
+    });
 
     const apiBase = stripTrailingSlashes(config.apiUrl);
     const callbackUrl = `${apiBase}/api/oauth/social/${input.platform}/callback`;
@@ -1150,7 +1142,7 @@ export const startSocialOAuthFlow = (input: {
     url.searchParams.set("scope", scopes);
     url.searchParams.set("state", state);
 
-    if (input.platform === "x" || input.platform === "tiktok" || input.platform === "bluesky") {
+    if (input.platform === "x" || input.platform === "bluesky") {
       url.searchParams.set("code_challenge", codeChallenge);
       url.searchParams.set("code_challenge_method", "S256");
     }
@@ -1161,6 +1153,87 @@ export const startSocialOAuthFlow = (input: {
     }
 
     return { authorizationUrl: url.toString(), state };
+  });
+
+const rollbackAdCredentialAndRevokeIfNeeded = (input: {
+  readonly accessToken: string;
+  readonly adAccountId: string;
+  readonly config: ServerConfig["Service"];
+  readonly existingAdToken: EncryptedOAuthTokenRecord | undefined;
+  readonly network: AdNetwork;
+  readonly publicHttp: PublicHttp["Service"];
+  readonly store: OperationalStore["Service"];
+  readonly vault: TokenVault["Service"];
+  readonly workspaceId: string;
+}) =>
+  Effect.gen(function* () {
+    yield* rollbackCredentialOnConnectFailure({
+      accountRefId: input.adAccountId,
+      existingToken: input.existingAdToken,
+      store: input.store,
+      vault: input.vault,
+      workspaceId: input.workspaceId,
+    });
+    if (input.network === "tiktok" && input.existingAdToken === undefined) {
+      yield* revokeTikTokAdsTokenIfUnused({
+        accessToken: Redacted.make(input.accessToken),
+        config: input.config,
+        publicHttp: input.publicHttp,
+        store: input.store,
+        vault: input.vault,
+      });
+    }
+    yield* recordOAuthFailure({
+      errorCode: "connect_failed",
+      kind: "ad",
+      provider: input.network,
+    });
+  });
+
+const redirectAfterOAuthConnected = (redirectAfter: string, accountId: string, connected: string) =>
+  HttpServerResponse.redirect(appendRedirectQuery(redirectAfter, { accountId, connected }), {
+    status: 302,
+  });
+
+const AD_DEFAULT_ATTRIBUTION_WINDOW = {
+  google: "data_driven",
+  meta: "1d_view_7d_click",
+  tiktok: "7d_click",
+  x: "7d_click",
+} as const satisfies Readonly<Record<AdNetwork, "1d_view_7d_click" | "7d_click" | "data_driven">>;
+
+const persistOAuthPkceState = (input: {
+  readonly connectTokenHash?: string | null;
+  readonly kind: "ad" | "social";
+  readonly provider: string;
+  readonly redirectAfter: string;
+  readonly state: string;
+  readonly store: OperationalStore["Service"];
+  readonly workspaceId: string;
+}): Effect.Effect<{ readonly codeChallenge: string }, HttpServerResponse.HttpServerResponse> =>
+  Effect.gen(function* () {
+    const codeVerifier = randomBase64Url(48);
+    const codeChallenge = yield* sha256Base64Url(codeVerifier);
+    const nowMs = yield* Clock.currentTimeMillis;
+
+    yield* input.store
+      .saveOAuthState({
+        codeVerifier,
+        connectTokenHash: input.connectTokenHash ?? null,
+        expiresAtMs: nowMs + OAUTH_STATE_TTL_MS,
+        kind: input.kind,
+        provider: input.provider,
+        redirectAfter: input.redirectAfter,
+        state: input.state,
+        workspaceId: input.workspaceId,
+      })
+      .pipe(
+        Effect.mapError((err) =>
+          HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
+        ),
+      );
+
+    return { codeChallenge };
   });
 
 /**
@@ -1209,25 +1282,15 @@ export const startAdOAuthFlow = (input: {
     }
 
     const state = `oad_${randomTokenHex(24)}`;
-    const codeVerifier = randomBase64Url(48);
-    const nowMs = yield* Clock.currentTimeMillis;
-
-    yield* store
-      .saveOAuthState({
-        codeVerifier,
-        connectTokenHash: input.connectTokenHash ?? null,
-        expiresAtMs: nowMs + OAUTH_STATE_TTL_MS,
-        kind: "ad",
-        provider: input.network,
-        redirectAfter: redirectReturnTo,
-        state,
-        workspaceId: input.workspaceId,
-      })
-      .pipe(
-        Effect.mapError((err) =>
-          HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
-        ),
-      );
+    const { codeChallenge } = yield* persistOAuthPkceState({
+      connectTokenHash: input.connectTokenHash ?? null,
+      kind: "ad",
+      provider: input.network,
+      redirectAfter: redirectReturnTo,
+      state,
+      store,
+      workspaceId: input.workspaceId,
+    });
 
     const apiBase = stripTrailingSlashes(config.apiUrl);
     const callbackUrl = `${apiBase}/api/oauth/ads/${input.network}/callback`;
@@ -1250,6 +1313,8 @@ export const startAdOAuthFlow = (input: {
     if (input.network === "google") {
       url.searchParams.set("access_type", "offline");
       url.searchParams.set("prompt", "consent");
+      url.searchParams.set("code_challenge", codeChallenge);
+      url.searchParams.set("code_challenge_method", "S256");
     }
 
     return { authorizationUrl: url.toString(), state };
@@ -1270,6 +1335,7 @@ type AdCallbackTokenOutcome =
 
 const exchangeAdCallbackToken = (input: {
   readonly code: string;
+  readonly codeVerifier?: string;
   readonly config: ServerConfig["Service"];
   readonly creds: { readonly clientId: string; readonly clientSecret: string };
   readonly network: AdNetwork;
@@ -1319,6 +1385,9 @@ const exchangeAdCallbackToken = (input: {
     form.set("redirect_uri", callbackUrl);
     form.set("client_id", input.creds.clientId);
     form.set("client_secret", input.creds.clientSecret);
+    if (input.network === "google" && input.codeVerifier && input.codeVerifier.length > 0) {
+      form.set("code_verifier", input.codeVerifier);
+    }
 
     const tokenReq = HttpClientRequest.post(desc.tokenUrl).pipe(
       HttpClientRequest.setHeader("accept", "application/json"),
@@ -1356,6 +1425,24 @@ const exchangeAdCallbackToken = (input: {
           ),
         ),
       };
+    }
+
+    if (input.network === "google" && parsedToken.scope !== undefined) {
+      const grantedScopes = new Set(
+        parsedToken.scope.split(/[\s,]+/u).filter((token) => token.length > 0),
+      );
+      if (!grantedScopes.has(AD_OAUTH_DESCRIPTORS.google.scopes)) {
+        const response = yield* redirectOAuthFailure({
+          errorCode: "missing_required_scope",
+          kind: "ad",
+          provider: input.network,
+          reason: `Google Ads OAuth response omitted required scope ${AD_OAUTH_DESCRIPTORS.google.scopes}`,
+          redirectAfter: input.redirectAfter,
+          respond: input.respond,
+        });
+
+        return { ok: false as const, response };
+      }
     }
 
     let { accessToken, expiresAtMs } = parsedToken;
@@ -1729,7 +1816,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
             form.set("client_secret", creds.clientSecret);
           }
         }
-        if (platform === "x" || platform === "tiktok" || platform === "bluesky") {
+        if (platform === "x" || platform === "bluesky") {
           form.set("code_verifier", oauthState.codeVerifier);
         }
 
@@ -1801,7 +1888,14 @@ export const OAuthConnectRoutes = HttpRouter.use(
           }
         }
 
-        const scopes = parsedToken.scope ?? resolveSocialOAuthScopes(platform, loginKind, config);
+        const grantedMetaScopes =
+          platform === "facebook" || platform === "instagram"
+            ? yield* resolveMetaGrantedPermissions(publicHttp, accessToken)
+            : null;
+        const scopes =
+          grantedMetaScopes ??
+          parsedToken.scope ??
+          resolveSocialOAuthScopes(platform, loginKind, config);
 
         const profileOutcome = yield* resolveSocialProfile(
           publicHttp,
@@ -1809,6 +1903,10 @@ export const OAuthConnectRoutes = HttpRouter.use(
           accessToken,
           parsedToken.data,
           loginKind,
+          {
+            grantedScopes: scopes,
+            linkedinApiVersion: config.linkedinApiVersion,
+          },
         ).pipe(Effect.result);
         if (Result.isFailure(profileOutcome)) {
           yield* recordOAuthFailure({
@@ -2026,13 +2124,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
         }
 
         return respond(
-          HttpServerResponse.redirect(
-            appendRedirectQuery(oauthState.redirectAfter, {
-              accountId: socialAccountId,
-              connected: platform,
-            }),
-            { status: 302 },
-          ),
+          redirectAfterOAuthConnected(oauthState.redirectAfter, socialAccountId, platform),
         );
       }).pipe(
         Effect.catch((res) => Effect.succeed(res)),
@@ -2425,6 +2517,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
         const nowMs = yield* Clock.currentTimeMillis;
         const tokenOutcome = yield* exchangeAdCallbackToken({
           code,
+          codeVerifier: oauthState.codeVerifier,
           config,
           creds,
           network,
@@ -2539,7 +2632,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
             new ConnectAdAccount({
               adAccountId,
               ...(profile.currency !== undefined ? { currency: profile.currency } : {}),
-              defaultAttributionWindow: "1d_view_7d_click",
+              defaultAttributionWindow: AD_DEFAULT_ATTRIBUTION_WINDOW[network],
               displayName: profile.displayName,
               externalAccountId: profile.externalAccountId,
               network,
@@ -2551,17 +2644,16 @@ export const OAuthConnectRoutes = HttpRouter.use(
           .pipe(Effect.result);
 
         if (Result.isFailure(connectOutcome)) {
-          yield* rollbackCredentialOnConnectFailure({
-            accountRefId: adAccountId,
-            existingToken: existingAdToken,
+          yield* rollbackAdCredentialAndRevokeIfNeeded({
+            accessToken,
+            adAccountId,
+            config,
+            existingAdToken,
+            network,
+            publicHttp,
             store,
             vault,
             workspaceId: oauthState.workspaceId,
-          });
-          yield* recordOAuthFailure({
-            errorCode: "connect_failed",
-            kind: "ad",
-            provider: network,
           });
           return respond(
             HttpServerResponse.redirect(
@@ -2608,19 +2700,66 @@ export const OAuthConnectRoutes = HttpRouter.use(
           });
         }
 
-        return respond(
-          HttpServerResponse.redirect(
-            appendRedirectQuery(oauthState.redirectAfter, {
-              accountId: adAccountId,
-              connected: network,
-            }),
-            { status: 302 },
-          ),
-        );
+        return respond(redirectAfterOAuthConnected(oauthState.redirectAfter, adAccountId, network));
       }).pipe(
         Effect.catch((res) => Effect.succeed(res)),
         withServices,
       ),
+    );
+
+    // Live TikTok creator_info query for Composer Direct Post UX Guidelines compliance
+    yield* router.add(
+      "GET",
+      "/api/oauth/:workspaceId/social/:accountId/tiktok/creator-info",
+      (request) =>
+        Effect.gen(function* () {
+          const params = yield* HttpRouter.params;
+          const workspaceId = params["workspaceId"] ?? "";
+          const accountId = params["accountId"] ?? "";
+          if (workspaceId.length === 0 || accountId.length === 0) {
+            return HttpServerResponse.jsonUnsafe(
+              { error: "Missing workspaceId or accountId" },
+              { status: 400 },
+            );
+          }
+
+          yield* requireWorkspaceMemberActor(request.headers, workspaceId);
+
+          const stored = yield* vault
+            .getSocialCredential(accountId, { workspaceId })
+            .pipe(
+              Effect.mapError(() =>
+                HttpServerResponse.jsonUnsafe(
+                  { error: "TikTok connection not found in workspace" },
+                  { status: 404 },
+                ),
+              ),
+            );
+
+          if (stored.platform !== "tiktok") {
+            return HttpServerResponse.jsonUnsafe(
+              { error: "Specified connection is not a TikTok account" },
+              { status: 400 },
+            );
+          }
+
+          const info = yield* queryTikTokCreatorInfo(
+            publicHttp.client,
+            stored.credentials.accessToken,
+          ).pipe(
+            Effect.mapError((err) =>
+              HttpServerResponse.jsonUnsafe(
+                { error: err.reason },
+                { status: err.kind === "auth_expired" ? 401 : 502 },
+              ),
+            ),
+          );
+
+          return HttpServerResponse.jsonUnsafe({ creatorInfo: info });
+        }).pipe(
+          Effect.catch((res) => Effect.succeed(res)),
+          withServices,
+        ),
     );
   }),
 );

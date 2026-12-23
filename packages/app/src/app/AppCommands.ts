@@ -69,6 +69,7 @@ import {
   fetchOAuthProvidersRemote,
   fetchPublicConnectLinkRemote,
   fetchPublicReviewBatchRemote,
+  fetchTikTokCreatorInfoRemote,
   generateBackupCodesRemote,
   initiateSamlSsoRemote,
   initiateSocialSignInRemote,
@@ -110,6 +111,8 @@ import type {
   WorkspaceHydrationSection,
 } from "../state/WorkspaceData.ts";
 import {
+  ComposerTikTokOptions,
+  ComposerYouTubeOptions,
   makeEmptyWorkspaceRecord,
   SampleConnection,
   TargetFirstComment,
@@ -1420,6 +1423,18 @@ export const ConfigureXGuardrailCommand = Command.make(
     Effect.promise(() => configureXGuardrailRpc(workspaceId, mode, monthlyCapCents)),
 );
 
+export const LoadTikTokCreatorInfoCommand = Command.make(
+  "LoadTikTokCreatorInfo",
+  {
+    args: Schema.Struct({
+      socialAccountId: Schema.String,
+      workspaceId: Schema.String,
+    }),
+  },
+  ({ socialAccountId, workspaceId }) =>
+    Effect.promise(() => fetchTikTokCreatorInfoRemote(workspaceId, socialAccountId)),
+);
+
 export const SavePostCommand = Command.make(
   "SavePost",
   {
@@ -1440,11 +1455,13 @@ export const SavePostCommand = Command.make(
       text: Schema.String,
       threadFollowUp: Schema.String,
       tiktokMode: Schema.Literals(["directPost", "draftInbox"]),
+      tiktokOptions: Schema.optional(ComposerTikTokOptions),
       timeZone: Schema.String,
       title: Schema.optional(Schema.String),
       workspaceId: Schema.String,
       xOverrideText: Schema.String,
       xThreadFollowUpOverride: Schema.NullOr(Schema.String),
+      youtubeOptions: Schema.optional(ComposerYouTubeOptions),
     }),
   },
   (args) => Effect.promise(() => savePostRpc(args)),

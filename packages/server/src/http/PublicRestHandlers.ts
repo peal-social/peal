@@ -2339,12 +2339,28 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             payload.targets.some((target) => target.platform === "x") &&
             (yield* isXUnavailableForWorkspace(workspaceId, request.headers));
 
+          const xTextKey = payload.parts.map((part) => part.text.trim()).join("\n");
+          const xTargetIds = payload.targets
+            .filter((target) => target.platform === "x")
+            .map((target) => target.targetId);
+          const duplicateXTargetIds = new Set(xTextKey.length > 0 ? xTargetIds.slice(1) : []);
+
           for (const target of payload.targets) {
             if (target.platform === "x" && xTargetsUnavailable) {
               issues.push({
                 code: "X_POSTS_NOT_INCLUDED",
                 message:
                   "The Free plan doesn't include X posts. Upgrade, or add your own X app in Settings → Billing.",
+                partIndex: 0,
+                platform: target.platform,
+                targetId: target.targetId,
+              });
+            }
+            if (duplicateXTargetIds.has(target.targetId)) {
+              issues.push({
+                code: "X_CROSS_ACCOUNT_DUPLICATE",
+                message:
+                  "Multiple X targets share identical copy. X Automation Rules prohibit posting identical content across multiple X accounts; tailor each X target's copy.",
                 partIndex: 0,
                 platform: target.platform,
                 targetId: target.targetId,

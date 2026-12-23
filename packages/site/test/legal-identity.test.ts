@@ -320,4 +320,55 @@ describe("@peal/site legal operator identity", () => {
 
     expect(searchIndexRaw).toContain('"/legal/legal-notice"');
   });
+
+  it("discloses all connected platforms, data-use limits, and revocation paths across legal pages", () => {
+    const privacy = readRepo(
+      "packages/site/src/pages/legal/privacy-policy.astro"
+    );
+
+    const terms = readRepo(
+      "packages/site/src/pages/legal/terms-of-service.astro"
+    );
+
+    const deletion = readRepo(
+      "packages/site/src/pages/legal/data-deletion.astro"
+    );
+
+    // Privacy Policy covers every supported platform, GDPR Art. 13 duties & truthful disclosures
+    expect(privacy).toContain("Instagram");
+    expect(privacy).toContain("Threads");
+    expect(privacy).toContain("Meta Ads");
+    expect(privacy).not.toContain("business_management");
+    expect(privacy).toContain("TikTok");
+    expect(privacy).not.toContain("avatar, and username");
+    expect(privacy).toContain("including videos not published through Peal");
+    expect(privacy).toContain("/v2/oauth/revoke/");
+    expect(privacy).not.toContain("live edit");
+    expect(privacy).toContain("LinkedIn");
+    expect(privacy).toContain("X API");
+    expect(privacy).toContain("Bluesky");
+    expect(privacy).toContain("GitHub");
+    expect(privacy).toContain("https://myaccount.google.com/permissions");
+    expect(privacy).toContain("Purposes &amp; GDPR Legal Bases");
+    expect(privacy).toContain("International Data Transfers");
+    expect(privacy).toContain("object to");
+    expect(privacy).toContain("data portability");
+    expect(privacy).toContain("Connected social and ad account");
+
+    // Terms of Service links upstream platform terms without YouTube edit contradictions
+    expect(terms).toContain("https://www.youtube.com/t/terms");
+    expect(terms).toContain("https://myaccount.google.com/permissions");
+    expect(terms).not.toContain("scheduled publish, or edit");
+    expect(terms).toContain(
+      "https://www.tiktok.com/legal/page/global/music-usage-confirmation/en"
+    );
+    expect(terms).toContain("https://www.tiktok.com/legal/bc-policy");
+
+    // Data Deletion explains upstream revocation for non-Meta platforms too
+    expect(deletion).toContain("https://myaccount.google.com/permissions");
+    expect(deletion).toContain("https://bsky.app/settings/app-passwords");
+    expect(deletion).toContain("TikTok");
+    expect(deletion).toContain("LinkedIn");
+    expect(deletion).toContain("GitHub");
+  });
 });

@@ -238,7 +238,7 @@ export const makeXAdsAdapter = (
         "x",
         input.proposedDailyBudgetCents,
         input.proposedValue,
-      ).pipe(Effect.orElseSucceed(() => 5000));
+      );
       const budgetMicros = minorUnitsToMicros(budgetMinor, currency);
       const fundingInstrumentId = yield* resolveFundingInstrumentId(
         credsLayer,

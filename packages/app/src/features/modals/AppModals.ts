@@ -500,7 +500,7 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
         connectionOptions.push({
           configured,
           key: `modal-conn-${platform}`,
-          label: meta.label,
+          label: platform === "tiktok" && configured ? "Continue with TikTok" : meta.label,
           platform,
           subtitle,
         });
@@ -532,7 +532,7 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
             return button.children(
               h.span
                 .class(
-                  `inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border text-[10px] font-semibold ${meta.badgeClass}`,
+                  `inline-flex h-7 min-w-7 shrink-0 items-center justify-center rounded-lg border px-1.5 text-[10px] font-semibold ${meta.badgeClass}`,
                 )
                 .children(meta.shortLabel),
               h.div
@@ -548,9 +548,23 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
           options.onChangeBlueskyAppPassword !== undefined &&
           options.onSubmitConnectBluesky !== undefined &&
           h.div.class("space-y-2.5 rounded-xl border border-border bg-sidebar/60 p-3").children(
-            h.p
-              .class("text-xs font-medium text-foreground")
-              .children("Bluesky App Password connect"),
+            h.div.class("space-y-1").children(
+              h.p
+                .class("text-xs font-medium text-foreground")
+                .children("Bluesky App Password connect"),
+              h.p.class("text-[11px] text-muted-foreground").children(
+                "Create a dedicated App Password in ",
+                h.a
+                  .attrs({
+                    href: "https://bsky.app/settings/app-passwords",
+                    rel: "noopener noreferrer",
+                    target: "_blank",
+                  })
+                  .class("underline hover:text-foreground")
+                  .children("Bluesky Settings"),
+                ". Never enter your main Bluesky account password.",
+              ),
+            ),
             h.div.class("grid grid-cols-1 gap-2 sm:grid-cols-2").children(
               PealInput(h, {
                 id: "modal-bsky-handle",
@@ -588,11 +602,36 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
               }),
             ),
           ),
-        h.p
-          .class("text-xs text-muted-foreground")
-          .children(
-            "Peal uses official OAuth 2.0 / PKCE flows (and ATProto App Passwords for Bluesky) and never stores social account passwords.",
-          ),
+        h.p.class("text-xs text-muted-foreground").children(
+          "Peal uses official OAuth 2.0 / PKCE flows (and ATProto App Passwords for Bluesky) and never stores social account passwords. Connecting YouTube is subject to the ",
+          h.a
+            .attrs({
+              href: "https://www.youtube.com/t/terms",
+              rel: "noopener noreferrer",
+              target: "_blank",
+            })
+            .class("underline hover:text-foreground")
+            .children("YouTube Terms of Service"),
+          " and ",
+          h.a
+            .attrs({
+              href: "https://policies.google.com/privacy",
+              rel: "noopener noreferrer",
+              target: "_blank",
+            })
+            .class("underline hover:text-foreground")
+            .children("Google Privacy Policy"),
+          "; revoke Google access anytime in ",
+          h.a
+            .attrs({
+              href: "https://myaccount.google.com/permissions",
+              rel: "noopener noreferrer",
+              target: "_blank",
+            })
+            .class("underline hover:text-foreground")
+            .children("Google Account Security Settings"),
+          ".",
+        ),
       ],
       description: "Choose a platform to authorize for this workspace.",
       footer: [

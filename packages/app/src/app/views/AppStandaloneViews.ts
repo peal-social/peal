@@ -20,8 +20,10 @@ import type { AppModel } from "../handlers/shared.ts";
 import { AppMessage, isLiveMutating } from "../handlers/shared.ts";
 import { renderWorkspaceModals } from "./AppWorkspaceRouter.ts";
 
-const renderAuthView = (h: Html.H<AppMessage>, model: AppModel) =>
-  AuthScreenView(h, {
+const renderAuthView = (h: Html.H<AppMessage>, model: AppModel) => {
+  const live = isLiveBrowserSession();
+
+  return AuthScreenView(h, {
     authEmail: model.authEmail,
     authError: model.authError,
     authName: model.authName,
@@ -29,8 +31,8 @@ const renderAuthView = (h: Html.H<AppMessage>, model: AppModel) =>
     authPassword: model.authPassword,
     authSamlDomain: model.authSamlDomain,
     authSubmitting: model.authSubmitting,
-    githubEnabled: model.githubAuthEnabled,
-    googleEnabled: model.googleAuthEnabled,
+    githubEnabled: !live || model.githubAuthEnabled,
+    googleEnabled: !live || model.googleAuthEnabled,
     lastLoginMethod: readLastLoginMethod(),
     mode: model.route._tag === "Signup" ? "signup" : "login",
     onCancelTwoFactor: AppMessage.CancelledTwoFactor(),
@@ -50,6 +52,7 @@ const renderAuthView = (h: Html.H<AppMessage>, model: AppModel) =>
     twoFactorRequired: model.authTwoFactorRequired,
     twoFactorUseBackup: model.authTwoFactorUseBackup,
   });
+};
 
 const renderOAuthView = (
   h: Html.H<AppMessage>,

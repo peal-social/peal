@@ -10,7 +10,11 @@ const sections: readonly LegalTocItem[] = [
   { id: "information-we-collect", label: "Information We Collect" },
   { id: "how-we-use-your-information", label: "How We Use Your Information" },
   { id: "google-youtube-api-services", label: "Google & YouTube API Services" },
-  { id: "facebook-permissions", label: "Facebook Permissions" },
+  { id: "facebook-permissions", label: "Meta, Instagram & Threads Permissions" },
+  { id: "tiktok-api-services", label: "TikTok & TikTok Ads" },
+  { id: "linkedin-api-services", label: "LinkedIn API Services" },
+  { id: "x-api-services", label: "X API & X Content" },
+  { id: "bluesky-github-services", label: "Bluesky & GitHub Sign-In" },
   { id: "how-we-share-your-information", label: "How We Share Your Information" },
   { id: "sub-processors", label: "Sub-Processors" },
   { id: "data-retention", label: "Data Retention" },
@@ -142,8 +146,11 @@ const sections: readonly LegalTocItem[] = [
     </li>
   </ul>
   <p>
-    We do not sell your personal or workspace data to third parties, and we do
-    not use your drafts, media, or ad telemetry to train AI models.
+    We do not sell your personal or workspace data to third parties, we do not
+    pool or benchmark connected social or advertising data across independent
+    customers or workspaces, and we do not use your drafts, media, connected
+    platform data, or ad telemetry to train or fine-tune AI or machine learning
+    models.
   </p>
 
   <h2 id="google-youtube-api-services">Google &amp; YouTube API Services</h2>
@@ -220,15 +227,19 @@ const sections: readonly LegalTocItem[] = [
       accessible Google Ads customer accounts, display month-to-date campaign
       metrics, store daily campaign results for up to 90 days (read-only by
       default), and execute explicitly human-approved Ads Change Sheets (budget
-      updates, campaign pauses, negative keywords, and 1-click rollbacks) with
-      live read-back verification.
+      updates, campaign pauses and resumes, negative keywords, and 1-click
+      rollbacks) with live read-back verification. When a workspace owner
+      authorizes an external API or Remote MCP client, Google Ads metrics are
+      returned solely to that workspace&apos;s own client under its scoped key;
+      Peal never shares Google Ads data across workspaces or uses it to train
+      AI models.
     </li>
   </ul>
 
   <h3>Explicit human-in-the-loop approval for YouTube</h3>
   <p>
-    Every YouTube video upload, scheduled publication, and live edit requires
-    explicit prior human approval in a signed-in human browser session in Peal (
+    Every YouTube video upload and scheduled publication requires explicit prior
+    human approval in a signed-in human browser session in Peal (
     <code>HumanSessionRequired</code>). Any post targeting a YouTube channel
     submitted via an API key, external OAuth application, or Remote MCP AI agent
     cannot auto-publish or schedule unattended — it is blocked until a human
@@ -243,10 +254,15 @@ const sections: readonly LegalTocItem[] = [
   <p>
     You can disconnect your YouTube channel or Google Ads account at any time in
     Peal workspace settings, which deletes the stored OAuth tokens immediately,
-    stops publishing and syncing, and purges synced YouTube post metrics and
-    Google Ads campaign results within an hour. Saved posts remain in the
-    workspace until you delete the workspace or ask us to remove them. You can
-    also revoke Peal&apos;s access directly in your{" "}
+    calls Google&apos;s OAuth revocation endpoint, stops publishing and syncing,
+    and purges synced YouTube post metrics and Google Ads campaign results
+    within an hour. Because Google&apos;s revocation endpoint revokes all OAuth
+    grants authorized by that Google account for Peal&apos;s Google Cloud OAuth
+    client, disconnecting one YouTube channel or Google Ads account may require
+    reconnecting other YouTube channels or Google Ads accounts authorized by the
+    same Google account. Saved posts remain in the workspace until you delete
+    the workspace or ask us to remove them. You can also revoke Peal&apos;s
+    access directly in your{" "}
     <a
       href="https://myaccount.google.com/permissions"
       target="_blank"
@@ -258,18 +274,32 @@ const sections: readonly LegalTocItem[] = [
     <a href="/legal/data-deletion">User Data Deletion Instructions</a>.
   </p>
 
-  <h2 id="facebook-permissions">Facebook permissions we request</h2>
+  <h2 id="facebook-permissions">Meta, Instagram &amp; Threads permissions</h2>
+  <p>
+    Peal isolates all Meta Platform Data per workspace and ad account. We never
+    sell, license, broker, or combine Meta Platform Data across independent
+    advertisers or workspaces, never use it for surveillance, discrimination, or
+    unauthorized profiling, and never use it to train or fine-tune AI or machine
+    learning models. When a workspace authorizes a Remote MCP or API client,
+    that client accesses only that workspace&apos;s own connected accounts and
+    cannot approve live ad spend mutations.
+  </p>
+
+  <h3>Facebook permissions we request</h3>
   <ul>
     <li>
-      <code>pages_show_list</code>: lists the Pages you manage so you can choose
-      one.
+      <code>pages_show_list</code>: lists the Pages you manage so Peal can
+      identify and connect your Page (and any linked Instagram professional
+      account).
     </li>
     <li>
-      <code>pages_read_engagement</code>: reads the posts Peal published and
-      your Page&apos;s recent posts.
+      <code>pages_read_engagement</code>: reads the posts Peal published, your
+      Page&apos;s recent posts, and linked Instagram professional account
+      metadata during connection.
     </li>
     <li>
-      <code>pages_manage_posts</code>: publishes the posts you schedule.
+      <code>pages_manage_posts</code>: publishes the text, link, image, and
+      video posts you schedule.
     </li>
     <li>
       <code>pages_manage_engagement</code>: posts the optional first comment you
@@ -285,10 +315,201 @@ const sections: readonly LegalTocItem[] = [
       posts.
     </li>
   </ul>
+
+  <h3>Instagram permissions we request</h3>
+  <ul>
+    <li>
+      <code>instagram_basic</code>: reads your connected Instagram professional
+      account&apos;s ID, username, and published media references.
+    </li>
+    <li>
+      <code>instagram_content_publish</code>: publishes scheduled Feed images,
+      carousels, Reels, and Stories to your Instagram professional account.
+    </li>
+    <li>
+      <code>instagram_manage_comments</code>: posts the optional first comment
+      you write for your own Feed post or Reel. Peal does not read, moderate, or
+      auto-reply to visitors&apos; comments.
+    </li>
+    <li>
+      <code>instagram_manage_insights</code>: reads post-level views, reach,
+      saves, and shares for up to 90 days.
+    </li>
+  </ul>
+
+  <h3>Threads permissions we request</h3>
+  <ul>
+    <li>
+      <code>threads_basic</code>: reads your connected Threads profile ID,
+      username, display name, and your published Threads posts.
+    </li>
+    <li>
+      <code>threads_content_publish</code>: publishes scheduled text, image,
+      video, and carousel posts to your Threads profile.
+    </li>
+    <li>
+      <code>threads_manage_insights</code>: reads post-level views, likes,
+      replies, reposts, quotes, and shares for up to 90 days.
+    </li>
+  </ul>
+
+  <h3>Meta Ads permissions we request</h3>
+  <ul>
+    <li>
+      <code>ads_read</code>: lists accessible Meta Ad accounts and reads
+      campaign spend, impressions, clicks, and conversion insights in each
+      account&apos;s native currency (read-only by default, retained up to 90
+      days).
+    </li>
+    <li>
+      <code>ads_management</code>: executes explicitly human-approved Ads Change
+      Sheets (budget updates, campaign pauses and resumes, paused campaign
+      creation, post boosts, and 1-click rollbacks) with live read-back
+      verification.
+    </li>
+  </ul>
   <p>
-    Remove access in Facebook&apos;s Business Integrations settings, or
-    disconnect the Page in Peal.
+    Remove access at any time in{" "}
+    <a
+      href="https://www.facebook.com/settings?tab=business_tools"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      Facebook Business Integrations settings
+    </a>
+    , Instagram or Threads website permissions, or disconnect the account in
+    Peal. See our{" "}
+    <a href="/legal/data-deletion">User Data Deletion Instructions</a> for
+    callback and deletion timelines.
   </p>
+
+  <h2 id="tiktok-api-services">TikTok &amp; TikTok Ads</h2>
+  <h3>TikTok Login Kit, Content Posting API &amp; Display API scopes</h3>
+  <ul>
+    <li>
+      <code>user.info.basic</code> and <code>user.info.profile</code>: read your
+      TikTok Open ID, display name, and username (when granted) to identify your
+      connected channel and display creator posting info.
+    </li>
+    <li>
+      <code>video.publish</code>: queries creator posting capabilities (
+      <code>creator_info/query</code>) and publishes videos directly to your
+      TikTok profile only with your explicit privacy, interaction, commercial
+      content, and music usage selections.
+    </li>
+    <li>
+      <code>video.upload</code>: uploads videos to your TikTok drafts inbox when
+      you choose Draft / Inbox mode.
+    </li>
+    <li>
+      <code>video.list</code>: reads public views, likes, comments, and shares
+      of your recent public videos (including videos not published through Peal)
+      for workspace analytics (retained up to 90 days; purged within an hour of
+      disconnecting).
+    </li>
+  </ul>
+  <h3>TikTok Marketing API (TikTok Ads)</h3>
+  <p>
+    When you connect TikTok Ads, Peal requests TikTok Marketing API permissions
+    for <strong>Ad Account Management</strong>, <strong>Ads Management</strong>,
+    and <strong>Reporting</strong> to read your advertiser ID, account name,
+    currency, and daily/month-to-date campaign metrics (impressions, clicks,
+    spend, reach, and conversions) and to execute explicitly human-approved Ads
+    Change Sheets (daily budget updates, campaign pauses and resumes, paused
+    Smart+ Traffic campaign creation, and 1-click rollbacks). TikTok Business
+    API data is strictly isolated per workspace and advertiser, never pooled or
+    benchmarked across independent advertisers, and never used to train AI or
+    machine learning models.
+  </p>
+  <p>
+    When you disconnect a TikTok channel in Peal, Peal immediately deletes the
+    stored token, calls TikTok&apos;s <code>/v2/oauth/revoke/</code> endpoint
+    (which disconnects Peal from that TikTok account), and purges synced video
+    metrics within an hour. When you disconnect a TikTok Ads account in Peal,
+    Peal deletes the stored token, revokes it upstream via TikTok&apos;s
+    Marketing API revocation endpoint when unused by any other Peal connection,
+    and purges synced campaign results and spend totals within an hour. If you
+    revoke Peal directly in TikTok Ads Manager or Business Center, Peal&apos;s
+    30-minute health check detects the revocation, deletes the stored token, and
+    purges synced TikTok Ads campaign results and spend totals within an hour of
+    discovery.
+  </p>
+
+  <h2 id="linkedin-api-services">LinkedIn API Services</h2>
+  <p>
+    Peal uses two separate LinkedIn developer applications as required by
+    LinkedIn: one for personal profiles (<code>openid</code>,{" "}
+    <code>profile</code>, <code>w_member_social</code>) and a separate Community
+    Management API application for Company Pages (
+    <code>rw_organization_admin</code>, <code>r_organization_social</code>,{" "}
+    <code>w_organization_social</code>).
+  </p>
+  <ul>
+    <li>
+      Personal profiles: used solely to identify your profile name and publish
+      posts, images, videos, PDF documents, and optional first comments you
+      initiate. Peal does not read or store personal profile analytics, feeds,
+      comments, or reactions.
+    </li>
+    <li>
+      Company Pages: used to identify organizations you administer, publish
+      scheduled organization posts and optional first comments, and read recent
+      organization posts and aggregate organization share statistics (clicks,
+      impressions, reactions, comments, shares) retained for up to 90 days.
+    </li>
+  </ul>
+  <p>
+    Peal never sells LinkedIn data, never exports member data, never uses
+    LinkedIn API data for recruiting, sales prospecting, CRM enrichment, or
+    targeted advertising, and never uses LinkedIn data to train AI or machine
+    learning models. Disconnect in Peal or revoke Peal in LinkedIn{" "}
+    <strong>Settings &amp; Privacy &rarr; Data privacy &rarr; Permitted services</strong>.
+  </p>
+
+  <h2 id="x-api-services">X API &amp; X Content</h2>
+  <p>
+    When you connect X via OAuth 2.0, Peal requests <code>tweet.read</code>,{" "}
+    <code>tweet.write</code>, <code>users.read</code>,{" "}
+    <code>media.write</code>, and <code>offline.access</code> to identify your
+    account, upload media, publish scheduled posts and threads, and (only if an
+    owner opts in) read post metrics for up to 29 days. Peal never uses X API
+    data or X Content to train or fine-tune foundation or frontier AI models.
+    Disconnecting an X account immediately deletes the stored token, attempts
+    upstream revocation at X, and purges synced X metrics within an hour.
+  </p>
+
+  <h2 id="bluesky-github-services">Bluesky &amp; GitHub Sign-In</h2>
+  <ul>
+    <li>
+      <strong>Bluesky (AT Protocol)</strong>: When you connect with a Bluesky
+      App Password, Peal sends the App Password once over TLS to your chosen
+      Personal Data Server (default <code>https://bsky.social</code>) to create
+      a session, never stores your App Password, and encrypts the resulting
+      session tokens at rest. Revoke the App Password at any time in{" "}
+      <a
+        href="https://bsky.app/settings/app-passwords"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        Bluesky App Passwords settings
+      </a>
+      .
+    </li>
+    <li>
+      <strong>GitHub Sign-In</strong>: Optional account sign-in uses minimal
+      identity scopes (<code>read:user</code> and <code>user:email</code>) to
+      authenticate your Peal account; Peal never requests repository or code
+      access. GitHub processes sign-in data under the{" "}
+      <a
+        href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        GitHub Privacy Statement
+      </a>
+      .
+    </li>
+  </ul>
 
   <h2 id="how-we-share-your-information">How We Share Your Information</h2>
   <ul>
@@ -306,6 +527,34 @@ const sections: readonly LegalTocItem[] = [
       <strong>Legal obligations</strong>: We disclose information only when
       required by valid legal process or to prevent abuse and protect account
       security.
+    </li>
+  </ul>
+
+  <h2 id="legal-bases">Purposes &amp; GDPR Legal Bases</h2>
+  <p>
+    Under GDPR Article 6 and Article 13(1)(c), we process personal data only on
+    a valid legal basis:
+  </p>
+  <ul>
+    <li>
+      <strong>Performance of a contract (Art. 6(1)(b))</strong>: account
+      authentication, workspace and team management, connecting social and ad
+      accounts, scheduling and publishing content, executing human-approved Ads
+      Change Sheets, and providing API/MCP access.
+    </li>
+    <li>
+      <strong>Legal obligation (Art. 6(1)(c))</strong>: billing invoices, tax
+      and accounting records, and statutory compliance requests.
+    </li>
+    <li>
+      <strong>Legitimate interest (Art. 6(1)(f))</strong>: service security,
+      abuse and fraud prevention, operational logging, and audit trails for
+      workspace actions.
+    </li>
+    <li>
+      <strong>Consent (Art. 6(1)(a))</strong>: optional in-app product analytics
+      via PostHog EU on Peal Cloud (opt-in only; withdrawable at any time in
+      Account settings).
     </li>
   </ul>
 
@@ -357,6 +606,17 @@ const sections: readonly LegalTocItem[] = [
     </li>
   </ul>
 
+  <h2 id="international-transfers">International Data Transfers</h2>
+  <p>
+    Primary Peal Cloud compute, PostgreSQL storage (Scaleway France), media
+    object storage (Cloudflare R2 <code>weur</code>), operational logs (Axiom
+    EU), and optional product analytics (PostHog EU) are hosted in the European
+    Union. Where US-based sub-processors (Cloudflare, Resend, or Stripe) process
+    personal data outside the EEA, transfers rely on EU Standard Contractual
+    Clauses (SCCs) and, where applicable, the EU-U.S. Data Privacy Framework
+    (GDPR Article 45 and Article 46).
+  </p>
+
   <h2 id="data-retention">Data Retention</h2>
   <p>
     We keep your workspace data while your account is open. When you delete a
@@ -389,9 +649,9 @@ const sections: readonly LegalTocItem[] = [
     Campaign and monthly spend totals are kept while the ad account stays
     connected. When you disconnect an ad account, when Meta sends us a deletion
     request for it, or when Peal finds that you have removed its access in
-    TikTok, Peal deletes its stored tokens, campaign results and spend totals
-    within an hour. Change Sheets and their approval history stay in the
-    workspace until you delete it.
+    TikTok (checked every 30 minutes), Peal deletes its stored tokens, campaign
+    results and spend totals within an hour of discovery. Change Sheets and
+    their approval history stay in the workspace until you delete it.
   </p>
   <p>
     To remove one account&apos;s data, email{" "}
@@ -405,10 +665,20 @@ const sections: readonly LegalTocItem[] = [
 
   <h2 id="your-rights">Your Rights &amp; Data Deletion</h2>
   <p>
-    Depending on your jurisdiction, you have the right to access, export,
-    correct, restrict, or delete your personal information, and to revoke
-    third-party OAuth connections at any time directly inside your workspace
-    settings.
+    Depending on your jurisdiction (including GDPR Articles 15&ndash;22), you
+    have the right to access, rectify, erase, restrict processing of, object to
+    processing of (Art. 21), and request data portability for (Art. 20) your
+    personal information, and to revoke third-party OAuth connections at any
+    time directly inside your workspace settings. You may also lodge a complaint
+    with your local supervisory authority (in France, the{" "}
+    <a
+      href="https://www.cnil.fr"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      CNIL
+    </a>
+    ).
   </p>
   <p>
     Where we rely on your consent, you can withdraw it at any time. This does
@@ -434,12 +704,13 @@ const sections: readonly LegalTocItem[] = [
 
   <h2 id="security">Security</h2>
   <p>
-    All traffic is encrypted in transit via TLS. Access tokens, refresh tokens,
-    X app secrets and webhook signing secrets are encrypted with AES-256-GCM
-    before they are stored. One encryption key protects all workspaces on Peal
-    Cloud. Peal checks that a stored credential belongs to the workspace using
-    it. Live paid ad mutations require an authenticated human browser session
-    (<code>HumanSessionRequired</code>) and cannot be executed by API or MCP
+    All traffic is encrypted in transit via TLS. Connected social and ad account
+    access tokens, refresh tokens, BYO X app secrets, and webhook signing
+    secrets are encrypted with AES-256-GCM before they are stored. One
+    encryption key protects all workspaces on Peal Cloud. Peal checks that a
+    stored credential belongs to the workspace using it. Live paid ad mutations
+    require an authenticated human browser session (
+    <code>HumanSessionRequired</code>) and cannot be executed by API or MCP
     bearer tokens alone.
   </p>
 

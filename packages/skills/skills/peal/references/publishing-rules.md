@@ -4,7 +4,7 @@ Always run `POST /v1/posts/validate` before scheduling or publishing to catch pl
 
 ## Counting Modes
 
-- **X**: weighted character count (`280` weighted units; every URL counts as `23` weighted units). Outbound links on Peal Cloud are hard-blocked (`$0.20`/link post); use an X text override or BYO X App / self-hosting. The Free plan includes no X posts at all; `posts/validate` returns an `X_POSTS_NOT_INCLUDED` issue.
+- **X**: weighted character count (`280` weighted units; every URL counts as `23` weighted units). Outbound links on Peal Cloud are hard-blocked (`$0.20`/link post); use an X text override or BYO X App / self-hosting. The Free plan includes no X posts at all; `posts/validate` returns an `X_POSTS_NOT_INCLUDED` issue. Posting identical copy across multiple X accounts in the same workspace within 23 hours is blocked to prevent duplicate-post automation violations.
 - **Bluesky**: Unicode grapheme clusters (`300` max) with UTF-8 byte-indexed facets.
 - **YouTube**: UTF-8 byte counting (`100` bytes title, `5,000` bytes description). API/MCP posts targeting YouTube require prior human approval (`POST /v1/posts/{postId}/approve` from an interactive human session).
 - **LinkedIn, Instagram, Facebook Pages**: Unicode code points (`3,000`, `2,200`, and `63,206` max).
@@ -13,6 +13,7 @@ Always run `POST /v1/posts/validate` before scheduling or publishing to catch pl
 
 ## TikTok Commercial Disclosures & Delivery
 
+- Direct Posts require an explicit `privacyLevel` selection (no default audience is pre-selected), and viewer interactions (`disableComment`, `disableDuet`, `disableStitch`) default to disabled (`true`) unless explicitly opted in.
 - When `commercialContent` is enabled, at least one of `brandOrganic` or `brandContent` must be `true`.
 - Paid brand-content posts (`brandContent: true`) cannot use `privacyLevel: SELF_ONLY`.
 - Unaudited apps fall back to `draftInbox` or private self-only quarantine; Direct Posts are live-verified 5 minutes after publish.

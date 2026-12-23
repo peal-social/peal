@@ -231,6 +231,9 @@ export class SocialAccount extends Domain.Aggregate("SocialAccount", {
       state._tag === "Connected"
         ? {
             ...state,
+            displayName: DisplayHandle.make("Disconnected account"),
+            externalAccountId: ExternalAccountId.make("disconnected"),
+            handle: DisplayHandle.make("@disconnected"),
             status: "disconnected" as const,
             tokenExpiresAt: null,
             vaultRef: null,

@@ -603,7 +603,14 @@ describe("Better Auth Enterprise, Stripe Webhooks & Full Background Workers", ()
               idempotencyKey: "ent_post_key_1",
               parts: [{ mediaIds: [], text: "Enterprise TikTok launch clip" }],
               postId,
-              targets: [{ platform: "tiktok", socialAccountId, targetId }],
+              targets: [
+                {
+                  options: { platform: "tiktok", privacyLevel: "PUBLIC_TO_EVERYONE" },
+                  platform: "tiktok",
+                  socialAccountId,
+                  targetId,
+                },
+              ],
               workspaceId,
             }),
             { headers: ownerHeaders },
@@ -626,6 +633,7 @@ describe("Better Auth Enterprise, Stripe Webhooks & Full Background Workers", ()
                 platform: "tiktok",
                 socialAccountId,
                 targetId,
+                targetOptions: { platform: "tiktok", privacyLevel: "PUBLIC_TO_EVERYONE" },
                 text: "Enterprise TikTok launch clip",
               },
             ],

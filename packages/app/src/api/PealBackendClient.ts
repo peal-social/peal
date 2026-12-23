@@ -1486,3 +1486,28 @@ export const sendTestWebhookRemote = (
     TestWebhookDeliveryResponseSchema,
     { eventType },
   );
+
+export const TikTokCreatorInfoSchema = Schema.Struct({
+  canPost: Schema.Boolean,
+  commentDisabled: Schema.Boolean,
+  creatorNickname: Schema.NullOr(Schema.String),
+  creatorUsername: Schema.NullOr(Schema.String),
+  duetDisabled: Schema.Boolean,
+  maxVideoPostDurationSec: Schema.NullOr(Schema.Finite),
+  privacyLevelOptions: Schema.Array(Schema.String),
+  stitchDisabled: Schema.Boolean,
+});
+const TikTokCreatorInfoResponseSchema = Schema.Struct({
+  creatorInfo: TikTokCreatorInfoSchema,
+});
+
+export const fetchTikTokCreatorInfoRemote = (
+  workspaceId: string,
+  socialAccountId: string,
+): Promise<RemoteResult<typeof TikTokCreatorInfoResponseSchema.Type>> =>
+  workspaceRequest(
+    "GET",
+    workspaceId,
+    `/api/oauth/${encodeURIComponent(workspaceId)}/social/${encodeURIComponent(socialAccountId)}/tiktok/creator-info`,
+    TikTokCreatorInfoResponseSchema,
+  );

@@ -210,7 +210,7 @@ export const socialPlatformMeta: Readonly<Record<SocialPlatform, PlatformMeta>> 
     badgeClass: calmPlatformChip,
     dotClass: "bg-red-500",
     label: "YouTube",
-    shortLabel: "YT",
+    shortLabel: "YouTube",
   },
 };
 

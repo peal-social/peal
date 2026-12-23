@@ -1235,6 +1235,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
                   savedNotice: null,
                   timeZone: "UTC",
                   xLinkPostsBlockedOnCloud: true,
+                  youtubeFirstCommentEnabled: true,
                 },
                 evaluation,
               ),
@@ -1792,6 +1793,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
                 savedNotice: null,
                 timeZone: "UTC",
                 xLinkPostsBlockedOnCloud: true,
+                youtubeFirstCommentEnabled: true,
               },
               evaluation,
             ),
@@ -1853,7 +1855,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
 
         const ytSubsetDraft = postToDraft(ytSubsetPost, "UTC");
         assert.equal(ytSubsetDraft.firstComment, "");
-        const ytSubsetEval = evaluateComposerDraft(ytSubsetDraft, [], true, ytConnections);
+        const ytSubsetEval = evaluateComposerDraft(ytSubsetDraft, [], true, ytConnections, true);
         const YtSubsetComposerProbe = Html.component({
           message: ProbeMessage,
           model: Schema.Null,
@@ -1889,6 +1891,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
                 savedNotice: null,
                 timeZone: "UTC",
                 xLinkPostsBlockedOnCloud: true,
+                youtubeFirstCommentEnabled: true,
               },
               ytSubsetEval,
             ),

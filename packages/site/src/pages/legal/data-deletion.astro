@@ -7,6 +7,7 @@ const sections: readonly LegalTocItem[] = [
   { id: "overview", label: "Overview" },
   { id: "disconnect-in-peal", label: "Delete Data in Peal" },
   { id: "revoke-on-meta", label: "Revoke on Facebook, Instagram & Threads" },
+  { id: "revoke-other-platforms", label: "Revoke on Google, TikTok, LinkedIn, X & Others" },
   { id: "email-request", label: "Request Deletion by Email" },
   { id: "what-is-deleted", label: "What Is Deleted & Timeline" },
   { id: "self-hosted", label: "Self-Hosted Instances" },
@@ -16,9 +17,9 @@ const sections: readonly LegalTocItem[] = [
 
 <LegalDocLayout
   title="User Data Deletion Instructions"
-  description="How to disconnect Facebook, Instagram, Threads, Meta Ads, and other connected accounts or request full deletion of your data from Peal."
+  description="How to disconnect Facebook, Instagram, Threads, Meta Ads, YouTube, Google Ads, TikTok, LinkedIn, X, Bluesky, and other connected accounts or request full deletion of your data from Peal."
   effectiveDate="December 19, 2026"
-  lastUpdated="December 22, 2026"
+  lastUpdated="December 23, 2026"
   sections={sections}
 >
   <peal-deletion-status
@@ -142,8 +143,70 @@ const sections: readonly LegalTocItem[] = [
     </li>
     <li>
       <strong>Threads</strong>: Open{" "}
-      <strong>Settings &rarr; Account &rarr; Website permissions</strong>,
-      select <strong>Peal</strong>, and revoke access.
+      <strong>Settings &rarr; Account &rarr; Website permissions</strong> (or
+      Meta Accounts Center), select <strong>Peal</strong>, and revoke access.
+    </li>
+  </ul>
+
+  <h2 id="revoke-other-platforms">
+    Revoke on Google, TikTok, LinkedIn, X, Bluesky &amp; GitHub
+  </h2>
+  <ul>
+    <li>
+      <strong>Google Sign-In, YouTube &amp; Google Ads</strong>: Visit{" "}
+      <a
+        href="https://myaccount.google.com/permissions"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        Google Account Security Settings
+      </a>
+      , select <strong>Peal</strong>, and choose <strong>Delete all connections</strong>.
+      Disconnecting YouTube or Google Ads inside Peal also calls Google&apos;s
+      OAuth revocation endpoint; because Google revokes all grants for that
+      Google account on Peal&apos;s OAuth client, other YouTube channels or
+      Google Ads accounts authorized by the same Google account may need to be
+      reconnected.
+    </li>
+    <li>
+      <strong>TikTok &amp; TikTok Ads</strong>: In the TikTok app, open{" "}
+      <strong>Profile &rarr; Menu &rarr; Settings and privacy &rarr; Security and permissions &rarr; Apps and services permissions</strong>{" "}
+      and remove <strong>Peal</strong>. Disconnecting a TikTok channel in Peal
+      also calls TikTok&apos;s <code>/v2/oauth/revoke/</code> endpoint, which
+      disconnects Peal from that TikTok account. For TikTok Ads, remove
+      Peal&apos;s authorization in TikTok Ads Manager or Business Center (or
+      disconnect in Peal, which revokes the TikTok Ads token upstream when
+      unused by other connections); Peal checks for revoked TikTok Ads access
+      every 30 minutes and purges synced campaign results and spend totals
+      within an hour of discovery.
+    </li>
+    <li>
+      <strong>LinkedIn</strong>: Open LinkedIn{" "}
+      <strong>Settings &amp; Privacy &rarr; Data privacy &rarr; Permitted services</strong>{" "}
+      and click <strong>Remove</strong> next to <strong>Peal</strong>.
+    </li>
+    <li>
+      <strong>X</strong>: Open X{" "}
+      <strong>Settings &rarr; Security and account access &rarr; Apps and sessions &rarr; Connected apps</strong>,
+      select <strong>Peal</strong>, and revoke permissions. Disconnecting in
+      Peal also calls X&apos;s OAuth 2.0 revoke endpoint. To delete a saved BYO
+      X App secret, remove it under <strong>Settings &rarr; Billing</strong>.
+    </li>
+    <li>
+      <strong>Bluesky</strong>: Delete the Peal App Password in{" "}
+      <a
+        href="https://bsky.app/settings/app-passwords"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        bsky.app/settings/app-passwords
+      </a>
+      .
+    </li>
+    <li>
+      <strong>GitHub Sign-In</strong>: Open GitHub{" "}
+      <strong>Settings &rarr; Applications &rarr; Authorized OAuth Apps</strong>{" "}
+      and revoke <strong>Peal</strong>.
     </li>
   </ul>
 

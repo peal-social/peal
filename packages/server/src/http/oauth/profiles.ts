@@ -87,10 +87,23 @@ const SOCIAL_PROFILE_LOOKUP_URLS: Readonly<Record<SocialPlatform, string | null>
 };
 
 const LINKEDIN_ORG_ACLS_URL =
-  "https://api.linkedin.com/rest/organizationAcls?q=roleAssignee&role=ADMINISTRATOR&state=APPROVED";
+  "https://api.linkedin.com/rest/organizationAcls?q=roleAssignee&state=APPROVED";
+const LINKEDIN_ALLOWED_ORG_ROLES = new Set(["ADMINISTRATOR", "CONTENT_ADMINISTRATOR"]);
 const LINKEDIN_ORG_URN_PREFIX = "urn:li:organization:";
 const LINKEDIN_ORG_ID_RE = /^[A-Za-z0-9_-]+$/u;
 const META_USER_ID_LOOKUP_URL = `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me?fields=id`;
+const META_PERMISSIONS_LOOKUP_URL = `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me/permissions`;
+
+const MetaPermissionsResponseSchema = Schema.Struct({
+  data: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        permission: Schema.optional(Schema.String),
+        status: Schema.optional(Schema.String),
+      }),
+    ),
+  ),
+});
 
 const MetaGraphErrorSchema = Schema.Struct({
   error: Schema.optional(
@@ -150,6 +163,30 @@ const nonEmptyTrimmed = (value: string | undefined): string | null => {
   return trimmed.length > 0 ? trimmed : null;
 };
 
+const makeBearerJsonGetRequest = (url: string, accessToken: string) =>
+  HttpClientRequest.get(url).pipe(
+    HttpClientRequest.setHeader("authorization", `Bearer ${accessToken}`),
+    HttpClientRequest.setHeader("accept", "application/json"),
+  );
+
+const fetchBearerJson = <A>(
+  publicHttp: PublicHttp["Service"],
+  url: string,
+  accessToken: string,
+  schema: Schema.Decoder<A, never>,
+): Effect.Effect<A | null> =>
+  Effect.gen(function* () {
+    const req = makeBearerJsonGetRequest(url, accessToken);
+    const res = yield* publicHttp.execute(req).pipe(Effect.orElseSucceed(() => null));
+    if (res === null || res.status < 200 || res.status >= 300) {
+      return null;
+    }
+
+    const text = yield* res.text.pipe(Effect.orElseSucceed(() => ""));
+
+    return yield* decodeJsonResponse(text, schema);
+  });
+
 /**
  * Fetches the authorizing Facebook user's App-Scoped User ID (ASID) using their User Access Token.
  * Stored on Facebook, Instagram, and Meta Ads token records so Meta Data Deletion & Deauthorize
@@ -159,21 +196,32 @@ export const resolveMetaAppScopedUserId = (
   publicHttp: PublicHttp["Service"],
   userAccessToken: string,
 ): Effect.Effect<string | null> =>
-  Effect.gen(function* () {
-    const req = HttpClientRequest.get(META_USER_ID_LOOKUP_URL).pipe(
-      HttpClientRequest.setHeader("authorization", `Bearer ${userAccessToken}`),
-      HttpClientRequest.setHeader("accept", "application/json"),
-    );
-    const res = yield* publicHttp.execute(req).pipe(Effect.orElseSucceed(() => null));
-    if (res === null || res.status < 200 || res.status >= 300) {
-      return null;
-    }
+  fetchBearerJson(publicHttp, META_USER_ID_LOOKUP_URL, userAccessToken, ProfileLookupSchema).pipe(
+    Effect.map((parsed) => nonEmptyTrimmed(parsed?.id)),
+  );
 
-    const text = yield* res.text.pipe(Effect.orElseSucceed(() => ""));
-    const parsed = yield* decodeJsonResponse(text, ProfileLookupSchema);
+/**
+ * Queries Meta `/me/permissions` so Peal records only the scopes actually granted by the user
+ * (Meta's `/oauth/access_token` response omits granted scopes).
+ */
+export const resolveMetaGrantedPermissions = (
+  publicHttp: PublicHttp["Service"],
+  userAccessToken: string,
+): Effect.Effect<string | null> =>
+  fetchBearerJson(
+    publicHttp,
+    META_PERMISSIONS_LOOKUP_URL,
+    userAccessToken,
+    MetaPermissionsResponseSchema,
+  ).pipe(
+    Effect.map((parsed) => {
+      const granted = (parsed?.data ?? [])
+        .filter((entry) => entry.status === "granted" && (entry.permission?.trim().length ?? 0) > 0)
+        .map((entry) => entry.permission?.trim() ?? "");
 
-    return nonEmptyTrimmed(parsed?.id);
-  });
+      return granted.length > 0 ? granted.join(",") : null;
+    }),
+  );
 
 const tokenMetaAccountId = (tokenMeta: typeof OAuthTokenResponseSchema.Type): string | null =>
   nonEmptyTrimmed(tokenMeta.open_id) ??
@@ -194,12 +242,13 @@ const extractLinkedInOrgId = (rawOrg: string): string | null => {
 const resolveLinkedInOrganizationProfile = (
   publicHttp: PublicHttp["Service"],
   accessToken: string,
+  linkedinApiVersion = LINKEDIN_API_VERSION,
 ): Effect.Effect<ResolvedSocialProfile, OAuthProfileLookupError> =>
   Effect.gen(function* () {
     const aclReq = HttpClientRequest.get(LINKEDIN_ORG_ACLS_URL).pipe(
       HttpClientRequest.setHeader("authorization", `Bearer ${accessToken}`),
       HttpClientRequest.setHeader("accept", "application/json"),
-      HttpClientRequest.setHeader("linkedin-version", LINKEDIN_API_VERSION),
+      HttpClientRequest.setHeader("LinkedIn-Version", linkedinApiVersion),
       HttpClientRequest.setHeader("x-restli-protocol-version", "2.0.0"),
     );
 
@@ -223,7 +272,10 @@ const resolveLinkedInOrganizationProfile = (
     }
 
     const approvedElements = (parsedAcls.elements ?? []).filter(
-      (entry) => entry.state === undefined || entry.state.trim().toUpperCase() === "APPROVED",
+      (entry) =>
+        (entry.state === undefined || entry.state.trim().toUpperCase() === "APPROVED") &&
+        (entry.role === undefined ||
+          LINKEDIN_ALLOWED_ORG_ROLES.has(entry.role.trim().toUpperCase())),
     );
     let orgNumericId: string | null = null;
     for (const entry of approvedElements) {
@@ -255,7 +307,7 @@ const resolveLinkedInOrganizationProfile = (
     ).pipe(
       HttpClientRequest.setHeader("authorization", `Bearer ${accessToken}`),
       HttpClientRequest.setHeader("accept", "application/json"),
-      HttpClientRequest.setHeader("linkedin-version", LINKEDIN_API_VERSION),
+      HttpClientRequest.setHeader("LinkedIn-Version", linkedinApiVersion),
       HttpClientRequest.setHeader("x-restli-protocol-version", "2.0.0"),
     );
 
@@ -295,13 +347,31 @@ export const resolveSocialProfile = (
   accessToken: string,
   tokenMeta: typeof OAuthTokenResponseSchema.Type,
   loginKind?: SocialLoginKind | null,
+  options?: {
+    readonly grantedScopes?: string | undefined;
+    readonly linkedinApiVersion?: string | undefined;
+  },
 ): Effect.Effect<ResolvedSocialProfile, OAuthProfileLookupError> =>
   Effect.gen(function* () {
     if (platform === "linkedin" && loginKind === "linkedinPage") {
-      return yield* resolveLinkedInOrganizationProfile(publicHttp, accessToken);
+      return yield* resolveLinkedInOrganizationProfile(
+        publicHttp,
+        accessToken,
+        options?.linkedinApiVersion,
+      );
     }
 
-    const lookupUrl = SOCIAL_PROFILE_LOOKUP_URLS[platform];
+    let lookupUrl = SOCIAL_PROFILE_LOOKUP_URLS[platform];
+    if (platform === "tiktok") {
+      const granted = options?.grantedScopes
+        ? new Set(options.grantedScopes.split(/[\s,]+/u).filter((token) => token.length > 0))
+        : null;
+      const fields =
+        granted === null || granted.has("user.info.profile")
+          ? "open_id,display_name,username"
+          : "open_id,display_name";
+      lookupUrl = `https://open.tiktokapis.com/v2/user/info/?fields=${fields}`;
+    }
     const tokenId = tokenMetaAccountId(tokenMeta);
 
     // Bluesky OAuth has no fixed profile endpoint here; require an ID from the token response.
@@ -321,10 +391,7 @@ export const resolveSocialProfile = (
       };
     }
 
-    const req = HttpClientRequest.get(lookupUrl).pipe(
-      HttpClientRequest.setHeader("authorization", `Bearer ${accessToken}`),
-      HttpClientRequest.setHeader("accept", "application/json"),
-    );
+    const req = makeBearerJsonGetRequest(lookupUrl, accessToken);
 
     const res = yield* publicHttp.execute(req).pipe(Effect.orElseSucceed(() => null));
     if (res === null || res.status < 200 || res.status >= 300) {
@@ -423,6 +490,14 @@ export const resolveSocialProfile = (
       const username = nonEmptyTrimmed(ig.username) ?? nonEmptyTrimmed(ig.name) ?? igId;
       const pageToken = nonEmptyTrimmed(pageWithIg?.access_token);
       const providerUserId = yield* resolveMetaAppScopedUserId(publicHttp, accessToken);
+      if (providerUserId === null) {
+        return yield* new OAuthProfileLookupError({
+          code: "profile_lookup_failed",
+          provider: platform,
+          reason:
+            "Failed to resolve Meta App-Scoped User ID (/me?fields=id), required for Meta Data Deletion compliance",
+        });
+      }
       return {
         displayName: nonEmptyTrimmed(ig.name) ?? username,
         ...(pageToken !== null ? { effectiveAccessToken: pageToken } : {}),
@@ -445,6 +520,14 @@ export const resolveSocialProfile = (
       const name = nonEmptyTrimmed(page?.name) ?? "Facebook Page";
       const pageToken = nonEmptyTrimmed(page?.access_token);
       const providerUserId = yield* resolveMetaAppScopedUserId(publicHttp, accessToken);
+      if (providerUserId === null) {
+        return yield* new OAuthProfileLookupError({
+          code: "profile_lookup_failed",
+          provider: platform,
+          reason:
+            "Failed to resolve Meta App-Scoped User ID (/me?fields=id), required for Meta Data Deletion compliance",
+        });
+      }
       return {
         displayName: name,
         ...(pageToken !== null ? { effectiveAccessToken: pageToken } : {}),
@@ -525,6 +608,14 @@ const resolveMetaAdAccountProfile = (
 
     const currency = parseOptionalIso4217Currency(account?.currency);
     const providerUserId = yield* resolveMetaAppScopedUserId(publicHttp, accessToken);
+    if (providerUserId === null) {
+      return yield* new OAuthProfileLookupError({
+        code: "profile_lookup_failed",
+        provider: "meta",
+        reason:
+          "Failed to resolve Meta App-Scoped User ID (/me?fields=id), required for Meta Data Deletion compliance",
+      });
+    }
 
     return {
       ...(currency !== undefined ? { currency } : {}),
@@ -593,9 +684,10 @@ const resolveGoogleAdAccountProfile = (
   Effect.gen(function* () {
     // Google Ads accessible customer lookup (developer-token header is optional since Sep 2026)
     const req = withOptionalGoogleDeveloperToken(
-      HttpClientRequest.get(
+      makeBearerJsonGetRequest(
         "https://googleads.googleapis.com/v26/customers:listAccessibleCustomers",
-      ).pipe(HttpClientRequest.setHeader("authorization", `Bearer ${accessToken}`)),
+        accessToken,
+      ),
       developerToken,
     );
 

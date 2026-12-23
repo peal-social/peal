@@ -150,8 +150,10 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
         onChangeText: (value) => AppMessage.ChangedComposerText({ value }),
         onChangeThreadFollowUp: (value) => AppMessage.ChangedComposerThreadFollowUp({ value }),
         onChangeTiktokMode: (mode) => AppMessage.ChangedComposerTiktokMode({ mode }),
+        onChangeTiktokOptions: (options) => AppMessage.ChangedComposerTiktokOptions({ options }),
         onChangeTitle: (value) => AppMessage.ChangedComposerTitle({ value }),
         onChangeXOverride: (value) => AppMessage.ChangedComposerXOverride({ value }),
+        onChangeYoutubeOptions: (options) => AppMessage.ChangedComposerYoutubeOptions({ options }),
         onMoveXLinkToReply: AppMessage.MovedXLinkToSelfReply(),
         ...((workspace.queueSlots ?? []).length > 0
           ? { onPickNextQueueSlot: AppMessage.PickedNextQueueSlot() }
@@ -166,6 +168,7 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
         onToggleXLinkCapConfirmed: (confirmed) => AppMessage.ToggledComposerXLinkCap({ confirmed }),
         previewPlatform: model.composerPreviewPlatform,
         savedNotice: model.composerSavedNotice,
+        tiktokCreatorInfo: model.composerTikTokCreatorInfo,
         timeZone: workspace.timezone,
         xLinkPostsBlockedOnCloud: isXLinkPostBlocked({
           billingEnabled: model.serverBillingEnabled ?? workspace.planTier !== "selfHosted",
@@ -178,7 +181,7 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
           xBillingMode: workspace.xBillingMode,
         }),
         youtubeFirstCommentEnabled:
-          model.oauthProviders?.social.youtube.firstCommentEnabled ?? true,
+          model.oauthProviders?.social.youtube.firstCommentEnabled ?? false,
       },
       composerOpen,
       density: model.publishDensity,

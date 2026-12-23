@@ -24,6 +24,7 @@ import {
   CancelPostCommand,
   ChangeQueueSlotsCommand,
   CreateReviewBatchCommand,
+  LoadTikTokCreatorInfoCommand,
   RetryPostCommand,
   ReviewPostCommand,
   RevokeReviewBatchCommand,
@@ -135,9 +136,35 @@ const rpcModeForStatus = (status: "draft" | "inReview" | "scheduled") => {
   return status === "scheduled" ? ("schedule" as const) : ("draft" as const);
 };
 
+const makeLoadTikTokCreatorInfoCmd = (
+  model: AppUpdate<"ToggledComposerPlatform">["model"],
+  workspace: SampleWorkspace,
+) => {
+  if (!isLiveMutating(model)) {
+    return null;
+  }
+
+  const tiktokConn = workspace.connections.find((conn) => conn.platform === "tiktok");
+  if (tiktokConn === undefined) {
+    return null;
+  }
+
+  return LoadTikTokCreatorInfoCommand.make({
+    socialAccountId: tiktokConn.id,
+    workspaceId: workspace.id,
+  }).pipe(
+    Command.map((res) =>
+      AppMessage.TikTokCreatorInfoLoaded({
+        creatorInfo: res.ok ? res.data.creatorInfo : null,
+        workspaceId: workspace.id,
+      }),
+    ),
+  );
+};
+
 const isYouTubeFirstCommentEnabled = (
   oauthProviders: AppUpdate<"SavedComposerPost">["model"]["oauthProviders"],
-): boolean => oauthProviders?.social.youtube.firstCommentEnabled ?? true;
+): boolean => oauthProviders?.social.youtube.firstCommentEnabled ?? false;
 
 const resolveSingleMediaAltText = (
   mediaId: string,
@@ -254,11 +281,13 @@ const buildSavePostCommandArgs = (input: {
   readonly text: string;
   readonly threadFollowUp: string;
   readonly tiktokMode: "directPost" | "draftInbox";
+  readonly tiktokOptions?: SamplePost["tiktokOptions"] | undefined;
   readonly timeZone: string;
   readonly title?: string | undefined;
   readonly workspaceId: string;
   readonly xOverrideText: string;
   readonly xThreadFollowUpOverride: string | null;
+  readonly youtubeOptions?: SamplePost["youtubeOptions"] | undefined;
 }) => {
   const trimmedFirstComment = input.firstComment.trim();
   const activeTargetFirstComments = filterTargetFirstCommentsForPlatforms(
@@ -289,11 +318,13 @@ const buildSavePostCommandArgs = (input: {
     text: input.text,
     threadFollowUp: input.threadFollowUp,
     tiktokMode: input.tiktokMode,
+    ...(input.tiktokOptions !== undefined ? { tiktokOptions: input.tiktokOptions } : {}),
     timeZone: input.timeZone,
     ...(input.title !== undefined ? { title: input.title } : {}),
     workspaceId: input.workspaceId,
     xOverrideText: input.xOverrideText,
     xThreadFollowUpOverride: input.xThreadFollowUpOverride,
+    ...(input.youtubeOptions !== undefined ? { youtubeOptions: input.youtubeOptions } : {}),
   };
 };
 
@@ -485,8 +516,10 @@ const buildSavedPostRecord = (input: {
     text: draft.text,
     threadFollowUp: draft.threadFollowUp,
     tiktokMode: draft.tiktokMode,
+    ...(draft.tiktokOptions !== undefined ? { tiktokOptions: draft.tiktokOptions } : {}),
     ...resolveSavedPostTitleFields(draft, existingPost, true),
     xOverrideText: draft.xOverrideText,
+    ...(draft.youtubeOptions !== undefined ? { youtubeOptions: draft.youtubeOptions } : {}),
   };
 };
 
@@ -688,6 +721,15 @@ export const publishHandlers = {
       composerSavedNotice: null,
     }),
 
+  ChangedComposerTiktokOptions: (
+    $: AppUpdate<"ChangedComposerTiktokOptions">,
+    { options }: AppMsg<"ChangedComposerTiktokOptions">,
+  ) =>
+    $.evolve({
+      composerDraft: { ...$.model.composerDraft, tiktokOptions: options },
+      composerSavedNotice: null,
+    }),
+
   ChangedComposerTitle: (
     $: AppUpdate<"ChangedComposerTitle">,
     { value }: AppMsg<"ChangedComposerTitle">,
@@ -703,6 +745,15 @@ export const publishHandlers = {
   ) =>
     $.evolve({
       composerDraft: { ...$.model.composerDraft, xOverrideText: value },
+      composerSavedNotice: null,
+    }),
+
+  ChangedComposerYoutubeOptions: (
+    $: AppUpdate<"ChangedComposerYoutubeOptions">,
+    { options }: AppMsg<"ChangedComposerYoutubeOptions">,
+  ) =>
+    $.evolve({
+      composerDraft: { ...$.model.composerDraft, youtubeOptions: options },
       composerSavedNotice: null,
     }),
 
@@ -1016,20 +1067,26 @@ export const publishHandlers = {
     }
 
     const nextDraft = postToDraft(found, workspace.timezone);
+    const loadTikTokCmd = found.platforms.includes("tiktok")
+      ? makeLoadTikTokCreatorInfoCmd($.model, workspace)
+      : null;
 
-    return $.evolve({
+    const navCmd = AppNavigation.PublishPost.push({
+      params: { postId: found.id, workspace: workspace.slug },
+    }).pipe(Command.asNoop);
+
+    const nextState = $.evolve({
       commandPaletteOpen: false,
       commandQuery: "",
       composerBaselineDraft: nextDraft,
       composerDraft: nextDraft,
       composerPreviewPlatform: found.platforms[0] ?? null,
       composerSavedNotice: null,
+      composerTikTokCreatorInfo: null,
       openRowMenuId: null,
-    }).run(
-      AppNavigation.PublishPost.push({
-        params: { postId: found.id, workspace: workspace.slug },
-      }).pipe(Command.asNoop),
-    );
+    });
+
+    return loadTikTokCmd !== null ? nextState.run(navCmd, loadTikTokCmd) : nextState.run(navCmd);
   },
 
   OpenedReviewBatchPreview: ($: AppUpdate<"OpenedReviewBatchPreview">) => {
@@ -1572,6 +1629,7 @@ export const publishHandlers = {
         workspace.connections,
         isYouTubeFirstCommentEnabled($.model.oauthProviders),
         isXPostingUnavailableOnPlan(xBilling),
+        $.model.composerTikTokCreatorInfo,
       );
 
       if (evaluation.hasBlockingIssues) {
@@ -1664,11 +1722,13 @@ export const publishHandlers = {
             text: draftWithPendingId.text,
             threadFollowUp: draftWithPendingId.threadFollowUp,
             tiktokMode: draftWithPendingId.tiktokMode,
+            tiktokOptions: draftWithPendingId.tiktokOptions,
             timeZone: workspace.timezone,
             title,
             workspaceId: workspace.id,
             xOverrideText: draftWithPendingId.xOverrideText,
             xThreadFollowUpOverride: draftWithPendingId.xThreadFollowUpOverride ?? null,
+            youtubeOptions: draftWithPendingId.youtubeOptions,
           }),
         ).pipe(
           Command.map((res) =>
@@ -1735,11 +1795,17 @@ export const publishHandlers = {
       text: normalizedDraft.text,
       threadFollowUp: normalizedDraft.threadFollowUp,
       tiktokMode: normalizedDraft.tiktokMode,
+      ...(normalizedDraft.tiktokOptions !== undefined
+        ? { tiktokOptions: normalizedDraft.tiktokOptions }
+        : {}),
       ...resolveSavedPostTitleFields(normalizedDraft, existingPost, false),
       xOverrideText: normalizedDraft.xOverrideText,
       ...(normalizedDraft.xThreadFollowUpOverride !== undefined &&
       normalizedDraft.xThreadFollowUpOverride !== null
         ? { xThreadFollowUpOverride: normalizedDraft.xThreadFollowUpOverride }
+        : {}),
+      ...(normalizedDraft.youtubeOptions !== undefined
+        ? { youtubeOptions: normalizedDraft.youtubeOptions }
         : {}),
     };
 
@@ -1808,6 +1874,14 @@ export const publishHandlers = {
     });
   },
 
+  TikTokCreatorInfoLoaded: (
+    $: AppUpdate<"TikTokCreatorInfoLoaded">,
+    { creatorInfo, workspaceId }: AppMsg<"TikTokCreatorInfoLoaded">,
+  ) =>
+    isTargetWorkspaceActive($.model, workspaceId)
+      ? $.evolve({ composerTikTokCreatorInfo: creatorInfo })
+      : $.model,
+
   ToggledComposerPlatform: (
     $: AppUpdate<"ToggledComposerPlatform">,
     { platform }: AppMsg<"ToggledComposerPlatform">,
@@ -1835,10 +1909,20 @@ export const publishHandlers = {
       ? current.filter((item) => item !== platform)
       : [...current, platform];
 
-    return $.evolve({
+    const nextState = $.evolve({
       composerDraft: { ...$.model.composerDraft, platforms: nextPlatforms },
       composerSavedNotice: null,
+      ...(platform === "tiktok" && isSelected ? { composerTikTokCreatorInfo: null } : {}),
     });
+
+    if (platform === "tiktok" && !isSelected) {
+      const loadCmd = makeLoadTikTokCreatorInfoCmd($.model, workspace);
+      if (loadCmd !== null) {
+        return nextState.run(loadCmd);
+      }
+    }
+
+    return nextState;
   },
 
   ToggledComposerXLinkCap: (

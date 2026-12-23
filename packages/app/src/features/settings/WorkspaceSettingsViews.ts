@@ -835,7 +835,7 @@ export const WorkspaceConnectionsSettingsView = <M>(
                 .children(
                   h.span
                     .class(
-                      `inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold ${socialPlatformMeta[connection.platform].badgeClass}`,
+                      `inline-flex h-8 min-w-8 shrink-0 items-center justify-center rounded-full border px-1.5 text-[11px] font-semibold ${socialPlatformMeta[connection.platform].badgeClass}`,
                     )
                     .children(socialPlatformMeta[connection.platform].shortLabel),
                   h.div
@@ -874,6 +874,17 @@ export const WorkspaceConnectionsSettingsView = <M>(
                     ),
               ),
               h.div.class("flex flex-wrap items-center justify-end gap-2 md:col-span-3").children(
+                connection.platform === "youtube" &&
+                  h.a
+                    .attrs({
+                      href: "https://myaccount.google.com/permissions",
+                      rel: "noopener noreferrer",
+                      target: "_blank",
+                    })
+                    .class(
+                      "text-xs text-muted-foreground underline decoration-border underline-offset-2 transition-colors hover:text-foreground",
+                    )
+                    .children("Google permissions"),
                 connection.platform === "x" &&
                   PealSwitch(h, {
                     checked: connection.xAnalyticsOptIn,
@@ -1435,7 +1446,7 @@ const renderByoXAppSection = <M>(h: Html.H<M>, options: WorkspaceBillingViewOpti
     clientIdValue.trim().length > 0 &&
     clientIdValue.trim() !== existingClientId;
   const verifiedBadgeLabel = configured
-    ? `BYO X App verified${existingClientId.length > 0 ? ` (${existingClientId})` : ""}`
+    ? `BYO X App saved${existingClientId.length > 0 ? ` (${existingClientId})` : ""}`
     : "BYO X App credentials not configured";
   const formAvailable =
     options.onChangeByoXClientId !== undefined &&

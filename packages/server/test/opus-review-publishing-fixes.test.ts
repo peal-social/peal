@@ -1329,7 +1329,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
                     url: "https://cdn.peal.example/two-chunk.mp4",
                   },
                 ],
-                targetOptions: { platform: "tiktok" },
+                targetOptions: { platform: "tiktok", privacyLevel: "PUBLIC_TO_EVERYONE" },
                 text: "Chunked TikTok upload test",
               })
               .pipe(Effect.result);
@@ -1389,7 +1389,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
                   url: "https://cdn.peal.example/two-chunk.mp4",
                 },
               ],
-              targetOptions: { platform: "tiktok" },
+              targetOptions: { platform: "tiktok", privacyLevel: "PUBLIC_TO_EVERYONE" },
               text: "Missing upload_url test",
             })
             .pipe(Effect.result);
@@ -1429,7 +1429,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
                   url: "https://cdn.peal.example/pull.mp4",
                 },
               ],
-              targetOptions: { platform: "tiktok" },
+              targetOptions: { platform: "tiktok", privacyLevel: "PUBLIC_TO_EVERYONE" },
               text: "PULL_FROM_URL 503 test",
             })
             .pipe(Effect.result);

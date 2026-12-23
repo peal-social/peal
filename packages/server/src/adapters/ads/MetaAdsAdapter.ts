@@ -598,6 +598,15 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
       action_attribution_windows: toMetaAttributionWindows(attributionWindow),
       ad_account_id: credentials.externalAccountId,
       date_preset: "this_month",
+      fields: [
+        "campaign_id",
+        "campaign_name",
+        "clicks",
+        "impressions",
+        "spend",
+        "actions",
+        "action_values",
+      ],
       level: "campaign",
       limit: 200,
     });
