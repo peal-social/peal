@@ -7,7 +7,7 @@ import {
 import { oauthProviderResourceClient } from "@better-auth/oauth-provider/resource-client";
 import { scim } from "@better-auth/scim";
 import { sso } from "@better-auth/sso";
-import type { AuthContext, BetterAuthPlugin } from "better-auth";
+import type { AuthContext, BetterAuthPlugin, Where } from "better-auth";
 import { betterAuth, getCurrentAdapter } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import {
@@ -386,6 +386,16 @@ const FORGET_TRUSTED_BROWSERS_PATHS: ReadonlySet<string> = new Set([
   "/two-factor/disable",
 ]);
 
+/** Matches the records Better Auth keeps of browsers that skip the second-factor code. */
+const ANY_TRUSTED_BROWSER = {
+  field: "identifier",
+  operator: "starts_with",
+  value: "trust-device-",
+} satisfies Where;
+
+/** How long the link lasts that is mailed to people a directory adds. Other links last an hour. */
+const DIRECTORY_LINK_SECONDS = 7 * 24 * 60 * 60;
+
 /**
  * Directory writes handled at once. Each keeps a database connection for its whole transaction
  * and needs others from the same pool to finish, so this has to stay well below the pool size.
@@ -481,14 +491,17 @@ const buildBetterAuthInstance = (input: {
   };
 
   /** Mails a confirmation link for an account that already exists. */
-  const sendConfirmationLink = async (user: {
-    readonly email: string;
-    readonly id: string;
-    readonly name: string;
-  }) => {
-    const token = await createEmailVerificationToken(authSecret, user.email, undefined, undefined, {
-      userId: user.id,
-    });
+  const sendConfirmationLink = async (
+    user: { readonly email: string; readonly id: string; readonly name: string },
+    expiresInSeconds?: number,
+  ) => {
+    const token = await createEmailVerificationToken(
+      authSecret,
+      user.email,
+      undefined,
+      expiresInSeconds,
+      { userId: user.id },
+    );
     const query = new URLSearchParams({ callbackURL: `${appBase}/`, token });
     await sendVerificationEmail({
       url: `${apiBase}/api/auth/verify-email?${query.toString()}`,
@@ -651,7 +664,7 @@ const buildBetterAuthInstance = (input: {
       ? await context.internalAdapter.findUserById(entry.value.userId)
       : null;
     if (user !== null && !user.emailVerified) {
-      await sendConfirmationLink(user);
+      await sendConfirmationLink(user, DIRECTORY_LINK_SECONDS);
     }
   };
 
@@ -786,10 +799,7 @@ const buildBetterAuthInstance = (input: {
 
         await ctx.context.adapter.deleteMany({
           model: "verification",
-          where: [
-            { field: "value", value: userId },
-            { field: "identifier", operator: "starts_with", value: "trust-device-" },
-          ],
+          where: [{ field: "value", value: userId }, ANY_TRUSTED_BROWSER],
         });
       }),
       before: createAuthMiddleware(async (ctx) => {
@@ -1284,6 +1294,15 @@ export const PealBetterAuthLive: Layer.Layer<
           }),
         try: async () => {
           const migrations = await getMigrations(auth.options);
+          // Earlier versions trusted every browser that passed two-factor sign-in without asking.
+          // They have no `secondFactorVerified` column, so this happens once, just before it exists.
+          const trustedWithoutAsking = migrations.toBeAdded.some(
+            ({ fields, table }) => table === "session" && "secondFactorVerified" in fields,
+          );
+          if (trustedWithoutAsking) {
+            const { adapter } = await auth.$context;
+            await adapter.deleteMany({ model: "verification", where: [ANY_TRUSTED_BROWSER] });
+          }
           await migrations.runMigrations();
         },
       });

@@ -16,6 +16,7 @@ import {
   SubmitEmailAuthCommand,
   VerifyTwoFactorCommand,
 } from "../src/app/AppCommands.ts";
+import { AppNavigation } from "../src/app/AppHelpers.ts";
 import { makeAppPersistenceLayer } from "../src/persistence/AppPersistence.ts";
 import { AppRoute } from "../src/routes.ts";
 import {
@@ -169,6 +170,9 @@ describe("Second factor at sign-in", () => {
 describe("Coming back to the sign-in page", () => {
   const cases = [
     ["/login?confirm=email", "Enter your password to confirm your email address."],
+    ["/?error=TOKEN_EXPIRED", "This confirmation link has expired. Create the account again"],
+    ["/?error=INVALID_TOKEN", "This confirmation link isn't valid. Create the account again"],
+    ["/login?error=account_not_linked", "If you need a new confirmation link"],
     ["/login?error=email_not_verified", "We've sent you a new link."],
     ["/login?error=email_changed_in_directory", "Sign in with your earlier address."],
   ] as const;
@@ -176,9 +180,9 @@ describe("Coming back to the sign-in page", () => {
     it.effect(`explains ${path}`, () =>
       Effect.gen(function* () {
         yield* liveBrowser(path, () => Promise.reject(new Error("offline")));
-        const scene = yield* HtmlScene.make(App, { route: AppRoute.Login() }).pipe(
-          Effect.provide(appLayer(path)),
-        );
+        const scene = yield* HtmlScene.make(App, {
+          route: path.startsWith("/login") ? AppRoute.Login() : AppRoute.Index(),
+        }).pipe(Effect.provide(appLayer(path)));
         scene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
         scene.resolve(LoadBrowserSessionCommand.make({}), {
           billingEnabled: false,
@@ -189,6 +193,10 @@ describe("Coming back to the sign-in page", () => {
           sessions: [],
           workspaces: [],
         });
+        if (!path.startsWith("/login")) {
+          const search = { redirect: path };
+          scene.resolve(AppNavigation.Login.replace({ search }), "navigated");
+        }
         scene.expect(Locator.text(message)).toExist();
       }).pipe(Effect.scoped),
     );

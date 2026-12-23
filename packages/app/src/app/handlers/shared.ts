@@ -1029,8 +1029,16 @@ export const readBrowserSearchParams = (): URLSearchParams => {
 
 const signInErrorMessages = new Map([
   [
+    "INVALID_TOKEN",
+    "This confirmation link isn't valid. Create the account again with the same address and we'll mail you a new one.",
+  ],
+  [
+    "TOKEN_EXPIRED",
+    "This confirmation link has expired. Create the account again with the same address and we'll mail you a new one. If you already confirmed your address, sign in.",
+  ],
+  [
     "account_not_linked",
-    "This sign-in method isn't connected to your account. Confirm your email address first, or sign in another way.",
+    "This sign-in method isn't connected to your account. Sign in another way, or confirm your email address first. If you need a new confirmation link, create the account again with the same address.",
   ],
   [
     "email_changed_in_directory",

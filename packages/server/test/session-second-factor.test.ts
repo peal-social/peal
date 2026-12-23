@@ -1,9 +1,14 @@
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import { SqlClient } from "effect/sql/SqlClient";
+import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
 import type { TestBrowser } from "./identity-harness.ts";
 import { makeIdentityApp, PASSWORD, readJson } from "./identity-harness.ts";
+
+const postgresUrl = process.env["PEAL_TEST_POSTGRES_URL"] ?? "";
 
 const EnrolBody = Schema.Struct({
   backupCodes: Schema.Array(Schema.String),
@@ -25,8 +30,10 @@ const totp = (uri: string): string => {
   return String(code % 1_000_000).padStart(6, "0");
 };
 
-const twoFactorAccount = Effect.gen(function* () {
-  const app = yield* makeIdentityApp();
+const makeTwoFactorAccount = Effect.fn(function* (
+  options: Parameters<typeof makeIdentityApp>[0] = {},
+) {
+  const app = yield* makeIdentityApp(options);
 
   return yield* Effect.promise(async () => {
     const email = "second-factor@elsewhere.example";
@@ -72,6 +79,27 @@ const twoFactorAccount = Effect.gen(function* () {
     return { account, app, askedForCode, code, email, secondFactor, signInWithCode };
   });
 });
+
+const twoFactorAccount = makeTwoFactorAccount();
+
+const runSql = (url: string, statement: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient;
+    yield* sql.unsafe(statement);
+  }).pipe(Effect.provide(makePostgresSqlLayer(Redacted.make(url), 1)), Effect.orDie);
+
+/** A database of its own, so a test can put it back to how an earlier version left it. */
+const ownDatabase = Effect.acquireRelease(
+  Effect.gen(function* () {
+    const name = `t_upgrade_${crypto.randomUUID().slice(0, 8)}`;
+    yield* runSql(postgresUrl, `CREATE DATABASE ${name}`);
+    const url = new URL(postgresUrl);
+    url.pathname = `/${name}`;
+
+    return { name, url: url.href };
+  }),
+  ({ name }) => runSql(postgresUrl, `DROP DATABASE ${name} WITH (FORCE)`),
+);
 
 describe("Trusted browsers", () => {
   it.live("asks for a code at every sign-in unless the browser was trusted", () =>
@@ -137,5 +165,33 @@ describe("Second factor on a session", () => {
         expect(await secondFactor(inbox)).toBe(false);
       });
     }).pipe(Effect.scoped),
+  );
+});
+
+describe.skipIf(postgresUrl.length === 0)("Trusted browsers after an update", () => {
+  it.live(
+    "forgets browsers an earlier version trusted without asking, once",
+    () =>
+      Effect.gen(function* () {
+        const database = yield* ownDatabase;
+        const { askedForCode, signInWithCode } = yield* makeTwoFactorAccount({
+          postgresUrl: database.url,
+        });
+        const trustedBefore = yield* Effect.promise(() => signInWithCode(true));
+        yield* runSql(database.url, `ALTER TABLE "session" DROP COLUMN "secondFactorVerified"`);
+
+        const start = Effect.scoped(makeIdentityApp({ postgresUrl: database.url }));
+        yield* start;
+        const chosen = yield* Effect.promise(async () => {
+          expect(await askedForCode(trustedBefore)).toBe(true);
+
+          return await signInWithCode(true);
+        });
+        yield* start;
+        yield* Effect.promise(async () => {
+          expect(await askedForCode(chosen)).toBe(false);
+        });
+      }).pipe(Effect.scoped),
+    30_000,
   );
 });

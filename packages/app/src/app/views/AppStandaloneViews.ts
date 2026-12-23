@@ -343,6 +343,11 @@ export const renderStandaloneView = (
     return wrap(renderSessionLoadingCard(h));
   }
 
+  // Signed out on a workspace page: the login page is on its way, and there is no workspace to show.
+  if (isLiveBrowserSession() && !model.isDemoMode && model.authStatus === "unauthenticated") {
+    return wrap(renderAuthView(h, model));
+  }
+
   if (isLiveBrowserSession() && !model.isDemoMode && model.authStatus === "error") {
     return wrap(
       renderSessionErrorCard(

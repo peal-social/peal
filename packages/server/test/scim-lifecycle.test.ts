@@ -2,12 +2,20 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
-import { makeIdentityApp, makeIdentityProvider, PASSWORD, readJson } from "./identity-harness.ts";
+import type { TestBrowser } from "./identity-harness.ts";
+import {
+  APP_URL,
+  makeIdentityApp,
+  makeIdentityProvider,
+  PASSWORD,
+  readJson,
+} from "./identity-harness.ts";
 import { patch, scimWorkspace, userResource } from "./scim-harness.ts";
 
 const postgresUrl = process.env["PEAL_TEST_POSTGRES_URL"];
 
 const SubjectRow = Schema.Struct({ profileSourceId: Schema.NullOr(Schema.String) });
+const LinkClaims = Schema.fromJsonString(Schema.Struct({ exp: Schema.Finite, iat: Schema.Finite }));
 const StateBody = Schema.Struct({
   members: Schema.Array(
     Schema.Struct({ email: Schema.String, id: Schema.String, name: Schema.String }),
@@ -28,6 +36,39 @@ const enableSaml = async ({ app, domain, owner }: ScimWorkspace) => {
 
   return idp;
 };
+
+/** Every confirmation link Peal mailed to `email`, oldest first. */
+const linksTo = async ({ app }: ScimWorkspace, email: string) =>
+  (await app.sentMail()).flatMap((mail) =>
+    mail.to === email && mail.email.kind === "verifyEmail" ? [mail.email.verifyUrl] : [],
+  );
+
+/** Someone the directory just added, on a server where passwords need a confirmed address. */
+const newPerson = (postgres: string | undefined) =>
+  Effect.gen(function* () {
+    const ws = yield* scimWorkspace(postgres, { nodeEnv: "production" });
+
+    return yield* Effect.promise(async () => {
+      await ws.verifyDomain();
+      const email = `person@${ws.domain}`;
+      const { userId } = await ws.create(await ws.issueToken(), email);
+      const signUp = async (browser: TestBrowser, password: string) => {
+        const res = await browser.send("/api/auth/sign-up/email", {
+          body: { email, name: "Ana", password },
+        });
+        expect(res.status).toBe(200);
+      };
+      const signIn = async (browser: TestBrowser, password: string) =>
+        (await browser.send("/api/auth/sign-in/email", { body: { email, password } })).status;
+      const openLink = async (browser: TestBrowser, link: string | undefined) => {
+        const { pathname, search } = new URL(link ?? "");
+
+        return (await browser.send(`${pathname}${search}`)).headers.get("location");
+      };
+
+      return { ...ws, email, links: () => linksTo(ws, email), openLink, signIn, signUp, userId };
+    });
+  });
 
 const off = patch({ op: "replace", path: "active", value: false });
 
@@ -150,6 +191,14 @@ const suite = (postgres: string | undefined) => {
         await idp.signIn(later, owner.workspaceId, subject);
         expect((await later.session()).user?.id).toBe(userId);
 
+        // People often read the mail a day or more after an admin adds them.
+        const { searchParams } = new URL((await linksTo(ws, email))[0] ?? "");
+        const [, claims = ""] = (searchParams.get("token") ?? "").split(".");
+        const { exp, iat } = Schema.decodeSync(LinkClaims)(
+          Buffer.from(claims, "base64url").toString(),
+        );
+        expect(exp - iat).toBe(7 * 24 * 60 * 60);
+
         // Nobody is mailed for an entry the directory adds as inactive.
         const inactive = `inactive@${domain}`;
         await create(token, inactive, { active: false });
@@ -206,6 +255,74 @@ const suite = (postgres: string | undefined) => {
         const session = await other.session();
         expect(session.user?.id).toBe(userId);
         expect(session.workspaces.map((item) => item.id)).toEqual([owner.workspaceId]);
+      });
+    }).pipe(Effect.scoped),
+  );
+
+  for (const [mail, which] of [
+    ["the directory's mail", 0],
+    ["the sign-up mail", 1],
+  ] as const) {
+    it.live(`keeps a password chosen elsewhere when ${mail} opens in another browser`, () =>
+      Effect.gen(function* () {
+        const person = yield* newPerson(postgres);
+        const { app, links, openLink, signIn, signUp, userId } = person;
+        yield* Effect.promise(async () => {
+          const laptop = app.newBrowser();
+          await signUp(laptop, PASSWORD);
+          const phone = app.newBrowser();
+          expect(await openLink(phone, (await links())[which])).toBe(
+            `${APP_URL}/login?confirm=email`,
+          );
+          expect((await phone.session()).authenticated).toBe(false);
+          // Nothing is confirmed yet, and only the browser that opened the link can go on.
+          expect(await signIn(laptop, PASSWORD)).toBe(401);
+          expect(await signIn(phone, "NotThePassword!1")).toBe(401);
+
+          expect(await signIn(phone, PASSWORD)).toBe(200);
+          expect((await phone.session()).user).toMatchObject({ emailVerified: true, id: userId });
+          expect(await signIn(laptop, PASSWORD)).toBe(200);
+        });
+      }).pipe(Effect.scoped),
+    );
+  }
+
+  it.live("never lets in a password someone else chose for a person from the directory", () =>
+    Effect.gen(function* () {
+      const { app, links, openLink, signIn, signUp } = yield* newPerson(postgres);
+      yield* Effect.promise(async () => {
+        const stranger = app.newBrowser();
+        await signUp(stranger, "SomeoneElse!2026");
+        const inbox = app.newBrowser();
+        await openLink(inbox, (await links())[0]);
+        expect((await inbox.session()).authenticated).toBe(false);
+
+        // The page says what to do: create the account with your own password.
+        await signUp(inbox, PASSWORD);
+        await signUp(stranger, "SomeoneElse!2026");
+        await openLink(inbox, (await links()).at(-1));
+        expect((await inbox.session()).user?.emailVerified).toBe(true);
+        expect(await signIn(stranger, "SomeoneElse!2026")).toBe(401);
+        expect(await signIn(app.newBrowser(), PASSWORD)).toBe(200);
+      });
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("confirms from the directory's mail alone once a sign-up was left unfinished", () =>
+    Effect.gen(function* () {
+      const { app, links, openLink, signIn, signUp, userId } = yield* newPerson(postgres);
+      yield* Effect.promise(async () => {
+        const stranger = app.newBrowser();
+        await signUp(stranger, "SomeoneElse!2026");
+        await app.adapter.updateMany({
+          model: "verification",
+          update: { expiresAt: new Date(Date.now() - 1000) },
+          where: [{ field: "identifier", value: `signup-password-${userId}` }],
+        });
+        const inbox = app.newBrowser();
+        await openLink(inbox, (await links())[0]);
+        expect((await inbox.session()).user).toMatchObject({ emailVerified: true, id: userId });
+        expect(await signIn(stranger, "SomeoneElse!2026")).toBe(401);
       });
     }).pipe(Effect.scoped),
   );

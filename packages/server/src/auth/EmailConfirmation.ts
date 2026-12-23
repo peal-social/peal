@@ -1,6 +1,8 @@
 import type { GenericEndpointContext, Where } from "better-auth";
 import { APIError } from "better-auth/api";
 import { symmetricDecodeJWT, symmetricEncodeJWT, verifyJWT } from "better-auth/crypto";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -13,6 +15,13 @@ import * as Schema from "effect/Schema";
 /** Holds the password hash chosen in this browser, encrypted. Lasts as long as the link. */
 const CHOSEN_PASSWORD_COOKIE_NAME = "signup_password";
 const CHOSEN_PASSWORD_SECONDS = 60 * 60;
+
+/**
+ * Holds the same hash on the server when the account has no password of its own, because a
+ * directory or a sign-in provider created it. It is not a password anyone can sign in with: it
+ * only lets another browser that opens the link ask for it.
+ */
+const chosenPasswordIdentifier = (userId: string) => `signup-password-${userId}`;
 
 /** Shows that this browser opened a confirmation link and still has to enter the password. */
 const OPENED_LINK_COOKIE_NAME = "confirm_email";
@@ -61,7 +70,7 @@ const clearCookie = (ctx: GenericEndpointContext, name: string) => {
   ctx.setCookie(cookie.name, "", cookie.attributes);
 };
 
-/** The account behind an address that nobody confirmed yet, with its password hash if it has one. */
+/** The account behind an address that nobody confirmed yet, with its password hashes if any. */
 const findUnconfirmed = async (ctx: GenericEndpointContext, email: string) => {
   const found = await ctx.context.internalAdapter.findUserByEmail(email.toLowerCase(), {
     includeAccounts: true,
@@ -70,9 +79,40 @@ const findUnconfirmed = async (ctx: GenericEndpointContext, email: string) => {
     return null;
   }
 
+  const userId = found.user.id;
   const credential = found.accounts.find((account) => account.providerId === "credential");
+  const passwordHash = credential?.password ?? null;
+  const pending =
+    passwordHash === null
+      ? await ctx.context.internalAdapter.findVerificationValue(chosenPasswordIdentifier(userId))
+      : null;
+  const now = await Effect.runPromise(DateTime.now);
 
-  return { passwordHash: credential?.password ?? null, userId: found.user.id };
+  return {
+    /** Chosen at sign-up for an account without a password, and still waiting for its link. */
+    chosenPasswordHash:
+      pending !== null && pending.expiresAt > DateTime.toDate(now) ? pending.value : null,
+    passwordHash,
+    userId,
+  };
+};
+
+/** Makes `passwordHash` the only password of the account. */
+const setPassword = async (
+  ctx: GenericEndpointContext,
+  account: { readonly passwordHash: string | null; readonly userId: string },
+  passwordHash: string,
+) => {
+  if (account.passwordHash === null) {
+    await ctx.context.internalAdapter.linkAccount({
+      accountId: account.userId,
+      password: passwordHash,
+      providerId: "credential",
+      userId: account.userId,
+    });
+  } else {
+    await ctx.context.internalAdapter.updatePassword(account.userId, passwordHash);
+  }
 };
 
 /** Drops everything that was attached to an account before its address was confirmed. */
@@ -91,6 +131,10 @@ export const dropUnconfirmedAccess = async (
     model: "account",
     where: [ownedByUser, { field: "providerId", operator: "ne", value: "credential" }],
   });
+  await context.adapter.deleteMany({
+    model: "verification",
+    where: [{ field: "identifier", value: chosenPasswordIdentifier(userId) }],
+  });
   for (const model of ["oauthAccessToken", "oauthRefreshToken", "oauthConsent"]) {
     await context.adapter.deleteMany({ model, where: [ownedByUser] });
   }
@@ -99,16 +143,27 @@ export const dropUnconfirmedAccess = async (
 /** After a sign-up, or a sign-in refused because the address is not confirmed yet. */
 export const rememberChosenPassword = async (ctx: GenericEndpointContext) => {
   const body = Schema.decodeUnknownOption(Credentials)(ctx.body);
-  if (Option.isSome(body)) {
-    await writeCookie(
-      ctx,
-      CHOSEN_PASSWORD_COOKIE_NAME,
-      {
-        email: body.value.email.toLowerCase(),
-        passwordHash: await ctx.context.password.hash(body.value.password),
-      },
-      CHOSEN_PASSWORD_SECONDS,
-    );
+  if (Option.isNone(body)) {
+    return;
+  }
+
+  const email = body.value.email.toLowerCase();
+  const passwordHash = await ctx.context.password.hash(body.value.password);
+  await writeCookie(
+    ctx,
+    CHOSEN_PASSWORD_COOKIE_NAME,
+    { email, passwordHash },
+    CHOSEN_PASSWORD_SECONDS,
+  );
+
+  const account = await findUnconfirmed(ctx, email);
+  if (account !== null && account.passwordHash === null) {
+    const now = await Effect.runPromise(DateTime.now);
+    await ctx.context.internalAdapter.createVerificationValue({
+      expiresAt: DateTime.toDate(DateTime.add(now, { seconds: CHOSEN_PASSWORD_SECONDS })),
+      identifier: chosenPasswordIdentifier(account.userId),
+      value: passwordHash,
+    });
   }
 };
 
@@ -133,22 +188,13 @@ export const checkConfirmationLink = async (ctx: GenericEndpointContext, loginUr
   const chosen = await readCookie(ctx, CHOSEN_PASSWORD_COOKIE_NAME, ChosenPassword);
   if (chosen !== null && chosen.email === link.value.email.toLowerCase()) {
     // The password chosen in this browser wins over one someone else set on the account.
-    if (account.passwordHash === null) {
-      await ctx.context.internalAdapter.linkAccount({
-        accountId: account.userId,
-        password: chosen.passwordHash,
-        providerId: "credential",
-        userId: account.userId,
-      });
-    } else {
-      await ctx.context.internalAdapter.updatePassword(account.userId, chosen.passwordHash);
-    }
+    await setPassword(ctx, account, chosen.passwordHash);
     clearCookie(ctx, CHOSEN_PASSWORD_COOKIE_NAME);
 
     return;
   }
 
-  if (account.passwordHash !== null) {
+  if (account.passwordHash !== null || account.chosenPasswordHash !== null) {
     await writeCookie(
       ctx,
       OPENED_LINK_COOKIE_NAME,
@@ -168,18 +214,17 @@ export const confirmWithPassword = async (ctx: GenericEndpointContext) => {
   }
 
   const account = await findUnconfirmed(ctx, body.value.email);
+  const hash = account?.passwordHash ?? account?.chosenPasswordHash ?? null;
   if (
     account === null ||
-    account.passwordHash === null ||
+    hash === null ||
     account.userId !== opened.userId ||
-    !(await ctx.context.password.verify({
-      hash: account.passwordHash,
-      password: body.value.password,
-    }))
+    !(await ctx.context.password.verify({ hash, password: body.value.password }))
   ) {
     return;
   }
 
+  await setPassword(ctx, account, hash);
   await dropUnconfirmedAccess(ctx.context, account.userId);
   await ctx.context.internalAdapter.updateUser(account.userId, { emailVerified: true });
   clearCookie(ctx, OPENED_LINK_COOKIE_NAME);
