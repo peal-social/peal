@@ -1680,7 +1680,7 @@ export const WorkspaceBillingSettingsView = <M>(
       ],
       description: isSelfHosted
         ? "Running self-hosted AGPL-3.0 mode with $0 Peal subscription charges and unlimited seats."
-        : "Billed monthly in USD, with unlimited team seats.",
+        : "Billed monthly in USD, plus VAT where it applies. Unlimited team seats.",
       fullWidth: true,
       headerAction: [
         PealBadge(h, {

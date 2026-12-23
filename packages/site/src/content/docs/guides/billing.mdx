@@ -8,11 +8,24 @@ sources:
   - packages/domain/src/billing/BillingAccount.aggregate.ts
 ---
 
-Owners manage all of this in **Settings > Billing**. Prices are in US dollars, billed monthly. [Compare plans](/docs/plans-and-limits)
+Owners manage all of this in **Settings > Billing**. Prices are in US dollars, billed monthly, and don't include VAT. [Compare plans](/docs/plans-and-limits)
 
 ## Upgrade
 
 Pick a plan and pay with a card. The new limits apply as soon as the payment goes through. Already on a paid plan? Pick another one and confirm the change in Stripe. Invoices and payment details are under **Manage in Stripe**.
+
+## VAT
+
+Stripe works out VAT from your billing address and shows the total before you pay.
+
+| Where you are                                | VAT                               |
+| -------------------------------------------- | --------------------------------- |
+| United States, or anywhere outside the EU    | None                              |
+| France, businesses included                  | 20%                               |
+| Elsewhere in the EU, with a valid VAT number | None: you account for it yourself |
+| Elsewhere in the EU, without one             | 20%                               |
+
+To pay as a business, select the business option at checkout and enter your VAT number. To change your address or VAT number later, open **Manage in Stripe**, then **Wallet > Edit profile**.
 
 ## Go past 100 accounts on Scale
 

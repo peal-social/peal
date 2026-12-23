@@ -120,13 +120,17 @@ const config = (billingEnabled = true) =>
     stripePriceScale: Option.some("price_test_scale"),
   });
 
-const setTier = (tier: "agency" | "free" | "scale", subscriptionId: string | null = SUBSCRIPTION) =>
+const setTier = (
+  tier: "agency" | "free" | "scale",
+  subscriptionId: string | null = SUBSCRIPTION,
+  customerId: string | null = "cus_1",
+) =>
   Effect.gen(function* () {
     const store = yield* OperationalStore;
     yield* store.upsertWorkspaceBilling({
       billingEnabled: true,
       byoXAppConfigured: false,
-      stripeCustomerId: "cus_1",
+      stripeCustomerId: customerId,
       stripeSubscriptionId: subscriptionId,
       tier,
       workspaceId: WORKSPACE,
@@ -381,7 +385,11 @@ describe("Scale accounts past 100", () => {
 });
 
 describe("Plan checkout with more than 100 accounts", () => {
-  const checkout = (tier: "pro" | "scale", subscribed: boolean) =>
+  const checkout = (
+    tier: "pro" | "scale",
+    subscribed: boolean,
+    customerId: string | null = "cus_1",
+  ) =>
     Effect.gen(function* () {
       const stripe = makeFakeStripe();
       stripe.state.quantity = 150;
@@ -391,7 +399,11 @@ describe("Plan checkout with more than 100 accounts", () => {
         Effect.gen(function* () {
           const auth = yield* AuthService;
           const store = yield* OperationalStore;
-          yield* setTier(subscribed ? "scale" : "free", subscribed ? SUBSCRIPTION : null);
+          yield* setTier(
+            subscribed ? "scale" : "free",
+            subscribed ? SUBSCRIPTION : null,
+            customerId,
+          );
           yield* connectAccounts(0, 150);
           yield* auth.registerSession({
             role: "owner",
@@ -444,6 +456,22 @@ describe("Plan checkout with more than 100 accounts", () => {
       const item = "flow_data[subscription_update_confirm][items][0]";
       expect(downgrade.portalForm.get(`${item}[price]`)).toBe("price_test_pro");
       expect(downgrade.portalForm.get(`${item}[quantity]`)).toBe("1");
+    }),
+  );
+
+  it.effect("charges in USD, adds VAT where it applies, and accepts a VAT number", () =>
+    Effect.gen(function* () {
+      const first = (yield* checkout("pro", false, null)).checkoutForm;
+      expect(first.get("adaptive_pricing[enabled]")).toBe("false");
+      expect(first.get("automatic_tax[enabled]")).toBe("true");
+      expect(first.get("tax_id_collection[enabled]")).toBe("true");
+      // Stripe refuses `customer_update` without a customer, and tax without it for a returning one.
+      expect(first.has("customer_update[address]")).toBe(false);
+
+      const returning = (yield* checkout("pro", false)).checkoutForm;
+      expect(returning.get("customer")).toBe("cus_1");
+      expect(returning.get("customer_update[address]")).toBe("auto");
+      expect(returning.get("customer_update[name]")).toBe("auto");
     }),
   );
 });
