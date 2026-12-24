@@ -306,6 +306,11 @@ export const CommittedTargetBudget = Schema.Struct({
    * the highest of their budgets until a sync that started after all of them were over.
    */
   overlapped: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+  /**
+   * Whether the change was over for a while when the account settled it. A sync that read a newer
+   * budget meanwhile may still arrive, so `confirmed` only holds until the next one does.
+   */
+  recordedEarlier: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
   /** Whether a sync read what runs after that change may have been written to the ad network. */
   readSinceStarted: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
   settledAtMs: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
@@ -415,6 +420,7 @@ export const totalDailyBudgetWith = (
         earlierChangeIds: [],
         overlapped: false,
         readSinceStarted: false,
+        recordedEarlier: false,
         settledAtMs: 0,
         started: false,
         targetRef,
@@ -526,11 +532,20 @@ export const startTargetBudget = (
 ): readonly CommittedTargetBudget[] =>
   budgets.map((entry) => (entry.changeId === changeId ? { ...entry, started: true } : entry));
 
-/** Remembers which changes may have been written to the ad network before a sync read what runs. */
-export const readTargetBudgets = (
+/** Whether a sync that doesn't replace a budget leaves no doubt that the ad network has it. */
+export const staysConfirmed = (budget: CommittedTargetBudget, readAtMs: number): boolean =>
+  budget.confirmed && !budget.recordedEarlier && budget.settledAtMs > readAtMs;
+
+/** What a sync leaves of the budgets Peal gave, and which changes may have run before it. */
+export const budgetsAfterRead = (
   budgets: readonly CommittedTargetBudget[],
+  readAtMs: number,
 ): readonly CommittedTargetBudget[] =>
-  budgets.map((entry) => ({ ...entry, readSinceStarted: entry.started }));
+  budgetsNewerThan(budgets, readAtMs).map((entry) => ({
+    ...entry,
+    confirmed: staysConfirmed(entry, readAtMs),
+    readSinceStarted: entry.started,
+  }));
 
 /** The changes to a campaign that still wait when a new one is approved, oldest first. */
 export const changesWaitingBefore = (
@@ -611,6 +626,7 @@ export const settleTargetBudget = (
       earlierChangeIds: withoutChange(waiting, changeId),
       overlapped: overlapsAnother(budgets, change),
       readSinceStarted: settled.readSinceStarted,
+      recordedEarlier: change.recordedEarlier,
       settledAtMs: atMs,
       started: mayHaveStarted(budgets, changeId),
       targetRef: change.targetRef,
@@ -623,6 +639,12 @@ export const isConfirmedBudget = (
   budgets: readonly CommittedTargetBudget[],
   targetRef: string,
 ): boolean => budgets.some((entry) => entry.targetRef === targetRef && entry.confirmed);
+
+/** Whether a sync may still bring a newer budget than what Peal last gave a campaign. */
+export const wasRecordedEarlier = (
+  budgets: readonly CommittedTargetBudget[],
+  targetRef: string,
+): boolean => budgets.some((entry) => entry.targetRef === targetRef && entry.recordedEarlier);
 
 /** Replaces what the last sync reported for a campaign once a change to it ran. */
 export const reportConfirmedBudget = (
@@ -1177,7 +1199,7 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
           ...(running !== undefined
             ? {
                 activeDailyBudgetCents: totalDailyBudget({
-                  committedTargetBudgets: budgetsNewerThan(
+                  committedTargetBudgets: budgetsAfterRead(
                     budgets.committedTargetBudgets,
                     running.readAtMs,
                   ),
@@ -1257,6 +1279,9 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
           earlierChangeIds,
           overlapped: isOverlapping(earlierChangeIds),
           readSinceStarted: false,
+          recordedEarlier:
+            event.changeId === undefined &&
+            wasRecordedEarlier(state.committedTargetBudgets, targetRef),
           settledAtMs: DateTime.toEpochMillis(at),
           started: false,
           targetRef: event.targetRef,
@@ -1367,9 +1392,7 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
       const nextTargets =
         event.running === undefined
           ? state.committedTargetBudgets
-          : readTargetBudgets(
-              budgetsNewerThan(state.committedTargetBudgets, event.running.readAtMs),
-            );
+          : budgetsAfterRead(state.committedTargetBudgets, event.running.readAtMs);
       const nextTotal =
         event.running === undefined
           ? (event.activeDailyBudgetCents ?? state.committedDailyBudgetCents)

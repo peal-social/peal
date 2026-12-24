@@ -21,9 +21,11 @@ import {
   reportConfirmedBudget,
   settleBudgetChange,
   settlesOnAnotherBudget,
+  staysConfirmed,
   totalDailyBudget,
   totalDailyBudgetOnceSettled,
   totalDailyBudgetWith,
+  wasRecordedEarlier,
   withoutChange,
 } from "../src/ads/AdAccount.aggregate.ts";
 import { holdsFor, proofTimeoutMs } from "./proof.ts";
@@ -55,9 +57,11 @@ describe("AdAccount formal SMT proofs (Prove)", () => {
             reportConfirmedBudget,
             settleBudgetChange,
             settlesOnAnotherBudget,
+            staysConfirmed,
             totalDailyBudget,
             totalDailyBudgetOnceSettled,
             totalDailyBudgetWith,
+            wasRecordedEarlier,
             withoutChange,
           ],
           source: at("src/ads/AdAccount.aggregate.ts"),

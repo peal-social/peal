@@ -99,6 +99,16 @@ const recordedApproval = (proposal: AdChangeProposalState) => {
 const rollbackRan = (proposal: AdChangeProposalState): true | undefined =>
   proposal._tag === "Existing" && proposal.status === "rolledBack" ? true : undefined;
 
+const isRollbackInFlight = (proposal: AdChangeProposalState): boolean =>
+  proposal._tag === "Existing" && proposal.rollbackInFlight;
+
+/**
+ * Whether the owner asked for the rollback again since. That is only possible once this request
+ * failed, and the account counts the campaign for the new one then.
+ */
+const isReplacedRollback = (proposal: AdChangeProposalState, requestSeq: number): boolean =>
+  proposal._tag === "Existing" && proposal.rollbackRequestSeq > requestSeq;
+
 /** What the campaign counts for once an approval ran or failed. */
 const dailyBudgetAfter = (
   approved: AdChangeApproved,
@@ -305,7 +315,7 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
         );
     });
 
-    return Effect.fn(function* ({ event }) {
+    return Effect.fn(function* ({ envelope, event }) {
       yield* Match.value(event).pipe(
         Match.tagsExhaustive({
           AdChangeApproved: Effect.fn(function* (approved) {
@@ -534,10 +544,11 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
                 workspaceId: rollback.workspaceId,
               });
             const proposal = yield* proposals.get(AdChangeProposal.ref(rollback.proposalId));
-            if (
-              rollback.twoPhase === true &&
-              (proposal._tag !== "Existing" || !proposal.rollbackInFlight)
-            ) {
+            if (isReplacedRollback(proposal, envelope.seq)) {
+              return;
+            }
+
+            if (rollback.twoPhase === true && !isRollbackInFlight(proposal)) {
               // As for an approval: an earlier run already recorded how it ended.
               yield* settle(rollbackRan(proposal), true);
               return;

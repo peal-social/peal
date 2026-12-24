@@ -393,6 +393,8 @@ export const AdChangeProposalState = Schema.Union([
     proposedValue: Schema.String,
     rationale: Schema.NonEmptyString,
     rollbackInFlight: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+    /** The `seq` of the last event that asked for a rollback. An earlier one can't run any more. */
+    rollbackRequestSeq: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
     status: AdChangeStatus,
     targetRef: Schema.NonEmptyString,
     workspaceId: WorkspaceId,
@@ -682,6 +684,7 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
         liveVerifiedValue: null,
         previousValueSnapshot: null,
         rollbackInFlight: false,
+        rollbackRequestSeq: 0,
         status: "pendingApproval" as const,
       };
     },
@@ -691,13 +694,18 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
       state._tag === "Existing"
         ? { ...state, rollbackInFlight: false, status: "verified" as const }
         : state,
-    AdChangeRollbackRequested: (state, event) => {
+    AdChangeRollbackRequested: (state, event, { seq }) => {
       if (state._tag !== "Existing") {
         return state;
       }
 
       if (event.twoPhase === true) {
-        return { ...state, rollbackInFlight: true, status: "executing" as const };
+        return {
+          ...state,
+          rollbackInFlight: true,
+          rollbackRequestSeq: seq,
+          status: "executing" as const,
+        };
       }
 
       return { ...state, rollbackInFlight: false, status: "rolledBack" as const };

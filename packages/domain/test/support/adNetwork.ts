@@ -244,7 +244,7 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
     }),
   );
   const memory = InMemory.make({ manual: true, now: () => nowMs });
-  const deliveries = new Map<string, { readonly delivery: Delivery; readonly to: PolicyStore }>();
+  const deliveries = new Map<string, { readonly delivery: Delivery; readonly to: PolicyStore }[]>();
   /** Keeps what the ads policy was given, so a test can deliver it again like a real host does. */
   const remembering = Layer.effect(
     Platform,
@@ -283,8 +283,12 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
                   Effect.map((store) => ({
                     receive: (delivery: Delivery) =>
                       Effect.suspend(() => {
-                        if (kit.name === "AdChangeExecution") {
-                          deliveries.set(delivery.source, { delivery, to: store });
+                        const known = deliveries.get(delivery.source) ?? [];
+                        if (
+                          kit.name === "AdChangeExecution" &&
+                          !known.some((earlier) => earlier.delivery.seq === delivery.seq)
+                        ) {
+                          deliveries.set(delivery.source, [...known, { delivery, to: store }]);
                         }
 
                         return store.receive(delivery);
@@ -307,10 +311,10 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
 
   const settle = memory.control.drain;
 
-  /** Delivers the last approval or rollback of a proposal again, a moment later. */
-  const deliverAgain = (proposalId: AdChangeProposalId) =>
+  /** Delivers the last approval or rollback of a proposal again, or one before it, a moment later. */
+  const deliverAgain = (proposalId: AdChangeProposalId, before = 0) =>
     Effect.gen(function* () {
-      const last = deliveries.get(`AdChangeProposal/${proposalId}`);
+      const last = deliveries.get(`AdChangeProposal/${proposalId}`)?.at(-1 - before);
       if (last === undefined) {
         return yield* Effect.die(`Nothing was delivered for ${proposalId}`);
       }
