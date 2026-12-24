@@ -49,6 +49,7 @@ import {
   AppNavigation,
   copyTextSafely,
   derivePostTitle,
+  editedAltTextOf,
   formatTodayUtcLabel,
   postToDraft,
   reviewTokenOf,
@@ -264,12 +265,17 @@ const resolveDraftToSave = (
   };
 };
 
-/** The open draft after a save of `saved`, with what was typed since. */
-const continueFromSaved = (current: ComposerDraft, saved: ComposerDraft): ComposerDraft => ({
+/** The open draft after a save of `saved`, with what was typed since, in the media library too. */
+const continueFromSaved = (
+  current: ComposerDraft,
+  saved: ComposerDraft,
+  editedAltText: Readonly<Record<string, string>>,
+): ComposerDraft => ({
   ...withSavedAccounts(current, saved.platforms, saved.targetIdByKey ?? {}),
   altTextByMediaId: {
     ...current.altTextByMediaId,
     ...Record.filter(saved.altTextByMediaId ?? {}, (_altText, id) => current.mediaIds.includes(id)),
+    ...editedAltText,
   },
 });
 
@@ -1054,6 +1060,7 @@ export const publishHandlers = {
       titleSynced: _titleSynced,
       ...sourceRest
     } = source;
+    const opened = postToDraft(source, workspace.timezone, workspace.mediaAssets);
     const copyTitle = `${source.title.slice(0, maxPostTitleLength - 7)} (Copy)`;
     const copiedTargetIds = copyTargetIds(targetIdByKey);
     const accountChanges = targetAccountChanges({
@@ -1064,6 +1071,9 @@ export const publishHandlers = {
     });
     const copy: SamplePost = {
       ...sourceRest,
+      ...(opened.altTextByMediaId !== undefined
+        ? { altTextByMediaId: opened.altTextByMediaId }
+        : {}),
       ...(copiedTargetIds !== undefined ? { targetIdByKey: copiedTargetIds } : {}),
       failureReason: null,
       id: `post_copy_${String(seq)}`,
@@ -1097,8 +1107,7 @@ export const publishHandlers = {
       const altTextByMediaId = collectPostAltTextByMediaId(
         copy.mediaIds,
         workspace.mediaAssets,
-        postToDraft(source).altTextByMediaId,
-        copy.altTextByMediaId,
+        opened.altTextByMediaId,
       );
 
       return next.run(
@@ -1110,7 +1119,7 @@ export const publishHandlers = {
             existingTargetIdByKey: copy.targetIdByKey,
             firstComment: copy.firstComment,
             instagramFormat: copy.instagramFormat,
-            loadedSettings: postToDraft(source).loadedSettings,
+            loadedSettings: opened.loadedSettings,
             mediaIds: copy.mediaIds,
             mode: "draft",
             platforms: copy.platforms,
@@ -1224,7 +1233,7 @@ export const publishHandlers = {
       return $.model;
     }
 
-    const nextDraft = postToDraft(found, workspace.timezone);
+    const nextDraft = postToDraft(found, workspace.timezone, workspace.mediaAssets);
     const tiktokLoad = prepareTikTokCreatorInfoForDraft($.model, workspace, nextDraft, {
       forceReload: true,
     });
@@ -1441,7 +1450,13 @@ export const publishHandlers = {
               pendingPostId: null,
             },
             composerDraft: {
-              ...withoutApproval(continueFromSaved($.model.composerDraft, draft)),
+              ...withoutApproval(
+                continueFromSaved(
+                  $.model.composerDraft,
+                  draft,
+                  editedAltTextOf(nextPost, targetWorkspace?.mediaAssets ?? []),
+                ),
+              ),
               editingPostId: postId,
               pendingPostId: null,
             },

@@ -229,7 +229,7 @@ export const App = Html.component({
 
     const initialComposerDraft =
       initialPost !== undefined
-        ? postToDraft(initialPost, activeWorkspace.timezone)
+        ? postToDraft(initialPost, activeWorkspace.timezone, activeWorkspace.mediaAssets)
         : makeDefaultComposerDraft(activeWorkspace.connections, activeWorkspace.timezone);
 
     const initialModel: AppModel = {

@@ -16,6 +16,7 @@ import { defaultWebhookEvents } from "../features/settings/WebhookEventCatalog.t
 import { AppRoute } from "../routes.ts";
 import { findWorkspaceByAddress } from "../state/WorkspaceAddress.ts";
 import type {
+  SampleMediaAsset,
   SamplePost,
   SampleTeamMember,
   SampleWorkspace,
@@ -755,13 +756,61 @@ const savedAltTextOf = (post: SamplePost): Readonly<Record<string, string>> => {
   );
 };
 
+/** The workspace after a person edits a file's alt text in the media library. */
+export const withEditedAltText = (
+  workspace: SampleWorkspace,
+  assetId: string,
+  altText: string,
+): SampleWorkspace => {
+  const altTextReplaces = Object.fromEntries(
+    workspace.posts
+      .filter((post) => post.mediaIds.includes(assetId))
+      .map((post) => [post.id, savedAltTextOf(post)[assetId] ?? ""]),
+  );
+
+  return {
+    ...workspace,
+    mediaAssets: workspace.mediaAssets.map((asset) =>
+      asset.id === assetId ? { ...asset, altText, altTextReplaces } : asset,
+    ),
+  };
+};
+
+/**
+ * The alt text a person gave the files of a post in the media library, while the post still holds
+ * what it had before. Any other text of the library can come from another post, so it isn't here.
+ */
+export const editedAltTextOf = (
+  post: SamplePost,
+  mediaAssets: readonly SampleMediaAsset[],
+): Readonly<Record<string, string>> => {
+  const saved = savedAltTextOf(post);
+
+  return Object.fromEntries(
+    mediaAssets.flatMap((asset) => {
+      const altText = asset.altText.trim();
+
+      return post.mediaIds.includes(asset.id) &&
+        asset.altTextReplaces?.[post.id] === (saved[asset.id] ?? "") &&
+        altText !== asset.filename.trim() &&
+        altText !== (saved[asset.id] ?? "")
+        ? [[asset.id, altText]]
+        : [];
+    }),
+  );
+};
+
 /** The draft once a file takes its alt text from the media library again. */
 export const withLibraryAltText = (draft: ComposerDraft, mediaId: string): ComposerDraft =>
   draft.altTextByMediaId?.[mediaId] === undefined
     ? draft
     : { ...draft, altTextByMediaId: Record.remove(draft.altTextByMediaId, mediaId) };
 
-export const postToDraft = (post: SamplePost, timeZone = "UTC"): ComposerDraft => {
+export const postToDraft = (
+  post: SamplePost,
+  timeZone = "UTC",
+  mediaAssets: readonly SampleMediaAsset[] = [],
+): ComposerDraft => {
   const parsedScheduled = parseUtcDateTime(post.scheduledAt);
   const draftTitle = post.titleDerived === true ? "" : post.title;
   const scheduleFields =
@@ -774,12 +823,16 @@ export const postToDraft = (post: SamplePost, timeZone = "UTC"): ComposerDraft =
         }
       : defaultFutureScheduleInZone(timeZone);
   const targetFirstComments = perTargetFirstCommentsOf(post);
-  const altTextByMediaId = savedAltTextOf(post);
+  const editedAltText = editedAltTextOf(post, mediaAssets);
+  const altTextByMediaId = { ...savedAltTextOf(post), ...editedAltText };
 
   return {
     ...scheduleFields,
     ...(Object.keys(altTextByMediaId).length > 0 ? { altTextByMediaId } : {}),
-    ...(post.status === "approved" && post.reviewContent !== undefined
+    // An approval doesn't cover alt text that was edited since.
+    ...(post.status === "approved" &&
+    post.reviewContent !== undefined &&
+    Object.keys(editedAltText).length === 0
       ? { approvedRevision: post.reviewContent.revision }
       : {}),
     editingPostId: post.id,

@@ -1407,14 +1407,17 @@ const mergeSingleMediaAsset = (
     return asset;
   }
 
+  const { altTextReplaces } = local;
   const altText =
-    local.altText.trim().length > 0 && local.altText !== local.filename
+    (altTextReplaces !== undefined || local.altText.trim().length > 0) &&
+    local.altText !== local.filename
       ? local.altText
       : asset.altText;
 
   return {
     ...asset,
     altText,
+    ...(altTextReplaces !== undefined ? { altTextReplaces } : {}),
     dimensions: resolveMergedDimensions(local.dimensions, asset.dimensions),
     durationLabel: local.durationLabel ?? asset.durationLabel,
     ...(local.durationMs !== undefined ? { durationMs: local.durationMs } : {}),

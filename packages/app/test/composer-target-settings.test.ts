@@ -14,14 +14,17 @@ import {
   LoadTikTokCreatorInfoCommand,
   SavePostCommand,
 } from "../src/app/AppCommands.ts";
-import { AppNavigation, postToDraft } from "../src/app/AppHelpers.ts";
+import { AppNavigation, postToDraft, withEditedAltText } from "../src/app/AppHelpers.ts";
 import {
   isComposerContentDirty,
   resolveActiveTikTokCreatorInfo,
 } from "../src/app/handlers/shared.ts";
 import type { ComposerDraft } from "../src/features/composer/ComposerView.ts";
 import { ComposerView } from "../src/features/composer/ComposerView.ts";
-import { makeAppPersistenceLayer } from "../src/persistence/AppPersistence.ts";
+import {
+  makeAppPersistenceLayer,
+  readWorkspaceLocalMeta,
+} from "../src/persistence/AppPersistence.ts";
 import { AppRoute } from "../src/routes.ts";
 import { withSavedAccounts } from "../src/state/TargetAccounts.ts";
 import { targetOptionsToSave } from "../src/state/TargetSettings.ts";
@@ -750,9 +753,20 @@ describe("scheduling from the composer", () => {
     });
     assert.isDefined(post);
 
+    /** The post's content as the server has it, with this alt text on its first file. */
+    const contentWith = (own: string) => {
+      const content = post.reviewContent;
+      assert.isDefined(content);
+
+      return {
+        ...content,
+        parts: content.parts.map((part) => ({ ...part, altTextByMediaId: { med_1: own } })),
+      };
+    };
+
     const saveAfter = (
       edits: readonly AppMessage[],
-      altTextByMediaId: Readonly<Record<string, string>>,
+      altTextByMediaId: Readonly<Record<string, string>> | undefined,
     ) =>
       Effect.gen(function* () {
         const { expected, live, story } = yield* openApproved(linkedIn, undefined, post, files);
@@ -761,7 +775,7 @@ describe("scheduling from the composer", () => {
           story.send(AppMessage.SavedComposerPost({ status: "draft" }));
           story.resolve(
             expected({
-              altTextByMediaId,
+              ...(altTextByMediaId !== undefined ? { altTextByMediaId } : {}),
               mediaIds: ["med_1", "med_2"],
               mode: "draft",
               scheduledAt: null,
@@ -796,13 +810,118 @@ describe("scheduling from the composer", () => {
       ),
     );
 
-    it.effect("stays the same on a duplicate", () =>
+    const media = AppRoute.Media({ params: { workspace: "northstar" } });
+    const composer = AppRoute.PublishPost({
+      params: { postId: "post_1", workspace: "northstar" },
+    });
+    /** Leaves the open post for the media library, edits a file there, and comes back. */
+    const editInLibrary = (assetId: string, altText: string) => [
+      AppMessage.ChangedRoute({ route: media }),
+      AppMessage.UpdatedMediaAltText({ altText, assetId }),
+      AppMessage.ChangedRoute({ route: composer }),
+    ];
+
+    it.effect("takes what the person types in the media library, for a file that had none", () =>
+      saveAfter(editInLibrary("med_2", "Typed"), { med_1: "Own text", med_2: "Typed" }),
+    );
+
+    it.effect("takes a correction typed in the media library, and no other file's text", () =>
+      saveAfter(editInLibrary("med_1", "Corrected"), { med_1: "Corrected" }),
+    );
+
+    it.effect("goes when the person clears it in the media library", () =>
+      saveAfter(editInLibrary("med_1", ""), undefined),
+    );
+
+    for (const edited of ["Corrected", ""]) {
+      it.effect(`takes an edit in the library once, also after a reload: "${edited}"`, () =>
+        Effect.gen(function* () {
+          const { expected, live, story } = yield* openApproved(linkedIn, undefined, post, files);
+          const serverCopy = (own: string) => ({
+            loadedSections: ["posts" as const, "media" as const],
+            workspace: {
+              ...live,
+              mediaAssets: files,
+              mediaSynced: true,
+              posts: [{ ...post, reviewContent: contentWith(own) }],
+            },
+          });
+          const reopen = () => {
+            story.send(AppMessage.ChangedRoute({ route: media }));
+            story.send(AppMessage.ChangedRoute({ route: composer }));
+
+            return story.model.composerDraft.altTextByMediaId?.["med_1"];
+          };
+          for (const message of editInLibrary("med_1", edited)) {
+            story.send(message);
+          }
+
+          // The server's copy still has the old text, so the edit isn't lost.
+          story.send(
+            AppMessage.WorkspaceHydratedRemote({
+              ...serverCopy("Own text"),
+              hydrationSeq: story.model.workspaceHydrationSeq[live.id] ?? 0,
+              syncDrafts: false,
+            }),
+          );
+          assert.isTrue(story.model.snapshot.workspaces[0]?.mediaSynced);
+          assert.strictEqual(reopen(), edited);
+          const stored = readWorkspaceLocalMeta("user_1", live.id)?.mediaAssets;
+          assert.deepStrictEqual(stored?.find(({ id }) => id === "med_1")?.altTextReplaces, {
+            post_1: "Own text",
+          });
+
+          story.send(AppMessage.SavedComposerPost({ status: "draft" }));
+          story.resolve(
+            expected({
+              ...(edited === "" ? {} : { altTextByMediaId: { med_1: edited } }),
+              mediaIds: ["med_1", "med_2"],
+              mode: "draft",
+              scheduledAt: null,
+            }),
+            { data: { postId: "post_1" }, ok: true },
+          );
+          // Once a save took it, a text set through the API later stays.
+          story.resolve(HydrateWorkspaceCommand, {
+            ...serverCopy("Set through the API"),
+            error: null,
+            failedSections: [],
+          });
+          assert.strictEqual(reopen(), "Set through the API");
+        }).pipe(Effect.scoped),
+      );
+    }
+
+    it("needs a new approval once it was edited in the media library", () => {
+      const approvedPost = { ...post, status: "approved" as const };
+      const workspace = {
+        ...makeEmptyWorkspaceRecord({ id: "ws_live", name: "Northstar", slug: "northstar" }),
+        mediaAssets: files,
+        posts: [approvedPost],
+      };
+      const revisionAfter = (altText: string) =>
+        postToDraft(approvedPost, "UTC", withEditedAltText(workspace, "med_1", altText).mediaAssets)
+          .approvedRevision;
+
+      const { revision } = contentWith("Own text");
+      assert.strictEqual(postToDraft(approvedPost, "UTC", files).approvedRevision, revision);
+      assert.strictEqual(revisionAfter("Own text"), revision);
+      assert.isUndefined(revisionAfter("Corrected"));
+    });
+
+    const duplicateAfter = (
+      edits: readonly AppMessage[],
+      altTextByMediaId: Readonly<Record<string, string>>,
+    ) =>
       Effect.gen(function* () {
         const { expected, live, story } = yield* openApproved(linkedIn, undefined, post, files);
+        for (const edit of edits) {
+          story.send(edit);
+        }
         story.send(AppMessage.DuplicatedPost({ postId: "post_1" }));
         story.resolve(
           expected({
-            altTextByMediaId: { med_1: "Own text" },
+            altTextByMediaId,
             editingPostId: null,
             existingTargetIdByKey: { "linkedin:li_1": "tgt_linkedin_li_1" },
             mediaIds: ["med_1", "med_2"],
@@ -818,7 +937,12 @@ describe("scheduling from the composer", () => {
           loadedSections: [],
           workspace: live,
         });
-      }).pipe(Effect.scoped),
+      }).pipe(Effect.scoped);
+
+    it.effect("stays the same on a duplicate", () => duplicateAfter([], { med_1: "Own text" }));
+
+    it.effect("is the one typed in the media library on a duplicate", () =>
+      duplicateAfter(editInLibrary("med_1", "Corrected"), { med_1: "Corrected" }),
     );
   });
 

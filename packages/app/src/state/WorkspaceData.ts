@@ -111,6 +111,11 @@ export type SamplePost = typeof SamplePost.Type;
 
 export const SampleMediaAsset = Schema.Struct({
   altText: Schema.String,
+  /**
+   * Set once a person edits `altText` in the media library: what each post with this file held then,
+   * by post ID. A post that still holds it takes the edited text when it is next saved.
+   */
+  altTextReplaces: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   byteSize: Schema.Finite,
   contentType: MediaType,
   dimensions: Schema.String,

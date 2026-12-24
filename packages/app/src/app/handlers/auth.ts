@@ -640,7 +640,7 @@ export const authHandlers = {
             );
 
             return foundPost !== undefined
-              ? postToDraft(foundPost, matchedWorkspace.timezone)
+              ? postToDraft(foundPost, matchedWorkspace.timezone, matchedWorkspace.mediaAssets)
               : makeDefaultComposerDraft(matchedWorkspace.connections, matchedWorkspace.timezone);
           })()
         : makeDefaultComposerDraft(matchedWorkspace.connections, matchedWorkspace.timezone);

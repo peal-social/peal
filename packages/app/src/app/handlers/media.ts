@@ -7,6 +7,7 @@ import {
   toggleDisplayProp,
   updateActiveWorkspace,
   updateWorkspaceById,
+  withEditedAltText,
   withLibraryAltText,
 } from "../AppHelpers.ts";
 import { formatDurationLabel, formatMediaDimensions } from "../MediaProbe.ts";
@@ -333,12 +334,9 @@ export const mediaHandlers = {
     $: AppUpdate<"UpdatedMediaAltText">,
     { altText, assetId }: AppMsg<"UpdatedMediaAltText">,
   ) => {
-    const nextSnap = updateActiveWorkspace($.model.snapshot, (workspace) => ({
-      ...workspace,
-      mediaAssets: workspace.mediaAssets.map((asset) =>
-        asset.id === assetId ? { ...asset, altText } : asset,
-      ),
-    }));
+    const nextSnap = updateActiveWorkspace($.model.snapshot, (workspace) =>
+      withEditedAltText(workspace, assetId, altText),
+    );
 
     if (isLiveMutating($.model)) {
       persistWorkspaceLocalMeta(nextSnap.account.id ?? "", activeWorkspaceOf(nextSnap));

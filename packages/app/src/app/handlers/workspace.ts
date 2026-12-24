@@ -145,7 +145,7 @@ const resolveDirectLinkHydratedDraft = (
     return undefined;
   }
 
-  const hydratedDraft = postToDraft(targetPost, merged.timezone);
+  const hydratedDraft = postToDraft(targetPost, merged.timezone, merged.mediaAssets);
 
   return {
     composerBaselineDraft: hydratedDraft,

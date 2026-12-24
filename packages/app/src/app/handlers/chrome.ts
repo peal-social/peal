@@ -289,7 +289,7 @@ export const chromeHandlers = {
           return {};
         }
 
-        const nextDraft = postToDraft(matchedPost, workspace.timezone);
+        const nextDraft = postToDraft(matchedPost, workspace.timezone, workspace.mediaAssets);
 
         return {
           composerBaselineDraft: nextDraft,
