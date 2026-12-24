@@ -216,6 +216,9 @@ const formatHttpTransportFailure = (
     if (status === 403) {
       return { error: "You do not have permission to perform this action.", status };
     }
+    if (status === 429) {
+      return { error: "Too many requests at once. Wait a few seconds, then try again.", status };
+    }
     if (status >= 500) {
       return {
         error: `Peal API server returned HTTP ${String(status)}. Please try again.`,
@@ -396,7 +399,7 @@ const sendUntilFinished = <A, E>(
       while: (err) => {
         const { status } = classifyRpcFailure(err);
 
-        return status === 0 || status >= 500;
+        return status === 0 || status === 429 || status >= 500;
       },
     }),
     Effect.asVoid,

@@ -4,6 +4,7 @@ description: Retry safely, read back what you just wrote, and page through long 
 sources:
   - packages/shared/src/PageCursor.ts
   - packages/server/src/http/PealHttpServer.ts
+  - packages/server/src/http/RequestLimits.ts
   - packages/server/src/runtime/CommandGuard.ts
 ---
 
@@ -79,6 +80,21 @@ curl "https://api.peal.social/v1/WorkspacePosts/ws_northstar?stream=$STREAM&vers
 </CodeGroup>
 
 Peal waits until the list includes your change, then answers. You can also send `"consistency": "strong"` with the write, and it returns once the lists are up to date.
+
+## Send many requests at once
+
+Peal has no limit on how many requests you make in a day, only on what is open at the same moment. It counts everything you do as one person, across all your API keys, agents and browser tabs:
+
+| At once                                                           | Limit  |
+| ----------------------------------------------------------------- | ------ |
+| Requests running. The next ones wait their turn, up to 30 seconds | 16     |
+| Requests open, waiting ones included                              | 200    |
+| [Live updates](/docs/developers/live-updates) open                | 30     |
+| Data in requests and answers that aren't read yet                 | 128 MB |
+
+Over a limit you get a `429`. If the whole server is busy, you get a `503`. Both have a `Retry-After` header with the seconds to wait, and the SDKs follow it.
+
+Read each answer as it arrives. Peal gives up on a large one that is read slower than 32 KB a second, after 30 seconds of patience, and closes the connection.
 
 ## Page through a list
 
