@@ -70,7 +70,11 @@ jobs:
             'package/README.md' \
             'package/package.json' \
             'package/skills/peal/LICENSE' \
-            'package/skills/peal/SKILL.md' | LC_ALL=C sort)"
+            'package/skills/peal/SKILL.md' \
+            'package/skills/peal/references/ads-safety.md' \
+            'package/skills/peal/references/analytics-delta.md' \
+            'package/skills/peal/references/connect-and-media.md' \
+            'package/skills/peal/references/publishing-rules.md' | LC_ALL=C sort)"
           actual_skills_files="$(tar -tzf "$skills_tgz" | sed 's|^\./||' | LC_ALL=C sort)"
           if [ "$actual_skills_files" != "$expected_skills_files" ]; then
             echo "Unexpected @peal-social/skills tarball contents:" >&2
@@ -104,6 +108,10 @@ jobs:
               ".cursor-plugin/plugin.json",
               "skills/peal/LICENSE",
               "skills/peal/SKILL.md",
+              "skills/peal/references/ads-safety.md",
+              "skills/peal/references/analytics-delta.md",
+              "skills/peal/references/connect-and-media.md",
+              "skills/peal/references/publishing-rules.md",
             ]) {
               const full = path.join(dir, rel);
               if (!existsSync(full) || readFileSync(full, "utf-8").trim().length === 0) {
