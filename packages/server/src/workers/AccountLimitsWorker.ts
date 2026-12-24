@@ -12,6 +12,7 @@ import { ServerConfig } from "../config/ServerConfig.ts";
 import type { AccountAllowanceRecord, EncryptedOAuthTokenRecord } from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { Mailer } from "../mail/Mailer.ts";
+import { takeOwnerMail } from "../mail/UserMail.ts";
 import { compositeKey } from "../shared/CompositeKey.ts";
 import {
   catchAndWarnWorkerFailure,
@@ -122,21 +123,34 @@ export const runAccountLimitsOnce: Effect.Effect<
             Effect.forEach(
               owners,
               (to) =>
-                maybeMailer.value.send({
-                  email: {
-                    accountLimit: input.accountLimit,
-                    connectionsUrl: `${appUrl}/${encodeURIComponent(input.workspaceId)}/settings/connections`,
-                    kind: "accountsPaused",
-                    pausedCount: input.pausedCount,
-                    workspaceName: input.workspaceName,
-                  },
-                  idempotencyKey: compositeKey(
-                    "accounts-paused",
-                    input.workspaceId,
-                    String(nowMs),
+                Effect.gen(function* () {
+                  const allowed = yield* takeOwnerMail({
+                    billingEnabled: true,
+                    sort: "connection",
+                    store,
                     to,
-                  ),
-                  to,
+                    workspaceId: input.workspaceId,
+                  });
+                  if (!allowed) {
+                    return;
+                  }
+
+                  yield* maybeMailer.value.send({
+                    email: {
+                      accountLimit: input.accountLimit,
+                      connectionsUrl: `${appUrl}/${encodeURIComponent(input.workspaceId)}/settings/connections`,
+                      kind: "accountsPaused",
+                      pausedCount: input.pausedCount,
+                      workspaceName: input.workspaceName,
+                    },
+                    idempotencyKey: compositeKey(
+                      "accounts-paused",
+                      input.workspaceId,
+                      String(nowMs),
+                      to,
+                    ),
+                    to,
+                  });
                 }),
               { concurrency: 4, discard: true },
             ),

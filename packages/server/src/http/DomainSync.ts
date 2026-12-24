@@ -68,7 +68,7 @@ import { OperationalStore } from "../db/OperationalStore.ts";
 import { adChangeApprovalEmail } from "../mail/AdChangeEmail.ts";
 import type { MailerShape } from "../mail/Mailer.ts";
 import { Mailer } from "../mail/Mailer.ts";
-import { takeUserMail } from "../mail/UserMail.ts";
+import { takeOwnerMail, takeUserMail } from "../mail/UserMail.ts";
 import {
   isObjectKeyOfMedia,
   isSafeMediaObjectKey,
@@ -1145,20 +1145,38 @@ const syncCommandCore = (input: {
           yield* Effect.forEach(
             owners,
             (to) =>
-              deliverBestEffortSyncEmail(commandName, "adChangePendingApproval email failed", () =>
-                mailer
-                  .send({
-                    email: adChangeApprovalEmail({
-                      actor: input.actor,
-                      currency,
-                      proposal: state,
-                      reviewUrl,
-                    }),
-                    idempotencyKey: compositeKey("ad-proposal", workspaceId, proposalId, to),
+              Effect.gen(function* () {
+                const allowed = yield* retryTransientSync(() =>
+                  takeOwnerMail({
+                    billingEnabled: config.billingEnabled,
+                    sort: "adApproval",
+                    store,
                     to,
-                  })
-                  .pipe(step("adChangePendingApproval email")),
-              ),
+                    workspaceId,
+                  }).pipe(step("takeOwnerMail")),
+                );
+                if (!allowed) {
+                  return;
+                }
+
+                yield* deliverBestEffortSyncEmail(
+                  commandName,
+                  "adChangePendingApproval email failed",
+                  () =>
+                    mailer
+                      .send({
+                        email: adChangeApprovalEmail({
+                          actor: input.actor,
+                          currency,
+                          proposal: state,
+                          reviewUrl,
+                        }),
+                        idempotencyKey: compositeKey("ad-proposal", workspaceId, proposalId, to),
+                        to,
+                      })
+                      .pipe(step("adChangePendingApproval email")),
+                );
+              }),
             { concurrency: 4, discard: true },
           );
         }),

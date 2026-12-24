@@ -44,6 +44,7 @@ import { ServerConfigTest } from "../src/config/ServerConfig.ts";
 import { OperationalStore, OperationalStoreMemory } from "../src/db/OperationalStore.ts";
 import { PlatformStore, PlatformStoreMemory } from "../src/db/PlatformStore.ts";
 import { Mailer, MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
+import { paidDailyMailLimit, takeOwnerMail } from "../src/mail/UserMail.ts";
 import { MediaStorageMemory } from "../src/media/MediaStorage.ts";
 import { PublicHttpFake } from "../src/outbound/PublicHttp.ts";
 import type { PublicHttp } from "../src/outbound/PublicHttp.ts";
@@ -654,6 +655,30 @@ describe("Webhook retries/dedup, live verification visibility, LinkedIn escaping
           });
           const s6 = yield* runLiveVerificationOnce(10);
           expect(s6.restrictedCount).toBe(1);
+          expect((yield* mailer.getSentEmails).length).toBe(1);
+
+          // 7. The same downgrade once the owner's mail of the day is used up -> no alert
+          const to = (yield* mailer.getSentEmails)[0]?.to ?? "";
+          for (let taken = 0; taken < paidDailyMailLimit; taken += 1) {
+            yield* takeOwnerMail({
+              billingEnabled: false,
+              sort: "post",
+              store,
+              to,
+              workspaceId: wsId,
+            });
+          }
+          yield* seedPublishedTarget({
+            externalPostId: "yt_downgraded_2",
+            maxAttempts: 2,
+            options: { platform: "youtube", privacy: "public" },
+            platform: "youtube",
+            postId: "post_yt_down_again",
+            socialAccountId: ytSocId,
+            targetId: "tgt_yt_down_again",
+          });
+          const s7 = yield* runLiveVerificationOnce(10);
+          expect(s7.restrictedCount).toBe(1);
           expect((yield* mailer.getSentEmails).length).toBe(1);
         }).pipe(Effect.provide(fullLayer));
       }),

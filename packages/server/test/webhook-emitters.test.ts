@@ -1833,7 +1833,9 @@ describe("PR D: domain and REST webhook emitters", () => {
 });
 
 describe("a database that is away when an event is delivered", () => {
-  const storeWithout = (method: "listActiveWebhookEndpoints" | "listOwnerEmails") =>
+  const storeWithout = (
+    method: "listActiveWebhookEndpoints" | "listOwnerEmails" | "takeMailAllowance",
+  ) =>
     Layer.effect(
       OperationalStore,
       Effect.map(OperationalStore, (store) => ({
@@ -1864,18 +1866,47 @@ describe("a database that is away when an event is delivered", () => {
     ),
   );
 
+  const notifyReconnect = Effect.flatMap(ReconnectAlerts, (alerts) =>
+    Effect.exit(
+      alerts.notifyReconnectRequired({
+        expiresAt: null,
+        platform: "bluesky",
+        reason: "The token was revoked",
+        socialAccountId: SocialAccountId.make("soc_away"),
+        workspaceId,
+      }),
+    ),
+  );
+
+  it.effect("does not count a reconnect alert whose allowance can't be read as delivered", () =>
+    Effect.gen(function* () {
+      const store = yield* OperationalStore;
+      yield* store.upsertMembership({
+        email: "owner@peal.example",
+        mfaEnabled: true,
+        name: "Owner",
+        role: "owner",
+        userId: "usr_away",
+        workspaceId,
+      });
+
+      const exit = yield* notifyReconnect;
+
+      expect(Exit.hasDies(exit)).toBe(true);
+    }).pipe(
+      Effect.provide([
+        ReconnectAlertsLive.pipe(
+          Layer.provideMerge(storeWithout("takeMailAllowance")),
+          Layer.provide([MailerMemory, ServerConfigTest()]),
+        ),
+        makeTestRuntimeContext("allowance-away"),
+      ]),
+    ),
+  );
+
   it.effect("does not count a reconnect alert nobody could be found for as delivered", () =>
     Effect.gen(function* () {
-      const alerts = yield* ReconnectAlerts;
-      const exit = yield* Effect.exit(
-        alerts.notifyReconnectRequired({
-          expiresAt: null,
-          platform: "bluesky",
-          reason: "The token was revoked",
-          socialAccountId: SocialAccountId.make("soc_away"),
-          workspaceId,
-        }),
-      );
+      const exit = yield* notifyReconnect;
 
       expect(Exit.hasDies(exit)).toBe(true);
     }).pipe(

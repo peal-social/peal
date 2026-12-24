@@ -32,6 +32,7 @@ import {
   refreshSocialOAuthToken,
 } from "../http/OAuthConnectRoutes.ts";
 import { Mailer } from "../mail/Mailer.ts";
+import { takeOwnerMail } from "../mail/UserMail.ts";
 import type { PublicHttp } from "../outbound/PublicHttp.ts";
 import { releasePostgresAdvisoryLock } from "../shared/AdvisoryLock.ts";
 import { isAdNetwork, isSocialPlatform } from "../shared/ServerHelpers.ts";
@@ -876,29 +877,38 @@ export const runTokenHealthOnce = (
                 return;
               }
 
-              yield* mailer
-                .send({
-                  email: {
-                    connectionHandle: alert.beforeRow.handle,
-                    kind: "accountReconnectRequired",
-                    platform: alert.platform,
-                    reason: alert.reason,
-                    reconnectUrl: alert.reconnectUrl,
-                    workspaceName: alert.beforeRow.workspaceId,
-                  },
-                  idempotencyKey: alert.idempotencyKeyFor(to),
-                  to,
-                })
-                .pipe(
-                  catchAndWarnWorkerFailure({
-                    entityId: alert.beforeRow.accountRefId,
-                    message: "Failed to send token reconnect alert email",
-                    operation: "send_token_alert_email",
-                    worker: "token-health",
-                    workspaceId: alert.beforeRow.workspaceId,
-                  }),
-                );
-            }),
+              const allowed = yield* takeOwnerMail({
+                billingEnabled: config.billingEnabled,
+                sort: "connection",
+                store,
+                to,
+                workspaceId: alert.beforeRow.workspaceId,
+              });
+              if (!allowed) {
+                return;
+              }
+
+              yield* mailer.send({
+                email: {
+                  connectionHandle: alert.beforeRow.handle,
+                  kind: "accountReconnectRequired",
+                  platform: alert.platform,
+                  reason: alert.reason,
+                  reconnectUrl: alert.reconnectUrl,
+                  workspaceName: alert.beforeRow.workspaceId,
+                },
+                idempotencyKey: alert.idempotencyKeyFor(to),
+                to,
+              });
+            }).pipe(
+              catchAndWarnWorkerFailure({
+                entityId: alert.beforeRow.accountRefId,
+                message: "Failed to send token reconnect alert email",
+                operation: "send_token_alert_email",
+                worker: "token-health",
+                workspaceId: alert.beforeRow.workspaceId,
+              }),
+            ),
           { concurrency: 4, discard: true },
         );
       });

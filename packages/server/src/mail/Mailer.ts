@@ -15,6 +15,7 @@ import * as Schema from "effect/Schema";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import { compositeKey } from "../shared/CompositeKey.ts";
+import { takeOwnerMail } from "./UserMail.ts";
 
 export const mailDeliveryFailuresTotal = Metric.counter("peal.mail.failures", {
   description: "Total transactional email delivery failures",
@@ -244,8 +245,21 @@ export const ReconnectAlertsLive = ReconnectAlerts.toLayer(
         yield* Effect.forEach(
           recipients,
           (recipient) =>
-            mailer
-              .send({
+            Effect.gen(function* () {
+              if (
+                Option.isSome(maybeStore) &&
+                !(yield* takeOwnerMail({
+                  billingEnabled: config.billingEnabled,
+                  sort: "connection",
+                  store: maybeStore.value,
+                  to: recipient,
+                  workspaceId: args.workspaceId,
+                }).pipe(Effect.orDie))
+              ) {
+                return;
+              }
+
+              yield* mailer.send({
                 email: {
                   connectionHandle: args.socialAccountId,
                   kind: "accountReconnectRequired",
@@ -263,9 +277,9 @@ export const ReconnectAlertsLive = ReconnectAlerts.toLayer(
                   recipient,
                 ),
                 to: recipient,
-              })
-              .pipe(Effect.mapError((err) => new ReconnectAlertFailed({ reason: err.reason }))),
-          { concurrency: 4 },
+              });
+            }).pipe(Effect.mapError((err) => new ReconnectAlertFailed({ reason: err.reason }))),
+          { concurrency: 4, discard: true },
         );
 
         return { delivered: true };

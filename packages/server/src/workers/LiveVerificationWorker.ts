@@ -13,6 +13,7 @@ import { ServerConfig } from "../config/ServerConfig.ts";
 import type { ScheduledJobRecord } from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { Mailer } from "../mail/Mailer.ts";
+import { takeOwnerMail } from "../mail/UserMail.ts";
 import { compositeKey } from "../shared/CompositeKey.ts";
 import { LiveVerificationPayloadSchema } from "./PostDispatchWorker.ts";
 import {
@@ -649,15 +650,26 @@ export const runLiveVerificationOnce = (
           yield* Effect.forEach(
             owners,
             (to) =>
-              mailer
-                .send({
+              Effect.gen(function* () {
+                const allowed = yield* takeOwnerMail({
+                  billingEnabled: config.billingEnabled,
+                  sort: "post",
+                  store,
+                  to,
+                  workspaceId: payload.workspaceId,
+                });
+                if (!allowed) {
+                  return;
+                }
+
+                yield* mailer.send({
                   email: {
-                    failureReason: restrictedAlertReason,
+                    failures: [
+                      { failureReason: restrictedAlertReason, platform, unconfirmed: true },
+                    ],
                     kind: "postPublishFailed",
-                    platform,
                     postPreview: `Live verification flagged ${externalPostId}`,
                     postUrl,
-                    unconfirmed: true,
                     workspaceName: payload.workspaceId,
                   },
                   idempotencyKey: compositeKey(
@@ -668,16 +680,16 @@ export const runLiveVerificationOnce = (
                     to,
                   ),
                   to,
-                })
-                .pipe(
-                  catchAndWarnWorkerFailure({
-                    entityId: payload.targetId,
-                    message: "Failed to send live verification alert email",
-                    operation: "send_live_verification_email",
-                    worker: "live-verification",
-                    workspaceId: payload.workspaceId,
-                  }),
-                ),
+                });
+              }).pipe(
+                catchAndWarnWorkerFailure({
+                  entityId: payload.targetId,
+                  message: "Failed to send live verification alert email",
+                  operation: "send_live_verification_email",
+                  worker: "live-verification",
+                  workspaceId: payload.workspaceId,
+                }),
+              ),
             { concurrency: 4, discard: true },
           );
         }).pipe(

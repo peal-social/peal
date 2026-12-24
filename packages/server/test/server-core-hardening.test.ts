@@ -2171,7 +2171,9 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
           expect(sentEmailsAfterAmbig.length).toBeGreaterThanOrEqual(1);
           expect(
             sentEmailsAfterAmbig.some(
-              (entry) => entry.email.kind === "postPublishFailed" && entry.email.unconfirmed,
+              (entry) =>
+                entry.email.kind === "postPublishFailed" &&
+                entry.email.failures.some((failure) => failure.unconfirmed),
             ),
           ).toBe(true);
         }).pipe(Effect.provide(fullLayer));

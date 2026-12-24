@@ -39,12 +39,16 @@ const headersSentFor = (keys: readonly string[]) =>
         (idempotencyKey) =>
           mailer.send({
             email: {
-              failureReason: "The platform refused the post.",
+              failures: [
+                {
+                  failureReason: "The platform refused the post.",
+                  platform: "linkedin",
+                  unconfirmed: false,
+                },
+              ],
               kind: "postPublishFailed",
-              platform: "linkedin",
               postPreview: "Hello",
               postUrl: "https://app.peal.example/ws_1/publish/post_1",
-              unconfirmed: false,
               workspaceName: "ws_1",
             },
             idempotencyKey,

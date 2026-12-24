@@ -743,7 +743,7 @@ const readSnapshot = (app: WorkerApp): Effect.Effect<Snap, never, AppServices> =
       (entry) =>
         entry.to === OWNER_EMAIL &&
         entry.email.kind === "postPublishFailed" &&
-        entry.email.unconfirmed,
+        entry.email.failures.some((failure) => failure.unconfirmed),
     ).length;
 
     return {

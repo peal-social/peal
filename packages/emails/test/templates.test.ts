@@ -1,6 +1,21 @@
 import { describe, expect, it } from "bun:test";
 
+import type { PealEmail } from "../src/templates.ts";
 import { renderEmail } from "../src/templates.ts";
+
+const alertFor = (
+  failures: Extract<
+    PealEmail,
+    { readonly kind: "postPublishFailed" }
+  >["failures"]
+) =>
+  renderEmail({
+    failures,
+    kind: "postPublishFailed",
+    postPreview: "New roast, out today",
+    postUrl: "https://app.peal.social/ws_1/publish/post_1",
+    workspaceName: "Northwind Agency",
+  });
 
 describe("Peal transactional emails", () => {
   it("escapes hostile HTML payloads and rejects non-HTTP CTA links", () => {
@@ -67,6 +82,45 @@ describe("Peal transactional emails", () => {
 
     expect(alert.subject).toContain("@pealsocial");
     expect(alert.text).toContain("48 hours");
+  });
+
+  it("says once, per network and reason, why a post failed", () => {
+    const missing = {
+      failureReason: "Connection credentials missing",
+      platform: "bluesky" as const,
+      unconfirmed: false,
+    };
+
+    const unconfirmed = {
+      failureReason: "The connection dropped",
+      platform: "x" as const,
+      unconfirmed: true,
+    };
+
+    const one = alertFor([unconfirmed]);
+    expect(one.subject).toBe("Publishing alert on x: Northwind Agency");
+    expect(one.text).toContain("could not be confirmed live");
+    expect(one.text).toContain("Details: The connection dropped");
+
+    const several = alertFor([missing, unconfirmed, missing]);
+    expect(several.subject).toBe("Publishing alert: Northwind Agency");
+    expect(several.text).toContain("on 3 accounts");
+    expect(several.text).toContain(
+      "bluesky, 2 accounts, failed to publish: Connection credentials missing"
+    );
+    expect(several.text).toContain(
+      "x, 1 account, could not be confirmed live: The connection dropped"
+    );
+
+    const many = alertFor(
+      Array.from({ length: 12 }, (_, index) => ({
+        ...missing,
+        failureReason: `Refused with code ${String(index)}`,
+      }))
+    );
+
+    expect(many.text.match(/Refused with code/gu)).toHaveLength(10);
+    expect(many.text).toContain("And 2 more, listed on the post.");
   });
 
   it("renders exact network labels for all four paid ad networks in approval emails", () => {

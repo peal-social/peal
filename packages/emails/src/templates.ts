@@ -17,6 +17,12 @@ export interface RenderedEmail {
   readonly text: string;
 }
 
+interface PostFailure {
+  readonly failureReason: string;
+  readonly platform: SocialPlatform;
+  readonly unconfirmed: boolean;
+}
+
 export type PealEmail =
   | {
       readonly kind: "verifyEmail";
@@ -46,12 +52,11 @@ export type PealEmail =
       readonly workspaceName: string;
     }
   | {
-      readonly failureReason: string;
+      /** One entry for each account the post didn't reach. */
+      readonly failures: readonly PostFailure[];
       readonly kind: "postPublishFailed";
-      readonly platform: SocialPlatform;
       readonly postPreview: string;
       readonly postUrl: string;
-      readonly unconfirmed: boolean;
       readonly workspaceName: string;
     }
   | {
@@ -160,6 +165,83 @@ const renderFrame = (input: FrameInput): RenderedEmail => {
   return { html, subject: safeSubject, text };
 };
 
+const formatAccountCount = (count: number): string =>
+  `${String(count)} ${count === 1 ? "account" : "accounts"}`;
+
+/** Problems a publishing alert spells out. A post can have a hundred accounts. */
+const MAX_LISTED_FAILURES = 10;
+
+/** One line for the accounts of a network that failed the same way. */
+const listPostFailures = (
+  failures: readonly PostFailure[]
+): readonly string[] => {
+  const groups = new Map<string, readonly PostFailure[]>();
+
+  for (const failure of failures) {
+    const key = JSON.stringify([
+      failure.platform,
+      failure.unconfirmed,
+      failure.failureReason,
+    ]);
+
+    groups.set(key, [...(groups.get(key) ?? []), failure]);
+  }
+
+  const lines = [...groups.values()].flatMap((group) =>
+    group.slice(0, 1).map(({ failureReason, platform, unconfirmed }) => {
+      const state = unconfirmed
+        ? "could not be confirmed live"
+        : "failed to publish";
+
+      return `${platform}, ${formatAccountCount(group.length)}, ${state}: ${failureReason}`;
+    })
+  );
+
+  const hidden = lines.length - MAX_LISTED_FAILURES;
+
+  return hidden > 0
+    ? [
+        ...lines.slice(0, MAX_LISTED_FAILURES),
+        `And ${String(hidden)} more, listed on the post.`,
+      ]
+    : lines;
+};
+
+const renderPostFailure = (
+  email: Extract<PealEmail, { readonly kind: "postPublishFailed" }>
+): RenderedEmail => {
+  const [first, ...others] = email.failures;
+  const platforms = new Set(email.failures.map(({ platform }) => platform));
+  const isOnePlatform = first !== undefined && platforms.size === 1;
+  const onPlatform = isOnePlatform ? ` on ${first.platform}` : "";
+  const isSingle = first !== undefined && others.length === 0;
+
+  const stateLabel =
+    isSingle && first.unconfirmed
+      ? "could not be confirmed live"
+      : "failed to publish";
+
+  return renderFrame({
+    accentColor: "#ffca00",
+    badgeText: "Publishing Alert",
+    bodyParagraphs: [
+      isSingle
+        ? `A scheduled post${onPlatform} in ${email.workspaceName} ${stateLabel}. Your draft text and media were preserved untouched.`
+        : `A scheduled post${onPlatform} in ${email.workspaceName} failed to publish or could not be confirmed live on ${formatAccountCount(email.failures.length)}. Your draft text and media were preserved untouched.`,
+      `Preview: "${email.postPreview}"`,
+      ...(isSingle
+        ? [`Details: ${first.failureReason}`]
+        : listPostFailures(email.failures)),
+    ],
+    ctaLabel: "Open post & retry",
+    ctaUrl: email.postUrl,
+    heading: isOnePlatform
+      ? `Scheduled ${first.platform} post needs review`
+      : "Scheduled post needs review",
+    subject: `Publishing alert${onPlatform}: ${email.workspaceName}`,
+  });
+};
+
 /** Renders any of the 6 core Peal V2 transactional emails into escaped HTML + plain text. */
 export const renderEmail = (email: PealEmail): RenderedEmail => {
   switch (email.kind) {
@@ -218,7 +300,7 @@ export const renderEmail = (email: PealEmail): RenderedEmail => {
     }
 
     case "accountsPaused": {
-      const accounts = `${String(email.pausedCount)} ${email.pausedCount === 1 ? "account" : "accounts"}`;
+      const accounts = formatAccountCount(email.pausedCount);
       const workspaceName = plainMailText(email.workspaceName, 80);
 
       return renderFrame({
@@ -238,23 +320,7 @@ export const renderEmail = (email: PealEmail): RenderedEmail => {
     }
 
     case "postPublishFailed": {
-      const stateLabel = email.unconfirmed
-        ? "could not be confirmed live"
-        : "failed to publish";
-
-      return renderFrame({
-        accentColor: "#ffca00",
-        badgeText: "Publishing Alert",
-        bodyParagraphs: [
-          `A scheduled post on ${email.platform} in ${email.workspaceName} ${stateLabel}. Your draft text and media were preserved untouched.`,
-          `Preview: "${email.postPreview}"`,
-          `Details: ${email.failureReason}`,
-        ],
-        ctaLabel: "Open post & retry",
-        ctaUrl: email.postUrl,
-        heading: `Scheduled ${email.platform} post needs review`,
-        subject: `Publishing alert on ${email.platform}: ${email.workspaceName}`,
-      });
+      return renderPostFailure(email);
     }
 
     case "reviewBatchReady": {

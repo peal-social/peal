@@ -48,6 +48,7 @@ import type { JobShare } from "../db/OperationalStoreTypes.ts";
 import { DEFAULT_JOB_LEASE_MS } from "../db/OperationalStoreTypes.ts";
 import { canPostFirstComment, isXTokenBilledToServer } from "../http/oauth/descriptors.ts";
 import { Mailer } from "../mail/Mailer.ts";
+import { takeOwnerMail } from "../mail/UserMail.ts";
 import { MediaStorage, resolveMediaDeliveryUrl } from "../media/MediaStorage.ts";
 import { isIndependentBlueskyServer } from "../shared/BlueskyServers.ts";
 import { compositeKey } from "../shared/CompositeKey.ts";
@@ -499,19 +500,29 @@ const DEFAULT_TARGET_OPTIONS: Readonly<Record<SocialPlatform, TargetOptions>> = 
 const defaultTargetOptions = (platform: SocialPlatform): TargetOptions =>
   DEFAULT_TARGET_OPTIONS[platform];
 
-const notifyPublishFailure = (input: {
+/** A target that didn't go out, as its owners read about it. */
+interface PublishFailure {
   readonly failureReason: string;
   readonly platform: SocialPlatform;
-  readonly postId: string;
   readonly postPreview: string;
   readonly targetId: string;
   readonly unconfirmed: boolean;
+}
+
+/** Emails the owners once about a post, whatever number of its accounts failed in this round. */
+const notifyPublishFailures = (input: {
+  readonly failures: readonly PublishFailure[];
+  readonly postId: string;
   readonly workspaceId: string;
 }): Effect.Effect<void, never, OperationalStore> =>
   Effect.gen(function* () {
     const maybeMailer = yield* Effect.serviceOption(Mailer);
     // Owners get one email when their accounts are paused, not one for every post that was waiting.
-    if (Option.isNone(maybeMailer) || input.failureReason === PAUSED_ACCOUNT_REASON) {
+    const failures = input.failures
+      .filter((failure) => failure.failureReason !== PAUSED_ACCOUNT_REASON)
+      .toSorted((left, right) => left.targetId.localeCompare(right.targetId));
+    const [first] = failures;
+    if (Option.isNone(maybeMailer) || first === undefined) {
       return;
     }
 
@@ -535,36 +546,50 @@ const notifyPublishFailure = (input: {
     yield* Effect.forEach(
       owners,
       (to) =>
-        maybeMailer.value
-          .send({
+        Effect.gen(function* () {
+          const allowed = yield* takeOwnerMail({
+            billingEnabled: Option.isSome(maybeConfig) && maybeConfig.value.billingEnabled,
+            sort: "post",
+            store,
+            to,
+            workspaceId: input.workspaceId,
+          });
+          if (!allowed) {
+            return;
+          }
+
+          yield* maybeMailer.value.send({
             email: {
-              failureReason: input.failureReason,
+              failures,
               kind: "postPublishFailed",
-              platform: input.platform,
-              postPreview: input.postPreview.slice(0, 140),
+              postPreview: first.postPreview.slice(0, 140),
               postUrl,
-              unconfirmed: input.unconfirmed,
               workspaceName: input.workspaceId,
             },
+            // The provider refuses a key it has seen with another text, so the key covers it.
             idempotencyKey: compositeKey(
               "post-failed",
               input.workspaceId,
               input.postId,
-              input.targetId,
-              input.unconfirmed ? "u" : "f",
+              ...failures.flatMap((failure) => [
+                failure.targetId,
+                failure.unconfirmed ? "u" : "f",
+                failure.failureReason,
+                failure.postPreview,
+              ]),
               to,
             ),
             to,
-          })
-          .pipe(
-            catchAndWarnWorkerFailure({
-              entityId: input.targetId,
-              message: "Failed to send publish failure alert email",
-              operation: "send_publish_failure_email",
-              worker: "post-dispatch",
-              workspaceId: input.workspaceId,
-            }),
-          ),
+          });
+        }).pipe(
+          catchAndWarnWorkerFailure({
+            entityId: input.postId,
+            message: "Failed to send publish failure alert email",
+            operation: "send_publish_failure_email",
+            worker: "post-dispatch",
+            workspaceId: input.workspaceId,
+          }),
+        ),
       { concurrency: 4, discard: true },
     );
   });
@@ -941,6 +966,11 @@ const recordPublishedOutcomeWithRetry = (input: {
     return { errorTag: lastErrorTag, ok: false, reason: lastReason } as const;
   });
 
+interface ExpiredTargetOutcome {
+  readonly failure: PublishFailure | null;
+  readonly settled: boolean;
+}
+
 const recordExpiredTargetFailure = (input: {
   readonly failureReason: string;
   readonly headers: Readonly<Record<string, string>>;
@@ -954,11 +984,7 @@ const recordExpiredTargetFailure = (input: {
   readonly targetIdRaw: string;
   readonly workspaceId: WorkspaceId;
   readonly workspaceIdRaw: string;
-}): Effect.Effect<
-  { readonly failedCount: number; readonly settled: boolean },
-  never,
-  OperationalStore
-> =>
+}): Effect.Effect<ExpiredTargetOutcome> =>
   Effect.gen(function* () {
     const exit = yield* input.peal
       .RecordTargetOutcome(
@@ -989,7 +1015,7 @@ const recordExpiredTargetFailure = (input: {
         worker: "post-dispatch",
         workspaceId: input.workspaceIdRaw,
       });
-      return { failedCount: 0, settled: false };
+      return { failure: null, settled: false };
     }
 
     if (Result.isFailure(exit.value)) {
@@ -1002,20 +1028,19 @@ const recordExpiredTargetFailure = (input: {
         worker: "post-dispatch",
         workspaceId: input.workspaceIdRaw,
       });
-      return { failedCount: 0, settled: false };
+      return { failure: null, settled: false };
     }
 
-    yield* notifyPublishFailure({
-      failureReason: input.failureReason,
-      platform: input.platform,
-      postId: input.postIdRaw,
-      postPreview: input.primaryText,
-      targetId: input.targetIdRaw,
-      unconfirmed: input.isAmbiguous,
-      workspaceId: input.workspaceIdRaw,
-    });
-
-    return { failedCount: 1, settled: true };
+    return {
+      failure: {
+        failureReason: input.failureReason,
+        platform: input.platform,
+        postPreview: input.primaryText,
+        targetId: input.targetIdRaw,
+        unconfirmed: input.isAmbiguous,
+      },
+      settled: true,
+    };
   });
 
 const settleConfirmedExpiredTarget = (input: {
@@ -1027,7 +1052,7 @@ const settleConfirmedExpiredTarget = (input: {
   readonly targetIdRaw: string;
   readonly workspaceId: WorkspaceId;
   readonly workspaceIdRaw: string;
-}): Effect.Effect<{ readonly failedCount: number; readonly settled: boolean }> =>
+}): Effect.Effect<ExpiredTargetOutcome> =>
   Effect.gen(function* () {
     const liveVerification =
       input.platform === "tiktok" || input.platform === "youtube" ? "pending" : "verifiedPublic";
@@ -1051,10 +1076,10 @@ const settleConfirmedExpiredTarget = (input: {
         worker: "post-dispatch",
         workspaceId: input.workspaceIdRaw,
       });
-      return { failedCount: 0, settled: false };
+      return { failure: null, settled: false };
     }
 
-    return { failedCount: 0, settled: true };
+    return { failure: null, settled: true };
   });
 
 const settleExpiredFinalAttemptTarget = (input: {
@@ -1073,15 +1098,11 @@ const settleExpiredFinalAttemptTarget = (input: {
   readonly store: OperationalStore["Service"];
   readonly workspaceId: WorkspaceId;
   readonly workspaceIdRaw: string;
-}): Effect.Effect<
-  { readonly failedCount: number; readonly settled: boolean },
-  never,
-  OperationalStore
-> =>
+}): Effect.Effect<ExpiredTargetOutcome> =>
   Effect.gen(function* () {
     const existingStatus = input.settledStatuses.get(input.spec.targetId);
     if (existingStatus !== undefined && SETTLED_TARGET_STATUSES.has(existingStatus)) {
-      return { failedCount: 0, settled: true };
+      return { failure: null, settled: true };
     }
 
     const {
@@ -1094,7 +1115,7 @@ const settleExpiredFinalAttemptTarget = (input: {
     } = resolveExpiredTargetTextAndMedia(input.spec, input.postSummary, input.mediaLookup);
 
     if (hasMediaLookupError) {
-      return { failedCount: 0, settled: false };
+      return { failure: null, settled: false };
     }
 
     const targetId = PostTargetId.make(input.spec.targetId);
@@ -1136,7 +1157,7 @@ const settleExpiredFinalAttemptTarget = (input: {
         worker: "post-dispatch",
         workspaceId: input.workspaceIdRaw,
       });
-      return { failedCount: 0, settled: false };
+      return { failure: null, settled: false };
     }
 
     const fp = fpResult.success;
@@ -1301,6 +1322,13 @@ const settleExpiredFinalAttemptJobs = (input: {
           { concurrency: 4 },
         );
 
+        const failures = outcomes.flatMap(({ failure }) => failure ?? []);
+        yield* notifyPublishFailures({
+          failures,
+          postId: parsed.postId,
+          workspaceId: parsed.workspaceId,
+        });
+
         if (outcomes.every((item) => item.settled)) {
           yield* input.store
             .failJob(
@@ -1321,7 +1349,7 @@ const settleExpiredFinalAttemptJobs = (input: {
             );
         }
 
-        return outcomes.reduce((sum, item) => sum + item.failedCount, 0);
+        return failures.length;
       }).pipe(
         isolateWorkerItemDefect({
           entityId: expiredJob.id,
@@ -2896,18 +2924,20 @@ export const runPostDispatchOnce = (
                         workspaceId: parsed.workspaceId,
                       }),
                     );
-                  yield* notifyPublishFailure({
-                    failureReason: failure.failureReason,
-                    platform: failure.platform,
-                    postId: parsed.postId,
-                    postPreview: failure.postPreview,
-                    targetId: failure.targetIdRaw,
-                    unconfirmed: failure.unconfirmed,
-                    workspaceId: parsed.workspaceId,
-                  });
                 }),
               { concurrency: 4, discard: true },
             );
+            yield* notifyPublishFailures({
+              failures: deferredFailures.map((failure) => ({
+                failureReason: failure.failureReason,
+                platform: failure.platform,
+                postPreview: failure.postPreview,
+                targetId: failure.targetIdRaw,
+                unconfirmed: failure.unconfirmed,
+              })),
+              postId: parsed.postId,
+              workspaceId: parsed.workspaceId,
+            });
 
             if (leaveJobRunningForLeaseRecovery) {
               // Do NOT complete or fail the job: a published target failed domain settlement on the

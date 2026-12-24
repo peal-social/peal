@@ -9,10 +9,12 @@ import {
   OperationalStorePostgres,
 } from "../src/db/OperationalStore.ts";
 import { randomTokenHex } from "../src/http/HttpHelpers.ts";
+import type { OwnerMailSort } from "../src/mail/UserMail.ts";
 import {
   freeDailyMailLimit,
   paidDailyMailLimit,
   recipientDailyMailLimit,
+  takeOwnerMail,
   takeUserMail,
   takeVerificationMail,
 } from "../src/mail/UserMail.ts";
@@ -144,6 +146,66 @@ const allowanceSuite = <E>(
             countSent(paidDailyMailLimit + 5, (index) =>
               send("u_self", "ws_self", `c${String(index)}_${id}@client.example`, false),
             ),
+            paidDailyMailLimit,
+          );
+        }),
+      ),
+    );
+
+    it.live("limits mail to owners for each workspace, owner and sort", () =>
+      run(
+        Effect.gen(function* () {
+          const store = yield* OperationalStore;
+          const id = randomTokenHex(6);
+          const countSent = (
+            times: number,
+            one: (index: number) => {
+              readonly billingEnabled?: boolean;
+              readonly sort?: OwnerMailSort;
+              readonly to: string;
+              readonly workspaceId: string;
+            },
+          ) =>
+            Effect.map(
+              Effect.forEach(
+                Array.from({ length: times }, (_, index) => one(index)),
+                (mail) =>
+                  takeOwnerMail({
+                    billingEnabled: mail.billingEnabled ?? true,
+                    sort: mail.sort ?? "post",
+                    store,
+                    to: `${mail.to}_${id}@client.example`,
+                    workspaceId: `${mail.workspaceId}_${id}`,
+                  }),
+                { concurrency: 1 },
+              ),
+              (results) => results.filter(Boolean).length,
+            );
+
+          // Opening more free workspaces gives no extra mail.
+          yield* expectValue(
+            countSent(30, (index) => ({
+              to: index % 2 === 0 ? "owner" : "OWNER",
+              workspaceId: `ws${String(index)}`,
+            })),
+            freeDailyMailLimit,
+          );
+          // Nor does adding owners to one of them.
+          yield* expectValue(
+            countSent(30, (index) => ({ to: `o${String(index)}`, workspaceId: "ws_team" })),
+            freeDailyMailLimit,
+          );
+          // Another sort of mail still goes out, and so does the mail of a paid or own server.
+          yield* expectValue(
+            countSent(30, () => ({ sort: "adApproval", to: "owner", workspaceId: "ws0" })),
+            freeDailyMailLimit,
+          );
+          yield* expectValue(
+            countSent(paidDailyMailLimit + 5, () => ({
+              billingEnabled: false,
+              to: "owner",
+              workspaceId: "ws_own_server",
+            })),
             paidDailyMailLimit,
           );
         }),

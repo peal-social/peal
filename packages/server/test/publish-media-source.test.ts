@@ -128,7 +128,9 @@ const publishWith = (input: {
       return {
         reasons: [
           ...emails.flatMap(({ email }) =>
-            email.kind === "postPublishFailed" ? [email.failureReason] : [],
+            email.kind === "postPublishFailed"
+              ? email.failures.map((failure) => failure.failureReason)
+              : [],
           ),
           job?.lastError ?? "",
         ],
