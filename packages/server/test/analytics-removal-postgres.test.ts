@@ -15,35 +15,19 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import type * as Headers from "effect/http/Headers";
-import * as Layer from "effect/Layer";
 import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { SqlClient } from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
-import { AuthService, AuthServiceLive, SessionLive } from "../src/auth/AuthService.ts";
-import { PealBetterAuthLive } from "../src/auth/EnterpriseAuth.ts";
-import { TokenVault, TokenVaultLive } from "../src/auth/TokenVault.ts";
-import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
-import { ServerConfigTest } from "../src/config/ServerConfig.ts";
-import { OperationalStorePostgres } from "../src/db/OperationalStore.ts";
-import { MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
-import { MediaStorageMemory } from "../src/media/MediaStorage.ts";
-import {
-  makeAdExecutorMemory,
-  makePublishDispatcherMemory,
-  PealRuntimePostgres,
-} from "../src/runtime/PealRuntime.ts";
-import {
-  makePostgresSqlLayer,
-  prunePostgresDomainRetentionOnce,
-} from "../src/runtime/PostgresClusterRuntime.ts";
+import { AuthService } from "../src/auth/AuthService.ts";
+import { TokenVault } from "../src/auth/TokenVault.ts";
+import { prunePostgresDomainRetentionOnce } from "../src/runtime/PostgresClusterRuntime.ts";
 import { maxUnlistedSources } from "../src/runtime/ViewStorage.ts";
-import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { pruneDomainOrganicMetricsOnce } from "../src/workers/DomainAnalyticsRetention.ts";
 import { pruneDomainPaidDataOnce } from "../src/workers/DomainPaidRetention.ts";
-import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
 import { ownDatabase, postgresUrl } from "./support/postgres-database.ts";
+import { buildPostgresRuntime } from "./support/postgres-runtime.ts";
 
 const workspaceId = WorkspaceId.make("ws_removal");
 const connected = SocialAccountId.make("sa_connected");
@@ -55,41 +39,6 @@ const VIEWS = [
 const LOGGED = 10_000;
 /** How many posts the workspace removed before. */
 const REMOVED = 40_000;
-
-const buildRuntime = (databaseUrl: string) => {
-  const sqlLayer = makePostgresSqlLayer(Redacted.make(databaseUrl), 1);
-  const base = Layer.mergeAll(
-    sqlLayer,
-    OperationalStorePostgres.pipe(Layer.provide(sqlLayer)),
-    MailerMemory,
-    MediaStorageMemory,
-    PostHogServiceMemory,
-    ServerConfigTest({ apiUrl: "https://api.peal.example", appUrl: "https://app.peal.example" }),
-  );
-  const sessions = Layer.mergeAll(
-    PealBetterAuthLive.pipe(Layer.provide(base), Layer.orDie),
-    TokenVaultLive.pipe(Layer.provide(base)),
-  );
-  const infra = Layer.mergeAll(
-    base,
-    sessions,
-    AuthServiceLive.pipe(Layer.provide(Layer.mergeAll(base, sessions))),
-  );
-  const externals = Layer.mergeAll(
-    SessionLive,
-    ErasureCascadeLive,
-    ReconnectAlertsLive,
-    makePaymentProviderMemory().layer,
-    makePublishDispatcherMemory().layer,
-    makeAdExecutorMemory().layer,
-  ).pipe(Layer.provide(infra));
-
-  return Layer.mergeAll(
-    infra,
-    externals,
-    PealRuntimePostgres.pipe(Layer.provide(Layer.mergeAll(sqlLayer, externals))),
-  );
-};
 
 const record = (
   headers: Headers.Headers,
@@ -288,7 +237,7 @@ describe.skipIf(postgresUrl.length === 0)("removing statistics on PostgreSQL", (
     () =>
       Effect.gen(function* () {
         const databaseUrl = yield* ownDatabase;
-        const runtime = buildRuntime(databaseUrl);
+        const runtime = buildPostgresRuntime(databaseUrl);
         const nowMs = yield* Clock.currentTimeMillis;
         yield* Effect.gen(function* () {
           const headers = yield* systemHeaders;
@@ -358,7 +307,7 @@ describe.skipIf(postgresUrl.length === 0)("removing statistics on PostgreSQL", (
     () =>
       Effect.gen(function* () {
         const databaseUrl = yield* ownDatabase;
-        const runtime = buildRuntime(databaseUrl);
+        const runtime = buildPostgresRuntime(databaseUrl);
         const nowMs = yield* Clock.currentTimeMillis;
         const view = `Peal.WorkspaceAdsView/${workspaceId}`;
         const busy = AdAccountId.make("ad_busy");
@@ -508,7 +457,7 @@ describe.skipIf(postgresUrl.length === 0)("removing statistics on PostgreSQL", (
     () =>
       Effect.gen(function* () {
         const databaseUrl = yield* ownDatabase;
-        const runtime = buildRuntime(databaseUrl);
+        const runtime = buildPostgresRuntime(databaseUrl);
         const nowMs = yield* Clock.currentTimeMillis;
         yield* Effect.gen(function* () {
           const headers = yield* systemHeaders;

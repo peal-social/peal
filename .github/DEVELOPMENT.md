@@ -59,6 +59,13 @@ to patch `typescript`, `tsrs`, `oxlint`, and `oxlint-tsgolint` with
 editor. Install [`hk`](https://hk.jdx.dev) to run the git hooks configured in
 [`hk.pkl`](../hk.pkl).
 
+[`packages/server/patches`](../packages/server/patches) holds changes to third-party packages, listed under
+`patchedDependencies` in `package.json`. Bun applies each one to the exact version it names. When you update
+such a package, remove its patch, and run the tests to see whether the new version still needs it:
+
+- `@alchemy.run/domain`: a view added after a rewrite or a compaction removed the last events of an
+  aggregate was never built, and the server kept trying at full speed. `emptied-logs.test.ts` covers it.
+
 ## Analytics & Chat on the Site
 
 `packages/site` measures visits with PostHog and Google Analytics, for visitors who accept. The Google

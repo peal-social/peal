@@ -18,6 +18,8 @@ COPY packages/skills/package.json ./packages/skills/package.json
 COPY packages/stacks/package.json ./packages/stacks/package.json
 COPY packages/ui/package.json ./packages/ui/package.json
 COPY packages/utils/package.json ./packages/utils/package.json
+# The changes bun.lock makes to third-party packages (`patchedDependencies`).
+COPY packages/server/patches ./packages/server/patches
 
 # Populate both node_modules and /root/.bun/install/cache once from the exact
 # lockfile with --ignore-scripts (skipping TypeScript/Oxlint patching).
