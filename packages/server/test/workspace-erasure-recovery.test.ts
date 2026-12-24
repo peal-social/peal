@@ -15,7 +15,12 @@ import * as Scope from "effect/Scope";
 import { SqlClient } from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import { AuthService, AuthServiceLive, SessionLive } from "../src/auth/AuthService.ts";
-import { makeDirectoryMembers, removeMembersWithoutAccount } from "../src/auth/DirectoryMembers.ts";
+import type { DirectoryMembers } from "../src/auth/DirectoryMembers.ts";
+import {
+  DirectoryMembersError,
+  makeDirectoryMembers,
+  removeMembersWithoutAccount,
+} from "../src/auth/DirectoryMembers.ts";
 import { PealBetterAuthLive } from "../src/auth/EnterpriseAuth.ts";
 import { TokenVaultLive } from "../src/auth/TokenVault.ts";
 import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
@@ -421,7 +426,20 @@ describe.skipIf(postgresUrl.length === 0)(
           yield* members.provision({ ...orphan, role: "owner" });
           yield* members.remove({ userId: ownerId, workspaceId: orphaned });
 
-          yield* removeMembersWithoutAccount(members, sql);
+          // The domain may not take commands yet when the server has just started.
+          const refusals = [
+            new DirectoryMembersError({ conflict: false, reason: "The runtime is starting." }),
+          ];
+          const starting: DirectoryMembers = {
+            ...members,
+            remove: (member) =>
+              Effect.suspend(() => {
+                const refusal = refusals.pop();
+
+                return refusal === undefined ? members.remove(member) : Effect.fail(refusal);
+              }),
+          };
+          yield* removeMembersWithoutAccount(starting, sql);
           const roles = yield* Effect.forEach(
             [deleted, joining, { userId: ownerId, workspaceId: shared }, orphan],
             (member) => members.roleOf(member),

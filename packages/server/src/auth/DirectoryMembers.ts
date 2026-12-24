@@ -56,7 +56,8 @@ export interface DirectoryMembers {
  */
 const DIRECTORY_ROLE: WorkspaceRole = "editor";
 
-const ADOPT_RETRY = Schedule.exponential("1 second").pipe(Schedule.upTo({ times: 5 }));
+/** For the passes that run once, as the server starts and the domain may not answer yet. */
+const STARTUP_RETRY = Schedule.exponential("1 second").pipe(Schedule.upTo({ times: 5 }));
 
 const unexpected = (action: string) => (cause: { readonly _tag: string }) =>
   new DirectoryMembersError({
@@ -204,7 +205,7 @@ export const adoptDirectoryMembers = (
           const row = yield* store.getMembership(member.workspaceId, member.userId);
           if (row !== null && (yield* members.roleOf(member)) === null) {
             yield* members.provision({ ...member, role: DIRECTORY_ROLE }).pipe(
-              Effect.retry({ schedule: ADOPT_RETRY, while: (err) => !err.conflict }),
+              Effect.retry({ schedule: STARTUP_RETRY, while: (err) => !err.conflict }),
               // An erased workspace has no member list to add anyone to.
               Effect.catchIf(
                 (err) => err.conflict,
@@ -241,6 +242,7 @@ export const removeMembersWithoutAccount = (
       Effect.forEach(
         (member) =>
           members.remove(member).pipe(
+            Effect.retry({ schedule: STARTUP_RETRY, while: (err) => !err.conflict }),
             // A workspace whose only owner is gone needs someone to give it a new one.
             Effect.catchCause((cause) =>
               Effect.logWarning(
