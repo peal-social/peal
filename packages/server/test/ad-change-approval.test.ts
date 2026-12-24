@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { maxListedAdProposals } from "@peal/domain";
 import { AdAccountId, ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import type { ApiScope } from "@peal/shared/Roles";
 import * as Effect from "effect/Effect";
@@ -22,6 +23,7 @@ import { syncIdleAdAccount, waitForCurrentBudget } from "./support/adBudget.ts";
 
 const API = "https://api.peal.example";
 const OWNER = "sess_owner_approval";
+const OTHER_OWNER = "sess_owner_elsewhere";
 const PROPOSE_ONLY = "peal_sk_propose_only";
 const ORGANIC_ONLY = "peal_sk_organic_only";
 const ADS_READER = "peal_sk_ads_reader";
@@ -83,6 +85,24 @@ const makeHarness = () =>
       token: OWNER,
       userId: ownerId,
       workspaceId,
+    });
+
+    yield* opStore.upsertMembership({
+      email: "other@peal.example",
+      mfaEnabled: true,
+      name: "Other owner",
+      role: "owner",
+      userId: UserId.make("usr_owner_elsewhere"),
+      workspaceId: WorkspaceId.make("ws_elsewhere"),
+    });
+    yield* auth.registerSession({
+      email: "other@peal.example",
+      emailVerified: true,
+      role: "owner",
+      secondFactor: true,
+      token: OTHER_OWNER,
+      userId: UserId.make("usr_owner_elsewhere"),
+      workspaceId: WorkspaceId.make("ws_elsewhere"),
     });
 
     const executor = makeAdExecutorMemory({ currentDailyBudgetCents: 10_000 });
@@ -374,6 +394,110 @@ describe("ad change approval over HTTP", () => {
 
       const rollback = await harness.call(`/v1/ads/change-sheets/${id}/rollback`, OWNER);
       expect(rollback.status).toBe(403);
+    }));
+});
+
+/** An owner's answer in the app, which goes to the domain and not through the REST route. */
+const rejectInApp = (harness: Harness, proposalId: string) =>
+  harness.call("/v1/RejectAdChange", OWNER, {
+    input: { proposalId, reason: "Synthetic reason", workspaceId },
+  });
+
+/** Proposes and rejects as many changes as the list holds, so that every one before leaves it. */
+const fillTheList = async (harness: Harness) => {
+  for (let index = 0; index <= maxListedAdProposals; index += 1) {
+    const proposalId = `prop_newer_${String(index)}`;
+    expect((await proposeThroughDomain(harness, proposalId, 12_000)).status).toBe(200);
+    expect((await rejectInApp(harness, proposalId)).status).toBe(200);
+  }
+};
+
+const getSheet = async (harness: Harness, id: string) =>
+  readSheet(await harness.call(`/v1/ads/change-sheets/${id}`, OWNER, undefined, "GET"));
+
+const listedInApp = async (harness: Harness) => {
+  const view = await harness.call(`/v1/WorkspaceAds/${workspaceId}`, OWNER, undefined, "GET");
+
+  return view.text();
+};
+
+const waitForStatus = async (harness: Harness, id: string, status: string) => {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    if ((await getSheet(harness, id)).status === status) {
+      return;
+    }
+    await Bun.sleep(10);
+  }
+
+  throw new Error(`The Change Sheet never became ${status}`);
+};
+
+describe("an ad change that left the list of the workspace", () => {
+  test(
+    "still reads as it ended, and a verified one can be rolled back",
+    () =>
+      withHarness(async (harness) => {
+        await configure(harness);
+        const { id: rejected } = await readSheet(await proposeSheet(harness));
+        const { id: verified } = await readSheet(await proposeSheet(harness));
+        expect((await proposeThroughDomain(harness, "prop_app", 13_000)).status).toBe(200);
+        expect((await proposeThroughDomain(harness, "prop_ran", 14_000)).status).toBe(200);
+        for (const id of [rejected, verified, "prop_app", "prop_ran"]) {
+          await waitForCurrentBudget(harness.handler, sheetUrl(id), OWNER);
+        }
+        expect((await rejectInApp(harness, rejected)).status).toBe(200);
+        expect((await rejectInApp(harness, "prop_app")).status).toBe(200);
+        for (const proposalId of [verified, "prop_ran"]) {
+          const approval = await harness.call("/v1/ApproveAdChange", OWNER, {
+            input: {
+              adAccountId: "ad_approval",
+              expectedDailyBudgetCents: 14_000,
+              proposalId,
+              workspaceId,
+            },
+          });
+          expect(approval.status).toBe(200);
+          await waitForStatus(harness, proposalId, "verified");
+        }
+
+        const ids = [rejected, verified, "prop_app", "prop_ran"];
+        const whileListed = await Promise.all(ids.map((id) => getSheet(harness, id)));
+        await fillTheList(harness);
+        const list = await listedInApp(harness);
+        for (const id of ids) {
+          expect(list).not.toContain(id);
+        }
+
+        expect(await Promise.all(ids.map((id) => getSheet(harness, id)))).toEqual(whileListed);
+        expect(whileListed.map(({ status }) => status)).toEqual([
+          "rejected",
+          "verified",
+          "rejected",
+          "verified",
+        ]);
+
+        // Answered already: it is found, and says so.
+        const approval = await harness.call("/v1/ads/change-sheets/prop_app/approve", OWNER, {
+          expectedDailyBudgetMinorUnits: 13_000,
+        });
+        expect(approval.status).toBe(409);
+        const rollback = await harness.call("/v1/ads/change-sheets/prop_ran/rollback", OWNER);
+        expect(rollback.status).toBe(200);
+        await waitForStatus(harness, "prop_ran", "rolledBack");
+      }),
+    60_000,
+  );
+
+  test("is not found from another workspace", () =>
+    withHarness(async (harness) => {
+      await proposeThroughDomain(harness, "prop_theirs", 12_000);
+      const other = await harness.call(
+        "/v1/ads/change-sheets/prop_theirs",
+        OTHER_OWNER,
+        undefined,
+        "GET",
+      );
+      expect(other.status).toBe(404);
     }));
 });
 

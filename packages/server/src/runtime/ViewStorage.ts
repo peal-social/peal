@@ -30,6 +30,7 @@ const ViewSnapshot = Schema.Struct({
 });
 const decodeViewSnapshot = Schema.decodeUnknownOption(ViewSnapshot);
 const isList = Schema.is(PerSource);
+const hasRevisions = Schema.is(Schema.Struct({ taken: PerSource }));
 
 /** Whether a list of the view has an entry for the object. A campaign's id starts with its workspace. */
 const isListed = (lists: readonly (typeof PerSource.Type)[], source: string): boolean => {
@@ -40,14 +41,36 @@ const isListed = (lists: readonly (typeof PerSource.Type)[], source: string): bo
 };
 
 /**
+ * A view also counts the rewrites it took from each object, in a row it writes again for each one:
+ * a workspace that removes posts all the time would pay for every post it ever removed. This keeps
+ * the last `maxUnlistedSources` objects that came in. All it is for is to skip a rewrite that is
+ * delivered twice, and taking one again changes nothing: the event is already gone or replaced.
+ */
+const withRecentRevisions = <Value>(value: Value): Value => {
+  if (!hasRevisions(value)) {
+    return value;
+  }
+  const { taken } = value;
+  const recent = new Set(Object.keys(taken).slice(-maxUnlistedSources));
+
+  return recent.size < maxUnlistedSources
+    ? value
+    : { ...value, taken: Record.filter(taken, (_, source) => recent.has(source)) };
+};
+
+/**
  * A view's snapshot also says how far it read every object it ever heard from, and it is written
  * again for each event: a workspace that makes and finishes many things would pay for all of them
  * for ever. This keeps what is said of the objects the view still lists, and of the last
- * `maxUnlistedSources` others. All it is for is to skip an event that is delivered twice.
+ * `maxUnlistedSources` others. All it is for is to skip an event that is delivered twice. The
+ * rewrites it took are kept in bounds in the same way.
  */
 export const withRecentSources = <Value>(object: string, key: string, value: Value): Value => {
-  if (key !== "snapshot" || !viewObject.test(object)) {
+  if ((key !== "snapshot" && key !== "revs") || !viewObject.test(object)) {
     return value;
+  }
+  if (key === "revs") {
+    return withRecentRevisions(value);
   }
   const snapshot = Option.getOrUndefined(decodeViewSnapshot(value));
   if (snapshot === undefined) {

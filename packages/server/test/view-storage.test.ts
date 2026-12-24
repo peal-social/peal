@@ -59,6 +59,22 @@ describe("what a view remembers of the objects it heard from", () => {
     expect(kept.checkpoints[campaign]).toBe(3);
   });
 
+  it("counts the rewrites of the last thousand objects it took some from", () => {
+    const sources = sourcesOf(maxUnlistedSources + 51);
+    const revs = {
+      n: 4,
+      pending: 2,
+      taken: Object.fromEntries(sources.map((source, index) => [source, index])),
+    };
+    const kept = withRecentSources(ADS, "revs", revs);
+
+    expect(kept).toMatchObject({ n: 4, pending: 2 });
+    expect(Object.keys(kept.taken)).toEqual(sources.slice(51));
+    expect(kept.taken["AdChangeProposal/prop_51"]).toBe(51);
+    expect(withRecentSources(ADS, "revs", kept)).toEqual(kept);
+    expect(withRecentSources("Peal.PostAggregate/post_1", "revs", revs)).toBe(revs);
+  });
+
   it("touches nothing else that is stored", () => {
     const snapshot = snapshotOf(sourcesOf(maxUnlistedSources + 51), {});
 

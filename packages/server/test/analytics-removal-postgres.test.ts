@@ -36,6 +36,7 @@ import {
   makePostgresSqlLayer,
   prunePostgresDomainRetentionOnce,
 } from "../src/runtime/PostgresClusterRuntime.ts";
+import { maxUnlistedSources } from "../src/runtime/ViewStorage.ts";
 import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { pruneDomainOrganicMetricsOnce } from "../src/workers/DomainAnalyticsRetention.ts";
 import { pruneDomainPaidDataOnce } from "../src/workers/DomainPaidRetention.ts";
@@ -50,6 +51,8 @@ const VIEWS = [
   `Peal.WorkspaceOrganicAnalyticsView/${workspaceId}`,
 ];
 const LOGGED = 10_000;
+/** How many posts the workspace removed before. */
+const REMOVED = 40_000;
 
 const buildRuntime = (databaseUrl: string) => {
   const sqlLayer = makePostgresSqlLayer(Redacted.make(databaseUrl), 1);
@@ -235,6 +238,43 @@ const logAsBefore = (metricKey: string, syncedAtIso: string) =>
     }
   });
 
+/** What earlier versions kept in both views: a count for each post the workspace ever removed. */
+const removedAsBefore = Effect.gen(function* () {
+  const sql = yield* SqlClient;
+  for (const object of VIEWS) {
+    yield* sql`
+      INSERT INTO alchemy_domain_objects (object, key, value)
+      SELECT ${object}, 'revs', json_build_object(
+        'pending', 0, 'n', 0,
+        'taken', json_object_agg('PostMetricSnapshot/sa_before:post_' || n, 3)
+      )::text
+      FROM generate_series(1, ${REMOVED}::int) AS n
+      ON CONFLICT (object, key) DO UPDATE SET value = excluded.value
+    `;
+  }
+});
+
+/** What both views remember of the rewrites they took. */
+const revisionsTaken = Effect.gen(function* () {
+  const sql = yield* SqlClient;
+
+  return yield* SqlSchema.findAll({
+    Request: Schema.Void,
+    Result: Schema.Struct({
+      bytes: Schema.Int,
+      removed: Schema.NullOr(Schema.String),
+      sources: Schema.Int,
+    }),
+    execute: () => sql`
+      SELECT octet_length(value) AS bytes,
+        value::json -> 'taken' ->> ${`PostMetricSnapshot/${disconnected}:gone`} AS removed,
+        (SELECT count(*)::int FROM json_object_keys(value::json -> 'taken')) AS sources
+      FROM alchemy_domain_objects
+      WHERE key = 'revs' AND object IN (${VIEWS[0]}, ${VIEWS[1]})
+    `,
+  })(undefined);
+});
+
 describe.skipIf(postgresUrl.length === 0)("removing statistics on PostgreSQL", () => {
   it.live(
     "reads and writes what it removes, however much the workspace collected before",
@@ -255,6 +295,7 @@ describe.skipIf(postgresUrl.length === 0)("removing statistics on PostgreSQL", (
           }
           yield* listedOnce(headers, (keys) => keys.length === 2);
           yield* logAsBefore(`${connected}:kept`, DateTime.formatIso(DateTime.makeUnsafe(nowMs)));
+          yield* removedAsBefore;
         }).pipe(Effect.provide(runtime), Effect.scoped);
 
         yield* Effect.gen(function* () {
@@ -266,6 +307,14 @@ describe.skipIf(postgresUrl.length === 0)("removing statistics on PostgreSQL", (
           const left = yield* listedOnce(headers, (keys) => keys.length === 1);
           expect(left).toEqual([`${connected}:kept`]);
           expect((yield* rowsTouched) - before).toBeLessThan(LOGGED / 10);
+          // Each removal writes this row again, so it holds the last ones only.
+          const revisions = yield* revisionsTaken;
+          expect(revisions).toHaveLength(VIEWS.length);
+          for (const { bytes, removed, sources } of revisions) {
+            expect(removed).not.toBeNull();
+            expect(sources).toBe(maxUnlistedSources);
+            expect(bytes).toBeLessThan(100_000);
+          }
           const snapshots = yield* PostMetricSnapshot;
           expect((yield* snapshots.get(PostMetricKey.make(`${disconnected}:gone`)))._tag).toBe(
             "Absent",
