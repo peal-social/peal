@@ -40,6 +40,7 @@ import {
 import type { PreservedPostPart } from "../../state/PreservedPostParts.ts";
 import { platformVersionSummary, PreservedPostParts } from "../../state/PreservedPostParts.ts";
 import { toReviewTarget } from "../../state/ReviewContent.ts";
+import { resolveTargetAccountsForPlatform } from "../../state/TargetAccounts.ts";
 import { firstLoadedOptions, keptOptions, LoadedSettings } from "../../state/TargetSettings.ts";
 import type { SampleConnection, SampleMediaAsset } from "../../state/WorkspaceData.ts";
 import {
@@ -415,7 +416,48 @@ const formatOwnVersionNotice = (
   };
 };
 
-/** Names the settings a person can't change here, so nothing goes out unseen. */
+/** The accounts a draft was written for that can't publish, and what happens on their networks. */
+export const targetAccountChanges = (input: {
+  readonly connections: readonly SampleConnection[];
+  readonly platforms: readonly SocialPlatform[];
+  readonly targetFirstComments?: readonly TargetFirstComment[] | undefined;
+  readonly targetIdByKey?: Readonly<Record<string, string>> | undefined;
+}): string | undefined => {
+  const changes = input.platforms.flatMap((platform) => {
+    const { accountIds, targetedIds, usedFallbackConnection } = resolveTargetAccountsForPlatform(
+      platform,
+      input.connections,
+      input.targetIdByKey,
+      input.targetFirstComments,
+    );
+    const missing = targetedIds.filter((id) => !accountIds.includes(id)).length;
+    if (missing === 0) {
+      return [];
+    }
+
+    const { label } = socialPlatformMeta[platform];
+    const lost = `${String(missing)} ${label} ${missing === 1 ? "account" : "accounts"} can't publish`;
+    const replacement = input.connections.find((item) => item.id === accountIds[0]);
+
+    return [
+      usedFallbackConnection && replacement !== undefined
+        ? `${lost}, so the ${label} post goes to ${replacement.name} instead.`
+        : `${lost} and won't get this post.`,
+    ];
+  });
+
+  return changes.length > 0 ? changes.join(" ") : undefined;
+};
+
+const describeSettings = (
+  platform: SocialPlatform,
+  options: Readonly<Record<string, unknown>>,
+): string =>
+  toReviewTarget({ options, platform })
+    .settings.map(({ label, value }) => `${label} ${value}`)
+    .join(", ");
+
+/** Names every setting that goes out differently from what the composer shows. */
 const formatKeptSettingsNotice = (
   draft: ComposerDraft,
   connections: readonly SampleConnection[],
@@ -425,23 +467,53 @@ const formatKeptSettingsNotice = (
     return null;
   }
 
-  const lines = Object.entries(loaded.optionsByKey).flatMap(([key, { platform }]) => {
-    const { settings } = toReviewTarget({ options: keptOptions(key, loaded), platform });
-    const account = connections.find((item) => `${platform}:${item.id}` === key);
+  const accounts = draft.platforms.flatMap((platform) => {
+    const { accountIds, targetedIds, usedFallbackConnection } = resolveTargetAccountsForPlatform(
+      platform,
+      connections,
+      draft.targetIdByKey,
+      draft.targetFirstComments,
+    );
+    // An account that replaces the post's own ones takes the settings of the first of them.
+    const sourceIds = usedFallbackConnection ? targetedIds.slice(0, 1) : accountIds;
 
-    return draft.platforms.includes(platform) && settings.length > 0
-      ? [
-          `${socialPlatformMeta[platform].label}${account !== undefined ? ` (${account.name})` : ""}: ${settings
-            .map(({ label, value }) => `${label} ${value}`)
-            .join(", ")}.`,
-        ]
-      : [];
+    return sourceIds.map((sourceId, idx) => {
+      const { chosen, defaults } = keptOptions(`${platform}:${sourceId}`, loaded);
+      const account = connections.find((item) => item.id === accountIds[idx]);
+      const name = `${socialPlatformMeta[platform].label}${account !== undefined ? ` (${account.name})` : ""}`;
+
+      return {
+        chosen: describeSettings(platform, chosen),
+        defaults: describeSettings(
+          platform,
+          Record.map(defaults, (value) => value ?? "not set"),
+        ),
+        name,
+      };
+    });
   });
+  const chosen = accounts.flatMap((item) =>
+    item.chosen.length > 0 ? [`${item.name}: ${item.chosen}.`] : [],
+  );
+  const defaults = accounts.flatMap((item) =>
+    item.defaults.length > 0
+      ? [`Not set for ${item.name}, so the default applies: ${item.defaults}.`]
+      : [],
+  );
 
-  return lines.length === 0
+  return chosen.length + defaults.length === 0
     ? null
     : {
-        body: `${lines.join(" ")} They were set through the API or MCP. Changes here do not apply to them.`,
+        body: [
+          ...chosen,
+          ...(chosen.length > 0
+            ? ["They were set through the API or MCP. Changes here do not apply to them."]
+            : []),
+          ...defaults,
+          ...(defaults.length > 0
+            ? ["Pick a setting for that network here to use what you see on it too."]
+            : []),
+        ].join(" "),
         title: "Some network settings are kept",
       };
 };
@@ -1201,6 +1273,8 @@ const renderTikTokCreatorStatusCallout = <M>(
 const renderTikTokDirectPostPanel = <M>(
   h: Html.H<M>,
   input: {
+    /** The account the post goes to, not just the first one connected. */
+    readonly accountId: string | undefined;
     readonly connections: readonly SampleConnection[];
     readonly creatorInfo: TikTokCreatorInfo | null;
     readonly creatorInfoError?: string | null;
@@ -1221,7 +1295,7 @@ const renderTikTokDirectPostPanel = <M>(
     onUpdateTikTok,
     tiktokOptions,
   } = input;
-  const tiktokConn = connections.find((conn) => conn.platform === "tiktok");
+  const tiktokConn = connections.find((conn) => conn.id === input.accountId);
   const creatorLabel =
     creatorInfo?.creatorNickname ??
     creatorInfo?.creatorUsername ??
@@ -1612,6 +1686,7 @@ export const ComposerView = <M>(
   const preservedPartsNotice = formatPreservedPartsNotice(draft.preservedParts);
   const ownVersionNotice = formatOwnVersionNotice(draft, options.connections);
   const keptSettingsNotice = formatKeptSettingsNotice(draft, options.connections);
+  const accountChanges = targetAccountChanges({ connections: options.connections, ...draft });
   const {
     firstCommentLines,
     hasPerTargetFirstComments,
@@ -1840,6 +1915,13 @@ export const ComposerView = <M>(
               title: ownVersionNotice.title,
               tone: "info",
             }),
+          accountChanges !== undefined &&
+            PealCallout(h, {
+              body: accountChanges,
+              key: "composer-account-changes",
+              title: "Check the accounts of this post",
+              tone: "warning",
+            }),
           keptSettingsNotice !== null &&
             PealCallout(h, {
               body: keptSettingsNotice.body,
@@ -1892,6 +1974,12 @@ export const ComposerView = <M>(
                   draft.tiktokMode === "directPost" &&
                     options.onChangeTiktokOptions !== undefined &&
                     renderTikTokDirectPostPanel(h, {
+                      accountId: resolveTargetAccountsForPlatform(
+                        "tiktok",
+                        options.connections,
+                        draft.targetIdByKey,
+                        draft.targetFirstComments,
+                      ).accountIds[0],
                       connections: options.connections,
                       creatorInfo: options.tiktokCreatorInfo ?? null,
                       ...(options.tiktokCreatorInfoError !== undefined

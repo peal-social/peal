@@ -184,26 +184,59 @@ export const targetOptionsToSave = (input: {
   return hasSettings(next) ? next : undefined;
 };
 
-/** Settings of an account that the composer doesn't show, or shows with another account's value. */
-export const keptOptions = (
-  key: string,
-  loaded: LoadedSettings,
-): Readonly<Record<string, unknown>> => {
+/**
+ * What an account publishes that differs from what the composer shows. `chosen` was set for the
+ * account and stays. `defaults` applies because nothing was set, until the network's settings are
+ * changed in the composer (`adoptShownSettings`).
+ */
+export const keptOptions = (key: string, loaded: LoadedSettings) => {
   const options = loaded.optionsByKey[key];
   if (options === undefined) {
-    return {};
+    return { chosen: {}, defaults: {} };
   }
 
-  const all: Readonly<Record<string, unknown>> = { ...options };
+  const chosen: Readonly<Record<string, unknown>> = { ...options };
   const own = editableOptions(options, loaded.title.trim());
   const opened: Readonly<Record<string, boolean | string | undefined>> = openedOptions(
     options.platform,
     loaded,
   );
 
-  return Record.filter(
-    all,
-    (value, name) =>
-      name !== "platform" && value !== undefined && !(name in own && own[name] === opened[name]),
+  return {
+    chosen: Record.filter(
+      chosen,
+      (value, name) =>
+        name !== "platform" && value !== undefined && !(name in own && own[name] === opened[name]),
+    ),
+    defaults: Record.filter(
+      own,
+      (value, name) => !(name in chosen) && name in opened && value !== opened[name],
+    ),
+  };
+};
+
+/**
+ * Gives the accounts of a network the settings on screen wherever nothing was set for them. From
+ * then on they follow the composer like the account it shows.
+ */
+export const adoptShownSettings = (
+  platform: SocialPlatform,
+  loaded: LoadedSettings,
+): LoadedSettings => {
+  const opened: Readonly<Record<string, boolean | string | undefined>> = openedOptions(
+    platform,
+    loaded,
   );
+
+  return {
+    ...loaded,
+    optionsByKey: Record.map(loaded.optionsByKey, (options, key) =>
+      options.platform === platform
+        ? decodeTargetOptions({
+            ...options,
+            ...Record.map(keptOptions(key, loaded).defaults, (_value, name) => opened[name]),
+          }).pipe(Option.getOrElse(() => options))
+        : options,
+    ),
+  };
 };

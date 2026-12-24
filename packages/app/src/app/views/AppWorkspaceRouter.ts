@@ -137,7 +137,7 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
   const composerOpen = model.route._tag === "PublishNew" || model.route._tag === "PublishPost";
 
   const renderPublishContent = () => {
-    const activeTikTok = resolveActiveTikTokCreatorInfo(model, workspace);
+    const activeTikTok = resolveActiveTikTokCreatorInfo(model, workspace, model.composerDraft);
 
     return PublishView(h, {
       activeFilterCategory: model.activeFilterCategory,

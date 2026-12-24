@@ -1267,6 +1267,11 @@ describe("PR 4C-B: composer preserved parts & per-platform versions", () => {
             SavePostCommand.make({
               connections: [...testConnections],
               editingPostId: null,
+              existingTargetIdByKey: {
+                "bluesky:sa_bsky_1": "tgt_bluesky_sa_bsky_1",
+                "linkedin:sa_li_1": "tgt_linkedin_sa_li_1",
+                "x:sa_x_1": "tgt_x_sa_x_1",
+              },
               instagramFormat: "feed",
               mediaIds: ["media_1"],
               mode: "draft",

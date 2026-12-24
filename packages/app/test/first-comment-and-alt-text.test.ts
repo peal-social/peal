@@ -2327,6 +2327,10 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
             SavePostCommand.make({
               connections: [...storyConnections],
               editingPostId: null,
+              existingTargetIdByKey: {
+                "facebook:conn_fb": "tgt_facebook_conn_fb",
+                "youtube:conn_yt": "tgt_youtube_conn_yt",
+              },
               firstComment: "FB comment",
               instagramFormat: "feed",
               mediaIds: [],

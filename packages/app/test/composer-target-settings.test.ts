@@ -9,12 +9,21 @@ import { Locator, Story } from "effect/ui/testing";
 import { mapDomainPostsViewToSamplePosts, savePostRpc } from "../src/api/DomainRpcClient.ts";
 import { resetRuntimeConfig } from "../src/api/PealBackendClient.ts";
 import { App, AppMessage } from "../src/App.ts";
-import { HydrateWorkspaceCommand, SavePostCommand } from "../src/app/AppCommands.ts";
+import {
+  HydrateWorkspaceCommand,
+  LoadTikTokCreatorInfoCommand,
+  SavePostCommand,
+} from "../src/app/AppCommands.ts";
 import { AppNavigation, postToDraft } from "../src/app/AppHelpers.ts";
+import {
+  isComposerContentDirty,
+  resolveActiveTikTokCreatorInfo,
+} from "../src/app/handlers/shared.ts";
 import type { ComposerDraft } from "../src/features/composer/ComposerView.ts";
 import { ComposerView } from "../src/features/composer/ComposerView.ts";
 import { makeAppPersistenceLayer } from "../src/persistence/AppPersistence.ts";
 import { AppRoute } from "../src/routes.ts";
+import { targetOptionsToSave } from "../src/state/TargetSettings.ts";
 import type { SampleConnection, SamplePost } from "../src/state/WorkspaceData.ts";
 import {
   makeEmptyWorkspaceRecord,
@@ -123,6 +132,8 @@ const sentBy = async (
             ? wrapped.value
             : Schema.decodeUnknownSync(WireSave)({ input: payload });
         sent.push({ input, tag: tag.split(".").at(-1) ?? tag });
+        const updated = tag.includes("UpdatePost") ? { revision: 4 } : null;
+        const reply = tag.includes("CreatePost") ? { postId: "post_2" } : updated;
 
         return [
           JSON.stringify({
@@ -132,7 +143,7 @@ const sentBy = async (
               value: {
                 commandId: "cmd_ok",
                 commits: [{ stream: "post", version: 2 }],
-                reply: tag.includes("UpdatePost") ? { revision: 4 } : null,
+                reply,
                 stream: "post",
                 version: 2,
               },
@@ -368,6 +379,115 @@ describe("network settings of a saved post", () => {
   );
 });
 
+describe("an account that relies on a network's defaults", () => {
+  const noticeFor = (settings: Settings, connections = connectionsOf(settings)) =>
+    Effect.gen(function* () {
+      const scene = yield* HtmlScene.make(composerOf(loadPost(settings), connections), {});
+      scene.expect(Locator.text("Some network settings are kept")).toExist();
+
+      return scene;
+    });
+
+  it.effect("is named when the composer shows another account's choice", () =>
+    Effect.gen(function* () {
+      const tagged = yield* noticeFor({
+        yt_1: { madeForKids: true, platform: "youtube", privacy: "private" },
+        yt_2: { platform: "youtube", tags: ["launch"] },
+      });
+      tagged.expect(Locator.text("YouTube (Account yt_2): Tags launch.")).toExist();
+      tagged
+        .expect(Locator.text("Not set for YouTube (Account yt_2)"))
+        .toHaveText(/default applies: Made for kids No, Privacy public\./u);
+
+      const bare = yield* noticeFor({
+        yt_1: { platform: "youtube", privacy: "private" },
+        yt_2: undefined,
+      });
+      bare
+        .expect(Locator.text("Not set for YouTube (Account yt_2)"))
+        .toHaveText(/default applies: Privacy public\./u);
+
+      const disclosed = yield* noticeFor({
+        tt_1: {
+          brandContent: true,
+          commercialContent: true,
+          platform: "tiktok",
+          privacyLevel: "PUBLIC_TO_EVERYONE",
+        },
+        tt_2: undefined,
+      });
+      disclosed
+        .expect(Locator.text("Not set for TikTok (Account tt_2)"))
+        .toHaveText(/Brand content No, Commercial content No, Privacy level not set\./u);
+    }).pipe(Effect.scoped),
+  );
+
+  it("shows what the server holds, not what this browser held before", () => {
+    const [post] = mapDomainPostsViewToSamplePosts(
+      {
+        post_1: {
+          parts: [{ mediaIds: [], text: "Launch day" }],
+          previewText: "Launch day",
+          scheduledAt: null,
+          status: "approved",
+          targets: [
+            { platform: "instagram", socialAccountId: "ig_1" },
+            { platform: "tiktok", socialAccountId: "tt_1" },
+            { platform: "x", socialAccountId: "x_1" },
+            {
+              options: { platform: "youtube", tags: ["launch"] },
+              platform: "youtube",
+              socialAccountId: "yt_1",
+            },
+          ],
+        },
+      },
+      [
+        {
+          ...loadPost(approved),
+          instagramFormat: "story",
+          tiktokMode: "draftInbox",
+          tiktokOptions: { brandContent: true, commercialContent: true },
+          xOverrideText: "Old X text",
+          xThreadFollowUpOverride: "Old X reply",
+          youtubeOptions: { madeForKids: true, privacy: "private" },
+        },
+      ],
+    );
+    assert.isDefined(post);
+
+    assert.strictEqual(post.instagramFormat, "feed");
+    assert.strictEqual(post.tiktokMode, "directPost");
+    assert.isUndefined(post.tiktokOptions);
+    assert.strictEqual(post.xOverrideText, "");
+    assert.isUndefined(post.xThreadFollowUpOverride);
+    assert.isUndefined(post.youtubeOptions);
+  });
+
+  it.effect("is not named once its account is gone", () =>
+    Effect.gen(function* () {
+      const settings = {
+        yt_1: { platform: "youtube", privacy: "private" },
+        yt_2: undefined,
+      } satisfies Settings;
+      const scene = yield* HtmlScene.make(composerOf(loadPost(settings), [connection("yt_1")]), {});
+      scene.expect(Locator.text("Some network settings are kept")).toBeAbsent();
+      scene.expect(Locator.text("1 YouTube account can't publish")).toExist();
+    }).pipe(Effect.scoped),
+  );
+});
+
+const creatorOf = (accountId: string) => ({
+  canPost: true,
+  commentDisabled: false,
+  creatorNickname: `Creator ${accountId}`,
+  creatorUsername: null,
+  duetDisabled: false,
+  maxVideoPostDurationSec: 60,
+  privacyLevelOptions: ["PUBLIC_TO_EVERYONE", "SELF_ONLY"],
+  stitchDisabled: false,
+});
+
 describe("scheduling from the composer", () => {
   const openApproved = (settings: Settings, connections = connectionsOf(settings)) =>
     Effect.gen(function* () {
@@ -405,17 +525,30 @@ describe("scheduling from the composer", () => {
         }),
       );
       story.loaded("persistedWorkspace", story.model.snapshot);
+      const tiktokId = Object.keys(settings).find((id) => id.startsWith("tt_"));
+      // The audiences and limits on screen are those of the account the post goes to.
+      const answerTikTok = () => {
+        if (tiktokId !== undefined) {
+          story.resolve(
+            LoadTikTokCreatorInfoCommand.make({ socialAccountId: tiktokId, workspaceId: live.id }),
+            { data: { creatorInfo: creatorOf(tiktokId) }, ok: true },
+          );
+        }
+      };
+      answerTikTok();
       story.send(AppMessage.OpenedPostInComposer({ postId: post.id }));
       story.resolve(
         AppNavigation.PublishPost.push({ params: { postId: post.id, workspace: "northstar" } }),
         "navigated",
       );
+      answerTikTok();
       story.send(AppMessage.ChangedComposerScheduledAt({ value: "2099-01-01T10:00" }));
 
-      const expected = (over: Partial<Parameters<typeof SavePostCommand.make>[0]> = {}) => {
+      type SaveArgs = Parameters<typeof SavePostCommand.make>[0];
+      const expectedArgs = (over: Partial<SaveArgs> = {}): SaveArgs => {
         const input = saveInput(post, connections);
 
-        return SavePostCommand.make({
+        return {
           connections: [...connections],
           editingPostId: post.id,
           ...(over.editingPostId === null ? {} : { existingTargetIdByKey: post.targetIdByKey }),
@@ -434,10 +567,11 @@ describe("scheduling from the composer", () => {
           xOverrideText: "",
           xThreadFollowUpOverride: null,
           ...over,
-        });
+        };
       };
+      const expected = (over: Partial<SaveArgs> = {}) => SavePostCommand.make(expectedArgs(over));
 
-      return { expected, live, post, story };
+      return { expected, expectedArgs, live, post, story };
     });
 
   const linkedIn = { li_1: approved.li_1 } satisfies Settings;
@@ -486,6 +620,81 @@ describe("scheduling from the composer", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("applies a setting picked here to an account that had none", () =>
+    Effect.gen(function* () {
+      const settings = {
+        tt_1: { brandContent: true, commercialContent: true, platform: "tiktok" },
+        tt_2: { disableDuet: false, platform: "tiktok" },
+        yt_1: { platform: "youtube", privacy: "private" },
+        yt_2: undefined,
+        yt_3: { platform: "youtube", privacy: "public" },
+      } satisfies Settings;
+      const { live, post, story } = yield* openApproved(settings);
+      const savedAfter = () => {
+        const draft = story.model.composerDraft;
+
+        return Object.fromEntries(
+          Object.keys(settings).map((accountId) => [
+            accountId,
+            targetOptionsToSave({
+              accountId,
+              loaded: draft.loadedSettings,
+              platform: platformOf(accountId),
+              settings: draft,
+              usedFallbackConnection: false,
+            }),
+          ]),
+        );
+      };
+      assert.isUndefined(savedAfter()["yt_2"]);
+
+      // Pressing the choice already on screen counts: it is what the person confirms.
+      story.send(AppMessage.ChangedComposerYoutubeOptions({ options: { privacy: "private" } }));
+      assert.isTrue(
+        isComposerContentDirty(story.model.composerDraft, story.model.composerBaselineDraft),
+      );
+      assert.deepStrictEqual(savedAfter(), {
+        ...settings,
+        yt_2: { platform: "youtube", privacy: "private" },
+      });
+      story.send(AppMessage.ChangedComposerYoutubeOptions({ options: { privacy: "unlisted" } }));
+      story.send(
+        AppMessage.ChangedComposerTiktokOptions({
+          options: {
+            brandContent: true,
+            commercialContent: true,
+            privacyLevel: "PUBLIC_TO_EVERYONE",
+          },
+        }),
+      );
+      assert.deepStrictEqual(savedAfter(), {
+        ...settings,
+        tt_1: { ...settings.tt_1, privacyLevel: "PUBLIC_TO_EVERYONE" },
+        tt_2: {
+          ...settings.tt_2,
+          brandContent: true,
+          commercialContent: true,
+          privacyLevel: "PUBLIC_TO_EVERYONE",
+        },
+        yt_1: { platform: "youtube", privacy: "unlisted" },
+        yt_2: { platform: "youtube", privacy: "unlisted" },
+      });
+      assert.deepStrictEqual(story.model.snapshot.workspaces[0]?.posts[0], post);
+      assert.strictEqual(live.id, "ws_live");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("asks TikTok about the account the post goes to", () =>
+    Effect.gen(function* () {
+      const { live, story } = yield* openApproved({ tt_2: approved.tt_2 }, [
+        connection("tt_1"),
+        connection("tt_2"),
+      ]);
+      const shown = resolveActiveTikTokCreatorInfo(story.model, live, story.model.composerDraft);
+      assert.strictEqual(shown.creatorInfo?.creatorNickname, "Creator tt_2");
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("copies the settings of a duplicated post", () =>
     Effect.gen(function* () {
       const { expected, live, post, story } = yield* openApproved({
@@ -495,6 +704,7 @@ describe("scheduling from the composer", () => {
       story.resolve(
         expected({
           editingPostId: null,
+          existingTargetIdByKey: { "youtube:yt_1": "tgt_youtube_yt_1" },
           mode: "draft",
           scheduledAt: null,
           title: "Launch (Copy)",
@@ -509,5 +719,68 @@ describe("scheduling from the composer", () => {
         workspace: live,
       });
     }).pipe(Effect.scoped),
+  );
+
+  const duplicate = (settings: Settings, connections: SampleConnection[]) =>
+    Effect.gen(function* () {
+      const { expectedArgs, live, post, story } = yield* openApproved(settings, connections);
+      story.send(AppMessage.DuplicatedPost({ postId: post.id }));
+      const copied = expectedArgs({
+        editingPostId: null,
+        existingTargetIdByKey: Object.fromEntries(
+          Object.keys(settings).map((id) => [`linkedin:${id}`, `tgt_linkedin_${id}`]),
+        ),
+        mode: "draft",
+        scheduledAt: null,
+        title: "Launch (Copy)",
+      });
+      story.resolve(SavePostCommand.make(copied), { data: { postId: "post_2" }, ok: true });
+      story.resolve(HydrateWorkspaceCommand, {
+        error: null,
+        failedSections: [],
+        loadedSections: [],
+        workspace: live,
+      });
+      const sent = yield* Effect.promise(() =>
+        sentBy(() => savePostRpc({ ...copied, connections })),
+      );
+
+      return {
+        saved: Object.fromEntries(
+          (sent.find(({ tag }) => tag === "CreatePost")?.input.targets ?? []).map((target) => [
+            target.socialAccountId,
+            target.options,
+          ]),
+        ),
+        toast: story.model.toasts.find(({ title }) => title.startsWith("Duplicated")),
+      };
+    }).pipe(Effect.scoped);
+
+  const twoPages = {
+    li_1: { platform: "linkedin", visibility: "public" },
+    li_2: { platform: "linkedin", visibility: "connections" },
+  } satisfies Settings;
+
+  it.effect("duplicates a post for the accounts it had", () =>
+    Effect.gen(function* () {
+      const both = connectionsOf(twoPages);
+      const second = yield* duplicate({ li_2: twoPages.li_2 }, both);
+      assert.deepStrictEqual(second.saved, { li_2: twoPages.li_2 });
+      assert.isUndefined(second.toast?.description);
+
+      assert.deepStrictEqual((yield* duplicate(twoPages, both)).saved, { ...twoPages });
+    }),
+  );
+
+  it.effect("says when a duplicated post loses an account", () =>
+    Effect.gen(function* () {
+      const moved = yield* duplicate({ li_2: twoPages.li_2 }, [connection("li_1")]);
+      assert.deepStrictEqual(moved.saved, { li_1: twoPages.li_2 });
+      assert.match(moved.toast?.description ?? "", /LinkedIn.*Account li_1/u);
+
+      const reduced = yield* duplicate(twoPages, [connection("li_1")]);
+      assert.deepStrictEqual(reduced.saved, { li_1: twoPages.li_1 });
+      assert.match(reduced.toast?.description ?? "", /1 LinkedIn account/u);
+    }),
   );
 });

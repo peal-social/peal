@@ -5,17 +5,22 @@ import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { Command } from "effect/ui";
-import { resolveTargetAccountsForPlatform } from "../../api/DomainRpcClient.ts";
 import type { ComposerDraft } from "../../features/composer/ComposerView.ts";
 import {
   evaluateComposerDraft,
   makeDefaultComposerDraft,
+  targetAccountChanges,
 } from "../../features/composer/ComposerView.ts";
 import {
   compareScheduledOrder,
   defaultPublishDisplayProps,
 } from "../../features/publish/PublishView.ts";
-import { targetOptionsToSave } from "../../state/TargetSettings.ts";
+import {
+  copyTargetIds,
+  resolveTargetAccountsForPlatform,
+  targetIdFor,
+} from "../../state/TargetAccounts.ts";
+import { adoptShownSettings, targetOptionsToSave } from "../../state/TargetSettings.ts";
 import type {
   SampleMediaAsset,
   SamplePost,
@@ -205,13 +210,7 @@ const collectTargetIdByKeyForSavedPost = (
       targetFirstComments,
     );
     for (const accountId of accountIds) {
-      const key = `${platform}:${accountId}`;
-      const preserved = existing?.[key] ?? existing?.[platform];
-      const safeConnectionId = accountId.replaceAll(/[^A-Za-z0-9_-]/gu, "_");
-      result[key] =
-        preserved !== undefined && preserved.trim().length > 0
-          ? preserved.trim()
-          : `tgt_${platform}_${safeConnectionId}`.slice(0, 128);
+      result[`${platform}:${accountId}`] = targetIdFor(platform, accountId, existing);
     }
   }
 
@@ -304,6 +303,19 @@ const hasOtherThreadPlatform = (draft: ComposerDraft): boolean =>
       platform !== "x" &&
       (platformRules[platform].followUps?.kind === "thread" || platform === "threads"),
   );
+
+/** The draft after a change to a network's settings, which accounts without their own now follow. */
+const withSettings = (
+  draft: ComposerDraft,
+  platform: SamplePost["platforms"][number],
+  change: Partial<ComposerDraft>,
+): ComposerDraft => ({
+  ...draft,
+  ...change,
+  ...(draft.loadedSettings !== undefined
+    ? { loadedSettings: adoptShownSettings(platform, draft.loadedSettings) }
+    : {}),
+});
 
 const buildSavePostCommandArgs = (input: {
   readonly altTextByMediaId?: Readonly<Record<string, string>> | undefined;
@@ -730,7 +742,7 @@ export const publishHandlers = {
     { format }: AppMsg<"ChangedComposerInstagramFormat">,
   ) =>
     $.evolve({
-      composerDraft: { ...$.model.composerDraft, instagramFormat: format },
+      composerDraft: withSettings($.model.composerDraft, "instagram", { instagramFormat: format }),
       composerSavedNotice: null,
     }),
 
@@ -773,7 +785,7 @@ export const publishHandlers = {
     { mode }: AppMsg<"ChangedComposerTiktokMode">,
   ) =>
     $.evolve({
-      composerDraft: { ...$.model.composerDraft, tiktokMode: mode },
+      composerDraft: withSettings($.model.composerDraft, "tiktok", { tiktokMode: mode }),
       composerSavedNotice: null,
     }),
 
@@ -782,7 +794,7 @@ export const publishHandlers = {
     { options }: AppMsg<"ChangedComposerTiktokOptions">,
   ) =>
     $.evolve({
-      composerDraft: { ...$.model.composerDraft, tiktokOptions: options },
+      composerDraft: withSettings($.model.composerDraft, "tiktok", { tiktokOptions: options }),
       composerSavedNotice: null,
     }),
 
@@ -809,7 +821,7 @@ export const publishHandlers = {
     { options }: AppMsg<"ChangedComposerYoutubeOptions">,
   ) =>
     $.evolve({
-      composerDraft: { ...$.model.composerDraft, youtubeOptions: options },
+      composerDraft: withSettings($.model.composerDraft, "youtube", { youtubeOptions: options }),
       composerSavedNotice: null,
     }),
 
@@ -976,14 +988,22 @@ export const publishHandlers = {
       canRetry: _canRetry,
       firstCommentSynced: _firstCommentSynced,
       partsSynced: _partsSynced,
-      targetIdByKey: _targetIdByKey,
+      targetIdByKey,
       titleDerived: _titleDerived,
       titleSynced: _titleSynced,
       ...sourceRest
     } = source;
     const copyTitle = `${source.title.slice(0, maxPostTitleLength - 7)} (Copy)`;
+    const copiedTargetIds = copyTargetIds(targetIdByKey);
+    const accountChanges = targetAccountChanges({
+      connections: activeConnections(workspace),
+      platforms: source.platforms,
+      targetFirstComments: source.targetFirstComments,
+      targetIdByKey,
+    });
     const copy: SamplePost = {
       ...sourceRest,
+      ...(copiedTargetIds !== undefined ? { targetIdByKey: copiedTargetIds } : {}),
       failureReason: null,
       id: `post_copy_${String(seq)}`,
       linkedAdCampaignId: null,
@@ -1003,7 +1023,13 @@ export const publishHandlers = {
         ...ws,
         posts: [copy, ...ws.posts],
       })),
-      toasts: appendToast($.model.toasts, seq, `Duplicated "${source.title}" as draft`, "success"),
+      toasts: appendToast(
+        $.model.toasts,
+        seq,
+        `Duplicated "${source.title}" as draft`,
+        accountChanges === undefined ? "success" : "warning",
+        accountChanges,
+      ),
     });
 
     if (isLiveMutating($.model)) {
@@ -1019,6 +1045,7 @@ export const publishHandlers = {
             altTextByMediaId,
             connections: activeConnections(workspace),
             editingPostId: null,
+            existingTargetIdByKey: copy.targetIdByKey,
             firstComment: copy.firstComment,
             instagramFormat: copy.instagramFormat,
             loadedSettings: postToDraft(source).loadedSettings,
@@ -1741,7 +1768,7 @@ export const publishHandlers = {
     const xLinkPostsBlockedOnCloud = isXLinkPostBlocked(xBilling);
 
     if (status !== "draft") {
-      const activeTikTok = resolveActiveTikTokCreatorInfo($.model, workspace);
+      const activeTikTok = resolveActiveTikTokCreatorInfo($.model, workspace, draft);
       const evaluation = evaluateComposerDraft(
         draft,
         workspace.mediaAssets,

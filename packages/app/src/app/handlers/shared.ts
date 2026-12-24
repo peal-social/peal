@@ -34,6 +34,7 @@ import {
   toReviewPart,
   toReviewTarget,
 } from "../../state/ReviewContent.ts";
+import { resolveTargetAccountsForPlatform } from "../../state/TargetAccounts.ts";
 import type {
   SampleMediaAsset,
   SamplePost,
@@ -979,9 +980,18 @@ export const resetTikTokCreatorInfoPatch = {
   composerTikTokCreatorInfoStatus: "idle" as const,
 };
 
+/** The TikTok account the draft goes to, the first one when there are several. */
+const draftTikTokAccountId = (workspace: SampleWorkspace, draft: ComposerDraft): string | null =>
+  resolveTargetAccountsForPlatform(
+    "tiktok",
+    activeConnections(workspace),
+    draft.targetIdByKey,
+    draft.targetFirstComments,
+  ).accountIds[0] ?? null;
+
 /**
- * Resolves the active TikTok creator info strictly scoped to the active workspace's connected
- * TikTok account ID so creator settings can never leak across workspaces or accounts.
+ * Resolves the active TikTok creator info strictly scoped to the TikTok account the draft goes to,
+ * so creator settings can never leak across workspaces or accounts.
  */
 export const resolveActiveTikTokCreatorInfo = (
   model: {
@@ -991,9 +1001,9 @@ export const resolveActiveTikTokCreatorInfo = (
     readonly composerTikTokCreatorInfoStatus: "idle" | "loading" | "loaded" | "error";
   },
   workspace: SampleWorkspace,
+  draft: ComposerDraft,
 ) => {
-  const activeTikTokId =
-    activeConnections(workspace).find((c) => c.platform === "tiktok")?.id ?? null;
+  const activeTikTokId = draftTikTokAccountId(workspace, draft);
   if (activeTikTokId === null || model.composerTikTokCreatorInfoAccountId !== activeTikTokId) {
     return {
       creatorInfo: null,
@@ -1027,17 +1037,17 @@ export const prepareTikTokCreatorInfoForDraft = (
     readonly isLiveOverride?: boolean;
   },
 ) => {
-  const tiktokConn = activeConnections(workspace).find((c) => c.platform === "tiktok");
+  const tiktokAccountId = draftTikTokAccountId(workspace, draft);
   const isLive = options?.isLiveOverride ?? isLiveMutating(model);
 
-  if (!draft.platforms.includes("tiktok") || tiktokConn === undefined || !isLive) {
+  if (!draft.platforms.includes("tiktok") || tiktokAccountId === null || !isLive) {
     return {
       cmd: null,
       patch: resetTikTokCreatorInfoPatch,
     };
   }
 
-  const sameAccount = model.composerTikTokCreatorInfoAccountId === tiktokConn.id;
+  const sameAccount = model.composerTikTokCreatorInfoAccountId === tiktokAccountId;
   if (
     options?.forceReload !== true &&
     sameAccount &&
@@ -1051,7 +1061,7 @@ export const prepareTikTokCreatorInfoForDraft = (
   }
 
   const cmd = LoadTikTokCreatorInfoCommand.make({
-    socialAccountId: tiktokConn.id,
+    socialAccountId: tiktokAccountId,
     workspaceId: workspace.id,
   }).pipe(
     Command.map((res) =>
@@ -1059,7 +1069,7 @@ export const prepareTikTokCreatorInfoForDraft = (
         creatorInfo: res.ok ? res.data.creatorInfo : null,
         error: res.ok ? null : res.error,
         ok: res.ok,
-        socialAccountId: tiktokConn.id,
+        socialAccountId: tiktokAccountId,
         workspaceId: workspace.id,
       }),
     ),
@@ -1069,7 +1079,7 @@ export const prepareTikTokCreatorInfoForDraft = (
     cmd,
     patch: {
       composerTikTokCreatorInfo: null,
-      composerTikTokCreatorInfoAccountId: tiktokConn.id,
+      composerTikTokCreatorInfoAccountId: tiktokAccountId,
       composerTikTokCreatorInfoError: null,
       composerTikTokCreatorInfoStatus: "loading" as const,
     },
@@ -1077,16 +1087,21 @@ export const prepareTikTokCreatorInfoForDraft = (
 };
 
 export const resolveMatchingActiveTikTokAccountId = (
-  model: { readonly isDemoMode: boolean; readonly snapshot: WorkspaceSnapshot },
+  model: {
+    readonly composerDraft: ComposerDraft;
+    readonly isDemoMode: boolean;
+    readonly snapshot: WorkspaceSnapshot;
+  },
   workspaceId: string,
   socialAccountId: string | undefined,
 ): string | null => {
   if (!isTargetWorkspaceActive(model, workspaceId)) {
     return null;
   }
-  const activeTikTokId =
-    activeConnections(activeWorkspaceOf(model.snapshot)).find((conn) => conn.platform === "tiktok")
-      ?.id ?? null;
+  const activeTikTokId = draftTikTokAccountId(
+    activeWorkspaceOf(model.snapshot),
+    model.composerDraft,
+  );
   if (
     activeTikTokId === null ||
     (socialAccountId !== undefined && socialAccountId !== activeTikTokId)
@@ -1997,6 +2012,9 @@ const targetFirstCommentsEqual = (
 };
 
 const isComposerPlatformOptionsDirty = (current: ComposerDraft, baseline: ComposerDraft): boolean =>
+  // Confirming a setting can give it to an account that had none, with the same value on screen.
+  JSON.stringify(current.loadedSettings ?? null) !==
+    JSON.stringify(baseline.loadedSettings ?? null) ||
   current.instagramFormat !== baseline.instagramFormat ||
   current.tiktokMode !== baseline.tiktokMode ||
   JSON.stringify(current.tiktokOptions ?? null) !==

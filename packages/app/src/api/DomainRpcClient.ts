@@ -97,6 +97,7 @@ import {
 } from "../state/PreservedPostParts.ts";
 import type { ReviewContent } from "../state/ReviewContent.ts";
 import { reviewMediaIds, toReviewPart, toReviewTarget } from "../state/ReviewContent.ts";
+import { resolveTargetAccountsForPlatform, targetIdFor } from "../state/TargetAccounts.ts";
 import type { LoadedSettings, TargetOptionsByKey } from "../state/TargetSettings.ts";
 import { targetOptionsToSave } from "../state/TargetSettings.ts";
 import type {
@@ -464,20 +465,25 @@ type DomainPostSummaryEntry = {
 
 type DomainPostsViewRecord = Readonly<Record<string, DomainPostSummaryEntry>>;
 
+/**
+ * What the composer shows of a network's settings comes from the first account there. The copy held
+ * by this browser is used only when the server sent no account, never to fill in for a setting the
+ * account doesn't have: it would show a private video that goes out public.
+ */
 const resolveInstagramFormat = (
   targets: NonNullable<DomainPostSummaryEntry["targets"]>,
   existing: SamplePost | undefined,
 ): SamplePost["instagramFormat"] => {
   const igTarget = targets.find((target) => target.platform === "instagram");
-  if (igTarget?.options?.platform === "instagram") {
-    if (igTarget.options.format === "story") {
-      return "story";
-    }
-    if (existing?.instagramFormat !== "reel") {
-      return "feed";
-    }
+  if (igTarget === undefined) {
+    return existing?.instagramFormat ?? "feed";
   }
-  return existing?.instagramFormat ?? "feed";
+  if (igTarget.options?.platform === "instagram" && igTarget.options.format === "story") {
+    return "story";
+  }
+
+  // Instagram has no `reel` format: a reel is a feed video, and only this browser knows the choice.
+  return existing?.instagramFormat === "reel" ? "reel" : "feed";
 };
 
 const resolveTiktokDeliveryMode = (
@@ -485,32 +491,28 @@ const resolveTiktokDeliveryMode = (
   existing: SamplePost | undefined,
 ): SamplePost["tiktokMode"] => {
   const tiktokTarget = targets.find((target) => target.platform === "tiktok");
-  if (
-    tiktokTarget?.options?.platform === "tiktok" &&
-    tiktokTarget.options.deliveryMode === "draftInbox"
-  ) {
-    return "draftInbox";
+  if (tiktokTarget === undefined) {
+    return existing?.tiktokMode ?? "directPost";
   }
-  return existing?.tiktokMode ?? "directPost";
+
+  return tiktokTarget.options?.platform === "tiktok" &&
+    tiktokTarget.options.deliveryMode === "draftInbox"
+    ? "draftInbox"
+    : "directPost";
 };
 
 const resolveTiktokOptions = (
   targets: NonNullable<DomainPostSummaryEntry["targets"]>,
   existing: SamplePost | undefined,
 ): ComposerTikTokOptions | undefined => {
-  const opts = targets.find((target) => target.platform === "tiktok")?.options;
-  if (opts?.platform !== "tiktok") {
+  const tiktokTarget = targets.find((target) => target.platform === "tiktok");
+  if (tiktokTarget === undefined) {
     return existing?.tiktokOptions;
   }
-
-  const rawPrivacy = opts.privacyLevel;
-  const privacyLevel =
-    rawPrivacy === "PUBLIC_TO_EVERYONE" ||
-    rawPrivacy === "MUTUAL_FOLLOW_FRIENDS" ||
-    rawPrivacy === "FOLLOWER_OF_CREATOR" ||
-    rawPrivacy === "SELF_ONLY"
-      ? rawPrivacy
-      : existing?.tiktokOptions?.privacyLevel;
+  const opts = tiktokTarget.options;
+  if (opts?.platform !== "tiktok") {
+    return undefined;
+  }
 
   const resolved: ComposerTikTokOptions = {
     ...(opts.disableComment !== undefined ? { allowComment: !opts.disableComment } : {}),
@@ -519,32 +521,31 @@ const resolveTiktokOptions = (
     ...(opts.brandContent !== undefined ? { brandContent: opts.brandContent } : {}),
     ...(opts.brandOrganic !== undefined ? { brandOrganic: opts.brandOrganic } : {}),
     ...(opts.commercialContent !== undefined ? { commercialContent: opts.commercialContent } : {}),
-    ...(privacyLevel !== undefined ? { privacyLevel } : {}),
+    ...(opts.privacyLevel !== undefined ? { privacyLevel: opts.privacyLevel } : {}),
   };
 
-  return Object.keys(resolved).length > 0 ? resolved : existing?.tiktokOptions;
+  return Object.keys(resolved).length > 0 ? resolved : undefined;
 };
 
 const resolveYoutubeOptions = (
   targets: NonNullable<DomainPostSummaryEntry["targets"]>,
   existing: SamplePost | undefined,
 ): ComposerYouTubeOptions | undefined => {
-  const opts = targets.find((target) => target.platform === "youtube")?.options;
-  if (opts?.platform !== "youtube") {
+  const youtubeTarget = targets.find((target) => target.platform === "youtube");
+  if (youtubeTarget === undefined) {
     return existing?.youtubeOptions;
   }
-
-  const privacy =
-    opts.privacy === "public" || opts.privacy === "unlisted" || opts.privacy === "private"
-      ? opts.privacy
-      : existing?.youtubeOptions?.privacy;
+  const opts = youtubeTarget.options;
+  if (opts?.platform !== "youtube") {
+    return undefined;
+  }
 
   const resolved: ComposerYouTubeOptions = {
     ...(opts.madeForKids !== undefined ? { madeForKids: opts.madeForKids } : {}),
-    ...(privacy !== undefined ? { privacy } : {}),
+    ...(opts.privacy !== undefined ? { privacy: opts.privacy } : {}),
   };
 
-  return Object.keys(resolved).length > 0 ? resolved : existing?.youtubeOptions;
+  return Object.keys(resolved).length > 0 ? resolved : undefined;
 };
 
 const resolveOptionalPostPlatformOptions = (
@@ -563,8 +564,9 @@ const resolveOptionalPostPlatformOptions = (
 const resolveXOverrides = (
   parts: NonNullable<DomainPostSummaryEntry["parts"]>,
   targets: NonNullable<DomainPostSummaryEntry["targets"]>,
-  existing: SamplePost | undefined,
+  held: SamplePost | undefined,
 ) => {
+  const existing = targets.some((target) => target.platform === "x") ? undefined : held;
   const xOverrideParts = composerXVersion({ parts, targets }) ?? [];
   const xOverrideText = xOverrideParts[0]?.text ?? existing?.xOverrideText ?? "";
   // X publishes only its own parts, so a one-part X version of a thread has no self-reply.
@@ -1725,65 +1727,6 @@ const resolveTargetFirstComment = (
     : undefined;
 };
 
-export const resolveTargetAccountsForPlatform = (
-  platform: SocialPlatform,
-  connections: readonly SampleConnection[],
-  existingTargetIdByKey: Readonly<Record<string, string>> | undefined,
-  targetFirstComments: readonly TargetFirstComment[] | undefined,
-) => {
-  const liveAccountIds = new Set(
-    connections.flatMap((item) => (item.platform === platform ? [item.id] : [])),
-  );
-  const preservedIds: string[] = [];
-  const addIfLive = (id: string) => {
-    const trimmed = id.trim();
-    if (trimmed.length > 0 && liveAccountIds.has(trimmed) && !preservedIds.includes(trimmed)) {
-      preservedIds.push(trimmed);
-    }
-  };
-
-  if (existingTargetIdByKey !== undefined) {
-    const prefix = `${platform}:`;
-    for (const key of Object.keys(existingTargetIdByKey)) {
-      if (key.startsWith(prefix)) {
-        addIfLive(key.slice(prefix.length));
-      }
-    }
-  }
-
-  for (const entry of targetFirstComments ?? []) {
-    if (entry.platform === platform) {
-      addIfLive(entry.socialAccountId);
-    }
-  }
-
-  if (preservedIds.length > 0) {
-    return { accountIds: preservedIds, usedFallbackConnection: false };
-  }
-
-  const fallbackConnection = connections.find((item) => item.platform === platform);
-  return {
-    accountIds: fallbackConnection !== undefined ? [fallbackConnection.id] : [],
-    usedFallbackConnection: fallbackConnection !== undefined,
-  };
-};
-
-const resolveStablePostTargetId = (
-  platform: SocialPlatform,
-  connectionId: string,
-  existingTargetIdByKey: Readonly<Record<string, string>> | undefined,
-): PostTargetId => {
-  const existingTargetId =
-    existingTargetIdByKey?.[`${platform}:${connectionId}`] ?? existingTargetIdByKey?.[platform];
-  if (existingTargetId !== undefined && existingTargetId.trim().length > 0) {
-    return PostTargetId.make(existingTargetId.trim());
-  }
-
-  const safeConnectionId = connectionId.replaceAll(/[^A-Za-z0-9_-]/gu, "_");
-
-  return PostTargetId.make(`tgt_${platform}_${safeConnectionId}`.slice(0, 128));
-};
-
 const resolveTargetOverrideParts = (input: {
   readonly accountId: string;
   readonly altTextField: { readonly altTextByMediaId?: Readonly<Record<string, string>> };
@@ -1896,7 +1839,6 @@ const buildPostPartsAndTargets = (input: {
         targetFirstComment,
         usedFallbackConnection,
       });
-      const targetId = resolveStablePostTargetId(platform, accountId, input.existingTargetIdByKey);
 
       return {
         ...(targetFirstComment !== undefined ? { firstComment: targetFirstComment } : {}),
@@ -1904,7 +1846,7 @@ const buildPostPartsAndTargets = (input: {
         ...(overrideParts !== undefined ? { overrideParts } : {}),
         platform,
         socialAccountId: SocialAccountId.make(accountId),
-        targetId,
+        targetId: PostTargetId.make(targetIdFor(platform, accountId, input.existingTargetIdByKey)),
       };
     });
   });
