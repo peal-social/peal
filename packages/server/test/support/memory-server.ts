@@ -16,6 +16,7 @@ import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import { resolveOncePerTurn } from "../../src/auth/AuthContext.ts";
 import { AuthService, AuthServiceMemory, SessionLive } from "../../src/auth/AuthService.ts";
 import { TokenVaultLive } from "../../src/auth/TokenVault.ts";
 import { makePaymentProviderMemory } from "../../src/billing/StripePaymentProvider.ts";
@@ -49,6 +50,15 @@ export const inAWeek = () => DateTime.formatIso(DateTime.add(DateTime.nowUnsafe(
 export const linkDigestIn = (reply: string): Effect.Effect<string> =>
   sha256Hex(/\/(?:review|connect)\/((?:rev|con)_[0-9a-f]{40})/u.exec(reply)?.[1] ?? "no link");
 
+/** Answers from the request's memo when it can, as the live `AuthService` does. */
+const AuthWithMemo = Layer.effect(
+  AuthService,
+  Effect.map(AuthService, (inner) => ({
+    ...inner,
+    resolveHeaders: resolveOncePerTurn(inner.resolveHeaders),
+  })),
+).pipe(Layer.provide(AuthServiceMemory));
+
 /** The whole server in memory: its HTTP routes, and the services behind them. */
 export const startMemoryServer = (options?: {
   readonly limits?: Partial<RequestLimitValues>;
@@ -64,7 +74,7 @@ export const startMemoryServer = (options?: {
   Effect.gen(function* () {
     const runtime = makePealRuntimeInMemory(options?.runtime);
     const coreInfra = Layer.mergeAll(
-      AuthServiceMemory,
+      AuthWithMemo,
       options?.storeLayer ?? OperationalStoreMemory,
       MailerMemory,
       MediaStorageMemory,

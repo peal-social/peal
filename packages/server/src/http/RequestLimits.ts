@@ -16,6 +16,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
+import { RequestAuthMemo } from "../auth/AuthContext.ts";
 import type { LimitedPath } from "./GuardedPaths.ts";
 import { readBoundedRequestBytes } from "./HttpHelpers.ts";
 import type { RequestCaller } from "./RequestCallers.ts";
@@ -613,14 +614,27 @@ export const makeRequestLimiter = Effect.gen(function* () {
         )
       : 1;
 
+  /**
+   * Runs `app` with nothing remembered about who is asking. The caller was looked up to count the
+   * request, up to a minute ago, and a key revoked since then must not work any more.
+   */
+  const askingAnew = <E, R>(app: App<E, R>): App<E, R> =>
+    Effect.gen(function* () {
+      const memo = yield* RequestAuthMemo;
+      memo?.clear();
+
+      return yield* app;
+    });
+
   /** Answers a request whose body is here once it is its turn. */
   const answerInTurn = <E, R>(
     { caller, path }: LimitedRequestState,
     calls: number,
     app: App<E, R>,
   ): App<E, R> => {
+    const authorized = askingAnew(app);
     if (caller === null) {
-      return app;
+      return authorized;
     }
 
     return holding(
@@ -628,8 +642,8 @@ export const makeRequestLimiter = Effect.gen(function* () {
       "calls",
       calls,
       path === "live"
-        ? openLiveRead(caller, app)
-        : app.pipe(Effect.flatMap((response) => sendWhole(caller, response))),
+        ? openLiveRead(caller, authorized)
+        : authorized.pipe(Effect.flatMap((response) => sendWhole(caller, response))),
       usage.takeCalls(caller, calls),
     );
   };

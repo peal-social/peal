@@ -31,7 +31,6 @@ import * as Layer from "effect/Layer";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
-import * as Result from "effect/Result";
 import * as RpcSchema from "effect/rpc/RpcSchema";
 import { workspaceAccountLimit } from "../billing/AccountLimit.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
@@ -56,7 +55,7 @@ import type {
   SessionRecord,
   VisitorTokenRecord,
 } from "./AuthContext.ts";
-import { AuthService, RequestAuthMemo } from "./AuthContext.ts";
+import { AuthService, RequestAuthMemo, resolveOncePerTurn } from "./AuthContext.ts";
 import { PealBetterAuth } from "./EnterpriseAuth.ts";
 import { MemberDirectoryLive } from "./MemberDirectoryLive.ts";
 import { TokenVault } from "./TokenVault.ts";
@@ -70,9 +69,6 @@ export {
   type SessionRecord,
   type VisitorTokenRecord,
 };
-
-const authMemoKey = (headers: Headers.Headers): string =>
-  `${headers["x-peal-internal-system-token"] ?? ""}\0${headers["x-peal-internal-system-name"] ?? ""}\0${headers["authorization"] ?? ""}\0${headers["x-peal-workspace-id"] ?? ""}\0${headers["x-peal-review-token"] ?? ""}\0${headers["x-peal-connect-token"] ?? ""}\0${headers["cookie"] ?? ""}`;
 
 const API_KEY_TOUCH_INTERVAL_MS = 60_000;
 const MAX_API_KEY_TOUCH_TRACKED = 2048;
@@ -613,36 +609,10 @@ export const AuthServiceLive: Layer.Layer<AuthService, never, OperationalStore |
         },
       );
 
-      const resolveHeaders: AuthServiceShape["resolveHeaders"] = Effect.fn(function* (headers) {
-        const memo = yield* RequestAuthMemo;
-        if (memo === undefined) {
-          return yield* resolveHeadersUncached(headers);
-        }
-
-        const key = authMemoKey(headers);
-        const cached = memo.get(key);
-        if (cached !== undefined) {
-          if (Result.isSuccess(cached)) {
-            return cached.success;
-          }
-
-          return yield* cached.failure;
-        }
-
-        const outcome = yield* resolveHeadersUncached(headers).pipe(Effect.result);
-        memo.set(key, outcome);
-
-        if (Result.isSuccess(outcome)) {
-          return outcome.success;
-        }
-
-        return yield* outcome.failure;
-      });
-
       return {
         ...memory,
         registerApiKey,
-        resolveHeaders,
+        resolveHeaders: resolveOncePerTurn(resolveHeadersUncached),
         revokeApiKey,
       };
     }),

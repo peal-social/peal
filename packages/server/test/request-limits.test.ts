@@ -1,17 +1,22 @@
 import { describe, expect, it } from "@effect/vitest";
+import { ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
+import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
+import { OperationalStore, OperationalStoreMemory } from "../src/db/OperationalStore.ts";
 import { networkOf } from "../src/http/RequestCallers.ts";
 import type { RequestLimitValues } from "../src/http/RequestLimits.ts";
 import { makeRequestLimiter, RequestLimits } from "../src/http/RequestLimits.ts";
 import { MAX_MCP_INITIALIZE_BYTES } from "../src/mcp/McpSessions.ts";
 import { inAWeek, startMemoryServer } from "./support/memory-server.ts";
 
+const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Json));
 const API = "https://api.peal.example";
 const ws = "ws_limits";
 const other = "ws_other";
@@ -311,6 +316,189 @@ describe("the turn of a request", () => {
   );
 });
 
+describe("a key that is revoked before its request runs", () => {
+  /** A server where a key can write posts, and one request at a time gets its turn. */
+  const startWithKey = Effect.gen(function* () {
+    const lookedUp = yield* Deferred.make<void>();
+    const inTheWay = yield* Deferred.make<void>();
+    const server = yield* startServer({
+      limits: { everyone: { ...lots, calls: 1 } },
+      storeLayer: Layer.effect(
+        OperationalStore,
+        Effect.map(OperationalStore, (inner) => ({
+          ...inner,
+          getMediaAsset: () =>
+            Deferred.succeed(lookedUp, undefined).pipe(
+              Effect.andThen(Deferred.await(inTheWay)),
+              Effect.as(null),
+            ),
+        })),
+      ).pipe(Layer.provide(OperationalStoreMemory)),
+    });
+    yield* server.auth.registerApiKey({
+      apiKeyId: ApiKeyId.make("key_1"),
+      revoked: false,
+      role: "editor",
+      scopes: ["workspace:read", "workspace:write"],
+      secret: "leaked",
+      userId: UserId.make("usr_editor"),
+      workspaceId: WorkspaceId.make(ws),
+    });
+    const started = yield* server.send("/api/mcp", "leaked", {
+      body: encodeJson({
+        id: 1,
+        jsonrpc: "2.0",
+        method: "initialize",
+        params: {
+          capabilities: {},
+          clientInfo: { name: "test", version: "1" },
+          protocolVersion: "2025-11-25",
+        },
+      }),
+      headers: { accept: "application/json, text/event-stream" },
+      method: "POST",
+    });
+    yield* textOf(started);
+    const mcpHeaders = {
+      accept: "application/json, text/event-stream",
+      "mcp-session-id": started.headers.get("mcp-session-id") ?? "",
+    };
+    const post = (postId: string, mediaIds: string[] = []) => ({
+      idempotencyKey: postId,
+      parts: [{ mediaIds, text: "Text" }],
+      postId,
+      targets: [{ platform: "linkedin", socialAccountId: "soc_1", targetId: `tgt_${postId}` }],
+      workspaceId: ws,
+    });
+    /** The same command over each way in. */
+    const requests = [
+      {
+        body: encodeJson({ input: post("over_v1") }),
+        headers: {},
+        path: "/v1/CreatePost",
+        postId: "over_v1",
+      },
+      {
+        body: `${encodeJson({
+          _tag: "Request",
+          headers: [],
+          id: "1",
+          payload: { input: post("over_rpc") },
+          tag: "CreatePost",
+        })}\n`,
+        headers: {},
+        path: "/rpc",
+        postId: "over_rpc",
+      },
+      {
+        body: encodeJson({
+          id: 2,
+          jsonrpc: "2.0",
+          method: "tools/call",
+          params: { arguments: { input: post("over_mcp") }, name: "Peal_CreatePost_send" },
+        }),
+        headers: mcpHeaders,
+        path: "/api/mcp",
+        postId: "over_mcp",
+      },
+    ];
+    type Sent = (typeof requests)[number];
+    const send = ({ headers, path }: Sent, body: ReadableStream<Uint8Array> | string) =>
+      Effect.flatMap(server.send(path, "leaked", { body, headers, method: "POST" }), textOf);
+
+    return {
+      ...server,
+      /** Lets go of the request that holds the only turn. */
+      clearTheWay: Deferred.succeed(inTheWay, undefined),
+      /** Takes the only turn, and keeps it. */
+      getInTheWay: Effect.gen(function* () {
+        yield* Effect.forkScoped(
+          server.command(ws, "CreatePost", post("in_the_way", ["med_missing"])),
+          { startImmediately: true },
+        );
+        yield* Deferred.await(lookedUp);
+      }),
+      listed: Effect.flatMap(server.list(ws), textOf),
+      requests,
+      revoke: server.auth.revokeApiKey(WorkspaceId.make(ws), ApiKeyId.make("key_1")),
+      send,
+      sendAll: Effect.forEach(
+        requests,
+        (request) => Effect.forkScoped(send(request, request.body), { startImmediately: true }),
+        { concurrency: 1 },
+      ),
+    };
+  });
+
+  it.live("does nothing with a body that was still arriving", () =>
+    Effect.gen(function* () {
+      const server = yield* startWithKey;
+      const held = yield* Effect.forEach(
+        server.requests,
+        (request) =>
+          Effect.gen(function* () {
+            const bytes = new TextEncoder().encode(request.body);
+            let finish = () => {};
+            const body = new ReadableStream<Uint8Array>({
+              start: (controller) => {
+                controller.enqueue(bytes.slice(0, 5));
+                finish = () => {
+                  controller.enqueue(bytes.slice(5));
+                  controller.close();
+                };
+              },
+            });
+            const answer = yield* Effect.forkScoped(server.send(request, body), {
+              startImmediately: true,
+            });
+
+            return { answer, finish };
+          }),
+        { concurrency: 1 },
+      );
+      yield* Effect.sleep("50 millis");
+      yield* server.revoke;
+      for (const { answer, finish } of held) {
+        finish();
+        const text = yield* Fiber.join(answer);
+        expect(text).toContain("NotSignedIn");
+      }
+      const posts = yield* server.listed;
+      expect(server.requests.filter(({ postId }) => posts.includes(postId))).toEqual([]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("does nothing once its turn comes", () =>
+    Effect.gen(function* () {
+      const server = yield* startWithKey;
+      yield* server.getInTheWay;
+      const waiting = yield* server.sendAll;
+      yield* Effect.sleep("50 millis");
+      expect(waiting.map((answer) => answer.pollUnsafe())).toEqual(waiting.map(() => undefined));
+      yield* server.revoke;
+      yield* server.clearTheWay;
+      for (const answer of waiting) {
+        const text = yield* Fiber.join(answer);
+        expect(text).toContain("NotSignedIn");
+      }
+      const posts = yield* server.listed;
+      expect(server.requests.filter(({ postId }) => posts.includes(postId))).toEqual([]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("works until then, over every way in", () =>
+    Effect.gen(function* () {
+      const server = yield* startWithKey;
+      yield* server.getInTheWay;
+      const waiting = yield* server.sendAll;
+      yield* server.clearTheWay;
+      yield* Effect.forEach(waiting, Fiber.join, { concurrency: 1 });
+      const posts = yield* server.listed;
+      expect(server.requests.filter(({ postId }) => !posts.includes(postId))).toEqual([]);
+    }).pipe(Effect.scoped),
+  );
+});
+
 describe("callers who aren't signed in", () => {
   /** A body that starts, and never ends. */
   const unfinished = (start = "{") =>
@@ -555,7 +743,6 @@ describe("what is counted", () => {
 });
 
 describe("MCP sessions", () => {
-  const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Json));
   const startMcp = (mcpSessions?: Parameters<typeof startServer>[0]) =>
     Effect.gen(function* () {
       const server = yield* startServer(mcpSessions);
