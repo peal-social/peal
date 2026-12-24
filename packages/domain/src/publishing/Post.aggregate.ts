@@ -3,7 +3,7 @@ import { PostId, WorkspaceId } from "@peal/shared/Ids";
 import { TimeZone } from "@peal/shared/TimeZone";
 import type { FinishedWebhookTarget } from "@peal/shared/WebhookEvents";
 import { LiveVerificationState } from "@peal/shared/WebhookEvents";
-import type * as DateTime from "effect/DateTime";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
@@ -101,6 +101,19 @@ export const requireReviewedRevision = (
             "This post changed after you opened it. Check the new version, then decide again.",
         }),
       );
+
+interface PostVersion {
+  readonly revision: number;
+  readonly scheduledAt: DateTime.Utc | null;
+}
+
+/** Whether a post was edited, or scheduled for another time, after the caller read it. */
+export const hasChangedSince = (post: PostVersion, read: PostVersion | undefined): boolean =>
+  read !== undefined &&
+  (read.revision !== post.revision ||
+    (post.scheduledAt === null || read.scheduledAt === null
+      ? post.scheduledAt !== read.scheduledAt
+      : DateTime.toEpochMillis(post.scheduledAt) !== DateTime.toEpochMillis(read.scheduledAt)));
 
 const editableStatuses: ReadonlySet<PostStatus> = new Set([
   "draft",
@@ -647,6 +660,13 @@ export class Post extends Domain.Aggregate("Post", {
       if (targetsYouTube && !isHumanSession && !post.approvedByHuman) {
         return yield* new HumanSessionRequired({
           action: "publish a YouTube post without explicit human approval",
+        });
+      }
+
+      if (actor._tag === "System" && hasChangedSince(post, cmd.read)) {
+        return yield* new PostContentChanged({
+          currentRevision: post.revision,
+          reason: "This post was edited or scheduled for another time after you read it.",
         });
       }
 

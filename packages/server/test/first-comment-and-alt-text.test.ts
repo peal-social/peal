@@ -107,6 +107,7 @@ const makeHarness = (options?: {
   });
 
   const core = Layer.mergeAll(
+    PublicHttpFake(() => ({ body: "{}", status: 200 })),
     AuthServiceMemory,
     OperationalStoreMemory,
     Layer.effect(PlatformStore, makeMemoryPlatformStore),

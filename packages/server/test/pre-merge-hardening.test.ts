@@ -3895,7 +3895,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           "https://acct.r2.cloudflarestorage.com/peal-priv/workspaces/ws_s3_priv/media/med_clip_1/launch.mp4",
         );
         expect(ttPrivateVideoUrl).toContain("X-Amz-Algorithm=AWS4-HMAC-SHA256");
-        expect(ttPrivateVideoUrl).toContain("X-Amz-Expires=900");
+        expect(ttPrivateVideoUrl).toContain("X-Amz-Expires=21600");
         expect(ttPrivateVideoUrl).toContain("X-Amz-Signature=");
 
         const igPrivateUrl = privateRes.igMediaUrls[0] ?? "";
@@ -3903,12 +3903,12 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           "https://acct.r2.cloudflarestorage.com/peal-priv/workspaces/ws_s3_priv/media/med_hero_1/hero.png",
         );
         expect(igPrivateUrl).toContain("X-Amz-Algorithm=AWS4-HMAC-SHA256");
-        expect(igPrivateUrl).toContain("X-Amz-Expires=900");
+        expect(igPrivateUrl).toContain("X-Amz-Expires=21600");
         expect(igPrivateUrl).toContain("X-Amz-Signature=");
 
         const xPrivateFetchUrl = privateRes.fetchedMediaUrls[0] ?? "";
         expect(xPrivateFetchUrl).toContain("X-Amz-Algorithm=AWS4-HMAC-SHA256");
-        expect(xPrivateFetchUrl).toContain("X-Amz-Expires=900");
+        expect(xPrivateFetchUrl).toContain("X-Amz-Expires=21600");
         expect(xPrivateFetchUrl).toContain("X-Amz-Signature=");
 
         // Malicious / non-workspace / traversal / untrimmed keys are neither presigned nor replaced

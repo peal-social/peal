@@ -274,6 +274,7 @@ export class OperationalStoreError extends Schema.TaggedError<
 export interface JobShare {
   /** For all workspaces with a Bluesky account on a server Bluesky does not run, together. */
   readonly independentServers: number;
+  /** For one workspace, or for all the Free workspaces of one person together. */
   readonly perWorkspace: number;
 }
 
@@ -590,8 +591,9 @@ export interface OperationalStoreShape {
     fingerprint: string,
   ) => Effect.Effect<void, OperationalStoreError>;
   /**
-   * Leases due jobs to the caller. Workspaces take turns: each one's oldest job comes before
-   * anyone's second, and jobs that are already running count as turns taken.
+   * Leases due jobs to the caller. Holders (see `getShareHolder`) take turns: each one's oldest job
+   * comes before anyone's second, jobs that are already running count as turns taken, and between
+   * equals the one served least recently is next.
    */
   readonly claimDueJobs: (
     kind: ScheduledJobKind,
@@ -599,6 +601,12 @@ export interface OperationalStoreShape {
     leaseMs?: number,
     share?: JobShare,
   ) => Effect.Effect<readonly ScheduledJobRecord[], OperationalStoreError>;
+  /**
+   * Who a workspace shares its part of the server with. A paid workspace has a part of its own. All
+   * the Free workspaces one person founded have one together, because nothing limits how many of
+   * them there are.
+   */
+  readonly getShareHolder: (workspaceId: string) => Effect.Effect<string, OperationalStoreError>;
   /** Keeps a job that is still running with the worker that claimed it. */
   readonly renewJobLease: (
     workspaceId: string,

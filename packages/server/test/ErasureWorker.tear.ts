@@ -535,7 +535,7 @@ const makeBoundaryLayers = (
       const inner = yield* OperationalStore;
       const wrapped: OperationalStoreShape = {
         ...inner,
-        claimDueJobs: (kind, limit, leaseMs) =>
+        claimDueJobs: (kind, limit, leaseMs, share) =>
           bug === PLANTED_BUG && (kind === "erasure" || kind === "userCleanup")
             ? Effect.gen(function* () {
                 const nowMs = yield* Clock.currentTimeMillis;
@@ -556,7 +556,7 @@ const makeBoundaryLayers = (
                     job.runAtMs <= nowMs,
                 );
                 yield* Effect.yieldNow;
-                const claimed = yield* inner.claimDueJobs(kind, limit, leaseMs);
+                const claimed = yield* inner.claimDueJobs(kind, limit, leaseMs, share);
                 if (claimed.length > 0 || dueBeforeYield.length === 0) {
                   return claimed;
                 }
@@ -567,7 +567,7 @@ const makeBoundaryLayers = (
                   status: "running" as const,
                 }));
               })
-            : inner.claimDueJobs(kind, limit, leaseMs),
+            : inner.claimDueJobs(kind, limit, leaseMs, share),
         deleteUserData: (userId) =>
           Effect.gen(function* () {
             yield* Effect.yieldNow;

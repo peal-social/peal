@@ -78,7 +78,7 @@ import type {
   UploadSessionRecord,
 } from "../db/PlatformStore.ts";
 import { makeMemoryPlatformStore, PlatformStore } from "../db/PlatformStore.ts";
-import { downloadMedia, withIngestSlot } from "../media/MediaIngest.ts";
+import { downloadMedia, maxIngestBytes, withIngestSlot } from "../media/MediaIngest.ts";
 import type { MultipartPlan } from "../media/MediaStorage.ts";
 import {
   makeStorageHttpClient,
@@ -2563,8 +2563,11 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               }
               const opStore = maybeOpStore.value;
               const mediaId = MediaAssetId.make(`med_${randomTokenHex(10)}`);
+              const holder = yield* opStore
+                .getShareHolder(workspaceId)
+                .pipe(Effect.mapError(() => mediaUnavailable("Peal couldn't add the file.")));
               const { byteSize, mimeType, objectKey, publicUrl } = yield* withIngestSlot(
-                workspaceId,
+                holder,
                 Effect.gen(function* () {
                   const file = yield* downloadMedia({
                     expectedMimeType: resolvedMimeType,
@@ -2601,6 +2604,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                     mimeType: file.mimeType,
                   };
                 }),
+                maxIngestBytes(resolvedMimeType),
               ).pipe(
                 Effect.catchTag("MediaIngestBusyError", () =>
                   Effect.fail(

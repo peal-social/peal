@@ -272,17 +272,17 @@ const makeFaultableStoreLayer = (
 
       return {
         ...inner,
-        claimDueJobs: (kind, limit, leaseMs) =>
+        claimDueJobs: (kind, limit, leaseMs, share) =>
           Effect.gen(function* () {
             if (!plantUnfencedLeaseBug || kind !== "liveVerification") {
-              return yield* inner.claimDueJobs(kind, limit, leaseMs);
+              return yield* inner.claimDueJobs(kind, limit, leaseMs, share);
             }
 
             const [before1, before2] = yield* Effect.all(
               [inner.getJob(JOB_1_ID), inner.getJob(JOB_2_ID)],
               { concurrency: 2 },
             );
-            const claimed = yield* inner.claimDueJobs(kind, limit, leaseMs);
+            const claimed = yield* inner.claimDueJobs(kind, limit, leaseMs, share);
             const cache = yield* WorkerStaleJobCache;
 
             for (const job of claimed) {

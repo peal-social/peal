@@ -1,6 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import type * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import { OperationalStore } from "../src/db/OperationalStore.ts";
 import type { FakeHttpReply } from "../src/outbound/PublicHttp.ts";
@@ -189,5 +192,84 @@ describe("media added by URL", () => {
         expect(assets).toEqual([]);
       }).pipe(Effect.provide(server.services));
     }).pipe(Effect.scoped),
+  );
+
+  it.live(
+    "reaches a customer while one person's Free workspaces download from slow servers",
+    () =>
+      Effect.gen(function* () {
+        const finish = yield* Deferred.make<void>();
+        const arrived = yield* Queue.unbounded<true>();
+        const s3 = makeFakeS3();
+        const server = yield* makeMediaServer({
+          config: withS3,
+          outbound: (request) => {
+            const image = { body: PNG_BYTES, status: 200 };
+
+            return (
+              s3.handle(request) ??
+              (request.url.startsWith("https://slow.example.com")
+                ? Queue.offer(arrived, true).pipe(
+                    Effect.andThen(Deferred.await(finish)),
+                    Effect.as(image),
+                  )
+                : image)
+            );
+          },
+        });
+        yield* Effect.gen(function* () {
+          const store = yield* OperationalStore;
+          const prepare = (sourceUrl: string, workspaceId: string, owner: string) =>
+            Effect.gen(function* () {
+              const { apiKey, ownerId, wsId } = yield* seedWorkspaceWithKey({
+                owner,
+                scopes: ["workspace:read", "workspace:write"],
+                workspaceId,
+              });
+              yield* store.upsertMembership({
+                email: "owner@peal.example",
+                mfaEnabled: false,
+                name: "Owner",
+                role: "owner",
+                userId: ownerId,
+                workspaceId: wsId,
+              });
+              yield* store.upsertWorkspaceBilling({
+                billingEnabled: true,
+                byoXAppConfigured: false,
+                stripeCustomerId: null,
+                stripeSubscriptionId: null,
+                tier: "free",
+                workspaceId: wsId,
+              });
+
+              return {
+                send: server.request("POST", "/v1/media/from-url", apiKey, {
+                  fileName: "clip.png",
+                  sourceUrl,
+                }),
+              };
+            });
+
+          const slow = yield* Effect.forEach(
+            [1, 2, 3, 4],
+            (index) =>
+              prepare(
+                "https://slow.example.com/a.png",
+                `ws_slow_${String(index)}`,
+                "usr_slow",
+              ).pipe(Effect.flatMap(({ send }) => Effect.forkScoped(send))),
+            { concurrency: 1 },
+          );
+          yield* Queue.take(arrived);
+          const customer = yield* prepare(SOURCE, "ws_url_customer", "usr_customer");
+          const answer = yield* customer.send;
+          expect(answer.status).toBe(200);
+
+          yield* Deferred.succeed(finish, undefined);
+          yield* Effect.forEach(slow, Fiber.join, { concurrency: 1 });
+        }).pipe(Effect.provide(server.services));
+      }).pipe(Effect.scoped),
+    20_000,
   );
 });

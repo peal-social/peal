@@ -236,6 +236,17 @@ export const pealMailAllowances = pgTable(
   (table) => [primaryKey({ columns: [table.allowanceKey, table.dayStart] })],
 );
 
+/** When each workspace last had a job of each kind claimed, so the one served least recently is next. */
+export const pealJobTurns = pgTable(
+  "peal_job_turns",
+  {
+    kind: text("kind").notNull(),
+    servedAt: timestamp("served_at", { withTimezone: true }).notNull(),
+    workspaceId: text("workspace_id").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.kind, table.workspaceId] })],
+);
+
 /** The Stripe webhook events that were processed to their end, so a repeated one is skipped. */
 export const pealStripeEvents = pgTable("peal_stripe_events", {
   eventId: text("event_id").primaryKey(),

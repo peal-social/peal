@@ -34,11 +34,14 @@ import { SocialAdapterError, SocialAdapterRegistry } from "../src/adapters/socia
 import { AuthService, AuthServiceMemory, SessionLive } from "../src/auth/AuthService.ts";
 import { TokenVault, TokenVaultLive, encryptSecret } from "../src/auth/TokenVault.ts";
 import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
+import type { ServerConfig } from "../src/config/ServerConfig.ts";
 import { ServerConfigTest } from "../src/config/ServerConfig.ts";
 import { OperationalStore, OperationalStoreMemory } from "../src/db/OperationalStore.ts";
 import { DEFAULT_JOB_LEASE_MS } from "../src/db/OperationalStoreTypes.ts";
 import { Mailer, MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
 import { MediaStorageMemory } from "../src/media/MediaStorage.ts";
+import type { PublicHttp } from "../src/outbound/PublicHttp.ts";
+import { PublicHttpFake } from "../src/outbound/PublicHttp.ts";
 import { makeAdExecutorMemory, makePealRuntimeInMemory } from "../src/runtime/PealRuntime.ts";
 import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
@@ -199,6 +202,8 @@ type AppServices =
   | SocialAdapterRegistry
   | AuthService
   | Mailer
+  | PublicHttp
+  | ServerConfig
   | typeof PealApi.Client.Identifier;
 
 interface WorkerApp {
@@ -807,6 +812,7 @@ const workerHost = host<WorkerApp, Act, typeof ReplySchema.Type, Snap>({
     const baseInfra = Layer.mergeAll(
       sched.runtime.layer,
       Logger.layer([]),
+      PublicHttpFake(() => ({ body: "{}", status: 200 })),
       ServerConfigTest({
         billingEnabled: false,
         encryptionKey: Redacted.make(TEST_ENCRYPTION_KEY),

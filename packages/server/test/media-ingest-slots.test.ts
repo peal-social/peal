@@ -76,4 +76,21 @@ describe("download slots for media added by URL", () => {
       yield* Effect.forEach(held, Fiber.join, { concurrency: 1 });
     }),
   );
+
+  it.effect("lets more small files than large ones arrive at the same time", () =>
+    Effect.gen(function* () {
+      const finish = yield* Deferred.make<void>();
+      const held = yield* Effect.forEach(
+        Array.from({ length: 6 }, (_, index) => `ws_small_${String(index)}`),
+        (workspaceId) =>
+          withIngestSlot(workspaceId, Deferred.await(finish), 1024).pipe(Effect.forkChild),
+        { concurrency: 1 },
+      );
+      yield* Effect.yieldNow;
+      const quick = yield* withIngestSlot("ws_quick_small", Effect.succeed("done"));
+      expect(quick).toBe("done");
+      yield* Deferred.succeed(finish, undefined);
+      yield* Effect.forEach(held, Fiber.join, { concurrency: 1 });
+    }),
+  );
 });

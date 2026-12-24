@@ -7,7 +7,11 @@ import * as TestClock from "effect/testing/TestClock";
 import { AuthService, AuthServiceMemory, SessionLive } from "../src/auth/AuthService.ts";
 import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
 import { ServerConfigTest } from "../src/config/ServerConfig.ts";
-import { OperationalStore, OperationalStoreMemory } from "../src/db/OperationalStore.ts";
+import {
+  OperationalStore,
+  OperationalStoreError,
+  OperationalStoreMemory,
+} from "../src/db/OperationalStore.ts";
 import { PlatformStore, PlatformStoreMemory } from "../src/db/PlatformStore.ts";
 import { PealServerRoutes } from "../src/http/PealHttpServer.ts";
 import { MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
@@ -217,6 +221,61 @@ test("a delivery id is logged only once retries are over, and it can then be rep
     // The replay succeeds, so there is nothing left to send again.
     expect(await deliver(200)).toMatchObject({ delivered: 1 });
     expect(logged.pop()).toBeNull();
+  } finally {
+    await dispose();
+  }
+});
+
+test("a delivery waits and can be replayed when its endpoint couldn't be read or opened", async () => {
+  const workspaceId = WorkspaceId.make(`ws_${"0".repeat(32)}`);
+  const { dispose, opStore, platformStore } = await Effect.runPromise(makeHarness(workspaceId));
+  let sent = 0;
+  let isDatabaseAway = true;
+  let nowMs = Date.UTC(2027, 0, 1);
+  const deliver = () => {
+    nowMs += 24 * 60 * 60 * 1000;
+
+    return Effect.runPromise(
+      TestClock.setTime(nowMs).pipe(
+        Effect.andThen(runWebhookDeliveryOnce(10)),
+        Effect.provide([
+          TestClock.layer(),
+          Layer.succeed(OperationalStore, {
+            ...opStore,
+            listActiveWebhookEndpoints: (...args) =>
+              isDatabaseAway
+                ? Effect.fail(new OperationalStoreError({ reason: "the connection was cut" }))
+                : opStore.listActiveWebhookEndpoints(...args),
+          }),
+          Layer.succeed(PlatformStore, platformStore),
+          PublicHttpFake(() => {
+            sent += 1;
+
+            return { body: "", status: 200 };
+          }),
+        ]),
+      ),
+    );
+  };
+
+  try {
+    const [jobId, job] = webhookJob(workspaceId, "post_1766500000000_12", "seq_5");
+    await Effect.runPromise(enqueueJobOnce(opStore, jobId, job));
+    expect(await deliver()).toMatchObject({ failed: 0, retried: 1 });
+    isDatabaseAway = false;
+    expect(await deliver()).toMatchObject({ delivered: 1 });
+    expect(sent).toBe(1);
+
+    // When every attempt fails that way, the delivery is kept for a replay.
+    isDatabaseAway = true;
+    const [lostId, lost] = webhookJob(workspaceId, "post_1766500000000_13", "seq_6");
+    await Effect.runPromise(enqueueJobOnce(opStore, lostId, lost));
+    for (let attempt = 1; attempt < WEBHOOK_MAX_ATTEMPTS; attempt += 1) {
+      expect(await deliver()).toMatchObject({ quarantined: 0, retried: 1 });
+    }
+    expect(await deliver()).toMatchObject({ quarantined: 1, retried: 0 });
+    const kept = await Effect.runPromise(platformStore.listWebhookDlq(workspaceId));
+    expect(kept).toMatchObject([{ endpointId: ENDPOINT_ID, eventId: lostId.id }]);
   } finally {
     await dispose();
   }

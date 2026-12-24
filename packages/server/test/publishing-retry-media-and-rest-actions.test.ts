@@ -58,6 +58,7 @@ import { syncDomainCommandPayload } from "../src/http/DomainSync.ts";
 import { PealServerRoutes } from "../src/http/PealHttpServer.ts";
 import { MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
 import { MediaStorageMemory, resolveMediaPublicUrl } from "../src/media/MediaStorage.ts";
+import { PublicHttpFake } from "../src/outbound/PublicHttp.ts";
 import { makeAdExecutorMemory, makePealRuntimeInMemory } from "../src/runtime/PealRuntime.ts";
 import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { publishJobId } from "../src/workers/JobIds.ts";
@@ -167,6 +168,7 @@ const makeHarness = (options?: {
   const platformStoreLayer = Layer.effect(PlatformStore, makeMemoryPlatformStore);
 
   const core = Layer.mergeAll(
+    PublicHttpFake(() => ({ body: "{}", status: 200 })),
     AuthServiceMemory,
     storeLayer,
     platformStoreLayer,

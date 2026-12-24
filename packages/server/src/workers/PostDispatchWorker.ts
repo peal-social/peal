@@ -29,9 +29,9 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
-import * as Queue from "effect/Queue";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import { MAX_SOCIAL_MEDIA_BYTES } from "../adapters/social/MediaFetch.ts";
 import type { SocialAdapterErrorKind } from "../adapters/social/SocialAdapter.ts";
 import { SocialAdapterRegistry } from "../adapters/social/SocialAdapter.ts";
 import { AuthService } from "../auth/AuthService.ts";
@@ -49,7 +49,9 @@ import { DEFAULT_JOB_LEASE_MS } from "../db/OperationalStoreTypes.ts";
 import { canPostFirstComment, isXTokenBilledToServer } from "../http/oauth/descriptors.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { takeOwnerMail } from "../mail/UserMail.ts";
+import { mediaMemory } from "../media/MediaMemory.ts";
 import { MediaStorage, resolveMediaDeliveryUrl } from "../media/MediaStorage.ts";
+import type { PublicHttp } from "../outbound/PublicHttp.ts";
 import { isIndependentBlueskyServer } from "../shared/BlueskyServers.ts";
 import { compositeKey } from "../shared/CompositeKey.ts";
 import type { JobId } from "./JobIds.ts";
@@ -60,6 +62,8 @@ import {
   publishJobId,
   webhookJobId,
 } from "./JobIds.ts";
+import { runInSlots } from "./JobSlots.ts";
+import { renewSocialLogin } from "./TokenHealthWorker.ts";
 import { WEBHOOK_MAX_ATTEMPTS, WebhookDeliveryPayloadSchema } from "./WebhookDeliveryWorker.ts";
 import { enqueueWorkspaceWebhookEvent } from "./WebhookEmitter.ts";
 import {
@@ -81,7 +85,8 @@ export const PAUSED_ACCOUNT_REASON =
 const LIVE_VERIFICATION_DELAY_MS = 5 * 60 * 1000;
 const LIVE_VERIFICATION_MAX_ATTEMPTS = 6;
 const MAX_WEBHOOK_OCCURRENCE_SCAN = 1000;
-const PRIVATE_MEDIA_PRESIGN_TTL_SECONDS = 900;
+/** Long enough for a post to many accounts, which send a large file one after the other. */
+const PRIVATE_MEDIA_PRESIGN_TTL_SECONDS = 6 * 60 * 60;
 const MAX_POST_DISPATCH_BACKOFF_MS = 30 * 60 * 1000;
 const RECORD_OUTCOME_BACKOFF_MS = [50, 150] as const;
 
@@ -1593,6 +1598,11 @@ const startPublishing = (input: {
   readonly parsed: PublishJobPayload;
   readonly peal: typeof PealApi.Client.Service;
   readonly postSummary: typeof PostSummary.Type | undefined;
+  readonly retryOrFailJob: (
+    job: ScheduledJobRecord,
+    reason: string,
+    warning: string,
+  ) => Effect.Effect<void>;
   readonly store: OperationalStore["Service"];
 }): Effect.Effect<boolean> =>
   Effect.gen(function* () {
@@ -1601,6 +1611,9 @@ const startPublishing = (input: {
       .StartPostPublishing(
         new StartPostPublishing({
           postId: PostId.make(parsed.postId),
+          ...(postSummary !== undefined && parsed.targets === undefined
+            ? { read: { revision: postSummary.revision, scheduledAt: postSummary.scheduledAt } }
+            : {}),
           workspaceId: WorkspaceId.make(parsed.workspaceId),
         }),
         { headers },
@@ -1610,6 +1623,14 @@ const startPublishing = (input: {
     if (Result.isFailure(startResult)) {
       // Respect domain rejections such as YouTube human-approval requirement, edit-to-draft, or cancellation.
       const errTag = startResult.failure._tag;
+      if (errTag === "PostContentChanged") {
+        yield* input.retryOrFailJob(
+          job,
+          "The post changed while publishing was about to start",
+          "Failed to put back the publishPost job of a post that changed",
+        );
+        return false;
+      }
       if (errTag === "HumanSessionRequired") {
         yield* store
           .failJob(
@@ -1677,50 +1698,33 @@ const PUBLISH_SLOTS = 4;
  */
 const PUBLISH_JOB_SHARE: JobShare = { independentServers: 2, perWorkspace: 2 };
 
-/** How often free slots look for posts that became due while others are still running. */
-const REFILL_INTERVAL = "15 seconds";
-
 /** After this long, a post no longer starts on accounts whose server Bluesky doesn't run. */
 const INDEPENDENT_SERVER_POST_BUDGET_MS = 10 * 60 * 1000;
 const SLOW_SERVER_REASON =
   "The server that hosts this Bluesky account was too slow, so Peal didn't send the post to it.";
 
-/**
- * Runs jobs until none is due and none is running, and gives a slot to the next job once free.
- * A job stays leased while it runs, because a post to many accounts can outlast one lease.
- */
-const runInSlots = <R>(input: {
-  readonly claim: (limit: number) => Effect.Effect<readonly ScheduledJobRecord[], never, R>;
-  readonly renewLease: (job: ScheduledJobRecord) => Effect.Effect<void>;
-  readonly run: (job: ScheduledJobRecord) => Effect.Effect<void, never, R>;
-}): Effect.Effect<void, never, R> =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const finished = yield* Queue.unbounded<true>();
-      let running = 0;
+/** A login that ends within this time is renewed before the post goes out. */
+const LOGIN_NEEDED_FOR_MS = 5 * 60 * 1000;
+const LOGIN_NOT_RENEWED_REASON =
+  "Peal couldn't renew this account's access because the network didn't answer. Schedule the post again.";
 
-      while (true) {
-        const free = PUBLISH_SLOTS - running;
-        const jobs = free > 0 ? yield* input.claim(free) : [];
-        for (const job of jobs) {
-          running += 1;
-          const keepLease = input
-            .renewLease(job)
-            .pipe(Effect.delay(DEFAULT_JOB_LEASE_MS / 5), Effect.forever);
-          yield* Effect.raceFirst(input.run(job), keepLease).pipe(
-            Effect.ensuring(Queue.offer(finished, true)),
-            Effect.forkScoped,
-          );
-        }
-        if (running === 0) {
-          return;
-        }
+/** Networks that get the file itself from Peal, and not only its address. */
+const FILE_UPLOAD_PLATFORMS: ReadonlySet<SocialPlatform> = new Set([
+  "bluesky",
+  "linkedin",
+  "tiktok",
+  "x",
+  "youtube",
+]);
 
-        const done = yield* Queue.take(finished).pipe(Effect.timeoutOption(REFILL_INTERVAL));
-        running -= Option.isSome(done) ? 1 : 0;
-      }
-    }),
-  );
+/** How much media a target may hold in memory while it goes out. A file of unknown size counts whole. */
+const mediaBytesOf = (target: ResolvedPublishTarget): number =>
+  FILE_UPLOAD_PLATFORMS.has(target.platform)
+    ? target.media.reduce(
+        (sum, { byteSize = 0 }) => sum + (byteSize > 0 ? byteSize : MAX_SOCIAL_MEDIA_BYTES),
+        0,
+      )
+    : 0;
 
 /**
  * Claims due `publishPost` jobs from `OperationalStore`, verifies authoritative post status,
@@ -1739,6 +1743,8 @@ export const runPostDispatchOnce = (
   | TokenVault
   | SocialAdapterRegistry
   | AuthService
+  | PublicHttp
+  | ServerConfig
   | typeof PealApi.Client.Identifier
 > =>
   Effect.gen(function* () {
@@ -1968,16 +1974,6 @@ export const runPostDispatchOnce = (
 
     yield* runInSlots({
       claim: (limit) => Effect.andThen(settleExpired, claimJobs(limit)),
-      renewLease: (job) =>
-        store.renewJobLease(job.workspaceId, job.id, job.attempts).pipe(
-          catchAndWarnWorkerFailure({
-            entityId: job.id,
-            message: "Failed to renew the lease of a running publishPost job",
-            operation: "renew_job_lease",
-            worker: "post-dispatch",
-            workspaceId: job.workspaceId,
-          }),
-        ),
       run: (job) =>
         Effect.gen(function* () {
           const startedMs = yield* Clock.currentTimeMillis;
@@ -2056,9 +2052,28 @@ export const runPostDispatchOnce = (
             workspaceId,
           });
 
-          if (!(yield* startPublishing({ headers, job, parsed, peal, postSummary, store }))) {
+          const hasStarted = yield* startPublishing({
+            headers,
+            job,
+            parsed,
+            peal,
+            postSummary,
+            retryOrFailJob,
+            store,
+          });
+          if (!hasStarted) {
             return;
           }
+          const holder = yield* store.getShareHolder(job.workspaceId).pipe(
+            orElseWarnWorkerFailure({
+              entityId: job.id,
+              fallback: () => job.workspaceId,
+              message: "Failed to load who shares the media memory of a publishPost job",
+              operation: "get_share_holder",
+              worker: "post-dispatch",
+              workspaceId: job.workspaceId,
+            }),
+          );
 
           interface DeferredTargetFailure {
             readonly countInSummary: boolean;
@@ -2355,12 +2370,27 @@ export const runPostDispatchOnce = (
                     }),
                   );
 
-                const storedCredResult = yield* vault
+                const loadCredential = vault
                   .getSocialCredential(target.socialAccountId, {
                     platform: target.platform,
                     workspaceId: parsed.workspaceId,
                   })
                   .pipe(Effect.result);
+                const firstCredResult = yield* loadCredential;
+                const neededUntilMs = (yield* Clock.currentTimeMillis) + LOGIN_NEEDED_FOR_MS;
+                const hasLapsed =
+                  Result.isSuccess(firstCredResult) &&
+                  firstCredResult.success.paused !== true &&
+                  firstCredResult.success.expiresAtMs !== null &&
+                  firstCredResult.success.expiresAtMs <= neededUntilMs;
+                const renewal = hasLapsed
+                  ? yield* renewSocialLogin({
+                      accountRefId: target.socialAccountId,
+                      headers,
+                      neededForMs: LOGIN_NEEDED_FOR_MS,
+                    })
+                  : "notNeeded";
+                const storedCredResult = hasLapsed ? yield* loadCredential : firstCredResult;
 
                 if (Result.isFailure(storedCredResult)) {
                   const credError = storedCredResult.failure;
@@ -2443,6 +2473,34 @@ export const runPostDispatchOnce = (
                   deferredFailures.push({
                     countInSummary: true,
                     failureReason: PAUSED_ACCOUNT_REASON,
+                    platform: target.platform,
+                    postPreview: target.text,
+                    status: "failed",
+                    targetId,
+                    targetIdRaw: target.targetId,
+                    unconfirmed: false,
+                  });
+                  return;
+                }
+
+                // The network couldn't be asked for a new token, which says nothing about the login.
+                const credentialNowMs = yield* Clock.currentTimeMillis;
+                if (
+                  renewal === "unavailable" &&
+                  storedCred.expiresAtMs !== null &&
+                  storedCred.expiresAtMs <= credentialNowMs
+                ) {
+                  yield* releasePublishLocks(
+                    "Failed to release publish fingerprint after a login couldn't be renewed",
+                  );
+                  if (job.attempts < job.maxAttempts) {
+                    hadTransientError = true;
+                    lastTransientReason = LOGIN_NOT_RENEWED_REASON;
+                    return;
+                  }
+                  deferredFailures.push({
+                    countInSummary: true,
+                    failureReason: LOGIN_NOT_RENEWED_REASON,
                     platform: target.platform,
                     postPreview: target.text,
                     status: "failed",
@@ -2877,6 +2935,7 @@ export const runPostDispatchOnce = (
                   worker: "post-dispatch",
                   workspaceId: parsed.workspaceId,
                 }),
+                mediaMemory.withShare(`publish:${holder}`, mediaBytesOf(target)),
               );
             },
             { concurrency: 4 },
@@ -3019,6 +3078,8 @@ export const runPostDispatchOnce = (
             workspaceId: job.workspaceId,
           }),
         ),
+      slots: PUBLISH_SLOTS,
+      worker: "post-dispatch",
     });
 
     return {

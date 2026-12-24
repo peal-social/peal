@@ -488,7 +488,7 @@ const runTokenHealthOncePreFix = (): Effect.Effect<TokenHealthRunSummary, never,
                 if (Result.isFailure(refreshResult)) {
                   const code = refreshResult.failure.code;
 
-                  return code === "http_error" || code === "invalid_response"
+                  return ["http_error", "invalid_response", "unavailable"].includes(code)
                     ? ("failed" as const)
                     : ("not_attempted" as const);
                 }
@@ -608,7 +608,7 @@ const runTokenHealthOncePreFix = (): Effect.Effect<TokenHealthRunSummary, never,
               if (Result.isFailure(refreshResult)) {
                 const code = refreshResult.failure.code;
 
-                return code === "http_error" || code === "invalid_response"
+                return ["http_error", "invalid_response", "unavailable"].includes(code)
                   ? ("failed" as const)
                   : ("not_attempted" as const);
               }
