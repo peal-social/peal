@@ -1,14 +1,19 @@
 import { describe, expect, it } from "@effect/vitest";
 import {
+  ConnectAdAccount,
   ConnectSocialAccount,
   CreatePost,
   CreateWorkspace,
+  DisconnectAdAccount,
+  DisconnectSocialAccount,
   MarkMediaReady,
   PealApi,
   ReserveMediaUpload,
   SchedulePost,
 } from "@peal/domain";
+import type { AdNetwork } from "@peal/shared/Ads";
 import {
+  AdAccountId,
   MediaAssetId,
   PostId,
   PostTargetId,
@@ -16,6 +21,7 @@ import {
   UserId,
   WorkspaceId,
 } from "@peal/shared/Ids";
+import type { SocialPlatform } from "@peal/shared/Platforms";
 import { validateTikTokDisclosures } from "@peal/shared/PostText";
 import { TimeZone } from "@peal/shared/TimeZone";
 import * as Clock from "effect/Clock";
@@ -52,7 +58,6 @@ import {
 } from "../src/db/OperationalStore.ts";
 import { PlatformStoreMemory } from "../src/db/PlatformStore.ts";
 import { BillingRoutes, computeFrenchWithdrawalDeadlineMs } from "../src/http/BillingRoutes.ts";
-import { syncDomainCommandPayload } from "../src/http/DomainSync.ts";
 import { AD_OAUTH_DESCRIPTORS, canPostFirstComment } from "../src/http/oauth/descriptors.ts";
 import { resolveAdAccountProfile, resolveSocialProfile } from "../src/http/oauth/profiles.ts";
 import {
@@ -78,6 +83,7 @@ import {
   buildCapabilitiesFromConfig,
 } from "../src/telemetry/PostHogService.ts";
 import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
+import { publishJobId } from "../src/workers/JobIds.ts";
 import {
   PublishDispatcherLive,
   computeXCrossAccountFingerprint,
@@ -311,7 +317,11 @@ describe("Platform compliance backend regressions", () => {
           return { body: "{}", status: 200 };
         });
 
-        const adapter = makeBlueskyAdapter(publicHttp.client);
+        const adapter = makeBlueskyAdapter({
+          apiClient: publicHttp.client,
+          mediaClient: publicHttp.client,
+          uploadClient: publicHttp.client,
+        });
         yield* adapter.publish({
           credentials: {
             accessToken: Redacted.make("bsky_jwt"),
@@ -551,9 +561,8 @@ describe("Platform compliance backend regressions", () => {
         tiktokAdsAppSecret: Option.some(Redacted.make("tt_ads_secret_1")),
         tiktokClientKey: Option.some("tt_org_key_1"),
         tiktokClientSecret: Option.some(Redacted.make("tt_org_secret_1")),
-        // Intentionally omit global X credentials so BYO X App credentials must be loaded to revoke
-        xClientId: Option.none(),
-        xClientSecret: Option.none(),
+        xClientId: Option.some("x_peal_client_id"),
+        xClientSecret: Option.some(Redacted.make("x_peal_client_secret")),
       });
       const base = Layer.mergeAll(
         configLayer,
@@ -591,7 +600,56 @@ describe("Platform compliance backend regressions", () => {
 
       return Effect.gen(function* () {
         const vault = yield* TokenVault;
-        const workspaceId = "ws_sync_revoke_1";
+        const auth = yield* AuthService;
+        const peal = yield* PealApi.Client;
+        const workspaceId = WorkspaceId.make("ws_sync_revoke_1");
+
+        /** Commits the disconnection of an account whose credential, if any, is in the vault. */
+        const disconnectSocialAccount = Effect.fn(function* (id: string, platform: SocialPlatform) {
+          const socialAccountId = SocialAccountId.make(id);
+          const headers = yield* auth.internalSystemHeaders("test");
+          yield* peal.ConnectSocialAccount(
+            new ConnectSocialAccount({
+              displayName: id,
+              externalAccountId: `ext_${id}`,
+              handle: `@${id}`,
+              loginKind: null,
+              platform,
+              socialAccountId,
+              tokenExpiresAt: null,
+              vaultRef: `vault_${id}`,
+              workspaceId,
+            }),
+            { headers },
+          );
+          yield* peal.DisconnectSocialAccount(
+            new DisconnectSocialAccount({ socialAccountId, workspaceId }),
+            { headers },
+          );
+          const left = yield* vault.getSocialCredential(id, { workspaceId }).pipe(Effect.option);
+          expect(Option.isNone(left)).toBe(true);
+        });
+        const disconnectAdAccount = Effect.fn(function* (id: string, network: AdNetwork) {
+          const adAccountId = AdAccountId.make(id);
+          const headers = yield* auth.internalSystemHeaders("test");
+          yield* peal.ConnectAdAccount(
+            new ConnectAdAccount({
+              adAccountId,
+              defaultAttributionWindow: "7d_click",
+              displayName: id,
+              externalAccountId: `ext_${id}`,
+              network,
+              vaultRef: `vault_${id}`,
+              workspaceId,
+            }),
+            { headers },
+          );
+          yield* peal.DisconnectAdAccount(new DisconnectAdAccount({ adAccountId, workspaceId }), {
+            headers,
+          });
+          const left = yield* vault.getAdCredential(id, { workspaceId }).pipe(Effect.option);
+          expect(Option.isNone(left)).toBe(true);
+        });
 
         yield* vault.storeByoXAppCredentials({
           clientId: "byo_x_client_id",
@@ -614,10 +672,7 @@ describe("Platform compliance backend regressions", () => {
           workspaceId,
           xAnalyticsOptIn: false,
         });
-        yield* syncDomainCommandPayload({
-          commandName: "DisconnectSocialAccount",
-          payload: { socialAccountId: "soc_yt_1", workspaceId },
-        });
+        yield* disconnectSocialAccount("soc_yt_1", "youtube");
         expect(calls).toHaveLength(1);
         expect(calls[0]?.url).toBe("https://oauth2.googleapis.com/revoke");
         expect(calls[0]?.body).toContain("token=yt_refresh_1");
@@ -637,10 +692,7 @@ describe("Platform compliance backend regressions", () => {
           workspaceId,
           xAnalyticsOptIn: false,
         });
-        yield* syncDomainCommandPayload({
-          commandName: "DisconnectSocialAccount",
-          payload: { socialAccountId: "soc_tt_1", workspaceId },
-        });
+        yield* disconnectSocialAccount("soc_tt_1", "tiktok");
         expect(calls).toHaveLength(2);
         expect(calls[1]?.url).toBe("https://open.tiktokapis.com/v2/oauth/revoke/");
         expect(calls[1]?.body).toContain("token=tt_org_tok_1");
@@ -660,16 +712,43 @@ describe("Platform compliance backend regressions", () => {
           workspaceId,
           xAnalyticsOptIn: false,
         });
-        yield* syncDomainCommandPayload({
-          commandName: "DisconnectSocialAccount",
-          payload: { socialAccountId: "soc_x_1", workspaceId },
-        });
+        yield* disconnectSocialAccount("soc_x_1", "x");
         expect(calls).toHaveLength(3);
         expect(calls[2]?.url).toBe("https://api.x.com/2/oauth2/revoke");
         expect(calls[2]?.auth).toBe(
           `Basic ${Buffer.from("byo_x_client_id:byo_x_client_secret", "utf8").toString("base64")}`,
         );
         expect(calls[2]?.body).toContain("token=x_refresh_1");
+
+        // X only accepts a revocation from the app that issued the token.
+        const basicAuth = (credentials: string) =>
+          `Basic ${Buffer.from(credentials, "utf8").toString("base64")}`;
+        for (const [oauthClientId, authorization] of [
+          ["x_peal_client_id", basicAuth("x_peal_client_id:x_peal_client_secret")],
+          ["byo_x_client_id", basicAuth("byo_x_client_id:byo_x_client_secret")],
+          ["x_app_no_longer_saved", null],
+        ] as const) {
+          const accountRefId = `soc_of_${oauthClientId}`;
+          yield* vault.storeSocialCredential({
+            accountRefId,
+            credentials: {
+              accessToken: Redacted.make("x_access"),
+              externalAccountId: `user_${oauthClientId}`,
+              handle: "@x_issued",
+            },
+            expiresAtMs: null,
+            oauthClientId,
+            platform: "x",
+            refreshToken: Redacted.make("x_refresh"),
+            scopes: "tweet.write",
+            workspaceId,
+            xAnalyticsOptIn: false,
+          });
+          const before = calls.length;
+          yield* disconnectSocialAccount(accountRefId, "x");
+          const sent = calls.splice(before).map((call) => call.auth);
+          expect(sent).toEqual(authorization === null ? [] : [authorization]);
+        }
 
         // 4. DisconnectSocialAccount: LinkedIn & missing vault credential -> 0 upstream revoke calls
         yield* vault.storeSocialCredential({
@@ -686,14 +765,8 @@ describe("Platform compliance backend regressions", () => {
           workspaceId,
           xAnalyticsOptIn: false,
         });
-        yield* syncDomainCommandPayload({
-          commandName: "DisconnectSocialAccount",
-          payload: { socialAccountId: "soc_li_1", workspaceId },
-        });
-        yield* syncDomainCommandPayload({
-          commandName: "DisconnectSocialAccount",
-          payload: { socialAccountId: "soc_missing_1", workspaceId },
-        });
+        yield* disconnectSocialAccount("soc_li_1", "linkedin");
+        yield* disconnectSocialAccount("soc_missing_1", "youtube");
         expect(calls).toHaveLength(3);
 
         // 5. DisconnectAdAccount: Google Ads with refreshToken -> revokes refreshToken
@@ -709,10 +782,7 @@ describe("Platform compliance backend regressions", () => {
           refreshToken: Redacted.make("gads_refresh_1"),
           workspaceId,
         });
-        yield* syncDomainCommandPayload({
-          commandName: "DisconnectAdAccount",
-          payload: { adAccountId: "ad_g_1", workspaceId },
-        });
+        yield* disconnectAdAccount("ad_g_1", "google");
         expect(calls).toHaveLength(4);
         expect(calls[3]?.url).toBe("https://oauth2.googleapis.com/revoke");
         expect(calls[3]?.body).toContain("token=gads_refresh_1");
@@ -730,10 +800,7 @@ describe("Platform compliance backend regressions", () => {
           refreshToken: null,
           workspaceId,
         });
-        yield* syncDomainCommandPayload({
-          commandName: "DisconnectAdAccount",
-          payload: { adAccountId: "ad_g_2", workspaceId },
-        });
+        yield* disconnectAdAccount("ad_g_2", "google");
         expect(calls).toHaveLength(5);
         expect(calls[4]?.url).toBe("https://oauth2.googleapis.com/revoke");
         expect(calls[4]?.body).toContain("token=gads_access_only_2");
@@ -751,10 +818,7 @@ describe("Platform compliance backend regressions", () => {
           refreshToken: null,
           workspaceId,
         });
-        yield* syncDomainCommandPayload({
-          commandName: "DisconnectAdAccount",
-          payload: { adAccountId: "ad_tt_1", workspaceId },
-        });
+        yield* disconnectAdAccount("ad_tt_1", "tiktok");
         expect(calls).toHaveLength(6);
         expect(calls[5]?.url).toContain("business-api.tiktok.com");
         expect(calls[5]?.body).toContain("tt_ads_tok_1");
@@ -772,14 +836,8 @@ describe("Platform compliance backend regressions", () => {
           refreshToken: null,
           workspaceId,
         });
-        yield* syncDomainCommandPayload({
-          commandName: "DisconnectAdAccount",
-          payload: { adAccountId: "ad_meta_1", workspaceId },
-        });
-        yield* syncDomainCommandPayload({
-          commandName: "DisconnectAdAccount",
-          payload: { adAccountId: "ad_missing_1", workspaceId },
-        });
+        yield* disconnectAdAccount("ad_meta_1", "meta");
+        yield* disconnectAdAccount("ad_missing_1", "google");
         expect(calls).toHaveLength(6);
       }).pipe(Effect.provide(fullLayer));
     },
@@ -1092,7 +1150,7 @@ describe("Platform compliance backend regressions", () => {
               }),
               { headers: ownerHeaders },
             );
-            const jobId = `pub_${wsId}_${input.postId}`;
+            const jobId = publishJobId(wsId, input.postId).id;
             yield* runtime.control.drain;
             let job = yield* store.getJob(jobId);
             for (let attempt = 0; attempt < 50 && job === null; attempt += 1) {
@@ -1232,14 +1290,14 @@ describe("Platform compliance backend regressions", () => {
 
         // Re-arm and run attempt 2 (2 < 3) -> transient retry
         const now2 = yield* Clock.currentTimeMillis;
-        yield* store.failJob(errPost.jobId, "re-arm attempt 2", now2 - 1_000);
+        yield* store.failJob(wsId, errPost.jobId, "re-arm attempt 2", now2 - 1_000);
         const attempt2 = yield* runPostDispatchOnce(10);
         expect(attempt2.retriedJobs).toBe(1);
         expect(attempt2.failedTargets).toBe(0);
 
         // Re-arm and run final attempt 3 (3 === 3) -> fails target permanently
         const now3 = yield* Clock.currentTimeMillis;
-        yield* store.failJob(errPost.jobId, "re-arm attempt 3", now3 - 1_000);
+        yield* store.failJob(wsId, errPost.jobId, "re-arm attempt 3", now3 - 1_000);
         const attempt3 = yield* runPostDispatchOnce(10);
         expect(attempt3.retriedJobs).toBe(0);
         expect(attempt3.failedTargets).toBe(1);
@@ -1915,12 +1973,12 @@ describe("Platform compliance backend regressions", () => {
                 }
                 return baseStore.recordAuditEvent(entry);
               },
-              upsertWorkspaceBilling: (snapshot) => {
+              updateWorkspaceBilling: (snapshot) => {
                 if (snapshot.tier === "free" && failStoreOnce) {
                   failStoreOnce = false;
                   return Effect.fail(new OperationalStoreError({ reason: "transient DB error" }));
                 }
-                return baseStore.upsertWorkspaceBilling(snapshot);
+                return baseStore.updateWorkspaceBilling(snapshot);
               },
             })),
           ).pipe(Layer.provide(OperationalStoreMemory));
@@ -2342,7 +2400,7 @@ describe("Platform compliance backend regressions", () => {
                 handler(
                   new Request(`https://api.peal.example/api/billing/${wsId}/withdraw`, {
                     body: JSON.stringify({
-                      consumerEmail: "not-an-email",
+                      consumerEmail: "claire@example.com,dana@example.com",
                       consumerName: "Claire Martin",
                     }),
                     headers: {

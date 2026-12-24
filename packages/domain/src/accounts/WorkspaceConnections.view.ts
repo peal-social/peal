@@ -1,12 +1,14 @@
 import * as Domain from "@alchemy.run/domain";
 import { ProfileId, WorkspaceId } from "@peal/shared/Ids";
 import { SocialLoginKind, SocialPlatform } from "@peal/shared/Platforms";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import { requireWorkspaceAccess } from "../shared/Authorization.ts";
 import { Forbidden } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
+import { maxOpenConnectLinks, withoutOldest } from "../shared/WorkspaceListLimits.ts";
 import { ConnectLink } from "./ConnectLink.aggregate.ts";
 import { SocialAccount } from "./SocialAccount.aggregate.ts";
 import { ConnectionStatus } from "./SocialAccount.command.ts";
@@ -36,6 +38,12 @@ export const WorkspaceConnectionsViewState = Schema.Struct({
   connections: Schema.Record(Schema.String, ConnectionSummary),
 });
 
+/** Whether someone can still connect an account through the link. */
+export const isOpenConnectLink = (
+  link: Pick<typeof ConnectLinkSummary.Type, "expiresAt" | "maxUses" | "uses">,
+  now: DateTime.Utc,
+): boolean => link.uses < link.maxUses && DateTime.isGreaterThan(link.expiresAt, now);
+
 const setPaused = (
   view: typeof WorkspaceConnectionsViewState.Type,
   socialAccountId: string,
@@ -52,6 +60,7 @@ const setPaused = (
 };
 
 export class WorkspaceConnections extends Domain.View("WorkspaceConnections", {
+  events: [],
   evolve: {
     AccountMarkedNeedsReconnect: (view, event) => {
       const existing = view.connections[event.socialAccountId];
@@ -66,17 +75,21 @@ export class WorkspaceConnections extends Domain.View("WorkspaceConnections", {
             },
           };
     },
-    ConnectLinkCreated: (view, event) => ({
+    ConnectLinkCreated: (view, event, { at }) => ({
       ...view,
-      connectLinks: {
-        ...view.connectLinks,
-        [event.connectLinkId]: {
-          expiresAt: event.expiresAt,
-          label: event.label,
-          maxUses: event.maxUses,
-          uses: 0,
+      connectLinks: withoutOldest(
+        {
+          ...view.connectLinks,
+          [event.connectLinkId]: {
+            expiresAt: event.expiresAt,
+            label: event.label,
+            maxUses: event.maxUses,
+            uses: 0,
+          },
         },
-      },
+        maxOpenConnectLinks,
+        (link) => !isOpenConnectLink(link, at),
+      ),
     }),
     ConnectLinkRevoked: (view, event) => ({
       ...view,

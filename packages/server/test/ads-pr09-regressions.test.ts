@@ -33,6 +33,7 @@ import {
 } from "../src/runtime/PealRuntime.ts";
 import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { syncWorkspaceMetricsOnce } from "../src/workers/MetricsSyncWorker.ts";
+import { syncIdleAdAccount, waitForCurrentBudget } from "./support/adBudget.ts";
 
 const makeStubHttpClient = (
   handler: (
@@ -61,6 +62,13 @@ const makeStubHttpClient = (
       );
     }),
   );
+
+const activeXCampaign = (id: string) => ({
+  activity_end_time: "2026-12-21T15:00:00Z",
+  activity_start_time: "2026-12-01T00:00:00Z",
+  entity_id: id,
+  placements: ["ALL_ON_TWITTER"],
+});
 
 const ChangeSheetEnvelope = Schema.Struct({
   data: Schema.Struct({
@@ -726,6 +734,13 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
           },
         };
       }
+      if (parsed.pathname.endsWith("/active_entities")) {
+        return {
+          body: {
+            data: Array.from({ length: 25 }, (_, idx) => activeXCampaign(`xc_${String(idx + 1)}`)),
+          },
+        };
+      }
       if (parsed.pathname.includes("/stats/accounts/")) {
         if (failXStats) {
           return { body: { errors: [{ message: "Internal error" }] }, status: 500 };
@@ -802,6 +817,72 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
       }).pipe(Effect.provide(TestClock.layer())),
     );
     expect(Result.isFailure(xStatsErr)).toBe(true);
+  });
+
+  test("X Ads counts what a deleted campaign spent this month, and leaves out deleted ones that spent nothing", async () => {
+    const campaigns = [
+      { deleted: false, id: "xc_live", name: "Live" },
+      { deleted: true, id: "xc_deleted", name: "Deleted" },
+      { deleted: true, id: "xc_deleted_last_year", name: "Old" },
+    ];
+    const client = makeStubHttpClient((url) => {
+      const { pathname, searchParams } = new URL(url);
+      if (pathname.endsWith("/campaigns")) {
+        const withDeleted = searchParams.get("with_deleted") === "true";
+
+        return {
+          body: {
+            data: campaigns.filter((camp) => withDeleted || !camp.deleted),
+            next_cursor: null,
+          },
+        };
+      }
+      if (pathname.endsWith("/active_entities")) {
+        return { body: { data: campaigns.map((camp) => activeXCampaign(camp.id)) } };
+      }
+
+      return {
+        body: {
+          data: (searchParams.get("entity_ids") ?? "").split(",").map((id) => ({
+            id,
+            id_data: [
+              {
+                metrics: {
+                  billing: {
+                    billed_charge_local_micro: id === "xc_deleted_last_year" ? null : [7_000_000],
+                  },
+                  engagement: { clicks: null, impressions: null },
+                },
+              },
+            ],
+          })),
+        },
+      };
+    });
+    const rows = await Effect.runPromise(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(Date.UTC(2026, 11, 3, 12));
+
+        return yield* makeXAdsAdapter(client, {
+          consumerKey: "ck_x",
+          consumerSecret: "cs_x",
+          enabled: true,
+        }).fetchCampaignSnapshots({
+          attributionWindow: "7d_click",
+          conversionAction: "purchase",
+          credentials: {
+            accessToken: Redacted.make("tok_x:sec_x"),
+            currency: "USD",
+            externalAccountId: "18ce54d4x5t",
+          },
+        });
+      }).pipe(Effect.provide(TestClock.layer())),
+    );
+
+    expect(rows.map((row) => [row.externalCampaignId, row.spendUsdCents])).toEqual([
+      ["xc_live", 700],
+      ["xc_deleted", 700],
+    ]);
   });
 
   test("D14: TikTok Ads and X Ads refuse resuming a paused campaign whose live daily budget exceeds the approved cap", async () => {
@@ -1179,7 +1260,7 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
     const wsId = WorkspaceId.make("ws_rest_sync");
     const ownerId = UserId.make("usr_rest_owner");
 
-    const { dispose, handler, mailer, runtime } = await Effect.runPromise(
+    const { dispose, handler, mailer, runtime, runtimeWithAuth } = await Effect.runPromise(
       Effect.gen(function* () {
         const auth = yield* AuthService;
         const platformStore = yield* PlatformStore;
@@ -1224,7 +1305,7 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
 
         const payments = makePaymentProviderMemory();
         const dispatcher = makePublishDispatcherMemory();
-        const executor = makeAdExecutorMemory();
+        const executor = makeAdExecutorMemory({ currentDailyBudgetCents: 1_000 });
         const runtimeObj = makePealRuntimeInMemory();
 
         const infra = Layer.mergeAll(
@@ -1259,6 +1340,7 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
           handler: web.handler,
           mailer: mailerSvc,
           runtime: runtimeObj,
+          runtimeWithAuth,
         };
       }).pipe(
         Effect.provide([
@@ -1313,6 +1395,11 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
         }),
       );
       expect(connRes.status).toBe(200);
+      await Effect.runPromise(
+        syncIdleAdAccount(wsId, AdAccountId.make("ad_sync_1")).pipe(
+          Effect.provide(runtimeWithAuth),
+        ),
+      );
 
       // Mismatched currency in PATCH /v1/ads/accounts/ad_sync_1 must be rejected with 400
       const wrongCurrencySafety = await handler(
@@ -1404,11 +1491,22 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
 
       const approverApprove = await handler(
         new Request(`https://api.peal.example/v1/ads/change-sheets/${sheetId}/approve`, {
-          headers: { authorization: "Bearer sess_sync_approver" },
+          body: JSON.stringify({ expectedDailyBudgetMinorUnits: 1_100 }),
+          headers: {
+            authorization: "Bearer sess_sync_approver",
+            "content-type": "application/json",
+          },
           method: "POST",
         }),
       );
       expect(approverApprove.status).toBe(403);
+
+      // Peal reads the campaign's live budget before an owner can approve a change to it
+      await waitForCurrentBudget(
+        handler,
+        `https://api.peal.example/v1/ads/change-sheets/${sheetId}`,
+        "peal_sk_sync_agent",
+      );
 
       // 5. Owner approves in the web app (/v1/ApproveAdChange) -> REST GET reflects live domain status!
       const appApproveRes = await handler(
@@ -1416,6 +1514,7 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
           body: JSON.stringify({
             input: {
               adAccountId: "ad_sync_1",
+              expectedDailyBudgetCents: 1_100,
               proposalId: sheetId,
               workspaceId: wsId,
             },
@@ -1451,7 +1550,8 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
       // Subsequent REST approve MUST fail with 409 CONFLICT (no double approval / state drift!)
       const dupApprove = await handler(
         new Request(`https://api.peal.example/v1/ads/change-sheets/${sheetId}/approve`, {
-          headers: { authorization: "Bearer sess_sync_owner" },
+          body: JSON.stringify({ expectedDailyBudgetMinorUnits: 1_100 }),
+          headers: { authorization: "Bearer sess_sync_owner", "content-type": "application/json" },
           method: "POST",
         }),
       );

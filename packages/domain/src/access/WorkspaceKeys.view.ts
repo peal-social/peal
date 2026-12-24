@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import { WorkspaceId } from "@peal/shared/Ids";
 import { ApiScope } from "@peal/shared/Roles";
+import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
@@ -28,6 +29,7 @@ export const WorkspaceKeysViewState = Schema.Struct({
 });
 
 export class WorkspaceKeys extends Domain.View("WorkspaceKeys", {
+  events: [],
   evolve: {
     ApiKeyIssued: (view, event) => ({
       ...view,
@@ -36,7 +38,7 @@ export class WorkspaceKeys extends Domain.View("WorkspaceKeys", {
         [event.apiKeyId]: {
           label: event.label,
           prefix: event.prefix,
-          scopes: event.scopes,
+          scopes: Array.dedupe(event.scopes),
         },
       },
     }),
@@ -51,7 +53,7 @@ export class WorkspaceKeys extends Domain.View("WorkspaceKeys", {
         [event.consentId]: {
           clientId: event.clientId,
           clientName: event.clientName,
-          scopes: event.scopes,
+          scopes: Array.dedupe(event.scopes),
         },
       },
     }),

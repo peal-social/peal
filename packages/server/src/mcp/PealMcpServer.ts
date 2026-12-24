@@ -9,6 +9,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { INTERNAL_DOMAIN_SYNC_HEADER, RequestDomainSyncId } from "../http/DomainSync.ts";
 import { stripTrailingSlashes } from "../shared/ServerHelpers.ts";
+import { MAX_MCP_SESSIONS } from "./McpSessions.ts";
 
 /** Path of the Remote MCP protected resource. */
 export const MCP_RESOURCE_PATH = "/api/mcp";
@@ -82,6 +83,8 @@ export const PealMcpToolsLayer = DomainAi.toMcp(PealApi, {
 export const PealMcpHttpLayer = PealMcpToolsLayer.pipe(
   Layer.provide(
     McpServer.layerHttp({
+      allowSessionTermination: true,
+      maxSessions: MAX_MCP_SESSIONS,
       name: "peal",
       path: MCP_RESOURCE_PATH,
       protocols: [McpProtocol.v2025_11_25],

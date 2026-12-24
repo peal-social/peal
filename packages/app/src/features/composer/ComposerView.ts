@@ -39,6 +39,9 @@ import {
 } from "../../app/ScheduleTime.ts";
 import type { PreservedPostPart } from "../../state/PreservedPostParts.ts";
 import { platformVersionSummary, PreservedPostParts } from "../../state/PreservedPostParts.ts";
+import { toReviewTarget } from "../../state/ReviewContent.ts";
+import { resolveTargetAccountsForPlatform } from "../../state/TargetAccounts.ts";
+import { firstLoadedOptions, keptOptions, LoadedSettings } from "../../state/TargetSettings.ts";
 import type { SampleConnection, SampleMediaAsset } from "../../state/WorkspaceData.ts";
 import {
   ComposerTikTokOptions,
@@ -49,12 +52,26 @@ import {
   formatFirstCommentLines,
   hasDistinctOrSubsetTargetComments,
 } from "../publish/FirstCommentDisplay.ts";
+import type { ReviewMediaItem } from "../review/PostVersions.ts";
+import {
+  renderMediaAttachment,
+  renderOwnVersion,
+  reviewTargetLabel,
+} from "../review/PostVersions.ts";
 
 export const ComposerDraft = Schema.Struct({
+  /**
+   * The alt text of the files the post was saved with, empty for none, so saving leaves it as it
+   * is. A file that isn't in here takes its alt text from the media library.
+   */
+  altTextByMediaId: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  /** Set while the post is approved: scheduling it without a change publishes this revision. */
+  approvedRevision: Schema.optional(Schema.Int),
   dayOfWeek: Schema.Literals(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]),
   editingPostId: Schema.NullOr(Schema.String),
   firstComment: Schema.String,
   instagramFormat: Schema.Literals(["feed", "reel", "story"]),
+  loadedSettings: Schema.optional(LoadedSettings),
   mediaIds: Schema.Array(Schema.String),
   pendingPostId: Schema.optional(Schema.NullOr(Schema.String)),
   platforms: Schema.Array(
@@ -243,6 +260,33 @@ const resolveSelectedMedia = (
   return mediaAssets.filter((asset) => selectedIds.has(asset.id));
 };
 
+/** The files a person can attach or remove. An attached file that was deleted stays removable. */
+const listComposerMedia = (
+  mediaIds: readonly string[],
+  mediaAssets: readonly SampleMediaAsset[],
+): readonly { readonly detail: string; readonly id: string; readonly name: string }[] => {
+  const listedIds = new Set(mediaAssets.map((asset) => asset.id));
+
+  return [
+    ...mediaIds.flatMap((id) =>
+      listedIds.has(id)
+        ? []
+        : [
+            {
+              detail: "Deleted, or too old for this list. Remove it if you can't save the post.",
+              id,
+              name: "File not in this list",
+            },
+          ],
+    ),
+    ...mediaAssets.map((asset) => ({
+      detail: `${formatMediaType(asset.contentType)} · ${asset.dimensions}`,
+      id: asset.id,
+      name: asset.filename,
+    })),
+  ];
+};
+
 const toMediaValidationInputs = (
   assets: readonly SampleMediaAsset[],
   altTextByMediaId?: Readonly<Record<string, string>>,
@@ -375,6 +419,108 @@ const formatOwnVersionNotice = (
       : "They were set through the API or MCP. Changes to the text or media here do not apply to them.",
     title: `${joined} have their own versions`,
   };
+};
+
+/** The accounts a draft was written for that can't publish, and what happens on their networks. */
+export const targetAccountChanges = (input: {
+  readonly connections: readonly SampleConnection[];
+  readonly platforms: readonly SocialPlatform[];
+  readonly targetFirstComments?: readonly TargetFirstComment[] | undefined;
+  readonly targetIdByKey?: Readonly<Record<string, string>> | undefined;
+}): string | undefined => {
+  const changes = input.platforms.flatMap((platform) => {
+    const { accountIds, targetedIds, usedFallbackConnection } = resolveTargetAccountsForPlatform(
+      platform,
+      input.connections,
+      input.targetIdByKey,
+      input.targetFirstComments,
+    );
+    const missing = targetedIds.filter((id) => !accountIds.includes(id)).length;
+    if (missing === 0) {
+      return [];
+    }
+
+    const { label } = socialPlatformMeta[platform];
+    const lost = `${String(missing)} ${label} ${missing === 1 ? "account" : "accounts"} can't publish`;
+    const replacement = input.connections.find((item) => item.id === accountIds[0]);
+
+    return [
+      usedFallbackConnection && replacement !== undefined
+        ? `${lost}, so the ${label} post goes to ${replacement.name} instead.`
+        : `${lost} and won't get this post.`,
+    ];
+  });
+
+  return changes.length > 0 ? changes.join(" ") : undefined;
+};
+
+const describeSettings = (
+  platform: SocialPlatform,
+  options: Readonly<Record<string, unknown>>,
+): string =>
+  toReviewTarget({ options, platform })
+    .settings.map(({ label, value }) => `${label} ${value}`)
+    .join(", ");
+
+/** Names every setting that goes out differently from what the composer shows. */
+const formatKeptSettingsNotice = (
+  draft: ComposerDraft,
+  connections: readonly SampleConnection[],
+): { readonly body: string; readonly title: string } | null => {
+  const loaded = draft.loadedSettings;
+  if (loaded === undefined) {
+    return null;
+  }
+
+  const accounts = draft.platforms.flatMap((platform) => {
+    const { accountIds, targetedIds, usedFallbackConnection } = resolveTargetAccountsForPlatform(
+      platform,
+      connections,
+      draft.targetIdByKey,
+      draft.targetFirstComments,
+    );
+    // An account that replaces the post's own ones takes the settings of the first of them.
+    const sourceIds = usedFallbackConnection ? targetedIds.slice(0, 1) : accountIds;
+
+    return sourceIds.map((sourceId, idx) => {
+      const { chosen, defaults } = keptOptions(`${platform}:${sourceId}`, loaded);
+      const account = connections.find((item) => item.id === accountIds[idx]);
+      const name = `${socialPlatformMeta[platform].label}${account !== undefined ? ` (${account.name})` : ""}`;
+
+      return {
+        chosen: describeSettings(platform, chosen),
+        defaults: describeSettings(
+          platform,
+          Record.map(defaults, (value) => value ?? "not set"),
+        ),
+        name,
+      };
+    });
+  });
+  const chosen = accounts.flatMap((item) =>
+    item.chosen.length > 0 ? [`${item.name}: ${item.chosen}.`] : [],
+  );
+  const defaults = accounts.flatMap((item) =>
+    item.defaults.length > 0
+      ? [`Not set for ${item.name}, so the default applies: ${item.defaults}.`]
+      : [],
+  );
+
+  return chosen.length + defaults.length === 0
+    ? null
+    : {
+        body: [
+          ...chosen,
+          ...(chosen.length > 0
+            ? ["They were set through the API or MCP. Changes here do not apply to them."]
+            : []),
+          ...defaults,
+          ...(defaults.length > 0
+            ? ["Pick a setting for that network here to use what you see on it too."]
+            : []),
+        ].join(" "),
+        title: "Some network settings are kept",
+      };
 };
 
 interface PlatformValidationVariant {
@@ -591,6 +737,40 @@ const renderPreviewTrailingParts = <M>(
       );
   });
 
+/** The versions of the previewed network that the preview itself doesn't show. */
+const renderOtherVersions = <M>(
+  h: Html.H<M>,
+  input: {
+    readonly connections: readonly SampleConnection[];
+    readonly mediaAssets: readonly SampleMediaAsset[];
+    readonly platform: SocialPlatform;
+    readonly versions: ReturnType<typeof platformVersionSummary>["ownVersions"];
+  },
+) => {
+  const mediaById = new Map<string, ReviewMediaItem>(
+    input.mediaAssets.map((asset) => [asset.id, { ...asset, fileName: asset.filename }]),
+  );
+
+  return input.versions.map((version) => {
+    const handle = input.connections.find((item) => item.id === version.accountId)?.handle;
+    const label = reviewTargetLabel({
+      accountId: version.accountId,
+      ...(handle !== undefined ? { accountLabel: handle } : {}),
+      platform: input.platform,
+    });
+
+    return renderOwnVersion(h, {
+      heading: `Own version for ${label}`,
+      keyPrefix: `preview-own-${version.accountId}`,
+      network: socialPlatformMeta[input.platform].label,
+      parts: version.parts,
+      renderMedia: (mediaId, key, altText) =>
+        renderMediaAttachment(h, mediaId, mediaById.get(mediaId), key, altText),
+      shared: [],
+    });
+  });
+};
+
 const formatCheckCountLabel = (count: number): string =>
   count === 1 ? "1 check" : `${String(count)} checks`;
 
@@ -733,7 +913,9 @@ const buildDraftValidationTargetOptions = (
     return buildYouTubeValidationTargetOptions(draft);
   }
 
-  return undefined;
+  return draft.loadedSettings !== undefined
+    ? firstLoadedOptions(platform, draft.loadedSettings)
+    : undefined;
 };
 
 const findSelectedVideoDurationMs = (
@@ -1096,6 +1278,8 @@ const renderTikTokCreatorStatusCallout = <M>(
 const renderTikTokDirectPostPanel = <M>(
   h: Html.H<M>,
   input: {
+    /** The account the post goes to, not just the first one connected. */
+    readonly accountId: string | undefined;
     readonly connections: readonly SampleConnection[];
     readonly creatorInfo: TikTokCreatorInfo | null;
     readonly creatorInfoError?: string | null;
@@ -1116,7 +1300,7 @@ const renderTikTokDirectPostPanel = <M>(
     onUpdateTikTok,
     tiktokOptions,
   } = input;
-  const tiktokConn = connections.find((conn) => conn.platform === "tiktok");
+  const tiktokConn = connections.find((conn) => conn.id === input.accountId);
   const creatorLabel =
     creatorInfo?.creatorNickname ??
     creatorInfo?.creatorUsername ??
@@ -1177,7 +1361,7 @@ export const evaluateComposerDraft = (
   context?: ComposerEvaluationContext,
 ) => {
   const selectedMedia = resolveSelectedMedia(draft.mediaIds, mediaAssets);
-  const selectedMediaInputs = toMediaValidationInputs(selectedMedia);
+  const selectedMediaInputs = toMediaValidationInputs(selectedMedia, draft.altTextByMediaId);
   const hasSelectedVideo = hasVideoAsset(selectedMedia);
   const xSelected = draft.platforms.includes("x");
   const xSummary = xSelected ? platformSummaryOf(draft, "x", connections) : null;
@@ -1449,6 +1633,7 @@ export const ComposerView = <M>(
           : {}),
       },
     );
+  const composerMedia = listComposerMedia(draft.mediaIds, options.mediaAssets);
   const checkCount = Math.max(1, issueCount + (xLinkBlocked ? 1 : 0));
   const connectedPlatforms = new Set(options.connections.map((item) => item.platform));
 
@@ -1505,6 +1690,8 @@ export const ComposerView = <M>(
   const selfReplyLabel = `Self-reply (2/${String(2 + sharedTrailingCount)})`;
   const preservedPartsNotice = formatPreservedPartsNotice(draft.preservedParts);
   const ownVersionNotice = formatOwnVersionNotice(draft, options.connections);
+  const keptSettingsNotice = formatKeptSettingsNotice(draft, options.connections);
+  const accountChanges = targetAccountChanges({ connections: options.connections, ...draft });
   const {
     firstCommentLines,
     hasPerTargetFirstComments,
@@ -1733,6 +1920,20 @@ export const ComposerView = <M>(
               title: ownVersionNotice.title,
               tone: "info",
             }),
+          accountChanges !== undefined &&
+            PealCallout(h, {
+              body: accountChanges,
+              key: "composer-account-changes",
+              title: "Check the accounts of this post",
+              tone: "warning",
+            }),
+          keptSettingsNotice !== null &&
+            PealCallout(h, {
+              body: keptSettingsNotice.body,
+              key: "composer-kept-settings",
+              title: keptSettingsNotice.title,
+              tone: "info",
+            }),
         ),
       (instagramSelected || tiktokSelected || youtubeSelected) &&
         PealCard(h, {
@@ -1778,6 +1979,12 @@ export const ComposerView = <M>(
                   draft.tiktokMode === "directPost" &&
                     options.onChangeTiktokOptions !== undefined &&
                     renderTikTokDirectPostPanel(h, {
+                      accountId: resolveTargetAccountsForPlatform(
+                        "tiktok",
+                        options.connections,
+                        draft.targetIdByKey,
+                        draft.targetFirstComments,
+                      ).accountIds[0],
                       connections: options.connections,
                       creatorInfo: options.tiktokCreatorInfo ?? null,
                       ...(options.tiktokCreatorInfoError !== undefined
@@ -1960,6 +2167,16 @@ export const ComposerView = <M>(
                   })
                 : []),
             ),
+          ...(activePreviewPlatform !== null && previewSummary !== null
+            ? renderOtherVersions(h, {
+                connections: options.connections,
+                mediaAssets: options.mediaAssets,
+                platform: activePreviewPlatform,
+                versions: previewSummary.ownVersions.filter(
+                  (version) => version !== previewOwnVersion,
+                ),
+              })
+            : []),
         ],
         title: "Live preview",
       }),
@@ -2008,9 +2225,9 @@ export const ComposerView = <M>(
             h.p
               .class("text-xs text-muted-foreground")
               .children("No media yet. Upload files in Media first."),
-          options.mediaAssets.length > 0 &&
+          composerMedia.length > 0 &&
             h.div.class("space-y-2").children(
-              options.mediaAssets.map((asset) => {
+              composerMedia.map((asset) => {
                 const attached = draft.mediaIds.includes(asset.id);
 
                 return h.button
@@ -2032,10 +2249,10 @@ export const ComposerView = <M>(
                     h.div
                       .class("min-w-0")
                       .children(
-                        h.p.class("truncate font-medium").children(asset.filename),
+                        h.p.class("truncate font-medium").children(asset.name),
                         h.p
                           .class("text-[11px] text-gray-500 dark:text-obsidian-400")
-                          .children(`${formatMediaType(asset.contentType)} · ${asset.dimensions}`),
+                          .children(asset.detail),
                       ),
                     PealBadge(h, {
                       label: attached ? "Attached" : "Attach",

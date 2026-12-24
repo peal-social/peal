@@ -29,6 +29,9 @@ export const REQUIRED_OPERATIONAL_RELATIONS: readonly string[] = [
   "peal_workspace_billing",
   "peal_token_health_alerts",
   "peal_media_assets",
+  "peal_domain_sync_marks",
+  "peal_mail_allowances",
+  "peal_job_turns",
   "idx_peal_enterprise_scim_token",
   "idx_peal_scheduled_jobs_running_lease",
 ];
@@ -46,8 +49,12 @@ export const ensureOperationalTables = (
       execute: () => sql`
         SELECT (
           to_regclass('peal_media_assets') IS NOT NULL
+          AND to_regclass('peal_domain_sync_marks') IS NOT NULL
+          AND to_regclass('peal_mail_allowances') IS NOT NULL
+          AND to_regclass('peal_job_turns') IS NOT NULL
           AND to_regclass('idx_peal_scheduled_jobs_running_lease') IS NOT NULL
           AND to_regclass('idx_peal_enterprise_scim_token') IS NOT NULL
+          AND to_regclass('idx_peal_audit_events_deauthorized') IS NOT NULL
           AND EXISTS (
             SELECT 1
             FROM information_schema.columns
@@ -68,6 +75,13 @@ export const ensureOperationalTables = (
             WHERE table_schema = current_schema()
               AND table_name = 'peal_publish_fingerprints'
               AND column_name = 'confirmed'
+          )
+          AND EXISTS (
+            SELECT 1
+            FROM information_schema.columns
+            WHERE table_schema = current_schema()
+              AND table_name = 'peal_scheduled_jobs'
+              AND column_name = 'next_run_at'
           )
           AND EXISTS (
             SELECT 1
@@ -96,6 +110,27 @@ export const ensureOperationalTables = (
             WHERE table_schema = current_schema()
               AND table_name = 'peal_oauth_tokens'
               AND column_name = 'keep_on_downgrade'
+          )
+          AND EXISTS (
+            SELECT 1
+            FROM information_schema.columns
+            WHERE table_schema = current_schema()
+              AND table_name = 'peal_media_assets'
+              AND column_name = 'deleted_at'
+          )
+          AND EXISTS (
+            SELECT 1
+            FROM information_schema.columns
+            WHERE table_schema = current_schema()
+              AND table_name = 'peal_oauth_states'
+              AND column_name = 'initiated_by_user_id'
+          )
+          AND EXISTS (
+            SELECT 1
+            FROM information_schema.columns
+            WHERE table_schema = current_schema()
+              AND table_name = 'peal_visitor_tokens'
+              AND column_name = 'claimed_at'
           )
         ) AS ready
       `,
@@ -199,6 +234,7 @@ export const ensureOperationalTables = (
         max_attempts INTEGER NOT NULL DEFAULT 3,
         last_error TEXT,
         lease_expires_at TIMESTAMPTZ,
+        next_run_at TIMESTAMPTZ,
         created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
       )
@@ -207,6 +243,11 @@ export const ensureOperationalTables = (
     yield* sql`
       ALTER TABLE peal_scheduled_jobs
       ADD COLUMN IF NOT EXISTS lease_expires_at TIMESTAMPTZ
+    `;
+
+    yield* sql`
+      ALTER TABLE peal_scheduled_jobs
+      ADD COLUMN IF NOT EXISTS next_run_at TIMESTAMPTZ
     `;
 
     yield* sql`
@@ -351,9 +392,15 @@ export const ensureOperationalTables = (
         resource_id TEXT NOT NULL,
         metadata_json TEXT NOT NULL DEFAULT '{}',
         revoked BOOLEAN NOT NULL DEFAULT false,
+        claimed_at TIMESTAMPTZ,
         expires_at TIMESTAMPTZ NOT NULL,
         created_at TIMESTAMPTZ NOT NULL DEFAULT now()
       )
+    `;
+
+    yield* sql`
+      ALTER TABLE peal_visitor_tokens
+      ADD COLUMN IF NOT EXISTS claimed_at TIMESTAMPTZ
     `;
 
     yield* sql`
@@ -381,9 +428,15 @@ export const ensureOperationalTables = (
         code_verifier TEXT NOT NULL,
         redirect_after TEXT NOT NULL,
         connect_token_hash TEXT,
+        initiated_by_user_id TEXT,
         expires_at TIMESTAMPTZ NOT NULL,
         created_at TIMESTAMPTZ NOT NULL DEFAULT now()
       )
+    `;
+
+    yield* sql`
+      ALTER TABLE peal_oauth_states
+      ADD COLUMN IF NOT EXISTS initiated_by_user_id TEXT
     `;
 
     yield* sql`
@@ -428,7 +481,54 @@ export const ensureOperationalTables = (
         object_key TEXT NOT NULL,
         public_url TEXT NOT NULL,
         created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        deleted_at TIMESTAMPTZ,
         PRIMARY KEY (workspace_id, media_asset_id)
+      )
+    `;
+
+    yield* sql`
+      CREATE TABLE IF NOT EXISTS peal_domain_sync_marks (
+        mark_key TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        version BIGINT NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )
+    `;
+
+    yield* sql`
+      ALTER TABLE peal_media_assets
+      ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ
+    `;
+
+    // Links made before their lifetime was limited end 30 days after they were created.
+    yield* sql`
+      UPDATE peal_visitor_tokens
+      SET expires_at = created_at + INTERVAL '30 days'
+      WHERE expires_at > created_at + INTERVAL '30 days 1 hour'
+    `;
+
+    // Earlier versions gave up what was left of a deleted account after a few failures.
+    yield* sql`
+      UPDATE peal_scheduled_jobs
+      SET status = 'pending', attempts = 0, run_at = now(), updated_at = now()
+      WHERE kind = 'userCleanup' AND status = 'failed'
+    `;
+
+    yield* sql`
+      CREATE TABLE IF NOT EXISTS peal_mail_allowances (
+        allowance_key TEXT NOT NULL,
+        day_start TIMESTAMPTZ NOT NULL,
+        sent INTEGER NOT NULL,
+        PRIMARY KEY (allowance_key, day_start)
+      )
+    `;
+
+    yield* sql`
+      CREATE TABLE IF NOT EXISTS peal_job_turns (
+        kind TEXT NOT NULL,
+        workspace_id TEXT NOT NULL,
+        served_at TIMESTAMPTZ NOT NULL,
+        PRIMARY KEY (kind, workspace_id)
       )
     `;
 
@@ -442,12 +542,19 @@ export const ensureOperationalTables = (
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_api_keys_ws_revoked ON peal_api_keys (workspace_id, revoked)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_api_keys_user ON peal_api_keys (user_id)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_audit_events_ws_created ON peal_audit_events (workspace_id, created_at DESC)`;
+    // Finds what is left of a person who removed Peal at Meta before asking to delete their data.
+    yield* sql`
+      CREATE INDEX IF NOT EXISTS idx_peal_audit_events_deauthorized
+      ON peal_audit_events (substring(metadata_json FROM '"asidHash":"([^"]+)"'))
+      WHERE action IN ('compliance.meta.deauthorized', 'compliance.threads.deauthorized')
+    `;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_dev_logs_ws_created ON peal_developer_logs (workspace_id, created_at DESC)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_dev_logs_created ON peal_developer_logs (created_at)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_memberships_user ON peal_workspace_memberships (user_id)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_oauth_apps_ws ON peal_oauth_apps (workspace_id)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_webhook_endpoints_ws ON peal_webhook_endpoints (workspace_id, revoked)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_visitor_tokens_ws_res ON peal_visitor_tokens (workspace_id, kind, resource_id)`;
+    yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_domain_sync_marks_ws ON peal_domain_sync_marks (workspace_id)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_media_assets_ws ON peal_media_assets (workspace_id)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_enterprise_scim_token ON peal_enterprise_scim (token_hash) WHERE enabled = true`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_scheduled_jobs_ws ON peal_scheduled_jobs (workspace_id)`;

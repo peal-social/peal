@@ -11,7 +11,7 @@ import {
   mcpEndpointForRuntime,
   setActiveBackendWorkspaceId,
 } from "./api/PealBackendClient.ts";
-import { LoadPublicConnectCommand, LoadPublicReviewCommand } from "./app/AppCommands.ts";
+import { LoadPublicConnectCommand } from "./app/AppCommands.ts";
 import {
   activeWorkspaceOf,
   allApiKeyScopes,
@@ -33,6 +33,7 @@ import { chromeHandlers } from "./app/handlers/chrome.ts";
 import { connectionsHandlers } from "./app/handlers/connections.ts";
 import { enterpriseHandlers } from "./app/handlers/enterprise.ts";
 import { mediaHandlers } from "./app/handlers/media.ts";
+import { oauthGrantHandlers, oauthSubscriptions } from "./app/handlers/oauthGrants.ts";
 import {
   analyticsUserIdOf,
   effectiveAnalyticsConsentOf,
@@ -46,9 +47,10 @@ import {
   isLiveMutating,
   keyboardSubscriptionFor,
   makeSessionHydrateCommand,
+  loadPublicReviewCmd,
   mapPublicConnectPayload,
-  mapPublicReviewPayload,
   readBrowserSearchParams,
+  readSignInReply,
   readInitialSystemDark,
 } from "./app/handlers/shared.ts";
 import { workspaceHandlers } from "./app/handlers/workspace.ts";
@@ -82,6 +84,7 @@ import {
   syncDocumentThemeClass,
 } from "./persistence/AppPersistence.ts";
 import { AppRoute } from "./routes.ts";
+import { workspaceAddressOf } from "./state/WorkspaceAddress.ts";
 import type { WorkspaceSnapshot } from "./state/WorkspaceData.ts";
 import {
   makeDemoWorkspaceSnapshot,
@@ -175,6 +178,9 @@ export const App = Html.component({
         ? initialRoute.search.view
         : "list";
 
+    const signInReply = readSignInReply(
+      liveBrowser ? readBrowserSearchParams() : new URLSearchParams(),
+    );
     const pendingOAuthQuery = liveBrowser ? extractPendingOAuthQueryFromWindow() : "";
 
     const initialToasts: {
@@ -223,7 +229,7 @@ export const App = Html.component({
 
     const initialComposerDraft =
       initialPost !== undefined
-        ? postToDraft(initialPost, activeWorkspace.timezone)
+        ? postToDraft(initialPost, activeWorkspace.timezone, activeWorkspace.mediaAssets)
         : makeDefaultComposerDraft(activeWorkspace.connections, activeWorkspace.timezone);
 
     const initialModel: AppModel = {
@@ -251,15 +257,16 @@ export const App = Html.component({
       auditSearch: "",
       auditSort: "newest",
       authEmail: "",
-      authError: null,
+      authError: signInReply.authError,
       authName: "",
-      authNotice: null,
+      authNotice: signInReply.authNotice,
       authPassword: "",
       authSamlDomain: demoMode ? activeWorkspace.samlSso.domain : "",
       authStatus: liveBrowser && !demoMode ? "checking" : "authenticated",
       authSubmitting: false,
       authTwoFactorCode: "",
       authTwoFactorRequired: false,
+      authTwoFactorTrustDevice: false,
       authTwoFactorUseBackup: false,
       blueskyAppPassword: "",
       blueskyIdentifier: "",
@@ -334,6 +341,9 @@ export const App = Html.component({
       newWorkspaceName: "",
       newWorkspaceSlug: "",
       nextSeq: 100,
+      oauthConsentDetails: null,
+      oauthConsentWorkspaceId: "",
+      oauthGrants: null,
       oauthProviders: null,
       onboardingRole,
       onboardingWorkspaceName: "",
@@ -430,22 +440,7 @@ export const App = Html.component({
 
     if (liveBrowser && initialRoute._tag === "Review") {
       const token = initialRoute.params.token;
-      startupCommands.push(
-        LoadPublicReviewCommand.make({ token }).pipe(
-          Command.map((res) =>
-            res.ok
-              ? AppMessage.PublicReviewLoaded(mapPublicReviewPayload(token, res.data))
-              : AppMessage.PublicReviewLoaded({
-                  error: res.error,
-                  ok: false,
-                  posts: [],
-                  reviewBatchId: "",
-                  title: "Post Review",
-                  token,
-                }),
-          ),
-        ),
-      );
+      startupCommands.push(loadPublicReviewCmd(token));
     }
 
     if (liveBrowser && initialRoute._tag === "Connect") {
@@ -513,6 +508,7 @@ export const App = Html.component({
         model.analyticsConsentUserId === analyticsUserId &&
         Subscription.make("postHog", analyticsUserId, () => postHogWhileGranted),
       keyboardSubscriptionFor(model),
+      ...oauthSubscriptions(model),
     ];
   },
   update: {
@@ -522,6 +518,7 @@ export const App = Html.component({
     ...connectionsHandlers,
     ...enterpriseHandlers,
     ...mediaHandlers,
+    ...oauthGrantHandlers,
     ...privacyHandlers,
     ...publishHandlers,
     ...workspaceHandlers,
@@ -551,10 +548,11 @@ export const App = Html.component({
       (connection) => connection.health !== "connected",
     ).length;
 
+    const workspaceAddress = workspaceAddressOf(model.snapshot, workspace);
     const overviewHref =
-      workspace.slug === "demo"
+      workspaceAddress === "demo"
         ? AppRoute.Demo.href()
-        : AppRoute.WorkspaceIndex.href({ params: { workspace: workspace.slug } });
+        : AppRoute.WorkspaceIndex.href({ params: { workspace: workspaceAddress } });
 
     const navItems: readonly PealNavItem[] = [
       {
@@ -564,7 +562,7 @@ export const App = Html.component({
       },
       {
         ...(workspace.posts.length > 0 ? { badge: String(workspace.posts.length) } : {}),
-        href: AppRoute.Publish.href({ params: { workspace: workspace.slug } }),
+        href: AppRoute.Publish.href({ params: { workspace: workspaceAddress } }),
         id: "publish",
         label: "Publish",
       },
@@ -572,23 +570,23 @@ export const App = Html.component({
         ...(workspace.mediaAssets.length > 0
           ? { badge: String(workspace.mediaAssets.length) }
           : {}),
-        href: AppRoute.Media.href({ params: { workspace: workspace.slug } }),
+        href: AppRoute.Media.href({ params: { workspace: workspaceAddress } }),
         id: "media",
         label: "Media",
       },
       {
-        href: AppRoute.Analytics.href({ params: { workspace: workspace.slug } }),
+        href: AppRoute.Analytics.href({ params: { workspace: workspaceAddress } }),
         id: "analytics",
         label: "Analytics",
       },
       {
         ...(pendingChanges > 0 ? { badge: String(pendingChanges) } : {}),
-        href: AppRoute.Ads.href({ params: { workspace: workspace.slug } }),
+        href: AppRoute.Ads.href({ params: { workspace: workspaceAddress } }),
         id: "ads",
         label: "Ads",
       },
       {
-        href: AppRoute.SettingsGeneral.href({ params: { workspace: workspace.slug } }),
+        href: AppRoute.SettingsGeneral.href({ params: { workspace: workspaceAddress } }),
         id: "settings",
         label: "Settings",
       },
@@ -597,62 +595,62 @@ export const App = Html.component({
     const settingsNavItems: readonly PealSettingsNavItem[] = [
       {
         group: "Workspace",
-        href: AppRoute.SettingsGeneral.href({ params: { workspace: workspace.slug } }),
+        href: AppRoute.SettingsGeneral.href({ params: { workspace: workspaceAddress } }),
         id: "general",
         label: "General",
       },
       {
         ...(expiringConnections > 0 ? { badge: String(expiringConnections) } : {}),
         group: "Workspace",
-        href: AppRoute.SettingsConnections.href({ params: { workspace: workspace.slug } }),
+        href: AppRoute.SettingsConnections.href({ params: { workspace: workspaceAddress } }),
         id: "connections",
         label: "Connections",
       },
       {
         group: "Workspace",
-        href: AppRoute.SettingsMembers.href({ params: { workspace: workspace.slug } }),
+        href: AppRoute.SettingsMembers.href({ params: { workspace: workspaceAddress } }),
         id: "members",
         label: "Members",
       },
       {
         group: "Workspace",
-        href: AppRoute.SettingsBilling.href({ params: { workspace: workspace.slug } }),
+        href: AppRoute.SettingsBilling.href({ params: { workspace: workspaceAddress } }),
         id: "billing",
         label: "Billing",
       },
       {
         group: "Workspace",
-        href: AppRoute.SettingsSecurity.href({ params: { workspace: workspace.slug } }),
+        href: AppRoute.SettingsSecurity.href({ params: { workspace: workspaceAddress } }),
         id: "security",
         label: "Security",
       },
       {
         group: "Developers",
-        href: AppRoute.SettingsApiKeys.href({ params: { workspace: workspace.slug } }),
+        href: AppRoute.SettingsApiKeys.href({ params: { workspace: workspaceAddress } }),
         id: "apiKeys",
         label: "API Keys",
       },
       {
         group: "Developers",
-        href: AppRoute.SettingsOAuthApps.href({ params: { workspace: workspace.slug } }),
+        href: AppRoute.SettingsOAuthApps.href({ params: { workspace: workspaceAddress } }),
         id: "oauthApps",
         label: "OAuth",
       },
       {
         group: "Developers",
-        href: AppRoute.SettingsMcp.href({ params: { workspace: workspace.slug } }),
+        href: AppRoute.SettingsMcp.href({ params: { workspace: workspaceAddress } }),
         id: "mcp",
         label: "MCP",
       },
       {
         group: "Developers",
-        href: AppRoute.SettingsWebhooks.href({ params: { workspace: workspace.slug } }),
+        href: AppRoute.SettingsWebhooks.href({ params: { workspace: workspaceAddress } }),
         id: "webhooks",
         label: "Webhooks",
       },
       {
         group: "Developers",
-        href: AppRoute.SettingsLogs.href({ params: { workspace: workspace.slug } }),
+        href: AppRoute.SettingsLogs.href({ params: { workspace: workspaceAddress } }),
         id: "logs",
         label: "Logs",
       },

@@ -30,6 +30,8 @@ import { bindDomainSyncServices } from "../http/DomainSync.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
 import { annotatePostHogSession } from "../telemetry/PostHogService.ts";
+import { CommandGuardLive } from "./CommandGuard.ts";
+import { CommittedDomain, CommittedDomainLive } from "./CommittedDomain.ts";
 import {
   PostgresDomainPlatformLayer,
   REQUIRED_DOMAIN_RELATIONS,
@@ -118,6 +120,7 @@ export const makePublishDispatcherMemory = () => {
       }),
       enqueueScheduledPublish: Effect.fn(function* (args) {
         const entry: RecordedPublishDispatch = {
+          ...(args.eventIdentity !== undefined ? { eventIdentity: args.eventIdentity } : {}),
           kind: "enqueueScheduledPublish",
           postId: args.postId,
           workspaceId: args.workspaceId,
@@ -147,7 +150,10 @@ export interface RecordedAdExecution {
 /**
  * Default in-memory `AdExecutor` ExternalSystem layer for tests and local dev.
  */
-export const makeAdExecutorMemory = () => {
+export const makeAdExecutorMemory = (options?: {
+  /** The live daily budget every campaign reports. Defaults to 10,000 minor units. */
+  readonly currentDailyBudgetCents?: number;
+}) => {
   const executionsRef = Ref.makeUnsafe<readonly RecordedAdExecution[]>([]);
 
   const layer = AdExecutor.toLayer(
@@ -168,6 +174,12 @@ export const makeAdExecutorMemory = () => {
           previousValueSnapshot: `prev:${args.field}`,
         };
       }),
+      readCampaignBudget: (args) =>
+        Effect.succeed({
+          active: false,
+          budgetRef: args.targetRef,
+          dailyBudgetCents: options?.currentDailyBudgetCents ?? 10_000,
+        }),
       rollbackChange: Effect.fn(function* (args) {
         const entry: RecordedAdExecution = {
           adAccountId: args.adAccountId,
@@ -195,12 +207,15 @@ export const makeAdExecutorMemory = () => {
  * Keeps `Model.Internals` in context via `provideMerge` so `toHttpApi`, `toMcp`,
  * RPC HTTP (`/rpc`), and direct `PealApi.Client` calls all share ONE hosted model instance.
  */
-export const PealModelLayer = Peal.layer(PealHandlers);
+export const PealModelLayer = Layer.mergeAll(CommandGuardLive, CommittedDomainLive).pipe(
+  Layer.provideMerge(Peal.layer(PealHandlers)),
+);
 
 const BindDomainSyncClientLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const maybeSession = yield* Effect.serviceOption(Session);
     const peal = yield* PealApi.Client;
+    const committed = yield* CommittedDomain;
     if (Option.isNone(maybeSession)) {
       return;
     }
@@ -212,6 +227,7 @@ const BindDomainSyncClientLayer = Layer.effectDiscard(
     const maybePublicHttp = yield* Effect.serviceOption(PublicHttp);
 
     bindDomainSyncServices(maybeSession.value, {
+      committed,
       config: Option.getOrUndefined(maybeConfig),
       mailer: Option.getOrUndefined(maybeMailer),
       peal,

@@ -1,17 +1,29 @@
-import { maxPostTitleLength } from "@peal/domain";
+import { maxPostTitleLength, maxReviewBatchPosts } from "@peal/domain";
 import { platformRules } from "@peal/shared/PostText";
 import { isXLinkPostBlocked, isXPostingUnavailableOnPlan } from "@peal/shared/Pricing";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Record from "effect/Record";
 import { Command } from "effect/ui";
-import { resolveTargetAccountsForPlatform } from "../../api/DomainRpcClient.ts";
 import type { ComposerDraft } from "../../features/composer/ComposerView.ts";
 import {
   evaluateComposerDraft,
   makeDefaultComposerDraft,
+  targetAccountChanges,
 } from "../../features/composer/ComposerView.ts";
-import { defaultPublishDisplayProps } from "../../features/publish/PublishView.ts";
+import {
+  compareScheduledOrder,
+  defaultPublishDisplayProps,
+} from "../../features/publish/PublishView.ts";
+import {
+  copyTargetIds,
+  resolveTargetAccountsForPlatform,
+  targetIdFor,
+  withSavedAccounts,
+} from "../../state/TargetAccounts.ts";
+import { adoptShownSettings, targetOptionsToSave } from "../../state/TargetSettings.ts";
+import { workspaceAddressOf } from "../../state/WorkspaceAddress.ts";
 import type {
   SampleMediaAsset,
   SamplePost,
@@ -37,6 +49,7 @@ import {
   AppNavigation,
   copyTextSafely,
   derivePostTitle,
+  editedAltTextOf,
   formatTodayUtcLabel,
   postToDraft,
   reviewTokenOf,
@@ -45,6 +58,7 @@ import {
   toggleDisplayProp,
   updateActiveWorkspace,
   updateWorkspaceById,
+  withLibraryAltText,
 } from "../AppHelpers.ts";
 import {
   dayOfWeekInZone,
@@ -61,9 +75,11 @@ import {
   allocateWorkspaceHydration,
   AppMessage,
   hasWorkspaceId,
+  isComposerContentDirty,
   isComposerDraftDirty,
   isLiveMutating,
   isTargetWorkspaceActive,
+  loadPublicReviewCmd,
   makeHydrateWorkspaceCmd,
   mapRemoteAction,
   persistTargetWorkspaceIfLive,
@@ -74,6 +90,7 @@ import {
 
 const buildPublicReviewDecisionCommand = (input: {
   readonly comment: string;
+  readonly contentDigest: string;
   readonly decision: "approved" | "changesRequested";
   readonly postId: string;
   readonly previousDecision: SampleReviewDecision | null;
@@ -83,6 +100,7 @@ const buildPublicReviewDecisionCommand = (input: {
 }) =>
   SubmitPublicReviewDecisionCommand.make({
     comment: input.comment.trim().length > 0 ? input.comment.trim() : null,
+    contentDigest: input.contentDigest,
     decision: input.decision,
     postId: input.postId,
     reviewerName: input.reviewerName,
@@ -90,6 +108,7 @@ const buildPublicReviewDecisionCommand = (input: {
   }).pipe(
     Command.map((res) =>
       AppMessage.PublicReviewDecisionCompleted({
+        ...(!res.ok && res.status === 409 ? { contentChanged: true } : {}),
         error: res.ok ? null : res.error,
         ok: res.ok,
         postId: input.postId,
@@ -146,8 +165,14 @@ const isYouTubeFirstCommentEnabled = (
 const resolveSingleMediaAltText = (
   mediaId: string,
   assetsById: ReadonlyMap<string, SampleMediaAsset>,
+  own?: Readonly<Record<string, string>>,
   fallback?: Readonly<Record<string, string>>,
 ): string | undefined => {
+  const ownAlt = own?.[mediaId]?.trim();
+  if (ownAlt !== undefined) {
+    return ownAlt.length > 0 ? ownAlt : undefined;
+  }
+
   const asset = assetsById.get(mediaId);
   if (asset !== undefined) {
     const assetAlt = asset.altText.trim();
@@ -181,6 +206,10 @@ const filterTargetFirstCommentsForPlatforms = (
   return filtered.length > 0 ? filtered : undefined;
 };
 
+/** The accounts a draft was opened with, by the ID of their target. */
+const openedTargetIds = (draft: ComposerDraft, post: SamplePost | undefined) =>
+  draft.targetIdByKey ?? post?.targetIdByKey;
+
 const collectTargetIdByKeyForSavedPost = (
   platforms: readonly SamplePost["platforms"][number][],
   connections: readonly SampleWorkspace["connections"][number][],
@@ -196,22 +225,122 @@ const collectTargetIdByKeyForSavedPost = (
       targetFirstComments,
     );
     for (const accountId of accountIds) {
-      const key = `${platform}:${accountId}`;
-      const preserved = existing?.[key] ?? existing?.[platform];
-      const safeConnectionId = accountId.replaceAll(/[^A-Za-z0-9_-]/gu, "_");
-      result[key] =
-        preserved !== undefined && preserved.trim().length > 0
-          ? preserved.trim()
-          : `tgt_${platform}_${safeConnectionId}`.slice(0, 128);
+      result[`${platform}:${accountId}`] = targetIdFor(platform, accountId, existing);
     }
   }
 
   return Object.keys(result).length > 0 ? result : existing;
 };
 
+/**
+ * The draft with all that a save works out spelled out: the accounts it goes to, what each of them
+ * keeps, and the alt text of every file. The composer goes on from here once the save succeeds.
+ */
+const resolveDraftToSave = (
+  draft: ComposerDraft,
+  workspace: SampleWorkspace,
+  editingPost: SamplePost | undefined,
+): ComposerDraft => {
+  const targetIdByKey = openedTargetIds(draft, editingPost);
+  const savedTargetIdByKey = collectTargetIdByKeyForSavedPost(
+    draft.platforms,
+    activeConnections(workspace),
+    targetIdByKey,
+    draft.targetFirstComments,
+  );
+  const altText = collectPostAltTextByMediaId(
+    draft.mediaIds,
+    workspace.mediaAssets,
+    draft.altTextByMediaId,
+    editingPost?.altTextByMediaId,
+  );
+
+  return {
+    ...withSavedAccounts(
+      { ...draft, ...(targetIdByKey !== undefined ? { targetIdByKey } : {}) },
+      draft.platforms,
+      savedTargetIdByKey ?? {},
+    ),
+    altTextByMediaId: Object.fromEntries(draft.mediaIds.map((id) => [id, altText?.[id] ?? ""])),
+  };
+};
+
+/** The open draft after a save of `saved`, with what was typed since, in the media library too. */
+const continueFromSaved = (
+  current: ComposerDraft,
+  saved: ComposerDraft,
+  editedAltText: Readonly<Record<string, string>>,
+): ComposerDraft => ({
+  ...withSavedAccounts(current, saved.platforms, saved.targetIdByKey ?? {}),
+  altTextByMediaId: {
+    ...current.altTextByMediaId,
+    ...Record.filter(saved.altTextByMediaId ?? {}, (_altText, id) => current.mediaIds.includes(id)),
+    ...editedAltText,
+  },
+});
+
+/** The settings each account was saved with, for a post that opens before the server's copy is back. */
+const collectTargetOptionsForSavedPost = (
+  draft: ComposerDraft,
+  connections: readonly SampleWorkspace["connections"][number][],
+  existing: SamplePost | undefined,
+): Pick<SamplePost, "targetOptionsByKey"> => {
+  const loaded = draft.loadedSettings;
+  if (loaded === undefined) {
+    return {};
+  }
+
+  return {
+    targetOptionsByKey: Object.fromEntries(
+      draft.platforms.flatMap((platform) => {
+        const { accountIds, targetedIds, usedFallbackConnection } =
+          resolveTargetAccountsForPlatform(
+            platform,
+            connections,
+            openedTargetIds(draft, existing),
+            draft.targetFirstComments,
+          );
+
+        return accountIds.map((accountId) => [
+          `${platform}:${accountId}`,
+          targetOptionsToSave({
+            accountId,
+            loaded,
+            platform,
+            settings: draft,
+            targetedIds,
+            usedFallbackConnection,
+          }) ?? { platform },
+        ]);
+      }),
+    ),
+  };
+};
+
+/**
+ * The revision to schedule when nothing changed since it was approved. The composer can't show
+ * everything a post may hold, so its copy is saved only when there is something new in it.
+ */
+const unchangedApprovedRevision = (
+  draft: ComposerDraft,
+  baseline: ComposerDraft,
+  connections: readonly SampleWorkspace["connections"][number][],
+): number | undefined => {
+  const live = new Set(connections.map((item) => `${item.platform}:${item.id}`));
+
+  return !isComposerContentDirty(draft, baseline) &&
+    Object.keys(draft.targetIdByKey ?? {}).every((key) => live.has(key))
+    ? draft.approvedRevision
+    : undefined;
+};
+
+const withoutApproval = ({ approvedRevision: _approvedRevision, ...draft }: ComposerDraft) => draft;
+
+/** `own` is the alt text the post has. A file that isn't in it takes the library's. */
 const collectPostAltTextByMediaId = (
   mediaIds: readonly string[],
   mediaAssets: readonly SampleMediaAsset[],
+  own?: Readonly<Record<string, string>>,
   fallback?: Readonly<Record<string, string>>,
 ): Readonly<Record<string, string>> | undefined => {
   if (mediaIds.length === 0) {
@@ -222,7 +351,7 @@ const collectPostAltTextByMediaId = (
   const result: Record<string, string> = {};
 
   for (const mediaId of mediaIds) {
-    const resolved = resolveSingleMediaAltText(mediaId, assetsById, fallback);
+    const resolved = resolveSingleMediaAltText(mediaId, assetsById, own, fallback);
     if (resolved !== undefined) {
       result[mediaId] = resolved;
     }
@@ -241,13 +370,28 @@ const hasOtherThreadPlatform = (draft: ComposerDraft): boolean =>
       (platformRules[platform].followUps?.kind === "thread" || platform === "threads"),
   );
 
+/** The draft after a change to a network's settings, which accounts without their own now follow. */
+const withSettings = (
+  draft: ComposerDraft,
+  platform: SamplePost["platforms"][number],
+  change: Partial<ComposerDraft>,
+): ComposerDraft => ({
+  ...draft,
+  ...change,
+  ...(draft.loadedSettings !== undefined
+    ? { loadedSettings: adoptShownSettings(platform, draft.loadedSettings) }
+    : {}),
+});
+
 const buildSavePostCommandArgs = (input: {
   readonly altTextByMediaId?: Readonly<Record<string, string>> | undefined;
+  readonly approvedRevision?: number | undefined;
   readonly connections: readonly SampleWorkspace["connections"][number][];
   readonly editingPostId: string | null;
   readonly existingTargetIdByKey?: Readonly<Record<string, string>> | undefined;
   readonly firstComment: string;
   readonly instagramFormat: "feed" | "reel" | "story";
+  readonly loadedSettings?: ComposerDraft["loadedSettings"];
   readonly mediaIds: readonly string[];
   readonly mode: "draft" | "review" | "schedule";
   readonly pendingPostId?: string | null | undefined;
@@ -274,6 +418,7 @@ const buildSavePostCommandArgs = (input: {
 
   return {
     ...(input.altTextByMediaId !== undefined ? { altTextByMediaId: input.altTextByMediaId } : {}),
+    ...(input.approvedRevision !== undefined ? { approvedRevision: input.approvedRevision } : {}),
     connections: [...input.connections],
     editingPostId: input.editingPostId,
     ...(input.existingTargetIdByKey !== undefined
@@ -281,6 +426,7 @@ const buildSavePostCommandArgs = (input: {
       : {}),
     ...(trimmedFirstComment.length > 0 ? { firstComment: trimmedFirstComment } : {}),
     instagramFormat: input.instagramFormat,
+    ...(input.loadedSettings !== undefined ? { loadedSettings: input.loadedSettings } : {}),
     mediaIds: [...input.mediaIds],
     mode: input.mode,
     ...(input.pendingPostId !== undefined && input.pendingPostId !== null
@@ -455,6 +601,7 @@ const buildSavedPostRecord = (input: {
   const altTextByMediaId = collectPostAltTextByMediaId(
     draft.mediaIds,
     targetWorkspace?.mediaAssets ?? [],
+    draft.altTextByMediaId,
     existingPost?.altTextByMediaId,
   );
   const targetFirstComments = filterTargetFirstCommentsForPlatforms(
@@ -464,7 +611,7 @@ const buildSavedPostRecord = (input: {
   const targetIdByKey = collectTargetIdByKeyForSavedPost(
     draft.platforms,
     targetWorkspace === undefined ? [] : activeConnections(targetWorkspace),
-    existingPost?.targetIdByKey,
+    openedTargetIds(draft, existingPost),
     targetFirstComments,
   );
   const schedule = resolveSavedPostSchedule(status, draft, existingPost, targetTimeZone, seq);
@@ -489,6 +636,11 @@ const buildSavedPostRecord = (input: {
     mediaIds: [...draft.mediaIds],
     platforms: [...draft.platforms],
     ...(draft.preservedParts !== undefined ? { preservedParts: draft.preservedParts } : {}),
+    ...collectTargetOptionsForSavedPost(
+      draft,
+      targetWorkspace === undefined ? [] : activeConnections(targetWorkspace),
+      existingPost,
+    ),
     status,
     text: draft.text,
     threadFollowUp: draft.threadFollowUp,
@@ -531,7 +683,7 @@ export const dismissComposerOrWarn = (
     composerSavedNotice: null,
   }).run(
     AppNavigation.Publish.push({
-      params: { workspace: workspace.slug },
+      params: { workspace: workspaceAddressOf($.model.snapshot, workspace) },
       search: { view: $.model.publishViewMode },
     }).pipe(Command.asNoop),
   );
@@ -622,7 +774,7 @@ export const publishHandlers = {
     const nextDraft = { ...baseDraft, mediaIds: nextMediaIds };
     const tiktokLoad = prepareTikTokCreatorInfoForDraft($.model, workspace, nextDraft);
     const navCmd = AppNavigation.PublishNew.push({
-      params: { workspace: workspace.slug },
+      params: { workspace: workspaceAddressOf($.model.snapshot, workspace) },
     }).pipe(Command.asNoop);
 
     const nextState = $.evolve({
@@ -657,7 +809,7 @@ export const publishHandlers = {
     { format }: AppMsg<"ChangedComposerInstagramFormat">,
   ) =>
     $.evolve({
-      composerDraft: { ...$.model.composerDraft, instagramFormat: format },
+      composerDraft: withSettings($.model.composerDraft, "instagram", { instagramFormat: format }),
       composerSavedNotice: null,
     }),
 
@@ -700,7 +852,7 @@ export const publishHandlers = {
     { mode }: AppMsg<"ChangedComposerTiktokMode">,
   ) =>
     $.evolve({
-      composerDraft: { ...$.model.composerDraft, tiktokMode: mode },
+      composerDraft: withSettings($.model.composerDraft, "tiktok", { tiktokMode: mode }),
       composerSavedNotice: null,
     }),
 
@@ -709,7 +861,7 @@ export const publishHandlers = {
     { options }: AppMsg<"ChangedComposerTiktokOptions">,
   ) =>
     $.evolve({
-      composerDraft: { ...$.model.composerDraft, tiktokOptions: options },
+      composerDraft: withSettings($.model.composerDraft, "tiktok", { tiktokOptions: options }),
       composerSavedNotice: null,
     }),
 
@@ -736,7 +888,7 @@ export const publishHandlers = {
     { options }: AppMsg<"ChangedComposerYoutubeOptions">,
   ) =>
     $.evolve({
-      composerDraft: { ...$.model.composerDraft, youtubeOptions: options },
+      composerDraft: withSettings($.model.composerDraft, "youtube", { youtubeOptions: options }),
       composerSavedNotice: null,
     }),
 
@@ -754,7 +906,7 @@ export const publishHandlers = {
 
       return $.evolve({ publishDensity: density, publishViewMode: "list" as const }).run(
         AppNavigation.Publish.replace({
-          params: { workspace: workspace.slug },
+          params: { workspace: workspaceAddressOf($.model.snapshot, workspace) },
           search: { view: "list" },
         }).pipe(Command.asNoop),
       );
@@ -803,7 +955,7 @@ export const publishHandlers = {
 
     return $.evolve({ openFilterBarMenu: null, openRowMenuId: null, publishViewMode: view }).run(
       AppNavigation.Publish.replace({
-        params: { workspace: workspace.slug },
+        params: { workspace: workspaceAddressOf($.model.snapshot, workspace) },
         search: { view },
       }).pipe(Command.asNoop),
     );
@@ -853,7 +1005,7 @@ export const publishHandlers = {
       composerSavedNotice: null,
     }).run(
       AppNavigation.Publish.push({
-        params: { workspace: workspace.slug },
+        params: { workspace: workspaceAddressOf($.model.snapshot, workspace) },
         search: { view: $.model.publishViewMode },
       }).pipe(Command.asNoop),
     );
@@ -903,14 +1055,26 @@ export const publishHandlers = {
       canRetry: _canRetry,
       firstCommentSynced: _firstCommentSynced,
       partsSynced: _partsSynced,
-      targetIdByKey: _targetIdByKey,
+      targetIdByKey,
       titleDerived: _titleDerived,
       titleSynced: _titleSynced,
       ...sourceRest
     } = source;
+    const opened = postToDraft(source, workspace.timezone, workspace.mediaAssets);
     const copyTitle = `${source.title.slice(0, maxPostTitleLength - 7)} (Copy)`;
+    const copiedTargetIds = copyTargetIds(targetIdByKey);
+    const accountChanges = targetAccountChanges({
+      connections: activeConnections(workspace),
+      platforms: source.platforms,
+      targetFirstComments: source.targetFirstComments,
+      targetIdByKey,
+    });
     const copy: SamplePost = {
       ...sourceRest,
+      ...(opened.altTextByMediaId !== undefined
+        ? { altTextByMediaId: opened.altTextByMediaId }
+        : {}),
+      ...(copiedTargetIds !== undefined ? { targetIdByKey: copiedTargetIds } : {}),
       failureReason: null,
       id: `post_copy_${String(seq)}`,
       linkedAdCampaignId: null,
@@ -930,14 +1094,20 @@ export const publishHandlers = {
         ...ws,
         posts: [copy, ...ws.posts],
       })),
-      toasts: appendToast($.model.toasts, seq, `Duplicated "${source.title}" as draft`, "success"),
+      toasts: appendToast(
+        $.model.toasts,
+        seq,
+        `Duplicated "${source.title}" as draft`,
+        accountChanges === undefined ? "success" : "warning",
+        accountChanges,
+      ),
     });
 
     if (isLiveMutating($.model)) {
       const altTextByMediaId = collectPostAltTextByMediaId(
         copy.mediaIds,
         workspace.mediaAssets,
-        copy.altTextByMediaId,
+        opened.altTextByMediaId,
       );
 
       return next.run(
@@ -946,8 +1116,10 @@ export const publishHandlers = {
             altTextByMediaId,
             connections: activeConnections(workspace),
             editingPostId: null,
+            existingTargetIdByKey: copy.targetIdByKey,
             firstComment: copy.firstComment,
             instagramFormat: copy.instagramFormat,
+            loadedSettings: opened.loadedSettings,
             mediaIds: copy.mediaIds,
             mode: "draft",
             platforms: copy.platforms,
@@ -957,11 +1129,13 @@ export const publishHandlers = {
             text: copy.text,
             threadFollowUp: copy.threadFollowUp,
             tiktokMode: copy.tiktokMode,
+            tiktokOptions: copy.tiktokOptions,
             timeZone: workspace.timezone,
             title: copy.title,
             workspaceId: workspace.id,
             xOverrideText: copy.xOverrideText,
             xThreadFollowUpOverride: copy.xThreadFollowUpOverride ?? null,
+            youtubeOptions: copy.youtubeOptions,
           }),
         ).pipe(
           Command.map((res) =>
@@ -1000,7 +1174,7 @@ export const publishHandlers = {
     const freshDraft = makeDefaultComposerDraft(activeConnections(workspace), workspace.timezone);
     const tiktokLoad = prepareTikTokCreatorInfoForDraft($.model, workspace, freshDraft);
     const navCmd = AppNavigation.PublishNew.push({
-      params: { workspace: workspace.slug },
+      params: { workspace: workspaceAddressOf($.model.snapshot, workspace) },
     }).pipe(Command.asNoop);
 
     const nextState = $.evolve({
@@ -1033,7 +1207,7 @@ export const publishHandlers = {
     };
     const tiktokLoad = prepareTikTokCreatorInfoForDraft($.model, workspace, nextDraft);
     const navCmd = AppNavigation.PublishNew.push({
-      params: { workspace: workspace.slug },
+      params: { workspace: workspaceAddressOf($.model.snapshot, workspace) },
     }).pipe(Command.asNoop);
 
     const nextState = $.evolve({
@@ -1059,13 +1233,13 @@ export const publishHandlers = {
       return $.model;
     }
 
-    const nextDraft = postToDraft(found, workspace.timezone);
+    const nextDraft = postToDraft(found, workspace.timezone, workspace.mediaAssets);
     const tiktokLoad = prepareTikTokCreatorInfoForDraft($.model, workspace, nextDraft, {
       forceReload: true,
     });
 
     const navCmd = AppNavigation.PublishPost.push({
-      params: { postId: found.id, workspace: workspace.slug },
+      params: { postId: found.id, workspace: workspaceAddressOf($.model.snapshot, workspace) },
     }).pipe(Command.asNoop);
 
     const nextState = $.evolve({
@@ -1086,12 +1260,14 @@ export const publishHandlers = {
     const workspace = activeWorkspaceOf($.model.snapshot);
 
     if (isLiveMutating($.model)) {
-      const postIds = workspace.posts
-        .filter((post) => post.status === "inReview" || post.status === "draft")
-        .map((post) => post.id);
+      const seq = $.model.nextSeq;
+      const shareable = (["inReview", "draft"] as const).flatMap((status) =>
+        workspace.posts
+          .filter((post) => post.status === status)
+          .toSorted((left, right) => compareScheduledOrder(left, right, "asc")),
+      );
+      const postIds = shareable.slice(0, maxReviewBatchPosts).map((post) => post.id);
       if (postIds.length === 0) {
-        const seq = $.model.nextSeq;
-
         return $.evolve({
           commandPaletteOpen: false,
           commandQuery: "",
@@ -1105,7 +1281,22 @@ export const publishHandlers = {
         });
       }
 
-      return $.evolve({ commandPaletteOpen: false, commandQuery: "" }).run(
+      return $.evolve({
+        commandPaletteOpen: false,
+        commandQuery: "",
+        ...(postIds.length < shareable.length
+          ? {
+              nextSeq: seq + 1,
+              toasts: appendToast(
+                $.model.toasts,
+                seq,
+                `Sharing ${String(postIds.length)} of ${String(shareable.length)} posts`,
+                "info",
+                `A review link holds up to ${String(maxReviewBatchPosts)} posts: posts in review first, then drafts by date.`,
+              ),
+            }
+          : {}),
+      }).run(
         CreateReviewBatchCommand.make({
           postIds,
           title: `${workspace.name} Review Batch`,
@@ -1253,8 +1444,22 @@ export const publishHandlers = {
       ...clearSaving,
       ...(matchesCurrentDraft
         ? {
-            composerBaselineDraft: { ...draft, editingPostId: postId, pendingPostId: null },
-            composerDraft: { ...$.model.composerDraft, editingPostId: postId, pendingPostId: null },
+            composerBaselineDraft: {
+              ...withoutApproval(draft),
+              editingPostId: postId,
+              pendingPostId: null,
+            },
+            composerDraft: {
+              ...withoutApproval(
+                continueFromSaved(
+                  $.model.composerDraft,
+                  draft,
+                  editedAltTextOf(nextPost, targetWorkspace?.mediaAssets ?? []),
+                ),
+              ),
+              editingPostId: postId,
+              pendingPostId: null,
+            },
             composerSavedNotice: `${statusPhrase}: "${nextPost.title}".`,
           }
         : {}),
@@ -1274,7 +1479,7 @@ export const publishHandlers = {
     ) {
       cmds.push(
         AppNavigation.PublishPost.replace({
-          params: { postId, workspace: targetWorkspace.slug },
+          params: { postId, workspace: workspaceAddressOf($.model.snapshot, targetWorkspace) },
         }).pipe(Command.asNoop),
       );
     }
@@ -1288,6 +1493,7 @@ export const publishHandlers = {
   PublicReviewDecisionCompleted: (
     $: AppUpdate<"PublicReviewDecisionCompleted">,
     {
+      contentChanged,
       error,
       ok,
       postId,
@@ -1334,18 +1540,20 @@ export const publishHandlers = {
           : workspace.reviewDecisions.filter((item) => item.postId !== postId),
     }));
 
-    return $.evolve({
+    const rolledBack = $.evolve({
       nextSeq: seq + 1,
       publicReview: rolledBackPublicReview,
       snapshot: rolledBackSnapshot,
       toasts: appendToast(
         $.model.toasts,
         seq,
-        "Action failed",
+        contentChanged === true ? "Not recorded" : "Action failed",
         "danger",
         error ?? "Could not record review decision.",
       ),
     });
+
+    return contentChanged === true ? rolledBack.run(loadPublicReviewCmd(token)) : rolledBack;
   },
 
   PublicReviewLoaded: (
@@ -1356,9 +1564,18 @@ export const publishHandlers = {
       return $.model;
     }
 
+    const previous = $.model.publicReview?.token === token ? $.model.publicReview : null;
+    const digestBefore = new Map(previous?.posts.map((post) => [post.id, post.contentDigest]));
+    const digestNow = new Map(posts.map((post) => [post.id, post.contentDigest]));
+
     return $.evolve({
       publicReview: {
-        decisions: [],
+        // When the page loads again, a decision stays only on a post that is still the same.
+        decisions: (previous?.decisions ?? []).filter(({ postId }) => {
+          const digest = digestNow.get(postId);
+
+          return digest !== undefined && digest === digestBefore.get(postId);
+        }),
         error: ok ? null : (error ?? "Review link is invalid or expired."),
         loading: false,
         posts: [...posts],
@@ -1382,6 +1599,18 @@ export const publishHandlers = {
       ) ?? null;
     const previousPostStatus =
       activeWorkspace.posts.find((post) => post.id === postId)?.status ?? null;
+    const contentDigest = $.model.publicReview?.posts.find(
+      (post) => post.id === postId,
+    )?.contentDigest;
+    const publicToken =
+      isLiveMutating($.model) && $.model.route._tag === "Review"
+        ? $.model.route.params.token
+        : undefined;
+
+    // The page shows no content for this post, so there is nothing to decide on.
+    if (publicToken !== undefined && contentDigest === undefined) {
+      return $.model;
+    }
 
     if (decision === "approved") {
       captureAppEvent("review_batch_approved", { postId });
@@ -1412,16 +1641,17 @@ export const publishHandlers = {
       })),
     });
 
-    if (isLiveMutating($.model) && $.model.route._tag === "Review") {
+    if (publicToken !== undefined && contentDigest !== undefined) {
       return next.run(
         buildPublicReviewDecisionCommand({
           comment,
+          contentDigest,
           decision,
           postId,
           previousDecision,
           previousPostStatus,
           reviewerName: reviewer,
-          token: $.model.route.params.token,
+          token: publicToken,
         }),
       );
     }
@@ -1472,7 +1702,7 @@ export const publishHandlers = {
 
       return next.run(
         AppNavigation.Publish.replace({
-          params: { workspace: workspace.slug },
+          params: { workspace: workspaceAddressOf($.model.snapshot, workspace) },
           search: { view: "list" },
         }).pipe(Command.asNoop),
       );
@@ -1615,7 +1845,7 @@ export const publishHandlers = {
     const xLinkPostsBlockedOnCloud = isXLinkPostBlocked(xBilling);
 
     if (status !== "draft") {
-      const activeTikTok = resolveActiveTikTokCreatorInfo($.model, workspace);
+      const activeTikTok = resolveActiveTikTokCreatorInfo($.model, workspace, draft);
       const evaluation = evaluateComposerDraft(
         draft,
         workspace.mediaAssets,
@@ -1690,10 +1920,11 @@ export const publishHandlers = {
       const editingPost = workspace.posts.find(
         (item) => item.id === draftWithPendingId.editingPostId,
       );
+      const draftToSave = resolveDraftToSave(draftWithPendingId, workspace, editingPost);
       const altTextByMediaId = collectPostAltTextByMediaId(
-        draftWithPendingId.mediaIds,
+        draftToSave.mediaIds,
         workspace.mediaAssets,
-        editingPost?.altTextByMediaId,
+        draftToSave.altTextByMediaId,
       );
       const title = resolveSaveCommandTitle(draftWithPendingId, editingPost);
 
@@ -1706,11 +1937,20 @@ export const publishHandlers = {
         SavePostCommand.make(
           buildSavePostCommandArgs({
             altTextByMediaId,
+            approvedRevision:
+              rpcMode === "schedule"
+                ? unchangedApprovedRevision(
+                    draftWithPendingId,
+                    $.model.composerBaselineDraft,
+                    activeConnections(workspace),
+                  )
+                : undefined,
             connections: activeConnections(workspace),
             editingPostId: draftWithPendingId.editingPostId,
-            existingTargetIdByKey: editingPost?.targetIdByKey,
+            existingTargetIdByKey: openedTargetIds(draftWithPendingId, editingPost),
             firstComment: draftWithPendingId.firstComment,
             instagramFormat: draftWithPendingId.instagramFormat,
+            loadedSettings: draftWithPendingId.loadedSettings,
             mediaIds: draftWithPendingId.mediaIds,
             mode: rpcMode,
             pendingPostId,
@@ -1732,7 +1972,7 @@ export const publishHandlers = {
         ).pipe(
           Command.map((res) =>
             AppMessage.PostSavedRemote({
-              draft: draftWithPendingId,
+              draft: draftToSave,
               error: res.ok ? null : res.error,
               ok: res.ok,
               postId: res.ok ? res.data.postId : "",
@@ -1750,6 +1990,7 @@ export const publishHandlers = {
     const nextAltTextByMediaId = collectPostAltTextByMediaId(
       normalizedDraft.mediaIds,
       workspace.mediaAssets,
+      normalizedDraft.altTextByMediaId,
       existingPost?.altTextByMediaId,
     );
     const nextScheduledAt =
@@ -1844,7 +2085,7 @@ export const publishHandlers = {
     return $.model.route._tag === "PublishNew"
       ? nextState.run(
           AppNavigation.PublishPost.replace({
-            params: { postId, workspace: workspace.slug },
+            params: { postId, workspace: workspaceAddressOf($.model.snapshot, workspace) },
           }).pipe(Command.asNoop),
         )
       : nextState;
@@ -1868,7 +2109,10 @@ export const publishHandlers = {
       : [...current, mediaId];
 
     return $.evolve({
-      composerDraft: { ...$.model.composerDraft, mediaIds: nextMediaIds },
+      composerDraft: {
+        ...withLibraryAltText($.model.composerDraft, mediaId),
+        mediaIds: nextMediaIds,
+      },
       composerSavedNotice: null,
     });
   },
@@ -1990,6 +2234,20 @@ export const publishHandlers = {
     const workspace = activeWorkspaceOf($.model.snapshot);
     const reviewerName = $.model.snapshot.account.name || "Workspace Reviewer";
     const seq = $.model.nextSeq;
+    const revision = workspace.posts.find((post) => post.id === postId)?.reviewContent?.revision;
+
+    if (isLiveMutating($.model) && revision === undefined) {
+      return $.evolve({
+        nextSeq: seq + 1,
+        toasts: appendToast(
+          $.model.toasts,
+          seq,
+          "Not recorded",
+          "danger",
+          "The latest version of this post isn't loaded yet. Reload the page, then decide.",
+        ),
+      });
+    }
     const nextStatus = decision === "approved" ? ("approved" as const) : ("draft" as const);
     const fallbackLabel = nextStatus === "approved" ? "Not scheduled" : "Draft";
     const toastTitle =
@@ -2016,13 +2274,14 @@ export const publishHandlers = {
       toasts: appendToast($.model.toasts, seq, toastTitle, "success"),
     });
 
-    return isLiveMutating($.model)
+    return isLiveMutating($.model) && revision !== undefined
       ? next.run(
           ReviewPostCommand.make({
             comment: null,
             decision,
             postId,
             reviewerName,
+            revision,
             workspaceId: workspace.id,
           }).pipe(Command.map((res) => mapRemoteAction(res))),
         )

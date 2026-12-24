@@ -31,6 +31,7 @@ import { OperationalStore, OperationalStoreMemory, sha256Hex } from "../src/db/O
 import { PlatformStore, PlatformStoreMemory } from "../src/db/PlatformStore.ts";
 import { PealServerRoutes } from "../src/http/PealHttpServer.ts";
 import { MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
+import { PublicHttpFake } from "../src/outbound/PublicHttp.ts";
 import {
   makeAdExecutorMemory,
   makePealRuntimeInMemory,
@@ -88,6 +89,7 @@ const makeHarness = () =>
       Layer.succeed(OperationalStore, opStore),
       MailerMemory,
       PostHogServiceMemory,
+      PublicHttpFake(() => ({ body: "\0\0\0\u0018ftypisom", status: 200 })),
       ServerConfigTest({
         apiUrl: "https://api.peal.example",
         appUrl: "https://app.peal.example",
@@ -190,7 +192,11 @@ describe("Formal verification hardening regressions (TLA-ts / Z3 / Tear)", () =>
 
       const approveReadOnly = await handler(
         new Request(`http://peal.test/v1/ads/change-sheets/${sheet1Id}/approve`, {
-          headers: { authorization: "Bearer sess_owner_formal" },
+          body: JSON.stringify({ expectedDailyBudgetMinorUnits: 6_000 }),
+          headers: {
+            authorization: "Bearer sess_owner_formal",
+            "content-type": "application/json",
+          },
           method: "POST",
         }),
       );
@@ -220,7 +226,11 @@ describe("Formal verification hardening regressions (TLA-ts / Z3 / Tear)", () =>
 
       const reapproveRejected = await handler(
         new Request(`http://peal.test/v1/ads/change-sheets/${sheet1Id}/approve`, {
-          headers: { authorization: "Bearer sess_owner_formal" },
+          body: JSON.stringify({ expectedDailyBudgetMinorUnits: 6_000 }),
+          headers: {
+            authorization: "Bearer sess_owner_formal",
+            "content-type": "application/json",
+          },
           method: "POST",
         }),
       );
@@ -383,11 +393,11 @@ describe("Formal verification hardening regressions (TLA-ts / Z3 / Tear)", () =>
         expect(c2[0]?.attempts).toBe(2);
 
         // Stale Worker 1 calls failJob & completeJob with expectedAttempt=1 -> MUST be ignored!
-        yield* store.failJob("job_fence_1", "stale error", past, 1);
-        yield* store.completeJob("job_fence_1", 1);
+        yield* store.failJob("ws_fence", "job_fence_1", "stale error", past, 1);
+        yield* store.completeJob("ws_fence", "job_fence_1", 1);
 
         // Active Worker 2 completes cleanly with expectedAttempt=2
-        yield* store.completeJob("job_fence_1", 2);
+        yield* store.completeJob("ws_fence", "job_fence_1", 2);
         const afterComplete = yield* store.claimDueJobs("publishPost", 5, 60_000);
         expect(afterComplete.length).toBe(0);
 
@@ -582,11 +592,11 @@ describe("Formal verification hardening regressions (TLA-ts / Z3 / Tear)", () =>
     const ceiling = {
       currency: "USD",
       dailyBudgetCapCents: 100,
-      monthlySpendCeilingCents: 500,
+      monthlySpendCeilingCents: 3100,
     };
-    expect(exceedsSpendCeiling(ceiling, 100, 450, 0)).toBe(true);
+    expect(exceedsSpendCeiling(ceiling, 100, 3050, 0)).toBe(true);
     expect(exceedsSpendCeiling(ceiling, 100, -100, 6)).toBe(true);
-    expect(exceedsSpendCeiling(ceiling, 100, 400, 1)).toBe(false);
+    expect(exceedsSpendCeiling(ceiling, 100, 3000, 1)).toBe(false);
   });
 
   test("Ad connect sessions persist visitor tokens, disconnect revokes credentials, ingestMediaFromUrl persists + replays idempotently, and usage counts real published posts", async () => {

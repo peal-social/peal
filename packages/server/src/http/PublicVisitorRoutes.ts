@@ -1,15 +1,19 @@
+import type { WorkspaceConnections, WorkspacePosts } from "@peal/domain";
 import {
   CreateConnectLink,
   CreateReviewBatch,
   CreateWorkspace,
   InitializeBilling,
+  maxShareLinkDays,
   PealApi,
   RecordReviewDecision,
+  generateWorkspaceId,
 } from "@peal/domain";
 import { AdNetwork } from "@peal/shared/Ads";
+import { SingleEmailAddress } from "@peal/shared/EmailAddress";
 import { ConnectLinkId, PostId, ReviewBatchId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import { SocialLoginKind, SocialPlatform } from "@peal/shared/Platforms";
-import { socialAccountLimit } from "@peal/shared/Pricing";
+import type { TargetOptions } from "@peal/shared/TargetOptions";
 import { TimeZone } from "@peal/shared/TimeZone";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -18,18 +22,25 @@ import * as Headers from "effect/http/Headers";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Option from "effect/Option";
-import * as Redacted from "effect/Redacted";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import { AuthService } from "../auth/AuthService.ts";
 import { TokenVault } from "../auth/TokenVault.ts";
+import { workspaceAccountLimit } from "../billing/AccountLimit.ts";
 import type { ServerConfigValues } from "../config/ServerConfig.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import type { OperationalStoreShape } from "../db/OperationalStore.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import { Mailer } from "../mail/Mailer.ts";
-import { MediaStorage, isSafeMediaObjectKey } from "../media/MediaStorage.ts";
+import { takeUserMail } from "../mail/UserMail.ts";
+import { MediaStorage, resolveMediaDeliveryUrl } from "../media/MediaStorage.ts";
+import { compositeKey } from "../shared/CompositeKey.ts";
 import { stripTrailingSlashes } from "../shared/ServerHelpers.ts";
-import { ConnectVisitorMetadataSchema, ReviewVisitorMetadataSchema } from "./DomainSync.ts";
+import {
+  ConnectVisitorMetadataSchema,
+  ReviewVisitorMetadataSchema,
+  workspaceMemberMarkKey,
+} from "./DomainSync.ts";
 import {
   randomTokenHex,
   readBoundedJsonBody,
@@ -45,20 +56,22 @@ import {
   startAdOAuthFlow,
   startSocialOAuthFlow,
 } from "./OAuthConnectRoutes.ts";
+import { issueShareLink } from "./ShareLinks.ts";
 
 const CreateReviewBatchBodySchema = Schema.Struct({
   expiresInDays: Schema.optional(Schema.Int),
-  postIds: Schema.Array(PostId),
-  recipientEmail: Schema.optional(Schema.String),
+  postIds: CreateReviewBatch.fields.postIds,
+  recipientEmail: Schema.optional(SingleEmailAddress),
   reviewBatchId: Schema.optional(ReviewBatchId),
-  title: Schema.NonEmptyString,
+  title: CreateReviewBatch.fields.title,
 });
 
 const RecordVisitorReviewDecisionBodySchema = Schema.Struct({
-  comment: Schema.optional(Schema.NullOr(Schema.String)),
+  comment: Schema.optional(RecordReviewDecision.fields.comment),
+  contentDigest: Schema.NonEmptyString,
   decision: Schema.Literals(["approved", "changesRequested"]),
   postId: PostId,
-  reviewerName: Schema.NonEmptyString,
+  reviewerName: RecordReviewDecision.fields.reviewerName,
 });
 
 const CreateConnectLinkBodySchema = Schema.Struct({
@@ -74,7 +87,6 @@ const BootstrapWorkspaceBodySchema = Schema.Struct({
   name: Schema.NonEmptyString,
   slug: Schema.NonEmptyString,
   timeZone: Schema.optional(TimeZone),
-  workspaceId: Schema.optional(WorkspaceId),
 });
 
 const StartPublicConnectSocialBodySchema = Schema.Struct({
@@ -86,6 +98,8 @@ interface ResolvedReviewMediaEntry {
   readonly contentType: string;
   readonly fileName: string;
   readonly id: string;
+  /** Changes when another file takes the place of this one. */
+  readonly identity: string;
   readonly url: string;
 }
 
@@ -94,21 +108,131 @@ interface ReviewPostPartRef {
   readonly mediaIds: readonly string[];
 }
 
+interface ReviewPostTargetRef {
+  readonly options?: TargetOptions | undefined;
+  readonly overrideParts?: readonly ReviewPostPartRef[] | undefined;
+}
+
 interface ReviewPostSummaryRef {
   readonly parts?: readonly ReviewPostPartRef[] | undefined;
-  readonly targets?:
-    | readonly { readonly overrideParts?: readonly ReviewPostPartRef[] | undefined }[]
-    | undefined;
+  readonly revision: number;
+  readonly targets?: readonly ReviewPostTargetRef[] | undefined;
 }
+
+const ContentDigestJson = Schema.fromJsonString(
+  Schema.Tuple([
+    Schema.String,
+    Schema.Int,
+    Schema.Array(Schema.Tuple([Schema.String, Schema.NullOr(Schema.String)])),
+  ]),
+);
+
+/**
+ * Whether the page can show all of a post. A post that isn't in the view yet, or that an old version
+ * saved without its content, can't be shown, so nobody can decide on it.
+ */
+const isReviewable = (summary: ReviewPostSummaryRef | undefined): summary is ReviewPostSummaryRef =>
+  summary?.parts !== undefined && summary.parts.length > 0 && summary.targets !== undefined;
+
+/**
+ * Identifies what a reviewer was shown for one post: the revision of its content (text, targets,
+ * settings, media choice) and the files behind its media, including the ones that are missing.
+ */
+const reviewContentDigest = (
+  postId: string,
+  summary: ReviewPostSummaryRef,
+  mediaIds: readonly string[],
+  mediaById: ReadonlyMap<string, ResolvedReviewMediaEntry>,
+): Effect.Effect<string> =>
+  Schema.encodeEffect(ContentDigestJson)([
+    postId,
+    summary.revision,
+    mediaIds.map((mediaId) => [mediaId, mediaById.get(mediaId)?.identity ?? null] as const),
+  ]).pipe(Effect.orDie, Effect.flatMap(sha256Hex));
+
+const contentChangedResponse = HttpServerResponse.jsonUnsafe(
+  {
+    code: "CONTENT_CHANGED",
+    error: "This post changed after you opened it. Check the new version, then decide again.",
+  },
+  { status: 409 },
+);
+
+/**
+ * The most files one review page can show. Each comes with a signed address of its own, and anyone
+ * with the link can ask for all of them again and again.
+ */
+const MAX_REVIEW_FILES = 2000;
+/** How much of a file's name the page gets. Names saved before uploads had a limit can be longer. */
+const MAX_REVIEW_FILE_NAME = 256;
+
+const tooManyFilesResponse = HttpServerResponse.jsonUnsafe(
+  {
+    code: "REVIEW_TOO_LARGE",
+    error: "This review has too many files to show. Ask for it to be split into smaller ones.",
+  },
+  { status: 413 },
+);
+
+const contentUnavailableResponse = HttpServerResponse.jsonUnsafe(
+  {
+    code: "CONTENT_UNAVAILABLE",
+    error: "This post can't be shown right now, so no decision was recorded. Reload the page.",
+  },
+  { status: 409 },
+);
+
+/** Expiry of a new share link: 7 days unless asked otherwise, never past the longest lifetime. */
+const shareLinkExpiry = (nowMs: number, days = 7): DateTime.Utc =>
+  DateTime.add(DateTime.makeUnsafe(nowMs), {
+    days: Math.min(maxShareLinkDays, Math.max(1, days)),
+  });
 
 const optionalPublicReviewTitle = (summary: { readonly title?: string } | undefined) =>
   summary?.title !== undefined && summary.title.length > 0 ? { title: summary.title } : {};
+
+type PostSummaryView = (typeof WorkspacePosts)["~state"]["posts"][string];
+type ConnectionViews = (typeof WorkspaceConnections)["~state"]["connections"];
+
+/** A target with the account it goes to, as its connection names it. */
+const withAccountNames = (
+  target: NonNullable<PostSummaryView["targets"]>[number],
+  connections: ConnectionViews | undefined,
+) => {
+  const connection = connections?.[target.socialAccountId];
+
+  return {
+    ...target,
+    ...(connection !== undefined
+      ? { accountHandle: connection.handle, accountName: connection.displayName }
+      : {}),
+  };
+};
+
+/** What the review page shows about a post, apart from its media. */
+const describeReviewPost = (
+  summary: PostSummaryView | undefined,
+  connections: ConnectionViews | undefined,
+) => ({
+  partCount: summary?.partCount ?? 0,
+  parts: summary?.parts ?? [],
+  previewText: summary?.previewText ?? "",
+  scheduledAt: summary?.scheduledAt ?? null,
+  status: summary?.status ?? "draft",
+  targetCount: summary?.targetCount ?? 0,
+  targets: (summary?.targets ?? []).map((target) => withAccountNames(target, connections)),
+  timeZone: summary?.timeZone ?? null,
+  ...optionalPublicReviewTitle(summary),
+});
+
+const optionalAltText = (altText: string | undefined) =>
+  altText !== undefined && altText.length > 0 ? { altText } : {};
 
 const buildPublicReviewMediaItem = (
   entry: ResolvedReviewMediaEntry,
   altText: string | undefined,
 ) => ({
-  ...(altText !== undefined && altText.length > 0 ? { altText } : {}),
+  ...optionalAltText(altText),
   contentType: entry.contentType,
   fileName: entry.fileName,
   id: entry.id,
@@ -134,6 +258,31 @@ const setFirstNonEmptyAlt = (
   }
 };
 
+/** Image a network shows as the cover of a video, chosen in the target's settings. */
+const coverMediaIdOf = (options: TargetOptions | undefined): string | undefined => {
+  if (options?.platform === "instagram") {
+    return options.coverMediaId;
+  }
+
+  return options?.platform === "youtube" ? options.thumbnailMediaId : undefined;
+};
+
+/**
+ * Media that some account will publish. Shared media counts only when an account uses the shared
+ * version, as in `PostDispatchWorker` and on the review page.
+ */
+const publishedMediaIds = ({ parts, targets }: ReviewPostSummaryRef): ReadonlySet<string> => {
+  const effectiveParts =
+    targets === undefined || targets.length === 0
+      ? (parts ?? [])
+      : targets.flatMap(({ overrideParts }) =>
+          overrideParts !== undefined && overrideParts.length > 0 ? overrideParts : (parts ?? []),
+        );
+  const covers = (targets ?? []).flatMap(({ options }) => coverMediaIdOf(options) ?? []);
+
+  return new Set([...effectiveParts.flatMap((part) => part.mediaIds), ...covers]);
+};
+
 const collectPostMediaRefs = (
   summary: ReviewPostSummaryRef | undefined,
   distinctBatchIds: string[],
@@ -155,6 +304,14 @@ const collectPostMediaRefs = (
       const rawAlt = part.altTextByMediaId?.[mediaId];
       setFirstNonEmptyAlt(altTextByMediaId, mediaId, rawAlt);
       setFirstNonEmptyAlt(batchAltMap, mediaId, rawAlt);
+    }
+  }
+
+  for (const { options } of summary?.targets ?? []) {
+    const coverId = coverMediaIdOf(options);
+    if (coverId !== undefined) {
+      addUniqueId(mediaIds, seenPostIds, coverId);
+      addUniqueId(distinctBatchIds, seenBatchIds, coverId);
     }
   }
 
@@ -188,20 +345,6 @@ const collectReviewBatchMediaRefs = (
   return { batchAltTextByMediaId, distinctMediaIds, postMediaRefs };
 };
 
-const hasPrivateS3Presign = (
-  config: ServerConfigValues,
-  maybeMediaStorage: Option.Option<MediaStorage["Service"]>,
-): boolean => {
-  const hasPublicBaseUrl =
-    Option.isSome(config.s3PublicBaseUrl) && config.s3PublicBaseUrl.value.trim().length > 0;
-  return (
-    Option.isSome(config.s3AccessKeyId) &&
-    Option.isSome(config.s3SecretAccessKey) &&
-    !hasPublicBaseUrl &&
-    Option.isSome(maybeMediaStorage)
-  );
-};
-
 const resolvePublicReviewMediaMap = (input: {
   readonly config: ServerConfigValues;
   readonly distinctMediaIds: readonly string[];
@@ -210,7 +353,6 @@ const resolvePublicReviewMediaMap = (input: {
   readonly workspaceId: string;
 }): Effect.Effect<Map<string, ResolvedReviewMediaEntry>> =>
   Effect.gen(function* () {
-    const usePresign = hasPrivateS3Presign(input.config, input.maybeMediaStorage);
     const resolvedEntries = yield* Effect.forEach(
       input.distinctMediaIds,
       (mediaId) =>
@@ -218,21 +360,26 @@ const resolvePublicReviewMediaMap = (input: {
           const asset = yield* input.store
             .getMediaAsset(input.workspaceId, mediaId)
             .pipe(Effect.orElseSucceed(() => null));
-          if (asset === null || !isSafeMediaObjectKey(asset.objectKey, input.workspaceId)) {
+          if (asset === null) {
             return null;
           }
 
-          const resolvedUrl =
-            usePresign && Option.isSome(input.maybeMediaStorage)
-              ? yield* input.maybeMediaStorage.value
-                  .presignDownload(asset.objectKey, 900)
-                  .pipe(Effect.orElseSucceed(() => asset.publicUrl))
-              : asset.publicUrl;
+          // The reviewer sees the same stored object that publishing sends.
+          const resolvedUrl = yield* resolveMediaDeliveryUrl({
+            asset,
+            config: input.config,
+            expiresInSeconds: 900,
+            maybeMediaStorage: input.maybeMediaStorage,
+          }).pipe(Effect.orElseSucceed(() => null));
+          if (resolvedUrl === null) {
+            return null;
+          }
 
           return {
             contentType: asset.contentType,
-            fileName: asset.fileName,
+            fileName: asset.fileName.slice(0, MAX_REVIEW_FILE_NAME),
             id: asset.mediaAssetId,
+            identity: `${asset.objectKey}\n${asset.contentType}\n${String(asset.byteSize)}`,
             url: resolvedUrl,
           };
         }),
@@ -276,11 +423,7 @@ const readAccountLimit = (
     const billing = yield* store
       .getWorkspaceBilling(workspaceId)
       .pipe(Effect.orElseSucceed(() => null));
-    const maxSocialAccounts = socialAccountLimit({
-      billingEnabled: billing?.billingEnabled ?? defaultBillingEnabled,
-      freeAllowanceTaken: billing?.freeAllowanceTaken,
-      tier: billing?.tier ?? "free",
-    });
+    const maxSocialAccounts = workspaceAccountLimit(billing, defaultBillingEnabled);
     if (maxSocialAccounts === null) {
       return { atPlanLimit: false, maxSocialAccounts };
     }
@@ -322,10 +465,10 @@ export const PublicVisitorRoutes = HttpRouter.use(
       Effect.gen(function* () {
         const human = yield* requireSignedInHumanActor(request.headers);
         const body = yield* readBoundedJsonBody(request, BootstrapWorkspaceBodySchema);
-        const workspaceId = body.workspaceId ?? WorkspaceId.make(`ws_${randomTokenHex(8)}`);
+        const workspaceId = generateWorkspaceId();
         const timeZone = body.timeZone ?? TimeZone.make("UTC");
 
-        yield* peal
+        const receipt = yield* peal
           .CreateWorkspace(
             new CreateWorkspace({
               name: body.name,
@@ -374,27 +517,44 @@ export const PublicVisitorRoutes = HttpRouter.use(
           resolvedMfaEnabled = human.actor.via.secondFactor;
         }
 
+        const profile = {
+          email: resolvedEmail,
+          mfaEnabled: resolvedMfaEnabled,
+          name: resolvedUserName,
+          userId: human.userId,
+          workspaceId,
+        };
+
+        // Domain sync has normally written the membership by now. This covers a sync that failed,
+        // and only while nothing newer than the creation has been recorded.
         yield* store
-          .upsertMembership({
-            email: resolvedEmail,
-            mfaEnabled: resolvedMfaEnabled,
-            name: resolvedUserName,
-            role: "owner",
-            userId: human.userId,
-            workspaceId,
-          })
+          .applyAtVersion(
+            {
+              key: workspaceMemberMarkKey(workspaceId, human.userId),
+              version: receipt.version,
+              workspaceId,
+            },
+            store.upsertMembership({ ...profile, role: "owner" }),
+          )
           .pipe(Effect.ignore);
 
-        yield* store
-          .upsertWorkspaceBilling({
-            billingEnabled: config.billingEnabled,
-            byoXAppConfigured: false,
-            stripeCustomerId: null,
-            stripeSubscriptionId: null,
-            tier: "free",
-            workspaceId,
-          })
-          .pipe(Effect.ignore);
+        yield* Effect.gen(function* () {
+          const membership = yield* store.getMembership(workspaceId, human.userId);
+          if (membership !== null) {
+            yield* store.upsertMembership({ ...profile, role: membership.role });
+          }
+
+          if ((yield* store.getWorkspaceBilling(workspaceId)) === null) {
+            yield* store.upsertWorkspaceBilling({
+              billingEnabled: config.billingEnabled,
+              byoXAppConfigured: false,
+              stripeCustomerId: null,
+              stripeSubscriptionId: null,
+              tier: "free",
+              workspaceId,
+            });
+          }
+        }).pipe(Effect.ignore);
 
         yield* recordOwnerAudit({
           action: "workspace.bootstrapped",
@@ -434,21 +594,33 @@ export const PublicVisitorRoutes = HttpRouter.use(
         });
         const body = yield* readBoundedJsonBody(request, CreateReviewBatchBodySchema);
 
-        const rawToken = `rev_${randomTokenHex(20)}`;
-        const tokenHash = yield* sha256Hex(rawToken);
         const nowMs = yield* Clock.currentTimeMillis;
-        const days = Math.min(30, Math.max(1, body.expiresInDays ?? 7));
-        const expiresAtMs = nowMs + days * 24 * 60 * 60 * 1000;
+        const expiresAt = shareLinkExpiry(nowMs, body.expiresInDays);
         const reviewBatchId = body.reviewBatchId ?? ReviewBatchId.make(`rvb_${randomTokenHex(8)}`);
+
+        const sysHeaders = yield* auth.internalSystemHeaders("review-batch-create");
+        const hasMissingPost = peal.WorkspacePosts.get(WorkspaceId.make(workspaceId), {
+          headers: sysHeaders,
+        }).pipe(
+          Effect.orElseSucceed(() => null),
+          Effect.map((view) => body.postIds.some((postId) => view?.posts[postId] === undefined)),
+          // A post saved a moment ago can take an instant to reach the view.
+          Effect.repeat({ schedule: Schedule.spaced("150 millis"), times: 3, while: Boolean }),
+        );
+        if (yield* hasMissingPost) {
+          return HttpServerResponse.jsonUnsafe(
+            { error: "Every post in a review batch must exist in this workspace" },
+            { status: 400 },
+          );
+        }
 
         yield* peal
           .CreateReviewBatch(
             new CreateReviewBatch({
-              expiresAt: DateTime.makeUnsafe(expiresAtMs),
+              expiresAt,
               postIds: [...body.postIds],
               reviewBatchId,
               title: body.title,
-              tokenDigest: Redacted.make(tokenHash),
               workspaceId: WorkspaceId.make(workspaceId),
             }),
             { headers: Headers.set(request.headers, "x-peal-workspace-id", workspaceId) },
@@ -462,24 +634,47 @@ export const PublicVisitorRoutes = HttpRouter.use(
             ),
           );
 
-        const appBase = config.appUrl.replace(/\/+$/u, "");
-        const reviewUrl = `${appBase}/review/${rawToken}`;
+        const link = yield* issueShareLink(config, {
+          expiresAt,
+          kind: "review",
+          resourceId: reviewBatchId,
+          workspaceId,
+        });
 
-        if (body.recipientEmail !== undefined && body.recipientEmail.trim().length > 3) {
-          yield* mailer
-            .send({
-              email: {
-                batchTitle: body.title,
-                kind: "reviewBatchReady",
-                postCount: body.postIds.length,
-                reviewUrl,
-                workspaceName: workspaceId,
-              },
-              idempotencyKey: `review-batch-${reviewBatchId}-${body.recipientEmail.trim()}`,
-              to: body.recipientEmail.trim(),
-            })
-            .pipe(Effect.ignore);
-        }
+        const sendReviewMail = (to: string) =>
+          Effect.gen(function* () {
+            const allowed = yield* takeUserMail({
+              billingEnabled: config.billingEnabled,
+              store,
+              to,
+              userId: member.userId,
+              workspaceId,
+            });
+            if (!allowed) {
+              return "limited" as const;
+            }
+
+            return yield* mailer
+              .send({
+                email: {
+                  batchTitle: body.title,
+                  kind: "reviewBatchReady",
+                  postCount: body.postIds.length,
+                  reviewUrl: link.url,
+                  workspaceName: workspaceId,
+                },
+                idempotencyKey: compositeKey("review-batch", workspaceId, reviewBatchId, to),
+                to,
+              })
+              .pipe(
+                Effect.as("sent" as const),
+                Effect.orElseSucceed(() => "failed" as const),
+              );
+          });
+        const emailStatus =
+          body.recipientEmail === undefined
+            ? undefined
+            : yield* sendReviewMail(body.recipientEmail);
 
         yield* recordOwnerAudit({
           action: "review_batch.created",
@@ -493,10 +688,11 @@ export const PublicVisitorRoutes = HttpRouter.use(
 
         return HttpServerResponse.jsonUnsafe(
           {
-            expiresAtIso: DateTime.formatIso(DateTime.makeUnsafe(expiresAtMs)),
+            ...(emailStatus !== undefined ? { emailStatus } : {}),
+            expiresAtIso: DateTime.formatIso(expiresAt),
             reviewBatchId,
-            reviewUrl,
-            token: rawToken,
+            reviewUrl: link.url,
+            token: link.token,
           },
           { status: 201 },
         );
@@ -506,7 +702,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
       ),
     );
 
-    // 3. Owner creates a Client Connect Link (plan-gated!) + durable hashed capability token
+    // 3. Owner creates a Client Connect Link + durable hashed capability token
     yield* router.add("POST", "/api/workspaces/:workspaceId/connect-links", (request) =>
       Effect.gen(function* () {
         const params = yield* HttpRouter.params;
@@ -514,11 +710,8 @@ export const PublicVisitorRoutes = HttpRouter.use(
         const owner = yield* requireHumanOwnerActor(request.headers, workspaceId);
         const body = yield* readBoundedJsonBody(request, CreateConnectLinkBodySchema);
 
-        const rawToken = `con_${randomTokenHex(20)}`;
-        const tokenHash = yield* sha256Hex(rawToken);
         const nowMs = yield* Clock.currentTimeMillis;
-        const days = Math.min(30, Math.max(1, body.expiresInDays ?? 7));
-        const expiresAtMs = nowMs + days * 24 * 60 * 60 * 1000;
+        const expiresAt = shareLinkExpiry(nowMs, body.expiresInDays);
         const maxUses = Math.min(50, Math.max(1, body.maxUses ?? 5));
         const connectLinkId = body.connectLinkId ?? ConnectLinkId.make(`clk_${randomTokenHex(8)}`);
 
@@ -528,10 +721,9 @@ export const PublicVisitorRoutes = HttpRouter.use(
               allowedAdNetworks: [...body.allowedAdNetworks],
               allowedPlatforms: [...body.allowedPlatforms],
               connectLinkId,
-              expiresAt: DateTime.makeUnsafe(expiresAtMs),
+              expiresAt,
               label: body.label,
               maxUses,
-              tokenDigest: Redacted.make(tokenHash),
               workspaceId: WorkspaceId.make(workspaceId),
             }),
             { headers: Headers.set(request.headers, "x-peal-workspace-id", workspaceId) },
@@ -547,8 +739,12 @@ export const PublicVisitorRoutes = HttpRouter.use(
             }),
           );
 
-        const appBase = config.appUrl.replace(/\/+$/u, "");
-        const connectUrl = `${appBase}/connect/${rawToken}`;
+        const link = yield* issueShareLink(config, {
+          expiresAt,
+          kind: "connect",
+          resourceId: connectLinkId,
+          workspaceId,
+        });
 
         yield* recordOwnerAudit({
           action: "connect_link.created",
@@ -563,9 +759,9 @@ export const PublicVisitorRoutes = HttpRouter.use(
         return HttpServerResponse.jsonUnsafe(
           {
             connectLinkId,
-            connectUrl,
-            expiresAtIso: DateTime.formatIso(DateTime.makeUnsafe(expiresAtMs)),
-            token: rawToken,
+            connectUrl: link.url,
+            expiresAtIso: DateTime.formatIso(expiresAt),
+            token: link.token,
           },
           { status: 201 },
         );
@@ -619,8 +815,13 @@ export const PublicVisitorRoutes = HttpRouter.use(
             headers: sysHeaders,
           }).pipe(Effect.orElseSucceed(() => null));
 
+          const postIds = [...new Set(meta.postIds)];
           const { batchAltTextByMediaId, distinctMediaIds, postMediaRefs } =
-            collectReviewBatchMediaRefs(meta.postIds, postsView?.posts);
+            collectReviewBatchMediaRefs(postIds, postsView?.posts);
+          if (distinctMediaIds.length > MAX_REVIEW_FILES) {
+            return tooManyFilesResponse;
+          }
+
           const resolvedMediaById = yield* resolvePublicReviewMediaMap({
             config,
             distinctMediaIds,
@@ -629,36 +830,49 @@ export const PublicVisitorRoutes = HttpRouter.use(
             workspaceId: record.workspaceId,
           });
 
-          const pickMediaItems = (
-            ids: readonly string[],
-            altMap: ReadonlyMap<string, string> | undefined,
-          ) =>
-            ids.flatMap((mediaId) => {
-              const entry = resolvedMediaById.get(mediaId);
-              return entry !== undefined
-                ? [buildPublicReviewMediaItem(entry, altMap?.get(mediaId))]
-                : [];
-            });
-
-          const media = pickMediaItems(distinctMediaIds, batchAltTextByMediaId);
-
-          const posts = meta.postIds.map((postId) => {
-            const summary = postsView?.posts[postId];
-            const refs = postMediaRefs.get(postId);
-            return {
-              media: pickMediaItems(refs?.mediaIds ?? [], refs?.altTextByMediaId),
-              partCount: summary?.partCount ?? 0,
-              parts: summary?.parts ?? [],
-              postId,
-              previewText: summary?.previewText ?? "",
-              scheduledAt: summary?.scheduledAt ?? null,
-              status: summary?.status ?? "draft",
-              targetCount: summary?.targetCount ?? 0,
-              targets: summary?.targets ?? [],
-              timeZone: summary?.timeZone ?? null,
-              ...optionalPublicReviewTitle(summary),
-            };
+          const media = distinctMediaIds.flatMap((mediaId) => {
+            const entry = resolvedMediaById.get(mediaId);
+            return entry !== undefined
+              ? [buildPublicReviewMediaItem(entry, batchAltTextByMediaId.get(mediaId))]
+              : [];
           });
+
+          const connectionsView = yield* peal.WorkspaceConnections.get(
+            WorkspaceId.make(record.workspaceId),
+            { headers: sysHeaders },
+          ).pipe(Effect.orElseSucceed(() => null));
+
+          const posts = yield* Effect.forEach(
+            postIds,
+            (postId) =>
+              Effect.gen(function* () {
+                const summary = postsView?.posts[postId];
+                const refs = postMediaRefs.get(postId);
+                return {
+                  // Without a digest the page offers no decision.
+                  ...(isReviewable(summary)
+                    ? {
+                        contentDigest: yield* reviewContentDigest(
+                          postId,
+                          summary,
+                          refs?.mediaIds ?? [],
+                          resolvedMediaById,
+                        ),
+                      }
+                    : {}),
+                  // The files themselves are in the list above, once each: posts can share them.
+                  media: (refs?.mediaIds ?? [])
+                    .filter((mediaId) => resolvedMediaById.has(mediaId))
+                    .map((mediaId) => ({
+                      ...optionalAltText(refs?.altTextByMediaId.get(mediaId)),
+                      id: mediaId,
+                    })),
+                  postId,
+                  ...describeReviewPost(summary, connectionsView?.connections),
+                };
+              }),
+            { concurrency: 8 },
+          );
 
           return HttpServerResponse.jsonUnsafe({
             expiresAtIso: DateTime.formatIso(DateTime.makeUnsafe(record.expiresAtMs)),
@@ -701,6 +915,51 @@ export const PublicVisitorRoutes = HttpRouter.use(
           const body = yield* readBoundedJsonBody(request, RecordVisitorReviewDecisionBodySchema);
           const visitorHeaders = Headers.fromInput({ "x-peal-review-token": rawToken });
 
+          const sysHeaders = yield* auth.internalSystemHeaders("public-review-decision");
+          const postsView = yield* peal.WorkspacePosts.get(WorkspaceId.make(record.workspaceId), {
+            headers: sysHeaders,
+          }).pipe(Effect.orElseSucceed(() => null));
+          const summary = postsView?.posts[body.postId];
+          if (!isReviewable(summary)) {
+            return contentUnavailableResponse;
+          }
+
+          const { distinctMediaIds } = collectReviewBatchMediaRefs([body.postId], postsView?.posts);
+          if (distinctMediaIds.length > MAX_REVIEW_FILES) {
+            return tooManyFilesResponse;
+          }
+
+          const mediaById = yield* resolvePublicReviewMediaMap({
+            config,
+            distinctMediaIds,
+            maybeMediaStorage,
+            store,
+            workspaceId: record.workspaceId,
+          });
+          const currentDigest = yield* reviewContentDigest(
+            body.postId,
+            summary,
+            distinctMediaIds,
+            mediaById,
+          );
+
+          if (body.contentDigest !== currentDigest) {
+            return contentChangedResponse;
+          }
+
+          if (
+            body.decision === "approved" &&
+            [...publishedMediaIds(summary)].some((mediaId) => !mediaById.has(mediaId))
+          ) {
+            return HttpServerResponse.jsonUnsafe(
+              {
+                code: "MEDIA_MISSING",
+                error: "Part of this post's media can't be shown, so it can't be approved yet.",
+              },
+              { status: 409 },
+            );
+          }
+
           yield* peal
             .RecordReviewDecision(
               new RecordReviewDecision({
@@ -709,17 +968,27 @@ export const PublicVisitorRoutes = HttpRouter.use(
                 postId: body.postId,
                 reviewBatchId: ReviewBatchId.make(record.resourceId),
                 reviewerName: body.reviewerName,
+                revision: summary.revision,
                 tokenDigest: tokenHash,
               }),
               { headers: visitorHeaders },
             )
             .pipe(
-              Effect.mapError((err) =>
-                HttpServerResponse.jsonUnsafe(
-                  { error: `Could not record review decision: ${String(err)}` },
+              Effect.mapError((err) => {
+                if (err._tag === "PostContentChanged") {
+                  return contentChangedResponse;
+                }
+
+                return HttpServerResponse.jsonUnsafe(
+                  {
+                    error:
+                      err._tag === "ReviewBatchClosed"
+                        ? "Every post in this review has an answer, so it's closed."
+                        : `Could not record review decision: ${String(err)}`,
+                  },
                   { status: 400 },
-                ),
-              ),
+                );
+              }),
             );
 
           return HttpServerResponse.jsonUnsafe({

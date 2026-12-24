@@ -928,7 +928,7 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
           // Enqueued erasure job fails and reschedules retry instead of completing
           yield* store.enqueueJob({
             fingerprint: null,
-            id: `erase_${wsId}`,
+            id: `erase:${wsId}`,
             kind: "erasure",
             maxAttempts: 5,
             payloadJson: JSON.stringify({ workspaceId: wsId }),
@@ -939,7 +939,7 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
           const runFail = yield* runErasureOnce();
           expect(runFail.failedErasures).toBe(1);
           expect(runFail.erasedWorkspaces).toBe(0);
-          expect((yield* store.getJob(`erase_${wsId}`))?.status).toBe("pending");
+          expect((yield* store.getJob(`erase:${wsId}`))?.status).toBe("pending");
           expect((yield* store.getWorkspaceBilling(wsId))?.stripeSubscriptionId).toBe(
             "sub_erase_1",
           );
@@ -1013,6 +1013,7 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
           MailerMemory,
           PostHogServiceMemory,
           registryLayer,
+          PublicHttpFake(() => ({ body: "{}", status: 200 })),
         );
         const vaultLayer = TokenVaultLive.pipe(Layer.provide(baseInfra));
         const externals = Layer.mergeAll(
@@ -1739,7 +1740,7 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
 
         // Close billing account and purge all DB tables for the erased workspace
         yield* peal.CloseBillingAccount(new CloseBillingAccount({ workspaceId: wsId }), {
-          headers: Headers.fromInput({ authorization: "Bearer erased_owner" }),
+          headers: sysHeaders,
         });
         yield* env.runtime.control.drain;
         yield* eraseWorkspaceCascade({ workspaceId: wsId });

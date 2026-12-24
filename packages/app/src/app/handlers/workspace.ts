@@ -1,6 +1,7 @@
+import { SingleEmailAddress } from "@peal/shared/EmailAddress";
 import type { PlanTier } from "@peal/shared/Pricing";
-import { planRateCard } from "@peal/shared/Pricing";
 import { initialsOf } from "@peal/ui/app";
+import * as Schema from "effect/Schema";
 import { Command } from "effect/ui";
 import { appUrl, setActiveBackendWorkspaceId } from "../../api/PealBackendClient.ts";
 import { makeDefaultComposerDraft } from "../../features/composer/ComposerView.ts";
@@ -12,7 +13,9 @@ import {
   saveOnboardingRole,
   savePersistedSessionScope,
 } from "../../persistence/AppPersistence.ts";
+import { findWorkspaceByAddress, workspaceAddressOf } from "../../state/WorkspaceAddress.ts";
 import type { SampleWorkspace, WorkspaceSnapshot } from "../../state/WorkspaceData.ts";
+import { accountLimitOnPlan } from "../../state/WorkspaceData.ts";
 import { captureAppEvent, groupAppWorkspace } from "../../telemetry/PostHogClient.ts";
 import {
   BootstrapWorkspaceCommand,
@@ -33,7 +36,6 @@ import {
   activeWorkspaceOf,
   appendToast,
   AppNavigation,
-  findWorkspaceBySlug,
   modalClosePatch,
   postToDraft,
   sanitizeSlug,
@@ -55,6 +57,7 @@ import {
   hasWorkspaceId,
   isComposerDraftDirty,
   isLiveMutating,
+  isTargetWorkspaceActive,
   makeHydrateWorkspaceCmd,
   maybePrepareTikTokCreatorInfoForDraft,
   mergeHydratedWorkspace,
@@ -64,6 +67,8 @@ import {
   syncDraftsForWorkspace,
 } from "./shared.ts";
 
+const isSingleEmailAddress = Schema.is(SingleEmailAddress);
+
 const CORE_HYDRATION_SECTIONS = new Set(["members", "posts", "connections", "entitlements"]);
 
 const resolveSurvivingDefaultSlug = (
@@ -71,10 +76,10 @@ const resolveSurvivingDefaultSlug = (
   fallbackSlug: string,
 ) => {
   const savedDefaultSlug = readDefaultWorkspaceSlug(undefined, fallbackSlug);
-  const surviving = remaining.find(
-    (ws) => ws.slug === savedDefaultSlug || ws.id === savedDefaultSlug,
-  );
-  const resolvedDefaultSlug = surviving?.slug ?? remaining[0]?.slug ?? "";
+  const surviving = findWorkspaceByAddress(remaining, savedDefaultSlug);
+  const nextDefault = surviving ?? remaining[0];
+  const resolvedDefaultSlug =
+    nextDefault !== undefined ? workspaceAddressOf({ workspaces: remaining }, nextDefault) : "";
   if (surviving === undefined) {
     saveDefaultWorkspaceSlug(resolvedDefaultSlug);
   }
@@ -140,7 +145,7 @@ const resolveDirectLinkHydratedDraft = (
     return undefined;
   }
 
-  const hydratedDraft = postToDraft(targetPost, merged.timezone);
+  const hydratedDraft = postToDraft(targetPost, merged.timezone, merged.mediaAssets);
 
   return {
     composerBaselineDraft: hydratedDraft,
@@ -295,7 +300,9 @@ const cancelAtPeriodEnd = (workspaceId: string, successMessage: string | null) =
 const changePlan = <Tag extends "ChangedPlanTier" | "ConfirmedKeptAccounts" | "KeptAccountsSaved">(
   $: AppUpdate<Tag>,
   tier: PlanTier,
-  patch: Partial<Pick<AppModel, "activeModal" | "modalSubmitting" | "snapshot">> = {},
+  patch: Partial<
+    Pick<AppModel, "activeModal" | "modalSubmitting" | "snapshot" | "submittingModalWorkspaceId">
+  > = {},
 ) => {
   const seq = $.model.nextSeq;
   const workspace = activeWorkspaceOf($.model.snapshot);
@@ -305,8 +312,8 @@ const changePlan = <Tag extends "ChangedPlanTier" | "ConfirmedKeptAccounts" | "K
       return $.evolve({ ...patch, nextSeq: seq + 1 }).run(
         StartBillingCheckoutCommand.make({
           tier,
+          workspaceAddress: workspaceAddressOf($.model.snapshot, workspace),
           workspaceId: workspace.id,
-          workspaceSlug: workspace.slug,
         }).pipe(
           Command.map((res) =>
             AppMessage.RemoteActionCompleted({
@@ -564,11 +571,17 @@ export const workspaceHandlers = {
   ) => $.evolve({ onboardingWorkspaceName: name }),
 
   ChangedPlanTier: ($: AppUpdate<"ChangedPlanTier">, { tier }: AppMsg<"ChangedPlanTier">) => {
-    const { connections } = activeWorkspaceOf($.model.snapshot);
-    const limit = planRateCard[tier].maxSocialAccounts;
+    const workspace = activeWorkspaceOf($.model.snapshot);
+    const { connections } = workspace;
+    const limit = accountLimitOnPlan(workspace, tier);
 
     if (limit === null || connections.length <= limit) {
       return changePlan($, tier);
+    }
+
+    // No account can stay, so there is nothing to choose. The cancel screen says so.
+    if (limit === 0) {
+      return $.evolve({ activeModal: "cancelPlan" as const });
     }
 
     return $.evolve({
@@ -586,18 +599,21 @@ export const workspaceHandlers = {
       return $.model;
     }
 
+    const tier = $.model.keepAccountsTier;
+
     if (isLiveMutating($.model)) {
-      return $.evolve({ modalSubmitting: true }).run(
-        SaveKeptAccountsCommand.make({
-          accountIds: $.model.keptAccountIds,
-          workspaceId: activeWorkspaceOf($.model.snapshot).id,
-        }).pipe(Command.map((res) => AppMessage.KeptAccountsSaved(res))),
+      const workspaceId = activeWorkspaceOf($.model.snapshot).id;
+
+      return $.evolve({ modalSubmitting: true, submittingModalWorkspaceId: workspaceId }).run(
+        SaveKeptAccountsCommand.make({ accountIds: $.model.keptAccountIds, workspaceId }).pipe(
+          Command.map((res) => AppMessage.KeptAccountsSaved({ ...res, tier, workspaceId })),
+        ),
       );
     }
 
     const kept = new Set($.model.keptAccountIds);
 
-    return changePlan($, $.model.keepAccountsTier, {
+    return changePlan($, tier, {
       activeModal: "none" as const,
       snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
         ...ws,
@@ -611,19 +627,38 @@ export const workspaceHandlers = {
 
   KeptAccountsSaved: (
     $: AppUpdate<"KeptAccountsSaved">,
-    { error, ok }: AppMsg<"KeptAccountsSaved">,
+    { error, ok, tier, workspaceId }: AppMsg<"KeptAccountsSaved">,
   ) => {
-    if (ok) {
-      return changePlan($, $.model.keepAccountsTier, {
-        activeModal: "none" as const,
-        modalSubmitting: false,
-      });
+    const isTargetActive = isTargetWorkspaceActive($.model, workspaceId);
+    const clearSubmit = clearModalSubmittingForWorkspace($.model, workspaceId, isTargetActive);
+
+    if (ok && isTargetActive) {
+      return changePlan($, tier, { ...clearSubmit, activeModal: "none" as const });
     }
 
     const seq = $.model.nextSeq;
 
+    if (ok) {
+      // The person has moved on, and a plan change can take them to Stripe or end a subscription.
+      const target = $.model.snapshot.workspaces.find(({ id }) => id === workspaceId);
+
+      return target === undefined
+        ? $.evolve(clearSubmit)
+        : $.evolve({
+            ...clearSubmit,
+            nextSeq: seq + 1,
+            toasts: appendToast(
+              $.model.toasts,
+              seq,
+              `The plan of ${target.name} didn't change`,
+              "warning",
+              "You opened another workspace first. Go back to its billing page and choose the plan again.",
+            ),
+          });
+    }
+
     return $.evolve({
-      modalSubmitting: false,
+      ...clearSubmit,
       nextSeq: seq + 1,
       toasts: appendToast(
         $.model.toasts,
@@ -756,6 +791,7 @@ export const workspaceHandlers = {
       webhooks: [],
       xPostsUsedThisMonth: 0,
     };
+    const workspaces = [...$.model.snapshot.workspaces, newWorkspace];
 
     return $.evolve({
       activeModal: "none" as const,
@@ -765,12 +801,16 @@ export const workspaceHandlers = {
       snapshot: {
         ...$.model.snapshot,
         activeWorkspaceId: newWorkspace.id,
-        workspaces: [...$.model.snapshot.workspaces, newWorkspace],
+        workspaces,
       },
       toasts: appendToast($.model.toasts, seq, `Workspace "${name}" created`, "success"),
       workspaceMenuOpen: false,
       ...syncDraftsForWorkspace(newWorkspace),
-    }).run(AppNavigation.Publish.push({ params: { workspace: slug } }).pipe(Command.asNoop));
+    }).run(
+      AppNavigation.Publish.push({
+        params: { workspace: workspaceAddressOf({ workspaces }, newWorkspace) },
+      }).pipe(Command.asNoop),
+    );
   },
 
   ErasedWorkspace: ($: AppUpdate<"ErasedWorkspace">) => {
@@ -819,6 +859,20 @@ export const workspaceHandlers = {
     }
 
     const seq = $.model.nextSeq;
+
+    if (!isSingleEmailAddress(email)) {
+      return $.evolve({
+        nextSeq: seq + 1,
+        toasts: appendToast(
+          $.model.toasts,
+          seq,
+          "Invitation not sent",
+          "danger",
+          "Enter one email address, such as teammate@company.example.",
+        ),
+      });
+    }
+
     const workspace = activeWorkspaceOf($.model.snapshot);
     const role = $.model.inviteRole;
 
@@ -834,12 +888,19 @@ export const workspaceHandlers = {
             email,
             id: `inv_${String(seq)}`,
             role,
-            sentAt: "Just now",
+            validity: "Expires in 14 days",
           },
           ...ws.invitations,
         ],
       })),
-      toasts: appendToast($.model.toasts, seq, `Invitation sent to ${email}`, "success"),
+      // The mail can be held back by the daily limit, so this only promises the invitation.
+      toasts: appendToast(
+        $.model.toasts,
+        seq,
+        `Invitation created for ${email}`,
+        "success",
+        "If no email arrives, copy the link from the invitations list and send it yourself.",
+      ),
     });
 
     if (isLiveMutating($.model)) {
@@ -877,8 +938,8 @@ export const workspaceHandlers = {
 
     return $.evolve({}).run(
       OpenBillingPortalCommand.make({
+        workspaceAddress: workspaceAddressOf($.model.snapshot, workspace),
         workspaceId: workspace.id,
-        workspaceSlug: workspace.slug,
       }).pipe(
         Command.map((res) =>
           AppMessage.RemoteActionCompleted({
@@ -912,7 +973,9 @@ export const workspaceHandlers = {
     }
 
     setActiveBackendWorkspaceId(workspace.id);
-    saveDefaultWorkspaceSlug(workspace.slug);
+    const workspaces = [...$.model.snapshot.workspaces, workspace];
+    const address = workspaceAddressOf({ workspaces }, workspace);
+    saveDefaultWorkspaceSlug(address);
     if ($.model.snapshot.account.id) {
       savePersistedSessionScope($.model.snapshot.account.id, workspace.id);
     }
@@ -921,7 +984,7 @@ export const workspaceHandlers = {
     const createdDraft = makeDefaultComposerDraft(workspace.connections, workspace.timezone);
 
     return $.evolve({
-      acctDefaultWorkspaceDraft: workspace.slug,
+      acctDefaultWorkspaceDraft: address,
       activeModal: "none" as const,
       composerBaselineDraft: createdDraft,
       composerDraft: createdDraft,
@@ -934,18 +997,16 @@ export const workspaceHandlers = {
         ...$.model.snapshot,
         account: {
           ...$.model.snapshot.account,
-          defaultWorkspaceSlug: workspace.slug,
+          defaultWorkspaceSlug: address,
         },
         activeWorkspaceId: workspace.id,
-        workspaces: [...$.model.snapshot.workspaces, workspace],
+        workspaces,
       },
       submittingModalWorkspaceId: null,
       toasts: appendToast($.model.toasts, seq, `Workspace "${workspace.name}" created`, "success"),
       workspaceMenuOpen: false,
       ...syncDraftsForWorkspace(workspace),
-    }).run(
-      AppNavigation.Publish.replace({ params: { workspace: workspace.slug } }).pipe(Command.asNoop),
-    );
+    }).run(AppNavigation.Publish.replace({ params: { workspace: address } }).pipe(Command.asNoop));
   },
 
   RemovedMember: ($: AppUpdate<"RemovedMember">, { memberId }: AppMsg<"RemovedMember">) => {
@@ -1112,9 +1173,11 @@ export const workspaceHandlers = {
     const commands = [];
     if (slugChanged) {
       commands.push(
-        AppNavigation.SettingsGeneral.replace({ params: { workspace: nextSlug } }).pipe(
-          Command.asNoop,
-        ),
+        AppNavigation.SettingsGeneral.replace({
+          params: {
+            workspace: workspaceAddressOf(nextSnapshot, { id: current.id, slug: nextSlug }),
+          },
+        }).pipe(Command.asNoop),
       );
     }
 
@@ -1248,19 +1311,21 @@ export const workspaceHandlers = {
 
     const targetWorkspace =
       role === "creator"
-        ? (findWorkspaceBySlug($.model.snapshot, "personal") ?? activeWorkspaceOf($.model.snapshot))
-        : (findWorkspaceBySlug($.model.snapshot, "northstar") ??
+        ? (findWorkspaceByAddress($.model.snapshot.workspaces, "personal") ??
+          activeWorkspaceOf($.model.snapshot))
+        : (findWorkspaceByAddress($.model.snapshot.workspaces, "northstar") ??
           activeWorkspaceOf($.model.snapshot));
-    saveDefaultWorkspaceSlug(targetWorkspace.slug);
+    const targetAddress = workspaceAddressOf($.model.snapshot, targetWorkspace);
+    saveDefaultWorkspaceSlug(targetAddress);
 
     return $.evolve({
-      acctDefaultWorkspaceDraft: targetWorkspace.slug,
+      acctDefaultWorkspaceDraft: targetAddress,
       onboardingRole: role,
       snapshot: {
         ...$.model.snapshot,
         account: {
           ...$.model.snapshot.account,
-          defaultWorkspaceSlug: targetWorkspace.slug,
+          defaultWorkspaceSlug: targetAddress,
         },
         activeWorkspaceId: targetWorkspace.id,
       },
@@ -1268,7 +1333,7 @@ export const workspaceHandlers = {
       ...syncDraftsForWorkspace(targetWorkspace),
     }).run(
       AppNavigation.Publish.push({
-        params: { workspace: targetWorkspace.slug },
+        params: { workspace: targetAddress },
         search: { view: "list" },
       }).pipe(Command.asNoop),
     );
@@ -1286,7 +1351,7 @@ export const workspaceHandlers = {
     activateWorkspaceSideEffects($.model.snapshot.account.id, target, $.model.isDemoMode);
 
     const navCmd = AppNavigation.Publish.push({
-      params: { workspace: target.slug },
+      params: { workspace: workspaceAddressOf($.model.snapshot, target) },
       search: { view: $.model.publishViewMode },
     }).pipe(Command.asNoop);
     const hydration =
@@ -1479,7 +1544,9 @@ export const workspaceHandlers = {
 
     const navCmd = (
       nextWs !== undefined
-        ? AppNavigation.Publish.replace({ params: { workspace: nextWs.slug } })
+        ? AppNavigation.Publish.replace({
+            params: { workspace: workspaceAddressOf(nextSnap, nextWs) },
+          })
         : AppNavigation.OnboardingWelcome.replace()
     ).pipe(Command.asNoop);
 

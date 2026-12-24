@@ -124,6 +124,7 @@ const withMockLiveRpc = async <A>(fn: (calls: CapturedRpcCall[]) => Promise<A>):
 
         const tag = decoded.value.tag ?? "";
         calls.push({ payloadJson: JSON.stringify(decoded.value.payload ?? {}), tag });
+        const updateReply = tag.includes("UpdatePost") ? { revision: 1 } : null;
         responses.push(
           JSON.stringify({
             _tag: "Exit",
@@ -132,7 +133,7 @@ const withMockLiveRpc = async <A>(fn: (calls: CapturedRpcCall[]) => Promise<A>):
               value: {
                 commandId: "cmd_test",
                 commits: [{ stream: "post", version: 1 }],
-                reply: tag.includes("CreatePost") ? { postId: "post_wire_1" } : null,
+                reply: tag.includes("CreatePost") ? { postId: "post_wire_1" } : updateReply,
                 stream: "post",
                 version: 1,
               },

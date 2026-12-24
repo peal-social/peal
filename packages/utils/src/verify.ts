@@ -108,6 +108,8 @@ export const LIVE_POSTGRES_TEST_FILES = [
   "packages/server/test/postgres-platform-store.test.ts",
   "packages/server/test/auth-2fa-and-delete-user.test.ts",
   "packages/server/test/readiness.test.ts",
+  "packages/server/test/restore-runbook-access.test.ts",
+  "packages/server/test/restore-runbook-posts.test.ts",
 ] as const;
 
 interface RawWorkspaceNode {
@@ -648,6 +650,8 @@ export const computeVerifyPlan = (
   if (options.skipMutate !== true && (fullSweep || uniqueFiles.length > 0)) {
     steps.push({
       cmd: ["bun", "packages/utils/src/mutate-diff.ts", "--base", baseRef],
+      // As in CI: every mutant runs a whole suite, and the live database would only slow it down.
+      env: { PEAL_TEST_POSTGRES_URL: "" },
       id: "mutate",
       label: "mutate:diff (AST diff-scoped mutant gate on high-risk files)",
       phase: 3,
@@ -812,11 +816,11 @@ const parseVerifyCli = (argv: readonly string[]): ParsedVerifyCli => {
   };
 };
 
-// Phase 1: fast static checks (concurrency 2)
+// Phase 1: static checks, one at a time because both write the Astro types of `packages/site`
 // Phase 2: bounded parallel suites (concurrency 3 to prevent CPU saturation timeouts)
 // Phase 3: sequential browser model + diff-scoped mutation gate with clean CPU headroom
 const PHASE_CONCURRENCY: readonly (readonly [1 | 2 | 3, number])[] = [
-  [1, 2],
+  [1, 1],
   [2, 3],
   [3, 1],
 ];

@@ -83,6 +83,7 @@ export const pealHttpExpose = [
   "WorkspaceAds.get",
   "WorkspaceAds.watch",
   "WorkspaceAnalytics.get",
+  "WorkspaceOrganicAnalytics.get",
 ] as const satisfies readonly DomainHttp.Exposable<typeof PealApi>[];
 
 /**
@@ -140,7 +141,26 @@ export const pealCliExpose = [
   "RollbackAdChange",
   "WorkspaceAds.get",
   "WorkspaceAnalytics.get",
+  "WorkspaceOrganicAnalytics.get",
 ] as const satisfies readonly DomainCli.Exposable<typeof PealApi>[];
+
+/**
+ * Explicit allowlist of calls served on `/rpc`, for the two clients that speak it: the `peal` CLI
+ * and the web app. The server's own calls run in process and need no entry here.
+ *
+ * Views are reachable through `get` alone. Their `list` and `events` calls carry each event's
+ * envelope, command id included, and stay in process.
+ */
+export const pealRpcExpose = [
+  ...pealCliExpose,
+  "ChangeQueueSlots",
+] as const satisfies readonly DomainCli.Exposable<typeof PealApi>[];
+
+/**
+ * How many calls one `/rpc` request may hold: what the web app sends together at most. The server
+ * runs them all at once and keeps every answer in memory until it is read.
+ */
+export const maxRpcCallsPerRequest = 16;
 
 /**
  * Explicit allowlist of MCP tools exposed to AI agents via `@alchemy.run/domain/Ai` (`toMcp`).
@@ -166,6 +186,7 @@ export const pealMcpExpose = [
   "ConfigureQueueSlots",
   "CreateReviewBatch",
   "WorkspaceAnalytics.get",
+  "WorkspaceOrganicAnalytics.get",
   "WorkspaceAds.get",
   "ProposeAdChange",
 ] as const satisfies readonly DomainAi.Exposable<typeof PealApi>[];

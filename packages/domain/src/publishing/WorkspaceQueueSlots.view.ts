@@ -13,6 +13,7 @@ export const WorkspaceQueueSlotsViewState = Schema.Struct({
 });
 
 export class WorkspaceQueueSlots extends Domain.View("WorkspaceQueueSlots", {
+  events: [],
   evolve: {
     QueueSlotsConfigured: (_, event) => ({ slots: event.slots, timeZone: event.timeZone }),
   },

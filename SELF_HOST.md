@@ -30,10 +30,12 @@ PEAL_EMAIL_FROM="Peal <no-reply@yourdomain.com>"
 EOF
 chmod 600 .env
 
-docker compose up -d
+./update.sh
 ```
 
-Open `http://localhost:3001` (or your HTTPS reverse proxy such as Caddy or Cloudflare Tunnel). The Docker image runs with `NODE_ENV=production`, which requires email verification for email/password sign-in: set `RESEND_API_KEY` (and `PEAL_EMAIL_FROM`) so verification emails can send, or configure an OAuth/OIDC sign-in provider (`GITHUB_CLIENT_ID`/`GITHUB_CLIENT_SECRET` or `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`) in `.env`. The `peal` container probes `GET /readyz` (PostgreSQL connectivity + schema readiness; returns `503` until ready) while `GET /healthz` provides lightweight liveness. Override `PEAL_PORT` to bind a different host port, `PEAL_IMAGE` to pin a specific release tag or `@sha256:` digest, or `DATABASE_URL` to point at an external PostgreSQL 18 database.
+`update.sh` gets the newest image and checks its signed build record, so it only starts an image that Peal's release workflow built. It saves that image's digest as `PEAL_IMAGE` in `.env`, so later restarts run the same one.
+
+Open `http://localhost:3001` (or your HTTPS reverse proxy such as Caddy or Cloudflare Tunnel). The Docker image runs with `NODE_ENV=production`, which requires email verification for email/password sign-in: set `RESEND_API_KEY` (and `PEAL_EMAIL_FROM`) so verification emails can send, or configure an OAuth/OIDC sign-in provider (`GITHUB_CLIENT_ID`/`GITHUB_CLIENT_SECRET` or `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`) in `.env`. The `peal` container probes `GET /readyz` (PostgreSQL connectivity + schema readiness; returns `503` until ready) while `GET /healthz` provides lightweight liveness. Override `PEAL_PORT` to bind a different host port, or `DATABASE_URL` to point at an external PostgreSQL 18 database.
 
 ## Baseline vs. Production Checklist
 
@@ -58,9 +60,11 @@ Run backup and upgrade commands from the directory containing your `.env` file (
 # Back up PostgreSQL 18 (keep a separate encrypted backup of .env as well)
 docker compose exec -T postgres pg_dump -U "${POSTGRES_USER:-peal}" "${POSTGRES_DB:-peal}" > "peal-backup-$(date +%F).sql"
 
-# Upgrade containers while preserving persisted .env secrets
-docker compose pull && docker compose up -d
+# Check and start the newest image, keeping the secrets in .env
+git pull && ./update.sh
 ```
+
+To run one version, add it: `./update.sh 1.2.3`. If the check fails, nothing changes and Peal keeps running.
 
 **Encrypt backups you store elsewhere.** A dump holds your users' data. With [`age`](https://age-encryption.org) installed, encrypt it and delete the plain file:
 
@@ -76,8 +80,12 @@ docker compose exec -T postgres pg_dump -U "${POSTGRES_USER:-peal}" "${POSTGRES_
   --exclude-table-data=peal_analytics_snapshots \
   --exclude-table-data=alchemy_domain_objects > peal.dump
 docker compose exec -T postgres psql -X -q -U "${POSTGRES_USER:-peal}" "${POSTGRES_DB:-peal}" -c \
-  "COPY (SELECT object, key, value, at FROM alchemy_domain_objects WHERE NOT (starts_with(object, 'Peal.PostMetricSnapshotAggregate/') OR starts_with(object, 'Peal.AdCampaignSnapshotAggregate/') OR object ~ '^Peal\.WorkspaceAnalyticsView(V[0-9]+)?/')) TO STDOUT" > domain-objects.copy
+  "COPY (SELECT object, key, value, at FROM alchemy_domain_objects WHERE NOT (starts_with(object, 'Peal.PostMetricSnapshotAggregate/') OR starts_with(object, 'Peal.AdCampaignSnapshotAggregate/') OR object ~ '^Peal\.Workspace(Organic)?AnalyticsView(V[0-9]+)?/')) TO STDOUT" > domain-objects.copy
 docker compose start peal
 ```
 
-Restore `peal.dump` with `pg_restore`, then load `domain-objects.copy` into `alchemy_domain_objects` with `\copy`. Peal syncs the metrics again. YouTube also requires a user's data to be gone within 7 days of a deletion request, backups included.
+Restore `peal.dump` with `pg_restore`, then load `domain-objects.copy` into `alchemy_domain_objects` with `\copy`. Hold the scheduled posts, as described below, before you start Peal. It syncs the metrics again. YouTube also requires a user's data to be gone within 7 days of a deletion request, backups included.
+
+**A restore publishes old posts again, unless you hold them first.** Every post that was scheduled at the time of the backup waits to go out again, even if it was published, changed, or deleted since then. [Restore](./packages/site/src/content/docs/self-hosting/operate.mdx#restore) has the command that holds them. Run it before you start Peal.
+
+**A restore also undoes what you withdrew since the backup.** Removed members, revoked API keys, and revoked links work again. The same section shows how to end that access before you start Peal.

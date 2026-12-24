@@ -15,8 +15,9 @@ export const ErasureCleanupLive = ErasureCleanup.toLayer(
     const notifier = yield* ErasureNotifier;
 
     return Effect.fn(function* ({ event }) {
-      // Single attempt: the server adapter persists a durable erasure retry job on failure,
-      // so retrying here would enqueue duplicate jobs and risk re-running non-idempotent cleanup.
+      // Single attempt: the server adapter stores a durable erasure job before it deletes anything,
+      // so after a failure that job carries on. When it can't store the job it dies instead, and
+      // the runtime delivers this event again.
       yield* notifier
         .purgeWorkspace({
           erasedBy: event.erasedBy,

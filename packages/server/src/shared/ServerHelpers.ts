@@ -36,6 +36,43 @@ export const stripTrailingSlashes = (value: string): string => {
   return value.slice(0, end);
 };
 
+/**
+ * Strips the trailing `.` characters of a fully qualified host name, in linear time.
+ */
+export const stripTrailingDots = (value: string): string => {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 46) {
+    end -= 1;
+  }
+  return value.slice(0, end);
+};
+
+const isTokenBoundary = (code: number): boolean =>
+  code <= 32 || // white space and control characters
+  code === 34 || // '"'
+  code === 39 || // "'"
+  code === 44 || // ','
+  code === 59 || // ';'
+  code === 60 || // '<'
+  code === 62; // '>'
+
+/**
+ * Cuts `text` to at most `maxLength` for redaction. A secret cut in half no longer looks like
+ * one, so the word at the cut goes too: what is left holds only whole words.
+ */
+export const truncateAtWord = (text: string, maxLength: number): string => {
+  if (text.length <= maxLength) {
+    return text;
+  }
+
+  let end = maxLength;
+  while (end > 0 && !isTokenBoundary(text.charCodeAt(end))) {
+    end -= 1;
+  }
+
+  return text.slice(0, end);
+};
+
 export const isSocialPlatform = (value: string): value is SocialPlatform =>
   value === "linkedin" ||
   value === "x" ||

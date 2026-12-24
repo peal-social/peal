@@ -169,19 +169,36 @@ export const DEFAULT_MAX_CAMPAIGNS_CREATED_PER_24H = 10;
 export const AdSpendCeiling = Schema.Struct({
   currency: Iso4217Currency,
   dailyBudgetCapCents: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
-  learningPhaseWarnDeltaPct: Schema.optionalKey(
-    Schema.Int.check(Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(100)),
-  ),
-  max24hBudgetDeltaPct: Schema.optionalKey(
-    Schema.Int.check(Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(500)),
-  ),
-  maxCampaignsCreatedPer24h: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
   monthlySpendCeilingCents: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
 }).annotate({
-  description: "Owner-set hard daily and monthly spend caps and delta guardrails on an ad account.",
+  description: "Owner-set hard daily and monthly spend caps on an ad account.",
   identifier: "AdSpendCeiling",
 });
 export type AdSpendCeiling = typeof AdSpendCeiling.Type;
+
+/** Owner-configured limits on how fast an ad account may change, enforced on every approval. */
+export const AdChangeLimits = Schema.Struct({
+  learningPhaseWarnDeltaPct: Schema.Int.check(
+    Schema.isGreaterThanOrEqualTo(1),
+    Schema.isLessThanOrEqualTo(100),
+  ),
+  max24hBudgetDeltaPct: Schema.Int.check(
+    Schema.isGreaterThanOrEqualTo(1),
+    Schema.isLessThanOrEqualTo(500),
+  ),
+  maxCampaignsCreatedPer24h: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+}).annotate({
+  description:
+    "How far a budget may move and how many campaigns Peal may create within 24 hours on an ad account.",
+  identifier: "AdChangeLimits",
+});
+export type AdChangeLimits = typeof AdChangeLimits.Type;
+
+export const DEFAULT_AD_CHANGE_LIMITS: AdChangeLimits = {
+  learningPhaseWarnDeltaPct: DEFAULT_LEARNING_PHASE_WARN_DELTA_PCT,
+  max24hBudgetDeltaPct: DEFAULT_MAX_24H_BUDGET_DELTA_PCT,
+  maxCampaignsCreatedPer24h: DEFAULT_MAX_CAMPAIGNS_CREATED_PER_24H,
+};
 
 export interface BudgetDeltaEvaluation {
   readonly deltaPct: number;
@@ -226,6 +243,32 @@ export const evaluateBudgetDeltaPct = (
   };
 };
 
+/**
+ * Whether going from `baselineMinorUnits` to `proposedMinorUnits` moves a daily budget by more than
+ * `maxDeltaPct` percent, up or down. Compared in whole minor units, so nothing is rounded away.
+ */
+export const exceedsBudgetChangeLimit = (
+  baselineMinorUnits: number,
+  proposedMinorUnits: number,
+  maxDeltaPct: number,
+): boolean =>
+  baselineMinorUnits <= 0 ||
+  proposedMinorUnits * 100 > baselineMinorUnits * (100 + maxDeltaPct) ||
+  proposedMinorUnits * 100 < baselineMinorUnits * (100 - maxDeltaPct);
+
+/** Formats minor units as a plain amount with its currency code, such as `75.00 USD`. */
+export const formatMinorUnits = (minorUnits: number, currency: string): string => {
+  const offset = currencyOffset(currency);
+  let decimals = 2;
+  if (offset === 1) {
+    decimals = 0;
+  } else if (offset === 1000) {
+    decimals = 3;
+  }
+
+  return `${minorUnitsToMajorDecimal(minorUnits, currency).toFixed(decimals)} ${currency.toUpperCase()}`;
+};
+
 /** Ad mutations allowed through the human-approved Change Sheet. */
 export const AdChangeKind = Schema.Literals([
   "pauseCampaign",
@@ -239,6 +282,73 @@ export const AdChangeKind = Schema.Literals([
   identifier: "AdChangeKind",
 });
 export type AdChangeKind = typeof AdChangeKind.Type;
+
+const formatDailyBudget = (minorUnits: number, currency: string | undefined): string =>
+  currency === undefined
+    ? `${String(minorUnits)} minor units/day (currency unknown)`
+    : `${formatMinorUnits(minorUnits, currency)}/day`;
+
+const describeCurrentBudget = (
+  minorUnits: number | undefined,
+  currency: string | undefined,
+): string => {
+  if (minorUnits === undefined) {
+    return "Not confirmed yet";
+  }
+
+  return minorUnits > 0 ? formatDailyBudget(minorUnits, currency) : "No daily budget";
+};
+
+interface AdChangeValues {
+  readonly currency: string | undefined;
+  readonly currentDailyBudgetCents?: number | undefined;
+  readonly kind: AdChangeKind;
+  readonly proposedDailyBudgetCents: number;
+  readonly proposedValue: string;
+}
+
+export interface AdChangeDescription {
+  readonly currentValue: string;
+  readonly proposedValue: string;
+}
+
+const describeAsWritten = (change: AdChangeValues): AdChangeDescription => ({
+  currentValue: "None",
+  proposedValue: change.proposedValue,
+});
+
+const AD_CHANGE_DESCRIPTIONS = {
+  addNegativeKeyword: describeAsWritten,
+  boostOrganicPost: describeAsWritten,
+  createPausedCampaign: describeAsWritten,
+  pauseCampaign: () => ({ currentValue: "Active", proposedValue: "Paused" }),
+  resumeCampaign: (change) => ({
+    currentValue: "Paused",
+    proposedValue: `Active, up to ${formatDailyBudget(change.proposedDailyBudgetCents, change.currency)}`,
+  }),
+  updateBudget: (change) => ({
+    currentValue: describeCurrentBudget(change.currentDailyBudgetCents, change.currency),
+    proposedValue: formatDailyBudget(change.proposedDailyBudgetCents, change.currency),
+  }),
+} satisfies Record<AdChangeKind, (change: AdChangeValues) => AdChangeDescription>;
+
+/**
+ * What a Change Sheet does, written from the values that run instead of the proposer's text.
+ * `proposedValue` stays as sent only where it is itself what runs: a new campaign's name or a
+ * negative keyword.
+ */
+export const describeAdChange = (change: AdChangeValues): AdChangeDescription =>
+  AD_CHANGE_DESCRIPTIONS[change.kind](change);
+
+/** What each kind of ad change does, in the words people read before they approve it. */
+export const AD_CHANGE_LABELS: Readonly<Record<AdChangeKind, string>> = {
+  addNegativeKeyword: "Add a negative keyword",
+  boostOrganicPost: "Boost a post",
+  createPausedCampaign: "Create a paused campaign",
+  pauseCampaign: "Pause a campaign",
+  resumeCampaign: "Resume a campaign",
+  updateBudget: "Change a daily budget",
+};
 
 export const AdChangeStatus = Schema.Literals([
   "pendingApproval",
@@ -303,6 +413,24 @@ export const AdPerformanceRow = Schema.Struct({
 });
 export type AdPerformanceRow = typeof AdPerformanceRow.Type;
 
+const LONGEST_MONTH_DAYS = 31;
+
+/**
+ * Whether spending this much a day passes the owner's monthly ceiling, in this month or in a later
+ * one. Daily budgets keep running when the month ends, so the ceiling has to hold for a whole month
+ * of them too, however few days this one has left.
+ */
+export const passesMonthlyCeiling = (month: {
+  readonly dailyBudgetCents: number;
+  readonly monthlySpendCeilingCents: number;
+  readonly remainingDays: number;
+  readonly spentCents: number;
+}): boolean =>
+  Math.max(
+    month.spentCents + month.dailyBudgetCents * month.remainingDays,
+    month.dailyBudgetCents * LONGEST_MONTH_DAYS,
+  ) > month.monthlySpendCeilingCents;
+
 /**
  * Pure guardrail check verifying that a proposed daily budget and cumulative projected
  * monthly spend stay strictly within the owner's configured spend ceilings.
@@ -335,11 +463,12 @@ export const exceedsSpendCeiling = (
     return true;
   }
 
-  const projectedMonthSpendCents =
-    currentMonthSpendCents +
-    (committedDailyBudgetCents + proposedDailyBudgetCents) * remainingDaysInMonth;
-
-  return projectedMonthSpendCents > ceiling.monthlySpendCeilingCents;
+  return passesMonthlyCeiling({
+    dailyBudgetCents: committedDailyBudgetCents + proposedDailyBudgetCents,
+    monthlySpendCeilingCents: ceiling.monthlySpendCeilingCents,
+    remainingDays: remainingDaysInMonth,
+    spentCents: currentMonthSpendCents,
+  });
 };
 
 /**

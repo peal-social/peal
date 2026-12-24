@@ -282,8 +282,8 @@ describe("Worker observability, retention pruning, and fail-closed Mailer", () =
             workspaceId: "ws_prune",
           });
 
-          yield* store.completeJob("job_old_completed");
-          yield* store.failJob("job_old_failed", "Permanent failure", null);
+          yield* store.completeJob("ws_prune", "job_old_completed");
+          yield* store.failJob("ws_prune", "job_old_failed", "Permanent failure", null);
           yield* store.claimDueJobs("erasure", 1);
 
           // Advance 31 days so old terminal jobs pass the 30-day retention cutoff.
@@ -300,7 +300,7 @@ describe("Worker observability, retention pruning, and fail-closed Mailer", () =
             targetRef: "post_3",
             workspaceId: "ws_prune",
           });
-          yield* store.completeJob("job_recent_completed");
+          yield* store.completeJob("ws_prune", "job_recent_completed");
 
           const summary = yield* runScheduledJobRetentionOnce();
           const prunedMetric = yield* Metric.value(scheduledJobsPrunedTotal);
@@ -403,6 +403,12 @@ describe("Worker observability, retention pruning, and fail-closed Mailer", () =
                     }),
                   ),
                 network: "meta",
+                readCampaignBudget: () =>
+                  Effect.succeed({
+                    active: false,
+                    budgetRef: "synthetic-budget",
+                    dailyBudgetCents: 5000,
+                  }),
                 rollbackChange: () =>
                   Effect.fail(
                     new AdAdapterError({

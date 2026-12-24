@@ -522,7 +522,7 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
     {
       defaultDisplay: "—",
       purpose:
-        "Optional Stripe Billing Portal Configuration ID (`bpc_...`) used when a subscriber switches to the Agency plan. It must list the Agency price and allow a quantity of 1.",
+        "Optional Stripe Billing Portal Configuration ID (`bpc_...`) used when a subscriber switches to the Agency plan. It must list the Agency price, allow a quantity of 1, and use the `always_invoice` proration behavior, so an upgrade is paid when it starts.",
       requiredDisplay: "No",
       section: "integrations",
     },
@@ -532,7 +532,7 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
     {
       defaultDisplay: "—",
       purpose:
-        "Optional Stripe Billing Portal Configuration ID (`bpc_...`) used when a subscriber switches to the Pro plan. It must list the Pro price and allow a quantity of 1.",
+        "Optional Stripe Billing Portal Configuration ID (`bpc_...`) used when a subscriber switches to the Pro plan. It must list the Pro price, allow a quantity of 1, and use the `always_invoice` proration behavior, so an upgrade is paid when it starts.",
       requiredDisplay: "No",
       section: "integrations",
     },
@@ -542,7 +542,7 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
     {
       defaultDisplay: "—",
       purpose:
-        "Optional Stripe Billing Portal Configuration ID (`bpc_...`) used when a subscriber switches to the Scale plan. It must list the Scale price and allow quantity changes.",
+        "Optional Stripe Billing Portal Configuration ID (`bpc_...`) used when a subscriber switches to the Scale plan. It must list the Scale price, allow quantity changes, and use the `always_invoice` proration behavior, so an upgrade is paid when it starts.",
       requiredDisplay: "No",
       section: "integrations",
     },
@@ -772,7 +772,7 @@ const composeEnvCatalog = new Map<string, SimpleEnvVarMeta>([
     {
       defaultDisplay: "`ghcr.io/peal-social/peal:latest`",
       purpose:
-        "Container image tag pulled or built for the `peal` service in `docker-compose.yaml`.",
+        "Container image that `docker-compose.yaml` runs for the `peal` service. `./update.sh` checks the newest one and saves its digest here.",
     },
   ],
   [
@@ -861,9 +861,9 @@ const stackEnvCatalog = new Map<string, SimpleEnvVarMeta>([
   [
     "PEAL_POSTGRES_PASSWORD",
     {
-      defaultDisplay: "_(local dev fallback)_",
+      defaultDisplay: "—",
       purpose:
-        "PostgreSQL 18 password provisioned by `packages/stacks/src/app.stack.ts` (required >= 16 chars in `prod` or remote SSH deploys).",
+        "PostgreSQL 18 password provisioned by `packages/stacks/src/app.stack.ts`. Required (>= 16 chars) in every stage, together with `BETTER_AUTH_SECRET` and `PEAL_ENCRYPTION_KEY`, because every stage is published through a Cloudflare Tunnel.",
     },
   ],
   [
@@ -1466,12 +1466,8 @@ const buildPlansRegion = (): string => {
         formatLimit(plan.includedMonthlyStandardXPosts)
       ),
       row("See ad results", () => "Yes"),
-      row("Change ads from Peal", (plan) =>
-        yesNo(plan.adsWriteApprovalEnabled)
-      ),
-      row("Client connect links", (plan) =>
-        yesNo(plan.clientConnectLinksIncluded)
-      ),
+      row("Change ads from Peal", () => "Yes"),
+      row("Client connect links", () => "Yes"),
       row("API, CLI, and MCP server", (plan) => yesNo(plan.mcpAndApiIncluded)),
       row("Teammates", () => "Unlimited"),
     ]
@@ -1733,8 +1729,8 @@ const mcpToolInfo: Readonly<
     scope: "ads:read",
   },
   "WorkspaceAnalytics.get": {
-    does: "Reads post and ad results",
-    scope: "workspace:read",
+    does: "Reads post and ad results together",
+    scope: "ads:read",
   },
   "WorkspaceConnections.get": {
     does: "Lists connected social accounts",
@@ -1746,6 +1742,10 @@ const mcpToolInfo: Readonly<
   },
   "WorkspaceMembers.get": {
     does: "Lists teammates and their roles",
+    scope: "workspace:read",
+  },
+  "WorkspaceOrganicAnalytics.get": {
+    does: "Reads post results",
     scope: "workspace:read",
   },
   "WorkspacePosts.get": {

@@ -6,7 +6,10 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Option from "effect/Option";
-import { isStripeAlreadyGoneError } from "../billing/StripePaymentProvider.ts";
+import {
+  isStripeAlreadyGoneError,
+  readStripeInvoiceStanding,
+} from "../billing/StripeSettlement.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import type { ScaleSubscriptionRecord } from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
@@ -50,7 +53,8 @@ const idleSummary: AccountBillingSummary = { failed: 0, scanned: 0, updated: 0 }
 
 /**
  * Sets the Stripe quantity of every Scale subscription to its connected account count, so accounts
- * past the included ones are billed and disconnected ones are credited, both prorated.
+ * past the included ones are billed and disconnected ones are credited, both prorated. Accounts are
+ * only credited for a period that was paid.
  *
  * It writes the absolute count rather than reacting to each connect or disconnect. A missed event, a
  * failed Stripe call, or a restart is corrected on the next cycle and can't be billed twice.
@@ -138,15 +142,28 @@ export const runAccountBillingOnce: Effect.Effect<AccountBillingSummary, never, 
           return "unchanged" as const;
         }
 
-        if ((item.quantity ?? 1) === quantity) {
+        const billedQuantity = item.quantity ?? 1;
+        if (billedQuantity === quantity) {
           yield* confirm;
 
           return "unchanged" as const;
         }
 
+        // Stripe credits the rest of the period even when nobody paid for it. While an invoice is
+        // unpaid the quantity waits for a later cycle: lowering it without a credit would charge an
+        // account that comes back twice once the invoice is paid.
+        const standing =
+          quantity < billedQuantity
+            ? yield* readStripeInvoiceStanding(record.stripeSubscriptionId)
+            : "paidUp";
+        if (standing === "owing") {
+          return "unchanged" as const;
+        }
+
         yield* UpdateSubscription({
           items: [{ id: item.id, quantity }],
-          proration_behavior: "create_prorations",
+          // `nothingOwed` is a voided invoice: the period was free, so there is nothing to give back.
+          proration_behavior: standing === "paidUp" ? "create_prorations" : "none",
           subscription_exposed_id: record.stripeSubscriptionId,
         });
         yield* confirm;

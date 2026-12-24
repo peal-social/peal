@@ -18,12 +18,19 @@ import {
   ReviewPost,
   RollbackAdChange,
   SchedulePost,
+  maxValidationDiagnostics,
 } from "@peal/domain";
-import type { AdAccountSafetyDto, MemberActor } from "@peal/domain";
+import type {
+  AdAccountSafetyDto,
+  MemberActor,
+  UpdateAdAccountSafetyPayload,
+  ValidatePostPayload,
+  WorkspaceAds,
+} from "@peal/domain";
+import type { AdChangeLimits } from "@peal/shared/Ads";
 import {
-  DEFAULT_LEARNING_PHASE_WARN_DELTA_PCT,
-  DEFAULT_MAX_24H_BUDGET_DELTA_PCT,
-  DEFAULT_MAX_CAMPAIGNS_CREATED_PER_24H,
+  DEFAULT_AD_CHANGE_LIMITS,
+  describeAdChange,
   evaluateBudgetDeltaPct,
 } from "@peal/shared/Ads";
 import {
@@ -39,20 +46,27 @@ import {
   ProfileId,
   WorkspaceId,
 } from "@peal/shared/Ids";
-import { hasXLink, validatePostPart, validateTikTokDisclosures } from "@peal/shared/PostText";
+import type { SocialPlatform } from "@peal/shared/Platforms";
+import {
+  hasXLink,
+  postFormatOf,
+  validatePostPart,
+  validateTikTokDisclosures,
+} from "@peal/shared/PostText";
 import { accountLimitReason, isXPostingUnavailableOnPlan } from "@peal/shared/Pricing";
 import type { ApiScope } from "@peal/shared/Roles";
 import { roleHasCapability } from "@peal/shared/Roles";
+import type { TargetOptions } from "@peal/shared/TargetOptions";
 import { TimeZone } from "@peal/shared/TimeZone";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import type * as Headers from "effect/http/Headers";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
-import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { AuthService } from "../auth/AuthService.ts";
 import { TokenVault } from "../auth/TokenVault.ts";
@@ -64,16 +78,19 @@ import type {
   UploadSessionRecord,
 } from "../db/PlatformStore.ts";
 import { makeMemoryPlatformStore, PlatformStore } from "../db/PlatformStore.ts";
-import { Mailer } from "../mail/Mailer.ts";
+import { downloadMedia, maxIngestBytes, withIngestSlot } from "../media/MediaIngest.ts";
+import type { MultipartPlan } from "../media/MediaStorage.ts";
 import {
+  makeStorageHttpClient,
   MediaStorage,
   MediaStorageMemory,
   MULTIPART_THRESHOLD_BYTES,
   sanitizeFilename,
 } from "../media/MediaStorage.ts";
 import { PublicHttp, validateOutboundUrl } from "../outbound/PublicHttp.ts";
-import { stripTrailingSlashes } from "../shared/ServerHelpers.ts";
+import { CommittedDomain } from "../runtime/CommittedDomain.ts";
 import { buildCapabilitiesFromConfig, PostHogService } from "../telemetry/PostHogService.ts";
+import { scheduleMediaDeletion } from "../workers/JobIds.ts";
 import { WEBHOOK_MAX_ATTEMPTS } from "../workers/WebhookDeliveryWorker.ts";
 import { enqueueWorkspaceWebhookEvent } from "../workers/WebhookEmitter.ts";
 import { ConnectVisitorMetadataSchema } from "./DomainSync.ts";
@@ -124,6 +141,11 @@ const makeXAdsDisabledError = (xAdsEnabled: boolean) =>
     },
   });
 
+const mediaUnavailable = (message: string) =>
+  new ApiServiceUnavailableError({
+    error: { code: "UPSTREAM_UNAVAILABLE", message, retryable: true },
+  });
+
 const mapBlueskyConnectError = (err: BlueskyConnectFlowError) =>
   Match.value(err).pipe(
     Match.when(
@@ -142,6 +164,24 @@ const mapBlueskyConnectError = (err: BlueskyConnectFlowError) =>
       ({ reason }) =>
         new ApiBadRequestError({
           error: { code: "INVALID_REQUEST", message: reason, retryable: false },
+        }),
+    ),
+    Match.when(
+      { kind: "identity_mismatch" },
+      ({ reason }) =>
+        new ApiBadRequestError({
+          error: { code: "INVALID_REQUEST", message: `${reason}.`, retryable: false },
+        }),
+    ),
+    Match.when(
+      { kind: "identity_unavailable" },
+      () =>
+        new ApiServiceUnavailableError({
+          error: {
+            code: "UPSTREAM_UNAVAILABLE",
+            message: "Could not verify this Bluesky account. Try again in a moment.",
+            retryable: true,
+          },
         }),
     ),
     Match.when(
@@ -474,6 +514,7 @@ type PostDomainCallError =
   | { readonly _tag: "Forbidden"; readonly reason: string }
   | { readonly _tag: "HumanSessionRequired"; readonly action: string }
   | { readonly _tag: "PostCannotSchedule" }
+  | { readonly _tag: "PostContentChanged"; readonly reason: string }
   | { readonly _tag: "PostNotEditable" }
   | { readonly _tag: "PostNotFound" }
   | { readonly _tag: string };
@@ -498,6 +539,16 @@ const mapPostDomainError = (
       error: {
         code: "CONFLICT",
         message: `Post "${postId}" is not in a state that allows "${actionLabel}".`,
+        retryable: false,
+      },
+    });
+  }
+
+  if (err._tag === "PostContentChanged") {
+    return new ApiConflictError({
+      error: {
+        code: "CONFLICT",
+        message: "reason" in err ? err.reason : `Post "${postId}" changed since it was read.`,
         retryable: false,
       },
     });
@@ -596,6 +647,18 @@ const mapDomainAdError = (
         }),
     ),
     Match.when(
+      "WorkspaceListFull",
+      () =>
+        new ApiConflictError({
+          error: {
+            code: "CONFLICT",
+            hint: "Ask an owner to approve or reject some of the pending Change Sheets, then propose this one again.",
+            message: "This workspace has as many Change Sheets waiting for an answer as it can.",
+            retryable: false,
+          },
+        }),
+    ),
+    Match.when(
       "AdAccountDisconnectedError",
       () =>
         new ApiConflictError({
@@ -650,6 +713,70 @@ const mapDomainAdError = (
             code: "SPEND_CEILING_EXCEEDED",
             hint: "Raise the account daily or monthly spend ceiling or lower the proposed budget.",
             message: "Proposed daily budget exceeds the ad account daily or monthly spend ceiling.",
+            retryable: false,
+          },
+        }),
+    ),
+    Match.when(
+      "AdChangeAmountMismatch",
+      () =>
+        new ApiConflictError({
+          error: {
+            code: "CONFLICT",
+            hint: "Read the Change Sheet again and approve its `proposedDailyBudgetMinorUnits`.",
+            message:
+              "The daily budget you approved is not the one this Change Sheet would set. Nothing was changed.",
+            retryable: false,
+          },
+        }),
+    ),
+    Match.when(
+      "AdBudgetUnverified",
+      () =>
+        new ApiConflictError({
+          error: {
+            code: "CONFLICT",
+            hint: "Wait a minute and try again. If it keeps failing, reject this Change Sheet and propose the change again.",
+            message:
+              "Peal could not read this campaign's current daily budget from the ad network, so the change can't be approved.",
+            retryable: true,
+          },
+        }),
+    ),
+    Match.when(
+      "AdRunningBudgetsUnread",
+      () =>
+        new ApiConflictError({
+          error: {
+            code: "CONFLICT",
+            hint: "Peal reads them each time it syncs ad results, about every 30 minutes. If it keeps failing, reconnect the ad account.",
+            message:
+              "Peal has not read the daily budgets that already run in this ad account, so a change that adds spend can't go through yet.",
+            retryable: true,
+          },
+        }),
+    ),
+    Match.when(
+      "AdBudgetChangeLimitExceeded",
+      () =>
+        new ApiBadRequestError({
+          error: {
+            code: "SPEND_CEILING_EXCEEDED",
+            hint: "Propose a smaller change, or have an owner raise `max24hBudgetDeltaPct` on the ad account.",
+            message:
+              "This would move the daily budget further than the account allows in 24 hours.",
+            retryable: false,
+          },
+        }),
+    ),
+    Match.when(
+      "AdCampaignCreationLimitReached",
+      () =>
+        new ApiBadRequestError({
+          error: {
+            code: "SPEND_CEILING_EXCEEDED",
+            hint: "Wait until an earlier campaign is more than 24 hours old, or have an owner raise `maxCampaignsCreatedPer24h` on the ad account.",
+            message: "This ad account already created as many campaigns as it may in 24 hours.",
             retryable: false,
           },
         }),
@@ -738,74 +865,125 @@ interface PostValidationDiagnostic<P extends string = string> {
   readonly targetId: string;
 }
 
-const collectTargetValidationDiagnostics = <P extends Parameters<typeof validatePostPart>[0]>(
-  target: {
-    readonly options?: Parameters<typeof validatePostPart>[3];
-    readonly platform: P;
-    readonly targetId: string;
+interface ValidatedPart {
+  readonly hasXLink: boolean;
+  readonly issues: ReturnType<typeof validatePostPart>;
+}
+
+/**
+ * Checks each part against one platform's rules. Other requests run between two parts, so a long
+ * post cannot hold the server.
+ */
+const validateParts = (
+  platform: SocialPlatform,
+  options: TargetOptions | undefined,
+  parts: (typeof ValidatePostPayload.Type)["parts"],
+): Effect.Effect<readonly ValidatedPart[]> =>
+  Effect.forEach(
+    parts,
+    (part, partIndex) =>
+      Effect.map(Effect.yieldNow, () => ({
+        hasXLink: platform === "x" && hasXLink(part.text),
+        issues: validatePostPart(platform, part.text, part.media ?? [], options, partIndex > 0),
+      })),
+    { concurrency: 1 },
+  );
+
+type ValidatedTarget = (typeof ValidatePostPayload.Type)["targets"][number];
+
+interface Diagnostic {
+  readonly code: string;
+  readonly message: string;
+}
+
+/** What is wrong with the choice of an account, whatever the parts say. */
+const targetIssues = (
+  { options, platform, targetId }: ValidatedTarget,
+  context: {
+    readonly duplicateXTargetIds: ReadonlySet<string>;
+    readonly xTargetsUnavailable: boolean;
   },
-  parts: readonly {
-    readonly media?: Parameters<typeof validatePostPart>[2];
-    readonly text: string;
-  }[],
-) => {
-  const issues: PostValidationDiagnostic<P>[] = [];
-  const warnings: PostValidationDiagnostic<P>[] = [];
+): readonly Diagnostic[] => [
+  ...(platform === "x" && context.xTargetsUnavailable
+    ? [
+        {
+          code: "X_POSTS_NOT_INCLUDED",
+          message:
+            "The Free plan doesn't include X posts. Upgrade, or add your own X app in Settings → Billing.",
+        },
+      ]
+    : []),
+  ...(context.duplicateXTargetIds.has(targetId)
+    ? [
+        {
+          code: "X_CROSS_ACCOUNT_DUPLICATE",
+          message:
+            "Multiple X targets share identical copy. X Automation Rules prohibit posting identical content across multiple X accounts; tailor each X target's copy.",
+        },
+      ]
+    : []),
+  ...(options?.platform === "tiktok" ? validateTikTokDisclosures(options) : []),
+];
 
-  if (target.platform === "youtube") {
-    warnings.push({
-      code: "YOUTUBE_HUMAN_APPROVAL_REQUIRED",
-      message:
-        "API/MCP YouTube posts enter PendingApproval and require interactive HumanSession approval before publish.",
-      partIndex: 0,
-      platform: target.platform,
-      targetId: target.targetId,
-    });
-  }
-
-  if (target.options?.platform === "tiktok") {
-    for (const issue of validateTikTokDisclosures(target.options)) {
-      issues.push({
-        code: issue.code,
-        message: issue.message,
-        partIndex: 0,
-        platform: target.platform,
-        targetId: target.targetId,
-      });
-    }
-  }
-
-  for (const [partIndex, part] of parts.entries()) {
-    for (const issue of validatePostPart(
-      target.platform,
-      part.text,
-      part.media ?? [],
-      target.options,
-      partIndex > 0,
-    )) {
-      issues.push({
-        code: issue.code,
-        message: issue.message,
-        partIndex,
-        platform: target.platform,
-        targetId: target.targetId,
-      });
-    }
-
-    if (target.platform === "x" && hasXLink(part.text)) {
-      warnings.push({
-        code: "X_LINK_POST_COST_WARNING",
-        message:
-          "X outbound link posts incur $0.20/post on X API v2 Pay-Per-Use (blocked on Peal Cloud without BYO X App).",
-        partIndex,
-        platform: target.platform,
-        targetId: target.targetId,
-      });
-    }
-  }
-
-  return { issues, warnings };
+const YOUTUBE_NEEDS_A_PERSON: Diagnostic = {
+  code: "YOUTUBE_HUMAN_APPROVAL_REQUIRED",
+  message:
+    "API/MCP YouTube posts enter PendingApproval and require interactive HumanSession approval before publish.",
 };
+
+const X_LINK_COST: Diagnostic = {
+  code: "X_LINK_POST_COST_WARNING",
+  message:
+    "X outbound link posts incur $0.20/post on X API v2 Pay-Per-Use (blocked on Peal Cloud without BYO X App).",
+};
+
+/**
+ * Checks every part against every target. A platform and post format always give the same
+ * answer, so the parts are read once for each, however many accounts the post goes to.
+ */
+const collectPostValidation = Effect.fn(function* (
+  payload: typeof ValidatePostPayload.Type,
+  xTargetsUnavailable: boolean,
+) {
+  const issues: PostValidationDiagnostic<SocialPlatform>[] = [];
+  const warnings: PostValidationDiagnostic<SocialPlatform>[] = [];
+  const validatedParts = new Map<string, readonly ValidatedPart[]>();
+
+  const xTextKey = payload.parts.map((part) => part.text.trim()).join("\n");
+  const xTargetIds = payload.targets
+    .filter((target) => target.platform === "x")
+    .map((target) => target.targetId);
+  const duplicateXTargetIds = new Set(xTextKey.length > 0 ? xTargetIds.slice(1) : []);
+
+  for (const target of payload.targets) {
+    const { options, platform, targetId } = target;
+    const report = (
+      list: PostValidationDiagnostic<SocialPlatform>[],
+      partIndex: number,
+      found: readonly Diagnostic[],
+    ): void => {
+      const room = Math.max(0, maxValidationDiagnostics - list.length);
+      for (const { code, message } of found.slice(0, room)) {
+        list.push({ code, message, partIndex, platform, targetId });
+      }
+    };
+
+    report(issues, 0, targetIssues(target, { duplicateXTargetIds, xTargetsUnavailable }));
+    report(warnings, 0, platform === "youtube" ? [YOUTUBE_NEEDS_A_PERSON] : []);
+
+    const rulesKey = `${platform}:${postFormatOf(platform, options) ?? ""}`;
+    const partResults =
+      validatedParts.get(rulesKey) ?? (yield* validateParts(platform, options, payload.parts));
+    validatedParts.set(rulesKey, partResults);
+
+    for (const [partIndex, result] of partResults.entries()) {
+      report(issues, partIndex, result.issues);
+      report(warnings, partIndex, result.hasXLink ? [X_LINK_COST] : []);
+    }
+  }
+
+  return { issues, valid: issues.length === 0, warnings };
+});
 
 const partitionAnalyticsDeltaItems = (
   items: readonly {
@@ -841,18 +1019,78 @@ const partitionAnalyticsDeltaItems = (
   return { organicAccounts, organicPosts, paidAds };
 };
 
+/** The API key or MCP client behind a request, or `null` for a signed-in person. */
+const credentialIdOf = (actor: MemberActor): string | null => {
+  if (actor.via._tag === "Session") {
+    return null;
+  }
+
+  return actor.via._tag === "ApiKey" ? actor.via.apiKeyId : actor.via.clientId;
+};
+
+type WorkspaceAdsState = (typeof WorkspaceAds)["~state"];
+type AdProposalView = WorkspaceAdsState["proposals"][string];
+
+/** The budgets on a Change Sheet, and how far apart they are, from what the server read. */
+const changeSheetBudget = (proposal: AdProposalView, limits: AdChangeLimits) => {
+  const currentDailyBudget = proposal.currentDailyBudgetCents ?? 0;
+  const delta =
+    proposal.kind === "updateBudget" &&
+    currentDailyBudget > 0 &&
+    proposal.proposedDailyBudgetCents !== undefined
+      ? evaluateBudgetDeltaPct(currentDailyBudget, proposal.proposedDailyBudgetCents, {
+          learningPhaseWarnDeltaPct: limits.learningPhaseWarnDeltaPct,
+        })
+      : null;
+
+  return {
+    budgetDeltaPct: delta?.deltaPct ?? null,
+    currentDailyBudgetMinorUnits: currentDailyBudget > 0 ? currentDailyBudget : null,
+    learningPhaseWarning: delta?.triggersLearningPhaseWarning ?? false,
+    proposedDailyBudgetMinorUnits: proposal.proposedDailyBudgetCents ?? null,
+  };
+};
+
+/** Who proposed a Change Sheet. Only older ones fall back to what the store kept. */
+const changeSheetProposer = (proposal: AdProposalView, stored: AdChangeSheetDto | undefined) => ({
+  proposedBy: proposal.proposedByUserId ?? stored?.proposedBy ?? "unknown",
+  proposedByCredentialId: proposal.proposedByCredentialId ?? null,
+  proposedByKind: proposal.proposedByKind ?? stored?.proposedByKind ?? "agent",
+});
+
+type ChosenAdChangeLimits = {
+  readonly [Limit in keyof AdChangeLimits]?: AdChangeLimits[Limit] | undefined;
+};
+
+/** Every limit, with the earlier one for each that a request leaves out. */
+const limitsAfter = (chosen: ChosenAdChangeLimits, earlier: AdChangeLimits): AdChangeLimits => ({
+  learningPhaseWarnDeltaPct: chosen.learningPhaseWarnDeltaPct ?? earlier.learningPhaseWarnDeltaPct,
+  max24hBudgetDeltaPct: chosen.max24hBudgetDeltaPct ?? earlier.max24hBudgetDeltaPct,
+  maxCampaignsCreatedPer24h: chosen.maxCampaignsCreatedPer24h ?? earlier.maxCampaignsCreatedPer24h,
+});
+
+/** Only the limits a request names, so the account keeps the others. */
+const namedLimits = ({
+  learningPhaseWarnDeltaPct,
+  max24hBudgetDeltaPct,
+  maxCampaignsCreatedPer24h,
+}: ChosenAdChangeLimits): Partial<AdChangeLimits> => ({
+  ...(learningPhaseWarnDeltaPct !== undefined ? { learningPhaseWarnDeltaPct } : {}),
+  ...(max24hBudgetDeltaPct !== undefined ? { max24hBudgetDeltaPct } : {}),
+  ...(maxCampaignsCreatedPer24h !== undefined ? { maxCampaignsCreatedPer24h } : {}),
+});
+
+/**
+ * Tells a caller early that its own numbers already break the limit. The limit itself holds on
+ * approval, on every route, against the budget Peal reads from the ad network.
+ */
 const evaluateProposedBudgetDelta = (
   payload: {
     readonly currentDailyBudgetMinorUnits?: number | undefined;
     readonly kind: string;
     readonly proposedDailyBudgetMinorUnits?: number | undefined;
   },
-  safety:
-    | {
-        readonly learningPhaseWarnDeltaPct: number;
-        readonly max24hBudgetDeltaPct: number;
-      }
-    | undefined,
+  limits: AdChangeLimits,
 ): Effect.Effect<
   { readonly budgetDeltaPct: number | null; readonly learningPhaseWarning: boolean },
   ApiBadRequestError
@@ -865,13 +1103,12 @@ const evaluateProposedBudgetDelta = (
     return Effect.succeed({ budgetDeltaPct: null, learningPhaseWarning: false });
   }
 
-  const max24hBudgetDeltaPct = safety?.max24hBudgetDeltaPct ?? DEFAULT_MAX_24H_BUDGET_DELTA_PCT;
+  const { learningPhaseWarnDeltaPct, max24hBudgetDeltaPct } = limits;
   const evalResult = evaluateBudgetDeltaPct(
     payload.currentDailyBudgetMinorUnits,
     payload.proposedDailyBudgetMinorUnits,
     {
-      learningPhaseWarnDeltaPct:
-        safety?.learningPhaseWarnDeltaPct ?? DEFAULT_LEARNING_PHASE_WARN_DELTA_PCT,
+      learningPhaseWarnDeltaPct,
       max24hBudgetDeltaPct,
     },
   );
@@ -906,10 +1143,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
     const config = yield* ServerConfig;
     const auth = yield* AuthService;
     const maybePealClient = yield* Effect.serviceOption(PealApi.Client);
+    const maybeCommitted = yield* Effect.serviceOption(CommittedDomain);
     const maybePosthog = yield* Effect.serviceOption(PostHogService);
     const maybePlatformStore = yield* Effect.serviceOption(PlatformStore);
     const maybeOpStore = yield* Effect.serviceOption(OperationalStore);
-    const maybeMailer = yield* Effect.serviceOption(Mailer);
     const maybeVault = yield* Effect.serviceOption(TokenVault);
     const maybeMediaStorage = yield* Effect.serviceOption(MediaStorage);
     const maybeHttpClient = yield* Effect.serviceOption(HttpClient.HttpClient);
@@ -918,6 +1155,13 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
     const fallbackMedia = yield* Effect.provide(MediaStorage, MediaStorageMemory);
     const store = Option.isSome(maybePlatformStore) ? maybePlatformStore.value : fallbackStore;
     const mediaStorage = Option.isSome(maybeMediaStorage) ? maybeMediaStorage.value : fallbackMedia;
+    const storageHttpClient = Option.match(maybePublicHttp, {
+      onNone: () => maybeHttpClient,
+      onSome: (publicHttp) => Option.some(makeStorageHttpClient(publicHttp)),
+    });
+    const storageClientInput = Option.isSome(storageHttpClient)
+      ? { httpClient: storageHttpClient.value }
+      : {};
 
     const withIdempotency = <A, E>(
       input: {
@@ -1178,25 +1422,106 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       );
     };
 
+    /** The sizes a multipart upload was started with; they bound every part and the whole file. */
+    const multipartPlanOf = (
+      pending: UploadSessionRecord,
+    ): Effect.Effect<MultipartPlan, ApiConflictError> =>
+      pending.byteSize !== undefined && pending.partSizeBytes !== undefined
+        ? Effect.succeed({ byteSize: pending.byteSize, partSizeBytes: pending.partSizeBytes })
+        : Effect.fail(
+            new ApiConflictError({
+              error: {
+                code: "CONFLICT",
+                message: `Media upload "${pending.mediaId}" was started before part sizes were recorded. Start a new upload.`,
+                retryable: false,
+              },
+            }),
+          );
+
+    const claimUpload = Effect.fnUntraced(function* (input: {
+      readonly mediaId: string;
+      readonly targetStatus: "aborting" | "completing";
+      readonly workspaceId: string;
+    }) {
+      const claimed = yield* store.claimUploadSessionTransition(input).pipe(
+        Effect.mapError(
+          (err) =>
+            new ApiBadRequestError({
+              error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
+            }),
+        ),
+      );
+
+      if (claimed.kind === "not_found") {
+        return yield* new ApiNotFoundError({
+          error: {
+            code: "NOT_FOUND",
+            message: `Pending media upload "${input.mediaId}" was not found.`,
+            retryable: false,
+          },
+        });
+      }
+
+      if (claimed.kind === "conflict") {
+        const action = input.targetStatus === "completing" ? "completed" : "aborted";
+
+        return yield* new ApiConflictError({
+          error: {
+            code: "CONFLICT",
+            message: `Media upload "${input.mediaId}" cannot be ${action} from status "${claimed.status}".`,
+            retryable: false,
+          },
+        });
+      }
+
+      return claimed.session;
+    });
+
+    /**
+     * Holds an open upload while `work` ends it, and records the status `work` answers. The upload
+     * reopens when `work` fails or its request is cut off, so sending the request again can finish it.
+     */
+    const endUpload = <E>(
+      input: {
+        readonly mediaId: string;
+        readonly targetStatus: "aborting" | "completing";
+        readonly workspaceId: string;
+      },
+      work: (pending: UploadSessionRecord) => Effect.Effect<"aborted" | "completed", E>,
+    ) =>
+      Effect.acquireUseRelease(
+        claimUpload(input),
+        (pending) => work(pending).pipe(Effect.map((status) => ({ pending, status }))),
+        (_pending, exit) =>
+          store
+            .finalizeUploadSession({
+              mediaId: input.mediaId,
+              nextStatus: Exit.isSuccess(exit) ? exit.value.status : "open",
+              workspaceId: input.workspaceId,
+            })
+            .pipe(Effect.ignore),
+      );
+
     const persistCompletedUploadAsset = (
       pending: UploadSessionRecord,
       workspaceId: string,
-    ): Effect.Effect<void, ApiServiceUnavailableError> =>
+    ): Effect.Effect<void, ApiConflictError | ApiServiceUnavailableError> =>
       Option.match(maybeOpStore, {
         onNone: () => Effect.void,
         onSome: (opStore) =>
           Effect.gen(function* () {
             const nowMs = yield* Clock.currentTimeMillis;
             const now = DateTime.makeUnsafe(nowMs);
+            const byteSize = pending.byteSize ?? 0;
             const fallbackFileName = pending.objectKey.split("/").pop() ?? "asset.bin";
             const fileName = pending.fileName ?? fallbackFileName;
             const contentType =
               pending.mimeType ??
               inferMediaMimeTypeFromName(fileName) ??
               "application/octet-stream";
-            yield* opStore
+            const registered = yield* opStore
               .saveMediaAsset({
-                byteSize: pending.byteSize ?? 0,
+                byteSize,
                 contentType,
                 createdAtIso: DateTime.formatIso(now),
                 fileName,
@@ -1206,16 +1531,12 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 workspaceId,
               })
               .pipe(
-                Effect.tapError(() =>
-                  pending.uploadId === undefined
-                    ? store
-                        .finalizeUploadSession({
-                          mediaId: pending.mediaId,
-                          nextStatus: "open",
-                          workspaceId,
-                        })
-                        .pipe(Effect.ignore)
-                    : Effect.void,
+                Effect.flatMap((outcome) =>
+                  outcome === "saved"
+                    ? Effect.succeed(true)
+                    : opStore
+                        .getMediaAsset(workspaceId, pending.mediaId)
+                        .pipe(Effect.map((saved) => saved?.objectKey === pending.objectKey)),
                 ),
                 Effect.mapError(
                   (err) =>
@@ -1228,6 +1549,17 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                     }),
                 ),
               );
+
+            // The id may already be registered for this same upload, never for another or deleted file.
+            if (!registered) {
+              return yield* new ApiConflictError({
+                error: {
+                  code: "CONFLICT",
+                  message: `Media "${pending.mediaId}" was deleted or names another file. Start a new upload.`,
+                  retryable: false,
+                },
+              });
+            }
 
             yield* emitMediaReadyWebhookBestEffort({
               contentType,
@@ -1297,135 +1629,175 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
           )
         : Effect.succeed(null);
 
-    const mergeDomainChangeSheet = (input: {
-      readonly fallbackCreatedAt: string;
-      readonly fallbackProposedBy: string;
-      readonly id: string;
-      readonly storedSheet: Option.Option<AdChangeSheetDto>;
-      readonly view: {
-        readonly accounts: Readonly<
-          Record<
-            string,
-            {
-              readonly ceiling: { readonly currency: string };
-              readonly currency?: string;
-            }
-          >
-        >;
-        readonly proposals: Readonly<
-          Record<
-            string,
-            {
-              readonly adAccountId: string;
-              readonly approvedBy?: string | null;
-              readonly currentValue: string;
-              readonly field: string;
-              readonly kind: AdChangeSheetDto["kind"];
-              readonly network: AdChangeSheetDto["network"];
-              readonly proposedValue: string;
-              readonly rationale: string;
-              readonly status: AdChangeSheetDto["status"];
-              readonly targetRef?: string;
-            }
-          >
-        >;
-      } | null;
-    }): AdChangeSheetDto | null => {
-      const domainProposal = input.view?.proposals[input.id];
-      if (Option.isSome(input.storedSheet)) {
-        if (domainProposal === undefined) {
-          return input.storedSheet.value;
-        }
-
-        return {
-          ...input.storedSheet.value,
-          approvedBy:
-            domainProposal.approvedBy !== undefined
-              ? domainProposal.approvedBy
-              : input.storedSheet.value.approvedBy,
-          status: domainProposal.status,
-        };
+    /**
+     * The ads of the workspace with this Change Sheet among them. `WorkspaceAds` only lists the last
+     * ones, so one that left the list is read by itself: the stored sheet doesn't know how a change
+     * that was answered in the app ended.
+     */
+    const withChangeSheet = Effect.fnUntraced(function* (
+      view: WorkspaceAdsState | null,
+      workspaceId: string,
+      changeSheetId: string,
+    ) {
+      const proposalId = Schema.decodeOption(AdChangeProposalId)(changeSheetId);
+      if (
+        view === null ||
+        view.proposals[changeSheetId] !== undefined ||
+        Option.isNone(maybeCommitted) ||
+        Option.isNone(proposalId)
+      ) {
+        return view;
       }
-
-      if (domainProposal === undefined) {
-        return null;
+      const proposal = yield* maybeCommitted.value.adChangeProposal(proposalId.value);
+      if (proposal._tag === "Absent" || proposal.workspaceId !== workspaceId) {
+        return view;
       }
-
-      const domainAccount = input.view?.accounts[domainProposal.adAccountId];
+      const { budgetRef, dailyBudgetCents } = proposal.liveBudget;
 
       return {
-        adAccountId: domainProposal.adAccountId,
-        approvedBy: domainProposal.approvedBy ?? null,
-        budgetDeltaPct: null,
-        createdAt: input.fallbackCreatedAt,
-        currency: domainAccount?.currency ?? domainAccount?.ceiling.currency ?? "USD",
-        currentValue: domainProposal.currentValue,
-        field: domainProposal.field,
+        ...view,
+        proposals: {
+          ...view.proposals,
+          [changeSheetId]: {
+            ...proposal,
+            // Until the ad network's budget was read, there is none to show.
+            ...(budgetRef === "" ? {} : { currentDailyBudgetCents: dailyBudgetCents }),
+          },
+        },
+      } satisfies WorkspaceAdsState;
+    });
+
+    /** The ad account a Change Sheet is about, from the domain or from the stored sheet. */
+    const findChangeSheetAccountId = (
+      workspaceId: string,
+      changeSheetId: string,
+      headers: Headers.Headers,
+    ) =>
+      Effect.gen(function* () {
+        const adsView = yield* readWorkspaceAdsOr503(
+          workspaceId,
+          headers,
+          "Unable to read the ad account of this Change Sheet; please retry.",
+        ).pipe(Effect.flatMap((view) => withChangeSheet(view, workspaceId, changeSheetId)));
+        const fromDomain = adsView?.proposals[changeSheetId]?.adAccountId;
+        if (fromDomain !== undefined) {
+          return fromDomain;
+        }
+
+        const stored = yield* store
+          .getAdChangeSheet(workspaceId, changeSheetId)
+          .pipe(Effect.orElseSucceed(() => Option.none<AdChangeSheetDto>()));
+
+        return Option.getOrUndefined(stored)?.adAccountId;
+      });
+
+    /**
+     * Saves the caps in the domain, when it runs here. Answers the account's native currency and
+     * the limits it had before.
+     */
+    const configureDomainAdAccount = Effect.fnUntraced(function* (input: {
+      readonly adAccountId: string;
+      readonly headers: Headers.Headers;
+      readonly payload: typeof UpdateAdAccountSafetyPayload.Type;
+      readonly savedSafety: Option.Option<AdAccountSafetyDto>;
+      readonly workspaceId: string;
+    }) {
+      const { adAccountId, headers, payload, savedSafety, workspaceId } = input;
+      const savedLimits: AdChangeLimits = Option.getOrElse(
+        savedSafety,
+        () => DEFAULT_AD_CHANGE_LIMITS,
+      );
+      if (Option.isNone(maybePealClient)) {
+        return { currency: payload.currency, earlierLimits: savedLimits };
+      }
+
+      const adsView = yield* readWorkspaceAdsOr503(
+        workspaceId,
+        headers,
+        "Unable to verify ad account currency and state; please retry.",
+      );
+      const domainAccount = adsView?.accounts[adAccountId];
+      const nativeCurrency = domainAccount?.currency;
+      if (nativeCurrency !== undefined && nativeCurrency !== payload.currency) {
+        return yield* new ApiBadRequestError({
+          error: {
+            code: "INVALID_REQUEST",
+            hint: `Use the ad account's native ISO-4217 currency (${nativeCurrency}).`,
+            message: `Currency "${payload.currency}" does not match ad account "${adAccountId}" native currency "${nativeCurrency}".`,
+            retryable: false,
+          },
+        });
+      }
+
+      const enforcedLimits = domainAccount?.changeLimits;
+      const handsOverSavedLimits = enforcedLimits === undefined && Option.isSome(savedSafety);
+      yield* maybePealClient.value
+        .ConfigureAdAccountWrites(
+          new ConfigureAdAccountWrites({
+            adAccountId: AdAccountId.make(adAccountId),
+            currency: payload.currency,
+            dailyBudgetCapCents: payload.dailyBudgetCapMinorUnits,
+            enableWrites: payload.enableWrites,
+            ...(handsOverSavedLimits ? limitsAfter(payload, savedLimits) : namedLimits(payload)),
+            monthlySpendCeilingCents: payload.monthlySpendCeilingMinorUnits,
+            workspaceId: WorkspaceId.make(workspaceId),
+          }),
+          { headers },
+        )
+        .pipe(
+          Effect.mapError((err) =>
+            mapDomainAdError(
+              { adAccountId, humanAction: "Configuring paid ad spend ceilings" },
+              err,
+            ),
+          ),
+        );
+
+      return { currency: payload.currency, earlierLimits: enforcedLimits ?? savedLimits };
+    });
+
+    /**
+     * The Change Sheet as the domain knows it. What it changes, from what, and who proposed it all
+     * come from the domain, so a reader sees the values that run and not the proposer's text.
+     */
+    const mergeDomainChangeSheet = (input: {
+      readonly fallbackCreatedAt: string;
+      readonly id: string;
+      readonly storedSheet: Option.Option<AdChangeSheetDto>;
+      readonly view: WorkspaceAdsState | null;
+    }): AdChangeSheetDto | null => {
+      const stored = Option.getOrUndefined(input.storedSheet);
+      const proposal = input.view?.proposals[input.id];
+      if (proposal === undefined) {
+        return stored ?? null;
+      }
+
+      const account = input.view?.accounts[proposal.adAccountId];
+      const currency = account?.currency ?? stored?.currency ?? account?.ceiling.currency ?? "USD";
+
+      return {
+        adAccountId: proposal.adAccountId,
+        approvedBy: proposal.approvedBy ?? stored?.approvedBy ?? null,
+        createdAt: stored?.createdAt ?? input.fallbackCreatedAt,
+        currency,
+        ...describeAdChange({
+          currency,
+          currentDailyBudgetCents: proposal.currentDailyBudgetCents,
+          kind: proposal.kind,
+          proposedDailyBudgetCents: proposal.proposedDailyBudgetCents ?? 0,
+          proposedValue: proposal.proposedValue,
+        }),
+        ...changeSheetBudget(proposal, account?.changeLimits ?? DEFAULT_AD_CHANGE_LIMITS),
+        ...changeSheetProposer(proposal, stored),
+        field: proposal.field,
         id: input.id,
-        kind: domainProposal.kind,
-        learningPhaseWarning: false,
-        network: domainProposal.network,
-        proposedBy: input.fallbackProposedBy,
-        proposedByKind: "agent",
-        proposedValue: domainProposal.proposedValue,
-        rationale: domainProposal.rationale,
-        status: domainProposal.status,
-        targetRef: domainProposal.targetRef ?? domainProposal.adAccountId,
+        kind: proposal.kind,
+        network: proposal.network,
+        rationale: proposal.rationale,
+        status: proposal.status,
+        targetRef: proposal.targetRef ?? proposal.adAccountId,
       };
     };
-
-    const notifyOwnersOfAdChangeProposal = (input: {
-      readonly currentValue: string;
-      readonly field: string;
-      readonly network: AdChangeSheetDto["network"];
-      readonly proposalId: string;
-      readonly proposedValue: string;
-      readonly rationale: string;
-      readonly workspaceId: string;
-    }) =>
-      Option.isSome(maybeOpStore) && Option.isSome(maybeMailer)
-        ? Effect.gen(function* () {
-            const owners = yield* maybeOpStore.value
-              .listOwnerEmails(input.workspaceId)
-              .pipe(Effect.orElseSucceed(() => [] as readonly string[]));
-            const appBase = stripTrailingSlashes(config.appUrl);
-            const reviewUrl = `${appBase}/${encodeURIComponent(input.workspaceId)}/ads?proposal=${encodeURIComponent(input.proposalId)}`;
-
-            yield* Effect.forEach(
-              owners,
-              (to) =>
-                maybeMailer.value
-                  .send({
-                    email: {
-                      currentValue: input.currentValue,
-                      field: input.field,
-                      kind: "adChangePendingApproval",
-                      network: input.network,
-                      proposedValue: input.proposedValue,
-                      rationale: input.rationale,
-                      reviewUrl,
-                      workspaceName: input.workspaceId,
-                    },
-                    idempotencyKey: `ad-proposal-${input.proposalId}-${to}`,
-                    to,
-                  })
-                  .pipe(
-                    Effect.catch((err) =>
-                      Effect.logWarning(
-                        "PublicRestHandlers.proposeAdChangeSheet owner email failed",
-                      ).pipe(
-                        Effect.annotateLogs({
-                          proposalId: input.proposalId,
-                          reason: String(err),
-                          workspaceId: input.workspaceId,
-                        }),
-                      ),
-                    ),
-                  ),
-              { concurrency: 4, discard: true },
-            );
-          })
-        : Effect.void;
 
     return handlers
       .handle("getCapabilities", () =>
@@ -1880,7 +2252,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               .initiateMultipartUpload({
                 byteSize: payload.byteSize,
                 filename: payload.fileName,
-                ...(Option.isSome(maybeHttpClient) ? { httpClient: maybeHttpClient.value } : {}),
+                ...storageClientInput,
                 mediaAssetId: mediaId,
                 mimeType: payload.mimeType,
                 ...(payload.partSizeBytes !== undefined
@@ -1904,6 +2276,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 mediaId,
                 mimeType: payload.mimeType,
                 objectKey: signed.objectKey,
+                partSizeBytes: signed.partSizeBytes,
                 publicUrl: signed.publicUrl,
                 uploadId: signed.uploadId,
                 workspaceId,
@@ -2030,8 +2403,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             });
           }
 
+          const plan = yield* multipartPlanOf(pending);
           const parts = yield* mediaStorage
             .presignUploadParts({
+              ...plan,
               objectKey: pending.objectKey,
               partNumbers: payload.partNumbers,
               uploadId: pending.uploadId,
@@ -2054,78 +2429,64 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             requiredApiScope: "workspace:write",
             requiredCapability: "media:write",
           });
-          const claimed = yield* store
-            .claimUploadSessionTransition({
-              mediaId: params.mediaId,
-              targetStatus: "completing",
-              workspaceId,
-            })
-            .pipe(
-              Effect.mapError(
-                (err) =>
-                  new ApiBadRequestError({
-                    error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-                  }),
-              ),
-            );
-
-          if (claimed.kind === "not_found") {
-            return yield* new ApiNotFoundError({
-              error: {
-                code: "NOT_FOUND",
-                message: `Pending media upload "${params.mediaId}" was not found.`,
-                retryable: false,
-              },
-            });
-          }
-
-          if (claimed.kind === "conflict") {
-            return yield* new ApiConflictError({
-              error: {
-                code: "CONFLICT",
-                message: `Media upload "${params.mediaId}" cannot be completed from status "${claimed.status}".`,
-                retryable: false,
-              },
-            });
-          }
-
-          const pending = claimed.session;
-          if (pending.uploadId !== undefined) {
-            yield* mediaStorage
-              .completeMultipartUpload({
-                ...(Option.isSome(maybeHttpClient) ? { httpClient: maybeHttpClient.value } : {}),
-                objectKey: pending.objectKey,
-                parts: payload.parts ?? [],
-                uploadId: pending.uploadId,
-              })
-              .pipe(
-                Effect.tapError(() =>
-                  store
-                    .finalizeUploadSession({
-                      mediaId: params.mediaId,
-                      nextStatus: "open",
-                      workspaceId,
-                    })
-                    .pipe(Effect.ignore),
-                ),
-                Effect.mapError(
-                  (err) =>
-                    new ApiBadRequestError({
-                      error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
+          const { pending, status } = yield* endUpload(
+            { mediaId: params.mediaId, targetStatus: "completing", workspaceId },
+            Effect.fnUntraced(function* (upload) {
+              if (upload.uploadId !== undefined) {
+                const { objectKey, uploadId } = upload;
+                const plan = yield* multipartPlanOf(upload);
+                const outcome = yield* mediaStorage
+                  .completeMultipartUpload({
+                    ...plan,
+                    ...storageClientInput,
+                    objectKey,
+                    parts: payload.parts ?? [],
+                    uploadId,
+                  })
+                  .pipe(
+                    Effect.tapErrorTag("MediaStorageUnavailableError", (err) =>
+                      Effect.logWarning("Storage didn't confirm a multipart upload").pipe(
+                        Effect.annotateLogs({ objectKey, reason: err.reason, workspaceId }),
+                      ),
+                    ),
+                    Effect.catchTags({
+                      MediaStorageError: (err) =>
+                        Effect.fail(
+                          new ApiBadRequestError({
+                            error: {
+                              code: "INVALID_REQUEST",
+                              message: err.reason,
+                              retryable: false,
+                            },
+                          }),
+                        ),
+                      MediaStorageUnavailableError: () =>
+                        Effect.fail(
+                          mediaUnavailable(
+                            "Storage didn't confirm the file yet. Send this request again; the uploaded parts are kept.",
+                          ),
+                        ),
                     }),
-                ),
-              );
+                  );
+                if (outcome === "rejected") {
+                  return "aborted" as const;
+                }
+              }
+
+              yield* persistCompletedUploadAsset(upload, workspaceId);
+
+              return "completed" as const;
+            }),
+          );
+          if (status === "aborted") {
+            return yield* new ApiBadRequestError({
+              error: {
+                code: "INVALID_REQUEST",
+                message: `The uploaded file isn't ${String(pending.byteSize ?? 0)} bytes, so it was deleted. Start a new upload with the file's exact byteSize.`,
+                retryable: false,
+              },
+            });
           }
-
-          yield* persistCompletedUploadAsset(pending, workspaceId);
-
-          yield* store
-            .finalizeUploadSession({
-              mediaId: params.mediaId,
-              nextStatus: "completed",
-              workspaceId,
-            })
-            .pipe(Effect.ignore);
 
           return {
             data: {
@@ -2143,75 +2504,32 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             requiredApiScope: "workspace:write",
             requiredCapability: "media:write",
           });
-          const claimed = yield* store
-            .claimUploadSessionTransition({
-              mediaId: params.mediaId,
-              targetStatus: "aborting",
-              workspaceId,
-            })
-            .pipe(
-              Effect.mapError(
-                (err) =>
-                  new ApiBadRequestError({
-                    error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-                  }),
-              ),
-            );
+          const { pending } = yield* endUpload(
+            { mediaId: params.mediaId, targetStatus: "aborting", workspaceId },
+            ({ mediaId, objectKey, uploadId }) =>
+              Effect.gen(function* () {
+                if (uploadId !== undefined) {
+                  yield* mediaStorage.abortMultipartUpload({
+                    ...storageClientInput,
+                    objectKey,
+                    uploadId,
+                  });
+                }
+                // The file may have been sent already, and its address works for a while longer.
+                if (Option.isSome(maybeOpStore)) {
+                  yield* scheduleMediaDeletion(maybeOpStore.value, { mediaId, workspaceId });
+                }
 
-          if (claimed.kind === "not_found") {
-            return yield* new ApiNotFoundError({
-              error: {
-                code: "NOT_FOUND",
-                message: `Pending media upload "${params.mediaId}" was not found.`,
-                retryable: false,
-              },
-            });
-          }
-
-          if (claimed.kind === "conflict") {
-            return yield* new ApiConflictError({
-              error: {
-                code: "CONFLICT",
-                message: `Media upload "${params.mediaId}" cannot be aborted from status "${claimed.status}".`,
-                retryable: false,
-              },
-            });
-          }
-
-          const pending = claimed.session;
-          if (pending.uploadId !== undefined) {
-            yield* mediaStorage
-              .abortMultipartUpload({
-                ...(Option.isSome(maybeHttpClient) ? { httpClient: maybeHttpClient.value } : {}),
-                objectKey: pending.objectKey,
-                uploadId: pending.uploadId,
-              })
-              .pipe(
-                Effect.tapError(() =>
-                  store
-                    .finalizeUploadSession({
-                      mediaId: params.mediaId,
-                      nextStatus: "open",
-                      workspaceId,
-                    })
-                    .pipe(Effect.ignore),
-                ),
+                return "aborted" as const;
+              }).pipe(
                 Effect.mapError(
                   (err) =>
                     new ApiBadRequestError({
                       error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
                     }),
                 ),
-              );
-          }
-
-          yield* store
-            .finalizeUploadSession({
-              mediaId: params.mediaId,
-              nextStatus: "aborted",
-              workspaceId,
-            })
-            .pipe(Effect.ignore);
+              ),
+          );
 
           return {
             data: {
@@ -2292,38 +2610,83 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 resolvedMimeType = inferred;
               }
 
-              const mediaId = `med_${randomTokenHex(10)}`;
-              const safeName = sanitizeFilename(payload.fileName);
-              const objectKey = `workspaces/${workspaceId}/media/${mediaId}/${safeName}`;
-              const publicUrl = safeUrl.value.toString();
-
-              if (Option.isSome(maybeOpStore)) {
-                const nowMs = yield* Clock.currentTimeMillis;
-                const now = DateTime.makeUnsafe(nowMs);
-                const nowIso = DateTime.formatIso(now);
-                const saveResult = yield* maybeOpStore.value
-                  .saveMediaAsset({
-                    byteSize: 0,
-                    contentType: resolvedMimeType,
-                    createdAtIso: nowIso,
-                    fileName: safeName,
-                    mediaAssetId: mediaId,
-                    objectKey,
-                    publicUrl,
-                    workspaceId,
-                  })
-                  .pipe(Effect.result);
-
-                if (Result.isSuccess(saveResult)) {
-                  yield* emitMediaReadyWebhookBestEffort({
-                    contentType: resolvedMimeType,
-                    mediaId,
-                    occurredAt: now,
-                    opStore: maybeOpStore.value,
-                    workspaceId,
-                  });
-                }
+              if (Option.isNone(maybePublicHttp) || Option.isNone(maybeOpStore)) {
+                return yield* mediaUnavailable("Adding media by URL is not configured here.");
               }
+              const opStore = maybeOpStore.value;
+              const mediaId = MediaAssetId.make(`med_${randomTokenHex(10)}`);
+              const holder = yield* opStore
+                .getShareHolder(workspaceId)
+                .pipe(Effect.mapError(() => mediaUnavailable("Peal couldn't add the file.")));
+              const { byteSize, mimeType, objectKey, publicUrl } = yield* withIngestSlot(
+                holder,
+                Effect.gen(function* () {
+                  const file = yield* downloadMedia({
+                    expectedMimeType: resolvedMimeType,
+                    publicHttp: maybePublicHttp.value,
+                    sourceUrl: safeUrl.value.toString(),
+                  }).pipe(
+                    Effect.mapError(
+                      (err) =>
+                        new ApiBadRequestError({
+                          error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
+                        }),
+                    ),
+                  );
+                  const stored = yield* mediaStorage
+                    .storeObject({
+                      ...file,
+                      ...storageClientInput,
+                      filename: payload.fileName,
+                      mediaAssetId: mediaId,
+                      workspaceId: WorkspaceId.make(workspaceId),
+                    })
+                    .pipe(
+                      Effect.tapError((err) =>
+                        Effect.logWarning("Failed to store media added by URL").pipe(
+                          Effect.annotateLogs({ reason: err.reason, workspaceId }),
+                        ),
+                      ),
+                      Effect.mapError(() => mediaUnavailable("Peal couldn't store the file.")),
+                    );
+
+                  return {
+                    ...stored,
+                    byteSize: file.bytes.byteLength,
+                    mimeType: file.mimeType,
+                  };
+                }),
+                maxIngestBytes(resolvedMimeType),
+              ).pipe(
+                Effect.catchTag("MediaIngestBusyError", () =>
+                  Effect.fail(
+                    mediaUnavailable(
+                      "Peal is still downloading other files. Send this request again in a moment.",
+                    ),
+                  ),
+                ),
+              );
+              const nowMs = yield* Clock.currentTimeMillis;
+              const now = DateTime.makeUnsafe(nowMs);
+              yield* opStore
+                .saveMediaAsset({
+                  byteSize,
+                  contentType: mimeType,
+                  createdAtIso: DateTime.formatIso(now),
+                  fileName: sanitizeFilename(payload.fileName),
+                  mediaAssetId: mediaId,
+                  objectKey,
+                  publicUrl,
+                  workspaceId,
+                })
+                .pipe(Effect.mapError(() => mediaUnavailable("Peal couldn't register the file.")));
+              yield* emitMediaReadyWebhookBestEffort({
+                contentType: mimeType,
+                mediaId,
+                occurredAt: now,
+                opStore,
+                workspaceId,
+              });
 
               return {
                 data: {
@@ -2344,54 +2707,11 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             requiredCapability: "workspace:read",
           });
 
-          const issues: PostValidationDiagnostic<(typeof payload.targets)[number]["platform"]>[] =
-            [];
-          const warnings: PostValidationDiagnostic<(typeof payload.targets)[number]["platform"]>[] =
-            [];
-
           const xTargetsUnavailable =
             payload.targets.some((target) => target.platform === "x") &&
             (yield* isXUnavailableForWorkspace(workspaceId, request.headers));
 
-          const xTextKey = payload.parts.map((part) => part.text.trim()).join("\n");
-          const xTargetIds = payload.targets
-            .filter((target) => target.platform === "x")
-            .map((target) => target.targetId);
-          const duplicateXTargetIds = new Set(xTextKey.length > 0 ? xTargetIds.slice(1) : []);
-
-          for (const target of payload.targets) {
-            if (target.platform === "x" && xTargetsUnavailable) {
-              issues.push({
-                code: "X_POSTS_NOT_INCLUDED",
-                message:
-                  "The Free plan doesn't include X posts. Upgrade, or add your own X app in Settings → Billing.",
-                partIndex: 0,
-                platform: target.platform,
-                targetId: target.targetId,
-              });
-            }
-            if (duplicateXTargetIds.has(target.targetId)) {
-              issues.push({
-                code: "X_CROSS_ACCOUNT_DUPLICATE",
-                message:
-                  "Multiple X targets share identical copy. X Automation Rules prohibit posting identical content across multiple X accounts; tailor each X target's copy.",
-                partIndex: 0,
-                platform: target.platform,
-                targetId: target.targetId,
-              });
-            }
-            const diag = collectTargetValidationDiagnostics(target, payload.parts);
-            issues.push(...diag.issues);
-            warnings.push(...diag.warnings);
-          }
-
-          return {
-            data: {
-              issues,
-              valid: issues.length === 0,
-              warnings,
-            },
-          };
+          return { data: yield* collectPostValidation(payload, xTargetsUnavailable) };
         }),
       )
       .handle("retryPostTarget", ({ params, request }) =>
@@ -2465,7 +2785,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
           };
         }),
       )
-      .handle("approvePost", ({ params, request }) =>
+      .handle("approvePost", ({ params, payload, request }) =>
         Effect.gen(function* () {
           const { actor, workspaceId } = yield* requireWorkspace(request.headers, {
             humanSessionAction: "Approving posts",
@@ -2488,6 +2808,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 decision: "approved",
                 postId,
                 reviewerName,
+                revision: payload.revision,
                 workspaceId: wsId,
               }),
               { headers: request.headers },
@@ -2724,36 +3045,34 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             requiredApiScope: "workspace:read",
             requiredCapability: "workspace:read",
           });
-          const [profilesPage, dlqEntries, socialCreds, endpoints, billing, postsView] =
-            yield* Effect.all(
-              [
-                store
-                  .listProfiles({ limit: 1000, workspaceId })
-                  .pipe(Effect.orElseSucceed(() => ({ items: [], nextCursor: null }))),
-                store.listWebhookDlq(workspaceId).pipe(Effect.orElseSucceed(() => [])),
-                Option.isSome(maybeVault)
-                  ? maybeVault.value
-                      .listWorkspaceSocialCredentials(workspaceId)
-                      .pipe(Effect.orElseSucceed(() => []))
-                  : Effect.succeed([]),
-                Option.isSome(maybeOpStore)
-                  ? maybeOpStore.value
-                      .listActiveWebhookEndpoints(workspaceId)
-                      .pipe(Effect.orElseSucceed(() => []))
-                  : Effect.succeed([]),
-                Option.isSome(maybeOpStore)
-                  ? maybeOpStore.value
-                      .getWorkspaceBilling(workspaceId)
-                      .pipe(Effect.orElseSucceed(() => null))
-                  : Effect.succeed(null),
-                Option.isSome(maybePealClient)
-                  ? maybePealClient.value.WorkspacePosts.get(WorkspaceId.make(workspaceId), {
-                      headers: request.headers,
-                    }).pipe(Effect.orElseSucceed(() => null))
-                  : Effect.succeed(null),
-              ],
-              { concurrency: 6 },
-            );
+          const [counts, socialCreds, endpoints, billing, postsView] = yield* Effect.all(
+            [
+              store
+                .countWebhookDlqAndProfiles(workspaceId)
+                .pipe(Effect.orElseSucceed(() => ({ openWebhookDlq: 0, profiles: 0 }))),
+              Option.isSome(maybeVault)
+                ? maybeVault.value
+                    .listWorkspaceSocialCredentials(workspaceId)
+                    .pipe(Effect.orElseSucceed(() => []))
+                : Effect.succeed([]),
+              Option.isSome(maybeOpStore)
+                ? maybeOpStore.value
+                    .listActiveWebhookEndpoints(workspaceId)
+                    .pipe(Effect.orElseSucceed(() => []))
+                : Effect.succeed([]),
+              Option.isSome(maybeOpStore)
+                ? maybeOpStore.value
+                    .getWorkspaceBilling(workspaceId)
+                    .pipe(Effect.orElseSucceed(() => null))
+                : Effect.succeed(null),
+              Option.isSome(maybePealClient)
+                ? maybePealClient.value.WorkspacePosts.get(WorkspaceId.make(workspaceId), {
+                    headers: request.headers,
+                  }).pipe(Effect.orElseSucceed(() => null))
+                : Effect.succeed(null),
+            ],
+            { concurrency: 5 },
+          );
 
           const nowMs = yield* Clock.currentTimeMillis;
           const postsPublishedThisMonth = countPostsPublishedInUtcMonth(postsView, nowMs);
@@ -2761,10 +3080,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
           return {
             data: {
               accountsConnected: socialCreds.length,
-              dlqCount: dlqEntries.filter((entry) => entry.replayedAt === null).length,
+              dlqCount: counts.openWebhookDlq,
               planTier: billing?.tier ?? "free",
               postsPublishedThisMonth,
-              profilesCount: profilesPage.items.length,
+              profilesCount: counts.profiles,
               webhookEndpointsActive: endpoints.length,
               workspaceId,
             },
@@ -3064,68 +3383,32 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             });
           }
 
-          let effectiveCurrency = payload.currency;
+          // Limits saved before the ad account enforced them only exist in the store until the next
+          // metrics sync, so read them there and hand them over with this change.
+          const savedSafety = yield* store.getAdAccountSafety(workspaceId, params.adAccountId).pipe(
+            Effect.mapError(
+              (err) =>
+                new ApiBadRequestError({
+                  error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
+                }),
+            ),
+          );
           // Execute domain ConfigureAdAccountWrites FIRST so domain is the single authority
           // for account existence, native currency, ownership, and write ceilings.
-          if (Option.isSome(maybePealClient)) {
-            const adsView = yield* readWorkspaceAdsOr503(
-              workspaceId,
-              request.headers,
-              "Unable to verify ad account currency and state; please retry.",
-            );
-            const domainAccount = adsView?.accounts[params.adAccountId];
-            if (
-              domainAccount?.currency !== undefined &&
-              domainAccount.currency !== payload.currency
-            ) {
-              return yield* new ApiBadRequestError({
-                error: {
-                  code: "INVALID_REQUEST",
-                  hint: `Use the ad account's native ISO-4217 currency (${domainAccount.currency}).`,
-                  message: `Currency "${payload.currency}" does not match ad account "${params.adAccountId}" native currency "${domainAccount.currency}".`,
-                  retryable: false,
-                },
-              });
-            }
-            if (domainAccount?.currency !== undefined) {
-              effectiveCurrency = domainAccount.currency;
-            }
-
-            yield* maybePealClient.value
-              .ConfigureAdAccountWrites(
-                new ConfigureAdAccountWrites({
-                  adAccountId: AdAccountId.make(params.adAccountId),
-                  currency: payload.currency,
-                  dailyBudgetCapCents: payload.dailyBudgetCapMinorUnits,
-                  enableWrites: payload.enableWrites,
-                  monthlySpendCeilingCents: payload.monthlySpendCeilingMinorUnits,
-                  workspaceId: WorkspaceId.make(workspaceId),
-                }),
-                { headers: request.headers },
-              )
-              .pipe(
-                Effect.mapError((err) =>
-                  mapDomainAdError(
-                    {
-                      adAccountId: params.adAccountId,
-                      humanAction: "Configuring paid ad spend ceilings",
-                    },
-                    err,
-                  ),
-                ),
-              );
-          }
+          const { currency, earlierLimits } = yield* configureDomainAdAccount({
+            adAccountId: params.adAccountId,
+            headers: request.headers,
+            payload,
+            savedSafety,
+            workspaceId,
+          });
 
           const safety: AdAccountSafetyDto = {
             adAccountId: params.adAccountId,
-            currency: effectiveCurrency,
+            currency,
             dailyBudgetCapMinorUnits: payload.dailyBudgetCapMinorUnits,
             enableWrites: payload.enableWrites,
-            learningPhaseWarnDeltaPct:
-              payload.learningPhaseWarnDeltaPct ?? DEFAULT_LEARNING_PHASE_WARN_DELTA_PCT,
-            max24hBudgetDeltaPct: payload.max24hBudgetDeltaPct ?? DEFAULT_MAX_24H_BUDGET_DELTA_PCT,
-            maxCampaignsCreatedPer24h:
-              payload.maxCampaignsCreatedPer24h ?? DEFAULT_MAX_CAMPAIGNS_CREATED_PER_24H,
+            ...limitsAfter(payload, earlierLimits),
             monthlySpendCeilingMinorUnits: payload.monthlySpendCeilingMinorUnits,
             status: payload.enableWrites ? "writesApproved" : "connectedReadOnly",
           };
@@ -3185,10 +3468,38 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                       }),
                   ),
                 );
+              // Read as the server: `ads:propose` alone doesn't let the caller read ad accounts.
+              const systemHeaders = yield* auth.internalSystemHeaders("rest-ads-propose");
+              const adsView = yield* readWorkspaceAdsOr503(
+                workspaceId,
+                systemHeaders,
+                "Unable to verify ad account currency and limits; please retry.",
+              );
+              const domainAccount = adsView?.accounts[payload.adAccountId];
+              if (
+                domainAccount?.currency !== undefined &&
+                domainAccount.currency !== payload.currency
+              ) {
+                return yield* new ApiBadRequestError({
+                  error: {
+                    code: "INVALID_REQUEST",
+                    hint: `Use the ad account's native ISO-4217 currency (${domainAccount.currency}).`,
+                    message: `Currency "${payload.currency}" does not match ad account "${payload.adAccountId}" native currency "${domainAccount.currency}".`,
+                    retryable: false,
+                  },
+                });
+              }
               const { budgetDeltaPct, learningPhaseWarning } = yield* evaluateProposedBudgetDelta(
                 payload,
-                Option.getOrUndefined(safetyOpt),
+                domainAccount?.changeLimits ??
+                  Option.getOrElse(safetyOpt, () => DEFAULT_AD_CHANGE_LIMITS),
               );
+              const described = describeAdChange({
+                currency: domainAccount?.currency ?? payload.currency,
+                kind: payload.kind,
+                proposedDailyBudgetCents: payload.proposedDailyBudgetMinorUnits ?? 0,
+                proposedValue: payload.proposedValue,
+              });
 
               const nowMs = yield* Clock.currentTimeMillis;
               const id = `acs_prop_${randomTokenHex(8)}`;
@@ -3232,16 +3543,6 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                       ),
                     ),
                   );
-
-                yield* notifyOwnersOfAdChangeProposal({
-                  currentValue: payload.currentValue,
-                  field: payload.field,
-                  network: payload.network,
-                  proposalId: id,
-                  proposedValue: payload.proposedValue,
-                  rationale: payload.rationale,
-                  workspaceId,
-                });
               }
 
               const sheet: AdChangeSheetDto = {
@@ -3250,15 +3551,18 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 budgetDeltaPct,
                 createdAt: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
                 currency: payload.currency,
-                currentValue: payload.currentValue,
+                currentDailyBudgetMinorUnits: null,
+                currentValue: described.currentValue,
                 field: payload.field,
                 id,
                 kind: payload.kind,
                 learningPhaseWarning,
                 network: payload.network,
                 proposedBy: actor.userId,
+                proposedByCredentialId: credentialIdOf(actor),
                 proposedByKind: actor.via._tag === "Session" ? "member" : "agent",
-                proposedValue: payload.proposedValue,
+                proposedDailyBudgetMinorUnits: payload.proposedDailyBudgetMinorUnits ?? 0,
+                proposedValue: described.proposedValue,
                 rationale: payload.rationale,
                 status: "pendingApproval",
                 targetRef: payload.targetRef,
@@ -3305,6 +3609,8 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 workspaceId,
                 request.headers,
                 "Unable to read authoritative ad Change Sheet status; please retry.",
+              ).pipe(
+                Effect.flatMap((view) => withChangeSheet(view, workspaceId, params.changeSheetId)),
               ),
             ],
             { concurrency: 2 },
@@ -3313,7 +3619,6 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
           const nowMs = yield* Clock.currentTimeMillis;
           const merged = mergeDomainChangeSheet({
             fallbackCreatedAt: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
-            fallbackProposedBy: "domain",
             id: params.changeSheetId,
             storedSheet: found,
             view: adsView,
@@ -3331,7 +3636,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
           return { data: merged };
         }),
       )
-      .handle("approveAdChangeSheet", ({ params, request }) =>
+      .handle("approveAdChangeSheet", ({ params, payload, request }) =>
         Effect.gen(function* () {
           const { actor, workspaceId } = yield* requireWorkspace(request.headers, {
             humanSessionAction: "Approving paid ad Change Sheets",
@@ -3353,7 +3658,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               headers: request.headers,
               method: "POST",
               path: `/v1/ads/change-sheets/${params.changeSheetId}/approve`,
-              payload: { changeSheetId: params.changeSheetId },
+              payload: { changeSheetId: params.changeSheetId, ...payload },
               responseCodec: Schema.Struct({ data: AdChangeSheetDto }),
               workspaceId,
             },
@@ -3378,6 +3683,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                       workspaceId,
                       request.headers,
                       "Unable to read live ad account month-to-date spend; refusing approval against spend ceiling.",
+                    ).pipe(
+                      Effect.flatMap((view) =>
+                        withChangeSheet(view, workspaceId, params.changeSheetId),
+                      ),
                     ),
                   ],
                   { concurrency: 2 },
@@ -3403,6 +3712,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                   .ApproveAdChange(
                     new ApproveAdChange({
                       adAccountId: AdAccountId.make(adAccountId),
+                      expectedDailyBudgetCents: payload.expectedDailyBudgetMinorUnits,
                       proposalId: AdChangeProposalId.make(params.changeSheetId),
                       workspaceId: WorkspaceId.make(workspaceId),
                     }),
@@ -3430,7 +3740,12 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                     },
                     headers: request.headers,
                   },
-                ).pipe(Effect.orElseSucceed(() => null));
+                ).pipe(
+                  Effect.orElseSucceed(() => null),
+                  Effect.flatMap((view) =>
+                    withChangeSheet(view, workspaceId, params.changeSheetId),
+                  ),
+                );
                 const nextStatus =
                   updatedView?.proposals[params.changeSheetId]?.status ?? ("approved" as const);
                 const syncedOpt = yield* store
@@ -3445,7 +3760,6 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 const nowMs = yield* Clock.currentTimeMillis;
                 const merged = mergeDomainChangeSheet({
                   fallbackCreatedAt: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
-                  fallbackProposedBy: actor.userId,
                   id: params.changeSheetId,
                   storedSheet: syncedOpt,
                   view: updatedView ?? adsView,
@@ -3475,6 +3789,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                   approvedBy: actor.userId,
                   changeSheetId: params.changeSheetId,
                   currentMonthSpendMinorUnits: 0,
+                  expectedDailyBudgetMinorUnits: payload.expectedDailyBudgetMinorUnits,
                   workspaceId,
                 })
                 .pipe(
@@ -3504,6 +3819,13 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                     retryable: false,
                   },
                 });
+              }
+
+              if (result.kind === "amount_mismatch") {
+                return yield* mapDomainAdError(
+                  { humanAction: "Approving paid ad Change Sheets" },
+                  { _tag: "AdChangeAmountMismatch" },
+                );
               }
 
               if (result.kind === "read_only") {
@@ -3589,7 +3911,12 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                     version: rejectedCommit.version,
                   },
                   headers: request.headers,
-                }).pipe(Effect.orElseSucceed(() => null)),
+                }).pipe(
+                  Effect.orElseSucceed(() => null),
+                  Effect.flatMap((view) =>
+                    withChangeSheet(view, workspaceId, params.changeSheetId),
+                  ),
+                ),
               ],
               { concurrency: 2 },
             );
@@ -3597,7 +3924,6 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             const nowMs = yield* Clock.currentTimeMillis;
             const merged = mergeDomainChangeSheet({
               fallbackCreatedAt: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
-              fallbackProposedBy: actor.userId,
               id: params.changeSheetId,
               storedSheet: syncedOpt,
               view: updatedView,
@@ -3670,9 +3996,25 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
           }
 
           if (Option.isSome(maybePealClient)) {
+            const adAccountId = yield* findChangeSheetAccountId(
+              workspaceId,
+              params.changeSheetId,
+              request.headers,
+            );
+            if (adAccountId === undefined) {
+              return yield* new ApiNotFoundError({
+                error: {
+                  code: "NOT_FOUND",
+                  message: `Change Sheet "${params.changeSheetId}" was not found.`,
+                  retryable: false,
+                },
+              });
+            }
+
             const rollbackCommit = yield* maybePealClient.value
               .RollbackAdChange(
                 new RollbackAdChange({
+                  adAccountId: AdAccountId.make(adAccountId),
                   proposalId: AdChangeProposalId.make(params.changeSheetId),
                   workspaceId: WorkspaceId.make(workspaceId),
                 }),
@@ -3682,6 +4024,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 Effect.mapError((err) =>
                   mapDomainAdError(
                     {
+                      adAccountId,
                       changeSheetId: params.changeSheetId,
                       humanAction: "Rolling back paid ad Change Sheets",
                     },
@@ -3699,7 +4042,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 },
                 headers: request.headers,
               },
-            ).pipe(Effect.orElseSucceed(() => null));
+            ).pipe(
+              Effect.orElseSucceed(() => null),
+              Effect.flatMap((view) => withChangeSheet(view, workspaceId, params.changeSheetId)),
+            );
             const nextStatus =
               updatedView?.proposals[params.changeSheetId]?.status ?? ("executing" as const);
             const syncedOpt = yield* store
@@ -3713,7 +4059,6 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             const nowMs = yield* Clock.currentTimeMillis;
             const merged = mergeDomainChangeSheet({
               fallbackCreatedAt: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
-              fallbackProposedBy: actor.userId,
               id: params.changeSheetId,
               storedSheet: syncedOpt,
               view: updatedView,

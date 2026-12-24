@@ -33,17 +33,22 @@ describe("Ads safety guardrails and schemas", () => {
   const ceiling: AdSpendCeiling = {
     currency: "USD",
     dailyBudgetCapCents: 10_000,
-    monthlySpendCeilingCents: 200_000,
+    monthlySpendCeilingCents: 400_000,
   };
 
   it("blocks daily budgets exceeding the daily cap or projected monthly ceiling", () => {
-    expect(exceedsSpendCeiling(ceiling, 10_000, 100_000, 10)).toBe(false);
+    expect(exceedsSpendCeiling(ceiling, 10_000, 300_000, 10)).toBe(false);
     expect(exceedsSpendCeiling(ceiling, 10_001, 0, 1)).toBe(true);
-    expect(exceedsSpendCeiling(ceiling, 10_000, 100_001, 10)).toBe(true);
+    expect(exceedsSpendCeiling(ceiling, 10_000, 300_001, 10)).toBe(true);
     expect(exceedsSpendCeiling(ceiling, -100, 0, 10)).toBe(true);
     // Cumulative committed daily budget cannot bypass monthly ceiling
-    expect(exceedsSpendCeiling(ceiling, 6_000, 100_000, 10, 5_000)).toBe(true);
-    expect(exceedsSpendCeiling(ceiling, 5_000, 100_000, 10, 5_000)).toBe(false);
+    expect(exceedsSpendCeiling(ceiling, 6_000, 300_000, 10, 5_000)).toBe(true);
+    expect(exceedsSpendCeiling(ceiling, 5_000, 300_000, 10, 5_000)).toBe(false);
+  });
+
+  it("blocks daily budgets that pass the ceiling over a whole month, however few days are left", () => {
+    expect(exceedsSpendCeiling(ceiling, 6_000, 0, 1, 6_903)).toBe(false);
+    expect(exceedsSpendCeiling(ceiling, 6_000, 0, 1, 6_904)).toBe(true);
   });
 
   it("rejects path traversal and delimiter injection in branded IDs", () => {
@@ -106,16 +111,13 @@ describe("Flat USD pricing and role permissions", () => {
   it("enforces $0 / $29 / $49 / $99 flat USD tiers and unlimited self-hosted mode", () => {
     expect(planRateCard.free.monthlyPriceUsdCents).toBe(0);
     expect(planRateCard.free.maxSocialAccounts).toBe(3);
-    expect(planRateCard.free.adsWriteApprovalEnabled).toBe(false);
 
     expect(planRateCard.pro.monthlyPriceUsdCents).toBe(2900);
     expect(planRateCard.pro.maxSocialAccounts).toBe(10);
-    expect(planRateCard.pro.adsWriteApprovalEnabled).toBe(true);
 
     expect(planRateCard.agency.monthlyPriceUsdCents).toBe(4900);
     expect(planRateCard.agency.maxSocialAccounts).toBe(30);
     expect(Object.values(planRateCard).every((plan) => plan.unlimitedWeeklyReviewLinks)).toBe(true);
-    expect(planRateCard.agency.clientConnectLinksIncluded).toBe(true);
 
     expect(planRateCard.scale.monthlyPriceUsdCents).toBe(9900);
     expect(planRateCard.scale.includedSocialAccounts).toBe(100);
@@ -125,8 +127,24 @@ describe("Flat USD pricing and role permissions", () => {
 
     expect(selfHosted.tier).toBe("selfHosted");
     expect(selfHosted.maxSocialAccounts).toBeNull();
-    expect(selfHosted.adsWriteApprovalEnabled).toBe(true);
     expect(xApiCostCents.linkPost).toBe(20);
+  });
+
+  it("sells plans that differ only by price, accounts and X posts", () => {
+    const differences = Object.keys(planRateCard.free).filter(
+      (key) =>
+        new Set(Object.values(planRateCard).map((plan) => JSON.stringify({ ...plan }[key]))).size >
+        1,
+    );
+
+    expect(differences.toSorted()).toEqual([
+      "extraSocialAccountUsdCents",
+      "includedMonthlyStandardXPosts",
+      "includedSocialAccounts",
+      "maxSocialAccounts",
+      "monthlyPriceUsdCents",
+      "tier",
+    ]);
   });
 
   it("charges $1 for each Scale account past 100 and nothing extra on other plans", () => {

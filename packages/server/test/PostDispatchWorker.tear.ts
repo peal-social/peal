@@ -34,14 +34,18 @@ import { SocialAdapterError, SocialAdapterRegistry } from "../src/adapters/socia
 import { AuthService, AuthServiceMemory, SessionLive } from "../src/auth/AuthService.ts";
 import { TokenVault, TokenVaultLive, encryptSecret } from "../src/auth/TokenVault.ts";
 import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
+import type { ServerConfig } from "../src/config/ServerConfig.ts";
 import { ServerConfigTest } from "../src/config/ServerConfig.ts";
 import { OperationalStore, OperationalStoreMemory } from "../src/db/OperationalStore.ts";
 import { DEFAULT_JOB_LEASE_MS } from "../src/db/OperationalStoreTypes.ts";
 import { Mailer, MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
 import { MediaStorageMemory } from "../src/media/MediaStorage.ts";
+import type { PublicHttp } from "../src/outbound/PublicHttp.ts";
+import { PublicHttpFake } from "../src/outbound/PublicHttp.ts";
 import { makeAdExecutorMemory, makePealRuntimeInMemory } from "../src/runtime/PealRuntime.ts";
 import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
+import { publishJobId } from "../src/workers/JobIds.ts";
 import {
   PUBLISH_DEDUPE_WINDOW_MS,
   PublishDispatcherLive,
@@ -198,6 +202,8 @@ type AppServices =
   | SocialAdapterRegistry
   | AuthService
   | Mailer
+  | PublicHttp
+  | ServerConfig
   | typeof PealApi.Client.Identifier;
 
 interface WorkerApp {
@@ -274,7 +280,7 @@ const patchSubtleForTrial = (sched: EffectHostScheduler): (() => void) => {
   };
 };
 
-const jobIdForPost = (postId: string): string => `pub_${WORKSPACE_ID}_${postId}`;
+const jobIdForPost = (postId: string): string => publishJobId(WORKSPACE_ID, postId).id;
 
 const accountKeyForExternalId = (externalAccountId: string): AccountKey =>
   externalAccountId === "did:plc:tear_a" ? "soc_a" : "soc_b";
@@ -742,7 +748,7 @@ const readSnapshot = (app: WorkerApp): Effect.Effect<Snap, never, AppServices> =
       (entry) =>
         entry.to === OWNER_EMAIL &&
         entry.email.kind === "postPublishFailed" &&
-        entry.email.unconfirmed,
+        entry.email.failures.some((failure) => failure.unconfirmed),
     ).length;
 
     return {
@@ -806,6 +812,7 @@ const workerHost = host<WorkerApp, Act, typeof ReplySchema.Type, Snap>({
     const baseInfra = Layer.mergeAll(
       sched.runtime.layer,
       Logger.layer([]),
+      PublicHttpFake(() => ({ body: "{}", status: 200 })),
       ServerConfigTest({
         billingEnabled: false,
         encryptionKey: Redacted.make(TEST_ENCRYPTION_KEY),

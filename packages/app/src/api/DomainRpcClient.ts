@@ -1,4 +1,5 @@
 import type * as Api from "@alchemy.run/domain/Api";
+import type { WorkspaceReviews } from "@peal/domain";
 import {
   AcceptInvitation,
   ApproveAdChange,
@@ -14,9 +15,11 @@ import {
   DisconnectSocialAccount,
   EraseWorkspace,
   InvitationId,
+  invitationExpiry,
   InviteMember,
   MarkMediaReady,
   maxPostTitleLength,
+  maxRpcCallsPerRequest,
   PealApi,
   ProposeAdChange,
   RegisterWebhookEndpoint,
@@ -58,6 +61,7 @@ import { platformRules } from "@peal/shared/PostText";
 import type { XBillingMode } from "@peal/shared/Pricing";
 import { effectiveMonthlyXUsage } from "@peal/shared/Pricing";
 import type { WorkspaceRole } from "@peal/shared/Roles";
+import type { TargetOptions } from "@peal/shared/TargetOptions";
 import { TimeZone } from "@peal/shared/TimeZone";
 import { LocalTime } from "@peal/shared/WallClock";
 import type { SubscribableEventType } from "@peal/shared/WebhookEvents";
@@ -73,6 +77,7 @@ import * as Redacted from "effect/Redacted";
 import * as RpcClient from "effect/rpc/RpcClient";
 import * as RpcClientError from "effect/rpc/RpcClientError";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import { derivePostTitle, mergeEnterpriseStateIntoWorkspace } from "../app/AppHelpers.ts";
 import { formatMediaDimensions } from "../app/MediaProbe.ts";
@@ -90,6 +95,15 @@ import {
   overridePartsForTarget,
   rebuildTail,
 } from "../state/PreservedPostParts.ts";
+import type { ReviewContent } from "../state/ReviewContent.ts";
+import { reviewMediaIds, toReviewPart, toReviewTarget } from "../state/ReviewContent.ts";
+import {
+  firstCommentForTarget,
+  resolveTargetAccountsForPlatform,
+  targetIdFor,
+} from "../state/TargetAccounts.ts";
+import type { LoadedSettings, TargetOptionsByKey } from "../state/TargetSettings.ts";
+import { targetOptionsToSave } from "../state/TargetSettings.ts";
 import type {
   ComposerTikTokOptions,
   ComposerYouTubeOptions,
@@ -103,17 +117,24 @@ import type {
   SampleMediaAsset,
   SampleOrganicMetric,
   SamplePost,
+  SampleReviewBatchSummary,
   SampleTeamMember,
   TargetFirstComment,
   SampleWorkspace,
   WorkspaceHydrationSection,
 } from "../state/WorkspaceData.ts";
-import type { BrowserSessionState, RemoteResult } from "./PealBackendClient.ts";
+import { postLimitError, webhookUrlLimitError } from "./InputLimits.ts";
+import type {
+  BrowserSessionState,
+  RemoteResult,
+  WorkspaceMediaAssetRemote,
+} from "./PealBackendClient.ts";
 import {
   apiUrl,
   BrowserApiHttpLayer,
   defaultApiHeaders,
   fetchEnterpriseState,
+  fetchMediaByIdRemote,
   fetchWorkspaceMediaRemote,
   getByoXAppRemote,
   isLiveBrowserSession,
@@ -139,7 +160,7 @@ const makeBatchedRpcClientLayer = (url: string) =>
   PealApi.layerClient.pipe(
     Layer.provide(
       RpcClient.layerProtocolHttp({
-        batch: { maxSize: 16, window: "2 millis" },
+        batch: { maxSize: maxRpcCallsPerRequest, window: "2 millis" },
         url,
       }),
     ),
@@ -199,6 +220,9 @@ const formatHttpTransportFailure = (
     if (status === 403) {
       return { error: "You do not have permission to perform this action.", status };
     }
+    if (status === 429) {
+      return { error: "Too many requests at once. Wait a few seconds, then try again.", status };
+    }
     if (status >= 500) {
       return {
         error: `Peal API server returned HTTP ${String(status)}. Please try again.`,
@@ -234,6 +258,24 @@ const classifyRpcFailure = <E>(err: E): ClassifiedRpcFailure => {
   };
 };
 
+const AD_REJECTION_MESSAGES = new Map(
+  Object.entries({
+    AdAccountCurrencyUnknown: "Reconnect this ad account so Peal can read its currency.",
+    AdAccountNotApprovedForWrites: "Approved writes are off for this ad account.",
+    AdBudgetChangeLimitExceeded:
+      "This moves the daily budget further than the ad account allows in 24 hours.",
+    AdBudgetUnverified:
+      "Peal hasn't been able to read this campaign's current budget. Try again in a minute, or propose the change again.",
+    AdCampaignCreationLimitReached:
+      "This ad account already created as many campaigns as it may in 24 hours.",
+    AdChangeAmountMismatch:
+      "The daily budget you approved isn't the one this change sets. Refresh the page and check it again.",
+    AdRunningBudgetsUnread:
+      "Peal hasn't read the campaigns that already run in this ad account. Try again after the next sync, within 30 minutes. If it stays, reconnect the account.",
+    AdSpendCeilingExceeded: "This goes past the ad account's daily cap or monthly ceiling.",
+  }),
+);
+
 const formatRpcError = (parsed: Option.Option<typeof RpcRejectionSchema.Type>): string => {
   if (Option.isSome(parsed)) {
     if (parsed.value.reason !== undefined && parsed.value.reason.trim().length > 0) {
@@ -244,8 +286,9 @@ const formatRpcError = (parsed: Option.Option<typeof RpcRejectionSchema.Type>): 
       return parsed.value.message.trim();
     }
 
-    if (parsed.value._tag !== undefined && parsed.value._tag.trim().length > 0) {
-      return parsed.value._tag.trim();
+    const tag = parsed.value._tag?.trim() ?? "";
+    if (tag.length > 0) {
+      return AD_REJECTION_MESSAGES.get(tag) ?? tag;
     }
   }
 
@@ -269,7 +312,14 @@ const statusForRpcTag = (tag: string | undefined): number => {
     return 404;
   }
 
-  if (tag === "Conflict" || tag === "WorkspaceNotActive" || tag.endsWith("AlreadyExists")) {
+  if (
+    tag === "Conflict" ||
+    tag === "PostContentChanged" ||
+    tag === "WorkspaceNotActive" ||
+    tag === "WorkspaceListFull" ||
+    tag === "WorkspacePostsFull" ||
+    tag.endsWith("AlreadyExists")
+  ) {
     return 409;
   }
 
@@ -279,6 +329,8 @@ const statusForRpcTag = (tag: string | undefined): number => {
 
   return 400;
 };
+
+const rejectedInput = (error: string): RemoteResult<never> => ({ error, ok: false, status: 400 });
 
 const runRpc = <A, E>(
   effect: Effect.Effect<A, E, PealRpcClientService>,
@@ -302,6 +354,13 @@ const runRpc = <A, E>(
         status: classified.status,
       });
     }),
+    // A command constructor throws on input its schema refuses. A command that dies closes the
+    // whole app, so the person gets an error to read instead.
+    Effect.catchDefect(() =>
+      Effect.succeed(
+        rejectedInput("Something went wrong. Check what you entered, then try again."),
+      ),
+    ),
   );
 
   return getSharedRpcRuntime().runPromise(program);
@@ -327,6 +386,29 @@ const runWorkspaceRpc = <A, E>(
     }),
   );
 };
+
+/**
+ * Sends a command again when the server could not finish it, for changes to who has access. Such a
+ * change can be saved while the old access is still open, and what it closes is then gone from the
+ * list a person would close it from. Every attempt carries the same `commandId`, so a repeat
+ * finishes the first one and cannot undo what someone else did in between.
+ */
+const sendUntilFinished = <A, E>(
+  send: (commandId: string) => Effect.Effect<A, E>,
+  commandId = nextOpaqueId("cmd"),
+): Effect.Effect<void, E> =>
+  send(commandId).pipe(
+    Effect.retry({
+      schedule: Schedule.exponential("500 millis"),
+      times: 4,
+      while: (err) => {
+        const { status } = classifyRpcFailure(err);
+
+        return status === 0 || status === 429 || status >= 500;
+      },
+    }),
+    Effect.asVoid,
+  );
 
 const normalizePostStatus = (raw: string): PostStatus => {
   if (
@@ -370,25 +452,12 @@ type DomainPostSummaryEntry = {
     readonly text: string;
   }>;
   readonly previewText: string;
+  readonly revision?: number;
   readonly scheduledAt: DateTime.Utc | null;
   readonly status: string;
   readonly targets?: ReadonlyArray<{
     readonly firstComment?: string;
-    readonly options?: {
-      readonly brandContent?: boolean;
-      readonly brandOrganic?: boolean;
-      readonly commercialContent?: boolean;
-      readonly deliveryMode?: string;
-      readonly disableComment?: boolean;
-      readonly disableDuet?: boolean;
-      readonly disableStitch?: boolean;
-      readonly format?: string;
-      readonly madeForKids?: boolean;
-      readonly platform: string;
-      readonly privacy?: string;
-      readonly privacyLevel?: string;
-      readonly title?: string;
-    };
+    readonly options?: TargetOptions;
     readonly overrideParts?: ReadonlyArray<{
       readonly altTextByMediaId?: Readonly<Record<string, string>> | undefined;
       readonly mediaIds: readonly string[];
@@ -404,20 +473,25 @@ type DomainPostSummaryEntry = {
 
 type DomainPostsViewRecord = Readonly<Record<string, DomainPostSummaryEntry>>;
 
+/**
+ * What the composer shows of a network's settings comes from the first account there. The copy held
+ * by this browser is used only when the server sent no account, never to fill in for a setting the
+ * account doesn't have: it would show a private video that goes out public.
+ */
 const resolveInstagramFormat = (
   targets: NonNullable<DomainPostSummaryEntry["targets"]>,
   existing: SamplePost | undefined,
 ): SamplePost["instagramFormat"] => {
   const igTarget = targets.find((target) => target.platform === "instagram");
-  if (igTarget?.options?.platform === "instagram") {
-    if (igTarget.options.format === "story") {
-      return "story";
-    }
-    if (existing?.instagramFormat !== "reel") {
-      return "feed";
-    }
+  if (igTarget === undefined) {
+    return existing?.instagramFormat ?? "feed";
   }
-  return existing?.instagramFormat ?? "feed";
+  if (igTarget.options?.platform === "instagram" && igTarget.options.format === "story") {
+    return "story";
+  }
+
+  // Instagram has no `reel` format: a reel is a feed video, and only this browser knows the choice.
+  return existing?.instagramFormat === "reel" ? "reel" : "feed";
 };
 
 const resolveTiktokDeliveryMode = (
@@ -425,32 +499,28 @@ const resolveTiktokDeliveryMode = (
   existing: SamplePost | undefined,
 ): SamplePost["tiktokMode"] => {
   const tiktokTarget = targets.find((target) => target.platform === "tiktok");
-  if (
-    tiktokTarget?.options?.platform === "tiktok" &&
-    tiktokTarget.options.deliveryMode === "draftInbox"
-  ) {
-    return "draftInbox";
+  if (tiktokTarget === undefined) {
+    return existing?.tiktokMode ?? "directPost";
   }
-  return existing?.tiktokMode ?? "directPost";
+
+  return tiktokTarget.options?.platform === "tiktok" &&
+    tiktokTarget.options.deliveryMode === "draftInbox"
+    ? "draftInbox"
+    : "directPost";
 };
 
 const resolveTiktokOptions = (
   targets: NonNullable<DomainPostSummaryEntry["targets"]>,
   existing: SamplePost | undefined,
 ): ComposerTikTokOptions | undefined => {
-  const opts = targets.find((target) => target.platform === "tiktok")?.options;
-  if (opts?.platform !== "tiktok") {
+  const tiktokTarget = targets.find((target) => target.platform === "tiktok");
+  if (tiktokTarget === undefined) {
     return existing?.tiktokOptions;
   }
-
-  const rawPrivacy = opts.privacyLevel;
-  const privacyLevel =
-    rawPrivacy === "PUBLIC_TO_EVERYONE" ||
-    rawPrivacy === "MUTUAL_FOLLOW_FRIENDS" ||
-    rawPrivacy === "FOLLOWER_OF_CREATOR" ||
-    rawPrivacy === "SELF_ONLY"
-      ? rawPrivacy
-      : existing?.tiktokOptions?.privacyLevel;
+  const opts = tiktokTarget.options;
+  if (opts?.platform !== "tiktok") {
+    return undefined;
+  }
 
   const resolved: ComposerTikTokOptions = {
     ...(opts.disableComment !== undefined ? { allowComment: !opts.disableComment } : {}),
@@ -459,32 +529,31 @@ const resolveTiktokOptions = (
     ...(opts.brandContent !== undefined ? { brandContent: opts.brandContent } : {}),
     ...(opts.brandOrganic !== undefined ? { brandOrganic: opts.brandOrganic } : {}),
     ...(opts.commercialContent !== undefined ? { commercialContent: opts.commercialContent } : {}),
-    ...(privacyLevel !== undefined ? { privacyLevel } : {}),
+    ...(opts.privacyLevel !== undefined ? { privacyLevel: opts.privacyLevel } : {}),
   };
 
-  return Object.keys(resolved).length > 0 ? resolved : existing?.tiktokOptions;
+  return Object.keys(resolved).length > 0 ? resolved : undefined;
 };
 
 const resolveYoutubeOptions = (
   targets: NonNullable<DomainPostSummaryEntry["targets"]>,
   existing: SamplePost | undefined,
 ): ComposerYouTubeOptions | undefined => {
-  const opts = targets.find((target) => target.platform === "youtube")?.options;
-  if (opts?.platform !== "youtube") {
+  const youtubeTarget = targets.find((target) => target.platform === "youtube");
+  if (youtubeTarget === undefined) {
     return existing?.youtubeOptions;
   }
-
-  const privacy =
-    opts.privacy === "public" || opts.privacy === "unlisted" || opts.privacy === "private"
-      ? opts.privacy
-      : existing?.youtubeOptions?.privacy;
+  const opts = youtubeTarget.options;
+  if (opts?.platform !== "youtube") {
+    return undefined;
+  }
 
   const resolved: ComposerYouTubeOptions = {
     ...(opts.madeForKids !== undefined ? { madeForKids: opts.madeForKids } : {}),
-    ...(privacy !== undefined ? { privacy } : {}),
+    ...(opts.privacy !== undefined ? { privacy: opts.privacy } : {}),
   };
 
-  return Object.keys(resolved).length > 0 ? resolved : existing?.youtubeOptions;
+  return Object.keys(resolved).length > 0 ? resolved : undefined;
 };
 
 const resolveOptionalPostPlatformOptions = (
@@ -503,8 +572,9 @@ const resolveOptionalPostPlatformOptions = (
 const resolveXOverrides = (
   parts: NonNullable<DomainPostSummaryEntry["parts"]>,
   targets: NonNullable<DomainPostSummaryEntry["targets"]>,
-  existing: SamplePost | undefined,
+  held: SamplePost | undefined,
 ) => {
+  const existing = targets.some((target) => target.platform === "x") ? undefined : held;
   const xOverrideParts = composerXVersion({ parts, targets }) ?? [];
   const xOverrideText = xOverrideParts[0]?.text ?? existing?.xOverrideText ?? "";
   // X publishes only its own parts, so a one-part X version of a thread has no self-reply.
@@ -615,6 +685,24 @@ const collectTargetIdByKey = (
   return Object.keys(mapped).length > 0 ? mapped : undefined;
 };
 
+const collectTargetOptionsByKey = (
+  summaryTargets: DomainPostSummaryEntry["targets"],
+  existing: SamplePost | undefined,
+): TargetOptionsByKey | undefined => {
+  if (summaryTargets === undefined) {
+    return existing?.targetOptionsByKey;
+  }
+
+  return summaryTargets.some((target) => target.options !== undefined)
+    ? Object.fromEntries(
+        summaryTargets.map((target) => [
+          `${target.platform}:${target.socialAccountId?.trim() ?? ""}`,
+          target.options ?? { platform: target.platform },
+        ]),
+      )
+    : undefined;
+};
+
 const collectAltTextMapFromParts = (
   parts:
     | ReadonlyArray<{ readonly altTextByMediaId?: Readonly<Record<string, string>> | undefined }>
@@ -684,6 +772,36 @@ const optionalPostSyncFlags = (
   ...(xThreadFollowUpOverride !== undefined ? { xThreadFollowUpOverride } : {}),
 });
 
+/** The server's copy of a post, when the view holds all of it (posts saved by old versions don't). */
+const reviewContentOf = (summary: DomainPostSummaryEntry): ReviewContent | undefined =>
+  summary.parts !== undefined && summary.targets !== undefined
+    ? {
+        parts: summary.parts.map(toReviewPart),
+        revision: summary.revision ?? 0,
+        targets: summary.targets.map(toReviewTarget),
+      }
+    : undefined;
+
+/** What the server holds of a post and the composer does not show. */
+const savedPostContent = (
+  summary: DomainPostSummaryEntry,
+  targets: NonNullable<DomainPostSummaryEntry["targets"]>,
+  existing: SamplePost | undefined,
+): Pick<SamplePost, "preservedParts" | "reviewContent" | "targetOptionsByKey"> => {
+  const reviewContent = reviewContentOf(summary);
+  const preservedParts =
+    summary.parts !== undefined
+      ? collectPreservedPostParts({ parts: summary.parts, targets })
+      : existing?.preservedParts;
+  const targetOptionsByKey = collectTargetOptionsByKey(summary.targets, existing);
+
+  return {
+    ...(reviewContent !== undefined ? { reviewContent } : {}),
+    ...(preservedParts !== undefined ? { preservedParts } : {}),
+    ...(targetOptionsByKey !== undefined ? { targetOptionsByKey } : {}),
+  };
+};
+
 const mapDomainPostEntry = (
   id: string,
   summary: DomainPostSummaryEntry,
@@ -700,13 +818,9 @@ const mapDomainPostEntry = (
   const altTextByMediaId = resolvePostAltTextByMediaId(summary, existing);
   const targetFirstComments = collectTargetFirstComments(summary.targets, existing);
   const targetIdByKey = collectTargetIdByKey(summary.targets, existing);
-  const preservedParts =
-    summary.parts !== undefined
-      ? collectPreservedPostParts({ parts: summary.parts, targets })
-      : existing?.preservedParts;
 
   return {
-    ...(preservedParts !== undefined ? { preservedParts } : {}),
+    ...savedPostContent(summary, targets, existing),
     ...optionalPostSyncFlags(
       summary,
       targets,
@@ -806,7 +920,8 @@ type WebhooksViewData = ViewSuccessOf<
 const mapDomainMemberEntry = (
   userId: string,
   role: SampleTeamMember["role"],
-  existing: SampleTeamMember | undefined,
+  known: { readonly email: string; readonly name: string } | undefined,
+  mfaEnabled: boolean,
   sessionUser: BrowserSessionState["user"],
 ): SampleTeamMember => {
   if (sessionUser !== null && sessionUser.id === userId) {
@@ -820,30 +935,52 @@ const mapDomainMemberEntry = (
   }
 
   return {
-    email: existing?.email ?? `${userId}@member.local`,
+    email: known?.email ?? "",
     id: userId,
-    mfaEnabled: existing?.mfaEnabled ?? false,
-    name: existing?.name ?? userId,
+    mfaEnabled,
+    name: known?.name ?? userId,
     role,
   };
 };
+
+const invitationValidity = (
+  expiresAt: DateTime.Utc | null,
+  nowMs: number,
+  timeZone: string,
+): string =>
+  expiresAt === null || DateTime.toEpochMillis(expiresAt) <= nowMs
+    ? "Expired. Send a new invitation."
+    : `Expires ${formatDateTimeInZone(expiresAt, timeZone)}`;
 
 const applyMembersViewData = (
   workspace: SampleWorkspace,
   baseWorkspace: SampleWorkspace,
   sessionUser: BrowserSessionState["user"],
   membersData: MembersViewData,
+  profiles: EnterpriseStateValue["members"],
+  nowMs: number,
 ): SampleWorkspace => {
   const existingById = new Map(baseWorkspace.members.map((item) => [item.id, item]));
+  const profileById = new Map(profiles?.map((item) => [item.id, item]));
   const members: SampleTeamMember[] = Object.entries(membersData.members).map(([userId, role]) =>
-    mapDomainMemberEntry(userId, role, existingById.get(userId), sessionUser),
+    mapDomainMemberEntry(
+      userId,
+      role,
+      profileById.get(userId) ?? existingById.get(userId),
+      existingById.get(userId)?.mfaEnabled ?? false,
+      sessionUser,
+    ),
   );
   const invitations: SampleInvitation[] = Object.entries(membersData.invitations).map(
     ([inviteId, inv]) => ({
       email: inv.email,
       id: inviteId,
       role: inv.role,
-      sentAt: "Pending",
+      validity: invitationValidity(
+        invitationExpiry(inv),
+        nowMs,
+        membersData.timeZone ?? workspace.timezone,
+      ),
     }),
   );
   const hydratedName = membersData.name ?? workspace.name;
@@ -900,13 +1037,31 @@ const applyConnectionsViewData = (
 
 type DomainProposalEntry = AdsViewData["proposals"][string];
 
+/** Names the proposer the server recorded. Never falls back to the person looking at the page. */
 const resolveProposalActor = (
-  existing: SampleChangeProposal | undefined,
-  sessionUser: BrowserSessionState["user"],
-) => ({
-  proposedByKind: existing?.proposedByKind ?? ("member" as const),
-  proposedByLabel: existing?.proposedByLabel ?? sessionUser?.name ?? "Workspace member",
-});
+  prop: DomainProposalEntry,
+  workspace: SampleWorkspace,
+): Pick<SampleChangeProposal, "proposedByKind" | "proposedByLabel"> => {
+  if (prop.proposedByKind === undefined) {
+    return { proposedByKind: null, proposedByLabel: "an unknown proposer" };
+  }
+
+  if (prop.proposedByKind === "agent") {
+    const credentialId = prop.proposedByCredentialId;
+    const apiKey = workspace.apiKeys.find((key) => key.id === credentialId);
+    const credential =
+      apiKey !== undefined ? `API key "${apiKey.name}"` : (credentialId ?? "unknown credential");
+
+    return { proposedByKind: "agent", proposedByLabel: `an agent (${credential})` };
+  }
+
+  const member = workspace.members.find((item) => item.id === prop.proposedByUserId);
+
+  return {
+    proposedByKind: "member",
+    proposedByLabel: member?.name ?? prop.proposedByUserId ?? "an unknown team member",
+  };
+};
 
 const resolveExistingProposalLinks = (existing: SampleChangeProposal | undefined) =>
   existing === undefined
@@ -925,6 +1080,9 @@ const resolveProposalOptionalFields = (
   const links = resolveExistingProposalLinks(existing);
   return {
     campaignId: links.campaignId,
+    ...(prop.currentDailyBudgetCents !== undefined
+      ? { currentDailyBudgetCents: prop.currentDailyBudgetCents }
+      : {}),
     estimatedDailySpendDeltaCents: prop.estimatedDailySpendDeltaCents ?? 0,
     linkedPostId: links.linkedPostId,
     proposedDailyBudgetCents: prop.proposedDailyBudgetCents ?? 0,
@@ -937,9 +1095,9 @@ const mapDomainProposalEntry = (
   id: string,
   prop: DomainProposalEntry,
   existing: SampleChangeProposal | undefined,
-  sessionUser: BrowserSessionState["user"],
+  workspace: SampleWorkspace,
 ): SampleChangeProposal => ({
-  ...resolveProposalActor(existing, sessionUser),
+  ...resolveProposalActor(prop, workspace),
   ...resolveProposalOptionalFields(id, prop, existing),
   adAccountId: prop.adAccountId,
   currentValue: prop.currentValue,
@@ -952,10 +1110,9 @@ const mapDomainProposalEntry = (
   status: prop.status,
 });
 
-const applyAdsViewData = (
+export const applyAdsViewData = (
   workspace: SampleWorkspace,
   baseWorkspace: SampleWorkspace,
-  sessionUser: BrowserSessionState["user"],
   adsData: AdsViewData,
 ): SampleWorkspace => {
   const adAccounts: SampleAdAccount[] = Object.entries(adsData.accounts)
@@ -965,6 +1122,9 @@ const applyAdsViewData = (
       currentMonthSpendCents: account.currentMonthSpendCents,
       dailyBudgetCapCents: account.ceiling.dailyBudgetCapCents,
       id,
+      ...(account.changeLimits !== undefined
+        ? { max24hBudgetDeltaPct: account.changeLimits.max24hBudgetDeltaPct }
+        : {}),
       monthlySpendCeilingCents: account.ceiling.monthlySpendCeilingCents,
       name: account.displayName,
       network: account.network,
@@ -972,7 +1132,7 @@ const applyAdsViewData = (
     }));
   const existingPropsById = new Map(baseWorkspace.changeProposals.map((prop) => [prop.id, prop]));
   const changeProposals: SampleChangeProposal[] = Object.entries(adsData.proposals).map(
-    ([id, prop]) => mapDomainProposalEntry(id, prop, existingPropsById.get(id), sessionUser),
+    ([id, prop]) => mapDomainProposalEntry(id, prop, existingPropsById.get(id), workspace),
   );
 
   return { ...workspace, adAccounts, changeProposals };
@@ -1118,12 +1278,13 @@ const collectHydratedAltTextByMediaId = (
   return altTextById;
 };
 
-const applyRemoteMediaData = (
-  workspace: SampleWorkspace,
-  remoteMedia: NonNullable<Awaited<ReturnType<typeof fetchWorkspaceMediaRemote>>>,
-): SampleWorkspace => {
-  const altTextByMediaId = collectHydratedAltTextByMediaId(workspace.posts);
-  const mediaAssets: SampleMediaAsset[] = remoteMedia.map((item) => {
+const toMediaAssets = (
+  posts: readonly SamplePost[],
+  remoteMedia: readonly WorkspaceMediaAssetRemote[],
+): readonly SampleMediaAsset[] => {
+  const altTextByMediaId = collectHydratedAltTextByMediaId(posts);
+
+  return remoteMedia.map((item) => {
     const parsedType = Schema.decodeUnknownOption(MediaType)(item.contentType);
     const contentType: MediaType = Option.isSome(parsedType) ? parsedType.value : "image/jpeg";
     const resolvedUrl = item.publicUrl.startsWith("/") ? apiUrl(item.publicUrl) : item.publicUrl;
@@ -1140,9 +1301,68 @@ const applyRemoteMediaData = (
       zeroRecompression: true,
     };
   });
-
-  return { ...workspace, mediaAssets, mediaSynced: true };
 };
+
+const applyRemoteMediaData = (
+  workspace: SampleWorkspace,
+  remoteMedia: readonly WorkspaceMediaAssetRemote[],
+): SampleWorkspace => ({
+  ...workspace,
+  mediaAssets: toMediaAssets(workspace.posts, remoteMedia),
+  mediaSynced: true,
+});
+
+/**
+ * Loads the files that posts in review use and the media list left out: it holds only the newest
+ * ones, and it can fail to load. Without them a reviewer couldn't approve those posts.
+ */
+const loadReviewMedia = async (
+  workspaceId: string,
+  workspace: SampleWorkspace,
+  listed: readonly WorkspaceMediaAssetRemote[] | null,
+): Promise<SampleWorkspace> => {
+  const listedIds = new Set((listed ?? []).map((item) => item.id));
+  const missingIds = [
+    ...new Set(
+      workspace.posts.flatMap((post) =>
+        post.status === "inReview" && post.reviewContent !== undefined
+          ? reviewMediaIds(post.reviewContent)
+          : [],
+      ),
+    ),
+  ].filter((mediaId) => !listedIds.has(mediaId));
+  const found = missingIds.length === 0 ? [] : await fetchMediaByIdRemote(workspaceId, missingIds);
+
+  return found === null
+    ? workspace
+    : { ...workspace, reviewMedia: toMediaAssets(workspace.posts, found) };
+};
+
+type ReviewBatchViews = (typeof WorkspaceReviews)["~state"]["batches"];
+
+/**
+ * Review batches as the workspace shows them. An answer to an older revision of a post no longer
+ * counts, so a completed batch is open again until the reviewer has answered for the new version.
+ */
+export const toReviewBatchSummaries = (
+  batches: ReviewBatchViews,
+  posts: Readonly<Record<string, { readonly revision?: number }>>,
+  timezone: string,
+): readonly SampleReviewBatchSummary[] =>
+  Object.entries(batches).map(([id, batch]) => {
+    const outdatedCount = Object.entries(batch.answeredRevisions ?? {}).filter(
+      ([postId, revision]) => (posts[postId]?.revision ?? 0) > revision,
+    ).length;
+
+    return {
+      decidedCount: Math.max(0, batch.decidedCount - outdatedCount),
+      expiresAtLabel: formatDateTimeInZone(batch.expiresAt, timezone),
+      id,
+      postCount: batch.postCount,
+      status: batch.status === "completed" && outdatedCount > 0 ? "open" : batch.status,
+      title: batch.title,
+    };
+  });
 
 interface SectionAccum {
   readonly error: string | null;
@@ -1294,21 +1514,18 @@ export const hydrateLiveWorkspaceDetailed = async (
   };
 
   acc = applyCoreRead(acc, "members", views.membersView, (ws, data) =>
-    applyMembersViewData(ws, baseWorkspace, sessionUser, data),
+    applyMembersViewData(ws, baseWorkspace, sessionUser, data, enterpriseState?.members, nowMs),
   );
   acc = applyCoreRead(acc, "connections", views.connectionsView, (ws, data) =>
     applyConnectionsViewData(ws, nowMs, data),
   );
   acc = applyCoreRead(acc, "reviews", views.reviewsView, (ws, data) => ({
     ...ws,
-    reviewBatches: Object.entries(data.batches).map(([id, batch]) => ({
-      decidedCount: batch.decidedCount,
-      expiresAtLabel: formatDateTimeInZone(batch.expiresAt, ws.timezone),
-      id,
-      postCount: batch.postCount,
-      status: batch.status,
-      title: batch.title,
-    })),
+    reviewBatches: toReviewBatchSummaries(
+      data.batches,
+      views.postsView.ok ? (views.postsView.data?.posts ?? {}) : {},
+      ws.timezone,
+    ),
   }));
   acc = applyCoreRead(acc, "keys", views.keysView, (ws, data) => {
     if (ws.apiKeys.length > 0) {
@@ -1331,7 +1548,7 @@ export const hydrateLiveWorkspaceDetailed = async (
     postsSynced: true,
   }));
   acc = applyCoreRead(acc, "ads", views.adsView, (ws, data) =>
-    applyAdsViewData(ws, baseWorkspace, sessionUser, data),
+    applyAdsViewData(ws, baseWorkspace, data),
   );
   acc = applyCoreRead(acc, "analytics", views.analyticsView, (ws, data) =>
     applyAnalyticsViewData(ws, data),
@@ -1351,6 +1568,10 @@ export const hydrateLiveWorkspaceDetailed = async (
   }));
   acc = applyOptionalRead(acc, "enterprise", enterpriseState, applyEnterpriseData);
   acc = applyOptionalRead(acc, "media", remoteMedia, applyRemoteMediaData);
+
+  if (acc.loadedSections.includes("posts")) {
+    acc = { ...acc, workspace: await loadReviewMedia(workspaceId, acc.workspace, remoteMedia) };
+  }
 
   const hasCoreData =
     acc.loadedSections.includes("members") ||
@@ -1437,80 +1658,6 @@ const buildAttachedAltTextField = (
   return Object.keys(normalized).length > 0 ? { altTextByMediaId: normalized } : {};
 };
 
-const buildTikTokTargetOptions = (
-  tiktokMode: "directPost" | "draftInbox",
-  tiktokOptions?: ComposerTikTokOptions,
-) => {
-  if (tiktokMode === "draftInbox") {
-    return {
-      deliveryMode: "draftInbox" as const,
-      platform: "tiktok" as const,
-    };
-  }
-
-  const privacyLevel =
-    tiktokOptions?.privacyLevel !== undefined && tiktokOptions.privacyLevel !== ""
-      ? tiktokOptions.privacyLevel
-      : undefined;
-
-  return {
-    ...(tiktokOptions?.brandContent !== undefined
-      ? { brandContent: tiktokOptions.brandContent }
-      : {}),
-    ...(tiktokOptions?.brandOrganic !== undefined
-      ? { brandOrganic: tiktokOptions.brandOrganic }
-      : {}),
-    ...(tiktokOptions?.commercialContent !== undefined
-      ? { commercialContent: tiktokOptions.commercialContent }
-      : {}),
-    deliveryMode: "directPost" as const,
-    disableComment: tiktokOptions?.allowComment !== true,
-    disableDuet: tiktokOptions?.allowDuet !== true,
-    disableStitch: tiktokOptions?.allowStitch !== true,
-    platform: "tiktok" as const,
-    ...(privacyLevel !== undefined ? { privacyLevel } : {}),
-  };
-};
-
-const buildYouTubeTargetOptions = (youtubeOptions?: ComposerYouTubeOptions, title?: string) => {
-  const trimmedTitle = title?.trim() ?? "";
-
-  return {
-    ...(youtubeOptions?.madeForKids !== undefined
-      ? { madeForKids: youtubeOptions.madeForKids }
-      : {}),
-    platform: "youtube" as const,
-    ...(youtubeOptions?.privacy !== undefined ? { privacy: youtubeOptions.privacy } : {}),
-    ...(trimmedTitle.length > 0 ? { title: trimmedTitle } : {}),
-  };
-};
-
-const buildTargetPlatformOptions = (
-  platform: SocialPlatform,
-  instagramFormat: "feed" | "reel" | "story",
-  tiktokMode: "directPost" | "draftInbox",
-  tiktokOptions?: ComposerTikTokOptions,
-  youtubeOptions?: ComposerYouTubeOptions,
-  title?: string,
-) => {
-  if (platform === "instagram") {
-    return {
-      format: instagramFormat === "story" ? ("story" as const) : ("feed" as const),
-      platform: "instagram" as const,
-    };
-  }
-
-  if (platform === "tiktok") {
-    return buildTikTokTargetOptions(tiktokMode, tiktokOptions);
-  }
-
-  if (platform === "youtube") {
-    return buildYouTubeTargetOptions(youtubeOptions, title);
-  }
-
-  return undefined;
-};
-
 const toWirePart = (part: PreservedPostPart) => ({
   ...(part.altTextByMediaId !== undefined ? { altTextByMediaId: part.altTextByMediaId } : {}),
   mediaIds: part.mediaIds.map((id) => MediaAssetId.make(id)),
@@ -1556,95 +1703,17 @@ const resolveTargetFirstComment = (
   usedFallbackConnection: boolean,
 ): string | undefined => {
   if (targetFirstComments !== undefined && targetFirstComments.length > 0) {
-    const matched =
-      targetFirstComments.find(
-        (entry) => entry.platform === platform && entry.socialAccountId === socialAccountId,
-      ) ??
-      targetFirstComments.find(
-        (entry) => entry.platform === platform && entry.socialAccountId.trim().length === 0,
-      );
-    if (matched !== undefined) {
-      const trimmed = matched.firstComment.trim();
-      return trimmed.length > 0 ? trimmed : undefined;
-    }
-
-    if (usedFallbackConnection) {
-      const platformEntries = targetFirstComments.filter(
-        (entry) => entry.platform === platform && entry.firstComment.trim().length > 0,
-      );
-      const distinctPlatformComments = new Set(
-        platformEntries.map((entry) => entry.firstComment.trim()),
-      );
-      if (distinctPlatformComments.size === 1) {
-        return platformEntries[0]?.firstComment.trim();
-      }
-    }
-
-    return undefined;
+    return firstCommentForTarget(
+      platform,
+      socialAccountId,
+      targetFirstComments,
+      usedFallbackConnection,
+    );
   }
 
   return trimmedFirstComment.length > 0 && platformRules[platform].followUps?.kind === "comment"
     ? trimmedFirstComment
     : undefined;
-};
-
-export const resolveTargetAccountsForPlatform = (
-  platform: SocialPlatform,
-  connections: readonly SampleConnection[],
-  existingTargetIdByKey: Readonly<Record<string, string>> | undefined,
-  targetFirstComments: readonly TargetFirstComment[] | undefined,
-) => {
-  const liveAccountIds = new Set(
-    connections.flatMap((item) => (item.platform === platform ? [item.id] : [])),
-  );
-  const preservedIds: string[] = [];
-  const addIfLive = (id: string) => {
-    const trimmed = id.trim();
-    if (trimmed.length > 0 && liveAccountIds.has(trimmed) && !preservedIds.includes(trimmed)) {
-      preservedIds.push(trimmed);
-    }
-  };
-
-  if (existingTargetIdByKey !== undefined) {
-    const prefix = `${platform}:`;
-    for (const key of Object.keys(existingTargetIdByKey)) {
-      if (key.startsWith(prefix)) {
-        addIfLive(key.slice(prefix.length));
-      }
-    }
-  }
-
-  for (const entry of targetFirstComments ?? []) {
-    if (entry.platform === platform) {
-      addIfLive(entry.socialAccountId);
-    }
-  }
-
-  if (preservedIds.length > 0) {
-    return { accountIds: preservedIds, usedFallbackConnection: false };
-  }
-
-  const fallbackConnection = connections.find((item) => item.platform === platform);
-  return {
-    accountIds: fallbackConnection !== undefined ? [fallbackConnection.id] : [],
-    usedFallbackConnection: fallbackConnection !== undefined,
-  };
-};
-
-const resolveStablePostTargetId = (
-  platform: SocialPlatform,
-  connectionId: string,
-  existingTargetIdByKey: Readonly<Record<string, string>> | undefined,
-): PostTargetId => {
-  const existingTargetId =
-    existingTargetIdByKey?.[`${platform}:${connectionId}`] ?? existingTargetIdByKey?.[platform];
-  if (existingTargetId !== undefined && existingTargetId.trim().length > 0) {
-    return PostTargetId.make(existingTargetId.trim());
-  }
-
-  const safeConnectionId = connectionId.replaceAll(/[^A-Za-z0-9_-]/gu, "_");
-
-  return PostTargetId.make(`tgt_${platform}_${safeConnectionId}`.slice(0, 128));
 };
 
 const resolveTargetOverrideParts = (input: {
@@ -1697,6 +1766,7 @@ const buildPostPartsAndTargets = (input: {
   readonly existingTargetIdByKey?: Readonly<Record<string, string>> | undefined;
   readonly firstComment?: string | undefined;
   readonly instagramFormat: "feed" | "reel" | "story";
+  readonly loadedSettings?: LoadedSettings | undefined;
   readonly mediaIds: readonly string[];
   readonly platforms: readonly SocialPlatform[];
   readonly preservedParts?: PreservedPostParts | undefined;
@@ -1725,7 +1795,7 @@ const buildPostPartsAndTargets = (input: {
   ];
 
   const targets = input.platforms.flatMap((platform) => {
-    const { accountIds, usedFallbackConnection } = resolveTargetAccountsForPlatform(
+    const { accountIds, targetedIds, usedFallbackConnection } = resolveTargetAccountsForPlatform(
       platform,
       input.connections,
       input.existingTargetIdByKey,
@@ -1733,14 +1803,14 @@ const buildPostPartsAndTargets = (input: {
     );
 
     return accountIds.map((accountId) => {
-      const options = buildTargetPlatformOptions(
+      const options = targetOptionsToSave({
+        accountId,
+        loaded: input.loadedSettings,
         platform,
-        input.instagramFormat,
-        input.tiktokMode,
-        input.tiktokOptions,
-        input.youtubeOptions,
-        input.title,
-      );
+        settings: input,
+        targetedIds,
+        usedFallbackConnection,
+      });
       const targetFirstComment = resolveTargetFirstComment(
         platform,
         accountId,
@@ -1759,7 +1829,6 @@ const buildPostPartsAndTargets = (input: {
         targetFirstComment,
         usedFallbackConnection,
       });
-      const targetId = resolveStablePostTargetId(platform, accountId, input.existingTargetIdByKey);
 
       return {
         ...(targetFirstComment !== undefined ? { firstComment: targetFirstComment } : {}),
@@ -1767,7 +1836,7 @@ const buildPostPartsAndTargets = (input: {
         ...(overrideParts !== undefined ? { overrideParts } : {}),
         platform,
         socialAccountId: SocialAccountId.make(accountId),
-        targetId,
+        targetId: PostTargetId.make(targetIdFor(platform, accountId, input.existingTargetIdByKey)),
       };
     });
   });
@@ -1777,11 +1846,14 @@ const buildPostPartsAndTargets = (input: {
 
 export const savePostRpc = (input: {
   readonly altTextByMediaId?: Readonly<Record<string, string>> | undefined;
+  /** The approved revision to schedule as it is, without saving the composer's copy over it. */
+  readonly approvedRevision?: number | undefined;
   readonly connections: readonly SampleConnection[];
   readonly editingPostId: string | null;
   readonly existingTargetIdByKey?: Readonly<Record<string, string>> | undefined;
   readonly firstComment?: string | undefined;
   readonly instagramFormat: "feed" | "reel" | "story";
+  readonly loadedSettings?: LoadedSettings | undefined;
   readonly mediaIds: readonly string[];
   readonly mode: "draft" | "review" | "schedule";
   readonly nowMs?: number;
@@ -1808,6 +1880,11 @@ export const savePostRpc = (input: {
       ok: false,
       status: 400,
     });
+  }
+
+  const limitError = postLimitError({ parts, targets });
+  if (limitError !== undefined) {
+    return Promise.resolve(rejectedInput(limitError));
   }
 
   const resolvedTzName = resolveTimeZoneName(input.timeZone);
@@ -1842,8 +1919,22 @@ export const savePostRpc = (input: {
 
   return runWorkspaceRpc(input.workspaceId, (client, wsId, headers) =>
     Effect.gen(function* () {
+      const updatePost = Effect.map(
+        client.UpdatePost(
+          new UpdatePost({
+            parts,
+            postId,
+            targets,
+            ...titleField,
+            workspaceId: wsId,
+          }),
+          { headers },
+        ),
+        (receipt) => receipt.reply.revision,
+      );
+      let revision = 0;
       if (input.editingPostId === null) {
-        yield* client
+        revision = yield* client
           .CreatePost(
             new CreatePost({
               idempotencyKey: `idem_${postId}`,
@@ -1856,30 +1947,14 @@ export const savePostRpc = (input: {
             { headers },
           )
           .pipe(
-            Effect.catchIf(isPostAlreadyExists, () =>
-              client.UpdatePost(
-                new UpdatePost({
-                  parts,
-                  postId,
-                  targets,
-                  ...titleField,
-                  workspaceId: wsId,
-                }),
-                { headers },
-              ),
-            ),
+            Effect.as(0),
+            Effect.catchIf(isPostAlreadyExists, () => updatePost),
           );
       } else {
-        yield* client.UpdatePost(
-          new UpdatePost({
-            parts,
-            postId,
-            targets,
-            ...titleField,
-            workspaceId: wsId,
-          }),
-          { headers },
-        );
+        revision =
+          input.mode === "schedule" && input.approvedRevision !== undefined
+            ? input.approvedRevision
+            : yield* updatePost;
       }
 
       if (input.mode === "review") {
@@ -1894,6 +1969,7 @@ export const savePostRpc = (input: {
         yield* client.SchedulePost(
           new SchedulePost({
             postId,
+            revision,
             scheduledAt: validatedScheduleUtc,
             timeZone: resolvedTz,
             workspaceId: wsId,
@@ -1951,13 +2027,13 @@ export const disconnectSocialAccountRpc = (
   socialAccountId: string,
 ): Promise<RemoteResult<void>> =>
   runWorkspaceRpc(workspaceId, (client, wsId, headers) =>
-    Effect.asVoid(
+    sendUntilFinished((commandId) =>
       client.DisconnectSocialAccount(
         new DisconnectSocialAccount({
           socialAccountId: SocialAccountId.make(socialAccountId),
           workspaceId: wsId,
         }),
-        { headers },
+        { commandId, headers },
       ),
     ),
   );
@@ -2045,6 +2121,8 @@ export const proposeAdChangeRpc = (input: {
 
 export const approveAdChangeRpc = (input: {
   readonly adAccountId: string;
+  /** The daily budget on the card the owner approved. */
+  readonly expectedDailyBudgetCents: number;
   readonly proposalId: string;
   readonly workspaceId: string;
 }): Promise<RemoteResult<void>> =>
@@ -2053,6 +2131,7 @@ export const approveAdChangeRpc = (input: {
       client.ApproveAdChange(
         new ApproveAdChange({
           adAccountId: AdAccountId.make(input.adAccountId),
+          expectedDailyBudgetCents: Math.max(0, Math.trunc(input.expectedDailyBudgetCents)),
           proposalId: AdChangeProposalId.make(input.proposalId),
           workspaceId: wsId,
         }),
@@ -2080,6 +2159,7 @@ export const rejectAdChangeRpc = (input: {
   );
 
 export const rollbackAdChangeRpc = (input: {
+  readonly adAccountId: string;
   readonly proposalId: string;
   readonly workspaceId: string;
 }): Promise<RemoteResult<void>> =>
@@ -2087,6 +2167,7 @@ export const rollbackAdChangeRpc = (input: {
     Effect.asVoid(
       client.RollbackAdChange(
         new RollbackAdChange({
+          adAccountId: AdAccountId.make(input.adAccountId),
           proposalId: AdChangeProposalId.make(input.proposalId),
           workspaceId: wsId,
         }),
@@ -2122,13 +2203,13 @@ export const disconnectAdAccountRpc = (
   adAccountId: string,
 ): Promise<RemoteResult<void>> =>
   runWorkspaceRpc(workspaceId, (client, wsId, headers) =>
-    Effect.asVoid(
+    sendUntilFinished((commandId) =>
       client.DisconnectAdAccount(
         new DisconnectAdAccount({
           adAccountId: AdAccountId.make(adAccountId),
           workspaceId: wsId,
         }),
-        { headers },
+        { commandId, headers },
       ),
     ),
   );
@@ -2220,6 +2301,7 @@ export const inviteMemberRpc = (input: {
   );
 };
 
+/** The id is the invitation's own, so accepting again, even after a reload, finishes the first try. */
 export const acceptInvitationRpc = (input: {
   readonly email: string;
   readonly invitationId: string;
@@ -2227,16 +2309,18 @@ export const acceptInvitationRpc = (input: {
   readonly workspaceId: string;
 }): Promise<RemoteResult<void>> =>
   runWorkspaceRpc(input.workspaceId, (client, wsId, headers) =>
-    Effect.asVoid(
-      client.AcceptInvitation(
-        new AcceptInvitation({
-          email: input.email.trim(),
-          invitationId: InvitationId.make(input.invitationId),
-          userId: UserId.make(input.userId),
-          workspaceId: wsId,
-        }),
-        { headers },
-      ),
+    sendUntilFinished(
+      (commandId) =>
+        client.AcceptInvitation(
+          new AcceptInvitation({
+            email: input.email.trim(),
+            invitationId: InvitationId.make(input.invitationId),
+            userId: UserId.make(input.userId),
+            workspaceId: wsId,
+          }),
+          { commandId, headers },
+        ),
+      `accept_${input.invitationId}`,
     ),
   );
 
@@ -2262,27 +2346,27 @@ export const changeMemberRoleRpc = (
   role: WorkspaceRole,
 ): Promise<RemoteResult<void>> =>
   runWorkspaceRpc(workspaceId, (client, wsId, headers) =>
-    Effect.asVoid(
+    sendUntilFinished((commandId) =>
       client.ChangeMemberRole(
         new ChangeMemberRole({
           role,
           userId: UserId.make(userId),
           workspaceId: wsId,
         }),
-        { headers },
+        { commandId, headers },
       ),
     ),
   );
 
 export const removeMemberRpc = (workspaceId: string, userId: string): Promise<RemoteResult<void>> =>
   runWorkspaceRpc(workspaceId, (client, wsId, headers) =>
-    Effect.asVoid(
+    sendUntilFinished((commandId) =>
       client.RemoveMember(
         new RemoveMember({
           userId: UserId.make(userId),
           workspaceId: wsId,
         }),
-        { headers },
+        { commandId, headers },
       ),
     ),
   );
@@ -2304,6 +2388,12 @@ export const registerWebhookEndpointRpc = (input: {
   readonly url: string;
   readonly workspaceId: string;
 }): Promise<RemoteResult<{ readonly endpointId: string; readonly secret: string }>> => {
+  const url = input.url.trim();
+  const limitError = webhookUrlLimitError(url);
+  if (limitError !== undefined) {
+    return Promise.resolve(rejectedInput(limitError));
+  }
+
   const endpointId = WebhookEndpointId.make(nextOpaqueId("wh"));
   const secret = generateClientWebhookSecret();
 
@@ -2314,7 +2404,7 @@ export const registerWebhookEndpointRpc = (input: {
           endpointId,
           events: [...input.events],
           secret: Redacted.make(secret),
-          url: input.url.trim(),
+          url,
           workspaceId: wsId,
         }),
         { consistency: "strong", headers },
@@ -2329,13 +2419,13 @@ export const revokeWebhookEndpointRpc = (
   endpointId: string,
 ): Promise<RemoteResult<void>> =>
   runWorkspaceRpc(workspaceId, (client, wsId, headers) =>
-    Effect.asVoid(
+    sendUntilFinished((commandId) =>
       client.RevokeWebhookEndpoint(
         new RevokeWebhookEndpoint({
           endpointId: WebhookEndpointId.make(endpointId),
           workspaceId: wsId,
         }),
-        { consistency: "strong", headers },
+        { commandId, consistency: "strong", headers },
       ),
     ),
   );
@@ -2346,6 +2436,11 @@ export const rotateWebhookEndpointRpc = (input: {
   readonly url: string;
   readonly workspaceId: string;
 }): Promise<RemoteResult<{ readonly endpointId: string; readonly secret: string }>> => {
+  const limitError = webhookUrlLimitError(input.url);
+  if (limitError !== undefined) {
+    return Promise.resolve(rejectedInput(limitError));
+  }
+
   const nextEndpointId = WebhookEndpointId.make(nextOpaqueId("wh"));
   const nextSecret = generateClientWebhookSecret();
 
@@ -2361,15 +2456,15 @@ export const rotateWebhookEndpointRpc = (input: {
         }),
         { consistency: "strong", headers },
       );
-      yield* client
-        .RevokeWebhookEndpoint(
+      yield* sendUntilFinished((commandId) =>
+        client.RevokeWebhookEndpoint(
           new RevokeWebhookEndpoint({
             endpointId: WebhookEndpointId.make(input.oldEndpointId),
             workspaceId: wsId,
           }),
-          { consistency: "strong", headers },
-        )
-        .pipe(Effect.ignore);
+          { commandId, consistency: "strong", headers },
+        ),
+      ).pipe(Effect.ignore);
 
       return { endpointId: nextEndpointId, secret: nextSecret };
     }),
@@ -2448,6 +2543,7 @@ export const reviewPostRpc = (input: {
   readonly decision: "approved" | "changesRequested";
   readonly postId: string;
   readonly reviewerName: string;
+  readonly revision: number;
   readonly workspaceId: string;
 }): Promise<RemoteResult<void>> =>
   runWorkspaceRpc(input.workspaceId, (client, wsId, headers) =>
@@ -2458,6 +2554,7 @@ export const reviewPostRpc = (input: {
           decision: input.decision,
           postId: PostId.make(input.postId),
           reviewerName: input.reviewerName.trim() || "Workspace Reviewer",
+          revision: input.revision,
           workspaceId: wsId,
         }),
         { headers },
@@ -2500,13 +2597,13 @@ export const revokeConnectLinkRpc = (
   connectLinkId: string,
 ): Promise<RemoteResult<void>> =>
   runWorkspaceRpc(workspaceId, (client, wsId, headers) =>
-    Effect.asVoid(
+    sendUntilFinished((commandId) =>
       client.RevokeConnectLink(
         new RevokeConnectLink({
           connectLinkId: ConnectLinkId.make(connectLinkId),
           workspaceId: wsId,
         }),
-        { headers },
+        { commandId, headers },
       ),
     ),
   );
@@ -2516,13 +2613,13 @@ export const revokeReviewBatchRpc = (
   reviewBatchId: string,
 ): Promise<RemoteResult<void>> =>
   runWorkspaceRpc(workspaceId, (client, wsId, headers) =>
-    Effect.asVoid(
+    sendUntilFinished((commandId) =>
       client.RevokeReviewBatch(
         new RevokeReviewBatch({
           reviewBatchId: ReviewBatchId.make(reviewBatchId),
           workspaceId: wsId,
         }),
-        { headers },
+        { commandId, headers },
       ),
     ),
   );

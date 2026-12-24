@@ -9,12 +9,10 @@ import {
 } from "../../features/auth/AuthViews.ts";
 import { OnboardingWelcomeView } from "../../features/onboarding/OnboardingWelcomeView.ts";
 import { ClientConnectView } from "../../features/review/ClientConnectView.ts";
-import type {
-  ExternalReviewMediaItem,
-  ExternalReviewPart,
-} from "../../features/review/ExternalReviewView.ts";
 import { ExternalReviewView } from "../../features/review/ExternalReviewView.ts";
+import type { ReviewMediaItem } from "../../features/review/PostVersions.ts";
 import { readLastLoginMethod } from "../../persistence/AppPersistence.ts";
+import type { ReviewPart, ReviewTarget } from "../../state/ReviewContent.ts";
 import type { SamplePost, SampleWorkspace } from "../../state/WorkspaceData.ts";
 import type { AppModel } from "../handlers/shared.ts";
 import { AppMessage, isLiveMutating } from "../handlers/shared.ts";
@@ -48,8 +46,10 @@ const renderAuthView = (h: Html.H<AppMessage>, model: AppModel) => {
     onSubmitSamlSso: AppMessage.SubmittedSamlSso(),
     onSubmitTwoFactor: AppMessage.SubmittedTwoFactor(),
     onToggleTwoFactorBackup: AppMessage.ToggledTwoFactorBackupMode(),
+    onToggleTwoFactorTrustDevice: AppMessage.ToggledTwoFactorTrustDevice(),
     twoFactorCode: model.authTwoFactorCode,
     twoFactorRequired: model.authTwoFactorRequired,
+    twoFactorTrustDevice: model.authTwoFactorTrustDevice,
     twoFactorUseBackup: model.authTwoFactorUseBackup,
   });
 };
@@ -57,25 +57,29 @@ const renderAuthView = (h: Html.H<AppMessage>, model: AppModel) => {
 const renderOAuthView = (
   h: Html.H<AppMessage>,
   model: AppModel,
-  workspace: SampleWorkspace,
   search: {
     readonly client_id?: string | undefined;
     readonly consent_code?: string | undefined;
     readonly scope?: string | undefined;
   },
 ) => {
-  const rawScopes = search.scope ?? "openid workspace:read workspace:publish";
-  const scopes = rawScopes.split(/\s+/u).filter((s) => s.length > 0);
+  const details = model.oauthConsentDetails;
+  const scopes = (search.scope ?? "").split(/\s+/u).filter((s) => s.length > 0);
 
   return OAuthConsentView(h, {
-    clientId: search.client_id ?? "peal-mcp-client",
-    consentCode: search.consent_code ?? "",
+    clientId: search.client_id ?? "",
+    details,
     error: model.authError,
     onApprove: AppMessage.SubmittedOAuthConsent({ accept: true }),
     onDeny: AppMessage.SubmittedOAuthConsent({ accept: false }),
-    scopes,
+    onSelectWorkspace: (workspaceId) => AppMessage.SelectedOAuthConsentWorkspace({ workspaceId }),
+    scopes: details?.scopes ?? scopes,
+    selectedWorkspaceId: model.oauthConsentWorkspaceId,
     submitting: model.authSubmitting,
-    workspaceName: workspace.name || "your Peal workspace",
+    workspaces: (details?.workspaceIds ?? []).map((id) => ({
+      id,
+      name: model.snapshot.workspaces.find((ws) => ws.id === id)?.name ?? id,
+    })),
   });
 };
 
@@ -143,13 +147,17 @@ const mapPublicReviewPost = (
 });
 
 const buildPublicReviewLookups = (publicRev: NonNullable<AppModel["publicReview"]>) => {
-  const postPartsById: Record<string, readonly ExternalReviewPart[]> = {};
-  const postXPartsById: Record<string, readonly ExternalReviewPart[]> = {};
-  const postMediaById: Record<string, readonly ExternalReviewMediaItem[]> = {};
+  const postPartsById: Record<string, readonly ReviewPart[]> = {};
+  const postTargetsById: Record<string, readonly ReviewTarget[]> = {};
+  const postXPartsById: Record<string, readonly ReviewPart[]> = {};
+  const postMediaById: Record<string, readonly ReviewMediaItem[]> = {};
 
   for (const post of publicRev.posts) {
     if (post.parts !== undefined && post.parts.length > 0) {
       postPartsById[post.id] = post.parts;
+    }
+    if (post.targets !== undefined) {
+      postTargetsById[post.id] = post.targets;
     }
     if (post.xOverrideParts !== undefined && post.xOverrideParts.length > 0) {
       postXPartsById[post.id] = post.xOverrideParts;
@@ -159,7 +167,7 @@ const buildPublicReviewLookups = (publicRev: NonNullable<AppModel["publicReview"
     }
   }
 
-  return { postMediaById, postPartsById, postXPartsById };
+  return { postMediaById, postPartsById, postTargetsById, postXPartsById };
 };
 
 const renderReviewView = (
@@ -177,6 +185,9 @@ const renderReviewView = (
           ...buildPublicReviewLookups(publicRev),
           error: publicRev.error,
           loading: publicRev.loading,
+          unavailablePostIds: publicRev.posts
+            .filter((post) => post.contentDigest === undefined)
+            .map((post) => post.id),
         }
       : {};
 
@@ -275,6 +286,30 @@ const renderSessionErrorCard = (h: Html.H<AppMessage>, error: string) =>
         ),
     );
 
+/** What a live page shows until its session is known to be good, or `null` once it is. */
+const renderSessionCard = (h: Html.H<AppMessage>, model: AppModel) => {
+  if (!isLiveBrowserSession() || model.isDemoMode) {
+    return null;
+  }
+
+  if (model.authStatus === "checking") {
+    return renderSessionLoadingCard(h);
+  }
+
+  // Signed out on a workspace page: the login page is on its way, and there is no workspace to show.
+  if (model.authStatus === "unauthenticated") {
+    return renderAuthView(h, model);
+  }
+
+  return model.authStatus === "error"
+    ? renderSessionErrorCard(
+        h,
+        model.sessionError ??
+          "Could not reach the Peal API server. Check your network connection and try again.",
+      )
+    : null;
+};
+
 /**
  * Renders standalone routes (`Login`, `Signup`, `OAuthConsent`, `Invite`, `OnboardingWelcome`,
  * `Review`, `Connect`) and the live auth-check loading/error screens outside `AppShell`.
@@ -299,10 +334,6 @@ export const renderStandaloneView = (
 
   if (route._tag === "Login" || route._tag === "Signup") {
     return wrap(renderAuthView(h, model));
-  }
-
-  if (route._tag === "OAuthConsent") {
-    return wrap(renderOAuthView(h, model, workspace, route.search));
   }
 
   if (route._tag === "Invite") {
@@ -340,18 +371,14 @@ export const renderStandaloneView = (
     return wrap(renderConnectView(h, model, workspace, route.params.token));
   }
 
-  if (isLiveBrowserSession() && !model.isDemoMode && model.authStatus === "checking") {
-    return wrap(renderSessionLoadingCard(h));
+  const sessionCard = renderSessionCard(h, model);
+  if (sessionCard !== null) {
+    return wrap(sessionCard);
   }
 
-  if (isLiveBrowserSession() && !model.isDemoMode && model.authStatus === "error") {
-    return wrap(
-      renderSessionErrorCard(
-        h,
-        model.sessionError ??
-          "Could not reach the Peal API server. Check your network connection and try again.",
-      ),
-    );
+  // After the session cards: the page can't load the request or allow access without a session.
+  if (route._tag === "OAuthConsent") {
+    return wrap(renderOAuthView(h, model, route.search));
   }
 
   return null;

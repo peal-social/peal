@@ -1,12 +1,29 @@
 import type { SocialPlatform } from "@peal/shared/Platforms";
 import { MAX_BINARY_UPLOAD_VIDEO_BYTES } from "@peal/shared/PostText";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
-import { validateOutboundUrl } from "../../outbound/PublicHttp.ts";
-import { SocialAdapterError } from "./SocialAdapter.ts";
+import {
+  isResponseTooLarge,
+  OutboundByteLimit,
+  validateOutboundUrl,
+} from "../../outbound/PublicHttp.ts";
+import { describeHttpFailure, SocialAdapterError } from "./SocialAdapter.ts";
 
 export const MAX_SOCIAL_MEDIA_BYTES = MAX_BINARY_UPLOAD_VIDEO_BYTES;
+
+/**
+ * How much memory the publisher has set aside for each file of a post, by the file's address. A file
+ * that turns out larger is refused before it is read.
+ */
+export const ReservedMediaBytes = Context.Reference<ReadonlyMap<string, number>>(
+  "Peal/ReservedMediaBytes",
+  { defaultValue: () => new Map() },
+);
+
+const LARGER_THAN_RECORDED_REASON =
+  "This file is larger than the size Peal has on record for it, so Peal didn't send it. Upload the file again.";
 
 type LocalMediaResolver = (workspaceId: string, assetId: string) => Uint8Array | null;
 let registeredLocalMediaResolver: LocalMediaResolver | null = null;
@@ -23,6 +40,10 @@ export const registerLocalMediaResolver = (
   registeredLocalMediaResolver = resolver;
   return previous;
 };
+
+/** Whether a file uploaded to this process is still in its memory. */
+export const hasLocalMediaFile = (workspaceId: string, assetId: string): boolean =>
+  (registeredLocalMediaResolver?.(workspaceId, assetId) ?? null) !== null;
 
 const LOCAL_MEDIA_PATH_RE =
   /^\/api\/media\/local\/([A-Za-z0-9][A-Za-z0-9_-]{0,127})\/([A-Za-z0-9][A-Za-z0-9_-]{0,127})(?:\?.*)?$/u;
@@ -41,7 +62,14 @@ export const fetchMediaBytes = (
   },
 ): Effect.Effect<Uint8Array, SocialAdapterError> =>
   Effect.gen(function* () {
-    const maxBytes = options?.maxBytes ?? MAX_SOCIAL_MEDIA_BYTES;
+    const allowedBytes = options?.maxBytes ?? MAX_SOCIAL_MEDIA_BYTES;
+    const reserved = yield* ReservedMediaBytes;
+    const maxBytes = Math.min(allowedBytes, reserved.get(url) ?? allowedBytes);
+    const largerThanRecorded = new SocialAdapterError({
+      kind: "media_rejected",
+      platform,
+      reason: LARGER_THAN_RECORDED_REASON,
+    });
     const expectedWorkspaceId = options?.expectedWorkspaceId;
     const localMatch = LOCAL_MEDIA_PATH_RE.exec(url.trim());
     if (localMatch !== null && localMatch[1] !== undefined && localMatch[2] !== undefined) {
@@ -58,8 +86,12 @@ export const fetchMediaBytes = (
         return yield* new SocialAdapterError({
           kind: "media_rejected",
           platform,
-          reason: `Local media asset not found for ${url}`,
+          reason: `Local media asset ${localMatch[2]} not found`,
         });
+      }
+
+      if (localBytes.byteLength > maxBytes && maxBytes < allowedBytes) {
+        return yield* largerThanRecorded;
       }
 
       if (localBytes.byteLength === 0 || localBytes.byteLength > maxBytes) {
@@ -85,13 +117,15 @@ export const fetchMediaBytes = (
     );
 
     const response = yield* httpClient.execute(HttpClientRequest.get(safeUrl.toString())).pipe(
-      Effect.mapError(
-        (err) =>
-          new SocialAdapterError({
-            kind: "pre_publish_error",
-            platform,
-            reason: `Failed to download media bytes from ${safeUrl.toString()}: ${String(err)}`,
-          }),
+      Effect.provideService(OutboundByteLimit, maxBytes),
+      Effect.mapError((err) =>
+        maxBytes < allowedBytes && isResponseTooLarge(err)
+          ? largerThanRecorded
+          : new SocialAdapterError({
+              kind: "pre_publish_error",
+              platform,
+              reason: `Failed to download media bytes: ${describeHttpFailure(err)}`,
+            }),
       ),
     );
 
@@ -99,7 +133,7 @@ export const fetchMediaBytes = (
       return yield* new SocialAdapterError({
         kind: "media_rejected",
         platform,
-        reason: `Media download returned HTTP ${String(response.status)} for ${safeUrl.toString()}`,
+        reason: `Media download returned HTTP ${String(response.status)}`,
       });
     }
 
@@ -121,7 +155,7 @@ export const fetchMediaBytes = (
           new SocialAdapterError({
             kind: "pre_publish_error",
             platform,
-            reason: `Failed to buffer media response from ${url}: ${String(err)}`,
+            reason: `Failed to buffer media response: ${describeHttpFailure(err)}`,
           }),
       ),
     );
@@ -130,7 +164,7 @@ export const fetchMediaBytes = (
       return yield* new SocialAdapterError({
         kind: "media_rejected",
         platform,
-        reason: `Downloaded empty media payload from ${url}`,
+        reason: "Downloaded empty media payload",
       });
     }
 
@@ -186,7 +220,7 @@ export const uploadBinaryPut = (
           new SocialAdapterError({
             kind: "pre_publish_error",
             platform,
-            reason: `Binary upload PUT failed: ${String(err)}`,
+            reason: `Binary upload PUT failed: ${describeHttpFailure(err)}`,
           }),
       ),
     );

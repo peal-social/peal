@@ -36,8 +36,7 @@ export const buildHeaderActions = (
     model.route._tag === "PublishPost";
   const onOverview = isOverviewRoute(model.route);
   const reviewCount = workspace.posts.filter((post) => post.status === "inReview").length;
-  const showShareReviewAction =
-    reviewCount > 0 || workspace.planTier === "agency" || model.onboardingRole === "agency";
+  const showShareReviewAction = reviewCount > 0 || model.onboardingRole === "agency";
 
   return [
     onOverview &&
@@ -137,7 +136,7 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
   const composerOpen = model.route._tag === "PublishNew" || model.route._tag === "PublishPost";
 
   const renderPublishContent = () => {
-    const activeTikTok = resolveActiveTikTokCreatorInfo(model, workspace);
+    const activeTikTok = resolveActiveTikTokCreatorInfo(model, workspace, model.composerDraft);
 
     return PublishView(h, {
       activeFilterCategory: model.activeFilterCategory,
@@ -236,6 +235,7 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
       queueSlotTimeDraft: model.queueSlotTimeDraft,
       queueSlots: workspace.queueSlots ?? [],
       reviewBatches: workspace.reviewBatches ?? [],
+      reviewMedia: workspace.reviewMedia ?? [],
       searchQuery: model.publishSearchQuery,
       showPublished: model.publishShowPublished,
       sort: model.publishSort,
@@ -248,7 +248,6 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
 
   const renderOverview = () =>
     OverviewView(h, {
-      onApprovePost: (postId) => AppMessage.ReviewedPost({ decision: "approved", postId }),
       onOpenAds: AppMessage.NavigatedToSection({ section: "ads" }),
       onOpenAnalytics: AppMessage.NavigatedToSection({ section: "analytics" }),
       onOpenConnections: AppMessage.NavigatedToSettings({ page: "connections" }),

@@ -44,6 +44,7 @@ import {
   makePublishDispatcherMemory,
 } from "../src/runtime/PealRuntime.ts";
 import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
+import { syncIdleAdAccount, waitForCurrentBudget } from "./support/adBudget.ts";
 
 const ErrorEnvelopeSchema = Schema.Struct({
   error: Schema.Struct({
@@ -59,7 +60,9 @@ const IdEnvelopeSchema = Schema.Struct({
 
 const UsageEnvelopeSchema = Schema.Struct({
   data: Schema.Struct({
+    dlqCount: Schema.Int,
     postsPublishedThisMonth: Schema.Int,
+    profilesCount: Schema.Int,
   }),
 });
 
@@ -226,7 +229,7 @@ const makeHarness = (overrides?: {
 
     const payments = makePaymentProviderMemory();
     const dispatcher = makePublishDispatcherMemory();
-    const executor = makeAdExecutorMemory();
+    const executor = makeAdExecutorMemory({ currentDailyBudgetCents: 3_000 });
     const runtime = makePealRuntimeInMemory();
 
     const baseInfra = Layer.mergeAll(
@@ -520,6 +523,8 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
         new Request("https://api.peal.example/v1/usage", { headers: roHeaders }),
       );
       expect(usageOk.status).toBe(200);
+      const usage = Schema.decodeUnknownSync(UsageEnvelopeSchema)(await usageOk.json()).data;
+      expect(usage).toMatchObject({ dlqCount: 1, profilesCount: 1 });
 
       // Write-only key (without workspace:read) gets 403 on read routes
       for (const path of ["/v1/profiles", "/v1/usage", "/v1/analytics/posts"]) {
@@ -779,6 +784,7 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
             }),
             { headers: { authorization: "Bearer sess_owner_a" } },
           );
+          yield* syncIdleAdAccount(wsA, AdAccountId.make("ad_spend_1"));
         }).pipe(Effect.provide(runtimeWithAuth)),
       );
 
@@ -830,7 +836,8 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
       failAdsView = true;
       const blockedApprove = await handler(
         new Request(`https://api.peal.example/v1/ads/change-sheets/${sheetId}/approve`, {
-          headers: { authorization: "Bearer sess_owner_a" },
+          body: JSON.stringify({ expectedDailyBudgetMinorUnits: 3_500 }),
+          headers: { authorization: "Bearer sess_owner_a", "content-type": "application/json" },
           method: "POST",
         }),
       );
@@ -848,9 +855,16 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
 
       // Once WorkspaceAds.get recovers, approval succeeds
       failAdsView = false;
+      // Peal reads the campaign's live budget before an owner can approve a change to it
+      await waitForCurrentBudget(
+        handler,
+        `https://api.peal.example/v1/ads/change-sheets/${sheetId}`,
+        "sess_owner_a",
+      );
       const recoveredApprove = await handler(
         new Request(`https://api.peal.example/v1/ads/change-sheets/${sheetId}/approve`, {
-          headers: { authorization: "Bearer sess_owner_a" },
+          body: JSON.stringify({ expectedDailyBudgetMinorUnits: 3_500 }),
+          headers: { authorization: "Bearer sess_owner_a", "content-type": "application/json" },
           method: "POST",
         }),
       );
@@ -890,6 +904,7 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
                     partCount: 1,
                     previewText: "Current month published",
                     publishedAt: currentMonthDate,
+                    revision: 0,
                     scheduledAt: prevMonthDate,
                     status: "published" as const,
                     targetCount: 1,
@@ -898,6 +913,7 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
                     partCount: 1,
                     previewText: "Current month partial",
                     publishedAt: currentMonthDate,
+                    revision: 0,
                     scheduledAt: null,
                     status: "partialFailure" as const,
                     targetCount: 2,
@@ -906,6 +922,7 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
                     partCount: 1,
                     previewText: "Previous month published",
                     publishedAt: prevMonthDate,
+                    revision: 0,
                     scheduledAt: prevMonthDate,
                     status: "published" as const,
                     targetCount: 1,
@@ -914,6 +931,7 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
                     partCount: 1,
                     previewText: "Previous year same month",
                     publishedAt: prevYearSameMonthDate,
+                    revision: 0,
                     scheduledAt: prevYearSameMonthDate,
                     status: "published" as const,
                     targetCount: 1,
@@ -921,6 +939,7 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
                   [PostId.make("post_curr_draft")]: {
                     partCount: 1,
                     previewText: "Draft this month",
+                    revision: 0,
                     scheduledAt: currentMonthDate,
                     status: "draft" as const,
                     targetCount: 1,

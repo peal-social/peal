@@ -25,7 +25,7 @@ metadata:
 
 # Peal Agent Skill
 
-Peal is an open-source social media scheduling (LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, Bluesky) and Meta/Google Ads control plane. Its OpenAPI 3.1 HTTP API (86 endpoints), CLI, and Remote MCP server (17 tools) expose Peal's domain commands, views, and operational REST routes.
+Peal is an open-source social media scheduling (LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, Bluesky) and Meta/Google Ads control plane. Its OpenAPI 3.1 HTTP API (87 endpoints), CLI, and Remote MCP server (18 tools) expose Peal's domain commands, views, and operational REST routes.
 
 ## Remote MCP Endpoint (Streamable HTTP)
 
@@ -42,11 +42,11 @@ Connect your MCP client (Claude Desktop, Cursor, or custom agent) to:
 }
 ```
 
-OAuth 2.1 Protected Resource Metadata is published at `https://api.peal.social/.well-known/oauth-protected-resource/api/mcp` (also `/.well-known/oauth-protected-resource`, on self-hosted servers too). All 17 curated MCP tools are included on every plan (including Free `$0/mo` and AGPL self-hosted `$0`).
+OAuth 2.1 Protected Resource Metadata is published at `https://api.peal.social/.well-known/oauth-protected-resource/api/mcp` (also `/.well-known/oauth-protected-resource`, on self-hosted servers too). All 18 curated MCP tools are included on every plan (including Free `$0/mo` and AGPL self-hosted `$0`).
 
 ### Exposed MCP Tools (`Peal_<Call>_<op>`)
 
-- **Workspace & Reads (7):** `Peal_WorkspaceMembers_get`, `Peal_WorkspaceConnections_get`, `Peal_WorkspaceEntitlements_get`, `Peal_WorkspacePosts_get`, `Peal_WorkspaceReviews_get`, `Peal_WorkspaceAnalytics_get`, `Peal_WorkspaceAds_get`
+- **Workspace & Reads (8):** `Peal_WorkspaceMembers_get`, `Peal_WorkspaceConnections_get`, `Peal_WorkspaceEntitlements_get`, `Peal_WorkspacePosts_get`, `Peal_WorkspaceReviews_get`, `Peal_WorkspaceAnalytics_get`, `Peal_WorkspaceOrganicAnalytics_get`, `Peal_WorkspaceAds_get`
 - **Media, Publishing, Queues & Reviews (9):** `Peal_ReserveMediaUpload_send`, `Peal_MarkMediaReady_send`, `Peal_CreatePost_send`, `Peal_UpdatePost_send`, `Peal_SubmitPostForReview_send`, `Peal_SchedulePost_send`, `Peal_CancelPost_send`, `Peal_ConfigureQueueSlots_send`, `Peal_CreateReviewBatch_send`
 - **Paid Ads Propose-Only (1):** `Peal_ProposeAdChange_send`
 

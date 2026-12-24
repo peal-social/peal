@@ -85,11 +85,14 @@ import {
   PostHogServiceMemory,
 } from "../src/telemetry/PostHogService.ts";
 import { ErasureCascadeLive, eraseWorkspaceCascade } from "../src/workers/ErasureWorker.ts";
+import { publishJobId } from "../src/workers/JobIds.ts";
 import { runLiveVerificationOnce } from "../src/workers/LiveVerificationWorker.ts";
 import { runMetricsSyncAllWorkspacesOnce } from "../src/workers/MetricsSyncWorker.ts";
 import { PublishDispatcherLive, runPostDispatchOnce } from "../src/workers/PostDispatchWorker.ts";
 import { runTokenHealthOnce } from "../src/workers/TokenHealthWorker.ts";
 import { runWebhookDeliveryOnce } from "../src/workers/WebhookDeliveryWorker.ts";
+import { blueskyIdentityReply } from "./connection-harness.ts";
+import { SessionWithoutMediaCheck } from "./media-harness.ts";
 import { isHostOrSubdomain, matchesRoute, matchesRoutePrefix } from "./mock-url.ts";
 
 describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () => {
@@ -453,6 +456,16 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
                 status: 200,
               };
             }
+            const identity = blueskyIdentityReply(req, [
+              {
+                did: "did:plc:northstar123",
+                handle: "northstar.bsky.social",
+                pds: "https://bsky.social",
+              },
+            ]);
+            if (identity !== null) {
+              return identity;
+            }
             if (req.url === "https://bsky.social/xrpc/com.atproto.server.createSession") {
               return {
                 body: JSON.stringify({
@@ -737,7 +750,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(csrfCrossSiteBlocked.status).toBe(403);
 
           const csrfAllowed = yield* req(`/api/enterprise/${wsA}/scim/toggle`, {
-            body: '{"enabled":true}',
+            body: '{"enabled":false}',
             headers: {
               "content-type": "application/json",
               cookie: "better-auth.session_token=hard_owner_a",
@@ -888,30 +901,39 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(openApiText).not.toContain('"security": []');
           expect(openApiText).toContain('"identifier":"Apache-2.0"');
 
-          // 7. Atomic Workspace Bootstrap + Plan Entitlement Gate + Stripe Checkout & Portal
+          // 7. Atomic Workspace Bootstrap + Connect Link on Free + Stripe Checkout & Portal
           const bootRes = yield* req("/api/workspaces/bootstrap", {
             body: JSON.stringify({
               name: "Hardened Corp",
               slug: "hardened-corp",
               timeZone: "UTC",
-              workspaceId: wsA,
             }),
             headers: { authorization: "Bearer hard_person_a", "content-type": "application/json" },
             method: "POST",
           });
           expect(bootRes.status).toBe(201);
+          yield* peal.CreateWorkspace(
+            new CreateWorkspace({
+              name: "Hardened Corp",
+              ownerId: ownerA,
+              slug: "hardened-corp",
+              timeZone: TimeZone.make("UTC"),
+              workspaceId: wsA,
+            }),
+            { headers: Headers.fromInput({ authorization: "Bearer hard_person_a" }) },
+          );
 
-          // Free tier blocked from creating Client Connect Links (403)
+          // The Free plan includes Client Connect Links
           const freeConnectLink = yield* req(`/api/workspaces/${wsA}/connect-links`, {
             body: JSON.stringify({
               allowedAdNetworks: ["meta"],
               allowedPlatforms: ["linkedin"],
-              label: "Free Tier Blocked",
+              label: "Client on Free",
             }),
             headers: { authorization: "Bearer hard_owner_a", "content-type": "application/json" },
             method: "POST",
           });
-          expect(freeConnectLink.status).toBe(403);
+          expect(freeConnectLink.status).toBe(201);
 
           // Stripe Checkout blocks open redirects and creates real Checkout session
           const openRedirectCheckout = yield* req(`/api/billing/${wsA}/checkout`, {
@@ -936,7 +958,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           )(checkoutRaw);
           expect(checkoutBody.sessionId).toBe("cs_test_123");
 
-          // Activate agency via signed Stripe webhook -> unlocks Portal & Connect Links!
+          // Activate agency via signed Stripe webhook -> unlocks Portal!
           const nowSec = Math.floor((yield* Clock.currentTimeMillis) / 1000);
           const agencyPayload = JSON.stringify({
             data: {
@@ -1142,12 +1164,20 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(publicReviewGet.status).toBe(200);
           const publicReviewText = yield* Effect.promise(() => publicReviewGet.text());
           expect(publicReviewText).toContain("Week 1 Review");
+          const publicReviewBody = Schema.decodeSync(
+            Schema.fromJsonString(
+              Schema.Struct({
+                posts: Schema.Array(Schema.Struct({ contentDigest: Schema.String })),
+              }),
+            ),
+          )(publicReviewText);
 
           const publicDecisionRes = yield* req(
             `/api/public/review/${reviewCreated.token}/decisions`,
             {
               body: JSON.stringify({
                 comment: "Looks great!",
+                contentDigest: publicReviewBody.posts[0]?.contentDigest,
                 decision: "approved",
                 postId,
                 reviewerName: "Client CMO",
@@ -1282,7 +1312,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(th2.adAccountsAlerted).toBe(0);
 
           // MetricsSync across all workspaces discovers wsA automatically
-          const allSync = yield* runMetricsSyncAllWorkspacesOnce;
+          const allSync = yield* runMetricsSyncAllWorkspacesOnce();
           expect(allSync.workspacesScanned).toBeGreaterThanOrEqual(1);
 
           // LiveVerificationWorker executes full payload produced by PublishDispatcherLive
@@ -1744,12 +1774,10 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             token: "tok_reg_owner",
             userId: ownerId,
           });
-          const wsId = WorkspaceId.make("ws_reg_1");
           const bootRes = yield* req("/api/workspaces/bootstrap", {
             body: JSON.stringify({
               name: "Acme Social Corp",
               slug: "acme-social-corp",
-              workspaceId: wsId,
             }),
             headers: {
               cookie: "better-auth.session_token=tok_reg_owner",
@@ -1759,6 +1787,10 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             method: "POST",
           });
           expect(bootRes.status).toBe(201);
+          const bootBody = yield* Effect.promise(() => bootRes.json());
+          const { workspaceId: wsId } = Schema.decodeUnknownSync(
+            Schema.Struct({ workspaceId: WorkspaceId }),
+          )(bootBody);
           yield* runtime.control.drain;
 
           const ownerMembership = yield* store.getMembership(wsId, ownerId);
@@ -1876,11 +1908,24 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           const hashedOpaque = yield* sha256Base64UrlUnpadded(rawOpaque);
           yield* Effect.promise(async () => {
             const ctx = await betterAuth.auth.$context;
+            const grantedAt = new Date();
             await ctx.adapter.create({
               data: {
                 clientId: dcrData.client_id,
-                createdAt: new Date(),
+                createdAt: grantedAt,
+                referenceId: wsId,
+                scopes: ["workspace:read"],
+                updatedAt: grantedAt,
+                userId: ownerId,
+              },
+              model: "oauthConsent",
+            });
+            await ctx.adapter.create({
+              data: {
+                clientId: dcrData.client_id,
+                createdAt: grantedAt,
                 expiresAt: new Date(Date.now() + 3_600_000),
+                referenceId: wsId,
                 revoked: new Date(),
                 scopes: ["workspace:read"],
                 token: hashedOpaque,
@@ -1944,14 +1989,14 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(verifyDomBody.txtHost).toBe("_peal-sso-verify.reg-corp.example");
 
           // 6. Bug #7: ConnectLink maxUses=1 blocks 2nd OAuth callback; LinkedIn URN & IG Business Account resolution
-          // Upgrade wsId to agency so clientConnectLinksIncluded = true
+          // Every plan has connect links, Free included
           const sysHeaders = yield* auth.internalSystemHeaders("reg-test");
           yield* store.upsertWorkspaceBilling({
             billingEnabled: true,
             byoXAppConfigured: false,
             stripeCustomerId: "cus_reg_1",
             stripeSubscriptionId: "sub_reg_1",
-            tier: "agency",
+            tier: "free",
             workspaceId: wsId,
           });
           const clCreate = yield* req(`/api/workspaces/${wsId}/connect-links`, {
@@ -2064,7 +2109,6 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             body: JSON.stringify({
               byteSize: 12,
               filename: "photo.png",
-              mediaAssetId: "med_reg_1",
               mimeType: "image/png",
               workspaceId: wsId,
             }),
@@ -2078,7 +2122,11 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(presignRes.status).toBe(200);
           const presignJson = yield* Effect.promise(() => presignRes.json());
           const presigned = Schema.decodeUnknownSync(
-            Schema.Struct({ publicUrl: Schema.String, uploadUrl: Schema.String }),
+            Schema.Struct({
+              mediaAssetId: MediaAssetId,
+              publicUrl: Schema.String,
+              uploadUrl: Schema.String,
+            }),
           )(presignJson);
           const putMedia = yield* req(presigned.uploadUrl, {
             body: new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]),
@@ -2087,7 +2135,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           });
           expect(putMedia.status).toBe(200);
 
-          const savedAsset = yield* store.getMediaAsset(wsId, "med_reg_1");
+          const savedAsset = yield* store.getMediaAsset(wsId, presigned.mediaAssetId);
           expect(savedAsset?.publicUrl).toBe(presigned.publicUrl);
 
           // Cross-workspace local media fetch MUST fail closed!
@@ -2109,7 +2157,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           );
           expect(sameTenantBytes.byteLength).toBe(12);
 
-          // Scheduled post with bare `mediaIds: ["med_reg_1"]` resolves & uploads media via PostDispatchWorker!
+          // Scheduled post with bare `mediaIds` resolves & uploads media via PostDispatchWorker!
           const xAccId = SocialAccountId.make("soc_x_reg_1");
           const ownerHeaders = Headers.fromInput({
             cookie: "better-auth.session_token=tok_reg_owner",
@@ -2158,7 +2206,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           yield* peal.CreatePost(
             new CreatePost({
               idempotencyKey: "reg_media_1",
-              parts: [{ mediaIds: [MediaAssetId.make("med_reg_1")], text: "With uploaded PNG" }],
+              parts: [{ mediaIds: [presigned.mediaAssetId], text: "With uploaded PNG" }],
               postId: mediaPostId,
               targets: [
                 {
@@ -2208,9 +2256,26 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(mcpTrailing.status).toBe(401);
           expect(mcpTrailing.headers.get("www-authenticate")).toContain("resource_metadata=");
 
-          // 9. Bug #12: Stripe webhook failure releases event.id dedupe lock so retry succeeds!
-          // Trigger 500 on a closed billing workspace, then verify deleteStripeEvent released lock
+          // 9. Bug #12: a failed Stripe webhook is not recorded as processed, so a retry succeeds!
+          // Trigger 500 on a closed billing workspace, then verify the event is not recorded
           const closedWs = WorkspaceId.make("ws_stripe_retry_1");
+          const closedOwner = UserId.make("usr_stripe_retry_owner");
+          yield* auth.registerSession({
+            secondFactor: true,
+            token: "tok_stripe_retry_person",
+            userId: closedOwner,
+          });
+          yield* peal.CreateWorkspace(
+            new CreateWorkspace({
+              name: "Closed Billing",
+              ownerId: closedOwner,
+              slug: "closed-billing",
+              timeZone: TimeZone.make("UTC"),
+              workspaceId: closedWs,
+            }),
+            { headers: Headers.fromInput({ authorization: "Bearer tok_stripe_retry_person" }) },
+          );
+          yield* runtime.control.drain;
           yield* peal
             .InitializeBilling(
               new InitializeBilling({
@@ -2242,9 +2307,9 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             processStripeWebhook({ rawBody: failPayload, signatureHeader: failSig }),
           );
           expect(Exit.isFailure(firstStripeExit)).toBe(true);
-          // Lock MUST have been deleted so a second delivery is NOT falsely deduplicated!
-          const isNewAfterFail = yield* store.recordStripeEventIfNew("evt_retry_unlock_1");
-          expect(isNewAfterFail).toBe(true);
+          // It MUST NOT be recorded, or a second delivery is falsely deduplicated!
+          const isProcessedAfterFail = yield* store.hasStripeEvent("evt_retry_unlock_1");
+          expect(isProcessedAfterFail).toBe(false);
         }).pipe(Effect.provide(sharedLayer));
       }),
   );
@@ -3216,7 +3281,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
   );
 
   it.effect(
-    "presigns private S3/R2 media downloads in PostDispatchWorker while preserving 23h dedupe determinism and falling back cleanly for public CDN, local media, and cross-tenant keys",
+    "presigns private S3/R2 media downloads in PostDispatchWorker while preserving 23h dedupe determinism and using the CDN or local store when set, and refusing cross-tenant keys",
     () =>
       Effect.gen(function* () {
         const runScenario = (input: {
@@ -3378,7 +3443,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
               AdCredentialStoreVaultLive.pipe(Layer.provide(authAndVault)),
             );
             const externals = Layer.mergeAll(
-              SessionLive,
+              SessionWithoutMediaCheck,
               ErasureCascadeLive,
               ReconnectAlertsLive,
               payments.layer,
@@ -3754,7 +3819,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
               }
               const dispatchCross = { publishedTargets: maliciousPublished };
 
-              // Local media asset (/api/media/local/...) MUST fall back to asset.publicUrl without S3 presigning
+              // Local media asset (/api/media/local/...) MUST keep its own address without S3 presigning
               yield* store.saveMediaAsset({
                 byteSize: 16,
                 contentType: "image/png",
@@ -3821,7 +3886,8 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
         expect(privateRes.dispatch1.publishedTargets).toBe(2);
         expect(privateRes.dispatchDup.deduplicatedTargets).toBe(2);
         expect(privateRes.dispatchDup.publishedTargets).toBe(0);
-        expect(privateRes.dispatchCross.publishedTargets).toBe(8);
+        // Only the file in Peal's own local store publishes; the 7 keys outside the workspace don't.
+        expect(privateRes.dispatchCross.publishedTargets).toBe(1);
         expect(privateRes.dispatchLocal.publishedTargets).toBe(1);
 
         const ttPrivateVideoUrl = privateRes.ttVideoUrls[0] ?? "";
@@ -3845,31 +3911,22 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
         expect(xPrivateFetchUrl).toContain("X-Amz-Expires=900");
         expect(xPrivateFetchUrl).toContain("X-Amz-Signature=");
 
-        // All 8 malicious / non-workspace / traversal / untrimmed / absolute-local keys MUST NOT be presigned!
-        const expectedFallbacks = [
-          "https://cdn.peal.example/safe-fallback.png",
-          "https://cdn.peal.example/dot-fallback.png",
-          "https://cdn.peal.example/nonws-fallback.png",
-          "https://cdn.peal.example/pct-fallback.png",
-          "https://cdn.peal.example/query-fallback.png",
-          "https://cdn.peal.example/crlf-fallback.png",
-          "https://cdn.peal.example/padded-fallback.png",
+        // Malicious / non-workspace / traversal / untrimmed keys are neither presigned nor replaced
+        // by the address kept on the row: publishing refuses them.
+        const absoluteLocalUrl = privateRes.igMediaUrls[1] ?? "";
+        expect(absoluteLocalUrl).toBe(
           "https://api.peal.example/api/media/local/ws_s3_priv/med_abs_local_1?exp=9999999999999&sig=ok",
-        ] as const;
-        for (const [idx, expected] of expectedFallbacks.entries()) {
-          const observed = privateRes.igMediaUrls[idx + 1] ?? "";
-          expect(observed).toBe(expected);
-          expect(observed).not.toContain("X-Amz-Signature=");
-        }
+        );
+        expect(privateRes.igMediaUrls.some((url) => url.includes("-fallback.png"))).toBe(false);
 
         // Local media asset stayed on /api/media/local/... without S3 presigning
-        const igLocalUrl = privateRes.igMediaUrls[9] ?? "";
+        const igLocalUrl = privateRes.igMediaUrls[2] ?? "";
         expect(igLocalUrl).toBe(
           "/api/media/local/ws_s3_priv/med_local_fallback_1?exp=9999999999999&sig=ok",
         );
         expect(igLocalUrl).not.toContain("X-Amz-Signature=");
 
-        // 2. Public CDN bucket (S3_PUBLIC_BASE_URL set): passes asset.publicUrl directly without presigning
+        // 2. Public CDN bucket (S3_PUBLIC_BASE_URL set): passes the object's CDN address without presigning
         const publicRes = yield* runScenario({
           s3PublicBaseUrl: Option.some("https://cdn.peal.example"),
           workspaceId: WorkspaceId.make("ws_s3_pub"),
@@ -3993,6 +4050,12 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             };
           }
 
+          const identity = blueskyIdentityReply(request, [
+            { did: "did:plc:cbjwt", handle: "cbjwt.bsky.social", pds: "https://bsky.social" },
+          ]);
+          if (identity !== null) {
+            return identity;
+          }
           if (request.url === "https://bsky.social/xrpc/com.atproto.server.createSession") {
             return {
               body: JSON.stringify({
@@ -4199,7 +4262,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
   );
 
   it.live(
-    "blocks Cloud byoApp X publishing when account token was issued by platform app, while keeping legacy NULL and self-hosted publishing unaffected (BYO X cost leak closure)",
+    "blocks Cloud byoApp X publishing when account token was issued by platform app, or by an unknown one, while keeping self-hosted publishing unaffected (BYO X cost leak closure)",
     () =>
       Effect.scoped(
         Effect.gen(function* () {
@@ -4416,7 +4479,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             const cloudPosts = yield* peal.WorkspacePosts.get(wsCloud, { headers: cloudHeaders });
             const blockedPost = cloudPosts?.posts[blockedPostId];
             expect(blockedPost?.status).toBe("failed");
-            const blockedJob = yield* store.getJob(`pub_${wsCloud}_${blockedPostId}`);
+            const blockedJob = yield* store.getJob(publishJobId(wsCloud, blockedPostId).id);
             expect(blockedJob?.lastError).toBe(
               "This X account was connected with a different X app. Reconnect it in Settings → Connections to publish with your own X app.",
             );
@@ -4469,7 +4532,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             yield* cloudEnv.runtime.control.drain;
             expect((yield* Ref.get(xPublishCalls)).length).toBe(1);
 
-            // 2. Legacy NULL oauthClientId on Cloud byoApp keeps today's behavior
+            // 2. NULL oauthClientId on Cloud byoApp: the issuing app is unknown, so nothing is published
             const accNull = SocialAccountId.make("soc_x_cost_null");
             yield* connectX({
               accountId: accNull,
@@ -4506,7 +4569,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             yield* cloudEnv.runtime.control.drain;
             yield* runPostDispatchOnce();
             yield* cloudEnv.runtime.control.drain;
-            expect((yield* Ref.get(xPublishCalls)).length).toBe(2);
+            expect((yield* Ref.get(xPublishCalls)).length).toBe(1);
           }).pipe(Effect.provide(cloudEnv.appLayer));
 
           // 3. Self-hosted workspace is unaffected even if token oauthClientId differs from BYO app
@@ -4637,7 +4700,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             yield* selfHostedEnv.runtime.control.drain;
             yield* runPostDispatchOnce();
             yield* selfHostedEnv.runtime.control.drain;
-            expect((yield* Ref.get(xPublishCalls)).length).toBe(3);
+            expect((yield* Ref.get(xPublishCalls)).length).toBe(2);
           }).pipe(Effect.provide(selfHostedEnv.appLayer));
         }),
       ),
@@ -4874,13 +4937,13 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
               yield* runPostDispatchOnce();
               yield* runtime.control.drain;
               if (attempt < 3) {
-                const pendingJob = yield* store.getJob(`pub_${wsId}_${postPlatId}`);
+                const pendingJob = yield* store.getJob(publishJobId(wsId, postPlatId).id);
                 expect(pendingJob?.status).toBe("pending");
                 yield* TestClock.adjust("5 minutes");
               }
             }
             expect((yield* Ref.get(xPublishCalls)).length).toBe(0);
-            const failedPlatJob = yield* store.getJob(`pub_${wsId}_${postPlatId}`);
+            const failedPlatJob = yield* store.getJob(publishJobId(wsId, postPlatId).id);
             expect(failedPlatJob?.status).toBe("failed");
             expect(failedPlatJob?.lastError).toContain("temporarily unavailable");
 
@@ -4918,7 +4981,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             yield* runPostDispatchOnce();
             yield* runtime.control.drain;
             expect((yield* Ref.get(xPublishCalls)).length).toBe(0);
-            const retriedByoJob = yield* store.getJob(`pub_${wsId}_${postByoLinkId}`);
+            const retriedByoJob = yield* store.getJob(publishJobId(wsId, postByoLinkId).id);
             expect(retriedByoJob?.status).toBe("pending");
             expect(retriedByoJob?.lastError).toContain("temporarily unavailable");
 
@@ -4967,13 +5030,13 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
               yield* runPostDispatchOnce();
               yield* runtime.control.drain;
               if (attempt < 3) {
-                const pendingEntJob = yield* store.getJob(`pub_${wsId}_${postEntId}`);
+                const pendingEntJob = yield* store.getJob(publishJobId(wsId, postEntId).id);
                 expect(pendingEntJob?.status).toBe("pending");
                 yield* TestClock.adjust("5 minutes");
               }
             }
             expect((yield* Ref.get(xPublishCalls)).length).toBe(1);
-            const failedEntJob = yield* store.getJob(`pub_${wsId}_${postEntId}`);
+            const failedEntJob = yield* store.getJob(publishJobId(wsId, postEntId).id);
             expect(failedEntJob?.status).toBe("failed");
             expect(failedEntJob?.lastError).toContain("temporarily unavailable");
             failEntitlementsRead = false;
@@ -5179,7 +5242,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             const posts = yield* peal.WorkspacePosts.get(wsId, { headers: ownerHeaders });
             expect(posts?.posts[postId]?.status).toBe("failed");
 
-            const job = yield* store.getJob(`pub_${wsId}_${postId}`);
+            const job = yield* store.getJob(publishJobId(wsId, postId).id);
             expect(job?.status).toBe("failed");
             expect(job?.attempts).toBe(1);
             expect(job?.lastError).toContain("Settings → Billing");

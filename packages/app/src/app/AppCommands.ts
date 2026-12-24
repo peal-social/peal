@@ -83,6 +83,7 @@ import {
   revokeAccountSessionRemote,
   revokeApiKeyRemote,
   revokeOAuthAppRemote,
+  revokeOAuthGrantRemote,
   revokeOtherAccountSessionsRemote,
   rotateScimTokenRemote,
   saveByoXAppRemote,
@@ -108,6 +109,7 @@ import {
 } from "../api/PealBackendClient.ts";
 import { saveAnalyticsConsentRecord } from "../persistence/AppPersistence.ts";
 import { PreservedPostParts } from "../state/PreservedPostParts.ts";
+import { LoadedSettings } from "../state/TargetSettings.ts";
 import type {
   SampleUserSession,
   SampleWorkspace,
@@ -573,6 +575,12 @@ export const DeleteOAuthAppCommand = Command.make(
     }),
 );
 
+export const RevokeOAuthGrantCommand = Command.make(
+  "RevokeOAuthGrant",
+  { args: Schema.Struct({ grantId: Schema.String, workspaceId: Schema.String }) },
+  ({ grantId, workspaceId }) => Effect.promise(() => revokeOAuthGrantRemote(workspaceId, grantId)),
+);
+
 export const CreateApiKeyCommand = Command.make(
   "CreateApiKey",
   {
@@ -740,6 +748,37 @@ export const DeleteMediaAssetCommand = Command.make(
   ({ mediaId, workspaceId }) => Effect.promise(() => deleteMediaAssetRpc(workspaceId, mediaId)),
 );
 
+/**
+ * A sign-up that still needs its address confirmed starts no session, but the browser may keep the
+ * one of another account.
+ */
+const isSignedInAs = (session: BrowserSessionState | null, email: string): boolean =>
+  session?.authenticated === true &&
+  session.user?.email.trim().toLowerCase() === email.trim().toLowerCase();
+
+/** Sends the browser back to the app that asked to connect. `false` when it can't be redirected. */
+const resumeOAuthRequest = async (oauthQuery: string): Promise<boolean> => {
+  const cont = await continueOAuthAuthorizeRemote(oauthQuery);
+  const contUrl = cont.ok ? (cont.data.url ?? cont.data.redirectURI) : undefined;
+
+  return (
+    (contUrl !== undefined && redirectBrowser(contUrl)) ||
+    redirectBrowser(apiUrl(`/api/auth/oauth2/authorize?${oauthQuery}`))
+  );
+};
+
+const emailAuthSucceeded = <Bundle>(
+  bundle: Bundle,
+  next?: "redirected" | "requiresEmailVerification" | "twoFactorRequired",
+) => ({
+  bundle,
+  error: null as string | null,
+  ok: true as const,
+  redirected: next === "redirected",
+  requiresEmailVerification: next === "requiresEmailVerification",
+  twoFactorRequired: next === "twoFactorRequired",
+});
+
 export const SubmitEmailAuthCommand = Command.make(
   "SubmitEmailAuth",
   {
@@ -753,7 +792,7 @@ export const SubmitEmailAuthCommand = Command.make(
   },
   ({ email, mode, name, password, pendingOAuthQuery }) =>
     Effect.promise(async () => {
-      const oauthQuery = pendingOAuthQuery?.trim() ?? "";
+      const oauthQuery = pendingOAuthQuery?.trim() || undefined;
       const result =
         mode === "signup"
           ? await signUpWithEmailRemote(
@@ -761,13 +800,9 @@ export const SubmitEmailAuthCommand = Command.make(
               email,
               password,
               appUrl("/onboarding/welcome"),
-              oauthQuery.length > 0 ? oauthQuery : undefined,
+              oauthQuery,
             )
-          : await signInWithEmailRemote(
-              email,
-              password,
-              oauthQuery.length > 0 ? oauthQuery : undefined,
-            );
+          : await signInWithEmailRemote(email, password, oauthQuery);
 
       if (!result.ok) {
         return {
@@ -781,108 +816,41 @@ export const SubmitEmailAuthCommand = Command.make(
       }
 
       if (result.data.twoFactorRedirect === true && result.data.user === undefined) {
-        return {
-          bundle: null,
-          error: null as string | null,
-          ok: true as const,
-          redirected: false,
-          requiresEmailVerification: false,
-          twoFactorRequired: true,
-        };
+        return emailAuthSucceeded(null, "twoFactorRequired");
       }
+
+      const redirectUrl = result.data.url?.trim() ?? "";
+      if (redirectUrl.length > 0 && redirectBrowser(result.data.url ?? "")) {
+        return emailAuthSucceeded(null, "redirected");
+      }
+
+      const isWhoSignedIn = (session: BrowserSessionState | null): boolean =>
+        session?.authenticated === true && (mode === "login" || isSignedInAs(session, email));
 
       if (
-        result.data.url !== undefined &&
-        result.data.url.trim().length > 0 &&
-        redirectBrowser(result.data.url)
+        oauthQuery !== undefined &&
+        isWhoSignedIn(await fetchBrowserSessionRemote()) &&
+        (await resumeOAuthRequest(oauthQuery))
       ) {
-        return {
-          bundle: null,
-          error: null as string | null,
-          ok: true as const,
-          redirected: true,
-          requiresEmailVerification: false,
-          twoFactorRequired: false,
-        };
-      }
-
-      if (oauthQuery.length > 0) {
-        const session = await fetchBrowserSessionRemote();
-        if (session?.authenticated === true) {
-          const cont = await continueOAuthAuthorizeRemote(oauthQuery);
-          const contUrl = cont.ok ? (cont.data.url ?? cont.data.redirectURI) : undefined;
-          if (contUrl !== undefined && redirectBrowser(contUrl)) {
-            return {
-              bundle: null,
-              error: null as string | null,
-              ok: true as const,
-              redirected: true,
-              requiresEmailVerification: false,
-              twoFactorRequired: false,
-            };
-          }
-
-          if (redirectBrowser(apiUrl(`/api/auth/oauth2/authorize?${oauthQuery}`))) {
-            return {
-              bundle: null,
-              error: null as string | null,
-              ok: true as const,
-              redirected: true,
-              requiresEmailVerification: false,
-              twoFactorRequired: false,
-            };
-          }
-        }
+        return emailAuthSucceeded(null, "redirected");
       }
 
       const bundle = await hydrateAuthenticatedBundle();
-      const isAuthenticated = bundle.session?.authenticated === true;
+      const { session } = bundle;
 
-      if (mode === "signup" && !isAuthenticated) {
-        return {
-          bundle,
-          error: null as string | null,
-          ok: true as const,
-          redirected: false,
-          requiresEmailVerification: true,
-          twoFactorRequired: false,
-        };
+      if (mode === "signup" && !isSignedInAs(session, email)) {
+        return emailAuthSucceeded(bundle, "requiresEmailVerification");
       }
 
-      if (isAuthenticated && oauthQuery.length > 0) {
-        const cont = await continueOAuthAuthorizeRemote(oauthQuery);
-        const contUrl = cont.ok ? (cont.data.url ?? cont.data.redirectURI) : undefined;
-        if (contUrl !== undefined && redirectBrowser(contUrl)) {
-          return {
-            bundle,
-            error: null as string | null,
-            ok: true as const,
-            redirected: true,
-            requiresEmailVerification: false,
-            twoFactorRequired: false,
-          };
-        }
-
-        if (redirectBrowser(apiUrl(`/api/auth/oauth2/authorize?${oauthQuery}`))) {
-          return {
-            bundle,
-            error: null as string | null,
-            ok: true as const,
-            redirected: true,
-            requiresEmailVerification: false,
-            twoFactorRequired: false,
-          };
-        }
+      if (
+        oauthQuery !== undefined &&
+        session?.authenticated === true &&
+        (await resumeOAuthRequest(oauthQuery))
+      ) {
+        return emailAuthSucceeded(bundle, "redirected");
       }
 
-      return {
-        bundle,
-        error: null as string | null,
-        ok: true as const,
-        redirected: false,
-        requiresEmailVerification: false,
-        twoFactorRequired: false,
-      };
+      return emailAuthSucceeded(bundle);
     }),
 );
 
@@ -892,21 +860,15 @@ export const VerifyTwoFactorCommand = Command.make(
     args: Schema.Struct({
       code: Schema.String,
       pendingOAuthQuery: Schema.optional(Schema.String),
+      trustDevice: Schema.Boolean,
       useBackupCode: Schema.Boolean,
     }),
   },
-  ({ code, pendingOAuthQuery, useBackupCode }) =>
+  ({ code, pendingOAuthQuery, trustDevice, useBackupCode }) =>
     Effect.promise(async () => {
       const oauthQuery = pendingOAuthQuery?.trim() ?? "";
-      const result = useBackupCode
-        ? await verifyTwoFactorBackupCodeRemote(
-            code.trim(),
-            oauthQuery.length > 0 ? oauthQuery : undefined,
-          )
-        : await verifyTwoFactorTotpRemote(
-            code.trim(),
-            oauthQuery.length > 0 ? oauthQuery : undefined,
-          );
+      const verify = useBackupCode ? verifyTwoFactorBackupCodeRemote : verifyTwoFactorTotpRemote;
+      const result = await verify(code.trim(), { oauthQuery, trustDevice });
 
       if (!result.ok) {
         return {
@@ -1064,15 +1026,16 @@ export const SubmitOAuthConsentCommand = Command.make(
     args: Schema.Struct({
       accept: Schema.Boolean,
       oauthQuery: Schema.String,
+      workspaceId: Schema.String,
     }),
   },
-  ({ accept, oauthQuery }) =>
+  ({ accept, oauthQuery, workspaceId }) =>
     Effect.promise(async () => {
       const rawQuery =
         oauthQuery.trim().length > 0
           ? oauthQuery.trim()
           : (globalThis.window?.location?.search?.slice(1) ?? "");
-      const res = await submitOAuthConsentRemote(accept, rawQuery);
+      const res = await submitOAuthConsentRemote(accept, rawQuery, workspaceId);
 
       if (!res.ok) {
         return { accepted: accept, error: res.error, ok: false as const, redirected: false };
@@ -1363,15 +1326,15 @@ export const StartBillingCheckoutCommand = Command.make(
   {
     args: Schema.Struct({
       tier: Schema.Literals(["pro", "agency", "scale"]),
+      workspaceAddress: Schema.String,
       workspaceId: Schema.String,
-      workspaceSlug: Schema.String,
     }),
   },
-  ({ tier, workspaceId, workspaceSlug }) =>
+  ({ tier, workspaceAddress, workspaceId }) =>
     Effect.promise(async () => {
       const res = await startBillingCheckoutRemote(workspaceId, {
-        cancelUrl: appUrl(`/${workspaceSlug}/settings/billing?checkout=cancelled`),
-        successUrl: appUrl(`/${workspaceSlug}/settings/billing?checkout=success`),
+        cancelUrl: appUrl(`/${workspaceAddress}/settings/billing?checkout=cancelled`),
+        successUrl: appUrl(`/${workspaceAddress}/settings/billing?checkout=success`),
         tier,
       });
 
@@ -1391,15 +1354,15 @@ export const OpenBillingPortalCommand = Command.make(
   "OpenBillingPortal",
   {
     args: Schema.Struct({
+      workspaceAddress: Schema.String,
       workspaceId: Schema.String,
-      workspaceSlug: Schema.String,
     }),
   },
-  ({ workspaceId, workspaceSlug }) =>
+  ({ workspaceAddress, workspaceId }) =>
     Effect.promise(async () => {
       const res = await openBillingPortalRemote(
         workspaceId,
-        appUrl(`/${workspaceSlug}/settings/billing`),
+        appUrl(`/${workspaceAddress}/settings/billing`),
       );
 
       if (!res.ok) {
@@ -1495,11 +1458,13 @@ export const SavePostCommand = Command.make(
   {
     args: Schema.Struct({
       altTextByMediaId: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+      approvedRevision: Schema.optional(Schema.Int),
       connections: Schema.Array(SampleConnection),
       editingPostId: Schema.NullOr(Schema.String),
       existingTargetIdByKey: Schema.optional(Schema.Record(Schema.String, Schema.String)),
       firstComment: Schema.optional(Schema.String),
       instagramFormat: Schema.Literals(["feed", "reel", "story"]),
+      loadedSettings: Schema.optional(LoadedSettings),
       mediaIds: Schema.Array(Schema.String),
       mode: Schema.Literals(["draft", "review", "schedule"]),
       pendingPostId: Schema.optional(Schema.NullOr(Schema.String)),
@@ -1599,6 +1564,7 @@ export const ApproveAdChangeCommand = Command.make(
   {
     args: Schema.Struct({
       adAccountId: Schema.String,
+      expectedDailyBudgetCents: Schema.Finite,
       proposalId: Schema.String,
       workspaceId: Schema.String,
     }),
@@ -1620,7 +1586,13 @@ export const RejectAdChangeCommand = Command.make(
 
 export const RollbackAdChangeCommand = Command.make(
   "RollbackAdChange",
-  { args: Schema.Struct({ proposalId: Schema.String, workspaceId: Schema.String }) },
+  {
+    args: Schema.Struct({
+      adAccountId: Schema.String,
+      proposalId: Schema.String,
+      workspaceId: Schema.String,
+    }),
+  },
   (args) => Effect.promise(() => rollbackAdChangeRpc(args)),
 );
 
@@ -1792,16 +1764,15 @@ export const SubmitPublicReviewDecisionCommand = Command.make(
   {
     args: Schema.Struct({
       comment: Schema.NullOr(Schema.String),
+      contentDigest: Schema.String,
       decision: Schema.Literals(["approved", "changesRequested"]),
       postId: Schema.String,
       reviewerName: Schema.String,
       token: Schema.String,
     }),
   },
-  ({ comment, decision, postId, reviewerName, token }) =>
-    Effect.promise(() =>
-      submitPublicReviewDecisionRemote(token, { comment, decision, postId, reviewerName }),
-    ),
+  ({ token, ...decision }) =>
+    Effect.promise(() => submitPublicReviewDecisionRemote(token, decision)),
 );
 
 export const LoadPublicConnectCommand = Command.make(
@@ -1878,6 +1849,7 @@ export const ReviewPostCommand = Command.make(
       decision: Schema.Literals(["approved", "changesRequested"]),
       postId: Schema.String,
       reviewerName: Schema.String,
+      revision: Schema.Int,
       workspaceId: Schema.String,
     }),
   },

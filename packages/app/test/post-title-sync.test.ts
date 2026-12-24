@@ -911,7 +911,7 @@ describe("PR B: server-side post title sync across devices", () => {
             value: {
               commandId: "cmd_ok",
               commits: [{ stream: "post", version: 1 }],
-              reply: isCreate ? { postId: "post_retry_1" } : null,
+              reply: isCreate ? { postId: "post_retry_1" } : { revision: 1 },
               stream: "post",
               version: 1,
             },

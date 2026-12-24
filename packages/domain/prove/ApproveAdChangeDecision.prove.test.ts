@@ -1,7 +1,23 @@
 import * as Prove from "@alchemy.run/domain/Prove";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
+import { passesMonthlyCeiling } from "@peal/shared/Ads";
 import * as Effect from "effect/Effect";
+import {
+  budgetBaselineOver24h,
+  changesWaitingBefore,
+  dailyBudgetBefore,
+  exceeds24hBudgetChange,
+  isConfirmedBudget,
+  isOverlapping,
+  isSharedBudget,
+  reachedCampaignCreationLimit,
+  rememberBudgetChange,
+  rememberCampaignCreated,
+  reportConfirmedBudget,
+  spendsSharedBudget,
+  totalDailyBudgetWhile,
+} from "../src/ads/AdAccount.aggregate.ts";
 import { ApproveAdChangeDecision } from "../src/ads/AdChangeProposal.aggregate.ts";
 import { proofTimeoutMs } from "./proof.ts";
 
@@ -13,6 +29,23 @@ describe("ApproveAdChangeDecision formal SMT proofs (Prove)", () => {
     () =>
       Effect.gen(function* () {
         const report = yield* Prove.decisionReport(ApproveAdChangeDecision, {
+          // Whether a limit refuses an approval may go either way: the rules hold in both.
+          opaque: [
+            budgetBaselineOver24h,
+            changesWaitingBefore,
+            dailyBudgetBefore,
+            exceeds24hBudgetChange,
+            isConfirmedBudget,
+            isOverlapping,
+            isSharedBudget,
+            passesMonthlyCeiling,
+            reachedCampaignCreationLimit,
+            rememberBudgetChange,
+            rememberCampaignCreated,
+            reportConfirmedBudget,
+            spendsSharedBudget,
+            totalDailyBudgetWhile,
+          ],
           source: at("src/ads/AdChangeProposal.aggregate.ts"),
         });
 

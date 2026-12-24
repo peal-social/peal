@@ -15,6 +15,8 @@ import type {
 import {
   isLiveBrowserSession,
   LinkedInLoginKind,
+  OAuthConsentDetailsSchema,
+  OAuthGrantRemoteSchema,
   OAuthProvidersResponseSchema as OAuthProvidersModelSchema,
   setActiveBackendWorkspaceId,
   TikTokCreatorInfoSchema,
@@ -26,6 +28,13 @@ import {
   saveWorkspaceLocalMeta,
 } from "../../persistence/AppPersistence.ts";
 import { AppRoute } from "../../routes.ts";
+import {
+  ReviewPart,
+  ReviewTarget,
+  toReviewPart,
+  toReviewTarget,
+} from "../../state/ReviewContent.ts";
+import { resolveTargetAccountsForPlatform } from "../../state/TargetAccounts.ts";
 import type {
   SampleMediaAsset,
   SamplePost,
@@ -50,10 +59,12 @@ import { groupAppWorkspace } from "../../telemetry/PostHogClient.ts";
 import {
   HydrateWorkspaceCommand,
   LoadBrowserSessionCommand,
+  LoadPublicReviewCommand,
   LoadTikTokCreatorInfoCommand,
 } from "../AppCommands.ts";
 import {
   activeWorkspaceOf,
+  billingFlagsOf,
   derivePostTitle,
   isDemoRoute,
   isFilterableRoute,
@@ -116,11 +127,6 @@ const ToastItemSchema = Schema.Struct({
   tone: Schema.Literals(["success", "info", "warning", "danger"]),
 });
 
-const PublicReviewPartSchema = Schema.Struct({
-  mediaIds: Schema.Array(Schema.String),
-  text: Schema.String,
-});
-
 const NormalizedPublicReviewMediaSchema = Schema.Struct({
   altText: Schema.optional(Schema.String),
   contentType: Schema.optional(Schema.String),
@@ -131,18 +137,20 @@ const NormalizedPublicReviewMediaSchema = Schema.Struct({
 });
 
 const PublicReviewPostItemSchema = Schema.Struct({
+  contentDigest: Schema.optional(Schema.String),
   firstComment: Schema.optional(Schema.String),
   id: Schema.String,
   media: Schema.optional(Schema.Array(NormalizedPublicReviewMediaSchema)),
-  parts: Schema.optional(Schema.Array(PublicReviewPartSchema)),
+  parts: Schema.optional(Schema.Array(ReviewPart)),
   platforms: Schema.Array(SocialPlatform),
   scheduledAt: Schema.optional(Schema.NullOr(Schema.String)),
   scheduledAtLabel: Schema.String,
   targetFirstComments: Schema.optional(Schema.Array(TargetFirstComment)),
   targetIdByKey: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  targets: Schema.optional(Schema.Array(ReviewTarget)),
   text: Schema.String,
   title: Schema.String,
-  xOverrideParts: Schema.optional(Schema.Array(PublicReviewPartSchema)),
+  xOverrideParts: Schema.optional(Schema.Array(ReviewPart)),
   xOverrideText: Schema.optional(Schema.String),
   xReplyRemoved: Schema.optional(Schema.Boolean),
   xThreadFollowUpOverride: Schema.optional(Schema.String),
@@ -304,7 +312,12 @@ export const AppMessage = UiSchema.TaggedEnum({
   ChangedOnboardingWorkspaceName: { name: Schema.String },
   ChangedPlanTier: { tier: PlanTier },
   ConfirmedKeptAccounts: {},
-  KeptAccountsSaved: { error: Schema.NullOr(Schema.String), ok: Schema.Boolean },
+  KeptAccountsSaved: {
+    error: Schema.NullOr(Schema.String),
+    ok: Schema.Boolean,
+    tier: PlanTier,
+    workspaceId: Schema.String,
+  },
   ResumedConnections: { connectionIds: Schema.Array(Schema.String) },
   ToggledKeptAccount: { connectionId: Schema.String },
   ChangedPreviewPlatform: { platform: SocialPlatform },
@@ -422,6 +435,8 @@ export const AppMessage = UiSchema.TaggedEnum({
     authoritative: Schema.optional(Schema.Boolean),
     error: Schema.optional(Schema.NullOr(Schema.String)),
     notice: Schema.optional(Schema.NullOr(Schema.String)),
+    /** OAuth client whose app was just revoked or deleted, which also ended all its grants. */
+    revokedClientId: Schema.optional(Schema.String),
     state: Schema.Unknown,
     workspaceId: Schema.String,
   },
@@ -475,6 +490,20 @@ export const AppMessage = UiSchema.TaggedEnum({
     ok: Schema.Boolean,
     redirected: Schema.optional(Schema.Boolean),
   },
+  OAuthConsentDetailsLoaded: {
+    details: Schema.NullOr(OAuthConsentDetailsSchema),
+    error: Schema.NullOr(Schema.String),
+  },
+  OAuthGrantRevokeCompleted: {
+    error: Schema.NullOr(Schema.String),
+    grantId: Schema.String,
+    ok: Schema.Boolean,
+  },
+  OAuthGrantsLoaded: {
+    error: Schema.NullOr(Schema.String),
+    grants: Schema.Array(OAuthGrantRemoteSchema),
+    workspaceId: Schema.String,
+  },
   OpenedBillingPortal: {},
   OpenedBoostForPost: { postId: Schema.String },
   OpenedClientConnectPreview: {},
@@ -506,6 +535,8 @@ export const AppMessage = UiSchema.TaggedEnum({
     token: Schema.String,
   },
   PublicReviewDecisionCompleted: {
+    /** The post changed after the page was loaded, so the page has to load it again. */
+    contentChanged: Schema.optional(Schema.Boolean),
     error: Schema.NullOr(Schema.String),
     ok: Schema.Boolean,
     postId: Schema.String,
@@ -596,6 +627,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   RevokedConnectLink: { connectLinkId: Schema.String },
   RevokedInvitation: { invitationId: Schema.String },
   RevokedOAuthApp: { appId: Schema.String },
+  RevokedOAuthGrant: { grantId: Schema.String },
   RevokedReviewBatch: { reviewBatchId: Schema.String },
   RevokedSession: { sessionId: Schema.String },
   RolledBackAdProposal: { proposalId: Schema.String },
@@ -629,6 +661,7 @@ export const AppMessage = UiSchema.TaggedEnum({
     filename: Schema.String,
     scope: Schema.Literals(["workspace", "account"]),
   },
+  SelectedOAuthConsentWorkspace: { workspaceId: Schema.String },
   SelectedOnboardingRole: { role: Schema.Literals(["creator", "agency"]) },
   SelectedWorkspace: { workspaceId: Schema.String },
   SentTestWebhook: { webhookId: Schema.String },
@@ -684,6 +717,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   ToggledScimEnabled: { enabled: Schema.Boolean },
   ToggledTheme: {},
   ToggledTwoFactorBackupMode: {},
+  ToggledTwoFactorTrustDevice: {},
   ToggledUserMenu: {},
   ToggledWebhookActive: { webhookId: Schema.String },
   ToggledWebhookEvent: { eventName: Schema.String },
@@ -763,6 +797,7 @@ export const AppModel = Schema.Struct({
   authSubmitting: Schema.Boolean,
   authTwoFactorCode: Schema.String,
   authTwoFactorRequired: Schema.Boolean,
+  authTwoFactorTrustDevice: Schema.Boolean,
   authTwoFactorUseBackup: Schema.Boolean,
   blueskyAppPassword: Schema.String,
   blueskyIdentifier: Schema.String,
@@ -842,6 +877,16 @@ export const AppModel = Schema.Struct({
   newWorkspaceName: Schema.String,
   newWorkspaceSlug: Schema.String,
   nextSeq: Schema.Finite,
+  oauthConsentDetails: Schema.NullOr(OAuthConsentDetailsSchema),
+  oauthConsentWorkspaceId: Schema.String,
+  /** Connected apps on the open settings page. An empty workspace id means the person's own. */
+  oauthGrants: Schema.NullOr(
+    Schema.Struct({
+      error: Schema.NullOr(Schema.String),
+      grants: Schema.Array(OAuthGrantRemoteSchema),
+      workspaceId: Schema.String,
+    }),
+  ),
   oauthProviders: Schema.NullOr(OAuthProvidersModelSchema),
   onboardingRole: Schema.NullOr(Schema.Literals(["creator", "agency"])),
   onboardingWorkspaceName: Schema.String,
@@ -935,9 +980,18 @@ export const resetTikTokCreatorInfoPatch = {
   composerTikTokCreatorInfoStatus: "idle" as const,
 };
 
+/** The TikTok account the draft goes to, the first one when there are several. */
+const draftTikTokAccountId = (workspace: SampleWorkspace, draft: ComposerDraft): string | null =>
+  resolveTargetAccountsForPlatform(
+    "tiktok",
+    activeConnections(workspace),
+    draft.targetIdByKey,
+    draft.targetFirstComments,
+  ).accountIds[0] ?? null;
+
 /**
- * Resolves the active TikTok creator info strictly scoped to the active workspace's connected
- * TikTok account ID so creator settings can never leak across workspaces or accounts.
+ * Resolves the active TikTok creator info strictly scoped to the TikTok account the draft goes to,
+ * so creator settings can never leak across workspaces or accounts.
  */
 export const resolveActiveTikTokCreatorInfo = (
   model: {
@@ -947,9 +1001,9 @@ export const resolveActiveTikTokCreatorInfo = (
     readonly composerTikTokCreatorInfoStatus: "idle" | "loading" | "loaded" | "error";
   },
   workspace: SampleWorkspace,
+  draft: ComposerDraft,
 ) => {
-  const activeTikTokId =
-    activeConnections(workspace).find((c) => c.platform === "tiktok")?.id ?? null;
+  const activeTikTokId = draftTikTokAccountId(workspace, draft);
   if (activeTikTokId === null || model.composerTikTokCreatorInfoAccountId !== activeTikTokId) {
     return {
       creatorInfo: null,
@@ -983,17 +1037,17 @@ export const prepareTikTokCreatorInfoForDraft = (
     readonly isLiveOverride?: boolean;
   },
 ) => {
-  const tiktokConn = activeConnections(workspace).find((c) => c.platform === "tiktok");
+  const tiktokAccountId = draftTikTokAccountId(workspace, draft);
   const isLive = options?.isLiveOverride ?? isLiveMutating(model);
 
-  if (!draft.platforms.includes("tiktok") || tiktokConn === undefined || !isLive) {
+  if (!draft.platforms.includes("tiktok") || tiktokAccountId === null || !isLive) {
     return {
       cmd: null,
       patch: resetTikTokCreatorInfoPatch,
     };
   }
 
-  const sameAccount = model.composerTikTokCreatorInfoAccountId === tiktokConn.id;
+  const sameAccount = model.composerTikTokCreatorInfoAccountId === tiktokAccountId;
   if (
     options?.forceReload !== true &&
     sameAccount &&
@@ -1007,7 +1061,7 @@ export const prepareTikTokCreatorInfoForDraft = (
   }
 
   const cmd = LoadTikTokCreatorInfoCommand.make({
-    socialAccountId: tiktokConn.id,
+    socialAccountId: tiktokAccountId,
     workspaceId: workspace.id,
   }).pipe(
     Command.map((res) =>
@@ -1015,7 +1069,7 @@ export const prepareTikTokCreatorInfoForDraft = (
         creatorInfo: res.ok ? res.data.creatorInfo : null,
         error: res.ok ? null : res.error,
         ok: res.ok,
-        socialAccountId: tiktokConn.id,
+        socialAccountId: tiktokAccountId,
         workspaceId: workspace.id,
       }),
     ),
@@ -1025,7 +1079,7 @@ export const prepareTikTokCreatorInfoForDraft = (
     cmd,
     patch: {
       composerTikTokCreatorInfo: null,
-      composerTikTokCreatorInfoAccountId: tiktokConn.id,
+      composerTikTokCreatorInfoAccountId: tiktokAccountId,
       composerTikTokCreatorInfoError: null,
       composerTikTokCreatorInfoStatus: "loading" as const,
     },
@@ -1033,16 +1087,21 @@ export const prepareTikTokCreatorInfoForDraft = (
 };
 
 export const resolveMatchingActiveTikTokAccountId = (
-  model: { readonly isDemoMode: boolean; readonly snapshot: WorkspaceSnapshot },
+  model: {
+    readonly composerDraft: ComposerDraft;
+    readonly isDemoMode: boolean;
+    readonly snapshot: WorkspaceSnapshot;
+  },
   workspaceId: string,
   socialAccountId: string | undefined,
 ): string | null => {
   if (!isTargetWorkspaceActive(model, workspaceId)) {
     return null;
   }
-  const activeTikTokId =
-    activeConnections(activeWorkspaceOf(model.snapshot)).find((conn) => conn.platform === "tiktok")
-      ?.id ?? null;
+  const activeTikTokId = draftTikTokAccountId(
+    activeWorkspaceOf(model.snapshot),
+    model.composerDraft,
+  );
   if (
     activeTikTokId === null ||
     (socialAccountId !== undefined && socialAccountId !== activeTikTokId)
@@ -1127,7 +1186,16 @@ export const currentBrowserRelativePath = (route: AppRoute): string => {
   if (typeof globalThis.window !== "undefined") {
     const { pathname, search } = globalThis.window.location;
     if (isSafeRelativeRedirect(pathname)) {
-      return `${pathname}${search}`;
+      const params = new URLSearchParams(search);
+      if (!params.has("error")) {
+        return `${pathname}${search}`;
+      }
+
+      // The sign-in page already explains this error, so it must not come back after signing in.
+      params.delete("error");
+      const rest = params.toString();
+
+      return rest.length > 0 ? `${pathname}?${rest}` : pathname;
     }
   }
 
@@ -1210,6 +1278,50 @@ export const readBrowserSearchParams = (): URLSearchParams => {
   return new URLSearchParams(search);
 };
 
+const signInErrorMessages = new Map([
+  [
+    "INVALID_TOKEN",
+    "This confirmation link isn't valid. Create the account again with the same address and we'll mail you a new one.",
+  ],
+  [
+    "TOKEN_EXPIRED",
+    "This confirmation link has expired. Create the account again with the same address and we'll mail you a new one. If you already confirmed your address, sign in.",
+  ],
+  [
+    "account_not_linked",
+    "This sign-in method isn't connected to your account. Sign in another way, or confirm your email address first. If you need a new confirmation link, create the account again with the same address.",
+  ],
+  [
+    "email_changed_in_directory",
+    "Your address changed in your company's directory. Sign in with your earlier address.",
+  ],
+  [
+    "email_not_verified",
+    "Confirm your email address first, with the newest link we mailed you. After an hour, sign in again for a new one.",
+  ],
+  [
+    "email_outside_saml_domain",
+    "Your email address isn't on the domain your company verified for SAML sign-in.",
+  ],
+  [
+    "saml_response_too_large",
+    "Your company's sign-in sent more information about you than Peal accepts. Ask your administrator to send fewer groups or attributes to Peal.",
+  ],
+]);
+
+/** What a confirmation link or a sign-in provider sent back to the app in its address. */
+export const readSignInReply = (params: URLSearchParams) => ({
+  authError: signInErrorMessages.get(params.get("error") ?? "") ?? null,
+  authNotice:
+    params.get("confirm") === "email"
+      ? "Enter your password to confirm your email address. If you didn't choose one, create the account again with your own."
+      : null,
+});
+
+/** For a link that needs a password, opened while this browser is signed in to another account. */
+export const confirmWhileSignedInNotice = (signedInAs: string): string =>
+  `Your new address isn't confirmed yet, and you're signed in as ${signedInAs}. To confirm the new address, enter it here with its password. If you didn't choose a password, create the account again with your own.`;
+
 export const extractPendingOAuthQueryFromWindow = (): string => {
   const raw = (globalThis.window?.location?.search ?? "").replace(/^\?/u, "");
   if (raw.includes("response_type=") || raw.includes("client_id=") || raw.includes("sig=")) {
@@ -1263,11 +1375,9 @@ export const persistWorkspaceLocalMeta = (userId: string, workspace: SampleWorks
   }
 
   saveWorkspaceLocalMeta(userId, workspace.id, {
-    clientConnectLink: workspace.clientConnectLink,
     logoColor: workspace.logoColor,
     mediaAssets: [...workspace.mediaAssets],
     postMetaById,
-    reviewShareLink: workspace.reviewShareLink,
   });
 };
 
@@ -1297,14 +1407,17 @@ const mergeSingleMediaAsset = (
     return asset;
   }
 
+  const { altTextReplaces } = local;
   const altText =
-    local.altText.trim().length > 0 && local.altText !== local.filename
+    (altTextReplaces !== undefined || local.altText.trim().length > 0) &&
+    local.altText !== local.filename
       ? local.altText
       : asset.altText;
 
   return {
     ...asset,
     altText,
+    ...(altTextReplaces !== undefined ? { altTextReplaces } : {}),
     dimensions: resolveMergedDimensions(local.dimensions, asset.dimensions),
     durationLabel: local.durationLabel ?? asset.durationLabel,
     ...(local.durationMs !== undefined ? { durationMs: local.durationMs } : {}),
@@ -1508,6 +1621,7 @@ const applyLoadedCoreSections = (
       ...next,
       posts: mergeHydratedPostsList(existing, persisted, incoming),
       postsSynced: true,
+      ...(incoming.reviewMedia !== undefined ? { reviewMedia: incoming.reviewMedia } : {}),
     };
   }
   if (loaded.has("reviews") && incoming.reviewBatches !== undefined) {
@@ -1594,6 +1708,7 @@ const applyLoadedEnterpriseSections = (
   if (loaded.has("enterprise")) {
     return {
       ...next,
+      ...billingFlagsOf(incoming),
       apiKeys: incoming.apiKeys,
       auditLogs: incoming.auditLogs,
       developerLogs: incoming.developerLogs,
@@ -1629,18 +1744,10 @@ const mergeLoadedWorkspaceSections = (
 
   return {
     ...withAll,
-    clientConnectLink: firstNonEmptyString(
-      incoming.clientConnectLink,
-      base.clientConnectLink,
-      persisted?.clientConnectLink,
-    ),
+    clientConnectLink: firstNonEmptyString(incoming.clientConnectLink, base.clientConnectLink),
     logoColor: mergedLogoColor,
     ...mergeHydratedQueueSlots(existing, incoming),
-    reviewShareLink: firstNonEmptyString(
-      incoming.reviewShareLink,
-      base.reviewShareLink,
-      persisted?.reviewShareLink,
-    ),
+    reviewShareLink: firstNonEmptyString(incoming.reviewShareLink, base.reviewShareLink),
     ...(hasCoreLoaded ? { summaryOnly: false } : {}),
     ...mergeHydratedWebhooks(existing, incoming),
   };
@@ -1710,21 +1817,13 @@ export const mergeHydratedWorkspace = (
 
   return {
     ...incoming,
-    clientConnectLink: firstNonEmptyString(
-      incoming.clientConnectLink,
-      existing?.clientConnectLink,
-      persisted?.clientConnectLink,
-    ),
+    clientConnectLink: firstNonEmptyString(incoming.clientConnectLink, existing?.clientConnectLink),
     logoColor: mergedLogoColor,
     mediaAssets: [...mergeHydratedMediaAssets(existing, persisted, incoming)],
     posts: mergeHydratedPostsList(existing, persisted, incoming),
     ...(mergedPostsSynced !== undefined ? { postsSynced: mergedPostsSynced } : {}),
     ...mergeHydratedQueueSlots(existing, incoming),
-    reviewShareLink: firstNonEmptyString(
-      incoming.reviewShareLink,
-      existing?.reviewShareLink,
-      persisted?.reviewShareLink,
-    ),
+    reviewShareLink: firstNonEmptyString(incoming.reviewShareLink, existing?.reviewShareLink),
     ...mergeHydratedWebhooks(existing, incoming),
   };
 };
@@ -1776,6 +1875,7 @@ export const resetSessionStatePatch = (model: AppModel) => ({
   authSubmitting: false,
   authTwoFactorCode: "",
   authTwoFactorRequired: false,
+  authTwoFactorTrustDevice: false,
   authTwoFactorUseBackup: false,
   blueskyAppPassword: "",
   blueskyIdentifier: "",
@@ -1801,6 +1901,9 @@ export const resetSessionStatePatch = (model: AppModel) => ({
   newOAuthRedirectUri: "",
   newWorkspaceName: "",
   newWorkspaceSlug: "",
+  oauthConsentDetails: null,
+  oauthConsentWorkspaceId: "",
+  oauthGrants: null,
   onboardingWorkspaceName: "",
   pendingMfaBackupCodes: [],
   pendingMfaTotpUri: "",
@@ -1911,7 +2014,15 @@ const targetFirstCommentsEqual = (
   );
 };
 
+const altTextsEqual = (current: ComposerDraft, baseline: ComposerDraft): boolean =>
+  current.mediaIds.every(
+    (id) => current.altTextByMediaId?.[id] === baseline.altTextByMediaId?.[id],
+  );
+
 const isComposerPlatformOptionsDirty = (current: ComposerDraft, baseline: ComposerDraft): boolean =>
+  // Confirming a setting can give it to an account that had none, with the same value on screen.
+  JSON.stringify(current.loadedSettings ?? null) !==
+    JSON.stringify(baseline.loadedSettings ?? null) ||
   current.instagramFormat !== baseline.instagramFormat ||
   current.tiktokMode !== baseline.tiktokMode ||
   JSON.stringify(current.tiktokOptions ?? null) !==
@@ -1919,7 +2030,8 @@ const isComposerPlatformOptionsDirty = (current: ComposerDraft, baseline: Compos
   JSON.stringify(current.youtubeOptions ?? null) !==
     JSON.stringify(baseline.youtubeOptions ?? null);
 
-export const isComposerDraftDirty = (current: ComposerDraft, baseline: ComposerDraft): boolean =>
+/** True when something that gets published differs, whatever the date and time. */
+export const isComposerContentDirty = (current: ComposerDraft, baseline: ComposerDraft): boolean =>
   current.text !== baseline.text ||
   current.title !== baseline.title ||
   current.firstComment !== baseline.firstComment ||
@@ -1928,10 +2040,14 @@ export const isComposerDraftDirty = (current: ComposerDraft, baseline: ComposerD
   current.xOverrideText !== baseline.xOverrideText ||
   (current.xThreadFollowUpOverride ?? null) !== (baseline.xThreadFollowUpOverride ?? null) ||
   isComposerPlatformOptionsDirty(current, baseline) ||
-  (current.scheduledAt ?? null) !== (baseline.scheduledAt ?? null) ||
-  (current.scheduledAtLocal ?? "") !== (baseline.scheduledAtLocal ?? "") ||
   !arraysEqual(current.mediaIds, baseline.mediaIds) ||
+  !altTextsEqual(current, baseline) ||
   !arraysEqual(current.platforms, baseline.platforms);
+
+export const isComposerDraftDirty = (current: ComposerDraft, baseline: ComposerDraft): boolean =>
+  isComposerContentDirty(current, baseline) ||
+  (current.scheduledAt ?? null) !== (baseline.scheduledAt ?? null) ||
+  (current.scheduledAtLocal ?? "") !== (baseline.scheduledAtLocal ?? "");
 
 export const makeHydrateWorkspaceCmd = (
   model: { readonly serverBillingEnabled: boolean | null; readonly snapshot: WorkspaceSnapshot },
@@ -2063,20 +2179,23 @@ const extractPublicReviewTargetExtras = (
 
 const mapPublicReviewPostItem = (
   post: PublicReviewBatchPayload["posts"][number],
+  filesById: ReadonlyMap<string, MutableReviewMediaItem>,
   batchTimeZone?: string | null,
 ) => {
   const normalizedParts =
     post.parts !== undefined && post.parts.length > 0
-      ? post.parts.map((part) => ({
-          mediaIds: [...part.mediaIds],
-          text: part.text,
-        }))
+      ? post.parts.map(toReviewPart)
       : [{ mediaIds: [] as string[], text: post.previewText }];
   const primaryText = normalizedParts[0]?.text ?? post.previewText;
   const sharedSelfReply = normalizedParts[1]?.text ?? "";
   const media =
     post.media !== undefined && post.media.length > 0
-      ? { media: post.media.map(normalizePublicReviewMediaItem) }
+      ? {
+          media: post.media.map((item) => ({
+            ...filesById.get(item.id),
+            ...normalizePublicReviewMediaItem(item),
+          })),
+        }
       : {};
   const targets = post.targets ?? [];
   const resolvedTz = resolveTimeZoneName(post.timeZone ?? batchTimeZone);
@@ -2087,6 +2206,8 @@ const mapPublicReviewPostItem = (
 
   return {
     ...extractPublicReviewTargetExtras(targets, sharedSelfReply),
+    ...(post.contentDigest !== undefined ? { contentDigest: post.contentDigest } : {}),
+    ...(targets.length > 0 ? { targets: targets.map(toReviewTarget) } : {}),
     id: post.postId,
     ...media,
     parts: normalizedParts,
@@ -2098,14 +2219,40 @@ const mapPublicReviewPostItem = (
   };
 };
 
-export const mapPublicReviewPayload = (token: string, payload: PublicReviewBatchPayload) => ({
-  error: null as string | null,
-  ok: true,
-  posts: payload.posts.map((post) => mapPublicReviewPostItem(post, payload.timeZone)),
-  reviewBatchId: payload.reviewBatchId,
-  title: payload.title,
-  token,
-});
+export const mapPublicReviewPayload = (token: string, payload: PublicReviewBatchPayload) => {
+  // Alt text belongs to a post, so one post never shows what another says about the same file.
+  const filesById = new Map(
+    (payload.media ?? []).map(({ altText: _, ...file }) => [
+      file.id,
+      normalizePublicReviewMediaItem(file),
+    ]),
+  );
+
+  return {
+    error: null as string | null,
+    ok: true,
+    posts: payload.posts.map((post) => mapPublicReviewPostItem(post, filesById, payload.timeZone)),
+    reviewBatchId: payload.reviewBatchId,
+    title: payload.title,
+    token,
+  };
+};
+
+export const loadPublicReviewCmd = (token: string) =>
+  LoadPublicReviewCommand.make({ token }).pipe(
+    Command.map((res) =>
+      res.ok
+        ? AppMessage.PublicReviewLoaded(mapPublicReviewPayload(token, res.data))
+        : AppMessage.PublicReviewLoaded({
+            error: res.error,
+            ok: false,
+            posts: [],
+            reviewBatchId: "",
+            title: "Post Review",
+            token,
+          }),
+    ),
+  );
 
 export const mapPublicConnectPayload = (
   token: string,

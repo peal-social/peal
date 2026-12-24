@@ -10,8 +10,11 @@ import { SocialAdapterRegistry } from "../adapters/social/SocialAdapter.ts";
 import { AuthService } from "../auth/AuthService.ts";
 import { TokenVault, isPermanentVaultCredentialError } from "../auth/TokenVault.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
+import type { ScheduledJobRecord } from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { Mailer } from "../mail/Mailer.ts";
+import { takeOwnerMail } from "../mail/UserMail.ts";
+import { compositeKey } from "../shared/CompositeKey.ts";
 import { LiveVerificationPayloadSchema } from "./PostDispatchWorker.ts";
 import {
   catchAndWarnWorkerFailure,
@@ -88,7 +91,7 @@ const withLiveVerificationTargetLock = <A, E, R>(
 
 const handlePendingLiveVerification = (input: {
   readonly headers: Headers.Headers;
-  readonly job: { readonly attempts: number; readonly id: string; readonly maxAttempts: number };
+  readonly job: Pick<ScheduledJobRecord, "attempts" | "id" | "maxAttempts" | "workspaceId">;
   readonly peal: (typeof PealApi.Client)["Service"];
   readonly platform: string;
   readonly postId: PostId;
@@ -108,6 +111,7 @@ const handlePendingLiveVerification = (input: {
       );
       yield* input.store
         .failJob(
+          input.job.workspaceId,
           input.job.id,
           input.reason ?? `${input.platform} post is still processing`,
           nowMs + backoffMs,
@@ -145,7 +149,7 @@ const handlePendingLiveVerification = (input: {
           workspaceId: input.workspaceIdRaw,
         }),
       );
-    yield* input.store.completeJob(input.job.id, input.job.attempts).pipe(
+    yield* input.store.completeJob(input.job.workspaceId, input.job.id, input.job.attempts).pipe(
       catchAndWarnWorkerFailure({
         entityId: input.job.id,
         message: "Failed to complete liveVerification job after processing retries",
@@ -161,7 +165,7 @@ const handlePendingLiveVerification = (input: {
 const handleFailedLiveVerification = (input: {
   readonly failure: { readonly kind: string; readonly reason: string };
   readonly headers: Headers.Headers;
-  readonly job: { readonly attempts: number; readonly id: string; readonly maxAttempts: number };
+  readonly job: Pick<ScheduledJobRecord, "attempts" | "id" | "maxAttempts" | "workspaceId">;
   readonly peal: (typeof PealApi.Client)["Service"];
   readonly platform: string;
   readonly postId: PostId;
@@ -189,7 +193,13 @@ const handleFailedLiveVerification = (input: {
       const nowMs = yield* Clock.currentTimeMillis;
       const backoffMs = Math.min(60_000 * input.job.attempts, MAX_LIVE_VERIFICATION_BACKOFF_MS);
       yield* input.store
-        .failJob(input.job.id, input.failure.reason, nowMs + backoffMs, input.job.attempts)
+        .failJob(
+          input.job.workspaceId,
+          input.job.id,
+          input.failure.reason,
+          nowMs + backoffMs,
+          input.job.attempts,
+        )
         .pipe(
           catchAndWarnWorkerFailure({
             entityId: input.job.id,
@@ -221,7 +231,7 @@ const handleFailedLiveVerification = (input: {
           workspaceId: input.workspaceIdRaw,
         }),
       );
-    yield* input.store.completeJob(input.job.id, input.job.attempts).pipe(
+    yield* input.store.completeJob(input.job.workspaceId, input.job.id, input.job.attempts).pipe(
       catchAndWarnWorkerFailure({
         entityId: input.job.id,
         message: "Failed to complete liveVerification job",
@@ -332,7 +342,7 @@ export const runLiveVerificationOnce = (
             payload.externalPostId === undefined ||
             payload.socialAccountId === undefined
           ) {
-            yield* store.completeJob(job.id, job.attempts).pipe(
+            yield* store.completeJob(job.workspaceId, job.id, job.attempts).pipe(
               catchAndWarnWorkerFailure({
                 entityId: job.id,
                 message: "Failed to complete skipped liveVerification job",
@@ -363,15 +373,17 @@ export const runLiveVerificationOnce = (
                   60_000 * 2 ** Math.max(0, job.attempts - 1),
                   MAX_LIVE_VERIFICATION_BACKOFF_MS,
                 );
-                yield* store.failJob(job.id, reason, nowMs + backoffMs, job.attempts).pipe(
-                  catchAndWarnWorkerFailure({
-                    entityId: job.id,
-                    message: "Failed to reschedule liveVerification job after vault error",
-                    operation: "fail_job",
-                    worker: "live-verification",
-                    workspaceId: payload.workspaceId,
-                  }),
-                );
+                yield* store
+                  .failJob(job.workspaceId, job.id, reason, nowMs + backoffMs, job.attempts)
+                  .pipe(
+                    catchAndWarnWorkerFailure({
+                      entityId: job.id,
+                      message: "Failed to reschedule liveVerification job after vault error",
+                      operation: "fail_job",
+                      worker: "live-verification",
+                      workspaceId: payload.workspaceId,
+                    }),
+                  );
 
                 return;
               }
@@ -384,7 +396,7 @@ export const runLiveVerificationOnce = (
                 worker: "live-verification",
                 workspaceId: payload.workspaceId,
               });
-              yield* store.failJob(job.id, reason, null, job.attempts).pipe(
+              yield* store.failJob(job.workspaceId, job.id, reason, null, job.attempts).pipe(
                 catchAndWarnWorkerFailure({
                   entityId: job.id,
                   message: "Failed to mark exhausted liveVerification job as failed",
@@ -405,7 +417,7 @@ export const runLiveVerificationOnce = (
               worker: "live-verification",
               workspaceId: payload.workspaceId,
             });
-            yield* store.completeJob(job.id, job.attempts).pipe(
+            yield* store.completeJob(job.workspaceId, job.id, job.attempts).pipe(
               catchAndWarnWorkerFailure({
                 entityId: job.id,
                 message: "Failed to complete liveVerification job after vault error",
@@ -435,7 +447,7 @@ export const runLiveVerificationOnce = (
             }),
           );
           if (isCancelledOrTargetDropped(initialPostsView, payload.postId, payload.targetId)) {
-            yield* store.completeJob(job.id, job.attempts).pipe(
+            yield* store.completeJob(job.workspaceId, job.id, job.attempts).pipe(
               catchAndWarnWorkerFailure({
                 entityId: job.id,
                 message: "Failed to complete skipped liveVerification job",
@@ -502,7 +514,7 @@ export const runLiveVerificationOnce = (
                 }),
               );
               if (isCancelledOrTargetDropped(latestPostsView, payload.postId, payload.targetId)) {
-                yield* store.completeJob(job.id, job.attempts).pipe(
+                yield* store.completeJob(job.workspaceId, job.id, job.attempts).pipe(
                   catchAndWarnWorkerFailure({
                     entityId: job.id,
                     message: "Failed to complete skipped liveVerification job",
@@ -574,7 +586,7 @@ export const runLiveVerificationOnce = (
                 });
               }
 
-              yield* store.completeJob(job.id, job.attempts).pipe(
+              yield* store.completeJob(job.workspaceId, job.id, job.attempts).pipe(
                 catchAndWarnWorkerFailure({
                   entityId: job.id,
                   message: "Failed to complete liveVerification job",
@@ -638,29 +650,46 @@ export const runLiveVerificationOnce = (
           yield* Effect.forEach(
             owners,
             (to) =>
-              mailer
-                .send({
+              Effect.gen(function* () {
+                const allowed = yield* takeOwnerMail({
+                  billingEnabled: config.billingEnabled,
+                  sort: "post",
+                  store,
+                  to,
+                  workspaceId: payload.workspaceId,
+                });
+                if (!allowed) {
+                  return;
+                }
+
+                yield* mailer.send({
                   email: {
-                    failureReason: restrictedAlertReason,
+                    failures: [
+                      { failureReason: restrictedAlertReason, platform, unconfirmed: true },
+                    ],
                     kind: "postPublishFailed",
-                    platform,
                     postPreview: `Live verification flagged ${externalPostId}`,
                     postUrl,
-                    unconfirmed: true,
                     workspaceName: payload.workspaceId,
                   },
-                  idempotencyKey: `live-verify-restricted-${payload.postId}-${payload.targetId}-${to}`,
+                  idempotencyKey: compositeKey(
+                    "live-verify-restricted",
+                    payload.workspaceId,
+                    payload.postId,
+                    payload.targetId,
+                    to,
+                  ),
                   to,
-                })
-                .pipe(
-                  catchAndWarnWorkerFailure({
-                    entityId: payload.targetId,
-                    message: "Failed to send live verification alert email",
-                    operation: "send_live_verification_email",
-                    worker: "live-verification",
-                    workspaceId: payload.workspaceId,
-                  }),
-                ),
+                });
+              }).pipe(
+                catchAndWarnWorkerFailure({
+                  entityId: payload.targetId,
+                  message: "Failed to send live verification alert email",
+                  operation: "send_live_verification_email",
+                  worker: "live-verification",
+                  workspaceId: payload.workspaceId,
+                }),
+              ),
             { concurrency: 4, discard: true },
           );
         }).pipe(

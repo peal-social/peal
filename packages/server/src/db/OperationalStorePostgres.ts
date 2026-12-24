@@ -5,20 +5,23 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { SqlClient } from "effect/sql/SqlClient";
-import type * as SqlError from "effect/sql/SqlError";
+import * as SqlError from "effect/sql/SqlError";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import type { Fragment } from "effect/sql/Statement";
+import { BLUESKY_ENTRYWAY_ORIGIN, BLUESKY_HOSTED_PDS_SUFFIX } from "../shared/BlueskyServers.ts";
 import {
   isPlanTier,
   isWorkspaceRole,
   mapWorkspaceBillingSnapshot,
   toMs,
 } from "../shared/ServerHelpers.ts";
+import { redactDeveloperLogUrls } from "./DeveloperLogRedaction.ts";
 import { ensureOperationalTables } from "./OperationalStoreDdl.ts";
 import type {
   ApiKeyAuthContextRecord,
   AuditEventRecord,
   ByoXAppRecord,
+  ConnectTokenOutcome,
   DeveloperLogRecord,
   EncryptedOAuthTokenRecord,
   EnterpriseOAuthAppRecord,
@@ -38,14 +41,20 @@ import type {
   WorkspaceMembershipRecord,
 } from "./OperationalStoreTypes.ts";
 import {
+  CONNECT_SESSION_CLAIM_MS,
   DEFAULT_JOB_LEASE_MS,
   FINAL_ATTEMPT_LEASE_EXPIRED_ERROR,
+  UNLIMITED_JOB_SHARE,
+  foreignJobIdError,
   OperationalStore,
   OperationalStoreError,
   decodeApiScopes,
   decodeStringArrayOption,
   encodeStringArrayEffect,
   evaluateUserDeletionSafety,
+  utcDayStartMs,
+  JOB_ROUND_DELAY_MS,
+  LASTING_JOB_KINDS,
 } from "./OperationalStoreTypes.ts";
 import {
   PLATFORM_STORE_TABLE_COUNT,
@@ -70,7 +79,8 @@ const isScheduledJobKind = (value: string): value is ScheduledJobKind =>
   value === "liveVerification" ||
   value === "webhookDelivery" ||
   value === "erasure" ||
-  value === "userCleanup";
+  value === "userCleanup" ||
+  value === "mediaDeletion";
 
 const isScheduledJobStatus = (value: string): value is ScheduledJobStatus =>
   value === "pending" || value === "running" || value === "completed" || value === "failed";
@@ -84,6 +94,12 @@ const FingerprintRowSchema = Schema.Struct({ fingerprint: Schema.String });
 const EmailRowSchema = Schema.Struct({ email: Schema.String });
 const IdRowSchema = Schema.Struct({ id: Schema.String });
 const AccountRefIdRowSchema = Schema.Struct({ account_ref_id: Schema.String });
+/** Rolls the transaction back when one of the allowances is used up. */
+class MailAllowanceSpent extends Schema.TaggedError<
+  MailAllowanceSpent,
+  { readonly brand: unique symbol }
+>()("MailAllowanceSpent", {}) {}
+
 const TokenHashRowSchema = Schema.Struct({ token_hash: Schema.String });
 
 const ScheduledJobRowSchema = Schema.Struct({
@@ -155,6 +171,11 @@ const MembershipRowSchema = Schema.Struct({
   workspace_id: Schema.String,
 });
 
+const SavedMemberProfileRowSchema = Schema.Struct({
+  added: Schema.Boolean,
+  role: Schema.String,
+});
+
 const SamlRowSchema = Schema.Struct({
   acs_url: Schema.String,
   certificate: Schema.String,
@@ -201,6 +222,7 @@ const OAuthStateRowSchema = Schema.Struct({
   code_verifier: Schema.String,
   connect_token_hash: Schema.NullOr(Schema.String),
   expires_at: PgTimestampSchema,
+  initiated_by_user_id: Schema.NullOr(Schema.String),
   kind: Schema.String,
   provider: Schema.String,
   redirect_after: Schema.String,
@@ -357,6 +379,26 @@ const mapScimRow = (row: typeof ScimRowSchema.Type): EnterpriseScimRecord => ({
   workspaceId: row.workspace_id,
 });
 
+const mapAuditEventRow = (row: typeof AuditEventRowSchema.Type): AuditEventRecord => ({
+  action: row.action,
+  actorId: row.actor_id,
+  actorKind: row.actor_kind === "agent" || row.actor_kind === "system" ? row.actor_kind : "human",
+  actorLabel: row.actor_label,
+  category:
+    row.category === "ads" ||
+    row.category === "auth" ||
+    row.category === "keys" ||
+    row.category === "connections"
+      ? row.category
+      : "workspace",
+  createdAtIso: toIso(row.created_at),
+  id: row.id,
+  ipAddress: row.ip_address,
+  metadataJson: row.metadata_json,
+  targetId: row.target_id,
+  workspaceId: row.workspace_id,
+});
+
 const mapTokenRow = (row: typeof EncryptedTokenRowSchema.Type): EncryptedOAuthTokenRecord => ({
   accessTokenCiphertext: row.access_token_ciphertext,
   accountKind: row.account_kind === "ad" ? "ad" : "social",
@@ -391,6 +433,7 @@ const mapOAuthStateRow = (
     codeVerifier: row.code_verifier,
     connectTokenHash: row.connect_token_hash,
     expiresAtMs,
+    initiatedByUserId: row.initiated_by_user_id,
     kind: row.kind === "ad" ? "ad" : "social",
     provider: row.provider,
     redirectAfter: row.redirect_after,
@@ -563,6 +606,26 @@ export const OperationalStorePostgres: Layer.Layer<
       )`;
     };
 
+    /** Who a workspace shares its part of the job slots with, as `getShareHolder` describes. */
+    const shareHolderOf = (workspaceId: Fragment) => sql`COALESCE(
+      (
+        SELECT 'user:' || f.user_id
+        FROM peal_workspace_billing b
+        INNER JOIN peal_workspace_memberships f
+          ON f.workspace_id = b.workspace_id AND f.role = 'owner'
+        WHERE b.workspace_id = ${workspaceId} AND b.billing_enabled AND b.tier = 'free'
+        ORDER BY f.created_at ASC, f.user_id ASC
+        LIMIT 1
+      ),
+      ${workspaceId}
+    )`;
+
+    const getShareHolderQuery = SqlSchema.findOneOption({
+      Request: Schema.String,
+      Result: Schema.Struct({ holder: Schema.String }),
+      execute: (workspaceId) => sql`SELECT ${shareHolderOf(sql`${workspaceId}::text`)} AS holder`,
+    });
+
     const resolveApiKeyAuthContextQuery = SqlSchema.findOneOption({
       Request: Schema.String,
       Result: ApiKeyAuthContextRowSchema,
@@ -640,29 +703,125 @@ export const OperationalStorePostgres: Layer.Layer<
         `,
     });
 
+    const isDueJob = sql`
+      (
+        (job.status = 'pending' AND job.run_at <= now())
+        OR (
+          job.status = 'running'
+          AND job.lease_expires_at IS NOT NULL
+          AND job.lease_expires_at <= now()
+          AND job.attempts < job.max_attempts
+        )
+      )
+    `;
+
     const claimDueJobsQuery = SqlSchema.findAll({
-      Request: Schema.Struct({ kind: Schema.String, leaseMs: Schema.Finite, limit: Schema.Finite }),
+      Request: Schema.Struct({
+        independentServers: Schema.Int,
+        kind: Schema.String,
+        leaseMs: Schema.Finite,
+        limit: Schema.Finite,
+        perWorkspace: Schema.Int,
+      }),
       Result: ScheduledJobRowSchema,
       execute: (req) =>
         sql`
-          UPDATE peal_scheduled_jobs
+          WITH running AS (
+            SELECT workspace_id, COUNT(*)::int AS jobs
+            FROM peal_scheduled_jobs
+            WHERE kind = ${req.kind} AND status = 'running' AND lease_expires_at > now()
+            GROUP BY workspace_id
+          ),
+          recent AS (
+            SELECT workspace_id, served_at
+            FROM peal_job_turns
+            WHERE kind = ${req.kind} AND served_at > now() - interval '1 hour'
+          ),
+          holders AS MATERIALIZED (
+            SELECT active.workspace_id, ${shareHolderOf(sql`active.workspace_id`)} AS holder
+            FROM (
+              SELECT job.workspace_id
+              FROM peal_scheduled_jobs job
+              WHERE job.kind = ${req.kind} AND ${isDueJob}
+              UNION SELECT workspace_id FROM running
+              UNION SELECT workspace_id FROM recent
+            ) active
+          ),
+          holder_turns AS (
+            SELECT
+              holders.holder,
+              COALESCE(SUM(running.jobs), 0) AS running_jobs,
+              MAX(recent.served_at) AS served_at
+            FROM holders
+            LEFT JOIN running ON running.workspace_id = holders.workspace_id
+            LEFT JOIN recent ON recent.workspace_id = holders.workspace_id
+            GROUP BY holders.holder
+          ),
+          independent AS (
+            SELECT DISTINCT workspace_id
+            FROM peal_oauth_tokens
+            WHERE service_url <> ${BLUESKY_ENTRYWAY_ORIGIN}
+              AND service_url NOT LIKE ${`https://%${BLUESKY_HOSTED_PDS_SUFFIX}`}
+          ),
+          turns AS (
+            SELECT
+              job.id,
+              GREATEST(job.run_at, job.created_at) AS due_since,
+              holder_turns.served_at,
+              independent.workspace_id IS NOT NULL AS is_independent,
+              holder_turns.running_jobs
+                + ROW_NUMBER() OVER (PARTITION BY holders.holder ORDER BY job.run_at, job.id) AS turn
+            FROM peal_scheduled_jobs job
+            JOIN holders ON holders.workspace_id = job.workspace_id
+            JOIN holder_turns ON holder_turns.holder = holders.holder
+            LEFT JOIN independent ON independent.workspace_id = job.workspace_id
+            WHERE job.kind = ${req.kind} AND ${isDueJob}
+          ),
+          shared AS (
+            SELECT
+              id,
+              turn,
+              served_at,
+              due_since,
+              is_independent,
+              ROW_NUMBER() OVER (
+                PARTITION BY is_independent
+                ORDER BY turn, served_at NULLS FIRST, due_since, id
+              ) AS place
+            FROM turns
+            WHERE turn <= ${req.perWorkspace}
+          ),
+          picked AS (
+            SELECT job.id, job.workspace_id
+            FROM peal_scheduled_jobs job
+            JOIN shared ON shared.id = job.id
+            WHERE ${isDueJob}
+              AND (
+                NOT shared.is_independent
+                OR shared.place + (
+                  SELECT COALESCE(SUM(running.jobs), 0)
+                  FROM running
+                  JOIN independent ON independent.workspace_id = running.workspace_id
+                ) <= ${req.independentServers}
+              )
+            ORDER BY shared.turn, shared.served_at NULLS FIRST, shared.due_since, job.id
+            LIMIT ${req.limit}
+            FOR UPDATE OF job SKIP LOCKED
+          ),
+          served AS (
+            INSERT INTO peal_job_turns (kind, workspace_id, served_at)
+            SELECT DISTINCT ${req.kind}, workspace_id, now() FROM picked ORDER BY workspace_id
+            ON CONFLICT (kind, workspace_id) DO UPDATE SET served_at = excluded.served_at
+          )
+          UPDATE peal_scheduled_jobs job
           SET
             status = 'running',
             attempts = attempts + 1,
             lease_expires_at = now() + (${req.leaseMs} * interval '1 millisecond'),
             updated_at = now()
-          WHERE id IN (
-            SELECT id FROM peal_scheduled_jobs
-            WHERE kind = ${req.kind}
-              AND (
-                (status = 'pending' AND run_at <= now())
-                OR (status = 'running' AND lease_expires_at IS NOT NULL AND lease_expires_at <= now() AND attempts < max_attempts)
-              )
-            ORDER BY run_at ASC
-            LIMIT ${req.limit}
-            FOR UPDATE SKIP LOCKED
-          )
-          RETURNING *
+          FROM picked
+          WHERE job.id = picked.id
+          RETURNING job.*
         `,
     });
 
@@ -691,6 +850,18 @@ export const OperationalStorePostgres: Layer.Layer<
         `,
     });
 
+    const isLastingJob = sql.in("kind", LASTING_JOB_KINDS);
+    const settleExpiredFinalAttempt = sql`
+      status = CASE WHEN ${isLastingJob} THEN 'pending' ELSE 'failed' END,
+      attempts = CASE WHEN ${isLastingJob} THEN 0 ELSE attempts END,
+      run_at = CASE
+        WHEN ${isLastingJob} THEN now() + (${JOB_ROUND_DELAY_MS} * interval '1 millisecond')
+        ELSE run_at
+      END,
+      lease_expires_at = NULL,
+      last_error = COALESCE(last_error, ${FINAL_ATTEMPT_LEASE_EXPIRED_ERROR})
+    `;
+
     const reapExpiredFinalAttemptJobsQuery = SqlSchema.findAll({
       Request: Schema.Struct({ kind: Schema.String, limit: Schema.Finite }),
       Result: ScheduledJobRowSchema,
@@ -698,9 +869,7 @@ export const OperationalStorePostgres: Layer.Layer<
         sql`
           UPDATE peal_scheduled_jobs
           SET
-            status = 'failed',
-            lease_expires_at = NULL,
-            last_error = COALESCE(last_error, ${FINAL_ATTEMPT_LEASE_EXPIRED_ERROR}),
+            ${settleExpiredFinalAttempt},
             updated_at = now()
           WHERE id IN (
             SELECT id FROM peal_scheduled_jobs
@@ -760,7 +929,9 @@ export const OperationalStorePostgres: Layer.Layer<
       execute: (req) =>
         sql`
           SELECT * FROM peal_media_assets
-          WHERE workspace_id = ${req.workspaceId} AND media_asset_id = ${req.mediaAssetId}
+          WHERE workspace_id = ${req.workspaceId}
+            AND media_asset_id = ${req.mediaAssetId}
+            AND deleted_at IS NULL
           LIMIT 1
         `,
     });
@@ -771,7 +942,7 @@ export const OperationalStorePostgres: Layer.Layer<
       execute: (req) =>
         sql`
           SELECT * FROM peal_media_assets
-          WHERE workspace_id = ${req.workspaceId}
+          WHERE workspace_id = ${req.workspaceId} AND deleted_at IS NULL
           ORDER BY created_at DESC
           LIMIT ${req.limit}
         `,
@@ -887,16 +1058,11 @@ export const OperationalStorePostgres: Layer.Layer<
       `,
     });
 
-    const insertStripeEventQuery = SqlSchema.findAll({
+    const findStripeEventQuery = SqlSchema.findAll({
       Request: Schema.String,
       Result: EventIdRowSchema,
       execute: (eventId) =>
-        sql`
-          INSERT INTO peal_stripe_events (event_id)
-          VALUES (${eventId})
-          ON CONFLICT (event_id) DO NOTHING
-          RETURNING event_id
-        `,
+        sql`SELECT event_id FROM peal_stripe_events WHERE event_id = ${eventId}`,
     });
 
     const upsertTokenAlertQuery = SqlSchema.findAll({
@@ -987,6 +1153,19 @@ export const OperationalStorePostgres: Layer.Layer<
         `,
     });
 
+    // Repeats the terms of idx_peal_audit_events_deauthorized, or PostgreSQL can't use it.
+    const listDeauthorizationsQuery = SqlSchema.findAll({
+      Request: Schema.Struct({ action: Schema.String, asidHash: Schema.String }),
+      Result: AuditEventRowSchema,
+      execute: (req) =>
+        sql`
+          SELECT * FROM peal_audit_events
+          WHERE action IN ('compliance.meta.deauthorized', 'compliance.threads.deauthorized')
+            AND substring(metadata_json FROM '"asidHash":"([^"]+)"') = ${req.asidHash}
+            AND action = ${req.action}
+        `,
+    });
+
     const listDeveloperLogsQuery = SqlSchema.findAll({
       Request: Schema.Struct({ limit: Schema.Finite, workspaceId: Schema.String }),
       Result: DeveloperLogRowSchema,
@@ -1012,7 +1191,12 @@ export const OperationalStorePostgres: Layer.Layer<
     const listMembershipsForUserQuery = SqlSchema.findAll({
       Request: Schema.String,
       Result: MembershipRowSchema,
-      execute: (userId) => sql`SELECT * FROM peal_workspace_memberships WHERE user_id = ${userId}`,
+      execute: (userId) =>
+        sql`
+          SELECT * FROM peal_workspace_memberships
+          WHERE user_id = ${userId}
+          ORDER BY created_at ASC, workspace_id ASC
+        `,
     });
 
     const listUserWorkspaceIdsQuery = SqlSchema.findAll({
@@ -1074,6 +1258,29 @@ export const OperationalStorePostgres: Layer.Layer<
         sql`SELECT * FROM peal_workspace_memberships WHERE workspace_id = ${workspaceId}`,
     });
 
+    const saveMemberProfileQuery = SqlSchema.findOne({
+      Request: Schema.Struct({
+        email: Schema.String,
+        mfaEnabled: Schema.Boolean,
+        name: Schema.String,
+        role: Schema.String,
+        userId: Schema.String,
+        workspaceId: Schema.String,
+      }),
+      Result: SavedMemberProfileRowSchema,
+      // A row written by this statement has no `xmax`; one it updated carries its own lock.
+      execute: (record) =>
+        sql`
+          INSERT INTO peal_workspace_memberships (workspace_id, user_id, role, email, name, mfa_enabled, updated_at)
+          VALUES (${record.workspaceId}, ${record.userId}, ${record.role}, ${record.email}, ${record.name}, ${record.mfaEnabled}, now())
+          ON CONFLICT (workspace_id, user_id) DO UPDATE SET
+            email = excluded.email,
+            name = excluded.name,
+            updated_at = now()
+          RETURNING role, (xmax = 0) AS added
+        `,
+    });
+
     const listWorkspaceTokensQuery = SqlSchema.findAll({
       Request: Schema.Struct({
         accountKind: Schema.optional(Schema.Literals(["ad", "social"])),
@@ -1085,6 +1292,39 @@ export const OperationalStorePostgres: Layer.Layer<
           SELECT * FROM peal_oauth_tokens
           WHERE workspace_id = ${req.workspaceId}
           ${req.accountKind !== undefined ? sql`AND account_kind = ${req.accountKind}` : sql``}
+        `,
+    });
+
+    const takeMailAllowanceQuery = SqlSchema.findOneOption({
+      Request: Schema.Struct({
+        dayStartIso: Schema.String,
+        key: Schema.String,
+        limit: Schema.Finite,
+      }),
+      Result: Schema.Struct({ sent: Schema.Finite }),
+      execute: (req) =>
+        sql`
+          INSERT INTO peal_mail_allowances (allowance_key, day_start, sent)
+          SELECT ${req.key}, ${req.dayStartIso}::timestamptz, 1
+          WHERE ${req.limit}::int >= 1
+          ON CONFLICT (allowance_key, day_start) DO UPDATE SET
+            sent = peal_mail_allowances.sent + 1
+          WHERE peal_mail_allowances.sent < ${req.limit}::int
+          RETURNING sent
+        `,
+    });
+
+    const pruneMailAllowancesQuery = SqlSchema.findOneOption({
+      Request: Schema.String,
+      Result: Schema.Struct({ deleted_count: Schema.Finite }),
+      execute: (beforeIso) =>
+        sql`
+          WITH deleted AS (
+            DELETE FROM peal_mail_allowances
+            WHERE day_start < ${beforeIso}::timestamptz
+            RETURNING allowance_key
+          )
+          SELECT count(*)::int AS deleted_count FROM deleted
         `,
     });
 
@@ -1218,10 +1458,30 @@ export const OperationalStorePostgres: Layer.Layer<
             prefix = excluded.prefix,
             secret_hash = excluded.secret_hash,
             scopes_json = excluded.scopes_json,
-            revoked = excluded.revoked,
+            revoked = peal_api_keys.revoked OR excluded.revoked,
             last_used_at = COALESCE(excluded.last_used_at, peal_api_keys.last_used_at)
           WHERE peal_api_keys.workspace_id = excluded.workspace_id
           RETURNING id
+        `,
+    });
+
+    const findConnectedTokenQuery = SqlSchema.findOneOption({
+      Request: Schema.Struct({
+        accountKind: Schema.String,
+        externalAccountId: Schema.String,
+        platform: Schema.String,
+        workspaceId: Schema.String,
+      }),
+      Result: EncryptedTokenRowSchema,
+      execute: (req) =>
+        sql`
+          SELECT * FROM peal_oauth_tokens
+          WHERE workspace_id = ${req.workspaceId}
+            AND account_kind = ${req.accountKind}
+            AND platform = ${req.platform}
+            AND external_account_id = ${req.externalAccountId}
+          ORDER BY created_at
+          LIMIT 1
         `,
     });
 
@@ -1280,6 +1540,115 @@ export const OperationalStorePostgres: Layer.Layer<
         `,
     });
 
+    const replaceEncryptedTokenQuery = SqlSchema.findAll({
+      Request: Schema.Struct({
+        accessTokenCiphertext: Schema.String,
+        accountRefId: Schema.String,
+        currency: Schema.NullOr(Schema.String),
+        expectedAccessTokenCiphertext: Schema.NullOr(Schema.String),
+        expiresAtIso: Schema.NullOr(Schema.String),
+        externalAccountId: Schema.String,
+        handle: Schema.String,
+        loginCustomerId: Schema.NullOr(Schema.String),
+        oauthClientId: Schema.NullOr(Schema.String),
+        providerUserId: Schema.NullOr(Schema.String),
+        refreshTokenCiphertext: Schema.NullOr(Schema.String),
+        scopes: Schema.String,
+        serviceUrl: Schema.NullOr(Schema.String),
+        workspaceId: Schema.String,
+      }),
+      Result: AccountRefIdRowSchema,
+      execute: (record) =>
+        sql`
+          UPDATE peal_oauth_tokens
+          SET external_account_id = ${record.externalAccountId},
+              provider_user_id = COALESCE(${record.providerUserId}, provider_user_id),
+              handle = ${record.handle},
+              access_token_ciphertext = ${record.accessTokenCiphertext},
+              refresh_token_ciphertext = ${record.refreshTokenCiphertext},
+              service_url = ${record.serviceUrl},
+              login_customer_id = ${record.loginCustomerId},
+              currency = COALESCE(${record.currency}, currency),
+              oauth_client_id = COALESCE(${record.oauthClientId}, oauth_client_id),
+              scopes = ${record.scopes},
+              expires_at = ${record.expiresAtIso}::timestamptz,
+              updated_at = now()
+          WHERE account_ref_id = ${record.accountRefId}
+            AND workspace_id = ${record.workspaceId}
+            AND (
+              ${record.expectedAccessTokenCiphertext}::text IS NULL
+              OR access_token_ciphertext = ${record.expectedAccessTokenCiphertext}
+            )
+          RETURNING account_ref_id
+        `,
+    });
+
+    /** Held until the transaction ends, so accounts are counted and added one at a time. */
+    const lockWorkspaceAccounts = (workspaceId: string, accountKind: "ad" | "social") => sql`
+      SELECT pg_advisory_xact_lock(
+        hashtextextended(${`peal_connect_account:${workspaceId}:${accountKind}`}, 0)
+      )
+    `;
+
+    const isAccountLimitReached = (
+      workspaceId: string,
+      accountKind: "ad" | "social",
+      maxAccounts: number | null,
+    ) =>
+      maxAccounts === null
+        ? Effect.succeed(false)
+        : countWorkspaceTokensQuery({ accountKind, workspaceId }).pipe(
+            Effect.map(
+              (counted) => (Option.isSome(counted) ? Number(counted.value.cnt) : 0) >= maxAccounts,
+            ),
+          );
+
+    const claimConnectSessionQuery = SqlSchema.findAll({
+      Request: Schema.Struct({
+        lapsedIso: Schema.String,
+        nowIso: Schema.String,
+        tokenHash: Schema.String,
+      }),
+      Result: TokenHashRowSchema,
+      execute: (req) =>
+        sql`
+          UPDATE peal_visitor_tokens
+          SET claimed_at = ${req.nowIso}::timestamptz
+          WHERE token_hash = ${req.tokenHash}
+            AND kind = 'connect'
+            AND revoked = false
+            AND (claimed_at IS NULL OR claimed_at <= ${req.lapsedIso}::timestamptz)
+            AND expires_at > ${req.nowIso}::timestamptz
+          RETURNING token_hash
+        `,
+    });
+
+    const upsertEncryptedToken = Effect.fn(function* (record: EncryptedOAuthTokenRecord) {
+      const rows = yield* upsertEncryptedTokenQuery({
+        accessTokenCiphertext: record.accessTokenCiphertext,
+        accountKind: record.accountKind,
+        accountRefId: record.accountRefId,
+        currency: record.currency ?? null,
+        expiresAtIso: record.expiresAtMs !== null ? isoFromMs(record.expiresAtMs) : null,
+        externalAccountId: record.externalAccountId,
+        handle: record.handle,
+        loginCustomerId: record.loginCustomerId,
+        oauthClientId: record.oauthClientId ?? null,
+        platform: record.platform,
+        providerUserId: record.providerUserId ?? null,
+        refreshTokenCiphertext: record.refreshTokenCiphertext,
+        scopes: record.scopes,
+        serviceUrl: record.serviceUrl,
+        workspaceId: record.workspaceId,
+        xAnalyticsOptIn: record.xAnalyticsOptIn,
+      });
+      if (rows.length === 0) {
+        return yield* new OperationalStoreError({
+          reason: `OAuth token "${record.accountRefId}" belongs to another workspace`,
+        });
+      }
+    });
+
     const upsertVisitorTokenQuery = SqlSchema.findAll({
       Request: Schema.Struct({
         expiresAtIso: Schema.String,
@@ -1302,7 +1671,7 @@ export const OperationalStorePostgres: Layer.Layer<
           )
           ON CONFLICT (token_hash) DO UPDATE SET
             metadata_json = excluded.metadata_json,
-            revoked = excluded.revoked,
+            revoked = peal_visitor_tokens.revoked OR excluded.revoked,
             expires_at = excluded.expires_at
           WHERE peal_visitor_tokens.workspace_id = excluded.workspace_id
           RETURNING token_hash
@@ -1327,17 +1696,102 @@ export const OperationalStorePostgres: Layer.Layer<
             url = excluded.url,
             secret_ciphertext = excluded.secret_ciphertext,
             events_json = excluded.events_json,
-            revoked = excluded.revoked
+            revoked = peal_webhook_endpoints.revoked OR excluded.revoked
           WHERE peal_webhook_endpoints.workspace_id = excluded.workspace_id
           RETURNING id
         `,
     });
 
+    const advanceSyncMarkQuery = SqlSchema.findOneOption({
+      Request: Schema.Struct({
+        allowSameVersion: Schema.Boolean,
+        key: Schema.String,
+        version: Schema.Finite,
+        workspaceId: Schema.String,
+      }),
+      Result: Schema.Struct({ mark_key: Schema.String }),
+      execute: (mark) => sql`
+        INSERT INTO peal_domain_sync_marks (mark_key, workspace_id, version)
+        VALUES (${mark.key}, ${mark.workspaceId}, ${mark.version})
+        ON CONFLICT (mark_key) DO UPDATE SET
+          version = excluded.version,
+          workspace_id = excluded.workspace_id,
+          updated_at = now()
+        WHERE peal_domain_sync_marks.version < excluded.version
+          OR (${mark.allowSameVersion}::boolean AND peal_domain_sync_marks.version = excluded.version)
+        RETURNING mark_key
+      `,
+    });
+
+    const syncMarkAheadQuery = SqlSchema.findOneOption({
+      Request: Schema.Struct({
+        allowSameVersion: Schema.Boolean,
+        key: Schema.String,
+        version: Schema.Finite,
+      }),
+      Result: Schema.Struct({ mark_key: Schema.String }),
+      execute: (mark) => sql`
+        SELECT mark_key FROM peal_domain_sync_marks
+        WHERE mark_key = ${mark.key}
+          AND (version > ${mark.version}
+            OR (NOT ${mark.allowSameVersion}::boolean AND version = ${mark.version}))
+      `,
+    });
+
+    const insertMediaAssetQuery = SqlSchema.findAll({
+      Request: Schema.Struct({
+        byteSize: Schema.Finite,
+        contentType: Schema.String,
+        createdAtIso: Schema.String,
+        fileName: Schema.String,
+        mediaAssetId: Schema.String,
+        objectKey: Schema.String,
+        publicUrl: Schema.String,
+        workspaceId: Schema.String,
+      }),
+      Result: Schema.Struct({ media_asset_id: Schema.String }),
+      execute: (record) =>
+        sql`
+          INSERT INTO peal_media_assets (
+            workspace_id, media_asset_id, file_name, content_type, byte_size, object_key, public_url, created_at
+          )
+          VALUES (
+            ${record.workspaceId}, ${record.mediaAssetId}, ${record.fileName}, ${record.contentType},
+            ${record.byteSize}, ${record.objectKey}, ${record.publicUrl}, ${record.createdAtIso}::timestamptz
+          )
+          ON CONFLICT (workspace_id, media_asset_id) DO NOTHING
+          RETURNING media_asset_id
+        `,
+    });
+
     return {
-      cancelJob: (jobId) =>
+      // The mark's row lock orders concurrent syncs of one record; the transaction keeps the
+      // mark and the writes together, so a failed write leaves nothing behind and can be retried.
+      applyAtVersion: (mark, apply) =>
+        sql
+          .withTransaction(
+            Effect.gen(function* () {
+              const advanced = yield* advanceSyncMarkQuery({
+                allowSameVersion: mark.allowSameVersion ?? false,
+                key: mark.key,
+                version: mark.version,
+                workspaceId: mark.workspaceId,
+              }).pipe(Effect.mapError(mapSqlError));
+              if (Option.isNone(advanced)) {
+                return false;
+              }
+
+              yield* apply;
+
+              return true;
+            }),
+          )
+          .pipe(Effect.mapError((err) => (SqlError.isSqlError(err) ? mapSqlError(err) : err))),
+
+      cancelJob: (workspaceId, jobId) =>
         sql`
           DELETE FROM peal_scheduled_jobs
-          WHERE id = ${jobId} AND status <> 'completed'
+          WHERE id = ${jobId} AND workspace_id = ${workspaceId} AND status <> 'completed'
         `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
 
       checkAndRecordFingerprint: ({ fingerprint, postId, targetId, ttlMs, workspaceId }) =>
@@ -1438,22 +1892,25 @@ export const OperationalStorePostgres: Layer.Layer<
           return mapAndSortScheduledJobRows(rows, fallbackNowMs, kind);
         }).pipe(Effect.mapError(mapSqlError)),
 
-      claimDueJobs: (kind, limit = 20, leaseMs = DEFAULT_JOB_LEASE_MS) =>
+      claimDueJobs: (
+        kind,
+        limit = 20,
+        leaseMs = DEFAULT_JOB_LEASE_MS,
+        { independentServers, perWorkspace } = UNLIMITED_JOB_SHARE,
+      ) =>
         Effect.gen(function* () {
           const fallbackNowMs = yield* Clock.currentTimeMillis;
 
           return yield* sql.withTransaction(
             Effect.gen(function* () {
-              // Dead-letter expired final-attempt running rows so they cannot linger forever.
+              // Settle expired final-attempt running rows so they cannot linger forever.
               // `publishPost` is excluded so `reapExpiredFinalAttemptJobs` always settles domain
               // outcomes before transitioning rows to `failed`.
               if (kind !== "publishPost") {
                 yield* sql`
                   UPDATE peal_scheduled_jobs
                   SET
-                    status = 'failed',
-                    lease_expires_at = NULL,
-                    last_error = COALESCE(last_error, ${FINAL_ATTEMPT_LEASE_EXPIRED_ERROR}),
+                    ${settleExpiredFinalAttempt},
                     updated_at = now()
                   WHERE kind = ${kind}
                     AND status = 'running'
@@ -1463,24 +1920,55 @@ export const OperationalStorePostgres: Layer.Layer<
                 `;
               }
 
-              const rows = yield* claimDueJobsQuery({ kind, leaseMs, limit });
+              // Compiling this query takes far longer than running it, even with a long queue.
+              yield* sql`SET LOCAL jit = off`;
+              const rows = yield* claimDueJobsQuery({
+                independentServers,
+                kind,
+                leaseMs,
+                limit,
+                perWorkspace,
+              });
 
               return mapAndSortScheduledJobRows(rows, fallbackNowMs, kind);
             }),
           );
         }).pipe(Effect.mapError(mapSqlError)),
 
-      completeJob: (jobId, expectedAttempts) =>
+      getShareHolder: (workspaceId) =>
+        getShareHolderQuery(workspaceId).pipe(
+          Effect.mapBoth({
+            onFailure: mapSqlError,
+            onSuccess: Option.match({ onNone: () => workspaceId, onSome: ({ holder }) => holder }),
+          }),
+        ),
+
+      renewJobLease: (workspaceId, jobId, expectedAttempts, leaseMs = DEFAULT_JOB_LEASE_MS) =>
+        sql`
+          UPDATE peal_scheduled_jobs
+          SET
+            lease_expires_at = now() + (${leaseMs} * interval '1 millisecond'),
+            updated_at = now()
+          WHERE id = ${jobId}
+            AND workspace_id = ${workspaceId}
+            AND status = 'running'
+            AND attempts = ${expectedAttempts}
+        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+
+      completeJob: (workspaceId, jobId, expectedAttempts) =>
         (expectedAttempts !== undefined
           ? sql`
               UPDATE peal_scheduled_jobs
               SET status = 'completed', last_error = NULL, lease_expires_at = NULL, updated_at = now()
-              WHERE id = ${jobId} AND status = 'running' AND attempts = ${expectedAttempts}
+              WHERE id = ${jobId}
+                AND workspace_id = ${workspaceId}
+                AND status = 'running'
+                AND attempts = ${expectedAttempts}
             `
           : sql`
               UPDATE peal_scheduled_jobs
               SET status = 'completed', last_error = NULL, lease_expires_at = NULL, updated_at = now()
-              WHERE id = ${jobId}
+              WHERE id = ${jobId} AND workspace_id = ${workspaceId}
             `
         ).pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
 
@@ -1512,6 +2000,59 @@ export const OperationalStorePostgres: Layer.Layer<
 
           return mapOAuthStateRow(maybe.value, nowMs);
         }).pipe(Effect.mapError(mapSqlError)),
+
+      claimConnectSession: (tokenHash) =>
+        Effect.gen(function* () {
+          const nowMs = yield* Clock.currentTimeMillis;
+          const rows = yield* claimConnectSessionQuery({
+            lapsedIso: isoFromMs(nowMs - CONNECT_SESSION_CLAIM_MS),
+            nowIso: isoFromMs(nowMs),
+            tokenHash,
+          });
+
+          return rows.length > 0 ? nowMs : null;
+        }).pipe(Effect.mapError(mapSqlError)),
+
+      connectEncryptedToken: (record, maxAccounts) =>
+        sql
+          .withTransaction(
+            Effect.gen(function* (): Effect.fn.Return<
+              ConnectTokenOutcome,
+              OperationalStoreError | SqlError.SqlError | Schema.SchemaError
+            > {
+              const { accountKind, externalAccountId, platform, workspaceId } = record;
+              yield* lockWorkspaceAccounts(workspaceId, accountKind);
+              const existing = yield* findConnectedTokenQuery({
+                accountKind,
+                externalAccountId,
+                platform,
+                workspaceId,
+              });
+              if (Option.isSome(existing)) {
+                const previous = mapTokenRow(existing.value);
+                const reconnected: EncryptedOAuthTokenRecord = {
+                  ...record,
+                  accountRefId: previous.accountRefId,
+                  xAnalyticsOptIn: previous.xAnalyticsOptIn,
+                };
+                yield* upsertEncryptedToken(reconnected);
+
+                return { _tag: "Connected", previous, record: reconnected };
+              }
+
+              if (yield* isAccountLimitReached(workspaceId, accountKind, maxAccounts)) {
+                return { _tag: "LimitReached" };
+              }
+              yield* upsertEncryptedToken(record);
+
+              return { _tag: "Connected", previous: null, record };
+            }),
+          )
+          .pipe(
+            Effect.mapError((err) =>
+              Schema.is(OperationalStoreError)(err) ? err : mapSqlError(err),
+            ),
+          ),
 
       countWorkspaceMembers: (workspaceId) =>
         countWorkspaceMembersQuery(workspaceId).pipe(
@@ -1576,10 +2117,15 @@ export const OperationalStorePostgres: Layer.Layer<
           Effect.mapError(mapSqlError),
         ),
 
-      deleteEncryptedToken: (workspaceId, accountRefId) =>
+      deleteEncryptedToken: (workspaceId, accountRefId, expectedAccessTokenCiphertext) =>
         sql`
           DELETE FROM peal_oauth_tokens
-          WHERE workspace_id = ${workspaceId} AND account_ref_id = ${accountRefId}
+          WHERE workspace_id = ${workspaceId}
+            AND account_ref_id = ${accountRefId}
+            AND (
+              ${expectedAccessTokenCiphertext ?? null}::text IS NULL
+              OR access_token_ciphertext = ${expectedAccessTokenCiphertext ?? null}
+            )
         `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
 
       deleteMembership: (workspaceId, userId) =>
@@ -1590,12 +2136,6 @@ export const OperationalStorePostgres: Layer.Layer<
 
       deleteOAuthApp: (workspaceId, appId) =>
         sql`DELETE FROM peal_oauth_apps WHERE id = ${appId} AND workspace_id = ${workspaceId}`.pipe(
-          Effect.asVoid,
-          Effect.mapError(mapSqlError),
-        ),
-
-      deleteStripeEvent: (eventId) =>
-        sql`DELETE FROM peal_stripe_events WHERE event_id = ${eventId}`.pipe(
           Effect.asVoid,
           Effect.mapError(mapSqlError),
         ),
@@ -1624,13 +2164,16 @@ export const OperationalStorePostgres: Layer.Layer<
           )
           .pipe(Effect.mapError(mapSqlError)),
 
-      deleteWorkspaceData: (workspaceId) =>
+      deleteWorkspaceData: (workspaceId, keptJobId) =>
         sql
           .withTransaction(
             Effect.gen(function* () {
               yield* sql`DELETE FROM peal_oauth_tokens WHERE workspace_id = ${workspaceId}`;
               yield* sql`DELETE FROM peal_api_keys WHERE workspace_id = ${workspaceId}`;
-              yield* sql`DELETE FROM peal_scheduled_jobs WHERE workspace_id = ${workspaceId}`;
+              yield* sql`
+                DELETE FROM peal_scheduled_jobs
+                WHERE workspace_id = ${workspaceId} AND id <> ${keptJobId ?? ""}
+              `;
               yield* sql`DELETE FROM peal_publish_fingerprints WHERE workspace_id = ${workspaceId}`;
               yield* sql`DELETE FROM peal_webhook_deliveries WHERE workspace_id = ${workspaceId}`;
               yield* sql`DELETE FROM peal_webhook_endpoints WHERE workspace_id = ${workspaceId}`;
@@ -1646,6 +2189,8 @@ export const OperationalStorePostgres: Layer.Layer<
               yield* sql`DELETE FROM peal_token_health_alerts WHERE workspace_id = ${workspaceId}`;
               yield* sql`DELETE FROM peal_media_assets WHERE workspace_id = ${workspaceId}`;
               yield* sql`DELETE FROM peal_workspace_memberships WHERE workspace_id = ${workspaceId}`;
+              yield* sql`DELETE FROM peal_domain_sync_marks WHERE workspace_id = ${workspaceId}`;
+              yield* sql`DELETE FROM peal_job_turns WHERE workspace_id = ${workspaceId}`;
               yield* deletePlatformWorkspaceTables(sql, workspaceId);
 
               return { purgedTables: 18 + PLATFORM_STORE_TABLE_COUNT };
@@ -1654,7 +2199,9 @@ export const OperationalStorePostgres: Layer.Layer<
           .pipe(Effect.mapError(mapSqlError)),
 
       enqueueJob: (job) =>
-        sql`
+        Effect.gen(function* () {
+          const isRunning = sql`(peal_scheduled_jobs.status = 'running')`;
+          const written = yield* sql`
           INSERT INTO peal_scheduled_jobs (id, workspace_id, kind, target_ref, payload_json, fingerprint, run_at, status, attempts, max_attempts, lease_expires_at)
           VALUES (${job.id}, ${job.workspaceId}, ${job.kind}, ${job.targetRef}, ${job.payloadJson}, ${job.fingerprint}, ${isoFromMs(job.runAtMs)}::timestamptz, 'pending', 0, ${job.maxAttempts}, NULL)
           ON CONFLICT (id) DO UPDATE SET
@@ -1662,47 +2209,70 @@ export const OperationalStorePostgres: Layer.Layer<
             target_ref = excluded.target_ref,
             payload_json = excluded.payload_json,
             fingerprint = excluded.fingerprint,
-            run_at = excluded.run_at,
             max_attempts = excluded.max_attempts,
-            status = 'pending',
-            attempts = 0,
-            last_error = NULL,
-            lease_expires_at = NULL,
+            next_run_at = CASE WHEN ${isRunning} THEN excluded.run_at END,
+            run_at = CASE WHEN ${isRunning} THEN peal_scheduled_jobs.run_at ELSE excluded.run_at END,
+            status = CASE WHEN ${isRunning} THEN 'running' ELSE 'pending' END,
+            attempts = CASE WHEN ${isRunning} THEN peal_scheduled_jobs.attempts ELSE 0 END,
+            last_error = CASE WHEN ${isRunning} THEN peal_scheduled_jobs.last_error END,
+            lease_expires_at = CASE WHEN ${isRunning} THEN peal_scheduled_jobs.lease_expires_at END,
             updated_at = now()
           WHERE peal_scheduled_jobs.workspace_id = excluded.workspace_id
-            AND peal_scheduled_jobs.status NOT IN ('completed', 'running')
-        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
-
-      failJob: (jobId, reason, retryAtMs, expectedAttempts) =>
-        Effect.gen(function* () {
-          const fallbackNow = yield* Clock.currentTimeMillis;
-          const retryIso = isoFromMs(retryAtMs ?? fallbackNow);
-
-          if (expectedAttempts !== undefined) {
-            yield* sql`
-              UPDATE peal_scheduled_jobs
-              SET
-                last_error = ${reason},
-                lease_expires_at = NULL,
-                status = CASE WHEN ${retryAtMs !== null} AND attempts < max_attempts THEN 'pending' ELSE 'failed' END,
-                run_at = CASE WHEN ${retryAtMs !== null} AND attempts < max_attempts THEN ${retryIso}::timestamptz ELSE run_at END,
-                updated_at = now()
-              WHERE id = ${jobId} AND status = 'running' AND attempts = ${expectedAttempts}
-            `;
+            AND peal_scheduled_jobs.status <> 'completed'
+            AND CASE
+              WHEN excluded.fingerprint IS NULL THEN NOT ${isRunning}
+              ELSE peal_scheduled_jobs.fingerprint IS DISTINCT FROM excluded.fingerprint
+            END
+          RETURNING id
+        `.pipe(Effect.mapError(mapSqlError));
+          if (written.length > 0) {
             return;
           }
+          // Nothing was written: the row stands as this workspace's job, or it isn't its own.
+          const stored = yield* getJobQuery(job.id).pipe(Effect.mapError(mapSqlError));
+          if (Option.isNone(stored) || stored.value.workspace_id !== job.workspaceId) {
+            return yield* foreignJobIdError(job.id);
+          }
+        }),
+
+      failJob: (workspaceId, jobId, reason, retryAtMs, expectedAttempts) =>
+        Effect.gen(function* () {
+          const isRetried = sql`(${retryAtMs !== null} AND attempts < max_attempts)`;
+          const retryAt = sql`${retryAtMs === null ? null : isoFromMs(retryAtMs)}::timestamptz`;
+          const isCurrentAttempt =
+            expectedAttempts === undefined
+              ? sql`status <> 'completed'`
+              : sql`(status = 'running' AND attempts = ${expectedAttempts})`;
 
           yield* sql`
             UPDATE peal_scheduled_jobs
             SET
-              last_error = ${reason},
+              last_error = CASE WHEN ${isRetried} OR next_run_at IS NULL THEN ${reason} END,
               lease_expires_at = NULL,
-              status = CASE WHEN ${retryAtMs !== null} AND attempts < max_attempts THEN 'pending' ELSE 'failed' END,
-              run_at = CASE WHEN ${retryAtMs !== null} AND attempts < max_attempts THEN ${retryIso}::timestamptz ELSE run_at END,
+              status = CASE WHEN ${isRetried} OR next_run_at IS NOT NULL THEN 'pending' ELSE 'failed' END,
+              attempts = CASE WHEN ${isRetried} OR next_run_at IS NULL THEN attempts ELSE 0 END,
+              run_at = CASE WHEN ${isRetried} THEN ${retryAt} ELSE COALESCE(next_run_at, run_at) END,
+              next_run_at = CASE WHEN ${isRetried} THEN next_run_at END,
               updated_at = now()
-            WHERE id = ${jobId} AND status <> 'completed'
+            WHERE id = ${jobId} AND workspace_id = ${workspaceId} AND ${isCurrentAttempt}
           `;
         }).pipe(Effect.mapError(mapSqlError)),
+
+      restartJob: (workspaceId, jobId, reason, runAtMs, expectedAttempts) =>
+        sql`
+          UPDATE peal_scheduled_jobs
+          SET
+            status = 'pending',
+            attempts = 0,
+            run_at = ${isoFromMs(runAtMs)}::timestamptz,
+            last_error = ${reason},
+            lease_expires_at = NULL,
+            updated_at = now()
+          WHERE id = ${jobId}
+            AND workspace_id = ${workspaceId}
+            AND status = 'running'
+            AND attempts = ${expectedAttempts}
+        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
 
       findApiKeyByHash: (secretHash) =>
         findApiKeyByHashQuery(secretHash).pipe(
@@ -1791,8 +2361,11 @@ export const OperationalStorePostgres: Layer.Layer<
 
       deleteMediaAsset: (workspaceId, mediaAssetId) =>
         sql`
-          DELETE FROM peal_media_assets
-          WHERE workspace_id = ${workspaceId} AND media_asset_id = ${mediaAssetId}
+          UPDATE peal_media_assets
+          SET deleted_at = now()
+          WHERE workspace_id = ${workspaceId}
+            AND media_asset_id = ${mediaAssetId}
+            AND deleted_at IS NULL
         `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
 
       getMediaAsset: (workspaceId, mediaAssetId) =>
@@ -1894,6 +2467,21 @@ export const OperationalStorePostgres: Layer.Layer<
           }),
         ),
 
+      hasStripeEvent: (eventId) =>
+        findStripeEventQuery(eventId).pipe(
+          Effect.mapBoth({
+            onFailure: mapSqlError,
+            onSuccess: (rows) => rows.length > 0,
+          }),
+        ),
+
+      isBehindVersion: (mark) =>
+        syncMarkAheadQuery({
+          allowSameVersion: mark.allowSameVersion ?? false,
+          key: mark.key,
+          version: mark.version,
+        }).pipe(Effect.mapBoth({ onFailure: mapSqlError, onSuccess: Option.isNone })),
+
       listActiveWebhookEndpoints: (workspaceId, eventType) =>
         listActiveWebhookEndpointsQuery(workspaceId).pipe(
           Effect.mapBoth({
@@ -1925,29 +2513,15 @@ export const OperationalStorePostgres: Layer.Layer<
         listAuditEventsQuery({ limit, workspaceId }).pipe(
           Effect.mapBoth({
             onFailure: mapSqlError,
-            onSuccess: (rows) =>
-              rows.map((row): AuditEventRecord => ({
-                action: row.action,
-                actorId: row.actor_id,
-                actorKind:
-                  row.actor_kind === "agent" || row.actor_kind === "system"
-                    ? row.actor_kind
-                    : "human",
-                actorLabel: row.actor_label,
-                category:
-                  row.category === "ads" ||
-                  row.category === "auth" ||
-                  row.category === "keys" ||
-                  row.category === "connections"
-                    ? row.category
-                    : "workspace",
-                createdAtIso: toIso(row.created_at),
-                id: row.id,
-                ipAddress: row.ip_address,
-                metadataJson: row.metadata_json,
-                targetId: row.target_id,
-                workspaceId: row.workspace_id,
-              })),
+            onSuccess: (rows) => rows.map(mapAuditEventRow),
+          }),
+        ),
+
+      listDeauthorizations: (action, asidHash) =>
+        listDeauthorizationsQuery({ action, asidHash }).pipe(
+          Effect.mapBoth({
+            onFailure: mapSqlError,
+            onSuccess: (rows) => rows.map(mapAuditEventRow),
           }),
         ),
 
@@ -1956,18 +2530,20 @@ export const OperationalStorePostgres: Layer.Layer<
           Effect.mapBoth({
             onFailure: mapSqlError,
             onSuccess: (rows) =>
-              rows.map((row): DeveloperLogRecord => ({
-                createdAtIso: toIso(row.created_at),
-                endpoint: row.endpoint,
-                id: row.id,
-                kind: row.kind === "webhook" ? "webhook" : "api",
-                latencyMs: row.latency_ms,
-                method: row.method,
-                requestSummary: row.request_summary,
-                responseSummary: row.response_summary,
-                statusCode: row.status_code,
-                workspaceId: row.workspace_id,
-              })),
+              rows.map((row): DeveloperLogRecord =>
+                redactDeveloperLogUrls({
+                  createdAtIso: toIso(row.created_at),
+                  endpoint: row.endpoint,
+                  id: row.id,
+                  kind: row.kind === "webhook" ? "webhook" : "api",
+                  latencyMs: row.latency_ms,
+                  method: row.method,
+                  requestSummary: row.request_summary,
+                  responseSummary: row.response_summary,
+                  statusCode: row.status_code,
+                  workspaceId: row.workspace_id,
+                }),
+              ),
           }),
         ),
 
@@ -2062,6 +2638,37 @@ export const OperationalStorePostgres: Layer.Layer<
           }),
         ),
 
+      pruneMailAllowances: (beforeMs) =>
+        pruneMailAllowancesQuery(isoFromMs(beforeMs)).pipe(
+          Effect.mapBoth({
+            onFailure: mapSqlError,
+            onSuccess: (row) => (Option.isSome(row) ? row.value.deleted_count : 0),
+          }),
+        ),
+
+      takeMailAllowance: (allowances, nowMs) =>
+        sql
+          .withTransaction(
+            Effect.gen(function* () {
+              const dayStartIso = isoFromMs(utcDayStartMs(nowMs));
+              // Same order in every transaction, so two of them can't wait for each other.
+              const ordered = allowances.toSorted((left, right) => (left.key < right.key ? -1 : 1));
+
+              for (const { key, limit } of ordered) {
+                const taken = yield* takeMailAllowanceQuery({ dayStartIso, key, limit });
+                if (Option.isNone(taken)) {
+                  return yield* new MailAllowanceSpent();
+                }
+              }
+
+              return true;
+            }),
+          )
+          .pipe(
+            Effect.catchTag("MailAllowanceSpent", () => Effect.succeed(false)),
+            Effect.mapError(mapSqlError),
+          ),
+
       pruneExpiredOAuthStates: (nowMs) =>
         pruneExpiredOAuthStatesQuery(isoFromMs(nowMs)).pipe(
           Effect.mapBoth({
@@ -2087,7 +2694,8 @@ export const OperationalStorePostgres: Layer.Layer<
         ),
 
       pruneOldScheduledJobs: (olderThanMs) =>
-        pruneOldScheduledJobsQuery(isoFromMs(olderThanMs)).pipe(
+        sql`DELETE FROM peal_job_turns WHERE served_at <= now() - interval '1 hour'`.pipe(
+          Effect.andThen(pruneOldScheduledJobsQuery(isoFromMs(olderThanMs))),
           Effect.mapBoth({
             onFailure: mapSqlError,
             onSuccess: (row) => (Option.isSome(row) ? row.value.deleted_count : 0),
@@ -2109,8 +2717,10 @@ export const OperationalStorePostgres: Layer.Layer<
           ON CONFLICT (id) DO NOTHING
         `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
 
-      recordDeveloperLog: (log) =>
-        sql`
+      recordDeveloperLog: (record) => {
+        const log = redactDeveloperLogUrls(record);
+
+        return sql`
           INSERT INTO peal_developer_logs (
             id, workspace_id, kind, method, endpoint, status_code,
             latency_ms, request_summary, response_summary, created_at
@@ -2120,15 +2730,15 @@ export const OperationalStorePostgres: Layer.Layer<
             ${log.statusCode}, ${log.latencyMs}, ${log.requestSummary}, ${log.responseSummary},
             COALESCE(NULLIF(${log.createdAtIso}, '')::timestamptz, now())
           )
-        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError));
+      },
 
-      recordStripeEventIfNew: (eventId) =>
-        insertStripeEventQuery(eventId).pipe(
-          Effect.mapBoth({
-            onFailure: mapSqlError,
-            onSuccess: (rows) => rows.length > 0,
-          }),
-        ),
+      recordStripeEvent: (eventId) =>
+        sql`
+          INSERT INTO peal_stripe_events (event_id)
+          VALUES (${eventId})
+          ON CONFLICT (event_id) DO NOTHING
+        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
 
       recordTokenAlertIfNew: ({ accountRefId, alertKey, cooldownMs, workspaceId }) =>
         upsertTokenAlertQuery({ accountRefId, alertKey, cooldownMs, workspaceId }).pipe(
@@ -2300,62 +2910,57 @@ export const OperationalStorePostgres: Layer.Layer<
             updated_at = now()
         `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
 
+      releaseConnectSession: (tokenHash, claimedAtMs) =>
+        sql`
+          UPDATE peal_visitor_tokens
+          SET claimed_at = NULL
+          WHERE token_hash = ${tokenHash}
+            AND claimed_at = ${isoFromMs(claimedAtMs)}::timestamptz
+        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+
+      replaceEncryptedToken: (record, expectedAccessTokenCiphertext) =>
+        replaceEncryptedTokenQuery({
+          accessTokenCiphertext: record.accessTokenCiphertext,
+          accountRefId: record.accountRefId,
+          currency: record.currency ?? null,
+          expectedAccessTokenCiphertext: expectedAccessTokenCiphertext ?? null,
+          expiresAtIso: record.expiresAtMs !== null ? isoFromMs(record.expiresAtMs) : null,
+          externalAccountId: record.externalAccountId,
+          handle: record.handle,
+          loginCustomerId: record.loginCustomerId,
+          oauthClientId: record.oauthClientId ?? null,
+          providerUserId: record.providerUserId ?? null,
+          refreshTokenCiphertext: record.refreshTokenCiphertext,
+          scopes: record.scopes,
+          serviceUrl: record.serviceUrl,
+          workspaceId: record.workspaceId,
+        }).pipe(Effect.mapBoth({ onFailure: mapSqlError, onSuccess: (rows) => rows.length > 0 })),
+
       saveEncryptedToken: (record) =>
-        Effect.gen(function* () {
-          const rows = yield* upsertEncryptedTokenQuery({
-            accessTokenCiphertext: record.accessTokenCiphertext,
-            accountKind: record.accountKind,
-            accountRefId: record.accountRefId,
-            currency: record.currency ?? null,
-            expiresAtIso: record.expiresAtMs !== null ? isoFromMs(record.expiresAtMs) : null,
-            externalAccountId: record.externalAccountId,
-            handle: record.handle,
-            loginCustomerId: record.loginCustomerId,
-            oauthClientId: record.oauthClientId ?? null,
-            platform: record.platform,
-            providerUserId: record.providerUserId ?? null,
-            refreshTokenCiphertext: record.refreshTokenCiphertext,
-            scopes: record.scopes,
-            serviceUrl: record.serviceUrl,
-            workspaceId: record.workspaceId,
-            xAnalyticsOptIn: record.xAnalyticsOptIn,
-          });
-          if (rows.length === 0) {
-            return yield* new OperationalStoreError({
-              reason: `OAuth token "${record.accountRefId}" belongs to another workspace`,
-            });
-          }
-        }).pipe(
+        upsertEncryptedToken(record).pipe(
           Effect.mapError((err) =>
             Schema.is(OperationalStoreError)(err) ? err : mapSqlError(err),
           ),
         ),
 
       saveMediaAsset: (record) =>
-        sql`
-          INSERT INTO peal_media_assets (
-            workspace_id, media_asset_id, file_name, content_type, byte_size, object_key, public_url, created_at
-          )
-          VALUES (
-            ${record.workspaceId}, ${record.mediaAssetId}, ${record.fileName}, ${record.contentType},
-            ${record.byteSize}, ${record.objectKey}, ${record.publicUrl}, ${record.createdAtIso}::timestamptz
-          )
-          ON CONFLICT (workspace_id, media_asset_id) DO UPDATE SET
-            file_name = excluded.file_name,
-            content_type = excluded.content_type,
-            byte_size = excluded.byte_size,
-            object_key = excluded.object_key,
-            public_url = excluded.public_url
-        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+        insertMediaAssetQuery(record).pipe(
+          Effect.mapBoth({
+            onFailure: mapSqlError,
+            onSuccess: (rows) => (rows.length > 0 ? ("saved" as const) : ("exists" as const)),
+          }),
+        ),
 
       saveOAuthState: (record) =>
         sql`
           INSERT INTO peal_oauth_states (
-            state, workspace_id, kind, provider, code_verifier, redirect_after, connect_token_hash, expires_at
+            state, workspace_id, kind, provider, code_verifier, redirect_after, connect_token_hash,
+            initiated_by_user_id, expires_at
           )
           VALUES (
             ${record.state}, ${record.workspaceId}, ${record.kind}, ${record.provider},
             ${record.codeVerifier}, ${record.redirectAfter}, ${record.connectTokenHash},
+            ${record.initiatedByUserId ?? null},
             ${isoFromMs(record.expiresAtMs)}::timestamptz
           )
         `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
@@ -2448,6 +3053,36 @@ export const OperationalStorePostgres: Layer.Layer<
           WHERE workspace_id = ${workspaceId} AND account_kind = 'social'
         `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
 
+      resumeToken: (workspaceId, accountRefId, maxAccounts) =>
+        sql
+          .withTransaction(
+            Effect.gen(function* () {
+              yield* lockWorkspaceAccounts(workspaceId, "social");
+              const found = yield* getEncryptedTokenQuery(accountRefId);
+              const existing = Option.getOrUndefined(found);
+              if (
+                existing === undefined ||
+                existing.workspace_id !== workspaceId ||
+                existing.account_kind !== "social" ||
+                existing.paused !== true
+              ) {
+                return true;
+              }
+              if (yield* isAccountLimitReached(workspaceId, "social", maxAccounts)) {
+                return false;
+              }
+
+              yield* sql`
+                UPDATE peal_oauth_tokens
+                SET paused = false
+                WHERE account_ref_id = ${accountRefId} AND workspace_id = ${workspaceId}
+              `;
+
+              return true;
+            }),
+          )
+          .pipe(Effect.mapError(mapSqlError)),
+
       setTokenPaused: (workspaceId, accountRefId, paused) =>
         sql`
           UPDATE peal_oauth_tokens
@@ -2462,6 +3097,17 @@ export const OperationalStorePostgres: Layer.Layer<
           SET x_analytics_opt_in = ${enabled}, updated_at = now()
           WHERE account_ref_id = ${accountRefId} AND workspace_id = ${workspaceId}
         `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+
+      saveMemberProfile: (record) =>
+        saveMemberProfileQuery(record).pipe(
+          Effect.mapBoth({
+            onFailure: (err) => new OperationalStoreError({ reason: err.message }),
+            onSuccess: (row) => ({
+              added: row.added,
+              role: isWorkspaceRole(row.role) ? row.role : ("editor" as const),
+            }),
+          }),
+        ),
 
       upsertMembership: (record) =>
         sql`
@@ -2527,6 +3173,34 @@ export const OperationalStorePostgres: Layer.Layer<
             byo_x_app_configured = excluded.byo_x_app_configured,
             updated_at = now()
         `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+
+      updateWorkspaceBilling: (snapshot) =>
+        sql`
+          UPDATE peal_workspace_billing
+          SET
+            tier = ${snapshot.tier},
+            billing_enabled = ${snapshot.billingEnabled},
+            byo_x_app_configured = ${snapshot.byoXAppConfigured},
+            stripe_customer_id = ${snapshot.stripeCustomerId},
+            stripe_subscription_id = ${snapshot.stripeSubscriptionId},
+            bought_as_business = COALESCE(
+              ${snapshot.boughtAsBusiness ?? null}::boolean,
+              bought_as_business
+            ),
+            last_stripe_event_created = GREATEST(
+              last_stripe_event_created,
+              ${snapshot.lastStripeEventCreated ?? null}::bigint
+            ),
+            updated_at = now()
+          WHERE workspace_id = ${snapshot.workspaceId}
+            AND COALESCE(${snapshot.lastStripeEventCreated ?? null}::bigint >= last_stripe_event_created, TRUE)
+          RETURNING workspace_id
+        `.pipe(
+          Effect.mapBoth({
+            onFailure: mapSqlError,
+            onSuccess: (rows) => rows.length > 0,
+          }),
+        ),
 
       upsertWorkspaceBilling: (snapshot) =>
         sql`

@@ -18,7 +18,7 @@ interface FernEndpointSpec {
   readonly tag: string;
 }
 
-const commandReceiptExample: Schema.Json = {
+const commandReceipt = {
   commits: [
     { sig: null, stream: "post:ws_northstar:post_q4_launch", version: 1 },
   ],
@@ -27,6 +27,8 @@ const commandReceiptExample: Schema.Json = {
   stream: "post:ws_northstar:post_q4_launch",
   version: 1,
 };
+
+const commandReceiptExample: Schema.Json = commandReceipt;
 
 const adReceiptExample: Schema.Json = {
   commits: [{ sig: null, stream: "ad:ws_northstar:prop_meta_01", version: 2 }],
@@ -221,7 +223,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "POST /v1/posts/{postId}/approve",
     {
       description:
-        "Approves a post so it can be scheduled. YouTube posts created by an agent or an API key need this first.",
+        "Approves a post so it can be scheduled. YouTube posts created by an agent or an API key need this first. Send the `revision` you reviewed. If the post changed since, the call returns `409`.",
       fernIgnore: true,
       group: "posts",
       method: "approve",
@@ -252,6 +254,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
         consistency: "strong",
         input: {
           adAccountId: "ad_meta_northstar",
+          expectedDailyBudgetCents: 12_000,
           proposalId: "prop_meta_01",
           remainingDaysInMonth: 15,
           workspaceId: "ws_northstar",
@@ -354,7 +357,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/CreateConnectLink",
     {
       description:
-        "Creates a link where a client can connect their accounts to your workspace without a Peal login.",
+        "Creates a link where a client can connect their accounts to your workspace without a Peal login. Peal makes the link and returns it once, as `connectUrl`. `expiresAt` can be at most 30 days away.",
       group: "connections",
       method: "createConnectLink",
       requestExample: {
@@ -366,11 +369,16 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
           expiresAt: "2026-12-30T23:59:59.000Z",
           label: "Northstar Q4 Client Onboarding",
           maxUses: 5,
-          tokenDigest: "sha256_demo_digest_northstar_q4",
           workspaceId: "ws_northstar",
         },
       },
-      responseExample: commandReceiptExample,
+      responseExample: {
+        ...commandReceipt,
+        reply: {
+          connectLinkId: "lnk_northstar_q4",
+          connectUrl: "https://app.peal.social/connect/con_demo",
+        },
+      },
       summary: "Create a client connect link",
       tag: "Connections",
     },
@@ -432,7 +440,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/CreateReviewBatch",
     {
       description:
-        "Groups posts into a review link that a client can open without an account. You choose the link's secret token and send its SHA-256 hash as `tokenDigest`. The link is `https://app.peal.social/review/` followed by the token.",
+        "Groups up to 100 posts into a review link that a client can open without an account. Peal makes the link and returns it once, as `reviewUrl`. `expiresAt` can be at most 30 days away.",
       group: "reviews",
       method: "createBatch",
       requestExample: {
@@ -442,11 +450,16 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
           postIds: ["post_q4_launch"],
           reviewBatchId: "rev_wk51_northstar",
           title: "Week of Dec 15–21",
-          tokenDigest: "sha256_demo_review_wk51",
           workspaceId: "ws_northstar",
         },
       },
-      responseExample: commandReceiptExample,
+      responseExample: {
+        ...commandReceipt,
+        reply: {
+          reviewBatchId: "rev_wk51_northstar",
+          reviewUrl: "https://app.peal.social/review/rev_demo",
+        },
+      },
       summary: "Create a review batch",
       tag: "Reviews",
     },
@@ -454,7 +467,8 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
   [
     "/v1/CreateWorkspace",
     {
-      description: "Creates a workspace owned by the signed-in person.",
+      description:
+        "Creates a workspace owned by the signed-in person. Peal generates its id and returns it in `reply.workspaceId`. If you send a `workspaceId`, it is ignored. Send a `commandId` so a retry returns the same workspace. Without one, each request creates another.",
       group: "workspaces",
       method: "create",
       summary: "Create a workspace",
@@ -571,7 +585,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/RecordReviewDecision",
     {
       description:
-        "Records whether a reviewer approved a post in a batch or asked for changes. The post itself doesn't change.",
+        "Records whether a reviewer approved a post in a batch or asked for changes. Send the `revision` the reviewer saw. If the post changed since, the call returns `PostContentChanged`. The post itself doesn't change.",
       group: "reviews",
       method: "recordDecision",
       summary: "Record a review decision",
@@ -662,7 +676,8 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
           contentType: "video/mp4",
           fileName: "warehouse-reel-v3-original.mp4",
           mediaId: "med_reel_q4",
-          storageKey: "ws_northstar/med_reel_q4/warehouse-reel-v3-original.mp4",
+          storageKey:
+            "workspaces/ws_northstar/media/med_reel_q4/warehouse-reel-v3-original.mp4",
           workspaceId: "ws_northstar",
         },
       },
@@ -674,7 +689,8 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
   [
     "/v1/ReviewPost",
     {
-      description: "Approves a post, or sends it back to draft with a comment.",
+      description:
+        "Approves a post, or sends it back to draft with a comment. Send the `revision` you reviewed. If the post changed since, the call returns `PostContentChanged`.",
       group: "posts",
       method: "review",
       summary: "Review a post",
@@ -743,6 +759,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
         commandId: "cmd_rollback_prop_meta_01",
         consistency: "strong",
         input: {
+          adAccountId: "ad_meta_northstar",
           proposalId: "prop_meta_01",
           workspaceId: "ws_northstar",
         },
@@ -810,7 +827,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/UpdatePost",
     {
       description:
-        "Replaces a post's text, media, and targets. A scheduled or approved post goes back to draft.",
+        "Replaces a post's text, media, and targets, and returns its new `revision`. A scheduled or approved post goes back to draft.",
       group: "posts",
       method: "update",
       summary: "Update a post",
@@ -844,10 +861,21 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/WorkspaceAnalytics/{key}",
     {
       description:
-        "Returns post results and ad results for the workspace, kept separate.",
+        "Returns post results and ad results for the workspace, kept separate. Needs the `ads:read` scope.",
       group: "analytics",
       method: "get",
       summary: "Get workspace analytics",
+      tag: "Analytics",
+    },
+  ],
+  [
+    "/v1/WorkspaceOrganicAnalytics/{key}",
+    {
+      description:
+        "Returns post results for the workspace, without any ad results.",
+      group: "analytics",
+      method: "getOrganic",
+      summary: "Get workspace post results",
       tag: "Analytics",
     },
   ],
@@ -911,7 +939,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/WorkspacePosts/{key}",
     {
       description:
-        "Returns every post in the workspace with its status and targets.",
+        "Returns the workspace's posts with their status and targets. In a workspace with a lot of text, the oldest published and cancelled posts come without `parts`, and then no longer at all.",
       group: "posts",
       method: "get",
       summary: "List posts",

@@ -60,8 +60,10 @@ export const pealOAuthTokens = pgTable("peal_oauth_tokens", {
   expiresAt: timestamp("expires_at", { withTimezone: true }),
   externalAccountId: text("external_account_id").notNull(),
   handle: text("handle").notNull(),
+  keepOnDowngrade: boolean("keep_on_downgrade").default(false).notNull(),
   loginCustomerId: text("login_customer_id"),
   oauthClientId: text("oauth_client_id"),
+  paused: boolean("paused").default(false).notNull(), // over the plan limit: connected, not publishing
   platform: text("platform").notNull(),
   providerUserId: text("provider_user_id"),
   refreshTokenCiphertext: text("refresh_token_ciphertext"),
@@ -76,12 +78,13 @@ export const pealOAuthTokens = pgTable("peal_oauth_tokens", {
 export const pealScheduledJobs = pgTable("peal_scheduled_jobs", {
   attempts: integer("attempts").default(0).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-  fingerprint: text("fingerprint"),
+  fingerprint: text("fingerprint"), // The request that stored the job, when a repeated one must change nothing
   id: text("id").primaryKey(),
-  kind: text("kind").notNull(), // "publishPost" | "liveVerification" | "webhookDelivery" | "erasure" | "userCleanup"
+  kind: text("kind").notNull(), // "publishPost" | "liveVerification" | "webhookDelivery" | "erasure" | "userCleanup" | "mediaDeletion"
   lastError: text("last_error"),
   leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
   maxAttempts: integer("max_attempts").default(3).notNull(),
+  nextRunAt: timestamp("next_run_at", { withTimezone: true }), // Asked for while the job was running
   payloadJson: text("payload_json").notNull(),
   runAt: timestamp("run_at", { withTimezone: true }).notNull(),
   status: text("status").default("pending").notNull(), // "pending" | "running" | "completed" | "failed"
@@ -203,6 +206,7 @@ export const pealWebhookEndpoints = pgTable("peal_webhook_endpoints", {
 
 /** Durable capability tokens backing zero-login `/review/:token` and `/connect/:token` visitor flows. */
 export const pealVisitorTokens = pgTable("peal_visitor_tokens", {
+  claimedAt: timestamp("claimed_at", { withTimezone: true }), // single-use connect session in progress
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   kind: text("kind").notNull(), // "review" | "connect"
@@ -213,7 +217,37 @@ export const pealVisitorTokens = pgTable("peal_visitor_tokens", {
   workspaceId: text("workspace_id").notNull(),
 });
 
-/** Deduplication log of processed Stripe webhook `event.id`s. */
+/** Domain stream version each synced operational record has followed, so an older state never replaces a newer one. */
+export const pealDomainSyncMarks = pgTable("peal_domain_sync_marks", {
+  markKey: text("mark_key").primaryKey(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  version: bigint("version", { mode: "number" }).notNull(),
+  workspaceId: text("workspace_id").notNull(),
+});
+
+/** Daily counters of mail users can trigger, keyed by hashed user, workspace and recipient. */
+export const pealMailAllowances = pgTable(
+  "peal_mail_allowances",
+  {
+    allowanceKey: text("allowance_key").notNull(),
+    dayStart: timestamp("day_start", { withTimezone: true }).notNull(),
+    sent: integer("sent").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.allowanceKey, table.dayStart] })],
+);
+
+/** When each workspace last had a job of each kind claimed, so the one served least recently is next. */
+export const pealJobTurns = pgTable(
+  "peal_job_turns",
+  {
+    kind: text("kind").notNull(),
+    servedAt: timestamp("served_at", { withTimezone: true }).notNull(),
+    workspaceId: text("workspace_id").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.kind, table.workspaceId] })],
+);
+
+/** The Stripe webhook events that were processed to their end, so a repeated one is skipped. */
 export const pealStripeEvents = pgTable("peal_stripe_events", {
   eventId: text("event_id").primaryKey(),
   processedAt: timestamp("processed_at", { withTimezone: true }).defaultNow().notNull(),
@@ -233,6 +267,7 @@ export const pealOAuthStates = pgTable("peal_oauth_states", {
   connectTokenHash: text("connect_token_hash"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  initiatedByUserId: text("initiated_by_user_id"), // null when a connect link or session started it
   kind: text("kind").notNull(), // "social" | "ad"
   provider: text("provider").notNull(),
   redirectAfter: text("redirect_after").notNull(),
@@ -268,6 +303,7 @@ export const pealMediaAssets = pgTable(
     byteSize: integer("byte_size").notNull(),
     contentType: text("content_type").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
     fileName: text("file_name").notNull(),
     mediaAssetId: text("media_asset_id").notNull(),
     objectKey: text("object_key").notNull(),
@@ -396,6 +432,7 @@ export const pealUploadSessions = pgTable("peal_upload_sessions", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   mediaId: text("media_id").primaryKey(),
   objectKey: text("object_key").notNull(),
+  partSizeBytes: bigint("part_size_bytes", { mode: "number" }),
   publicUrl: text("public_url").notNull(),
   status: text("status").default("open").notNull(), // "open" | "completing" | "completed" | "aborting" | "aborted"
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
@@ -461,6 +498,7 @@ export const pealSchema = {
   pealEnterpriseSaml,
   pealEnterpriseScim,
   pealIdempotencyKeys,
+  pealMailAllowances,
   pealMediaAssets,
   pealOAuthApps,
   pealOAuthStates,

@@ -3,6 +3,9 @@ title: Billing
 description: Upgrade, add accounts past 100, understand tax and currency, cancel, remove your card, or delete your workspace.
 sources:
   - packages/server/src/http/BillingRoutes.ts
+  - packages/server/src/billing/StripeSettlement.ts
+  - packages/server/src/billing/StripeCheckout.ts
+  - packages/server/src/billing/StripeRefund.ts
   - packages/server/src/workers/AccountBillingWorker.ts
   - packages/server/src/workers/AccountLimitsWorker.ts
   - packages/domain/src/billing/BillingAccount.aggregate.ts
@@ -12,7 +15,7 @@ Owners manage all of this in **Settings > Billing**. Prices are in US dollars, b
 
 ## Upgrade
 
-Pick a plan and pay with a card. The new limits apply as soon as the payment goes through. Already on a paid plan? Pick another one and confirm the change in Stripe. Invoices and payment details are under **Manage in Stripe**.
+Pick a plan and pay with a card. The new limits apply as soon as the payment goes through. Already on a paid plan? Pick another one and confirm the change in Stripe. When you move up, Stripe charges the price difference for the rest of the period right away, and the higher limits apply once it's paid. If an earlier invoice is still unpaid, Stripe opens your billing page so you can pay it first, then you can switch plans. A workspace has one plan at a time: opening checkout again closes the earlier page, and if two payments still go through, Peal refunds the second one in full and ends it. Invoices and payment details are under **Manage in Stripe**.
 
 ## Tax and currency
 
@@ -25,7 +28,7 @@ Pick a plan and pay with a card. The new limits apply as soon as the payment goe
 
 Scale includes 100 connected accounts. Keep connecting after that, and each extra account adds $1 a month. There's nothing to turn on. **Settings > Billing** shows how many extra accounts you have and what they add up to.
 
-Stripe prorates accounts you connect or disconnect during the month and puts the difference on your next invoice. Accounts that clients connect through your [connect links](/docs/guides/client-connect-links) count too. [See examples](/docs/plans-and-limits#when-you-reach-the-account-limit)
+Stripe prorates accounts you connect or disconnect during the month and puts the difference on your next invoice. While a renewal is unpaid, disconnecting or pausing accounts gives you no credit. Once you pay it, Stripe credits the rest of the month. Accounts that clients connect through your [connect links](/docs/guides/client-connect-links) count too. [See examples](/docs/plans-and-limits#when-you-reach-the-account-limit)
 
 ## Post more on X
 
@@ -37,18 +40,20 @@ If the new plan covers fewer accounts than you have, Peal asks which ones to kee
 
 ## Cancel or withdraw
 
-Select **Cancel plan** and confirm to stop renewal at the end of the period you've paid for. Your workspace then moves to Free and keeps its posts and drafts. Free covers 3 accounts, so any others are paused.
+Select **Cancel plan** and confirm to stop renewal at the end of the period you've paid for. Your workspace then moves to Free and keeps its posts and drafts. Free covers 3 accounts, so any others are paused. Extra Scale accounts you haven't been billed for yet are charged when the plan ends.
 
-If you subscribed as a consumer, you can exercise your 14-day right of withdrawal directly in **Settings > Billing**: select **Withdraw from contract here**, enter your name and email address, and select **Confirm withdrawal**. Peal ends the paid plan immediately, moves the workspace to Free, refunds everything you paid for the subscription to your original payment method with no fee, and emails you a timestamped acknowledgment. [Full withdrawal terms](/legal/terms-of-service#right-of-withdrawal)
+If you subscribed as a consumer, you can exercise your 14-day right of withdrawal directly in **Settings > Billing**: select **Withdraw from contract here**, enter your name and email address, and select **Confirm withdrawal**. Peal ends the paid plan immediately, moves the workspace to Free, refunds everything you paid for the subscription to your original payment method with no fee, cancels any unpaid invoice or extra account charge from it, removes the credit that a move to a smaller plan added, and emails you a timestamped acknowledgment. [Full withdrawal terms](/legal/terms-of-service#right-of-withdrawal)
 
 This right is for consumers, so you won't see the button if you gave a business tax ID at checkout. If you bought the plan as a consumer, email [legal@peal.social](mailto:legal@peal.social).
 
 ## Remove your card
 
-Select **Remove card**. If you have an active subscription, cancel it first.
+Select **Remove card**. If you have an active subscription, cancel it first. Removing a card doesn't charge it.
 
 ## Delete your workspace
 
 Go to **Settings > General** and select **Delete workspace**. You'll type the workspace's URL slug to confirm.
 
 This permanently deletes its posts, media, analytics, and connected account tokens, and it can't be undone. Posts that are already live stay on the networks.
+
+If you're on a paid plan, it ends at once. Peal charges nothing more, even for extra accounts, a plan change, or a renewal you haven't paid, and doesn't refund the rest of the month. If you paid for a plan that hasn't reached your workspace yet, Peal refunds it.

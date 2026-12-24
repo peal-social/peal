@@ -66,7 +66,6 @@ describe("Billing model", () => {
 
           return (
             view.tier === "free" &&
-            !limits.adsWriteApprovalEnabled &&
             limits.maxSocialAccounts === 3 &&
             limits.monthlyPriceUsdCents === 0
           );
@@ -108,13 +107,13 @@ describe("Billing model", () => {
 
           return (
             view.tier === "pro" &&
-            limits.adsWriteApprovalEnabled &&
             limits.maxSocialAccounts === 10 &&
             limits.monthlyPriceUsdCents === 2900
           );
         }),
         // X API margin guardrail: standard post is included ($0); link posts ($0.20) are hard-blocked on Peal Cloud
         // and only permitted with BYO X App or self-hosted.
+        Story.provide(CurrentActor, system("post-dispatch-worker")),
         Story.when(new RecordXPostUsage({ hasLink: false, workspaceId: wsId })),
         Story.then(
           billingRef,
@@ -131,6 +130,7 @@ describe("Billing model", () => {
         Story.when(new RecordXPostUsage({ hasLink: true, workspaceId: wsId })),
         Story.rejected(new XLinkPostBlockedOnCloud()),
         // Switching to BYO X App on Cloud is blocked until real BYO credentials are configured
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
         Story.when(
           new ConfigureXGuardrail({
             mode: "byoApp",
@@ -164,6 +164,7 @@ describe("Billing model", () => {
             workspaceId: wsId,
           }),
         ),
+        Story.provide(CurrentActor, system("post-dispatch-worker")),
         Story.when(new RecordXPostUsage({ hasLink: true, workspaceId: wsId })),
         Story.then(
           billingRef,
@@ -181,9 +182,11 @@ describe("Billing model", () => {
         Story.when(new SetByoXAppConfigured({ configured: false, workspaceId: wsId })),
         Story.then(billingRef, new ByoXAppStatusUpdated({ configured: false, workspaceId: wsId })),
         Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.provide(CurrentActor, system("post-dispatch-worker")),
         Story.when(new RecordXPostUsage({ hasLink: true, workspaceId: wsId })),
         Story.rejected(new XLinkPostBlockedOnCloud()),
         // Card removal refused while paid subscription is active; allowed after 1-click cancel
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
         Story.when(new RemovePaymentMethod({ workspaceId: wsId })),
         Story.rejected(new ActiveSubscriptionBlocksCardRemoval()),
         // API key cannot cancel subscription
@@ -272,13 +275,12 @@ describe("Billing model", () => {
 
         return (
           view.tier === "selfHosted" &&
-          limits.adsWriteApprovalEnabled &&
-          limits.clientConnectLinksIncluded &&
           limits.maxSocialAccounts === null &&
           limits.monthlyPriceUsdCents === 0 &&
           limits.unlimitedWeeklyReviewLinks
         );
       }),
+      Story.provide(CurrentActor, system("post-dispatch-worker")),
       Story.when(new RecordXPostUsage({ hasLink: true, workspaceId: selfWs })),
       Story.then(
         selfRef,
@@ -323,11 +325,13 @@ describe("Billing model", () => {
         ),
         Story.provide(CurrentActor, humanMember(freeWs, ownerId, "owner")),
         // The very first post is over the allowance, and a new month doesn't change that
+        Story.provide(CurrentActor, system("post-dispatch-worker")),
         Story.when(new RecordXPostUsage({ hasLink: false, workspaceId: freeWs })),
         Story.rejected(new XMonthlyCapExceeded({ capCents: 0, projectedSpendCents: 2 })),
         Story.clock("2027-01-01T00:05:00Z"),
         Story.when(new RecordXPostUsage({ hasLink: false, workspaceId: freeWs })),
         Story.rejected(new XMonthlyCapExceeded({ capCents: 0, projectedSpendCents: 2 })),
+        Story.provide(CurrentActor, humanMember(freeWs, ownerId, "owner")),
         // Nobody can turn on paid extra posts
         Story.when(
           new ConfigureXGuardrail({
@@ -354,6 +358,7 @@ describe("Billing model", () => {
           freeRef,
           new XGuardrailConfigured({ mode: "byoApp", monthlyCapCents: 0, workspaceId: freeWs }),
         ),
+        Story.provide(CurrentActor, system("post-dispatch-worker")),
         Story.when(new RecordXPostUsage({ hasLink: false, postCount: 3, workspaceId: freeWs })),
         Story.then(
           freeRef,
@@ -372,6 +377,7 @@ describe("Billing model", () => {
         Story.when(new SetByoXAppConfigured({ configured: false, workspaceId: freeWs })),
         Story.then(freeRef, new ByoXAppStatusUpdated({ configured: false, workspaceId: freeWs })),
         Story.provide(CurrentActor, humanMember(freeWs, ownerId, "owner")),
+        Story.provide(CurrentActor, system("post-dispatch-worker")),
         Story.when(new RecordXPostUsage({ hasLink: false, workspaceId: freeWs })),
         Story.rejected(new XMonthlyCapExceeded({ capCents: 0, projectedSpendCents: 2 })),
       );
@@ -413,6 +419,7 @@ describe("Billing model", () => {
         ),
         Story.provide(CurrentActor, humanMember(proWs, ownerId, "owner")),
         // Publishing a 4-part X thread consumes 4 of the 200 monthly included standard posts
+        Story.provide(CurrentActor, system("post-dispatch-worker")),
         Story.when(new RecordXPostUsage({ hasLink: false, postCount: 4, workspaceId: proWs })),
         Story.then(
           proRef,
@@ -511,6 +518,7 @@ describe("Billing model", () => {
           }),
         ),
         Story.provide(CurrentActor, humanMember(legacyWs, ownerId, "owner")),
+        Story.provide(CurrentActor, system("post-dispatch-worker")),
         Story.when(new RecordXPostUsage({ hasLink: false, workspaceId: legacyWs })),
         Story.then(
           legacyRef,
@@ -559,6 +567,7 @@ describe("Billing model", () => {
             "Peal doesn't sell extra X posts. To post more, choose a bigger plan or use your own X app.",
         }),
       ),
+      Story.provide(CurrentActor, system("post-dispatch-worker")),
       Story.when(new RecordXPostUsage({ hasLink: false, postCount: 200, workspaceId: paidWs })),
       Story.then(
         paidRef,
@@ -611,6 +620,7 @@ describe("Billing model", () => {
           }),
         ),
         Story.provide(CurrentActor, humanMember(resetWs, ownerId, "owner")),
+        Story.provide(CurrentActor, system("post-dispatch-worker")),
         Story.when(new RecordXPostUsage({ hasLink: false, postCount: 15, workspaceId: resetWs })),
         Story.then(
           resetRef,

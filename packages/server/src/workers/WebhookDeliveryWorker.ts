@@ -9,9 +9,13 @@ import * as Schema from "effect/Schema";
 import { signStandardWebhook } from "../adapters/Registry.ts";
 import { decryptSecret } from "../auth/TokenVault.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
-import { OperationalStore } from "../db/OperationalStore.ts";
+import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
+import type { JobShare, ScheduledJobRecord } from "../db/OperationalStoreTypes.ts";
+import { DEFAULT_JOB_LEASE_MS, UNLIMITED_JOB_SHARE } from "../db/OperationalStoreTypes.ts";
 import { PlatformStore } from "../db/PlatformStore.ts";
-import { PublicHttp } from "../outbound/PublicHttp.ts";
+import { PublicHttp, tracedByHost } from "../outbound/PublicHttp.ts";
+import { compositeKey } from "../shared/CompositeKey.ts";
+import { runInSlots } from "./JobSlots.ts";
 import {
   catchAndWarnWorkerFailure,
   isolateWorkerItemDefect,
@@ -82,8 +86,13 @@ interface WebhookAttemptOutcome {
   readonly statusCode: number;
 }
 
+type WebhookResponse = Result.Result<
+  { readonly status: number },
+  Error & { readonly _tag: string }
+>;
+
 const buildWebhookAttemptOutcome = (
-  responseExit: Result.Result<{ readonly status: number }, Error & { readonly _tag: string }>,
+  responseExit: WebhookResponse,
   job: { readonly attempts: number; readonly maxAttempts: number },
   createdAtIso: string,
 ): WebhookAttemptOutcome => {
@@ -137,22 +146,35 @@ export interface WebhookDeliveryRunSummary {
   readonly retried: number;
 }
 
+/**
+ * The public id of one delivery attempt. A job's id grows with the ids it names, and the replay
+ * route takes the delivery id as a path parameter, which has a length limit. A digest always fits.
+ */
+const webhookDeliveryId = (jobId: string, attempt: number): Effect.Effect<string> =>
+  Effect.map(sha256Hex(compositeKey(jobId, String(attempt))), (digest) => `whd_${digest}`);
+
 const persistWebhookAttempt = (input: {
   readonly attempt: number;
   readonly createdAtIso: string;
   readonly deliveredAtIso: string | null;
+  readonly deliveryId: string;
   readonly endpointId: string;
   readonly endpointUrl: string;
   readonly eventId: string;
   readonly eventType: string;
   readonly lastError: string | null;
   readonly latencyMs: number;
+  readonly replayable: boolean;
   readonly responseSummary: string;
   readonly statusCode: number;
   readonly store: OperationalStore["Service"];
   readonly workspaceId: string;
 }): Effect.Effect<void> => {
-  const requestSummary = `${input.eventType} (attempt ${String(input.attempt)})`;
+  // The log is where a person finds the id to replay, so it only names a delivery that is kept.
+  const attemptLabel = `attempt ${String(input.attempt)}`;
+  const requestSummary = `${input.eventType} to ${input.endpointId} (${
+    input.replayable ? `${attemptLabel}, delivery ${input.deliveryId}` : attemptLabel
+  })`;
 
   return Effect.all(
     [
@@ -163,7 +185,7 @@ const persistWebhookAttempt = (input: {
           endpointId: input.endpointId,
           eventId: input.eventId,
           eventType: input.eventType,
-          id: `whd_${input.eventId}_${String(input.attempt)}`,
+          id: input.deliveryId,
           lastError: input.lastError,
           latencyMs: input.latencyMs,
           requestSummary,
@@ -207,272 +229,291 @@ const persistWebhookAttempt = (input: {
   );
 };
 
+/** How many deliveries are under way at the same time, and how many of them for one workspace. */
+const WEBHOOK_SLOTS = 16;
+const WEBHOOK_JOB_SHARE: JobShare = { ...UNLIMITED_JOB_SHARE, perWorkspace: 4 };
+
+const UNREADABLE_ENDPOINT_REASON = "Peal couldn't read this endpoint's signing secret";
+
+/** An attempt that couldn't be sent, which waits like one the endpoint didn't answer. */
+const buildUnsentOutcome = (job: {
+  readonly attempts: number;
+  readonly maxAttempts: number;
+}): WebhookAttemptOutcome => {
+  const { backoffMs, quarantineToDlq, retryable } = classifyWebhookDeliveryFailure(
+    null,
+    job.attempts,
+    job.maxAttempts,
+  );
+
+  return {
+    backoffMs,
+    canRetry: retryable,
+    deliveredAtIso: null,
+    lastError: UNREADABLE_ENDPOINT_REASON,
+    ok: false,
+    quarantineToDlq,
+    responseSummary: `Not sent: ${UNREADABLE_ENDPOINT_REASON}`,
+    statusCode: 503,
+  };
+};
+
+type SigningSecret =
+  /** The endpoint was read and isn't there any more, so nobody waits for the delivery. */
+  | { readonly _tag: "Gone" }
+  | { readonly _tag: "Found"; readonly secret: string }
+  | { readonly _tag: "Unreadable" };
+
+const loadSigningSecret = (
+  payload: typeof WebhookDeliveryPayloadSchema.Type,
+): Effect.Effect<SigningSecret, never, OperationalStore> =>
+  Effect.gen(function* () {
+    const { endpointId, secret, workspaceId } = payload;
+    if (secret.length > 0 || endpointId === undefined) {
+      return { _tag: "Found", secret };
+    }
+
+    const store = yield* OperationalStore;
+    const endpoints = yield* store.listActiveWebhookEndpoints(workspaceId).pipe(
+      orElseWarnWorkerFailure({
+        entityId: endpointId,
+        fallback: () => null,
+        message: "Failed to list active webhook endpoints during delivery",
+        operation: "list_webhook_endpoints",
+        worker: "webhook-delivery",
+        workspaceId,
+      }),
+    );
+    if (endpoints === null) {
+      return { _tag: "Unreadable" };
+    }
+    const ciphertext = endpoints.find(({ id }) => id === endpointId)?.secretCiphertext;
+    if (ciphertext === undefined) {
+      return { _tag: "Gone" };
+    }
+
+    const maybeConfig = yield* Effect.serviceOption(ServerConfig);
+    if (Option.isNone(maybeConfig)) {
+      return { _tag: "Found", secret: ciphertext };
+    }
+
+    return yield* decryptSecret(Redacted.value(maybeConfig.value.encryptionKey), ciphertext).pipe(
+      Effect.map((decrypted): SigningSecret => ({ _tag: "Found", secret: decrypted })),
+      orElseWarnWorkerFailure({
+        entityId: endpointId,
+        fallback: (): SigningSecret => ({ _tag: "Unreadable" }),
+        message: "Failed to decrypt webhook endpoint signing secret",
+        operation: "decrypt_webhook_secret",
+        worker: "webhook-delivery",
+        workspaceId,
+      }),
+    );
+  });
+
+/** Ends the job of a delivered webhook, or of one that is given up. Another one gets its next time. */
+const settleWebhookJob = (input: {
+  readonly attemptResult: WebhookAttemptOutcome;
+  readonly finishedAt: number;
+  readonly job: ScheduledJobRecord;
+  readonly store: OperationalStore["Service"];
+}): Effect.Effect<void> => {
+  const { attemptResult, finishedAt, job, store } = input;
+  if (attemptResult.ok) {
+    return store.completeJob(job.workspaceId, job.id, job.attempts).pipe(
+      catchAndWarnWorkerFailure({
+        entityId: job.id,
+        message: "Failed to complete delivered webhookDelivery job",
+        operation: "complete_job",
+        worker: "webhook-delivery",
+        workspaceId: job.workspaceId,
+      }),
+    );
+  }
+
+  const nextRetryAtMs =
+    attemptResult.canRetry && attemptResult.backoffMs !== null
+      ? finishedAt + attemptResult.backoffMs
+      : null;
+
+  return store
+    .failJob(
+      job.workspaceId,
+      job.id,
+      attemptResult.lastError ?? "Webhook delivery failed",
+      nextRetryAtMs,
+      job.attempts,
+    )
+    .pipe(
+      catchAndWarnWorkerFailure({
+        entityId: job.id,
+        message: "Failed to update failed webhookDelivery job state",
+        operation: "fail_job",
+        worker: "webhook-delivery",
+        workspaceId: job.workspaceId,
+      }),
+    );
+};
+
+/** Signs and sends one attempt. `null` means that it couldn't be signed, so nothing was sent. */
+const sendSignedWebhook = (input: {
+  readonly endpointId: string;
+  readonly job: ScheduledJobRecord;
+  readonly payload: typeof WebhookDeliveryPayloadSchema.Type;
+  readonly publicHttp: PublicHttp["Service"];
+  readonly secret: string;
+}): Effect.Effect<WebhookResponse | null> =>
+  Effect.gen(function* () {
+    const { job, payload } = input;
+    const nowMs = yield* Clock.currentTimeMillis;
+    const timestampSeconds = Math.floor(nowMs / 1000);
+    const signature = yield* signStandardWebhook({
+      body: payload.payloadJson,
+      eventId: job.id,
+      secret: input.secret,
+      timestampSeconds,
+    }).pipe(Effect.result);
+
+    if (Result.isFailure(signature)) {
+      yield* warnWorkerFailure({
+        entityId: job.id,
+        message: "Webhook HMAC signing failed",
+        operation: "sign_webhook",
+        reason: String(signature.failure),
+        worker: "webhook-delivery",
+        workspaceId: payload.workspaceId,
+      });
+
+      return null;
+    }
+
+    const request = HttpClientRequest.post(payload.endpointUrl).pipe(
+      HttpClientRequest.setHeader("content-type", "application/json"),
+      HttpClientRequest.setHeader("webhook-id", job.id),
+      HttpClientRequest.setHeader("webhook-timestamp", String(timestampSeconds)),
+      HttpClientRequest.setHeader("webhook-signature", signature.success),
+      HttpClientRequest.bodyText(payload.payloadJson, "application/json"),
+    );
+
+    return yield* tracedByHost(request, input.publicHttp.execute(request), {
+      "peal.webhook.endpoint_id": input.endpointId,
+    }).pipe(Effect.result);
+  });
+
 /**
  * Claims pending `webhookDelivery` jobs, delivers Standard Webhooks HMAC-SHA256 signed requests
  * through SSRF-guarded `PublicHttp`, applies 8-step exponential backoff (10s -> 15h) on transient
  * failures, immediately quarantines non-retryable 4xx (`400/401/403/404/410/422`) and exhausted
  * deliveries into `peal_webhook_dlq`, and persists every attempt into `peal_webhook_deliveries`
  * and `peal_developer_logs`.
+ *
+ * Ends when nothing is due and nothing is running. Until then, a free slot takes the next due job,
+ * so endpoints that answer slowly don't hold back the others.
  */
 export const runWebhookDeliveryOnce = (
-  limit = 20,
+  slots = WEBHOOK_SLOTS,
 ): Effect.Effect<WebhookDeliveryRunSummary, never, OperationalStore | PublicHttp> =>
   Effect.gen(function* () {
     const store = yield* OperationalStore;
     const publicHttp = yield* PublicHttp;
-    const maybeConfig = yield* Effect.serviceOption(ServerConfig);
     const maybePlatformStore = yield* Effect.serviceOption(PlatformStore);
-
-    const jobs = yield* store.claimDueJobs("webhookDelivery", limit).pipe(
-      orElseWarnWorkerFailure({
-        fallback: () => [],
-        message: "Failed to claim due webhookDelivery jobs",
-        operation: "claim_due_jobs",
-        worker: "webhook-delivery",
-      }),
-    );
-
-    if (jobs.length === 0) {
-      return { delivered: 0, failed: 0, quarantined: 0, retried: 0 };
-    }
-
-    // Decode payloads once and pre-fetch active webhook endpoints per unique workspace in parallel.
-    const decodedJobs = yield* Effect.forEach(
-      jobs,
-      (job) =>
-        Schema.decodeEffect(WebhookDeliveryPayloadSchema)(job.payloadJson).pipe(
-          orElseWarnWorkerFailure({
-            entityId: job.id,
-            fallback: () => null,
-            message: "Failed to decode webhookDelivery job payload",
-            operation: "decode_job_payload",
-            worker: "webhook-delivery",
-            workspaceId: job.workspaceId,
-          }),
-          Effect.map((payload) => ({ job, payload })),
-        ),
-      { concurrency: "unbounded" },
-    );
-
-    const workspacesNeedingEndpoints = new Set<string>();
-    for (const item of decodedJobs) {
-      if (
-        item.payload !== null &&
-        item.payload.secret.length === 0 &&
-        item.payload.endpointId !== undefined
-      ) {
-        workspacesNeedingEndpoints.add(item.payload.workspaceId);
-      }
-    }
-
-    const endpointSecretByWorkspace = new Map<string, Map<string, string>>();
-    if (workspacesNeedingEndpoints.size > 0) {
-      const fetched = yield* Effect.forEach(
-        [...workspacesNeedingEndpoints],
-        (workspaceId) =>
-          store.listActiveWebhookEndpoints(workspaceId).pipe(
-            orElseWarnWorkerFailure({
-              fallback: () => [],
-              message: "Failed to list active webhook endpoints during delivery",
-              operation: "list_webhook_endpoints",
-              worker: "webhook-delivery",
-              workspaceId,
-            }),
-            Effect.map((endpoints) => [workspaceId, endpoints] as const),
-          ),
-        { concurrency: 4 },
-      );
-
-      for (const [workspaceId, endpoints] of fetched) {
-        const byId = new Map<string, string>();
-        for (const ep of endpoints) {
-          byId.set(ep.id, ep.secretCiphertext);
-        }
-        endpointSecretByWorkspace.set(workspaceId, byId);
-      }
-    }
 
     let delivered = 0;
     let retried = 0;
     let failed = 0;
     let quarantined = 0;
 
-    yield* Effect.forEach(
-      decodedJobs,
-      ({ job, payload }) =>
+    yield* runInSlots({
+      claim: (limit) =>
+        store.claimDueJobs("webhookDelivery", limit, DEFAULT_JOB_LEASE_MS, WEBHOOK_JOB_SHARE).pipe(
+          orElseWarnWorkerFailure({
+            fallback: () => [],
+            message: "Failed to claim due webhookDelivery jobs",
+            operation: "claim_due_jobs",
+            worker: "webhook-delivery",
+          }),
+        ),
+      run: (job) =>
         Effect.gen(function* () {
-          if (payload === null) {
-            yield* store
-              .failJob(job.id, "Malformed webhookDelivery payload", null, job.attempts)
-              .pipe(
-                catchAndWarnWorkerFailure({
-                  entityId: job.id,
-                  message: "Failed to mark malformed webhookDelivery job as failed",
-                  operation: "fail_job",
-                  worker: "webhook-delivery",
-                  workspaceId: job.workspaceId,
+          const endJob = (reason: string) =>
+            store.failJob(job.workspaceId, job.id, reason, null, job.attempts).pipe(
+              catchAndWarnWorkerFailure({
+                entityId: job.id,
+                message: `Failed to end a webhookDelivery job: ${reason}`,
+                operation: "fail_job",
+                worker: "webhook-delivery",
+                workspaceId: job.workspaceId,
+              }),
+              Effect.andThen(
+                Effect.sync(() => {
+                  failed += 1;
                 }),
-              );
-            failed += 1;
-
-            return;
+              ),
+            );
+          const payload = yield* Schema.decodeEffect(WebhookDeliveryPayloadSchema)(
+            job.payloadJson,
+          ).pipe(
+            orElseWarnWorkerFailure({
+              entityId: job.id,
+              fallback: () => null,
+              message: "Failed to decode webhookDelivery job payload",
+              operation: "decode_job_payload",
+              worker: "webhook-delivery",
+              workspaceId: job.workspaceId,
+            }),
+          );
+          if (payload === null) {
+            return yield* endJob("Malformed webhookDelivery payload");
           }
 
-          let signingSecret = payload.secret;
-          if (signingSecret.length === 0 && payload.endpointId !== undefined) {
-            const secretCiphertext = endpointSecretByWorkspace
-              .get(payload.workspaceId)
-              ?.get(payload.endpointId);
-            if (secretCiphertext === undefined) {
-              yield* store
-                .failJob(job.id, "Webhook endpoint revoked or not found", null, job.attempts)
-                .pipe(
-                  catchAndWarnWorkerFailure({
-                    entityId: job.id,
-                    message: "Failed to mark revoked webhookDelivery job as failed",
-                    operation: "fail_job",
-                    worker: "webhook-delivery",
-                    workspaceId: payload.workspaceId,
-                  }),
-                );
-              failed += 1;
-
-              return;
-            }
-            if (Option.isSome(maybeConfig)) {
-              const decrypted = yield* decryptSecret(
-                Redacted.value(maybeConfig.value.encryptionKey),
-                secretCiphertext,
-              ).pipe(
-                orElseWarnWorkerFailure({
-                  entityId: payload.endpointId,
-                  fallback: () => null,
-                  message: "Failed to decrypt webhook endpoint signing secret",
-                  operation: "decrypt_webhook_secret",
-                  worker: "webhook-delivery",
-                  workspaceId: payload.workspaceId,
-                }),
-              );
-              if (decrypted === null) {
-                yield* store
-                  .failJob(job.id, "Failed to decrypt webhook endpoint secret", null, job.attempts)
-                  .pipe(
-                    catchAndWarnWorkerFailure({
-                      entityId: job.id,
-                      message: "Failed to mark webhookDelivery job failed after decrypt error",
-                      operation: "fail_job",
-                      worker: "webhook-delivery",
-                      workspaceId: payload.workspaceId,
-                    }),
-                  );
-                failed += 1;
-
-                return;
-              }
-              signingSecret = decrypted;
-            } else {
-              signingSecret = secretCiphertext;
-            }
+          const signing = yield* loadSigningSecret(payload);
+          if (signing._tag === "Gone") {
+            return yield* endJob("Webhook endpoint revoked or not found");
           }
 
           const startedAt = yield* Clock.currentTimeMillis;
-          const timestampSeconds = Math.floor(startedAt / 1000);
-          const signatureExit = yield* signStandardWebhook({
-            body: payload.payloadJson,
-            eventId: job.id,
-            secret: signingSecret,
-            timestampSeconds,
-          }).pipe(Effect.result);
-
-          if (Result.isFailure(signatureExit)) {
-            yield* warnWorkerFailure({
-              entityId: job.id,
-              message: "Webhook HMAC signing failed",
-              operation: "sign_webhook",
-              reason: String(signatureExit.failure),
-              worker: "webhook-delivery",
-              workspaceId: payload.workspaceId,
+          const endpointId = payload.endpointId ?? job.targetRef;
+          let responseExit: WebhookResponse | null = null;
+          if (signing._tag === "Found") {
+            responseExit = yield* sendSignedWebhook({
+              endpointId,
+              job,
+              payload,
+              publicHttp,
+              secret: signing.secret,
             });
-            yield* store.failJob(job.id, "Webhook HMAC signing failed", null, job.attempts).pipe(
-              catchAndWarnWorkerFailure({
-                entityId: job.id,
-                message: "Failed to mark webhookDelivery job failed after signing error",
-                operation: "fail_job",
-                worker: "webhook-delivery",
-                workspaceId: payload.workspaceId,
-              }),
-            );
-            failed += 1;
-
-            return;
+            if (responseExit === null) {
+              return yield* endJob("Webhook HMAC signing failed");
+            }
           }
-
-          const signature = signatureExit.success;
-
-          const request = HttpClientRequest.post(payload.endpointUrl).pipe(
-            HttpClientRequest.setHeader("content-type", "application/json"),
-            HttpClientRequest.setHeader("webhook-id", job.id),
-            HttpClientRequest.setHeader("webhook-timestamp", String(timestampSeconds)),
-            HttpClientRequest.setHeader("webhook-signature", signature),
-            HttpClientRequest.bodyText(payload.payloadJson, "application/json"),
-          );
-
-          const responseExit = yield* publicHttp.execute(request).pipe(Effect.result);
           const finishedAt = yield* Clock.currentTimeMillis;
           const latencyMs = Math.max(1, finishedAt - startedAt);
           const createdAtIso = DateTime.formatIso(DateTime.makeUnsafe(finishedAt));
 
-          const deliveryId = `whd_${job.id}_${String(job.attempts)}`;
-          const endpointId = payload.endpointId ?? job.targetRef;
-          const attemptResult = buildWebhookAttemptOutcome(responseExit, job, createdAtIso);
-          const nextRetryAtMs =
-            attemptResult.canRetry && attemptResult.backoffMs !== null
-              ? finishedAt + attemptResult.backoffMs
-              : null;
-
+          const deliveryId = yield* webhookDeliveryId(job.id, job.attempts);
+          const attemptResult =
+            responseExit === null
+              ? buildUnsentOutcome(job)
+              : buildWebhookAttemptOutcome(responseExit, job, createdAtIso);
           yield* Effect.all(
             [
               persistWebhookAttempt({
                 attempt: job.attempts,
                 createdAtIso,
                 deliveredAtIso: attemptResult.deliveredAtIso,
+                deliveryId,
                 endpointId,
                 endpointUrl: payload.endpointUrl,
                 eventId: job.id,
                 eventType: payload.eventType,
                 lastError: attemptResult.lastError,
                 latencyMs,
+                replayable: attemptResult.quarantineToDlq && Option.isSome(maybePlatformStore),
                 responseSummary: attemptResult.responseSummary,
                 statusCode: attemptResult.statusCode,
                 store,
                 workspaceId: payload.workspaceId,
               }),
-              attemptResult.ok
-                ? store.completeJob(job.id, job.attempts).pipe(
-                    catchAndWarnWorkerFailure({
-                      entityId: job.id,
-                      message: "Failed to complete delivered webhookDelivery job",
-                      operation: "complete_job",
-                      worker: "webhook-delivery",
-                      workspaceId: payload.workspaceId,
-                    }),
-                  )
-                : store
-                    .failJob(
-                      job.id,
-                      attemptResult.lastError ?? "Webhook delivery failed",
-                      nextRetryAtMs,
-                      job.attempts,
-                    )
-                    .pipe(
-                      catchAndWarnWorkerFailure({
-                        entityId: job.id,
-                        message: "Failed to update failed webhookDelivery job state",
-                        operation: "fail_job",
-                        worker: "webhook-delivery",
-                        workspaceId: payload.workspaceId,
-                      }),
-                    ),
+              settleWebhookJob({ attemptResult, finishedAt, job, store }),
               attemptResult.quarantineToDlq && Option.isSome(maybePlatformStore)
                 ? maybePlatformStore.value
                     .quarantineWebhookDelivery({
@@ -511,8 +552,9 @@ export const runWebhookDeliveryOnce = (
             workspaceId: job.workspaceId,
           }),
         ),
-      { concurrency: 8, discard: true },
-    );
+      slots,
+      worker: "webhook-delivery",
+    });
 
     return { delivered, failed, quarantined, retried };
   });

@@ -378,7 +378,7 @@ describe("@peal/site documentation and marketing invariants", () => {
     );
   });
 
-  it("shows plan features only where the server enforces them", () => {
+  it("shows every feature on every plan", () => {
     const connectRow = planComparisonRows.find(
       (row) => row.feature === "Links for clients to connect their accounts"
     );
@@ -387,8 +387,17 @@ describe("@peal/site documentation and marketing invariants", () => {
       (row) => row.feature === "Ad changes, with owner approval and rollback"
     );
 
-    expect(connectRow?.values).toStrictEqual([false, false, true, true, true]);
-    expect(adsRow?.values).toStrictEqual([false, true, true, true, true]);
+    expect(connectRow?.values).toStrictEqual([true, true, true, true, true]);
+    expect(adsRow?.values).toStrictEqual([true, true, true, true, true]);
+
+    for (const card of marketingPricingCards) {
+      expect(card.highlights).toContain(
+        "Ad changes with owner approval and rollback"
+      );
+      expect(card.highlights).toContain(
+        "Links for clients to connect their accounts"
+      );
+    }
   });
 
   it("preserves table accessibility, self-hosting Postgres defaults, SEO metadata, AI endpoints, blog, and changelog routes", () => {
@@ -1297,6 +1306,16 @@ describe("@peal/site documentation and marketing invariants", () => {
 
     expect(oauthCookieKeys.length).toBeGreaterThanOrEqual(1);
 
+    const confirmationCookieKeys = extractRegexKeys(
+      readFileSync(
+        path.join(repoRoot, "packages/server/src/auth/EmailConfirmation.ts"),
+        "utf-8"
+      ),
+      /\bconst\s+[A-Z0-9_]+_COOKIE_NAME\s*=\s*"(?<key>[^"]+)"/gu
+    );
+
+    expect(confirmationCookieKeys.length).toBeGreaterThanOrEqual(2);
+
     const themeToggleKeys = extractRegexKeys(
       readFileSync(
         path.join(siteRoot, "src/components/primitives/theme-toggle.astro"),
@@ -1333,6 +1352,7 @@ describe("@peal/site documentation and marketing invariants", () => {
         ...appPersistenceKeys,
         ...backendClientKeys,
         ...oauthCookieKeys,
+        ...confirmationCookieKeys.map((key) => `__Secure-better-auth.${key}`),
         ...themeToggleKeys,
         ...baseLayoutKeys,
         ...siteTabKeys,

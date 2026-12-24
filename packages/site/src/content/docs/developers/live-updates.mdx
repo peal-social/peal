@@ -2,7 +2,9 @@
 title: Live updates
 description: Keep a screen in sync with Peal by streaming changes as they happen.
 sources:
+  - packages/server/src/auth/AuthService.ts
   - packages/server/src/http/PealHttpServer.ts
+  - packages/server/src/http/RequestLimits.ts
 ---
 
 A stream keeps one connection open and sends the new state whenever something changes. Use it for a dashboard someone is looking at. For work on your server, a [webhook](/docs/developers/webhooks) is simpler, because you don't have to stay connected.
@@ -48,10 +50,14 @@ curl -N "https://api.peal.social/v1/WorkspacePosts/ws_northstar/watch" \
 
 </CodeGroup>
 
-The first event is the full current state, so you don't need to load it separately. Each one after that is the full state again, not just the difference.
+The first event is the full current state, so you don't need to load it separately. Each one after that is the full state again, not just the difference. If you read slower than things change, Peal skips to the newest state, so don't count events.
+
+You can keep 30 streams open at a time, across all your API keys. The next one is refused with a `429`. Every 25 quiet seconds Peal sends a comment line (`: keepalive`) to keep the connection open. The SDKs ignore it.
 
 ## Reconnect when it drops
 
 Connections close from time to time, for example when a laptop sleeps. Open a new one; its first event brings you up to date.
+
+Peal also checks your access every few seconds while a stream is open. If the API key is revoked, the member is removed, or their role changes, the stream ends with `NotSignedIn`. Open a new one if you still have access.
 
 Streams use Server-Sent Events. Don't open one directly from a web page, because your API key would be visible. Connect from your server and pass the updates on.

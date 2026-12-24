@@ -280,6 +280,12 @@ const makeWorkerHarness = (options: {
               }
             : {}),
           network,
+          readCampaignBudget: () =>
+            Effect.succeed({
+              active: false,
+              budgetRef: "synthetic-budget",
+              dailyBudgetCents: 5000,
+            }),
           rollbackChange: () =>
             Effect.fail(new AdAdapterError({ kind: "unknown", network, reason: "unused" })),
         };
@@ -441,6 +447,42 @@ const connectTestAdAccount = (input: {
   });
 
 describe("PR E — Daily paid campaign metrics adapters & worker persistence", () => {
+  it.effect("Meta's month spend includes campaigns that were archived or deleted", () =>
+    Effect.gen(function* () {
+      const httpClient = makeStubHttpClient(({ url }) => {
+        const { pathname, searchParams } = new URL(url);
+        expect(pathname.endsWith("/act_usd/insights")).toBe(true);
+        expect(searchParams.get("date_preset")).toBe("this_month");
+
+        // Meta counts them in the account's total, and never in a list it breaks down by `level`.
+        return {
+          body: {
+            data: [
+              searchParams.has("level")
+                ? { campaign_id: "meta_live", campaign_name: "Live", spend: "120.00" }
+                : { spend: "5120.00" },
+            ],
+          },
+        };
+      });
+      const meta = makeMetaAdsAdapter(httpClient);
+      const credentials: AdCredentials = {
+        accessToken: Redacted.make("tok_meta_test"),
+        currency: "USD",
+        externalAccountId: "act_usd",
+      };
+      const rows = yield* meta.fetchCampaignSnapshots({
+        attributionWindow: "7d_click",
+        conversionAction: "purchase",
+        credentials,
+      });
+
+      expect(rows.map((row) => row.spendUsdCents)).toEqual([12_000]);
+      const monthSpend = yield* meta.fetchMonthSpend?.(credentials) ?? Effect.die("missing");
+      expect(monthSpend).toBe(512_000);
+    }),
+  );
+
   it.effect(
     "Meta adapter sends time_increment=1, time_range, level=campaign, fields, paginates, keeps MTD fetchCampaignSnapshots unchanged, and converts JPY & KWD cleanly",
     () =>
@@ -1769,6 +1811,12 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
                   ]),
                 // Explicitly omitted: TikTok daily paid metrics remain gated
                 network: "tiktok",
+                readCampaignBudget: () =>
+                  Effect.succeed({
+                    active: false,
+                    budgetRef: "synthetic-budget",
+                    dailyBudgetCents: 5000,
+                  }),
                 rollbackChange: () =>
                   Effect.fail(
                     new AdAdapterError({ kind: "unknown", network: "tiktok", reason: "unused" }),
@@ -1976,6 +2024,12 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
                 return Effect.succeed([]);
               },
               network,
+              readCampaignBudget: () =>
+                Effect.succeed({
+                  active: false,
+                  budgetRef: "synthetic-budget",
+                  dailyBudgetCents: 5000,
+                }),
               rollbackChange: () =>
                 Effect.fail(new AdAdapterError({ kind: "unknown", network, reason: "unused" })),
             }),
@@ -2561,6 +2615,12 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
                     }),
                   ),
                 network: "meta",
+                readCampaignBudget: () =>
+                  Effect.succeed({
+                    active: false,
+                    budgetRef: "synthetic-budget",
+                    dailyBudgetCents: 5000,
+                  }),
                 rollbackChange: () =>
                   Effect.fail(
                     new AdAdapterError({ kind: "unknown", network: "meta", reason: "unused" }),
@@ -3049,6 +3109,12 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
                   return Effect.succeed([]);
                 },
                 network: "meta",
+                readCampaignBudget: () =>
+                  Effect.succeed({
+                    active: false,
+                    budgetRef: "synthetic-budget",
+                    dailyBudgetCents: 5000,
+                  }),
                 rollbackChange: () =>
                   Effect.fail(
                     new AdAdapterError({ kind: "unknown", network: "meta", reason: "unused" }),

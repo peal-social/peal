@@ -9,6 +9,7 @@ import {
   TIKTOK_ORGANIC_REVOKE_URL,
   X_OAUTH_REVOKE_URL,
   encodeBasicAuth,
+  resolveIssuingXApp,
   resolveSocialAppCredentials,
 } from "./descriptors.ts";
 
@@ -100,11 +101,13 @@ export const revokeTikTokOrganicToken = (input: {
 export const revokeXOAuthToken = (input: {
   readonly byoXApp?: { readonly clientId: string; readonly clientSecret: string } | null;
   readonly config: ServerConfig["Service"];
+  /** The client ID of the app that issued the token, if Peal recorded it. */
+  readonly oauthClientId?: string | null;
   readonly publicHttp: PublicHttpShape;
   readonly token: Redacted.Redacted<string>;
   readonly tokenTypeHint: "access_token" | "refresh_token";
 }): Effect.Effect<OAuthRevokeOutcome> => {
-  const creds = resolveSocialAppCredentials(input.config, "x", input.byoXApp ?? null);
+  const creds = resolveIssuingXApp(input.config, input.oauthClientId, input.byoXApp ?? null);
   const rawToken = Redacted.value(input.token).trim();
   if (creds === null || rawToken.length === 0) {
     return Effect.succeed("unconfigured" as const);

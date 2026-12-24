@@ -1,7 +1,7 @@
 import type { MediaType, SocialPlatform } from "@peal/shared/Platforms";
 import { allSocialPlatforms } from "@peal/shared/Platforms";
 import type { PlanTier } from "@peal/shared/Pricing";
-import { entitlementsFor, extraSocialAccounts, planRateCard } from "@peal/shared/Pricing";
+import { extraSocialAccounts, planRateCard } from "@peal/shared/Pricing";
 import {
   cx,
   formatUsdCents,
@@ -21,7 +21,7 @@ import type { LinkedInLoginKind, OAuthProvidersStatus } from "../../api/PealBack
 import type { ApiKeyScopePreset } from "../../app/AppHelpers.ts";
 import { allApiKeyScopes, isMemberRole } from "../../app/AppHelpers.ts";
 import type { SampleTeamMember, SampleWorkspace } from "../../state/WorkspaceData.ts";
-import { activeConnections } from "../../state/WorkspaceData.ts";
+import { accountLimitOnPlan, activeConnections } from "../../state/WorkspaceData.ts";
 import { allWebhookEvents, webhookEventGroups } from "../settings/WebhookEventCatalog.ts";
 import { planDisplayName } from "../settings/WorkspaceSettingsViews.ts";
 import { KeepAccountsModal } from "./KeepAccountsModal.ts";
@@ -380,19 +380,9 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
 
   if (activeModal === "clientConnectLink") {
     const hasLink = workspace.clientConnectLink.trim().length > 0;
-    const connectLinksIncluded = entitlementsFor(
-      workspace.planTier,
-      workspace.planTier !== "selfHosted",
-    ).clientConnectLinksIncluded;
 
     return PealModal(h, {
       children: [
-        !connectLinksIncluded &&
-          PealCallout(h, {
-            body: "Client Connect links are included on Agency ($49/mo), Scale ($99/mo), and self-hosted workspaces. Upgrade under Settings → Billing to generate client links.",
-            title: "Agency or Scale plan required",
-            tone: "info",
-          }),
         h.div.class("space-y-1.5").children(
           h.label
             .attr("for", "modal-connect-link-url")
@@ -437,7 +427,7 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
       footer: [
         PealButton(h, {
           children: [hasLink ? "Reset link" : "Generate link"],
-          disabled: busy || !connectLinksIncluded,
+          disabled: busy,
           focusableWhenDisabled: true,
           onPress: options.onResetClientConnectLink,
           size: "sm",
@@ -1124,14 +1114,14 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
   }
 
   if (activeModal === "cancelPlan") {
-    const freeAccounts = planRateCard.free.includedSocialAccounts ?? 0;
+    const freeAccounts = accountLimitOnPlan(workspace, "free") ?? 0;
     const pausedOnFree = workspace.connections.length - freeAccounts;
 
     return PealModal(h, {
       children: [
         pausedOnFree > 0 &&
           PealCallout(h, {
-            ...(options.onChooseAccountsToKeep !== undefined
+            ...(options.onChooseAccountsToKeep !== undefined && freeAccounts > 0
               ? {
                   action: [
                     PealButton(h, {
@@ -1143,9 +1133,15 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
                   ],
                 }
               : {}),
-            body: "They stay connected and keep their history, but stop publishing. Peal keeps your busiest accounts unless you choose.",
+            body:
+              freeAccounts > 0
+                ? "They stay connected and keep their history, but stop publishing. Peal keeps your busiest accounts unless you choose."
+                : "Only one of your Free workspaces can use social accounts. These stay connected and keep their history, but stop publishing.",
             key: "cancel-paused-accounts",
-            title: `Free covers ${String(freeAccounts)} accounts, so ${String(pausedOnFree)} will be paused`,
+            title:
+              freeAccounts > 0
+                ? `Free covers ${String(freeAccounts)} accounts, so ${String(pausedOnFree)} will be paused`
+                : `You already have a Free workspace, so ${pausedOnFree === 1 ? "the account here" : `all ${String(pausedOnFree)} accounts here`} will be paused`,
           }),
         h.p
           .class("text-[13px] leading-relaxed text-muted-foreground")

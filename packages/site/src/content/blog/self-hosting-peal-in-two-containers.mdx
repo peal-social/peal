@@ -50,7 +50,9 @@ PEAL_EMAIL_FROM="Peal <no-reply@example.com>"
 EOF
 chmod 600 .env
 
-docker compose up -d
+# Checks that Peal's release workflow built the image, then starts it
+
+./update.sh
 
 # Answers 200 once the app and the database are ready
 
@@ -104,10 +106,10 @@ docker compose exec -T postgres pg_dump -U "\${POSTGRES_USER:-peal}" "\${POSTGRE
 
 # Upgrade to the latest version
 
-docker compose pull && docker compose up -d`}
+git pull && ./update.sh`}
 />
 
-Peal updates the database when it starts. If you'd rather choose when to upgrade, set `PEAL_IMAGE` to a specific release.
+Peal updates the database when it starts. It stays on that image until you run `./update.sh` again, so you choose when to upgrade.
 
 Before you store backups somewhere else, read [Run and maintain Peal](/docs/self-hosting/operate). It explains how to encrypt them, and how long you can keep data from YouTube and X.
 

@@ -7,6 +7,7 @@ import * as Schema from "effect/Schema";
 import { requireHumanOwner } from "../shared/Authorization.ts";
 import { CurrentActor } from "../shared/CurrentActor.context.ts";
 import { Forbidden } from "../shared/Rejections.ts";
+import { IssuedShareLink, requireShareLinkExpiry } from "../shared/ShareLink.ts";
 import {
   AllowedAdNetworks,
   AllowedPlatforms,
@@ -57,35 +58,33 @@ export const ConnectLinkState = Schema.Union([
 ]);
 export type ConnectLinkState = typeof ConnectLinkState.Type;
 
+/** `WorkspaceConnections` lists what every link allows, so a request can't repeat a network. */
+export const eachOnce = <Name extends string>(names: readonly Name[]): readonly Name[] => [
+  ...new Set(names),
+];
+
 export class ConnectLink extends Domain.Aggregate("ConnectLink", {
   commands: [CreateConnectLink, RecordConnectLinkUse, RevokeConnectLink],
   decide: {
     CreateConnectLink: Effect.fn(function* (state, cmd) {
-      const actor = yield* requireHumanOwner(cmd.workspaceId, "create a client connect link");
-
-      if (
-        actor._tag === "Member" &&
-        actor.entitlements !== undefined &&
-        !actor.entitlements.clientConnectLinksIncluded
-      ) {
-        return yield* new Forbidden({
-          reason: "Client connect links require the Agency plan or higher (or self-hosted mode).",
-        });
-      }
+      yield* requireHumanOwner(cmd.workspaceId, "create a client connect link");
 
       if (state._tag !== "Absent") {
         return yield* new ConnectLinkAlreadyExists();
       }
 
+      yield* requireShareLinkExpiry(cmd.expiresAt);
+      const link = yield* IssuedShareLink;
+
       return [
         new ConnectLinkCreated({
-          allowedAdNetworks: cmd.allowedAdNetworks,
-          allowedPlatforms: cmd.allowedPlatforms,
+          allowedAdNetworks: eachOnce(cmd.allowedAdNetworks),
+          allowedPlatforms: eachOnce(cmd.allowedPlatforms),
           connectLinkId: cmd.connectLinkId,
           expiresAt: cmd.expiresAt,
           label: cmd.label,
           maxUses: cmd.maxUses,
-          tokenDigest: cmd.tokenDigest,
+          tokenDigest: Redacted.make(link.digest),
           workspaceId: cmd.workspaceId,
         }),
       ];

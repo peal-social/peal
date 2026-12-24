@@ -461,7 +461,7 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
 
           savePersistedSessionScope(userId, wsA.id);
           saveWorkspaceLocalMeta(userId, wsA.id, {
-            clientConnectLink: "https://app.peal.example/connect/con_synthetic_switch_1",
+            logoColor: "#415eee",
           });
           assert.isNotNull(readWorkspaceLocalMeta(userId, wsA.id));
 

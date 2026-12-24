@@ -4,6 +4,7 @@ description: What Peal's error codes mean, and what to do about each one.
 sources:
   - packages/shared/src/Errors.ts
   - packages/domain/src/shared/Rejections.ts
+  - packages/server/src/http/RequestLimits.ts
 ---
 
 A failed request returns a `4xx` or `5xx` status and a JSON body. There are two shapes, one for each [style of endpoint](/docs/sdk-and-api#two-styles-of-endpoint).
@@ -30,7 +31,7 @@ Resource endpoints return an `error` object. `retryable` tells you whether sendi
 
 ## Which errors to retry
 
-Retry `5xx` errors and timeouts, waiting longer each time. Use a [`commandId`](/docs/developers/requests-and-retries#retry-without-doing-it-twice) so nothing happens twice. Don't retry other `4xx` errors until you've changed the request.
+Retry `408`, `429` and `5xx` errors and timeouts, waiting longer each time, or as long as `Retry-After` says. Use a [`commandId`](/docs/developers/requests-and-retries#retry-without-doing-it-twice) so nothing happens twice. Don't retry other `4xx` errors until you've changed the request.
 
 The SDKs retry temporary failures for you.
 
@@ -42,9 +43,11 @@ The SDKs retry temporary failures for you.
 | `401`  | The API key is missing, wrong, or revoked                       |
 | `403`  | The key is valid but isn't allowed to do this                   |
 | `404`  | Nothing with that ID in your workspace                          |
+| `408`  | The request took over 30 seconds to arrive. Send it again.      |
 | `409`  | It conflicts with something that already exists or has happened |
 | `413`  | The request body is over 2 MB                                   |
 | `422`  | An action was refused. Look at `_tag`.                          |
+| `429`  | Too much at once. Wait as long as `Retry-After` says.           |
 | `503`  | Peal or a network it depends on is unavailable. Try again.      |
 
 ## Access
@@ -61,6 +64,10 @@ The key is missing a scope, or it belongs to another workspace. The message name
 
 Only a signed-in person can do this. Send them to the Peal app. [Actions that need a person](/docs/agents/permissions#what-always-needs-a-person)
 
+### WorkspaceListFull
+
+The workspace already has as many ad accounts, open ad changes, review links, connect links, invitations, API keys, or webhook endpoints as it can. The message says which. Close some of them, then try again. For ad changes, an owner has to approve or reject them. [How many fit](/docs/plans-and-limits#how-many-of-everything-else-a-workspace-holds)
+
 ## Posts
 
 ### PostAlreadyExists
@@ -74,6 +81,18 @@ Check the ID and the workspace.
 ### EmptyPostParts, EmptyPostTargets
 
 A post needs at least one part and one target.
+
+### WorkspacePostsFull
+
+The workspace's open posts already hold as much as Peal keeps in one workspace. Cancel posts you no longer need, or wait until some are published, then try again. [How much fits](/docs/plans-and-limits#how-many-posts-a-workspace-holds)
+
+### MediaFileMissing
+
+The post names a file that hasn't been uploaded, or that was deleted. `mediaId` says which one. [Upload it](/docs/developers/upload-media) first, or take it out of the post.
+
+### MediaCheckUnavailable
+
+Peal couldn't reach media storage to check the post's files. Try again in a moment.
 
 ### PostNotEditable
 
@@ -93,9 +112,29 @@ You tried to retry a target that's already live. There's nothing to do.
 
 You reused a key with different content. Use a new key for each new request. `IDEMPOTENCY_KEY_CONFLICT` with `retryable: true` means the first request is still running, so wait a moment.
 
+### DomainSyncError
+
+Your change was saved, but Peal couldn't finish applying it. For example, a member you removed may still have access. Send the same request again to finish it:
+
+- If you gave a `commandId`, use the same one.
+- If you didn't, removing, revoking, disconnecting, and changing a role are still safe to send again.
+- If Peal answers that it already exists, create it again under a new ID.
+- If you created a workspace without a `commandId`, sending it again creates another workspace.
+- If you accepted an invitation without a `commandId`, Peal answers that the invitation wasn't found. Ask an owner to remove you and invite you again.
+
+With a `422` status, the `reason` tells you what to correct first. For example, if the `mediaId` you reserve already names another file, start a new upload and use the `mediaId` and `objectKey` you get.
+
+### RATE_LIMITED
+
+You have too many requests, live updates or unread answers open at the same moment. Let some finish, then try again. [The limits](/docs/developers/requests-and-retries#send-many-requests-at-once)
+
+### SERVER_BUSY
+
+The server has no room for more requests right now. Try again after the seconds in `Retry-After`.
+
 ### ConsistencyTimeout
 
-Your write was saved, but Peal stopped waiting for the lists to catch up. Read again in a moment, and don't send the write again.
+Your write was saved and is in effect, but Peal stopped waiting for the lists to catch up. Read again in a moment, and don't send the write again.
 
 ## Accounts and customers
 
@@ -111,7 +150,27 @@ No profile, session, upload, or endpoint with that ID in your workspace.
 
 ### SPEND_CEILING_EXCEEDED, AdSpendCeilingExceeded
 
-The budget goes past the limits an owner set, or changes by more than 50%. Propose a smaller change.
+The budget goes past the daily cap or monthly ceiling an owner set. Campaigns that already run count too, and all daily budgets together have to fit the monthly ceiling over 31 days, whatever day it is. Propose a smaller change.
+
+### AdBudgetChangeLimitExceeded
+
+The daily budget would move by more than the account allows in 24 hours, 50% by default. Earlier changes from the last 24 hours count. The REST endpoints answer `SPEND_CEILING_EXCEEDED` for this one.
+
+### AdCampaignCreationLimitReached
+
+The ad account already created as many campaigns as it may in 24 hours, 10 by default. The REST endpoints answer `SPEND_CEILING_EXCEEDED` for this one too.
+
+### AdBudgetUnverified
+
+Peal hasn't been able to read the campaign's current budget from the ad network, so nobody can approve the change yet. Try again in a minute. If it stays, propose the change again.
+
+### AdRunningBudgetsUnread
+
+Peal hasn't read which campaigns already run in the ad account, so it can't tell how much room is left under the monthly ceiling. That happens after you connect an account, until the first sync. Try again within 30 minutes. If it stays, reconnect the ad account. Pausing a campaign or lowering its budget works in the meantime.
+
+### AdChangeAmountMismatch
+
+The approval named another daily budget than the one the proposal sets. Read the proposal again.
 
 ### ProposalAlreadyExists
 

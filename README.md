@@ -12,8 +12,8 @@
 
 - **Publish to eight networks from one draft.** LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, and Bluesky. Peal checks length, media, and each network's rules while you write.
 - **Manage Meta and Google Ads without surprises.** Accounts start as read-only. Anyone who edits can propose a change, an owner approves it within the limits you set, and Peal confirms it on the ad network. An owner can roll it back.
-- **Give your agent a job.** The MCP server has 17 tools for Claude, Cursor, Codex, VS Code, or any other app that supports MCP. You choose what each agent can do, and some actions always need a person.
-- **Get sign-off from clients.** Send a review link that opens on a phone, without an account. On Agency and Scale, clients can connect their own accounts through a link too.
+- **Give your agent a job.** The MCP server has 18 tools for Claude, Cursor, Codex, VS Code, or any other app that supports MCP. You choose what each agent can do, and some actions always need a person.
+- **Get sign-off from clients.** Send a review link that opens on a phone, without an account. Clients can connect their own accounts through a link too.
 - **Build on the API.** Use it from TypeScript, Python, or the command line, and get webhooks when something happens.
 - **Run it yourself.** Peal is open source and installs with Docker Compose as two containers. See [`SELF_HOST.md`](SELF_HOST.md).
 

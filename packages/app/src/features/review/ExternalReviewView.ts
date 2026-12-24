@@ -9,26 +9,15 @@ import {
   PealPlatformLabel,
 } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
+import type { ReviewPart, ReviewTarget } from "../../state/ReviewContent.ts";
 import type {
   SampleMediaAsset,
   SamplePost,
   SampleReviewDecision,
 } from "../../state/WorkspaceData.ts";
 import { formatFirstCommentLines } from "../publish/FirstCommentDisplay.ts";
-
-export interface ExternalReviewPart {
-  readonly mediaIds: readonly string[];
-  readonly text: string;
-}
-
-export interface ExternalReviewMediaItem {
-  readonly altText?: string | undefined;
-  readonly contentType?: string | undefined;
-  readonly dimensions?: string | undefined;
-  readonly fileName?: string | undefined;
-  readonly id: string;
-  readonly publicUrl?: string | undefined;
-}
+import type { ReviewMediaItem } from "./PostVersions.ts";
+import { missingReviewMedia, renderPostVersions } from "./PostVersions.ts";
 
 interface ExternalReviewViewOptions<M> {
   readonly commentDrafts: Readonly<Record<string, string>>;
@@ -39,13 +28,17 @@ interface ExternalReviewViewOptions<M> {
   readonly onChangeComment: (postId: string, comment: string) => M;
   readonly onChangeReviewerName: (name: string) => M;
   readonly onRecordDecision: (postId: string, decision: "approved" | "changesRequested") => M;
-  readonly postMediaById?: Readonly<Record<string, readonly ExternalReviewMediaItem[]>>;
-  readonly postPartsById?: Readonly<Record<string, readonly ExternalReviewPart[]>>;
-  readonly postXPartsById?: Readonly<Record<string, readonly ExternalReviewPart[]>>;
+  readonly postMediaById?: Readonly<Record<string, readonly ReviewMediaItem[]>>;
+  readonly postPartsById?: Readonly<Record<string, readonly ReviewPart[]>>;
+  /** What each account publishes, as the server returned it. */
+  readonly postTargetsById?: Readonly<Record<string, readonly ReviewTarget[]>>;
+  readonly postXPartsById?: Readonly<Record<string, readonly ReviewPart[]>>;
   readonly posts: readonly SamplePost[];
   readonly reviewerName: string;
   readonly submittingPostId?: string | null;
   readonly token: string;
+  /** Posts whose content the server could not return: nobody can decide on them. */
+  readonly unavailablePostIds?: readonly string[];
   readonly workspaceName: string;
 }
 
@@ -63,16 +56,16 @@ const decisionTone: Readonly<
   pending: "neutral",
 };
 
-const resolveReviewParts = (
+export const resolveReviewParts = (
   post: SamplePost,
-  explicitParts: readonly ExternalReviewPart[] | undefined,
-): readonly ExternalReviewPart[] => {
+  explicitParts: readonly ReviewPart[] | undefined,
+): readonly ReviewPart[] => {
   if (explicitParts !== undefined && explicitParts.length > 0) {
     return explicitParts;
   }
 
   const [second, ...trailing] = post.preservedParts?.tail ?? [];
-  const parts: ExternalReviewPart[] = [{ mediaIds: [...post.mediaIds], text: post.text }];
+  const parts: ReviewPart[] = [{ mediaIds: [...post.mediaIds], text: post.text }];
   if (post.threadFollowUp.trim().length > 0) {
     parts.push({ mediaIds: [...(second?.mediaIds ?? [])], text: post.threadFollowUp });
   }
@@ -83,210 +76,149 @@ const resolveReviewParts = (
   return parts;
 };
 
-const mediaKindLabel = (contentType: string | undefined): "image" | "video" | "other" => {
-  const normalized = contentType?.toLowerCase() ?? "";
-  if (normalized.startsWith("image/")) {
-    return "image";
-  }
+interface ReviewPostContext<M> {
+  readonly nameValid: boolean;
+  readonly options: ExternalReviewViewOptions<M>;
+  readonly post: SamplePost;
+  readonly workspaceMediaById: ReadonlyMap<string, ReviewMediaItem>;
+}
 
-  if (normalized.startsWith("video/")) {
-    return "video";
-  }
-
-  return "other";
-};
-
-const formatAttachmentMeta = (resolved: ExternalReviewMediaItem | undefined): string | null => {
-  if (resolved === undefined) {
+const renderReviewFirstComments = <M>(
+  h: Html.H<M>,
+  post: SamplePost,
+  targets: readonly ReviewTarget[] | undefined,
+) => {
+  const commentLines = formatFirstCommentLines({
+    connections: targets?.map((target) => ({
+      handle: target.accountLabel ?? "",
+      id: target.accountId,
+      name: "",
+    })),
+    firstComment: post.firstComment,
+    platforms: post.platforms,
+    targetFirstComments: post.targetFirstComments,
+    targetIdByKey: post.targetIdByKey,
+  });
+  if (commentLines.length === 0) {
     return null;
   }
 
-  const parts: string[] = [];
-  if (resolved.contentType !== undefined && resolved.contentType.length > 0) {
-    parts.push(resolved.contentType);
-  }
-  if (
-    resolved.dimensions !== undefined &&
-    resolved.dimensions.length > 0 &&
-    resolved.dimensions !== "Original"
-  ) {
-    parts.push(resolved.dimensions);
-  }
-
-  return parts.length > 0 ? parts.join(" · ") : null;
-};
-
-const renderAttachmentVisual = <M>(
-  h: Html.H<M>,
-  resolved: ExternalReviewMediaItem | undefined,
-  alt: string,
-) => {
-  const publicUrl = resolved?.publicUrl;
-  if (publicUrl === undefined || publicUrl.length === 0) {
-    return false;
-  }
-
-  const kind = mediaKindLabel(resolved?.contentType);
-  if (kind === "image") {
-    return h.img
-      .attrs({
-        alt,
-        loading: "lazy",
-        src: publicUrl,
-      })
-      .class("max-h-64 w-full object-cover");
-  }
-
-  if (kind === "video") {
-    return h.video
-      .attrs({
-        controls: "",
-        playsinline: "",
-        preload: "metadata",
-        src: publicUrl,
-      })
-      .class("max-h-64 w-full bg-black object-contain");
-  }
-
-  return false;
-};
-
-const renderMediaAttachment = <M>(
-  h: Html.H<M>,
-  mediaId: string,
-  resolved: ExternalReviewMediaItem | undefined,
-  key: string,
-) => {
-  const title = resolved?.fileName ?? mediaId;
-  const alt = resolved?.altText ?? title;
-  const metaText = formatAttachmentMeta(resolved);
-  const showAltSubtitle =
-    resolved?.altText !== undefined && resolved.altText.length > 0 && resolved.altText !== title;
-
   return h.div
-    .key(key)
     .class(
-      "overflow-hidden rounded-xl border border-gray-200 bg-gray-50/80 dark:border-obsidian-700 dark:bg-obsidian-950/60",
+      "space-y-1 rounded-xl bg-gray-50 px-3 py-2 text-xs text-gray-600 break-words dark:bg-obsidian-800 dark:text-obsidian-300",
     )
     .children(
-      renderAttachmentVisual(h, resolved, alt),
-      h.div
-        .class("flex items-center justify-between gap-2 px-3 py-2 text-xs")
-        .children(
-          h.div
-            .class("min-w-0")
-            .children(
-              h.p
-                .class("truncate font-medium text-gray-800 dark:text-obsidian-100")
-                .children(title),
-              showAltSubtitle &&
-                h.p
-                  .class("truncate text-[11px] text-gray-500 dark:text-obsidian-400")
-                  .children(alt),
-            ),
-          metaText !== null &&
-            h.span
-              .class(
-                "shrink-0 font-mono text-[11px] tabular-nums text-gray-500 dark:text-obsidian-400",
-              )
-              .children(metaText),
-        ),
+      commentLines.map((line) => h.p.key(`rev-fc-${post.id}-${line.key}`).children(line.formatted)),
     );
 };
 
-const isBlankPart = (part: ExternalReviewPart): boolean =>
-  part.text.trim().length === 0 && part.mediaIds.length === 0;
+const renderRecordedDecision = <M>(h: Html.H<M>, decision: SampleReviewDecision) => {
+  const when = decision.decidedAt !== null ? ` · ${decision.decidedAt}` : "";
+  const comment = decision.comment.length > 0 ? ` — "${decision.comment}"` : "";
 
-const isSamePart = (left: ExternalReviewPart, right: ExternalReviewPart | undefined): boolean =>
-  right !== undefined &&
-  left.text.trim() === right.text.trim() &&
-  left.mediaIds.length === right.mediaIds.length &&
-  left.mediaIds.every((id, idx) => id === right.mediaIds[idx]);
-
-/** Rebuilds the X thread for posts that only carry the composer's two override fields. */
-const composerXParts = (
-  post: SamplePost,
-  shared: readonly ExternalReviewPart[],
-): readonly ExternalReviewPart[] => {
-  const followUp = post.xThreadFollowUpOverride?.trim() ?? "";
-  const replies =
-    followUp.length > 0
-      ? [{ mediaIds: shared[1]?.mediaIds ?? [], text: followUp }, ...shared.slice(2)]
-      : shared.slice(1);
-
-  return [
-    {
-      mediaIds: shared[0]?.mediaIds ?? [],
-      text: post.xOverrideText.trim() || (shared[0]?.text ?? post.text),
-    },
-    ...(post.xReplyRemoved === true ? [] : replies),
-  ];
-};
-
-const omittedXPartsLabel = (xPartCount: number, omittedCount: number): string => {
-  if (xPartCount === 0) {
-    return "Post content omitted on X";
-  }
-  if (omittedCount === 1) {
-    return "Self-reply omitted on X";
-  }
-
-  return `${String(omittedCount)} self-replies omitted on X`;
-};
-
-const renderPostXOverride = <M>(
-  h: Html.H<M>,
-  post: SamplePost,
-  sharedParts: readonly ExternalReviewPart[],
-  explicitXParts: readonly ExternalReviewPart[] | undefined,
-  renderMedia: (mediaId: string, key: string) => ReturnType<typeof renderMediaAttachment<M>>,
-) => {
-  const shared = sharedParts.filter((part) => !isBlankPart(part));
-  const xParts = (explicitXParts ?? composerXParts(post, shared)).filter(
-    (part) => !isBlankPart(part),
-  );
-  const omittedCount = Math.max(0, shared.length - xParts.length);
-  if (omittedCount === 0 && xParts.every((part, idx) => isSamePart(part, shared[idx]))) {
-    return false;
-  }
-
-  return h.div
-    .class(
-      "space-y-1 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-xs dark:border-obsidian-700 dark:bg-obsidian-800",
-    )
+  return h.p
+    .class("text-xs text-emerald-700 dark:text-emerald-400")
     .children(
-      h.p.class("font-medium text-gray-700 dark:text-obsidian-200").children("X override"),
-      ...xParts.map((part, idx) => {
-        const sharedMediaIds = shared[idx]?.mediaIds ?? [];
-        const mediaOmittedOnX = sharedMediaIds.length > 0 && part.mediaIds.length === 0;
-        const mediaUnchanged = isSamePart(part, { ...part, mediaIds: sharedMediaIds });
+      `Recorded by ${decision.reviewerName ?? ""}${when}: ${decisionLabel[decision.decision]}${comment}`,
+    );
+};
 
-        return h.div
-          .key(`rev-${post.id}-x-part-${String(idx)}`)
-          .class(idx > 0 ? "space-y-1 border-l-2 border-[#415eee]/40 pl-2" : "space-y-1")
-          .children(
-            h.p
-              .class("whitespace-pre-wrap text-gray-600 dark:text-obsidian-300")
-              .children(part.text),
-            mediaOmittedOnX &&
-              h.p
-                .class("italic text-gray-500 dark:text-obsidian-400")
-                .children("Media omitted on X"),
-            ...(mediaUnchanged
-              ? []
-              : part.mediaIds.map((mediaId, mediaIdx) =>
-                  renderMedia(
-                    mediaId,
-                    `rev-${post.id}-x-part-${String(idx)}-media-${String(mediaIdx)}`,
-                  ),
-                )),
-          );
+/** Why a post can't be answered, or can't be approved. */
+const renderReviewNotices = <M>(
+  h: Html.H<M>,
+  notices: { readonly isMediaMissing: boolean; readonly isUnavailable: boolean },
+) => [
+  notices.isUnavailable &&
+    PealCallout(h, {
+      body: "Reload the page. If the post still doesn't show, ask the sender to check it.",
+      title: "This post can't be shown yet",
+      tone: "danger",
+    }),
+  notices.isMediaMissing &&
+    PealCallout(h, {
+      body: "Some media in this post can't be shown here, so it can't be approved. Ask the sender to check it.",
+      title: "Media missing",
+      tone: "danger",
+    }),
+];
+
+const renderReviewPost = <M>(h: Html.H<M>, context: ReviewPostContext<M>) => {
+  const { nameValid, options, post, workspaceMediaById } = context;
+  const decision = options.decisions.find((d) => d.postId === post.id);
+  const currentStatus = decision?.decision ?? "pending";
+  const isBusy = options.submittingPostId === post.id;
+  const parts = resolveReviewParts(post, options.postPartsById?.[post.id]);
+  const targets = options.postTargetsById?.[post.id];
+  const mediaById = new Map<string, ReviewMediaItem>([
+    ...workspaceMediaById,
+    ...(options.postMediaById?.[post.id] ?? []).map((item) => [item.id, item] as const),
+  ]);
+  const isUnavailable = options.unavailablePostIds?.includes(post.id) === true;
+  const isMediaMissing =
+    targets !== undefined && missingReviewMedia(parts, targets, mediaById).length > 0;
+  const cannotAnswer = !nameValid || isBusy || isUnavailable;
+
+  return PealCard(h, {
+    action: [
+      PealBadge(h, {
+        label: decisionLabel[currentStatus],
+        tone: decisionTone[currentStatus],
       }),
-      omittedCount > 0 &&
-        h.p
-          .class("border-l-2 border-amber-400/60 pl-2 italic text-gray-600 dark:text-obsidian-300")
-          .children(omittedXPartsLabel(xParts.length, omittedCount)),
-    );
+    ],
+    children: [
+      h.div.class("space-y-3").children(
+        h.div
+          .class("flex flex-wrap gap-x-3.5 gap-y-1.5")
+          .children(
+            post.platforms.map((platform) =>
+              PealPlatformLabel(h, { key: `rev-${post.id}-${platform}`, platform }),
+            ),
+          ),
+        !isUnavailable &&
+          renderPostVersions(h, {
+            explicitXParts: options.postXPartsById?.[post.id],
+            keyPrefix: `rev-${post.id}`,
+            mediaById,
+            post,
+            shared: parts,
+            targets,
+          }),
+        renderReviewFirstComments(h, post, targets),
+        PealInput(h, {
+          id: `review-note-${post.id}`,
+          label: "Comment",
+          onInput: (value) => options.onChangeComment(post.id, value),
+          placeholder: "Optional feedback…",
+          value: options.commentDrafts[post.id] ?? decision?.comment ?? "",
+        }),
+        decision !== undefined &&
+          decision.reviewerName !== null &&
+          renderRecordedDecision(h, decision),
+        ...renderReviewNotices(h, { isMediaMissing, isUnavailable }),
+        h.div.class("flex flex-wrap items-center justify-end gap-2 pt-1").children(
+          PealButton(h, {
+            children: [isBusy ? "Saving…" : "Request changes"],
+            disabled: cannotAnswer,
+            focusableWhenDisabled: true,
+            onPress: options.onRecordDecision(post.id, "changesRequested"),
+            size: "sm",
+            variant: "secondary",
+          }),
+          PealButton(h, {
+            children: [isBusy ? "Saving…" : "Approve"],
+            disabled: cannotAnswer || isMediaMissing,
+            focusableWhenDisabled: true,
+            onPress: options.onRecordDecision(post.id, "approved"),
+            size: "sm",
+            variant: "primary",
+          }),
+        ),
+      ),
+    ],
+    description: post.scheduledAtLabel,
+    key: post.id,
+    title: post.title,
+  });
 };
 
 /**
@@ -307,7 +239,7 @@ export const ExternalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewO
   const nameValid = options.reviewerName.trim().length > 0;
   const isLoading = options.loading === true;
   const hasError = options.error !== undefined && options.error !== null;
-  const workspaceMediaById = new Map<string, ExternalReviewMediaItem>(
+  const workspaceMediaById = new Map<string, ReviewMediaItem>(
     (options.mediaAssets ?? []).map((asset) => [
       asset.id,
       {
@@ -395,147 +327,13 @@ export const ExternalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewO
                 variant: "review",
               }),
             reviewPosts.length > 0 &&
-              h.div.class("space-y-4").children(
-                reviewPosts.map((post) => {
-                  const decision = options.decisions.find((d) => d.postId === post.id);
-                  const currentStatus = decision?.decision ?? "pending";
-                  const commentDraft = options.commentDrafts[post.id] ?? decision?.comment ?? "";
-                  const isBusy = options.submittingPostId === post.id;
-                  const parts = resolveReviewParts(post, options.postPartsById?.[post.id]);
-                  const postMediaLookup = new Map<string, ExternalReviewMediaItem>(
-                    (options.postMediaById?.[post.id] ?? []).map((item) => [item.id, item]),
-                  );
-
-                  return PealCard(h, {
-                    action: [
-                      PealBadge(h, {
-                        label: decisionLabel[currentStatus],
-                        tone: decisionTone[currentStatus],
-                      }),
-                    ],
-                    children: [
-                      h.div.class("space-y-3").children(
-                        h.div
-                          .class("flex flex-wrap gap-x-3.5 gap-y-1.5")
-                          .children(
-                            post.platforms.map((platform) =>
-                              PealPlatformLabel(h, { key: `rev-${post.id}-${platform}`, platform }),
-                            ),
-                          ),
-                        ...parts.map((part, partIdx) => {
-                          const isReplyPart = partIdx > 0;
-
-                          return h.div
-                            .key(`rev-${post.id}-part-${String(partIdx)}`)
-                            .class(
-                              isReplyPart
-                                ? "space-y-2 border-l-2 border-[#415eee]/40 pl-3 dark:border-[#415eee]/50"
-                                : "space-y-2",
-                            )
-                            .children(
-                              isReplyPart &&
-                                h.p
-                                  .class(
-                                    "text-[11px] font-medium text-gray-500 dark:text-obsidian-400",
-                                  )
-                                  .children(
-                                    `Self-reply · ${String(partIdx + 1)}/${String(parts.length)}`,
-                                  ),
-                              h.p
-                                .class(
-                                  "whitespace-pre-wrap text-[13px] leading-relaxed text-gray-800 dark:text-obsidian-200",
-                                )
-                                .children(part.text),
-                              part.mediaIds.length > 0 &&
-                                h.div
-                                  .class("space-y-2")
-                                  .children(
-                                    part.mediaIds.map((mediaId, mediaIdx) =>
-                                      renderMediaAttachment(
-                                        h,
-                                        mediaId,
-                                        postMediaLookup.get(mediaId) ??
-                                          workspaceMediaById.get(mediaId),
-                                        `rev-${post.id}-part-${String(partIdx)}-media-${String(mediaIdx)}-${mediaId}`,
-                                      ),
-                                    ),
-                                  ),
-                            );
-                        }),
-                        renderPostXOverride(
-                          h,
-                          post,
-                          parts,
-                          options.postXPartsById?.[post.id],
-                          (mediaId, key) =>
-                            renderMediaAttachment(
-                              h,
-                              mediaId,
-                              postMediaLookup.get(mediaId) ?? workspaceMediaById.get(mediaId),
-                              key,
-                            ),
-                        ),
-                        (() => {
-                          const commentLines = formatFirstCommentLines({
-                            firstComment: post.firstComment,
-                            platforms: post.platforms,
-                            targetFirstComments: post.targetFirstComments,
-                            targetIdByKey: post.targetIdByKey,
-                          });
-                          if (commentLines.length === 0) {
-                            return null;
-                          }
-
-                          return h.div
-                            .class(
-                              "space-y-1 rounded-xl bg-gray-50 px-3 py-2 text-xs text-gray-600 break-words dark:bg-obsidian-800 dark:text-obsidian-300",
-                            )
-                            .children(
-                              commentLines.map((line) =>
-                                h.p.key(`rev-fc-${post.id}-${line.key}`).children(line.formatted),
-                              ),
-                            );
-                        })(),
-                        PealInput(h, {
-                          id: `review-note-${post.id}`,
-                          label: "Comment",
-                          onInput: (value) => options.onChangeComment(post.id, value),
-                          placeholder: "Optional feedback…",
-                          value: commentDraft,
-                        }),
-                        decision !== undefined &&
-                          decision.reviewerName !== null &&
-                          h.p
-                            .class("text-xs text-emerald-700 dark:text-emerald-400")
-                            .children(
-                              `Recorded by ${decision.reviewerName}${decision.decidedAt !== null ? ` · ${decision.decidedAt}` : ""}: ${decisionLabel[decision.decision]}${decision.comment.length > 0 ? ` — "${decision.comment}"` : ""}`,
-                            ),
-                        h.div.class("flex flex-wrap items-center justify-end gap-2 pt-1").children(
-                          PealButton(h, {
-                            children: [isBusy ? "Saving…" : "Request changes"],
-                            disabled: !nameValid || isBusy,
-                            focusableWhenDisabled: true,
-                            onPress: options.onRecordDecision(post.id, "changesRequested"),
-                            size: "sm",
-                            variant: "secondary",
-                          }),
-                          PealButton(h, {
-                            children: [isBusy ? "Saving…" : "Approve"],
-                            disabled: !nameValid || isBusy,
-                            focusableWhenDisabled: true,
-                            onPress: options.onRecordDecision(post.id, "approved"),
-                            size: "sm",
-                            variant: "primary",
-                          }),
-                        ),
-                      ),
-                    ],
-                    description: post.scheduledAtLabel,
-                    key: post.id,
-                    title: post.title,
-                  });
-                }),
-              ),
+              h.div
+                .class("space-y-4")
+                .children(
+                  reviewPosts.map((post) =>
+                    renderReviewPost(h, { nameValid, options, post, workspaceMediaById }),
+                  ),
+                ),
           ),
       ),
     );

@@ -34,12 +34,28 @@ interface SettingsRenderContext {
   readonly workspace: SampleWorkspace;
 }
 
+/** Connected apps for the open page, or nothing in the demo. A null list is still loading. */
+const connectedAppsOf = (model: AppModel, workspaceId: string) => {
+  if (!isLiveMutating(model)) {
+    return undefined;
+  }
+  const loaded = model.oauthGrants?.workspaceId === workspaceId ? model.oauthGrants : null;
+
+  return {
+    error: loaded?.error ?? null,
+    grants: loaded?.grants ?? null,
+    onRevoke: (grantId: string) => AppMessage.RevokedOAuthGrant({ grantId }),
+  };
+};
+
 /** Renders all 14 Workspace, Developer, and Account settings views cleanly separated from App.ts. */
 export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderContext) => {
   const { model, runtimeHostPrefix, runtimeMcpUrl, workspace } = ctx;
   const { account } = model.snapshot;
   const resolvedAccountId =
     account.id !== undefined && account.id.length > 0 ? account.id : "user_demo";
+  const accountConnectedApps = connectedAppsOf(model, "");
+  const workspaceConnectedApps = connectedAppsOf(model, workspace.id);
 
   return AppRoute.match(model.route, {
     AccountSettings: () =>
@@ -91,6 +107,16 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
     AccountSettingsSecurity: () =>
       AccountSecuritySettingsView(h, {
         account,
+        ...(accountConnectedApps !== undefined
+          ? {
+              connectedApps: {
+                ...accountConnectedApps,
+                workspaceName: (workspaceId: string) =>
+                  model.snapshot.workspaces.find((ws) => ws.id === workspaceId)?.name ??
+                  workspaceId,
+              },
+            }
+          : {}),
         githubEnabled: model.githubAuthEnabled,
         googleEnabled: model.googleAuthEnabled,
         isLiveMode: isLiveMutating(model),
@@ -198,6 +224,7 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
         openRowMenuId: model.openRowMenuId,
         platformFilter: model.connectionsPlatformFilter,
         searchQuery: model.connectionsSearch,
+        serverBillingEnabled: model.serverBillingEnabled,
         sort: model.connectionsSort,
         workspace,
       }),
@@ -321,6 +348,7 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
       }),
     SettingsOAuthApps: () =>
       DeveloperOAuthAppsSettingsView(h, {
+        ...(workspaceConnectedApps !== undefined ? { connectedApps: workspaceConnectedApps } : {}),
         copiedFieldId: model.copiedFieldId,
         onCloseMenus: AppMessage.ClosedOverlays(),
         onCopyClientId: (appId, clientId) =>

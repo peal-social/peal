@@ -139,7 +139,7 @@ describe("@peal-social/skills package & plugin manifests", () => {
     expect(claudePlugin.mcpServers.peal.type).toBe("http");
   });
 
-  it("enforces SkillSpector frontmatter, metadata.openclaw.envVars, canonical api.peal.social/peal_sk_, curl hygiene, and 17-tool MCP safety documentation in SKILL.md", () => {
+  it("enforces SkillSpector frontmatter, metadata.openclaw.envVars, canonical api.peal.social/peal_sk_, curl hygiene, and 18-tool MCP safety documentation in SKILL.md", () => {
     const manifest = decodeJsonFile(SkillPackageManifestSchema, "package.json");
 
     const skillMd = readFileSync(
@@ -275,7 +275,7 @@ describe("@peal-social/skills package & plugin manifests", () => {
     // Agent Skills / ClawHub conciseness limit
     expect(skillMd.split("\n").length).toBeLessThanOrEqual(500);
 
-    // Verify exposed MCP tools (exact 17) and human-only exclusions (exact 7) independently
+    // Verify exposed MCP tools (exact 18) and human-only exclusions (exact 7) independently
     const humanOnlyTools = [
       "Peal_ApproveAdChange_send",
       "Peal_RejectAdChange_send",
@@ -302,7 +302,7 @@ describe("@peal-social/skills package & plugin manifests", () => {
       ),
     ];
 
-    expect(exposedTools.length).toBe(17);
+    expect(exposedTools.length).toBe(18);
 
     for (const forbidden of humanOnlyTools) {
       expect(

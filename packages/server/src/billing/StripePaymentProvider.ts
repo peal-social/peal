@@ -2,7 +2,6 @@ import type { StripeOpError } from "@distilled.cloud/stripe";
 import * as StripeCredentials from "@distilled.cloud/stripe/Credentials";
 import {
   CreatePaymentMethodDetach,
-  DeleteSubscription,
   GetCustomerPaymentMethods,
   GetSubscription,
   UpdateSubscription,
@@ -14,34 +13,7 @@ import type * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import { ServerConfig } from "../config/ServerConfig.ts";
-
-/**
- * Returns `true` when a Stripe API error indicates the target subscription, customer, or
- * payment method is already deleted/missing/canceled so idempotent cleanup retries never poison
- * policy redelivery or GDPR erasure queues.
- */
-export const isStripeAlreadyGoneError = (error: StripeOpError): boolean => {
-  if (error._tag === "NotFound") {
-    return true;
-  }
-
-  if (
-    error._tag === "InvalidRequestError" &&
-    (error.code === "resource_missing" || error.status === 404)
-  ) {
-    return true;
-  }
-
-  const normalized = String(error).toLowerCase();
-
-  return (
-    normalized.includes("no such subscription") ||
-    normalized.includes("no such customer") ||
-    normalized.includes("no such payment_method") ||
-    normalized.includes("already canceled") ||
-    normalized.includes("already been canceled")
-  );
-};
+import { cancelStripeSubscriptionNow, isStripeAlreadyGoneError } from "./StripeSettlement.ts";
 
 const isStripeInvalidRequestOrBadRequestError = (error: StripeOpError): boolean =>
   error._tag === "InvalidRequestError" || error._tag === "BadRequest";
@@ -49,6 +21,7 @@ const isStripeInvalidRequestOrBadRequestError = (error: StripeOpError): boolean 
 /**
  * Live domain `PaymentProvider` backed by `@distilled.cloud/stripe/stripe` over Effect `HttpClient`.
  * Implements 1-click self-serve cancel (immediate or at period end) and payment-method detachment.
+ * Neither ending a subscription immediately nor detaching cards charges anything.
  */
 export const StripePaymentProviderLive = PaymentProvider.toLayer(
   Effect.gen(function* () {
@@ -83,12 +56,9 @@ export const StripePaymentProviderLive = PaymentProvider.toLayer(
 
         const creds = yield* requireStripeLayer();
         if (args.cancelImmediately) {
-          yield* DeleteSubscription({
-            subscription_exposed_id: args.stripeSubscriptionId,
-          }).pipe(
+          yield* cancelStripeSubscriptionNow(args.stripeSubscriptionId).pipe(
             Effect.provide(creds),
             Effect.provideService(HttpClient.HttpClient, httpClient),
-            Effect.catchIf(isStripeAlreadyGoneError, () => Effect.void),
             Effect.mapError((err) => new PaymentSyncFailed({ reason: String(err) })),
           );
         } else {

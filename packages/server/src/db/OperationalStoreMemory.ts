@@ -3,15 +3,21 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
+import * as Semaphore from "effect/Semaphore";
+import { isIndependentBlueskyServer } from "../shared/BlueskyServers.ts";
+import { redactDeveloperLogUrls } from "./DeveloperLogRedaction.ts";
 import type {
   ApiKeyAuthContextRecord,
   AuditEventRecord,
   ByoXAppRecord,
+  ConnectTokenOutcome,
   DeveloperLogRecord,
+  DomainSyncMark,
   EncryptedOAuthTokenRecord,
   EnterpriseOAuthAppRecord,
   EnterpriseSamlRecord,
   EnterpriseScimRecord,
+  JobShare,
   MediaAssetRecord,
   MemberAuthContextRecord,
   OAuthConnectStateRecord,
@@ -25,16 +31,25 @@ import type {
   WorkspaceMembershipRecord,
 } from "./OperationalStoreTypes.ts";
 import {
+  CONNECT_SESSION_CLAIM_MS,
   DEFAULT_JOB_LEASE_MS,
   FINAL_ATTEMPT_LEASE_EXPIRED_ERROR,
+  UNLIMITED_JOB_SHARE,
+  foreignJobIdError,
   OperationalStore,
   OperationalStoreError,
   evaluateUserDeletionSafety,
+  utcDayStartMs,
+  JOB_ROUND_DELAY_MS,
+  LASTING_JOB_KINDS,
 } from "./OperationalStoreTypes.ts";
 
 interface MemoryJobEntry {
+  readonly createdAtMs: number;
   readonly job: ScheduledJobRecord;
   readonly leaseExpiresAtMs: number | null;
+  /** Asked for while the job was running. */
+  readonly nextRunAtMs?: number;
   readonly updatedAtMs: number;
 }
 
@@ -48,6 +63,7 @@ interface MemoryStoreState {
   readonly apiKeys: ReadonlyMap<string, PersistedApiKeyRecord>;
   readonly auditEvents: readonly AuditEventRecord[];
   readonly byoXApps: ReadonlyMap<string, ByoXAppRecord>;
+  readonly claimedConnectSessions: ReadonlyMap<string, number>;
   readonly developerLogs: readonly DeveloperLogRecord[];
   readonly fingerprints: ReadonlyMap<
     string,
@@ -60,7 +76,17 @@ interface MemoryStoreState {
     }
   >;
   readonly jobs: ReadonlyMap<string, MemoryJobEntry>;
-  readonly mediaAssets: ReadonlyMap<string, MediaAssetRecord>;
+  /** When each workspace last had a job of each kind claimed, as the number of that claim. */
+  readonly jobTurns: ReadonlyMap<
+    string,
+    { readonly claimNumber: number; readonly kind: string; readonly workspaceId: string }
+  >;
+  readonly mailAllowances: ReadonlyMap<
+    string,
+    { readonly dayStartMs: number; readonly sent: number }
+  >;
+  /** `null` marks a deleted file: its id is never given to another one. */
+  readonly mediaAssets: ReadonlyMap<string, MediaAssetRecord | null>;
   readonly memberships: ReadonlyMap<string, WorkspaceMembershipRecord>;
   readonly oauthApps: ReadonlyMap<string, EnterpriseOAuthAppRecord>;
   readonly oauthStates: ReadonlyMap<string, OAuthConnectStateRecord>;
@@ -78,13 +104,35 @@ interface MemoryStoreState {
   readonly workspaceBilling: ReadonlyMap<string, WorkspaceBillingSnapshot>;
 }
 
+/** Sets one token row, keeping the optional columns a new record leaves out (as the SQL does). */
+const withToken = (
+  tokens: MemoryStoreState["tokens"],
+  record: EncryptedOAuthTokenRecord,
+): MemoryStoreState["tokens"] => {
+  const existing = tokens.get(record.accountRefId);
+  const next = new Map(tokens);
+  next.set(record.accountRefId, {
+    ...record,
+    currency: record.currency ?? existing?.currency ?? null,
+    keepOnDowngrade: existing?.keepOnDowngrade ?? false,
+    oauthClientId: record.oauthClientId ?? existing?.oauthClientId ?? null,
+    paused: existing?.paused ?? false,
+    providerUserId: record.providerUserId ?? existing?.providerUserId ?? null,
+  });
+
+  return next;
+};
+
 const emptyMemoryState: MemoryStoreState = {
   apiKeys: new Map(),
   auditEvents: [],
   byoXApps: new Map(),
+  claimedConnectSessions: new Map(),
   developerLogs: [],
   fingerprints: new Map(),
   jobs: new Map(),
+  jobTurns: new Map(),
+  mailAllowances: new Map(),
   mediaAssets: new Map(),
   memberships: new Map(),
   oauthApps: new Map(),
@@ -98,6 +146,16 @@ const emptyMemoryState: MemoryStoreState = {
   webhookDeliveries: [],
   webhookEndpoints: new Map(),
   workspaceBilling: new Map(),
+};
+
+const findWorkspaceJob = (
+  state: MemoryStoreState,
+  workspaceId: string,
+  jobId: string,
+): MemoryJobEntry | undefined => {
+  const entry = state.jobs.get(jobId);
+
+  return entry?.job.workspaceId === workspaceId ? entry : undefined;
 };
 
 const membershipKey = (workspaceId: string, userId: string): string => `${workspaceId}:${userId}`;
@@ -186,13 +244,19 @@ const isExpiredFinalAttemptEntry = (
   entry.leaseExpiresAtMs <= now &&
   entry.job.attempts >= entry.job.maxAttempts;
 
-const deadLetterExpiredEntry = (entry: MemoryJobEntry, now: number) => {
-  const updated: ScheduledJobRecord = {
-    ...entry.job,
-    lastError: entry.job.lastError ?? FINAL_ATTEMPT_LEASE_EXPIRED_ERROR,
-    status: "failed",
-  };
+const settleExpiredEntry = (entry: MemoryJobEntry, now: number) => {
+  const lastError = entry.job.lastError ?? FINAL_ATTEMPT_LEASE_EXPIRED_ERROR;
+  const updated: ScheduledJobRecord = LASTING_JOB_KINDS.includes(entry.job.kind)
+    ? {
+        ...entry.job,
+        attempts: 0,
+        lastError,
+        runAtMs: now + JOB_ROUND_DELAY_MS,
+        status: "pending",
+      }
+    : { ...entry.job, lastError, status: "failed" };
   const nextEntry: MemoryJobEntry = {
+    createdAtMs: entry.createdAtMs,
     job: updated,
     leaseExpiresAtMs: null,
     updatedAtMs: now,
@@ -201,6 +265,46 @@ const deadLetterExpiredEntry = (entry: MemoryJobEntry, now: number) => {
     entry: nextEntry,
     job: updated,
   };
+};
+
+/** Stores a billing snapshot, or returns `state` unchanged when a newer Stripe event is stored. */
+const withWorkspaceBilling = (
+  state: MemoryStoreState,
+  snapshot: WorkspaceBillingSnapshot,
+): MemoryStoreState => {
+  const existing = state.workspaceBilling.get(snapshot.workspaceId);
+  const existingWatermark = existing?.lastStripeEventCreated ?? null;
+  const incomingWatermark = snapshot.lastStripeEventCreated ?? null;
+  if (
+    existing !== undefined &&
+    existingWatermark !== null &&
+    incomingWatermark !== null &&
+    incomingWatermark < existingWatermark
+  ) {
+    return state;
+  }
+
+  let nextWatermark: number | null;
+  if (existingWatermark !== null && incomingWatermark !== null) {
+    nextWatermark = Math.max(existingWatermark, incomingWatermark);
+  } else {
+    nextWatermark = incomingWatermark ?? existingWatermark;
+  }
+
+  const boughtAsBusiness = snapshot.boughtAsBusiness ?? existing?.boughtAsBusiness;
+  const next = new Map(state.workspaceBilling);
+  next.set(snapshot.workspaceId, {
+    billingEnabled: snapshot.billingEnabled,
+    ...(boughtAsBusiness !== undefined ? { boughtAsBusiness } : {}),
+    byoXAppConfigured: snapshot.byoXAppConfigured,
+    ...(nextWatermark !== null ? { lastStripeEventCreated: nextWatermark } : {}),
+    stripeCustomerId: snapshot.stripeCustomerId,
+    stripeSubscriptionId: snapshot.stripeSubscriptionId,
+    tier: snapshot.tier,
+    workspaceId: snapshot.workspaceId,
+  });
+
+  return { ...state, workspaceBilling: next };
 };
 
 const compareDueJobsAsc = (left: MemoryJobEntry, right: MemoryJobEntry): number => {
@@ -217,6 +321,95 @@ const compareDueJobsAsc = (left: MemoryJobEntry, right: MemoryJobEntry): number 
   }
 
   return 0;
+};
+
+const shareHolderOf = (state: MemoryStoreState, workspaceId: string): string => {
+  const billing = state.workspaceBilling.get(workspaceId);
+  const founder =
+    billing?.billingEnabled === true && billing.tier === "free"
+      ? founderOf(state, workspaceId)
+      : undefined;
+
+  return founder === undefined ? workspaceId : `user:${founder}`;
+};
+
+/** Orders due jobs so holders take turns, and leaves out those over the caller's limits. */
+const shareDueJobs = (input: {
+  readonly due: readonly MemoryJobEntry[];
+  readonly kind: ScheduledJobRecord["kind"];
+  readonly now: number;
+  readonly share: JobShare;
+  readonly state: MemoryStoreState;
+}): readonly MemoryJobEntry[] => {
+  const { due, kind, now, share, state } = input;
+  const independent = new Set(
+    Array.from(state.tokens.values()).flatMap((token) =>
+      isIndependentBlueskyServer(token.serviceUrl) ? [token.workspaceId] : [],
+    ),
+  );
+  const servedAt = new Map<string, number>();
+  for (const turn of state.jobTurns.values()) {
+    if (turn.kind === kind) {
+      const holder = shareHolderOf(state, turn.workspaceId);
+      servedAt.set(holder, Math.max(servedAt.get(holder) ?? 0, turn.claimNumber));
+    }
+  }
+  const turns = new Map<string, number>();
+  let independentJobs = 0;
+  for (const { job, leaseExpiresAtMs } of state.jobs.values()) {
+    if (job.kind === kind && job.status === "running" && (leaseExpiresAtMs ?? 0) > now) {
+      const holder = shareHolderOf(state, job.workspaceId);
+      turns.set(holder, (turns.get(holder) ?? 0) + 1);
+      independentJobs += independent.has(job.workspaceId) ? 1 : 0;
+    }
+  }
+
+  return due
+    .toSorted(compareDueJobsAsc)
+    .map((entry) => {
+      const holder = shareHolderOf(state, entry.job.workspaceId);
+      const turn = (turns.get(holder) ?? 0) + 1;
+      turns.set(holder, turn);
+
+      return {
+        dueSince: Math.max(entry.job.runAtMs, entry.createdAtMs),
+        entry,
+        servedAt: servedAt.get(holder) ?? 0,
+        turn,
+      };
+    })
+    .filter(({ turn }) => turn <= share.perWorkspace)
+    .toSorted(
+      (left, right) =>
+        left.turn - right.turn || left.servedAt - right.servedAt || left.dueSince - right.dueSince,
+    )
+    .filter(({ entry }) => {
+      if (!independent.has(entry.job.workspaceId)) {
+        return true;
+      }
+      independentJobs += 1;
+
+      return independentJobs <= share.independentServers;
+    })
+    .map(({ entry }) => entry);
+};
+
+/** The membership someone gets without naming a workspace: the one whose id sorts first. */
+const firstMembershipOf = (
+  state: MemoryStoreState,
+  userId: string,
+): WorkspaceMembershipRecord | undefined => {
+  let first: WorkspaceMembershipRecord | undefined;
+  for (const candidate of state.memberships.values()) {
+    if (
+      candidate.userId === userId &&
+      (first === undefined || candidate.workspaceId < first.workspaceId)
+    ) {
+      first = candidate;
+    }
+  }
+
+  return first;
 };
 
 const isActiveSocialToken = (token: EncryptedOAuthTokenRecord, workspaceId: string): boolean =>
@@ -271,11 +464,35 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
   OperationalStore,
   Effect.gen(function* () {
     const stateRef = yield* Ref.make<MemoryStoreState>(emptyMemoryState);
+    let claimCount = 0;
+    const syncMarks = new Map<string, DomainSyncMark>();
+    const syncMarkLock = Semaphore.makeUnsafe(1);
+    const isBehindVersion = (mark: DomainSyncMark): boolean => {
+      const current = syncMarks.get(mark.key);
+
+      return (
+        current === undefined ||
+        current.version < mark.version ||
+        (current.version === mark.version && mark.allowSameVersion === true)
+      );
+    };
 
     return {
-      cancelJob: (jobId) =>
+      applyAtVersion: (mark, apply) =>
+        syncMarkLock.withPermits(1)(
+          Effect.suspend(() =>
+            isBehindVersion(mark)
+              ? Effect.map(apply, () => {
+                  syncMarks.set(mark.key, mark);
+                  return true;
+                })
+              : Effect.succeed(false),
+          ),
+        ),
+
+      cancelJob: (workspaceId, jobId) =>
         Ref.update(stateRef, (state) => {
-          const entry = state.jobs.get(jobId);
+          const entry = findWorkspaceJob(state, workspaceId, jobId);
           if (entry === undefined || entry.job.status === "completed") {
             return state;
           }
@@ -373,15 +590,16 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
                   lastError: item.job.lastError ?? FINAL_ATTEMPT_LEASE_EXPIRED_ERROR,
                 };
                 next.set(updated.id, {
+                  ...item,
                   job: updated,
                   leaseExpiresAtMs: now + leaseMs,
                   updatedAtMs: now,
                 });
                 reaped.push(updated);
               } else {
-                const dead = deadLetterExpiredEntry(item, now);
-                next.set(dead.job.id, dead.entry);
-                reaped.push(dead.job);
+                const settled = settleExpiredEntry(item, now);
+                next.set(settled.job.id, settled.entry);
+                reaped.push(settled.job);
               }
             }
 
@@ -394,7 +612,12 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           Effect.map((state) => evaluateMemoryUserDeletionSafety(state, userId)),
         ),
 
-      claimDueJobs: (kind, limit = 20, leaseMs = DEFAULT_JOB_LEASE_MS) =>
+      claimDueJobs: (
+        kind,
+        limit = 20,
+        leaseMs = DEFAULT_JOB_LEASE_MS,
+        share = UNLIMITED_JOB_SHARE,
+      ) =>
         Effect.gen(function* () {
           const now = yield* Clock.currentTimeMillis;
 
@@ -408,11 +631,11 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
                 continue;
               }
 
-              // Dead-letter expired final-attempt running jobs so they cannot remain zombie rows.
+              // Settle expired final-attempt running jobs so they cannot remain zombie rows.
               // `publishPost` is excluded so `reapExpiredFinalAttemptJobs` always settles domain
               // outcomes before transitioning rows to `failed`.
               if (kind !== "publishPost" && isExpiredFinalAttemptEntry(entry, kind, now)) {
-                next.set(id, deadLetterExpiredEntry(entry, now).entry);
+                next.set(id, settleExpiredEntry(entry, now).entry);
                 continue;
               }
 
@@ -428,40 +651,61 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
               }
             }
 
-            eligible.sort(compareDueJobsAsc);
-
             const claimed: ScheduledJobRecord[] = [];
-            const takeCount = Math.max(0, Math.min(limit, eligible.length));
-
-            for (let idx = 0; idx < takeCount; idx += 1) {
-              const entry = eligible[idx];
-              if (entry === undefined) {
-                continue;
-              }
-
+            const jobTurns = new Map(state.jobTurns);
+            claimCount += 1;
+            const taken = shareDueJobs({ due: eligible, kind, now, share, state })
+              .slice(0, Math.max(0, limit))
+              .toSorted(compareDueJobsAsc);
+            for (const entry of taken) {
               const updated: ScheduledJobRecord = {
                 ...entry.job,
                 attempts: entry.job.attempts + 1,
                 status: "running",
               };
               next.set(updated.id, {
+                ...entry,
                 job: updated,
                 leaseExpiresAtMs: now + leaseMs,
                 updatedAtMs: now,
               });
               claimed.push(updated);
+              jobTurns.set(`${kind}:${updated.workspaceId}`, {
+                claimNumber: claimCount,
+                kind,
+                workspaceId: updated.workspaceId,
+              });
             }
 
-            return [claimed, { ...state, jobs: next }] as const;
+            return [claimed, { ...state, jobs: next, jobTurns }] as const;
           });
         }),
 
-      completeJob: (jobId, expectedAttempts) =>
+      getShareHolder: (workspaceId) =>
+        Effect.map(Ref.get(stateRef), (state) => shareHolderOf(state, workspaceId)),
+
+      renewJobLease: (workspaceId, jobId, expectedAttempts, leaseMs = DEFAULT_JOB_LEASE_MS) =>
         Effect.gen(function* () {
           const now = yield* Clock.currentTimeMillis;
 
           yield* Ref.update(stateRef, (state) => {
-            const entry = state.jobs.get(jobId);
+            const entry = findWorkspaceJob(state, workspaceId, jobId);
+            if (entry?.job.status !== "running" || entry.job.attempts !== expectedAttempts) {
+              return state;
+            }
+            const next = new Map(state.jobs);
+            next.set(jobId, { ...entry, leaseExpiresAtMs: now + leaseMs, updatedAtMs: now });
+
+            return { ...state, jobs: next };
+          });
+        }),
+
+      completeJob: (workspaceId, jobId, expectedAttempts) =>
+        Effect.gen(function* () {
+          const now = yield* Clock.currentTimeMillis;
+
+          yield* Ref.update(stateRef, (state) => {
+            const entry = findWorkspaceJob(state, workspaceId, jobId);
 
             if (entry === undefined) {
               return state;
@@ -476,6 +720,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
 
             const next = new Map(state.jobs);
             next.set(jobId, {
+              createdAtMs: entry.createdAtMs,
               job: { ...entry.job, lastError: null, status: "completed" },
               leaseExpiresAtMs: null,
               updatedAtMs: now,
@@ -519,6 +764,74 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           const found = state.oauthStates.get(oauthState);
 
           return found !== undefined && found.expiresAtMs > now ? found : null;
+        }),
+
+      claimConnectSession: (tokenHash) =>
+        Effect.gen(function* () {
+          const now = yield* Clock.currentTimeMillis;
+
+          return yield* Ref.modify(
+            stateRef,
+            (state): readonly [number | null, MemoryStoreState] => {
+              const found = state.visitorTokens.get(tokenHash);
+              const heldSince = state.claimedConnectSessions.get(tokenHash);
+              if (
+                found === undefined ||
+                found.kind !== "connect" ||
+                found.revoked ||
+                found.expiresAtMs <= now ||
+                (heldSince !== undefined && heldSince > now - CONNECT_SESSION_CLAIM_MS)
+              ) {
+                return [null, state];
+              }
+
+              return [
+                now,
+                {
+                  ...state,
+                  claimedConnectSessions: new Map(state.claimedConnectSessions).set(tokenHash, now),
+                },
+              ];
+            },
+          );
+        }),
+
+      connectEncryptedToken: (record, maxAccounts) =>
+        Ref.modify(stateRef, (state): readonly [ConnectTokenOutcome, MemoryStoreState] => {
+          let previous: EncryptedOAuthTokenRecord | null = null;
+          let activeCount = 0;
+          for (const token of state.tokens.values()) {
+            if (
+              token.workspaceId === record.workspaceId &&
+              token.accountKind === record.accountKind
+            ) {
+              activeCount += token.paused === true ? 0 : 1;
+              if (
+                previous === null &&
+                token.platform === record.platform &&
+                token.externalAccountId === record.externalAccountId
+              ) {
+                previous = token;
+              }
+            }
+          }
+          if (previous === null && maxAccounts !== null && activeCount >= maxAccounts) {
+            return [{ _tag: "LimitReached" }, state];
+          }
+
+          const connected: EncryptedOAuthTokenRecord =
+            previous === null
+              ? record
+              : {
+                  ...record,
+                  accountRefId: previous.accountRefId,
+                  xAnalyticsOptIn: previous.xAnalyticsOptIn,
+                };
+
+          return [
+            { _tag: "Connected", previous, record: connected },
+            { ...state, tokens: withToken(state.tokens, connected) },
+          ];
         }),
 
       countWorkspaceMembers: (workspaceId) =>
@@ -612,10 +925,15 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           return { ...state, byoXApps: next };
         }),
 
-      deleteEncryptedToken: (workspaceId, accountRefId) =>
+      deleteEncryptedToken: (workspaceId, accountRefId, expectedAccessTokenCiphertext) =>
         Ref.update(stateRef, (state) => {
           const existing = state.tokens.get(accountRefId);
-          if (existing === undefined || existing.workspaceId !== workspaceId) {
+          if (
+            existing === undefined ||
+            existing.workspaceId !== workspaceId ||
+            (expectedAccessTokenCiphertext !== undefined &&
+              existing.accessTokenCiphertext !== expectedAccessTokenCiphertext)
+          ) {
             return state;
           }
 
@@ -647,13 +965,6 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           return { ...state, oauthApps: next };
         }),
 
-      deleteStripeEvent: (eventId) =>
-        Ref.update(stateRef, (state) => {
-          const next = new Set(state.stripeEvents);
-          next.delete(eventId);
-          return { ...state, stripeEvents: next };
-        }),
-
       deleteUserData: (userId) =>
         Ref.modify(stateRef, (state) => {
           const { deletedMemberships, nextState, revokedApiKeys } = removeUserFromMemoryState(
@@ -664,8 +975,14 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           return [{ deletedMemberships, revokedApiKeys }, nextState] as const;
         }),
 
-      deleteWorkspaceData: (workspaceId) =>
+      deleteWorkspaceData: (workspaceId, keptJobId) =>
         Ref.modify(stateRef, (state) => {
+          for (const mark of syncMarks.values()) {
+            if (mark.workspaceId === workspaceId) {
+              syncMarks.delete(mark.key);
+            }
+          }
+
           const nextMemberships = new Map(
             Array.from(state.memberships.entries()).filter(
               ([, rec]) => rec.workspaceId !== workspaceId,
@@ -681,7 +998,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           );
           const nextJobs = new Map(
             Array.from(state.jobs.entries()).filter(
-              ([, rec]) => rec.job.workspaceId !== workspaceId,
+              ([id, rec]) => rec.job.workspaceId !== workspaceId || id === keptJobId,
             ),
           );
           const nextApps = new Map(
@@ -716,7 +1033,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           );
           const nextMediaAssets = new Map(
             Array.from(state.mediaAssets.entries()).filter(
-              ([, rec]) => rec.workspaceId !== workspaceId,
+              ([key]) => !key.startsWith(`${workspaceId}:`),
             ),
           );
           const nextSaml = new Map(state.samlConfigs);
@@ -738,6 +1055,9 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
               developerLogs: state.developerLogs.filter((l) => l.workspaceId !== workspaceId),
               fingerprints: nextFingerprints,
               jobs: nextJobs,
+              jobTurns: new Map(
+                Array.from(state.jobTurns).filter(([, turn]) => turn.workspaceId !== workspaceId),
+              ),
               mediaAssets: nextMediaAssets,
               memberships: nextMemberships,
               oauthApps: nextApps,
@@ -760,19 +1080,31 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
         Effect.gen(function* () {
           const now = yield* Clock.currentTimeMillis;
 
-          yield* Ref.update(stateRef, (state) => {
+          const stored = yield* Ref.modify(stateRef, (state) => {
             const existing = state.jobs.get(job.id);
-            if (
-              existing !== undefined &&
-              (existing.job.workspaceId !== job.workspaceId ||
-                existing.job.status === "completed" ||
-                existing.job.status === "running")
-            ) {
-              return state;
+            if (existing !== undefined && existing.job.workspaceId !== job.workspaceId) {
+              return [false, state] as const;
+            }
+            const isRunning = existing?.job.status === "running";
+            const isRepeated =
+              job.fingerprint === null ? isRunning : existing?.job.fingerprint === job.fingerprint;
+            if (existing?.job.status === "completed" || isRepeated) {
+              return [true, state] as const;
             }
 
             const next = new Map(state.jobs);
+            if (existing !== undefined && isRunning) {
+              next.set(job.id, {
+                ...existing,
+                job: { ...existing.job, ...job, runAtMs: existing.job.runAtMs },
+                nextRunAtMs: job.runAtMs,
+                updatedAtMs: now,
+              });
+
+              return [true, { ...state, jobs: next }] as const;
+            }
             next.set(job.id, {
+              createdAtMs: existing?.createdAtMs ?? now,
               job: {
                 ...job,
                 attempts: 0,
@@ -783,16 +1115,19 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
               updatedAtMs: now,
             });
 
-            return { ...state, jobs: next };
+            return [true, { ...state, jobs: next }] as const;
           });
+          if (!stored) {
+            return yield* foreignJobIdError(job.id);
+          }
         }),
 
-      failJob: (jobId, reason, retryAtMs, expectedAttempts) =>
+      failJob: (workspaceId, jobId, reason, retryAtMs, expectedAttempts) =>
         Effect.gen(function* () {
           const now = yield* Clock.currentTimeMillis;
 
           yield* Ref.update(stateRef, (state) => {
-            const entry = state.jobs.get(jobId);
+            const entry = findWorkspaceJob(state, workspaceId, jobId);
 
             if (entry === undefined || entry.job.status === "completed") {
               return state;
@@ -808,13 +1143,52 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
             const job = entry.job;
             const shouldRetry = retryAtMs !== null && job.attempts < job.maxAttempts;
             const next = new Map(state.jobs);
+            if (!shouldRetry && entry.nextRunAtMs !== undefined) {
+              next.set(jobId, {
+                createdAtMs: entry.createdAtMs,
+                job: {
+                  ...job,
+                  attempts: 0,
+                  lastError: null,
+                  runAtMs: entry.nextRunAtMs,
+                  status: "pending",
+                },
+                leaseExpiresAtMs: null,
+                updatedAtMs: now,
+              });
+
+              return { ...state, jobs: next };
+            }
             next.set(jobId, {
+              ...entry,
               job: {
                 ...job,
                 lastError: reason,
                 runAtMs: shouldRetry ? retryAtMs : job.runAtMs,
                 status: shouldRetry ? "pending" : "failed",
               },
+              leaseExpiresAtMs: null,
+              updatedAtMs: now,
+            });
+
+            return { ...state, jobs: next };
+          });
+        }),
+
+      restartJob: (workspaceId, jobId, reason, runAtMs, expectedAttempts) =>
+        Effect.gen(function* () {
+          const now = yield* Clock.currentTimeMillis;
+
+          yield* Ref.update(stateRef, (state) => {
+            const entry = findWorkspaceJob(state, workspaceId, jobId);
+            if (entry?.job.status !== "running" || entry.job.attempts !== expectedAttempts) {
+              return state;
+            }
+
+            const next = new Map(state.jobs);
+            next.set(jobId, {
+              createdAtMs: entry.createdAtMs,
+              job: { ...entry.job, attempts: 0, lastError: reason, runAtMs, status: "pending" },
               leaseExpiresAtMs: null,
               updatedAtMs: now,
             });
@@ -869,7 +1243,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
             return state;
           }
           const next = new Map(state.mediaAssets);
-          next.delete(key);
+          next.set(key, null);
 
           return { ...state, mediaAssets: next };
         }),
@@ -885,7 +1259,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
             const capped = Math.max(1, Math.min(500, Math.trunc(limit)));
             const items: MediaAssetRecord[] = [];
             for (const record of state.mediaAssets.values()) {
-              if (record.workspaceId === workspaceId) {
+              if (record !== null && record.workspaceId === workspaceId) {
                 items.push(record);
               }
             }
@@ -909,6 +1283,11 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
 
       getWorkspaceBilling: (workspaceId) =>
         Ref.get(stateRef).pipe(Effect.map((state) => billingSnapshotOf(state, workspaceId))),
+
+      hasStripeEvent: (eventId) =>
+        Ref.get(stateRef).pipe(Effect.map((state) => state.stripeEvents.has(eventId))),
+
+      isBehindVersion: (mark) => Effect.sync(() => isBehindVersion(mark)),
 
       listActiveWebhookEndpoints: (workspaceId, eventType) =>
         Ref.get(stateRef).pipe(
@@ -935,6 +1314,16 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
         Ref.get(stateRef).pipe(
           Effect.map((state) =>
             state.auditEvents.filter((event) => event.workspaceId === workspaceId).slice(0, limit),
+          ),
+        ),
+
+      listDeauthorizations: (action, asidHash) =>
+        Ref.get(stateRef).pipe(
+          Effect.map((state) =>
+            state.auditEvents.filter(
+              (event) =>
+                event.action === action && event.metadataJson.includes(`"asidHash":"${asidHash}"`),
+            ),
           ),
         ),
 
@@ -1073,27 +1462,27 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
 
           return {
             ...state,
-            auditEvents: [event, ...state.auditEvents].slice(0, 500),
+            // A deauthorization is looked up however old it is.
+            auditEvents: [event, ...state.auditEvents].filter(
+              ({ action }, index) =>
+                index < 500 ||
+                action === "compliance.meta.deauthorized" ||
+                action === "compliance.threads.deauthorized",
+            ),
           };
         }),
 
       recordDeveloperLog: (log) =>
         Ref.update(stateRef, (state) => ({
           ...state,
-          developerLogs: [log, ...state.developerLogs].slice(0, 500),
+          developerLogs: [redactDeveloperLogUrls(log), ...state.developerLogs].slice(0, 500),
         })),
 
-      recordStripeEventIfNew: (eventId) =>
-        Ref.modify(stateRef, (state) => {
-          if (state.stripeEvents.has(eventId)) {
-            return [false, state] as const;
-          }
-
-          const next = new Set(state.stripeEvents);
-          next.add(eventId);
-
-          return [true, { ...state, stripeEvents: next }] as const;
-        }),
+      recordStripeEvent: (eventId) =>
+        Ref.update(stateRef, (state) => ({
+          ...state,
+          stripeEvents: new Set(state.stripeEvents).add(eventId),
+        })),
 
       recordTokenAlertIfNew: ({ accountRefId, alertKey, cooldownMs, workspaceId }) =>
         Effect.gen(function* () {
@@ -1110,6 +1499,32 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
 
             return [true, { ...state, tokenAlerts: next }] as const;
           });
+        }),
+
+      pruneMailAllowances: (beforeMs) =>
+        Ref.modify(stateRef, (state) => {
+          const kept = new Map(
+            [...state.mailAllowances].filter(([, entry]) => entry.dayStartMs >= beforeMs),
+          );
+
+          return [state.mailAllowances.size - kept.size, { ...state, mailAllowances: kept }];
+        }),
+
+      takeMailAllowance: (allowances, nowMs) =>
+        Ref.modify(stateRef, (state) => {
+          const dayStartMs = utcDayStartMs(nowMs);
+          const next = new Map(state.mailAllowances);
+
+          for (const { key, limit } of allowances) {
+            const entry = next.get(key);
+            const sent = (entry?.dayStartMs === dayStartMs ? entry.sent : 0) + 1;
+            if (sent > limit) {
+              return [false, state];
+            }
+            next.set(key, { dayStartMs, sent });
+          }
+
+          return [true, { ...state, mailAllowances: next }];
         }),
 
       pruneExpiredOAuthStates: (nowMs) =>
@@ -1235,22 +1650,11 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
       resolveMemberAuthContext: (userId, requestedWorkspaceId) =>
         Ref.get(stateRef).pipe(
           Effect.map((state): MemberAuthContextRecord | null => {
-            let membership: WorkspaceMembershipRecord | undefined;
-
-            if (requestedWorkspaceId !== undefined && requestedWorkspaceId.trim().length > 0) {
-              membership = state.memberships.get(
-                membershipKey(requestedWorkspaceId.trim(), userId),
-              );
-            } else {
-              for (const candidate of state.memberships.values()) {
-                if (
-                  candidate.userId === userId &&
-                  (membership === undefined || candidate.workspaceId < membership.workspaceId)
-                ) {
-                  membership = candidate;
-                }
-              }
-            }
+            const requested = requestedWorkspaceId?.trim() ?? "";
+            const membership =
+              requested.length > 0
+                ? state.memberships.get(membershipKey(requested, userId))
+                : firstMembershipOf(state, userId);
 
             if (membership === undefined) {
               return null;
@@ -1368,7 +1772,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
                       lastUsedAtIso: record.lastUsedAtIso ?? existing.lastUsedAtIso,
                       name: record.name,
                       prefix: record.prefix,
-                      revoked: record.revoked,
+                      revoked: existing.revoked || record.revoked,
                       role: record.role,
                       scopes: record.scopes,
                       secretHash: record.secretHash,
@@ -1389,6 +1793,42 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           return { ...state, byoXApps: next };
         }),
 
+      releaseConnectSession: (tokenHash, claimedAtMs) =>
+        Ref.update(stateRef, (state) => {
+          if (state.claimedConnectSessions.get(tokenHash) !== claimedAtMs) {
+            return state;
+          }
+
+          const next = new Map(state.claimedConnectSessions);
+          next.delete(tokenHash);
+
+          return { ...state, claimedConnectSessions: next };
+        }),
+
+      replaceEncryptedToken: (record, expectedAccessTokenCiphertext) =>
+        Ref.modify(stateRef, (state): readonly [boolean, MemoryStoreState] => {
+          const existing = state.tokens.get(record.accountRefId);
+          if (
+            existing === undefined ||
+            existing.workspaceId !== record.workspaceId ||
+            (expectedAccessTokenCiphertext !== undefined &&
+              existing.accessTokenCiphertext !== expectedAccessTokenCiphertext)
+          ) {
+            return [false, state];
+          }
+
+          return [
+            true,
+            {
+              ...state,
+              tokens: withToken(state.tokens, {
+                ...record,
+                xAnalyticsOptIn: existing.xAnalyticsOptIn,
+              }),
+            },
+          ];
+        }),
+
       saveEncryptedToken: (record) =>
         Effect.flatten(
           Ref.modify(
@@ -1406,27 +1846,21 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
                 ];
               }
 
-              const next = new Map(state.tokens);
-              next.set(record.accountRefId, {
-                ...record,
-                currency: record.currency ?? existing?.currency ?? null,
-                keepOnDowngrade: existing?.keepOnDowngrade ?? false,
-                oauthClientId: record.oauthClientId ?? existing?.oauthClientId ?? null,
-                paused: existing?.paused ?? false,
-                providerUserId: record.providerUserId ?? existing?.providerUserId ?? null,
-              });
-
-              return [Effect.void, { ...state, tokens: next }];
+              return [Effect.void, { ...state, tokens: withToken(state.tokens, record) }];
             },
           ),
         ),
 
       saveMediaAsset: (record) =>
-        Ref.update(stateRef, (state) => {
+        Ref.modify(stateRef, (state) => {
+          const key = `${record.workspaceId}:${record.mediaAssetId}`;
+          if (state.mediaAssets.has(key)) {
+            return ["exists" as const, state];
+          }
           const next = new Map(state.mediaAssets);
-          next.set(`${record.workspaceId}:${record.mediaAssetId}`, record);
+          next.set(key, record);
 
-          return { ...state, mediaAssets: next };
+          return ["saved" as const, { ...state, mediaAssets: next }];
         }),
 
       saveOAuthState: (record) =>
@@ -1462,7 +1896,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
                       ...existing,
                       expiresAtMs: record.expiresAtMs,
                       metadataJson: record.metadataJson,
-                      revoked: record.revoked,
+                      revoked: existing.revoked || record.revoked,
                     }
                   : record,
               );
@@ -1496,7 +1930,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
                   ? {
                       ...existing,
                       events: record.events,
-                      revoked: record.revoked,
+                      revoked: existing.revoked || record.revoked,
                       secretCiphertext: record.secretCiphertext,
                       url: record.url,
                     }
@@ -1596,6 +2030,31 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           return { ...state, tokens: next };
         }),
 
+      resumeToken: (workspaceId, accountRefId, maxAccounts) =>
+        Ref.modify(stateRef, (state): readonly [boolean, MemoryStoreState] => {
+          const existing = state.tokens.get(accountRefId);
+          if (
+            existing === undefined ||
+            existing.workspaceId !== workspaceId ||
+            existing.accountKind !== "social" ||
+            existing.paused !== true
+          ) {
+            return [true, state];
+          }
+
+          const activeCount = Array.from(state.tokens.values()).filter((token) =>
+            isActiveSocialToken(token, workspaceId),
+          ).length;
+          if (maxAccounts !== null && activeCount >= maxAccounts) {
+            return [false, state];
+          }
+
+          const next = new Map(state.tokens);
+          next.set(accountRefId, { ...existing, paused: false });
+
+          return [true, { ...state, tokens: next }];
+        }),
+
       setTokenPaused: (workspaceId, accountRefId, paused) =>
         Ref.update(stateRef, (state) => {
           const existing = state.tokens.get(accountRefId);
@@ -1624,6 +2083,21 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           next.set(accountRefId, { ...existing, xAnalyticsOptIn: enabled });
 
           return { ...state, tokens: next };
+        }),
+
+      saveMemberProfile: (record) =>
+        Ref.modify(stateRef, (state) => {
+          const key = membershipKey(record.workspaceId, record.userId);
+          const existing = state.memberships.get(key);
+          const saved =
+            existing === undefined
+              ? record
+              : { ...existing, email: record.email, name: record.name };
+
+          return [
+            { added: existing === undefined, role: saved.role },
+            { ...state, memberships: new Map(state.memberships).set(key, saved) },
+          ] as const;
         }),
 
       upsertMembership: (record) =>
@@ -1673,42 +2147,19 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           return { ...state, scimConfigs: next };
         }),
 
-      upsertWorkspaceBilling: (snapshot) =>
-        Ref.update(stateRef, (state) => {
-          const existing = state.workspaceBilling.get(snapshot.workspaceId);
-          const existingWatermark = existing?.lastStripeEventCreated ?? null;
-          const incomingWatermark = snapshot.lastStripeEventCreated ?? null;
-          if (
-            existing !== undefined &&
-            existingWatermark !== null &&
-            incomingWatermark !== null &&
-            incomingWatermark < existingWatermark
-          ) {
-            return state;
+      updateWorkspaceBilling: (snapshot) =>
+        Ref.modify(stateRef, (state) => {
+          if (!state.workspaceBilling.has(snapshot.workspaceId)) {
+            return [false, state] as const;
           }
 
-          let nextWatermark: number | null;
-          if (existingWatermark !== null && incomingWatermark !== null) {
-            nextWatermark = Math.max(existingWatermark, incomingWatermark);
-          } else {
-            nextWatermark = incomingWatermark ?? existingWatermark;
-          }
+          const nextState = withWorkspaceBilling(state, snapshot);
 
-          const boughtAsBusiness = snapshot.boughtAsBusiness ?? existing?.boughtAsBusiness;
-          const next = new Map(state.workspaceBilling);
-          next.set(snapshot.workspaceId, {
-            billingEnabled: snapshot.billingEnabled,
-            ...(boughtAsBusiness !== undefined ? { boughtAsBusiness } : {}),
-            byoXAppConfigured: snapshot.byoXAppConfigured,
-            ...(nextWatermark !== null ? { lastStripeEventCreated: nextWatermark } : {}),
-            stripeCustomerId: snapshot.stripeCustomerId,
-            stripeSubscriptionId: snapshot.stripeSubscriptionId,
-            tier: snapshot.tier,
-            workspaceId: snapshot.workspaceId,
-          });
-
-          return { ...state, workspaceBilling: next };
+          return [nextState !== state, nextState] as const;
         }),
+
+      upsertWorkspaceBilling: (snapshot) =>
+        Ref.update(stateRef, (state) => withWorkspaceBilling(state, snapshot)),
     };
   }),
 );

@@ -25,6 +25,7 @@ import {
   PealApi,
   ProposeAdChange,
   PublishDispatcher,
+  ReconnectAlerts,
   RecordReviewDecision,
   RecordTargetOutcome,
   RejectAdChange,
@@ -55,12 +56,12 @@ import { RuntimeContext } from "alchemy/RuntimeContext";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Headers from "effect/http/Headers";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
-import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { AuthService, AuthServiceMemory, SessionLive } from "../src/auth/AuthService.ts";
 import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
@@ -69,10 +70,12 @@ import {
   OperationalStore,
   OperationalStoreError,
   OperationalStoreMemory,
+  sha256Hex,
 } from "../src/db/OperationalStore.ts";
 import { PealServerRoutes } from "../src/http/PealHttpServer.ts";
 import { Mailer, MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
 import { MediaStorageMemory } from "../src/media/MediaStorage.ts";
+import { PublicHttpFake } from "../src/outbound/PublicHttp.ts";
 import {
   makeAdExecutorMemory,
   makePealRuntimeInMemory,
@@ -82,6 +85,8 @@ import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/Post
 import { PublishDispatcherLive } from "../src/workers/PostDispatchWorker.ts";
 import { WebhookDeliveryPayloadSchema } from "../src/workers/WebhookDeliveryWorker.ts";
 import { enqueueWorkspaceWebhookEvent } from "../src/workers/WebhookEmitter.ts";
+import { PNG_BYTES } from "./media-harness.ts";
+import { syncIdleAdAccount } from "./support/adBudget.ts";
 
 const WebhookDeliveryBodyJson = Schema.fromJsonString(WebhookDeliveryBody);
 
@@ -243,6 +248,12 @@ describe("PR D: domain and REST webhook emitters", () => {
                 previousValueSnapshot: "prev",
               };
             }),
+            readCampaignBudget: () =>
+              Effect.succeed({
+                active: false,
+                budgetRef: "synthetic-budget",
+                dailyBudgetCents: 5000,
+              }),
             rollbackChange: () => Effect.succeed({ reverted: true }),
           }),
         ),
@@ -419,23 +430,22 @@ describe("PR D: domain and REST webhook emitters", () => {
         // 4. ReviewBatch: CreateReviewBatch + visitor RecordReviewDecision (no login)
         const auth = yield* AuthService;
         const batchId = ReviewBatchId.make("rev_all_18");
-        const reviewTokenDigest = "visitor_digest_18";
-        const reviewRawToken = "visitor_raw_token_18";
-        yield* auth.registerVisitorToken({
-          digest: reviewTokenDigest,
-          rawToken: reviewRawToken,
-        });
-        yield* peal.CreateReviewBatch(
+        const batchReceipt = yield* peal.CreateReviewBatch(
           new CreateReviewBatch({
-            expiresAt: DateTime.makeUnsafe("2027-01-10T00:00:00.000Z"),
+            expiresAt: DateTime.add(DateTime.nowUnsafe(), { days: 7 }),
             postIds: [postId],
             reviewBatchId: batchId,
             title: "Confidential Q1 Campaign",
-            tokenDigest: Redacted.make(reviewTokenDigest),
             workspaceId: wsId,
           }),
           ownerHeaders,
         );
+        const reviewRawToken = batchReceipt.reply.reviewUrl?.split("/review/")[1] ?? "";
+        const reviewTokenDigest = yield* sha256Hex(reviewRawToken);
+        yield* auth.registerVisitorToken({
+          digest: reviewTokenDigest,
+          rawToken: reviewRawToken,
+        });
         yield* peal.RecordReviewDecision(
           new RecordReviewDecision({
             comment: "PRIVATE_REVIEW_COMMENT_DO_NOT_LEAK",
@@ -443,6 +453,7 @@ describe("PR D: domain and REST webhook emitters", () => {
             postId,
             reviewBatchId: batchId,
             reviewerName: "PRIVATE_REVIEWER_NAME_DO_NOT_LEAK",
+            revision: 0,
             tokenDigest: reviewTokenDigest,
           }),
           { headers: Headers.fromInput({ "x-peal-review-token": reviewRawToken }) },
@@ -463,6 +474,7 @@ describe("PR D: domain and REST webhook emitters", () => {
           }),
           ownerHeaders,
         );
+        yield* syncIdleAdAccount(wsId, adAccountId);
         yield* peal.ConfigureAdAccountWrites(
           new ConfigureAdAccountWrites({
             adAccountId,
@@ -505,12 +517,23 @@ describe("PR D: domain and REST webhook emitters", () => {
           );
         }
 
+        yield* runtime.control.drain;
         yield* peal.ApproveAdChange(
-          new ApproveAdChange({ adAccountId, proposalId: propRollback, workspaceId: wsId }),
+          new ApproveAdChange({
+            adAccountId,
+            expectedDailyBudgetCents: 6000,
+            proposalId: propRollback,
+            workspaceId: wsId,
+          }),
           ownerHeaders,
         );
         yield* peal.ApproveAdChange(
-          new ApproveAdChange({ adAccountId, proposalId: propFail, workspaceId: wsId }),
+          new ApproveAdChange({
+            adAccountId,
+            expectedDailyBudgetCents: 6000,
+            proposalId: propFail,
+            workspaceId: wsId,
+          }),
           ownerHeaders,
         );
         yield* peal.RejectAdChange(
@@ -525,7 +548,7 @@ describe("PR D: domain and REST webhook emitters", () => {
 
         // Now rollback the verified proposal
         yield* peal.RollbackAdChange(
-          new RollbackAdChange({ proposalId: propRollback, workspaceId: wsId }),
+          new RollbackAdChange({ adAccountId, proposalId: propRollback, workspaceId: wsId }),
           ownerHeaders,
         );
         yield* runtime.control.drain;
@@ -559,47 +582,55 @@ describe("PR D: domain and REST webhook emitters", () => {
           Record<(typeof ALL_18_NEW_EVENT_TYPES)[number], readonly string[]>
         > = {
           "ad_change.approved": [
-            `wh_${endpointId}_${propRollback}_ad_change.approved_seq_2`,
-            `wh_${endpointId}_${propFail}_ad_change.approved_seq_2`,
+            `wh:${wsId}:${endpointId}:${propRollback}:ad_change.approved:seq_3`,
+            `wh:${wsId}:${endpointId}:${propFail}:ad_change.approved:seq_3`,
           ],
-          "ad_change.failed": [`wh_${endpointId}_${propFail}_ad_change.failed_seq_3`],
+          "ad_change.failed": [`wh:${wsId}:${endpointId}:${propFail}:ad_change.failed:seq_4`],
           "ad_change.proposed": [
-            `wh_${endpointId}_${propRollback}_ad_change.proposed_seq_1`,
-            `wh_${endpointId}_${propFail}_ad_change.proposed_seq_1`,
-            `wh_${endpointId}_${propReject}_ad_change.proposed_seq_1`,
+            `wh:${wsId}:${endpointId}:${propRollback}:ad_change.proposed:seq_1`,
+            `wh:${wsId}:${endpointId}:${propFail}:ad_change.proposed:seq_1`,
+            `wh:${wsId}:${endpointId}:${propReject}:ad_change.proposed:seq_1`,
           ],
-          "ad_change.rejected": [`wh_${endpointId}_${propReject}_ad_change.rejected_seq_2`],
-          "ad_change.rolled_back": [`wh_${endpointId}_${propRollback}_ad_change.rolled_back_seq_5`],
+          "ad_change.rejected": [`wh:${wsId}:${endpointId}:${propReject}:ad_change.rejected:seq_3`],
+          "ad_change.rolled_back": [
+            `wh:${wsId}:${endpointId}:${propRollback}:ad_change.rolled_back:seq_6`,
+          ],
           "ad_change.updated": [
-            `wh_${endpointId}_${propRollback}_ad_change.updated_seq_2`,
-            `wh_${endpointId}_${propRollback}_ad_change.updated_seq_3`,
-            `wh_${endpointId}_${propRollback}_ad_change.updated_seq_4`,
-            `wh_${endpointId}_${propRollback}_ad_change.updated_seq_5`,
-            `wh_${endpointId}_${propFail}_ad_change.updated_seq_2`,
-            `wh_${endpointId}_${propFail}_ad_change.updated_seq_3`,
-            `wh_${endpointId}_${propReject}_ad_change.updated_seq_2`,
+            `wh:${wsId}:${endpointId}:${propRollback}:ad_change.updated:seq_3`,
+            `wh:${wsId}:${endpointId}:${propRollback}:ad_change.updated:seq_4`,
+            `wh:${wsId}:${endpointId}:${propRollback}:ad_change.updated:seq_5`,
+            `wh:${wsId}:${endpointId}:${propRollback}:ad_change.updated:seq_6`,
+            `wh:${wsId}:${endpointId}:${propFail}:ad_change.updated:seq_3`,
+            `wh:${wsId}:${endpointId}:${propFail}:ad_change.updated:seq_4`,
+            `wh:${wsId}:${endpointId}:${propReject}:ad_change.updated:seq_3`,
           ],
-          "ad_change.verified": [`wh_${endpointId}_${propRollback}_ad_change.verified_seq_3`],
-          "connection.connected": [`wh_${endpointId}_${saId}_connection.connected_seq_1`],
+          "ad_change.verified": [
+            `wh:${wsId}:${endpointId}:${propRollback}:ad_change.verified:seq_4`,
+          ],
+          "connection.connected": [`wh:${wsId}:${endpointId}:${saId}:connection.connected:seq_1`],
           "connection.reauth_required": [
-            `wh_${endpointId}_${saId}_connection.reauth_required_seq_2`,
-            `wh_${endpointId}_${saId}_connection.reauth_required_seq_3`,
+            `wh:${wsId}:${endpointId}:${saId}:connection.reauth_required:seq_2`,
+            `wh:${wsId}:${endpointId}:${saId}:connection.reauth_required:seq_3`,
           ],
-          "connection.revoked": [`wh_${endpointId}_${saId}_connection.revoked_seq_4`],
-          "media.ready": [`wh_${endpointId}_${mediaId}_media.ready_ready`],
-          "post.finished": [`wh_${endpointId}_${postId}_post.finished_seq_5`],
-          "post.partial": [`wh_${endpointId}_${postId}_post.partial_seq_5`],
-          "review.batch_created": [`wh_${endpointId}_${batchId}_review.batch_created_seq_1`],
+          "connection.revoked": [`wh:${wsId}:${endpointId}:${saId}:connection.revoked:seq_4`],
+          "media.ready": [`wh:${wsId}:${endpointId}:${mediaId}:media.ready:ready`],
+          "post.finished": [`wh:${wsId}:${endpointId}:${postId}:post.finished:seq_5`],
+          "post.partial": [`wh:${wsId}:${endpointId}:${postId}:post.partial:seq_5`],
+          "review.batch_created": [
+            `wh:${wsId}:${endpointId}:${batchId}:review.batch_created:seq_1`,
+          ],
           "review.decision_recorded": [
-            `wh_${endpointId}_${batchId}_review.decision_recorded_seq_2`,
+            `wh:${wsId}:${endpointId}:${batchId}:review.decision_recorded:seq_2`,
           ],
-          "social_account.connected": [`wh_${endpointId}_${saId}_social_account.connected_seq_1`],
+          "social_account.connected": [
+            `wh:${wsId}:${endpointId}:${saId}:social_account.connected:seq_1`,
+          ],
           "social_account.disconnected": [
-            `wh_${endpointId}_${saId}_social_account.disconnected_seq_4`,
+            `wh:${wsId}:${endpointId}:${saId}:social_account.disconnected:seq_4`,
           ],
           "social_account.reconnect_required": [
-            `wh_${endpointId}_${saId}_social_account.reconnect_required_seq_2`,
-            `wh_${endpointId}_${saId}_social_account.reconnect_required_seq_3`,
+            `wh:${wsId}:${endpointId}:${saId}:social_account.reconnect_required:seq_2`,
+            `wh:${wsId}:${endpointId}:${saId}:social_account.reconnect_required:seq_3`,
           ],
         };
 
@@ -611,7 +642,7 @@ describe("PR D: domain and REST webhook emitters", () => {
           );
           expect(entries.map((entry) => entry.id).toSorted()).toEqual([...expectedIds].toSorted());
           for (const entry of entries) {
-            expect(entry.envelope.event_id).toBe(entry.id.replace(/^wh_/u, "evt_"));
+            expect(entry.envelope.event_id).toBe(`evt_${entry.id.split(":").slice(2).join("_")}`);
             expect(entry.envelope.data.workspaceId).toBe(wsId);
           }
         }
@@ -1076,6 +1107,7 @@ describe("PR D: domain and REST webhook emitters", () => {
           }),
           ownerHeaders,
         );
+        yield* syncIdleAdAccount(wsId, adAccountId);
         yield* peal.ConfigureAdAccountWrites(
           new ConfigureAdAccountWrites({
             adAccountId,
@@ -1105,8 +1137,14 @@ describe("PR D: domain and REST webhook emitters", () => {
           }),
           ownerHeaders,
         );
+        yield* runtime.control.drain;
         yield* peal.ApproveAdChange(
-          new ApproveAdChange({ adAccountId, proposalId, workspaceId: wsId }),
+          new ApproveAdChange({
+            adAccountId,
+            expectedDailyBudgetCents: 6000,
+            proposalId,
+            workspaceId: wsId,
+          }),
           ownerHeaders,
         );
         yield* runtime.control.drain;
@@ -1244,6 +1282,12 @@ describe("PR D: domain and REST webhook emitters", () => {
                   reason: `Upstream 401 ${bearerSecret} key=${secretToken} ?access_token=topsecret123 contact ${email} ${longSuffix}`,
                 }),
               ),
+            readCampaignBudget: () =>
+              Effect.succeed({
+                active: false,
+                budgetRef: "synthetic-budget",
+                dailyBudgetCents: 5000,
+              }),
             rollbackChange: () => Effect.succeed({ reverted: true }),
           }),
         ),
@@ -1281,6 +1325,7 @@ describe("PR D: domain and REST webhook emitters", () => {
           }),
           ownerHeaders,
         );
+        yield* syncIdleAdAccount(wsId, adAccountId);
         yield* peal.ConfigureAdAccountWrites(
           new ConfigureAdAccountWrites({
             adAccountId,
@@ -1310,8 +1355,14 @@ describe("PR D: domain and REST webhook emitters", () => {
           }),
           ownerHeaders,
         );
+        yield* runtime.control.drain;
         yield* peal.ApproveAdChange(
-          new ApproveAdChange({ adAccountId, proposalId, workspaceId: wsId }),
+          new ApproveAdChange({
+            adAccountId,
+            expectedDailyBudgetCents: 6000,
+            proposalId,
+            workspaceId: wsId,
+          }),
           ownerHeaders,
         );
         yield* runtime.control.drain;
@@ -1425,6 +1476,7 @@ describe("PR D: domain and REST webhook emitters", () => {
       OperationalStoreMemory,
       PostHogServiceMemory,
       MediaStorageMemory,
+      PublicHttpFake(() => ({ body: PNG_BYTES, status: 200 })),
       ServerConfigTest({ apiUrl: "https://api.peal.example", appUrl: "https://app.peal.example" }),
       Logger.layer([]),
     );
@@ -1537,7 +1589,7 @@ describe("PR D: domain and REST webhook emitters", () => {
       const fromUrlJson = Schema.decodeUnknownSync(MediaIdResponseSchema)(await fromUrlRes.json());
       const fromUrlMediaId = fromUrlJson.data.mediaId;
 
-      // 3. REST from-url (save fails) -> request still succeeds, NO media.ready emitted!
+      // 3. REST from-url (save fails) -> retryable 503, NO media.ready emitted!
       shouldFailSave = true;
       const failedSaveRes = await handler(
         new Request("https://api.peal.example/v1/media/from-url", {
@@ -1550,10 +1602,7 @@ describe("PR D: domain and REST webhook emitters", () => {
           method: "POST",
         }),
       );
-      expect(failedSaveRes.status).toBe(200);
-      const failedSaveJson = Schema.decodeUnknownSync(MediaIdResponseSchema)(
-        await failedSaveRes.json(),
-      );
+      expect(failedSaveRes.status).toBe(503);
       shouldFailSave = false;
 
       // 4. sendTestWebhook -> includes event_id + timestamp (Unix int) alongside eventId + occurredAt
@@ -1578,7 +1627,7 @@ describe("PR D: domain and REST webhook emitters", () => {
       );
 
       const uploadedJob = jobs.find(
-        (j) => j.id === `wh_wh_ep_rest_${uploadedMediaId}_media.ready_ready`,
+        (j) => j.id === `wh:${wsId}:wh_ep_rest:${uploadedMediaId}:media.ready:ready`,
       );
       expect(uploadedJob).toBeDefined();
       if (uploadedJob !== undefined) {
@@ -1586,15 +1635,14 @@ describe("PR D: domain and REST webhook emitters", () => {
       }
 
       const fromUrlJob = jobs.find(
-        (j) => j.id === `wh_wh_ep_rest_${fromUrlMediaId}_media.ready_ready`,
+        (j) => j.id === `wh:${wsId}:wh_ep_rest:${fromUrlMediaId}:media.ready:ready`,
       );
       expect(fromUrlJob).toBeDefined();
       if (fromUrlJob !== undefined) {
         expect(decodeJobEnvelope(fromUrlJob.payloadJson).envelope.type).toBe("media.ready");
       }
 
-      const unsavedJob = jobs.find((j) => j.id.includes(failedSaveJson.data.mediaId));
-      expect(unsavedJob).toBeUndefined();
+      expect(jobs.filter((j) => j.id.endsWith(":media.ready:ready"))).toHaveLength(2);
 
       const testJob = jobs.find((j) => j.id === testWhJson.data.deliveryId);
       expect(testJob).toBeDefined();
@@ -1653,6 +1701,7 @@ describe("PR D: domain and REST webhook emitters", () => {
       OperationalStoreMemory,
       PostHogServiceMemory,
       MediaStorageMemory,
+      PublicHttpFake(() => ({ body: PNG_BYTES, status: 200 })),
       ServerConfigTest({ apiUrl: "https://api.peal.example", appUrl: "https://app.peal.example" }),
       Logger.layer([captureLogger], { mergeWithExisting: false }),
     );
@@ -1781,4 +1830,92 @@ describe("PR D: domain and REST webhook emitters", () => {
       await dispose();
     }
   });
+});
+
+describe("a database that is away when an event is delivered", () => {
+  const storeWithout = (
+    method: "listActiveWebhookEndpoints" | "listOwnerEmails" | "takeMailAllowance",
+  ) =>
+    Layer.effect(
+      OperationalStore,
+      Effect.map(OperationalStore, (store) => ({
+        ...store,
+        [method]: () => Effect.fail(new OperationalStoreError({ reason: "database is away" })),
+      })),
+    ).pipe(Layer.provide(OperationalStoreMemory));
+  const workspaceId = WorkspaceId.make("ws_away");
+
+  it.effect("fails a post webhook, so that the event is delivered again", () =>
+    Effect.gen(function* () {
+      const dispatcher = yield* PublishDispatcher;
+      const error = yield* Effect.flip(
+        dispatcher.emitWebhook({
+          eventIdentity: "seq_1",
+          eventType: "post.published",
+          postId: PostId.make("post_away"),
+          workspaceId,
+        }),
+      );
+
+      expect(error.reason).toBe("database is away");
+    }).pipe(
+      Effect.provide([
+        PublishDispatcherLive.pipe(Layer.provide(storeWithout("listActiveWebhookEndpoints"))),
+        makeTestRuntimeContext("webhook-away"),
+      ]),
+    ),
+  );
+
+  const notifyReconnect = Effect.flatMap(ReconnectAlerts, (alerts) =>
+    Effect.exit(
+      alerts.notifyReconnectRequired({
+        expiresAt: null,
+        platform: "bluesky",
+        reason: "The token was revoked",
+        socialAccountId: SocialAccountId.make("soc_away"),
+        workspaceId,
+      }),
+    ),
+  );
+
+  it.effect("does not count a reconnect alert whose allowance can't be read as delivered", () =>
+    Effect.gen(function* () {
+      const store = yield* OperationalStore;
+      yield* store.upsertMembership({
+        email: "owner@peal.example",
+        mfaEnabled: true,
+        name: "Owner",
+        role: "owner",
+        userId: "usr_away",
+        workspaceId,
+      });
+
+      const exit = yield* notifyReconnect;
+
+      expect(Exit.hasDies(exit)).toBe(true);
+    }).pipe(
+      Effect.provide([
+        ReconnectAlertsLive.pipe(
+          Layer.provideMerge(storeWithout("takeMailAllowance")),
+          Layer.provide([MailerMemory, ServerConfigTest()]),
+        ),
+        makeTestRuntimeContext("allowance-away"),
+      ]),
+    ),
+  );
+
+  it.effect("does not count a reconnect alert nobody could be found for as delivered", () =>
+    Effect.gen(function* () {
+      const exit = yield* notifyReconnect;
+
+      expect(Exit.hasDies(exit)).toBe(true);
+    }).pipe(
+      Effect.provide([
+        ReconnectAlertsLive.pipe(
+          Layer.provide([storeWithout("listOwnerEmails"), MailerMemory, ServerConfigTest()]),
+        ),
+        makeTestRuntimeContext("alert-away"),
+      ]),
+    ),
+  );
 });

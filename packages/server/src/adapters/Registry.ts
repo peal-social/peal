@@ -11,8 +11,13 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { ServerConfig } from "../config/ServerConfig.ts";
-import { PublicHttp } from "../outbound/PublicHttp.ts";
-import { AdAdapterRegistry, AdCredentialStore } from "./ads/AdAdapter.ts";
+import { PublicHttp, tracedByHost } from "../outbound/PublicHttp.ts";
+import type { AdAdapterError } from "./ads/AdAdapter.ts";
+import {
+  AdAdapterRegistry,
+  AdCredentialStore,
+  previousValueBeforeAnyRun,
+} from "./ads/AdAdapter.ts";
 import { makeGoogleAdsAdapter } from "./ads/GoogleAdsAdapter.ts";
 import { makeMetaAdsAdapter } from "./ads/MetaAdsAdapter.ts";
 import { makeTikTokAdsAdapter } from "./ads/TikTokAdsAdapter.ts";
@@ -28,6 +33,8 @@ import { makeThreadsAdapter } from "./social/ThreadsAdapter.ts";
 import { isUnverifiedTikTokPullUrl, makeTikTokAdapter } from "./social/TikTokAdapter.ts";
 import { makeXAdapter } from "./social/XAdapter.ts";
 import { makeYouTubeAdapter } from "./social/YouTubeAdapter.ts";
+
+const BLUESKY_REPLY_MAX_BYTES = 2 * 1024 * 1024;
 
 /**
  * Provides all 8 Effect-native `@distilled.cloud/*` social platform adapters wired through `PublicHttp`.
@@ -76,7 +83,19 @@ export const SocialAdapterRegistryLive: Layer.Layer<
     );
     const youtube = makeYouTubeAdapter(mediaHttpClient);
     const threads = makeThreadsAdapter(httpClient);
-    const bluesky = makeBlueskyAdapter(mediaHttpClient);
+    // The account's own server answers Bluesky calls, and anyone can run one. Its replies are
+    // short JSON, so they never get the media budget. Uploads only get more time.
+    const bluesky = makeBlueskyAdapter({
+      apiClient: publicHttp.clientWithPolicy({
+        maxBytes: BLUESKY_REPLY_MAX_BYTES,
+        timeoutMs: 15_000,
+      }),
+      mediaClient: mediaHttpClient,
+      uploadClient: publicHttp.clientWithPolicy({
+        maxBytes: BLUESKY_REPLY_MAX_BYTES,
+        timeoutMs: 120_000,
+      }),
+    });
 
     const get = (platform: SocialPlatform) =>
       Match.value(platform).pipe(
@@ -143,6 +162,12 @@ export const AdAdapterRegistryLive: Layer.Layer<AdAdapterRegistry, never, HttpCl
     }),
   );
 
+const toExecutionError = (err: AdAdapterError | AdExecutionError): AdExecutionError =>
+  new AdExecutionError({
+    ...(err.nothingWritten === true ? { nothingWritten: true as const } : {}),
+    reason: err.reason,
+  });
+
 /**
  * Live domain `AdExecutor` ExternalSystem wired to `MetaAdsAdapter` and `GoogleAdsAdapter`.
  */
@@ -152,44 +177,59 @@ export const AdExecutorLive = AdExecutor.toLayer(
     const credentialsStore = yield* AdCredentialStore;
 
     return {
-      applyAndVerify: Effect.fn(
-        function* (args) {
-          const credentials = yield* credentialsStore.resolve(args.adAccountId, {
-            network: args.network,
-            workspaceId: args.workspaceId,
-          });
-          const adapter = registry.get(args.network);
-          const result = yield* adapter.applyAndVerify({
-            credentials,
-            field: args.field,
-            kind: args.kind,
-            proposedDailyBudgetCents: args.proposedDailyBudgetCents,
-            proposedValue: args.proposedValue,
-            targetRef: args.targetRef,
-          });
+      applyAndVerify: Effect.fn(function* (args) {
+        const credentials = yield* credentialsStore.resolve(args.adAccountId, {
+          network: args.network,
+          workspaceId: args.workspaceId,
+        });
+        const adapter = registry.get(args.network);
+        const result = yield* adapter.applyAndVerify({
+          credentials,
+          ...(args.currentDailyBudgetCents !== undefined
+            ? { currentDailyBudgetCents: args.currentDailyBudgetCents }
+            : {}),
+          field: args.field,
+          kind: args.kind,
+          proposedDailyBudgetCents: args.proposedDailyBudgetCents,
+          proposedValue: args.proposedValue,
+          targetRef: args.targetRef,
+        });
 
-          return result;
-        },
-        Effect.mapError((err) => new AdExecutionError({ reason: err.reason })),
-      ),
-      rollbackChange: Effect.fn(
-        function* (args) {
-          const credentials = yield* credentialsStore.resolve(args.adAccountId, {
-            network: args.network,
-            workspaceId: args.workspaceId,
-          });
-          const adapter = registry.get(args.network);
-          const result = yield* adapter.rollbackChange({
-            credentials,
-            field: args.field,
-            previousValueSnapshot: args.previousValueSnapshot,
-            targetRef: args.targetRef,
-          });
+        return args.mayHaveRunBefore === true
+          ? {
+              ...result,
+              previousValueSnapshot: previousValueBeforeAnyRun(args.network, args.kind, result),
+            }
+          : result;
+      }, Effect.mapError(toExecutionError)),
+      readCampaignBudget: Effect.fn(function* (args) {
+        const credentials = yield* credentialsStore.resolve(args.adAccountId, {
+          network: args.network,
+          workspaceId: args.workspaceId,
+        });
 
-          return result;
-        },
-        Effect.mapError((err) => new AdExecutionError({ reason: err.reason })),
-      ),
+        return yield* registry
+          .get(args.network)
+          .readCampaignBudget({ credentials, targetRef: args.targetRef });
+      }, Effect.mapError(toExecutionError)),
+      rollbackChange: Effect.fn(function* (args) {
+        const credentials = yield* credentialsStore.resolve(args.adAccountId, {
+          network: args.network,
+          workspaceId: args.workspaceId,
+        });
+        const adapter = registry.get(args.network);
+        const result = yield* adapter.rollbackChange({
+          credentials,
+          field: args.field,
+          ...(args.maxDailyBudgetCents !== undefined
+            ? { maxDailyBudgetCents: args.maxDailyBudgetCents }
+            : {}),
+          previousValueSnapshot: args.previousValueSnapshot,
+          targetRef: args.targetRef,
+        });
+
+        return result;
+      }, Effect.mapError(toExecutionError)),
     };
   }),
 );
@@ -305,9 +345,9 @@ export const deliverStandardWebhook = (input: {
       HttpClientRequest.bodyText(body, "application/json"),
     );
 
-    const response = yield* publicHttp
-      .execute(request)
-      .pipe(Effect.mapError((err) => new PublishDispatchFailed({ reason: String(err) })));
+    const response = yield* tracedByHost(request, publicHttp.execute(request)).pipe(
+      Effect.mapError((err) => new PublishDispatchFailed({ reason: String(err) })),
+    );
 
     if (response.status < 200 || response.status >= 300) {
       return yield* new PublishDispatchFailed({

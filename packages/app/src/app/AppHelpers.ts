@@ -1,25 +1,28 @@
 import { xLinksIn } from "@peal/shared/PostText";
 import type { PlanTier } from "@peal/shared/Pricing";
-import { planRateCard } from "@peal/shared/Pricing";
+import { monthlyPlanUsdCents } from "@peal/shared/Pricing";
 import type { PealNavId, PealSettingsNavId, PealToastItem, PealToastTone } from "@peal/ui/app";
 import { formatUsdCents } from "@peal/ui/app";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Record from "effect/Record";
 import { Command, Router } from "effect/ui";
 import type { EnterpriseBackendState } from "../api/PealBackendClient.ts";
 import type { ComposerDraft } from "../features/composer/ComposerView.ts";
 import { hasDistinctOrSubsetTargetComments } from "../features/publish/FirstCommentDisplay.ts";
 import { defaultWebhookEvents } from "../features/settings/WebhookEventCatalog.ts";
 import { AppRoute } from "../routes.ts";
+import { findWorkspaceByAddress } from "../state/WorkspaceAddress.ts";
 import type {
+  SampleMediaAsset,
   SamplePost,
   SampleTeamMember,
   SampleWorkspace,
   WorkspaceSnapshot,
 } from "../state/WorkspaceData.ts";
-import { makeEmptyWorkspaceRecord } from "../state/WorkspaceData.ts";
+import { activeConnections, makeEmptyWorkspaceRecord } from "../state/WorkspaceData.ts";
 import {
   dayOfWeekInZone,
   daysInCalendarMonth,
@@ -42,13 +45,7 @@ export const activeWorkspaceOf = (snapshot: WorkspaceSnapshot): SampleWorkspace 
   snapshot.workspaces[0] ??
   FALLBACK_EMPTY_WORKSPACE;
 
-export const findWorkspaceBySlug = (
-  snapshot: WorkspaceSnapshot,
-  slug: string,
-): SampleWorkspace | undefined =>
-  snapshot.workspaces.find((ws) => ws.slug === slug || ws.id === slug);
-
-export const workspaceSlugOfRoute = (route: AppRoute): string | null =>
+export const workspaceAddressOfRoute = (route: AppRoute): string | null =>
   AppRoute.match(route, {
     AccountSettings: () => null,
     AccountSettingsAppearance: () => null,
@@ -84,19 +81,19 @@ export const workspaceSlugOfRoute = (route: AppRoute): string | null =>
   });
 
 export const isDemoRoute = (route: AppRoute): boolean =>
-  route._tag === "Demo" || workspaceSlugOfRoute(route) === "demo";
+  route._tag === "Demo" || workspaceAddressOfRoute(route) === "demo";
 
 export const syncSnapshotWorkspace = (
   snapshot: WorkspaceSnapshot,
   route: AppRoute,
 ): WorkspaceSnapshot => {
-  const slug = workspaceSlugOfRoute(route);
+  const address = workspaceAddressOfRoute(route);
 
-  if (slug === null) {
+  if (address === null) {
     return snapshot;
   }
 
-  const matched = findWorkspaceBySlug(snapshot, slug);
+  const matched = findWorkspaceByAddress(snapshot.workspaces, address);
 
   if (matched === undefined || matched.id === snapshot.activeWorkspaceId) {
     return snapshot;
@@ -658,8 +655,8 @@ const sectionPusher: Readonly<
   settings: (slug) => AppNavigation.SettingsGeneral.push({ params: { workspace: slug } }),
 };
 
-export const pushWorkspaceSection = (section: PealNavId, workspaceSlug: string) =>
-  sectionPusher[section](workspaceSlug).pipe(Command.asNoop);
+export const pushWorkspaceSection = (section: PealNavId, workspaceAddress: string) =>
+  sectionPusher[section](workspaceAddress).pipe(Command.asNoop);
 
 const settingsPusher: Readonly<
   Record<PealSettingsNavId, (slug: string) => ReturnType<typeof AppNavigation.SettingsGeneral.push>>
@@ -680,8 +677,8 @@ const settingsPusher: Readonly<
   webhooks: (slug) => AppNavigation.SettingsWebhooks.push({ params: { workspace: slug } }),
 };
 
-export const pushSettingsPage = (page: PealSettingsNavId, workspaceSlug: string) =>
-  settingsPusher[page](workspaceSlug).pipe(Command.asNoop);
+export const pushSettingsPage = (page: PealSettingsNavId, workspaceAddress: string) =>
+  settingsPusher[page](workspaceAddress).pipe(Command.asNoop);
 
 export const planShortName: Readonly<Record<PlanTier, string>> = {
   agency: "Agency",
@@ -692,13 +689,11 @@ export const planShortName: Readonly<Record<PlanTier, string>> = {
 };
 
 export const planBadgeLabel = (workspace: SampleWorkspace): string => {
-  const entitlement = planRateCard[workspace.planTier];
-
   if (workspace.planTier === "selfHosted") {
     return "Self-hosted · $0";
   }
 
-  return `${planShortName[workspace.planTier]} · ${formatUsdCents(entitlement.monthlyPriceUsdCents)}/mo`;
+  return `${planShortName[workspace.planTier]} · ${formatUsdCents(monthlyPlanUsdCents(workspace.planTier, activeConnections(workspace).length))}/mo`;
 };
 
 export const derivePostTitle = (text: string, fallback = "Untitled post"): string =>
@@ -729,7 +724,93 @@ const filterCommentCapableTargetIds = (
   return Object.keys(filtered).length > 0 ? filtered : undefined;
 };
 
-export const postToDraft = (post: SamplePost, timeZone = "UTC"): ComposerDraft => {
+/** The first comments of a post whose accounts don't all share the same one. */
+const perTargetFirstCommentsOf = (post: SamplePost): SamplePost["targetFirstComments"] => {
+  const targetFirstComments = post.targetFirstComments;
+  if (targetFirstComments === undefined || targetFirstComments.length === 0) {
+    return undefined;
+  }
+
+  const isPerTarget =
+    targetFirstComments.some((entry) => !isCommentCapablePlatform(entry.platform)) ||
+    hasDistinctOrSubsetTargetComments({
+      platforms: post.platforms.filter(isCommentCapablePlatform),
+      targetFirstComments,
+      targetIdByKey: filterCommentCapableTargetIds(post.targetIdByKey),
+    });
+
+  return isPerTarget ? [...targetFirstComments] : undefined;
+};
+
+/** The alt text of each file in the part the composer edits, empty when it is known to have none. */
+const savedAltTextOf = (post: SamplePost): Readonly<Record<string, string>> => {
+  const part = post.reviewContent?.parts[0];
+  const saved = part !== undefined ? part.altTextByMediaId : post.altTextByMediaId;
+
+  return Object.fromEntries(
+    post.mediaIds.flatMap((id) => {
+      const altText = saved?.[id]?.trim() ?? "";
+
+      return part !== undefined || altText.length > 0 ? [[id, altText]] : [];
+    }),
+  );
+};
+
+/** The workspace after a person edits a file's alt text in the media library. */
+export const withEditedAltText = (
+  workspace: SampleWorkspace,
+  assetId: string,
+  altText: string,
+): SampleWorkspace => {
+  const altTextReplaces = Object.fromEntries(
+    workspace.posts
+      .filter((post) => post.mediaIds.includes(assetId))
+      .map((post) => [post.id, savedAltTextOf(post)[assetId] ?? ""]),
+  );
+
+  return {
+    ...workspace,
+    mediaAssets: workspace.mediaAssets.map((asset) =>
+      asset.id === assetId ? { ...asset, altText, altTextReplaces } : asset,
+    ),
+  };
+};
+
+/**
+ * The alt text a person gave the files of a post in the media library, while the post still holds
+ * what it had before. Any other text of the library can come from another post, so it isn't here.
+ */
+export const editedAltTextOf = (
+  post: SamplePost,
+  mediaAssets: readonly SampleMediaAsset[],
+): Readonly<Record<string, string>> => {
+  const saved = savedAltTextOf(post);
+
+  return Object.fromEntries(
+    mediaAssets.flatMap((asset) => {
+      const altText = asset.altText.trim();
+
+      return post.mediaIds.includes(asset.id) &&
+        asset.altTextReplaces?.[post.id] === (saved[asset.id] ?? "") &&
+        altText !== asset.filename.trim() &&
+        altText !== (saved[asset.id] ?? "")
+        ? [[asset.id, altText]]
+        : [];
+    }),
+  );
+};
+
+/** The draft once a file takes its alt text from the media library again. */
+export const withLibraryAltText = (draft: ComposerDraft, mediaId: string): ComposerDraft =>
+  draft.altTextByMediaId?.[mediaId] === undefined
+    ? draft
+    : { ...draft, altTextByMediaId: Record.remove(draft.altTextByMediaId, mediaId) };
+
+export const postToDraft = (
+  post: SamplePost,
+  timeZone = "UTC",
+  mediaAssets: readonly SampleMediaAsset[] = [],
+): ComposerDraft => {
   const parsedScheduled = parseUtcDateTime(post.scheduledAt);
   const draftTitle = post.titleDerived === true ? "" : post.title;
   const scheduleFields =
@@ -741,31 +822,30 @@ export const postToDraft = (post: SamplePost, timeZone = "UTC"): ComposerDraft =
           scheduledAtLocal: utcToLocalDateTimeInput(parsedScheduled, timeZone),
         }
       : defaultFutureScheduleInZone(timeZone);
-  const rawTargetFirstComments =
-    post.targetFirstComments !== undefined && post.targetFirstComments.length > 0
-      ? [...post.targetFirstComments]
-      : undefined;
-  const hasNonCommentTargetComment =
-    rawTargetFirstComments?.some((entry) => !isCommentCapablePlatform(entry.platform)) ?? false;
-  const preservePerTargetMode =
-    rawTargetFirstComments !== undefined &&
-    (hasNonCommentTargetComment ||
-      hasDistinctOrSubsetTargetComments({
-        platforms: post.platforms.filter(isCommentCapablePlatform),
-        targetFirstComments: rawTargetFirstComments,
-        targetIdByKey: filterCommentCapableTargetIds(post.targetIdByKey),
-      }));
+  const targetFirstComments = perTargetFirstCommentsOf(post);
+  const editedAltText = editedAltTextOf(post, mediaAssets);
+  const altTextByMediaId = { ...savedAltTextOf(post), ...editedAltText };
 
   return {
     ...scheduleFields,
+    ...(Object.keys(altTextByMediaId).length > 0 ? { altTextByMediaId } : {}),
+    // An approval doesn't cover alt text that was edited since.
+    ...(post.status === "approved" &&
+    post.reviewContent !== undefined &&
+    Object.keys(editedAltText).length === 0
+      ? { approvedRevision: post.reviewContent.revision }
+      : {}),
     editingPostId: post.id,
-    firstComment: preservePerTargetMode ? "" : post.firstComment,
+    firstComment: targetFirstComments !== undefined ? "" : post.firstComment,
     instagramFormat: post.instagramFormat,
+    ...(post.targetOptionsByKey !== undefined
+      ? { loadedSettings: { optionsByKey: post.targetOptionsByKey, title: draftTitle } }
+      : {}),
     mediaIds: [...post.mediaIds],
     pendingPostId: null,
     platforms: [...post.platforms],
     ...(post.preservedParts !== undefined ? { preservedParts: post.preservedParts } : {}),
-    ...(preservePerTargetMode ? { targetFirstComments: rawTargetFirstComments } : {}),
+    ...(targetFirstComments !== undefined ? { targetFirstComments } : {}),
     ...(post.targetIdByKey !== undefined ? { targetIdByKey: { ...post.targetIdByKey } } : {}),
     text: post.text,
     threadFollowUp: post.threadFollowUp,
@@ -844,6 +924,18 @@ export const stripXLinksToReply = (draft: ComposerDraft) => {
   };
 };
 
+/** The billing facts that load with the enterprise settings. One the server left out stays as it is. */
+export const billingFlagsOf = ({
+  boughtAsBusiness,
+  freeAllowanceTaken,
+}: Pick<SampleWorkspace, "boughtAsBusiness" | "freeAllowanceTaken">): Pick<
+  SampleWorkspace,
+  "boughtAsBusiness" | "freeAllowanceTaken"
+> => ({
+  ...(boughtAsBusiness !== undefined ? { boughtAsBusiness } : {}),
+  ...(freeAllowanceTaken !== undefined ? { freeAllowanceTaken } : {}),
+});
+
 /**
  * Merges live Better Auth Enterprise & Postgres operational state (`GET /api/enterprise/:workspaceId/state`)
  * into the target workspace model. On live authenticated workspaces (`authoritative`), empty lists
@@ -859,10 +951,7 @@ export const mergeEnterpriseStateIntoWorkspace = (
 
   return {
     ...ws,
-    ...(remote.boughtAsBusiness !== undefined ? { boughtAsBusiness: remote.boughtAsBusiness } : {}),
-    ...(remote.freeAllowanceTaken !== undefined
-      ? { freeAllowanceTaken: remote.freeAllowanceTaken }
-      : {}),
+    ...billingFlagsOf(remote),
     apiKeys:
       remoteApiKeys !== undefined && (remoteApiKeys.length > 0 || authoritative)
         ? remoteApiKeys.map((key) => ({

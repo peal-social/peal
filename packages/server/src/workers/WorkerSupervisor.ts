@@ -20,16 +20,21 @@ import { PlatformStore } from "../db/PlatformStore.ts";
 import type { Mailer } from "../mail/Mailer.ts";
 import type { MediaStorage } from "../media/MediaStorage.ts";
 import type { PublicHttp } from "../outbound/PublicHttp.ts";
+import type { CommittedDomain } from "../runtime/CommittedDomain.ts";
 import { prunePostgresDomainRetentionOnce } from "../runtime/PostgresClusterRuntime.ts";
 import type { PostHogService } from "../telemetry/PostHogService.ts";
 import { runAccountBillingOnce } from "./AccountBillingWorker.ts";
 import { runAccountLimitsOnce } from "./AccountLimitsWorker.ts";
 import { pruneDomainOrganicMetricsOnce } from "./DomainAnalyticsRetention.ts";
 import { pruneDomainPaidDataOnce } from "./DomainPaidRetention.ts";
-import { runErasureOnce, runUserCleanupOnce } from "./ErasureWorker.ts";
+import { resumeLostErasures, runErasureOnce, runUserCleanupOnce } from "./ErasureWorker.ts";
+import { removeHiddenLoginsOnce } from "./HiddenLogins.ts";
 import { runLiveVerificationOnce } from "./LiveVerificationWorker.ts";
+import { resumeUnfollowedMediaDeletions, runMediaDeletionOnce } from "./MediaDeletionWorker.ts";
+import type { MetricsSyncPart } from "./MetricsSyncWorker.ts";
 import { runMetricsSyncAllWorkspacesOnce } from "./MetricsSyncWorker.ts";
 import { runPostDispatchOnce } from "./PostDispatchWorker.ts";
+import type { TokenHealthServers } from "./TokenHealthWorker.ts";
 import { runTokenHealthOnce } from "./TokenHealthWorker.ts";
 import { runWebhookDeliveryOnce } from "./WebhookDeliveryWorker.ts";
 import type { PealWorkerName } from "./WorkerMetrics.ts";
@@ -78,6 +83,8 @@ export interface ScheduledJobRetentionSummary {
   readonly domainPaidCampaignsPurged: number;
   readonly idempotencyKeysPruned: number;
   readonly leftoverAdTokensDeleted: number;
+  readonly lostErasuresResumed: number;
+  readonly mediaDeletionsResumed: number;
   readonly oauthStatesPruned: number;
   readonly prunedCount: number;
   readonly publishFingerprintsPruned: number;
@@ -96,6 +103,7 @@ export interface WorkerIntervals {
   readonly accountLimitsInterval?: Duration.Input;
   readonly erasureInterval?: Duration.Input;
   readonly liveVerificationInterval?: Duration.Input;
+  readonly mediaDeletionInterval?: Duration.Input;
   readonly metricsSyncInterval?: Duration.Input;
   readonly postDispatchInterval?: Duration.Input;
   readonly scheduledJobPruneInterval?: Duration.Input;
@@ -144,6 +152,16 @@ export const runScheduledJobRetentionOnce = (
         fallback: () => 0,
         message: "Failed to prune expired OAuth state rows",
         operation: "prune_expired_oauth_states",
+        worker: "scheduled-job-prune",
+      }),
+    );
+
+    // Allowances count one UTC day, so a day-old counter is never read again.
+    yield* store.pruneMailAllowances(nowMs - 2 * 24 * 60 * 60 * 1000).pipe(
+      orElseWarnWorkerFailure({
+        fallback: () => 0,
+        message: "Failed to prune expired mail allowance rows",
+        operation: "prune_mail_allowances",
         worker: "scheduled-job-prune",
       }),
     );
@@ -203,7 +221,25 @@ export const runScheduledJobRetentionOnce = (
     }
 
     let domainDedupeRowsPruned = 0;
+    let lostErasuresResumed = 0;
+    let mediaDeletionsResumed = 0;
     if (Option.isSome(maybeSql)) {
+      lostErasuresResumed = yield* resumeLostErasures(maybeSql.value).pipe(
+        orElseWarnWorkerFailure({
+          fallback: () => 0,
+          message: "Failed to resume workspace erasures that lost their job",
+          operation: "resume_lost_erasures",
+          worker: "scheduled-job-prune",
+        }),
+      );
+      mediaDeletionsResumed = yield* resumeUnfollowedMediaDeletions(maybeSql.value).pipe(
+        orElseWarnWorkerFailure({
+          fallback: () => 0,
+          message: "Failed to resume media deletions that never reached storage",
+          operation: "resume_media_deletions",
+          worker: "scheduled-job-prune",
+        }),
+      );
       const domainSummary = yield* prunePostgresDomainRetentionOnce(maybeSql.value).pipe(
         orElseWarnWorkerFailure({
           fallback: () => ({
@@ -212,6 +248,7 @@ export const runScheduledJobRetentionOnce = (
             receiptsPruned: 0,
             rewritesPruned: 0,
             totalPruned: 0,
+            viewEntriesPruned: 0,
           }),
           message: "Failed to prune expired Postgres domain dedupe rows",
           operation: "prune_postgres_domain_retention",
@@ -240,6 +277,8 @@ export const runScheduledJobRetentionOnce = (
       domainPaidCampaignsPurged,
       idempotencyKeysPruned,
       leftoverAdTokensDeleted,
+      lostErasuresResumed,
+      mediaDeletionsResumed,
       oauthStatesPruned,
       prunedCount,
       publishFingerprintsPruned,
@@ -342,13 +381,30 @@ const spawnSupervisedLoop = <Summary, R>(
   );
 
 /**
+ * Anyone can run a Bluesky server that answers slowly, so the accounts there have loops of their own
+ * and never delay the others.
+ */
+const TOKEN_HEALTH_LOOPS: ReadonlyArray<readonly [PealWorkerName, TokenHealthServers]> = [
+  ["token-health", "platforms"],
+  ["token-health-independent", "independent"],
+];
+const METRICS_SYNC_LOOPS: ReadonlyArray<readonly [PealWorkerName, MetricsSyncPart]> = [
+  ["metrics-sync", "platforms"],
+  ["metrics-sync-ads", "ads"],
+  ["metrics-sync-independent", "independentServers"],
+];
+
+/**
  * Supervises all Peal V2 background workers as scoped fibers inside the server process:
  * - Scheduled post dispatcher (15s) with 23-hour anti-duplicate fingerprinting
  * - Post-publish live visibility verifier (60s) for TikTok & YouTube 5-min checks
  * - Standard Webhooks delivery engine (15s) with SSRF guard & Developer Logs persistence
  * - Proactive OAuth token health scanner (15m) with automatic refresh rotation & deduplicated 7d/3d/expired owner alerts
- * - Organic & Paid Ads metrics + MTD spend ceiling syncer (30m) across all workspaces
+ * - Removal of logins whose account was never connected, or no longer is, before each token health scan
+ * - Organic metrics syncer and Paid Ads metrics + MTD spend ceiling syncer (30m each) across all workspaces
+ * - Separate token health and organic metrics loops for accounts on independent Bluesky servers
  * - GDPR operational cascade erasure worker (60s) and isolated user-cleanup worker (60s)
+ * - Media deletion worker (15s) removing the files of deleted media and aborted uploads from storage
  * - Scheduled-job retention pruning loop (1h) deleting terminal rows older than 30 days
  */
 export const makePealWorkersLive = (
@@ -361,6 +417,7 @@ export const makePealWorkersLive = (
   | SocialAdapterRegistry
   | AdAdapterRegistry
   | AuthService
+  | CommittedDomain
   | typeof PealApi.Client.Identifier
   | Mailer
   | MediaStorage
@@ -447,46 +504,53 @@ export const makePealWorkersLive = (
             retried: summary.retried,
           }),
         );
-        yield* register(
-          "token-health",
-          intervals.tokenHealthInterval ?? "15 minutes",
-          runTokenHealthOnce(),
-          (summary) => ({
-            annotations: {
-              adAccountsAlerted: summary.adAccountsAlerted,
-              expiredCount: summary.expiredCount,
-              expiringSoonCount: summary.expiringSoonCount,
-              refreshedCount: summary.refreshedCount,
-              refreshFailedCount: summary.refreshFailedCount,
-              scannedCount: summary.scannedCount,
-            },
-            expired: summary.expiredCount,
-            failed: summary.refreshFailedCount,
-            processed: summary.scannedCount,
-            retried: 0,
-          }),
-        );
-        yield* register(
-          "metrics-sync",
-          intervals.metricsSyncInterval ?? "30 minutes",
-          runMetricsSyncAllWorkspacesOnce,
-          (summary) => ({
-            annotations: {
-              adAccountsSpendSynced: summary.adAccountsSpendSynced,
-              organicPostsSynced: summary.organicPostsSynced,
-              paidCampaignRowsSynced: summary.paidCampaignRowsSynced,
-              workspacesScanned: summary.workspacesScanned,
-              xAccountsSkippedOptOut: summary.xAccountsSkippedOptOut,
-            },
-            expired: 0,
-            failed: 0,
-            processed:
-              summary.organicPostsSynced +
-              summary.paidCampaignRowsSynced +
-              summary.adAccountsSpendSynced,
-            retried: 0,
-          }),
-        );
+        for (const [name, servers] of TOKEN_HEALTH_LOOPS) {
+          yield* register(
+            name,
+            intervals.tokenHealthInterval ?? "15 minutes",
+            // First, because renewing a login makes it look like one that is being connected.
+            servers === "platforms"
+              ? Effect.andThen(removeHiddenLoginsOnce, runTokenHealthOnce({ servers }))
+              : runTokenHealthOnce({ servers }),
+            (summary) => ({
+              annotations: {
+                adAccountsAlerted: summary.adAccountsAlerted,
+                expiredCount: summary.expiredCount,
+                expiringSoonCount: summary.expiringSoonCount,
+                refreshedCount: summary.refreshedCount,
+                refreshFailedCount: summary.refreshFailedCount,
+                scannedCount: summary.scannedCount,
+              },
+              expired: summary.expiredCount,
+              failed: summary.refreshFailedCount,
+              processed: summary.scannedCount,
+              retried: 0,
+            }),
+          );
+        }
+        for (const [name, part] of METRICS_SYNC_LOOPS) {
+          yield* register(
+            name,
+            intervals.metricsSyncInterval ?? "30 minutes",
+            runMetricsSyncAllWorkspacesOnce([part]),
+            (summary) => ({
+              annotations: {
+                adAccountsSpendSynced: summary.adAccountsSpendSynced,
+                organicPostsSynced: summary.organicPostsSynced,
+                paidCampaignRowsSynced: summary.paidCampaignRowsSynced,
+                workspacesScanned: summary.workspacesScanned,
+                xAccountsSkippedOptOut: summary.xAccountsSkippedOptOut,
+              },
+              expired: 0,
+              failed: 0,
+              processed:
+                summary.organicPostsSynced +
+                summary.paidCampaignRowsSynced +
+                summary.adAccountsSpendSynced,
+              retried: 0,
+            }),
+          );
+        }
         const erasureInterval = intervals.erasureInterval ?? "60 seconds";
         yield* register("erasure", erasureInterval, runErasureOnce(), (erasure) => ({
           annotations: {
@@ -509,6 +573,21 @@ export const makePealWorkersLive = (
           processed: cleanup.cleanedUsers,
           retried: 0,
         }));
+        yield* register(
+          "media-deletion",
+          intervals.mediaDeletionInterval ?? "15 seconds",
+          runMediaDeletionOnce(),
+          (summary) => ({
+            annotations: {
+              deletedMediaFiles: summary.deletedFiles,
+              failedMediaDeletions: summary.failedDeletions,
+            },
+            expired: 0,
+            failed: summary.failedDeletions,
+            processed: summary.deletedFiles,
+            retried: 0,
+          }),
+        );
         yield* register(
           "account-limits",
           intervals.accountLimitsInterval ?? "60 seconds",
@@ -557,6 +636,8 @@ export const makePealWorkersLive = (
               domainPaidCampaignsPurged: summary.domainPaidCampaignsPurged,
               idempotencyKeysPruned: summary.idempotencyKeysPruned,
               leftoverAdTokensDeleted: summary.leftoverAdTokensDeleted,
+              lostErasuresResumed: summary.lostErasuresResumed,
+              mediaDeletionsResumed: summary.mediaDeletionsResumed,
               oauthStatesPruned: summary.oauthStatesPruned,
               prunedCount: summary.prunedCount,
               publishFingerprintsPruned: summary.publishFingerprintsPruned,
@@ -576,7 +657,9 @@ export const makePealWorkersLive = (
               summary.domainOrganicEventsTrimmed +
               summary.domainPaidCampaignsPurged +
               summary.disconnectedAdAccountsScrubbed +
-              summary.leftoverAdTokensDeleted,
+              summary.leftoverAdTokensDeleted +
+              summary.lostErasuresResumed +
+              summary.mediaDeletionsResumed,
             retried: 0,
           }),
         );

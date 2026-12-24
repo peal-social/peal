@@ -4,6 +4,7 @@ import { ApiScope } from "@peal/shared/Roles";
 import * as Schema from "effect/Schema";
 import { Forbidden, HumanSessionRequired } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
+import { WorkspaceListFull } from "../shared/WorkspaceListLimits.ts";
 
 export const KeyLabel = Schema.NonEmptyString.check(Schema.isMaxLength(120));
 export const KeyPrefix = Schema.NonEmptyString.check(Schema.isMaxLength(24));
@@ -39,7 +40,13 @@ export class IssueApiKey extends Domain.Command("IssueApiKey", {
     workspaceId: WorkspaceId,
   },
   middleware: [Session],
-  rejects: [Forbidden, HumanSessionRequired, ApiKeyAlreadyExists, EmptyKeyScopes],
+  rejects: [
+    Forbidden,
+    HumanSessionRequired,
+    ApiKeyAlreadyExists,
+    EmptyKeyScopes,
+    WorkspaceListFull,
+  ],
   reply: { apiKeyId: ApiKeyId },
 }) {}
 

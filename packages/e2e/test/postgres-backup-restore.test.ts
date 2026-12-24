@@ -377,6 +377,7 @@ describePostgres(
                 yield* peal.SchedulePost(
                   new SchedulePost({
                     postId,
+                    revision: 0,
                     scheduledAt: DateTime.makeUnsafe("2027-01-15T12:00:00Z"),
                     timeZone: TimeZone.make("UTC"),
                     workspaceId,

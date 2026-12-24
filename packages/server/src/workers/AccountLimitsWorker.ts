@@ -1,16 +1,19 @@
 import { PauseSocialAccount, PealApi, ResumeSocialAccount } from "@peal/domain";
 import { SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
-import { planRateCard, socialAccountLimit } from "@peal/shared/Pricing";
+import { planRateCard } from "@peal/shared/Pricing";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import type * as Headers from "effect/http/Headers";
 import * as Option from "effect/Option";
 import { AuthService } from "../auth/AuthService.ts";
+import { followAccountPause, workspaceAccountLimit } from "../billing/AccountLimit.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import type { AccountAllowanceRecord, EncryptedOAuthTokenRecord } from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { Mailer } from "../mail/Mailer.ts";
+import { takeOwnerMail } from "../mail/UserMail.ts";
+import { compositeKey } from "../shared/CompositeKey.ts";
 import {
   catchAndWarnWorkerFailure,
   isolateWorkerItemDefect,
@@ -120,16 +123,34 @@ export const runAccountLimitsOnce: Effect.Effect<
             Effect.forEach(
               owners,
               (to) =>
-                maybeMailer.value.send({
-                  email: {
-                    accountLimit: input.accountLimit,
-                    connectionsUrl: `${appUrl}/${encodeURIComponent(input.workspaceId)}/settings/connections`,
-                    kind: "accountsPaused",
-                    pausedCount: input.pausedCount,
-                    workspaceName: input.workspaceName,
-                  },
-                  idempotencyKey: `accounts-paused-${input.workspaceId}-${String(nowMs)}-${to}`,
-                  to,
+                Effect.gen(function* () {
+                  const allowed = yield* takeOwnerMail({
+                    billingEnabled: true,
+                    sort: "connection",
+                    store,
+                    to,
+                    workspaceId: input.workspaceId,
+                  });
+                  if (!allowed) {
+                    return;
+                  }
+
+                  yield* maybeMailer.value.send({
+                    email: {
+                      accountLimit: input.accountLimit,
+                      connectionsUrl: `${appUrl}/${encodeURIComponent(input.workspaceId)}/settings/connections`,
+                      kind: "accountsPaused",
+                      pausedCount: input.pausedCount,
+                      workspaceName: input.workspaceName,
+                    },
+                    idempotencyKey: compositeKey(
+                      "accounts-paused",
+                      input.workspaceId,
+                      String(nowMs),
+                      to,
+                    ),
+                    to,
+                  });
                 }),
               { concurrency: 4, discard: true },
             ),
@@ -144,12 +165,13 @@ export const runAccountLimitsOnce: Effect.Effect<
 
   /**
    * Records the change where people see it, then where publishing reads it. If the second write fails,
-   * the next cycle does both again, and the first one is a no-op by then.
+   * the next cycle does both again, and the first one is a no-op by then. An owner can resume an
+   * account meanwhile, so the second write never replaces a later change.
    */
-  const setPaused = <A, E extends { readonly _tag: string }, R>(
+  const setPaused = <E extends { readonly _tag: string }, R>(
     tokens: readonly EncryptedOAuthTokenRecord[],
     paused: boolean,
-    record: (token: EncryptedOAuthTokenRecord) => Effect.Effect<A, E, R>,
+    record: (token: EncryptedOAuthTokenRecord) => Effect.Effect<{ readonly version: number }, E, R>,
   ) =>
     Effect.forEach(
       tokens,
@@ -159,9 +181,18 @@ export const runAccountLimitsOnce: Effect.Effect<
           Effect.catchIf(
             (error) =>
               error._tag === "ConnectionDisconnected" || error._tag === "ConnectionNotFound",
-            () => Effect.void,
+            () => Effect.succeed(null),
           ),
-          Effect.andThen(store.setTokenPaused(token.workspaceId, token.accountRefId, paused)),
+          Effect.flatMap((recorded) =>
+            recorded === null
+              ? store.setTokenPaused(token.workspaceId, token.accountRefId, paused)
+              : followAccountPause(store, {
+                  paused,
+                  socialAccountId: token.accountRefId,
+                  version: recorded.version,
+                  workspaceId: token.workspaceId,
+                }),
+          ),
         ),
       { concurrency: 8, discard: true },
     );
@@ -225,7 +256,7 @@ export const runAccountLimitsOnce: Effect.Effect<
     (allowance) =>
       Effect.gen(function* () {
         const workspaceId = WorkspaceId.make(allowance.workspaceId);
-        const limit = socialAccountLimit({ billingEnabled: true, ...allowance });
+        const limit = workspaceAccountLimit({ billingEnabled: true, ...allowance }, true);
         const included = limit ?? planRateCard[allowance.tier].includedSocialAccounts;
         const headers = yield* auth.internalSystemHeaders("account-limits");
 

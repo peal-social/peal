@@ -62,6 +62,48 @@ describe.skipIf(!postgresUrl)(
           expect(u1.profile.id).toBe(u2.profile.id);
           expect([u1.created, u2.created].filter(Boolean).length).toBe(1);
 
+          // 1b. Counting reads no metadata, and what was stored before its limit is not read back
+          yield* platform.upsertProfile({
+            displayName: "Labelled",
+            externalId: `ext_labelled_${suffix}`,
+            metadata: { tier: "gold" },
+            workspaceId: ws,
+          });
+          yield* sql`
+            UPDATE peal_profiles
+            SET metadata_json = ${`{"k":"`} || repeat('v', ${70 * 1024 * 1024}::int) || ${`"}`}
+            WHERE workspace_id = ${ws} AND external_id = ${`ext_${suffix}`}
+          `;
+          const listed = yield* platform.listProfiles({ limit: 100, workspaceId: ws });
+          const metadataOf = (externalId: string) =>
+            listed.items.find((profile) => profile.externalId === externalId)?.metadata;
+          expect(metadataOf(`ext_${suffix}`)).toEqual({});
+          expect(metadataOf(`ext_labelled_${suffix}`)).toEqual({ tier: "gold" });
+          for (const [deliveryId, workspaceId] of [
+            [`dlq_open_${suffix}`, ws],
+            [`dlq_replayed_${suffix}`, ws],
+            [`dlq_elsewhere_${suffix}`, `${ws}_other`],
+          ] as const) {
+            yield* platform.quarantineWebhookDelivery({
+              attempts: 3,
+              deliveryId,
+              endpointId: "ep_count",
+              endpointUrl: "https://hooks.example.com/peal",
+              eventId: `evt_${deliveryId}`,
+              eventType: "post.published",
+              lastError: "500",
+              lastStatusCode: 500,
+              payloadJson: "{}",
+              workspaceId,
+            });
+          }
+          yield* platform.markWebhookDlqReplayed(ws, `dlq_replayed_${suffix}`);
+          const counts = yield* platform.countWebhookDlqAndProfiles(ws);
+          expect(counts).toEqual({
+            openWebhookDlq: 1,
+            profiles: 2,
+          });
+
           // 2. Connect session expiry + single-finalize
           yield* platform.createConnectSession({
             connectUrl: `https://app.peal.example/connect/cs_exp_${suffix}`,
@@ -220,6 +262,7 @@ describe.skipIf(!postgresUrl)(
               budgetDeltaPct: 10,
               createdAt: new Date().toISOString(),
               currency: "USD",
+              currentDailyBudgetMinorUnits: null,
               currentValue: "9000",
               field: "daily_budget",
               id: sheetId,
@@ -227,7 +270,9 @@ describe.skipIf(!postgresUrl)(
               learningPhaseWarning: false,
               network: "meta",
               proposedBy: "usr_agent",
+              proposedByCredentialId: null,
               proposedByKind: "agent",
+              proposedDailyBudgetMinorUnits: null,
               proposedValue: "10000",
               rationale: "Live Postgres test",
               status: "pendingApproval",
@@ -313,6 +358,7 @@ describe.skipIf(!postgresUrl)(
               budgetDeltaPct: 10,
               createdAt: new Date().toISOString(),
               currency: "COP",
+              currentDailyBudgetMinorUnits: null,
               currentValue: "4000000000",
               field: "daily_budget",
               id: bigSheetId,
@@ -320,7 +366,9 @@ describe.skipIf(!postgresUrl)(
               learningPhaseWarning: false,
               network: "meta",
               proposedBy: "usr_agent",
+              proposedByCredentialId: null,
               proposedByKind: "agent",
+              proposedDailyBudgetMinorUnits: null,
               proposedValue: "4500000000",
               rationale: "Live Postgres BIGINT COP test",
               status: "pendingApproval",
@@ -478,23 +526,23 @@ describe.skipIf(!postgresUrl)(
           expect(myJob2?.attempts).toBe(2);
 
           // Stale attempt=1 failJob must NOT touch attempt=2
-          yield* opStore.failJob(jobId, "stale", nowMs - 5_000, 1);
-          yield* opStore.completeJob(jobId, 2);
+          yield* opStore.failJob(ws, jobId, "stale", nowMs - 5_000, 1);
+          yield* opStore.completeJob(ws, jobId, 2);
 
           const zombieId = `job_pg_zombie_${suffix}`;
           yield* opStore.enqueueJob({
             fingerprint: null,
             id: zombieId,
-            kind: "erasure",
+            kind: "liveVerification",
             maxAttempts: 1,
             payloadJson: "{}",
             runAtMs: nowMs - 5_000,
             targetRef: ws,
             workspaceId: ws,
           });
-          const z1 = yield* opStore.claimDueJobs("erasure", 50, -1000);
+          const z1 = yield* opStore.claimDueJobs("liveVerification", 50, -1000);
           expect(z1.some((j) => j.id === zombieId)).toBe(true);
-          const z2 = yield* opStore.claimDueJobs("erasure", 50, 60_000);
+          const z2 = yield* opStore.claimDueJobs("liveVerification", 50, 60_000);
           expect(z2.some((j) => j.id === zombieId)).toBe(false);
 
           const zombieStatusQuery = SqlSchema.findOneOption({

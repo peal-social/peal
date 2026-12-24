@@ -13,6 +13,7 @@ import * as Schema from "effect/Schema";
 import { stripTrailingSlashes } from "../state/WorkspaceData.ts";
 import { configurePostHog, currentPostHogSessionHeader } from "../telemetry/PostHogClient.ts";
 import type {} from "../vite-env.d.ts";
+import { reviewAnswerLimitError } from "./InputLimits.ts";
 
 export type RemoteResult<T> =
   | { readonly data: T; readonly ok: true }
@@ -77,6 +78,33 @@ const EnterpriseBackendOAuthAppSchema = Schema.Struct({
 
 type EnterpriseBackendOAuthApp = typeof EnterpriseBackendOAuthAppSchema.Type;
 
+/** An app or agent holding access that someone approved on the consent page. */
+export const OAuthGrantRemoteSchema = Schema.Struct({
+  clientId: Schema.String,
+  clientName: Schema.String,
+  createdAtIso: Schema.NullOr(Schema.String),
+  id: Schema.String,
+  memberEmail: Schema.String,
+  scopes: Schema.Array(Schema.String),
+  selfRegistered: Schema.Boolean,
+  workspaceId: Schema.String,
+});
+
+export type OAuthGrantRemote = typeof OAuthGrantRemoteSchema.Type;
+
+const OAuthGrantListSchema = Schema.Struct({ grants: Schema.Array(OAuthGrantRemoteSchema) });
+
+/** Who asks for access, as the server reads it from the signed authorization request. */
+export const OAuthConsentDetailsSchema = Schema.Struct({
+  clientName: Schema.String,
+  redirectHost: Schema.String,
+  scopes: Schema.Array(Schema.String),
+  selfRegistered: Schema.Boolean,
+  workspaceIds: Schema.Array(Schema.String),
+});
+
+export type OAuthConsentDetails = typeof OAuthConsentDetailsSchema.Type;
+
 const EnterpriseBackendAuditEventSchema = Schema.Struct({
   action: Schema.String,
   actorId: Schema.String,
@@ -110,6 +138,12 @@ const EnterpriseBackendApiKeySchema = Schema.Struct({
   scopes: Schema.Array(Schema.String),
 });
 
+const EnterpriseBackendMemberSchema = Schema.Struct({
+  email: Schema.String,
+  id: Schema.String,
+  name: Schema.String,
+});
+
 type EnterpriseBackendApiKey = typeof EnterpriseBackendApiKeySchema.Type;
 
 export const EnterpriseBackendStateSchema = Schema.Struct({
@@ -118,6 +152,7 @@ export const EnterpriseBackendStateSchema = Schema.Struct({
   boughtAsBusiness: Schema.optional(Schema.Boolean),
   developerLogs: Schema.Array(EnterpriseBackendDeveloperLogSchema),
   freeAllowanceTaken: Schema.optional(Schema.Boolean),
+  members: Schema.optional(Schema.Array(EnterpriseBackendMemberSchema)),
   oauthApps: Schema.Array(EnterpriseBackendOAuthAppSchema),
   saml: EnterpriseBackendSamlSchema,
   scim: EnterpriseBackendScimSchema,
@@ -174,7 +209,7 @@ const WorkspaceMediaListResponseSchema = Schema.Struct({
   mediaAssets: Schema.Array(WorkspaceMediaAssetRemoteSchema),
 });
 
-type WorkspaceMediaAssetRemote = typeof WorkspaceMediaAssetRemoteSchema.Type;
+export type WorkspaceMediaAssetRemote = typeof WorkspaceMediaAssetRemoteSchema.Type;
 
 const PresignResponseSchema = Schema.Struct({
   headers: Schema.Record(Schema.String, Schema.String),
@@ -354,6 +389,7 @@ const PublicReviewPartSchema = Schema.Struct({
 });
 
 const PublicReviewPostSchema = Schema.Struct({
+  contentDigest: Schema.optional(Schema.String),
   media: Schema.optional(Schema.Array(PublicReviewMediaSchema)),
   partCount: Schema.Finite,
   parts: Schema.optional(Schema.Array(PublicReviewPartSchema)),
@@ -365,7 +401,11 @@ const PublicReviewPostSchema = Schema.Struct({
   targets: Schema.optional(
     Schema.Array(
       Schema.Struct({
+        accountHandle: Schema.optional(Schema.String),
+        accountName: Schema.optional(Schema.String),
         firstComment: Schema.optional(Schema.String),
+        // Read without a schema, so a setting this version doesn't know is still shown.
+        options: Schema.optional(Schema.Record(Schema.String, Schema.Json)),
         overrideParts: Schema.optional(Schema.Array(PublicReviewPartSchema)),
         platform: SocialPlatform,
         socialAccountId: Schema.String,
@@ -379,6 +419,8 @@ const PublicReviewPostSchema = Schema.Struct({
 
 const PublicReviewBatchResponseSchema = Schema.Struct({
   expiresAtIso: Schema.String,
+  /** Each file once. A post names its files by id, with its own alt text. */
+  media: Schema.optional(Schema.Array(PublicReviewMediaSchema)),
   posts: Schema.Array(PublicReviewPostSchema),
   reviewBatchId: Schema.String,
   timeZone: Schema.optional(Schema.NullOr(Schema.String)),
@@ -778,6 +820,37 @@ export const fetchWorkspaceMediaRemote = async (
   return res === null ? null : res.mediaAssets;
 };
 
+/** Most files one lookup by ID may ask for. */
+const maxMediaLookupIds = 100;
+
+/** Finds media files by ID, including ones too old for `fetchWorkspaceMediaRemote`. */
+export const fetchMediaByIdRemote = async (
+  workspaceId: string,
+  mediaIds: readonly string[],
+): Promise<readonly WorkspaceMediaAssetRemote[] | null> => {
+  const batches = Array.from(
+    { length: Math.ceil(mediaIds.length / maxMediaLookupIds) },
+    (_, index) => mediaIds.slice(index * maxMediaLookupIds, (index + 1) * maxMediaLookupIds),
+  );
+  const results = await Promise.all(
+    batches.map((ids) =>
+      runBrowserRequest(
+        () =>
+          HttpClientRequest.get(
+            apiUrl(
+              `/api/media/${encodeURIComponent(workspaceId)}?ids=${encodeURIComponent(ids.join(","))}`,
+            ),
+          ).pipe(HttpClientRequest.setHeaders(defaultApiHeaders(workspaceId))),
+        WorkspaceMediaListResponseSchema,
+      ),
+    ),
+  );
+
+  return results.some((res) => res === null)
+    ? null
+    : results.flatMap((res) => res?.mediaAssets ?? []);
+};
+
 export const saveSamlConfigRemote = (
   workspaceId: string,
   body: {
@@ -1077,12 +1150,18 @@ export const submitPublicReviewDecisionRemote = (
   token: string,
   body: {
     readonly comment?: string | null;
+    readonly contentDigest: string;
     readonly decision: "approved" | "changesRequested";
     readonly postId: string;
     readonly reviewerName: string;
   },
-): Promise<RemoteResult<unknown>> =>
-  runBrowserRequestResult(
+): Promise<RemoteResult<unknown>> => {
+  const limitError = reviewAnswerLimitError(body);
+  if (limitError !== undefined) {
+    return Promise.resolve({ error: limitError, ok: false, status: 400 });
+  }
+
+  return runBrowserRequestResult(
     () =>
       HttpClientRequest.post(
         apiUrl(`/api/public/review/${encodeURIComponent(token)}/decisions`),
@@ -1092,6 +1171,7 @@ export const submitPublicReviewDecisionRemote = (
       ),
     OkAckSchema,
   );
+};
 
 export const fetchPublicConnectLinkRemote = (
   token: string,
@@ -1322,9 +1402,15 @@ export const signInWithEmailRemote = async (
   return result;
 };
 
+interface TwoFactorVerifyOptions {
+  readonly oauthQuery?: string;
+  /** Skips the code on this browser for 30 days. Off unless the person asks for it. */
+  readonly trustDevice?: boolean;
+}
+
 export const verifyTwoFactorTotpRemote = async (
   code: string,
-  oauthQuery?: string,
+  { oauthQuery, trustDevice = false }: TwoFactorVerifyOptions = {},
 ): Promise<RemoteResult<typeof AuthSignInResponseSchema.Type>> => {
   const trimmedOAuth = oauthQuery?.trim() ?? "";
   const result = await postAuthJson(
@@ -1332,7 +1418,7 @@ export const verifyTwoFactorTotpRemote = async (
     {
       code,
       ...(trimmedOAuth.length > 0 ? { oauth_query: trimmedOAuth } : {}),
-      trustDevice: true,
+      trustDevice,
     },
     AuthSignInResponseSchema,
   );
@@ -1346,7 +1432,7 @@ export const verifyTwoFactorTotpRemote = async (
 
 export const verifyTwoFactorBackupCodeRemote = async (
   code: string,
-  oauthQuery?: string,
+  { oauthQuery, trustDevice = false }: TwoFactorVerifyOptions = {},
 ): Promise<RemoteResult<typeof AuthSignInResponseSchema.Type>> => {
   const trimmedOAuth = oauthQuery?.trim() ?? "";
   const result = await postAuthJson(
@@ -1354,7 +1440,7 @@ export const verifyTwoFactorBackupCodeRemote = async (
     {
       code,
       ...(trimmedOAuth.length > 0 ? { oauth_query: trimmedOAuth } : {}),
-      trustDevice: true,
+      trustDevice,
     },
     AuthSignInResponseSchema,
   );
@@ -1440,14 +1526,46 @@ export const continueOAuthAuthorizeRemote = (
 ): Promise<RemoteResult<typeof RedirectUrlResponseSchema.Type>> =>
   postAuthJson("/api/auth/oauth2/continue", { oauth_query: oauthQuery }, RedirectUrlResponseSchema);
 
+export const fetchOAuthConsentDetailsRemote = (
+  oauthQuery: string,
+): Promise<RemoteResult<OAuthConsentDetails>> =>
+  postAuthJson(
+    "/api/auth/oauth2/consent-details",
+    { oauth_query: oauthQuery },
+    OAuthConsentDetailsSchema,
+  );
+
 export const submitOAuthConsentRemote = (
   accept: boolean,
   oauthQuery: string,
+  workspaceId: string,
 ): Promise<RemoteResult<typeof RedirectUrlResponseSchema.Type>> =>
   postAuthJson(
     "/api/auth/oauth2/consent",
-    { accept, oauth_query: oauthQuery },
+    { accept, oauth_query: oauthQuery, ...(accept ? { workspace_id: workspaceId } : {}) },
     RedirectUrlResponseSchema,
+  );
+
+const oauthGrantsPath = (workspaceId: string): string =>
+  workspaceId.length === 0
+    ? "/api/oauth-grants"
+    : `/api/enterprise/${encodeURIComponent(workspaceId)}/oauth-grants`;
+
+/** Lists a workspace's connected apps, or the signed-in person's own when `workspaceId` is empty. */
+export const fetchOAuthGrantsRemote = (
+  workspaceId: string,
+): Promise<RemoteResult<{ readonly grants: readonly OAuthGrantRemote[] }>> =>
+  workspaceRequest("GET", workspaceId, oauthGrantsPath(workspaceId), OAuthGrantListSchema);
+
+export const revokeOAuthGrantRemote = (
+  workspaceId: string,
+  grantId: string,
+): Promise<RemoteResult<unknown>> =>
+  workspaceRequest(
+    "DELETE",
+    workspaceId,
+    `${oauthGrantsPath(workspaceId)}/${encodeURIComponent(grantId)}`,
+    OkAckSchema,
   );
 
 export const updateAccountProfileRemote = (name: string): Promise<RemoteResult<unknown>> =>

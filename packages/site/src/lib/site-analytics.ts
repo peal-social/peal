@@ -24,6 +24,8 @@ declare global {
   }
 
   interface Window {
+    /** Google's own switch: its tag sends and stores nothing while it's on. */
+    [disabled: `ga-disable-${string}`]: boolean | undefined;
     dataLayer?: unknown[];
     gtag?: (...command: readonly unknown[]) => void;
   }
@@ -46,6 +48,7 @@ let capturePostHog:
   | null = null;
 
 let hasStarted = false;
+let hasStopped = false;
 
 /** Previews, staging, and copies of the site measure nothing. */
 export const canMeasure = (host: string): boolean => host === PRODUCTION_HOST;
@@ -123,6 +126,8 @@ const startPostHog = async (key: string): Promise<void> => {
     advanced_disable_flags: true,
     api_host: "https://eu.i.posthog.com",
     autocapture: false,
+    // Its opt-out is kept in storage, which "Decline" empties, so the refusal is checked here.
+    before_send: (event) => (hasStopped ? null : event),
     capture_pageleave: true,
     capture_pageview: true,
     disable_external_dependency_loading: true,
@@ -133,10 +138,13 @@ const startPostHog = async (key: string): Promise<void> => {
     },
     persistence: "localStorage",
     person_profiles: "identified_only",
+    // Otherwise events wait in the page, and go out after a refusal.
+    request_batching: false,
     ui_host: "https://eu.posthog.com",
   });
   capturePostHog = (event, properties) => {
-    posthog.capture(event, properties);
+    // A beacon still goes out when the click opens another page.
+    posthog.capture(event, properties, { transport: "sendBeacon" });
   };
 };
 
@@ -172,6 +180,24 @@ const track = (event: string, properties: EventProperties): void => {
   window.gtag?.("event", event, properties);
 };
 
+/** Stops both tools at once. Returns whether they were running, as only a new page unloads them. */
+export const stopAnalytics = (): boolean => {
+  if (hasStarted) {
+    hasStopped = true;
+    window[`ga-disable-${GA4_MEASUREMENT_ID}`] = true;
+  }
+
+  return hasStarted;
+};
+
+/** The answer can change in another tab, or on a later page before the visitor comes back here. */
+const stopUnlessAccepted = (): void => {
+  if (readAnalyticsChoice() !== "accepted") {
+    stopAnalytics();
+    void forgetAnalytics();
+  }
+};
+
 /** Starts the tools that have a key. Call it only for a visitor who accepted. */
 export const startAnalytics = (keys: AnalyticsKeys): void => {
   if (hasStarted) {
@@ -198,5 +224,11 @@ export const startAnalytics = (keys: AnalyticsKeys): void => {
   });
   window.addEventListener("peal:support-chat-open", () => {
     track("support_chat_opened", { page: window.location.pathname });
+  });
+  window.addEventListener("storage", stopUnlessAccepted);
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) {
+      stopUnlessAccepted();
+    }
   });
 };

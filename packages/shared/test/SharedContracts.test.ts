@@ -6,6 +6,7 @@ import {
   computeRoas,
   currencyOffset,
   evaluateBudgetDeltaPct,
+  exceedsBudgetChangeLimit,
   Iso4217Currency,
   majorDecimalToMinorUnits,
   metaAmountToMinorUnits,
@@ -142,6 +143,14 @@ describe("PR #1 canonical shared contracts", () => {
     expect(hardBlock.deltaPct).toBe(60);
     expect(hardBlock.triggersLearningPhaseWarning).toBe(true);
     expect(hardBlock.exceedsHardCap).toBe(true);
+  });
+
+  it("limits a budget change to the whole cent, and refuses one from an unknown budget", () => {
+    expect(exceedsBudgetChangeLimit(10_000, 15_000, 50)).toBe(false);
+    expect(exceedsBudgetChangeLimit(10_000, 15_001, 50)).toBe(true);
+    expect(exceedsBudgetChangeLimit(10_000, 5000, 50)).toBe(false);
+    expect(exceedsBudgetChangeLimit(10_000, 4999, 50)).toBe(true);
+    expect(exceedsBudgetChangeLimit(0, 0, 50)).toBe(true);
   });
 
   it("extracts portable UTF-8 byte-offset Bluesky facets across emoji, CJK, links, hashtags, and mentions", () => {

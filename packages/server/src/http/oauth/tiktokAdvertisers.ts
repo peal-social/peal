@@ -112,11 +112,11 @@ export const repairTikTokSiblingTokens = (input: {
         continue;
       }
 
-      yield* input.vault.storeAdCredential({
+      const replaced = yield* input.vault.replaceAdCredential({
         ...sibling,
         credentials: { ...sibling.credentials, accessToken: Redacted.make(input.accessToken) },
       });
-      repaired += 1;
+      repaired += Number(replaced);
     }
 
     return repaired;

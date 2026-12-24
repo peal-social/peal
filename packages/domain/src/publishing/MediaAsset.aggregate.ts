@@ -4,6 +4,7 @@ import { MediaType } from "@peal/shared/Platforms";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { requireWorkspaceAccess } from "../shared/Authorization.ts";
+import { Forbidden } from "../shared/Rejections.ts";
 import {
   DeleteMediaAsset,
   MarkMediaFailed,
@@ -18,6 +19,7 @@ import {
   PositiveInt,
   ReserveMediaUpload,
 } from "./MediaAsset.command.ts";
+import { LibraryFile } from "./MediaLibrary.middleware.ts";
 
 /** Zero-recompression media asset metadata stored verbatim from presigned S3/R2 upload. */
 export const MediaAssetState = Schema.Union([
@@ -60,15 +62,13 @@ export class MediaAsset extends Domain.Aggregate("MediaAsset", {
     DeleteMediaAsset: Effect.fn(function* (state, cmd) {
       yield* requireWorkspaceAccess(cmd.workspaceId, "media:write", "workspace:write");
 
-      if (state._tag === "Absent") {
-        return yield* new MediaNotFound();
-      }
-
-      if (state.workspaceId !== cmd.workspaceId) {
-        return yield* new MediaNotFound();
-      }
-
-      if (state._tag === "Deleted") {
+      if (state._tag === "Absent" || state.workspaceId !== cmd.workspaceId) {
+        // The library lists files no command registered, and another workspace may have used the id.
+        const { listed } = yield* LibraryFile;
+        if (!listed) {
+          return yield* new MediaNotFound();
+        }
+      } else if (state._tag === "Deleted") {
         return [];
       }
 
@@ -130,6 +130,13 @@ export class MediaAsset extends Domain.Aggregate("MediaAsset", {
 
       if (state._tag !== "Absent") {
         return yield* new MediaAlreadyExists();
+      }
+
+      const mediaPrefix = `workspaces/${cmd.workspaceId}/media/${cmd.mediaId}/`;
+      if (!cmd.storageKey.startsWith(mediaPrefix)) {
+        return yield* new Forbidden({
+          reason: `storageKey must be the objectKey Peal gave out together with this mediaId, which begins with ${mediaPrefix}.`,
+        });
       }
 
       return [

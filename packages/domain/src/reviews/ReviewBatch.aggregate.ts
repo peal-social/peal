@@ -4,10 +4,31 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import { Post, requireReviewedRevision } from "../publishing/Post.aggregate.ts";
+import {
+  PostContentChanged,
+  PostNotFound,
+  PostRevision,
+  ReviewCommentInput,
+  ReviewerNameInput,
+} from "../publishing/Post.command.ts";
 import { requireWorkspaceAccess } from "../shared/Authorization.ts";
 import { CurrentActor } from "../shared/CurrentActor.context.ts";
 import { Forbidden } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
+import {
+  IssuedShareLink,
+  requireShareLinkExpiry,
+  ShareLinkExpiryOutOfRange,
+  ShareLinkIssuer,
+} from "../shared/ShareLink.ts";
+import { WorkspaceListFull } from "../shared/WorkspaceListLimits.ts";
+
+/** Longest title of a review batch, in UTF-16 code units. */
+export const maxReviewBatchTitleLength = 200;
+
+/** Most posts one review batch can hold. */
+export const maxReviewBatchPosts = 100;
 
 export const ReviewTokenDigest = Schema.Redacted(
   Schema.NonEmptyString.check(Schema.isMaxLength(256)),
@@ -24,6 +45,7 @@ export const ReviewAuditEntry = Schema.Struct({
   decision: ReviewDecisionKind,
   postId: PostId,
   reviewerName: Schema.NonEmptyString,
+  revision: Schema.optionalKey(PostRevision),
 });
 export type ReviewAuditEntry = typeof ReviewAuditEntry.Type;
 
@@ -53,6 +75,7 @@ export class ReviewDecisionRecorded extends Domain.Event("ReviewDecisionRecorded
   postId: PostId,
   reviewBatchId: ReviewBatchId,
   reviewerName: Schema.NonEmptyString,
+  revision: Schema.optionalKey(PostRevision),
   workspaceId: WorkspaceId,
 }) {}
 
@@ -65,25 +88,38 @@ export class CreateReviewBatch extends Domain.Command("CreateReviewBatch", {
   events: [ReviewBatchCreated],
   input: {
     expiresAt: Schema.DateTimeUtc,
-    postIds: Schema.Array(PostId),
+    postIds: Schema.Array(PostId).check(Schema.isMaxLength(maxReviewBatchPosts)),
     reviewBatchId: ReviewBatchId,
-    title: Schema.NonEmptyString,
-    tokenDigest: ReviewTokenDigest,
+    title: Schema.NonEmptyString.check(Schema.isMaxLength(maxReviewBatchTitleLength)),
     workspaceId: WorkspaceId,
   },
-  middleware: [Session],
-  rejects: [Forbidden, ReviewBatchAlreadyExists, ReviewBatchEmpty],
-  reply: { reviewBatchId: ReviewBatchId },
+  middleware: [Session, ShareLinkIssuer],
+  rejects: [
+    Forbidden,
+    ReviewBatchAlreadyExists,
+    ReviewBatchEmpty,
+    ShareLinkExpiryOutOfRange,
+    WorkspaceListFull,
+  ],
+  reply: {
+    reviewBatchId: ReviewBatchId,
+    reviewUrl: Schema.optionalKey(
+      Schema.String.annotate({
+        description: "The private link to send to the reviewer. Shown only in this reply.",
+      }),
+    ),
+  },
 }) {}
 
 export class RecordReviewDecision extends Domain.Command("RecordReviewDecision", {
   events: [ReviewDecisionRecorded],
   input: {
-    comment: Schema.NullOr(Schema.String),
+    comment: Schema.NullOr(ReviewCommentInput),
     decision: ReviewDecisionKind,
     postId: PostId,
     reviewBatchId: ReviewBatchId,
-    reviewerName: Schema.NonEmptyString,
+    reviewerName: ReviewerNameInput,
+    revision: PostRevision,
     tokenDigest: Schema.NullOr(Schema.NonEmptyString),
   },
   middleware: [Session],
@@ -94,6 +130,8 @@ export class RecordReviewDecision extends Domain.Command("RecordReviewDecision",
     ReviewBatchExpired,
     InvalidReviewToken,
     PostNotInReviewBatch,
+    PostNotFound,
+    PostContentChanged,
   ],
 }) {}
 
@@ -132,6 +170,17 @@ export const isReviewBatchCompletedAfterDecision = (
   return decidedCount >= totalPosts;
 };
 
+/** Whether a post has an answer for this very revision. Answers without one are for revision 0. */
+export const hasReviewDecisionFor = (
+  decisions: Readonly<Record<string, ReviewAuditEntry>>,
+  postId: PostId,
+  revision: number,
+): boolean => {
+  const decision = decisions[postId];
+
+  return decision !== undefined && (decision.revision ?? 0) === revision;
+};
+
 export const putReviewDecision = (
   decisions: Readonly<Record<string, ReviewAuditEntry>>,
   entry: ReviewAuditEntry,
@@ -155,8 +204,23 @@ export const ReviewBatchState = Schema.Union([
 ]);
 export type ReviewBatchState = typeof ReviewBatchState.Type;
 
+/** Who may answer for a batch: whoever holds its link, or a member who may review posts. */
+export const requireReviewAccess = (
+  batch: Extract<ReviewBatchState, { readonly _tag: "Active" }>,
+  cmd: Pick<RecordReviewDecision, "tokenDigest">,
+) =>
+  Effect.gen(function* () {
+    const actor = yield* CurrentActor;
+
+    if (actor._tag !== "Visitor") {
+      yield* requireWorkspaceAccess(batch.workspaceId, "posts:review");
+    } else if (!matchesReviewToken(batch.tokenDigest, cmd.tokenDigest, actor.tokenDigest)) {
+      return yield* new InvalidReviewToken();
+    }
+  });
+
 export class ReviewBatch extends Domain.Aggregate("ReviewBatch", {
-  commands: [CreateReviewBatch, RecordReviewDecision, RevokeReviewBatch],
+  commands: [CreateReviewBatch, RevokeReviewBatch],
   decide: {
     CreateReviewBatch: Effect.fn(function* (state, cmd) {
       yield* requireWorkspaceAccess(cmd.workspaceId, "workspace:write", "workspace:write");
@@ -171,64 +235,17 @@ export class ReviewBatch extends Domain.Aggregate("ReviewBatch", {
         return yield* new ReviewBatchEmpty();
       }
 
+      yield* requireShareLinkExpiry(cmd.expiresAt);
+      const link = yield* IssuedShareLink;
+
       return [
         new ReviewBatchCreated({
           expiresAt: cmd.expiresAt,
           postIds: uniquePostIds,
           reviewBatchId: cmd.reviewBatchId,
           title: cmd.title,
-          tokenDigest: cmd.tokenDigest,
+          tokenDigest: Redacted.make(link.digest),
           workspaceId: cmd.workspaceId,
-        }),
-      ];
-    }),
-    RecordReviewDecision: Effect.fn(function* (state, cmd) {
-      const actor = yield* CurrentActor;
-
-      if (state._tag === "Absent") {
-        return yield* new ReviewBatchNotFound();
-      }
-
-      if (state.status === "revoked" || state.status === "completed") {
-        return yield* new ReviewBatchClosed();
-      }
-
-      if (actor._tag === "Visitor") {
-        if (!matchesReviewToken(state.tokenDigest, cmd.tokenDigest, actor.tokenDigest)) {
-          return yield* new InvalidReviewToken();
-        }
-      } else {
-        yield* requireWorkspaceAccess(state.workspaceId, "posts:review");
-      }
-
-      const now = yield* DateTime.now;
-
-      if (DateTime.isGreaterThanOrEqualTo(now, state.expiresAt)) {
-        return yield* new ReviewBatchExpired();
-      }
-
-      if (!state.postIds.includes(cmd.postId)) {
-        return yield* new PostNotInReviewBatch();
-      }
-
-      const isFirstDecisionForPost = isFirstReviewDecision(state.decisions, cmd.postId);
-      const completedBatch = isReviewBatchCompletedAfterDecision(
-        state.decisions,
-        cmd.postId,
-        state.postIds.length,
-      );
-
-      return [
-        new ReviewDecisionRecorded({
-          comment: cmd.comment,
-          completedBatch,
-          decidedAt: now,
-          decision: cmd.decision,
-          isFirstDecisionForPost,
-          postId: cmd.postId,
-          reviewBatchId: cmd.reviewBatchId,
-          reviewerName: cmd.reviewerName,
-          workspaceId: state.workspaceId,
         }),
       ];
     }),
@@ -239,7 +256,7 @@ export class ReviewBatch extends Domain.Aggregate("ReviewBatch", {
         return yield* new ReviewBatchNotFound();
       }
 
-      if (state.status === "revoked" || state.status === "completed") {
+      if (state.status === "revoked") {
         return [];
       }
 
@@ -251,6 +268,7 @@ export class ReviewBatch extends Domain.Aggregate("ReviewBatch", {
       ];
     }),
   },
+  events: [ReviewDecisionRecorded],
   evolve: {
     ReviewBatchCreated: (_, event) => ({
       _tag: "Active" as const,
@@ -264,11 +282,9 @@ export class ReviewBatch extends Domain.Aggregate("ReviewBatch", {
       workspaceId: event.workspaceId,
     }),
     ReviewBatchRevoked: (state) =>
-      state._tag === "Active" && state.status !== "completed"
-        ? { ...state, status: "revoked" as const }
-        : state,
+      state._tag === "Active" ? { ...state, status: "revoked" as const } : state,
     ReviewDecisionRecorded: (state, event) =>
-      state._tag === "Active" && state.status !== "completed" && state.status !== "revoked"
+      state._tag === "Active" && state.status !== "revoked"
         ? {
             ...state,
             decisions: putReviewDecision(state.decisions, {
@@ -277,8 +293,12 @@ export class ReviewBatch extends Domain.Aggregate("ReviewBatch", {
               decision: event.decision,
               postId: event.postId,
               reviewerName: event.reviewerName,
+              ...(event.revision !== undefined ? { revision: event.revision } : {}),
             }),
-            status: event.completedBatch ? ("completed" as const) : ("open" as const),
+            status:
+              event.completedBatch || state.status === "completed"
+                ? ("completed" as const)
+                : ("open" as const),
           }
         : state,
   },
@@ -295,11 +315,78 @@ export class ReviewBatch extends Domain.Aggregate("ReviewBatch", {
   },
   state: ReviewBatchState,
   transitions: {
-    CompletedBatchStaysCompleted: ({ after, before }) =>
+    CompletedBatchNeverReopens: ({ after, before }) =>
       !(before._tag === "Active" && before.status === "completed") ||
-      (after._tag === "Active" && after.status === "completed"),
+      (after._tag === "Active" && after.status !== "open"),
     RevokedBatchStaysRevoked: ({ after, before }) =>
       !(before._tag === "Active" && before.status === "revoked") ||
       (after._tag === "Active" && after.status === "revoked"),
   },
+}) {}
+
+/**
+ * Records a reviewer's decision, only for the revision of the post the reviewer saw. A completed
+ * batch takes no more decisions, except on a post that changed after it was answered.
+ */
+export class RecordReviewDecisionDecision extends Domain.Decision(RecordReviewDecision, {
+  reads: { batch: ReviewBatch, post: Post },
+  keyOf: (cmd) => ({ batch: cmd.reviewBatchId, post: cmd.postId }),
+  decide: ({ batch, post }, cmd) =>
+    Effect.gen(function* () {
+      const { state } = batch;
+
+      if (state._tag === "Absent") {
+        return yield* new ReviewBatchNotFound();
+      }
+
+      yield* requireReviewAccess(state, cmd);
+
+      if (state.status === "revoked") {
+        return yield* new ReviewBatchClosed();
+      }
+
+      const now = yield* DateTime.now;
+
+      if (DateTime.isGreaterThanOrEqualTo(now, state.expiresAt)) {
+        return yield* new ReviewBatchExpired();
+      }
+
+      if (!state.postIds.includes(cmd.postId)) {
+        return yield* new PostNotInReviewBatch();
+      }
+
+      if (post.state._tag !== "Existing" || post.state.workspaceId !== state.workspaceId) {
+        return yield* new PostNotFound();
+      }
+
+      yield* requireReviewedRevision(post.state, cmd.revision);
+
+      if (
+        state.status === "completed" &&
+        hasReviewDecisionFor(state.decisions, cmd.postId, cmd.revision)
+      ) {
+        return yield* new ReviewBatchClosed();
+      }
+
+      return [
+        batch.record(
+          new ReviewDecisionRecorded({
+            comment: cmd.comment,
+            completedBatch: isReviewBatchCompletedAfterDecision(
+              state.decisions,
+              cmd.postId,
+              state.postIds.length,
+            ),
+            decidedAt: now,
+            decision: cmd.decision,
+            isFirstDecisionForPost: isFirstReviewDecision(state.decisions, cmd.postId),
+            postId: cmd.postId,
+            reviewBatchId: cmd.reviewBatchId,
+            reviewerName: cmd.reviewerName,
+            revision: cmd.revision,
+            workspaceId: state.workspaceId,
+          }),
+        ),
+      ];
+    }),
 }) {}

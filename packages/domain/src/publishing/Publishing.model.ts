@@ -1,4 +1,5 @@
 import * as Domain from "@alchemy.run/domain";
+import type { PostId } from "@peal/shared/Ids";
 import { WorkspaceId } from "@peal/shared/Ids";
 import { TimeZone } from "@peal/shared/TimeZone";
 import * as Effect from "effect/Effect";
@@ -6,7 +7,7 @@ import * as Layer from "effect/Layer";
 import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import { requireWorkspaceAccess } from "../shared/Authorization.ts";
-import { retryPolicyDelivery } from "../shared/PolicyRetry.ts";
+import { retryPolicyDeliveryOrDie } from "../shared/PolicyRetry.ts";
 import { Forbidden } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
 import { MediaAsset } from "./MediaAsset.aggregate.ts";
@@ -24,11 +25,13 @@ import {
   PostTargetSpec,
   PostTitle,
   PostUpdated,
+  StoredPostRevision,
   TargetOutcomeRecorded,
   TargetOutcomeStatus,
 } from "./Post.command.ts";
 import { PublishDispatcher } from "./PublishDispatcher.external.ts";
 import { Queue, WebhookEndpoint } from "./QueueAndWebhooks.aggregate.ts";
+import { fitWorkspacePosts } from "./WorkspacePostsLimit.ts";
 import { WorkspaceQueueSlots, WorkspaceQueueSlotsLive } from "./WorkspaceQueueSlots.view.ts";
 import { WorkspaceWebhooks, WorkspaceWebhooksLive } from "./WorkspaceWebhooks.view.ts";
 
@@ -45,11 +48,21 @@ export const PublishNotificationsLive = PublishNotifications.toLayer(
 
     return Effect.fn(function* ({ envelope, event }) {
       const eventIdentity = `seq_${String(envelope.seq)}`;
+      // The event's identity names the jobs, so delivering it again adds none.
+      const emitWebhook = (
+        eventType: "post.failed" | "post.published" | "post.scheduled" | "post.unconfirmed",
+        { postId, workspaceId }: { readonly postId: PostId; readonly workspaceId: WorkspaceId },
+      ) =>
+        retryPolicyDeliveryOrDie(
+          "PublishNotifications.emitWebhook",
+          { eventType, postId, workspaceId },
+          dispatcher.emitWebhook({ eventIdentity, eventType, postId, workspaceId }),
+        );
 
       yield* Match.value(event).pipe(
         Match.tagsExhaustive({
           PostCancelled: (cancelled) =>
-            retryPolicyDelivery(
+            retryPolicyDeliveryOrDie(
               "PublishNotifications.cancelScheduledPublish",
               { postId: cancelled.postId, workspaceId: cancelled.workspaceId },
               dispatcher.cancelScheduledPublish({
@@ -58,43 +71,22 @@ export const PublishNotificationsLive = PublishNotifications.toLayer(
               }),
             ),
           PostScheduled: Effect.fn(function* (scheduled) {
-            const enqueueEffect = retryPolicyDelivery(
+            const enqueueEffect = retryPolicyDeliveryOrDie(
               "PublishNotifications.enqueueScheduledPublish",
               { postId: scheduled.postId, workspaceId: scheduled.workspaceId },
               dispatcher.enqueueScheduledPublish({
+                eventIdentity,
                 postId: scheduled.postId,
                 scheduledAt: scheduled.scheduledAt,
                 workspaceId: scheduled.workspaceId,
               }),
             );
-            // Single attempt: webhook emission fans out audit + per-endpoint jobs, so retrying
-            // here on partial failure can duplicate already-enqueued webhook deliveries.
-            const webhookEffect = dispatcher
-              .emitWebhook({
-                eventIdentity,
-                eventType: "post.scheduled",
-                postId: scheduled.postId,
-                workspaceId: scheduled.workspaceId,
-              })
-              .pipe(
-                Effect.asVoid,
-                Effect.catchTag("PublishDispatchFailed", (error) =>
-                  Effect.logWarning("PublishNotifications.emitWebhook failed").pipe(
-                    Effect.annotateLogs({
-                      errorTag: error._tag,
-                      eventType: "post.scheduled",
-                      postId: scheduled.postId,
-                      reason: error.reason,
-                      workspaceId: scheduled.workspaceId,
-                    }),
-                  ),
-                ),
-              );
+            const webhookEffect = emitWebhook("post.scheduled", scheduled);
 
             yield* Effect.all([enqueueEffect, webhookEffect], { concurrency: 2, discard: true });
           }),
           PostUpdated: (updated) =>
-            retryPolicyDelivery(
+            retryPolicyDeliveryOrDie(
               "PublishNotifications.cancelScheduledPublish",
               { postId: updated.postId, workspaceId: updated.workspaceId },
               dispatcher.cancelScheduledPublish({
@@ -119,29 +111,7 @@ export const PublishNotificationsLive = PublishNotifications.toLayer(
             }
 
             const webhookEffect =
-              webhookEventType !== null
-                ? dispatcher
-                    .emitWebhook({
-                      eventIdentity,
-                      eventType: webhookEventType,
-                      postId: outcome.postId,
-                      workspaceId: outcome.workspaceId,
-                    })
-                    .pipe(
-                      Effect.asVoid,
-                      Effect.catchTag("PublishDispatchFailed", (error) =>
-                        Effect.logWarning("PublishNotifications.emitWebhook failed").pipe(
-                          Effect.annotateLogs({
-                            errorTag: error._tag,
-                            eventType: webhookEventType,
-                            postId: outcome.postId,
-                            reason: error.reason,
-                            workspaceId: outcome.workspaceId,
-                          }),
-                        ),
-                      ),
-                    )
-                : Effect.void;
+              webhookEventType !== null ? emitWebhook(webhookEventType, outcome) : Effect.void;
 
             const settledWebhookEffect =
               webhookEventType !== null
@@ -158,7 +128,7 @@ export const PublishNotificationsLive = PublishNotifications.toLayer(
                       return;
                     }
 
-                    yield* retryPolicyDelivery(
+                    yield* retryPolicyDeliveryOrDie(
                       "PublishNotifications.emitWorkspaceEvent",
                       {
                         eventType: "post.finished",
@@ -194,7 +164,7 @@ export const PublishNotificationsLive = PublishNotifications.toLayer(
                         }
                       }
 
-                      yield* retryPolicyDelivery(
+                      yield* retryPolicyDeliveryOrDie(
                         "PublishNotifications.emitWorkspaceEvent",
                         {
                           eventType: "post.partial",
@@ -226,7 +196,7 @@ export const PublishNotificationsLive = PublishNotifications.toLayer(
             // Live visibility verification is scheduled per published target (TikTok/YouTube).
             const verifyEffect =
               outcome.status === "published" && outcome.liveVerification === "pending"
-                ? retryPolicyDelivery(
+                ? retryPolicyDeliveryOrDie(
                     "PublishNotifications.enqueueLiveVerification",
                     {
                       postId: outcome.postId,
@@ -265,11 +235,12 @@ export const PostSummaryTarget = Schema.Struct({
 });
 export type PostSummaryTarget = typeof PostSummaryTarget.Type;
 
-const PostSummary = Schema.Struct({
+export const PostSummary = Schema.Struct({
   partCount: Schema.Int,
   parts: Schema.optionalKey(Schema.Array(PostPart)),
   previewText: Schema.String,
   publishedAt: Schema.optionalKey(Schema.NullOr(Schema.DateTimeUtc)),
+  revision: StoredPostRevision,
   scheduledAt: Schema.NullOr(Schema.DateTimeUtc),
   status: PostStatus,
   targetCount: Schema.Int,
@@ -278,8 +249,39 @@ const PostSummary = Schema.Struct({
   title: Schema.optionalKey(PostTitle),
 });
 
+type PostSummary = typeof PostSummary.Type;
+
+/** Lists a new or edited post, and makes room for it when the list is full. */
+const withListedPost = (
+  view: { readonly posts: Readonly<Record<string, PostSummary>> },
+  postId: string,
+  post: PostSummary,
+) => ({
+  ...view,
+  posts: fitWorkspacePosts({
+    changedPostId: postId,
+    isNew: view.posts[postId] === undefined,
+    posts: { ...view.posts, [postId]: post },
+    shorten: ({ parts: _parts, targets, ...summary }) => ({
+      ...summary,
+      ...(targets !== undefined
+        ? {
+            targets: targets.map(({ platform, socialAccountId, status, targetId }) => ({
+              platform,
+              socialAccountId,
+              ...(status !== undefined ? { status } : {}),
+              targetId,
+            })),
+          }
+        : {}),
+    }),
+    // Without targets, a post cannot be approved or sent by mistake.
+    withoutContent: ({ parts: _parts, targets: _targets, ...summary }) => summary,
+  }),
+});
+
 const updatePostSummaryStatusAndTargets = (
-  view: { readonly posts: Readonly<Record<string, typeof PostSummary.Type>> },
+  view: { readonly posts: Readonly<Record<string, PostSummary>> },
   postId: string,
   nextStatus: PostStatus,
   mapTarget: (target: PostSummaryTarget) => PostSummaryTarget,
@@ -305,6 +307,7 @@ const updatePostSummaryStatusAndTargets = (
 };
 
 export class WorkspacePosts extends Domain.View("WorkspacePosts", {
+  events: [],
   evolve: {
     PostCancelled: (view, event) =>
       updatePostSummaryStatusAndTargets(view, event.postId, "cancelled", (target) =>
@@ -312,23 +315,19 @@ export class WorkspacePosts extends Domain.View("WorkspacePosts", {
           ? { ...target, status: "cancelled" as const }
           : target,
       ),
-    PostCreated: (view, event) => ({
-      ...view,
-      posts: {
-        ...view.posts,
-        [event.postId]: {
-          partCount: event.parts.length,
-          parts: event.parts,
-          previewText: (event.parts[0]?.text ?? "").slice(0, 140),
-          scheduledAt: null,
-          status: "draft" as const,
-          targetCount: event.targets.length,
-          targets: event.targets.map((target) => ({ ...target, status: "pending" as const })),
-          timeZone: null,
-          ...(event.title !== undefined ? { title: event.title.trim() } : {}),
-        },
-      },
-    }),
+    PostCreated: (view, event) =>
+      withListedPost(view, event.postId, {
+        partCount: event.parts.length,
+        parts: event.parts,
+        previewText: (event.parts[0]?.text ?? "").slice(0, 140),
+        revision: 0,
+        scheduledAt: null,
+        status: "draft" as const,
+        targetCount: event.targets.length,
+        targets: event.targets.map((target) => ({ ...target, status: "pending" as const })),
+        timeZone: null,
+        ...(event.title !== undefined ? { title: event.title.trim() } : {}),
+      }),
     PostPublishingStarted: (view, event) =>
       updatePostSummaryStatusAndTargets(view, event.postId, "publishing", (target) =>
         target.status === "failed" ? { ...target, status: "pending" as const } : target,
@@ -408,21 +407,16 @@ export class WorkspacePosts extends Domain.View("WorkspacePosts", {
           }
         : resetStatusOnPostUpdate(existing);
 
-      return {
-        ...view,
-        posts: {
-          ...view.posts,
-          [event.postId]: {
-            ...nextBase,
-            partCount: event.parts.length,
-            parts: event.parts,
-            previewText: (event.parts[0]?.text ?? "").slice(0, 140),
-            targetCount: nextTargets.length,
-            targets: nextTargets,
-            ...(event.title !== undefined ? { title: event.title.trim() } : {}),
-          },
-        },
-      };
+      return withListedPost(view, event.postId, {
+        ...nextBase,
+        partCount: event.parts.length,
+        parts: event.parts,
+        previewText: (event.parts[0]?.text ?? "").slice(0, 140),
+        ...(event.revision !== undefined ? { revision: event.revision } : {}),
+        targetCount: nextTargets.length,
+        targets: nextTargets,
+        ...(event.title !== undefined ? { title: event.title.trim() } : {}),
+      });
     },
     TargetOutcomeRecorded: (view, event, context) => {
       const existing = view.posts[event.postId];

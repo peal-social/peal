@@ -2,7 +2,7 @@ import type { Actor, NotSignedIn } from "@peal/domain";
 import type { ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import type { ApiScope, WorkspaceRole } from "@peal/shared/Roles";
 import * as Context from "effect/Context";
-import type * as Effect from "effect/Effect";
+import * as Effect from "effect/Effect";
 import type * as Headers from "effect/http/Headers";
 import type * as Result from "effect/Result";
 import type { OperationalStoreError } from "../db/OperationalStore.ts";
@@ -69,10 +69,31 @@ export class AuthService extends Context.Service<AuthService, AuthServiceShape>(
 /**
  * Per-HTTP-request authentication resolution memo. Provided fresh by HTTP middleware
  * for the duration of a single request so middleware, RPC `SessionLive`, `DomainSync`,
- * and developer logging resolve credentials at most once per request with zero cross-request caching.
+ * and developer logging share one answer with zero cross-request caching. A request that is counted
+ * (`RequestLimits.ts`) looks its caller up before it waits, and forgets the answer when its turn comes.
  */
 export const RequestAuthMemo = Context.Reference<
   Map<string, Result.Result<Actor, NotSignedIn>> | undefined
 >("Peal/RequestAuthMemo", {
   defaultValue: () => undefined,
 });
+
+const authMemoKey = (headers: Headers.Headers): string =>
+  `${headers["x-peal-internal-system-token"] ?? ""}\0${headers["x-peal-internal-system-name"] ?? ""}\0${headers["authorization"] ?? ""}\0${headers["x-peal-workspace-id"] ?? ""}\0${headers["x-peal-review-token"] ?? ""}\0${headers["x-peal-connect-token"] ?? ""}\0${headers["cookie"] ?? ""}`;
+
+/** `resolve`, answered from the request's memo when it can be. */
+export const resolveOncePerTurn = (
+  resolve: AuthServiceShape["resolveHeaders"],
+): AuthServiceShape["resolveHeaders"] =>
+  Effect.fn(function* (headers) {
+    const memo = yield* RequestAuthMemo;
+    if (memo === undefined) {
+      return yield* resolve(headers);
+    }
+
+    const key = authMemoKey(headers);
+    const outcome = memo.get(key) ?? (yield* Effect.result(resolve(headers)));
+    memo.set(key, outcome);
+
+    return yield* Effect.fromResult(outcome);
+  });

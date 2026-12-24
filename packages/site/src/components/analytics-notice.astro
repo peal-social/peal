@@ -56,6 +56,7 @@ const buttonClass =
     refusesTracking,
     saveAnalyticsChoice,
     startAnalytics,
+    stopAnalytics,
   } from "../lib/site-analytics.ts";
 
   class PealAnalyticsNotice extends HTMLElement {
@@ -118,17 +119,15 @@ const buttonClass =
       this.querySelector("[data-analytics-choice=declined]")?.addEventListener(
         "click",
         () => {
-          const hadAccepted = readAnalyticsChoice() === "accepted";
+          const wereRunning = stopAnalytics();
 
           saveAnalyticsChoice("declined");
           this.hidden = true;
-
-          if (hadAccepted) {
-            // Loading the page again is what stops the tools that are running.
-            void forgetAnalytics().finally(() => {
+          void forgetAnalytics().finally(() => {
+            if (wereRunning) {
               window.location.reload();
-            });
-          }
+            }
+          });
         }
       );
     }

@@ -72,7 +72,7 @@ export const DRIFT_RULES: readonly DriftRule[] = [
   {
     area: "self-hosting",
     candidates: ["SELF_HOST.md"],
-    patterns: ["docker-compose.yaml", "Dockerfile"],
+    patterns: ["docker-compose.yaml", "Dockerfile", "update.sh"],
   },
   {
     area: "oauth-scopes",

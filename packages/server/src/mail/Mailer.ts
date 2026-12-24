@@ -14,6 +14,8 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
+import { compositeKey } from "../shared/CompositeKey.ts";
+import { takeOwnerMail } from "./UserMail.ts";
 
 export const mailDeliveryFailuresTotal = Metric.counter("peal.mail.failures", {
   description: "Total transactional email delivery failures",
@@ -142,10 +144,16 @@ export const MailerLive: Layer.Layer<Mailer, never, ServerConfig | HttpClient.Ht
           return record;
         }
 
+        // Resend refuses a key over 256 characters, and ids and addresses alone can take more.
+        const providerKey =
+          idempotencyKey !== undefined
+            ? { idempotencyKey: yield* sha256Hex(idempotencyKey) }
+            : undefined;
+
         const response = yield* createEmail({
           from: config.emailFrom,
           html: rendered.html,
-          ...(idempotencyKey !== undefined ? { idempotencyKey } : {}),
+          ...providerKey,
           subject: rendered.subject,
           text: rendered.text,
           to,
@@ -222,7 +230,8 @@ export const ReconnectAlertsLive = ReconnectAlerts.toLayer(
         const ownerEmails = Option.isSome(maybeStore)
           ? yield* maybeStore.value
               .listOwnerEmails(args.workspaceId)
-              .pipe(Effect.orElseSucceed(() => [] as readonly string[]))
+              // Dying has the event delivered again, once the database answers.
+              .pipe(Effect.orDie)
           : [];
         const fromDomain = config.emailFrom.split("@")[1]?.replace(/>.*$/u, "").trim();
         const fallbackRecipients =
@@ -236,8 +245,21 @@ export const ReconnectAlertsLive = ReconnectAlerts.toLayer(
         yield* Effect.forEach(
           recipients,
           (recipient) =>
-            mailer
-              .send({
+            Effect.gen(function* () {
+              if (
+                Option.isSome(maybeStore) &&
+                !(yield* takeOwnerMail({
+                  billingEnabled: config.billingEnabled,
+                  sort: "connection",
+                  store: maybeStore.value,
+                  to: recipient,
+                  workspaceId: args.workspaceId,
+                }).pipe(Effect.orDie))
+              ) {
+                return;
+              }
+
+              yield* mailer.send({
                 email: {
                   connectionHandle: args.socialAccountId,
                   kind: "accountReconnectRequired",
@@ -246,11 +268,18 @@ export const ReconnectAlertsLive = ReconnectAlerts.toLayer(
                   reconnectUrl,
                   workspaceName: args.workspaceId,
                 },
-                idempotencyKey: `reconnect-${args.workspaceId}-${args.socialAccountId}-${eventBucket}-${reasonDigest}-${recipient}`,
+                idempotencyKey: compositeKey(
+                  "reconnect",
+                  args.workspaceId,
+                  args.socialAccountId,
+                  eventBucket,
+                  reasonDigest,
+                  recipient,
+                ),
                 to: recipient,
-              })
-              .pipe(Effect.mapError((err) => new ReconnectAlertFailed({ reason: err.reason }))),
-          { concurrency: 4 },
+              });
+            }).pipe(Effect.mapError((err) => new ReconnectAlertFailed({ reason: err.reason }))),
+          { concurrency: 4, discard: true },
         );
 
         return { delivered: true };

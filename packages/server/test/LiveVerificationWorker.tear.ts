@@ -237,6 +237,9 @@ const wrapLocalIoVault = (
       const inner = yield* TokenVault;
 
       return {
+        connectAdCredential: (input) => runVault(inner.connectAdCredential(input)),
+        connectSocialCredential: (input, max) =>
+          runVault(inner.connectSocialCredential(input, max)),
         deleteByoXAppCredentials: (ws) => runVault(inner.deleteByoXAppCredentials(ws)),
         deleteCredential: (ws, id) => runVault(inner.deleteCredential(ws, id)),
         getAdCredential: (id, exp) => runVault(inner.getAdCredential(id, exp)),
@@ -244,6 +247,7 @@ const wrapLocalIoVault = (
         getSocialCredential: (id, exp) => runVault(inner.getSocialCredential(id, exp)),
         listWorkspaceAdCredentials: (ws) => runVault(inner.listWorkspaceAdCredentials(ws)),
         listWorkspaceSocialCredentials: (ws) => runVault(inner.listWorkspaceSocialCredentials(ws)),
+        replaceAdCredential: (input) => runVault(inner.replaceAdCredential(input)),
         storeAdCredential: (input) => runVault(inner.storeAdCredential(input)),
         storeByoXAppCredentials: (input) => runVault(inner.storeByoXAppCredentials(input)),
         storeSocialCredential: (input) => runVault(inner.storeSocialCredential(input)),
@@ -268,17 +272,17 @@ const makeFaultableStoreLayer = (
 
       return {
         ...inner,
-        claimDueJobs: (kind, limit, leaseMs) =>
+        claimDueJobs: (kind, limit, leaseMs, share) =>
           Effect.gen(function* () {
             if (!plantUnfencedLeaseBug || kind !== "liveVerification") {
-              return yield* inner.claimDueJobs(kind, limit, leaseMs);
+              return yield* inner.claimDueJobs(kind, limit, leaseMs, share);
             }
 
             const [before1, before2] = yield* Effect.all(
               [inner.getJob(JOB_1_ID), inner.getJob(JOB_2_ID)],
               { concurrency: 2 },
             );
-            const claimed = yield* inner.claimDueJobs(kind, limit, leaseMs);
+            const claimed = yield* inner.claimDueJobs(kind, limit, leaseMs, share);
             const cache = yield* WorkerStaleJobCache;
 
             for (const job of claimed) {
@@ -300,7 +304,7 @@ const makeFaultableStoreLayer = (
 
             return claimed;
           }),
-        completeJob: (jobId, expectedAttempts) =>
+        completeJob: (workspaceId, jobId, expectedAttempts) =>
           Effect.gen(function* () {
             if (plantUnfencedLeaseBug && reclaimedJobIds.has(jobId)) {
               const cache = yield* WorkerStaleJobCache;
@@ -308,11 +312,11 @@ const makeFaultableStoreLayer = (
               if (cache !== null && cached !== undefined) {
                 cache.set(jobId, { ...cached, lastError: null, status: "completed" });
               }
-              yield* inner.completeJob(jobId, undefined);
+              yield* inner.completeJob(workspaceId, jobId, undefined);
               return;
             }
 
-            yield* inner.completeJob(jobId, expectedAttempts);
+            yield* inner.completeJob(workspaceId, jobId, expectedAttempts);
           }),
         getEncryptedToken: (accountRefId) =>
           platform.transientVaultError

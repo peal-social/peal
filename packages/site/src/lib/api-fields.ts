@@ -32,7 +32,10 @@ export const fieldDescriptions: ReadonlyMap<string, string> = new Map([
     "currentDailyBudgetMinorUnits",
     "The daily budget now, in the currency's smallest unit.",
   ],
-  ["currentValue", "The value now, as you want the owner to read it."],
+  [
+    "currentValue",
+    "The value now, as you know it. The owner sees the one Peal reads from the ad network.",
+  ],
   ["cursor", "The `nextCursor` from the previous page."],
   [
     "dailyBudgetCapCents",
@@ -61,6 +64,14 @@ export const fieldDescriptions: ReadonlyMap<string, string> = new Map([
   ["etag", "The `ETag` header you got back when you sent this part."],
   ["events", "The events to send to this address."],
   ["eventType", "The event to imitate. Defaults to `post.published`."],
+  [
+    "expectedDailyBudgetCents",
+    "The daily budget you're approving, as the proposal shows it. The approval is refused if it differs.",
+  ],
+  [
+    "expectedDailyBudgetMinorUnits",
+    "The daily budget you're approving, as the Change Sheet shows it. The approval is refused if it differs.",
+  ],
   ["expiresAt", "When it stops working, in UTC."],
   ["externalAccountId", "The account's ID on the network."],
   ["externalId", "Your own ID for this customer."],
@@ -90,7 +101,7 @@ export const fieldDescriptions: ReadonlyMap<string, string> = new Map([
   ["loginKind", "Which sign-in was used, on networks that have more than one."],
   [
     "max24hBudgetDeltaPct",
-    "Refuse a budget change larger than this percentage. Defaults to 50.",
+    "Refuse to move a daily budget by more than this percentage in 24 hours. Defaults to 50.",
   ],
   [
     "maxCampaignsCreatedPer24h",
@@ -142,7 +153,10 @@ export const fieldDescriptions: ReadonlyMap<string, string> = new Map([
     "proposedDailyBudgetMinorUnits",
     "The new daily budget, in the currency's smallest unit.",
   ],
-  ["proposedValue", "The new value, as you want the owner to read it."],
+  [
+    "proposedValue",
+    "The new value. For a new campaign it's the name, and for a negative keyword it's the keyword. For a budget, the owner sees the amount instead.",
+  ],
   [
     "rationale",
     "Why you suggest the change. The owner reads this before deciding.",
@@ -157,6 +171,10 @@ export const fieldDescriptions: ReadonlyMap<string, string> = new Map([
     "The review batch's ID. You choose it when you create the batch.",
   ],
   ["reviewerName", "The name of the person deciding."],
+  [
+    "revision",
+    "The version of the post that was reviewed. It's `0` until the first edit, then goes up by one with each update. Read it from the post list.",
+  ],
   [
     "scheduledAt",
     "When to publish, in UTC, such as `2027-01-12T09:00:00.000Z`.",

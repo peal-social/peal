@@ -3,6 +3,7 @@ title: Run and maintain Peal
 description: Store media, back up your data, upgrade, and check on your server.
 sources:
   - docker-compose.yaml
+  - update.sh
   - packages/server/src/config/ServerConfig.ts
 ---
 
@@ -20,7 +21,7 @@ S3_ACCESS_KEY_ID=<access-key-id>
 S3_SECRET_ACCESS_KEY=<secret-access-key>
 ```
 
-`S3_PUBLIC_BASE_URL` has to be reachable from the internet, because some networks download your file from it. Browsers upload straight to the bucket, so allow `PUT` requests from your Peal address in its CORS settings.
+`S3_PUBLIC_BASE_URL` has to be reachable from the internet, because some networks download your file from it. The access key has to be able to list, read, write, and delete objects in the bucket: Peal removes a file from it when someone deletes the file. Peal's server checks each file at `S3_ENDPOINT` before a post can use it, so that address needs HTTPS and can't be on a private network. Browsers upload straight to the bucket, so allow `PUT` requests from your Peal address in its CORS settings, with the headers `content-type` and `if-none-match`. The second one stops an uploaded file from being replaced, and your storage has to support it. R2, S3, and recent MinIO versions do.
 
 Restart with `docker compose up -d`.
 
@@ -48,21 +49,60 @@ docker compose exec -T postgres pg_dump -U "${POSTGRES_USER:-peal}" "${POSTGRES_
   --exclude-table-data=peal_analytics_snapshots \
   --exclude-table-data=alchemy_domain_objects > peal.dump
 docker compose exec -T postgres psql -X -q -U "${POSTGRES_USER:-peal}" "${POSTGRES_DB:-peal}" -c \
-  "COPY (SELECT object, key, value, at FROM alchemy_domain_objects WHERE NOT (starts_with(object, 'Peal.PostMetricSnapshotAggregate/') OR starts_with(object, 'Peal.AdCampaignSnapshotAggregate/') OR object ~ '^Peal\.WorkspaceAnalyticsView(V[0-9]+)?/')) TO STDOUT" > domain-objects.copy
+  "COPY (SELECT object, key, value, at FROM alchemy_domain_objects WHERE NOT (starts_with(object, 'Peal.PostMetricSnapshotAggregate/') OR starts_with(object, 'Peal.AdCampaignSnapshotAggregate/') OR object ~ '^Peal\.Workspace(Organic)?AnalyticsView(V[0-9]+)?/')) TO STDOUT" > domain-objects.copy
 docker compose start peal
 ```
 
-Restore `peal.dump` with `pg_restore`, then load `domain-objects.copy` into `alchemy_domain_objects` with `\copy`. Peal syncs the metrics again. YouTube also requires a user's data to be gone within 7 days of a deletion request, backups included.
+Restore `peal.dump` with `pg_restore`, then load `domain-objects.copy` into `alchemy_domain_objects` with `\copy`. [Hold the scheduled posts](#restore) before you start Peal. It syncs the metrics again. YouTube also requires a user's data to be gone within 7 days of a deletion request, backups included.
 
 ## Restore
 
-On a fresh install with the same `.env` file, start only the database, load the backup, then start Peal:
+On a fresh install with the same `.env` file, start only the database and load the backup:
 
 ```bash
 docker compose up -d postgres
 docker compose exec -T postgres psql -U "${POSTGRES_USER:-peal}" "${POSTGRES_DB:-peal}" < peal-backup-2027-01-12.sql
-docker compose up -d
 ```
+
+**Peal would publish old posts again.** In the restored data, every post that was scheduled at the time of the backup still waits to go out. Peal would send all of them as they were, even if they were published, changed, or deleted since then. Hold them before you start Peal. You can skip this only if you stopped Peal before you made the backup and haven't started it since, for example to move to another server:
+
+```bash
+docker compose exec -T postgres psql -U "${POSTGRES_USER:-peal}" "${POSTGRES_DB:-peal}" <<'SQL'
+ALTER TABLE peal_scheduled_jobs ADD COLUMN IF NOT EXISTS next_run_at TIMESTAMPTZ;
+UPDATE peal_scheduled_jobs
+SET status = CASE WHEN attempts > 0 THEN 'running' ELSE 'failed' END,
+    attempts = CASE WHEN attempts > 0 THEN max_attempts ELSE 0 END,
+    lease_expires_at = CASE WHEN attempts > 0 THEN now() END,
+    next_run_at = NULL,
+    last_error = 'Held after a database restore. Check the network before rescheduling.',
+    updated_at = now()
+WHERE kind = 'publishPost' AND status IN ('pending', 'running');
+SQL
+```
+
+**A restore also undoes what you withdrew since the backup.** Removed members, changed passwords, browsers that were no longer trusted, and revoked API keys, OAuth apps, connected agents, review links, and connect links work again. Old single sign-on and SCIM settings come back too. If you withdrew anything since then, or you aren't sure, end all of that access before you start Peal:
+
+```bash
+docker compose exec -T postgres psql -U "${POSTGRES_USER:-peal}" "${POSTGRES_DB:-peal}" <<'SQL'
+DELETE FROM "session";
+DELETE FROM "verification";
+DELETE FROM "oauthAccessToken";
+DELETE FROM "oauthRefreshToken";
+DELETE FROM "oauthConsent";
+UPDATE peal_visitor_tokens SET revoked = true;
+UPDATE peal_api_keys SET revoked = true;
+UPDATE peal_oauth_apps SET status = 'revoked';
+UPDATE peal_enterprise_saml SET enabled = false;
+DELETE FROM "ssoProvider";
+UPDATE peal_enterprise_scim SET enabled = false;
+SQL
+```
+
+Then start Peal with `docker compose up -d`.
+
+The posts you held still show as scheduled in **Publish**, but Peal doesn't send them. Check each one on its network. Delete it if it's already out or you no longer want it. Otherwise, schedule it again.
+
+If you ended access, sign in, check the members and roles of each workspace, and create new keys, OAuth apps, and links. Everyone connects their agents again. Set up single sign-on and SCIM again if you use them. Anyone who changed their password since the backup must change it again.
 
 Try this once before you need it.
 
@@ -71,12 +111,14 @@ Try this once before you need it.
 Back up first, then:
 
 ```bash
-docker compose pull && docker compose up -d
+git pull && ./update.sh
 ```
+
+The script gets the newest image and checks its signed build record. If Peal's release workflow didn't build that image, the script stops and your server keeps running the old one. Otherwise it saves the image's digest as `PEAL_IMAGE` in `.env` and restarts Peal, and later restarts use that same image. Don't pull the image yourself, because only the script checks it. Run the script as a user who can read `.env`. If it can't read the file, it stops and changes nothing. A read-only `.env` works too, and stays read-only.
 
 Peal updates the database when it starts. Read the [changelog](/changelog) before a major version.
 
-To stay on one version, set `PEAL_IMAGE` in `.env` to a release tag or digest.
+To run a certain version, add it: `./update.sh 1.2.3`.
 
 ## Check on it
 
@@ -86,6 +128,8 @@ To stay on one version, set `PEAL_IMAGE` in `.env` to a release tag or digest.
 | `/readyz`  | `200` when the app and the database are ready, `503` when they're not |
 
 Point your uptime monitor at `/readyz`. To see what's happening, run `docker compose logs -f peal`.
+
+If the database restarts while Peal is running, leave Peal alone. It picks up the work that was cut short by itself, usually within a minute, and scheduled posts still go out.
 
 ## Common problems
 

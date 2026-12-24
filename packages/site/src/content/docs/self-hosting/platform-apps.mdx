@@ -3,6 +3,7 @@ title: Register platform apps
 description: Create a developer app on each network you want to use, and add its keys to your server.
 sources:
   - packages/server/src/http/oauth/descriptors.ts
+  - packages/server/src/http/MetaDataDeletionRoutes.ts
 ---
 
 On Peal Cloud, we've registered with each network for you. When you self-host, Peal uses your own apps. Set up only the networks you need, since each works independently.
@@ -44,6 +45,8 @@ Meta requires Privacy Policy, Terms of Service, Data Deletion, and Deauthorize/U
 | ------- | ----------------------------- | ----------------------------------------- |
 | Meta    | `/api/data-deletion/facebook` | `/api/data-deletion/facebook/deauthorize` |
 | Threads | `/api/data-deletion/threads`  | `/api/data-deletion/threads/deauthorize`  |
+
+A data deletion request also covers accounts the person removed from Peal earlier. Peal only sends back a confirmation code once the accounts are disconnected and their logins are deleted. If it can't finish, it answers with a `503` error, and sending the request again picks up where it stopped.
 
 ## Permissions to request
 

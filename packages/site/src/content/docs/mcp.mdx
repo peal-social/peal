@@ -3,6 +3,8 @@ title: Connect an agent with MCP
 description: Add Peal to Claude, Cursor, Codex, VS Code, Grok Bot, Muse, or any other app that supports MCP.
 sources:
   - "packages/server/src/mcp/*.ts"
+  - packages/server/src/auth/OAuthGrants.ts
+  - packages/app/src/features/settings/ConnectedAppsCard.ts
 ---
 
 MCP lets an AI app use other tools. Peal has an MCP server on every plan, so an agent can read your workspace, draft and schedule posts, and propose ad changes.
@@ -93,9 +95,20 @@ Add this to `opencode.json`:
 
 ## Sign in
 
-Your app opens a browser window the first time. Sign in to Peal, check what the agent is asking for, and approve. The agent acts with your role, so an agent connected by an approver can't schedule posts.
+Your app opens a browser window the first time.
 
-To remove an agent later, go to **Settings > OAuth** and revoke its access.
+1. Sign in to Peal.
+2. Check the app's name, the address that receives access, and what it asks for. Most MCP apps register themselves and choose their own name, so Peal marks it **Unverified name**. Continue only if you just started this from an app you trust.
+3. Choose the workspace the agent can use, then select **Allow access**.
+
+The agent works in that workspace only. To use it in another one, connect it again and choose the other workspace. It acts with your role, so an agent connected by an approver can't schedule posts.
+
+### Remove an agent
+
+- **Your own agents:** open **Account settings > Security**, find the agent under **Connected apps**, and select **Revoke access**.
+- **Agents in a workspace:** open **Settings > OAuth**. Owners see and can revoke every agent connected to the workspace. Other members see their own.
+
+The agent stops working right away. To use it again, connect it again from your app.
 
 ## Use an API key instead
 
@@ -115,6 +128,8 @@ claude mcp add --transport http peal https://api.peal.social/api/mcp \
 ## For people building MCP clients
 
 The server speaks Streamable HTTP and MCP version `2025-11-25`. A request without credentials gets a `401` whose `WWW-Authenticate` header points to the [protected resource metadata](https://api.peal.social/.well-known/oauth-protected-resource/api/mcp) (RFC 9728), which lists the authorization server and scopes.
+
+Start with `initialize`, in a request of 8 KB or less. The session belongs to the person who started it and ends when nobody uses it for 8 hours. One person can have 50, and starting another ends the one unused for longest. When a session is over, requests get a `404`: send `initialize` again. To end one yourself, send a `DELETE` with its `Mcp-Session-Id`.
 
 ## Next steps
 

@@ -4,6 +4,7 @@ import type { LinkedInLoginKind, OAuthProvidersStatus } from "../../api/PealBack
 import { appUrl, isLinkedInLoginKind, isTikTokAdsConfigured } from "../../api/PealBackendClient.ts";
 import { defaultConnectionsDisplayProps } from "../../features/settings/WorkspaceSettingsViews.ts";
 import { saveLastLoginMethod } from "../../persistence/AppPersistence.ts";
+import { workspaceAddressOf } from "../../state/WorkspaceAddress.ts";
 import { captureAppEvent } from "../../telemetry/PostHogClient.ts";
 import {
   ConfigureXGuardrailCommand,
@@ -408,7 +409,9 @@ export const connectionsHandlers = {
         StartSocialOAuthCommand.make({
           ...(effectiveLoginKind !== undefined ? { loginKind: effectiveLoginKind } : {}),
           platform,
-          returnTo: appUrl(`/${workspace.slug}/settings/connections?connected=${platform}`),
+          returnTo: appUrl(
+            `/${workspaceAddressOf($.model.snapshot, workspace)}/settings/connections?connected=${platform}`,
+          ),
           workspaceId: workspace.id,
         }).pipe(
           Command.map((res) =>
@@ -672,7 +675,9 @@ export const connectionsHandlers = {
         StartSocialOAuthCommand.make({
           ...(reconnectLoginKind !== undefined ? { loginKind: reconnectLoginKind } : {}),
           platform: found.platform,
-          returnTo: appUrl(`/${workspace.slug}/settings/connections?connected=${found.platform}`),
+          returnTo: appUrl(
+            `/${workspaceAddressOf($.model.snapshot, workspace)}/settings/connections?connected=${found.platform}`,
+          ),
           workspaceId: workspace.id,
         }).pipe(
           Command.map((res) =>
@@ -889,7 +894,9 @@ export const connectionsHandlers = {
     return $.evolve({}).run(
       StartAdOAuthCommand.make({
         network,
-        returnTo: appUrl(`/${workspace.slug}/ads?connected=${network}`),
+        returnTo: appUrl(
+          `/${workspaceAddressOf($.model.snapshot, workspace)}/ads?connected=${network}`,
+        ),
         workspaceId: workspace.id,
       }).pipe(
         Command.map((res) =>

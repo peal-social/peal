@@ -402,24 +402,27 @@ const PostLocalMetaSchema = Schema.Struct({
 });
 
 const WorkspaceLocalMetaSchema = Schema.Struct({
-  clientConnectLink: Schema.optional(Schema.String),
   logoColor: Schema.optional(Schema.String),
   mediaAssets: Schema.optional(Schema.Array(SampleMediaAsset)),
   postMetaById: Schema.optional(Schema.Record(Schema.String, PostLocalMetaSchema)),
-  reviewShareLink: Schema.optional(Schema.String),
 });
 
 export type WorkspaceLocalMeta = typeof WorkspaceLocalMetaSchema.Type;
 const WorkspaceLocalMetaJson = Schema.fromJsonString(WorkspaceLocalMetaSchema);
 
+/** Secrets older versions kept in the metadata entry: webhook secrets, review and connect links. */
+const holdsLegacySecret = (raw: string): boolean =>
+  raw.includes('"signingSecret"') ||
+  raw.includes('"clientConnectLink"') ||
+  raw.includes('"reviewShareLink"');
+
 const workspaceMetaKey = (userId: string, workspaceId: string): string =>
   `${persistencePrefixFor(userId, workspaceId)}meta`;
 
 /**
- * Reads user+workspace-scoped client-retained metadata (uploaded media references,
- * client connect/review URLs, and post display metadata) so reloads preserve items
- * without a backend list endpoint, while strictly isolated per user+workspace and
- * stripping any legacy webhook `signingSecret` block cleanly.
+ * Reads user+workspace-scoped client-retained metadata (uploaded media references and post
+ * display metadata) so reloads preserve items without a backend list endpoint, while strictly
+ * isolated per user+workspace. Review and connect links are secrets: they stay in memory only.
  */
 export const readWorkspaceLocalMeta = (
   userId: string,
@@ -442,7 +445,7 @@ export const readWorkspaceLocalMeta = (
     return null;
   }
 
-  if (raw.includes('"signingSecret"')) {
+  if (holdsLegacySecret(raw)) {
     const resaved = Schema.encodeOption(WorkspaceLocalMetaJson)(decoded.value);
     if (Option.isSome(resaved)) {
       safeSetItem(target, key, resaved.value);
@@ -452,7 +455,66 @@ export const readWorkspaceLocalMeta = (
   return decoded.value;
 };
 
-/** Persists user+workspace-scoped client-retained metadata (never storing webhook signing secrets; evicted on sign-out/erasure). */
+/** Entries that belong to one user and workspace, as opposed to preferences of the browser. */
+const USER_ENTRY_RE = /^peal:[^:]+:[^:]+:/u;
+
+const userEntryKeys = (target: Storage): readonly string[] => {
+  const keys: string[] = [];
+  try {
+    for (let index = 0; index < target.length; index += 1) {
+      const key = target.key(index);
+      if (key !== null && USER_ENTRY_RE.test(key)) {
+        keys.push(key);
+      }
+    }
+  } catch {
+    // Ignore blocked or throwing storage enumeration.
+  }
+
+  return keys;
+};
+
+/**
+ * Removes the secrets older versions stored, for every user of this browser profile. Runs on each
+ * start, because nobody may ever sign in again as the user an entry belongs to.
+ */
+export const purgeStoredSecrets = (storage?: Storage): void => {
+  const target = resolveLocalStorage(storage);
+  if (target === undefined) {
+    return;
+  }
+
+  for (const key of userEntryKeys(target)) {
+    const raw = safeGetItem(target, key);
+    if (raw === null || !holdsLegacySecret(raw) || !key.endsWith(":meta")) {
+      continue;
+    }
+
+    const cleaned = Option.flatMap(
+      Schema.decodeOption(WorkspaceLocalMetaJson)(raw),
+      Schema.encodeOption(WorkspaceLocalMetaJson),
+    );
+    if (Option.isSome(cleaned)) {
+      safeSetItem(target, key, cleaned.value);
+    } else {
+      safeRemoveItem(target, key);
+    }
+  }
+};
+
+/** Evicts what every user of this browser profile left behind, once the session is known to be over. */
+export const clearAllUserPersistence = (storage?: Storage): void => {
+  const target = resolveLocalStorage(storage);
+  if (target === undefined) {
+    return;
+  }
+
+  for (const key of userEntryKeys(target)) {
+    safeRemoveItem(target, key);
+  }
+};
+
+/** Persists user+workspace-scoped client-retained metadata (never storing webhook signing secrets or share links; evicted on sign-out/erasure). */
 export const saveWorkspaceLocalMeta = (
   userId: string,
   workspaceId: string,

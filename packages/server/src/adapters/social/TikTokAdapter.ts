@@ -13,6 +13,7 @@ import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
+import { isHttpClientError } from "effect/http/HttpClientError";
 import * as Predicate from "effect/Predicate";
 import type * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
@@ -352,7 +353,7 @@ const mapTikTokSdkError = (
     return err;
   }
 
-  if (isPreFlightDnsLookupError(err)) {
+  if (isPreFlightDnsLookupError(err) || isHttpClientError(err)) {
     return classifyDistilledError("tiktok", err);
   }
 

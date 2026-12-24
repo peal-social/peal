@@ -17,7 +17,11 @@ describe("PostMetricSnapshot formal SMT proofs (Prove)", () => {
         });
 
         expect(
-          holdsFor(report, [], ["RecordOrganicPostMetrics", "ForgetOrganicPostMetrics"]),
+          holdsFor(
+            report,
+            [],
+            ["RecordOrganicPostMetrics", "ForgetOrganicPostMetrics", "UnlistPurgedPostMetrics"],
+          ),
         ).toEqual([]);
       }).pipe(Effect.provide(NodeServices.layer)),
     proofTimeoutMs,

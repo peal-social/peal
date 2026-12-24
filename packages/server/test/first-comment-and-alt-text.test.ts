@@ -46,6 +46,7 @@ import { MediaStorageMemory } from "../src/media/MediaStorage.ts";
 import { PublicHttpFake } from "../src/outbound/PublicHttp.ts";
 import { makeAdExecutorMemory, makePealRuntimeInMemory } from "../src/runtime/PealRuntime.ts";
 import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
+import { publishJobId } from "../src/workers/JobIds.ts";
 import {
   computePublishFingerprint,
   PublishDispatcherLive,
@@ -106,6 +107,7 @@ const makeHarness = (options?: {
   });
 
   const core = Layer.mergeAll(
+    PublicHttpFake(() => ({ body: "{}", status: 200 })),
     AuthServiceMemory,
     OperationalStoreMemory,
     Layer.effect(PlatformStore, makeMemoryPlatformStore),
@@ -263,8 +265,8 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
           createdAtIso: "2026-12-20T00:00:00Z",
           fileName: "hero.jpg",
           mediaAssetId: mediaRoot,
-          objectKey: `${wsId}/${mediaRoot}.jpg`,
-          publicUrl: "https://cdn.peal.example/hero.jpg",
+          objectKey: `workspaces/${wsId}/media/${mediaRoot}/hero.jpg`,
+          publicUrl: `https://cdn.peal.example/workspaces/${wsId}/media/${mediaRoot}/hero.jpg`,
           workspaceId: wsId,
         });
         yield* store.saveMediaAsset({
@@ -273,8 +275,8 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
           createdAtIso: "2026-12-20T00:00:00Z",
           fileName: "chart.png",
           mediaAssetId: mediaSecond,
-          objectKey: `${wsId}/${mediaSecond}.png`,
-          publicUrl: "https://cdn.peal.example/chart.png",
+          objectKey: `workspaces/${wsId}/media/${mediaSecond}/chart.png`,
+          publicUrl: `https://cdn.peal.example/workspaces/${wsId}/media/${mediaSecond}/chart.png`,
           workspaceId: wsId,
         });
 
@@ -339,13 +341,14 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
         yield* peal.SchedulePost(
           new SchedulePost({
             postId,
+            revision: 0,
             scheduledAt: now,
             timeZone: TimeZone.make("UTC"),
             workspaceId: wsId,
           }),
           { headers: ownerHeaders },
         );
-        yield* waitForPendingJob(harness.runtime, `pub_${wsId}_${postId}`);
+        yield* waitForPendingJob(harness.runtime, publishJobId(wsId, postId).id);
         yield* TestClock.adjust("1 minute");
 
         const warningMetric = Metric.withAttributes(workerOpFailuresTotal, {
@@ -364,8 +367,14 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
         expect(liCall?.threadParts).toBeUndefined();
         // Part-2 media must NOT be flattened onto part 0; blank altText must be omitted.
         expect(liCall?.media.map((m) => ({ altText: m.altText, url: m.url }))).toEqual([
-          { altText: "Hero lidar enclosure in daylight", url: "https://cdn.peal.example/hero.jpg" },
-          { altText: undefined, url: "https://cdn.peal.example/chart.png" },
+          {
+            altText: "Hero lidar enclosure in daylight",
+            url: `https://cdn.peal.example/workspaces/${wsId}/media/${mediaRoot}/hero.jpg`,
+          },
+          {
+            altText: undefined,
+            url: `https://cdn.peal.example/workspaces/${wsId}/media/${mediaSecond}/chart.png`,
+          },
         ]);
 
         const igCall = harness.calls.find((c) => c.platform === "instagram");
@@ -377,7 +386,10 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
         expect(xCall?.firstComment).toBeUndefined();
         expect(xCall?.threadParts).toEqual(["X thread reply 2/2"]);
         expect(xCall?.media.map((m) => ({ altText: m.altText, url: m.url }))).toEqual([
-          { altText: "Concise X alt text", url: "https://cdn.peal.example/hero.jpg" },
+          {
+            altText: "Concise X alt text",
+            url: `https://cdn.peal.example/workspaces/${wsId}/media/${mediaRoot}/hero.jpg`,
+          },
         ]);
       }).pipe(Effect.provide(harness.fullLayer));
     },
@@ -452,13 +464,14 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
         yield* peal.SchedulePost(
           new SchedulePost({
             postId,
+            revision: 0,
             scheduledAt: now,
             timeZone: TimeZone.make("UTC"),
             workspaceId: wsId,
           }),
           { headers: ownerHeaders },
         );
-        yield* waitForPendingJob(harness.runtime, `pub_${wsId}_${postId}`);
+        yield* waitForPendingJob(harness.runtime, publishJobId(wsId, postId).id);
         yield* TestClock.adjust("1 minute");
 
         const summary = yield* runPostDispatchOnce(10);
@@ -529,13 +542,14 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
           yield* peal.SchedulePost(
             new SchedulePost({
               postId: id,
+              revision: 0,
               scheduledAt: later,
               timeZone: TimeZone.make("UTC"),
               workspaceId: wsId,
             }),
             { headers: ownerHeaders },
           );
-          yield* waitForPendingJob(harness.runtime, `pub_${wsId}_${id}`);
+          yield* waitForPendingJob(harness.runtime, publishJobId(wsId, id).id);
         }
         yield* TestClock.adjust("1 minute");
 
@@ -642,13 +656,14 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
         yield* peal.SchedulePost(
           new SchedulePost({
             postId,
+            revision: 0,
             scheduledAt: DateTime.makeUnsafe(nowMs),
             timeZone: TimeZone.make("UTC"),
             workspaceId: wsId,
           }),
           { headers: ownerHeaders },
         );
-        yield* waitForPendingJob(harness.runtime, `pub_${wsId}_${postId}`);
+        yield* waitForPendingJob(harness.runtime, publishJobId(wsId, postId).id);
         yield* TestClock.adjust("1 minute");
 
         const summary = yield* runPostDispatchOnce(10);
@@ -679,13 +694,14 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
         yield* peal.SchedulePost(
           new SchedulePost({
             postId: secondPostId,
+            revision: 0,
             scheduledAt: DateTime.makeUnsafe(t2),
             timeZone: TimeZone.make("UTC"),
             workspaceId: wsId,
           }),
           { headers: ownerHeaders },
         );
-        yield* waitForPendingJob(harness.runtime, `pub_${wsId}_${secondPostId}`);
+        yield* waitForPendingJob(harness.runtime, publishJobId(wsId, secondPostId).id);
         yield* TestClock.adjust("1 minute");
 
         const dedupeCheckSummary = yield* runPostDispatchOnce(10);
@@ -701,8 +717,8 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
           createdAtIso: "2026-12-20T00:00:00Z",
           fileName: "exp.jpg",
           mediaAssetId: expMediaId,
-          objectKey: `${wsId}/${expMediaId}.jpg`,
-          publicUrl: "https://cdn.peal.example/exp.jpg",
+          objectKey: `workspaces/${wsId}/media/${expMediaId}/exp.jpg`,
+          publicUrl: `https://cdn.peal.example/workspaces/${wsId}/media/${expMediaId}/exp.jpg`,
           workspaceId: wsId,
         });
         const expPostId = PostId.make("post_exp_fc_1");
@@ -729,13 +745,14 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
         yield* peal.SchedulePost(
           new SchedulePost({
             postId: expPostId,
+            revision: 0,
             scheduledAt: DateTime.makeUnsafe(t3),
             timeZone: TimeZone.make("UTC"),
             workspaceId: wsId,
           }),
           { headers: ownerHeaders },
         );
-        yield* waitForPendingJob(harness.runtime, `pub_${wsId}_${expPostId}`);
+        yield* waitForPendingJob(harness.runtime, publishJobId(wsId, expPostId).id);
         yield* peal.StartPostPublishing(
           new StartPostPublishing({ postId: expPostId, workspaceId: wsId }),
           { headers: ownerHeaders },
@@ -744,7 +761,7 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
 
         const expFp = yield* computePublishFingerprint({
           firstComment: "Expired lease first comment",
-          mediaUrls: ["https://cdn.peal.example/exp.jpg"],
+          mediaUrls: [`https://cdn.peal.example/workspaces/${wsId}/media/${expMediaId}/exp.jpg`],
           platform: "linkedin",
           socialAccountId: liAcc,
           text: "Expired lease post",
@@ -760,13 +777,13 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
         yield* store.confirmPublishFingerprint(wsId, liAcc, expFp);
 
         // Drive the job to its final attempt and expire its lease so settleExpiredFinalAttemptJobs runs.
-        const jobId = `pub_${wsId}_${expPostId}`;
+        const jobId = publishJobId(wsId, expPostId).id;
         for (let attempt = 1; attempt <= 3; attempt += 1) {
           yield* TestClock.adjust("1 minute");
           yield* store.claimDueJobs("publishPost", 10);
           if (attempt < 3) {
             const nowAfterClaim = yield* Clock.currentTimeMillis;
-            yield* store.failJob(jobId, "transient", nowAfterClaim, attempt);
+            yield* store.failJob(wsId, jobId, "transient", nowAfterClaim, attempt);
           }
         }
         yield* TestClock.adjust(Duration.minutes(10));
@@ -824,13 +841,14 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
         yield* peal.SchedulePost(
           new SchedulePost({
             postId: grantedPostId,
+            revision: 0,
             scheduledAt: now1,
             timeZone: TimeZone.make("UTC"),
             workspaceId: ytGranted.wsId,
           }),
           { headers: ytGranted.ownerHeaders },
         );
-        yield* waitForPendingJob(harness.runtime, `pub_${ytGranted.wsId}_${grantedPostId}`);
+        yield* waitForPendingJob(harness.runtime, publishJobId(ytGranted.wsId, grantedPostId).id);
         yield* TestClock.adjust("1 minute");
 
         const missingScopeMetric = Metric.withAttributes(workerOpFailuresTotal, {
@@ -889,13 +907,14 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
         yield* peal.SchedulePost(
           new SchedulePost({
             postId: legacyPostId,
+            revision: 0,
             scheduledAt: now2,
             timeZone: TimeZone.make("UTC"),
             workspaceId: legacy.wsId,
           }),
           { headers: legacy.ownerHeaders },
         );
-        yield* waitForPendingJob(harness.runtime, `pub_${legacy.wsId}_${legacyPostId}`);
+        yield* waitForPendingJob(harness.runtime, publishJobId(legacy.wsId, legacyPostId).id);
         yield* TestClock.adjust("1 minute");
 
         const legacySummary = yield* runPostDispatchOnce(10);
@@ -1037,8 +1056,8 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
           createdAtIso: "2026-12-22T00:00:00Z",
           fileName: "yt-launch.mp4",
           mediaAssetId: videoAssetId,
-          objectKey: `${wsId}/${videoAssetId}.mp4`,
-          publicUrl: `https://cdn.peal.example/${wsId}/${videoAssetId}.mp4`,
+          objectKey: `workspaces/${wsId}/media/${videoAssetId}/yt-launch.mp4`,
+          publicUrl: `https://cdn.peal.example/workspaces/${wsId}/media/${videoAssetId}/yt-launch.mp4`,
           workspaceId: wsId,
         });
 
@@ -1066,13 +1085,14 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
         yield* peal.SchedulePost(
           new SchedulePost({
             postId,
+            revision: 0,
             scheduledAt: now,
             timeZone: TimeZone.make("UTC"),
             workspaceId: wsId,
           }),
           { headers: ownerHeaders },
         );
-        yield* waitForPendingJob(runtime, `pub_${wsId}_${postId}`);
+        yield* waitForPendingJob(runtime, publishJobId(wsId, postId).id);
         yield* TestClock.adjust("1 minute");
 
         const summary = yield* runPostDispatchOnce(10);

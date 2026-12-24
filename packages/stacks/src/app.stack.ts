@@ -3,6 +3,7 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Docker from "@alchemy.run/docker";
 import { DockerEnvironment } from "@alchemy.run/docker/Docker";
 import * as Stripe from "@alchemy.run/stripe";
+import { mediaUploadHeaders } from "@peal/shared/Platforms";
 import { planRateCard, scaleAccountPricing } from "@peal/shared/Pricing";
 import * as Alchemy from "alchemy";
 import type { Input } from "alchemy/Input";
@@ -351,8 +352,6 @@ const resolveOptionalBackupKey = (input: {
     }
 
     const validated = yield* resolveStageSecret({
-      devDefault: "",
-      isProd: true,
       minLength: 32,
       name: "PEAL_BACKUP_ENCRYPTION_KEY",
     });
@@ -409,24 +408,16 @@ export const appStackProgram = Effect.gen(function* () {
   const appUrl = `https://${appHostname}`;
 
   const dockerSshEndpoint = yield* resolveDockerSshEndpoint(isProd);
-  // Fail closed on secrets for prod AND any remote Docker host exposed via Cloudflare Tunnel.
-  // Local-only non-prod dry runs use >=32-char non-placeholder defaults compatible with ServerConfig.
-  const requireStrictSecrets = isProd || Option.isSome(dockerSshEndpoint);
+  // Every stage gets a public Cloudflare Tunnel, so none may run on built-in secrets.
   const postgresPassword = yield* resolveStageSecret({
-    devDefault: `local-${stage}-postgres-password-0123456789`,
-    isProd: requireStrictSecrets,
     minLength: 16,
     name: "PEAL_POSTGRES_PASSWORD",
   });
   const authSecret = yield* resolveStageSecret({
-    devDefault: `local-${stage}-better-auth-secret-0123456789abcdef`,
-    isProd: requireStrictSecrets,
     minLength: 32,
     name: "BETTER_AUTH_SECRET",
   });
   const encryptionKey = yield* resolveStageSecret({
-    devDefault: `local-${stage}-encryption-key-0123456789abcdef`,
-    isProd: requireStrictSecrets,
     minLength: 32,
     name: "PEAL_ENCRYPTION_KEY",
   });
@@ -454,7 +445,10 @@ export const appStackProgram = Effect.gen(function* () {
     Config.withDefault("Peal <no-reply@peal.social>"),
   );
   const serverImage = yield* resolveServerImage(isProd);
-  const axiomEnvironment = yield* resolveAxiomServerEnvironment(stage, requireStrictSecrets);
+  const axiomEnvironment = yield* resolveAxiomServerEnvironment(
+    stage,
+    isProd || Option.isSome(dockerSshEndpoint),
+  );
 
   const optionalEnvironment: Record<string, Input<string | Redacted.Redacted<string>>> = {};
 
@@ -478,7 +472,7 @@ export const appStackProgram = Effect.gen(function* () {
   const mediaBucket = yield* Cloudflare.R2.Bucket("PealMediaBucket", {
     cors: [
       {
-        allowedHeaders: ["content-type", "content-length", "x-amz-*"],
+        allowedHeaders: [...mediaUploadHeaders, "x-amz-*"],
         allowedMethods: ["GET", "PUT", "HEAD"],
         allowedOrigins: [appUrl, apiUrl],
         exposeHeaders: ["etag"],
@@ -614,7 +608,8 @@ export const appStackProgram = Effect.gen(function* () {
           defaultAllowedUpdates: ["price", "quantity"],
           enabled: true,
           products: [{ prices: [price.id], product: product.id }],
-          prorationBehavior: "create_prorations",
+          // The new plan applies at once, so its price difference is charged at once too.
+          prorationBehavior: "always_invoice",
         },
       },
       name: `${portalName}: switch to ${planName}`,

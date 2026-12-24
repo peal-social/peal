@@ -306,7 +306,7 @@ const makeRpcCaptureFetch = (capturedCalls: CapturedRpcCall[]): typeof fetch => 
           value: {
             commandId: "cmd_ok",
             commits: [{ stream: "post", version: 2 }],
-            reply: null,
+            reply: req.tag.includes("UpdatePost") ? { revision: 1 } : null,
             stream: "post",
             version: 2,
           },
@@ -1267,6 +1267,11 @@ describe("PR 4C-B: composer preserved parts & per-platform versions", () => {
             SavePostCommand.make({
               connections: [...testConnections],
               editingPostId: null,
+              existingTargetIdByKey: {
+                "bluesky:sa_bsky_1": "tgt_bluesky_sa_bsky_1",
+                "linkedin:sa_li_1": "tgt_linkedin_sa_li_1",
+                "x:sa_x_1": "tgt_x_sa_x_1",
+              },
               instagramFormat: "feed",
               mediaIds: ["media_1"],
               mode: "draft",
@@ -2203,6 +2208,7 @@ describe("PR 4C-B: composer preserved parts & per-platform versions", () => {
       );
       mixedScene.expect(Locator.text("South X")).toExist();
       mixedScene.expect(Locator.text("North X")).toBeAbsent();
+      mixedScene.expect(Locator.text("Own copy")).toExist();
 
       // x1 is not a target of this post at all.
       const [secondOnly] = mapDomainPostsViewToSamplePosts({
@@ -2236,6 +2242,8 @@ describe("PR 4C-B: composer preserved parts & per-platform versions", () => {
       );
       allOwnScene.expect(Locator.text("North X")).toExist();
       allOwnScene.expect(Locator.text("Own with media")).toExist();
+      // The other account's version is listed under the preview.
+      allOwnScene.expect(Locator.text("Other with media")).toExist();
       allOwnScene.expect(HtmlLocator.role("textbox", { name: "X override" })).toBeAbsent();
     }),
   );

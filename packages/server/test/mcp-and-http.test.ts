@@ -223,7 +223,6 @@ describe("Unified @alchemy.run/domain HTTP API, OpenAPI, Fern Export, and MCP Se
                   ownerId,
                   slug: "northstar-http",
                   timeZone: "America/New_York",
-                  workspaceId: wsId,
                 },
               }),
               headers: {
@@ -237,7 +236,7 @@ describe("Unified @alchemy.run/domain HTTP API, OpenAPI, Fern Export, and MCP Se
         expect(wsRes.status).toBe(200);
         const wsRaw = yield* Effect.promise(() => wsRes.json());
         const wsReceipt = Schema.decodeUnknownSync(CommandReceiptSchema)(wsRaw);
-        expect(wsReceipt.stream).toBe(`Workspace/${wsId}`);
+        expect(wsReceipt.stream).toMatch(/^Workspace\/ws_[0-9a-f]{32}$/u);
 
         const postRes = yield* Effect.promise(() =>
           handler(

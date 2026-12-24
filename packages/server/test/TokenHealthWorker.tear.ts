@@ -488,7 +488,7 @@ const runTokenHealthOncePreFix = (): Effect.Effect<TokenHealthRunSummary, never,
                 if (Result.isFailure(refreshResult)) {
                   const code = refreshResult.failure.code;
 
-                  return code === "http_error" || code === "invalid_response"
+                  return ["http_error", "invalid_response", "unavailable"].includes(code)
                     ? ("failed" as const)
                     : ("not_attempted" as const);
                 }
@@ -608,7 +608,7 @@ const runTokenHealthOncePreFix = (): Effect.Effect<TokenHealthRunSummary, never,
               if (Result.isFailure(refreshResult)) {
                 const code = refreshResult.failure.code;
 
-                return code === "http_error" || code === "invalid_response"
+                return ["http_error", "invalid_response", "unavailable"].includes(code)
                   ? ("failed" as const)
                   : ("not_attempted" as const);
               }
@@ -821,6 +821,8 @@ const wrapTokenVaultWithTrackedIo = (
         );
 
       return {
+        connectAdCredential: (input) => track(vault.connectAdCredential(input)),
+        connectSocialCredential: (input, max) => track(vault.connectSocialCredential(input, max)),
         deleteByoXAppCredentials: (workspaceId) => vault.deleteByoXAppCredentials(workspaceId),
         deleteCredential: (workspaceId, accountRefId) =>
           vault.deleteCredential(workspaceId, accountRefId),
@@ -833,6 +835,7 @@ const wrapTokenVaultWithTrackedIo = (
           track(vault.listWorkspaceAdCredentials(workspaceId)),
         listWorkspaceSocialCredentials: (workspaceId) =>
           track(vault.listWorkspaceSocialCredentials(workspaceId)),
+        replaceAdCredential: (input) => track(vault.replaceAdCredential(input)),
         storeAdCredential: (input) => track(vault.storeAdCredential(input)),
         storeByoXAppCredentials: (input) => track(vault.storeByoXAppCredentials(input)),
         storeSocialCredential: (input) => track(vault.storeSocialCredential(input)),
@@ -881,7 +884,7 @@ const makeAuditedMailerLayer = (
           }
 
           const source: "policy" | "worker" =
-            input.idempotencyKey !== undefined && input.idempotencyKey.startsWith("reconnect-")
+            input.idempotencyKey !== undefined && input.idempotencyKey.startsWith("reconnect:")
               ? "policy"
               : "worker";
 

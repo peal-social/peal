@@ -303,6 +303,9 @@ export const ServerConfigSchema: Config.Config<ServerConfigValues> = Config.all(
   })),
 );
 
+/** Values that earlier versions of the public deployment stack generated for local stages. */
+const PUBLISHED_STAGE_SECRET = /^local-.+-(?:better-auth-secret|encryption-key)-0123456789/u;
+
 const PLACEHOLDER_SECRET_FRAGMENTS = ["replace-me", "dev-only", "replace-in-production"] as const;
 
 const isWeakOrPlaceholderSecret = (secret: string): boolean => {
@@ -316,7 +319,10 @@ const isWeakOrPlaceholderSecret = (secret: string): boolean => {
     return true;
   }
 
-  return PLACEHOLDER_SECRET_FRAGMENTS.some((fragment) => normalized.includes(fragment));
+  return (
+    PUBLISHED_STAGE_SECRET.test(normalized) ||
+    PLACEHOLDER_SECRET_FRAGMENTS.some((fragment) => normalized.includes(fragment))
+  );
 };
 
 /**

@@ -101,6 +101,73 @@ describe.skipIf(!postgresUrl)(
       );
     });
 
+    test("counts accounts resumed and connected at the same time one after the other", async () => {
+      if (postgresUrl === undefined || postgresUrl.length === 0) {
+        return;
+      }
+
+      const suffix = `${String(Date.now())}_${Math.random().toString(36).slice(2, 8)}`;
+      const workspaceId = `ws_resume_${suffix}`;
+      const id = (index: number) => `social_${String(index)}_${suffix}`;
+      const token = (index: number) => ({
+        accessTokenCiphertext: "synthetic",
+        accountKind: "social" as const,
+        accountRefId: id(index),
+        expiresAtMs: null,
+        externalAccountId: `ext_${String(index)}`,
+        handle: "@northstar",
+        loginCustomerId: null,
+        platform: "bluesky",
+        refreshTokenCiphertext: null,
+        scopes: "",
+        serviceUrl: null,
+        workspaceId,
+        xAnalyticsOptIn: false,
+      });
+
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const store = yield* OperationalStore;
+          for (const index of [0, 1, 2, 3, 4]) {
+            yield* store.saveEncryptedToken(token(index));
+            yield* store.setTokenPaused(workspaceId, id(index), index > 0);
+          }
+
+          const outcomes = yield* Effect.all(
+            [
+              ...[1, 2, 3, 4].map((index) => store.resumeToken(workspaceId, id(index), 3)),
+              ...[5, 6].map((index) =>
+                store
+                  .connectEncryptedToken(token(index), 3)
+                  .pipe(Effect.map((outcome) => outcome._tag === "Connected")),
+              ),
+            ],
+            { concurrency: "unbounded" },
+          );
+          expect(outcomes.filter(Boolean)).toHaveLength(2);
+          const active = yield* store.countWorkspaceTokens(workspaceId, "social");
+          expect(active).toBe(3);
+
+          // An active account needs no place, and another workspace can't resume this one.
+          const alreadyActive = yield* store.resumeToken(workspaceId, id(0), 0);
+          expect(alreadyActive).toBe(true);
+          yield* store.setTokenPaused(workspaceId, id(0), true);
+          yield* store.resumeToken(`ws_other_${suffix}`, id(0), null);
+          const kept = yield* store.getEncryptedToken(id(0));
+          expect(kept?.paused).toBe(true);
+          const unlimited = yield* store.resumeToken(workspaceId, id(0), null);
+          expect(unlimited).toBe(true);
+        }).pipe(
+          Effect.provide(
+            OperationalStorePostgres.pipe(
+              Layer.provide(makePostgresSqlLayer(Redacted.make(postgresUrl), 4)),
+            ),
+          ),
+          Effect.scoped,
+        ),
+      );
+    });
+
     test("remembers a business purchase until it is told otherwise", async () => {
       if (postgresUrl === undefined || postgresUrl.length === 0) {
         return;
@@ -112,8 +179,11 @@ describe.skipIf(!postgresUrl)(
         Effect.gen(function* () {
           const store = yield* OperationalStore;
           const seen: (boolean | undefined)[] = [];
-          for (const boughtAsBusiness of [undefined, true, undefined, false]) {
-            yield* store.upsertWorkspaceBilling({
+          for (const boughtAsBusiness of [undefined, true, undefined, false, undefined, true]) {
+            // Stripe events and a withdrawal update the row, and only the first event creates it.
+            const save =
+              seen.length === 0 ? store.upsertWorkspaceBilling : store.updateWorkspaceBilling;
+            yield* save({
               billingEnabled: true,
               ...(boughtAsBusiness !== undefined ? { boughtAsBusiness } : {}),
               byoXAppConfigured: false,
@@ -126,7 +196,7 @@ describe.skipIf(!postgresUrl)(
             seen.push(saved?.boughtAsBusiness);
           }
 
-          expect(seen).toEqual([false, true, true, false]);
+          expect(seen).toEqual([false, true, true, false, false, true]);
         }).pipe(
           Effect.provide(
             OperationalStorePostgres.pipe(

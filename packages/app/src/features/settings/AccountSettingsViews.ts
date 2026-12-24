@@ -12,12 +12,15 @@ import {
   PealSwitch,
 } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
+import type { OAuthGrantRemote } from "../../api/PealBackendClient.ts";
+import { findWorkspaceByAddress, workspaceAddressOf } from "../../state/WorkspaceAddress.ts";
 import type {
   SampleAccountProfile,
   SampleNotificationPrefs,
   SampleWorkspace,
 } from "../../state/WorkspaceData.ts";
 import type { AnalyticsConsent } from "../../telemetry/AnalyticsConsent.ts";
+import { ConnectedAppsCard } from "./ConnectedAppsCard.ts";
 
 const demoAvatarPresets: readonly string[] = ["AR", "PL", "MC", "NR"];
 
@@ -193,6 +196,10 @@ export const AccountGeneralSettingsView = <M>(
   const avatarDirty = options.avatarDraft !== account.avatarInitials;
   const identityDirty = nameDirty || emailDirty || avatarDirty;
   const defaultWsDirty = options.defaultWorkspaceDraft !== account.defaultWorkspaceSlug;
+  const defaultWorkspace = findWorkspaceByAddress(
+    options.workspaces,
+    options.defaultWorkspaceDraft,
+  );
   const avatarPresets = deriveAvatarPresets(
     options.nameDraft || account.name,
     options.emailDraft || account.email,
@@ -273,10 +280,13 @@ export const AccountGeneralSettingsView = <M>(
           label: "Default workspace",
           onChange: options.onChangeDefaultWorkspaceDraft,
           options: options.workspaces.map((ws) => ({
-            label: `${ws.name} (/${ws.slug})`,
-            value: ws.slug,
+            label: `${ws.name} (/${workspaceAddressOf(options, ws)})`,
+            value: workspaceAddressOf(options, ws),
           })),
-          value: options.defaultWorkspaceDraft,
+          value:
+            defaultWorkspace !== undefined
+              ? workspaceAddressOf(options, defaultWorkspace)
+              : options.defaultWorkspaceDraft,
         }),
       ],
       description: "Choose the workspace to show by default when you sign in.",
@@ -343,6 +353,13 @@ export const AccountGeneralSettingsView = <M>(
 
 interface AccountSecurityViewOptions<M> {
   readonly account: SampleAccountProfile;
+  /** Undefined in the demo, which has no consent page. */
+  readonly connectedApps?: {
+    readonly error: string | null;
+    readonly grants: readonly OAuthGrantRemote[] | null;
+    readonly onRevoke: (grantId: string) => M;
+    readonly workspaceName: (workspaceId: string) => string;
+  };
   readonly githubEnabled?: boolean;
   readonly googleEnabled?: boolean;
   readonly isLiveMode?: boolean;
@@ -565,7 +582,7 @@ export const AccountSecuritySettingsView = <M>(
             }),
       ],
       description:
-        "Browsers and CLI sessions signed in to your Peal account. Signing out doesn't revoke API keys.",
+        "Browsers and CLI sessions signed in to your Peal account. Signing one out also clears your trusted browsers, but doesn't revoke API keys.",
       fullWidth: true,
       headerAction: [
         otherSessionsCount > 0 &&
@@ -579,6 +596,19 @@ export const AccountSecuritySettingsView = <M>(
       key: "acct-sessions-card",
       title: "Active sessions",
     }),
+
+    options.connectedApps !== undefined &&
+      ConnectedAppsCard(h, {
+        description:
+          "Apps and agents you let act for you, and the workspace each one can use. Revoking access stops the app right away.",
+        emptyText: "You haven't connected an app or agent.",
+        error: options.connectedApps.error,
+        grants: options.connectedApps.grants,
+        key: "acct-connected-apps-card",
+        onRevoke: options.connectedApps.onRevoke,
+        ownerLabel: (grant) =>
+          options.connectedApps?.workspaceName(grant.workspaceId) ?? grant.workspaceId,
+      }),
   );
 };
 

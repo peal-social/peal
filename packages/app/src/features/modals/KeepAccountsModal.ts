@@ -1,8 +1,8 @@
 import type { PlanTier } from "@peal/shared/Pricing";
-import { planRateCard } from "@peal/shared/Pricing";
 import { cx, PealButton, PealModal, PealPlatformAvatar } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
 import type { SampleWorkspace } from "../../state/WorkspaceData.ts";
+import { accountLimitOnPlan } from "../../state/WorkspaceData.ts";
 
 interface KeepAccountsModalOptions<M> {
   readonly keptAccountIds: readonly string[];
@@ -17,7 +17,8 @@ interface KeepAccountsModalOptions<M> {
 
 /** Asks which accounts stay active before a move to a plan that covers fewer of them. */
 export const KeepAccountsModal = <M>(h: Html.H<M>, options: KeepAccountsModalOptions<M>) => {
-  const limit = planRateCard[options.tier].maxSocialAccounts ?? options.keptAccountIds.length;
+  const limit =
+    accountLimitOnPlan(options.workspace, options.tier) ?? options.keptAccountIds.length;
   const { connections } = options.workspace;
   const pausedCount = Math.max(0, connections.length - limit);
   const full = options.keptAccountIds.length >= limit;

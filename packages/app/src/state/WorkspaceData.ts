@@ -8,12 +8,14 @@ import {
   Iso4217Currency,
 } from "@peal/shared/Ads";
 import { MediaType, SocialLoginKind, SocialPlatform } from "@peal/shared/Platforms";
-import { PlanTier, XBillingMode } from "@peal/shared/Pricing";
+import { PlanTier, socialAccountLimit, XBillingMode } from "@peal/shared/Pricing";
 import { TikTokPrivacyLevelSchema, YouTubePrivacySchema } from "@peal/shared/TargetOptions";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Query } from "effect/ui";
 import { PreservedPostParts } from "./PreservedPostParts.ts";
+import { ReviewContent } from "./ReviewContent.ts";
+import { TargetOptionsByKey } from "./TargetSettings.ts";
 
 export const ConnectionHealth = Schema.Literals(["connected", "expiringSoon", "reconnectRequired"]);
 export type ConnectionHealth = typeof ConnectionHealth.Type;
@@ -83,12 +85,16 @@ export const SamplePost = Schema.Struct({
   partsSynced: Schema.optional(Schema.Boolean),
   platforms: Schema.Array(SocialPlatform),
   preservedParts: Schema.optional(PreservedPostParts),
+  /** Set while the post matches the server's copy; an approval needs it. */
+  reviewContent: Schema.optional(ReviewContent),
   scheduledAt: Schema.optional(Schema.NullOr(Schema.String)),
   scheduledAtLabel: Schema.String,
   sortOrder: Schema.Finite,
   status: PostStatus,
   targetFirstComments: Schema.optional(Schema.Array(TargetFirstComment)),
   targetIdByKey: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  /** Every network setting of each account, as saved. The composer shows only some of them. */
+  targetOptionsByKey: Schema.optional(TargetOptionsByKey),
   text: Schema.String,
   threadFollowUp: Schema.String,
   tiktokMode: Schema.Literals(["directPost", "draftInbox"]),
@@ -105,6 +111,11 @@ export type SamplePost = typeof SamplePost.Type;
 
 export const SampleMediaAsset = Schema.Struct({
   altText: Schema.String,
+  /**
+   * Set once a person edits `altText` in the media library: what each post with this file held then,
+   * by post ID. A post that still holds it takes the edited text when it is next saved.
+   */
+  altTextReplaces: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   byteSize: Schema.Finite,
   contentType: MediaType,
   dimensions: Schema.String,
@@ -124,6 +135,7 @@ export const SampleAdAccount = Schema.Struct({
   currentMonthSpendCents: Schema.Finite,
   dailyBudgetCapCents: Schema.Finite,
   id: Schema.String,
+  max24hBudgetDeltaPct: Schema.optional(Schema.Finite),
   monthlySpendCeilingCents: Schema.Finite,
   name: Schema.String,
   network: AdNetwork,
@@ -152,6 +164,8 @@ export type SampleAdCampaign = typeof SampleAdCampaign.Type;
 export const SampleChangeProposal = Schema.Struct({
   adAccountId: Schema.String,
   campaignId: Schema.NullOr(Schema.String),
+  /** Read from the ad network. Absent until Peal has read it, `0` without a daily budget. */
+  currentDailyBudgetCents: Schema.optional(Schema.Finite),
   currentValue: Schema.String,
   estimatedDailySpendDeltaCents: Schema.Finite,
   field: Schema.String,
@@ -159,7 +173,8 @@ export const SampleChangeProposal = Schema.Struct({
   kind: AdChangeKind,
   linkedPostId: Schema.NullOr(Schema.String),
   network: AdNetwork,
-  proposedByKind: AdProposalActorKind,
+  /** `null` for proposals made before Peal kept who sent them. */
+  proposedByKind: Schema.NullOr(AdProposalActorKind),
   proposedByLabel: Schema.String,
   proposedDailyBudgetCents: Schema.Finite,
   proposedValue: Schema.String,
@@ -197,7 +212,8 @@ export const SampleInvitation = Schema.Struct({
   email: Schema.String,
   id: Schema.String,
   role: Schema.Literals(["owner", "editor", "approver"]),
-  sentAt: Schema.String,
+  /** Until when it can be accepted, as the invitations list says it. */
+  validity: Schema.String,
 });
 export type SampleInvitation = typeof SampleInvitation.Type;
 
@@ -413,6 +429,8 @@ export const SampleWorkspace = Schema.Struct({
   queueSlotsSynced: Schema.optional(Schema.Boolean),
   reviewBatches: Schema.optional(Schema.Array(SampleReviewBatchSummary)),
   reviewDecisions: Schema.Array(SampleReviewDecision),
+  /** Files that posts in review use and `mediaAssets` left out. */
+  reviewMedia: Schema.optional(Schema.Array(SampleMediaAsset)),
   reviewShareLink: Schema.String,
   samlSso: SampleSamlConfig,
   sampleDataActive: Schema.Boolean,
@@ -433,6 +451,17 @@ export const activeConnections = (
   workspace: Pick<SampleWorkspace, "connections">,
 ): readonly SampleConnection[] =>
   workspace.connections.filter((connection) => connection.paused !== true);
+
+/** How many accounts this workspace could use on a plan, or `null` for no limit. */
+export const accountLimitOnPlan = (
+  workspace: Pick<SampleWorkspace, "freeAllowanceTaken">,
+  tier: PlanTier,
+): number | null =>
+  socialAccountLimit({
+    billingEnabled: tier !== "selfHosted",
+    freeAllowanceTaken: workspace.freeAllowanceTaken,
+    tier,
+  });
 
 export const WorkspaceSnapshot = Schema.Struct({
   account: SampleAccountProfile,
@@ -613,6 +642,7 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
         {
           adAccountId: "ad_meta_northstar",
           campaignId: "cmp_meta_launch",
+          currentDailyBudgetCents: 12_000,
           currentValue: "$120/day",
           estimatedDailySpendDeltaCents: 4000,
           field: "dailyBudget",
@@ -643,7 +673,7 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
           proposedByKind: "member",
           proposedByLabel: "Elena Vance (Editor)",
           proposedDailyBudgetCents: 0,
-          proposedValue: '["toy robot", "diy kit"]',
+          proposedValue: "toy robot",
           rationale:
             "Eliminate consumer hobbyist search terms spending $18/day with 0 trial_started conversions over the last 14 days.",
           status: "pendingApproval",
@@ -790,7 +820,7 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
           email: "priya@northstar.example",
           id: "inv_priya",
           role: "editor",
-          sentAt: "Dec 14, 2026",
+          validity: "Expires Mon, Dec 28 · 09:00",
         },
       ],
       invoices: [

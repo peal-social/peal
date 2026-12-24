@@ -82,6 +82,7 @@ import {
 import { makeAdExecutorMemory, makePealRuntimeInMemory } from "../src/runtime/PealRuntime.ts";
 import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
+import { publishJobId } from "../src/workers/JobIds.ts";
 import { runLiveVerificationOnce } from "../src/workers/LiveVerificationWorker.ts";
 import {
   LiveVerificationPayloadSchema,
@@ -355,7 +356,7 @@ const createAndScheduleDuePost = (input: {
       { headers: input.ownerHeaders },
     );
 
-    const jobId = `pub_${input.workspaceId}_${input.postId}`;
+    const jobId = publishJobId(input.workspaceId, input.postId).id;
     yield* input.runtime.control.drain;
     let job = yield* store.getJob(jobId);
     for (let attempt = 0; attempt < 50 && job === null; attempt += 1) {
@@ -425,7 +426,8 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
           },
           {
             commitPattern: /com\.atproto\.repo\.createRecord/,
-            makeAdapter: (_p, h) => makeBlueskyAdapter(h),
+            makeAdapter: (_p, h) =>
+              makeBlueskyAdapter({ apiClient: h, mediaClient: h, uploadClient: h }),
             media: [],
             name: "bluesky",
             platform: "bluesky",
@@ -794,7 +796,7 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
 
           // Re-arm job due now and run attempt 2: must NOT settle as unconfirmed, must publish!
           const nowMs = yield* Clock.currentTimeMillis;
-          yield* store.failJob(jobId, "retry now", nowMs - 1_000);
+          yield* store.failJob(wsId, jobId, "retry now", nowMs - 1_000);
           const second = yield* runPostDispatchOnce(10);
           expect(second.publishedTargets).toBe(1);
           expect(second.failedTargets).toBe(0);
@@ -969,7 +971,10 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
           fakeHttpLayer: PublicHttpFake((req) => {
             if (req.url.includes("com.atproto.repo.createRecord")) {
               return {
-                body: JSON.stringify({ cid: "cid_sibling", uri: "at://did:plc:sib/post/1" }),
+                body: JSON.stringify({
+                  cid: "cid_sibling",
+                  uri: "at://did:plc:def_b/app.bsky.feed.post/1",
+                }),
                 status: 200,
               };
             }
@@ -1045,7 +1050,10 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
             if (req.url.includes("com.atproto.repo.createRecord")) {
               publishHits += 1;
               return {
-                body: JSON.stringify({ cid: "cid_d8", uri: "at://did:plc:d8/post/1" }),
+                body: JSON.stringify({
+                  cid: "cid_d8",
+                  uri: "at://did:plc:d8_a/app.bsky.feed.post/1",
+                }),
                 status: 200,
               };
             }
@@ -1098,7 +1106,7 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
 
           // Attempt 2 runs: hits confirmed fingerprint branch, records published in domain, zero duplicate publish!
           const nowMs = yield* Clock.currentTimeMillis;
-          yield* store.failJob(jobId, "reclaim", nowMs - 1_000);
+          yield* store.failJob(wsId, jobId, "reclaim", nowMs - 1_000);
           const second = yield* runPostDispatchOnce(10);
           expect(second.deduplicatedTargets).toBe(1);
           expect(second.completedJobs).toBe(1);
@@ -1183,7 +1191,10 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
           fakeHttpLayer: PublicHttpFake((req) => {
             if (req.url.includes("com.atproto.repo.createRecord")) {
               return {
-                body: JSON.stringify({ cid: "cid_d9", uri: "at://did:plc:d9/post/1" }),
+                body: JSON.stringify({
+                  cid: "cid_d9",
+                  uri: "at://did:plc:d9/app.bsky.feed.post/1",
+                }),
                 status: 200,
               };
             }
@@ -1231,7 +1242,7 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
           // Store recovers -> attempt 2 publishes cleanly!
           failTokenRead = false;
           const nowMs = yield* Clock.currentTimeMillis;
-          yield* store.failJob(jobId, "retry now", nowMs - 1_000);
+          yield* store.failJob(wsId, jobId, "retry now", nowMs - 1_000);
           const second = yield* runPostDispatchOnce(10);
           expect(second.publishedTargets).toBe(1);
 
@@ -1309,7 +1320,7 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
               return {
                 body: JSON.stringify({
                   cid: `cid_th_${String(createCount)}`,
-                  uri: `at://did:plc:th/post/${String(createCount)}`,
+                  uri: `at://did:plc:th/app.bsky.feed.post/${String(createCount)}`,
                 }),
                 status: 200,
               };
@@ -1608,7 +1619,7 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
               }
               return base.getEncryptedToken(accountRefId);
             },
-            saveEncryptedToken: (record) => {
+            replaceEncryptedToken: (record, expected) => {
               // Fail the first 2 save attempts after refresh to exercise bounded persistence retry
               if (refreshCalls > 0 && saveFailCount < 2) {
                 saveFailCount += 1;
@@ -1616,7 +1627,7 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
                   new OperationalStoreError({ reason: "transient write serialization error" }),
                 );
               }
-              return base.saveEncryptedToken(record);
+              return base.replaceEncryptedToken(record, expected);
             },
           }),
         });
@@ -1697,12 +1708,12 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
           }),
           wrapStore: (base) => ({
             ...base,
-            saveEncryptedToken: (record) => {
+            replaceEncryptedToken: (record, expected) => {
               if (persistentRefreshCalls > 0) {
                 persistentSaveAttempts += 1;
                 return Effect.fail(new OperationalStoreError({ reason: "persistent write error" }));
               }
-              return base.saveEncryptedToken(record);
+              return base.replaceEncryptedToken(record, expected);
             },
           }),
         });

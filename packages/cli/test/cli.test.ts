@@ -5,6 +5,7 @@ import {
   AdExecutor,
   CurrentActor,
   ErasureNotifier,
+  IssuedShareLink,
   NotSignedIn,
   PaymentProvider,
   Peal,
@@ -13,6 +14,12 @@ import {
   PublishDispatcher,
   ReconnectAlerts,
   Session,
+  LibraryFile,
+  MediaLibrary,
+  MemberAddress,
+  MemberDirectory,
+  StoredMedia,
+  ShareLinkIssuer,
   humanMember,
   person,
 } from "@peal/domain";
@@ -34,11 +41,11 @@ import * as Stdio from "effect/Stdio";
 import * as Terminal from "effect/Terminal";
 import { classifyCliExitCode, makePealCli, PEAL_CLI_EXIT_CODES } from "../src/cli.ts";
 
-const wsId = WorkspaceId.make("ws_cli_test");
 const ownerId = UserId.make("usr_cli_owner");
 
 const ReceiptSchema = Schema.fromJsonString(
   Schema.Struct({
+    reply: Schema.Struct({ workspaceId: Schema.String }),
     stream: Schema.String,
     version: Schema.Finite,
   }),
@@ -56,13 +63,22 @@ const TestSessionLive = Layer.succeed(Session, (effect, { headers }) =>
         return Effect.provideService(
           effect,
           CurrentActor,
-          humanMember(wsId, ownerId, "owner", true),
+          humanMember(
+            WorkspaceId.make(headers["x-peal-workspace-id"] ?? "ws_none"),
+            ownerId,
+            "owner",
+            true,
+          ),
         );
       }
 
       return new NotSignedIn();
     },
   }),
+);
+
+const TestShareLinkIssuerLive = Layer.succeed(ShareLinkIssuer, (effect) =>
+  Effect.provideService(effect, IssuedShareLink, { digest: "cli_test_digest" }),
 );
 
 const ExternalStubs = Layer.mergeAll(
@@ -91,6 +107,8 @@ const ExternalStubs = Layer.mergeAll(
     Effect.succeed({
       applyAndVerify: () =>
         Effect.succeed({ liveVerifiedValue: "ok", previousValueSnapshot: "prev" }),
+      readCampaignBudget: () =>
+        Effect.succeed({ active: false, budgetRef: "synthetic-budget", dailyBudgetCents: 5000 }),
       rollbackChange: () => Effect.succeed({ reverted: true }),
     }),
   ),
@@ -99,6 +117,14 @@ const ExternalStubs = Layer.mergeAll(
 const HostedPeal = Layer.mergeAll(
   Peal.layer(PealHandlers).pipe(Layer.provide(ExternalStubs)),
   TestSessionLive,
+  Layer.succeed(MemberDirectory, (effect) =>
+    Effect.provideService(effect, MemberAddress, { email: null }),
+  ),
+  Layer.succeed(MediaLibrary, (effect) =>
+    Effect.provideService(effect, LibraryFile, { listed: false }),
+  ),
+  Layer.succeed(StoredMedia, (effect) => effect),
+  TestShareLinkIssuerLive,
 ).pipe(Layer.provide(InMemory));
 
 const CliEnvironment = Layer.mergeAll(
@@ -175,13 +201,10 @@ describe("@peal-social/cli (@alchemy.run/domain/Cli)", () => {
       Effect.gen(function* () {
         const run = yield* makeCliRunner;
         const personCli = makePealCli({ authorization: "Bearer cli_person_token" });
-        const ownerCli = makePealCli({ authorization: "Bearer cli_owner_token" });
         const anonCli = makePealCli({});
 
         const createdWs = yield* run(personCli, [
           "create-workspace",
-          "--workspace-id",
-          wsId,
           "--name",
           "Northstar CLI",
           "--slug",
@@ -195,7 +218,13 @@ describe("@peal-social/cli (@alchemy.run/domain/Cli)", () => {
         expect(createdWs.code).toBe(0);
         expect(createdWs.stderr).toBe("");
         const wsReceipt = Schema.decodeSync(ReceiptSchema)(createdWs.stdout);
+        const wsId = wsReceipt.reply.workspaceId;
+        expect(wsId).toMatch(/^ws_[0-9a-f]{32}$/u);
         expect(wsReceipt.stream).toBe(`Workspace/${wsId}`);
+        const ownerCli = makePealCli({
+          authorization: "Bearer cli_owner_token",
+          "x-peal-workspace-id": wsId,
+        });
 
         const members = yield* run(ownerCli, [
           "workspace-members",

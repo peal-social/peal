@@ -6,7 +6,7 @@ import type * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import { PublishDispatcher } from "../publishing/PublishDispatcher.external.ts";
-import { retryPolicyDelivery } from "../shared/PolicyRetry.ts";
+import { retryPolicyDeliveryOrDie } from "../shared/PolicyRetry.ts";
 import {
   AdChangeApproved,
   AdChangeExecutionFailed,
@@ -230,7 +230,7 @@ export const AdChangeWebhooksLive = AdChangeWebhooks.toLayer(
 
       const eventIdentity = `seq_${String(envelope.seq)}`;
       for (const webhookEvent of webhookEvents) {
-        yield* retryPolicyDelivery(
+        yield* retryPolicyDeliveryOrDie(
           "AdChangeWebhooks.emitWorkspaceEvent",
           {
             eventType: webhookEvent.type,

@@ -1,4 +1,5 @@
 import { resolveTxt } from "node:dns/promises";
+import { queueAfterTransactionHook } from "@better-auth/core/context";
 import {
   oauthProvider,
   oauthProviderAuthServerMetadata,
@@ -7,10 +8,16 @@ import {
 import { oauthProviderResourceClient } from "@better-auth/oauth-provider/resource-client";
 import { scim } from "@better-auth/scim";
 import { sso } from "@better-auth/sso";
-import type { BetterAuthPlugin } from "better-auth";
-import { betterAuth } from "better-auth";
+import type { AuthContext, BetterAuthPlugin, GenericEndpointContext, Where } from "better-auth";
+import { betterAuth, getCurrentAdapter } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
-import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
+import {
+  APIError,
+  createAuthMiddleware,
+  createEmailVerificationToken,
+  getSessionFromCtx,
+  isAPIError,
+} from "better-auth/api";
 import { getMigrations } from "better-auth/db/migration";
 import { jwt, lastLoginMethod, twoFactor } from "better-auth/plugins";
 import * as Clock from "effect/Clock";
@@ -33,14 +40,76 @@ import type { CompiledQuery, DatabaseConnection, Dialect, Driver, QueryResult } 
 import { PostgresAdapter, PostgresIntrospector, PostgresQueryCompiler } from "kysely";
 import type { ServerConfigValues } from "../config/ServerConfig.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
-import type { OperationalStoreShape } from "../db/OperationalStore.ts";
+import type { OperationalStoreError, OperationalStoreShape } from "../db/OperationalStore.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import type { MailerShape } from "../mail/Mailer.ts";
 import { Mailer } from "../mail/Mailer.ts";
+import { takeVerificationMail } from "../mail/UserMail.ts";
 import { releasePostgresAdvisoryLock } from "../shared/AdvisoryLock.ts";
-import { stripTrailingSlashes, toMs } from "../shared/ServerHelpers.ts";
+import { stripTrailingDots, stripTrailingSlashes, toMs } from "../shared/ServerHelpers.ts";
 import type { PostHogServiceShape } from "../telemetry/PostHogService.ts";
 import { extractPostHogSessionId, PostHogService } from "../telemetry/PostHogService.ts";
+import { deleteDirectoryData, deleteLeftoverDirectories } from "./DirectoryErasure.ts";
+import type {
+  DirectoryMember,
+  DirectoryMembers,
+  DirectoryMembersError,
+} from "./DirectoryMembers.ts";
+import { isEmailOnDomain, syncDirectoryMember } from "./DirectoryMembers.ts";
+import {
+  checkConfirmationLink,
+  confirmationLinkSent,
+  confirmWithPassword,
+  dropUnconfirmedAccess,
+  rememberChosenPassword,
+} from "./EmailConfirmation.ts";
+import type { OAuthGrant, OAuthGrantKey, OAuthGrantOwner } from "./OAuthGrants.ts";
+import {
+  consentReferenceId,
+  deleteOAuthGrants,
+  findOAuthGrant,
+  listOAuthGrants as listStoredOAuthGrants,
+  memberGrantsWhere,
+  OAUTH_WORKSPACE_CLAIM,
+  oauthGrants,
+  revokeOAuthGrant as revokeStoredOAuthGrant,
+  splitScopes,
+} from "./OAuthGrants.ts";
+import { refuseOversizedSamlResponse, SAML_RESPONSE_PATH } from "./SamlResponseLimits.ts";
+
+/**
+ * Better Auth posts sign-out notices to an app's `backchannel_logout_uri` with a plain `fetch`,
+ * outside the checks `PublicHttp` makes on every other URL a user gives. Anyone can register an
+ * app, and Peal does not use these notices, so an app cannot ask for them.
+ */
+const BackchannelLogoutTargetSchema = Schema.Struct({ backchannel_logout_uri: Schema.Unknown });
+const asksForBackchannelLogout = Schema.is(
+  Schema.Union([
+    BackchannelLogoutTargetSchema,
+    Schema.Struct({ update: BackchannelLogoutTargetSchema }),
+  ]),
+);
+
+/** The OAuth server metadata, without the sign-out notices Better Auth adds to it. */
+const withoutBackchannelLogout =
+  (metadata: (request: Request) => Promise<Response>) =>
+  async (request: Request): Promise<Response> => {
+    const response = await metadata(request);
+    const document = await Schema.decodeUnknownPromise(Schema.Record(Schema.String, Schema.Json))(
+      await response.json(),
+    );
+    const headers = new globalThis.Headers(response.headers);
+    headers.delete("content-length");
+
+    return Response.json(
+      {
+        ...document,
+        backchannel_logout_session_supported: false,
+        backchannel_logout_supported: false,
+      },
+      { headers, status: response.status },
+    );
+  };
 
 const USER_CLEANUP_RETRY_SCHEDULE = Schedule.exponential("100 millis").pipe(
   Schedule.upTo({ times: 3 }),
@@ -55,10 +124,31 @@ const UserCleanupJobPayloadJson = Schema.fromJsonString(
 );
 const encodeUserCleanupPayload = Schema.encodeEffect(UserCleanupJobPayloadJson);
 
+/** Stores the job that deletes what is left of a deleted account, due after `delayMs`. */
+export const recordUserCleanup = (
+  store: OperationalStoreShape,
+  userId: string,
+  delayMs: number,
+): Effect.Effect<void, OperationalStoreError> =>
+  Effect.gen(function* () {
+    const nowMs = yield* Clock.currentTimeMillis;
+    const payloadJson = yield* encodeUserCleanupPayload({ userId }).pipe(Effect.orDie);
+    yield* store.enqueueJob({
+      fingerprint: null,
+      id: `user_cleanup_${userId}`,
+      kind: "userCleanup",
+      maxAttempts: 5,
+      payloadJson,
+      runAtMs: nowMs + delayMs,
+      targetRef: userId,
+      workspaceId: USER_CLEANUP_JOB_WORKSPACE_ID,
+    });
+  });
+
 /**
  * Deletes a deleted user's operational memberships and revokes API keys with bounded retries,
- * then always enqueues a durable `userCleanup` job so the erasure worker purges their PostHog
- * analytics profile (and retries local operational cleanup if needed).
+ * then sets when the durable `userCleanup` job, stored before the account was deleted, purges their
+ * PostHog analytics profile (and retries local operational cleanup if needed).
  *
  * When immediate local cleanup succeeds, the job waits 60 seconds because PostHog only deletes
  * events captured before the bulk-delete request, giving the client time to reset and flush
@@ -73,37 +163,20 @@ export const cleanupDeletedUserOperationalData = (
     Effect.as(USER_ANALYTICS_ERASURE_DELAY_MS),
     Effect.catchCause((cause) =>
       Effect.logError(
-        `CRITICAL: post-delete operational cleanup exhausted retries for deleted user ${userId}; enqueueing durable userCleanup job`,
+        `CRITICAL: post-delete operational cleanup exhausted retries for deleted user ${userId}; leaving it to the durable userCleanup job`,
         cause,
       ).pipe(Effect.as(USER_CLEANUP_RETRY_DELAY_MS)),
     ),
     Effect.flatMap((delayMs) =>
-      Effect.gen(function* () {
-        const nowMs = yield* Clock.currentTimeMillis;
-        const payloadJson = yield* encodeUserCleanupPayload({ userId }).pipe(
-          Effect.orElseSucceed(() => "{}"),
-        );
-        yield* store
-          .enqueueJob({
-            fingerprint: null,
-            id: `user_cleanup_${userId}`,
-            kind: "userCleanup",
-            maxAttempts: 5,
-            payloadJson,
-            runAtMs: nowMs + delayMs,
-            targetRef: userId,
-            workspaceId: USER_CLEANUP_JOB_WORKSPACE_ID,
-          })
-          .pipe(
-            Effect.retry(USER_CLEANUP_RETRY_SCHEDULE),
-            Effect.catchCause((enqueueCause) =>
-              Effect.logError(
-                `CRITICAL: failed to enqueue durable userCleanup fallback job for deleted user ${userId}`,
-                enqueueCause,
-              ),
-            ),
-          );
-      }),
+      recordUserCleanup(store, userId, delayMs).pipe(
+        Effect.retry(USER_CLEANUP_RETRY_SCHEDULE),
+        Effect.catchCause((cause) =>
+          Effect.logError(
+            `Failed to reschedule the userCleanup job of deleted user ${userId}`,
+            cause,
+          ),
+        ),
+      ),
     ),
   );
 
@@ -180,6 +253,7 @@ const AuthErrorBodySchema = Schema.Struct({
 
 const SessionRecordSchema = Schema.Struct({
   id: Schema.String,
+  secondFactorVerified: Schema.optional(Schema.NullOr(Schema.Boolean)),
   token: Schema.String,
 });
 
@@ -198,14 +272,25 @@ const SessionUserSchema = Schema.Struct({
 const JwtOAuthClaimsSchema = Schema.Struct({
   azp: Schema.optional(Schema.String),
   client_id: Schema.optional(Schema.String),
+  iat: Schema.optional(Schema.Finite),
   scope: Schema.optional(Schema.String),
   sid: Schema.optional(Schema.String),
   sub: Schema.optional(Schema.String),
+  [OAUTH_WORKSPACE_CLAIM]: Schema.optional(Schema.String),
+});
+
+const jwtGrantKey = (claims: typeof JwtOAuthClaimsSchema.Type): OAuthGrantKey => ({
+  clientId: claims.azp ?? claims.client_id ?? "",
+  issuedAtMs: claims.iat !== undefined ? claims.iat * 1000 : null,
+  userId: claims.sub ?? "",
+  workspaceId: claims[OAUTH_WORKSPACE_CLAIM],
 });
 
 const OAuthAccessTokenRowSchema = Schema.Struct({
   clientId: Schema.optional(Schema.NullOr(Schema.String)),
+  createdAt: Schema.optional(Schema.NullOr(Schema.Union([Schema.Date, Schema.String]))),
   expiresAt: Schema.optional(Schema.NullOr(Schema.Union([Schema.Date, Schema.String]))),
+  referenceId: Schema.optional(Schema.NullOr(Schema.String)),
   resources: Schema.optional(
     Schema.NullOr(Schema.Union([Schema.Array(Schema.String), Schema.String])),
   ),
@@ -232,10 +317,97 @@ const ScimUserRowSchema = Schema.Struct({
   name: Schema.optional(Schema.NullOr(Schema.String)),
 });
 
+const DirectoryEntryRowsSchema = Schema.Array(
+  Schema.Struct({
+    active: Schema.Boolean,
+    displayName: Schema.optional(Schema.NullOr(Schema.String)),
+    primaryEmail: Schema.String,
+    provisioningDomainId: Schema.String,
+    userId: Schema.String,
+  }),
+);
+
+const decodeDirectoryEntries = Schema.decodeUnknownEffect(DirectoryEntryRowsSchema);
+
+const DirectoryUserResource = Schema.Struct({ id: Schema.String });
+
+const DirectoryUserParams = Schema.Struct({ userId: Schema.String });
+
+const DirectoryUserEntry = Schema.Struct({ active: Schema.Boolean, userId: Schema.String });
+
+const SsoProviderDomainRowSchema = Schema.Struct({
+  domain: Schema.String,
+  domainVerified: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  organizationId: Schema.optional(Schema.NullOr(Schema.String)),
+});
+
+/** Longest name an account can have, in UTF-16 code units. */
+const maxUserNameLength = 120;
+
+const namedAccountPaths = new Set(["/sign-up/email", "/update-user"]);
+
+const hasTooLongName = Schema.is(
+  Schema.Struct({ name: Schema.String.check(Schema.isMinLength(maxUserNameLength + 1)) }),
+);
+
 const DeleteUserBodySchema = Schema.Struct({
   password: Schema.optional(Schema.String),
   token: Schema.optional(Schema.String),
 });
+
+/** Refuses what a request may not contain, whatever the rest of it says. */
+const refuseUnsupportedInput = (ctx: GenericEndpointContext) => {
+  if (namedAccountPaths.has(ctx.path) && hasTooLongName(ctx.body)) {
+    throw new APIError("BAD_REQUEST", {
+      code: "NAME_TOO_LONG",
+      message: `Use a name of at most ${String(maxUserNameLength)} characters.`,
+    });
+  }
+
+  if (ctx.path.includes("/oauth2/") && asksForBackchannelLogout(ctx.body)) {
+    throw new APIError("BAD_REQUEST", {
+      error: "invalid_client_metadata",
+      error_description: "backchannel_logout_uri is not supported",
+    });
+  }
+};
+
+/** Asks for the current password before an account that has one is deleted without a mailed link. */
+const requirePasswordToDelete = async (ctx: GenericEndpointContext) => {
+  const decodedBody = Schema.decodeUnknownOption(DeleteUserBodySchema)(ctx.body);
+  const token = Option.isSome(decodedBody) ? decodedBody.value.token : undefined;
+  if (token !== undefined && token.length > 0) {
+    return;
+  }
+
+  const password = Option.isSome(decodedBody) ? decodedBody.value.password : undefined;
+  if (password !== undefined && password.length > 0) {
+    return;
+  }
+
+  const session = await getSessionFromCtx(ctx, {
+    disableCookieCache: true,
+    disableRefresh: true,
+  });
+  if (session === null) {
+    return;
+  }
+
+  const credentialAccount = await ctx.context.internalAdapter.findCredentialAccount(
+    session.user.id,
+  );
+  if (
+    credentialAccount !== null &&
+    credentialAccount.password !== null &&
+    credentialAccount.password !== undefined &&
+    credentialAccount.password.length > 0
+  ) {
+    throw new APIError("BAD_REQUEST", {
+      code: "INVALID_PASSWORD",
+      message: "Current password is required to delete this account.",
+    });
+  }
+};
 
 const SsoProviderOwnerRowSchema = Schema.Struct({
   id: Schema.String,
@@ -328,6 +500,47 @@ const deriveScimHashSecret = (authSecret: string): string =>
     ? authSecret
     : `${authSecret}-peal-scim-managed-credential-hash-secret`.slice(0, 64);
 
+/** Sign-in paths where the person has just entered a valid second-factor code. */
+const SECOND_FACTOR_PATHS: ReadonlySet<string> = new Set([
+  "/two-factor/verify-backup-code",
+  "/two-factor/verify-otp",
+  "/two-factor/verify-totp",
+]);
+
+/** Account changes after which every browser has to enter a second-factor code again. */
+const FORGET_TRUSTED_BROWSERS_PATHS: ReadonlySet<string> = new Set([
+  "/change-password",
+  "/revoke-other-sessions",
+  "/revoke-session",
+  "/revoke-sessions",
+  "/two-factor/disable",
+]);
+
+/** Matches the records Better Auth keeps of browsers that skip the second-factor code. */
+const ANY_TRUSTED_BROWSER = {
+  field: "identifier",
+  operator: "starts_with",
+  value: "trust-device-",
+} satisfies Where;
+
+/** One person in a workspace's directory, as Better Auth names the route. */
+const DIRECTORY_USER_PATH = "/scim/v2/Users/:userId";
+
+/** How long the link lasts that is mailed to people a directory adds. Other links last an hour. */
+const DIRECTORY_LINK_SECONDS = 7 * 24 * 60 * 60;
+
+/**
+ * Directory writes handled at once. Each keeps a database connection for its whole transaction
+ * and needs others from the same pool to finish, so this has to stay well below the pool size.
+ */
+const DIRECTORY_WRITE_LIMIT = 4;
+
+/**
+ * Single sign-on callbacks handled at once. Those of one identity provider wait for each other
+ * while each keeps a database connection, so a busy one must not take the whole pool.
+ */
+const SSO_CALLBACK_LIMIT = 4;
+
 interface MemoryDbStore {
   [table: string]: Array<object>;
 }
@@ -359,11 +572,12 @@ const buildBetterAuthInstance = (input: {
   readonly database:
     | { readonly dialect: Dialect; readonly transaction: boolean; readonly type: "postgres" }
     | ReturnType<typeof memoryAdapter>;
+  readonly directoryMembers: () => DirectoryMembers | null;
   readonly mailer: MailerShape | null;
   readonly posthog: PostHogServiceShape | null;
   readonly store: OperationalStoreShape;
 }) => {
-  const { config, database, mailer, posthog, store } = input;
+  const { config, database, directoryMembers, mailer, posthog, store } = input;
   const authSecret = Redacted.value(config.authSecret);
   const apiBase = stripTrailingSlashes(config.apiUrl);
   const appBase = stripTrailingSlashes(config.appUrl);
@@ -377,6 +591,7 @@ const buildBetterAuthInstance = (input: {
           google: {
             clientId: config.googleClientId.value,
             clientSecret: Redacted.value(config.googleClientSecret.value),
+            requireEmailVerification,
           },
         }
       : {};
@@ -387,9 +602,105 @@ const buildBetterAuthInstance = (input: {
           github: {
             clientId: config.githubClientId.value,
             clientSecret: Redacted.value(config.githubClientSecret.value),
+            requireEmailVerification,
           },
         }
       : {};
+
+  /** A confirmation link always leads back to the app, which may be on another host than the API. */
+  const leadBackToApp = (verifyUrl: string): string => {
+    const link = new URL(verifyUrl);
+    const target = link.searchParams.get("callbackURL") ?? "/";
+    if (!URL.canParse(target)) {
+      link.searchParams.set("callbackURL", `${appBase}/${target.replace(/^\/+/u, "")}`);
+    }
+
+    return link.href;
+  };
+
+  /**
+   * A single sign-on callback asks for this mail inside its transaction. Counting the mail needs a
+   * second database connection, so it waits until the transaction has given up its own.
+   */
+  const sendVerificationEmail = (input: {
+    readonly url: string;
+    readonly user: { readonly email: string; readonly name: string };
+  }) =>
+    queueAfterTransactionHook(async () => {
+      if (
+        mailer === null ||
+        !(await Effect.runPromise(takeVerificationMail(store, input.user.email)))
+      ) {
+        return;
+      }
+
+      await Effect.runPromise(
+        mailer
+          .send({
+            email: {
+              kind: "verifyEmail",
+              recipientName: input.user.name || input.user.email,
+              verifyUrl: leadBackToApp(input.url),
+            },
+            to: input.user.email,
+          })
+          .pipe(Effect.ignore),
+      );
+    });
+
+  /** Mails a confirmation link for an account that already exists. */
+  const sendConfirmationLink = async (
+    user: { readonly email: string; readonly id: string; readonly name: string },
+    expiresInSeconds?: number,
+  ) => {
+    const token = await createEmailVerificationToken(
+      authSecret,
+      user.email,
+      undefined,
+      expiresInSeconds,
+      { userId: user.id },
+    );
+    const query = new URLSearchParams({ callbackURL: `${appBase}/`, token });
+    await sendVerificationEmail({
+      url: `${apiBase}/api/auth/verify-email?${query.toString()}`,
+      user,
+    });
+  };
+
+  /** Changes who is in a workspace, as the workspace itself records it. */
+  const changeMember = async <A>(
+    change: (members: DirectoryMembers) => Effect.Effect<A, DirectoryMembersError>,
+  ): Promise<A> => {
+    const members = directoryMembers();
+    if (members === null) {
+      throw new Error("This server is not connected to its workspaces yet.");
+    }
+
+    const outcome = await Effect.runPromise(change(members).pipe(Effect.result));
+    if (Result.isFailure(outcome)) {
+      throw new APIError(outcome.failure.conflict ? "CONFLICT" : "INTERNAL_SERVER_ERROR", {
+        message: outcome.failure.reason,
+      });
+    }
+
+    return outcome.success;
+  };
+
+  /** Directory sync only covers addresses on the domain the workspace proved in DNS. */
+  const requireDirectoryDomain = async (workspaceId: string, emails: readonly string[]) => {
+    const saml = await Effect.runPromise(store.getSamlConfig(workspaceId));
+    if (saml === null || !saml.domainVerified || saml.domain.length === 0) {
+      throw new APIError("FORBIDDEN", {
+        message:
+          "This workspace has no verified domain. Verify one in Settings → Security to add or update people.",
+      });
+    }
+    if (!emails.every((email) => isEmailOnDomain(email, saml.domain))) {
+      throw new APIError("FORBIDDEN", {
+        message: `Email addresses must be on this workspace's verified domain, ${saml.domain}.`,
+      });
+    }
+  };
 
   const rawScim = scim({
     authentication: {
@@ -414,6 +725,25 @@ const buildBetterAuthInstance = (input: {
       },
     },
     connections: [],
+    identity: {
+      resolveUser: async ({ provisioningDomainId, resource }) => {
+        await requireDirectoryDomain(provisioningDomainId, [resource.primaryEmail]);
+
+        return { action: "create" };
+      },
+      // The directory decides who is in the workspace, not what someone's Peal account looks like.
+      // Left as the manager of the account, its updates would also fail as soon as anyone else
+      // used the address it has on file, including the one that takes a person's access away.
+      reconcileUser: async (state, context) => {
+        if (state.profileSourceId !== undefined) {
+          await context.database.update({
+            model: "scimSubject",
+            update: { profileSourceId: null },
+            where: [{ field: "userId", value: state.userId }],
+          });
+        }
+      },
+    },
     managedConnections: {
       credentialHashSecret: deriveScimHashSecret(authSecret),
     },
@@ -422,37 +752,54 @@ const buildBetterAuthInstance = (input: {
         const workspaceId = projected.provisioningDomainId;
         const userId = projected.userId;
 
+        // Removing someone works even when the domain is no longer verified.
         if (!projected.active) {
+          await changeMember((members) => members.remove({ userId, workspaceId }));
           await Effect.runPromise(store.deleteMembership(workspaceId, userId));
+          await deleteOAuthGrants(context.database, memberGrantsWhere(workspaceId, userId));
           await context.database.deleteMany({
             model: "session",
             where: [{ field: "userId", value: userId }],
           });
         } else {
+          const rawEntries = await context.database.findMany<object>({
+            model: "scimUser",
+            where: [
+              { field: "provisioningDomainId", value: workspaceId },
+              { field: "userId", value: userId },
+            ],
+          });
+          const entries = (await Effect.runPromise(decodeDirectoryEntries(rawEntries))).filter(
+            (entry) => entry.active,
+          );
+          await requireDirectoryDomain(
+            workspaceId,
+            entries.map((entry) => entry.primaryEmail),
+          );
+
           const rawUser = await context.database.findOne<object>({
             model: "user",
             where: [{ field: "id", value: userId }],
           });
-          const decodedUser =
-            rawUser !== null ? Schema.decodeOption(ScimUserRowSchema)(rawUser) : Option.none();
-          const email = Option.isSome(decodedUser) ? (decodedUser.value.email ?? "") : "";
-          const name = Option.isSome(decodedUser) ? (decodedUser.value.name ?? email) : userId;
-
-          const existingMembership = await Effect.runPromise(
-            store.getMembership(workspaceId, userId),
+          const user = Option.getOrUndefined(
+            Schema.decodeUnknownOption(ScimUserRowSchema)(rawUser),
           );
-          const role = existingMembership?.role ?? "editor";
+          // The address is the one the person signs in with; the name is the directory's.
+          const email = user?.email ?? `${userId}@scim.local`;
+          const name = entries.find((entry) => (entry.displayName ?? "").length > 0)?.displayName;
 
-          await Effect.runPromise(
-            store.upsertMembership({
-              email: email.length > 0 ? email : `${userId}@scim.local`,
-              mfaEnabled: existingMembership?.mfaEnabled ?? false,
-              name: name.length > 0 ? name : userId,
-              role,
+          const joined = await changeMember((members) =>
+            syncDirectoryMember(store, members, {
+              email,
+              name: name ?? user?.name ?? email,
               userId,
               workspaceId,
             }),
           );
+          // A grant older than the membership belongs to an earlier one and must not work again.
+          if (joined) {
+            await deleteOAuthGrants(context.database, memberGrantsWhere(workspaceId, userId));
+          }
         }
 
         // Atomically update SCIM sync timestamp & member count without clobbering concurrent token/enabled edits.
@@ -465,6 +812,41 @@ const buildBetterAuthInstance = (input: {
       },
     },
   });
+
+  const findDirectoryEntry = async (context: AuthContext, scimUserId: string) =>
+    Option.getOrNull(
+      Schema.decodeUnknownOption(DirectoryUserEntry)(
+        await context.adapter.findOne<object>({
+          model: "scimUser",
+          where: [{ field: "id", value: scimUserId }],
+        }),
+      ),
+    );
+
+  /** Someone added by a directory has no password, and SAML only signs in confirmed addresses. */
+  const invitePersonToConfirm = async (context: AuthContext, scimUserId: string) => {
+    const entry = await findDirectoryEntry(context, scimUserId);
+    const user =
+      entry !== null && entry.active
+        ? await context.internalAdapter.findUserById(entry.userId)
+        : null;
+    if (user !== null && !user.emailVerified) {
+      await sendConfirmationLink(user, DIRECTORY_LINK_SECONDS);
+    }
+  };
+
+  /** Directory updates of an entry that is still inactive, whose person may need a link once it is active. */
+  const updatesOfInactiveEntries = new WeakSet<Request>();
+
+  const noteInactiveEntry = async (ctx: GenericEndpointContext) => {
+    const params = Schema.decodeUnknownOption(DirectoryUserParams)(ctx.params);
+    const entry = Option.isSome(params)
+      ? await findDirectoryEntry(ctx.context, params.value.userId)
+      : null;
+    if (entry !== null && !entry.active && ctx.request !== undefined) {
+      updatesOfInactiveEntries.add(ctx.request);
+    }
+  };
 
   type PluginSchema = NonNullable<BetterAuthPlugin["schema"]>;
   const scimSchema: PluginSchema = {};
@@ -482,6 +864,8 @@ const buildBetterAuthInstance = (input: {
       ) => Promise<void>)
     | null = null;
   let cleanupDeletedUserPluginData: ((userId: string) => Promise<void>) | null = null;
+  let dropAccessBeforeConfirmation: ((userId: string) => Promise<void>) | null = null;
+  let isGrantActive: ((key: OAuthGrantKey) => Promise<boolean>) | null = null;
 
   const auth = betterAuth({
     advanced: {
@@ -499,6 +883,15 @@ const buildBetterAuthInstance = (input: {
     baseURL: config.apiUrl,
     database,
     databaseHooks: {
+      session: {
+        create: {
+          before: async (_session, context) => ({
+            data: {
+              secondFactorVerified: context !== null && SECOND_FACTOR_PATHS.has(context.path ?? ""),
+            },
+          }),
+        },
+      },
       user: {
         create: {
           after: async (createdUser, context) => {
@@ -525,72 +918,103 @@ const buildBetterAuthInstance = (input: {
             );
           },
         },
+        update: {
+          // A workspace's directory never changes the address a person signs in with, not even for
+          // someone added by an earlier version that is still running during an update.
+          before: async (_user, context) =>
+            context?.path?.startsWith("/scim/") === true
+              ? { data: { email: undefined, emailVerified: undefined } }
+              : undefined,
+        },
       },
     },
     emailAndPassword: {
       enabled: true,
+      // The app shows the same answer for every address, so a pending account gets its link here.
+      onExistingUserSignUp: async ({ user }) => {
+        if (!user.emailVerified) {
+          await sendConfirmationLink(user);
+        }
+      },
       requireEmailVerification,
     },
     emailVerification: {
       autoSignInAfterVerification: true,
-      sendOnSignUp: true,
-      sendVerificationEmail: async ({ url, user }) => {
-        if (mailer === null) {
-          return;
-        }
-
-        await Effect.runPromise(
-          mailer
-            .send({
-              email: {
-                kind: "verifyEmail",
-                recipientName: user.name || user.email,
-                verifyUrl: url,
-              },
-              to: user.email,
-            })
-            .pipe(Effect.ignore),
-        );
+      // Whoever opened the account before the address was confirmed may not be its owner.
+      beforeEmailVerification: async (unconfirmedUser) => {
+        await dropAccessBeforeConfirmation?.(unconfirmedUser.id);
       },
+      // A refused sign-in sends a new link, because the first one expires after an hour.
+      sendOnSignIn: true,
+      sendOnSignUp: true,
+      sendVerificationEmail,
     },
     hooks: {
-      before: createAuthMiddleware(async (ctx) => {
-        if (ctx.path !== "/delete-user") {
+      after: createAuthMiddleware(async (ctx) => {
+        const { returned } = ctx.context;
+        const failed = isAPIError(returned);
+        if (ctx.path === "/sign-up/email" && !failed) {
+          await rememberChosenPassword(ctx);
+
           return;
         }
-
-        const decodedBody = Schema.decodeUnknownOption(DeleteUserBodySchema)(ctx.body);
-        const token = Option.isSome(decodedBody) ? decodedBody.value.token : undefined;
-        if (token !== undefined && token.length > 0) {
-          return;
-        }
-
-        const password = Option.isSome(decodedBody) ? decodedBody.value.password : undefined;
-        if (password !== undefined && password.length > 0) {
-          return;
-        }
-
-        const session = await getSessionFromCtx(ctx, {
-          disableCookieCache: true,
-          disableRefresh: true,
-        });
-        if (session === null) {
-          return;
-        }
-
-        const credentialAccount = await ctx.context.internalAdapter.findCredentialAccount(
-          session.user.id,
-        );
         if (
-          credentialAccount !== null &&
-          credentialAccount.password !== null &&
-          credentialAccount.password !== undefined &&
-          credentialAccount.password.length > 0
+          ctx.path === "/sign-in/email" &&
+          failed &&
+          returned.body?.code === "EMAIL_NOT_VERIFIED"
         ) {
-          throw new APIError("BAD_REQUEST", {
-            code: "INVALID_PASSWORD",
-            message: "Current password is required to delete this account.",
-          });
+          await rememberChosenPassword(ctx);
+
+          throw confirmationLinkSent();
+        }
+        if (ctx.path === "/scim/v2/Users" && ctx.method === "POST" && !failed) {
+          const created = Schema.decodeUnknownOption(DirectoryUserResource)(returned);
+          if (Option.isSome(created)) {
+            await invitePersonToConfirm(ctx.context, created.value.id);
+          }
+
+          return;
+        }
+        if (ctx.path === DIRECTORY_USER_PATH) {
+          const params = Schema.decodeUnknownOption(DirectoryUserParams)(ctx.params);
+          if (
+            !failed &&
+            Option.isSome(params) &&
+            ctx.request !== undefined &&
+            updatesOfInactiveEntries.has(ctx.request)
+          ) {
+            await invitePersonToConfirm(ctx.context, params.value.userId);
+          }
+
+          return;
+        }
+
+        const userId = ctx.context.session?.user.id;
+        if (userId === undefined || !FORGET_TRUSTED_BROWSERS_PATHS.has(ctx.path) || failed) {
+          return;
+        }
+
+        await ctx.context.adapter.deleteMany({
+          model: "verification",
+          where: [{ field: "value", value: userId }, ANY_TRUSTED_BROWSER],
+        });
+      }),
+      before: createAuthMiddleware(async (ctx) => {
+        refuseUnsupportedInput(ctx);
+
+        if (ctx.path === "/verify-email") {
+          await checkConfirmationLink(ctx, `${appBase}/login?confirm=email`);
+        } else if (ctx.path === "/sign-in/email") {
+          await confirmWithPassword(ctx);
+        } else if (
+          ctx.path === DIRECTORY_USER_PATH &&
+          (ctx.method === "PUT" || ctx.method === "PATCH")
+        ) {
+          await noteInactiveEntry(ctx);
+        } else if (ctx.path === "/delete-user") {
+          await requirePasswordToDelete(ctx);
+        } else if (ctx.path === SAML_RESPONSE_PATH) {
+          refuseOversizedSamlResponse(ctx, `${appBase}/login`);
         }
       }),
     },
@@ -606,15 +1030,45 @@ const buildBetterAuthInstance = (input: {
         customResolveMethod: (ctx) => (ctx.path.startsWith("/sso/") ? "saml" : null),
       }),
       oauthProvider({
+        // The consent page lists scopes, so a client gets personal details only through the
+        // `profile` and `email` scopes. Better Auth ignores an OIDC `claims.userinfo` name that is
+        // missing from this list.
+        advertisedMetadata: {
+          claims_supported: ["sub", "iss", "aud", "exp", "iat", "sid", "scope", "azp"],
+        },
         allowDynamicClientRegistration: true,
         allowUnauthenticatedClientRegistration: true,
         clientRegistrationDefaultResources: [mcpResourceUrl, apiBase],
         consentPage: `${appBase}/oauth/consent`,
+        customAccessTokenClaims: ({ referenceId }) =>
+          referenceId !== undefined ? { [OAUTH_WORKSPACE_CLAIM]: referenceId } : {},
+        customUserInfoClaims: async ({ jwt: payload }) => {
+          const claims = Schema.decodeOption(JwtOAuthClaimsSchema)(payload);
+          if (
+            isGrantActive === null ||
+            Option.isNone(claims) ||
+            !(await isGrantActive(jwtGrantKey(claims.value)))
+          ) {
+            throw new APIError("UNAUTHORIZED", {
+              error: "invalid_token",
+              error_description: "This access was revoked.",
+            });
+          }
+
+          return {};
+        },
         enforcePerClientResources: false,
         loginPage: `${appBase}/login`,
+        // The consent page asks for the workspace itself, so no page runs between login and consent.
+        postLogin: {
+          consentReferenceId,
+          page: `${appBase}/oauth/consent`,
+          shouldRedirect: () => false,
+        },
         resources: [mcpResourceUrl, apiBase],
         scopes: [...PEAL_OAUTH_SCOPES],
       }),
+      oauthGrants(store),
       sso({
         domainVerification: {
           enabled: true,
@@ -634,6 +1088,11 @@ const buildBetterAuthInstance = (input: {
       scimPlugin,
     ],
     secret: authSecret,
+    session: {
+      additionalFields: {
+        secondFactorVerified: { input: false, required: false, type: "boolean" },
+      },
+    },
     socialProviders: {
       ...google,
       ...github,
@@ -657,22 +1116,108 @@ const buildBetterAuthInstance = (input: {
             });
           });
 
-          if (!safety.allowed) {
-            throw new APIError("CONFLICT", {
+          const soleOwner = () =>
+            new APIError("CONFLICT", {
               code: "SOLE_WORKSPACE_OWNER",
               message:
                 "You are the only owner of a workspace. Delete it in Settings → General, or make another member an owner, then delete your account. If you just deleted the workspace, try again in a minute.",
             });
+          if (!safety.allowed) {
+            throw soleOwner();
           }
 
           if (transferOwnedSsoProviders !== null) {
             await transferOwnedSsoProviders(targetUser.id, safety.survivingOwnersByWorkspace);
           }
+
+          // Recorded before the account goes, so that a server stop can't leave its data behind.
+          await Effect.runPromise(
+            recordUserCleanup(store, targetUser.id, USER_ANALYTICS_ERASURE_DELAY_MS),
+          ).catch(() => {
+            throw new APIError("INTERNAL_SERVER_ERROR", {
+              code: "ACCOUNT_DELETE_PRECHECK_FAILED",
+              message: "Could not prepare the deletion of your account. Try again.",
+            });
+          });
+
+          // A workspace would go on counting a deleted account as an owner, and let its last real
+          // one leave. It also has the last word on who that is, so this happens while the account
+          // can still be kept.
+          for (const workspaceId of safety.workspaceIds) {
+            try {
+              await changeMember((members) =>
+                members.remove({ userId: targetUser.id, workspaceId }),
+              );
+            } catch (error) {
+              throw isAPIError(error) && error.status === "CONFLICT" ? soleOwner() : error;
+            }
+            await Effect.runPromise(store.deleteMembership(workspaceId, targetUser.id));
+          }
         },
         enabled: true,
       },
+      // Runs for new, newly linked and returning people alike.
+      validateUserInfo: async ({ source, user }, ctx) => {
+        if (source.method !== "sso-saml" && source.method !== "sso-oidc") {
+          return;
+        }
+
+        const rejected = {
+          error: "email_outside_saml_domain",
+          errorDescription: "This email address isn't on the domain verified for this sign-in.",
+        };
+        if (ctx === null) {
+          return rejected;
+        }
+
+        // Runs inside the sign-in's transaction, so it must not wait for a second connection.
+        const database = await getCurrentAdapter(ctx.context.adapter);
+        const provider = Schema.decodeUnknownOption(SsoProviderDomainRowSchema)(
+          await database.findOne<object>({
+            model: "ssoProvider",
+            where: [{ field: "providerId", value: source.sso?.providerId ?? "" }],
+          }),
+        );
+        if (Option.isNone(provider) || provider.value.domainVerified !== true) {
+          return rejected;
+        }
+
+        const emails = [user.email ?? ""];
+        if (source.action !== "create-user") {
+          const account = await ctx.context.internalAdapter.findUserById(user.id ?? "");
+          emails.push(account?.email ?? "");
+        }
+
+        if (!emails.every((email) => isEmailOnDomain(email, provider.value.domain))) {
+          return rejected;
+        }
+        if (source.action !== "create-user") {
+          return;
+        }
+
+        // The directory renamed someone who already has an account under their earlier address.
+        const renamed = await database.findOne<object>({
+          model: "scimUser",
+          where: [
+            { field: "provisioningDomainId", value: provider.value.organizationId ?? "" },
+            { field: "primaryEmail", mode: "insensitive", value: user.email ?? "" },
+          ],
+        });
+
+        return renamed === null
+          ? undefined
+          : {
+              error: "email_changed_in_directory",
+              errorDescription:
+                "Your address changed in your company's directory. Sign in to Peal with your earlier address.",
+            };
+      },
     },
   });
+
+  dropAccessBeforeConfirmation = async (userId) => {
+    await dropUnconfirmedAccess(await auth.$context, userId);
+  };
 
   transferOwnedSsoProviders = async (userId, survivingOwnersByWorkspace) => {
     const ctx = await auth.$context;
@@ -759,6 +1304,9 @@ const buildBetterAuthInstance = (input: {
     }
   };
 
+  isGrantActive = async (key) =>
+    (await findOAuthGrant((await auth.$context).adapter, key)) !== null;
+
   cleanupDeletedUserPluginData = async (userId: string) => {
     const ctx = await auth.$context;
     for (const model of [
@@ -800,22 +1348,39 @@ export interface OAuthIntrospectionOutcome {
 export interface PealBetterAuthShape {
   readonly auth: PealBetterAuthInstance;
   readonly authServerMetadata: (request: Request) => Promise<Response>;
+  /**
+   * Connects directory sync to the workspace's own member list. The domain client depends on this
+   * service, so the HTTP layer binds it once both exist; until then, sync requests fail.
+   */
+  readonly bindDirectoryMembers: (members: DirectoryMembers) => void;
+  /** Ends every grant a person has in one workspace. Run it when they join or leave. */
+  readonly deleteMemberOAuthGrants: (
+    workspaceId: string,
+    userId: string,
+  ) => Effect.Effect<void, EnterpriseAuthError>;
   readonly deleteWorkspaceAuthData: (workspaceId: string) => Effect.Effect<void>;
   readonly deleteWorkspaceAuthDataStrict: (
     workspaceId: string,
   ) => Effect.Effect<void, EnterpriseAuthError>;
+  /** The address someone signs in with, or null if they have no account. */
+  readonly emailOf: (userId: string) => Effect.Effect<string | null, EnterpriseAuthError>;
   readonly disableSamlProvider: (providerId: string) => Effect.Effect<void, EnterpriseAuthError>;
   readonly getSession: (headers: globalThis.Headers) => Effect.Effect<{
     readonly email: string;
     readonly emailVerified: boolean;
     readonly linkedProviders: readonly string[];
     readonly name: string;
+    readonly secondFactorVerified: boolean;
     readonly sessionId: string | null;
     readonly sessionToken: string | null;
     readonly twoFactorEnabled: boolean;
     readonly userId: string;
   } | null>;
   readonly handler: (request: Request) => Promise<Response>;
+  readonly listDirectoryMembers: Effect.Effect<readonly DirectoryMember[], EnterpriseAuthError>;
+  readonly listOAuthGrants: (
+    owner: OAuthGrantOwner,
+  ) => Effect.Effect<readonly OAuthGrant[], EnterpriseAuthError>;
   readonly openIdConfigMetadata: (request: Request) => Promise<Response>;
   readonly registerOAuthApp: (input: {
     readonly name: string;
@@ -825,6 +1390,10 @@ export interface PealBetterAuthShape {
     { readonly clientId: string; readonly clientSecret: string | null },
     EnterpriseAuthError
   >;
+  /**
+   * Checks the settings and turns them on for sign-in. Until the domain is proven they are only
+   * checked: sign-in finds a provider by its domain, so an unproven claim would hide the real one.
+   */
   readonly registerSamlProvider: (input: {
     readonly acsUrl: string;
     readonly certificate: string;
@@ -839,6 +1408,15 @@ export interface PealBetterAuthShape {
   }) => Effect.Effect<void, EnterpriseAuthError>;
   readonly revokeOAuthClient: (clientId: string) => Effect.Effect<void>;
   readonly revokeOAuthClientStrict: (clientId: string) => Effect.Effect<void, EnterpriseAuthError>;
+  /** Ends a grant and every token issued from it. Returns null when the owner has no such grant. */
+  readonly revokeOAuthGrant: (
+    grantId: string,
+    owner: OAuthGrantOwner,
+  ) => Effect.Effect<
+    { readonly clientId: string; readonly workspaceId: string } | null,
+    EnterpriseAuthError
+  >;
+  readonly userExists: (userId: string) => Effect.Effect<boolean, EnterpriseAuthError>;
   readonly verifyOAuthBearer: (token: string) => Effect.Effect<OAuthIntrospectionOutcome>;
   readonly verifySamlDomainDns: (input: {
     readonly domain: string;
@@ -946,9 +1524,11 @@ export const PealBetterAuthLive: Layer.Layer<
       database = memoryAdapter(memoryDb);
     }
 
+    let boundDirectoryMembers: DirectoryMembers | null = null;
     const auth = buildBetterAuthInstance({
       config,
       database,
+      directoryMembers: () => boundDirectoryMembers,
       mailer: Option.isSome(maybeMailer) ? maybeMailer.value : null,
       posthog: Option.isSome(maybePostHog) ? maybePostHog.value : null,
       store,
@@ -962,7 +1542,32 @@ export const PealBetterAuthLive: Layer.Layer<
           }),
         try: async () => {
           const migrations = await getMigrations(auth.options);
+          // Earlier versions trusted every browser that passed two-factor sign-in without asking.
+          // They have no `secondFactorVerified` column, so this happens once, just before it exists.
+          const trustedWithoutAsking = migrations.toBeAdded.some(
+            ({ fields, table }) => table === "session" && "secondFactorVerified" in fields,
+          );
+          if (trustedWithoutAsking) {
+            const { adapter } = await auth.$context;
+            await adapter.deleteMany({ model: "verification", where: [ANY_TRUSTED_BROWSER] });
+          }
           await migrations.runMigrations();
+
+          // Apps registered before Peal refused these addresses.
+          const { adapter } = await auth.$context;
+          await adapter.updateMany({
+            model: "oauthClient",
+            update: { backchannelLogoutUri: null },
+            where: [{ field: "backchannelLogoutUri", operator: "ne", value: null }],
+          });
+
+          // Settings saved before Peal waited for proof of the domain. See `registerSamlProvider`.
+          for (const domainVerified of [false, null]) {
+            await adapter.deleteMany({
+              model: "ssoProvider",
+              where: [{ field: "domainVerified", value: domainVerified }],
+            });
+          }
         },
       });
     } else if (memoryDb !== null) {
@@ -978,10 +1583,38 @@ export const PealBetterAuthLive: Layer.Layer<
       });
     }
 
+    // Earlier versions let a directory manage the accounts it created. See `reconcileUser`.
+    yield* Effect.tryPromise({
+      catch: (err) =>
+        new EnterpriseAuthError({
+          reason: `Could not release accounts managed by a directory: ${String(err)}`,
+        }),
+      try: async () => {
+        const { adapter } = await auth.$context;
+        await adapter.updateMany({
+          model: "scimSubject",
+          update: { profileSourceId: null },
+          where: [{ field: "profileSourceId", operator: "ne", value: null }],
+        });
+        await adapter.updateMany({
+          model: "scimIdentityTombstone",
+          update: { profile: "preserve" },
+          where: [{ field: "profile", value: "manage" }],
+        });
+      },
+    });
+
+    const { adapter: authAdapter } = yield* Effect.promise(() => auth.$context);
+    yield* deleteLeftoverDirectories(authAdapter, store).pipe(
+      Effect.catchCause((cause) =>
+        Effect.logError("Could not delete the directories of deleted workspaces", cause),
+      ),
+    );
+
     const apiBase = stripTrailingSlashes(config.apiUrl);
     const mcpResourceUrl = `${apiBase}/api/mcp`;
-    const authServerMetadata = oauthProviderAuthServerMetadata(auth);
-    const openIdConfigMetadata = oauthProviderOpenIdConfigMetadata(auth);
+    const authServerMetadata = withoutBackchannelLogout(oauthProviderAuthServerMetadata(auth));
+    const openIdConfigMetadata = withoutBackchannelLogout(oauthProviderOpenIdConfigMetadata(auth));
     const resourceActions = oauthProviderResourceClient(auth).getActions();
 
     const listLinkedOAuthProviders = async (userId: string): Promise<readonly string[]> => {
@@ -1031,6 +1664,8 @@ export const PealBetterAuthLive: Layer.Layer<
             emailVerified: decoded.value.emailVerified === true,
             linkedProviders,
             name: decoded.value.name,
+            secondFactorVerified:
+              Option.isSome(decodedSession) && decodedSession.value.secondFactorVerified === true,
             sessionId,
             sessionToken,
             twoFactorEnabled: decoded.value.twoFactorEnabled === true,
@@ -1038,6 +1673,33 @@ export const PealBetterAuthLive: Layer.Layer<
           };
         },
       }).pipe(Effect.orElseSucceed(() => null));
+
+    const listDirectoryMembers: PealBetterAuthShape["listDirectoryMembers"] = Effect.tryPromise({
+      catch: (err) =>
+        new EnterpriseAuthError({ reason: `Failed to list directory members: ${String(err)}` }),
+      try: async () => {
+        const ctx = await auth.$context;
+
+        return await ctx.adapter.findMany<object>({
+          limit: 2_147_483_647,
+          model: "scimUser",
+          where: [{ field: "active", value: true }],
+        });
+      },
+    }).pipe(
+      Effect.flatMap(decodeDirectoryEntries),
+      Effect.map((entries) =>
+        entries.map((entry) => ({
+          userId: entry.userId,
+          workspaceId: entry.provisioningDomainId,
+        })),
+      ),
+      Effect.catchTag("SchemaError", (err) =>
+        Effect.fail(
+          new EnterpriseAuthError({ reason: `Unreadable directory members: ${String(err)}` }),
+        ),
+      ),
+    );
 
     const registerOAuthApp: PealBetterAuthShape["registerOAuthApp"] = ({
       name,
@@ -1086,19 +1748,50 @@ export const PealBetterAuthLive: Layer.Layer<
             update: { disabled: true },
             where: [{ field: "clientId", value: clientId }],
           });
-          await ctx.adapter.deleteMany({
-            model: "oauthAccessToken",
-            where: [{ field: "clientId", value: clientId }],
-          });
-          await ctx.adapter.deleteMany({
-            model: "oauthRefreshToken",
-            where: [{ field: "clientId", value: clientId }],
-          });
+          await deleteOAuthGrants(ctx.adapter, [{ field: "clientId", value: clientId }]);
         },
       });
 
     const revokeOAuthClient: PealBetterAuthShape["revokeOAuthClient"] = (clientId) =>
       revokeOAuthClientStrict(clientId).pipe(Effect.ignore);
+
+    const listOAuthGrants: PealBetterAuthShape["listOAuthGrants"] = (owner) =>
+      Effect.tryPromise({
+        catch: (err) =>
+          new EnterpriseAuthError({ reason: `Failed to list connected apps: ${String(err)}` }),
+        try: async () => listStoredOAuthGrants((await auth.$context).adapter, store, owner),
+      });
+
+    const revokeOAuthGrant: PealBetterAuthShape["revokeOAuthGrant"] = (grantId, owner) =>
+      Effect.tryPromise({
+        catch: (err) =>
+          new EnterpriseAuthError({ reason: `Failed to revoke app access: ${String(err)}` }),
+        try: async () => revokeStoredOAuthGrant((await auth.$context).adapter, grantId, owner),
+      });
+
+    const emailOf: PealBetterAuthShape["emailOf"] = (userId) =>
+      Effect.tryPromise({
+        catch: (err) =>
+          new EnterpriseAuthError({ reason: `Failed to look up an account: ${String(err)}` }),
+        try: async () =>
+          (await (await auth.$context).internalAdapter.findUserById(userId))?.email ?? null,
+      });
+
+    const userExists: PealBetterAuthShape["userExists"] = (userId) =>
+      emailOf(userId).pipe(Effect.map((email) => email !== null));
+
+    const deleteMemberOAuthGrants: PealBetterAuthShape["deleteMemberOAuthGrants"] = (
+      workspaceId,
+      userId,
+    ) =>
+      Effect.tryPromise({
+        catch: (err) =>
+          new EnterpriseAuthError({
+            reason: `Failed to delete a member's app access: ${String(err)}`,
+          }),
+        try: async () =>
+          deleteOAuthGrants((await auth.$context).adapter, memberGrantsWhere(workspaceId, userId)),
+      });
 
     const registerSamlProvider: PealBetterAuthShape["registerSamlProvider"] = (input) =>
       Effect.gen(function* () {
@@ -1150,6 +1843,15 @@ export const PealBetterAuthLive: Layer.Layer<
             }),
           try: async () => {
             const ctx = await auth.$context;
+            if (!input.domainVerified) {
+              await ctx.adapter.deleteMany({
+                model: "ssoProvider",
+                where: [{ field: "providerId", value: input.providerId }],
+              });
+
+              return;
+            }
+
             const ownerUser = await ctx.adapter.findOne<{ readonly id: string }>({
               model: "user",
               where: [{ field: "id", value: input.ownerUserId }],
@@ -1217,7 +1919,7 @@ export const PealBetterAuthLive: Layer.Layer<
       expectedToken,
     }) =>
       Effect.gen(function* () {
-        const cleanDomain = domain.trim().toLowerCase().replace(/\.+$/u, "");
+        const cleanDomain = stripTrailingDots(domain.trim().toLowerCase());
         if (cleanDomain.length === 0 || expectedToken.trim().length === 0) {
           return { reason: "Domain and verification token are required.", verified: false };
         }
@@ -1265,16 +1967,26 @@ export const PealBetterAuthLive: Layer.Layer<
         yield* Effect.tryPromise({
           catch: (err) =>
             new EnterpriseAuthError({
-              reason: `Failed to delete Better Auth SSO providers for workspace "${workspaceId}": ${String(err)}`,
+              reason: `Failed to delete Better Auth grants and SSO providers for workspace "${workspaceId}": ${String(err)}`,
             }),
           try: async () => {
             const ctx = await auth.$context;
+            await deleteOAuthGrants(ctx.adapter, [{ field: "referenceId", value: workspaceId }]);
             await ctx.adapter.deleteMany({
               model: "ssoProvider",
               where: [{ field: "organizationId", value: workspaceId }],
             });
           },
         });
+
+        yield* deleteDirectoryData(authAdapter, store, workspaceId).pipe(
+          Effect.mapError(
+            (err) =>
+              new EnterpriseAuthError({
+                reason: `Failed to delete directory data for workspace "${workspaceId}": ${err.reason}`,
+              }),
+          ),
+        );
       });
 
     const deleteWorkspaceAuthData: PealBetterAuthShape["deleteWorkspaceAuthData"] = (workspaceId) =>
@@ -1357,6 +2069,45 @@ export const PealBetterAuthLive: Layer.Layer<
         return expMs === null || expMs > nowMs;
       });
 
+    /**
+     * Accepts a validly signed or stored token only while its session, client, and grant stand,
+     * and limits it to the grant's workspace and scopes.
+     */
+    const resolveGrantedToken = (
+      key: OAuthGrantKey,
+      token: { readonly scopes: readonly string[]; readonly sessionId: string | null | undefined },
+      nowMs: number,
+    ): Effect.Effect<OAuthIntrospectionOutcome> =>
+      Effect.gen(function* () {
+        const [sessionOk, clientCheck, grant] = yield* Effect.all(
+          [
+            verifySessionNotExpired(token.sessionId, nowMs),
+            checkClientActiveAndWorkspace(key.clientId),
+            Effect.tryPromise({
+              catch: () => null,
+              try: async () => findOAuthGrant((await auth.$context).adapter, key),
+            }).pipe(Effect.orElseSucceed(() => null)),
+          ],
+          { concurrency: 3 },
+        );
+        if (
+          !sessionOk ||
+          !clientCheck.allowed ||
+          grant === null ||
+          (clientCheck.workspaceId !== undefined && clientCheck.workspaceId !== grant.workspaceId)
+        ) {
+          return { active: false, scopes: [] };
+        }
+
+        return {
+          active: true,
+          clientId: key.clientId,
+          scopes: token.scopes.filter((scope) => grant.scopes.includes(scope)),
+          userId: key.userId,
+          workspaceId: grant.workspaceId,
+        };
+      });
+
     const verifyOAuthBearer: PealBetterAuthShape["verifyOAuthBearer"] = (token) =>
       Effect.gen(function* () {
         const nowMs = yield* Clock.currentTimeMillis;
@@ -1383,36 +2134,16 @@ export const PealBetterAuthLive: Layer.Layer<
           }
 
           const claims = decodedClaims.value;
-          const userId = claims.sub !== undefined && claims.sub.length > 0 ? claims.sub : undefined;
-          const rawClientId = claims.azp ?? claims.client_id;
-          const sid = claims.sid;
-
-          if (userId === undefined || rawClientId === undefined || rawClientId.length === 0) {
+          const key = jwtGrantKey(claims);
+          if (key.userId.length === 0 || key.clientId.length === 0) {
             return { active: false, scopes: [] };
           }
 
-          const [sessionOk, clientCheck] = yield* Effect.all(
-            [verifySessionNotExpired(sid, nowMs), checkClientActiveAndWorkspace(rawClientId)],
-            { concurrency: 2 },
+          return yield* resolveGrantedToken(
+            key,
+            { scopes: splitScopes(claims.scope ?? ""), sessionId: claims.sid },
+            nowMs,
           );
-          if (!sessionOk || !clientCheck.allowed) {
-            return { active: false, scopes: [] };
-          }
-
-          const scopes =
-            claims.scope !== undefined
-              ? claims.scope.split(/\s+/u).filter((entry) => entry.length > 0)
-              : [];
-
-          return {
-            active: true,
-            clientId: rawClientId,
-            scopes,
-            userId,
-            ...(clientCheck.workspaceId !== undefined
-              ? { workspaceId: clientCheck.workspaceId }
-              : {}),
-          };
         }
 
         // 2. Verify opaque OAuth access tokens (Better Auth stores SHA-256 base64url unpadded hashes)
@@ -1484,53 +2215,52 @@ export const PealBetterAuthLive: Layer.Layer<
           return { active: false, scopes: [] };
         }
 
-        const [sessionOk, clientCheck] = yield* Effect.all(
-          [verifySessionNotExpired(row.sessionId, nowMs), checkClientActiveAndWorkspace(clientId)],
-          { concurrency: 2 },
+        return yield* resolveGrantedToken(
+          {
+            clientId,
+            issuedAtMs: toMs(row.createdAt),
+            userId,
+            workspaceId: row.referenceId,
+          },
+          { scopes: splitScopes(row.scopes ?? []), sessionId: row.sessionId },
+          nowMs,
         );
-        if (!sessionOk || !clientCheck.allowed) {
-          return { active: false, scopes: [] };
-        }
-
-        let scopes: readonly string[] = [];
-        if (Schema.is(Schema.String)(row.scopes)) {
-          scopes = row.scopes.split(/\s+/u).filter((entry) => entry.length > 0);
-        } else if (row.scopes !== undefined && row.scopes !== null) {
-          scopes = row.scopes;
-        }
-
-        return {
-          active: true,
-          clientId,
-          scopes,
-          userId,
-          ...(clientCheck.workspaceId !== undefined
-            ? { workspaceId: clientCheck.workspaceId }
-            : {}),
-        };
       });
 
     const deleteUserSemaphore = Semaphore.makeUnsafe(1);
-    const deleteUserServices = yield* Effect.context<never>();
-    const runDeleteUserPromise = Effect.runPromiseWith(deleteUserServices);
+    const requestServices = yield* Effect.context<never>();
+    const runRequestPromise = Effect.runPromiseWith(requestServices);
 
-    const isDeleteUserRequest = (request: Request): boolean => {
-      if (request.method !== "POST") {
-        return false;
-      }
+    const requestPath = (request: Request): string => {
       try {
-        const pathname = stripTrailingSlashes(
+        return stripTrailingSlashes(
           new URL(request.url, config.apiUrl).pathname.replace(/\/+/gu, "/"),
         ).toLowerCase();
-
-        return pathname.endsWith("/delete-user");
       } catch {
-        return false;
+        return "";
       }
     };
 
+    const isDeleteUserRequest = (request: Request): boolean =>
+      request.method === "POST" && requestPath(request).endsWith("/delete-user");
+
+    const directoryWrites = Semaphore.makeUnsafe(DIRECTORY_WRITE_LIMIT);
+    const isDirectoryWrite = (request: Request): boolean =>
+      request.method !== "GET" && requestPath(request).includes("/scim/");
+
+    const ssoCallbacks = Semaphore.makeUnsafe(SSO_CALLBACK_LIMIT);
+    const isSsoCallback = (request: Request): boolean => requestPath(request).includes("/sso/");
+
+    const limitFor = (request: Request): Semaphore.Semaphore | null => {
+      if (isDirectoryWrite(request)) {
+        return directoryWrites;
+      }
+
+      return isSsoCallback(request) ? ssoCallbacks : null;
+    };
+
     const runSerializedDeleteUser = (request: Request): Promise<Response> =>
-      runDeleteUserPromise(
+      runRequestPromise(
         deleteUserSemaphore.withPermits(1)(
           Option.isNone(maybeSql)
             ? Effect.promise(() => auth.handler(request))
@@ -1571,17 +2301,35 @@ export const PealBetterAuthLive: Layer.Layer<
     return {
       auth,
       authServerMetadata,
+      bindDirectoryMembers: (members) => {
+        boundDirectoryMembers = members;
+      },
+      deleteMemberOAuthGrants,
       deleteWorkspaceAuthData,
       deleteWorkspaceAuthDataStrict,
       disableSamlProvider,
+      emailOf,
       getSession,
-      handler: (request) =>
-        isDeleteUserRequest(request) ? runSerializedDeleteUser(request) : auth.handler(request),
+      handler: (request) => {
+        if (isDeleteUserRequest(request)) {
+          return runSerializedDeleteUser(request);
+        }
+
+        const limit = limitFor(request);
+
+        return limit === null
+          ? auth.handler(request)
+          : runRequestPromise(limit.withPermits(1)(Effect.promise(() => auth.handler(request))));
+      },
+      listDirectoryMembers,
+      listOAuthGrants,
       openIdConfigMetadata,
       registerOAuthApp,
       registerSamlProvider,
       revokeOAuthClient,
       revokeOAuthClientStrict,
+      revokeOAuthGrant,
+      userExists,
       verifyOAuthBearer,
       verifySamlDomainDns,
     };

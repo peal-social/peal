@@ -8,25 +8,19 @@ import * as Stripe from "@alchemy.run/stripe";
 import { assert, describe, it } from "@effect/vitest";
 import * as Alchemy from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
-import { AlchemyContextLive } from "alchemy/AlchemyContext";
-import { ArtifactStore, createArtifactStore } from "alchemy/Artifacts";
 import { AuthProvidersLive } from "alchemy/Auth";
-import { CredentialsStoreLive } from "alchemy/Auth/Credentials";
-import { ProfileStoreLive } from "alchemy/Auth/Profile";
 import * as Drift from "alchemy/Drift";
-import * as Interaction from "alchemy/Interaction";
 import * as Output from "alchemy/Output";
 import { Stack } from "alchemy/Stack";
-import { Stage } from "alchemy/Stage";
 import { PlatformServices } from "alchemy/Util/PlatformServices";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import AppStackDefault, { AppStack, appStackProgram } from "../src/app.stack.ts";
 import GlobalStackDefault, { GlobalStack, globalStackProgram } from "../src/global.stack.ts";
 import {
@@ -60,32 +54,7 @@ import UptimeStackDefault, {
   UptimeStack,
   uptimeStackProgram,
 } from "../src/uptime.stack.ts";
-
-const makeTestHarness = (stage: string, env: Record<string, string>) => {
-  const base = Layer.mergeAll(
-    PlatformServices,
-    FetchHttpClient.layer,
-    Layer.succeed(Stage, stage),
-    ConfigProvider.layer(ConfigProvider.fromUnknown(env)),
-    Layer.succeed(ArtifactStore, createArtifactStore()),
-    Interaction.layerNonInteractive(),
-  );
-
-  return Layer.mergeAll(AlchemyContextLive, ProfileStoreLive, CredentialsStoreLive).pipe(
-    Layer.provideMerge(base),
-  );
-};
-
-const readProp = (
-  resources: Record<string, Alchemy.ResourceLike>,
-  logicalId: string,
-  key: string,
-): unknown => {
-  const rawProps: unknown = resources[logicalId]?.Props;
-  assert.isTrue(Predicate.isObject(rawProps), `Expected object Props for ${logicalId}`);
-
-  return Predicate.isObject(rawProps) ? rawProps[key] : undefined;
-};
+import { makeTestHarness, readProp, STAGE_SECRETS } from "./support/harness.ts";
 
 const upstreamResourceIds = <const A>(value: A): readonly string[] => {
   const resolved: unknown = Output.resolveUpstream(value);
@@ -319,7 +288,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
     }
   });
 
-  it("enforces fail-closed secrets and remote Docker SSH host in prod while allowing dev defaults", () => {
+  it("enforces fail-closed secrets in every stage and a remote Docker SSH host in prod", () => {
     const emptyProvider = ConfigProvider.fromUnknown({});
     const placeholderProvider = ConfigProvider.fromUnknown({
       BETTER_AUTH_SECRET: "dev-only-better-auth-secret-replace-in-production",
@@ -339,8 +308,6 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
 
     const missingProdSecret = Effect.runSyncExit(
       resolveStageSecret({
-        devDefault: "dev-fallback",
-        isProd: true,
         name: "BETTER_AUTH_SECRET",
       }).parse(emptyProvider),
     );
@@ -348,8 +315,6 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
 
     const placeholderProdSecret = Effect.runSyncExit(
       resolveStageSecret({
-        devDefault: "dev-fallback",
-        isProd: true,
         name: "BETTER_AUTH_SECRET",
       }).parse(placeholderProvider),
     );
@@ -357,8 +322,6 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
 
     const weakPgPassword = Effect.runSyncExit(
       resolveStageSecret({
-        devDefault: "dev-fallback",
-        isProd: true,
         name: "PEAL_POSTGRES_PASSWORD",
       }).parse(placeholderProvider),
     );
@@ -366,21 +329,10 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
 
     const validSecret = Effect.runSync(
       resolveStageSecret({
-        devDefault: "dev-fallback",
-        isProd: true,
         name: "BETTER_AUTH_SECRET",
       }).parse(validProdProvider),
     );
     assert.equal(Redacted.value(validSecret), "prod-secret-9f8e7d6c5b4a32109f8e7d6c5b4a3210");
-
-    const devSecret = Effect.runSync(
-      resolveStageSecret({
-        devDefault: "dev-fallback",
-        isProd: false,
-        name: "BETTER_AUTH_SECRET",
-      }).parse(emptyProvider),
-    );
-    assert.equal(Redacted.value(devSecret), "dev-fallback");
 
     const missingProdHost = Effect.runSyncExit(resolveDockerSshEndpoint(true).parse(emptyProvider));
     assert.isTrue(Exit.isFailure(missingProdHost));
@@ -612,9 +564,9 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           appStackProgram,
         );
 
-        // Non-prod stage evaluates with dev defaults and omits account-global Stripe.TaxSettings
+        // Non-prod stage evaluates with its own secrets and omits account-global Stripe.TaxSettings
         const devCompiled = yield* testAppStack.pipe(
-          Effect.provide(makeTestHarness("staging", {})),
+          Effect.provide(makeTestHarness("staging", STAGE_SECRETS)),
           Effect.scoped,
         );
 
@@ -637,7 +589,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         assert.isFalse(devIds.includes("PealPublishDlq"));
         assertValidStripeBillingPortals("staging", devCompiled.resources);
 
-        // Local staging defaults must not collide with ServerConfig's rejected dev placeholders
+        // Staging must not collide with ServerConfig's rejected dev placeholders
         // and must pin per-stage Axiom datasets so NODE_ENV=production never routes to peal-prod-*.
         const devSrvEnv = readProp(devCompiled.resources, "PealServer", "environment");
         assert.isTrue(Predicate.isObject(devSrvEnv));
@@ -715,6 +667,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           const stagingProdDatasetExit = yield* testAppStack.pipe(
             Effect.provide(
               makeTestHarness("staging", {
+                ...STAGE_SECRETS,
                 AXIOM_TRACES_DATASET: forbiddenDataset,
               }),
             ),
@@ -906,7 +859,19 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
             /^cloudflare\/cloudflared:2026\.2\.0@sha256:[a-f0-9]{64}$/u.test(cfImage),
         );
         const r2Cors = readProp(prodCompiled.resources, "PealMediaBucket", "cors");
-        assert.isTrue(Array.isArray(r2Cors) && r2Cors.length > 0);
+        const uploadRules = Schema.decodeUnknownSync(
+          Schema.Array(
+            Schema.Struct({
+              allowedHeaders: Schema.Array(Schema.String),
+              allowedMethods: Schema.Array(Schema.String),
+            }),
+          ),
+        )(r2Cors).filter((rule) => rule.allowedMethods.includes("PUT"));
+        // The browser asks the bucket about each of these before it sends a file.
+        assert.includeMembers(
+          uploadRules.flatMap((rule) => rule.allowedHeaders),
+          ["content-type", "content-length", "if-none-match"],
+        );
 
         const srvEnv = readProp(prodCompiled.resources, "PealServer", "environment");
         assert.isTrue(Predicate.isObject(srvEnv));
@@ -1019,6 +984,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         const stateWiredCompiled = yield* stackWithTelemetryState.pipe(
           Effect.provide(
             makeTestHarness("staging", {
+              ...STAGE_SECRETS,
               AXIOM_API_TOKEN: "xaat-should-not-win-over-stack",
               AXIOM_OTLP_ENDPOINT: "https://override.peal.example",
             }),
@@ -1964,7 +1930,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
 
         // 1. Without PEAL_BACKUP_ENCRYPTION_KEY: zero backup resources in staging and prod
         for (const [stage, env] of [
-          ["staging", {}],
+          ["staging", STAGE_SECRETS],
           ["prod", prodBaseEnv],
         ] as const) {
           const compiled = yield* testAppStack.pipe(
@@ -2012,6 +1978,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         const stagingEnabled = yield* testAppStack.pipe(
           Effect.provide(
             makeTestHarness("staging", {
+              ...STAGE_SECRETS,
               PEAL_BACKUP_ENCRYPTION_KEY: validBackupKey,
             }),
           ),

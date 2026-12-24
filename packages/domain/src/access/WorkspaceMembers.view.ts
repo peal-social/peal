@@ -7,7 +7,12 @@ import * as Schema from "effect/Schema";
 import { requireWorkspaceAccess } from "../shared/Authorization.ts";
 import { Forbidden } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
-import { PendingInvitation, Workspace } from "./Workspace.aggregate.ts";
+import {
+  PendingInvitation,
+  removeInvitation,
+  removeInvitations,
+  Workspace,
+} from "./Workspace.aggregate.ts";
 import { WorkspaceName, WorkspaceSlug } from "./Workspace.command.ts";
 
 export const WorkspaceMembersViewState = Schema.Struct({
@@ -20,25 +25,34 @@ export const WorkspaceMembersViewState = Schema.Struct({
 });
 
 export class WorkspaceMembers extends Domain.View("WorkspaceMembers", {
+  events: [],
   evolve: {
     InvitationAccepted: (view, event) => ({
       ...view,
-      invitations: Record.remove(view.invitations, event.invitationId),
+      invitations: removeInvitations(
+        removeInvitation(view.invitations, event.invitationId),
+        event.withdrawnInvitationIds,
+      ),
       members: { ...view.members, [event.userId]: event.role },
     }),
     InvitationRevoked: (view, event) => ({
       ...view,
-      invitations: Record.remove(view.invitations, event.invitationId),
+      invitations: removeInvitation(view.invitations, event.invitationId),
     }),
-    MemberInvited: (view, event) => ({
+    MemberInvited: (view, event, { at }) => ({
       ...view,
       invitations: {
         ...view.invitations,
-        [event.invitationId]: { email: event.email, role: event.role },
+        [event.invitationId]: { email: event.email, invitedAt: at, role: event.role },
       },
+    }),
+    MemberProvisioned: (view, event) => ({
+      ...view,
+      members: { ...view.members, [event.userId]: event.role },
     }),
     MemberRemoved: (view, event) => ({
       ...view,
+      invitations: removeInvitations(view.invitations, event.withdrawnInvitationIds),
       members: Record.remove(view.members, event.userId),
     }),
     MemberRoleChanged: (view, event) => ({

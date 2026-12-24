@@ -202,6 +202,7 @@ const seedAllPlatformTables = (
         budgetDeltaPct: 10,
         createdAt: "2026-12-20T00:00:00.000Z",
         currency: "COP",
+        currentDailyBudgetMinorUnits: null,
         currentValue: "4000000000",
         field: "daily_budget",
         id: `acs_${tag}`,
@@ -209,7 +210,9 @@ const seedAllPlatformTables = (
         learningPhaseWarning: false,
         network: "meta",
         proposedBy: "usr_agent",
+        proposedByCredentialId: null,
         proposedByKind: "agent",
+        proposedDailyBudgetMinorUnits: null,
         proposedValue: "4500000000",
         rationale: "Synthetic COP budget test",
         status: "pendingApproval",
@@ -453,7 +456,8 @@ describe("DB regressions: complete workspace erasure, BIGINT ad money columns, a
           const inTxDeletes = txSlice
             .slice(beginIdx + 1, commitIdx)
             .filter((q) => q.sql.startsWith("DELETE FROM "));
-          expect(inTxDeletes).toHaveLength(27);
+          // 27 tables of workspace data, and the bookkeeping of its sync and its turns.
+          expect(inTxDeletes).toHaveLength(29);
 
           for (const table of PLATFORM_TABLES) {
             const match = inTxDeletes.find((q) =>
@@ -598,6 +602,7 @@ describe("DB regressions: complete workspace erasure, BIGINT ad money columns, a
             budgetDeltaPct: 12.5,
             createdAt: "2026-12-20T00:00:00.000Z",
             currency: "IDR",
+            currentDailyBudgetMinorUnits: null,
             currentValue: "4000000000",
             field: "daily_budget",
             id: "acs_idr_1",
@@ -605,7 +610,9 @@ describe("DB regressions: complete workspace erasure, BIGINT ad money columns, a
             learningPhaseWarning: false,
             network: "meta",
             proposedBy: "usr_agent",
+            proposedByCredentialId: null,
             proposedByKind: "agent",
+            proposedDailyBudgetMinorUnits: null,
             proposedValue: "4500000000",
             rationale: "IDR scale test",
             status: "pendingApproval",
@@ -1072,11 +1079,11 @@ describe("DB regressions: complete workspace erasure, BIGINT ad money columns, a
           ),
         );
         expect(Exit.isFailure(directFailExit)).toBe(true);
-        const strayJob = yield* baseOp.getJob("erase_ws_fail_direct");
+        const strayJob = yield* baseOp.getJob("erase:ws_fail_direct");
         expect(strayJob).toBeNull();
 
         // 3. When PlatformStore.deleteWorkspaceData fails under leased runErasureOnce,
-        //    a durable continuation job `erase_<wsId>` is enqueued with actorUserId preserved.
+        //    the durable continuation job stays, with actorUserId preserved.
         const retryCheck = yield* Effect.gen(function* () {
           const op = yield* OperationalStore;
           yield* op.enqueueJob({
@@ -1094,7 +1101,7 @@ describe("DB regressions: complete workspace erasure, BIGINT ad money columns, a
           });
 
           const summary = yield* runErasureOnce(5);
-          const retryJob = yield* op.getJob("erase_ws_fail_leased");
+          const retryJob = yield* op.getJob("job_erase_platform_fail:c1");
 
           return { retryJob, summary };
         }).pipe(
@@ -1102,7 +1109,7 @@ describe("DB regressions: complete workspace erasure, BIGINT ad money columns, a
         );
 
         expect(retryCheck.summary.failedErasures).toBe(1);
-        expect(retryCheck.retryJob).not.toBeNull();
+        expect(retryCheck.retryJob?.status).toBe("pending");
         expect(retryCheck.retryJob?.payloadJson).toContain('"actorUserId":"usr_leased_actor"');
       }).pipe(Effect.provide([OperationalStoreMemory, PlatformStoreMemory])),
   );

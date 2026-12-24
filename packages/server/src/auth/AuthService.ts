@@ -1,4 +1,11 @@
-import type { Actor, MemberEntitlements } from "@peal/domain";
+import type {
+  Actor,
+  MediaLibrary,
+  MemberDirectory,
+  MemberEntitlements,
+  ShareLinkIssuer,
+  StoredMedia,
+} from "@peal/domain";
 import {
   CurrentActor,
   NotSignedIn,
@@ -12,16 +19,19 @@ import {
 } from "@peal/domain";
 import { remainingDaysInUtcMonth } from "@peal/shared/Ads";
 import { ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
-import { entitlementsFor, socialAccountLimit } from "@peal/shared/Pricing";
 import * as Clock from "effect/Clock";
+import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
-import * as Result from "effect/Result";
+import * as RpcSchema from "effect/rpc/RpcSchema";
+import { workspaceAccountLimit } from "../billing/AccountLimit.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import type { WorkspaceBillingSnapshot } from "../db/OperationalStore.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
@@ -30,8 +40,12 @@ import {
   bindDomainSyncServices,
   runSessionDomainSync,
 } from "../http/DomainSync.ts";
+import { ShareLinkIssuerLive } from "../http/ShareLinks.ts";
 import { Mailer } from "../mail/Mailer.ts";
+import { MediaLibraryLive } from "../media/MediaLibraryLive.ts";
+import { StoredMediaLive } from "../media/StoredMediaLive.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
+import { AfterCommit } from "../runtime/CommandGuard.ts";
 import { isApiScope, timingSafeEqualString } from "../shared/ServerHelpers.ts";
 import type {
   ApiKeyRecord,
@@ -40,8 +54,9 @@ import type {
   SessionRecord,
   VisitorTokenRecord,
 } from "./AuthContext.ts";
-import { AuthService, RequestAuthMemo } from "./AuthContext.ts";
+import { AuthService, RequestAuthMemo, resolveOncePerTurn } from "./AuthContext.ts";
 import { PealBetterAuth } from "./EnterpriseAuth.ts";
+import { MemberDirectoryLive } from "./MemberDirectoryLive.ts";
 import { TokenVault } from "./TokenVault.ts";
 
 export {
@@ -53,9 +68,6 @@ export {
   type SessionRecord,
   type VisitorTokenRecord,
 };
-
-const authMemoKey = (headers: Headers.Headers): string =>
-  `${headers["x-peal-internal-system-token"] ?? ""}\0${headers["x-peal-internal-system-name"] ?? ""}\0${headers["authorization"] ?? ""}\0${headers["x-peal-workspace-id"] ?? ""}\0${headers["x-peal-review-token"] ?? ""}\0${headers["x-peal-connect-token"] ?? ""}\0${headers["cookie"] ?? ""}`;
 
 const API_KEY_TOUCH_INTERVAL_MS = 60_000;
 const MAX_API_KEY_TOUCH_TRACKED = 2048;
@@ -333,22 +345,10 @@ export const AuthServiceLive: Layer.Layer<AuthService, never, OperationalStore |
       const buildEntitlements = (
         billing: WorkspaceBillingSnapshot | null,
         activeSocialAccountCount: number,
-      ): MemberEntitlements => {
-        const billingEnabled = billing?.billingEnabled ?? defaultBillingEnabled;
-        const tier = billing?.tier ?? (billingEnabled ? "free" : "selfHosted");
-        const limits = entitlementsFor(tier, billingEnabled);
-
-        return {
-          activeSocialAccountCount,
-          adsWriteApprovalEnabled: limits.adsWriteApprovalEnabled,
-          clientConnectLinksIncluded: limits.clientConnectLinksIncluded,
-          maxSocialAccounts: socialAccountLimit({
-            billingEnabled,
-            freeAllowanceTaken: billing?.freeAllowanceTaken,
-            tier,
-          }),
-        };
-      };
+      ): MemberEntitlements => ({
+        activeSocialAccountCount,
+        maxSocialAccounts: workspaceAccountLimit(billing, defaultBillingEnabled),
+      });
 
       const attachEntitlements = (
         actor: Extract<Actor, { readonly _tag: "Member" }>,
@@ -481,7 +481,12 @@ export const AuthServiceLive: Layer.Layer<AuthService, never, OperationalStore |
 
             const oauth = yield* betterAuthService.verifyOAuthBearer(token);
 
-            if (oauth.active && oauth.userId !== undefined && oauth.clientId !== undefined) {
+            if (
+              oauth.active &&
+              oauth.userId !== undefined &&
+              oauth.clientId !== undefined &&
+              oauth.workspaceId !== undefined
+            ) {
               const apiScopes = oauth.scopes.filter(isApiScope);
 
               // Never inflate OIDC-only scopes (e.g. ["openid"]) to workspace:read!
@@ -489,10 +494,8 @@ export const AuthServiceLive: Layer.Layer<AuthService, never, OperationalStore |
                 return yield* new NotSignedIn();
               }
 
-              // Enforce workspace binding when the OAuth app belongs to a specific workspace.
-              const effectiveWorkspaceId = oauth.workspaceId ?? requestedWorkspaceId;
+              // The user picked this workspace at consent. A header can't move the token to another.
               if (
-                oauth.workspaceId !== undefined &&
                 requestedWorkspaceId !== undefined &&
                 requestedWorkspaceId.trim().length > 0 &&
                 requestedWorkspaceId.trim() !== oauth.workspaceId
@@ -501,7 +504,7 @@ export const AuthServiceLive: Layer.Layer<AuthService, never, OperationalStore |
               }
 
               const memberCtx = yield* store
-                .resolveMemberAuthContext(oauth.userId, effectiveWorkspaceId)
+                .resolveMemberAuthContext(oauth.userId, oauth.workspaceId)
                 .pipe(Effect.orElseSucceed(() => null));
 
               // Never escalate an OAuth bearer token to a human Person actor!
@@ -579,7 +582,7 @@ export const AuthServiceLive: Layer.Layer<AuthService, never, OperationalStore |
                 WorkspaceId.make(memberCtx.membership.workspaceId),
                 UserId.make(sessionResult.userId),
                 memberCtx.membership.role,
-                sessionResult.twoFactorEnabled || memberCtx.membership.mfaEnabled,
+                sessionResult.secondFactorVerified,
                 {
                   email: sessionResult.email,
                   emailVerified: sessionResult.emailVerified,
@@ -590,57 +593,61 @@ export const AuthServiceLive: Layer.Layer<AuthService, never, OperationalStore |
             );
           }
 
-          return person(UserId.make(sessionResult.userId), sessionResult.twoFactorEnabled, {
+          return person(UserId.make(sessionResult.userId), sessionResult.secondFactorVerified, {
             email: sessionResult.email,
             emailVerified: sessionResult.emailVerified,
           });
         },
       );
 
-      const resolveHeaders: AuthServiceShape["resolveHeaders"] = Effect.fn(function* (headers) {
-        const memo = yield* RequestAuthMemo;
-        if (memo === undefined) {
-          return yield* resolveHeadersUncached(headers);
-        }
-
-        const key = authMemoKey(headers);
-        const cached = memo.get(key);
-        if (cached !== undefined) {
-          if (Result.isSuccess(cached)) {
-            return cached.success;
-          }
-
-          return yield* cached.failure;
-        }
-
-        const outcome = yield* resolveHeadersUncached(headers).pipe(Effect.result);
-        memo.set(key, outcome);
-
-        if (Result.isSuccess(outcome)) {
-          return outcome.success;
-        }
-
-        return yield* outcome.failure;
-      });
-
       return {
         ...memory,
         registerApiKey,
-        resolveHeaders,
+        resolveHeaders: resolveOncePerTurn(resolveHeadersUncached),
         revokeApiKey,
       };
     }),
   );
 
+/** How long a live read keeps going before its credential is checked again. */
+export const LiveReadRecheckInterval = Context.Reference<Duration.Duration>(
+  "Peal/LiveReadRecheckInterval",
+  { defaultValue: () => Duration.seconds(10) },
+);
+
+/** What a live read's access rests on: who is asking, where, and with which rights. */
+const accessOf = (actor: Actor): string =>
+  Match.value(actor).pipe(
+    Match.tag("Member", ({ role, userId, via, workspaceId }) => {
+      const scopes = via._tag === "Session" ? [] : via.scopes.toSorted();
+
+      return ["Member", workspaceId, userId, role, via._tag, ...scopes].join("\0");
+    }),
+    Match.tag("Person", ({ userId }) => `Person\0${userId}`),
+    Match.tag("Visitor", ({ tokenDigest }) => `Visitor\0${tokenDigest}`),
+    Match.tag("System", ({ name }) => `System\0${name}`),
+    Match.exhaustive,
+  );
+
 /**
  * `@alchemy.run/domain` `Session` RPC middleware backed by `AuthService`.
- * Runs verified post-commit `DomainSync` side effects immediately after a domain command succeeds,
+ * Runs verified post-commit `DomainSync` side effects as soon as a domain command is committed,
  * covering `/rpc`, `/v1/*`, `/api/mcp`, and direct in-process `PealApi.Client` calls.
+ * Comes with `StoredMedia`, which keeps posts from naming files that aren't uploaded, with
+ * `MediaLibrary`, which tells whether a workspace has the file it deletes, with
+ * `ShareLinkIssuer`, which makes the tokens of review and connect links, and with
+ * `MemberDirectory`, which tells a workspace the address of the member it removes.
  */
-export const SessionLive: Layer.Layer<Session, never, AuthService> = Layer.effect(
+export const SessionLive: Layer.Layer<
+  MediaLibrary | MemberDirectory | Session | ShareLinkIssuer | StoredMedia,
+  never,
+  AuthService
+> = Layer.effect(
   Session,
   Effect.gen(function* () {
     const auth = yield* AuthService;
+    const maybeBetterAuth = yield* Effect.serviceOption(PealBetterAuth);
+    const recheckInterval = yield* LiveReadRecheckInterval;
     const maybeConfig = yield* Effect.serviceOption(ServerConfig);
     const maybeStore = yield* Effect.serviceOption(OperationalStore);
     const maybeVault = yield* Effect.serviceOption(TokenVault);
@@ -652,34 +659,61 @@ export const SessionLive: Layer.Layer<Session, never, AuthService> = Layer.effec
     const maybePublicHttp = yield* Effect.serviceOption(PublicHttp);
     const publicHttp = Option.getOrUndefined(maybePublicHttp);
 
+    /**
+     * A live read is authorized once, when it opens, so its credential is resolved again at an
+     * interval. The read ends when the credential stops working or the caller's rights changed;
+     * a caller who still has access opens a new one under its current rights.
+     */
+    const failWhenAccessChanges = (
+      headers: Headers.Headers,
+      opened: Actor,
+    ): Effect.Effect<never, NotSignedIn> =>
+      auth.resolveHeaders(headers).pipe(
+        // The request's memo holds the answer from when the read opened.
+        Effect.provideService(RequestAuthMemo, undefined),
+        Effect.filterOrFail(
+          (current) => accessOf(current) === accessOf(opened),
+          () => new NotSignedIn(),
+        ),
+        Effect.delay(recheckInterval),
+        Effect.forever,
+      );
+
     const middleware: Session["Service"] = (effect, options) =>
       Effect.gen(function* () {
         const actor = yield* auth.resolveHeaders(options.headers);
         const commandName = options.rpc._tag;
 
-        if (!SYNCED_DOMAIN_COMMANDS.has(commandName)) {
-          return yield* Effect.provideService(effect, CurrentActor, actor);
+        if (RpcSchema.isStreamSchema(options.rpc.successSchema)) {
+          return yield* Effect.provideService(effect, CurrentActor, actor).pipe(
+            Effect.raceFirst(failWhenAccessChanges(options.headers, actor)),
+          );
         }
 
-        return yield* Effect.uninterruptible(
-          Effect.gen(function* () {
-            const result = yield* Effect.provideService(effect, CurrentActor, actor);
+        if (!SYNCED_DOMAIN_COMMANDS.has(commandName)) {
+          // A call made while another command is synced must not sync that one again.
+          return yield* Effect.provideService(effect, CurrentActor, actor).pipe(
+            Effect.provideService(AfterCommit, () => Effect.void),
+          );
+        }
 
-            yield* runSessionDomainSync({
+        return yield* Effect.provideService(effect, CurrentActor, actor).pipe(
+          Effect.provideService(AfterCommit, (receipt) =>
+            runSessionDomainSync({
               actor,
               commandName,
               headers: options.headers,
               payload: options.payload,
-              result,
+              result: receipt,
               session: middleware,
-            }).pipe(Effect.provideService(AuthService, auth));
-
-            return result;
-          }),
+            }).pipe(Effect.provideService(AuthService, auth)),
+          ),
+          Effect.uninterruptible,
         );
       });
 
     bindDomainSyncServices(middleware, {
+      betterAuth: Option.getOrUndefined(maybeBetterAuth),
       config,
       mailer,
       publicHttp,
@@ -689,4 +723,8 @@ export const SessionLive: Layer.Layer<Session, never, AuthService> = Layer.effec
 
     return middleware;
   }),
+).pipe(
+  Layer.merge(
+    Layer.mergeAll(MediaLibraryLive, MemberDirectoryLive, ShareLinkIssuerLive, StoredMediaLive),
+  ),
 );

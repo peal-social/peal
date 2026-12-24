@@ -47,6 +47,7 @@ import { PublishDispatcher } from "../src/publishing/PublishDispatcher.external.
 import { humanMember, system, visitor } from "../src/shared/Actor.ts";
 import { CurrentActor } from "../src/shared/CurrentActor.context.ts";
 import { Forbidden } from "../src/shared/Rejections.ts";
+import { IssuedShareLink } from "../src/shared/ShareLink.ts";
 
 const NoopPublishDispatcher = PublishDispatcher.toLayer(
   Effect.succeed({
@@ -253,20 +254,23 @@ describe("Accounts model", () => {
       const linkRef = ConnectLink.ref(linkId);
       const link2Id = ConnectLinkId.make("cl_2");
       const link2Ref = ConnectLink.ref(link2Id);
+      const freeLinkId = ConnectLinkId.make("cl_free");
+      const freeExpiresAt = DateTime.makeUnsafe("2026-12-28T00:00:00Z");
       const expiresAt = DateTime.makeUnsafe("2026-12-20T00:00:00Z");
 
       return story(
         Story.clock("2026-12-15T12:00:00Z"),
         Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.provide(IssuedShareLink, { digest: "digest_good_1" }),
         Story.when(
           new CreateConnectLink({
-            allowedAdNetworks: ["meta"],
-            allowedPlatforms: ["instagram", "facebook"],
+            allowedAdNetworks: ["meta", "meta"],
+            // Each network is kept once, however often the request names it.
+            allowedPlatforms: ["instagram", "facebook", "instagram"],
             connectLinkId: linkId,
             expiresAt,
             label: "Client Onboarding",
             maxUses: 1,
-            tokenDigest: Redacted.make("digest_good_1"),
             workspaceId: wsId,
           }),
         ),
@@ -319,6 +323,7 @@ describe("Accounts model", () => {
         ),
         Story.rejected(new ConnectLinkExhausted()),
         Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.provide(IssuedShareLink, { digest: "digest_good_2" }),
         Story.when(
           new CreateConnectLink({
             allowedAdNetworks: ["google"],
@@ -327,7 +332,6 @@ describe("Accounts model", () => {
             expiresAt,
             label: "Expiring Link",
             maxUses: 3,
-            tokenDigest: Redacted.make("digest_good_2"),
             workspaceId: wsId,
           }),
         ),
@@ -358,35 +362,42 @@ describe("Accounts model", () => {
         Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
         Story.when(new RevokeConnectLink({ connectLinkId: link2Id, workspaceId: wsId })),
         Story.then(link2Ref, new ConnectLinkRevoked({ connectLinkId: link2Id, workspaceId: wsId })),
-        // Free-tier plan entitlements block creating client connect links and exceeding 3 social accounts
+        // The Free plan includes client connect links, and stops at 3 social accounts
         Story.provide(
           CurrentActor,
           humanMember(wsId, ownerId, "owner", false, {
             entitlements: {
               activeSocialAccountCount: 3,
-              adsWriteApprovalEnabled: false,
-              clientConnectLinksIncluded: false,
               maxSocialAccounts: 3,
             },
           }),
         ),
+        Story.provide(IssuedShareLink, { digest: "digest_free" }),
         Story.when(
           new CreateConnectLink({
             allowedAdNetworks: [],
             allowedPlatforms: ["linkedin"],
-            connectLinkId: ConnectLinkId.make("cl_free_blocked"),
-            expiresAt,
-            label: "Blocked on Free",
+            connectLinkId: freeLinkId,
+            expiresAt: freeExpiresAt,
+            label: "Client on Free",
+            maxUses: 1,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          ConnectLink.ref(freeLinkId),
+          new ConnectLinkCreated({
+            allowedAdNetworks: [],
+            allowedPlatforms: ["linkedin"],
+            connectLinkId: freeLinkId,
+            expiresAt: freeExpiresAt,
+            label: "Client on Free",
             maxUses: 1,
             tokenDigest: Redacted.make("digest_free"),
             workspaceId: wsId,
           }),
         ),
-        Story.rejected(
-          new Forbidden({
-            reason: "Client connect links require the Agency plan or higher (or self-hosted mode).",
-          }),
-        ),
+        Story.replied({ connectLinkId: freeLinkId }),
         Story.when(
           new ConnectSocialAccount({
             displayName: "4th Account",
@@ -418,8 +429,6 @@ describe("Accounts model", () => {
         humanMember(wsId, ownerId, "owner", false, {
           entitlements: {
             activeSocialAccountCount,
-            adsWriteApprovalEnabled: false,
-            clientConnectLinksIncluded: false,
             maxSocialAccounts: 3,
           },
         });
@@ -492,14 +501,10 @@ describe("Accounts model", () => {
       const accountRef = SocialAccount.ref(accountId);
       const atQuotaEntitlements = {
         activeSocialAccountCount: 3,
-        adsWriteApprovalEnabled: false,
-        clientConnectLinksIncluded: false,
         maxSocialAccounts: 3,
       };
       const belowQuotaEntitlements = {
         activeSocialAccountCount: 2,
-        adsWriteApprovalEnabled: false,
-        clientConnectLinksIncluded: false,
         maxSocialAccounts: 3,
       };
 

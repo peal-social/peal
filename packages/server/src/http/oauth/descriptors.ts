@@ -180,6 +180,39 @@ const pairCreds = (
     ? { clientId: idOpt.value, clientSecret: Redacted.value(secretOpt.value) }
     : null;
 
+/** Client ID of the X app this server signs people in with, when one is configured. */
+export const configuredXClientId = (config: ServerConfig["Service"]): string | null =>
+  Option.getOrNull(config.xClientId);
+
+/**
+ * Whether X bills this server's own app for calls made with a stored token. The app that issued
+ * the token decides, not the one the workspace saved. An unknown issuer counts as this server's.
+ */
+export const isXTokenBilledToServer = (
+  config: ServerConfig["Service"],
+  oauthClientId: string | null | undefined,
+): boolean =>
+  oauthClientId === null ||
+  oauthClientId === undefined ||
+  oauthClientId === configuredXClientId(config);
+
+/**
+ * The X app that issued a token, which is the only one X accepts for it. Tokens stored before Peal
+ * recorded their app are taken to be the workspace's own.
+ */
+export const resolveIssuingXApp = (
+  config: ServerConfig["Service"],
+  oauthClientId: string | null | undefined,
+  byoXApp: { readonly clientId: string; readonly clientSecret: string } | null,
+): { readonly clientId: string; readonly clientSecret: string } | null => {
+  const platformApp = pairCreds(config.xClientId, config.xClientSecret);
+  if (oauthClientId === null || oauthClientId === undefined) {
+    return byoXApp ?? platformApp;
+  }
+
+  return [platformApp, byoXApp].find((app) => app?.clientId === oauthClientId) ?? null;
+};
+
 export const resolveSocialAppCredentials = (
   config: ServerConfig["Service"],
   platform: SocialPlatform,
@@ -261,11 +294,14 @@ const JwtPayloadExpirySchema = Schema.Struct({
   exp: Schema.Finite,
 });
 
+/** Tokens are a few hundred characters. Anyone can run the server that returns them. */
+const maxBlueskyTokenLength = 8192;
+
 export const BlueskySessionResponseSchema = Schema.Struct({
-  accessJwt: Schema.NonEmptyString,
+  accessJwt: Schema.NonEmptyString.check(Schema.isMaxLength(maxBlueskyTokenLength)),
   did: Schema.NonEmptyString,
   handle: Schema.NonEmptyString,
-  refreshJwt: Schema.optional(Schema.String),
+  refreshJwt: Schema.optional(Schema.String.check(Schema.isMaxLength(maxBlueskyTokenLength))),
 });
 
 export const BlueskySessionRequestJson = Schema.fromJsonString(

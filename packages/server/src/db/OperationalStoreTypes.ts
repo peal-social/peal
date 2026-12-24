@@ -13,7 +13,8 @@ export type ScheduledJobKind =
   | "liveVerification"
   | "webhookDelivery"
   | "erasure"
-  | "userCleanup";
+  | "userCleanup"
+  | "mediaDeletion";
 export type ScheduledJobStatus = "pending" | "running" | "completed" | "failed";
 
 export interface WorkspaceMembershipRecord {
@@ -51,7 +52,10 @@ export interface EncryptedOAuthTokenRecord {
   /** Chosen by an owner to stay active when the plan shrinks. Only `setKeptAccounts` changes it. */
   readonly keepOnDowngrade?: boolean;
   readonly oauthClientId?: string | null;
-  /** Over the plan limit. Only `setTokenPaused` changes it, never a reconnect or a token refresh. */
+  /**
+   * Over the plan limit. Only `setTokenPaused` and `resumeToken` change it, never a reconnect or a
+   * token refresh.
+   */
   readonly paused?: boolean;
   readonly platform: string;
   readonly providerUserId?: string | null;
@@ -62,8 +66,18 @@ export interface EncryptedOAuthTokenRecord {
   readonly xAnalyticsOptIn: boolean;
 }
 
+export interface ConnectedToken {
+  readonly _tag: "Connected";
+  /** Row this connection replaced, or `null` when the account is new to the workspace. */
+  readonly previous: EncryptedOAuthTokenRecord | null;
+  readonly record: EncryptedOAuthTokenRecord;
+}
+
+export type ConnectTokenOutcome = ConnectedToken | { readonly _tag: "LimitReached" };
+
 export interface ScheduledJobRecord {
   readonly attempts: number;
+  /** Tells apart the requests for one job, such as two schedules of a post. Null when it has none. */
   readonly fingerprint: string | null;
   readonly id: string;
   readonly kind: ScheduledJobKind;
@@ -75,6 +89,11 @@ export interface ScheduledJobRecord {
   readonly targetRef: string;
   readonly workspaceId: string;
 }
+
+/** What is recorded when a person removes Peal at Meta: the only link left to their accounts. */
+export type DeauthorizationAuditAction =
+  | "compliance.meta.deauthorized"
+  | "compliance.threads.deauthorized";
 
 export interface AuditEventRecord {
   readonly action: string;
@@ -88,6 +107,12 @@ export interface AuditEventRecord {
   readonly metadataJson: string;
   readonly targetId: string;
   readonly workspaceId: string;
+}
+
+/** One daily counter of outgoing mail and the most it may reach. */
+export interface MailAllowance {
+  readonly key: string;
+  readonly limit: number;
 }
 
 export interface DeveloperLogRecord {
@@ -164,6 +189,8 @@ export interface OAuthConnectStateRecord {
   readonly codeVerifier: string;
   readonly connectTokenHash: string | null;
   readonly expiresAtMs: number;
+  /** Owner who started the flow, or `null` when a connect link or session started it. */
+  readonly initiatedByUserId?: string | null;
   readonly kind: "social" | "ad";
   readonly provider: string;
   readonly redirectAfter: string;
@@ -248,8 +275,35 @@ export class OperationalStoreError extends Schema.TaggedError<
   reason: Schema.String,
 }) {}
 
+/** Limits on how many jobs of one kind run at the same time. */
+export interface JobShare {
+  /** For all workspaces with a Bluesky account on a server Bluesky does not run, together. */
+  readonly independentServers: number;
+  /** For one workspace, or for all the Free workspaces of one person together. */
+  readonly perWorkspace: number;
+}
+
+export const UNLIMITED_JOB_SHARE: JobShare = {
+  independentServers: 2 ** 31 - 1,
+  perWorkspace: 2 ** 31 - 1,
+};
+
 export const DEFAULT_JOB_LEASE_MS = 5 * 60 * 1000;
+export const foreignJobIdError = (jobId: string): OperationalStoreError =>
+  new OperationalStoreError({ reason: `Job "${jobId}" belongs to another workspace` });
+
 export const FINAL_ATTEMPT_LEASE_EXPIRED_ERROR = "Job lease expired on final attempt";
+/**
+ * Jobs that delete someone's data. The request never expires, so a job that used up its attempts
+ * starts a new round of them instead of failing.
+ */
+export const LASTING_JOB_KINDS: readonly ScheduledJobKind[] = [
+  "erasure",
+  "mediaDeletion",
+  "userCleanup",
+];
+/** How long such a job waits before a new round of attempts. */
+export const JOB_ROUND_DELAY_MS = 60 * 60 * 1000;
 
 const StringArrayJson = Schema.fromJsonString(Schema.Array(Schema.String));
 
@@ -263,6 +317,9 @@ export const decodeApiScopes = (raw: string): readonly ApiScope[] =>
   decodeStringArrayOption(raw).filter(isApiScope);
 
 const utf8Encoder = new TextEncoder();
+
+/** Start of the UTC day that holds `nowMs`. */
+export const utcDayStartMs = (nowMs: number): number => nowMs - (nowMs % 86_400_000);
 
 export const sha256Hex = (value: string): Effect.Effect<string> =>
   Effect.promise(async () => {
@@ -349,6 +406,9 @@ export const evaluateUserDeletionSafety = (
   return { blockedWorkspaceIds, survivingOwnersByWorkspace };
 };
 
+/** How long a claim on a connect session lasts if the server stops before settling it. */
+export const CONNECT_SESSION_CLAIM_MS = 5 * 60_000;
+
 export interface OperationalStoreShape {
   // Memberships & RBAC
   readonly checkUserDeletionSafety: (
@@ -367,13 +427,16 @@ export interface OperationalStoreShape {
     { readonly deletedMemberships: number; readonly revokedApiKeys: number },
     OperationalStoreError
   >;
+  /** `keptJobId` names a job to keep: the one that finishes an erasure if the server stops. */
   readonly deleteWorkspaceData: (
     workspaceId: string,
+    keptJobId?: string,
   ) => Effect.Effect<{ readonly purgedTables: number }, OperationalStoreError>;
   readonly getMembership: (
     workspaceId: string,
     userId: string,
   ) => Effect.Effect<WorkspaceMembershipRecord | null, OperationalStoreError>;
+  /** In the order the person joined them. The app keeps a shared slug with the first of them. */
   readonly listMembershipsForUser: (
     userId: string,
   ) => Effect.Effect<readonly WorkspaceMembershipRecord[], OperationalStoreError>;
@@ -390,6 +453,16 @@ export interface OperationalStoreShape {
     userId: string,
     requestedWorkspaceId?: string,
   ) => Effect.Effect<MemberAuthContextRecord | null, OperationalStoreError>;
+  /**
+   * Adds the membership, or updates only the name and address of an existing one. Returns the
+   * role on record: whoever changed it last keeps their change.
+   */
+  readonly saveMemberProfile: (
+    record: WorkspaceMembershipRecord,
+  ) => Effect.Effect<
+    { readonly added: boolean; readonly role: WorkspaceRole },
+    OperationalStoreError
+  >;
   readonly upsertMembership: (
     record: WorkspaceMembershipRecord,
   ) => Effect.Effect<void, OperationalStoreError>;
@@ -411,13 +484,23 @@ export interface OperationalStoreShape {
   readonly touchApiKeyLastUsed: (id: string) => Effect.Effect<void, OperationalStoreError>;
 
   // Encrypted OAuth credential vault
+  /**
+   * Stores a newly authorized account, one connection per workspace and kind at a time. An account
+   * the workspace already has keeps its `accountRefId`. A new one is refused at `maxAccounts`.
+   */
+  readonly connectEncryptedToken: (
+    record: EncryptedOAuthTokenRecord,
+    maxAccounts: number | null,
+  ) => Effect.Effect<ConnectTokenOutcome, OperationalStoreError>;
   readonly countWorkspaceTokens: (
     workspaceId: string,
     accountKind: "social" | "ad",
   ) => Effect.Effect<number, OperationalStoreError>;
+  /** With `expectedAccessTokenCiphertext`, only deletes a row that still holds that token. */
   readonly deleteEncryptedToken: (
     workspaceId: string,
     accountRefId: string,
+    expectedAccessTokenCiphertext?: string,
   ) => Effect.Effect<void, OperationalStoreError>;
   readonly getEncryptedToken: (
     accountRefId: string,
@@ -441,6 +524,15 @@ export interface OperationalStoreShape {
     workspaceId: string,
     accountKind?: "social" | "ad",
   ) => Effect.Effect<readonly EncryptedOAuthTokenRecord[], OperationalStoreError>;
+  /**
+   * Replaces the tokens of an account that is still connected, never recreating a deleted row.
+   * With `expectedAccessTokenCiphertext`, the row must also still hold that token. Returns whether
+   * the row was replaced. The X analytics choice is left as it is.
+   */
+  readonly replaceEncryptedToken: (
+    record: EncryptedOAuthTokenRecord,
+    expectedAccessTokenCiphertext?: string,
+  ) => Effect.Effect<boolean, OperationalStoreError>;
   readonly saveEncryptedToken: (
     record: EncryptedOAuthTokenRecord,
   ) => Effect.Effect<void, OperationalStoreError>;
@@ -449,6 +541,16 @@ export interface OperationalStoreShape {
     workspaceId: string,
     accountRefIds: readonly string[],
   ) => Effect.Effect<void, OperationalStoreError>;
+  /**
+   * Ends the pause of a social account, unless the workspace already has `maxAccounts` active ones:
+   * then it stays paused and the answer is `false`. Counted under the lock connecting takes, so
+   * accounts resumed or connected at the same time can't pass the limit together.
+   */
+  readonly resumeToken: (
+    workspaceId: string,
+    accountRefId: string,
+    maxAccounts: number | null,
+  ) => Effect.Effect<boolean, OperationalStoreError>;
   readonly setTokenPaused: (
     workspaceId: string,
     accountRefId: string,
@@ -470,7 +572,10 @@ export interface OperationalStoreShape {
   ) => Effect.Effect<void, OperationalStoreError>;
 
   // Scheduled jobs + 23h publish dedupe fingerprint
-  readonly cancelJob: (jobId: string) => Effect.Effect<void, OperationalStoreError>;
+  readonly cancelJob: (
+    workspaceId: string,
+    jobId: string,
+  ) => Effect.Effect<void, OperationalStoreError>;
   readonly checkAndRecordFingerprint: (input: {
     readonly fingerprint: string;
     readonly postId: string;
@@ -491,23 +596,63 @@ export interface OperationalStoreShape {
     accountRefId: string,
     fingerprint: string,
   ) => Effect.Effect<void, OperationalStoreError>;
+  /**
+   * Leases due jobs to the caller. Holders (see `getShareHolder`) take turns: each one's oldest job
+   * comes before anyone's second, jobs that are already running count as turns taken, and between
+   * equals the one served least recently is next.
+   */
   readonly claimDueJobs: (
     kind: ScheduledJobKind,
     limit?: number,
     leaseMs?: number,
+    share?: JobShare,
   ) => Effect.Effect<readonly ScheduledJobRecord[], OperationalStoreError>;
+  /**
+   * Who a workspace shares its part of the server with. A paid workspace has a part of its own. All
+   * the Free workspaces one person founded have one together, because nothing limits how many of
+   * them there are.
+   */
+  readonly getShareHolder: (workspaceId: string) => Effect.Effect<string, OperationalStoreError>;
+  /** Keeps a job that is still running with the worker that claimed it. */
+  readonly renewJobLease: (
+    workspaceId: string,
+    jobId: string,
+    expectedAttempts: number,
+    leaseMs?: number,
+  ) => Effect.Effect<void, OperationalStoreError>;
   readonly completeJob: (
+    workspaceId: string,
     jobId: string,
     expectedAttempts?: number,
   ) => Effect.Effect<void, OperationalStoreError>;
+  /**
+   * Stores a job, or sets the one with this id to run again unless it is completed. A request with
+   * a fingerprint counts once: delivered again, it changes nothing, and one that arrives while the
+   * job runs is kept until the job fails for good. Without a fingerprint, a running job stands.
+   *
+   * Fails when another workspace already has a job with this id.
+   */
   readonly enqueueJob: (
     job: Omit<ScheduledJobRecord, "attempts" | "lastError" | "status">,
   ) => Effect.Effect<void, OperationalStoreError>;
+  /**
+   * Has the job tried again at `retryAtMs`. With `null` or no attempt left, it has failed, or it
+   * starts over for the request that arrived while it ran.
+   */
   readonly failJob: (
+    workspaceId: string,
     jobId: string,
     reason: string,
     retryAtMs: number | null,
     expectedAttempts?: number,
+  ) => Effect.Effect<void, OperationalStoreError>;
+  /** Gives a running job a full set of attempts again, starting at `runAtMs`. */
+  readonly restartJob: (
+    workspaceId: string,
+    jobId: string,
+    reason: string,
+    runAtMs: number,
+    expectedAttempts: number,
   ) => Effect.Effect<void, OperationalStoreError>;
   readonly getJob: (
     jobId: string,
@@ -542,6 +687,11 @@ export interface OperationalStoreShape {
   readonly listAuditEvents: (
     workspaceId: string,
     limit?: number,
+  ) => Effect.Effect<readonly AuditEventRecord[], OperationalStoreError>;
+  /** Every audit event of `action`, in any workspace, about the person behind `asidHash`. */
+  readonly listDeauthorizations: (
+    action: DeauthorizationAuditAction,
+    asidHash: string,
   ) => Effect.Effect<readonly AuditEventRecord[], OperationalStoreError>;
   readonly listDeveloperLogs: (
     workspaceId: string,
@@ -608,10 +758,43 @@ export interface OperationalStoreShape {
     record: WebhookEndpointRecord,
   ) => Effect.Effect<void, OperationalStoreError>;
 
+  // Domain sync
+  /**
+   * Runs `apply` and records `mark` together, or does neither. Skips `apply` and answers
+   * `false` when the record already followed the domain to `mark.version` (unless the mark allows
+   * that) or past it, so an older state can never replace a newer one.
+   */
+  readonly applyAtVersion: <E>(
+    mark: DomainSyncMark,
+    apply: Effect.Effect<void, E>,
+  ) => Effect.Effect<boolean, E | OperationalStoreError>;
+  /** Whether `applyAtVersion` would run `apply` for this mark now. */
+  readonly isBehindVersion: (mark: DomainSyncMark) => Effect.Effect<boolean, OperationalStoreError>;
+
+  // Daily allowances for mail a user can trigger
+  readonly pruneMailAllowances: (beforeMs: number) => Effect.Effect<number, OperationalStoreError>;
+  /** Takes one place in every listed allowance of the current UTC day, or in none of them. */
+  readonly takeMailAllowance: (
+    allowances: readonly MailAllowance[],
+    nowMs: number,
+  ) => Effect.Effect<boolean, OperationalStoreError>;
+
   // Durable Visitor Tokens (/review/:token, /connect/:token)
+  /**
+   * Takes a live single-use connect session and returns when it was taken, or `null` while another
+   * caller holds it. A claim lapses after {@link CONNECT_SESSION_CLAIM_MS}.
+   */
+  readonly claimConnectSession: (
+    tokenHash: string,
+  ) => Effect.Effect<number | null, OperationalStoreError>;
   readonly findVisitorTokenByHash: (
     tokenHash: string,
   ) => Effect.Effect<VisitorTokenRecord | null, OperationalStoreError>;
+  /** Gives a session back, unless its claim lapsed and another caller holds it now. */
+  readonly releaseConnectSession: (
+    tokenHash: string,
+    claimedAtMs: number,
+  ) => Effect.Effect<void, OperationalStoreError>;
   readonly revokeVisitorTokenByResource: (
     workspaceId: string,
     kind: "review" | "connect",
@@ -621,23 +804,28 @@ export interface OperationalStoreShape {
     record: VisitorTokenRecord,
   ) => Effect.Effect<void, OperationalStoreError>;
 
-  // Stripe Webhook event deduplication & Workspace billing snapshot
-  readonly deleteStripeEvent: (eventId: string) => Effect.Effect<void, OperationalStoreError>;
+  // Processed Stripe webhook events & Workspace billing snapshot
   readonly getWorkspaceBilling: (
     workspaceId: string,
   ) => Effect.Effect<WorkspaceBillingSnapshot | null, OperationalStoreError>;
-  readonly recordStripeEventIfNew: (
-    eventId: string,
-  ) => Effect.Effect<boolean, OperationalStoreError>;
+  /** Whether the event was processed to its end. */
+  readonly hasStripeEvent: (eventId: string) => Effect.Effect<boolean, OperationalStoreError>;
+  /** Marks an event as processed. Recording it before that would lose it when the work is cut off. */
+  readonly recordStripeEvent: (eventId: string) => Effect.Effect<void, OperationalStoreError>;
   readonly setByoXAppConfigured: (
     workspaceId: string,
     configured: boolean,
   ) => Effect.Effect<void, OperationalStoreError>;
+  /** Like `upsertWorkspaceBilling`, but never inserts. Returns whether the row was updated. */
+  readonly updateWorkspaceBilling: (
+    snapshot: WorkspaceBillingSnapshot,
+  ) => Effect.Effect<boolean, OperationalStoreError>;
   readonly upsertWorkspaceBilling: (
     snapshot: WorkspaceBillingSnapshot,
   ) => Effect.Effect<void, OperationalStoreError>;
 
   // Uploaded media asset metadata
+  /** Hides the file for good. Its row stays, so its id can never name another file. */
   readonly deleteMediaAsset: (
     workspaceId: string,
     mediaAssetId: string,
@@ -650,7 +838,13 @@ export interface OperationalStoreShape {
     workspaceId: string,
     limit?: number,
   ) => Effect.Effect<readonly MediaAssetRecord[], OperationalStoreError>;
-  readonly saveMediaAsset: (record: MediaAssetRecord) => Effect.Effect<void, OperationalStoreError>;
+  /**
+   * Creates the row. Answers `exists` when the id was ever used, also by a file deleted since, and
+   * changes nothing: an id always names the same file.
+   */
+  readonly saveMediaAsset: (
+    record: MediaAssetRecord,
+  ) => Effect.Effect<"exists" | "saved", OperationalStoreError>;
 
   // BYO X Developer App credentials & OAuth Connect PKCE states
   readonly consumeOAuthState: (
@@ -676,6 +870,21 @@ export interface OperationalStoreShape {
     readonly cooldownMs: number;
     readonly workspaceId: string;
   }) => Effect.Effect<boolean, OperationalStoreError>;
+}
+
+/**
+ * How far one operational record has followed the domain: the version of the latest commit its
+ * content includes. Kept per record, because one stream (a workspace) feeds several (each member).
+ */
+export interface DomainSyncMark {
+  /**
+   * For writes that take the record away: they may run again at the version they were recorded
+   * at, because the record can have been put back since without the domain.
+   */
+  readonly allowSameVersion?: boolean;
+  readonly key: string;
+  readonly version: number;
+  readonly workspaceId: string;
 }
 
 export class OperationalStore extends Context.Service<OperationalStore, OperationalStoreShape>()(

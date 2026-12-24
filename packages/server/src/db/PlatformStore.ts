@@ -24,6 +24,8 @@ import {
   ensurePlatformTables,
 } from "./PlatformStoreDdl.ts";
 
+/** More than any metadata within the limits of `ProfileMetadataInput` takes, as JSON. */
+const MAX_STORED_PROFILE_METADATA_BYTES = 200_000;
 export const ANALYTICS_RETENTION_DAYS = 90; // never above 180: LinkedIn's six-month limit
 export const SHORT_ANALYTICS_RETENTION_DAYS = 29; // YouTube and X
 
@@ -149,6 +151,8 @@ export interface UploadSessionRecord {
   readonly mediaId: string;
   readonly mimeType?: string | undefined;
   readonly objectKey: string;
+  /** Length of every multipart part but the last. Missing on uploads started before it was kept. */
+  readonly partSizeBytes?: number | undefined;
   readonly publicUrl: string;
   readonly status: UploadSessionStatus;
   readonly uploadId: string | undefined;
@@ -167,6 +171,7 @@ export interface StoredAdChangeSheetRecord {
 }
 
 export type ApproveAdChangeSheetResult =
+  | { readonly kind: "amount_mismatch" }
   | { readonly kind: "approved"; readonly sheet: AdChangeSheetDto }
   | { readonly kind: "not_found" }
   | { readonly kind: "invalid_status"; readonly currentStatus: AdChangeStatus }
@@ -190,6 +195,8 @@ export interface PlatformStoreShape {
     readonly approvedBy: string;
     readonly changeSheetId: string;
     readonly currentMonthSpendMinorUnits?: number;
+    /** The daily budget the owner saw. */
+    readonly expectedDailyBudgetMinorUnits?: number;
     readonly workspaceId: string;
   }) => Effect.Effect<ApproveAdChangeSheetResult, PlatformStoreError>;
   readonly checkIdempotencyKey: (input: {
@@ -306,6 +313,12 @@ export interface PlatformStoreShape {
     readonly workspaceId: string;
   }) => Effect.Effect<
     { readonly items: readonly ProfileRecord[]; readonly nextCursor: string | null },
+    PlatformStoreError
+  >;
+  readonly countWebhookDlqAndProfiles: (
+    workspaceId: string,
+  ) => Effect.Effect<
+    { readonly openWebhookDlq: number; readonly profiles: number },
     PlatformStoreError
   >;
   readonly listWebhookDlq: (
@@ -718,6 +731,7 @@ const UploadSessionRowSchema = Schema.Struct({
   media_id: Schema.String,
   mime_type: Schema.NullOr(Schema.String),
   object_key: Schema.String,
+  part_size_bytes: Schema.NullOr(PgSafeInt),
   public_url: Schema.String,
   status: Schema.Literals(["open", "completing", "completed", "aborting", "aborted"]),
   upload_id: Schema.NullOr(Schema.String),
@@ -860,6 +874,7 @@ const mapUploadSessionRow = (row: typeof UploadSessionRowSchema.Type): UploadSes
   mediaId: row.media_id,
   ...(row.mime_type !== null ? { mimeType: row.mime_type } : {}),
   objectKey: row.object_key,
+  ...(row.part_size_bytes !== null ? { partSizeBytes: row.part_size_bytes } : {}),
   publicUrl: row.public_url,
   status: row.status,
   uploadId: row.upload_id ?? undefined,
@@ -888,6 +903,7 @@ const mapAdChangeSheetRow = (
     budgetDeltaPct: row.budget_delta_pct,
     createdAt: toIsoString(row.created_at),
     currency: row.currency,
+    currentDailyBudgetMinorUnits: null,
     currentValue: row.current_value,
     field: row.field,
     id: row.id,
@@ -895,7 +911,9 @@ const mapAdChangeSheetRow = (
     learningPhaseWarning: row.learning_phase_warning,
     network: row.network,
     proposedBy: row.proposed_by,
+    proposedByCredentialId: null,
     proposedByKind: row.proposed_by_kind,
+    proposedDailyBudgetMinorUnits: row.proposed_daily_budget_minor_units,
     proposedValue: row.proposed_value,
     rationale: row.rationale,
     status: row.status,
@@ -920,9 +938,6 @@ const evaluateChangeSheetSpendSafety = (
       {
         currency: safety.currency,
         dailyBudgetCapCents: safety.dailyBudgetCapMinorUnits,
-        learningPhaseWarnDeltaPct: safety.learningPhaseWarnDeltaPct,
-        max24hBudgetDeltaPct: safety.max24hBudgetDeltaPct,
-        maxCampaignsCreatedPer24h: safety.maxCampaignsCreatedPer24h,
         monthlySpendCeilingCents: safety.monthlySpendCeilingMinorUnits,
       },
       proposedDailyBudgetMinorUnits,
@@ -1575,6 +1590,19 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
     },
   );
 
+  const countWebhookDlqAndProfiles: PlatformStoreShape["countWebhookDlqAndProfiles"] = Effect.fn(
+    function* (workspaceId) {
+      const dlq = yield* listWebhookDlq(workspaceId);
+      const profiles = yield* Ref.get(profilesRef);
+
+      return {
+        openWebhookDlq: dlq.filter((entry) => entry.replayedAt === null).length,
+        profiles: [...profiles.values()].filter((profile) => profile.workspaceId === workspaceId)
+          .length,
+      };
+    },
+  );
+
   const markWebhookDlqReplayed: PlatformStoreShape["markWebhookDlqReplayed"] = Effect.fn(
     function* (workspaceId, deliveryId) {
       const now = yield* isoNow;
@@ -1772,6 +1800,13 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
 
         if (found.sheet.status !== "pendingApproval") {
           return [{ kind: "invalid_status", currentStatus: found.sheet.status }, current];
+        }
+
+        if (
+          input.expectedDailyBudgetMinorUnits !== undefined &&
+          input.expectedDailyBudgetMinorUnits !== (found.proposedDailyBudgetMinorUnits ?? 0)
+        ) {
+          return [{ kind: "amount_mismatch" }, current];
         }
 
         const safety = safetyMap.get(`${input.workspaceId}:${found.sheet.adAccountId}`)?.safety;
@@ -2011,6 +2046,7 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
     getWebhookDlqEntry,
     listAnalyticsSnapshots,
     listProfiles,
+    countWebhookDlqAndProfiles,
     listWebhookDlq,
     markWebhookDlqReplayed,
     pruneAnalyticsSnapshots,
@@ -2079,11 +2115,17 @@ export const makePostgresPlatformStore = (
       `,
     });
 
+    // Metadata had no limit before `ProfileMetadataInput`. A page of profiles must not read it back.
+    const profileMetadata = sql`
+      CASE WHEN octet_length(metadata_json) <= ${MAX_STORED_PROFILE_METADATA_BYTES}
+        THEN metadata_json ELSE '{}' END AS metadata_json
+    `;
+
     const findProfileById = SqlSchema.findOneOption({
       Request: Schema.Struct({ id: Schema.String, workspaceId: Schema.String }),
       Result: ProfileRowSchema,
       execute: (req) => sql`
-        SELECT id, workspace_id, external_id, display_name, time_zone, metadata_json, created_at, updated_at
+        SELECT id, workspace_id, external_id, display_name, time_zone, ${profileMetadata}, created_at, updated_at
         FROM peal_profiles
         WHERE workspace_id = ${req.workspaceId} AND id = ${req.id}
       `,
@@ -2093,7 +2135,7 @@ export const makePostgresPlatformStore = (
       Request: Schema.Struct({ externalId: Schema.String, workspaceId: Schema.String }),
       Result: ProfileRowSchema,
       execute: (req) => sql`
-        SELECT id, workspace_id, external_id, display_name, time_zone, metadata_json, created_at, updated_at
+        SELECT id, workspace_id, external_id, display_name, time_zone, ${profileMetadata}, created_at, updated_at
         FROM peal_profiles
         WHERE workspace_id = ${req.workspaceId} AND external_id = ${req.externalId}
       `,
@@ -2124,7 +2166,7 @@ export const makePostgresPlatformStore = (
             time_zone = CASE WHEN ${req.hasTimeZone} THEN EXCLUDED.time_zone ELSE peal_profiles.time_zone END,
             metadata_json = CASE WHEN ${req.hasMetadata} THEN EXCLUDED.metadata_json ELSE peal_profiles.metadata_json END,
             updated_at = EXCLUDED.updated_at
-        RETURNING id, workspace_id, external_id, display_name, time_zone, metadata_json, created_at, updated_at,
+        RETURNING id, workspace_id, external_id, display_name, time_zone, ${profileMetadata}, created_at, updated_at,
                   (xmax = 0) AS created
       `,
     });
@@ -2140,14 +2182,14 @@ export const makePostgresPlatformStore = (
       execute: (req) =>
         req.externalId !== null
           ? sql`
-              SELECT id, workspace_id, external_id, display_name, time_zone, metadata_json, created_at, updated_at
+              SELECT id, workspace_id, external_id, display_name, time_zone, ${profileMetadata}, created_at, updated_at
               FROM peal_profiles
               WHERE workspace_id = ${req.workspaceId} AND external_id = ${req.externalId} AND id > ${req.cursor}
               ORDER BY id ASC
               LIMIT ${req.limitPlusOne}
             `
           : sql`
-              SELECT id, workspace_id, external_id, display_name, time_zone, metadata_json, created_at, updated_at
+              SELECT id, workspace_id, external_id, display_name, time_zone, ${profileMetadata}, created_at, updated_at
               FROM peal_profiles
               WHERE workspace_id = ${req.workspaceId} AND id > ${req.cursor}
               ORDER BY id ASC
@@ -2531,11 +2573,25 @@ export const makePostgresPlatformStore = (
             `,
     });
 
+    const countDlqAndProfiles = SqlSchema.findOne({
+      Request: Schema.String,
+      Result: Schema.Struct({ open_webhook_dlq: Schema.Int, profiles: Schema.Int }),
+      execute: (workspaceId) => sql`
+        SELECT
+          (
+            SELECT count(*)::int FROM peal_webhook_dlq
+            WHERE workspace_id = ${workspaceId} AND replayed_at IS NULL
+          ) AS open_webhook_dlq,
+          (SELECT count(*)::int FROM peal_profiles WHERE workspace_id = ${workspaceId}) AS profiles
+      `,
+    });
+
     const findUploadSession = SqlSchema.findOneOption({
       Request: Schema.Struct({ mediaId: Schema.String, workspaceId: Schema.String }),
       Result: UploadSessionRowSchema,
       execute: (req) => sql`
-        SELECT media_id, workspace_id, object_key, public_url, upload_id, file_name, mime_type, byte_size, status
+        SELECT media_id, workspace_id, object_key, public_url, upload_id, file_name, mime_type, byte_size,
+               part_size_bytes, status
         FROM peal_upload_sessions
         WHERE workspace_id = ${req.workspaceId} AND media_id = ${req.mediaId}
       `,
@@ -2553,7 +2609,8 @@ export const makePostgresPlatformStore = (
         UPDATE peal_upload_sessions
         SET status = ${req.targetStatus}, updated_at = ${req.now}::timestamptz
         WHERE workspace_id = ${req.workspaceId} AND media_id = ${req.mediaId} AND status = 'open'
-        RETURNING media_id, workspace_id, object_key, public_url, upload_id, file_name, mime_type, byte_size, status
+        RETURNING media_id, workspace_id, object_key, public_url, upload_id, file_name, mime_type, byte_size,
+                  part_size_bytes, status
       `,
     });
 
@@ -2661,6 +2718,13 @@ export const makePostgresPlatformStore = (
                   currentStatus: stored.sheet.status,
                   kind: "invalid_status" as const,
                 };
+              }
+
+              if (
+                input.expectedDailyBudgetMinorUnits !== undefined &&
+                input.expectedDailyBudgetMinorUnits !== (stored.proposedDailyBudgetMinorUnits ?? 0)
+              ) {
+                return { kind: "amount_mismatch" as const };
               }
 
               const safetyRow = yield* findAdSafetyRow({
@@ -2852,11 +2916,12 @@ export const makePostgresPlatformStore = (
         const now = yield* isoNow;
         yield* sql`
           INSERT INTO peal_upload_sessions (
-            media_id, workspace_id, object_key, public_url, upload_id, file_name, mime_type, byte_size, status, created_at, updated_at
+            media_id, workspace_id, object_key, public_url, upload_id, file_name, mime_type, byte_size,
+            part_size_bytes, status, created_at, updated_at
           ) VALUES (
             ${record.mediaId}, ${record.workspaceId}, ${record.objectKey}, ${record.publicUrl},
             ${record.uploadId ?? null}, ${record.fileName ?? null}, ${record.mimeType ?? null},
-            ${record.byteSize ?? null}, 'open', ${now}::timestamptz, ${now}::timestamptz
+            ${record.byteSize ?? null}, ${record.partSizeBytes ?? null}, 'open', ${now}::timestamptz, ${now}::timestamptz
           )
         `.pipe(Effect.mapError(mapError));
 
@@ -3017,6 +3082,11 @@ export const makePostgresPlatformStore = (
           items: mapped,
           nextCursor: hasMore && last !== undefined ? last.id : null,
         };
+      }),
+      countWebhookDlqAndProfiles: Effect.fn(function* (workspaceId) {
+        const row = yield* countDlqAndProfiles(workspaceId).pipe(Effect.mapError(mapError));
+
+        return { openWebhookDlq: row.open_webhook_dlq, profiles: row.profiles };
       }),
       listWebhookDlq: Effect.fn(function* (workspaceId, endpointId) {
         const rows = yield* findDlqList({

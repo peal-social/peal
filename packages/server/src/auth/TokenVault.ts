@@ -12,7 +12,12 @@ import { AdAdapterError, AdCredentialStore } from "../adapters/ads/AdAdapter.ts"
 import type { SocialCredentials } from "../adapters/social/SocialAdapter.ts";
 import { SocialAdapterError } from "../adapters/social/SocialAdapter.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
-import type { EncryptedOAuthTokenRecord } from "../db/OperationalStore.ts";
+import type {
+  ConnectedToken,
+  ConnectTokenOutcome,
+  EncryptedOAuthTokenRecord,
+  OperationalStoreError,
+} from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { isAdNetwork, isSocialPlatform } from "../shared/ServerHelpers.ts";
 
@@ -22,6 +27,9 @@ export class TokenVaultError extends Schema.TaggedError<
 >()("TokenVaultError", {
   reason: Schema.String,
 }) {}
+
+const asVaultError = (error: OperationalStoreError | TokenVaultError): TokenVaultError =>
+  error._tag === "TokenVaultError" ? error : new TokenVaultError({ reason: error.reason });
 
 /**
  * Distinguishes permanent credential absence/mismatch/corruption errors from transient
@@ -170,6 +178,15 @@ export interface StoredByoXAppCredentials {
 }
 
 export interface TokenVaultShape {
+  /** Stores a newly authorized ad account, reusing the row of one the workspace already has. */
+  readonly connectAdCredential: (
+    input: StoredAdCredential,
+  ) => Effect.Effect<ConnectedToken, TokenVaultError>;
+  /** Like {@link connectAdCredential}, and refuses a new account at the plan's `maxAccounts`. */
+  readonly connectSocialCredential: (
+    input: StoredSocialCredential,
+    maxAccounts: number | null,
+  ) => Effect.Effect<ConnectTokenOutcome, TokenVaultError>;
   readonly deleteByoXAppCredentials: (workspaceId: string) => Effect.Effect<void, TokenVaultError>;
   readonly deleteCredential: (
     workspaceId: string,
@@ -192,6 +209,10 @@ export interface TokenVaultShape {
   readonly listWorkspaceSocialCredentials: (
     workspaceId: string,
   ) => Effect.Effect<readonly StoredSocialCredential[], TokenVaultError>;
+  /** Replaces an ad credential that is still stored. Returns `false` when it was disconnected. */
+  readonly replaceAdCredential: (
+    input: StoredAdCredential,
+  ) => Effect.Effect<boolean, TokenVaultError>;
   readonly storeAdCredential: (input: StoredAdCredential) => Effect.Effect<void, TokenVaultError>;
   readonly storeByoXAppCredentials: (input: {
     readonly clientId: string;
@@ -291,7 +312,82 @@ export const TokenVaultLive: Layer.Layer<TokenVault, never, ServerConfig | Opera
         } satisfies StoredAdCredential;
       });
 
+      const encryptPair = (
+        accessToken: Redacted.Redacted<string>,
+        refreshToken: Redacted.Redacted<string> | null,
+      ) =>
+        Effect.all(
+          {
+            accessTokenCiphertext: encryptSecret(masterSecret, Redacted.value(accessToken)),
+            refreshTokenCiphertext:
+              refreshToken !== null
+                ? encryptSecret(masterSecret, Redacted.value(refreshToken))
+                : Effect.succeed(null),
+          },
+          { concurrency: 2 },
+        );
+
+      const encodeAd = (
+        input: StoredAdCredential,
+      ): Effect.Effect<EncryptedOAuthTokenRecord, TokenVaultError> =>
+        encryptPair(input.credentials.accessToken, input.refreshToken).pipe(
+          Effect.map((ciphertexts) => ({
+            ...ciphertexts,
+            accountKind: "ad" as const,
+            accountRefId: input.accountRefId,
+            currency: input.credentials.currency ?? null,
+            expiresAtMs: input.expiresAtMs,
+            externalAccountId: input.credentials.externalAccountId,
+            handle: input.credentials.externalAccountId,
+            loginCustomerId: input.credentials.loginCustomerId ?? null,
+            platform: input.network,
+            providerUserId: input.providerUserId ?? null,
+            scopes: "ads_management",
+            serviceUrl: null,
+            workspaceId: input.workspaceId,
+            xAnalyticsOptIn: false,
+          })),
+        );
+
+      const encodeSocial = (
+        input: StoredSocialCredential,
+      ): Effect.Effect<EncryptedOAuthTokenRecord, TokenVaultError> =>
+        encryptPair(input.credentials.accessToken, input.refreshToken).pipe(
+          Effect.map((ciphertexts) => ({
+            ...ciphertexts,
+            accountKind: "social" as const,
+            accountRefId: input.accountRefId,
+            expiresAtMs: input.expiresAtMs,
+            externalAccountId: input.credentials.externalAccountId,
+            handle: input.credentials.handle,
+            loginCustomerId: null,
+            oauthClientId: input.oauthClientId ?? null,
+            platform: input.platform,
+            providerUserId: input.providerUserId ?? null,
+            scopes: input.scopes,
+            serviceUrl: input.credentials.serviceUrl ?? null,
+            workspaceId: input.workspaceId,
+            xAnalyticsOptIn: input.xAnalyticsOptIn,
+          })),
+        );
+
       return {
+        connectAdCredential: (input) =>
+          encodeAd(input).pipe(
+            Effect.flatMap((record) => store.connectEncryptedToken(record, null)),
+            Effect.filterOrFail(
+              (outcome): outcome is ConnectedToken => outcome._tag === "Connected",
+              () => new TokenVaultError({ reason: "Ad account could not be stored" }),
+            ),
+            Effect.mapError(asVaultError),
+          ),
+
+        connectSocialCredential: (input, maxAccounts) =>
+          encodeSocial(input).pipe(
+            Effect.flatMap((record) => store.connectEncryptedToken(record, maxAccounts)),
+            Effect.mapError(asVaultError),
+          ),
+
         deleteByoXAppCredentials: (workspaceId) =>
           store
             .deleteByoXApp(workspaceId)
@@ -389,36 +485,17 @@ export const TokenVaultLive: Layer.Layer<TokenVault, never, ServerConfig | Opera
           return yield* Effect.forEach(rows, decodeSocial, { concurrency: 4 });
         }),
 
-        storeAdCredential: Effect.fn(function* (input) {
-          const accessTokenCiphertext = yield* encryptSecret(
-            masterSecret,
-            Redacted.value(input.credentials.accessToken),
-          );
-          const refreshTokenCiphertext =
-            input.refreshToken !== null
-              ? yield* encryptSecret(masterSecret, Redacted.value(input.refreshToken))
-              : null;
+        replaceAdCredential: (input) =>
+          encodeAd(input).pipe(
+            Effect.flatMap((record) => store.replaceEncryptedToken(record)),
+            Effect.mapError(asVaultError),
+          ),
 
-          yield* store
-            .saveEncryptedToken({
-              accessTokenCiphertext,
-              accountKind: "ad",
-              accountRefId: input.accountRefId,
-              currency: input.credentials.currency ?? null,
-              expiresAtMs: input.expiresAtMs,
-              externalAccountId: input.credentials.externalAccountId,
-              handle: input.credentials.externalAccountId,
-              loginCustomerId: input.credentials.loginCustomerId ?? null,
-              platform: input.network,
-              providerUserId: input.providerUserId ?? null,
-              refreshTokenCiphertext,
-              scopes: "ads_management",
-              serviceUrl: null,
-              workspaceId: input.workspaceId,
-              xAnalyticsOptIn: false,
-            })
-            .pipe(Effect.mapError((err) => new TokenVaultError({ reason: err.reason })));
-        }),
+        storeAdCredential: (input) =>
+          encodeAd(input).pipe(
+            Effect.flatMap(store.saveEncryptedToken),
+            Effect.mapError(asVaultError),
+          ),
 
         storeByoXAppCredentials: Effect.fn(function* (input) {
           const clientSecretCiphertext = yield* encryptSecret(
@@ -437,36 +514,11 @@ export const TokenVaultLive: Layer.Layer<TokenVault, never, ServerConfig | Opera
             .pipe(Effect.mapError((err) => new TokenVaultError({ reason: err.reason })));
         }),
 
-        storeSocialCredential: Effect.fn(function* (input) {
-          const accessTokenCiphertext = yield* encryptSecret(
-            masterSecret,
-            Redacted.value(input.credentials.accessToken),
-          );
-          const refreshTokenCiphertext =
-            input.refreshToken !== null
-              ? yield* encryptSecret(masterSecret, Redacted.value(input.refreshToken))
-              : null;
-
-          yield* store
-            .saveEncryptedToken({
-              accessTokenCiphertext,
-              accountKind: "social",
-              accountRefId: input.accountRefId,
-              expiresAtMs: input.expiresAtMs,
-              externalAccountId: input.credentials.externalAccountId,
-              handle: input.credentials.handle,
-              loginCustomerId: null,
-              oauthClientId: input.oauthClientId ?? null,
-              platform: input.platform,
-              providerUserId: input.providerUserId ?? null,
-              refreshTokenCiphertext,
-              scopes: input.scopes,
-              serviceUrl: input.credentials.serviceUrl ?? null,
-              workspaceId: input.workspaceId,
-              xAnalyticsOptIn: input.xAnalyticsOptIn,
-            })
-            .pipe(Effect.mapError((err) => new TokenVaultError({ reason: err.reason })));
-        }),
+        storeSocialCredential: (input) =>
+          encodeSocial(input).pipe(
+            Effect.flatMap(store.saveEncryptedToken),
+            Effect.mapError(asVaultError),
+          ),
 
         updateAdAccountCurrency: (workspaceId, adAccountId, currency) =>
           store

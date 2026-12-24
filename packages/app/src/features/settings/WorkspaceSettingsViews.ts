@@ -3,9 +3,9 @@ import { allSocialPlatforms } from "@peal/shared/Platforms";
 import type { PlanTier, XBillingMode } from "@peal/shared/Pricing";
 import {
   extraSocialAccounts,
+  isXPostingUnavailableOnPlan,
   monthlyPlanUsdCents,
   planRateCard,
-  socialAccountLimit,
   xApiCostCents,
 } from "@peal/shared/Pricing";
 import type { PealFilterBarMenu, PealSelectOption } from "@peal/ui/app";
@@ -47,7 +47,7 @@ import type {
   SampleTeamMember,
   SampleWorkspace,
 } from "../../state/WorkspaceData.ts";
-import { activeConnections } from "../../state/WorkspaceData.ts";
+import { accountLimitOnPlan, activeConnections } from "../../state/WorkspaceData.ts";
 
 type ConnectionsHealthFilter = "all" | ConnectionHealth;
 type ConnectionsPlatformFilter = "all" | SocialPlatform;
@@ -649,6 +649,7 @@ interface WorkspaceConnectionsViewOptions<M> {
   readonly openRowMenuId: string | null;
   readonly platformFilter: ConnectionsPlatformFilter;
   readonly searchQuery: string;
+  readonly serverBillingEnabled?: boolean | null;
   readonly sort: ConnectionsSort;
   readonly workspace: SampleWorkspace;
 }
@@ -700,6 +701,12 @@ export const WorkspaceConnectionsSettingsView = <M>(
   options: WorkspaceConnectionsViewOptions<M>,
 ) => {
   const { workspace } = options;
+  // Reading X stats costs money, so it needs a plan with X posts or the workspace's own X app.
+  const xStatsUnavailable = isXPostingUnavailableOnPlan({
+    billingEnabled: options.serverBillingEnabled ?? workspace.planTier !== "selfHosted",
+    tier: workspace.planTier,
+    xBillingMode: workspace.xBillingMode,
+  });
   const query = options.searchQuery.trim().toLowerCase();
 
   const filtered = workspace.connections.filter((connection) => {
@@ -752,11 +759,7 @@ export const WorkspaceConnectionsSettingsView = <M>(
 
   const paused = workspace.connections.filter((connection) => connection.paused === true);
   const activeCount = activeConnections(workspace).length;
-  const limit = socialAccountLimit({
-    billingEnabled: workspace.planTier !== "selfHosted",
-    freeAllowanceTaken: workspace.freeAllowanceTaken,
-    tier: workspace.planTier,
-  });
+  const limit = accountLimitOnPlan(workspace, workspace.planTier);
   const canResume = limit === null || activeCount < limit;
   const canResumeAll = limit === null || workspace.connections.length <= limit;
   const notice = accountLimitNotice({ activeCount, limit, pausedCount: paused.length, workspace });
@@ -973,6 +976,12 @@ export const WorkspaceConnectionsSettingsView = <M>(
                   connection.platform === "x" &&
                     PealSwitch(h, {
                       checked: connection.xAnalyticsOptIn,
+                      ...(xStatsUnavailable
+                        ? {
+                            description: "Needs a paid plan or your own X app",
+                            disabled: !connection.xAnalyticsOptIn,
+                          }
+                        : {}),
                       label: "X stats",
                       name: `x-analytics-${connection.id}`,
                       onToggle: (enabled) =>
@@ -1312,9 +1321,7 @@ export const WorkspaceMembersSettingsView = <M>(
                   h.p
                     .class("truncate text-[13.5px] font-medium text-foreground")
                     .children(invite.email),
-                  h.p
-                    .class("text-xs text-muted-foreground")
-                    .children(`Invited ${invite.sentAt} · Expires in 14 days`),
+                  h.p.class("text-xs text-muted-foreground").children(invite.validity),
                 ),
               h.div.class("flex items-center gap-2").children(
                 PealBadge(h, { label: invite.role, tone: "neutral" }),
@@ -1648,7 +1655,10 @@ export const WorkspaceBillingSettingsView = <M>(
         h.div.class("space-y-6 pt-2").children(
           h.div.class("grid grid-cols-1 gap-x-10 gap-y-6 sm:grid-cols-2").children(
             renderUsageStat(h, {
-              caption: accountUsageCaption(effectiveTier, connectedAccounts),
+              caption:
+                accountLimitOnPlan(workspace, effectiveTier) === 0
+                  ? "None here: your other Free workspace uses the Free accounts"
+                  : accountUsageCaption(effectiveTier, connectedAccounts),
               label: "Connected accounts",
               percent: accountsPct,
               value: String(connectedAccounts),
@@ -1703,10 +1713,9 @@ export const WorkspaceBillingSettingsView = <M>(
                 accountAllowanceFeature(tier),
                 xAllowanceFeature(ent.includedMonthlyStandardXPosts),
                 "Unlimited team seats",
-                ent.clientConnectLinksIncluded
-                  ? "Client Connect & Review links"
-                  : "MCP, CLI & SDK included",
-                ent.adsWriteApprovalEnabled ? "Ads Approvals" : "Ads read-only",
+                "Client Connect & Review links",
+                "Ads Approvals",
+                "MCP, CLI & SDK included",
               ];
 
               return h.div
@@ -1757,7 +1766,8 @@ export const WorkspaceBillingSettingsView = <M>(
             }),
           ),
         ],
-        description: "Change plan at any time.",
+        description:
+          "Every plan has every feature. Pick one for its accounts and X posts, and change at any time.",
         fullWidth: true,
         key: "billing-tiers-card",
         title: "Plans",
@@ -1940,7 +1950,7 @@ interface WorkspaceSecurityViewOptions<M> {
   readonly workspace: SampleWorkspace;
 }
 
-/** `/:workspace/settings/security` — Inner-bordered SAML SSO, SCIM Directory Sync, and Audit Logs. */
+/** `/:workspace/settings/security` — Inner-bordered SAML SSO, SCIM directory sync, and audit logs. */
 export const WorkspaceSecuritySettingsView = <M>(
   h: Html.H<M>,
   options: WorkspaceSecurityViewOptions<M>,
@@ -2096,6 +2106,11 @@ export const WorkspaceSecuritySettingsView = <M>(
                         variant: "secondary",
                       }),
                   ),
+                  h.p
+                    .class("text-amber-900 dark:text-amber-200")
+                    .children(
+                      "SAML sign-in and directory sync need this record. Peal asks for a new one when the domain, certificate, issuer or entry point changes.",
+                    ),
                   h.div.class("grid grid-cols-1 gap-2 sm:grid-cols-2").children(
                     renderReadonlyCopyField(h, {
                       copied: options.copiedFieldId === "saml-txt-host",
@@ -2146,7 +2161,8 @@ export const WorkspaceSecuritySettingsView = <M>(
             PealSwitch(h, {
               align: "right",
               checked: workspace.samlSso.enabled,
-              label: "Require workspace members to log in with SAML to access this workspace",
+              description: "Members can still sign in with their other methods.",
+              label: "Allow sign-in with SAML",
               name: "saml-enabled",
               onToggle: options.onToggleSamlEnabled,
             }),
@@ -2166,7 +2182,7 @@ export const WorkspaceSecuritySettingsView = <M>(
       ],
       footerHint: (() => {
         if (!hasDomain) {
-          return "Configure and verify a domain to enforce SAML login.";
+          return "Configure and verify a domain to turn on SAML sign-in.";
         }
 
         return domainVerified
@@ -2227,7 +2243,8 @@ export const WorkspaceSecuritySettingsView = <M>(
           ),
         ),
       ],
-      description: "Automatically provision and deprovision users from your identity provider.",
+      description:
+        "Automatically provision and deprovision users from your identity provider. Needs a verified company SSO domain.",
       footerAction: [
         PealButton(h, {
           children: ["Rotate token"],

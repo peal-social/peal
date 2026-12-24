@@ -44,6 +44,7 @@ import { ServerConfigTest } from "../src/config/ServerConfig.ts";
 import { OperationalStore, OperationalStoreMemory } from "../src/db/OperationalStore.ts";
 import { PlatformStore, PlatformStoreMemory } from "../src/db/PlatformStore.ts";
 import { Mailer, MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
+import { paidDailyMailLimit, takeOwnerMail } from "../src/mail/UserMail.ts";
 import { MediaStorageMemory } from "../src/media/MediaStorage.ts";
 import { PublicHttpFake } from "../src/outbound/PublicHttp.ts";
 import type { PublicHttp } from "../src/outbound/PublicHttp.ts";
@@ -167,7 +168,7 @@ describe("Webhook retries/dedup, live verification visibility, LinkedIn escaping
             workspaceId: wsId,
           });
 
-          const initialJob = yield* store.getJob(`wh_ep_backoff_${postId}_post.published`);
+          const initialJob = yield* store.getJob(`wh:${wsId}:ep_backoff:${postId}:post.published`);
           expect(initialJob?.maxAttempts).toBe(WEBHOOK_MAX_ATTEMPTS);
           expect(WEBHOOK_MAX_ATTEMPTS).toBe(9);
 
@@ -179,7 +180,7 @@ describe("Webhook retries/dedup, live verification visibility, LinkedIn escaping
             expect(summary.retried).toBe(1);
             expect(summary.quarantined).toBe(0);
 
-            const afterJob = yield* store.getJob(`wh_ep_backoff_${postId}_post.published`);
+            const afterJob = yield* store.getJob(`wh:${wsId}:ep_backoff:${postId}:post.published`);
             expect(afterJob?.status).toBe("pending");
             expect(afterJob?.attempts).toBe(attempt);
 
@@ -197,7 +198,7 @@ describe("Webhook retries/dedup, live verification visibility, LinkedIn escaping
           expect(finalSummary.quarantined).toBe(1);
           expect(finalSummary.failed).toBe(1);
 
-          const deadJob = yield* store.getJob(`wh_ep_backoff_${postId}_post.published`);
+          const deadJob = yield* store.getJob(`wh:${wsId}:ep_backoff:${postId}:post.published`);
           expect(deadJob?.status).toBe("failed");
           expect(deadJob?.attempts).toBe(WEBHOOK_MAX_ATTEMPTS);
 
@@ -286,8 +287,8 @@ describe("Webhook retries/dedup, live verification visibility, LinkedIn escaping
           expect(secondRun.delivered).toBe(1);
 
           expect(deliveredWebhookIds).toEqual([
-            `wh_ep_repeat_${postId}_post.scheduled`,
-            `wh_ep_repeat_${postId}_post.scheduled_2`,
+            `wh:${wsId}:ep_repeat:${postId}:post.scheduled`,
+            `wh:${wsId}:ep_repeat:${postId}:post.scheduled:2`,
           ]);
           expect(deliveredEventIds).toEqual([
             `evt_ep_repeat_${postId}_post.scheduled`,
@@ -310,8 +311,8 @@ describe("Webhook retries/dedup, live verification visibility, LinkedIn escaping
           expect((yield* runWebhookDeliveryOnce(10)).delivered).toBe(1);
 
           expect(deliveredWebhookIds.slice(2)).toEqual([
-            `wh_ep_repeat_${postId}_post.failed`,
-            `wh_ep_repeat_${postId}_post.failed_2`,
+            `wh:${wsId}:ep_repeat:${postId}:post.failed`,
+            `wh:${wsId}:ep_repeat:${postId}:post.failed:2`,
           ]);
         }).pipe(Effect.provide(fullLayer));
       }),
@@ -472,6 +473,7 @@ describe("Webhook retries/dedup, live verification visibility, LinkedIn escaping
               yield* peal.SchedulePost(
                 new SchedulePost({
                   postId: pId,
+                  revision: 0,
                   scheduledAt: DateTime.makeUnsafe(nowMs + 1000),
                   timeZone: TimeZone.make("UTC"),
                   workspaceId: wsId,
@@ -507,7 +509,7 @@ describe("Webhook retries/dedup, live verification visibility, LinkedIn escaping
                 targetOptions: args.options,
                 workspaceId: wsId,
               });
-              const jobId = `verify_${pId}_${tId}`;
+              const jobId = `verify:${wsId}:${pId}:${tId}`;
               yield* store.enqueueJob({
                 fingerprint: null,
                 id: jobId,
@@ -653,6 +655,30 @@ describe("Webhook retries/dedup, live verification visibility, LinkedIn escaping
           });
           const s6 = yield* runLiveVerificationOnce(10);
           expect(s6.restrictedCount).toBe(1);
+          expect((yield* mailer.getSentEmails).length).toBe(1);
+
+          // 7. The same downgrade once the owner's mail of the day is used up -> no alert
+          const to = (yield* mailer.getSentEmails)[0]?.to ?? "";
+          for (let taken = 0; taken < paidDailyMailLimit; taken += 1) {
+            yield* takeOwnerMail({
+              billingEnabled: false,
+              sort: "post",
+              store,
+              to,
+              workspaceId: wsId,
+            });
+          }
+          yield* seedPublishedTarget({
+            externalPostId: "yt_downgraded_2",
+            maxAttempts: 2,
+            options: { platform: "youtube", privacy: "public" },
+            platform: "youtube",
+            postId: "post_yt_down_again",
+            socialAccountId: ytSocId,
+            targetId: "tgt_yt_down_again",
+          });
+          const s7 = yield* runLiveVerificationOnce(10);
+          expect(s7.restrictedCount).toBe(1);
           expect((yield* mailer.getSentEmails).length).toBe(1);
         }).pipe(Effect.provide(fullLayer));
       }),

@@ -2,6 +2,8 @@ import * as ObjectHost from "@alchemy.run/effect-cluster/ObjectHost";
 import { BunHttpServer } from "@effect/platform-bun";
 import { describe, expect, it } from "@effect/vitest";
 import { ErasureDeliveryFailed } from "@peal/domain";
+import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Headers from "effect/http/Headers";
@@ -19,6 +21,7 @@ import { AuthService, AuthServiceLive, SessionLive } from "../src/auth/AuthServi
 import {
   PealBetterAuth,
   PealBetterAuthLive,
+  recordUserCleanup,
   sha256Base64UrlUnpadded,
 } from "../src/auth/EnterpriseAuth.ts";
 import { AdCredentialStoreVaultLive, TokenVaultLive } from "../src/auth/TokenVault.ts";
@@ -228,6 +231,7 @@ const buildMemoryAppLayer = (input: {
   readonly apiUrl: string;
   readonly appUrl: string;
   readonly posthogLayer?: Layer.Layer<PostHogService>;
+  readonly storeLayer?: Layer.Layer<OperationalStore>;
 }) => {
   const cfg = ServerConfigTest({
     apiUrl: input.apiUrl,
@@ -242,7 +246,7 @@ const buildMemoryAppLayer = (input: {
   const baseInfra = Layer.mergeAll(
     cfg,
     fakeHttp,
-    OperationalStoreMemory,
+    input.storeLayer ?? OperationalStoreMemory,
     MailerMemory,
     input.posthogLayer ?? PostHogServiceMemory,
     MediaStorageMemory,
@@ -756,11 +760,24 @@ describe("POST /api/auth/delete-user account deletion & security invariants", ()
           const aliceOAuthHash = yield* sha256Base64UrlUnpadded(aliceOAuthRawToken);
           yield* Effect.promise(async () => {
             const ctx = await betterAuth.auth.$context;
+            const grantedAt = new Date();
             await ctx.adapter.create({
               data: {
                 clientId: registeredClient.clientId,
-                createdAt: new Date(),
+                createdAt: grantedAt,
+                referenceId: "ws_shared",
+                scopes: ["workspace:read"],
+                updatedAt: grantedAt,
+                userId: alice.id,
+              },
+              model: "oauthConsent",
+            });
+            await ctx.adapter.create({
+              data: {
+                clientId: registeredClient.clientId,
+                createdAt: grantedAt,
                 expiresAt: new Date(Date.now() + 3_600_000),
+                referenceId: "ws_shared",
                 resources: [`${apiUrl}/api/mcp`],
                 scopes: ["workspace:read"],
                 token: aliceOAuthHash,
@@ -1605,6 +1622,104 @@ describe("POST /api/auth/delete-user account deletion & security invariants", ()
   );
 });
 
+/** An app with one signed-up person, whose operational data can be made impossible to delete. */
+const makeDeletableAccount = Effect.gen(function* () {
+  const apiUrl = "https://api.peal.example";
+  const appUrl = "https://app.peal.example";
+  const reached = yield* Deferred.make<void>();
+  const server = { stopsAtCleanup: true };
+  const storeLayer = Layer.effect(
+    OperationalStore,
+    Effect.map(OperationalStore, (inner) => ({
+      ...inner,
+      deleteUserData: (userId: string) =>
+        Effect.suspend(() =>
+          server.stopsAtCleanup
+            ? Effect.andThen(Deferred.succeed(reached, undefined), Effect.never)
+            : inner.deleteUserData(userId),
+        ),
+    })),
+  ).pipe(Layer.provide(OperationalStoreMemory));
+  const context = yield* Layer.build(buildMemoryAppLayer({ apiUrl, appUrl, storeLayer }));
+  const shared = Layer.succeedContext(context);
+  const { dispose, handler } = HttpRouter.toWebHandler(
+    PealFullServerRoutes.pipe(Layer.provide(shared)),
+    { disableLogger: true },
+  );
+  yield* Effect.addFinalizer(() => Effect.promise(dispose));
+  const password = "StoppedCleanupPass!2026";
+  const jar = new Rfc6265CookieJar();
+  const post = (path: string, body: Readonly<Record<string, string>>) =>
+    handler(
+      new Request(`${apiUrl}${path}`, {
+        body: JSON.stringify(body),
+        headers: { "content-type": "application/json", cookie: jar.toHeader(), origin: appUrl },
+        method: "POST",
+      }),
+    );
+  const signUpRes = yield* Effect.promise(() =>
+    post("/api/auth/sign-up/email", {
+      email: "stopped-cleanup@peal.example",
+      name: "Synthetic Person",
+      password,
+    }),
+  );
+  jar.applyResponse(signUpRes);
+  const { user } = yield* decodeResponseJson(signUpRes, SignUpResponseSchema);
+  const store = Context.get(context, OperationalStore);
+  yield* store.upsertMembership({
+    email: user.email,
+    mfaEnabled: false,
+    name: user.name,
+    role: "editor",
+    userId: user.id,
+    workspaceId: "ws_shared_team",
+  });
+
+  return {
+    cleanupReached: Deferred.await(reached),
+    requestDeletion: () => post("/api/auth/delete-user", { password }),
+    runCleanup: runUserCleanupOnce().pipe(Effect.provideContext(context)),
+    server,
+    store,
+    userId: user.id,
+  };
+});
+
+describe("account deletion survives a server stop", () => {
+  it.effect("finishes the cleanup of an account when the server stopped after deleting it", () =>
+    Effect.gen(function* () {
+      const account = yield* makeDeletableAccount;
+      // The response never comes: the server stops while it deletes the person's memberships.
+      void account.requestDeletion();
+      yield* account.cleanupReached;
+      account.server.stopsAtCleanup = false;
+      yield* TestClock.setTime(Date.now() + 61_000);
+
+      const summary = yield* account.runCleanup;
+      const memberships = yield* account.store.listMembershipsForUser(account.userId);
+      expect(summary).toEqual({ cleanedUsers: 1, failedCleanups: 0 });
+      expect(memberships).toEqual([]);
+    }),
+  );
+
+  it.effect("leaves an account alone when its deletion never went through", () =>
+    Effect.gen(function* () {
+      const account = yield* makeDeletableAccount;
+      account.server.stopsAtCleanup = false;
+      yield* recordUserCleanup(account.store, account.userId, 0);
+
+      const summary = yield* account.runCleanup;
+      const memberships = yield* account.store.listMembershipsForUser(account.userId);
+      const job = yield* account.store.getJob(`user_cleanup_${account.userId}`);
+      expect(summary).toEqual({ cleanedUsers: 0, failedCleanups: 0 });
+      expect(memberships).toHaveLength(1);
+      // Nothing is left that would stop a later deletion from recording its own cleanup.
+      expect(job).toBeNull();
+    }),
+  );
+});
+
 describe.skipIf(!postgresUrl)(
   "PostgreSQL OperationalStorePostgres + PealBetterAuth account deletion",
   () => {
@@ -1794,11 +1909,24 @@ describe.skipIf(!postgresUrl)(
             const pgOAuthHash = yield* sha256Base64UrlUnpadded(pgOAuthToken);
             yield* Effect.promise(async () => {
               const ctx = await betterAuth.auth.$context;
+              const grantedAt = new Date();
               await ctx.adapter.create({
                 data: {
                   clientId: pgClient.clientId,
-                  createdAt: new Date(),
+                  createdAt: grantedAt,
+                  referenceId: workspaceId,
+                  scopes: ["workspace:read"],
+                  updatedAt: grantedAt,
+                  userId: user.id,
+                },
+                model: "oauthConsent",
+              });
+              await ctx.adapter.create({
+                data: {
+                  clientId: pgClient.clientId,
+                  createdAt: grantedAt,
                   expiresAt: new Date(Date.now() + 3_600_000),
+                  referenceId: workspaceId,
                   resources: [`${apiUrl}/api/mcp`],
                   scopes: ["workspace:read"],
                   token: pgOAuthHash,

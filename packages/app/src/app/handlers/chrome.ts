@@ -4,13 +4,14 @@ import { isLiveBrowserSession, setActiveBackendWorkspaceId } from "../../api/Pea
 import { makeDefaultComposerDraft } from "../../features/composer/ComposerView.ts";
 import { saveThemePreference, syncDocumentThemeClass } from "../../persistence/AppPersistence.ts";
 import { AppRoute } from "../../routes.ts";
+import { workspaceAddressOf } from "../../state/WorkspaceAddress.ts";
 import {
   makeDemoWorkspaceSnapshot,
   makeEmptyWorkspaceSnapshot,
   makeInitialWorkspaceSnapshot,
 } from "../../state/WorkspaceData.ts";
 import { captureAppEvent, captureAppPageview } from "../../telemetry/PostHogClient.ts";
-import { LoadPublicConnectCommand, LoadPublicReviewCommand } from "../AppCommands.ts";
+import { LoadPublicConnectCommand } from "../AppCommands.ts";
 import {
   activeWorkspaceOf,
   appendToast,
@@ -38,8 +39,8 @@ import {
   isPublicUnauthRoute,
   makeHydrateWorkspaceCmd,
   makeSessionHydrateCommand,
+  loadPublicReviewCmd,
   mapPublicConnectPayload,
-  mapPublicReviewPayload,
   prepareTikTokCreatorInfoForDraft,
   resetSessionStatePatch,
   resetTikTokCreatorInfoPatch,
@@ -134,9 +135,9 @@ export const chromeHandlers = {
           }
 
           return $.evolve({ route }).run(
-            AppNavigation.Publish.replace({ params: { workspace: firstWs.slug } }).pipe(
-              Command.asNoop,
-            ),
+            AppNavigation.Publish.replace({
+              params: { workspace: workspaceAddressOf($.model.snapshot, firstWs) },
+            }).pipe(Command.asNoop),
           );
         }
 
@@ -256,22 +257,7 @@ export const chromeHandlers = {
 
     if (liveBrowser && !nextIsDemo && route._tag === "Review") {
       const token = route.params.token;
-      commands.push(
-        LoadPublicReviewCommand.make({ token }).pipe(
-          Command.map((res) =>
-            res.ok
-              ? AppMessage.PublicReviewLoaded(mapPublicReviewPayload(token, res.data))
-              : AppMessage.PublicReviewLoaded({
-                  error: res.error,
-                  ok: false,
-                  posts: [],
-                  reviewBatchId: "",
-                  title: "Post Review",
-                  token,
-                }),
-          ),
-        ),
-      );
+      commands.push(loadPublicReviewCmd(token));
     }
 
     if (liveBrowser && !nextIsDemo && route._tag === "Connect") {
@@ -303,7 +289,7 @@ export const chromeHandlers = {
           return {};
         }
 
-        const nextDraft = postToDraft(matchedPost, workspace.timezone);
+        const nextDraft = postToDraft(matchedPost, workspace.timezone, workspace.mediaAssets);
 
         return {
           composerBaselineDraft: nextDraft,
@@ -486,7 +472,7 @@ export const chromeHandlers = {
         ? $.evolve({ mobileMenuOpen: false })
         : $.evolve({ mobileMenuOpen: false }).run(
             AppNavigation.Publish.push({
-              params: { workspace: workspace.slug },
+              params: { workspace: workspaceAddressOf($.model.snapshot, workspace) },
               search: { view: $.model.publishViewMode },
             }).pipe(Command.asNoop),
           );
@@ -555,7 +541,7 @@ export const chromeHandlers = {
       workspaceMenuOpen: false,
     }).run(
       AppNavigation.Publish.push({
-        params: { workspace: workspace.slug },
+        params: { workspace: workspaceAddressOf($.model.snapshot, workspace) },
         search: { view: $.model.publishViewMode },
       }).pipe(Command.asNoop),
     );
@@ -577,7 +563,7 @@ export const chromeHandlers = {
       openRowMenuId: null,
       userMenuOpen: false,
       workspaceMenuOpen: false,
-    }).run(pushWorkspaceSection(section, workspace.slug));
+    }).run(pushWorkspaceSection(section, workspaceAddressOf($.model.snapshot, workspace)));
   },
 
   NavigatedToSettings: (
@@ -596,7 +582,7 @@ export const chromeHandlers = {
       openRowMenuId: null,
       userMenuOpen: false,
       workspaceMenuOpen: false,
-    }).run(pushSettingsPage(page, workspace.slug));
+    }).run(pushSettingsPage(page, workspaceAddressOf($.model.snapshot, workspace)));
   },
 
   OpenedFilterCategory: (
@@ -668,7 +654,7 @@ export const chromeHandlers = {
         ? $.evolve({ mobileMenuOpen: false })
         : $.evolve({ mobileMenuOpen: false }).run(
             AppNavigation.Publish.push({
-              params: { workspace: workspace.slug },
+              params: { workspace: workspaceAddressOf($.model.snapshot, workspace) },
               search: { view: $.model.publishViewMode },
             }).pipe(Command.asNoop),
           );

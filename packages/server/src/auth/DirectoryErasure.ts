@@ -1,0 +1,136 @@
+import type { AuthContext, Where } from "better-auth";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import type { OperationalStoreError, OperationalStoreShape } from "../db/OperationalStore.ts";
+
+type AuthAdapter = Pick<AuthContext["adapter"], "deleteMany" | "findMany">;
+
+export class DirectoryErasureError extends Schema.TaggedError<
+  DirectoryErasureError,
+  { readonly brand: unique symbol }
+>()("DirectoryErasureError", {
+  reason: Schema.String,
+}) {}
+
+const BindingRow = Schema.Struct({ provisioningDomainId: Schema.String });
+const IdRow = Schema.Struct({ id: Schema.String });
+const PersonRow = Schema.Struct({ userId: Schema.String });
+
+/** Better Auth returns 100 rows unless told otherwise. */
+const EVERY_ROW = 2_147_483_647;
+/** People handled per query, well below the number of values PostgreSQL accepts. */
+const PEOPLE_PER_QUERY = 500;
+
+/** Name of a workspace's directory connection. */
+export const directoryConnectionId = (workspaceId: string) => `scim_${workspaceId}`;
+
+const failed = (cause: unknown) => new DirectoryErasureError({ reason: String(cause) });
+
+const findRows = <A>(
+  adapter: AuthAdapter,
+  row: Schema.Decoder<A>,
+  model: string,
+  where: Where[] = [],
+): Effect.Effect<readonly A[], DirectoryErasureError> =>
+  Effect.tryPromise({
+    catch: failed,
+    try: () => adapter.findMany<object>({ limit: EVERY_ROW, model, where }),
+  }).pipe(
+    Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(row))),
+    Effect.catchTag("SchemaError", (err) => Effect.fail(failed(err))),
+  );
+
+const deleteRows = (
+  adapter: AuthAdapter,
+  model: string,
+  where: Where[],
+): Effect.Effect<void, DirectoryErasureError> =>
+  Effect.tryPromise({
+    catch: failed,
+    try: () => adapter.deleteMany({ model, where }),
+  }).pipe(Effect.asVoid);
+
+/**
+ * Deletes the accounts among `userIds` that exist only because a directory added them: nobody
+ * confirmed the address, nothing can sign in to them, and no other workspace lists them.
+ */
+const deleteUnclaimedAccounts = (
+  adapter: AuthAdapter,
+  store: OperationalStoreShape,
+  workspaceId: string,
+  userIds: readonly string[],
+): Effect.Effect<void, DirectoryErasureError | OperationalStoreError> =>
+  Effect.gen(function* () {
+    const unconfirmed = { field: "emailVerified", value: false };
+    const signInMethods = yield* findRows(adapter, PersonRow, "account", [
+      { field: "userId", operator: "in", value: [...userIds] },
+    ]);
+    const canSignIn = new Set(signInMethods.map((row) => row.userId));
+    const people = yield* findRows(adapter, IdRow, "user", [
+      { field: "id", operator: "in", value: [...userIds] },
+      unconfirmed,
+    ]);
+
+    for (const { id } of people.filter((person) => !canSignIn.has(person.id))) {
+      const memberships = yield* store.listMembershipsForUser(id);
+      if (memberships.every((membership) => membership.workspaceId === workspaceId)) {
+        yield* deleteRows(adapter, "user", [{ field: "id", value: id }, unconfirmed]);
+      }
+    }
+  });
+
+/** Deletes everything a workspace's directory sent. Safe to repeat after a failure. */
+export const deleteDirectoryData = (
+  adapter: AuthAdapter,
+  store: OperationalStoreShape,
+  workspaceId: string,
+): Effect.Effect<void, DirectoryErasureError | OperationalStoreError> =>
+  Effect.gen(function* () {
+    const inWorkspace = { field: "provisioningDomainId", value: workspaceId };
+    // Every directory change ends by updating this row, so one still in progress fails without it.
+    yield* deleteRows(adapter, "scimConnectionBinding", [inWorkspace]);
+
+    const present = yield* findRows(adapter, PersonRow, "scimUser", [inWorkspace]);
+    const removed = yield* findRows(adapter, PersonRow, "scimIdentityTombstone", [inWorkspace]);
+    const people = Array.from(new Set([...present, ...removed].map((row) => row.userId)));
+    for (let start = 0; start < people.length; start += PEOPLE_PER_QUERY) {
+      const batch = people.slice(start, start + PEOPLE_PER_QUERY);
+      const elsewhere = yield* findRows(adapter, PersonRow, "scimUser", [
+        { field: "userId", operator: "in", value: batch },
+        { ...inWorkspace, operator: "ne" },
+      ]);
+      const inOthers = new Set(elsewhere.map((row) => row.userId));
+      const onlyHere = batch.filter((userId) => !inOthers.has(userId));
+      if (onlyHere.length > 0) {
+        yield* deleteRows(adapter, "scimSubject", [
+          { field: "userId", operator: "in", value: onlyHere },
+        ]);
+        yield* deleteUnclaimedAccounts(adapter, store, workspaceId, onlyHere);
+      }
+    }
+
+    yield* deleteRows(adapter, "scimGroupMember", [
+      { field: "connectionId", value: directoryConnectionId(workspaceId) },
+    ]);
+    // The people come last, so that a retry still finds them.
+    for (const model of ["scimProjectionGrant", "scimGroup", "scimIdentityTombstone", "scimUser"]) {
+      yield* deleteRows(adapter, model, [inWorkspace]);
+    }
+  });
+
+/**
+ * Earlier versions kept a directory's data when its workspace was deleted. Only that deletes the
+ * directory settings of a workspace, so data without settings is left over.
+ */
+export const deleteLeftoverDirectories = (
+  adapter: AuthAdapter,
+  store: OperationalStoreShape,
+): Effect.Effect<void, DirectoryErasureError | OperationalStoreError> =>
+  Effect.gen(function* () {
+    const bindings = yield* findRows(adapter, BindingRow, "scimConnectionBinding");
+    for (const { provisioningDomainId } of bindings) {
+      if ((yield* store.getScimConfig(provisioningDomainId)) === null) {
+        yield* deleteDirectoryData(adapter, store, provisioningDomainId);
+      }
+    }
+  });

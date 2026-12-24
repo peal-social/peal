@@ -5,9 +5,13 @@ sources:
   - packages/shared/src/Pricing.ts
   - packages/domain/src/billing/WorkspaceEntitlements.view.ts
   - packages/server/src/workers/AccountLimitsWorker.ts
+  - packages/domain/src/publishing/WorkspacePostsLimit.ts
+  - packages/domain/src/shared/WorkspaceListLimits.ts
+  - packages/domain/src/ads/WorkspaceAdsLimit.ts
+  - packages/server/src/mail/UserMail.ts
 ---
 
-Prices are per workspace, per month, in US dollars, [before tax](/docs/guides/billing#tax-and-currency). Every plan includes unlimited teammates, client review links, the API, and the MCP server.
+Prices are per workspace, per month, in US dollars, [before tax](/docs/guides/billing#tax-and-currency). Every plan has every feature, including unlimited teammates, client links, ad changes, the API, and the MCP server. Plans differ by how many accounts you can connect and how many X posts you get.
 
 {/* generated:plans */}
 
@@ -17,8 +21,8 @@ Prices are per workspace, per month, in US dollars, [before tax](/docs/guides/bi
 | Connected social accounts | 3         | 10        | 30        | 100, then $1 each |
 | X posts per month         | 0         | 200       | 500       | 1,000             |
 | See ad results            | Yes       | Yes       | Yes       | Yes               |
-| Change ads from Peal      | No        | Yes       | Yes       | Yes               |
-| Client connect links      | No        | No        | Yes       | Yes               |
+| Change ads from Peal      | Yes       | Yes       | Yes       | Yes               |
+| Client connect links      | Yes       | Yes       | Yes       | Yes               |
 | API, CLI, and MCP server  | Yes       | Yes       | Yes       | Yes               |
 | Teammates                 | Unlimited | Unlimited | Unlimited | Unlimited         |
 
@@ -55,7 +59,7 @@ To bring paused accounts back:
 
 ## One Free workspace per person
 
-You can create as many workspaces as you like, but only one of your Free workspaces can use social accounts: the oldest one. The others can use accounts once they're on a paid plan. Workspaces you were invited to don't count.
+You can create as many workspaces as you like, but only one of your Free workspaces can use social accounts: the oldest one. The others can use accounts once they're on a paid plan. Workspaces you were invited to don't count. If a paid workspace moves to Free while you have an older Free one, all of its accounts are paused.
 
 ## When you use up your X posts
 
@@ -64,6 +68,38 @@ X charges for each post sent through its API, so paid plans include a monthly nu
 Each part of a thread counts as one post. The count resets on the first of the month, UTC.
 
 After that, X posts stop publishing until the month ends. Posts to other networks aren't affected. [X links and costs](/docs/guides/x-links-and-costs)
+
+## How many posts a workspace holds
+
+Peal doesn't limit how many posts you publish. The posts you still have open (drafts, scheduled posts, and posts that failed) can hold about 6 million characters together. That's around 3,000 posts of 2,000 characters. Text you write for single accounts counts too. Past that, you can't create or edit posts until you cancel or publish some.
+
+With finished posts included, the list goes up to about 8 million characters. To make room for new posts, Peal first drops the full text of the oldest published and cancelled ones and keeps their title, status, accounts, and first 140 characters. If that isn't enough, the oldest ones leave the list. Nothing changes on the networks.
+
+## How many of everything else a workspace holds
+
+These count what is still open, on every plan and on your own server. Past the limit, you can't add another until you close one.
+
+| In one workspace                                 | At most |
+| ------------------------------------------------ | ------- |
+| Ad accounts                                      | 100     |
+| Ad changes waiting for approval or still running | 100     |
+| Review links still open                          | 200     |
+| Connect links still open                         | 500     |
+| Invitations nobody has accepted yet              | 500     |
+| API keys                                         | 500     |
+| Webhook endpoints                                | 100     |
+
+An ad account you disconnect counts for up to an hour more, until Peal has deleted what it knew about it. The open ad changes can also hold about 1 million characters together.
+
+**Ads > Approvals** lists the last 200 ad changes. The oldest ones that are done leave the list first. You can still read one by its ID with `GET /v1/ads/change-sheets/{changeSheetId}`. The review page lists the last 300 links in the same way.
+
+## How many emails owners get
+
+Peal emails a workspace's owners about three things: posts that failed or couldn't be confirmed, accounts that need reconnecting or were paused, and ad changes waiting for approval. When a post fails on several accounts at once, that's one email. A post that takes [more than two minutes](/docs/developers/publish-posts#schedule-it) to go out can send another one if more accounts fail later on.
+
+On the Free plan, a workspace can send its owners 20 emails a day about each of these, and one person gets at most 20 from all their Free workspaces together. On paid plans and on your own server, both limits are 200.
+
+Past that, no more emails about that subject go out until midnight UTC. You can still see everything in Peal: failed posts in **Publish**, accounts in **Settings > Connections**, and ad changes in **Ads > Approvals**.
 
 ## File sizes
 

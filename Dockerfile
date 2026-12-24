@@ -3,7 +3,7 @@
 FROM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643 AS deps
 WORKDIR /app
 
-COPY package.json bun.lock ./
+COPY package.json bun.lock bunfig.toml ./
 COPY packages/app/package.json ./packages/app/package.json
 COPY packages/cli/package.json ./packages/cli/package.json
 COPY packages/domain/package.json ./packages/domain/package.json
@@ -41,24 +41,13 @@ FROM deps AS prod-deps
 WORKDIR /app
 
 # Reuse /root/.bun/install/cache already present on the same filesystem from
-# `deps` (zero cross-stage cache COPY), restrict workspaces to the 4 server
-# runtime packages, install production-only dependencies offline, and prune
-# test/bundler-only transitive artifacts in a single layer.
-RUN rm -rf node_modules packages/*/node_modules bun.lock \
-    && bun -e ' \
-      import { readFileSync, writeFileSync } from "node:fs"; \
-      const root = JSON.parse(readFileSync("package.json", "utf-8")); \
-      writeFileSync("package.json", JSON.stringify({ \
-        name: root.name, \
-        private: true, \
-        license: root.license, \
-        type: "module", \
-        workspaces: ["packages/shared", "packages/domain", "packages/emails", "packages/server"], \
-        overrides: root.overrides, \
-      }, null, 2) + "\n"); \
-    ' \
-    && bun install --production --prefer-offline --ignore-scripts --linker=hoisted \
-    && rm -f bun.lock \
+# `deps` (zero cross-stage cache COPY), install the server's production
+# dependencies at the exact versions and hashes in bun.lock, and prune
+# test/bundler-only transitive artifacts in a single layer. Peer dependencies
+# the server needs are its own direct dependencies; the rest is test and build
+# tooling, so they are left out.
+RUN rm -rf node_modules packages/*/node_modules \
+    && bun install --frozen-lockfile --production --omit=peer --ignore-scripts --linker=hoisted --filter @peal/server \
     && rm -rf \
       node_modules/z3-solver \
       node_modules/oxc-parser \

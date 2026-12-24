@@ -27,6 +27,9 @@ export const allSocialPlatforms: readonly SocialPlatform[] = [
   "bluesky",
 ];
 
+/** Longest ID or link of a published post Peal keeps, in UTF-16 code units. */
+export const maxPlatformPostIdLength = 1024;
+
 /** Sign-in variant when a platform has distinct publishing/comment permissions by OAuth flow. */
 export const SocialLoginKind = Schema.Literals([
   "instagramLogin",
@@ -55,6 +58,9 @@ export const MediaType = Schema.Literals([
   identifier: "MediaType",
 });
 export type MediaType = typeof MediaType.Type;
+
+/** Headers a browser sends with every file it uploads to media storage. The bucket has to allow them. */
+export const mediaUploadHeaders = ["content-length", "content-type", "if-none-match"] as const;
 
 /** High-level media category for platform compatibility checks. */
 export type MediaKind = "document" | "image" | "video";

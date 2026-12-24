@@ -3,9 +3,13 @@ import {
   AdCampaignSnapshot,
   PealApi,
   PurgeAdCampaignSnapshot,
+  RecordAdAccountCleanup,
   ScrubDisconnectedAdAccount,
+  UnlistPurgedAdCampaign,
   adCampaignSnapshotKey,
+  isCleanedUpAdAccount,
 } from "@peal/domain";
+import type { AdAccountStatus } from "@peal/shared/Ads";
 import { AdAccountId, WorkspaceId } from "@peal/shared/Ids";
 import type { AdCampaignId } from "@peal/shared/Ids";
 import * as DateTime from "effect/DateTime";
@@ -42,12 +46,26 @@ const EMPTY_PAID_RETENTION_SUMMARY: DomainPaidRetentionSummary = {
 
 const purgePaidCampaignSnapshot = (input: {
   readonly adAccountId: AdAccountId;
-  readonly campaignId: string;
+  readonly campaignId: AdCampaignId;
   readonly campaignSnapshots: (typeof AdCampaignSnapshot)["Service"];
+  readonly headers: Headers.Headers;
   readonly key: ReturnType<typeof adCampaignSnapshotKey>;
+  readonly peal: (typeof PealApi.Client)["Service"];
   readonly workspaceId: WorkspaceId;
 }): Effect.Effect<boolean> =>
   input.campaignSnapshots.rewrite(input.key, new PurgeAdCampaignSnapshot()).pipe(
+    Effect.andThen(
+      input.peal.UnlistPurgedAdCampaign(
+        new UnlistPurgedAdCampaign({
+          adAccountId: input.adAccountId,
+          campaignId: input.campaignId,
+          workspaceId: input.workspaceId,
+        }),
+        { headers: input.headers },
+      ),
+    ),
+    // The event that took it out of the list names the campaign, so it goes too.
+    Effect.andThen(input.campaignSnapshots.rewrite(input.key, new PurgeAdCampaignSnapshot())),
     Effect.as(true),
     orElseWarnWorkerFailure({
       entityId: input.key,
@@ -70,6 +88,9 @@ const purgePaidCampaignSnapshot = (input: {
 const scrubDisconnectedAdAccount = (input: {
   readonly adAccountId: AdAccountId;
   readonly adAccounts: (typeof AdAccount)["Service"];
+  readonly headers: Headers.Headers;
+  readonly peal: (typeof PealApi.Client)["Service"];
+  /** Set once the list shows the account as cleaned up. */
   readonly rewriteId?: string;
   readonly workspaceId: WorkspaceId;
 }): Effect.Effect<number> =>
@@ -80,6 +101,17 @@ const scrubDisconnectedAdAccount = (input: {
       input.rewriteId !== undefined ? { rewriteId: input.rewriteId } : undefined,
     )
     .pipe(
+      Effect.tap(() =>
+        input.rewriteId === undefined
+          ? input.peal.RecordAdAccountCleanup(
+              new RecordAdAccountCleanup({
+                adAccountId: input.adAccountId,
+                workspaceId: input.workspaceId,
+              }),
+              { headers: input.headers },
+            )
+          : Effect.void,
+      ),
       Effect.map((receipt) => (receipt.changed > 0 ? 1 : 0)),
       orElseWarnWorkerFailure({
         entityId: input.adAccountId,
@@ -154,11 +186,13 @@ const repairLeftoverAdTokens = (input: {
 
 const purgeDisconnectedCampaignSnapshots = (input: {
   readonly activeTokenAccountIds: ReadonlySet<string>;
+  readonly headers: Headers.Headers;
   readonly isDisconnected: (adAccountId: string) => boolean;
   readonly maybeCampaignSnapshots: Option.Option<(typeof AdCampaignSnapshot)["Service"]>;
   readonly paidCampaigns: Readonly<
     Record<string, { readonly adAccountId: AdAccountId; readonly campaignId: AdCampaignId }>
   >;
+  readonly peal: (typeof PealApi.Client)["Service"];
   readonly workspaceId: WorkspaceId;
 }): Effect.Effect<number> =>
   Effect.gen(function* () {
@@ -180,7 +214,9 @@ const purgeDisconnectedCampaignSnapshots = (input: {
         adAccountId: row.adAccountId,
         campaignId: row.campaignId,
         campaignSnapshots,
+        headers: input.headers,
         key: adCampaignSnapshotKey(input.workspaceId, row.adAccountId, row.campaignId),
+        peal: input.peal,
         workspaceId: input.workspaceId,
       });
       if (purged) {
@@ -198,11 +234,13 @@ const scrubDisconnectedAdAccounts = (input: {
       {
         readonly currentMonthSpendCents: number;
         readonly displayName: string;
-        readonly status: string;
+        readonly status: AdAccountStatus;
       }
     >
   >;
+  readonly headers: Headers.Headers;
   readonly maybeAdAccounts: Option.Option<(typeof AdAccount)["Service"]>;
+  readonly peal: (typeof PealApi.Client)["Service"];
   readonly utcDay: string;
   readonly workspaceId: WorkspaceId;
 }): Effect.Effect<number> =>
@@ -213,13 +251,12 @@ const scrubDisconnectedAdAccounts = (input: {
 
     const adAccounts = input.maybeAdAccounts.value;
     const dailyRewriteId = `scrub_disconnected:${input.utcDay}`;
+    const disconnected = Object.entries(input.accounts).filter(
+      ([, account]) => account.status === "disconnected",
+    );
     let scrubbedCount = 0;
 
-    for (const [rawAdAccountId, account] of Object.entries(input.accounts)) {
-      if (account.status !== "disconnected") {
-        continue;
-      }
-
+    for (const [rawAdAccountId, account] of disconnected) {
       const decodedAccountId = decodeAdAccountIdOption(rawAdAccountId);
       if (Option.isNone(decodedAccountId)) {
         continue;
@@ -228,13 +265,12 @@ const scrubDisconnectedAdAccounts = (input: {
       // Only rate-limit receipts with the daily key once the view already looks scrubbed;
       // an account that still shows spend or a real name (e.g. reconnected and disconnected
       // again on the same UTC day) must always scrub immediately.
-      const looksAlreadyScrubbed =
-        account.currentMonthSpendCents === 0 && account.displayName === "Disconnected ad account";
-
       scrubbedCount += yield* scrubDisconnectedAdAccount({
         adAccountId: decodedAccountId.value,
         adAccounts,
-        ...(looksAlreadyScrubbed ? { rewriteId: dailyRewriteId } : {}),
+        headers: input.headers,
+        peal: input.peal,
+        ...(isCleanedUpAdAccount(account) ? { rewriteId: dailyRewriteId } : {}),
         workspaceId: input.workspaceId,
       });
     }
@@ -323,9 +359,11 @@ const pruneWorkspaceDomainPaidData = (input: {
       analyticsView !== null
         ? yield* purgeDisconnectedCampaignSnapshots({
             activeTokenAccountIds,
+            headers: input.headers,
             isDisconnected,
             maybeCampaignSnapshots: input.maybeCampaignSnapshots,
             paidCampaigns: analyticsView.paidCampaigns,
+            peal: input.peal,
             workspaceId,
           })
         : 0;
@@ -335,7 +373,9 @@ const pruneWorkspaceDomainPaidData = (input: {
       adsView !== null
         ? yield* scrubDisconnectedAdAccounts({
             accounts: adsView.accounts,
+            headers: input.headers,
             maybeAdAccounts: input.maybeAdAccounts,
+            peal: input.peal,
             utcDay: input.utcDay,
             workspaceId,
           })

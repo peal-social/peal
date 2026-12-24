@@ -47,6 +47,7 @@ import {
   PealBetterAuth,
   PealBetterAuthLive,
   cleanupDeletedUserOperationalData,
+  recordUserCleanup,
 } from "../src/auth/EnterpriseAuth.ts";
 import { TokenVault, TokenVaultLive, encryptSecret } from "../src/auth/TokenVault.ts";
 import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
@@ -78,6 +79,7 @@ import {
   PublicHttpLive,
   resolveAndValidateOutboundUrl,
 } from "../src/outbound/PublicHttp.ts";
+import { domainObjectBelongsToWorkspace } from "../src/runtime/DomainObjectOwnership.ts";
 import {
   PealRuntimePostgres,
   makeAdExecutorMemory,
@@ -97,6 +99,7 @@ import {
   runErasureOnce,
   runUserCleanupOnce,
 } from "../src/workers/ErasureWorker.ts";
+import { publishJobId } from "../src/workers/JobIds.ts";
 import { runLiveVerificationOnce } from "../src/workers/LiveVerificationWorker.ts";
 import { PublishDispatcherLive, runPostDispatchOnce } from "../src/workers/PostDispatchWorker.ts";
 import { runTokenHealthOnce } from "../src/workers/TokenHealthWorker.ts";
@@ -230,7 +233,7 @@ const makeFakeDomainObjectsSqlClient = (options?: {
         return [];
       }
 
-      if (normalized.startsWith("DELETE FROM ALCHEMY_DOMAIN_OBJECTS")) {
+      if (normalized.includes("DELETE FROM ALCHEMY_DOMAIN_OBJECTS")) {
         if (options?.failOnDelete === true) {
           return yield* makeSqlConnectionError(
             "Simulated DELETE FROM alchemy_domain_objects failure",
@@ -246,15 +249,9 @@ const makeFakeDomainObjectsSqlClient = (options?: {
           }
           return [];
         }
-        const exactParam = readSqlStringParam(params, 0)
-          .replace(/^%\//u, "")
-          .replace(/\\([\\_%])/gu, "$1");
-        const needle = `"workspaceId":"${exactParam}"`;
+        const workspaceId = readSqlStringParam(params, 0).split("/")[1] ?? "";
         for (const [obj, kv] of rows) {
-          const matches =
-            obj.endsWith(`/${exactParam}`) ||
-            obj.includes(`/${exactParam}:`) ||
-            Array.from(kv.values()).some((val) => val.includes(needle));
+          const matches = domainObjectBelongsToWorkspace(obj, kv, workspaceId);
           if (matches) {
             for (const key of Array.from(kv.keys())) {
               const val = kv.get(key) ?? "";
@@ -325,8 +322,8 @@ describe("OperationalStore queue fencing, dead-lettering, and parity hardening",
         expect(secondClaim[0]?.attempts).toBe(2);
 
         // Stale Worker A tries completeJob and failJob with old fencing token (1): both MUST be ignored!
-        yield* store.completeJob("job_fence_1", 1);
-        yield* store.failJob("job_fence_1", "stale error", null, 1);
+        yield* store.completeJob("ws_1", "job_fence_1", 1);
+        yield* store.failJob("ws_1", "job_fence_1", "stale error", null, 1);
         const stillRunning = yield* store.getJob("job_fence_1");
         expect(stillRunning?.status).toBe("running");
         expect(stillRunning?.attempts).toBe(2);
@@ -342,20 +339,23 @@ describe("OperationalStore queue fencing, dead-lettering, and parity hardening",
         expect(deadLettered?.lastError).toBe(FINAL_ATTEMPT_LEASE_EXPIRED_ERROR);
 
         // Worker B arriving late after dead-lettering is also fenced out.
-        yield* store.completeJob("job_fence_1", 2);
+        yield* store.completeJob("ws_1", "job_fence_1", 2);
         expect((yield* store.getJob("job_fence_1"))?.status).toBe("failed");
 
-        // Re-enqueueing a failed job from another workspace is ignored; same workspace resets it cleanly.
-        yield* store.enqueueJob({
-          fingerprint: null,
-          id: "job_fence_1",
-          kind: "webhookDelivery",
-          maxAttempts: 2,
-          payloadJson: '{"stolen":true}',
-          runAtMs: startMs,
-          targetRef: "post_1",
-          workspaceId: "ws_other",
-        });
+        // Re-enqueueing a failed job from another workspace fails; same workspace resets it cleanly.
+        const stolen = yield* store
+          .enqueueJob({
+            fingerprint: null,
+            id: "job_fence_1",
+            kind: "webhookDelivery",
+            maxAttempts: 2,
+            payloadJson: '{"stolen":true}',
+            runAtMs: startMs,
+            targetRef: "post_1",
+            workspaceId: "ws_other",
+          })
+          .pipe(Effect.exit);
+        expect(Exit.isFailure(stolen)).toBe(true);
         expect((yield* store.getJob("job_fence_1"))?.workspaceId).toBe("ws_1");
         expect((yield* store.getJob("job_fence_1"))?.status).toBe("failed");
 
@@ -853,7 +853,7 @@ describe("Background workers hardening (PostDispatch, Erasure, LiveVerification,
           yield* runtime.control.drain;
 
           // 1. WorkspacePosts.get fails transiently -> MUST retry with backoff (never permanently fail!).
-          const scheduledJob = yield* store.getJob(`pub_${wsId}_${postId}`);
+          const scheduledJob = yield* store.getJob(publishJobId(wsId, postId).id);
           expect(scheduledJob).not.toBeNull();
           const failingPostsPeal: typeof peal = {
             ...peal,
@@ -950,14 +950,18 @@ describe("Background workers hardening (PostDispatch, Erasure, LiveVerification,
             Effect.fail(new MediaStorageError({ reason: "Unused in erasure test" })),
           completeMultipartUpload: () =>
             Effect.fail(new MediaStorageError({ reason: "Unused in erasure test" })),
+          deleteMediaFiles: () => Effect.fail(new MediaStorageError({ reason: "unused" })),
           deleteWorkspaceMedia: () =>
             Effect.fail(new MediaStorageError({ reason: "S3 503 during deleteObjects" })),
+          hasObject: () => Effect.fail(new MediaStorageError({ reason: "unused" })),
           initiateMultipartUpload: () =>
             Effect.fail(new MediaStorageError({ reason: "Unused in erasure test" })),
           presignDownload: () => Effect.succeed("https://cdn.peal.example/file"),
           presignUpload: () =>
             Effect.fail(new MediaStorageError({ reason: "Unused in erasure test" })),
           presignUploadParts: () =>
+            Effect.fail(new MediaStorageError({ reason: "Unused in erasure test" })),
+          storeObject: () =>
             Effect.fail(new MediaStorageError({ reason: "Unused in erasure test" })),
         });
 
@@ -1281,7 +1285,7 @@ describe("Background workers hardening (PostDispatch, Erasure, LiveVerification,
           for (let i = 0; i < 10; i += 1) {
             const claimed = yield* store.claimDueJobs("webhookDelivery", 10);
             expect(claimed).toHaveLength(1);
-            yield* store.failJob("wh_job_cap", "prior", nowMs - 1_000, claimed[0]?.attempts);
+            yield* store.failJob(wsId, "wh_job_cap", "prior", nowMs - 1_000, claimed[0]?.attempts);
           }
 
           const beforeTick = yield* Clock.currentTimeMillis;
@@ -1428,11 +1432,24 @@ describe("EnterpriseAuth fail-closed client verification, strict revocation, and
           const hashedOpaque = yield* sha256Base64UrlUnpadded(rawOpaque);
           yield* Effect.promise(async () => {
             const ctx = await betterAuth.auth.$context;
+            const grantedAt = new Date();
             await ctx.adapter.create({
               data: {
                 clientId: appReg.clientId,
-                createdAt: new Date(),
+                createdAt: grantedAt,
+                referenceId: "ws_keep_me",
+                scopes: ["workspace:read"],
+                updatedAt: grantedAt,
+                userId,
+              },
+              model: "oauthConsent",
+            });
+            await ctx.adapter.create({
+              data: {
+                clientId: appReg.clientId,
+                createdAt: grantedAt,
                 expiresAt: new Date(Date.now() + 3_600_000),
+                referenceId: "ws_keep_me",
                 scopes: ["workspace:read"],
                 token: hashedOpaque,
                 userId,
@@ -1578,23 +1595,24 @@ describe("StripeWebhook hardening (payment_method.detached, upsert propagation, 
           OperationalStore,
           Effect.gen(function* () {
             const inner = yield* OperationalStore;
+            const beforeBillingWrite = Effect.gen(function* () {
+              if (pauseUpsertEntered !== null && pauseUpsertGate !== null) {
+                yield* Deferred.succeed(pauseUpsertEntered, undefined);
+                yield* Deferred.await(pauseUpsertGate);
+              }
+              if (failUpsertBilling) {
+                return yield* new OperationalStoreError({
+                  reason: "Simulated billing upsert PG error",
+                });
+              }
+            });
 
             return {
               ...inner,
+              updateWorkspaceBilling: (snapshot) =>
+                Effect.andThen(beforeBillingWrite, inner.updateWorkspaceBilling(snapshot)),
               upsertWorkspaceBilling: (snapshot) =>
-                Effect.gen(function* () {
-                  if (pauseUpsertEntered !== null && pauseUpsertGate !== null) {
-                    yield* Deferred.succeed(pauseUpsertEntered, undefined);
-                    yield* Deferred.await(pauseUpsertGate);
-                  }
-                  if (failUpsertBilling) {
-                    return yield* new OperationalStoreError({
-                      reason: "Simulated billing upsert PG error",
-                    });
-                  }
-
-                  return yield* inner.upsertWorkspaceBilling(snapshot);
-                }),
+                Effect.andThen(beforeBillingWrite, inner.upsertWorkspaceBilling(snapshot)),
             };
           }),
         ).pipe(Layer.provide(OperationalStoreMemory));
@@ -1758,7 +1776,7 @@ describe("StripeWebhook hardening (payment_method.detached, upsert propagation, 
           expect(Exit.isFailure(upsertFailExit)).toBe(true);
           failUpsertBilling = false;
 
-          // 5. Fiber interruption mid-webhook releases peal_stripe_events so retry succeeds!
+          // 5. Fiber interruption mid-webhook records nothing in peal_stripe_events so retry succeeds!
           pauseUpsertEntered = yield* Deferred.make<void>();
           pauseUpsertGate = yield* Deferred.make<void>();
           const interruptPayload = {
@@ -1904,7 +1922,10 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
                 return { body: JSON.stringify({ error: "ServiceUnavailable" }), status: 503 };
               }
               return {
-                body: JSON.stringify({ cid: "cid_a", uri: "at://did:plc:mt_a/post/1" }),
+                body: JSON.stringify({
+                  cid: "cid_a",
+                  uri: "at://did:plc:mt_a/app.bsky.feed.post/1",
+                }),
                 status: 200,
               };
             }
@@ -1913,7 +1934,7 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
               return { body: JSON.stringify({ error: "RateLimitExceeded" }), status: 429 };
             }
             return {
-              body: JSON.stringify({ cid: "cid_b", uri: "at://did:plc:mt_b/post/1" }),
+              body: JSON.stringify({ cid: "cid_b", uri: "at://did:plc:mt_b/app.bsky.feed.post/1" }),
               status: 200,
             };
           }
@@ -2059,7 +2080,7 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
             { headers: ownerHeaders },
           );
           yield* runtime.control.drain;
-          const jobId = `pub_${wsId}_${postId}`;
+          const jobId = publishJobId(wsId, postId).id;
           let scheduledJob = yield* store.getJob(jobId);
           for (let attempt = 0; attempt < 50 && scheduledJob === null; attempt += 1) {
             yield* Effect.sleep("5 millis");
@@ -2080,10 +2101,10 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
           // (a) Re-arm job due now: target A fingerprint is confirmed=true, so attempt 2 skips A
           // with zero "unconfirmed" settlement or failure alert while publishing target B.
           rateLimitB = false;
-          const job = yield* store.getJob(`pub_${wsId}_${postId}`);
+          const job = yield* store.getJob(publishJobId(wsId, postId).id);
           expect(job).not.toBeNull();
           expect(job?.attempts).toBe(1);
-          yield* store.failJob(`pub_${wsId}_${postId}`, "retry now", nowMs - 1_000);
+          yield* store.failJob(wsId, publishJobId(wsId, postId).id, "retry now", nowMs - 1_000);
 
           const secondRun = yield* runPostDispatchOnce(10);
           expect(secondRun.deduplicatedTargets).toBe(1);
@@ -2121,7 +2142,7 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
             { headers: ownerHeaders },
           );
           yield* runtime.control.drain;
-          const ambigJobId = `pub_${wsId}_${ambigPostId}`;
+          const ambigJobId = publishJobId(wsId, ambigPostId).id;
           let ambigJob = yield* store.getJob(ambigJobId);
           for (let attempt = 0; attempt < 50 && ambigJob === null; attempt += 1) {
             yield* Effect.sleep("5 millis");
@@ -2140,7 +2161,7 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
           const ambigRetryJob = yield* store.getJob(ambigJobId);
           expect(ambigRetryJob).not.toBeNull();
           expect(ambigRetryJob?.attempts).toBe(1);
-          yield* store.failJob(ambigJobId, "retry now", nowMs - 1_000);
+          yield* store.failJob(wsId, ambigJobId, "retry now", nowMs - 1_000);
 
           const ambigSecondRun = yield* runPostDispatchOnce(10);
           expect(ambigSecondRun.deduplicatedTargets).toBe(1);
@@ -2150,7 +2171,9 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
           expect(sentEmailsAfterAmbig.length).toBeGreaterThanOrEqual(1);
           expect(
             sentEmailsAfterAmbig.some(
-              (entry) => entry.email.kind === "postPublishFailed" && entry.email.unconfirmed,
+              (entry) =>
+                entry.email.kind === "postPublishFailed" &&
+                entry.email.failures.some((failure) => failure.unconfirmed),
             ),
           ).toBe(true);
         }).pipe(Effect.provide(fullLayer));
@@ -2165,12 +2188,15 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
         const failingMedia = Layer.succeed(MediaStorage, {
           abortMultipartUpload: () => Effect.fail(new MediaStorageError({ reason: "unused" })),
           completeMultipartUpload: () => Effect.fail(new MediaStorageError({ reason: "unused" })),
+          deleteMediaFiles: () => Effect.fail(new MediaStorageError({ reason: "unused" })),
           deleteWorkspaceMedia: () =>
             Effect.fail(new MediaStorageError({ reason: "Transient S3 error" })),
+          hasObject: () => Effect.fail(new MediaStorageError({ reason: "unused" })),
           initiateMultipartUpload: () => Effect.fail(new MediaStorageError({ reason: "unused" })),
           presignDownload: () => Effect.succeed("https://cdn.peal.example/file"),
           presignUpload: () => Effect.fail(new MediaStorageError({ reason: "unused" })),
           presignUploadParts: () => Effect.fail(new MediaStorageError({ reason: "unused" })),
+          storeObject: () => Effect.fail(new MediaStorageError({ reason: "unused" })),
         });
         const storeLayer = OperationalStoreMemory;
         const deps = Layer.mergeAll(storeLayer, PostHogServiceMemory, failingMedia);
@@ -2218,13 +2244,13 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
 
           const audits = yield* store.listAuditEvents(wsId, 10);
           expect(audits).toHaveLength(1);
-          expect(audits[0]?.id).toBe(`aud_wh_${wsId}_post_det_1_post.published`);
+          expect(audits[0]?.id).toBe(`aud_wh:${wsId}:post_det_1:post.published`);
 
           const jobs = yield* store.claimDueJobs("webhookDelivery", 10);
           expect(jobs).toHaveLength(1);
-          expect(jobs[0]?.id).toBe("wh_wh_ep_det_post_det_1_post.published");
+          expect(jobs[0]?.id).toBe(`wh:${wsId}:wh_ep_det:post_det_1:post.published`);
 
-          // Advance clock between two ErasureCascadeLive failures -> still 1 deterministic erase_<wsId> job.
+          // Advance clock between two ErasureCascadeLive failures -> still 1 deterministic erase:<wsId> job.
           const firstErase = yield* Effect.exit(
             erasure.purgeWorkspace({ erasedBy: UserId.make("usr_owner"), workspaceId: wsId }),
           );
@@ -2235,13 +2261,13 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
           );
           expect(Exit.isFailure(secondErase)).toBe(true);
 
-          const eraseJob = yield* store.getJob(`erase_${wsId}`);
+          const eraseJob = yield* store.getJob(`erase:${wsId}`);
           expect(eraseJob).not.toBeNull();
           expect(eraseJob?.kind).toBe("erasure");
           yield* TestClock.adjust("20 seconds");
           const allEraseJobs = yield* store.claimDueJobs("erasure", 10);
           expect(allEraseJobs).toHaveLength(1);
-          expect(allEraseJobs[0]?.id).toBe(`erase_${wsId}`);
+          expect(allEraseJobs[0]?.id).toBe(`erase:${wsId}`);
         }).pipe(Effect.provide(fullLayer));
       }),
   );
@@ -2717,6 +2743,40 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
         const ghostAfter = yield* store.getMembership(wsId, userId);
         expect(ghostAfter).toBeNull();
       }).pipe(Effect.provide([OperationalStoreMemory, PostHogServiceMemory])),
+  );
+
+  it.effect("keeps erasing a deleted account from PostHog however long PostHog is down", () =>
+    Effect.gen(function* () {
+      const store = yield* OperationalStore;
+      const inner = yield* PostHogService;
+      const userId = "usr_long_outage";
+      const outage = { value: true };
+      const run = runUserCleanupOnce().pipe(
+        Effect.provideService(PostHogService, {
+          ...inner,
+          erasePerson: (id) =>
+            Effect.suspend(() =>
+              outage.value
+                ? Effect.fail(new ErasureDeliveryFailed({ reason: "PostHog 503" }))
+                : inner.erasePerson(id),
+            ),
+        }),
+      );
+      yield* recordUserCleanup(store, userId, 0);
+
+      let failures = 0;
+      for (let minute = 0; minute < 24 * 60; minute += 1) {
+        failures += (yield* run).failedCleanups;
+        yield* TestClock.adjust("1 minute");
+      }
+      expect(failures).toBeGreaterThan(10);
+
+      outage.value = false;
+      yield* TestClock.adjust("1 hour");
+      expect((yield* run).cleanedUsers).toBe(1);
+      const erased = yield* inner.getErasures;
+      expect(erased).toContain(userId);
+    }).pipe(Effect.provide([OperationalStoreMemory, PostHogServiceMemory])),
   );
 
   it.effect(

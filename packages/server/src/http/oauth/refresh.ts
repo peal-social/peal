@@ -26,6 +26,7 @@ import {
   inferLinkedInLoginKind,
   parseOAuthTokenResponse,
   resolveAdAppCredentials,
+  resolveIssuingXApp,
   resolveSocialAppCredentials,
 } from "./descriptors.ts";
 
@@ -38,6 +39,8 @@ export class OAuthTokenRefreshError extends Schema.TaggedError<
     "http_error",
     "invalid_response",
     "no_refresh_token",
+    // The network gave no usable answer, so the refresh token may still be good.
+    "unavailable",
     "unconfigured_credentials",
   ]),
   reason: Schema.String,
@@ -61,27 +64,6 @@ type ResolvedRefreshCredentials =
   | { readonly _tag: "ok"; readonly creds: OAuthClientPair }
   | { readonly _tag: "store_error"; readonly reason: string }
   | { readonly _tag: "unconfigured" };
-
-const selectXRefreshCredentials = (input: {
-  readonly byoCreds: OAuthClientPair | null;
-  readonly platformCreds: OAuthClientPair | null;
-  readonly storedClientId: string | null;
-}): ResolvedRefreshCredentials => {
-  const { byoCreds, platformCreds, storedClientId } = input;
-  if (storedClientId === null) {
-    const fallbackCreds = byoCreds ?? platformCreds;
-
-    return fallbackCreds !== null
-      ? { _tag: "ok" as const, creds: fallbackCreds }
-      : { _tag: "unconfigured" as const };
-  }
-
-  if (byoCreds !== null && storedClientId === byoCreds.clientId) {
-    return { _tag: "ok" as const, creds: byoCreds };
-  }
-
-  return { _tag: "unconfigured" as const };
-};
 
 const resolveXRefreshCredentials = (input: {
   readonly config: ServerConfig["Service"];
@@ -119,11 +101,9 @@ const resolveXRefreshCredentials = (input: {
         ? { clientId: byoXApp.clientId, clientSecret: Redacted.value(byoXApp.clientSecret) }
         : null;
 
-    return selectXRefreshCredentials({
-      byoCreds,
-      platformCreds,
-      storedClientId,
-    });
+    const creds = resolveIssuingXApp(input.config, storedClientId, byoCreds);
+
+    return creds !== null ? { _tag: "ok" as const, creds } : { _tag: "unconfigured" as const };
   });
 
 const resolveSocialRefreshCredentials = (input: {
@@ -159,7 +139,7 @@ const executeTokenRefreshRequest = (
       Effect.mapError(
         (err) =>
           new OAuthTokenRefreshError({
-            code: "http_error",
+            code: err._tag === "SsrfBlockedError" ? "http_error" : "unavailable",
             reason: `OAuth token refresh request failed for "${providerLabel}" (${err._tag})`,
           }),
       ),
@@ -167,7 +147,7 @@ const executeTokenRefreshRequest = (
 
     if (response.status < 200 || response.status >= 300) {
       return yield* new OAuthTokenRefreshError({
-        code: "http_error",
+        code: response.status === 429 || response.status >= 500 ? "unavailable" : "http_error",
         reason: `OAuth token refresh for "${providerLabel}" failed with HTTP ${String(response.status)}`,
       });
     }
@@ -470,6 +450,12 @@ const refreshBlueskyAppSession = (
       return yield* new OAuthTokenRefreshError({
         code: "invalid_response",
         reason: "Bluesky refreshSession returned an unexpected payload",
+      });
+    }
+    if (session.did !== stored.credentials.externalAccountId) {
+      return yield* new OAuthTokenRefreshError({
+        code: "invalid_response",
+        reason: "Bluesky refreshSession returned a different account",
       });
     }
 

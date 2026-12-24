@@ -6,6 +6,7 @@ sources:
   - packages/shared/src/Pricing.ts
   - packages/server/src/adapters/social/XAdapter.ts
   - packages/server/src/http/OAuthConnectRoutes.ts
+  - packages/server/src/workers/PostDispatchWorker.ts
 ---
 
 X charges for every post sent through its API. A normal post costs $0.015. A post with a link costs $0.20, about 13 times more.
@@ -23,7 +24,7 @@ You can also point people to the link in your X profile.
 If you have an X developer account, Peal can publish through it. This works on every plan, including Free, and it allows links. X then bills you directly, and your plan's monthly number no longer applies.
 
 1. Create an app in the [X developer portal](https://developer.x.com) configured as a confidential Web App (`Read and write` permissions, callback URL `https://api.peal.social/api/oauth/social/x/callback` on Peal Cloud, scopes `tweet.read`, `tweet.write`, `users.read`, `media.write`, `offline.access`) and copy its OAuth 2.0 client ID and secret.
-2. In Peal, go to **Settings > Billing**, enter them under **X API usage and billing mode**, and select **Save BYO X App**. Peal saves your app credentials for this workspace.
+2. In Peal, go to **Settings > Billing**, enter them under **X API usage and billing mode**, and select **Save BYO X App**. Peal saves your app credentials for this workspace. The client ID has to come from your own developer account.
 3. Connect or reconnect your X accounts in **Settings > Connections**, so they sign in through your app. An account that was connected through Peal's app can't publish through yours.
 
 If you change or remove the app later, reconnect the accounts that used it.
@@ -32,8 +33,10 @@ On self-hosted Peal, links work without this setting because you already use you
 
 ## When you use up your monthly posts
 
-Each paid [plan](/docs/plans-and-limits) includes a set number of X posts a month. After that, X posts fail until the first of the next month, UTC. To keep posting, choose a bigger plan or [use your own X app](#use-your-own-x-app).
+Each paid [plan](/docs/plans-and-limits) includes a set number of X posts a month. Each part of a thread counts as one post, for every X account it goes to. Peal counts the posts before it sends them, so if a post goes to several X accounts and only some of them fit, the rest fail. Once the number is used up, X posts fail until the first of the next month, UTC. To keep posting, choose a bigger plan or [use your own X app](#use-your-own-x-app).
 
 ## X analytics
 
 X also charges to read a post's stats, at $0.005 per read. Peal leaves X analytics off until an owner turns it on for an account in **Settings > Connections**.
+
+The Free plan can read X stats only for accounts connected through [your own X app](#use-your-own-x-app).

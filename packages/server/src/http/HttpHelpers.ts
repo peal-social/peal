@@ -50,10 +50,13 @@ export const isSafeIdentifier = (value: string): boolean => SAFE_ID_PATTERN.test
 /**
  * Streams an incoming HTTP request body with a strict hard byte cap, rejecting
  * oversized requests with HTTP `413 Payload Too Large` BEFORE unbounded RAM buffering.
+ * `count` learns the size of each part as it arrives, and can refuse the rest.
  */
 export const readBoundedRequestBytes = (
   request: HttpServerRequest.HttpServerRequest,
   maxBytes: number,
+  count: (byteLength: number) => Effect.Effect<void, HttpServerResponse.HttpServerResponse> = () =>
+    Effect.void,
 ): Effect.Effect<Uint8Array<ArrayBuffer>, HttpServerResponse.HttpServerResponse> =>
   Effect.gen(function* () {
     const contentLengthHeader = request.headers["content-length"];
@@ -69,11 +72,12 @@ export const readBoundedRequestBytes = (
       }
     }
 
+    // One buffer that grows: a body can arrive as millions of parts of one byte.
     const state = yield* Stream.runFoldEffect(
       request.stream,
-      () => ({ chunks: [] as Uint8Array[], total: 0 }),
-      (acc, chunk) => {
-        const nextTotal = acc.total + chunk.byteLength;
+      () => ({ bytes: new Uint8Array(0), total: 0 }),
+      ({ bytes, total }, chunk) => {
+        const nextTotal = total + chunk.byteLength;
         if (nextTotal > maxBytes) {
           return Effect.fail(
             HttpServerResponse.jsonUnsafe(
@@ -83,8 +87,16 @@ export const readBoundedRequestBytes = (
           );
         }
 
-        acc.chunks.push(chunk);
-        return Effect.succeed({ chunks: acc.chunks, total: nextTotal });
+        return Effect.map(count(chunk.byteLength), () => {
+          let room = bytes;
+          if (nextTotal > bytes.byteLength) {
+            room = new Uint8Array(Math.max(nextTotal, bytes.byteLength * 2));
+            room.set(bytes.subarray(0, total));
+          }
+          room.set(chunk, total);
+
+          return { bytes: room, total: nextTotal };
+        });
       },
     ).pipe(
       Effect.catchIf(
@@ -100,15 +112,7 @@ export const readBoundedRequestBytes = (
       ),
     );
 
-    const buffer = new ArrayBuffer(state.total);
-    const merged = new Uint8Array(buffer);
-    let offset = 0;
-    for (const chunk of state.chunks) {
-      merged.set(chunk, offset);
-      offset += chunk.byteLength;
-    }
-
-    return merged;
+    return state.bytes.slice(0, state.total);
   });
 
 export const readBoundedRequestText = (

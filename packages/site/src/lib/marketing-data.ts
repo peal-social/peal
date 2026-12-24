@@ -29,7 +29,7 @@ export interface LegalHubItem {
 }
 
 /** How many tools the MCP server gives an agent. `site.test.ts` checks it against `pealMcpExpose`. */
-export const mcpToolCount = 17;
+export const mcpToolCount = 18;
 
 const comparedTiers = ["free", "pro", "agency", "scale", "selfHosted"] as const;
 
@@ -99,7 +99,7 @@ export const planComparisonRows: readonly ComparisonRow[] = [
   {
     category: "workspace",
     feature: "Links for clients to connect their accounts",
-    values: perPlan((plan) => plan.clientConnectLinksIncluded),
+    values: perPlan(() => true),
   },
   {
     category: "ads",
@@ -109,7 +109,7 @@ export const planComparisonRows: readonly ComparisonRow[] = [
   {
     category: "ads",
     feature: "Ad changes, with owner approval and rollback",
-    values: perPlan((plan) => plan.adsWriteApprovalEnabled),
+    values: perPlan(() => true),
   },
   {
     category: "automation",
@@ -140,7 +140,7 @@ export const marketingFaqItems: readonly FaqEntry[] = [
     question: "Can an agent spend my ad budget?",
   },
   {
-    answer: `No. You pay per workspace and invite as many people as you like. Plans run from ${formatUsdCents(planRateCard.free.monthlyPriceUsdCents)} to ${formatUsdCents(planRateCard.scale.monthlyPriceUsdCents)} a month. Every plan includes the API and the MCP server.`,
+    answer: `No. You pay per workspace and invite as many people as you like. Plans run from ${formatUsdCents(planRateCard.free.monthlyPriceUsdCents)} to ${formatUsdCents(planRateCard.scale.monthlyPriceUsdCents)} a month. Every plan has every feature: only the number of accounts and X posts changes.`,
     question: "Do you charge per teammate?",
   },
   {

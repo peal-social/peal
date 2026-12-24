@@ -12,10 +12,30 @@ import {
   PlatformCapabilityState,
   SocialPlatform,
 } from "@peal/shared/Platforms";
+import {
+  maxAltTextLength,
+  maxMediaPerPost,
+  maxPostParts,
+  maxPostTargets,
+  maxPostTextLength,
+} from "@peal/shared/PostText";
 import { TargetOptionsSchema } from "@peal/shared/TargetOptions";
 import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as Schema from "effect/Schema";
+import { AdChangeTextInput } from "./ads/AdChangeProposal.aggregate.ts";
+import { PostRevision } from "./publishing/Post.command.ts";
+
+// --- Request Limits ---
+
+/** Most OAuth scopes one connect session asks for. */
+const maxOAuthScopes = 100;
+
+/** Most accounts chosen at once when a connect session ends. */
+const maxSelectedAccounts = 500;
+
+/** Most parts in one multipart upload call. The largest file, 1 GiB, takes 205 parts of 5 MiB. */
+const maxMultipartUploadParts = 1000;
 
 // --- Canonical REST Error Responses ---
 
@@ -153,10 +173,27 @@ export const ProfileDto = Schema.Struct({
 });
 export type ProfileDto = typeof ProfileDto.Type;
 
+/** A list answers up to 100 profiles at once, each with all its metadata. */
+export const maxProfileMetadataKeys = 50;
+export const maxProfileMetadataKeyLength = 64;
+export const maxProfileMetadataValueLength = 512;
+
+const ProfileMetadataInput = Schema.Record(
+  Schema.String,
+  Schema.String.check(Schema.isMaxLength(maxProfileMetadataValueLength)),
+)
+  .annotate({
+    description: `Your own labels. At most ${String(maxProfileMetadataKeys)} keys of ${String(maxProfileMetadataKeyLength)} characters, with values of ${String(maxProfileMetadataValueLength)} characters.`,
+  })
+  .check(
+    Schema.isMaxProperties(maxProfileMetadataKeys),
+    Schema.isPropertyNames(Schema.String.check(Schema.isMaxLength(maxProfileMetadataKeyLength))),
+  );
+
 export const CreateProfilePayload = Schema.Struct({
   displayName: Schema.NonEmptyString.check(Schema.isMaxLength(160)),
   externalId: Schema.NonEmptyString.check(Schema.isMaxLength(128)),
-  metadata: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+  metadata: Schema.optionalKey(ProfileMetadataInput),
   timeZone: Schema.optionalKey(Schema.NonEmptyString.check(Schema.isMaxLength(64))),
 }).annotate({
   description: "Payload for creating a multi-tenant customer profile.",
@@ -165,7 +202,7 @@ export const CreateProfilePayload = Schema.Struct({
 
 export const UpsertProfileBody = Schema.Struct({
   displayName: Schema.NonEmptyString.check(Schema.isMaxLength(160)),
-  metadata: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+  metadata: Schema.optionalKey(ProfileMetadataInput),
   timeZone: Schema.optionalKey(Schema.NonEmptyString.check(Schema.isMaxLength(64))),
 }).annotate({
   description: "Payload for idempotent upsert of a customer profile by `externalId`.",
@@ -204,7 +241,11 @@ export const CreateConnectSessionPayload = Schema.Struct({
   platform: SocialPlatform,
   profileId: Schema.NonEmptyString.check(Schema.isMaxLength(128)),
   redirectUrl: Schema.NonEmptyString.check(Schema.isMaxLength(2048)),
-  scopes: Schema.optionalKey(Schema.Array(Schema.NonEmptyString)),
+  scopes: Schema.optionalKey(
+    Schema.Array(Schema.NonEmptyString.check(Schema.isMaxLength(256))).check(
+      Schema.isMaxLength(maxOAuthScopes),
+    ),
+  ),
   ttlSeconds: Schema.optionalKey(
     Schema.Int.check(Schema.isGreaterThanOrEqualTo(60), Schema.isLessThanOrEqualTo(3600)),
   ),
@@ -214,7 +255,10 @@ export const CreateConnectSessionPayload = Schema.Struct({
 });
 
 export const FinalizeConnectSessionPayload = Schema.Struct({
-  selectedAccountIds: Schema.Array(Schema.NonEmptyString).check(Schema.isMinLength(1)),
+  selectedAccountIds: Schema.Array(Schema.NonEmptyString.check(Schema.isMaxLength(256))).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(maxSelectedAccounts),
+  ),
 }).annotate({
   description: "Request payload to finalize headless page/account selection.",
   identifier: "FinalizeConnectSessionRequest",
@@ -286,6 +330,7 @@ export const InitiateMediaUploadDto = Schema.Struct({
 export const ResignMediaPartsPayload = Schema.Struct({
   partNumbers: Schema.Array(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))).check(
     Schema.isMinLength(1),
+    Schema.isMaxLength(maxMultipartUploadParts),
   ),
 }).annotate({
   description: "Part numbers requiring fresh presigned S3 upload URLs.",
@@ -296,10 +341,10 @@ export const CompleteMediaUploadPayload = Schema.Struct({
   parts: Schema.optionalKey(
     Schema.Array(
       Schema.Struct({
-        etag: Schema.NonEmptyString,
+        etag: Schema.NonEmptyString.check(Schema.isMaxLength(256)),
         partNumber: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
       }),
-    ),
+    ).check(Schema.isMaxLength(maxMultipartUploadParts)),
   ),
   sha256: Schema.optionalKey(Schema.NonEmptyString),
 }).annotate({
@@ -330,7 +375,7 @@ export const IngestMediaFromUrlPayload = Schema.Struct({
 // --- Pre-Flight Post Validation, Single-Target Retry & Human Approval ---
 
 export const ValidatePostMediaMeta = Schema.Struct({
-  altText: Schema.optionalKey(Schema.String),
+  altText: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(maxAltTextLength))),
   byteSize: Schema.Int.check(Schema.isGreaterThan(0)),
   contentType: MediaType,
   durationMs: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
@@ -341,17 +386,19 @@ export const ValidatePostMediaMeta = Schema.Struct({
 export const ValidatePostPayload = Schema.Struct({
   parts: Schema.Array(
     Schema.Struct({
-      media: Schema.optionalKey(Schema.Array(ValidatePostMediaMeta)),
-      text: Schema.String,
+      media: Schema.optionalKey(
+        Schema.Array(ValidatePostMediaMeta).check(Schema.isMaxLength(maxMediaPerPost)),
+      ),
+      text: Schema.String.check(Schema.isMaxLength(maxPostTextLength)),
     }),
-  ).check(Schema.isMinLength(1)),
+  ).check(Schema.isMinLength(1), Schema.isMaxLength(maxPostParts)),
   targets: Schema.Array(
     Schema.Struct({
       options: Schema.optionalKey(TargetOptionsSchema),
       platform: SocialPlatform,
-      targetId: Schema.NonEmptyString,
+      targetId: Schema.NonEmptyString.check(Schema.isMaxLength(256)),
     }),
-  ).check(Schema.isMinLength(1)),
+  ).check(Schema.isMinLength(1), Schema.isMaxLength(maxPostTargets)),
 }).annotate({
   description:
     "Pre-flight validation payload checked against platform text, media, disclosure, and billing rules.",
@@ -366,10 +413,17 @@ export const ValidationIssueDto = Schema.Struct({
   targetId: Schema.NonEmptyString,
 });
 
+/** Most issues, and most warnings, that one validation returns. */
+export const maxValidationDiagnostics = 500;
+
 export const ValidatePostResponseDto = Schema.Struct({
-  issues: Schema.Array(ValidationIssueDto),
+  issues: Schema.Array(ValidationIssueDto).annotate({
+    description: `What would stop the post, at most the first ${String(maxValidationDiagnostics)}.`,
+  }),
   valid: Schema.Boolean,
-  warnings: Schema.Array(ValidationIssueDto),
+  warnings: Schema.Array(ValidationIssueDto).annotate({
+    description: `What to check before publishing, at most the first ${String(maxValidationDiagnostics)}.`,
+  }),
 }).annotate({
   description: "Pre-flight validation report without mutating state or dispatching upstream calls.",
   identifier: "ValidatePostResponse",
@@ -382,6 +436,13 @@ export const RetryPostTargetResponseDto = Schema.Struct({
 }).annotate({
   description: "Queued retry confirmation for a single failed delivery target.",
   identifier: "RetryPostTargetResponse",
+});
+
+export const ApprovePostPayload = Schema.Struct({
+  revision: PostRevision,
+}).annotate({
+  description: "The revision of the post you reviewed. A post that changed since is refused.",
+  identifier: "ApprovePostRequest",
 });
 
 export const ApprovePostResponseDto = Schema.Struct({
@@ -537,14 +598,14 @@ export const ProposeChangeSheetPayload = Schema.Struct({
   currentDailyBudgetMinorUnits: Schema.optionalKey(
     Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   ),
-  currentValue: Schema.String,
-  field: Schema.NonEmptyString,
+  currentValue: AdChangeTextInput,
+  field: AdChangeTextInput.check(Schema.isMinLength(1)),
   kind: AdChangeKind,
   network: AdNetwork,
   proposedDailyBudgetMinorUnits: Schema.optionalKey(
     Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   ),
-  proposedValue: Schema.String,
+  proposedValue: AdChangeTextInput,
   rationale: Schema.NonEmptyString.check(Schema.isMaxLength(2000)),
   targetRef: Schema.NonEmptyString.check(Schema.isMaxLength(256)),
 }).annotate({
@@ -559,6 +620,8 @@ export const AdChangeSheetDto = Schema.Struct({
   budgetDeltaPct: Schema.NullOr(Schema.Finite),
   createdAt: Schema.NonEmptyString,
   currency: Iso4217Currency,
+  /** Read from the ad network. `null` until Peal has read it or when there is no daily budget. */
+  currentDailyBudgetMinorUnits: Schema.NullOr(Schema.Int),
   currentValue: Schema.String,
   field: Schema.NonEmptyString,
   id: Schema.NonEmptyString,
@@ -566,7 +629,11 @@ export const AdChangeSheetDto = Schema.Struct({
   learningPhaseWarning: Schema.Boolean,
   network: AdNetwork,
   proposedBy: Schema.NonEmptyString,
+  /** The API key or MCP client that sent the proposal. `null` for a signed-in person. */
+  proposedByCredentialId: Schema.NullOr(Schema.String),
   proposedByKind: Schema.Literals(["member", "agent"]),
+  /** The daily budget that runs once approved. */
+  proposedDailyBudgetMinorUnits: Schema.NullOr(Schema.Int),
   proposedValue: Schema.String,
   rationale: Schema.NonEmptyString,
   status: AdChangeStatus,
@@ -576,6 +643,16 @@ export const AdChangeSheetDto = Schema.Struct({
   identifier: "AdChangeSheet",
 });
 export type AdChangeSheetDto = typeof AdChangeSheetDto.Type;
+
+export const ApproveChangeSheetPayload = Schema.Struct({
+  expectedDailyBudgetMinorUnits: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).annotate({
+    description:
+      "The Change Sheet's `proposedDailyBudgetMinorUnits` as you saw it. The approval is refused if it differs.",
+  }),
+}).annotate({
+  description: "The daily budget the owner is approving.",
+  identifier: "ApproveChangeSheetRequest",
+});
 
 export const RejectChangeSheetPayload = Schema.Struct({
   reason: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(1000))),
@@ -719,6 +796,7 @@ export const PublicRestGroup = HttpApiGroup.make("rest")
     HttpApiEndpoint.post("approvePost", "/posts/:postId/approve", {
       error: CommonApiErrors,
       params: { postId: Schema.NonEmptyString },
+      payload: ApprovePostPayload,
       success: Schema.Struct({ data: ApprovePostResponseDto }),
     }),
   )
@@ -847,6 +925,7 @@ export const PublicRestGroup = HttpApiGroup.make("rest")
     HttpApiEndpoint.post("approveAdChangeSheet", "/ads/change-sheets/:changeSheetId/approve", {
       error: CommonApiErrors,
       params: { changeSheetId: Schema.NonEmptyString },
+      payload: ApproveChangeSheetPayload,
       success: Schema.Struct({ data: AdChangeSheetDto }),
     }),
   )

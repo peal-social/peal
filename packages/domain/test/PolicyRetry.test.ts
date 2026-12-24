@@ -26,9 +26,11 @@ import {
 } from "../src/access/Workspace.command.ts";
 import {
   AdAccount,
+  AdAccountChangeSettled,
   AdAccountCommittedSpendUpdated,
   AdAccountConnected,
   AdAccountWritesConfigured,
+  AdAccountWriteStarted,
 } from "../src/ads/AdAccount.aggregate.ts";
 import {
   AdChangeApproved,
@@ -40,6 +42,7 @@ import {
   AdChangeVerified,
   MarkAdChangeFailed,
   RollbackAdChange,
+  rollbackChangeId,
 } from "../src/ads/AdChangeProposal.aggregate.ts";
 import { AdExecutor, Ads, AdsHandlers, WorkspaceAds } from "../src/ads/Ads.model.ts";
 import { Billing, BillingHandlers } from "../src/billing/Billing.model.ts";
@@ -97,6 +100,20 @@ const expectWorkspaceWebhooks = (subjectId: string, count: number) =>
     ];
   }).flat();
 
+/** Peal reads the live budget again before it rolls one back. */
+const expectRollbackStart = (
+  proposalId: AdChangeProposalId,
+  targetRef: string,
+  dailyBudgetCents: number,
+) => [
+  Story.call(AdExecutor.readCampaignBudget, { proposalId, targetRef }),
+  Story.succeed(AdExecutor.readCampaignBudget, {
+    active: true,
+    budgetRef: targetRef,
+    dailyBudgetCents,
+  }),
+];
+
 const adsStory = Story.make(Ads, {
   layer: AdsHandlers.pipe(Layer.provide(NoopPublishDispatcher)),
   stub: [AdExecutor],
@@ -129,7 +146,7 @@ describe("Policy retry guards & pre-upgrade rollback safety", () => {
   });
 
   it.live(
-    "PublishNotificationsLive emits webhook once on failure while still retrying deterministic queue jobs",
+    "PublishNotificationsLive tries the publish job and the webhook again after a failure",
     () => {
       const postId = PostId.make("post_policy_retry_1");
       const postRef = Post.ref(postId);
@@ -156,6 +173,7 @@ describe("Policy retry guards & pre-upgrade rollback safety", () => {
         Story.when(
           new SchedulePost({
             postId,
+            revision: 0,
             scheduledAt,
             timeZone: TimeZone.make("UTC"),
             workspaceId: wsId,
@@ -195,6 +213,12 @@ describe("Policy retry guards & pre-upgrade rollback safety", () => {
           workspaceId: wsId,
         }),
         Story.succeed(PublishDispatcher.enqueueScheduledPublish, { queued: true }),
+        Story.call(PublishDispatcher.emitWebhook, {
+          eventType: "post.scheduled",
+          postId,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.emitWebhook, { queued: true }),
       );
     },
   );
@@ -318,14 +342,20 @@ describe("Policy retry guards & pre-upgrade rollback safety", () => {
         ),
         // Rolling back a pre-upgrade proposal omits previousTargetDailyBudgetCents and skips spend release.
         Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
-        Story.when(new RollbackAdChange({ proposalId: rollbackPropId, workspaceId: wsId })),
+        Story.when(
+          new RollbackAdChange({ adAccountId, proposalId: rollbackPropId, workspaceId: wsId }),
+        ),
         Story.then(
           rollbackRef,
           new AdChangeRollbackRequested({
             adAccountId,
+            commitmentRef: "campaign:camp_legacy",
+            currentDailyBudgetCents: 7500,
             expectedTargetDailyBudgetCents: 7500,
             field: "dailyBudgetCents",
             kind: "updateBudget",
+            // Nothing recorded what it ran on before, so the rollback may only lower the budget.
+            maxDailyBudgetCents: 7500,
             network: "meta",
             previousValueSnapshot: "$50.00/day",
             proposalId: rollbackPropId,
@@ -335,6 +365,19 @@ describe("Policy retry guards & pre-upgrade rollback safety", () => {
             workspaceId: wsId,
           }),
         ),
+        Story.then(
+          AdAccount.ref(adAccountId),
+          new AdAccountCommittedSpendUpdated({
+            adAccountId,
+            budgetChange: { budgetRef: "campaign:camp_legacy", previousDailyBudgetCents: 7500 },
+            changeId: rollbackChangeId(rollbackPropId),
+            committedDailyBudgetCents: 7500,
+            targetDailyBudgetCents: 7500,
+            targetRef: "campaign:camp_legacy",
+            workspaceId: wsId,
+          }),
+        ),
+        ...expectRollbackStart(rollbackPropId, "campaign:camp_legacy", 7500),
         Story.call(AdExecutor.rollbackChange, {
           adAccountId,
           field: "dailyBudgetCents",
@@ -345,6 +388,21 @@ describe("Policy retry guards & pre-upgrade rollback safety", () => {
           workspaceId: wsId,
         }),
         Story.succeed(AdExecutor.rollbackChange, { reverted: true }),
+        Story.then(
+          AdAccount.ref(adAccountId),
+          new AdAccountWriteStarted({
+            adAccountId,
+            changeId: rollbackChangeId(rollbackPropId),
+            workspaceId: wsId,
+          }),
+          new AdAccountChangeSettled({
+            adAccountId,
+            budgetChanged: true,
+            changeId: rollbackChangeId(rollbackPropId),
+            targetRef: "campaign:camp_legacy",
+            workspaceId: wsId,
+          }),
+        ),
         Story.then(
           rollbackRef,
           new AdChangeRolledBack({

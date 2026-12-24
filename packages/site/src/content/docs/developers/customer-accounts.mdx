@@ -43,6 +43,8 @@ curl -X PUT "https://api.peal.social/v1/profiles/by-external/customer_42" \
 
 This creates the profile the first time and updates it after that, so you can call it on every sign-in.
 
+Use `metadata` for your own labels: up to 50 keys of 64 characters, with values of up to 512 characters.
+
 ### Create a connect session
 
 <CodeGroup>
@@ -77,6 +79,8 @@ curl -X POST "https://api.peal.social/v1/connect-sessions" \
 </CodeGroup>
 
 Send your customer to `session.connectUrl`. A session covers one platform and works once. It lasts 15 minutes unless you set `ttlSeconds`, from 60 to 3600.
+
+Anyone who has the session's ID can open its connect page until the session is used or expires, so share it only with that customer. **Settings > Logs** shows `[redacted]` in its place.
 
 `redirectUrl` has to use HTTPS. `http://localhost` works while you develop.
 

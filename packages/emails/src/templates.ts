@@ -1,9 +1,11 @@
-import type { AdNetwork } from "@peal/shared/Ads";
+import type { AdChangeKind, AdNetwork } from "@peal/shared/Ads";
+import { AD_CHANGE_LABELS } from "@peal/shared/Ads";
 import type { SocialPlatform } from "@peal/shared/Platforms";
 import type { WorkspaceRole } from "@peal/shared/Roles";
 
 import {
   escapeHtml,
+  plainMailText,
   safeHttpUrl,
   safePlainHttpUrl,
   sanitizeEmailHeader,
@@ -13,6 +15,12 @@ export interface RenderedEmail {
   readonly html: string;
   readonly subject: string;
   readonly text: string;
+}
+
+interface PostFailure {
+  readonly failureReason: string;
+  readonly platform: SocialPlatform;
+  readonly unconfirmed: boolean;
 }
 
 export type PealEmail =
@@ -44,12 +52,11 @@ export type PealEmail =
       readonly workspaceName: string;
     }
   | {
-      readonly failureReason: string;
+      /** One entry for each account the post didn't reach. */
+      readonly failures: readonly PostFailure[];
       readonly kind: "postPublishFailed";
-      readonly platform: SocialPlatform;
       readonly postPreview: string;
       readonly postUrl: string;
-      readonly unconfirmed: boolean;
       readonly workspaceName: string;
     }
   | {
@@ -60,13 +67,19 @@ export type PealEmail =
       readonly workspaceName: string;
     }
   | {
-      readonly currentValue: string;
-      readonly field: string;
+      readonly changeKind: AdChangeKind;
+      /** What the campaign spends per day now, as an amount. `null` while Peal hasn't read it. */
+      readonly currentDailyBudget: string | null;
+      /** The daily budget the change sets, as an amount. `null` when it sets none. */
+      readonly dailyBudget: string | null;
       readonly kind: "adChangePendingApproval";
       readonly network: AdNetwork;
-      readonly proposedValue: string;
+      readonly proposedBy: string;
       readonly rationale: string;
       readonly reviewUrl: string;
+      readonly targetRef: string;
+      /** The name of a new campaign or the keyword, which run as the proposer wrote them. */
+      readonly writtenValue: string | null;
       readonly workspaceName: string;
     }
   | {
@@ -152,6 +165,83 @@ const renderFrame = (input: FrameInput): RenderedEmail => {
   return { html, subject: safeSubject, text };
 };
 
+const formatAccountCount = (count: number): string =>
+  `${String(count)} ${count === 1 ? "account" : "accounts"}`;
+
+/** Problems a publishing alert spells out. A post can have a hundred accounts. */
+const MAX_LISTED_FAILURES = 10;
+
+/** One line for the accounts of a network that failed the same way. */
+const listPostFailures = (
+  failures: readonly PostFailure[]
+): readonly string[] => {
+  const groups = new Map<string, readonly PostFailure[]>();
+
+  for (const failure of failures) {
+    const key = JSON.stringify([
+      failure.platform,
+      failure.unconfirmed,
+      failure.failureReason,
+    ]);
+
+    groups.set(key, [...(groups.get(key) ?? []), failure]);
+  }
+
+  const lines = [...groups.values()].flatMap((group) =>
+    group.slice(0, 1).map(({ failureReason, platform, unconfirmed }) => {
+      const state = unconfirmed
+        ? "could not be confirmed live"
+        : "failed to publish";
+
+      return `${platform}, ${formatAccountCount(group.length)}, ${state}: ${failureReason}`;
+    })
+  );
+
+  const hidden = lines.length - MAX_LISTED_FAILURES;
+
+  return hidden > 0
+    ? [
+        ...lines.slice(0, MAX_LISTED_FAILURES),
+        `And ${String(hidden)} more, listed on the post.`,
+      ]
+    : lines;
+};
+
+const renderPostFailure = (
+  email: Extract<PealEmail, { readonly kind: "postPublishFailed" }>
+): RenderedEmail => {
+  const [first, ...others] = email.failures;
+  const platforms = new Set(email.failures.map(({ platform }) => platform));
+  const isOnePlatform = first !== undefined && platforms.size === 1;
+  const onPlatform = isOnePlatform ? ` on ${first.platform}` : "";
+  const isSingle = first !== undefined && others.length === 0;
+
+  const stateLabel =
+    isSingle && first.unconfirmed
+      ? "could not be confirmed live"
+      : "failed to publish";
+
+  return renderFrame({
+    accentColor: "#ffca00",
+    badgeText: "Publishing Alert",
+    bodyParagraphs: [
+      isSingle
+        ? `A scheduled post${onPlatform} in ${email.workspaceName} ${stateLabel}. Your draft text and media were preserved untouched.`
+        : `A scheduled post${onPlatform} in ${email.workspaceName} failed to publish or could not be confirmed live on ${formatAccountCount(email.failures.length)}. Your draft text and media were preserved untouched.`,
+      `Preview: "${email.postPreview}"`,
+      ...(isSingle
+        ? [`Details: ${first.failureReason}`]
+        : listPostFailures(email.failures)),
+    ],
+    ctaLabel: "Open post & retry",
+    ctaUrl: email.postUrl,
+    heading: isOnePlatform
+      ? `Scheduled ${first.platform} post needs review`
+      : "Scheduled post needs review",
+    subject: `Publishing alert${onPlatform}: ${email.workspaceName}`,
+  });
+};
+
 /** Renders any of the 6 core Peal V2 transactional emails into escaped HTML + plain text. */
 export const renderEmail = (email: PealEmail): RenderedEmail => {
   switch (email.kind) {
@@ -160,7 +250,7 @@ export const renderEmail = (email: PealEmail): RenderedEmail => {
         accentColor: "#415eee",
         badgeText: "Peal Account",
         bodyParagraphs: [
-          `Hi ${email.recipientName},`,
+          `Hi ${plainMailText(email.recipientName, 60) || "there"},`,
           "Confirm your email address to sign in to Peal and activate your workspace.",
         ],
         ctaLabel: "Verify email address",
@@ -171,17 +261,26 @@ export const renderEmail = (email: PealEmail): RenderedEmail => {
     }
 
     case "workspaceInvitation": {
+      const workspaceName = plainMailText(email.workspaceName, 80);
+
+      // The inviter's own address says who is asking; any other text is cleaned like the rest.
+      const inviterName = /^[^\s@]{1,64}@[^\s@]{1,189}$/u.test(
+        email.inviterName
+      )
+        ? email.inviterName
+        : plainMailText(email.inviterName, 80);
+
       return renderFrame({
         accentColor: "#415eee",
         badgeText: "Team Invitation",
         bodyParagraphs: [
-          `${email.inviterName} invited you to join ${email.workspaceName} on Peal as a workspace ${email.role}.`,
+          `${inviterName} invited you to join ${workspaceName} on Peal as a workspace ${email.role}.`,
           "Accept the invitation to review drafts, manage connections, or schedule posts.",
         ],
         ctaLabel: "Accept invitation",
         ctaUrl: email.inviteUrl,
-        heading: `Join ${email.workspaceName} on Peal`,
-        subject: `You're invited to ${email.workspaceName} on Peal`,
+        heading: `Join ${workspaceName} on Peal`,
+        subject: `You're invited to ${workspaceName} on Peal`,
       });
     }
 
@@ -201,42 +300,27 @@ export const renderEmail = (email: PealEmail): RenderedEmail => {
     }
 
     case "accountsPaused": {
-      const accounts = `${String(email.pausedCount)} ${email.pausedCount === 1 ? "account" : "accounts"}`;
+      const accounts = formatAccountCount(email.pausedCount);
+      const workspaceName = plainMailText(email.workspaceName, 80);
 
       return renderFrame({
         accentColor: "#ffca00",
         badgeText: "Accounts paused",
         bodyParagraphs: [
           email.accountLimit === 0
-            ? `${email.workspaceName} is on the Free plan, and only one of your Free workspaces can use accounts. We paused ${accounts} here.`
-            : `${email.workspaceName} has more accounts than its plan covers, which is ${String(email.accountLimit)}. We kept the ones you chose, or the busiest ones if you didn't choose, and paused ${accounts}.`,
+            ? `${workspaceName} is on the Free plan, and only one of your Free workspaces can use accounts. We paused ${accounts} here.`
+            : `${workspaceName} has more accounts than its plan covers, which is ${String(email.accountLimit)}. We kept the ones you chose, or the busiest ones if you didn't choose, and paused ${accounts}.`,
           "Paused accounts stay connected and keep their history and scheduled posts, but nothing is published from them. To bring them all back, move to a plan that covers them. To swap one in, disconnect an account you no longer use, then resume the one you want.",
         ],
         ctaLabel: "See paused accounts",
         ctaUrl: email.connectionsUrl,
-        heading: `${accounts} paused in ${email.workspaceName}`,
-        subject: `${accounts} paused in ${email.workspaceName}`,
+        heading: `${accounts} paused in ${workspaceName}`,
+        subject: `${accounts} paused in ${workspaceName}`,
       });
     }
 
     case "postPublishFailed": {
-      const stateLabel = email.unconfirmed
-        ? "could not be confirmed live"
-        : "failed to publish";
-
-      return renderFrame({
-        accentColor: "#ffca00",
-        badgeText: "Publishing Alert",
-        bodyParagraphs: [
-          `A scheduled post on ${email.platform} in ${email.workspaceName} ${stateLabel}. Your draft text and media were preserved untouched.`,
-          `Preview: "${email.postPreview}"`,
-          `Details: ${email.failureReason}`,
-        ],
-        ctaLabel: "Open post & retry",
-        ctaUrl: email.postUrl,
-        heading: `Scheduled ${email.platform} post needs review`,
-        subject: `Publishing alert on ${email.platform}: ${email.workspaceName}`,
-      });
+      return renderPostFailure(email);
     }
 
     case "reviewBatchReady": {
@@ -244,13 +328,14 @@ export const renderEmail = (email: PealEmail): RenderedEmail => {
         accentColor: "#b9a6ff",
         badgeText: "Zero-Login Client Review",
         bodyParagraphs: [
-          `${email.workspaceName} shared "${email.batchTitle}" (${String(email.postCount)} post(s)) for your review.`,
+          `${plainMailText(email.workspaceName, 80)} shared ${String(email.postCount)} post(s) for your review: "${plainMailText(email.batchTitle, 80)}".`,
           "No account or password is required—approve or leave comments directly from your phone or desktop.",
         ],
         ctaLabel: "Review posts now",
         ctaUrl: email.reviewUrl,
-        heading: `Ready for review: ${email.batchTitle}`,
-        subject: `Review ready: ${email.batchTitle} (${email.workspaceName})`,
+        // Fixed, so a sender can't write the first thing the recipient reads.
+        heading: "Posts are ready for your review",
+        subject: "Posts are ready for your review on Peal",
       });
     }
 
@@ -262,8 +347,12 @@ export const renderEmail = (email: PealEmail): RenderedEmail => {
         badgeText: `${networkLabel} · Change Sheet Approval`,
         bodyParagraphs: [
           `A proposed ${networkLabel} change in ${email.workspaceName} is waiting for your approval before any ad spend changes.`,
-          `Field: ${email.field} (${email.currentValue} -> ${email.proposedValue})`,
-          `Rationale: ${email.rationale}`,
+          `What it does: ${AD_CHANGE_LABELS[email.changeKind]}${email.writtenValue === null ? "" : ` ("${plainMailText(email.writtenValue, 120)}")`}`,
+          `Applies to: ${plainMailText(email.targetRef, 120)}`,
+          `Daily budget after approval: ${email.dailyBudget ?? "not changed"}`,
+          `Daily budget now: ${email.currentDailyBudget ?? "see the Change Sheet"}`,
+          `Proposed by: ${email.proposedBy}`,
+          `Reason given: ${plainMailText(email.rationale, 500)}`,
         ],
         ctaLabel: "Inspect Change Sheet",
         ctaUrl: email.reviewUrl,
@@ -278,7 +367,7 @@ export const renderEmail = (email: PealEmail): RenderedEmail => {
         badgeText: "Withdrawal Acknowledgment",
         bodyParagraphs: [
           `We confirm receipt of your 14-day right-of-withdrawal notice (French Consumer Code, Articles L221-18 and L221-21) submitted online on ${email.withdrawnAtIso}.`,
-          `Reference: ${email.referenceId} · Consumer: ${email.consumerName} (${email.consumerEmail}) · Workspace: ${email.workspaceName} · Plan: ${email.planTier}`,
+          `Reference: ${email.referenceId} · Consumer: ${plainMailText(email.consumerName, 200)} (${email.consumerEmail}) · Workspace: ${email.workspaceName} · Plan: ${email.planTier}`,
           `Your paid subscription has been ended immediately and your workspace moved to the Free plan (your posts and drafts remain intact). Total refund issued to your original payment method with no fee: ${email.refundedUsd}.`,
           "Keep this email as durable proof of your withdrawal request.",
         ],

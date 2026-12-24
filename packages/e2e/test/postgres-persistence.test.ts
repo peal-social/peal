@@ -849,6 +849,7 @@ describePostgres(
                 yield* peal.SchedulePost(
                   new SchedulePost({
                     postId,
+                    revision: 0,
                     scheduledAt: DateTime.makeUnsafe("2026-12-24T10:00:00Z"),
                     timeZone: TimeZone.make("Europe/Paris"),
                     workspaceId,
@@ -961,6 +962,15 @@ describePostgres(
                 );
 
                 expect(samlRes.status).toBe(200);
+
+                const savedSaml = yield* store.getSamlConfig(workspaceId);
+
+                if (savedSaml !== null) {
+                  yield* store.upsertSamlConfig({
+                    ...savedSaml,
+                    domainVerified: true,
+                  });
+                }
 
                 const scimRes = yield* Effect.promise(
                   async () =>
@@ -1174,7 +1184,7 @@ describePostgres(
                 expect(
                   claimed.some((job) => job.id === `job_pg_${suffix}`)
                 ).toBe(true);
-                yield* store.completeJob(`job_pg_${suffix}`);
+                yield* store.completeJob(workspaceId, `job_pg_${suffix}`);
 
                 // 5. Enterprise state survived restart
                 const stateRes = yield* Effect.promise(
@@ -1410,8 +1420,9 @@ describePostgres(
                 const [completedJobId] = jobIds;
 
                 if (completedJobId !== undefined) {
-                  yield* store.completeJob(completedJobId);
+                  yield* store.completeJob(wsId, completedJobId);
                   yield* store.failJob(
+                    wsId,
                     completedJobId,
                     "late timeout",
                     nowMs - 10_000
@@ -1763,11 +1774,24 @@ describePostgres(
                 yield* Effect.promise(async () => {
                   const baCtx = await betterAuth.auth.$context;
 
+                  const grantedAt = new Date();
                   await baCtx.adapter.create({
                     data: {
                       clientId: dcrBody.client_id,
-                      createdAt: new Date(),
+                      createdAt: grantedAt,
+                      referenceId: `ws_pg_oauth_${suffix}`,
+                      scopes: ["workspace:read"],
+                      updatedAt: grantedAt,
+                      userId: realUserId,
+                    },
+                    model: "oauthConsent",
+                  });
+                  await baCtx.adapter.create({
+                    data: {
+                      clientId: dcrBody.client_id,
+                      createdAt: grantedAt,
                       expiresAt: new Date(Date.now() + 3_600_000),
+                      referenceId: `ws_pg_oauth_${suffix}`,
                       scopes: ["workspace:read"],
                       token: hashedPgOpaque,
                       userId: realUserId,
@@ -2822,9 +2846,13 @@ describePostgres(
 
               expect(v1Cleared).toBe(true);
 
-              const v1After = yield* peal.WorkspaceAnalytics.get(wsV1, {
-                headers: sysHeaders,
-              });
+              // The list follows the sweep by itself, a moment later.
+              const v1After = yield* waitForWorkspaceAnalytics(
+                peal,
+                wsV1,
+                sysHeaders,
+                (posts) => posts[v1Key] === undefined
+              );
 
               expect(v1After?.organicPosts[v1Key]).toBeUndefined();
 
@@ -2903,9 +2931,12 @@ describePostgres(
 
               expect(retryCleared).toBe(true);
 
-              const retryAfter = yield* peal.WorkspaceAnalytics.get(wsRetry, {
-                headers: sysHeaders,
-              });
+              const retryAfter = yield* waitForWorkspaceAnalytics(
+                peal,
+                wsRetry,
+                sysHeaders,
+                (posts) => posts[retryKey] === undefined
+              );
 
               expect(retryAfter?.organicPosts[retryKey]).toBeUndefined();
 
@@ -3078,14 +3109,20 @@ describePostgres(
                   AND starts_with(key, 'rw:')
               `;
 
-              const revisedBeforePrune = yield* sql<{ readonly cnt: number }>`
-                SELECT count(*)::int AS cnt FROM alchemy_domain_objects
-                WHERE object = ${`Peal.WorkspaceAnalyticsViewV1/${wsCross}`}
-                  AND starts_with(key, 'revised:')
-              `;
+              // The view hears of the rewrite by itself, a moment later.
+              const revisedBeforePrune = yield* waitForSqlCondition(
+                Effect.map(
+                  sql<{ readonly cnt: number }>`
+                    SELECT count(*)::int AS cnt FROM alchemy_domain_objects
+                    WHERE object = ${`Peal.WorkspaceAnalyticsViewV1/${wsCross}`}
+                      AND starts_with(key, 'revised:')
+                  `,
+                  (rows) => (rows[0]?.cnt ?? 0) >= 1
+                )
+              );
 
               expect(rwBeforePrune[0]?.cnt ?? 0).toBeGreaterThanOrEqual(3);
-              expect(revisedBeforePrune[0]?.cnt ?? 0).toBeGreaterThanOrEqual(1);
+              expect(revisedBeforePrune).toBe(true);
 
               // Backdate completed rw: and settled revised: rows past DOMAIN_REWRITE_RETENTION_MS
               const expiredAt =

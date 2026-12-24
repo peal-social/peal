@@ -19,28 +19,55 @@ import { storageCallbacks } from "alchemy/Workers/StorageCallbacks";
 import * as Clock from "effect/Clock";
 import * as ClusterWorkflowEngine from "effect/cluster/ClusterWorkflowEngine";
 import * as SingleRunner from "effect/cluster/SingleRunner";
+import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
+import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import type * as Redacted from "effect/Redacted";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import { SqlClient } from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import { WorkflowEngine } from "effect/workflow";
+import { shortenAdChangeLists } from "./AdChangeLists.ts";
+import {
+  domainObjectBelongsToWorkspace,
+  eventOwnerRecord,
+  needsEventForOwner,
+} from "./DomainObjectOwnership.ts";
+import { isUnkeptInput, UNLOGGED_VIEW_OBJECTS, withRecentSources } from "./ViewStorage.ts";
 
 const MAX_CACHED_INSTANCES = 4096;
+/** Characters of stored text the cached objects keep in memory together: 256 MiB at two bytes each. */
+export const MaxCachedLength = Context.Reference<number>("Peal/MaxCachedLength", {
+  defaultValue: () => 128 * 1024 * 1024,
+});
+/**
+ * The largest message PostgreSQL may send, in bytes. A row above it cannot be read any more, so it
+ * stays well above the largest value the server stores (see `maxWorkspacePostsLength`). The driver
+ * allows 16 MiB, which the posts of one busy workspace used to pass.
+ */
+const MAX_DATABASE_MESSAGE_BYTES = 64 * 1024 * 1024;
 const SQL_BATCH_CHUNK_SIZE = 1000;
 const ALARMS_INDEX_NAME = "alchemy_domain_objects_alarms";
 const CALLBACKS_INDEX_NAME = "alchemy_domain_objects_callbacks";
 const DOMAIN_RETENTION_BATCH_SIZE = 1000;
 const DOMAIN_RETENTION_MAX_BATCHES_PER_KIND = 50;
+/** How long work the database refused waits before it is tried again: 1 second, doubling to a minute. */
+const RECOVERY_SCHEDULE = Schedule.min([
+  Schedule.exponential("1 second"),
+  Schedule.spaced("1 minute"),
+]).pipe(Schedule.jittered);
 const CANCELLED_SCHEDULED_VALUE = JSON.stringify("cancelled");
 
 /** Default retention windows for `alchemy_domain_objects` dedupe rows (matching upstream EffectCluster defaults). */
@@ -61,6 +88,7 @@ export interface DomainRetentionSummary {
   readonly deliveriesPruned: number;
   readonly receiptsPruned: number;
   readonly rewritesPruned: number;
+  readonly viewEntriesPruned: number;
   readonly totalPruned: number;
 }
 
@@ -84,6 +112,37 @@ const JsonUnknownSchema = Schema.fromJsonString(Schema.Unknown);
 const encodeJsonUnknown = Schema.encodeEffect(JsonUnknownSchema);
 const decodeJsonUnknown = Schema.decodeEffect(JsonUnknownSchema);
 const isFiniteNumber = Schema.is(Schema.Finite);
+
+/**
+ * The logs of an object: one row for each event it recorded, took in or sent on, for good. They are
+ * read from PostgreSQL when a range is asked for, never kept in memory: a log can hold far more
+ * than the state it leads to.
+ */
+const LOG_PREFIXES = ["entry:", "event:", "in:"] as const;
+const isLogKey = (key: string): boolean => LOG_PREFIXES.some((prefix) => key.startsWith(prefix));
+/** Where a prefix ends, in the `C` order the keys are stored in. */
+const endOfPrefix = (prefix: string): string => `${prefix.slice(0, -1)};`;
+
+const logsIn = ({ prefix }: ListOptions): readonly string[] =>
+  prefix === undefined || prefix.length === 0
+    ? LOG_PREFIXES
+    : LOG_PREFIXES.filter((log) => prefix.startsWith(log) || log.startsWith(prefix));
+
+const isInRange = (key: string, { end, prefix, start, startAfter }: ListOptions): boolean =>
+  (prefix === undefined || key.startsWith(prefix)) &&
+  (start === undefined || key >= start) &&
+  (startAfter === undefined || key > startAfter) &&
+  (end === undefined || key < end);
+
+/** Whether these options read a log from its first row on. */
+const readsFromStart = (log: string, options: ListOptions): boolean =>
+  options.prefix === log &&
+  options.start === undefined &&
+  options.startAfter === undefined &&
+  options.reverse !== true;
+
+/** The key a cached object remembers one of its events under, to tell whose it is. No row has it. */
+const OWNER_EVENT_KEY = "event:";
 
 const compareKeysAsc = (left: string, right: string): number => {
   if (left < right) return -1;
@@ -116,12 +175,18 @@ interface AlarmCallbackRef {
   fire: Effect.Effect<void>;
 }
 
+interface StorageFailureRef {
+  /** Runs whenever an operation on the object's storage fails or is cut short. */
+  notify: Effect.Effect<void>;
+}
+
 interface BackgroundTaskItem {
   readonly effect: Effect.Effect<void>;
   readonly onForked?: (fiber: Fiber.Fiber<void, never>) => Effect.Effect<void>;
 }
 
 interface RunningObjectInstance {
+  readonly cachedLength: () => number;
   readonly call: (method: string, args: readonly unknown[]) => Effect.Effect<unknown>;
   readonly dispose: () => Effect.Effect<void>;
   readonly isActive: () => boolean;
@@ -136,8 +201,31 @@ interface RunningObjectInstance {
 }
 
 interface TxOverlay {
+  /** By log, the last of the rows at its start that this transaction deleted. */
+  readonly goneThrough: Map<string, string>;
   readonly staged: Map<string, string | null>;
 }
+
+/**
+ * Counts the rows of a page that this transaction did not delete. When the page is the next one from
+ * the start of `log`, the deleted rows before the first other one are gone through.
+ */
+const countLive = (
+  page: ReadonlyArray<typeof StorageRowSchema.Type>,
+  tx: TxOverlay | undefined,
+  log: string | null,
+): number => {
+  let live = 0;
+  for (const { key } of page) {
+    if (tx?.staged.get(key) !== null) {
+      live += 1;
+    } else if (log !== null && live === 0) {
+      tx.goneThrough.set(log, key);
+    }
+  }
+
+  return live;
+};
 
 interface CachedStorageHandle {
   readonly isDisposed: () => boolean;
@@ -146,6 +234,7 @@ interface CachedStorageHandle {
   readonly markInvalidated: () => void;
   readonly matchesWorkspace: (workspaceId: string) => boolean;
   readonly pruneCachedKey: (key: string) => void;
+  readonly cachedLength: () => number;
   readonly storage: ObjectStorage;
 }
 
@@ -160,20 +249,24 @@ const isCallableMethod = (
 
 const isPropertyKeyString = Schema.is(Schema.String);
 
-const workspaceCacheInvalidators = new Set<(workspaceId: string) => Effect.Effect<void>>();
+const workspaceCacheInvalidators = new Set<
+  (workspaceId: string, deletedObjects: ReadonlySet<string>) => Effect.Effect<void>
+>();
 const domainKeyPruners = new Set<(rows: readonly DeletedDomainRow[]) => void>();
 
 /**
  * Evicts any cached single-node Postgres domain object instances belonging to `workspaceId`
  * after direct SQL GDPR erasure (`DELETE FROM alchemy_domain_objects`) so subsequent reads
  * re-hydrate from Postgres (observing only the preserved `Erased` workspace tombstone).
+ * `deletedObjects` names the objects the erasure deleted, which are evicted as well.
  */
 export const invalidatePostgresObjectCacheForWorkspace = (
   workspaceId: string,
+  deletedObjects: ReadonlySet<string> = new Set(),
 ): Effect.Effect<void> =>
   Effect.forEach(
     [...workspaceCacheInvalidators],
-    (invalidate) => invalidate(workspaceId).pipe(Effect.ignore),
+    (invalidate) => invalidate(workspaceId, deletedObjects).pipe(Effect.ignore),
     { concurrency: "unbounded", discard: true },
   );
 
@@ -181,10 +274,12 @@ type DomainRetentionMode =
   | "plain"
   | "cancelled_scheduled"
   | "completed_rewrite"
-  | "settled_revision";
+  | "settled_revision"
+  | "unkept_input"
+  | "view_entry";
 
 interface DomainRetentionKind {
-  readonly bucket: "receipts" | "deliveries" | "cancelled" | "rewrites";
+  readonly bucket: "receipts" | "deliveries" | "cancelled" | "rewrites" | "viewEntries";
   readonly mode: DomainRetentionMode;
   readonly prefix: string;
   readonly windowMs: number;
@@ -265,6 +360,7 @@ export const listPostgresWorkspaceAnalyticsIds = (
         OR starts_with(object, 'Peal.WorkspaceAdsView')
       )
         AND position('/' IN object) > 0
+        AND key = 'snapshot'
     `,
   });
 
@@ -281,7 +377,9 @@ export const listPostgresWorkspaceAnalyticsIds = (
  * Replaces per-write KV `aged:*` scans disabled via `{ retention: false }` while keeping
  * retention windows at or above upstream `@alchemy.run/domain/EffectCluster` defaults
  * (30 days for receipts/decisions, 7 days for policy deliveries, cancelled schedules,
- * completed rewrite receipts, and settled view revision markers).
+ * completed rewrite receipts, and settled view revision markers). Also deletes the `entry:` rows
+ * earlier versions wrote for every change of a view, and the `in:` and `rev:` rows of the views
+ * that keep no log.
  */
 export const prunePostgresDomainRetentionOnce = (
   sql: SqlClient,
@@ -302,6 +400,8 @@ export const prunePostgresDomainRetentionOnce = (
           "cancelled_scheduled",
           "completed_rewrite",
           "settled_revision",
+          "unkept_input",
+          "view_entry",
         ]),
         prefix: Schema.String,
       }),
@@ -361,12 +461,22 @@ export const prunePostgresDomainRetentionOnce = (
           `;
         }
 
+        const ofView = Match.value(req.mode).pipe(
+          Match.when(
+            "unkept_input",
+            () => sql`AND object ~ ${sql.literal(`'${UNLOGGED_VIEW_OBJECTS}'`)}`,
+          ),
+          Match.when("view_entry", () => sql`AND object ~ '^Peal\\.\\w+View(V\\d+)?/'`),
+          Match.orElse(() => sql``),
+        );
+
         return sql`
           DELETE FROM alchemy_domain_objects
           WHERE (object, key) IN (
             SELECT object, key FROM alchemy_domain_objects
             WHERE at < ${req.cutoff}
               AND starts_with(key, ${req.prefix})
+              ${ofView}
             LIMIT ${DOMAIN_RETENTION_BATCH_SIZE}
           )
             AND at < ${req.cutoff}
@@ -387,9 +497,15 @@ export const prunePostgresDomainRetentionOnce = (
       },
       { bucket: "rewrites", mode: "completed_rewrite", prefix: "rw:", windowMs: rewritesMs },
       { bucket: "rewrites", mode: "settled_revision", prefix: "revised:", windowMs: rewritesMs },
+      // Views emit no events any more (see `Peal`'s views). Each one of these was a copy of a whole
+      // view, and nothing reads them.
+      { bucket: "viewEntries", mode: "view_entry", prefix: "entry:", windowMs: 0 },
+      // Earlier versions logged every event these views took in. Nothing reads that log any more.
+      { bucket: "viewEntries", mode: "unkept_input", prefix: "in:", windowMs: 0 },
+      { bucket: "viewEntries", mode: "unkept_input", prefix: "rev:", windowMs: 0 },
     ];
 
-    const counts = { cancelled: 0, deliveries: 0, receipts: 0, rewrites: 0 };
+    const counts = { cancelled: 0, deliveries: 0, receipts: 0, rewrites: 0, viewEntries: 0 };
     for (const kind of kinds) {
       counts[kind.bucket] += yield* sweepDomainRetentionKind(sql, deleteBatchQuery, now, kind);
     }
@@ -399,7 +515,8 @@ export const prunePostgresDomainRetentionOnce = (
       deliveriesPruned: counts.deliveries,
       receiptsPruned: counts.receipts,
       rewritesPruned: counts.rewrites,
-      totalPruned: counts.receipts + counts.deliveries + counts.cancelled + counts.rewrites,
+      totalPruned: Object.values(counts).reduce((total, count) => total + count, 0),
+      viewEntriesPruned: counts.viewEntries,
     };
   });
 
@@ -422,7 +539,13 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
     Effect.gen(function* () {
       const sql = yield* SqlClient;
       const runtimeScope = yield* Scope.Scope;
+      const maxCachedLength = yield* MaxCachedLength;
       yield* ObjectHost.migrate(sql);
+      yield* shortenAdChangeLists(sql).pipe(
+        Effect.catch((error) =>
+          Effect.logWarning("Could not shorten the lists of ad changes that are too long", error),
+        ),
+      );
 
       const checkIndexQuery = SqlSchema.findOneOption({
         Request: Schema.String,
@@ -462,12 +585,70 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
         `,
       });
 
+      const keysOfLog = (prefix: string) =>
+        sql`(key >= ${prefix} AND key < ${endOfPrefix(prefix)})`;
+
       const loadObjectRowsQuery = SqlSchema.findAll({
         Request: Schema.String,
         Result: StorageRowSchema,
-        execute: (object) =>
-          sql`SELECT key, value FROM alchemy_domain_objects WHERE object = ${object} ORDER BY key`,
+        execute: (object) => sql`
+          SELECT key, value FROM alchemy_domain_objects
+          WHERE object = ${object} AND NOT ${sql.or(LOG_PREFIXES.map(keysOfLog))}
+          ORDER BY key
+        `,
       });
+
+      const loadFirstEventQuery = SqlSchema.findOneOption({
+        Request: Schema.String,
+        Result: StorageRowSchema,
+        execute: (object) => sql`
+          SELECT key, value FROM alchemy_domain_objects
+          WHERE object = ${object} AND ${keysOfLog("event:")}
+          ORDER BY key
+          LIMIT 1
+        `,
+      });
+
+      const loadLogRowQuery = SqlSchema.findOneOption({
+        Request: Schema.Struct({ key: Schema.String, object: Schema.String }),
+        Result: StorageRowSchema,
+        execute: ({ key, object }) => sql`
+          SELECT key, value FROM alchemy_domain_objects WHERE object = ${object} AND key = ${key}
+        `,
+      });
+
+      const findLogKeysQuery = SqlSchema.findAll({
+        Request: Schema.Struct({ keys: Schema.Array(Schema.String), object: Schema.String }),
+        Result: Schema.Struct({ key: Schema.String }),
+        execute: ({ keys, object }) => sql`
+          SELECT key FROM alchemy_domain_objects
+          WHERE object = ${object} AND ${sql.in("key", keys)}
+        `,
+      });
+
+      /** The rows of one log in a range. Only these, and at most `limit` of them, are read. */
+      const loadLogRange = (
+        object: string,
+        log: string,
+        { end, limit, prefix, reverse, start, startAfter }: ListOptions,
+      ) =>
+        SqlSchema.findAll({
+          Request: Schema.Void,
+          Result: StorageRowSchema,
+          execute: () => sql`
+            SELECT key, value FROM alchemy_domain_objects
+            WHERE ${sql.and([
+              sql`object = ${object}`,
+              keysOfLog(log),
+              ...(prefix === undefined ? [] : [sql`starts_with(key, ${prefix})`]),
+              ...(start === undefined ? [] : [sql`key >= ${start}`]),
+              ...(startAfter === undefined ? [] : [sql`key > ${startAfter}`]),
+              ...(end === undefined ? [] : [sql`key < ${end}`]),
+            ])}
+            ORDER BY key ${sql.literal(reverse === true ? "DESC" : "ASC")}
+            ${limit === undefined ? sql`` : sql`LIMIT ${limit}`}
+          `,
+        })(undefined);
 
       const upsertObjectRows = (
         object: string,
@@ -515,6 +696,27 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
           }
         });
 
+      /** What an overlay changes. Log rows are not cached, so deleting one is always written. */
+      const changedRows = (
+        overlay: ReadonlyMap<string, string | null>,
+        currentCache: ReadonlyMap<string, string>,
+      ) => {
+        const puts: Array<readonly [string, string]> = [];
+        const deletes: string[] = [];
+
+        for (const [key, val] of overlay) {
+          if (val === null) {
+            if (isLogKey(key) || currentCache.has(key)) {
+              deletes.push(key);
+            }
+          } else if (currentCache.get(key) !== val) {
+            puts.push([key, val]);
+          }
+        }
+
+        return { deletes, puts };
+      };
+
       const flushStorageOverlay = (
         object: string,
         overlay: ReadonlyMap<string, string | null>,
@@ -526,19 +728,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
             return;
           }
 
-          const puts: Array<readonly [string, string]> = [];
-          const deletes: string[] = [];
-
-          for (const [key, val] of overlay) {
-            if (val === null) {
-              if (currentCache.has(key)) {
-                deletes.push(key);
-              }
-            } else if (currentCache.get(key) !== val) {
-              puts.push([key, val]);
-            }
-          }
-
+          const { deletes, puts } = changedRows(overlay, currentCache);
           if (puts.length === 0 && deletes.length === 0) {
             return;
           }
@@ -573,15 +763,43 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
           );
         });
 
+      // What every live object keeps in memory, in characters.
+      let cachedLengthOfAll = 0;
+
       const makeCachedObjectStorage = (
         fullId: string,
         gate: InputGateShape,
+        failure: StorageFailureRef,
       ): CachedStorageHandle => {
         let loaded = false;
         let invalidated = false;
         let disposed = false;
         let activeTx: TxOverlay | undefined;
         const cache = new Map<string, string>();
+        let cachedLength = 0;
+
+        const resize = (change: number): void => {
+          cachedLength += change;
+          cachedLengthOfAll += change;
+        };
+        const forget = (key: string): void => {
+          const value = cache.get(key);
+          if (value !== undefined && cache.delete(key)) {
+            resize(-key.length - value.length);
+          }
+        };
+        const remember = (key: string, value: string): void => {
+          forget(key);
+          // An object that was given up keeps nothing: nobody would take it out of the count again.
+          if (!disposed) {
+            cache.set(key, value);
+            resize(key.length + value.length);
+          }
+        };
+        const forgetAll = (): void => {
+          cache.clear();
+          resize(-cachedLength);
+        };
 
         const isDisposed = (): boolean => disposed;
         const isInvalidated = (): boolean => invalidated || disposed;
@@ -591,7 +809,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
         const markDisposed = (): void => {
           invalidated = true;
           disposed = true;
-          cache.clear();
+          forgetAll();
         };
 
         const pruneCachedKey = (key: string): void => {
@@ -601,11 +819,23 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
           if (key.startsWith("scheduled:") && cache.get(key) !== CANCELLED_SCHEDULED_VALUE) {
             return;
           }
-          cache.delete(key);
+          forget(key);
         };
 
+        const orDieAndNotify = <A, E>(effect: Effect.Effect<A, E>): Effect.Effect<A> =>
+          effect.pipe(
+            Effect.orDie,
+            Effect.onError(() => failure.notify),
+          );
         const run = <A, E>(effect: Effect.Effect<A, E>): Effect.Effect<A> =>
-          gate.storage(Effect.orDie(effect));
+          gate.storage(orDieAndNotify(effect));
+
+        const rememberOwner = (event: string): void => {
+          const owner = eventOwnerRecord(event);
+          if (owner !== undefined) {
+            remember(OWNER_EVENT_KEY, owner);
+          }
+        };
 
         const commitOverlay = (overlay: ReadonlyMap<string, string | null>): Effect.Effect<void> =>
           Effect.uninterruptible(
@@ -616,10 +846,14 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
                     return;
                   }
                   for (const [key, val] of overlay) {
-                    if (val === null) {
-                      cache.delete(key);
+                    if (isLogKey(key)) {
+                      if (val !== null && key.startsWith("event:") && !cache.has(OWNER_EVENT_KEY)) {
+                        rememberOwner(val);
+                      }
+                    } else if (val === null) {
+                      forget(key);
                     } else {
-                      cache.set(key, val);
+                      remember(key, val);
                     }
                   }
                 }),
@@ -629,10 +863,10 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
                   // Commit outcome in PostgreSQL is unknown when a flush fails: drop the
                   // in-memory cache so the next operation reloads authoritative rows from Postgres.
                   loaded = false;
-                  cache.clear();
+                  forgetAll();
                 }),
               ),
-              Effect.orDie,
+              orDieAndNotify,
             ),
           );
 
@@ -641,35 +875,71 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
             return Effect.void;
           }
 
-          return loadObjectRowsQuery(fullId).pipe(
-            Effect.orDie,
-            Effect.map((rows) => {
-              if (disposed) {
-                return;
-              }
-              cache.clear();
-              for (const row of rows) {
-                cache.set(row.key, row.value);
-              }
-              loaded = true;
-            }),
-          );
+          return Effect.gen(function* () {
+            const rows = yield* loadObjectRowsQuery(fullId);
+            // Its events alone say whose it is, once an object has no state any more.
+            const firstEvent = needsEventForOwner(fullId, rows)
+              ? yield* loadFirstEventQuery(fullId)
+              : Option.none();
+            if (disposed) {
+              return;
+            }
+            forgetAll();
+            for (const row of rows) {
+              remember(row.key, row.value);
+            }
+            if (Option.isSome(firstEvent)) {
+              rememberOwner(firstEvent.value.value);
+            }
+            loaded = true;
+          }).pipe(orDieAndNotify);
         });
 
-        const readRaw = (key: string): string | undefined => {
-          if (activeTx !== undefined && activeTx.staged.has(key)) {
-            const staged = activeTx.staged.get(key);
-            return staged === null ? undefined : staged;
-          }
+        /** What this object holds under `key`: staged, cached, or in its logs. */
+        const readRaw = (
+          key: string,
+        ): Effect.Effect<string | undefined, Schema.SchemaError | SqlError.SqlError> =>
+          Effect.gen(function* () {
+            const staged = activeTx?.staged.get(key);
+            if (staged !== undefined) {
+              return staged ?? undefined;
+            }
+            if (!isLogKey(key)) {
+              return cache.get(key);
+            }
+            const row = disposed ? Option.none() : yield* loadLogRowQuery({ key, object: fullId });
 
-          return cache.get(key);
-        };
+            return Option.getOrUndefined(row)?.value;
+          });
+
+        /** Which of `keys` hold a value. Reads no value from the logs. */
+        const presentKeys = (
+          keys: ReadonlySet<string>,
+        ): Effect.Effect<readonly string[], Schema.SchemaError | SqlError.SqlError> =>
+          Effect.gen(function* () {
+            const present: string[] = [];
+            const logKeys: string[] = [];
+            for (const key of keys) {
+              const staged = activeTx?.staged.get(key);
+              if (staged === undefined && isLogKey(key)) {
+                logKeys.push(key);
+              } else if (staged === undefined ? cache.has(key) : staged !== null) {
+                present.push(key);
+              }
+            }
+            const stored =
+              logKeys.length === 0 || disposed
+                ? []
+                : yield* findLogKeysQuery({ keys: logKeys, object: fullId });
+
+            return [...present, ...stored.map((row) => row.key)];
+          });
 
         const get = <T>(key: string): Effect.Effect<T | undefined> =>
           run(
             Effect.gen(function* () {
               yield* ensureLoaded;
-              const raw = readRaw(key);
+              const raw = yield* readRaw(key);
               if (raw === undefined) {
                 return undefined;
               }
@@ -688,14 +958,15 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
                 return;
               }
               const encodedEntries: Array<readonly [string, string]> = [];
-
-              if (isPropertyKeyString(keyOrEntries)) {
-                const encoded = yield* encodeJsonUnknown(value ?? null);
-                encodedEntries.push([keyOrEntries, encoded]);
-              } else {
-                for (const [entryKey, entryValue] of Object.entries(keyOrEntries)) {
-                  const encoded = yield* encodeJsonUnknown(entryValue ?? null);
-                  encodedEntries.push([entryKey, encoded]);
+              const entries: ReadonlyArray<readonly [string, T | undefined]> = isPropertyKeyString(
+                keyOrEntries,
+              )
+                ? [[keyOrEntries, value]]
+                : Object.entries(keyOrEntries);
+              for (const [entryKey, entryValue] of entries) {
+                if (!isUnkeptInput(fullId, entryKey)) {
+                  const kept = withRecentSources(fullId, entryKey, entryValue ?? null);
+                  encodedEntries.push([entryKey, yield* encodeJsonUnknown(kept)]);
                 }
               }
 
@@ -729,24 +1000,12 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
                 return isSingle ? false : 0;
               }
 
+              const existingKeys = yield* presentKeys(new Set(keys));
               if (activeTx !== undefined) {
-                let count = 0;
                 for (const key of keys) {
-                  if (readRaw(key) !== undefined) {
-                    count += 1;
-                  }
                   activeTx.staged.set(key, null);
                 }
-                return isSingle ? count > 0 : count;
-              }
-
-              const existingKeys: string[] = [];
-              const seen = new Set<string>();
-              for (const key of keys) {
-                if (!seen.has(key) && cache.has(key)) {
-                  seen.add(key);
-                  existingKeys.push(key);
-                }
+                return isSingle ? existingKeys.length > 0 : existingKeys.length;
               }
 
               if (existingKeys.length === 0 || isInvalidated()) {
@@ -767,62 +1026,78 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
           );
         }
 
+        /**
+         * The first `limit` rows of a log's range that this transaction did not delete, with the
+         * deleted ones before them. A transaction that empties a log asks for its first rows again
+         * and again: what it went through already is not read a second time.
+         */
+        const readLog = (log: string, options: ListOptions, limit: number | undefined) =>
+          Effect.gen(function* () {
+            const tx = activeTx;
+            const fromStart = readsFromStart(log, options);
+            let rows: ReadonlyArray<typeof StorageRowSchema.Type> = [];
+            let readThrough = fromStart ? tx?.goneThrough.get(log) : undefined;
+            let live = 0;
+            while (true) {
+              const after = options.reverse === true ? "end" : "startAfter";
+              const page = yield* loadLogRange(fullId, log, {
+                ...options,
+                ...(limit === undefined ? {} : { limit }),
+                ...(readThrough === undefined ? {} : { [after]: readThrough }),
+              });
+              rows = rows.concat(page);
+              live += countLive(page, tx, fromStart && live === 0 ? log : null);
+              const last = page.at(-1);
+              if (
+                limit === undefined ||
+                last === undefined ||
+                page.length < limit ||
+                live >= limit
+              ) {
+                return rows;
+              }
+              readThrough = last.key;
+            }
+          });
+
         const list = <T>(options: ListOptions = {}): Effect.Effect<Map<string, T>> =>
           run(
             Effect.gen(function* () {
               yield* ensureLoaded;
-              const { end, limit, prefix, reverse, start, startAfter } = options;
-              const matchedKeys: string[] = [];
-
-              const matchesKey = (key: string): boolean => {
-                if (prefix !== undefined && prefix.length > 0 && !key.startsWith(prefix)) {
-                  return false;
+              const limit =
+                options.limit === undefined ? undefined : Math.max(0, Math.trunc(options.limit));
+              const staged = activeTx?.staged ?? new Map<string, string | null>();
+              const matched = new Map<string, string>();
+              const logs = disposed
+                ? []
+                : logsIn(options).filter((log) => !isUnkeptInput(fullId, log));
+              for (const log of logs) {
+                for (const row of yield* readLog(log, options, limit)) {
+                  matched.set(row.key, row.value);
                 }
-                if (start !== undefined && key < start) {
-                  return false;
+              }
+              for (const [key, value] of cache) {
+                if (!isLogKey(key) && !isUnkeptInput(fullId, key) && isInRange(key, options)) {
+                  matched.set(key, value);
                 }
-                if (startAfter !== undefined && key <= startAfter) {
-                  return false;
-                }
-                if (end !== undefined && key >= end) {
-                  return false;
-                }
-                return true;
-              };
-
-              if (activeTx === undefined) {
-                for (const key of cache.keys()) {
-                  if (matchesKey(key)) {
-                    matchedKeys.push(key);
-                  }
-                }
-              } else {
-                const staged = activeTx.staged;
-                for (const key of cache.keys()) {
-                  if (!staged.has(key) && matchesKey(key)) {
-                    matchedKeys.push(key);
-                  }
-                }
-                for (const [key, val] of staged) {
-                  if (val !== null && matchesKey(key)) {
-                    matchedKeys.push(key);
-                  }
+              }
+              for (const [key, value] of staged) {
+                if (value === null) {
+                  matched.delete(key);
+                } else if (isInRange(key, options)) {
+                  matched.set(key, value);
                 }
               }
 
-              matchedKeys.sort(reverse ? compareKeysDesc : compareKeysAsc);
-              const count =
-                limit !== undefined
-                  ? Math.min(matchedKeys.length, Math.max(0, Math.trunc(limit)))
-                  : matchedKeys.length;
+              const keys = [...matched.keys()]
+                .toSorted(options.reverse === true ? compareKeysDesc : compareKeysAsc)
+                .slice(0, limit);
 
               return yield* callOnce<Map<string, T>>(
                 Effect.gen(function* () {
                   const result = new Map<string, unknown>();
-                  for (let idx = 0; idx < count; idx += 1) {
-                    const key = matchedKeys[idx];
-                    if (key === undefined) continue;
-                    const raw = readRaw(key);
+                  for (const key of keys) {
+                    const raw = matched.get(key);
                     if (raw !== undefined) {
                       const decoded = yield* decodeJsonUnknown(raw);
                       result.set(key, decoded);
@@ -840,7 +1115,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
             Effect.suspend(() => {
               const parentTx = activeTx;
               const overlay = new Map<string, string | null>(parentTx?.staged);
-              activeTx = { staged: overlay };
+              activeTx = { goneThrough: new Map(), staged: overlay };
 
               return Effect.gen(function* () {
                 yield* ensureLoaded;
@@ -869,20 +1144,11 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
             }),
           );
 
-        const matchesWorkspace = (workspaceId: string): boolean => {
-          if (fullId.endsWith(`/${workspaceId}`) || fullId.includes(`/${workspaceId}:`)) {
-            return true;
-          }
-          const needle = `"workspaceId":"${workspaceId}"`;
-          for (const raw of cache.values()) {
-            if (raw.includes(needle)) {
-              return true;
-            }
-          }
-          return false;
-        };
+        const matchesWorkspace = (workspaceId: string): boolean =>
+          domainObjectBelongsToWorkspace(fullId, cache, workspaceId);
 
         return {
+          cachedLength: () => cachedLength,
           isDisposed,
           isInvalidated,
           markDisposed,
@@ -945,9 +1211,8 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
 
       // Single startup alarm discovery query across all declared classes (replaces 38 per-class LIKE scans).
       const pendingAlarmsByClass = new Map<string, string[]>();
-      const allPendingAlarms = yield* loadAllPendingAlarmsQuery(undefined).pipe(
-        Effect.orElseSucceed(() => []),
-      );
+      // Without this list, nothing would deliver what was pending: better not to start at all.
+      const allPendingAlarms = yield* loadAllPendingAlarmsQuery(undefined).pipe(Effect.orDie);
       for (const row of allPendingAlarms) {
         const parsed = parseObjectName(row.object);
         if (parsed === undefined) continue;
@@ -959,12 +1224,15 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
         }
       }
 
-      const invalidateWorkspace = (workspaceId: string): Effect.Effect<void> =>
+      const invalidateWorkspace = (
+        workspaceId: string,
+        deletedObjects: ReadonlySet<string>,
+      ): Effect.Effect<void> =>
         Effect.gen(function* () {
           recordWorkspaceInvalidation(workspaceId);
           const toDispose: RunningObjectInstance[] = [];
           for (const [fullId, instance] of instances) {
-            if (instance.matchesWorkspace(workspaceId)) {
+            if (deletedObjects.has(fullId) || instance.matchesWorkspace(workspaceId)) {
               // Mark invalidated synchronously BEFORE awaiting gate.exclusive so any in-flight
               // transaction refuses to flush pre-erasure state back to Postgres WITHOUT clearing
               // cached reads mid-transaction; cache.clear() happens inside dispose() under gate.exclusive.
@@ -997,6 +1265,29 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
         }),
       );
 
+      /** Gives up the objects used longest ago until `room` more fit, by number and by size. */
+      const evictIdle = (room: number): Effect.Effect<void> =>
+        Effect.suspend(() => {
+          const evicted: RunningObjectInstance[] = [];
+          let length = cachedLengthOfAll;
+          for (const [candidateKey, candidate] of instances) {
+            if (instances.size + room <= MAX_CACHED_INSTANCES && length <= maxCachedLength) {
+              break;
+            }
+            if (!candidate.isActive()) {
+              candidate.markInvalidated();
+              instances.delete(candidateKey);
+              length -= candidate.cachedLength();
+              evicted.push(candidate);
+            }
+          }
+
+          return Effect.forEach(evicted, (item) => item.dispose(), {
+            concurrency: "unbounded",
+            discard: true,
+          });
+        });
+
       const cacheInstance = (
         fullId: string,
         instance: RunningObjectInstance,
@@ -1008,28 +1299,8 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
             return;
           }
 
-          const evicted: RunningObjectInstance[] = [];
-          if (instances.size >= MAX_CACHED_INSTANCES) {
-            for (const [candidateKey, candidate] of instances) {
-              if (instances.size < MAX_CACHED_INSTANCES) {
-                break;
-              }
-              if (!candidate.isActive()) {
-                candidate.markInvalidated();
-                instances.delete(candidateKey);
-                evicted.push(candidate);
-              }
-            }
-          }
-
+          yield* evictIdle(1);
           instances.set(fullId, instance);
-
-          if (evicted.length > 0) {
-            yield* Effect.forEach(evicted, (item) => item.dispose(), {
-              concurrency: "unbounded",
-              discard: true,
-            });
-          }
         });
 
       // Background tasks (alarms and waitUntil) are dispatched by a top-level fiber
@@ -1053,23 +1324,28 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
         ),
       ).pipe(Effect.forkIn(runtimeScope));
 
-      const hydrateInstance = (
+      const startInstance = (
         impl: ObjectImpl,
         fullId: string,
-      ): Effect.Effect<{
-        readonly cachedStorage: CachedStorageHandle;
-        readonly running: RunningObjectInstance;
-      }> =>
+        gate: InputGateShape,
+        cachedStorage: CachedStorageHandle,
+        storageFailure: StorageFailureRef,
+      ): Effect.Effect<RunningObjectInstance> =>
         Effect.gen(function* () {
-          const gate = yield* makeInputGate;
-          const cachedStorage = makeCachedObjectStorage(fullId, gate);
           const storage = cachedStorage.storage;
+          const callbacksRef: AlarmCallbackRef = { fire: Effect.void };
+          // The `cb:` rows alone say what is due, and `fire` sets the alarm for what they leave.
+          const runDueCallbacks = Effect.suspend(() =>
+            cachedStorage.isInvalidated()
+              ? Effect.void
+              : Effect.andThen(storage.delete("~alarm"), callbacksRef.fire),
+          );
           let alarmSeq = 0;
           let activeCalls = 0;
           let pendingAlarmOffers = 0;
           let activeAlarmFiber: Fiber.Fiber<void, never> | undefined;
 
-          const scheduleAlarm = (at: number, fire: Effect.Effect<void>, persist = true) =>
+          const scheduleAlarm = (at: number, persist = true) =>
             Effect.gen(function* () {
               if (cachedStorage.isInvalidated()) {
                 return;
@@ -1118,13 +1394,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
                           if (currentSeq === alarmSeq) {
                             activeAlarmFiber = undefined;
                           }
-                          const storedAt = yield* storage.get<number>("~alarm");
-
-                          if (storedAt !== undefined && storedAt <= at) {
-                            yield* storage.delete("~alarm");
-                          }
-
-                          yield* fire;
+                          yield* runDueCallbacks;
                         }),
                       ),
                     () =>
@@ -1166,12 +1436,56 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
               );
             });
 
-          const callbacksRef: AlarmCallbackRef = { fire: Effect.void };
           const callbacks = storageCallbacks(storage, {
             get: storage.get<number>("~alarm").pipe(Effect.map((at) => at ?? null)),
-            set: (at) => scheduleAlarm(at, callbacksRef.fire, true),
+            set: (at) => scheduleAlarm(at),
           });
           callbacksRef.fire = callbacks.fire;
+
+          // A storage operation that failed may have left work without its alarm, and an alarm that
+          // failed is not delivered again. So the object looks at its callbacks once more, until it
+          // gets through them with no failure.
+          let storageFailures = 0;
+          let recovering = false;
+          const recover = Effect.suspend(() => {
+            const failuresBefore = storageFailures;
+
+            return gate
+              .call(runDueCallbacks)
+              .pipe(
+                Effect.andThen(
+                  Effect.suspend(() =>
+                    storageFailures === failuresBefore
+                      ? Effect.void
+                      : Effect.die(new Error("The storage failed again during the recovery")),
+                  ),
+                ),
+              );
+          }).pipe(
+            Effect.tapCause((cause) =>
+              Effect.logWarning(`Postgres object ${fullId} is not recovered yet`, cause),
+            ),
+            Effect.sandbox,
+            Effect.retry(RECOVERY_SCHEDULE),
+            Effect.orDie,
+            Effect.delay("1 second"),
+            Effect.ensuring(
+              Effect.sync(() => {
+                recovering = false;
+                activeCalls = Math.max(0, activeCalls - 1);
+              }),
+            ),
+          );
+          storageFailure.notify = Effect.suspend(() => {
+            storageFailures += 1;
+            if (recovering || cachedStorage.isInvalidated()) {
+              return Effect.void;
+            }
+            recovering = true;
+            activeCalls += 1;
+
+            return Effect.asVoid(Queue.offer(backgroundQueue, { effect: recover }));
+          });
 
           const state: ObjectStateShape = {
             exclusive: (effect) => gate.exclusive(effect),
@@ -1216,10 +1530,11 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
           }
           if (nextWakeAt !== undefined && !cachedStorage.isInvalidated()) {
             const shouldPersistAlarm = pendingAlarm === undefined || nextWakeAt < pendingAlarm;
-            yield* scheduleAlarm(nextWakeAt, callbacks.fire, shouldPersistAlarm);
+            yield* scheduleAlarm(nextWakeAt, shouldPersistAlarm);
           }
 
           const running: RunningObjectInstance = {
+            cachedLength: cachedStorage.cachedLength,
             call: (method, args) =>
               Effect.acquireUseRelease(
                 Effect.sync(() => {
@@ -1272,6 +1587,25 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
               activeCalls += 1;
             },
           };
+
+          return running;
+        });
+
+      const hydrateInstance = (
+        impl: ObjectImpl,
+        fullId: string,
+      ): Effect.Effect<{
+        readonly cachedStorage: CachedStorageHandle;
+        readonly running: RunningObjectInstance;
+      }> =>
+        Effect.gen(function* () {
+          const gate = yield* makeInputGate;
+          const failure: StorageFailureRef = { notify: Effect.void };
+          const cachedStorage = makeCachedObjectStorage(fullId, gate, failure);
+          const running = yield* startInstance(impl, fullId, gate, cachedStorage, failure).pipe(
+            // Nobody gets this instance, so none of its timers may work beside the next one.
+            Effect.onError(() => Effect.sync(cachedStorage.markDisposed)),
+          );
 
           return { cachedStorage, running };
         });
@@ -1369,6 +1703,42 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
           }
         });
 
+      /** Loads objects so that they set their alarms. Those that can't be loaded are tried again. */
+      const rearm = (classKey: string, keys: readonly string[]): Effect.Effect<void> => {
+        let left = keys;
+        const loadLeft = Effect.gen(function* () {
+          const failed: string[] = [];
+          yield* Effect.forEach(
+            left,
+            (key) =>
+              Effect.acquireUseRelease(
+                acquireInstance(classKey, key),
+                () => Effect.void,
+                (instance) => Effect.sync(() => instance.release()),
+              ).pipe(
+                Effect.exit,
+                Effect.tap((exit) => {
+                  if (Exit.isSuccess(exit)) {
+                    return Effect.void;
+                  }
+                  failed.push(key);
+
+                  return Effect.logWarning(`Postgres object ${classKey}/${key} is not loaded yet`);
+                }),
+              ),
+            { concurrency: 8, discard: true },
+          );
+          left = failed;
+
+          return failed.length;
+        });
+
+        return loadLeft.pipe(
+          Effect.repeat({ schedule: RECOVERY_SCHEDULE, until: (failed) => failed === 0 }),
+          Effect.asVoid,
+        );
+      };
+
       const makeNamespaceFor = (classKey: string): Namespace => ({
         getByName: (key: string): Stub =>
           new Proxy<Stub>(
@@ -1383,7 +1753,8 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
                   Effect.acquireUseRelease(
                     acquireInstance(classKey, key),
                     (instance) => instance.call(prop, args),
-                    (instance) => Effect.sync(() => instance.release()),
+                    (instance) =>
+                      Effect.sync(() => instance.release()).pipe(Effect.andThen(evictIdle(0))),
                   );
               },
             },
@@ -1401,18 +1772,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
             const pendingKeys = pendingAlarmsByClass.get(classKey);
             if (pendingKeys !== undefined && pendingKeys.length > 0) {
               pendingAlarmsByClass.delete(classKey);
-              yield* Queue.offer(backgroundQueue, {
-                effect: Effect.forEach(
-                  pendingKeys,
-                  (objectKey) =>
-                    Effect.acquireUseRelease(
-                      acquireInstance(classKey, objectKey),
-                      () => Effect.void,
-                      (instance) => Effect.sync(() => instance.release()),
-                    ).pipe(Effect.ignore),
-                  { concurrency: 8, discard: true },
-                ),
-              });
+              yield* Queue.offer(backgroundQueue, { effect: rearm(classKey, pendingKeys) });
             }
 
             return makeNamespaceFor(classKey);
@@ -1445,9 +1805,14 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
 /**
  * Opens a shared PostgreSQL 18 `SqlClient` pool for both `OperationalStorePostgres`
  * and `makePostgresDomainPlatformLayer`.
+ *
+ * Work that waits too long for a connection fails. Otherwise work that keeps one while it waits
+ * for another could stop the whole server for good once all of them are taken.
  */
 export const makePostgresSqlLayer = (databaseUrl: Redacted.Redacted<string>, maxConnections = 24) =>
   PgClient.layer({
+    acquireTimeout: "15 seconds",
     maxConnections,
+    maxMessageSize: MAX_DATABASE_MESSAGE_BYTES,
     url: databaseUrl,
   });

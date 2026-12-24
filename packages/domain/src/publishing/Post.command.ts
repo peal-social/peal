@@ -1,13 +1,24 @@
 import * as Domain from "@alchemy.run/domain";
 import { MediaAssetId, PostId, PostTargetId, SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
-import { SocialPlatform } from "@peal/shared/Platforms";
+import { SocialPlatform, maxPlatformPostIdLength } from "@peal/shared/Platforms";
+import {
+  maxAltTextLength,
+  maxMediaPerPost,
+  maxPostParts,
+  maxPostTargets,
+  maxPostTextLength,
+} from "@peal/shared/PostText";
 import { TargetOptionsSchema } from "@peal/shared/TargetOptions";
 import { TimeZone } from "@peal/shared/TimeZone";
 import { FinishedWebhookTarget, LiveVerificationState } from "@peal/shared/WebhookEvents";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Forbidden, HumanSessionRequired } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
+import { StoredMedia } from "./StoredMedia.middleware.ts";
 
+// Posts saved before a limit existed must still load, so the limits are on the commands only
+// (`PostPartsInput`, `PostTargetsInput`), and events and state keep these open schemas.
 export const PostPart = Schema.Struct({
   altTextByMediaId: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
   mediaIds: Schema.Array(MediaAssetId),
@@ -23,6 +34,17 @@ export const PostTitle = Schema.String.check(Schema.isMaxLength(maxPostTitleLeng
     "Internal title shown in Peal and on client review links. Never published to a platform. Omit on update to keep the current title; send an empty string to clear it.",
 });
 
+export const PostRevision = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).annotate({
+  description:
+    "Revision of the post's content: `0` when created, one more after each update. Read it from `WorkspacePosts` and send back the one you reviewed.",
+});
+
+/** `PostRevision` in stored state: posts stored before revisions existed are at revision 0. */
+export const StoredPostRevision = PostRevision.annotate({
+  description:
+    "Revision of the post's content: `0` when created, one more after each update. Peal always sends it. Send it back when you approve the post.",
+}).pipe(Schema.withDecodingDefaultKey(Effect.succeed(0)));
+
 export const PostTargetSpec = Schema.Struct({
   firstComment: Schema.optionalKey(Schema.String),
   options: Schema.optionalKey(TargetOptionsSchema),
@@ -32,6 +54,56 @@ export const PostTargetSpec = Schema.Struct({
   targetId: PostTargetId,
 });
 export type PostTargetSpec = typeof PostTargetSpec.Type;
+
+const PostTextInput = Schema.String.check(Schema.isMaxLength(maxPostTextLength));
+
+const BoundedPart = Schema.Struct({
+  altTextByMediaId: Schema.optionalKey(
+    Schema.Record(Schema.String, Schema.String.check(Schema.isMaxLength(maxAltTextLength))).check(
+      Schema.isMaxProperties(maxMediaPerPost),
+    ),
+  ),
+  mediaIds: Schema.Array(MediaAssetId).check(Schema.isMaxLength(maxMediaPerPost)),
+  text: PostTextInput,
+});
+
+const isBoundedPart = Schema.is(BoundedPart);
+
+const isBoundedTarget = Schema.is(
+  Schema.Struct({
+    firstComment: Schema.optionalKey(PostTextInput),
+    overrideParts: Schema.optionalKey(
+      Schema.Array(BoundedPart).check(Schema.isMaxLength(maxPostParts)),
+    ),
+  }),
+);
+
+// The limits on optional fields and nested lists are one check on the whole part or target, so that
+// each field keeps the schema it has in the event. `Prove` tries every shape of a field whose own
+// schema differs from the event's, and `CreatePost` would have too many.
+const PostPartsInput = Schema.Array(
+  Schema.Struct({ ...PostPart.fields, text: PostTextInput }).check(
+    Schema.makeFilter(isBoundedPart, {
+      expected: `a part with at most ${String(maxMediaPerPost)} files and ${String(maxAltTextLength)} characters of alt text for each`,
+    }),
+  ),
+)
+  .annotate({
+    description: `At most ${String(maxPostParts)} parts. Each has at most ${String(maxMediaPerPost)} files, with at most ${String(maxAltTextLength)} characters of alt text for each file.`,
+  })
+  .check(Schema.isMaxLength(maxPostParts));
+
+const PostTargetsInput = Schema.Array(
+  PostTargetSpec.check(
+    Schema.makeFilter(isBoundedTarget, {
+      expected: "a target whose first comment and parts are within the limits of a post",
+    }),
+  ),
+)
+  .annotate({
+    description: `At most ${String(maxPostTargets)} accounts. The \`overrideParts\` of an account have the same limits as \`parts\`, and its \`firstComment\` has at most ${String(maxPostTextLength)} characters.`,
+  })
+  .check(Schema.isMaxLength(maxPostTargets));
 
 export const TargetOutcomeStatus = Schema.Literals([
   "pending",
@@ -64,6 +136,20 @@ export class PostNotEditable extends Domain.Rejection("PostNotEditable") {}
 export class PostCannotSchedule extends Domain.Rejection("PostCannotSchedule") {}
 export class TargetNotFound extends Domain.Rejection("TargetNotFound") {}
 
+/** The post changed after the caller read the content it is approving. */
+export class PostContentChanged extends Domain.Rejection(
+  "PostContentChanged",
+  { currentRevision: PostRevision, reason: Schema.String },
+  { httpApiStatus: 409 },
+) {}
+
+/** The workspace's drafts and scheduled posts take up all the room there is for them. */
+export class WorkspacePostsFull extends Domain.Rejection(
+  "WorkspacePostsFull",
+  { reason: Schema.String },
+  { httpApiStatus: 409 },
+) {}
+
 export class PostCreated extends Domain.Event("PostCreated", {
   idempotencyKey: Schema.NonEmptyString,
   parts: Schema.Array(PostPart),
@@ -76,6 +162,7 @@ export class PostCreated extends Domain.Event("PostCreated", {
 export class PostUpdated extends Domain.Event("PostUpdated", {
   parts: Schema.Array(PostPart),
   postId: PostId,
+  revision: Schema.optionalKey(PostRevision),
   targets: Schema.Array(PostTargetSpec),
   title: Schema.optionalKey(PostTitle),
   workspaceId: WorkspaceId,
@@ -91,6 +178,7 @@ export class PostReviewed extends Domain.Event("PostReviewed", {
   decision: Schema.Literals(["approved", "changesRequested"]),
   postId: PostId,
   reviewerName: Schema.NonEmptyString,
+  revision: Schema.optionalKey(PostRevision),
   workspaceId: WorkspaceId,
 }) {}
 
@@ -140,28 +228,36 @@ export class CreatePost extends Domain.Command("CreatePost", {
   events: [PostCreated],
   input: {
     idempotencyKey: Schema.NonEmptyString,
-    parts: Schema.Array(PostPart),
+    parts: PostPartsInput,
     postId: PostId,
-    targets: Schema.Array(PostTargetSpec),
+    targets: PostTargetsInput,
     title: Schema.optionalKey(PostTitle),
     workspaceId: WorkspaceId,
   },
-  middleware: [Session],
-  rejects: [Forbidden, PostAlreadyExists, EmptyPostParts, EmptyPostTargets],
+  middleware: [Session, StoredMedia],
+  rejects: [Forbidden, PostAlreadyExists, EmptyPostParts, EmptyPostTargets, WorkspacePostsFull],
   reply: { postId: PostId },
 }) {}
 
 export class UpdatePost extends Domain.Command("UpdatePost", {
   events: [PostUpdated],
   input: {
-    parts: Schema.Array(PostPart),
+    parts: PostPartsInput,
     postId: PostId,
-    targets: Schema.Array(PostTargetSpec),
+    targets: PostTargetsInput,
     title: Schema.optionalKey(PostTitle),
     workspaceId: WorkspaceId,
   },
-  middleware: [Session],
-  rejects: [Forbidden, PostNotFound, PostNotEditable, EmptyPostParts, EmptyPostTargets],
+  middleware: [Session, StoredMedia],
+  rejects: [
+    Forbidden,
+    PostNotFound,
+    PostNotEditable,
+    EmptyPostParts,
+    EmptyPostTargets,
+    WorkspacePostsFull,
+  ],
+  reply: { revision: PostRevision },
 }) {}
 
 export class SubmitPostForReview extends Domain.Command("SubmitPostForReview", {
@@ -174,48 +270,72 @@ export class SubmitPostForReview extends Domain.Command("SubmitPostForReview", {
   rejects: [Forbidden, PostNotFound, PostNotEditable],
 }) {}
 
+/** Longest reviewer name, in UTF-16 code units. It has room for an email address. */
+export const maxReviewerNameLength = 320;
+
+/** Longest comment on a review decision, in UTF-16 code units. */
+export const maxReviewCommentLength = 5000;
+
+export const ReviewerNameInput = Schema.NonEmptyString.check(
+  Schema.isMaxLength(maxReviewerNameLength),
+);
+
+export const ReviewCommentInput = Schema.String.check(Schema.isMaxLength(maxReviewCommentLength));
+
 export class ReviewPost extends Domain.Command("ReviewPost", {
   events: [PostReviewed],
   input: {
-    comment: Schema.NullOr(Schema.String),
+    comment: Schema.NullOr(ReviewCommentInput),
     decision: Schema.Literals(["approved", "changesRequested"]),
     postId: PostId,
-    reviewerName: Schema.NonEmptyString,
+    reviewerName: ReviewerNameInput,
+    revision: PostRevision,
     workspaceId: WorkspaceId,
   },
   middleware: [Session],
-  rejects: [Forbidden, HumanSessionRequired, PostNotFound, PostNotEditable],
+  rejects: [Forbidden, HumanSessionRequired, PostNotFound, PostNotEditable, PostContentChanged],
 }) {}
 
 export class SchedulePost extends Domain.Command("SchedulePost", {
   events: [PostScheduled],
   input: {
     postId: PostId,
+    revision: Schema.optionalKey(PostRevision),
     scheduledAt: Schema.DateTimeUtc,
     timeZone: TimeZone,
     workspaceId: WorkspaceId,
   },
   middleware: [Session],
-  rejects: [Forbidden, HumanSessionRequired, PostNotFound, PostCannotSchedule],
+  rejects: [Forbidden, HumanSessionRequired, PostNotFound, PostCannotSchedule, PostContentChanged],
 }) {}
 
 export class StartPostPublishing extends Domain.Command("StartPostPublishing", {
   events: [PostPublishingStarted],
   input: {
     postId: PostId,
+    /** The post as Peal's own worker read it. Refused when it has changed since. */
+    read: Schema.optionalKey(
+      Schema.Struct({
+        revision: PostRevision,
+        scheduledAt: Schema.NullOr(Schema.DateTimeUtc),
+      }),
+    ),
     workspaceId: WorkspaceId,
   },
   middleware: [Session],
-  rejects: [Forbidden, HumanSessionRequired, PostNotFound, PostCannotSchedule],
+  rejects: [Forbidden, HumanSessionRequired, PostNotFound, PostCannotSchedule, PostContentChanged],
 }) {}
+
+/** Some posts live on servers anyone can run, and every outcome stays in the post's history. */
+const PlatformPostRefInput = Schema.String.check(Schema.isMaxLength(maxPlatformPostIdLength));
 
 export class RecordTargetOutcome extends Domain.Command("RecordTargetOutcome", {
   events: [TargetOutcomeRecorded],
   input: {
     failureReason: Schema.NullOr(Schema.String),
     liveVerification: LiveVerificationState,
-    permalink: Schema.NullOr(Schema.String),
-    platformPostId: Schema.NullOr(Schema.String),
+    permalink: Schema.NullOr(PlatformPostRefInput),
+    platformPostId: Schema.NullOr(PlatformPostRefInput),
     postId: PostId,
     status: TargetOutcomeStatus,
     targetId: PostTargetId,

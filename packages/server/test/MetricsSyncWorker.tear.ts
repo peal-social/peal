@@ -250,6 +250,9 @@ const wrapLocalIoVault = (
       const inner = yield* TokenVault;
 
       return {
+        connectAdCredential: (input) => runVault(inner.connectAdCredential(input)),
+        connectSocialCredential: (input, max) =>
+          runVault(inner.connectSocialCredential(input, max)),
         deleteByoXAppCredentials: (ws) => runVault(inner.deleteByoXAppCredentials(ws)),
         deleteCredential: (ws, id) => runVault(inner.deleteCredential(ws, id)),
         getAdCredential: (id, exp) => runVault(inner.getAdCredential(id, exp)),
@@ -257,6 +260,7 @@ const wrapLocalIoVault = (
         getSocialCredential: (id, exp) => runVault(inner.getSocialCredential(id, exp)),
         listWorkspaceAdCredentials: (ws) => runVault(inner.listWorkspaceAdCredentials(ws)),
         listWorkspaceSocialCredentials: (ws) => runVault(inner.listWorkspaceSocialCredentials(ws)),
+        replaceAdCredential: (input) => runVault(inner.replaceAdCredential(input)),
         storeAdCredential: (input) => runVault(inner.storeAdCredential(input)),
         storeByoXAppCredentials: (input) => runVault(inner.storeByoXAppCredentials(input)),
         storeSocialCredential: (input) => runVault(inner.storeSocialCredential(input)),
@@ -483,6 +487,8 @@ const makeFakeAdRegistryLayer = (state: ExternalPlatformState): Layer.Layer<AdAd
         );
       }),
     network,
+    readCampaignBudget: () =>
+      Effect.succeed({ active: false, budgetRef: "synthetic-budget", dailyBudgetCents: 5000 }),
     rollbackChange: () =>
       Effect.fail(
         new AdAdapterError({
@@ -604,7 +610,7 @@ const syncHost = host<SyncApp, Act, typeof ReplySchema.Type, Snap>({
               ? syncWorkspaceMetricsUnserialized({ workspaceId: WS_ID }).pipe(
                   Effect.map((s) => ({ ...s, workspacesScanned: 1 })),
                 )
-              : runMetricsSyncAllWorkspacesOnce;
+              : runMetricsSyncAllWorkspacesOnce();
             yield* refreshSnapshot(app);
 
             return {

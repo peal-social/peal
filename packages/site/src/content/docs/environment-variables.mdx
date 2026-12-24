@@ -105,9 +105,9 @@ Email is needed for email sign-in and invitations. Billing and monitoring are op
 | `RESEND_WEBHOOK_SECRET` | No | — | Optional Resend Standard Webhooks (Svix) signing secret (`whsec_...`) verifying `POST /api/webhooks/resend` bounce, complaint, delivery-delay, and failure events (redacted; endpoint fails closed with `503` when unset). |
 | `STRIPE_API_KEY` | Only if `PEAL_BILLING_ENABLED=true` | — | Stripe secret key for USD plans (`$29 / $49 / $99`), extra Scale accounts, 1-click cancel, and card removal (redacted). |
 | `STRIPE_BILLING_PORTAL_CONFIGURATION` | No | — | Optional Stripe Billing Portal Configuration ID (`bpc_...`) for invoices, payment methods and cancellation. Also used for plan switching when no `STRIPE_PORTAL_SWITCH_*` is set. |
-| `STRIPE_PORTAL_SWITCH_AGENCY` | No | — | Optional Stripe Billing Portal Configuration ID (`bpc_...`) used when a subscriber switches to the Agency plan. It must list the Agency price and allow a quantity of 1. |
-| `STRIPE_PORTAL_SWITCH_PRO` | No | — | Optional Stripe Billing Portal Configuration ID (`bpc_...`) used when a subscriber switches to the Pro plan. It must list the Pro price and allow a quantity of 1. |
-| `STRIPE_PORTAL_SWITCH_SCALE` | No | — | Optional Stripe Billing Portal Configuration ID (`bpc_...`) used when a subscriber switches to the Scale plan. It must list the Scale price and allow quantity changes. |
+| `STRIPE_PORTAL_SWITCH_AGENCY` | No | — | Optional Stripe Billing Portal Configuration ID (`bpc_...`) used when a subscriber switches to the Agency plan. It must list the Agency price, allow a quantity of 1, and use the `always_invoice` proration behavior, so an upgrade is paid when it starts. |
+| `STRIPE_PORTAL_SWITCH_PRO` | No | — | Optional Stripe Billing Portal Configuration ID (`bpc_...`) used when a subscriber switches to the Pro plan. It must list the Pro price, allow a quantity of 1, and use the `always_invoice` proration behavior, so an upgrade is paid when it starts. |
+| `STRIPE_PORTAL_SWITCH_SCALE` | No | — | Optional Stripe Billing Portal Configuration ID (`bpc_...`) used when a subscriber switches to the Scale plan. It must list the Scale price, allow quantity changes, and use the `always_invoice` proration behavior, so an upgrade is paid when it starts. |
 | `STRIPE_PRICE_AGENCY` | Only if `PEAL_BILLING_ENABLED=true` | — | Stripe recurring USD Price ID for the Agency plan (`$49/mo`). |
 | `STRIPE_PRICE_PRO` | Only if `PEAL_BILLING_ENABLED=true` | — | Stripe recurring USD Price ID for the Pro plan (`$29/mo`). |
 | `STRIPE_PRICE_SCALE` | Only if `PEAL_BILLING_ENABLED=true` | — | Stripe recurring USD Price ID for the Scale plan. It must be a graduated tiered price: `$99/mo` flat for up to 100 units, then `$1` per unit. Peal sets the subscription quantity to the connected account count, and never raises it on a flat price. |
@@ -117,7 +117,7 @@ Email is needed for email sign-in and invitations. Billing and monitoring are op
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `PEAL_IMAGE` | `ghcr.io/peal-social/peal:latest` | Container image tag pulled or built for the `peal` service in `docker-compose.yaml`. |
+| `PEAL_IMAGE` | `ghcr.io/peal-social/peal:latest` | Container image that `docker-compose.yaml` runs for the `peal` service. `./update.sh` checks the newest one and saves its digest here. |
 | `PEAL_PORT` | `3001` | Host TCP port published to container port `3001` in `docker-compose.yaml`. |
 | `POSTGRES_DB` | `peal` | PostgreSQL 18 database name created by the `postgres` service and embedded in the default `DATABASE_URL`. |
 | `POSTGRES_PASSWORD` | `peal` _(replace in prod)_ | PostgreSQL 18 password for `POSTGRES_USER`; always generate a unique secret in production. |
@@ -146,7 +146,7 @@ These are used only to deploy Peal Cloud itself. You can ignore them when you se
 | `AXIOM_TELEGRAM_CHAT_ID` | — | Optional numeric Telegram chat ID or `@channel` username used by `packages/stacks/src/telemetry.stack.ts` together with `AXIOM_TELEGRAM_BOT_TOKEN` to deliver Axiom alert notifications to Telegram (redacted; fails closed if only one of the pair is set). |
 | `PEAL_BACKUP_ENCRYPTION_KEY` | — (backups off) | Secret (>= 32 chars, for example `openssl rand -hex 32`) that turns on PostgreSQL backups for a stage in `packages/stacks/src/app.stack.ts` and encrypts them before upload to a dedicated EU R2 bucket. Must differ from `PEAL_ENCRYPTION_KEY` and `PEAL_POSTGRES_PASSWORD`. Keep a copy outside the server: without it, backups cannot be restored. |
 | `PEAL_DOCKER_SSH_HOST` | — | Remote Scaleway Start-2-L Docker host endpoint (`ssh://deploy@host`, no embedded password; required fail-closed in `prod`) passed to `Docker.Context` in `packages/stacks/src/app.stack.ts`. |
-| `PEAL_POSTGRES_PASSWORD` | _(local dev fallback)_ | PostgreSQL 18 password provisioned by `packages/stacks/src/app.stack.ts` (required >= 16 chars in `prod` or remote SSH deploys). |
+| `PEAL_POSTGRES_PASSWORD` | — | PostgreSQL 18 password provisioned by `packages/stacks/src/app.stack.ts`. Required (>= 16 chars) in every stage, together with `BETTER_AUTH_SECRET` and `PEAL_ENCRYPTION_KEY`, because every stage is published through a Cloudflare Tunnel. |
 | `STAGING_AXIOM_TELEGRAM_BOT_TOKEN` | — | Optional Telegram bot token used by `packages/stacks/src/uptime.stack.ts` together with `STAGING_AXIOM_TELEGRAM_CHAT_ID` to route staging uptime monitor alerts to a separate Telegram chat (redacted; fails closed if only one of the pair is set). |
 | `STAGING_AXIOM_TELEGRAM_CHAT_ID` | — | Optional numeric Telegram chat ID or `@channel` username used by `packages/stacks/src/uptime.stack.ts` together with `STAGING_AXIOM_TELEGRAM_BOT_TOKEN` to deliver staging uptime monitor alerts (redacted; fails closed if only one of the pair is set). |
 | `UPTIME_DOCKER_SSH_HOST` | — | Remote Hetzner `peal-sandbox` Docker SSH host endpoint (`ssh://ops@sandbox-ssh.peal.social`, no embedded password) passed to `Docker.Context` in `packages/stacks/src/uptime.stack.ts` (falls back to `PEAL_DOCKER_SSH_HOST` when unset; required fail-closed in `prod`). |

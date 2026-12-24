@@ -4,6 +4,7 @@ import { MediaType } from "@peal/shared/Platforms";
 import * as Schema from "effect/Schema";
 import { Forbidden } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
+import { MediaLibrary } from "./MediaLibrary.middleware.ts";
 
 export const PositiveInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
@@ -43,15 +44,18 @@ export class MediaDeleted extends Domain.Event("MediaDeleted", {
   workspaceId: WorkspaceId,
 }) {}
 
+/** Names and references of a file. S3 keys take 1,024 bytes at most, and its upload ids may be longer. */
+const MediaTextInput = Schema.NonEmptyString.check(Schema.isMaxLength(2048));
+
 export class ReserveMediaUpload extends Domain.Command("ReserveMediaUpload", {
   events: [MediaUploadReserved],
   input: {
     byteSize: PositiveInt,
     contentType: MediaType,
-    fileName: Schema.NonEmptyString,
+    fileName: MediaTextInput,
     mediaId: MediaAssetId,
-    storageKey: Schema.NonEmptyString,
-    uploadId: Schema.optionalKey(Schema.NonEmptyString),
+    storageKey: MediaTextInput,
+    uploadId: Schema.optionalKey(MediaTextInput),
     workspaceId: WorkspaceId,
   },
   middleware: [Session],
@@ -66,7 +70,7 @@ export class MarkMediaReady extends Domain.Command("MarkMediaReady", {
     durationMs: Schema.NullOr(PositiveInt),
     height: Schema.NullOr(PositiveInt),
     mediaId: MediaAssetId,
-    sha256: Schema.NonEmptyString,
+    sha256: MediaTextInput,
     width: Schema.NullOr(PositiveInt),
     workspaceId: WorkspaceId,
   },
@@ -91,6 +95,6 @@ export class DeleteMediaAsset extends Domain.Command("DeleteMediaAsset", {
     mediaId: MediaAssetId,
     workspaceId: WorkspaceId,
   },
-  middleware: [Session],
+  middleware: [Session, MediaLibrary],
   rejects: [Forbidden, MediaNotFound],
 }) {}

@@ -30,6 +30,7 @@ import {
 } from "../src/db/OperationalStore.ts";
 import { BillingRoutes } from "../src/http/BillingRoutes.ts";
 import { Mailer, MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
+import { paidDailyMailLimit, takeOwnerMail } from "../src/mail/UserMail.ts";
 import { PublicHttp, PublicHttpFake } from "../src/outbound/PublicHttp.ts";
 import {
   makeAdExecutorMemory,
@@ -260,6 +261,22 @@ describe("Accounts over the plan limit", () => {
       expect(restored).toHaveLength(12);
       const after = yield* peal.WorkspaceConnections.get(WORKSPACE, { headers: OWNER_HEADERS });
       expect(after?.connections[accountId(0)]?.paused).toBe(false);
+
+      // Plans can change all day, so this mail has a daily limit too.
+      for (let taken = 0; taken < paidDailyMailLimit; taken += 1) {
+        yield* takeOwnerMail({
+          billingEnabled: true,
+          sort: "connection",
+          store,
+          to: "owner@example.com",
+          workspaceId: WORKSPACE,
+        });
+      }
+      yield* setTier("pro");
+      const shrunkAgain = yield* runAccountLimitsOnce;
+      expect(shrunkAgain.paused).toBe(2);
+      const allEmails = yield* mailer.getSentEmails;
+      expect(allEmails.filter((sent) => sent.email.kind === "accountsPaused")).toHaveLength(1);
     }).pipe(Effect.provide(layer));
   });
 

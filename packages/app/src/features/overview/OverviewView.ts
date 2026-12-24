@@ -21,7 +21,6 @@ import { formatDateTimeInZone } from "../../app/ScheduleTime.ts";
 import type { PostStatus, SampleWorkspace } from "../../state/WorkspaceData.ts";
 
 interface OverviewViewOptions<M> {
-  readonly onApprovePost: (postId: string) => M;
   readonly onOpenAds: M;
   readonly onOpenAnalytics: M;
   readonly onOpenConnections: M;
@@ -497,10 +496,8 @@ export const OverviewView = <M>(h: Html.H<M>, options: OverviewViewOptions<M>) =
                       .children("Send a post for review or share a link with a client."),
                   )
               : h.div.class("flex flex-col").children(
-                  ...inReviewPosts.slice(0, 3).map((post) => {
-                    const requiresFullReview = post.platforms.includes("youtube");
-
-                    return PealListRow(h, {
+                  ...inReviewPosts.slice(0, 3).map((post) =>
+                    PealListRow(h, {
                       children: [
                         h.span
                           .class("truncate text-sm text-gray-900 dark:text-white")
@@ -515,16 +512,14 @@ export const OverviewView = <M>(h: Html.H<M>, options: OverviewViewOptions<M>) =
                       ),
                       trailing: [
                         PealButton(h, {
-                          children: [requiresFullReview ? "Review" : "Approve"],
-                          onPress: requiresFullReview
-                            ? options.onOpenPost(post.id)
-                            : options.onApprovePost(post.id),
+                          children: ["Review"],
+                          onPress: options.onOpenPost(post.id),
                           size: "sm",
                           variant: "secondary",
                         }),
                       ],
-                    });
-                  }),
+                    }),
+                  ),
                   ...reviewBatches.slice(0, 2).map((batch) =>
                     PealListRow(h, {
                       children: [
@@ -535,17 +530,21 @@ export const OverviewView = <M>(h: Html.H<M>, options: OverviewViewOptions<M>) =
                       key: `ov-batch-${batch.id}`,
                       secondary: `${String(batch.decidedCount)} of ${String(batch.postCount)} decided`,
                       trailing: [
-                        batch.status === "open"
-                          ? PealButton(h, {
+                        h.div.class("flex items-center gap-2").children(
+                          batch.status !== "open" &&
+                            PealBadge(h, {
+                              label: batch.status === "completed" ? "Completed" : "Revoked",
+                              tone: batch.status === "completed" ? "success" : "neutral",
+                            }),
+                          // A completed batch's link still opens until it expires.
+                          batch.status !== "revoked" &&
+                            PealButton(h, {
                               children: ["Revoke"],
                               onPress: options.onRevokeReviewBatch(batch.id),
                               size: "sm",
                               variant: "ghost",
-                            })
-                          : PealBadge(h, {
-                              label: batch.status === "completed" ? "Completed" : "Revoked",
-                              tone: batch.status === "completed" ? "success" : "neutral",
                             }),
+                        ),
                       ],
                     }),
                   ),

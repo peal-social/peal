@@ -8,6 +8,7 @@ import * as Schema from "effect/Schema";
 import { requireHumanOwner, requireWorkspaceAccess } from "../shared/Authorization.ts";
 import { Forbidden, HumanSessionRequired } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
+import { WorkspaceListFull } from "../shared/WorkspaceListLimits.ts";
 
 // --- Weekly Queue Slots ---
 
@@ -114,6 +115,9 @@ export class Queue extends Domain.Aggregate("Queue", {
 export const WebhookSecret = Schema.Redacted(Schema.NonEmptyString.check(Schema.isMaxLength(256)));
 export const WebhookUrl = Schema.String.check(Schema.isPattern(/^https:\/\/.+/u));
 
+/** Longest webhook URL, in UTF-16 code units. Endpoints saved before this limit still load. */
+export const maxWebhookUrlLength = 2048;
+
 export class WebhookAlreadyExists extends Domain.Rejection("WebhookAlreadyExists") {}
 export class WebhookNotFound extends Domain.Rejection("WebhookNotFound") {}
 export class EmptyWebhookEvents extends Domain.Rejection("EmptyWebhookEvents") {}
@@ -137,11 +141,17 @@ export class RegisterWebhookEndpoint extends Domain.Command("RegisterWebhookEndp
     endpointId: WebhookEndpointId,
     events: Schema.Array(SubscribableEventType),
     secret: WebhookSecret,
-    url: WebhookUrl,
+    url: WebhookUrl.check(Schema.isMaxLength(maxWebhookUrlLength)),
     workspaceId: WorkspaceId,
   },
   middleware: [Session],
-  rejects: [Forbidden, HumanSessionRequired, WebhookAlreadyExists, EmptyWebhookEvents],
+  rejects: [
+    Forbidden,
+    HumanSessionRequired,
+    WebhookAlreadyExists,
+    EmptyWebhookEvents,
+    WorkspaceListFull,
+  ],
   reply: { endpointId: WebhookEndpointId },
 }) {}
 

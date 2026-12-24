@@ -29,7 +29,7 @@ describe("AdChangeProposal formal SMT proofs (Prove)", () => {
               "RejectAdChange",
               "MarkAdChangeVerified",
               "MarkAdChangeFailed",
-              "RollbackAdChange",
+              "RecordAdChangeCurrentBudget",
               "MarkAdChangeRolledBack",
               "MarkAdChangeRollbackFailed",
             ],

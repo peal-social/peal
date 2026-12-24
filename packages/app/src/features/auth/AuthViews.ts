@@ -2,12 +2,16 @@ import {
   cx,
   PealBadge,
   PealButton,
+  PealCallout,
   PealCard,
   PealIcon,
   pealIcons,
   PealMarkSvg,
+  PealSelect,
 } from "@peal/ui/app";
+import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
+import type { OAuthConsentDetails } from "../../api/PealBackendClient.ts";
 import type { LastLoginMethod } from "../../persistence/AppPersistence.ts";
 import { AuthAsciiShowcase } from "./AuthAsciiCanvas.ts";
 
@@ -36,8 +40,10 @@ interface AuthViewOptions<M> {
   readonly onSubmitSamlSso: M;
   readonly onSubmitTwoFactor: M;
   readonly onToggleTwoFactorBackup: M;
+  readonly onToggleTwoFactorTrustDevice: M;
   readonly twoFactorCode: string;
   readonly twoFactorRequired: boolean;
+  readonly twoFactorTrustDevice: boolean;
   readonly twoFactorUseBackup: boolean;
 }
 
@@ -134,6 +140,30 @@ const renderTwoFactorForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) =>
           .value(options.twoFactorCode)
           .on("input", ({ value }) => options.onChangeTwoFactorCode(value)),
       ),
+      h.button
+        .attrs({
+          "aria-checked": options.twoFactorTrustDevice ? "true" : "false",
+          role: "checkbox",
+          type: "button",
+        })
+        .class(
+          "flex items-center gap-2 rounded text-left text-xs text-gray-700 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-blue-500/15 dark:text-obsidian-300 cursor-pointer",
+        )
+        .on("click", options.onToggleTwoFactorTrustDevice)
+        .children(
+          h.span
+            .attrs({ "aria-hidden": "true", "data-slot": "checkbox" })
+            .class(
+              cx(
+                "inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[10px] font-semibold",
+                options.twoFactorTrustDevice
+                  ? "border-[#415eee] bg-[#415eee] text-white"
+                  : "border-gray-300 bg-white text-transparent dark:border-obsidian-700 dark:bg-obsidian-900",
+              ),
+            )
+            .children("✓"),
+          "Trust this browser for 30 days",
+        ),
       PealButton(h, {
         children: [options.authSubmitting ? "Verifying…" : "Verify & sign in"],
         className: "w-full",
@@ -447,21 +477,53 @@ export const AuthScreenView = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => 
 
 interface OAuthConsentViewOptions<M> {
   readonly clientId: string;
-  readonly consentCode: string;
+  /** Null until the server has described the app. Access can't be allowed before that. */
+  readonly details: OAuthConsentDetails | null;
   readonly error?: string | null;
   readonly onApprove: M;
   readonly onDeny: M;
+  readonly onSelectWorkspace: (workspaceId: string) => M;
   readonly scopes: readonly string[];
+  readonly selectedWorkspaceId: string;
   readonly submitting: boolean;
-  readonly workspaceName: string;
+  readonly workspaces: readonly { readonly id: string; readonly name: string }[];
 }
 
+const scopeDescriptions = new Map([
+  ["ads:propose", "Propose ad changes for an owner to approve"],
+  ["ads:read", "See ad accounts, results, and proposals"],
+  ["email", "See your email address"],
+  ["offline_access", "Keep access until you revoke it"],
+  ["openid", "Know which Peal account you use"],
+  ["profile", "See your name"],
+  ["workspace:publish", "Schedule posts, which go out on your connected accounts"],
+  ["workspace:read", "See accounts, posts, reviews, members, and analytics"],
+  ["workspace:write", "Create, edit, and cancel posts, and share review links"],
+]);
+
+const loopbackHost = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/u;
+
+const consentFact = <M, C extends View.Children<M>>(h: Html.H<M>, label: string, ...value: C) =>
+  h.div
+    .key(label)
+    .class("flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2.5")
+    .children(
+      h.dt.class("text-xs text-muted-foreground").children(label),
+      h.dd
+        .class("flex min-w-0 flex-wrap items-center gap-2 text-xs font-medium text-foreground")
+        .children(...value),
+    );
+
 /**
- * Better Auth OAuth 2.1 Authorization Consent Screen (`/oauth/consent`)
- * used by MCP clients (Claude, Cursor, Windsurf) and Enterprise OAuth 2.1 apps.
+ * OAuth 2.1 consent page (`/oauth/consent`) for MCP clients and registered OAuth apps. Shows who
+ * asks and where access is sent, and has the person pick the one workspace the app can use.
  */
-export const OAuthConsentView = <M>(h: Html.H<M>, options: OAuthConsentViewOptions<M>) =>
-  h.main
+export const OAuthConsentView = <M>(h: Html.H<M>, options: OAuthConsentViewOptions<M>) => {
+  const { details, workspaces } = options;
+  const redirectHost = details?.redirectHost ?? "";
+  const staysOnComputer = loopbackHost.test(redirectHost);
+
+  return h.main
     .class(
       "min-h-screen flex items-center justify-center bg-gray-100 px-4 py-10 dark:bg-obsidian-950",
     )
@@ -479,7 +541,7 @@ export const OAuthConsentView = <M>(h: Html.H<M>, options: OAuthConsentViewOptio
                 h.p
                   .class("text-xs text-muted-foreground")
                   .children(
-                    `Client "${options.clientId}" is requesting scoped access to ${options.workspaceName}. Human-only ad approvals and destructive actions remain protected server-side.`,
+                    "This app will act in Peal with your role. It can't approve ad spend, manage billing, or delete a workspace.",
                   ),
               ),
             options.error !== undefined &&
@@ -490,19 +552,88 @@ export const OAuthConsentView = <M>(h: Html.H<M>, options: OAuthConsentViewOptio
                   "mt-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300",
                 )
                 .children(options.error),
+            h.dl
+              .class("mt-4 divide-y divide-border rounded-xl border border-border bg-muted/40")
+              .children(
+                details !== null &&
+                  consentFact(
+                    h,
+                    "App",
+                    h.span.class("break-words").children(details.clientName),
+                    details.selfRegistered &&
+                      PealBadge(h, { label: "Unverified name", tone: "yellow" }),
+                  ),
+                details !== null &&
+                  consentFact(
+                    h,
+                    "Sends access to",
+                    h.span
+                      .class("break-all")
+                      .children(
+                        staysOnComputer
+                          ? `An app on this computer (${redirectHost})`
+                          : redirectHost,
+                      ),
+                  ),
+                consentFact(
+                  h,
+                  "Client ID",
+                  h.span.class("font-mono break-all").children(options.clientId),
+                ),
+              ),
+            details?.selfRegistered === true &&
+              PealCallout(h, {
+                body: `The app registered itself and chose its own name, so Peal can't confirm who is behind it. Allow access only if you just started this from an app you trust${staysOnComputer ? " on this computer" : `, and you recognize ${redirectHost}`}.`,
+                className: "mt-4",
+                title: "Peal hasn't verified this app",
+                tone: "warning",
+              }),
             h.div
               .class("mt-4 rounded-xl border border-border bg-muted/40 p-3 space-y-1.5")
               .children(
                 h.div
                   .class("text-xs font-medium text-muted-foreground")
                   .children("Requested scopes"),
-                h.div
-                  .class("flex flex-wrap gap-1.5")
+                h.ul.class("space-y-1.5").children(
+                  options.scopes.map((scope) =>
+                    h.li
+                      .key(scope)
+                      .class("space-y-0.5")
+                      .children(
+                        PealBadge(h, { label: scope, tone: "neutral" }),
+                        h.p
+                          .class("text-xs text-muted-foreground")
+                          .children(scopeDescriptions.get(scope) ?? ""),
+                      ),
+                  ),
+                ),
+              ),
+            details !== null &&
+              workspaces.length === 0 &&
+              h.p
+                .class("mt-4 text-xs text-muted-foreground")
+                .children(
+                  "You aren't a member of a workspace this app can use. Create or join one in Peal, then connect the app again.",
+                ),
+            details !== null &&
+              workspaces.length > 0 &&
+              h.div.class("mt-4 space-y-1.5").children(
+                PealSelect(h, {
+                  describedBy: "oauth-consent-workspace-hint",
+                  id: "oauth-consent-workspace",
+                  label: "Workspace",
+                  onChange: options.onSelectWorkspace,
+                  options: [
+                    { label: "Choose a workspace", value: "" },
+                    ...workspaces.map((ws) => ({ label: ws.name, value: ws.id })),
+                  ],
+                  value: options.selectedWorkspaceId,
+                }),
+                h.p
+                  .attr("id", "oauth-consent-workspace-hint")
+                  .class("text-xs text-muted-foreground")
                   .children(
-                    ...(options.scopes.length > 0
-                      ? options.scopes
-                      : ["openid", "workspace:read"]
-                    ).map((scope) => PealBadge(h, { label: scope, tone: "neutral" })),
+                    "The app can use only this workspace. You can revoke its access at any time in your account's security settings.",
                   ),
               ),
             h.div.class("mt-5 flex items-center justify-end gap-2").children(
@@ -515,7 +646,10 @@ export const OAuthConsentView = <M>(h: Html.H<M>, options: OAuthConsentViewOptio
               }),
               PealButton(h, {
                 children: [options.submitting ? "Authorizing…" : "Allow access"],
-                disabled: options.submitting,
+                disabled:
+                  options.submitting ||
+                  details === null ||
+                  options.selectedWorkspaceId.length === 0,
                 onPress: options.onApprove,
                 size: "sm",
                 variant: "primary",
@@ -525,6 +659,7 @@ export const OAuthConsentView = <M>(h: Html.H<M>, options: OAuthConsentViewOptio
         }),
       ),
     );
+};
 
 interface InviteAcceptViewOptions<M> {
   readonly authenticated: boolean;

@@ -4,6 +4,7 @@ import { isLiveBrowserSession, setActiveBackendWorkspaceId } from "../../api/Pea
 import { makeDefaultComposerDraft } from "../../features/composer/ComposerView.ts";
 import { clearAnalyticsConsentRecord } from "../../persistence/AppPersistence.ts";
 import {
+  clearAllUserPersistence,
   clearPersistedSessionScope,
   clearUserPersistence,
   readDefaultWorkspaceSlug,
@@ -13,6 +14,7 @@ import {
   saveOnboardingRole,
   savePersistedSessionScope,
 } from "../../persistence/AppPersistence.ts";
+import { findWorkspaceByAddress, workspaceAddressOf } from "../../state/WorkspaceAddress.ts";
 import type { WorkspaceSnapshot } from "../../state/WorkspaceData.ts";
 import { makeEmptyWorkspaceSnapshot } from "../../state/WorkspaceData.ts";
 import {
@@ -43,13 +45,15 @@ import {
   AppNavigation,
   generateRecoveryCodes,
   postToDraft,
-  workspaceSlugOfRoute,
+  workspaceAddressOfRoute,
 } from "../AppHelpers.ts";
+import { consentQueryOf } from "./oauthGrants.ts";
 import type { AppMsg, AppUpdate } from "./shared.ts";
 import {
   allocateWorkspaceHydration,
   AppMessage,
   assignRelativeRedirectIfSafe,
+  confirmWhileSignedInNotice,
   currentBrowserRelativePath,
   defaultNotifications,
   isLiveMutating,
@@ -242,9 +246,7 @@ const selectInitialSignedInWorkspace = (
 ) => {
   const savedSlug = readDefaultWorkspaceSlug(undefined, "");
   const validSavedDefault =
-    savedSlug.length > 0
-      ? mergedWorkspaces.find((ws) => ws.slug === savedSlug || ws.id === savedSlug)
-      : undefined;
+    savedSlug.length > 0 ? findWorkspaceByAddress(mergedWorkspaces, savedSlug) : undefined;
   const firstWs = validSavedDefault ?? mergedWorkspaces[0];
   const firstIndex =
     firstWs !== undefined ? mergedWorkspaces.findIndex((ws) => ws.id === firstWs.id) : -1;
@@ -272,7 +274,9 @@ export const authHandlers = {
       const ws = activeWorkspaceOf($.model.snapshot);
 
       return $.evolve({ authSubmitting: false }).run(
-        AppNavigation.Publish.push({ params: { workspace: ws.slug } }).pipe(Command.asNoop),
+        AppNavigation.Publish.push({
+          params: { workspace: workspaceAddressOf($.model.snapshot, ws) },
+        }).pipe(Command.asNoop),
       );
     }
 
@@ -393,6 +397,8 @@ export const authHandlers = {
     }
 
     if (!authenticated || userId === null) {
+      // The session ended elsewhere, so nobody signs out here to clear what it left behind.
+      clearAllUserPersistence();
       clearPersistedSessionScope();
       setActiveBackendWorkspaceId("");
       const emptySnapshot = makeEmptyWorkspaceSnapshot();
@@ -408,7 +414,9 @@ export const authHandlers = {
         ...($.model.authStatus === "checking" || $.model.authStatus === "error"
           ? {
               authEmail: $.model.authEmail,
+              authError: $.model.authError,
               authName: $.model.authName,
+              authNotice: $.model.authNotice,
               authPassword: $.model.authPassword,
               authSamlDomain: $.model.authSamlDomain,
             }
@@ -438,6 +446,35 @@ export const authHandlers = {
 
     const resolvedName = name ?? email ?? "Member";
     const resolvedEmail = email ?? "";
+
+    // The link still needs the password of the new account, so this browser's own account waits.
+    if ($.model.route._tag === "Login" && $.model.route.search.confirm === "email") {
+      return $.evolve({
+        authNotice: confirmWhileSignedInNotice(resolvedEmail),
+        authStatus: "unauthenticated" as const,
+        githubAuthEnabled: githubEnabled,
+        googleAuthEnabled: googleEnabled,
+        oauthProviders,
+        serverBillingEnabled: billingEnabled,
+        sessionError: null,
+      });
+    }
+
+    // Someone signed in never sees the sign-in page, where this message would otherwise show.
+    const signInReplyPatch =
+      $.model.authStatus !== "authenticated" && $.model.authError !== null
+        ? {
+            authError: null,
+            nextSeq: $.model.nextSeq + 1,
+            toasts: appendToast(
+              $.model.toasts,
+              $.model.nextSeq,
+              `You're signed in as ${resolvedEmail}`,
+              "info",
+              $.model.authError,
+            ),
+          }
+        : {};
     const nextAvatar = initialsOf(resolvedName);
     const mergedWorkspaces = workspaces.map((incoming) =>
       mergeHydratedWorkspace(
@@ -446,15 +483,13 @@ export const authHandlers = {
         incoming,
       ),
     );
-    const routeSlug = workspaceSlugOfRoute($.model.route);
+    const routeAddress = workspaceAddressOfRoute($.model.route);
     const savedSlug = readDefaultWorkspaceSlug(undefined, "");
     const validSavedDefault =
-      savedSlug.length > 0
-        ? mergedWorkspaces.find((ws) => ws.slug === savedSlug || ws.id === savedSlug)
-        : undefined;
+      savedSlug.length > 0 ? findWorkspaceByAddress(mergedWorkspaces, savedSlug) : undefined;
     const matchedWorkspace =
-      (routeSlug !== null
-        ? mergedWorkspaces.find((ws) => ws.slug === routeSlug || ws.id === routeSlug)
+      (routeAddress !== null
+        ? findWorkspaceByAddress(mergedWorkspaces, routeAddress)
         : undefined) ??
       validSavedDefault ??
       mergedWorkspaces[0];
@@ -474,6 +509,7 @@ export const authHandlers = {
     ) {
       return $.evolve({
         ...consentSwitchPatch,
+        ...signInReplyPatch,
         acctAvatarDraft: nextAvatar,
         acctEmailDraft: resolvedEmail,
         acctNameDraft: resolvedName,
@@ -524,6 +560,7 @@ export const authHandlers = {
 
       const state = $.evolve({
         ...consentSwitchPatch,
+        ...signInReplyPatch,
         acctAvatarDraft: nextAvatar,
         acctDefaultWorkspaceDraft: "",
         acctEmailDraft: resolvedEmail,
@@ -560,7 +597,10 @@ export const authHandlers = {
       return state;
     }
 
-    const resolvedDefaultSlug = validSavedDefault?.slug ?? matchedWorkspace.slug;
+    const resolvedDefaultSlug = workspaceAddressOf(
+      { workspaces: mergedWorkspaces },
+      validSavedDefault ?? matchedWorkspace,
+    );
     setActiveBackendWorkspaceId(matchedWorkspace.id);
     savePersistedSessionScope(userId, matchedWorkspace.id);
     if (validSavedDefault === undefined) {
@@ -600,7 +640,7 @@ export const authHandlers = {
             );
 
             return foundPost !== undefined
-              ? postToDraft(foundPost, matchedWorkspace.timezone)
+              ? postToDraft(foundPost, matchedWorkspace.timezone, matchedWorkspace.mediaAssets)
               : makeDefaultComposerDraft(matchedWorkspace.connections, matchedWorkspace.timezone);
           })()
         : makeDefaultComposerDraft(matchedWorkspace.connections, matchedWorkspace.timezone);
@@ -625,6 +665,7 @@ export const authHandlers = {
 
     const nextState = $.evolve({
       ...consentSwitchPatch,
+      ...signInReplyPatch,
       acctAvatarDraft: nextAvatar,
       acctDefaultWorkspaceDraft: resolvedDefaultSlug,
       acctEmailDraft: resolvedEmail,
@@ -658,7 +699,7 @@ export const authHandlers = {
     ) {
       commands.push(
         AppNavigation.Publish.replace({
-          params: { workspace: matchedWorkspace.slug },
+          params: { workspace: workspaceAddressOf(hydratedSnapshot, matchedWorkspace) },
         }).pipe(Command.asNoop),
       );
     }
@@ -854,6 +895,7 @@ export const authHandlers = {
         authSubmitting: false,
         authTwoFactorCode: "",
         authTwoFactorRequired: true,
+        authTwoFactorTrustDevice: false,
       });
     }
 
@@ -922,7 +964,10 @@ export const authHandlers = {
       });
     }
 
-    const resolvedDefaultSlug = validSavedDefault?.slug ?? firstWs.slug;
+    const resolvedDefaultSlug = workspaceAddressOf(
+      { workspaces: mergedWorkspaces },
+      validSavedDefault ?? firstWs,
+    );
     setActiveBackendWorkspaceId(firstWs.id);
     savePersistedSessionScope(resolvedUserId, firstWs.id);
     if (validSavedDefault === undefined) {
@@ -982,9 +1027,9 @@ export const authHandlers = {
       return evolvedSignedIn;
     }
 
-    const navCmd = AppNavigation.Publish.replace({ params: { workspace: firstWs.slug } }).pipe(
-      Command.asNoop,
-    );
+    const navCmd = AppNavigation.Publish.replace({
+      params: { workspace: workspaceAddressOf(hydratedSnapshot, firstWs) },
+    }).pipe(Command.asNoop);
     if (shouldHydrateFirst) {
       return evolvedSignedIn.run(
         navCmd,
@@ -1107,7 +1152,9 @@ export const authHandlers = {
 
     if (redirected !== true && workspace.slug.length > 0) {
       return consentNext.run(
-        AppNavigation.Publish.push({ params: { workspace: workspace.slug } }).pipe(Command.asNoop),
+        AppNavigation.Publish.push({
+          params: { workspace: workspaceAddressOf($.model.snapshot, workspace) },
+        }).pipe(Command.asNoop),
       );
     }
 
@@ -1629,18 +1676,15 @@ export const authHandlers = {
       return $.model;
     }
 
-    const oauthQuery =
-      (globalThis.window?.location?.search?.slice(1) ?? "") ||
-      ($.model.route._tag === "OAuthConsent"
-        ? new URLSearchParams(
-            Object.entries($.model.route.search).flatMap(([k, v]) =>
-              v !== undefined ? [[k, v] as [string, string]] : [],
-            ),
-          ).toString()
-        : "");
+    const workspaceId = $.model.oauthConsentWorkspaceId;
+    if (accept && workspaceId.length === 0) {
+      return $.evolve({ authError: "Choose the workspace this app can use." });
+    }
+
+    const oauthQuery = consentQueryOf($.model);
 
     return $.evolve({ authError: null, authSubmitting: true }).run(
-      SubmitOAuthConsentCommand.make({ accept, oauthQuery }).pipe(
+      SubmitOAuthConsentCommand.make({ accept, oauthQuery, workspaceId }).pipe(
         Command.map((res) => AppMessage.OAuthConsentCompleted(res)),
       ),
     );
@@ -1674,6 +1718,7 @@ export const authHandlers = {
         ...($.model.pendingOAuthQuery.length > 0
           ? { pendingOAuthQuery: $.model.pendingOAuthQuery }
           : {}),
+        trustDevice: $.model.authTwoFactorTrustDevice,
         useBackupCode: $.model.authTwoFactorUseBackup,
       }).pipe(
         Command.map((res) =>
@@ -1882,4 +1927,7 @@ export const authHandlers = {
       authTwoFactorCode: "",
       authTwoFactorUseBackup: !$.model.authTwoFactorUseBackup,
     }),
+
+  ToggledTwoFactorTrustDevice: ($: AppUpdate<"ToggledTwoFactorTrustDevice">) =>
+    $.evolve({ authTwoFactorTrustDevice: !$.model.authTwoFactorTrustDevice }),
 };

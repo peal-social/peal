@@ -1,5 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
+import { CreateWorkspace, PealApi } from "@peal/domain";
 import { UserId, WorkspaceId } from "@peal/shared/Ids";
+import { TimeZone } from "@peal/shared/TimeZone";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Headers from "effect/http/Headers";
@@ -38,10 +40,10 @@ const VALID_CERT = "-----BEGIN CERTIFICATE-----\nSYNTHETICTESTCERTDATA\n-----END
 
 interface StoreFaultFlags {
   failDeleteMembership: boolean;
-  failGetMembership: boolean;
   failGetSamlConfig: boolean;
   failGetScimConfig: boolean;
   failRevokeApiKey: boolean;
+  failSaveMemberProfile: boolean;
 }
 
 const SsoProviderRowSchema = Schema.Struct({
@@ -103,10 +105,6 @@ const makeFaultableStoreLayer = (flags: StoreFaultFlags) =>
                 new OperationalStoreError({ reason: "injected deleteMembership failure" }),
               )
             : inner.deleteMembership(workspaceId, userId),
-        getMembership: (workspaceId, userId) =>
-          flags.failGetMembership
-            ? Effect.fail(new OperationalStoreError({ reason: "injected getMembership failure" }))
-            : inner.getMembership(workspaceId, userId),
         getSamlConfig: (workspaceId) =>
           flags.failGetSamlConfig
             ? Effect.fail(new OperationalStoreError({ reason: "injected getSamlConfig failure" }))
@@ -119,6 +117,12 @@ const makeFaultableStoreLayer = (flags: StoreFaultFlags) =>
           flags.failRevokeApiKey
             ? Effect.fail(new OperationalStoreError({ reason: "injected revokeApiKey failure" }))
             : inner.revokeApiKey(workspaceId, id),
+        saveMemberProfile: (record) =>
+          flags.failSaveMemberProfile
+            ? Effect.fail(
+                new OperationalStoreError({ reason: "injected saveMemberProfile failure" }),
+              )
+            : inner.saveMemberProfile(record),
       };
 
       return wrapped;
@@ -132,10 +136,10 @@ const buildHarness = (options?: {
   Effect.gen(function* () {
     const flags: StoreFaultFlags = {
       failDeleteMembership: false,
-      failGetMembership: false,
       failGetSamlConfig: false,
       failGetScimConfig: false,
       failRevokeApiKey: false,
+      failSaveMemberProfile: false,
     };
     const dnsTxtByHost = options?.dnsTxtByHost ?? new Map<string, readonly (readonly string[])[]>();
     const fakeHttp = PublicHttpFake(() => ({ body: "{}", status: 200 }));
@@ -238,6 +242,38 @@ const seedOwner = (workspaceId: WorkspaceId, userId: UserId, token: string, emai
     });
   });
 
+/** Directory sync needs a real workspace with a verified domain. */
+const prepareDirectorySync = (workspaceId: WorkspaceId, ownerId: UserId, domain: string) =>
+  Effect.gen(function* () {
+    const auth = yield* AuthService;
+    const peal = yield* PealApi.Client;
+    const store = yield* OperationalStore;
+    yield* peal.CreateWorkspace(
+      new CreateWorkspace({
+        name: "Directory",
+        ownerId,
+        slug: "directory",
+        timeZone: TimeZone.make("UTC"),
+        workspaceId,
+      }),
+      { headers: yield* auth.internalSystemHeaders("test") },
+    );
+    const existing = yield* store.getSamlConfig(workspaceId);
+    yield* store.upsertSamlConfig({
+      acsUrl: "",
+      certificate: "",
+      enabled: false,
+      entityId: "",
+      issuer: "",
+      metadataUrl: "",
+      providerId: `peal_${workspaceId}`,
+      ...existing,
+      domain,
+      domainVerified: true,
+      workspaceId,
+    });
+  });
+
 const decodeJson = <A>(res: Response, schema: Schema.Decoder<A>): Effect.Effect<A> =>
   Effect.promise(() => res.json()).pipe(Effect.map((raw) => Schema.decodeUnknownSync(schema)(raw)));
 
@@ -280,7 +316,7 @@ describe("Enterprise Auth Security Regressions", () => {
 
             yield* seedOwner(workspaceId, ownerId, token, "owner@owned.example");
 
-            // 1. Register SAML for an unowned domain with valid certificate -> creates unverified ssoProvider row.
+            // 1. Register SAML for an unowned domain with valid certificate -> no ssoProvider row until it is proven.
             const firstPutRes = yield* Effect.promise(() =>
               handler(
                 new Request(samlUrl, {
@@ -297,9 +333,10 @@ describe("Enterprise Auth Security Regressions", () => {
               ),
             );
             expect(firstPutRes.status).toBe(200);
+            const firstPut = yield* decodeJson(firstPutRes, SamlPutResponseSchema);
+            expect(firstPut.registrationWarning).toBeUndefined();
             const firstRow = yield* findSsoProviderRow(providerId);
-            expect(firstRow?.domain).toBe("unowned.example");
-            expect(firstRow?.domainVerified).toBe(false);
+            expect(firstRow).toBeNull();
 
             // 2. Switch domain to owned.example with blank certificate -> registration fails and MUST delete stale ssoProvider row.
             const secondPutRes = yield* Effect.promise(() =>
@@ -401,6 +438,21 @@ describe("Enterprise Auth Security Regressions", () => {
               ),
             );
             expect(validPutRes.status).toBe(200);
+            // The new identity provider needs its own DNS proof before anyone can sign in with it.
+            const validPut = yield* decodeJson(validPutRes, SamlPutResponseSchema);
+            const unprovenRow = yield* findSsoProviderRow(providerId);
+            expect(unprovenRow).toBeNull();
+            dnsTxtByHost.set("_peal-sso-verify.owned.example", [[validPut.saml.verificationToken]]);
+            const reverifyRes = yield* Effect.promise(() =>
+              handler(
+                new Request(`${samlUrl}/verify-domain`, {
+                  body: JSON.stringify({}),
+                  headers: authHeaders,
+                  method: "POST",
+                }),
+              ),
+            );
+            expect(reverifyRes.status).toBe(200);
             const activeRow = yield* findSsoProviderRow(providerId);
             expect(activeRow?.domain).toBe("owned.example");
             expect(activeRow?.domainVerified).toBe(true);
@@ -566,6 +618,7 @@ describe("Enterprise Auth Security Regressions", () => {
             expect((yield* store.getSamlConfig(workspaceId))?.enabled).toBe(false);
 
             // 3. SCIM user deactivation propagates deleteMembership errors (500) so IdP retries.
+            yield* prepareDirectorySync(workspaceId, ownerId, "revocation.example");
             const rotateRes = yield* Effect.promise(() =>
               handler(
                 new Request(`${API_URL}/api/enterprise/${workspaceId}/scim/rotate-token`, {
@@ -729,6 +782,7 @@ describe("Enterprise Auth Security Regressions", () => {
             expect(preservedSaml?.certificate).toBe(VALID_CERT);
 
             // 2. SCIM toggle and rotate-token return 500 on getScimConfig read error without wiping tokenHash.
+            yield* prepareDirectorySync(workspaceId, ownerId, "readerr.example");
             const rotateRes = yield* Effect.promise(() =>
               handler(
                 new Request(`${API_URL}/api/enterprise/${workspaceId}/scim/rotate-token`, {
@@ -770,7 +824,7 @@ describe("Enterprise Auth Security Regressions", () => {
             expect(preservedScim?.tokenHash).toBe(originalScim?.tokenHash);
             expect(preservedScim?.enabled).toBe(true);
 
-            // 3. SCIM reconcile returns 500 on getMembership read error without demoting an existing owner to editor.
+            // 3. SCIM reconcile returns 500 on a membership write error without demoting an existing owner to editor.
             const scimHeaders = {
               authorization: `Bearer ${scimToken}`,
               "content-type": "application/scim+json",
@@ -807,7 +861,7 @@ describe("Enterprise Auth Security Regressions", () => {
               workspaceId,
             });
 
-            flags.failGetMembership = true;
+            flags.failSaveMemberProfile = true;
             const failedPatchRes = yield* Effect.promise(() =>
               handler(
                 new Request(`${API_URL}/api/auth/scim/v2/Users/${scimUser.id}`, {
@@ -822,7 +876,7 @@ describe("Enterprise Auth Security Regressions", () => {
             );
             expect(failedPatchRes.status).toBe(500);
 
-            flags.failGetMembership = false;
+            flags.failSaveMemberProfile = false;
             const membershipAfter = yield* store.getMembership(workspaceId, promotedUserId);
             expect(membershipAfter?.role).toBe("owner");
             expect(membershipAfter?.mfaEnabled).toBe(true);

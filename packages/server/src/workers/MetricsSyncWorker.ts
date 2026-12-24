@@ -1,4 +1,5 @@
 import {
+  AdoptAdAccountChangeLimits,
   DisconnectAdAccount,
   PealApi,
   PostMetricKey,
@@ -12,6 +13,7 @@ import { OrganicPostMetricSnapshot, PaidAdDailyMetric } from "@peal/shared/Analy
 import type { ProfileId } from "@peal/shared/Ids";
 import { AdAccountId, AdCampaignId, SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
 import type { SocialPlatform } from "@peal/shared/Platforms";
+import { isXPostingUnavailableOnPlan } from "@peal/shared/Pricing";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -32,6 +34,7 @@ import type { NativePostMetricRow } from "../adapters/social/SocialAdapter.ts";
 import { SocialAdapterRegistry } from "../adapters/social/SocialAdapter.ts";
 import { AuthService } from "../auth/AuthService.ts";
 import { TokenVault } from "../auth/TokenVault.ts";
+import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { PlatformStore } from "../db/PlatformStore.ts";
 import type {
@@ -39,6 +42,8 @@ import type {
   RecordAnalyticsSnapshotsResult,
 } from "../db/PlatformStore.ts";
 import { randomTokenHex } from "../http/HttpHelpers.ts";
+import { isXTokenBilledToServer } from "../http/oauth/descriptors.ts";
+import { isIndependentBlueskyServer } from "../shared/BlueskyServers.ts";
 import { cleanupStaleXDomainMetrics } from "./DomainAnalyticsRetention.ts";
 import { enqueueWorkspaceWebhookEvent } from "./WebhookEmitter.ts";
 import {
@@ -74,6 +79,56 @@ type AdAccountSyncCurrency =
   | { readonly currency: Iso4217Currency; readonly kind: "resolved" }
   | { readonly error: AdAdapterError; readonly kind: "fetch_failed" }
   | { readonly kind: "unknown" };
+
+/**
+ * Change limits used to be saved in the platform store and never enforced. Hands the ones an owner
+ * set back then to the ad account, which enforces them. Accounts that already have limits keep
+ * them.
+ */
+const adoptSavedChangeLimits = (input: {
+  readonly accountRefId: string;
+  readonly alreadyEnforced: boolean;
+  readonly headers: Headers.Headers;
+  readonly maybePlatformStore: Option.Option<PlatformStore["Service"]>;
+  readonly peal: (typeof PealApi.Client)["Service"];
+  readonly workspaceId: WorkspaceId;
+}): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    if (input.alreadyEnforced || Option.isNone(input.maybePlatformStore)) {
+      return;
+    }
+
+    const saved = yield* input.maybePlatformStore.value.getAdAccountSafety(
+      input.workspaceId,
+      input.accountRefId,
+    );
+    if (Option.isNone(saved)) {
+      return;
+    }
+
+    const { learningPhaseWarnDeltaPct, max24hBudgetDeltaPct, maxCampaignsCreatedPer24h } =
+      saved.value;
+    yield* input.peal.AdoptAdAccountChangeLimits(
+      new AdoptAdAccountChangeLimits({
+        adAccountId: AdAccountId.make(input.accountRefId),
+        changeLimits: {
+          learningPhaseWarnDeltaPct,
+          max24hBudgetDeltaPct,
+          maxCampaignsCreatedPer24h,
+        },
+        workspaceId: input.workspaceId,
+      }),
+      { headers: input.headers },
+    );
+  }).pipe(
+    catchAndWarnWorkerFailure({
+      entityId: input.accountRefId,
+      message: "Failed to hand saved ad change limits to the ad account",
+      operation: "adopt_ad_change_limits",
+      worker: "metrics-sync",
+      workspaceId: input.workspaceId,
+    }),
+  );
 
 const resolveAdAccountSyncCurrency = (input: {
   readonly accountRefId: string;
@@ -128,6 +183,26 @@ const resolveAdAccountSyncCurrency = (input: {
 
     return { currency: resolvedCurrency, kind: "resolved" as const };
   });
+
+/** This month's results per campaign, and everything the account spent, deleted campaigns included. */
+const fetchMonthResults = Effect.fnUntraced(function* (
+  adapter: AdNetworkAdapter,
+  input: Parameters<AdNetworkAdapter["fetchCampaignSnapshots"]>[0],
+) {
+  const rows = yield* adapter.fetchCampaignSnapshots(input);
+  if (adapter.fetchMonthSpend === undefined) {
+    const monthSpendCents = rows.reduce(
+      (total, row) => total + clampNonNegInt(row.spendUsdCents),
+      0,
+    );
+
+    return { monthSpendCents, rows };
+  }
+
+  const monthSpend = yield* adapter.fetchMonthSpend(input.credentials);
+
+  return { monthSpendCents: clampNonNegInt(monthSpend), rows };
+});
 
 const recordDomainPaidCampaignSnapshots = (input: {
   readonly accountRefId: string;
@@ -990,6 +1065,41 @@ const recordDomainOrganicPosts = (input: {
     return syncedCount;
   });
 
+/** Ceiling per account and sweep, above what any adapter is asked for. */
+const MAX_ORGANIC_POSTS_PER_ACCOUNT = 100;
+/** One slow platform server must not hold up the sweep for everyone else. */
+const FETCH_ORGANIC_POSTS_TIMEOUT = "2 minutes";
+/** Room for one request, not for the waits a server can ask for between two. */
+const FETCH_INDEPENDENT_POSTS_TIMEOUT = "20 seconds";
+
+/**
+ * X charges for every post it reads. A plan that includes no X posts has nothing to pay for reads
+ * made through this server's X app, so there they need the customer's own app.
+ */
+const areXReadsUnavailableOnPlan = (input: {
+  readonly maybeOperationalStore: Option.Option<OperationalStore["Service"]>;
+  readonly oauthClientId: string | null | undefined;
+  readonly workspaceId: WorkspaceId;
+}): Effect.Effect<boolean> =>
+  Effect.gen(function* () {
+    const maybeConfig = yield* Effect.serviceOption(ServerConfig);
+    const config = Option.getOrUndefined(maybeConfig);
+    if (config !== undefined && !isXTokenBilledToServer(config, input.oauthClientId)) {
+      return false;
+    }
+    const billing = Option.isSome(input.maybeOperationalStore)
+      ? yield* input.maybeOperationalStore.value
+          .getWorkspaceBilling(input.workspaceId)
+          .pipe(Effect.orElseSucceed(() => null))
+      : null;
+
+    return isXPostingUnavailableOnPlan({
+      billingEnabled: billing?.billingEnabled ?? config?.billingEnabled ?? false,
+      tier: billing?.tier ?? "free",
+      xBillingMode: "includedAllowance",
+    });
+  });
+
 const verifySocialConnectionAfterFetch = (input: {
   readonly accountRefId: string;
   readonly fallbackProfileId: ProfileId | undefined;
@@ -1121,9 +1231,24 @@ export interface AllWorkspacesMetricsSyncSummary extends MetricsSyncSummary {
   readonly workspacesScanned: number;
 }
 
+/**
+ * What a sweep covers. The supervisor runs one sweep for each: anyone can run a Bluesky server that
+ * answers slowly, so accounts on `independentServers` only ever wait for each other, and ad spend
+ * waits for nobody's posts.
+ */
+export type MetricsSyncPart = "ads" | "independentServers" | "platforms";
+
+const ALL_METRICS_SYNC_PARTS: readonly MetricsSyncPart[] = [
+  "ads",
+  "independentServers",
+  "platforms",
+];
+
 export interface WorkspaceMetricsSyncInput {
   readonly attributionWindow?: AttributionWindow;
   readonly conversionAction?: string;
+  /** Everything when left out. */
+  readonly parts?: readonly MetricsSyncPart[];
   readonly workspaceId: string;
 }
 
@@ -1142,7 +1267,7 @@ const EMPTY_METRICS_SYNC_SUMMARY: MetricsSyncSummary = {
 };
 
 /**
- * Workspaces with a metrics sweep in flight, scoped per `TokenVault` runtime instance.
+ * Workspace parts with a metrics sweep in flight, scoped per `TokenVault` runtime instance.
  * Single-process only: it does not coordinate across replicas (unlike `TokenHealthWorker`'s
  * Postgres advisory lock), and scoping by runtime prevents stale entries from leaking across
  * isolated test/server runtimes.
@@ -1160,34 +1285,35 @@ const getInFlightSetForVault = (vault: TokenVault["Service"]): Set<string> => {
 };
 
 /**
- * Runs `effect` only if no other sweep of `workspaceId` is in flight on this runtime; otherwise
- * returns `onBusy` at once. Skipping (instead of queueing) means a hung upstream fetch never piles
- * up a backlog of 30-minute sweeps behind it.
+ * Runs `sync` for the parts of `workspaceId` that no other sweep on this runtime is busy with.
+ * Skipping the others (instead of queueing) means a hung upstream fetch never piles up a backlog of
+ * 30-minute sweeps behind it.
  */
-const withWorkspaceMetricsSyncSlot = <A, E, R>(
+const withWorkspaceMetricsSyncSlots = <E, R>(
   vault: TokenVault["Service"],
   workspaceId: string,
-  effect: Effect.Effect<A, E, R>,
-  onBusy: Effect.Effect<A>,
-): Effect.Effect<A, E, R> => {
+  parts: readonly MetricsSyncPart[],
+  sync: (free: readonly MetricsSyncPart[]) => Effect.Effect<MetricsSyncSummary, E, R>,
+): Effect.Effect<MetricsSyncSummary, E, R> => {
   const inFlight = getInFlightSetForVault(vault);
+  const slot = (part: MetricsSyncPart): string => `${part}:${workspaceId}`;
 
   return Effect.acquireUseRelease(
     Effect.sync(() => {
-      if (inFlight.has(workspaceId)) {
-        return false;
+      const free = parts.filter((part) => !inFlight.has(slot(part)));
+      for (const part of free) {
+        inFlight.add(slot(part));
       }
-      inFlight.add(workspaceId);
 
-      return true;
+      return free;
     }),
-    (acquired) => (acquired ? effect : onBusy),
-    (acquired) =>
-      acquired
-        ? Effect.sync(() => {
-            inFlight.delete(workspaceId);
-          })
-        : Effect.void,
+    (free) => (free.length > 0 ? sync(free) : Effect.succeed(EMPTY_METRICS_SYNC_SUMMARY)),
+    (free) =>
+      Effect.sync(() => {
+        for (const part of free) {
+          inFlight.delete(slot(part));
+        }
+      }),
   );
 };
 
@@ -1217,6 +1343,7 @@ export const syncWorkspaceMetricsUnserialized = (
     const snapshotDate = syncedAtIso.slice(0, 10);
     const attributionWindow: AttributionWindow = input.attributionWindow ?? "1d_view_7d_click";
     const conversionAction = input.conversionAction ?? "purchase";
+    const parts = new Set(input.parts ?? ALL_METRICS_SYNC_PARTS);
 
     let organicPostsSynced = 0;
     let xAccountsSkippedOptOut = 0;
@@ -1225,9 +1352,46 @@ export const syncWorkspaceMetricsUnserialized = (
     let organicLatestSeq: number | null = null;
     let paidSweepWrite: PaidSweepWriteState | null = null;
 
-    // Read authoritative domain views (`WorkspaceConnections` & `WorkspaceAds`) and decrypt
-    // workspace social & ad credentials concurrently.
-    const [connectionsView, adsView, socialCreds, adCreds] = yield* Effect.all(
+    const [storedSocial, adCreds] = yield* Effect.all(
+      [
+        parts.has("independentServers") || parts.has("platforms")
+          ? vault.listWorkspaceSocialCredentials(input.workspaceId).pipe(
+              orElseWarnWorkerFailure({
+                fallback: () => [],
+                message: "Failed to list workspace social credentials during metrics sync",
+                operation: "list_social_credentials",
+                worker: "metrics-sync",
+                workspaceId: input.workspaceId,
+              }),
+            )
+          : Effect.succeed([]),
+        parts.has("ads")
+          ? vault.listWorkspaceAdCredentials(input.workspaceId).pipe(
+              orElseWarnWorkerFailure({
+                fallback: () => [],
+                message: "Failed to list workspace ad credentials during metrics sync",
+                operation: "list_ad_credentials",
+                worker: "metrics-sync",
+                workspaceId: input.workspaceId,
+              }),
+            )
+          : Effect.succeed([]),
+      ],
+      { concurrency: 2 },
+    );
+    const socialCreds = storedSocial.filter((stored) =>
+      parts.has(
+        isIndependentBlueskyServer(stored.credentials.serviceUrl)
+          ? "independentServers"
+          : "platforms",
+      ),
+    );
+    if (socialCreds.length === 0 && adCreds.length === 0) {
+      return EMPTY_METRICS_SYNC_SUMMARY;
+    }
+
+    // Read authoritative domain views (`WorkspaceConnections` & `WorkspaceAds`).
+    const [connectionsView, adsView] = yield* Effect.all(
       [
         peal.WorkspaceConnections.get(workspaceId, { headers }).pipe(
           orElseWarnWorkerFailure({
@@ -1247,26 +1411,8 @@ export const syncWorkspaceMetricsUnserialized = (
             workspaceId: input.workspaceId,
           }),
         ),
-        vault.listWorkspaceSocialCredentials(input.workspaceId).pipe(
-          orElseWarnWorkerFailure({
-            fallback: () => [],
-            message: "Failed to list workspace social credentials during metrics sync",
-            operation: "list_social_credentials",
-            worker: "metrics-sync",
-            workspaceId: input.workspaceId,
-          }),
-        ),
-        vault.listWorkspaceAdCredentials(input.workspaceId).pipe(
-          orElseWarnWorkerFailure({
-            fallback: () => [],
-            message: "Failed to list workspace ad credentials during metrics sync",
-            operation: "list_ad_credentials",
-            worker: "metrics-sync",
-            workspaceId: input.workspaceId,
-          }),
-        ),
       ],
-      { concurrency: 4 },
+      { concurrency: 2 },
     );
 
     const syncSocial = Effect.forEach(
@@ -1288,6 +1434,16 @@ export const syncWorkspaceMetricsUnserialized = (
 
           if (stored.platform === "x" && !effectiveXOptIn) {
             xAccountsSkippedOptOut += 1;
+            return;
+          }
+          if (
+            stored.platform === "x" &&
+            (yield* areXReadsUnavailableOnPlan({
+              maybeOperationalStore,
+              oauthClientId: stored.oauthClientId,
+              workspaceId,
+            }))
+          ) {
             return;
           }
 
@@ -1313,6 +1469,12 @@ export const syncWorkspaceMetricsUnserialized = (
           const posts = yield* adapter
             .fetchNativePosts(stored.credentials, 25, { xAnalyticsOptIn: effectiveXOptIn })
             .pipe(
+              Effect.timeout(
+                isIndependentBlueskyServer(stored.credentials.serviceUrl)
+                  ? FETCH_INDEPENDENT_POSTS_TIMEOUT
+                  : FETCH_ORGANIC_POSTS_TIMEOUT,
+              ),
+              Effect.map((rows) => rows.slice(0, MAX_ORGANIC_POSTS_PER_ACCOUNT)),
               orElseWarnWorkerFailure({
                 entityId: stored.accountRefId,
                 fallback: () => null,
@@ -1392,6 +1554,46 @@ export const syncWorkspaceMetricsUnserialized = (
       { concurrency: 4, discard: true },
     );
 
+    /** Disconnects a TikTok account whose access was withdrawn there, and logs any other failure. */
+    const handleAdFetchFailure = Effect.fnUntraced(function* (failure: {
+      readonly credentials: (typeof adCreds)[number]["credentials"];
+      readonly error: AdAdapterError;
+      readonly message: string;
+      readonly operation: string;
+      readonly secondOpinion: Parameters<typeof handleTikTokUpstreamRevocation>[0]["secondOpinion"];
+      readonly storedAd: (typeof adCreds)[number];
+    }) {
+      const { accountRefId, network } = failure.storedAd;
+      const revoked =
+        network === "tiktok" &&
+        (yield* handleTikTokUpstreamRevocation({
+          accountRefId,
+          credentials: failure.credentials,
+          headers,
+          initialError: failure.error,
+          maybeOperationalStore,
+          peal,
+          secondOpinion: failure.secondOpinion,
+          syncedAtIso,
+          vault,
+          workspaceId,
+        }));
+      if (revoked) {
+        return;
+      }
+
+      const formatted = formatTaggedError(failure.error);
+      yield* warnWorkerFailure({
+        entityId: accountRefId,
+        errorTag: formatted.errorTag,
+        message: failure.message,
+        operation: failure.operation,
+        reason: formatted.reason,
+        worker: "metrics-sync",
+        workspaceId,
+      });
+    });
+
     const syncAds = Effect.forEach(
       adCreds,
       (storedAd) =>
@@ -1400,6 +1602,16 @@ export const syncWorkspaceMetricsUnserialized = (
           if (domainAd !== undefined && domainAd.status === "disconnected") {
             return;
           }
+
+          // Before anything is read from the network, so an account whose sync fails gets them too.
+          yield* adoptSavedChangeLimits({
+            accountRefId: storedAd.accountRefId,
+            alreadyEnforced: domainAd === undefined || domainAd.changeLimits !== undefined,
+            headers,
+            maybePlatformStore,
+            peal,
+            workspaceId,
+          });
 
           const adapter = adRegistry.get(storedAd.network);
           const currencyOutcome = yield* resolveAdAccountSyncCurrency({
@@ -1412,32 +1624,14 @@ export const syncWorkspaceMetricsUnserialized = (
             workspaceId: input.workspaceId,
           });
           if (currencyOutcome.kind === "fetch_failed") {
-            const revoked =
-              storedAd.network === "tiktok" &&
-              (yield* handleTikTokUpstreamRevocation({
-                accountRefId: storedAd.accountRefId,
-                credentials: storedAd.credentials,
-                headers,
-                initialError: currencyOutcome.error,
-                maybeOperationalStore,
-                peal,
-                secondOpinion: adapter.probeReportAccess,
-                syncedAtIso,
-                vault,
-                workspaceId,
-              }));
-            if (!revoked) {
-              const formatted = formatTaggedError(currencyOutcome.error);
-              yield* warnWorkerFailure({
-                entityId: storedAd.accountRefId,
-                errorTag: formatted.errorTag,
-                message: `Failed to resolve ${storedAd.network} ad account native currency; skipping spend sync`,
-                operation: "fetch_account_currency",
-                reason: formatted.reason,
-                worker: "metrics-sync",
-                workspaceId: input.workspaceId,
-              });
-            }
+            yield* handleAdFetchFailure({
+              credentials: storedAd.credentials,
+              error: currencyOutcome.error,
+              message: `Failed to resolve ${storedAd.network} ad account native currency; skipping spend sync`,
+              operation: "fetch_account_currency",
+              secondOpinion: adapter.probeReportAccess,
+              storedAd,
+            });
 
             return;
           }
@@ -1451,56 +1645,46 @@ export const syncWorkspaceMetricsUnserialized = (
             currency: resolvedCurrency,
           };
 
-          const rowsResult = yield* adapter
-            .fetchCampaignSnapshots({
-              attributionWindow,
-              conversionAction,
-              credentials: credentialsWithCurrency,
-            })
-            .pipe(Effect.result);
+          const monthResult = yield* fetchMonthResults(adapter, {
+            attributionWindow,
+            conversionAction,
+            credentials: credentialsWithCurrency,
+          }).pipe(Effect.result);
 
           // Never wipe authoritative monthly spend to $0 when the ad network API fails or rate-limits,
           // otherwise monthly spend cap guardrails would be bypassed on subsequent change sheets.
-          if (Result.isFailure(rowsResult)) {
-            if (storedAd.network === "tiktok") {
-              const revoked = yield* handleTikTokUpstreamRevocation({
-                accountRefId: storedAd.accountRefId,
-                credentials: credentialsWithCurrency,
-                headers,
-                initialError: rowsResult.failure,
-                maybeOperationalStore,
-                peal,
-                secondOpinion: adapter.fetchAccountCurrency,
-                syncedAtIso,
-                vault,
-                workspaceId,
-              });
-              if (revoked) {
-                return;
-              }
-            }
-
-            const formatted = formatTaggedError(rowsResult.failure);
-            yield* warnWorkerFailure({
-              entityId: storedAd.accountRefId,
-              errorTag: formatted.errorTag,
+          if (Result.isFailure(monthResult)) {
+            yield* handleAdFetchFailure({
+              credentials: credentialsWithCurrency,
+              error: monthResult.failure,
               message: `Failed to fetch ${storedAd.network} ad campaign snapshots; keeping prior MTD spend`,
               operation: "fetch_campaign_snapshots",
-              reason: formatted.reason,
-              worker: "metrics-sync",
-              workspaceId: input.workspaceId,
+              secondOpinion: adapter.fetchAccountCurrency,
+              storedAd,
             });
 
             return;
           }
 
-          const rows = rowsResult.success;
-          let monthSpendCents = 0;
+          const { monthSpendCents, rows } = monthResult.success;
           const adAccountId = AdAccountId.make(storedAd.accountRefId);
 
-          for (const row of rows) {
-            monthSpendCents += clampNonNegInt(row.spendUsdCents);
-          }
+          // Campaigns that already run spend toward the monthly ceiling too. Keep the last known
+          // total when it can't be read, rather than making room that isn't there.
+          const readAtMs = yield* Clock.currentTimeMillis;
+          const runningBudgets =
+            adapter.fetchRunningBudgets === undefined
+              ? null
+              : yield* adapter.fetchRunningBudgets(credentialsWithCurrency).pipe(
+                  orElseWarnWorkerFailure({
+                    entityId: storedAd.accountRefId,
+                    fallback: () => null,
+                    message: `Failed to read ${storedAd.network} running daily budgets; keeping the prior total`,
+                    operation: "fetch_running_budgets",
+                    worker: "metrics-sync",
+                    workspaceId: input.workspaceId,
+                  }),
+                );
 
           // `SyncAdAccountMonthSpend` runs FIRST: the `AdAccount` aggregate rejects it for a
           // disconnected or removed account, so a disconnect racing the upstream fetch stops
@@ -1511,6 +1695,17 @@ export const syncWorkspaceMetricsUnserialized = (
                 adAccountId,
                 currency: resolvedCurrency,
                 currentMonthSpendCents: monthSpendCents,
+                ...(runningBudgets !== null
+                  ? {
+                      running: {
+                        // In one order, so the same budgets are not recorded as news.
+                        budgets: runningBudgets.toSorted((left, right) =>
+                          left.targetRef < right.targetRef ? -1 : 1,
+                        ),
+                        readAtMs,
+                      },
+                    }
+                  : {}),
                 workspaceId,
               }),
               { headers },
@@ -1604,7 +1799,7 @@ export const syncWorkspaceMetricsUnserialized = (
 
 /**
  * Day-1 organic & paid ads analytics polling worker:
- * - Runs at most one sweep per workspace at a time in this process; an overlapping tick skips
+ * - Runs at most one sweep per workspace and part at a time in this process; an overlapping tick skips
  *   (returns an empty summary) so sweeps never stampede upstream quotas or overwrite newer
  *   snapshots / month-to-date spend with stale in-flight fetches
  * - Syncs native organic posts into `OrganicPostMetric` (respecting authoritative X `xAnalyticsOptIn` from domain `WorkspaceConnections`)
@@ -1615,19 +1810,21 @@ export const syncWorkspaceMetricsOnce = (
   input: WorkspaceMetricsSyncInput,
 ): Effect.Effect<MetricsSyncSummary, never, WorkspaceMetricsSyncServices> =>
   Effect.flatMap(TokenVault, (vault) =>
-    withWorkspaceMetricsSyncSlot(
+    withWorkspaceMetricsSyncSlots(
       vault,
       input.workspaceId,
-      syncWorkspaceMetricsUnserialized(input),
-      Effect.succeed(EMPTY_METRICS_SYNC_SUMMARY),
+      input.parts ?? ALL_METRICS_SYNC_PARTS,
+      (parts) => syncWorkspaceMetricsUnserialized({ ...input, parts }),
     ),
   );
 
 /**
  * Polls organic post analytics and paid ads MTD spend across EVERY workspace
- * with stored encrypted social/ad OAuth tokens. Scheduled by `WorkerSupervisor`.
+ * with stored encrypted social/ad OAuth tokens. `WorkerSupervisor` schedules each part on its own.
  */
-export const runMetricsSyncAllWorkspacesOnce: Effect.Effect<
+export const runMetricsSyncAllWorkspacesOnce = (
+  parts: readonly MetricsSyncPart[] = ALL_METRICS_SYNC_PARTS,
+): Effect.Effect<
   AllWorkspacesMetricsSyncSummary,
   never,
   | OperationalStore
@@ -1636,49 +1833,50 @@ export const runMetricsSyncAllWorkspacesOnce: Effect.Effect<
   | AdAdapterRegistry
   | AuthService
   | typeof PealApi.Client.Identifier
-> = Effect.gen(function* () {
-  const store = yield* OperationalStore;
-  const workspaceIds = yield* store.listDistinctTokenWorkspaces.pipe(
-    orElseWarnWorkerFailure({
-      fallback: () => [] as readonly string[],
-      message: "Failed to list distinct token workspaces for metrics sync",
-      operation: "list_token_workspaces",
-      worker: "metrics-sync",
-    }),
-  );
+> =>
+  Effect.gen(function* () {
+    const store = yield* OperationalStore;
+    const workspaceIds = yield* store.listDistinctTokenWorkspaces.pipe(
+      orElseWarnWorkerFailure({
+        fallback: () => [] as readonly string[],
+        message: "Failed to list distinct token workspaces for metrics sync",
+        operation: "list_token_workspaces",
+        worker: "metrics-sync",
+      }),
+    );
 
-  const summaries = yield* Effect.forEach(
-    workspaceIds,
-    (workspaceId) =>
-      syncWorkspaceMetricsOnce({ workspaceId }).pipe(
-        isolateWorkerItemDefect({
-          fallback: () => EMPTY_METRICS_SYNC_SUMMARY,
-          message: "Unexpected defect while syncing workspace metrics",
-          operation: "sync_workspace_metrics",
-          worker: "metrics-sync",
-          workspaceId,
-        }),
-      ),
-    { concurrency: 4 },
-  );
+    const summaries = yield* Effect.forEach(
+      workspaceIds,
+      (workspaceId) =>
+        syncWorkspaceMetricsOnce({ parts, workspaceId }).pipe(
+          isolateWorkerItemDefect({
+            fallback: () => EMPTY_METRICS_SYNC_SUMMARY,
+            message: "Unexpected defect while syncing workspace metrics",
+            operation: "sync_workspace_metrics",
+            worker: "metrics-sync",
+            workspaceId,
+          }),
+        ),
+      { concurrency: 4 },
+    );
 
-  let organicPostsSynced = 0;
-  let xAccountsSkippedOptOut = 0;
-  let paidCampaignRowsSynced = 0;
-  let adAccountsSpendSynced = 0;
+    let organicPostsSynced = 0;
+    let xAccountsSkippedOptOut = 0;
+    let paidCampaignRowsSynced = 0;
+    let adAccountsSpendSynced = 0;
 
-  for (const summary of summaries) {
-    organicPostsSynced += summary.organicPostsSynced;
-    xAccountsSkippedOptOut += summary.xAccountsSkippedOptOut;
-    paidCampaignRowsSynced += summary.paidCampaignRowsSynced;
-    adAccountsSpendSynced += summary.adAccountsSpendSynced;
-  }
+    for (const summary of summaries) {
+      organicPostsSynced += summary.organicPostsSynced;
+      xAccountsSkippedOptOut += summary.xAccountsSkippedOptOut;
+      paidCampaignRowsSynced += summary.paidCampaignRowsSynced;
+      adAccountsSpendSynced += summary.adAccountsSpendSynced;
+    }
 
-  return {
-    adAccountsSpendSynced,
-    organicPostsSynced,
-    paidCampaignRowsSynced,
-    workspacesScanned: workspaceIds.length,
-    xAccountsSkippedOptOut,
-  };
-});
+    return {
+      adAccountsSpendSynced,
+      organicPostsSynced,
+      paidCampaignRowsSynced,
+      workspacesScanned: workspaceIds.length,
+      xAccountsSkippedOptOut,
+    };
+  });

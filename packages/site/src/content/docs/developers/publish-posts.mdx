@@ -6,6 +6,7 @@ sources:
   - packages/domain/src/publishing/Post.command.ts
   - packages/shared/src/TargetOptions.ts
   - packages/server/src/workers/PostDispatchWorker.ts
+  - packages/server/src/workers/PublishTurn.ts
 ---
 
 If you haven't sent a request yet, start with the [API quickstart](/docs/api-quickstart).
@@ -13,6 +14,8 @@ If you haven't sent a request yet, start with the [API quickstart](/docs/api-qui
 ## Check it first
 
 `posts.create` saves whatever you send, even if a network would refuse it. Run [`posts.validate`](/docs/api-reference/posts/validate) before you schedule so you find problems now and not at publishing time. It doesn't save anything.
+
+Whatever the network, a post can have up to 25 parts and go to up to 100 accounts. Each part can have up to 65,536 characters of text and 35 files, with up to 5,000 characters of alt text per file. Peal refuses anything larger with a `400`. A check returns at most 500 issues and 500 warnings.
 
 <CodeGroup>
 
@@ -121,7 +124,13 @@ Send several `parts`. On X, Bluesky, and Threads they become a thread. On Linked
 
 Call [`posts.schedule`](/docs/api-reference/posts/schedule) with a UTC time. To publish as soon as possible, use the current time.
 
-Editing a scheduled post with [`posts.update`](/docs/api-reference/posts/update) turns it back into a draft, so schedule it again afterward.
+Peal publishes up to two of a workspace's posts at the same time, and starts the next one when one ends. The Free workspaces one person created count as one workspace here. If you schedule many for the same minute, the last ones go out later.
+
+Large files go out one after the other. A post with a 100 MB video for several accounts reaches the first one right away and the others a little later. After two minutes, a post that still has accounts left waits for its next turn, so posts that are due meanwhile go out in between.
+
+If an account's access has expired by the time a post is due, Peal renews it first. When the network doesn't answer, Peal tries again up to two times before the post fails.
+
+Editing a scheduled post with [`posts.update`](/docs/api-reference/posts/update) turns it back into a draft, so schedule it again afterward. You can edit or move a post until Peal starts to publish it. If you do so at the last moment, Peal uses the new version and the new time.
 
 ## Follow what happens
 

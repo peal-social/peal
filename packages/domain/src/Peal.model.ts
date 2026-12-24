@@ -14,7 +14,11 @@ import { SocialAccount } from "./accounts/SocialAccount.aggregate.ts";
 import { TokenExpiryAlerting } from "./accounts/TokenExpiryAlerting.policy.ts";
 import { WorkspaceConnections } from "./accounts/WorkspaceConnections.view.ts";
 import { AdAccount, ScrubDisconnectedAdAccount } from "./ads/AdAccount.aggregate.ts";
-import { AdChangeProposal, ApproveAdChangeDecision } from "./ads/AdChangeProposal.aggregate.ts";
+import {
+  AdChangeProposal,
+  ApproveAdChangeDecision,
+  RollbackAdChangeDecision,
+} from "./ads/AdChangeProposal.aggregate.ts";
 import { AdChangeWebhooks } from "./ads/AdChangeWebhooks.policy.ts";
 import { AdChangeExecution, AdsHandlers, WorkspaceAds } from "./ads/Ads.model.ts";
 import {
@@ -26,6 +30,7 @@ import {
   PurgeAdCampaignSnapshot,
   PurgePostMetricSnapshot,
   WorkspaceAnalytics,
+  WorkspaceOrganicAnalytics,
 } from "./analytics/Analytics.model.ts";
 import { BillingHandlers } from "./billing/Billing.model.ts";
 import { BillingAccount } from "./billing/BillingAccount.aggregate.ts";
@@ -42,12 +47,20 @@ import {
 import { Queue, WebhookEndpoint } from "./publishing/QueueAndWebhooks.aggregate.ts";
 import { WorkspaceQueueSlots } from "./publishing/WorkspaceQueueSlots.view.ts";
 import { WorkspaceWebhooks } from "./publishing/WorkspaceWebhooks.view.ts";
-import { ReviewBatch, ReviewsHandlers, WorkspaceReviews } from "./reviews/Reviews.model.ts";
+import {
+  RecordReviewDecisionDecision,
+  ReviewBatch,
+  ReviewsHandlers,
+  WorkspaceReviews,
+} from "./reviews/Reviews.model.ts";
 import { ReviewWebhooks } from "./reviews/ReviewWebhooks.policy.ts";
 
 /**
  * Unified Peal V2 domain model composing all 7 bounded contexts into one deployable
  * `@alchemy.run/domain` model for `toHttpApi`, `toCli`, `toMcp`, and `EffectUI`.
+ *
+ * Every view declares `events: []`. A view that emits stores a copy of its whole state for each
+ * event it takes in, for good, and nothing here reads them.
  */
 export class Peal extends Domain.Model("Peal", {
   aggregates: [
@@ -68,7 +81,7 @@ export class Peal extends Domain.Model("Peal", {
     AdCampaignSnapshot,
   ],
   compactions: [CompactPostMetricSnapshot],
-  decisions: [ApproveAdChangeDecision],
+  decisions: [ApproveAdChangeDecision, RollbackAdChangeDecision, RecordReviewDecisionDecision],
   policies: [
     ErasureCleanup,
     TokenExpiryAlerting,
@@ -97,6 +110,7 @@ export class Peal extends Domain.Model("Peal", {
     WorkspaceReviews,
     WorkspaceAds,
     WorkspaceAnalytics,
+    WorkspaceOrganicAnalytics,
   ],
 }) {}
 

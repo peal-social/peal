@@ -6,6 +6,7 @@ import {
   CreateWorkspace,
   PealApi,
   PublishDispatcher,
+  PublishDispatchFailed,
   SchedulePost,
 } from "@peal/domain";
 import { PostId, PostTargetId, SocialAccountId, UserId, WorkspaceId } from "@peal/shared/Ids";
@@ -55,6 +56,7 @@ import {
   DOMAIN_DELIVERY_RETENTION_MS,
   DOMAIN_RECEIPT_RETENTION_MS,
   DOMAIN_REWRITE_RETENTION_MS,
+  MaxCachedLength,
   prunePostgresDomainRetentionOnce,
 } from "../src/runtime/PostgresClusterRuntime.ts";
 import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
@@ -112,9 +114,40 @@ const ensureObjectRows = (
   return map;
 };
 
+const KEY_CONDITION = /key (>=|<|>|=) \$(\d+)|starts_with\(key, \$(\d+)\)|"key" IN \(([^)]*)\)/gu;
+
+/** Whether `key` passes the conditions a statement of the domain runtime puts on it. */
+const matchesKeyConditions = (sqlText: string, params: FakeSqlParams, key: string): boolean => {
+  const param = (position: string | undefined): string =>
+    readParamString(params, Number(position) - 1);
+  const holds = (text: string): boolean =>
+    [...text.matchAll(KEY_CONDITION)].every(([, operator, bound, prefix, list]) => {
+      if (list !== undefined) {
+        return list.split(",").some((item) => param(item.trim().slice(1)) === key);
+      }
+      if (prefix !== undefined) {
+        return key.startsWith(param(prefix));
+      }
+      if (operator === "=") {
+        return key === param(bound);
+      }
+      if (operator === ">=") {
+        return key >= param(bound);
+      }
+
+      return operator === "<" ? key < param(bound) : key > param(bound);
+    });
+  const excluded = sqlText.split("AND NOT (")[1];
+
+  return excluded === undefined
+    ? holds(sqlText)
+    : excluded.split(" OR ").every((range) => !holds(range));
+};
+
 const makeDomainSqlLayer = (
   rows: DomainRowStore,
   hooks?: {
+    readonly isDown?: (sqlText: string) => boolean;
     readonly onAfterInsert?: (
       inserted: readonly { readonly key: string; readonly object: string }[],
     ) => Effect.Effect<void, SqlError.SqlError>;
@@ -130,6 +163,10 @@ const makeDomainSqlLayer = (
       const normalized = sqlText.replace(/\s+/gu, " ").trim();
       const upper = normalized.toUpperCase();
       executedSql.push(normalized);
+
+      if (hooks?.isDown?.(normalized) === true) {
+        return yield* makeSqlConnectionError("the database is restarting");
+      }
 
       if (
         upper.startsWith("BEGIN") ||
@@ -171,14 +208,13 @@ const makeDomainSqlLayer = (
         return Array.from(matched, (object) => ({ object }));
       }
 
-      if (upper.startsWith("SELECT KEY, VALUE FROM ALCHEMY_DOMAIN_OBJECTS WHERE OBJECT =")) {
-        const objectName = readParamString(params, 0);
-        const kv = rows.get(objectName);
-        if (kv === undefined) {
-          return [];
-        }
+      if (
+        /^SELECT key(?:, value)? FROM alchemy_domain_objects WHERE \(?object =/u.test(normalized)
+      ) {
+        const kv = rows.get(readParamString(params, 0)) ?? new Map<string, StoredDomainRow>();
 
         return Array.from(kv.entries())
+          .filter(([key]) => matchesKeyConditions(normalized, params, key))
           .toSorted(([left], [right]) => compareStringsAsc(left, right))
           .map(([key, row]) => ({ key, value: row.value }));
       }
@@ -237,7 +273,12 @@ const makeDomainSqlLayer = (
         const limit = readParamNumber(params, limitParamIndex) ?? 1000;
         const deleted: Array<{ readonly key: string; readonly object: string }> = [];
 
+        const ofObjects = /AND object ~ '([^']+)'/u.exec(normalized)?.[1];
+
         for (const [objectName, kv] of rows) {
+          if (ofObjects !== undefined && !new RegExp(ofObjects, "u").test(objectName)) {
+            continue;
+          }
           for (const [key, row] of Array.from(kv.entries())) {
             if (deleted.length >= limit) {
               break;
@@ -525,6 +566,149 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
     ).toBe(true);
   });
 
+  it("D1b: delivers what fell due during a database outage, without a restart", async () => {
+    const outage = { value: false };
+    const dispatcher = makePublishDispatcherMemory();
+    const sqlLayer = makeDomainSqlLayer(new Map(), { isDown: () => outage.value }).layer;
+    const isQueued = (postId: string) =>
+      dispatcher
+        .getDispatches()
+        .pipe(
+          Effect.map((items) =>
+            items.some((item) => item.kind === "enqueueScheduledPublish" && item.postId === postId),
+          ),
+        );
+
+    const delivered = await Effect.runPromise(
+      Effect.gen(function* () {
+        yield* seedWorkspaceAndPost("post_d1b");
+        const peal = yield* PealApi.Client;
+        yield* peal.SchedulePost(
+          new SchedulePost({
+            postId: PostId.make("post_d1b"),
+            scheduledAt: DateTime.makeUnsafe(Date.now() + 60_000),
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: TEST_WS,
+          }),
+          OWNER_HEADERS,
+        );
+        // The command succeeded. The database goes away before its event is delivered.
+        outage.value = true;
+        yield* Effect.sleep("300 millis");
+        const queuedMeanwhile = yield* isQueued("post_d1b");
+        expect(queuedMeanwhile).toBe(false);
+        outage.value = false;
+
+        return yield* waitUntil(() => isQueued("post_d1b"));
+      }).pipe(Effect.provide(buildPostgresRuntimeLayer(sqlLayer, dispatcher.layer)), Effect.scoped),
+    );
+
+    expect(delivered).toBe(true);
+  });
+
+  it("D1d: delivers a schedule and its webhook again when the job store fails for longer", async () => {
+    const attempts = { publish: 0, webhook: 0 };
+    const fail = Effect.fail(new PublishDispatchFailed({ reason: "the database is restarting" }));
+    // Three attempts belong to one delivery, so the last of these fails in the second one.
+    const flakyDispatcher = PublishDispatcher.toLayer(
+      Effect.succeed({
+        cancelScheduledPublish: () => Effect.succeed({ cancelled: true }),
+        emitWebhook: () =>
+          Effect.suspend(() => {
+            attempts.webhook += 1;
+            return attempts.webhook <= 4 ? fail : Effect.succeed({ queued: true });
+          }),
+        emitWorkspaceEvent: () => Effect.succeed({ queued: true }),
+        enqueueLiveVerification: () => Effect.succeed({ queued: true }),
+        enqueueScheduledPublish: () =>
+          Effect.suspend(() => {
+            attempts.publish += 1;
+            return attempts.publish <= 4 ? fail : Effect.succeed({ queued: true });
+          }),
+      }),
+    );
+
+    const delivered = await Effect.runPromise(
+      Effect.gen(function* () {
+        yield* seedWorkspaceAndPost("post_d1d");
+        const peal = yield* PealApi.Client;
+        yield* peal.SchedulePost(
+          new SchedulePost({
+            postId: PostId.make("post_d1d"),
+            scheduledAt: DateTime.makeUnsafe(Date.now() + 60_000),
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: TEST_WS,
+          }),
+          OWNER_HEADERS,
+        );
+
+        return yield* waitUntil(() =>
+          Effect.sync(() => attempts.publish > 4 && attempts.webhook > 4),
+        );
+      }).pipe(
+        Effect.provide(
+          buildPostgresRuntimeLayer(makeDomainSqlLayer(new Map()).layer, flakyDispatcher),
+        ),
+        Effect.scoped,
+      ),
+    );
+
+    expect(delivered).toBe(true);
+  });
+
+  it("D1c: finds pending work again when the database fails just after a start", async () => {
+    const rows: DomainRowStore = new Map();
+    const stuckDispatcher = PublishDispatcher.toLayer(
+      Effect.succeed({
+        cancelScheduledPublish: () => Effect.never,
+        emitWebhook: () => Effect.never,
+        emitWorkspaceEvent: () => Effect.never,
+        enqueueLiveVerification: () => Effect.never,
+        enqueueScheduledPublish: () => Effect.never,
+      }),
+    );
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        yield* seedWorkspaceAndPost("post_d1c");
+        const peal = yield* PealApi.Client;
+        yield* peal.SchedulePost(
+          new SchedulePost({
+            postId: PostId.make("post_d1c"),
+            scheduledAt: DateTime.makeUnsafe(Date.now() + 60_000),
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: TEST_WS,
+          }),
+          OWNER_HEADERS,
+        );
+        yield* Effect.sleep("300 millis");
+      }).pipe(
+        Effect.provide(buildPostgresRuntimeLayer(makeDomainSqlLayer(rows).layer, stuckDispatcher)),
+        Effect.scoped,
+      ),
+    );
+
+    // The server starts and lists the pending objects, but none can be loaded for a moment.
+    const dispatcher = makePublishDispatcherMemory();
+    const outageEndsAt = Date.now() + 1_000;
+    const fake = makeDomainSqlLayer(rows, {
+      isDown: (text) =>
+        text.startsWith("SELECT key, value FROM alchemy_domain_objects") &&
+        Date.now() < outageEndsAt,
+    });
+    const delivered = await Effect.runPromise(
+      waitUntil(() =>
+        dispatcher
+          .getDispatches()
+          .pipe(Effect.map((items) => items.some((item) => item.postId === "post_d1c"))),
+      ).pipe(
+        Effect.provide(buildPostgresRuntimeLayer(fake.layer, dispatcher.layer)),
+        Effect.scoped,
+      ),
+    );
+
+    expect(delivered).toBe(true);
+  });
+
   it("D2: keeps SQL commit and cache update atomic under client interruption and drops cache on flush failure", async () => {
     const rows: DomainRowStore = new Map();
     const event2Committed = Deferred.makeUnsafe<void>();
@@ -630,6 +814,44 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
         }),
       ),
     );
+  });
+
+  it("D2b: gives up the objects used longest ago once they hold too much text together", async () => {
+    const countLoads = async (maxCachedLength?: number) => {
+      const fake = makeDomainSqlLayer(new Map());
+      const layer = buildPostgresRuntimeLayer(fake.layer, makePublishDispatcherMemory().layer).pipe(
+        Layer.provide(
+          maxCachedLength === undefined
+            ? Layer.empty
+            : Layer.succeed(MaxCachedLength, maxCachedLength),
+        ),
+      );
+      const loads = () => fake.executedSql.filter((text) => text.includes("AND NOT (")).length;
+
+      return Effect.runPromise(
+        Effect.gen(function* () {
+          yield* seedWorkspaceAndPost("post_cache");
+          const peal = yield* PealApi.Client;
+          const read = peal.WorkspaceMembers.get(TEST_WS, OWNER_HEADERS);
+          yield* waitUntil(() =>
+            read.pipe(
+              Effect.orDie,
+              Effect.map((view) => view !== null),
+            ),
+          );
+          yield* Effect.sleep(Duration.millis(300));
+          const before = loads();
+          const members = yield* read;
+          yield* read;
+
+          return { loaded: loads() - before, members: Object.keys(members?.members ?? {}) };
+        }).pipe(Effect.provide(layer), Effect.scoped),
+      );
+    };
+
+    // Kept in memory, the list is not read again. With no room at all, each read loads it.
+    expect(await countLoads()).toEqual({ loaded: 0, members: [TEST_OWNER] });
+    expect(await countLoads(1)).toEqual({ loaded: 2, members: [TEST_OWNER] });
   });
 
   it("D3: scheduling a new alarm does not interrupt an already-firing external call on the same object", async () => {
@@ -800,6 +1022,13 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
           at: now,
           value: '{"at":1}',
         });
+        viewObj.set("entry:000000000001", { at: now - 1_000, value: '{"state":{}}' });
+        viewObj.set("in:000000000001", { at: now - 1_000, value: '{"delivery":{}}' });
+        const adsViewObj = ensureObjectRows(rows, "Peal.WorkspaceAdsView/ws_ret");
+        adsViewObj.set("in:000000000001", { at: now - 1_000, value: '{"delivery":{}}' });
+        adsViewObj.set("rev:AdAccount/ad_ret|000000000001", { at: now - 1_000, value: "{}" });
+        const postsViewObj = ensureObjectRows(rows, "Peal.WorkspacePostsView/ws_ret");
+        postsViewObj.set("in:000000000001", { at: now - 1_000, value: '{"delivery":{}}' });
         viewObj.set("revised:root_busy|src_busy", {
           at: now - DOMAIN_REWRITE_RETENTION_MS - 1_000,
           value: '{"at":1}',
@@ -816,7 +1045,8 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
         expect(summary.deliveriesPruned).toBe(1);
         expect(summary.cancelledPruned).toBe(1);
         expect(summary.rewritesPruned).toBe(2);
-        expect(summary.totalPruned).toBe(6);
+        expect(summary.viewEntriesPruned).toBe(4);
+        expect(summary.totalPruned).toBe(10);
 
         expect(postObj.has("receipt:cmd_old")).toBe(false);
         expect(postObj.has("decided:dec_old")).toBe(false);
@@ -832,6 +1062,11 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
         expect(snapshotObj.has("rw:prune_aged:youtube:2026-12-20T10")).toBe(true);
         expect(snapshotObj.has("rw:incomplete_old")).toBe(true);
         expect(activeRewriteObj.has("rw:blocked_old")).toBe(true);
+        expect(viewObj.has("entry:000000000001")).toBe(false);
+        // Only the views that list statistics and ad accounts do without a log of what they took in.
+        expect(viewObj.has("in:000000000001")).toBe(false);
+        expect(adsViewObj.size).toBe(0);
+        expect(postsViewObj.has("in:000000000001")).toBe(true);
         expect(viewObj.has("revised:root_recent|src_recent")).toBe(true);
         expect(viewObj.has("revised:root_busy|src_busy")).toBe(true);
         // NULL-timestamp row was stamped with `now` rather than deleted prematurely.

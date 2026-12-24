@@ -11,11 +11,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import {
-  requireHumanOwner,
-  requireSystem,
-  requireWorkspaceAccess,
-} from "../shared/Authorization.ts";
+import { requireHumanOwner, requireSystem } from "../shared/Authorization.ts";
 import { Forbidden } from "../shared/Rejections.ts";
 import {
   ActiveSubscriptionBlocksCardRemoval,
@@ -34,6 +30,7 @@ import {
   PaymentMethodRemoved,
   PlanTierChanged,
   RecordXPostUsage,
+  ReleaseXPostUsage,
   RemovePaymentMethod,
   ResetBillingPeriod,
   SetByoXAppConfigured,
@@ -89,6 +86,7 @@ export class BillingAccount extends Domain.Aggregate("BillingAccount", {
     ConfigureXGuardrail,
     SetByoXAppConfigured,
     RecordXPostUsage,
+    ReleaseXPostUsage,
     ResetBillingPeriod,
     CloseBillingAccount,
   ],
@@ -132,7 +130,7 @@ export class BillingAccount extends Domain.Aggregate("BillingAccount", {
       ];
     }),
     CloseBillingAccount: Effect.fn(function* (state, cmd) {
-      yield* requireHumanOwner(cmd.workspaceId, "close billing account");
+      yield* requireSystem("close billing account");
 
       if (state._tag === "Closed") {
         return [];
@@ -214,7 +212,7 @@ export class BillingAccount extends Domain.Aggregate("BillingAccount", {
       ];
     }),
     RecordXPostUsage: Effect.fn(function* (state, cmd) {
-      yield* requireWorkspaceAccess(cmd.workspaceId, "workspace:publish", "workspace:publish");
+      yield* requireSystem("record X post usage");
       const active = yield* activeBilling(state);
 
       if (cmd.hasLink && isXLinkPostBlocked(active)) {
@@ -270,6 +268,25 @@ export class BillingAccount extends Domain.Aggregate("BillingAccount", {
           standardPostsUsedAfter: baseStandardPostsUsed + postCount,
           stripeCustomerId: active.stripeCustomerId ?? "",
           usageMonth: currentMonth,
+          workspaceId: cmd.workspaceId,
+        }),
+      ];
+    }),
+    ReleaseXPostUsage: Effect.fn(function* (state, cmd) {
+      yield* requireSystem("release X post usage");
+      const active = yield* activeBilling(state);
+
+      if (active.usageMonth !== cmd.usageMonth) {
+        return [];
+      }
+
+      return [
+        new XPostUsageRecorded({
+          billedCents: 0,
+          hasLink: false,
+          monthSpendAfterCents: active.xMonthSpendCents,
+          standardPostsUsedAfter: Math.max(0, active.xStandardPostsUsed - cmd.postCount),
+          usageMonth: cmd.usageMonth,
           workspaceId: cmd.workspaceId,
         }),
       ];

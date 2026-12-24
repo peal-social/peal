@@ -32,8 +32,10 @@ import {
   refreshSocialOAuthToken,
 } from "../http/OAuthConnectRoutes.ts";
 import { Mailer } from "../mail/Mailer.ts";
+import { takeOwnerMail } from "../mail/UserMail.ts";
 import type { PublicHttp } from "../outbound/PublicHttp.ts";
 import { releasePostgresAdvisoryLock } from "../shared/AdvisoryLock.ts";
+import { isIndependentBlueskyServer } from "../shared/BlueskyServers.ts";
 import { isAdNetwork, isSocialPlatform } from "../shared/ServerHelpers.ts";
 import {
   catchAndWarnWorkerFailure,
@@ -182,7 +184,7 @@ export interface TokenHealthRunSummary {
 
 type RefreshAttemptOutcome =
   | { readonly kind: "disconnected_purged" }
-  | { readonly expiresAtMs: number; readonly kind: "failed" }
+  | { readonly expiresAtMs: number; readonly isTemporary?: boolean; readonly kind: "failed" }
   | { readonly kind: "healthy_skip" }
   | { readonly expiresAtMs: number; readonly kind: "not_attempted" }
   | { readonly kind: "refreshed" };
@@ -246,15 +248,19 @@ const readCurrentEncryptedRow = (
     }),
   );
 
+/** Writes the rotated pair over `baseRow`, or answers `false` when that row is no longer there. */
 const persistRotatedTokenWithRetry = (
   store: OperationalStore["Service"],
+  baseRow: EncryptedOAuthTokenRecord,
   record: EncryptedOAuthTokenRecord,
-): Effect.Effect<Result.Result<void, OperationalStoreError>> =>
+): Effect.Effect<Result.Result<boolean, OperationalStoreError>> =>
   Effect.gen(function* () {
-    let lastResult: Result.Result<void, OperationalStoreError> = Result.succeed(undefined);
+    let lastResult: Result.Result<boolean, OperationalStoreError> = Result.succeed(false);
 
     for (let attempt = 0; attempt < SAVE_ROTATED_TOKEN_MAX_ATTEMPTS; attempt += 1) {
-      lastResult = yield* store.saveEncryptedToken(record).pipe(Effect.result);
+      lastResult = yield* store
+        .replaceEncryptedToken(record, baseRow.accessTokenCiphertext)
+        .pipe(Effect.result);
       if (Result.isSuccess(lastResult)) {
         return lastResult;
       }
@@ -390,9 +396,13 @@ const handleFailedTokenRefresh = (input: {
       return failGuard.outcome;
     }
 
+    const expiresAtMs = input.effectiveExpiresAtMs;
+    if (input.code === "unavailable") {
+      return { expiresAtMs, isTemporary: true, kind: "failed" };
+    }
     const kind =
       input.code === "http_error" || input.code === "invalid_response" ? "failed" : "not_attempted";
-    return { expiresAtMs: input.effectiveExpiresAtMs, kind };
+    return { expiresAtMs, kind };
   });
 
 const executeUninterruptibleTokenRotation = <T extends RotatedTokenPayload, R>(input: {
@@ -448,7 +458,7 @@ const executeUninterruptibleTokenRotation = <T extends RotatedTokenPayload, R>(i
       }
 
       const baseRow = preWriteGuard.baseRow;
-      const persisted = yield* persistRotatedTokenWithRetry(input.store, {
+      const persisted = yield* persistRotatedTokenWithRetry(input.store, baseRow, {
         ...baseRow,
         accessTokenCiphertext: encrypted.accessCiphertext,
         expiresAtMs: rotated.expiresAtMs,
@@ -474,6 +484,19 @@ const executeUninterruptibleTokenRotation = <T extends RotatedTokenPayload, R>(i
           _tag: "done" as const,
           outcome: { expiresAtMs: input.effectiveExpiresAtMs, kind: "failed" as const },
         };
+      }
+
+      if (!persisted.success) {
+        // Disconnected or reconnected since the last look, unless a retry already wrote our pair.
+        const current = yield* readCurrentEncryptedRow(input.store, baseRow.accountRefId);
+        if (
+          current._tag !== "found" ||
+          current.row.accessTokenCiphertext !== encrypted.accessCiphertext
+        ) {
+          const kind = current._tag === "missing" ? "disconnected_purged" : "healthy_skip";
+
+          return { _tag: "done" as const, outcome: { kind } as const };
+        }
       }
 
       return {
@@ -772,6 +795,60 @@ const attemptSocialTokenRefresh = (
   });
 
 /**
+ * Renews an account's login now, because a post needs it before the next scan. `refused` means that
+ * the login can't be renewed. `unavailable` means that nobody knows yet.
+ */
+export const renewSocialLogin = (input: {
+  readonly accountRefId: string;
+  readonly headers: Readonly<Record<string, string>>;
+  /** A login that lasts longer than this is left as it is. */
+  readonly neededForMs: number;
+}): Effect.Effect<
+  "refused" | "renewed" | "unavailable",
+  never,
+  OperationalStore | ServerConfig | TokenVault | PublicHttp | typeof PealApi.Client.Identifier
+> =>
+  Effect.gen(function* () {
+    const store = yield* OperationalStore;
+    const maybeSql = yield* Effect.serviceOption(SqlClient);
+    const outcome = yield* withSerializedAccountRefreshLock<
+      RefreshAttemptOutcome | null,
+      OperationalStore | ServerConfig | TokenVault | PublicHttp | typeof PealApi.Client.Identifier
+    >(
+      input.accountRefId,
+      maybeSql,
+      null,
+      Effect.gen(function* () {
+        const row = yield* getCurrentEncryptedRow(store, input.accountRefId);
+        if (row === null || row.accountKind !== "social" || !isSocialPlatform(row.platform)) {
+          return null;
+        }
+        const nowMs = yield* Clock.currentTimeMillis;
+
+        return yield* attemptSocialTokenRefresh(
+          row,
+          row,
+          row.platform,
+          nowMs,
+          input.neededForMs,
+          input.headers,
+        );
+      }),
+    );
+    if (outcome?.kind === "refreshed") {
+      return "renewed";
+    }
+
+    return outcome?.kind === "not_attempted" ||
+      (outcome?.kind === "failed" && outcome.isTemporary !== true)
+      ? "refused"
+      : "unavailable";
+  });
+
+/** `independent` covers the Bluesky accounts on servers Bluesky does not run, `platforms` the rest. */
+export type TokenHealthServers = "all" | "independent" | "platforms";
+
+/**
  * Proactive OAuth token-health worker:
  * - Scans encrypted social AND ad account tokens expiring within 7 days (or already expired)
  * - Uses per-platform refresh lead windows (30m Google/YouTube, 45m X/Bluesky, 6h TikTok, 7d LinkedIn/Meta/Threads)
@@ -780,9 +857,13 @@ const attemptSocialTokenRefresh = (
  * - Only marks `needsReconnect` / `expiringSoon` and emails owners once per 72h window when no refresh
  *   token exists, client credentials are unconfigured, or refresh fails
  */
-export const runTokenHealthOnce = (
+export const runTokenHealthOnce = ({
+  servers = "all",
   windowMs = SEVEN_DAYS_MS,
-): Effect.Effect<
+}: {
+  readonly servers?: TokenHealthServers;
+  readonly windowMs?: number;
+} = {}): Effect.Effect<
   TokenHealthRunSummary,
   never,
   | OperationalStore
@@ -802,7 +883,7 @@ export const runTokenHealthOnce = (
     const maybeSql = yield* Effect.serviceOption(SqlClient);
 
     const appBase = config.appUrl.replace(/\/+$/u, "");
-    const [tokens, headers] = yield* Effect.all(
+    const [expiring, headers] = yield* Effect.all(
       [
         store.listExpiringTokens(windowMs).pipe(
           orElseWarnWorkerFailure({
@@ -815,6 +896,12 @@ export const runTokenHealthOnce = (
         auth.internalSystemHeaders("token-health-worker"),
       ],
       { concurrency: 2 },
+    );
+
+    const tokens = expiring.filter(
+      (token) =>
+        servers === "all" ||
+        isIndependentBlueskyServer(token.serviceUrl) === (servers === "independent"),
     );
 
     let expiredCount = 0;
@@ -859,29 +946,38 @@ export const runTokenHealthOnce = (
                 return;
               }
 
-              yield* mailer
-                .send({
-                  email: {
-                    connectionHandle: alert.beforeRow.handle,
-                    kind: "accountReconnectRequired",
-                    platform: alert.platform,
-                    reason: alert.reason,
-                    reconnectUrl: alert.reconnectUrl,
-                    workspaceName: alert.beforeRow.workspaceId,
-                  },
-                  idempotencyKey: alert.idempotencyKeyFor(to),
-                  to,
-                })
-                .pipe(
-                  catchAndWarnWorkerFailure({
-                    entityId: alert.beforeRow.accountRefId,
-                    message: "Failed to send token reconnect alert email",
-                    operation: "send_token_alert_email",
-                    worker: "token-health",
-                    workspaceId: alert.beforeRow.workspaceId,
-                  }),
-                );
-            }),
+              const allowed = yield* takeOwnerMail({
+                billingEnabled: config.billingEnabled,
+                sort: "connection",
+                store,
+                to,
+                workspaceId: alert.beforeRow.workspaceId,
+              });
+              if (!allowed) {
+                return;
+              }
+
+              yield* mailer.send({
+                email: {
+                  connectionHandle: alert.beforeRow.handle,
+                  kind: "accountReconnectRequired",
+                  platform: alert.platform,
+                  reason: alert.reason,
+                  reconnectUrl: alert.reconnectUrl,
+                  workspaceName: alert.beforeRow.workspaceId,
+                },
+                idempotencyKey: alert.idempotencyKeyFor(to),
+                to,
+              });
+            }).pipe(
+              catchAndWarnWorkerFailure({
+                entityId: alert.beforeRow.accountRefId,
+                message: "Failed to send token reconnect alert email",
+                operation: "send_token_alert_email",
+                worker: "token-health",
+                workspaceId: alert.beforeRow.workspaceId,
+              }),
+            ),
           { concurrency: 4, discard: true },
         );
       });

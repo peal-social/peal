@@ -52,8 +52,10 @@ export class PublishDispatcher extends Domain.ExternalSystem("PublishDispatcher"
     error: PublishDispatchFailed,
     success: { queued: Schema.Boolean },
   },
+  /** `eventIdentity` tells a new schedule from one that is delivered again. */
   enqueueScheduledPublish: {
     args: {
+      eventIdentity: Schema.optionalKey(Schema.NonEmptyString),
       postId: PostId,
       scheduledAt: Schema.DateTimeUtc,
       workspaceId: WorkspaceId,

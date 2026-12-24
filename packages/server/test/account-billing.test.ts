@@ -30,12 +30,19 @@ const utf8Decoder = new TextDecoder();
 const readForm = (body: HttpBody.HttpBody): URLSearchParams =>
   new URLSearchParams(body._tag === "Uint8Array" ? utf8Decoder.decode(body.body) : "");
 
+interface FakeInvoice {
+  readonly billing_reason: "subscription_create" | "subscription_cycle";
+  status: "draft" | "open" | "paid" | "void";
+}
+
 /** A Stripe stand-in that keeps the subscription quantity, so tests check the state it ends in. */
 const makeFakeStripe = () => {
   const state = {
     billingScheme: "tiered",
     failUpdates: false,
     hasItem: true,
+    /** Newest first, as Stripe lists them. */
+    invoices: [] as FakeInvoice[],
     portalForm: new URLSearchParams(),
     checkoutForm: new URLSearchParams(),
     priceId: "price_test_scale",
@@ -66,6 +73,24 @@ const makeFakeStripe = () => {
             id: "bps_1",
             object: "billing_portal.session",
             url: "https://stripe",
+          }),
+          status: 200,
+        };
+      }
+
+      if (req.method === "GET" && new URL(req.url).pathname === "/v1/invoices") {
+        return {
+          body: JSON.stringify({
+            data: state.invoices.map((invoice, index) => ({
+              ...invoice,
+              amount_paid: invoice.status === "paid" ? 9900 : 0,
+              id: `in_${String(index)}`,
+              object: "invoice",
+              total: 9900,
+            })),
+            has_more: false,
+            object: "list",
+            url: "/v1/invoices",
           }),
           status: 200,
         };
@@ -207,6 +232,65 @@ describe("Scale accounts past 100", () => {
       );
     },
   );
+
+  for (const { invoice, status } of [
+    { invoice: "open", status: "past_due" },
+    // Stripe holds a renewal as a draft for an hour, and reports the plan as active meanwhile.
+    { invoice: "draft", status: "active" },
+  ] as const) {
+    it.effect(`credits accounts only once their renewal is paid (${invoice} invoice)`, () => {
+      const stripe = makeFakeStripe();
+      const renewal: FakeInvoice = { billing_reason: "subscription_cycle", status: invoice };
+      stripe.state.invoices = [renewal, { billing_reason: "subscription_create", status: "paid" }];
+      stripe.state.quantity = 1000;
+      stripe.state.status = status;
+
+      return withBilling(
+        stripe,
+        Effect.gen(function* () {
+          yield* setTier("scale");
+          yield* connectAccounts(0, 120);
+          yield* runAccountBillingOnce;
+          expect(stripe.state.updates).toHaveLength(0);
+
+          // Accounts connected meanwhile are still charged.
+          stripe.state.quantity = 110;
+          yield* runAccountBillingOnce;
+          expect(stripe.state.quantity).toBe(120);
+          expect(stripe.state.updates[0]?.get("proration_behavior")).toBe("create_prorations");
+
+          stripe.state.quantity = 1000;
+          yield* TestClock.adjust("1 hour");
+          yield* runAccountBillingOnce;
+          expect(stripe.state.quantity).toBe(1000);
+
+          // The next cycle after the payment credits them.
+          renewal.status = "paid";
+          stripe.state.status = "active";
+          yield* runAccountBillingOnce;
+          expect(stripe.state.quantity).toBe(120);
+          expect(stripe.state.updates[1]?.get("proration_behavior")).toBe("create_prorations");
+        }),
+      );
+    });
+  }
+
+  it.effect("lowers the accounts of a period nobody has to pay without a credit", () => {
+    const stripe = makeFakeStripe();
+    stripe.state.invoices = [{ billing_reason: "subscription_cycle", status: "void" }];
+    stripe.state.quantity = 1000;
+
+    return withBilling(
+      stripe,
+      Effect.gen(function* () {
+        yield* setTier("scale");
+        yield* connectAccounts(0, 120);
+        yield* runAccountBillingOnce;
+        expect(stripe.state.quantity).toBe(120);
+        expect(stripe.state.updates[0]?.get("proration_behavior")).toBe("none");
+      }),
+    );
+  });
 
   it.effect("asks Stripe once an hour when nothing changed, and repairs a drifted quantity", () => {
     const stripe = makeFakeStripe();

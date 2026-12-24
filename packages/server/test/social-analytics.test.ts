@@ -354,7 +354,11 @@ describe("PR #6 — Social analytics adapters & strict nullability", () => {
     }));
 
     const bskyRows = await Effect.runPromise(
-      makeBlueskyAdapter(bskyClient).fetchNativePosts(creds("did:plc:abc", "peal.bsky.social"), 5),
+      makeBlueskyAdapter({
+        apiClient: bskyClient,
+        mediaClient: bskyClient,
+        uploadClient: bskyClient,
+      }).fetchNativePosts(creds("did:plc:abc", "peal.bsky.social"), 5),
     );
     expect(bskyRows[0]?.views).toBeNull();
     expect(bskyRows[0]?.impressions).toBeNull();
