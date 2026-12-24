@@ -1,6 +1,6 @@
 # Who reviews what. GitHub asks the owners of the last matching pattern
-# to review a pull request that touches a file; branch protection on `main`
-# can require their approval.
+# to review a pull request that touches a file, and the ruleset on `main`
+# (packages/stacks/src/global.stack.ts) requires their approval.
 #
 # https://docs.github.com/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
 

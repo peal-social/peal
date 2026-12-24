@@ -26,13 +26,13 @@ const ownerApproval = {
  *   and `peal-social/peal-python-sdk`) outside the AGPL-3.0-only monorepo
  * - Main repository (`peal-social/peal`) branch protection ruleset (`refs/heads/main`),
  *   deployment environments (`site-preview`, `stacks-plan`, `stacks-drift`, `staging`,
- *   `production`, `npm-release`), and least-privilege account-owned Cloudflare API tokens
+ *   `production`, `npm-release`, `publish`), and least-privilege account-owned Cloudflare API tokens
  *   wired into `site-preview`, `stacks-plan`, `stacks-drift`, `staging`, and `production`.
  * - Release tag ruleset (`refs/tags/v*`): only repository admins create, move, or delete them.
  *
  * Every token below reaches the account that also holds production Workers and the shared Alchemy
  * state, so each environment waits for the owner's approval. `stacks-drift` runs on a schedule and
- * is limited to `main` instead.
+ * is limited to `main` instead, which only takes changes the owner approved.
  */
 export const globalStackProgram = Effect.gen(function* () {
   const typescriptSdkRepo = yield* GitHub.Repository("PealTypeScriptSdkRepo", {
@@ -106,6 +106,14 @@ export const globalStackProgram = Effect.gen(function* () {
     },
     name: "main: CI must pass",
     owner: githubOwner,
+    // Jobs on `main` hold credentials without asking for approval, and a pull request defines
+    // its own `ci` check. CODEOWNERS names the owner, who merges their own work with the bypass.
+    pullRequest: {
+      dismissStaleReviewsOnPush: true,
+      requireCodeOwnerReview: true,
+      requireLastPushApproval: true,
+      requiredApprovingReviewCount: 1,
+    },
     repository: mainRepository,
     requiredStatusChecks: {
       checks: [{ context: "ci", integrationId: 15368 }],
@@ -192,6 +200,18 @@ export const globalStackProgram = Effect.gen(function* () {
       customTagPolicies: ["v*"],
     },
     name: "npm-release",
+    owner: githubOwner,
+    repository: mainRepository,
+  });
+
+  // Holds the tokens that write to GHCR and Fern, so that a workflow on another branch cannot
+  // publish. The owner creates both tokens, because GitHub and Fern have no API for them.
+  const publishEnv = yield* GitHub.Environment("PealPublishEnv", {
+    deploymentBranchPolicy: {
+      customBranchPolicies: ["main"],
+      customTagPolicies: ["v*"],
+    },
+    name: "publish",
     owner: githubOwner,
     repository: mainRepository,
   });
@@ -356,6 +376,8 @@ export const globalStackProgram = Effect.gen(function* () {
     productionCloudflareTokenManaged: true,
     productionEnvironmentName: productionEnv.name,
     productionEnvironmentUrl: productionEnv.htmlUrl,
+    publishEnvironmentName: publishEnv.name,
+    publishEnvironmentUrl: publishEnv.htmlUrl,
     pythonSdkUrl: pythonSdkRepo.htmlUrl,
     sitePreviewCloudflareAccountIdConfigured: true,
     sitePreviewCloudflareApiTokenConfigured: true,

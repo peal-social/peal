@@ -5,6 +5,7 @@ sources:
   - docker-compose.yaml
   - Dockerfile
   - SELF_HOST.md
+  - update.sh
 ---
 
 Peal runs as two containers: the app and a PostgreSQL 18 database. You don't need Redis or anything else.
@@ -53,10 +54,10 @@ Peal uses email to confirm new accounts. If you'd rather sign in with GitHub or 
 ### Start it
 
 ```bash
-docker compose up -d
+./update.sh
 ```
 
-Then check that it's ready:
+This gets the newest image, checks that Peal's release workflow built it, and starts it. Then check that it's ready:
 
 ```bash
 curl http://localhost:3001/readyz

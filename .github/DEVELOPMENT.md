@@ -78,9 +78,20 @@ approve their GitHub Environment. The environments and rulesets are declared in
 | `production`   | Production deployments                              | Owner approval, `main` or `v*` |
 | `npm-release`  | npm packages                                        | Owner approval, `v*` only      |
 | `stacks-drift` | Daily drift checks                                  | `main` only, no approval       |
+| `publish`      | Container images and SDKs                           | `main` or `v*`, no approval    |
 
 A preview or plan runs the pull request's own code with that credential, so read
 the diff, dependencies included, before you approve it.
+
+Jobs on `main` can use some of these without asking, so a pull request needs the
+owner's approval to merge, and a new push asks for it again. The owner can't
+approve their own pull request and merges it with the admin bypass, which skips
+the `ci` check too: wait for it to pass first.
+
+`publish` holds `GHCR_TOKEN` and `FERN_TOKEN`. Keep both out of the repository's
+own secrets, which a workflow on any branch can read. In the settings of the
+`peal` package, give this repository Read access only. Then nothing but
+`GHCR_TOKEN` can push an image.
 
 Only repository admins can create, move, or delete a `v*` tag, and its commit
 must already be on `main`. The plan comment on a pull request lists resource

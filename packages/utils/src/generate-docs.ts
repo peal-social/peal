@@ -772,7 +772,7 @@ const composeEnvCatalog = new Map<string, SimpleEnvVarMeta>([
     {
       defaultDisplay: "`ghcr.io/peal-social/peal:latest`",
       purpose:
-        "Container image tag pulled or built for the `peal` service in `docker-compose.yaml`.",
+        "Container image that `docker-compose.yaml` runs for the `peal` service. `./update.sh` checks the newest one and saves its digest here.",
     },
   ],
   [

@@ -24,6 +24,7 @@ concurrency:
 jobs:
   generate-sdks:
     if: github.repository == 'peal-social/peal'
+    environment: publish
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     permissions:
@@ -82,25 +83,12 @@ jobs:
       - name: Generate TypeScript & Python SDKs via Fern
         working-directory: packages/sdk
         env:
-          EVENT_NAME: ${{ github.event_name }}
           FERN_TOKEN: ${{ secrets.FERN_TOKEN }}
-          GIT_REF: ${{ github.ref }}
-          REPO: ${{ github.repository }}
           SDK_VERSION: ${{ steps.version.outputs.sdk_version }}
         run: |
           if [ -z "${FERN_TOKEN:-}" ]; then
-            is_canonical_ref="false"
-            case "$GIT_REF" in
-              refs/heads/main | refs/tags/v*)
-                is_canonical_ref="true"
-                ;;
-            esac
-            if [ "$REPO" = "peal-social/peal" ] && { [ "$EVENT_NAME" = "workflow_dispatch" ] || [ "$is_canonical_ref" = "true" ]; }; then
-              echo "::error title=Missing FERN_TOKEN::FERN_TOKEN secret is required on peal-social/peal to generate external TypeScript & Python SDKs." >&2
-              exit 1
-            fi
-            echo "FERN_TOKEN secret is not configured on non-canonical ref; skipping external SDK generation."
-            exit 0
+            echo "::error title=Missing FERN_TOKEN::Set FERN_TOKEN in the publish environment to generate external TypeScript & Python SDKs." >&2
+            exit 1
           fi
           npx --yes fern-api@5.258.0 generate --group typescript --force --version "$SDK_VERSION"
           npx --yes fern-api@5.258.0 generate --group python --force --version "$SDK_VERSION"

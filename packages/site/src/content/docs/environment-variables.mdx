@@ -117,7 +117,7 @@ Email is needed for email sign-in and invitations. Billing and monitoring are op
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `PEAL_IMAGE` | `ghcr.io/peal-social/peal:latest` | Container image tag pulled or built for the `peal` service in `docker-compose.yaml`. |
+| `PEAL_IMAGE` | `ghcr.io/peal-social/peal:latest` | Container image that `docker-compose.yaml` runs for the `peal` service. `./update.sh` checks the newest one and saves its digest here. |
 | `PEAL_PORT` | `3001` | Host TCP port published to container port `3001` in `docker-compose.yaml`. |
 | `POSTGRES_DB` | `peal` | PostgreSQL 18 database name created by the `postgres` service and embedded in the default `DATABASE_URL`. |
 | `POSTGRES_PASSWORD` | `peal` _(replace in prod)_ | PostgreSQL 18 password for `POSTGRES_USER`; always generate a unique secret in production. |

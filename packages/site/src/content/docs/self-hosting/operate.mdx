@@ -3,6 +3,7 @@ title: Run and maintain Peal
 description: Store media, back up your data, upgrade, and check on your server.
 sources:
   - docker-compose.yaml
+  - update.sh
   - packages/server/src/config/ServerConfig.ts
 ---
 
@@ -90,19 +91,14 @@ Try this once before you need it.
 Back up first, then:
 
 ```bash
-docker compose pull && docker compose up -d
+git pull && ./update.sh
 ```
 
-To check that the image was built from Peal's `main` branch or a release tag, use the [GitHub CLI](https://cli.github.com):
-
-```bash
-gh attestation verify oci://ghcr.io/peal-social/peal:latest --repo peal-social/peal \
-  --cert-identity-regex '^https://github\.com/peal-social/peal/\.github/workflows/app-images\.yml@refs/(heads/main|tags/v[^/]+)$'
-```
+The script gets the newest image and checks its signed build record. If Peal's release workflow didn't build that image, the script stops and your server keeps running the old one. Otherwise it saves the image's digest as `PEAL_IMAGE` in `.env` and restarts Peal, and later restarts use that same image. Don't pull the image yourself, because only the script checks it.
 
 Peal updates the database when it starts. Read the [changelog](/changelog) before a major version.
 
-To stay on one version, set `PEAL_IMAGE` in `.env` to a release tag or digest.
+To run a certain version, add it: `./update.sh 1.2.3`.
 
 ## Check on it
 

@@ -64,6 +64,30 @@ describe("GitHub approvals", () => {
     }),
   );
 
+  it.live("asks the owner to approve every change to main", () =>
+    Effect.gen(function* () {
+      const { resources } = yield* compileGlobalStack;
+
+      assert.deepEqual(readProp(resources, "PealMainRuleset", "pullRequest"), {
+        dismissStaleReviewsOnPush: true,
+        requireCodeOwnerReview: true,
+        requireLastPushApproval: true,
+        requiredApprovingReviewCount: 1,
+      });
+    }),
+  );
+
+  it.live("keeps the publishing tokens to main and release tags", () =>
+    Effect.gen(function* () {
+      const { resources } = yield* compileGlobalStack;
+      assert.equal(readProp(resources, "PealPublishEnv", "name"), "publish");
+      assert.deepEqual(readProp(resources, "PealPublishEnv", "deploymentBranchPolicy"), {
+        customBranchPolicies: ["main"],
+        customTagPolicies: ["v*"],
+      });
+    }),
+  );
+
   it.live("asks the owner to approve npm releases", () =>
     Effect.gen(function* () {
       const { resources } = yield* compileGlobalStack;

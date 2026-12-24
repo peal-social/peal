@@ -42,6 +42,15 @@ const decodeWorkflow = Schema.decodeUnknownSync(
   })
 );
 
+const decodeEnvironments = Schema.decodeUnknownSync(
+  Schema.Struct({
+    jobs: Schema.Record(
+      Schema.String,
+      Schema.Struct({ environment: Schema.optional(Schema.Unknown) })
+    ),
+  })
+);
+
 const decodeAction = Schema.decodeUnknownSync(
   Schema.Struct({ runs: Schema.Struct({ steps: Schema.Array(StepSchema) }) })
 );
@@ -455,6 +464,148 @@ done`,
       resolve({ builtFrom: earlier, digest: image, ref: "refs/heads/main" })
         .output
     ).toContain(`image_digest=${image}`);
+  });
+});
+
+describe("credentials", () => {
+  const jobs = [
+    ...new Glob(".github/workflows/*.yml").scanSync({
+      cwd: REPO_ROOT,
+      dot: true,
+    }),
+  ].flatMap((file) => {
+    const workflow = Bun.YAML.parse(readRepoFile(file));
+    const { jobs: environments } = decodeEnvironments(workflow);
+
+    return Object.entries(decodeWorkflow(workflow).jobs).map(([id, job]) => ({
+      environment: environments[id]?.environment,
+      job,
+      name: `${path.basename(file)} ${id}`,
+    }));
+  });
+
+  // A workflow on any branch can read a repository secret.
+  it("reads secrets only in jobs that enter an environment", () => {
+    const unguarded = jobs.filter(
+      ({ environment, job }) =>
+        environment === undefined &&
+        /secrets\.(?!GITHUB_TOKEN\b)/u.test(JSON.stringify(job))
+    );
+
+    expect(jobs.length).toBeGreaterThan(0);
+    expect(unguarded.map(({ name }) => name)).toStrictEqual([]);
+  });
+
+  // While the repository's own token can write the package, so can any branch.
+  it("publishes the container image with the token of the publish environment", () => {
+    const publishers = jobs.filter(
+      ({ job }) => job.permissions?.["packages"] === "write"
+    );
+
+    expect(publishers.map(({ name }) => name)).toStrictEqual([
+      "app-images.yml build",
+      "app-images.yml merge",
+    ]);
+
+    for (const { environment, job } of publishers) {
+      expect(environment).toBe("publish");
+      expect(
+        job.steps.find(
+          ({ uses }) => uses?.startsWith("docker/login-action@") === true
+        )?.with?.["password"]
+      ).toMatch(/secrets\.GHCR_TOKEN\b/u);
+    }
+  });
+});
+
+describe("self-hosted updates", () => {
+  const settings = `BETTER_AUTH_SECRET=synthetic
+PEAL_IMAGE=ghcr.io/peal-social/peal@${digestOf("0")}
+PEAL_ENCRYPTION_KEY=synthetic`;
+
+  const update = (input: {
+    readonly signedBy: string;
+    readonly version?: string;
+  }) =>
+    withTempDir((temp) => {
+      const server = path.join(temp, "server");
+      mkdirSync(server);
+      writeFileSync(path.join(server, ".env"), settings);
+      cpSync(path.join(REPO_ROOT, "update.sh"), path.join(server, "update.sh"));
+
+      const { exitCode } = runStep({
+        cwd: temp,
+        env: { SIGNED_BY: input.signedBy },
+        script: `./server/update.sh ${input.version ?? ""}`,
+        stubs: {
+          // Verifies like cosign does: the signer has to match the expression.
+          docker: `printf '%s\\n' "$*" >> "$RUNNER_TEMP/docker"
+case "$1 $2" in
+  "buildx imagetools") echo ${digestOf("a")} ;;
+  "run --rm")
+    while [ "$1" != "--certificate-identity-regexp" ]; do shift; done
+    printf '%s' "$SIGNED_BY" | grep -Eq "$2" ;;
+esac`,
+        },
+        temp,
+      });
+
+      return {
+        commands: readFileSync(path.join(temp, "docker"), "utf-8"),
+        exitCode,
+        files: [
+          ...new Glob("*").scanSync({ cwd: server, dot: true }),
+        ].toSorted(),
+        settings: readFileSync(path.join(server, ".env"), "utf-8"),
+      };
+    });
+
+  const workflow =
+    "https://github.com/peal-social/peal/.github/workflows/app-images.yml";
+
+  it("starts the exact image that the release workflow built", () => {
+    for (const ref of ["refs/heads/main", "refs/tags/v1.2.3"]) {
+      const updated = update({ signedBy: `${workflow}@${ref}` });
+
+      expect(updated.exitCode).toBe(0);
+      expect(updated.settings).toBe(`BETTER_AUTH_SECRET=synthetic
+PEAL_ENCRYPTION_KEY=synthetic
+PEAL_IMAGE=ghcr.io/peal-social/peal@${digestOf("a")}
+`);
+      expect(updated.files).toStrictEqual([".env", "update.sh"]);
+      expect(updated.commands).toContain("peal-social/peal:latest");
+      expect(updated.commands).toContain("compose up -d");
+    }
+
+    expect(
+      update({ signedBy: `${workflow}@refs/tags/v1.2.3`, version: "1.2.3" })
+        .commands
+    ).toContain("ghcr.io/peal-social/peal:1.2.3 ");
+  });
+
+  it("changes nothing when another workflow pushed the image", () => {
+    for (const signedBy of [
+      "",
+      `${workflow}@refs/heads/other`,
+      "https://github.com/peal-social/peal/.github/workflows/other.yml@refs/heads/main",
+    ]) {
+      const refused = update({ signedBy });
+
+      expect(refused.exitCode).not.toBe(0);
+      expect(refused.settings).toBe(settings);
+      expect(refused.commands).not.toContain("compose");
+    }
+  });
+
+  it("is how every guide updates a server", () => {
+    const unchecked = [
+      "SELF_HOST.md",
+      ...new Glob("packages/site/src/content/{blog,docs}/**/*.mdx").scanSync({
+        cwd: REPO_ROOT,
+      }),
+    ].filter((file) => readRepoFile(file).includes("docker compose pull"));
+
+    expect(unchecked).toStrictEqual([]);
   });
 });
 
