@@ -47,6 +47,8 @@ import {
 interface MemoryJobEntry {
   readonly job: ScheduledJobRecord;
   readonly leaseExpiresAtMs: number | null;
+  /** Asked for while the job was running. */
+  readonly nextRunAtMs?: number;
   readonly updatedAtMs: number;
 }
 
@@ -552,6 +554,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
                   lastError: item.job.lastError ?? FINAL_ATTEMPT_LEASE_EXPIRED_ERROR,
                 };
                 next.set(updated.id, {
+                  ...item,
                   job: updated,
                   leaseExpiresAtMs: now + leaseMs,
                   updatedAtMs: now,
@@ -623,6 +626,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
                 status: "running",
               };
               next.set(updated.id, {
+                ...entry,
                 job: updated,
                 leaseExpiresAtMs: now + leaseMs,
                 updatedAtMs: now,
@@ -1031,11 +1035,24 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
             if (existing !== undefined && existing.job.workspaceId !== job.workspaceId) {
               return [false, state] as const;
             }
-            if (existing?.job.status === "completed" || existing?.job.status === "running") {
+            const isRunning = existing?.job.status === "running";
+            const isRepeated =
+              job.fingerprint === null ? isRunning : existing?.job.fingerprint === job.fingerprint;
+            if (existing?.job.status === "completed" || isRepeated) {
               return [true, state] as const;
             }
 
             const next = new Map(state.jobs);
+            if (existing !== undefined && isRunning) {
+              next.set(job.id, {
+                ...existing,
+                job: { ...existing.job, ...job, runAtMs: existing.job.runAtMs },
+                nextRunAtMs: job.runAtMs,
+                updatedAtMs: now,
+              });
+
+              return [true, { ...state, jobs: next }] as const;
+            }
             next.set(job.id, {
               job: {
                 ...job,
@@ -1075,7 +1092,23 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
             const job = entry.job;
             const shouldRetry = retryAtMs !== null && job.attempts < job.maxAttempts;
             const next = new Map(state.jobs);
+            if (!shouldRetry && entry.nextRunAtMs !== undefined) {
+              next.set(jobId, {
+                job: {
+                  ...job,
+                  attempts: 0,
+                  lastError: null,
+                  runAtMs: entry.nextRunAtMs,
+                  status: "pending",
+                },
+                leaseExpiresAtMs: null,
+                updatedAtMs: now,
+              });
+
+              return { ...state, jobs: next };
+            }
             next.set(jobId, {
+              ...entry,
               job: {
                 ...job,
                 lastError: reason,

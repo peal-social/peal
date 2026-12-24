@@ -78,12 +78,13 @@ export const pealOAuthTokens = pgTable("peal_oauth_tokens", {
 export const pealScheduledJobs = pgTable("peal_scheduled_jobs", {
   attempts: integer("attempts").default(0).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-  fingerprint: text("fingerprint"),
+  fingerprint: text("fingerprint"), // The request that stored the job, when a repeated one must change nothing
   id: text("id").primaryKey(),
   kind: text("kind").notNull(), // "publishPost" | "liveVerification" | "webhookDelivery" | "erasure" | "userCleanup" | "mediaDeletion"
   lastError: text("last_error"),
   leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
   maxAttempts: integer("max_attempts").default(3).notNull(),
+  nextRunAt: timestamp("next_run_at", { withTimezone: true }), // Asked for while the job was running
   payloadJson: text("payload_json").notNull(),
   runAt: timestamp("run_at", { withTimezone: true }).notNull(),
   status: text("status").default("pending").notNull(), // "pending" | "running" | "completed" | "failed"

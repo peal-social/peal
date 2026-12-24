@@ -35,9 +35,9 @@ const waitingPosts = between(runbook, "cat > posts.sql <<'SQL'\n", "\nSQL").repl
   stoppedAt,
 );
 const holdPosts = between(runbook, "cat > hold.sql <<'SQL'\n", "\nSQL");
-const holdSelfHostedPosts = `UPDATE peal_scheduled_jobs${between(
+const holdSelfHostedPosts = `ALTER TABLE peal_scheduled_jobs${between(
   selfHosting,
-  "UPDATE peal_scheduled_jobs",
+  "ALTER TABLE peal_scheduled_jobs",
   "\nSQL",
 )}`;
 
@@ -50,6 +50,9 @@ const inDatabase = (databaseUrl: string) =>
 
 const runStatement = (statement: string) =>
   Effect.flatMap(SqlClient, (sql) => sql.unsafe(statement));
+
+const runScript = (script: string) =>
+  Effect.forEach(script.split(/;\n/u), runStatement, { concurrency: 1, discard: true });
 
 const printStatements = Effect.map(
   runStatement(waitingPosts),
@@ -98,10 +101,17 @@ const startPeal = Effect.gen(function* () {
   const store = yield* OperationalStore;
   const settled = yield* store.reapExpiredFinalAttemptJobs("publishPost", 50);
   const sent = yield* store.claimDueJobs("publishPost", 50);
+  yield* Effect.forEach(
+    settled,
+    (job) => store.failJob(job.workspaceId, job.id, "Not sent", null, job.attempts),
+    { concurrency: 1, discard: true },
+  );
+  const waiting = (yield* readJobs).filter((job) => job.status === "pending");
 
   return {
     sent: sent.map((job) => job.targetRef).toSorted(),
     settled: settled.map((job) => job.targetRef),
+    waiting,
   };
 }).pipe(Effect.provide(OperationalStorePostgres));
 
@@ -136,7 +146,7 @@ describe.skipIf(postgresUrl.length === 0)("scheduled posts after a restore on Po
           }),
         );
         yield* runStatement(
-          "UPDATE peal_scheduled_jobs SET status = 'running', attempts = 1, lease_expires_at = now() WHERE target_ref = 'post_sending'",
+          "UPDATE peal_scheduled_jobs SET status = 'running', attempts = 1, lease_expires_at = now(), next_run_at = now() WHERE target_ref = 'post_sending'",
         ).pipe(inDatabase(restored));
 
         const damaged = yield* copyDatabase(restored);
@@ -171,7 +181,7 @@ describe.skipIf(postgresUrl.length === 0)("scheduled posts after a restore on Po
         const stillWaiting = new Set(waitingBefore.map((row) => row.format));
         const afterRestore = yield* Effect.gen(function* () {
           const statements = yield* printStatements;
-          yield* runStatement(holdPosts);
+          yield* runScript(holdPosts);
           const held = yield* readJobs;
           expect(held.filter((job) => job.status === "pending")).toEqual([]);
           for (const { format } of statements) {
@@ -183,15 +193,23 @@ describe.skipIf(postgresUrl.length === 0)("scheduled posts after a restore on Po
           return yield* startPeal;
         }).pipe(inDatabase(restored));
 
-        expect(afterRestore).toEqual({ sent: ["post_kept"], settled: ["post_sending"] });
+        expect(afterRestore).toEqual({
+          sent: ["post_kept"],
+          settled: ["post_sending"],
+          waiting: [],
+        });
 
         // A self-hosted server has nothing to compare with.
         const afterSelfHostedRestore = yield* Effect.andThen(
-          runStatement(holdSelfHostedPosts),
+          runScript(holdSelfHostedPosts),
           startPeal,
         ).pipe(inDatabase(selfHosted));
 
-        expect(afterSelfHostedRestore).toEqual({ sent: [], settled: ["post_sending"] });
+        expect(afterSelfHostedRestore).toEqual({
+          sent: [],
+          settled: ["post_sending"],
+          waiting: [],
+        });
       }).pipe(Effect.scoped),
     60_000,
   );

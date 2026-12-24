@@ -67,10 +67,12 @@ SELECT format('UPDATE peal_scheduled_jobs SET status = %L, last_error = NULL, up
 SQL
 
 cat > hold.sql <<'SQL'
+ALTER TABLE peal_scheduled_jobs ADD COLUMN IF NOT EXISTS next_run_at TIMESTAMPTZ;
 UPDATE peal_scheduled_jobs
 SET status = CASE WHEN attempts > 0 THEN 'running' ELSE 'failed' END,
     attempts = CASE WHEN attempts > 0 THEN max_attempts ELSE 0 END,
     lease_expires_at = CASE WHEN attempts > 0 THEN now() END,
+    next_run_at = NULL,
     last_error = 'Held after a database restore. Check the network before rescheduling.',
     updated_at = now()
 WHERE kind = 'publishPost' AND status IN ('pending', 'running');

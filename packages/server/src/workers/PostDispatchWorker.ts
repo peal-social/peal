@@ -83,7 +83,7 @@ const LIVE_VERIFICATION_MAX_ATTEMPTS = 6;
 const MAX_WEBHOOK_OCCURRENCE_SCAN = 1000;
 const PRIVATE_MEDIA_PRESIGN_TTL_SECONDS = 900;
 const MAX_POST_DISPATCH_BACKOFF_MS = 30 * 60 * 1000;
-const RECORD_PUBLISHED_OUTCOME_BACKOFF_MS = [50, 150] as const;
+const RECORD_OUTCOME_BACKOFF_MS = [50, 150] as const;
 
 const isSupportedPublishMediaMimeType = (mimeType: string): boolean => {
   const [base = ""] = mimeType.split(";");
@@ -910,13 +910,15 @@ const evaluateXPublishPrecheck = (input: {
   return { kind: "allow" };
 };
 
-const recordPublishedOutcomeWithRetry = (input: {
+const recordOutcomeWithRetry = (input: {
+  readonly failureReason: string | null;
   readonly headers: Readonly<Record<string, string>>;
-  readonly liveVerification: "pending" | "verifiedPublic";
+  readonly liveVerification: "pending" | "unknown" | "verifiedPublic";
   readonly peal: typeof PealApi.Client.Service;
   readonly permalink: string | null;
   readonly platformPostId: string | null;
   readonly postId: PostId;
+  readonly status: "failed" | "published" | "unconfirmed";
   readonly targetId: PostTargetId;
   readonly workspaceId: WorkspaceId;
 }): Effect.Effect<
@@ -924,18 +926,18 @@ const recordPublishedOutcomeWithRetry = (input: {
 > =>
   Effect.gen(function* () {
     let lastErrorTag = "RecordTargetOutcomeFailed";
-    let lastReason = "Failed to record published target outcome";
+    let lastReason = "Failed to record the target outcome";
 
-    for (let attempt = 0; attempt <= RECORD_PUBLISHED_OUTCOME_BACKOFF_MS.length; attempt += 1) {
+    for (let attempt = 0; attempt <= RECORD_OUTCOME_BACKOFF_MS.length; attempt += 1) {
       const exit = yield* input.peal
         .RecordTargetOutcome(
           new RecordTargetOutcome({
-            failureReason: null,
+            failureReason: input.failureReason,
             liveVerification: input.liveVerification,
             permalink: input.permalink,
             platformPostId: input.platformPostId,
             postId: input.postId,
-            status: "published",
+            status: input.status,
             targetId: input.targetId,
             workspaceId: input.workspaceId,
           }),
@@ -957,7 +959,7 @@ const recordPublishedOutcomeWithRetry = (input: {
         lastReason = Cause.pretty(exit.cause);
       }
 
-      const delayMs = RECORD_PUBLISHED_OUTCOME_BACKOFF_MS[attempt];
+      const delayMs = RECORD_OUTCOME_BACKOFF_MS[attempt];
       if (delayMs !== undefined) {
         yield* Effect.sleep(Duration.millis(delayMs));
       }
@@ -1056,13 +1058,15 @@ const settleConfirmedExpiredTarget = (input: {
   Effect.gen(function* () {
     const liveVerification =
       input.platform === "tiktok" || input.platform === "youtube" ? "pending" : "verifiedPublic";
-    const recorded = yield* recordPublishedOutcomeWithRetry({
+    const recorded = yield* recordOutcomeWithRetry({
+      failureReason: null,
       headers: input.headers,
       liveVerification,
       peal: input.peal,
       permalink: null,
       platformPostId: null,
       postId: input.postId,
+      status: "published",
       targetId: input.targetId,
       workspaceId: input.workspaceId,
     });
@@ -1323,12 +1327,6 @@ const settleExpiredFinalAttemptJobs = (input: {
         );
 
         const failures = outcomes.flatMap(({ failure }) => failure ?? []);
-        yield* notifyPublishFailures({
-          failures,
-          postId: parsed.postId,
-          workspaceId: parsed.workspaceId,
-        });
-
         if (outcomes.every((item) => item.settled)) {
           yield* input.store
             .failJob(
@@ -1348,6 +1346,12 @@ const settleExpiredFinalAttemptJobs = (input: {
               }),
             );
         }
+        // The mail can take long, and the post can be scheduled again from now on.
+        yield* notifyPublishFailures({
+          failures,
+          postId: parsed.postId,
+          workspaceId: parsed.workspaceId,
+        });
 
         return failures.length;
       }).pipe(
@@ -1873,16 +1877,25 @@ export const runPostDispatchOnce = (
           return true;
         }
 
-        if (status !== "draft" && status !== "inReview") {
+        // The post was scheduled for later while this job was running or waited for its lease to end.
+        const nowMs = yield* Clock.currentTimeMillis;
+        const scheduledAt = postSummary?.scheduledAt ?? null;
+        const isMovedLater =
+          status === "scheduled" &&
+          parsed.targets === undefined &&
+          scheduledAt !== null &&
+          DateTime.toEpochMillis(scheduledAt) > Math.max(job.runAtMs, nowMs);
+        if (status !== "draft" && status !== "inReview" && !isMovedLater) {
           return false;
         }
 
-        // Mark failed (not completed) so a later SchedulePost can re-arm the deterministic job ID.
+        // Mark failed (not completed) so another SchedulePost can re-arm the deterministic job ID,
+        // even one that arrived while this job was running.
         yield* store
           .failJob(
             job.workspaceId,
             job.id,
-            `Skipped publish: post is ${status}`,
+            `Skipped publish: post is ${isMovedLater ? "scheduled for later" : status}`,
             null,
             job.attempts,
           )
@@ -2206,13 +2219,15 @@ export const runPostDispatchOnce = (
                     targetPublishPhase = "succeeded";
                     const needsDelayedVerify =
                       target.platform === "tiktok" || target.platform === "youtube";
-                    const recoverOutcome = yield* recordPublishedOutcomeWithRetry({
+                    const recoverOutcome = yield* recordOutcomeWithRetry({
+                      failureReason: null,
                       headers,
                       liveVerification: needsDelayedVerify ? "pending" : "verifiedPublic",
                       peal,
                       permalink: null,
                       platformPostId: null,
                       postId,
+                      status: "published",
                       targetId,
                       workspaceId,
                     });
@@ -2671,13 +2686,15 @@ export const runPostDispatchOnce = (
                   const needsDelayedVerify =
                     target.platform === "tiktok" || target.platform === "youtube";
 
-                  const recordOutcome = yield* recordPublishedOutcomeWithRetry({
+                  const recordOutcome = yield* recordOutcomeWithRetry({
+                    failureReason: null,
                     headers,
                     liveVerification: needsDelayedVerify ? "pending" : "verifiedPublic",
                     peal,
                     permalink: outcome.permalink,
                     platformPostId: outcome.externalPostId,
                     postId,
+                    status: "published",
                     targetId,
                     workspaceId,
                   });
@@ -2891,6 +2908,7 @@ export const runPostDispatchOnce = (
             retriedJobs += 1;
           } else {
             let jobFailureReason: string | null = null;
+            const recordedFailures: DeferredTargetFailure[] = [];
             yield* Effect.forEach(
               deferredFailures,
               (failure) =>
@@ -2901,55 +2919,53 @@ export const runPostDispatchOnce = (
                   if (failure.status === "failed") {
                     jobFailureReason = failure.failureReason;
                   }
-                  yield* peal
-                    .RecordTargetOutcome(
-                      new RecordTargetOutcome({
-                        failureReason: failure.failureReason,
-                        liveVerification: "unknown",
-                        permalink: null,
-                        platformPostId: null,
-                        postId,
-                        status: failure.status,
-                        targetId: failure.targetId,
-                        workspaceId,
-                      }),
-                      { headers },
-                    )
-                    .pipe(
-                      catchAndWarnWorkerFailure({
-                        entityId: failure.targetIdRaw,
-                        message: "Failed to record deferred target failure outcome",
-                        operation: "record_target_outcome",
-                        worker: "post-dispatch",
-                        workspaceId: parsed.workspaceId,
-                      }),
-                    );
+                  const recorded = yield* recordOutcomeWithRetry({
+                    failureReason: failure.failureReason,
+                    headers,
+                    liveVerification: "unknown",
+                    peal,
+                    permalink: null,
+                    platformPostId: null,
+                    postId,
+                    status: failure.status,
+                    targetId: failure.targetId,
+                    workspaceId,
+                  });
+                  if (recorded.ok) {
+                    recordedFailures.push(failure);
+                    return;
+                  }
+                  yield* warnWorkerFailure({
+                    entityId: failure.targetIdRaw,
+                    errorTag: recorded.errorTag,
+                    message: "Failed to record deferred target failure outcome",
+                    operation: "record_target_outcome",
+                    reason: recorded.reason,
+                    worker: "post-dispatch",
+                    workspaceId: parsed.workspaceId,
+                  });
+                  // Without its job, a post with an outcome still to come would stay in progress.
+                  if (
+                    recorded.errorTag !== "PostNotFound" &&
+                    recorded.errorTag !== "TargetNotFound"
+                  ) {
+                    leaveJobRunningForLeaseRecovery = true;
+                  }
                 }),
               { concurrency: 4, discard: true },
             );
-            yield* notifyPublishFailures({
-              failures: deferredFailures.map((failure) => ({
-                failureReason: failure.failureReason,
-                platform: failure.platform,
-                postPreview: failure.postPreview,
-                targetId: failure.targetIdRaw,
-                unconfirmed: failure.unconfirmed,
-              })),
-              postId: parsed.postId,
-              workspaceId: parsed.workspaceId,
-            });
 
             if (leaveJobRunningForLeaseRecovery) {
-              // Do NOT complete or fail the job: a published target failed domain settlement on the
-              // final attempt, so leave the row `running` for expired-lease recovery from the
-              // confirmed publish fingerprint.
+              // Do NOT complete or fail the job: the post doesn't know the outcome of a target yet, so
+              // leave the row `running` for expired-lease recovery, from the confirmed publish
+              // fingerprint when that target was published.
               yield* warnWorkerFailure({
                 entityId: job.id,
-                errorTag: "FinalAttemptSettlementDeferred",
+                errorTag: "SettlementDeferred",
                 message:
-                  "Leaving final-attempt publishPost job running for expired-lease recovery after published outcome write failure",
+                  "Leaving publishPost job running for expired-lease recovery after an outcome write failure",
                 operation: "record_target_outcome",
-                reason: "Confirmed publish could not be recorded in domain on final attempt",
+                reason: "The outcome of a target could not be recorded in the domain",
                 worker: "post-dispatch",
                 workspaceId: parsed.workspaceId,
               });
@@ -2979,6 +2995,19 @@ export const runPostDispatchOnce = (
               );
               completedJobs += 1;
             }
+
+            // The mail can take long, and the post can be scheduled again from now on.
+            yield* notifyPublishFailures({
+              failures: recordedFailures.map((failure) => ({
+                failureReason: failure.failureReason,
+                platform: failure.platform,
+                postPreview: failure.postPreview,
+                targetId: failure.targetIdRaw,
+                unconfirmed: failure.unconfirmed,
+              })),
+              postId: parsed.postId,
+              workspaceId: parsed.workspaceId,
+            });
           }
         }).pipe(
           isolateWorkerItemDefect({
@@ -3224,7 +3253,7 @@ export const PublishDispatcherLive = PublishDispatcher.toLayer(
         );
 
         yield* enqueueJobOnce(store, publishJobId(args.workspaceId, args.postId), {
-          fingerprint: null,
+          fingerprint: args.eventIdentity ?? null,
           kind: "publishPost",
           maxAttempts: 3,
           payloadJson,

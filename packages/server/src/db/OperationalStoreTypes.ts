@@ -77,6 +77,7 @@ export type ConnectTokenOutcome = ConnectedToken | { readonly _tag: "LimitReache
 
 export interface ScheduledJobRecord {
   readonly attempts: number;
+  /** Tells apart the requests for one job, such as two schedules of a post. Null when it has none. */
   readonly fingerprint: string | null;
   readonly id: string;
   readonly kind: ScheduledJobKind;
@@ -610,10 +611,20 @@ export interface OperationalStoreShape {
     jobId: string,
     expectedAttempts?: number,
   ) => Effect.Effect<void, OperationalStoreError>;
-  /** Fails when another workspace already has a job with this id. */
+  /**
+   * Stores a job, or sets the one with this id to run again unless it is completed. A request with
+   * a fingerprint counts once: delivered again, it changes nothing, and one that arrives while the
+   * job runs is kept until the job fails for good. Without a fingerprint, a running job stands.
+   *
+   * Fails when another workspace already has a job with this id.
+   */
   readonly enqueueJob: (
     job: Omit<ScheduledJobRecord, "attempts" | "lastError" | "status">,
   ) => Effect.Effect<void, OperationalStoreError>;
+  /**
+   * Has the job tried again at `retryAtMs`. With `null` or no attempt left, it has failed, or it
+   * starts over for the request that arrived while it ran.
+   */
   readonly failJob: (
     workspaceId: string,
     jobId: string,

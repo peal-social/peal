@@ -2094,6 +2094,7 @@ export const OperationalStorePostgres: Layer.Layer<
 
       enqueueJob: (job) =>
         Effect.gen(function* () {
+          const isRunning = sql`(peal_scheduled_jobs.status = 'running')`;
           const written = yield* sql`
           INSERT INTO peal_scheduled_jobs (id, workspace_id, kind, target_ref, payload_json, fingerprint, run_at, status, attempts, max_attempts, lease_expires_at)
           VALUES (${job.id}, ${job.workspaceId}, ${job.kind}, ${job.targetRef}, ${job.payloadJson}, ${job.fingerprint}, ${isoFromMs(job.runAtMs)}::timestamptz, 'pending', 0, ${job.maxAttempts}, NULL)
@@ -2102,21 +2103,26 @@ export const OperationalStorePostgres: Layer.Layer<
             target_ref = excluded.target_ref,
             payload_json = excluded.payload_json,
             fingerprint = excluded.fingerprint,
-            run_at = excluded.run_at,
             max_attempts = excluded.max_attempts,
-            status = 'pending',
-            attempts = 0,
-            last_error = NULL,
-            lease_expires_at = NULL,
+            next_run_at = CASE WHEN ${isRunning} THEN excluded.run_at END,
+            run_at = CASE WHEN ${isRunning} THEN peal_scheduled_jobs.run_at ELSE excluded.run_at END,
+            status = CASE WHEN ${isRunning} THEN 'running' ELSE 'pending' END,
+            attempts = CASE WHEN ${isRunning} THEN peal_scheduled_jobs.attempts ELSE 0 END,
+            last_error = CASE WHEN ${isRunning} THEN peal_scheduled_jobs.last_error END,
+            lease_expires_at = CASE WHEN ${isRunning} THEN peal_scheduled_jobs.lease_expires_at END,
             updated_at = now()
           WHERE peal_scheduled_jobs.workspace_id = excluded.workspace_id
-            AND peal_scheduled_jobs.status NOT IN ('completed', 'running')
+            AND peal_scheduled_jobs.status <> 'completed'
+            AND CASE
+              WHEN excluded.fingerprint IS NULL THEN NOT ${isRunning}
+              ELSE peal_scheduled_jobs.fingerprint IS DISTINCT FROM excluded.fingerprint
+            END
           RETURNING id
         `.pipe(Effect.mapError(mapSqlError));
           if (written.length > 0) {
             return;
           }
-          // Nothing was written: the row is this workspace's finished or running job, or not its own.
+          // Nothing was written: the row stands as this workspace's job, or it isn't its own.
           const stored = yield* getJobQuery(job.id).pipe(Effect.mapError(mapSqlError));
           if (Option.isNone(stored) || stored.value.workspace_id !== job.workspaceId) {
             return yield* foreignJobIdError(job.id);
@@ -2125,35 +2131,24 @@ export const OperationalStorePostgres: Layer.Layer<
 
       failJob: (workspaceId, jobId, reason, retryAtMs, expectedAttempts) =>
         Effect.gen(function* () {
-          const fallbackNow = yield* Clock.currentTimeMillis;
-          const retryIso = isoFromMs(retryAtMs ?? fallbackNow);
-
-          if (expectedAttempts !== undefined) {
-            yield* sql`
-              UPDATE peal_scheduled_jobs
-              SET
-                last_error = ${reason},
-                lease_expires_at = NULL,
-                status = CASE WHEN ${retryAtMs !== null} AND attempts < max_attempts THEN 'pending' ELSE 'failed' END,
-                run_at = CASE WHEN ${retryAtMs !== null} AND attempts < max_attempts THEN ${retryIso}::timestamptz ELSE run_at END,
-                updated_at = now()
-              WHERE id = ${jobId}
-                AND workspace_id = ${workspaceId}
-                AND status = 'running'
-                AND attempts = ${expectedAttempts}
-            `;
-            return;
-          }
+          const isRetried = sql`(${retryAtMs !== null} AND attempts < max_attempts)`;
+          const retryAt = sql`${retryAtMs === null ? null : isoFromMs(retryAtMs)}::timestamptz`;
+          const isCurrentAttempt =
+            expectedAttempts === undefined
+              ? sql`status <> 'completed'`
+              : sql`(status = 'running' AND attempts = ${expectedAttempts})`;
 
           yield* sql`
             UPDATE peal_scheduled_jobs
             SET
-              last_error = ${reason},
+              last_error = CASE WHEN ${isRetried} OR next_run_at IS NULL THEN ${reason} END,
               lease_expires_at = NULL,
-              status = CASE WHEN ${retryAtMs !== null} AND attempts < max_attempts THEN 'pending' ELSE 'failed' END,
-              run_at = CASE WHEN ${retryAtMs !== null} AND attempts < max_attempts THEN ${retryIso}::timestamptz ELSE run_at END,
+              status = CASE WHEN ${isRetried} OR next_run_at IS NOT NULL THEN 'pending' ELSE 'failed' END,
+              attempts = CASE WHEN ${isRetried} OR next_run_at IS NULL THEN attempts ELSE 0 END,
+              run_at = CASE WHEN ${isRetried} THEN ${retryAt} ELSE COALESCE(next_run_at, run_at) END,
+              next_run_at = CASE WHEN ${isRetried} THEN next_run_at END,
               updated_at = now()
-            WHERE id = ${jobId} AND workspace_id = ${workspaceId} AND status <> 'completed'
+            WHERE id = ${jobId} AND workspace_id = ${workspaceId} AND ${isCurrentAttempt}
           `;
         }).pipe(Effect.mapError(mapSqlError)),
 

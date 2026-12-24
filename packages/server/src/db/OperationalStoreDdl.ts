@@ -77,6 +77,13 @@ export const ensureOperationalTables = (
             SELECT 1
             FROM information_schema.columns
             WHERE table_schema = current_schema()
+              AND table_name = 'peal_scheduled_jobs'
+              AND column_name = 'next_run_at'
+          )
+          AND EXISTS (
+            SELECT 1
+            FROM information_schema.columns
+            WHERE table_schema = current_schema()
               AND table_name = 'peal_oauth_tokens'
               AND column_name = 'provider_user_id'
           )
@@ -224,6 +231,7 @@ export const ensureOperationalTables = (
         max_attempts INTEGER NOT NULL DEFAULT 3,
         last_error TEXT,
         lease_expires_at TIMESTAMPTZ,
+        next_run_at TIMESTAMPTZ,
         created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
       )
@@ -232,6 +240,11 @@ export const ensureOperationalTables = (
     yield* sql`
       ALTER TABLE peal_scheduled_jobs
       ADD COLUMN IF NOT EXISTS lease_expires_at TIMESTAMPTZ
+    `;
+
+    yield* sql`
+      ALTER TABLE peal_scheduled_jobs
+      ADD COLUMN IF NOT EXISTS next_run_at TIMESTAMPTZ
     `;
 
     yield* sql`

@@ -75,6 +75,7 @@ export const PublishNotificationsLive = PublishNotifications.toLayer(
               "PublishNotifications.enqueueScheduledPublish",
               { postId: scheduled.postId, workspaceId: scheduled.workspaceId },
               dispatcher.enqueueScheduledPublish({
+                eventIdentity,
                 postId: scheduled.postId,
                 scheduledAt: scheduled.scheduledAt,
                 workspaceId: scheduled.workspaceId,

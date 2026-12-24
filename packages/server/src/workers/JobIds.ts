@@ -71,9 +71,9 @@ export const findJob = (
   });
 
 /**
- * Stores a job under its id. When an earlier version stored the same job, a finished or running one
- * is left to stand, as `enqueueJob` does for its own id, and a waiting one is replaced, so the work
- * still happens once.
+ * Stores a job under its id. When an earlier version stored the same job, a finished one stands, a
+ * running one takes the request under the id it has, and any other is replaced, so the work still
+ * happens once.
  */
 export const enqueueJobOnce = (
   store: OperationalStoreShape,
@@ -88,7 +88,12 @@ export const enqueueJobOnce = (
       legacy.kind === job.kind &&
       legacy.targetRef === job.targetRef
     ) {
-      if (legacy.status === "completed" || legacy.status === "running") {
+      if (legacy.status === "completed") {
+        return;
+      }
+      if (legacy.status === "running") {
+        yield* store.enqueueJob({ ...job, id: legacyId });
+
         return;
       }
       yield* store.cancelJob(job.workspaceId, legacyId);

@@ -120,6 +120,7 @@ export const makePublishDispatcherMemory = () => {
       }),
       enqueueScheduledPublish: Effect.fn(function* (args) {
         const entry: RecordedPublishDispatch = {
+          ...(args.eventIdentity !== undefined ? { eventIdentity: args.eventIdentity } : {}),
           kind: "enqueueScheduledPublish",
           postId: args.postId,
           workspaceId: args.workspaceId,
