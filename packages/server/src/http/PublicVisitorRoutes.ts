@@ -158,6 +158,22 @@ const contentChangedResponse = HttpServerResponse.jsonUnsafe(
   { status: 409 },
 );
 
+/**
+ * The most files one review page can show. Each comes with a signed address of its own, and anyone
+ * with the link can ask for all of them again and again.
+ */
+const MAX_REVIEW_FILES = 2000;
+/** How much of a file's name the page gets. Names saved before uploads had a limit can be longer. */
+const MAX_REVIEW_FILE_NAME = 256;
+
+const tooManyFilesResponse = HttpServerResponse.jsonUnsafe(
+  {
+    code: "REVIEW_TOO_LARGE",
+    error: "This review has too many files to show. Ask for it to be split into smaller ones.",
+  },
+  { status: 413 },
+);
+
 const contentUnavailableResponse = HttpServerResponse.jsonUnsafe(
   {
     code: "CONTENT_UNAVAILABLE",
@@ -209,11 +225,14 @@ const describeReviewPost = (
   ...optionalPublicReviewTitle(summary),
 });
 
+const optionalAltText = (altText: string | undefined) =>
+  altText !== undefined && altText.length > 0 ? { altText } : {};
+
 const buildPublicReviewMediaItem = (
   entry: ResolvedReviewMediaEntry,
   altText: string | undefined,
 ) => ({
-  ...(altText !== undefined && altText.length > 0 ? { altText } : {}),
+  ...optionalAltText(altText),
   contentType: entry.contentType,
   fileName: entry.fileName,
   id: entry.id,
@@ -358,7 +377,7 @@ const resolvePublicReviewMediaMap = (input: {
 
           return {
             contentType: asset.contentType,
-            fileName: asset.fileName,
+            fileName: asset.fileName.slice(0, MAX_REVIEW_FILE_NAME),
             id: asset.mediaAssetId,
             identity: `${asset.objectKey}\n${asset.contentType}\n${String(asset.byteSize)}`,
             url: resolvedUrl,
@@ -796,8 +815,13 @@ export const PublicVisitorRoutes = HttpRouter.use(
             headers: sysHeaders,
           }).pipe(Effect.orElseSucceed(() => null));
 
+          const postIds = [...new Set(meta.postIds)];
           const { batchAltTextByMediaId, distinctMediaIds, postMediaRefs } =
-            collectReviewBatchMediaRefs(meta.postIds, postsView?.posts);
+            collectReviewBatchMediaRefs(postIds, postsView?.posts);
+          if (distinctMediaIds.length > MAX_REVIEW_FILES) {
+            return tooManyFilesResponse;
+          }
+
           const resolvedMediaById = yield* resolvePublicReviewMediaMap({
             config,
             distinctMediaIds,
@@ -806,18 +830,12 @@ export const PublicVisitorRoutes = HttpRouter.use(
             workspaceId: record.workspaceId,
           });
 
-          const pickMediaItems = (
-            ids: readonly string[],
-            altMap: ReadonlyMap<string, string> | undefined,
-          ) =>
-            ids.flatMap((mediaId) => {
-              const entry = resolvedMediaById.get(mediaId);
-              return entry !== undefined
-                ? [buildPublicReviewMediaItem(entry, altMap?.get(mediaId))]
-                : [];
-            });
-
-          const media = pickMediaItems(distinctMediaIds, batchAltTextByMediaId);
+          const media = distinctMediaIds.flatMap((mediaId) => {
+            const entry = resolvedMediaById.get(mediaId);
+            return entry !== undefined
+              ? [buildPublicReviewMediaItem(entry, batchAltTextByMediaId.get(mediaId))]
+              : [];
+          });
 
           const connectionsView = yield* peal.WorkspaceConnections.get(
             WorkspaceId.make(record.workspaceId),
@@ -825,7 +843,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
           ).pipe(Effect.orElseSucceed(() => null));
 
           const posts = yield* Effect.forEach(
-            meta.postIds,
+            postIds,
             (postId) =>
               Effect.gen(function* () {
                 const summary = postsView?.posts[postId];
@@ -842,7 +860,13 @@ export const PublicVisitorRoutes = HttpRouter.use(
                         ),
                       }
                     : {}),
-                  media: pickMediaItems(refs?.mediaIds ?? [], refs?.altTextByMediaId),
+                  // The files themselves are in the list above, once each: posts can share them.
+                  media: (refs?.mediaIds ?? [])
+                    .filter((mediaId) => resolvedMediaById.has(mediaId))
+                    .map((mediaId) => ({
+                      ...optionalAltText(refs?.altTextByMediaId.get(mediaId)),
+                      id: mediaId,
+                    })),
                   postId,
                   ...describeReviewPost(summary, connectionsView?.connections),
                 };
@@ -901,6 +925,10 @@ export const PublicVisitorRoutes = HttpRouter.use(
           }
 
           const { distinctMediaIds } = collectReviewBatchMediaRefs([body.postId], postsView?.posts);
+          if (distinctMediaIds.length > MAX_REVIEW_FILES) {
+            return tooManyFilesResponse;
+          }
+
           const mediaById = yield* resolvePublicReviewMediaMap({
             config,
             distinctMediaIds,
