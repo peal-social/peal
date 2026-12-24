@@ -407,13 +407,14 @@ describe.skipIf(postgresUrl.length === 0)("removing statistics on PostgreSQL", (
           });
           yield* adsOnce((name, changes) => name !== undefined && changes === 1);
 
-          // Months of ad spend, and an ad change that left the list long ago.
+          // Months of ad spend, with an ad change and an ad account that left the list long ago.
           const ads = `Peal.WorkspaceAdsView/${workspaceId}`;
           yield* sql`
             INSERT INTO alchemy_domain_objects (object, key, value, at)
             SELECT object, 'in:' || lpad((n + 100)::text, 12, '0'),
               replace(
-                CASE WHEN n = 1 THEN replace(value, 'prop_listed', 'prop_unlisted') ELSE value END,
+                CASE n WHEN 1 THEN replace(value, 'prop_listed', 'prop_unlisted')
+                  WHEN 2 THEN replace(value, 'ad_gone', 'ad_unlisted') ELSE value END,
                 '"seq":2,"origin":"AdAccount"', '"seq":' || (n + 100) || ',"origin":"AdAccount"'
               ), at
             FROM alchemy_domain_objects, generate_series(1, ${spendRows}::int) AS n
@@ -430,7 +431,7 @@ describe.skipIf(postgresUrl.length === 0)("removing statistics on PostgreSQL", (
           const changes = yield* adsOnce((name) => name === "Disconnected ad account");
           expect(changes).toEqual(["prop_listed"]);
           expect((yield* rowsTouched) - before).toBeLessThan(spendRows * 10);
-          yield* expectNoRows(`value LIKE '%prop_unlisted%'`);
+          yield* expectNoRows(`value LIKE '%prop_unlisted%' OR value LIKE '%ad_unlisted%'`);
         }).pipe(Effect.provide(runtime), Effect.scoped);
       }).pipe(Effect.scoped),
     60_000,

@@ -6,7 +6,9 @@ import {
   ScrubDisconnectedAdAccount,
   UnlistPurgedAdCampaign,
   adCampaignSnapshotKey,
+  isCleanedUpAdAccount,
 } from "@peal/domain";
+import type { AdAccountStatus } from "@peal/shared/Ads";
 import { AdAccountId, WorkspaceId } from "@peal/shared/Ids";
 import type { AdCampaignId } from "@peal/shared/Ids";
 import * as DateTime from "effect/DateTime";
@@ -18,7 +20,7 @@ import * as Schema from "effect/Schema";
 import { SqlClient } from "effect/sql/SqlClient";
 import { AuthService } from "../auth/AuthService.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
-import { forgetUnlistedAdChanges } from "../runtime/AdChangeLists.ts";
+import { forgetUnlistedAds } from "../runtime/AdChangeLists.ts";
 import { discoverRetentionWorkspaces } from "./DomainAnalyticsRetention.ts";
 import {
   formatTaggedError,
@@ -218,7 +220,7 @@ const scrubDisconnectedAdAccounts = (input: {
       {
         readonly currentMonthSpendCents: number;
         readonly displayName: string;
-        readonly status: string;
+        readonly status: AdAccountStatus;
       }
     >
   >;
@@ -240,11 +242,11 @@ const scrubDisconnectedAdAccounts = (input: {
     let scrubbedCount = 0;
 
     if (disconnected.length > 0 && Option.isSome(input.maybeSql)) {
-      yield* forgetUnlistedAdChanges(input.maybeSql.value, input.workspaceId).pipe(
+      yield* forgetUnlistedAds(input.maybeSql.value, input.workspaceId).pipe(
         orElseWarnWorkerFailure({
           fallback: () => undefined,
-          message: "Failed to clear the log of unlisted ad changes before scrubbing ad accounts",
-          operation: "forget_unlisted_ad_changes",
+          message: "Failed to clear the log of unlisted ads before scrubbing ad accounts",
+          operation: "forget_unlisted_ads",
           worker: "scheduled-job-prune",
           workspaceId: input.workspaceId,
         }),
@@ -260,13 +262,10 @@ const scrubDisconnectedAdAccounts = (input: {
       // Only rate-limit receipts with the daily key once the view already looks scrubbed;
       // an account that still shows spend or a real name (e.g. reconnected and disconnected
       // again on the same UTC day) must always scrub immediately.
-      const looksAlreadyScrubbed =
-        account.currentMonthSpendCents === 0 && account.displayName === "Disconnected ad account";
-
       scrubbedCount += yield* scrubDisconnectedAdAccount({
         adAccountId: decodedAccountId.value,
         adAccounts,
-        ...(looksAlreadyScrubbed ? { rewriteId: dailyRewriteId } : {}),
+        ...(isCleanedUpAdAccount(account) ? { rewriteId: dailyRewriteId } : {}),
         workspaceId: input.workspaceId,
       });
     }

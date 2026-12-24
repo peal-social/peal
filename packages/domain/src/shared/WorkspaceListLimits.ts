@@ -6,6 +6,7 @@ import * as Schema from "effect/Schema";
  * How many of each a workspace can have open. A view keeps its whole list in one stored value,
  * which every read loads and every event writes again, so none of them may grow for ever.
  */
+export const maxAdAccounts = 100;
 export const maxOpenAdProposals = 100;
 export const maxApiKeys = 500;
 export const maxOpenConnectLinks = 500;

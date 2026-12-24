@@ -3,16 +3,19 @@ import type { ViewStore } from "@alchemy.run/domain/Platform";
 import type { Actor, Forbidden, HumanSessionRequired } from "@peal/domain";
 import {
   adProposalsLength,
+  ConnectAdAccount,
   CreateConnectLink,
   CreateReviewBatch,
   CurrentActor,
   InviteMember,
   invitationExpiry,
+  isCleanedUpAdAccount,
   isOpenAdProposal,
   isOpenConnectLink,
   isOpenReviewBatch,
   IssueApiKey,
   lengthOf,
+  maxAdAccounts,
   maxApiKeys,
   maxOpenAdProposals,
   maxOpenAdProposalsLength,
@@ -34,7 +37,7 @@ import {
   WorkspaceReviews,
   WorkspaceWebhooks,
 } from "@peal/domain";
-import { AdChangeStatus } from "@peal/shared/Ads";
+import { AdAccountStatus, AdChangeStatus } from "@peal/shared/Ads";
 import type { WorkspaceId } from "@peal/shared/Ids";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -48,6 +51,7 @@ type ViewState = Effect.Success<ReturnType<ViewStore["read"]>>["state"];
 export type ReadView = (view: string, key: string) => ReturnType<ViewStore["read"]>;
 
 const ListCommand = Schema.Union([
+  ConnectAdAccount,
   CreateConnectLink,
   CreateReviewBatch,
   InviteMember,
@@ -59,6 +63,18 @@ const isListCommand = Schema.is(ListCommand);
 
 // What each list has to say about how full it is, as the views store it.
 const Entries = Schema.Record(Schema.String, Schema.ObjectKeyword);
+const isStoredAdAccounts = Schema.is(
+  Schema.Struct({
+    accounts: Schema.Record(
+      Schema.String,
+      Schema.Struct({
+        currentMonthSpendCents: Schema.Finite,
+        displayName: Schema.String,
+        status: AdAccountStatus,
+      }),
+    ),
+  }),
+);
 const storedBatches = Schema.decodeUnknownOption(
   Schema.toCodecJson(
     Schema.Struct({
@@ -112,6 +128,19 @@ const reasonOf = (max: number, entries: string, wayOut: string): string =>
 
 const targetListOf = (command: typeof ListCommand.Type): TargetList =>
   Match.valueTags(command, {
+    ConnectAdAccount: ({ adAccountId, workspaceId }): TargetList => ({
+      access: requireWorkspaceAccess(workspaceId, "connections:manage"),
+      id: adAccountId,
+      max: maxAdAccounts,
+      // One that was just disconnected counts until the hourly cleanup is done with it, or
+      // connecting and disconnecting would fill the list all the same.
+      open: (state) =>
+        isStoredAdAccounts(state)
+          ? Record.filter(state.accounts, (account) => !isCleanedUpAdAccount(account))
+          : {},
+      reason: `This workspace already has ${String(maxAdAccounts)} ad accounts. Disconnect some of them, then try again in an hour.`,
+      view: WorkspaceAds.viewName,
+    }),
     CreateConnectLink: ({ connectLinkId, workspaceId }): TargetList => ({
       access: ownerAccess(workspaceId),
       id: connectLinkId,

@@ -15,14 +15,22 @@ import { ConnectLink } from "../src/accounts/ConnectLink.aggregate.ts";
 import { ConnectLinkCreated } from "../src/accounts/ConnectLink.command.ts";
 import { WorkspaceConnections } from "../src/accounts/WorkspaceConnections.view.ts";
 import {
+  AdAccount,
+  AdAccountConnected,
+  AdAccountDisconnected,
+} from "../src/ads/AdAccount.aggregate.ts";
+import {
   AdChangeProposal,
   AdChangeProposed,
   AdChangeRejected,
 } from "../src/ads/AdChangeProposal.aggregate.ts";
 import { WorkspaceAds } from "../src/ads/Ads.model.ts";
 import {
+  cleanedUpAdAccountName,
   maxAdProposalsLength,
+  maxListedAdAccounts,
   maxListedAdProposals,
+  shortenAdAccounts,
   shortenAdProposals,
 } from "../src/ads/WorkspaceAdsLimit.ts";
 import {
@@ -90,7 +98,75 @@ const rejected = (proposalId: string) =>
     }),
   );
 
+/** The input the view is given for an event of an ad account. */
+const accountInputOf = <Event extends { readonly adAccountId: AdAccountId }>(event: Event) => ({
+  envelope: envelopeOf(event.adAccountId),
+  event,
+  name: "AdAccount" as const,
+  source: AdAccount.ref(event.adAccountId),
+});
+const connected = (id: string, displayName = "Synthetic") =>
+  accountInputOf(
+    new AdAccountConnected({
+      adAccountId: AdAccountId.make(id),
+      defaultAttributionWindow: "7d_click",
+      displayName,
+      externalAccountId: "act_1",
+      network: "meta",
+      vaultRef: "vault",
+      workspaceId,
+    }),
+  );
+const disconnected = (id: string) =>
+  accountInputOf(new AdAccountDisconnected({ adAccountId: AdAccountId.make(id), workspaceId }));
+
 describe("how many entries a workspace's lists get", () => {
+  it("ad accounts that are cleaned up make room for new ones, and no others do", () => {
+    let view = applyToAds(applyToAds(null, connected("ad_kept")), connected("ad_waiting"));
+    view = applyToAds(view, disconnected("ad_waiting"));
+    // The log is folded again once an account is cleaned up: its name is gone from the start.
+    for (const id of idsOf(maxListedAdAccounts, "ad")) {
+      view = applyToAds(applyToAds(view, connected(id, cleanedUpAdAccountName)), disconnected(id));
+    }
+
+    expect(Object.keys(view.accounts)).toHaveLength(maxListedAdAccounts);
+    expect(view.accounts["ad_kept"]?.status).toBe("connectedReadOnly");
+    // The hourly cleanup only finds it here.
+    expect(view.accounts["ad_waiting"]?.displayName).toBe("Synthetic");
+    expect(view.accounts["ad_1"]).toBeUndefined();
+    expect(view.accounts["ad_2"]?.status).toBe("disconnected");
+  });
+
+  it("an ad account connected before the list caught up is left out of a full one", () => {
+    let view: Ads | null = null;
+    for (const id of idsOf(maxListedAdAccounts + 5, "ad")) {
+      view = applyToAds(view, connected(id));
+    }
+    view = applyToAds(view, connected("ad_0", "Renamed"));
+
+    expect(Object.keys(view.accounts)).toEqual(idsOf(maxListedAdAccounts, "ad"));
+    expect(view.accounts["ad_0"]?.displayName).toBe("Renamed");
+  });
+
+  it("a list from before the limits keeps its connected ad accounts first", () => {
+    const account = (index: number, displayName: string) => ({
+      currentMonthSpendCents: 0,
+      displayName,
+      status: index % 2 === 0 ? ("connectedReadOnly" as const) : ("disconnected" as const),
+    });
+    const listOf = (displayName: string) =>
+      Object.fromEntries(
+        idsOf(1000, "ad").map((id, index) => [id, account(index, displayName)] as const),
+      );
+
+    // A workspace that has a thousand of them keeps them all.
+    expect(Object.keys(shortenAdAccounts(listOf("Synthetic")))).toHaveLength(1000);
+
+    const kept = Object.values(shortenAdAccounts(listOf("x".repeat(4000))));
+    expect(JSON.stringify(kept).length).toBeLessThan(maxAdProposalsLength + 10_000);
+    expect(kept.filter(({ status }) => status === "connectedReadOnly")).toHaveLength(500);
+  });
+
   it("the oldest ad changes that are done leave first, and open ones never do", () => {
     let view = applyToAds(null, proposed("prop_open"));
     for (const id of idsOf(maxListedAdProposals, "prop")) {

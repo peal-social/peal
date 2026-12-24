@@ -1,5 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import {
+  cleanedUpAdAccountName,
+  ConnectAdAccount,
   CreateConnectLink,
   CreatePost,
   CreateReviewBatch,
@@ -7,6 +9,7 @@ import {
   humanMember,
   InviteMember,
   IssueApiKey,
+  maxAdAccounts,
   maxApiKeys,
   maxOpenAdProposals,
   maxOpenAdProposalsLength,
@@ -77,6 +80,26 @@ interface Case {
 }
 
 const cases: readonly Case[] = [
+  {
+    command: new ConnectAdAccount({
+      adAccountId: AdAccountId.make("entry_new"),
+      defaultAttributionWindow: "7d_click",
+      displayName: "Synthetic",
+      externalAccountId: "act_1",
+      network: "meta",
+      vaultRef: "vault",
+      workspaceId,
+    }),
+    list: "accounts",
+    max: maxAdAccounts,
+    // Disconnected a moment ago: it counts until the hourly cleanup.
+    open: { currentMonthSpendCents: 0, displayName: "Synthetic", status: "disconnected" },
+    over: {
+      currentMonthSpendCents: 0,
+      displayName: cleanedUpAdAccountName,
+      status: "disconnected",
+    },
+  },
   {
     command: new CreateConnectLink({
       allowedAdNetworks: [],

@@ -51,7 +51,7 @@ import {
 } from "./AdChangeProposal.aggregate.ts";
 import { AdChangeWebhooks, AdChangeWebhooksLive } from "./AdChangeWebhooks.policy.ts";
 import { AdExecutionError, AdExecutor } from "./AdExecutor.external.ts";
-import { fitAdProposals } from "./WorkspaceAdsLimit.ts";
+import { fitAdAccounts, fitAdProposals } from "./WorkspaceAdsLimit.ts";
 
 export { AdExecutionError, AdExecutor } from "./AdExecutor.external.ts";
 
@@ -730,27 +730,31 @@ export class WorkspaceAds extends Domain.View("WorkspaceAds", {
 
       return {
         ...view,
-        accounts: {
-          ...view.accounts,
-          [event.adAccountId]: {
-            ceiling: {
-              currency: resolvedCurrency ?? ("USD" as const),
-              dailyBudgetCapCents: 0,
-              monthlySpendCeilingCents: 0,
+        accounts: fitAdAccounts(
+          {
+            ...view.accounts,
+            [event.adAccountId]: {
+              ceiling: {
+                currency: resolvedCurrency ?? ("USD" as const),
+                dailyBudgetCapCents: 0,
+                monthlySpendCeilingCents: 0,
+              },
+              ...(existing?.changeLimits !== undefined
+                ? { changeLimits: existing.changeLimits }
+                : {}),
+              ...(existing?.committedDailyBudgetCents !== undefined
+                ? { committedDailyBudgetCents: existing.committedDailyBudgetCents }
+                : {}),
+              ...(resolvedCurrency !== undefined ? { currency: resolvedCurrency } : {}),
+              currentMonthSpendCents: existing?.currentMonthSpendCents ?? 0,
+              displayName: event.displayName,
+              network: event.network,
+              status: "connectedReadOnly" as const,
             },
-            ...(existing?.changeLimits !== undefined
-              ? { changeLimits: existing.changeLimits }
-              : {}),
-            ...(existing?.committedDailyBudgetCents !== undefined
-              ? { committedDailyBudgetCents: existing.committedDailyBudgetCents }
-              : {}),
-            ...(resolvedCurrency !== undefined ? { currency: resolvedCurrency } : {}),
-            currentMonthSpendCents: existing?.currentMonthSpendCents ?? 0,
-            displayName: event.displayName,
-            network: event.network,
-            status: "connectedReadOnly" as const,
           },
-        },
+          event.adAccountId,
+          existing === undefined,
+        ),
       };
     },
     AdAccountDisconnected: (view, event) => {

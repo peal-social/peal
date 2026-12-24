@@ -87,7 +87,71 @@ const storedSize = Effect.gen(function* () {
   return found.size;
 });
 
-describe.skipIf(postgresUrl.length === 0)("the ad changes of a workspace on PostgreSQL", () => {
+const Accounts = Schema.Record(Schema.String, Schema.Struct({ displayName: Schema.String }));
+
+const connectAdAccount = (server: Server, adAccountId: string, displayName: string) =>
+  server.v1("ConnectAdAccount", "owner_token", {
+    adAccountId,
+    defaultAttributionWindow: "7d_click",
+    displayName,
+    externalAccountId: "act_1",
+    network: "meta",
+    vaultRef: "vault",
+    workspaceId: reviewWorkspaceId,
+  });
+
+/** The ad accounts that are listed, once `isReady`. */
+const accountsOnce = (
+  server: Server,
+  isReady: (accounts: typeof Accounts.Type) => boolean,
+): Effect.Effect<{ readonly count: number; readonly size: number }> =>
+  Effect.gen(function* () {
+    for (let attempt = 0; attempt < 400; attempt += 1) {
+      const { text } = yield* server.request(
+        `/v1/WorkspaceAds/${reviewWorkspaceId}`,
+        undefined,
+        "owner_token",
+      );
+      const view = yield* decodeJson(Schema.NullOr(Schema.Struct({ accounts: Accounts })), text);
+      if (view !== null && isReady(view.accounts)) {
+        return { count: Object.keys(view.accounts).length, size: text.length };
+      }
+      yield* Effect.sleep("25 millis");
+    }
+
+    return yield* Effect.die("The list of ad accounts did not follow");
+  }).pipe(Effect.orDie);
+
+describe.skipIf(postgresUrl.length === 0)("the ads of a workspace on PostgreSQL", () => {
+  it.live(
+    "refuse one ad account too many, and still take one that is there again",
+    () =>
+      Effect.gen(function* () {
+        const databaseUrl = yield* ownDatabase;
+        const server = yield* makeReviewServer({ postgresUrl: databaseUrl });
+        // The longest a name gets once it is stored: six characters for each of these.
+        const longest = "\u0001".repeat(1000);
+        for (let index = 0; index < 100; index += 1) {
+          const { status } = yield* connectAdAccount(server, `ad_${String(index)}`, longest);
+          expect(status).toBe(200);
+        }
+        yield* accountsOnce(server, (accounts) => accounts["ad_99"] !== undefined);
+
+        const refused = yield* connectAdAccount(server, "ad_100", "One more");
+        expect(refused.status).toBe(409);
+        expect(refused.text).toContain("WorkspaceListFull");
+
+        expect((yield* connectAdAccount(server, "ad_7", "Renamed")).status).toBe(200);
+        const { count, size } = yield* accountsOnce(
+          server,
+          (accounts) => accounts["ad_7"]?.displayName === "Renamed",
+        );
+        expect(count).toBe(100);
+        expect(size).toBeLessThan(0.7 * MEBIBYTE);
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
   it.live(
     "are refused once too many are open, and done ones leave the list",
     () =>

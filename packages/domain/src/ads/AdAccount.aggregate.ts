@@ -20,6 +20,8 @@ import {
 } from "../shared/Authorization.ts";
 import { Forbidden, HumanSessionRequired } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
+import { WorkspaceListFull } from "../shared/WorkspaceListLimits.ts";
+import { cleanedUpAdAccountName } from "./WorkspaceAdsLimit.ts";
 
 export const AdCents = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
@@ -140,7 +142,7 @@ export class ConnectAdAccount extends Domain.Command("ConnectAdAccount", {
     workspaceId: WorkspaceId,
   },
   middleware: [Session],
-  rejects: [Forbidden],
+  rejects: [Forbidden, WorkspaceListFull],
   reply: { adAccountId: AdAccountId },
 }) {}
 
@@ -1332,13 +1334,13 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
 export class ScrubDisconnectedAdAccount extends Domain.Rewrite("ScrubDisconnectedAdAccount", {
   events: {
     AdAccountConnected: (event) =>
-      event.displayName === "Disconnected ad account" && event.externalAccountId === "removed"
+      event.displayName === cleanedUpAdAccountName && event.externalAccountId === "removed"
         ? event
         : new AdAccountConnected({
             adAccountId: event.adAccountId,
             ...(event.currency !== undefined ? { currency: event.currency } : {}),
             defaultAttributionWindow: event.defaultAttributionWindow,
-            displayName: "Disconnected ad account",
+            displayName: cleanedUpAdAccountName,
             externalAccountId: "removed",
             network: event.network,
             vaultRef: event.vaultRef,

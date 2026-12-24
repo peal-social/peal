@@ -81,6 +81,7 @@ These count what is still open, on every plan and on your own server. Past the l
 
 | In one workspace                                 | At most |
 | ------------------------------------------------ | ------- |
+| Ad accounts                                      | 100     |
 | Ad changes waiting for approval or still running | 100     |
 | Review links still open                          | 200     |
 | Connect links still open                         | 500     |
@@ -88,7 +89,7 @@ These count what is still open, on every plan and on your own server. Past the l
 | API keys                                         | 500     |
 | Webhook endpoints                                | 100     |
 
-The open ad changes can also hold about 1 million characters together.
+An ad account you disconnect counts for up to an hour more, until Peal has deleted what it knew about it. The open ad changes can also hold about 1 million characters together.
 
 **Ads > Approvals** lists the last 200 ad changes. The oldest ones that are done leave the list first. You can still read one by its ID with `GET /v1/ads/change-sheets/{changeSheetId}`. The review page lists the last 300 links in the same way.
 
