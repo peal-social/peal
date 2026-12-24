@@ -47,7 +47,8 @@ const expectPausedThenStartedAgain = (world: World, proposalId: AdChangeProposal
       targetRef: "camp_1",
     });
     expect(pause.rejected).toBeNull();
-    yield* expectCommitted(world, 0);
+    // The change that started it can still run again, so it makes no room yet.
+    yield* expectCommitted(world, 60_000);
 
     yield* world.deliverAgain(proposalId);
     expect(world.network.get("camp_1")?.active).toBe(true);
@@ -217,6 +218,128 @@ describe("a change that is delivered again after it ran", () => {
       expect(refused).toBeNull();
       yield* expectPausedThenStartedAgain(world, paused.proposalId);
       expect((yield* world.view).proposals[paused.proposalId]?.status).toBe("rolledBack");
+    }).pipe(Effect.provide(world.layer));
+  });
+});
+
+describe("a change that ran but whose end was not recorded", () => {
+  // The ad network has the change, so running it again undoes whatever came after it. It has to keep
+  // its place under the monthly ceiling until that can't happen any more.
+  const otherSpends = (world: World) =>
+    world.change({
+      dailyBudgetCents: 60_000,
+      id: "prop_other",
+      kind: "resumeCampaign",
+      targetRef: "camp_2",
+    });
+
+  it.live("leaves no room for another campaign after a pause, as it may start again", () => {
+    const world = makeAdsWorld({
+      camp_1: { active: false, dailyBudgetCents: 60_000 },
+      camp_2: { active: false, dailyBudgetCents: 60_000 },
+    });
+
+    return Effect.gen(function* () {
+      yield* world.connect;
+      // A whole month left: this allows 100,000 a day in total.
+      yield* world.configure({ monthlySpendCeilingCents: 3_100_000 });
+      yield* world.sync();
+      world.hooks.interruptCommand = "MarkAdChangeVerified";
+      const resumed = yield* world.change({
+        dailyBudgetCents: 60_000,
+        id: "prop_resume",
+        kind: "resumeCampaign",
+        targetRef: "camp_1",
+      });
+      world.hooks.interruptCommand = "";
+      const paused = yield* world.change({
+        dailyBudgetCents: 0,
+        id: "prop_pause",
+        kind: "pauseCampaign",
+        targetRef: "camp_1",
+      });
+      expect(paused.rejected).toBeNull();
+      expect((yield* otherSpends(world)).rejected).toBe("AdSpendCeilingExceeded");
+
+      yield* world.deliverAgain(resumed.proposalId);
+      expect(world.network.get("camp_1")?.active).toBe(true);
+      expect(world.network.get("camp_2")?.active).toBe(false);
+      yield* expectCommitted(world, 60_000);
+    }).pipe(Effect.provide(world.layer));
+  });
+
+  it.live("leaves no room either when a rollback started the campaign", () => {
+    const world = makeAdsWorld({
+      camp_1: { active: true, dailyBudgetCents: 60_000 },
+      camp_2: { active: false, dailyBudgetCents: 60_000 },
+    });
+
+    return Effect.gen(function* () {
+      yield* world.connect;
+      yield* world.configure({ monthlySpendCeilingCents: 3_100_000 });
+      yield* world.sync();
+      const undone = yield* world.change({
+        dailyBudgetCents: 0,
+        id: "prop_undone",
+        kind: "pauseCampaign",
+        targetRef: "camp_1",
+      });
+      world.hooks.interruptCommand = "MarkAdChangeRolledBack";
+      const refused = yield* world.rollback(undone.proposalId);
+      yield* world.settle;
+      world.hooks.interruptCommand = "";
+      expect(refused).toBeNull();
+      const paused = yield* world.change({
+        dailyBudgetCents: 0,
+        id: "prop_pause",
+        kind: "pauseCampaign",
+        targetRef: "camp_1",
+      });
+      expect(paused.rejected).toBeNull();
+      expect((yield* otherSpends(world)).rejected).toBe("AdSpendCeilingExceeded");
+
+      yield* world.deliverAgain(undone.proposalId);
+      expect(world.network.get("camp_1")?.active).toBe(true);
+      expect(world.network.get("camp_2")?.active).toBe(false);
+      yield* expectCommitted(world, 60_000);
+    }).pipe(Effect.provide(world.layer));
+  });
+
+  it.live("doesn't run again once the proposal says that it ran", () => {
+    const world = makeAdsWorld({
+      camp_1: { active: false, dailyBudgetCents: 60_000 },
+      camp_2: { active: false, dailyBudgetCents: 60_000 },
+    });
+
+    return Effect.gen(function* () {
+      yield* world.connect;
+      yield* world.configure({ monthlySpendCeilingCents: 3_100_000 });
+      yield* world.sync();
+      world.hooks.interruptCommand = "SettleAdAccountChange";
+      const resumed = yield* world.change({
+        dailyBudgetCents: 60_000,
+        id: "prop_resume",
+        kind: "resumeCampaign",
+        targetRef: "camp_1",
+      });
+      world.hooks.interruptCommand = "";
+      expect((yield* world.view).proposals[resumed.proposalId]?.status).toBe("verified");
+      yield* expectCommitted(world, 60_000);
+      yield* world.change({
+        dailyBudgetCents: 0,
+        id: "prop_pause",
+        kind: "pauseCampaign",
+        targetRef: "camp_1",
+      });
+      yield* world.deliverAgain(resumed.proposalId);
+
+      expect(world.network.get("camp_1")?.active).toBe(false);
+      expect(world.applied).toEqual(["prop_resume", "prop_pause"]);
+
+      // The next sync reads that nothing runs, and what was held is free again.
+      yield* world.sync();
+      yield* expectCommitted(world, 0);
+      expect((yield* otherSpends(world)).rejected).toBeNull();
     }).pipe(Effect.provide(world.layer));
   });
 });

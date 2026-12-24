@@ -23,7 +23,8 @@ const step = gen.record({
     "ran",
     "interrupted",
     "interruptedBefore",
-    "interruptedAfterSettling",
+    "interruptedBeforeRecording",
+    "interruptedBeforeSettling",
     "noAnswer",
     "refused",
   ),
@@ -47,6 +48,15 @@ const step = gen.record({
     "raisedOutsidePeal",
   ),
 });
+
+/** The command the server stops at: the one that records how a change ended, or the one after it. */
+const commandStoppedAt = (ending: string, recordsTheEnd: string): string => {
+  if (ending === "interruptedBeforeRecording") {
+    return recordsTheEnd;
+  }
+
+  return ending === "interruptedBeforeSettling" ? "SettleAdAccountChange" : "";
+};
 
 describe("ad spend safety over any sequence of approvals, rollbacks, restarts and syncs", () => {
   it("never raises a budget past the caps or the 24-hour limit", async () => {
@@ -131,15 +141,21 @@ describe("ad spend safety over any sequence of approvals, rollbacks, restarts an
                 const [undone] = verified.splice(next.age % Math.max(verified.length, 1), 1);
                 if (undone !== undefined) {
                   world.hooks.interrupt = next.ending === "interrupted";
-                  world.hooks.interruptCommand =
-                    next.ending === "interruptedAfterSettling" ? "MarkAdChangeRolledBack" : "";
+                  world.hooks.interruptCommand = commandStoppedAt(
+                    next.ending,
+                    "MarkAdChangeRolledBack",
+                  );
                   world.hooks.refusals = next.ending === "refused" ? Number.POSITIVE_INFINITY : 0;
                   yield* world.rollback(undone);
                   yield* world.settle;
                   world.hooks.interrupt = false;
                   world.hooks.interruptCommand = "";
                   world.hooks.refusals = 0;
-                  if (next.ending === "interrupted" || next.ending === "interruptedAfterSettling") {
+                  if (
+                    next.ending === "interrupted" ||
+                    next.ending === "interruptedBeforeRecording" ||
+                    next.ending === "interruptedBeforeSettling"
+                  ) {
                     interrupted.push(undone);
                   }
                 }
@@ -206,8 +222,10 @@ describe("ad spend safety over any sequence of approvals, rollbacks, restarts an
               ) {
                 world.hooks.interrupt = next.ending === "interrupted";
                 world.hooks.interruptBefore = next.ending === "interruptedBefore";
-                world.hooks.interruptCommand =
-                  next.ending === "interruptedAfterSettling" ? "MarkAdChangeVerified" : "";
+                world.hooks.interruptCommand = commandStoppedAt(
+                  next.ending,
+                  "MarkAdChangeVerified",
+                );
                 world.hooks.failAfterWrite = next.ending === "noAnswer";
                 world.hooks.refusals = next.ending === "refused" ? 1 : 0;
                 const done = yield* world.change({

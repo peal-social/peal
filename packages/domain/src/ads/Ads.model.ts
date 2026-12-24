@@ -351,7 +351,6 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
               });
 
             if (outcome._tag === "Success") {
-              yield* settle(outcome.success.previousValueSnapshot);
               yield* proposals
                 .send(
                   new MarkAdChangeVerified({
@@ -399,10 +398,13 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
                     ProposalNotFound: () => Effect.void,
                   }),
                 );
-              // Only once the proposal failed: before that, the approval could be delivered again and
-              // run after all, with nothing left to count it by.
-              yield* settle(null);
             }
+
+            // Only once the proposal says how it ended: before that, the approval could be delivered
+            // again and run after all, with nothing left to count it by.
+            yield* settle(
+              outcome._tag === "Success" ? outcome.success.previousValueSnapshot : null,
+            );
           }),
           AdChangeExecutionFailed: Effect.fn(function* (failed) {
             if (
@@ -594,7 +596,6 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
               return;
             }
 
-            yield* settle(networkChanged);
             yield* proposals
               .send(
                 new MarkAdChangeRolledBack({
@@ -616,6 +617,8 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
                   ProposalNotFound: () => Effect.void,
                 }),
               );
+            // As for an approval: the rollback can't be delivered again and run once this is recorded.
+            yield* settle(networkChanged);
 
             // A rollback from before the account settled it. A new one names what it counts under.
             if (
