@@ -64,16 +64,20 @@ describe("GitHub approvals", () => {
     }),
   );
 
-  it.live("asks the owner to approve every change to main", () =>
+  it.live("takes a change to main only through the merge queue, once ci passed", () =>
     Effect.gen(function* () {
       const { resources } = yield* compileGlobalStack;
 
-      assert.deepEqual(readProp(resources, "PealMainRuleset", "pullRequest"), {
-        dismissStaleReviewsOnPush: true,
-        requireCodeOwnerReview: true,
-        requireLastPushApproval: true,
-        requiredApprovingReviewCount: 1,
+      assert.equal(readProp(resources, "PealMainRuleset", "enforcement"), "active");
+      assert.deepEqual(readProp(resources, "PealMainRuleset", "requiredStatusChecks"), {
+        checks: [{ context: "ci", integrationId: 15368 }],
+        strictRequiredStatusChecksPolicy: false,
       });
+      assert.isDefined(readProp(resources, "PealMainRuleset", "mergeQueue"));
+      // 5 is GitHub's admin repository role. It can only skip the checks of a pull request.
+      assert.deepEqual(readProp(resources, "PealMainRuleset", "bypassActors"), [
+        { actorId: 5, actorType: "RepositoryRole", bypassMode: "pull_request" },
+      ]);
     }),
   );
 
