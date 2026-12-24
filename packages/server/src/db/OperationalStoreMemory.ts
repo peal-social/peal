@@ -1317,6 +1317,16 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           ),
         ),
 
+      listDeauthorizations: (action, asidHash) =>
+        Ref.get(stateRef).pipe(
+          Effect.map((state) =>
+            state.auditEvents.filter(
+              (event) =>
+                event.action === action && event.metadataJson.includes(`"asidHash":"${asidHash}"`),
+            ),
+          ),
+        ),
+
       listDeveloperLogs: (workspaceId, limit = 100) =>
         Ref.get(stateRef).pipe(
           Effect.map((state) =>
@@ -1452,7 +1462,13 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
 
           return {
             ...state,
-            auditEvents: [event, ...state.auditEvents].slice(0, 500),
+            // A deauthorization is looked up however old it is.
+            auditEvents: [event, ...state.auditEvents].filter(
+              ({ action }, index) =>
+                index < 500 ||
+                action === "compliance.meta.deauthorized" ||
+                action === "compliance.threads.deauthorized",
+            ),
           };
         }),
 

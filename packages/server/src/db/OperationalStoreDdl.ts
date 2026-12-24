@@ -54,6 +54,7 @@ export const ensureOperationalTables = (
           AND to_regclass('peal_job_turns') IS NOT NULL
           AND to_regclass('idx_peal_scheduled_jobs_running_lease') IS NOT NULL
           AND to_regclass('idx_peal_enterprise_scim_token') IS NOT NULL
+          AND to_regclass('idx_peal_audit_events_deauthorized') IS NOT NULL
           AND EXISTS (
             SELECT 1
             FROM information_schema.columns
@@ -541,6 +542,12 @@ export const ensureOperationalTables = (
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_api_keys_ws_revoked ON peal_api_keys (workspace_id, revoked)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_api_keys_user ON peal_api_keys (user_id)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_audit_events_ws_created ON peal_audit_events (workspace_id, created_at DESC)`;
+    // Finds what is left of a person who removed Peal at Meta before asking to delete their data.
+    yield* sql`
+      CREATE INDEX IF NOT EXISTS idx_peal_audit_events_deauthorized
+      ON peal_audit_events (substring(metadata_json FROM '"asidHash":"([^"]+)"'))
+      WHERE action IN ('compliance.meta.deauthorized', 'compliance.threads.deauthorized')
+    `;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_dev_logs_ws_created ON peal_developer_logs (workspace_id, created_at DESC)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_dev_logs_created ON peal_developer_logs (created_at)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_memberships_user ON peal_workspace_memberships (user_id)`;

@@ -1,10 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Forbidden, WorkspaceListFull } from "@peal/domain";
+import { Forbidden, PealApi, WorkspaceListFull } from "@peal/domain";
 import { WorkspaceId } from "@peal/shared/Ids";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Headers from "effect/http/Headers";
 import type * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
@@ -17,8 +18,16 @@ import {
   OperationalStore,
   OperationalStoreMemory,
 } from "../src/db/OperationalStore.ts";
+import { CommittedDomain } from "../src/runtime/CommittedDomain.ts";
+import type { HiddenLoginSighting } from "../src/workers/HiddenLogins.ts";
+import {
+  HIDDEN_LOGIN_GRACE_MS,
+  HiddenLoginSightings,
+  removeHiddenLoginsOnce,
+} from "../src/workers/HiddenLogins.ts";
 import {
   X_CALLBACK,
+  blueskyIdentityReply,
   createSocialSession,
   fakeMetaAds,
   fakeX,
@@ -27,6 +36,7 @@ import {
   makeConnectionHarness,
   metaConfig,
   seedConnectionWorkspace,
+  seedXAccount,
   startOAuthFlow,
   xConfig,
 } from "./connection-harness.ts";
@@ -218,6 +228,217 @@ describe("a connect session whose callback is cut short", () => {
       const afterRelease = yield* store.claimConnectSession("hash_lapsed");
       expect(afterRelease).not.toBeNull();
     }).pipe(Effect.provide(OperationalStoreMemory)),
+  );
+});
+
+describe("a Bluesky connection whose request is cut short", () => {
+  const account = {
+    did: "did:plc:cutshort",
+    handle: "cutshort.bsky.social",
+    pds: "https://bsky.social",
+  };
+  const fakeBluesky = (request: HttpClientRequest.HttpClientRequest) =>
+    request.url === "https://bsky.social/xrpc/com.atproto.server.createSession"
+      ? jsonReply({
+          accessJwt: "bsky_access",
+          did: account.did,
+          handle: account.handle,
+          refreshJwt: "bsky_refresh",
+        })
+      : (blueskyIdentityReply(request, [account]) ?? jsonReply({}, 404));
+
+  for (const route of ["app", "api"] as const) {
+    it.live(`still connects the account through the ${route} route`, () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const prefix = `bskycut${route}`;
+          const workspaceId = WorkspaceId.make(`ws_${prefix}`);
+          const written = Deferred.makeUnsafe<void>();
+          const resume = Deferred.makeUnsafe<void>();
+          const { req, runtime, sharedLayer } = yield* makeConnectionHarness({
+            onOutbound: fakeBluesky,
+            wrapStore: (base) => ({
+              ...base,
+              connectEncryptedToken: (record, maxAccounts) =>
+                base
+                  .connectEncryptedToken(record, maxAccounts)
+                  .pipe(
+                    Effect.tap(() =>
+                      Deferred.succeed(written, undefined).pipe(
+                        Effect.andThen(Deferred.await(resume)),
+                      ),
+                    ),
+                  ),
+            }),
+          });
+
+          yield* Effect.gen(function* () {
+            const peal = yield* PealApi.Client;
+            const store = yield* OperationalStore;
+            const { apiHeaders, ownerHeaders } = yield* seedConnectionWorkspace({
+              prefix,
+              workspaceId,
+            });
+            yield* runtime.control.drain;
+
+            // Leaving this scope aborts the request, as closing the tab does.
+            const testScope = yield* Effect.scope;
+            const request = yield* Effect.scoped(
+              Effect.gen(function* () {
+                const signal = yield* Effect.abortSignal;
+                const fiber = yield* req(
+                  route === "app"
+                    ? `/api/oauth/${workspaceId}/social/bluesky/connect`
+                    : "/v1/connections/bluesky/app-password",
+                  {
+                    body: JSON.stringify({
+                      appPassword: "synthetic-app-password",
+                      identifier: account.handle,
+                    }),
+                    headers: route === "app" ? ownerHeaders : apiHeaders,
+                    method: "POST",
+                    signal,
+                  },
+                ).pipe(Effect.forkIn(testScope));
+                yield* Deferred.await(written);
+
+                return fiber;
+              }),
+            );
+            yield* Deferred.succeed(resume, undefined);
+            yield* Fiber.await(request);
+            yield* runtime.control.drain;
+
+            const [login] = yield* store.listWorkspaceTokens(workspaceId, "social");
+            const view = yield* peal.WorkspaceConnections.get(workspaceId, {
+              headers: Headers.fromInput(ownerHeaders),
+            });
+            expect(login).toBeDefined();
+            expect(Object.keys(view?.connections ?? {})).toEqual([login?.accountRefId ?? "none"]);
+          }).pipe(Effect.provide(sharedLayer));
+        }),
+      ),
+    );
+  }
+});
+
+describe("a login whose account was never connected", () => {
+  const logins = [
+    { kind: "social", platform: "x" },
+    { kind: "ad", platform: "meta" },
+  ] as const;
+
+  const setUp = (prefix: string) =>
+    Effect.gen(function* () {
+      const workspaceId = WorkspaceId.make(`ws_${prefix}`);
+      const { runtime, sharedLayer } = yield* makeConnectionHarness({ config: xConfig });
+      const store = yield* OperationalStore.pipe(Effect.provide(sharedLayer));
+      const saveLogin = (
+        accountRefId: string,
+        accountKind: "ad" | "social",
+        platform: string,
+        accessTokenCiphertext = `cipher_${accountRefId}`,
+      ) =>
+        store.saveEncryptedToken({
+          accessTokenCiphertext,
+          accountKind,
+          accountRefId,
+          expiresAtMs: null,
+          externalAccountId: `ext_${accountRefId}`,
+          handle: accountRefId,
+          loginCustomerId: null,
+          platform,
+          refreshTokenCiphertext: null,
+          scopes: "",
+          serviceUrl: null,
+          workspaceId,
+          xAnalyticsOptIn: false,
+        });
+      // Each step of the clock is one look of the worker.
+      const seen = new Map<string, HiddenLoginSighting>();
+      const lookAt = (nowMs: number) =>
+        TestClock.setTime(nowMs).pipe(
+          Effect.andThen(removeHiddenLoginsOnce),
+          Effect.provideService(HiddenLoginSightings, seen),
+          Effect.provide([sharedLayer, TestClock.layer()]),
+        );
+
+      yield* seedConnectionWorkspace({ prefix, workspaceId }).pipe(Effect.provide(sharedLayer));
+      yield* seedXAccount({
+        accountId: `soc_real_${prefix}`,
+        oauthClientId: null,
+        prefix,
+        workspaceId,
+      }).pipe(Effect.provide(sharedLayer));
+
+      const expectRemoved = (nowMs: number, expected: number) =>
+        Effect.map(lookAt(nowMs), (removed) => expect(removed).toBe(expected));
+      const expectKept = (accountRefId: string) =>
+        Effect.map(store.getEncryptedToken(accountRefId), (login) => expect(login).not.toBeNull());
+
+      return { expectKept, expectRemoved, runtime, saveLogin, sharedLayer, store, workspaceId };
+    });
+
+  for (const { kind, platform } of logins) {
+    it.live(`is removed for ${kind} accounts, and the connected account stays`, () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const prefix = `hidden${kind}`;
+          const { expectKept, expectRemoved, runtime, saveLogin, store, workspaceId } =
+            yield* setUp(prefix);
+          yield* saveLogin(`hidden_${kind}`, kind, platform);
+          yield* runtime.control.drain;
+
+          // A connection may be between its two writes, so the first look removes nothing.
+          yield* expectRemoved(0, 0);
+          yield* expectRemoved(HIDDEN_LOGIN_GRACE_MS - 1, 0);
+          yield* expectKept(`hidden_${kind}`);
+
+          yield* expectRemoved(HIDDEN_LOGIN_GRACE_MS, 1);
+          const left = yield* store.listWorkspaceTokens(workspaceId);
+          expect(left.map((token) => token.accountRefId)).toEqual([`soc_real_${prefix}`]);
+        }),
+      ),
+    );
+  }
+
+  it.live("stays while the account is being connected again", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { expectKept, expectRemoved, saveLogin } = yield* setUp("hiddenretry");
+        yield* saveLogin("soc_retry", "social", "x");
+        yield* expectRemoved(0, 0);
+        yield* saveLogin("soc_retry", "social", "x", "cipher_second_sign_in");
+
+        yield* expectRemoved(HIDDEN_LOGIN_GRACE_MS, 0);
+        yield* expectKept("soc_retry");
+      }),
+    ),
+  );
+
+  it.live("stays when nothing says whether the account exists", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { expectKept, saveLogin, sharedLayer } = yield* setUp("hiddenoutage");
+        yield* saveLogin("soc_unknown", "social", "x");
+        const seen = new Map<string, HiddenLoginSighting>([
+          ["soc_unknown", { accessTokenCiphertext: "cipher_soc_unknown", sinceMs: 0 }],
+        ]);
+        const removed = yield* Effect.gen(function* () {
+          const committed = yield* CommittedDomain;
+
+          return yield* removeHiddenLoginsOnce.pipe(
+            Effect.provideService(CommittedDomain, {
+              ...committed,
+              socialAccount: () => Effect.die("synthetic outage"),
+            }),
+          );
+        }).pipe(Effect.provideService(HiddenLoginSightings, seen), Effect.provide(sharedLayer));
+
+        expect(removed).toBe(0);
+        yield* expectKept("soc_unknown");
+      }),
+    ),
   );
 });
 

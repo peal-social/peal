@@ -379,6 +379,26 @@ const mapScimRow = (row: typeof ScimRowSchema.Type): EnterpriseScimRecord => ({
   workspaceId: row.workspace_id,
 });
 
+const mapAuditEventRow = (row: typeof AuditEventRowSchema.Type): AuditEventRecord => ({
+  action: row.action,
+  actorId: row.actor_id,
+  actorKind: row.actor_kind === "agent" || row.actor_kind === "system" ? row.actor_kind : "human",
+  actorLabel: row.actor_label,
+  category:
+    row.category === "ads" ||
+    row.category === "auth" ||
+    row.category === "keys" ||
+    row.category === "connections"
+      ? row.category
+      : "workspace",
+  createdAtIso: toIso(row.created_at),
+  id: row.id,
+  ipAddress: row.ip_address,
+  metadataJson: row.metadata_json,
+  targetId: row.target_id,
+  workspaceId: row.workspace_id,
+});
+
 const mapTokenRow = (row: typeof EncryptedTokenRowSchema.Type): EncryptedOAuthTokenRecord => ({
   accessTokenCiphertext: row.access_token_ciphertext,
   accountKind: row.account_kind === "ad" ? "ad" : "social",
@@ -1130,6 +1150,19 @@ export const OperationalStorePostgres: Layer.Layer<
           WHERE workspace_id = ${req.workspaceId}
           ORDER BY created_at DESC
           LIMIT ${req.limit}
+        `,
+    });
+
+    // Repeats the terms of idx_peal_audit_events_deauthorized, or PostgreSQL can't use it.
+    const listDeauthorizationsQuery = SqlSchema.findAll({
+      Request: Schema.Struct({ action: Schema.String, asidHash: Schema.String }),
+      Result: AuditEventRowSchema,
+      execute: (req) =>
+        sql`
+          SELECT * FROM peal_audit_events
+          WHERE action IN ('compliance.meta.deauthorized', 'compliance.threads.deauthorized')
+            AND substring(metadata_json FROM '"asidHash":"([^"]+)"') = ${req.asidHash}
+            AND action = ${req.action}
         `,
     });
 
@@ -2475,29 +2508,15 @@ export const OperationalStorePostgres: Layer.Layer<
         listAuditEventsQuery({ limit, workspaceId }).pipe(
           Effect.mapBoth({
             onFailure: mapSqlError,
-            onSuccess: (rows) =>
-              rows.map((row): AuditEventRecord => ({
-                action: row.action,
-                actorId: row.actor_id,
-                actorKind:
-                  row.actor_kind === "agent" || row.actor_kind === "system"
-                    ? row.actor_kind
-                    : "human",
-                actorLabel: row.actor_label,
-                category:
-                  row.category === "ads" ||
-                  row.category === "auth" ||
-                  row.category === "keys" ||
-                  row.category === "connections"
-                    ? row.category
-                    : "workspace",
-                createdAtIso: toIso(row.created_at),
-                id: row.id,
-                ipAddress: row.ip_address,
-                metadataJson: row.metadata_json,
-                targetId: row.target_id,
-                workspaceId: row.workspace_id,
-              })),
+            onSuccess: (rows) => rows.map(mapAuditEventRow),
+          }),
+        ),
+
+      listDeauthorizations: (action, asidHash) =>
+        listDeauthorizationsQuery({ action, asidHash }).pipe(
+          Effect.mapBoth({
+            onFailure: mapSqlError,
+            onSuccess: (rows) => rows.map(mapAuditEventRow),
           }),
         ),
 
