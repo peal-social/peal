@@ -43,7 +43,7 @@ const exportedDuring = <E>(
   Effect.gen(function* () {
     const batches: string[] = [];
     const http = PublicHttpFake((request) => {
-      if (!request.url.startsWith(AXIOM)) {
+      if (new URL(request.url).origin !== AXIOM) {
         return reply(request);
       }
       batches.push(request.body._tag === "Uint8Array" ? (request.body.text ?? "") : "");

@@ -208,7 +208,7 @@ describe("media added by URL", () => {
 
             return (
               s3.handle(request) ??
-              (request.url.startsWith("https://slow.example.com")
+              (new URL(request.url).origin === "https://slow.example.com"
                 ? Queue.offer(arrived, true).pipe(
                     Effect.andThen(Deferred.await(finish)),
                     Effect.as(image),

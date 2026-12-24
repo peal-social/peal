@@ -144,7 +144,7 @@ describe("developer log URLs", () => {
         Effect.provide([
           OperationalStoreMemory,
           PublicHttpFake((request) =>
-            request.url.includes("down.example.com")
+            new URL(request.url).hostname === "down.example.com"
               ? Effect.fail(
                   new HttpClientError.HttpClientError({
                     reason: new HttpClientError.TransportError({
