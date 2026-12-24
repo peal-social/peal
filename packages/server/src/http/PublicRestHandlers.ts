@@ -51,7 +51,7 @@ import {
   hasXLink,
   postFormatOf,
   validatePostPart,
-  validateTikTokDisclosures,
+  validateTargetOptions,
 } from "@peal/shared/PostText";
 import { accountLimitReason, isXPostingUnavailableOnPlan } from "@peal/shared/Pricing";
 import type { ApiScope } from "@peal/shared/Roles";
@@ -925,7 +925,7 @@ const targetIssues = (
         },
       ]
     : []),
-  ...(options?.platform === "tiktok" ? validateTikTokDisclosures(options) : []),
+  ...validateTargetOptions(options),
   ...unsentOptionsIn(options, context.unsentByPlatform).map(({ message }) => ({
     code: "OPTION_NOT_SENT",
     message,

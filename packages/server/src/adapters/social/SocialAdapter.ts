@@ -1,4 +1,5 @@
 import type { SocialPlatform } from "@peal/shared/Platforms";
+import { validateTargetOptions } from "@peal/shared/PostText";
 import type { TargetOptions } from "@peal/shared/TargetOptions";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -143,6 +144,23 @@ export interface SocialAdapterRegistryShape {
   readonly all: readonly SocialPlatformAdapter[];
   readonly get: (platform: SocialPlatform) => SocialPlatformAdapter;
 }
+
+/** Refuses settings the network can't take together, before anything is uploaded or published. */
+export const requireValidOptions = (
+  options: TargetOptions,
+): Effect.Effect<void, SocialAdapterError> => {
+  const issue = validateTargetOptions(options)[0];
+
+  return issue === undefined
+    ? Effect.void
+    : Effect.fail(
+        new SocialAdapterError({
+          kind: "content_rejected",
+          platform: options.platform,
+          reason: issue.message,
+        }),
+      );
+};
 
 /**
  * Registry providing all 8 Effect-native `@distilled.cloud/*` social platform adapters.
