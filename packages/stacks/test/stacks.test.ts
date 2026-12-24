@@ -54,13 +54,12 @@ import UptimeStackDefault, {
   UptimeStack,
   uptimeStackProgram,
 } from "../src/uptime.stack.ts";
-import { makeTestHarness, readProp, STAGE_SECRETS } from "./support/harness.ts";
-
-const upstreamResourceIds = <const A>(value: A): readonly string[] => {
-  const resolved: unknown = Output.resolveUpstream(value);
-
-  return Predicate.isObject(resolved) ? Object.keys(resolved) : [];
-};
+import {
+  makeTestHarness,
+  readProp,
+  STAGE_SECRETS,
+  upstreamResourceIds,
+} from "./support/harness.ts";
 
 const assertValidStripeBillingPortals = (
   stageLabel: string,
@@ -1463,11 +1462,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           assert.equal(readProp(resources, logicalId, "name"), expectedName);
 
           const envRef = readProp(resources, logicalId, "environment");
-          assert.isTrue(Predicate.isObject(envRef));
-
-          if (Predicate.isObject(envRef)) {
-            assert.equal(envRef["LogicalId"], expectedEnvId);
-          }
+          assert.deepEqual(upstreamResourceIds(envRef), [expectedEnvId]);
 
           assert.isTrue(Output.isOutput(readProp(resources, logicalId, "value")));
         };

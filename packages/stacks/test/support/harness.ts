@@ -5,6 +5,7 @@ import { ArtifactStore, createArtifactStore } from "alchemy/Artifacts";
 import { CredentialsStoreLive } from "alchemy/Auth/Credentials";
 import { ProfileStoreLive } from "alchemy/Auth/Profile";
 import * as Interaction from "alchemy/Interaction";
+import * as Output from "alchemy/Output";
 import { Stage } from "alchemy/Stage";
 import { PlatformServices } from "alchemy/Util/PlatformServices";
 import * as ConfigProvider from "effect/ConfigProvider";
@@ -43,4 +44,11 @@ export const readProp = (
   assert.isTrue(Predicate.isObject(rawProps), `Expected object Props for ${logicalId}`);
 
   return Predicate.isObject(rawProps) ? rawProps[key] : undefined;
+};
+
+/** The logical IDs of the resources whose outputs a prop reads. */
+export const upstreamResourceIds = <const A>(value: A): readonly string[] => {
+  const resolved: unknown = Output.resolveUpstream(value);
+
+  return Predicate.isObject(resolved) ? Object.keys(resolved) : [];
 };
