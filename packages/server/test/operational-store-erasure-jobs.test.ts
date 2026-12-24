@@ -112,6 +112,23 @@ for (const { layer, name, skip } of stores) {
       }).pipe(Effect.provide(layer)),
     );
 
+    it.live("remembers the Stripe events that were processed", () =>
+      Effect.gen(function* () {
+        const store = yield* OperationalStore;
+        const eventId = `evt_${crypto.randomUUID()}`;
+
+        const before = yield* store.hasStripeEvent(eventId);
+        expect(before).toBe(false);
+        yield* store.recordStripeEvent(eventId);
+        yield* store.recordStripeEvent(eventId);
+
+        const after = yield* store.hasStripeEvent(eventId);
+        expect(after).toBe(true);
+        const other = yield* store.hasStripeEvent(`${eventId}_other`);
+        expect(other).toBe(false);
+      }).pipe(Effect.provide(layer)),
+    );
+
     it.live("updates a billing row but never creates one", () =>
       Effect.gen(function* () {
         const store = yield* OperationalStore;

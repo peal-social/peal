@@ -774,14 +774,14 @@ export interface OperationalStoreShape {
     record: VisitorTokenRecord,
   ) => Effect.Effect<void, OperationalStoreError>;
 
-  // Stripe Webhook event deduplication & Workspace billing snapshot
-  readonly deleteStripeEvent: (eventId: string) => Effect.Effect<void, OperationalStoreError>;
+  // Processed Stripe webhook events & Workspace billing snapshot
   readonly getWorkspaceBilling: (
     workspaceId: string,
   ) => Effect.Effect<WorkspaceBillingSnapshot | null, OperationalStoreError>;
-  readonly recordStripeEventIfNew: (
-    eventId: string,
-  ) => Effect.Effect<boolean, OperationalStoreError>;
+  /** Whether the event was processed to its end. */
+  readonly hasStripeEvent: (eventId: string) => Effect.Effect<boolean, OperationalStoreError>;
+  /** Marks an event as processed. Recording it before that would lose it when the work is cut off. */
+  readonly recordStripeEvent: (eventId: string) => Effect.Effect<void, OperationalStoreError>;
   readonly setByoXAppConfigured: (
     workspaceId: string,
     configured: boolean,

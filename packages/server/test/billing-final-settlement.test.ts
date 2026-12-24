@@ -30,6 +30,7 @@ import { processStripeWebhook, signStripeWebhookPayload } from "../src/billing/S
 import type { ServerConfig } from "../src/config/ServerConfig.ts";
 import { ServerConfigTest } from "../src/config/ServerConfig.ts";
 import { OperationalStore, OperationalStoreMemory } from "../src/db/OperationalStore.ts";
+import { OperationalStoreError } from "../src/db/OperationalStoreTypes.ts";
 import { BillingRoutes } from "../src/http/BillingRoutes.ts";
 import { MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
 import type { PublicHttp } from "../src/outbound/PublicHttp.ts";
@@ -106,7 +107,7 @@ const MAX_ITEMS_PER_INVOICE = 250;
 /**
  * Small Stripe model: saved cards, one subscription, pending invoice items and invoices.
  * One invoice takes at most 250 pending items, oldest first, and any answer to an idempotency key,
- * server errors included, is replayed for that key.
+ * server errors included, is replayed for that key. A key sent again with another body is refused.
  * Ending the subscription drops pending plan-change charges unless `invoice_now` is set, and
  * leaves usage pending on the customer, as Stripe documents.
  */
@@ -145,6 +146,7 @@ const makeFakeStripe = () => {
     subscriptionStatus: "active",
   };
   const idempotent = new Map<string, FakeReply>();
+  const bodyOfKey = new Map<string, string>();
   let itemCount = 0;
 
   const changeBalance = (
@@ -249,6 +251,13 @@ const makeFakeStripe = () => {
     }
 
     const key = req.headers["idempotency-key"] ?? "";
+    if (key !== "" && (bodyOfKey.get(key) ?? params.toString()) !== params.toString()) {
+      return refuse(400, {
+        message: "Keys for idempotent requests can only be used with the same parameters",
+        type: "idempotency_error",
+      });
+    }
+    bodyOfKey.set(key, params.toString());
     const stored = idempotent.get(key);
     if (stored !== undefined) {
       return stored;
@@ -416,8 +425,15 @@ const makeFakeStripe = () => {
 
     if (route === "POST /v1/refunds") {
       state.refundedPayments.push(params.get("payment_intent"));
+      const refund = reply({
+        amount: 1_900,
+        id: "re_settle",
+        object: "refund",
+        status: "succeeded",
+      });
+      idempotent.set(key, refund);
 
-      return reply({ amount: 1_900, id: "re_settle", object: "refund", status: "succeeded" });
+      return refund;
     }
 
     if (route === "GET /v1/invoices") {
@@ -1572,6 +1588,85 @@ const tierNow = Effect.gen(function* () {
 
 const requestPlan = (tier: PlanTier) => postAsOwner("checkout", { tier });
 
+describe("A Stripe event whose processing is cut off", () => {
+  const gone = () => Effect.fail(new OperationalStoreError({ reason: "connection closed" }));
+  /** Loses the database while the event is processed, before or after the billing row is written. */
+  const loseDatabase = <A, E, R>(when: "after" | "before", delivery: Effect.Effect<A, E, R>) =>
+    Effect.gen(function* () {
+      const store = yield* OperationalStore;
+
+      return yield* Effect.exit(
+        delivery.pipe(
+          Effect.provideService(OperationalStore, {
+            ...store,
+            recordStripeEvent: gone,
+            ...(when === "before" ? { updateWorkspaceBilling: gone } : {}),
+          }),
+        ),
+      );
+    });
+
+  it.effect("still ends the plan when Stripe sends the event again", () => {
+    const { drain, layer, state } = makeHarness();
+
+    return Effect.gen(function* () {
+      yield* seedPlan("scale");
+      yield* drain;
+      state.subscriptionStatus = "canceled";
+
+      const cutOff = yield* loseDatabase("before", deliverSubscriptionDeleted("evt_cut_off"));
+      expect(cutOff._tag).toBe("Failure");
+      const again = yield* deliverSubscriptionDeleted("evt_cut_off");
+      yield* drain;
+
+      expect(again).toMatchObject({ handled: true });
+      const tier = yield* tierNow;
+      expect(tier).toEqual({ account: "free", row: "free" });
+      const third = yield* deliverSubscriptionDeleted("evt_cut_off");
+      expect(third).toMatchObject({ deduplicated: true, handled: false });
+    }).pipe(Effect.provide(layer), StripeRetry.none);
+  });
+
+  for (const when of ["before", "after"] as const) {
+    it.effect(`still grants a paid upgrade (${when} the billing row is written)`, () => {
+      const { drain, layer, state } = makeHarness();
+
+      return Effect.gen(function* () {
+        yield* seedPlan("pro");
+        yield* drain;
+        state.priceId = "price_agency";
+
+        const cutOff = yield* loseDatabase(when, deliverInvoicePaid("evt_upgrade_paid"));
+        expect(cutOff._tag).toBe("Failure");
+        const again = yield* deliverInvoicePaid("evt_upgrade_paid");
+        yield* drain;
+
+        expect(again.deduplicated).toBeUndefined();
+        expect(again.handled).toBe(true);
+        const tier = yield* tierNow;
+        expect(tier).toEqual({ account: "agency", row: "agency" });
+      }).pipe(Effect.provide(layer), StripeRetry.none);
+    });
+  }
+
+  it.effect("is processed once when Stripe sends it twice at the same time", () => {
+    const { drain, layer } = makeHarness();
+
+    return Effect.gen(function* () {
+      yield* seedPlan("pro");
+      yield* drain;
+
+      const outcomes = yield* Effect.all(
+        [deliverInvoicePaid("evt_twice"), deliverInvoicePaid("evt_twice")],
+        { concurrency: 2 },
+      );
+
+      expect(outcomes.filter((outcome) => outcome.handled)).toHaveLength(1);
+      expect(outcomes.filter((outcome) => outcome.deduplicated === true)).toHaveLength(1);
+    }).pipe(Effect.provide(layer), StripeRetry.none);
+  });
+});
+
 describe("Plan upgrades", () => {
   const upgradeBill = {
     amount: 7_000,
@@ -2033,7 +2128,7 @@ describe("A second Stripe subscription", () => {
       yield* drain;
 
       expect(state.otherSubscriptions[0]?.status).toBe("canceled");
-      expect(new Set(state.refundedPayments)).toEqual(new Set(["pi_in_1"]));
+      expect(state.refundedPayments).toEqual(["pi_in_1"]);
       expect(state.subscriptionStatus).toBe("active");
       const billing = yield* billingNow;
       expect(billing).toEqual({ subscription: SUBSCRIPTION, tier: "pro" });
@@ -2179,6 +2274,41 @@ describe("A second Stripe subscription", () => {
       }
       const answer5 = yield* checkOut;
       expect(answer5).toBe(200);
+    }).pipe(Effect.provide(layer), StripeRetry.none);
+  });
+
+  it.effect("is ended by a deletion when the webhook only got to the refund", () => {
+    const { addInvoice, drain, layer, state } = makeHarness();
+
+    return Effect.gen(function* () {
+      const opened = yield* checkOut;
+      expect(opened).toBe(200);
+      yield* seedPlan("pro");
+      yield* drain;
+      state.otherSubscriptions.push({
+        comment: null,
+        customer: "cus_extra",
+        id: EXTRA,
+        status: "active",
+      });
+      addInvoice(extraMonth);
+      for (const page of state.checkouts) {
+        page.status = "complete";
+        page.subscription = EXTRA;
+      }
+
+      state.outage = (request) => request === `DELETE /v1/subscriptions/${EXTRA}`;
+      const stopped = yield* Effect.exit(deliverPaidCheckout("evt_extra_refund_only"));
+      expect(stopped._tag).toBe("Failure");
+      expect(state.refundedPayments).toEqual(["pi_in_1"]);
+      state.outage = () => false;
+
+      yield* enqueueErasure;
+      const erased = yield* runErasureOnce();
+
+      expect(erased.erasedWorkspaces).toBe(1);
+      expect(state.otherSubscriptions[0]?.status).toBe("canceled");
+      expect(state.refundedPayments).toEqual(["pi_in_1"]);
     }).pipe(Effect.provide(layer), StripeRetry.none);
   });
 

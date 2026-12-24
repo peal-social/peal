@@ -914,13 +914,6 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           return { ...state, oauthApps: next };
         }),
 
-      deleteStripeEvent: (eventId) =>
-        Ref.update(stateRef, (state) => {
-          const next = new Set(state.stripeEvents);
-          next.delete(eventId);
-          return { ...state, stripeEvents: next };
-        }),
-
       deleteUserData: (userId) =>
         Ref.modify(stateRef, (state) => {
           const { deletedMemberships, nextState, revokedApiKeys } = removeUserFromMemoryState(
@@ -1205,6 +1198,9 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
       getWorkspaceBilling: (workspaceId) =>
         Ref.get(stateRef).pipe(Effect.map((state) => billingSnapshotOf(state, workspaceId))),
 
+      hasStripeEvent: (eventId) =>
+        Ref.get(stateRef).pipe(Effect.map((state) => state.stripeEvents.has(eventId))),
+
       isBehindVersion: (mark) => Effect.sync(() => isBehindVersion(mark)),
 
       listActiveWebhookEndpoints: (workspaceId, eventType) =>
@@ -1380,17 +1376,11 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           developerLogs: [redactDeveloperLogUrls(log), ...state.developerLogs].slice(0, 500),
         })),
 
-      recordStripeEventIfNew: (eventId) =>
-        Ref.modify(stateRef, (state) => {
-          if (state.stripeEvents.has(eventId)) {
-            return [false, state] as const;
-          }
-
-          const next = new Set(state.stripeEvents);
-          next.add(eventId);
-
-          return [true, { ...state, stripeEvents: next }] as const;
-        }),
+      recordStripeEvent: (eventId) =>
+        Ref.update(stateRef, (state) => ({
+          ...state,
+          stripeEvents: new Set(state.stripeEvents).add(eventId),
+        })),
 
       recordTokenAlertIfNew: ({ accountRefId, alertKey, cooldownMs, workspaceId }) =>
         Effect.gen(function* () {

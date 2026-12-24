@@ -475,28 +475,47 @@ export const processStripeWebhook = (input: {
       Effect.catch(() => failStripeWebhook(400, "payload", "Malformed Stripe event JSON payload")),
     );
 
-    // Atomic Stripe event.id deduplication so duplicate deliveries never double-reset or double-log.
-    const isNewEvent = yield* store
-      .recordStripeEventIfNew(event.id)
-      .pipe(
-        Effect.catch((err) =>
-          failStripeWebhook(
-            500,
-            "dedupe",
-            `Failed to record Stripe event deduplication lock: ${err.reason}`,
-          ),
-        ),
-      );
+    /**
+     * Skips an event that was processed before, and records this one only once it is processed. When
+     * the work is cut off, even by the end of the process, Stripe sends the event again and the work
+     * is done then. Run it under the workspace lock, so two deliveries of an event wait for each other.
+     */
+    const processOnce = <E, R>(
+      process: Effect.Effect<StripeWebhookOutcome, E, R>,
+    ): Effect.Effect<StripeWebhookOutcome, E | StripeWebhookError, R> =>
+      Effect.gen(function* () {
+        const isProcessed = yield* store
+          .hasStripeEvent(event.id)
+          .pipe(
+            Effect.catch((err) =>
+              failStripeWebhook(500, "dedupe", `Failed to look up the Stripe event: ${err.reason}`),
+            ),
+          );
+        if (isProcessed) {
+          return {
+            deduplicated: true,
+            eventId: event.id,
+            eventType: event.type,
+            handled: false,
+            workspaceId: extractWorkspaceId(event.data.object),
+          };
+        }
 
-    if (!isNewEvent) {
-      return {
-        deduplicated: true,
-        eventId: event.id,
-        eventType: event.type,
-        handled: false,
-        workspaceId: extractWorkspaceId(event.data.object),
-      };
-    }
+        const outcome = yield* process;
+        yield* store
+          .recordStripeEvent(event.id)
+          .pipe(
+            Effect.catch((err) =>
+              failStripeWebhook(
+                500,
+                "dedupe",
+                `Failed to record the processed Stripe event: ${err.reason}`,
+              ),
+            ),
+          );
+
+        return outcome;
+      });
 
     const isAlertEvent = STRIPE_ALERT_EVENT_TYPES.has(event.type);
 
@@ -525,27 +544,21 @@ export const processStripeWebhook = (input: {
         ),
       );
 
-    const processEventBody = Effect.gen(function* () {
+    const processEvent = Effect.gen(function* () {
       const obj = event.data.object;
       const workspaceIdRaw = extractWorkspaceId(obj);
 
       if (workspaceIdRaw === null) {
-        if (isAlertEvent) {
-          yield* recordAlertSignal(null, obj);
-          return {
-            eventId: event.id,
-            eventType: event.type,
-            handled: true,
-            workspaceId: null,
-          };
-        }
-
-        return {
-          eventId: event.id,
-          eventType: event.type,
-          handled: false,
-          workspaceId: null,
-        };
+        return yield* processOnce(
+          (isAlertEvent ? recordAlertSignal(null, obj) : Effect.void).pipe(
+            Effect.as({
+              eventId: event.id,
+              eventType: event.type,
+              handled: isAlertEvent,
+              workspaceId: null,
+            }),
+          ),
+        );
       }
 
       const workspaceId = WorkspaceId.make(workspaceIdRaw);
@@ -596,9 +609,7 @@ export const processStripeWebhook = (input: {
             call: NonNullable<typeof callStripe>,
             subscriptionId: string,
           ) =>
-            call(
-              undoExtraStripeSubscription({ referenceId: event.id, subscriptionId, workspaceId }),
-            ).pipe(
+            call(undoExtraStripeSubscription({ subscriptionId, workspaceId })).pipe(
               Effect.catch((err) =>
                 failStripeWebhook(
                   500,
@@ -1030,11 +1041,16 @@ export const processStripeWebhook = (input: {
               const entitlements = yield* peal.WorkspaceEntitlements.get(workspaceId, {
                 headers,
               }).pipe(Effect.orElseSucceed(() => null));
+              // When this event was cut off, the account can have the plan while the row does not.
+              const lowestRank = Math.min(
+                paidTierRank(existingBilling.tier),
+                paidTierRank(entitlements?.tier ?? existingBilling.tier),
+              );
               if (
                 liveSub !== null &&
                 paidTier !== null &&
                 !isUnpaidOrInactiveSubscriptionStatus(nonEmpty(liveSub.status)) &&
-                paidTierRank(paidTier) > paidTierRank(entitlements?.tier ?? existingBilling.tier) &&
+                paidTierRank(paidTier) > lowestRank &&
                 (yield* isPlanPaid(callStripe, stripeSubscriptionId))
               ) {
                 const isStored = yield* changePlan({
@@ -1214,13 +1230,9 @@ export const processStripeWebhook = (input: {
             handled,
             workspaceId,
           };
-        }),
+        }).pipe(processOnce),
       );
     });
 
-    // Release event.id deduplication lock on ANY non-success exit (typed failure, defect, or
-    // fiber interruption) so Stripe retries are never permanently swallowed after transient crashes.
-    return yield* processEventBody.pipe(
-      Effect.onError(() => store.deleteStripeEvent(event.id).pipe(Effect.ignore)),
-    );
+    return yield* processEvent;
   });

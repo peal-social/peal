@@ -90,14 +90,17 @@ const listRefundTotals = (
     Effect.orElseSucceed(() => ({ refundedCents: target.amountPaid, refundIds: [] })),
   );
 
-type RefundReason = "extra_subscription" | "withdrawal";
-
-interface RefundInput {
-  readonly reason: RefundReason;
-  readonly referenceId: string;
+interface RefundedSubscription {
   readonly subscriptionId: string;
   readonly workspaceId: string;
 }
+
+type RefundInput = RefundedSubscription &
+  (
+    | { readonly reason: "extra_subscription" }
+    /** `referenceId` names the withdrawal, and stays the same when it is tried again. */
+    | { readonly reason: "withdrawal"; readonly referenceId: string }
+  );
 
 const REFUND_LABELS = {
   extra_subscription: { key: "extra", metadata: "extra_subscription", reason: "duplicate" },
@@ -122,6 +125,10 @@ const listPaymentsToRefund = (
     ),
   );
 
+/**
+ * Refunds a payment once. Several webhooks and an erasure can refund the same one, and Stripe refuses
+ * an idempotency key it has seen with another body. So the body holds nothing about who asks.
+ */
 const refundPayment = (
   input: RefundInput,
   target: RefundTarget,
@@ -133,7 +140,7 @@ const refundPayment = (
     idempotencyKey: `${key}:${input.workspaceId}:${input.subscriptionId}:${target.ref}`,
     metadata: {
       reason: metadata,
-      referenceId: input.referenceId,
+      ...(input.reason === "withdrawal" ? { referenceId: input.referenceId } : {}),
       workspaceId: input.workspaceId,
     },
     reason,
@@ -206,7 +213,7 @@ export const undoStripeSubscription = (
  * a payment that was still running can arrive after that.
  */
 export const undoExtraStripeSubscription = (
-  input: Omit<RefundInput, "reason">,
+  input: RefundedSubscription,
 ): Effect.Effect<void, StripeOpError, StripeOpContext> =>
   Effect.gen(function* () {
     const { subscriptionId, workspaceId } = input;

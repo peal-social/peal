@@ -981,16 +981,11 @@ export const OperationalStorePostgres: Layer.Layer<
       `,
     });
 
-    const insertStripeEventQuery = SqlSchema.findAll({
+    const findStripeEventQuery = SqlSchema.findAll({
       Request: Schema.String,
       Result: EventIdRowSchema,
       execute: (eventId) =>
-        sql`
-          INSERT INTO peal_stripe_events (event_id)
-          VALUES (${eventId})
-          ON CONFLICT (event_id) DO NOTHING
-          RETURNING event_id
-        `,
+        sql`SELECT event_id FROM peal_stripe_events WHERE event_id = ${eventId}`,
     });
 
     const upsertTokenAlertQuery = SqlSchema.findAll({
@@ -2040,12 +2035,6 @@ export const OperationalStorePostgres: Layer.Layer<
           Effect.mapError(mapSqlError),
         ),
 
-      deleteStripeEvent: (eventId) =>
-        sql`DELETE FROM peal_stripe_events WHERE event_id = ${eventId}`.pipe(
-          Effect.asVoid,
-          Effect.mapError(mapSqlError),
-        ),
-
       deleteUserData: (userId) =>
         sql
           .withTransaction(
@@ -2377,6 +2366,14 @@ export const OperationalStorePostgres: Layer.Layer<
           }),
         ),
 
+      hasStripeEvent: (eventId) =>
+        findStripeEventQuery(eventId).pipe(
+          Effect.mapBoth({
+            onFailure: mapSqlError,
+            onSuccess: (rows) => rows.length > 0,
+          }),
+        ),
+
       isBehindVersion: (mark) =>
         syncMarkAheadQuery({
           allowSameVersion: mark.allowSameVersion ?? false,
@@ -2648,13 +2645,12 @@ export const OperationalStorePostgres: Layer.Layer<
         `.pipe(Effect.asVoid, Effect.mapError(mapSqlError));
       },
 
-      recordStripeEventIfNew: (eventId) =>
-        insertStripeEventQuery(eventId).pipe(
-          Effect.mapBoth({
-            onFailure: mapSqlError,
-            onSuccess: (rows) => rows.length > 0,
-          }),
-        ),
+      recordStripeEvent: (eventId) =>
+        sql`
+          INSERT INTO peal_stripe_events (event_id)
+          VALUES (${eventId})
+          ON CONFLICT (event_id) DO NOTHING
+        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
 
       recordTokenAlertIfNew: ({ accountRefId, alertKey, cooldownMs, workspaceId }) =>
         upsertTokenAlertQuery({ accountRefId, alertKey, cooldownMs, workspaceId }).pipe(

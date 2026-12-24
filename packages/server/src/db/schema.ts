@@ -235,7 +235,7 @@ export const pealMailAllowances = pgTable(
   (table) => [primaryKey({ columns: [table.allowanceKey, table.dayStart] })],
 );
 
-/** Deduplication log of processed Stripe webhook `event.id`s. */
+/** The Stripe webhook events that were processed to their end, so a repeated one is skipped. */
 export const pealStripeEvents = pgTable("peal_stripe_events", {
   eventId: text("event_id").primaryKey(),
   processedAt: timestamp("processed_at", { withTimezone: true }).defaultNow().notNull(),

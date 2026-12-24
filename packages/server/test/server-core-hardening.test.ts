@@ -1776,7 +1776,7 @@ describe("StripeWebhook hardening (payment_method.detached, upsert propagation, 
           expect(Exit.isFailure(upsertFailExit)).toBe(true);
           failUpsertBilling = false;
 
-          // 5. Fiber interruption mid-webhook releases peal_stripe_events so retry succeeds!
+          // 5. Fiber interruption mid-webhook records nothing in peal_stripe_events so retry succeeds!
           pauseUpsertEntered = yield* Deferred.make<void>();
           pauseUpsertGate = yield* Deferred.make<void>();
           const interruptPayload = {

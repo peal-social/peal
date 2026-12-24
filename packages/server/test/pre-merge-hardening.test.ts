@@ -2256,8 +2256,8 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(mcpTrailing.status).toBe(401);
           expect(mcpTrailing.headers.get("www-authenticate")).toContain("resource_metadata=");
 
-          // 9. Bug #12: Stripe webhook failure releases event.id dedupe lock so retry succeeds!
-          // Trigger 500 on a closed billing workspace, then verify deleteStripeEvent released lock
+          // 9. Bug #12: a failed Stripe webhook is not recorded as processed, so a retry succeeds!
+          // Trigger 500 on a closed billing workspace, then verify the event is not recorded
           const closedWs = WorkspaceId.make("ws_stripe_retry_1");
           const closedOwner = UserId.make("usr_stripe_retry_owner");
           yield* auth.registerSession({
@@ -2307,9 +2307,9 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             processStripeWebhook({ rawBody: failPayload, signatureHeader: failSig }),
           );
           expect(Exit.isFailure(firstStripeExit)).toBe(true);
-          // Lock MUST have been deleted so a second delivery is NOT falsely deduplicated!
-          const isNewAfterFail = yield* store.recordStripeEventIfNew("evt_retry_unlock_1");
-          expect(isNewAfterFail).toBe(true);
+          // It MUST NOT be recorded, or a second delivery is falsely deduplicated!
+          const isProcessedAfterFail = yield* store.hasStripeEvent("evt_retry_unlock_1");
+          expect(isProcessedAfterFail).toBe(false);
         }).pipe(Effect.provide(sharedLayer));
       }),
   );

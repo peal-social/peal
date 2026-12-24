@@ -134,7 +134,6 @@ const cancelWorkspaceStripeBilling = (
         paid === null || paid.id === billing.stripeSubscriptionId
           ? Effect.void
           : undoExtraStripeSubscription({
-              referenceId: workspaceId,
               subscriptionId: paid.id,
               workspaceId,
             }),
