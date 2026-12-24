@@ -191,7 +191,6 @@ export const undoStripeSubscription = (
   Effect.gen(function* () {
     const { customerId, subscribedAt, subscriptionId } = input;
     const refund = yield* refundPayments(input);
-    // The end of a subscription charges what is left, so nothing may be left by then.
     if (customerId !== null) {
       yield* dropStripeBalance({ customerId, subscribedAt, subscriptionId });
     }

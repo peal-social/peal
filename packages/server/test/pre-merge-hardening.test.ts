@@ -901,7 +901,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(openApiText).not.toContain('"security": []');
           expect(openApiText).toContain('"identifier":"Apache-2.0"');
 
-          // 7. Atomic Workspace Bootstrap + Plan Entitlement Gate + Stripe Checkout & Portal
+          // 7. Atomic Workspace Bootstrap + Connect Link on Free + Stripe Checkout & Portal
           const bootRes = yield* req("/api/workspaces/bootstrap", {
             body: JSON.stringify({
               name: "Hardened Corp",
@@ -923,17 +923,17 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             { headers: Headers.fromInput({ authorization: "Bearer hard_person_a" }) },
           );
 
-          // Free tier blocked from creating Client Connect Links (403)
+          // The Free plan includes Client Connect Links
           const freeConnectLink = yield* req(`/api/workspaces/${wsA}/connect-links`, {
             body: JSON.stringify({
               allowedAdNetworks: ["meta"],
               allowedPlatforms: ["linkedin"],
-              label: "Free Tier Blocked",
+              label: "Client on Free",
             }),
             headers: { authorization: "Bearer hard_owner_a", "content-type": "application/json" },
             method: "POST",
           });
-          expect(freeConnectLink.status).toBe(403);
+          expect(freeConnectLink.status).toBe(201);
 
           // Stripe Checkout blocks open redirects and creates real Checkout session
           const openRedirectCheckout = yield* req(`/api/billing/${wsA}/checkout`, {
@@ -958,7 +958,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           )(checkoutRaw);
           expect(checkoutBody.sessionId).toBe("cs_test_123");
 
-          // Activate agency via signed Stripe webhook -> unlocks Portal & Connect Links!
+          // Activate agency via signed Stripe webhook -> unlocks Portal!
           const nowSec = Math.floor((yield* Clock.currentTimeMillis) / 1000);
           const agencyPayload = JSON.stringify({
             data: {
@@ -1989,14 +1989,14 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(verifyDomBody.txtHost).toBe("_peal-sso-verify.reg-corp.example");
 
           // 6. Bug #7: ConnectLink maxUses=1 blocks 2nd OAuth callback; LinkedIn URN & IG Business Account resolution
-          // Upgrade wsId to agency so clientConnectLinksIncluded = true
+          // Every plan has connect links, Free included
           const sysHeaders = yield* auth.internalSystemHeaders("reg-test");
           yield* store.upsertWorkspaceBilling({
             billingEnabled: true,
             byoXAppConfigured: false,
             stripeCustomerId: "cus_reg_1",
             stripeSubscriptionId: "sub_reg_1",
-            tier: "agency",
+            tier: "free",
             workspaceId: wsId,
           });
           const clCreate = yield* req(`/api/workspaces/${wsId}/connect-links`, {

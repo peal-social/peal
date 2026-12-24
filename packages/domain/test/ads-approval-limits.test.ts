@@ -500,7 +500,7 @@ describe("writes that are no longer allowed", () => {
     }).pipe(Effect.provide(world.layer));
   });
 
-  it.effect("a workspace without ad writes in its plan can't approve or roll back", () => {
+  it.effect("an owner on the Free plan can approve and roll back", () => {
     const world = makeAdsWorld({ camp_1: { active: true, dailyBudgetCents: 10_000 } });
 
     return Effect.gen(function* () {
@@ -524,9 +524,9 @@ describe("writes that are no longer allowed", () => {
         actor: ownerOnFreePlan,
         seenDailyBudgetCents: 13_000,
       });
-      expect(approval5).toBe("Forbidden");
+      expect(approval5).toBeNull();
       const rolledBack6 = yield* world.rollback(done.proposalId, ownerOnFreePlan);
-      expect(rolledBack6).toBe("Forbidden");
+      expect(rolledBack6).toBeNull();
     }).pipe(Effect.provide(world.layer));
   });
 

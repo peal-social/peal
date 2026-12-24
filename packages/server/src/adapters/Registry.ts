@@ -1,7 +1,6 @@
 import { AdExecutionError, AdExecutor, PublishDispatchFailed } from "@peal/domain";
 import type { AdNetwork } from "@peal/shared/Ads";
 import type { SocialPlatform } from "@peal/shared/Platforms";
-import { entitlementsFor } from "@peal/shared/Pricing";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
@@ -12,7 +11,6 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { ServerConfig } from "../config/ServerConfig.ts";
-import { OperationalStore } from "../db/OperationalStore.ts";
 import { PublicHttp, tracedByHost } from "../outbound/PublicHttp.ts";
 import type { AdAdapterError } from "./ads/AdAdapter.ts";
 import {
@@ -177,37 +175,9 @@ export const AdExecutorLive = AdExecutor.toLayer(
   Effect.gen(function* () {
     const registry = yield* AdAdapterRegistry;
     const credentialsStore = yield* AdCredentialStore;
-    const store = yield* OperationalStore;
-    const config = yield* ServerConfig;
-
-    /** A plan can change between an owner's click and the write, so ask right before writing. */
-    const requireAdWritesInPlan = (workspaceId: string) =>
-      store.getWorkspaceBilling(workspaceId).pipe(
-        Effect.mapError(
-          () =>
-            new AdExecutionError({
-              nothingWritten: true,
-              reason: "Could not check the workspace plan. Nothing was sent.",
-            }),
-        ),
-        Effect.flatMap((billing) => {
-          const billingEnabled = billing?.billingEnabled ?? config.billingEnabled;
-          const tier = billing?.tier ?? (billingEnabled ? "free" : "selfHosted");
-
-          return entitlementsFor(tier, billingEnabled).adsWriteApprovalEnabled
-            ? Effect.void
-            : Effect.fail(
-                new AdExecutionError({
-                  nothingWritten: true,
-                  reason: "The workspace plan no longer includes ad changes.",
-                }),
-              );
-        }),
-      );
 
     return {
       applyAndVerify: Effect.fn(function* (args) {
-        yield* requireAdWritesInPlan(args.workspaceId);
         const credentials = yield* credentialsStore.resolve(args.adAccountId, {
           network: args.network,
           workspaceId: args.workspaceId,
@@ -243,7 +213,6 @@ export const AdExecutorLive = AdExecutor.toLayer(
           .readCampaignBudget({ credentials, targetRef: args.targetRef });
       }, Effect.mapError(toExecutionError)),
       rollbackChange: Effect.fn(function* (args) {
-        yield* requireAdWritesInPlan(args.workspaceId);
         const credentials = yield* credentialsStore.resolve(args.adAccountId, {
           network: args.network,
           workspaceId: args.workspaceId,

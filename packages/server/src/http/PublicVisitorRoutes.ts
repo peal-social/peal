@@ -683,7 +683,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
       ),
     );
 
-    // 3. Owner creates a Client Connect Link (plan-gated!) + durable hashed capability token
+    // 3. Owner creates a Client Connect Link + durable hashed capability token
     yield* router.add("POST", "/api/workspaces/:workspaceId/connect-links", (request) =>
       Effect.gen(function* () {
         const params = yield* HttpRouter.params;

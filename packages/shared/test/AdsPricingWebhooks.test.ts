@@ -111,16 +111,13 @@ describe("Flat USD pricing and role permissions", () => {
   it("enforces $0 / $29 / $49 / $99 flat USD tiers and unlimited self-hosted mode", () => {
     expect(planRateCard.free.monthlyPriceUsdCents).toBe(0);
     expect(planRateCard.free.maxSocialAccounts).toBe(3);
-    expect(planRateCard.free.adsWriteApprovalEnabled).toBe(false);
 
     expect(planRateCard.pro.monthlyPriceUsdCents).toBe(2900);
     expect(planRateCard.pro.maxSocialAccounts).toBe(10);
-    expect(planRateCard.pro.adsWriteApprovalEnabled).toBe(true);
 
     expect(planRateCard.agency.monthlyPriceUsdCents).toBe(4900);
     expect(planRateCard.agency.maxSocialAccounts).toBe(30);
     expect(Object.values(planRateCard).every((plan) => plan.unlimitedWeeklyReviewLinks)).toBe(true);
-    expect(planRateCard.agency.clientConnectLinksIncluded).toBe(true);
 
     expect(planRateCard.scale.monthlyPriceUsdCents).toBe(9900);
     expect(planRateCard.scale.includedSocialAccounts).toBe(100);
@@ -130,8 +127,24 @@ describe("Flat USD pricing and role permissions", () => {
 
     expect(selfHosted.tier).toBe("selfHosted");
     expect(selfHosted.maxSocialAccounts).toBeNull();
-    expect(selfHosted.adsWriteApprovalEnabled).toBe(true);
     expect(xApiCostCents.linkPost).toBe(20);
+  });
+
+  it("sells plans that differ only by price, accounts and X posts", () => {
+    const differences = Object.keys(planRateCard.free).filter(
+      (key) =>
+        new Set(Object.values(planRateCard).map((plan) => JSON.stringify({ ...plan }[key]))).size >
+        1,
+    );
+
+    expect(differences.toSorted()).toEqual([
+      "extraSocialAccountUsdCents",
+      "includedMonthlyStandardXPosts",
+      "includedSocialAccounts",
+      "maxSocialAccounts",
+      "monthlyPriceUsdCents",
+      "tier",
+    ]);
   });
 
   it("charges $1 for each Scale account past 100 and nothing extra on other plans", () => {

@@ -1095,36 +1095,13 @@ describe("Ads Change Sheet & Analytics separation", () => {
           }),
         ),
         Story.replied({ adAccountId }),
-        // Free-tier plan blocks enabling ad writes
+        // Every plan allows writes, Free included: $50/day cap, $1,500/month ceiling
         Story.provide(
           CurrentActor,
           humanMember(wsId, ownerId, "owner", false, {
-            entitlements: {
-              activeSocialAccountCount: 0,
-              adsWriteApprovalEnabled: false,
-              clientConnectLinksIncluded: false,
-              maxSocialAccounts: 3,
-            },
+            entitlements: { activeSocialAccountCount: 0, maxSocialAccounts: 3 },
+            remainingDaysInMonth: 20,
           }),
-        ),
-        Story.when(
-          new ConfigureAdAccountWrites({
-            adAccountId,
-            dailyBudgetCapCents: 5000,
-            enableWrites: true,
-            monthlySpendCeilingCents: 150_000,
-            workspaceId: wsId,
-          }),
-        ),
-        Story.rejected(
-          new Forbidden({
-            reason: "Ad write approvals require the Pro plan or higher (or self-hosted mode).",
-          }),
-        ),
-        // Pro plan allows configuring writes: $50/day cap, $1,500/month ceiling (20 server-computed days remaining)
-        Story.provide(
-          CurrentActor,
-          humanMember(wsId, ownerId, "owner", false, { remainingDaysInMonth: 20 }),
         ),
         Story.when(
           new ConfigureAdAccountWrites({

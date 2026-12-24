@@ -1713,10 +1713,9 @@ export const WorkspaceBillingSettingsView = <M>(
                 accountAllowanceFeature(tier),
                 xAllowanceFeature(ent.includedMonthlyStandardXPosts),
                 "Unlimited team seats",
-                ent.clientConnectLinksIncluded
-                  ? "Client Connect & Review links"
-                  : "MCP, CLI & SDK included",
-                ent.adsWriteApprovalEnabled ? "Ads Approvals" : "Ads read-only",
+                "Client Connect & Review links",
+                "Ads Approvals",
+                "MCP, CLI & SDK included",
               ];
 
               return h.div
@@ -1767,7 +1766,8 @@ export const WorkspaceBillingSettingsView = <M>(
             }),
           ),
         ],
-        description: "Change plan at any time.",
+        description:
+          "Every plan has every feature. Pick one for its accounts and X posts, and change at any time.",
         fullWidth: true,
         key: "billing-tiers-card",
         title: "Plans",

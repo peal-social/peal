@@ -23,8 +23,6 @@ export const XBillingMode = Schema.Literals([
 export type XBillingMode = typeof XBillingMode.Type;
 
 export interface PlanEntitlements {
-  readonly adsWriteApprovalEnabled: boolean;
-  readonly clientConnectLinksIncluded: boolean;
   /** Monthly price of each account past `includedSocialAccounts`; `null` when the plan sells none. */
   readonly extraSocialAccountUsdCents: number | null;
   readonly includedMonthlyStandardXPosts: number | null;
@@ -57,11 +55,12 @@ export const scaleAccountPricing = {
   includedSocialAccounts: 100,
 } as const;
 
-/** Canonical USD pricing table (`$0 / $29 / $49 / $99` + `$0` AGPL self-hosted). */
+/**
+ * Canonical USD pricing table (`$0 / $29 / $49 / $99` + `$0` AGPL self-hosted). Plans differ only by
+ * price, connected accounts and X posts: every feature is on every plan.
+ */
 export const planRateCard: Readonly<Record<PlanTier, PlanEntitlements>> = {
   agency: {
-    adsWriteApprovalEnabled: true,
-    clientConnectLinksIncluded: true,
     extraSocialAccountUsdCents: null,
     includedMonthlyStandardXPosts: 500,
     includedSocialAccounts: 30,
@@ -72,8 +71,6 @@ export const planRateCard: Readonly<Record<PlanTier, PlanEntitlements>> = {
     unlimitedWeeklyReviewLinks: true,
   },
   free: {
-    adsWriteApprovalEnabled: false,
-    clientConnectLinksIncluded: false,
     extraSocialAccountUsdCents: null,
     includedMonthlyStandardXPosts: 0,
     includedSocialAccounts: 3,
@@ -84,8 +81,6 @@ export const planRateCard: Readonly<Record<PlanTier, PlanEntitlements>> = {
     unlimitedWeeklyReviewLinks: true,
   },
   pro: {
-    adsWriteApprovalEnabled: true,
-    clientConnectLinksIncluded: false,
     extraSocialAccountUsdCents: null,
     includedMonthlyStandardXPosts: 200,
     includedSocialAccounts: 10,
@@ -96,8 +91,6 @@ export const planRateCard: Readonly<Record<PlanTier, PlanEntitlements>> = {
     unlimitedWeeklyReviewLinks: true,
   },
   scale: {
-    adsWriteApprovalEnabled: true,
-    clientConnectLinksIncluded: true,
     extraSocialAccountUsdCents: scaleAccountPricing.extraSocialAccountUsdCents,
     includedMonthlyStandardXPosts: 1000,
     includedSocialAccounts: scaleAccountPricing.includedSocialAccounts,
@@ -108,8 +101,6 @@ export const planRateCard: Readonly<Record<PlanTier, PlanEntitlements>> = {
     unlimitedWeeklyReviewLinks: true,
   },
   selfHosted: {
-    adsWriteApprovalEnabled: true,
-    clientConnectLinksIncluded: true,
     extraSocialAccountUsdCents: null,
     includedMonthlyStandardXPosts: null,
     includedSocialAccounts: null,

@@ -32,7 +32,6 @@ import {
   isStripeAlreadyGoneError,
   isTerminalSubscriptionStatus,
   readStripeInvoiceStanding,
-  settleStripeBalance,
 } from "./StripeSettlement.ts";
 
 export const stripeWebhookAlertsCounter = Metric.counter("peal.billing.webhook_alerts", {
@@ -669,8 +668,8 @@ export const processStripeWebhook = (input: {
 
           const headers = yield* auth.internalSystemHeaders("stripe-webhook");
 
-          // The final invoice of an erased workspace is reported after its data is gone. Recording
-          // that event would store new rows for a workspace that must stay erased.
+          // Stripe can report an invoice of an erased workspace after its data is gone. Recording that
+          // event would store new rows for a workspace that must stay erased.
           if ((isAlertEvent || event.type === "invoice.paid") && existingBilling === null) {
             const isErased = yield* peal.WorkspaceEntitlements.get(workspaceId, { headers }).pipe(
               Effect.map((view) => view === null || view.closed),
@@ -984,25 +983,6 @@ export const processStripeWebhook = (input: {
                 handled: false,
                 workspaceId,
               };
-            }
-
-            // No later invoice will pick up the extra Scale accounts billed since the last one.
-            if (effectiveCustomerId !== null && callStripe !== null) {
-              yield* callStripe(
-                settleStripeBalance({
-                  customerId: effectiveCustomerId,
-                  endedSubscription: null,
-                  workspaceId,
-                }),
-              ).pipe(
-                Effect.catch((err) =>
-                  failStripeWebhook(
-                    500,
-                    "stripe_fetch",
-                    `Failed to settle the ended Stripe subscription: ${String(err)}`,
-                  ),
-                ),
-              );
             }
 
             syncedTier = config.billingEnabled ? "free" : "selfHosted";
