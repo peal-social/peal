@@ -1243,6 +1243,7 @@ const rollbackAdCredentialAndRevokeIfNeeded = (input: {
   readonly accessToken: string;
   readonly config: ServerConfig["Service"];
   readonly connected: ConnectedToken;
+  readonly errorCode: string;
   readonly network: AdNetwork;
   readonly publicHttp: PublicHttp["Service"];
   readonly store: OperationalStore["Service"];
@@ -1260,7 +1261,7 @@ const rollbackAdCredentialAndRevokeIfNeeded = (input: {
       });
     }
     yield* recordOAuthFailure({
-      errorCode: "connect_failed",
+      errorCode: input.errorCode,
       kind: "ad",
       provider: input.network,
     });
@@ -2945,10 +2946,15 @@ export const OAuthConnectRoutes = HttpRouter.use(
               .pipe(Effect.result);
 
             if (Result.isFailure(connectOutcome)) {
+              const errorCode =
+                connectOutcome.failure._tag === "WorkspaceListFull"
+                  ? "ad_account_limit_reached"
+                  : "connect_failed";
               yield* rollbackAdCredentialAndRevokeIfNeeded({
                 accessToken,
                 config,
                 connected,
+                errorCode,
                 network,
                 publicHttp,
                 store,
@@ -2958,9 +2964,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
               return yield* Effect.fail(
                 respond(
                   HttpServerResponse.redirect(
-                    appendRedirectQuery(oauthState.redirectAfter, {
-                      oauth_error: "connect_failed",
-                    }),
+                    appendRedirectQuery(oauthState.redirectAfter, { oauth_error: errorCode }),
                     { status: 302 },
                   ),
                 ),

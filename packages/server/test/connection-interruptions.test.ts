@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Forbidden } from "@peal/domain";
+import { Forbidden, WorkspaceListFull } from "@peal/domain";
 import { WorkspaceId } from "@peal/shared/Ids";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
@@ -326,69 +326,79 @@ describe("undoing a connection that failed", () => {
     ),
   );
 
-  it.live("revokes the token of a new TikTok ad account that nobody else connected", () =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const workspaceId = WorkspaceId.make("ws_undo_tiktok");
-        const revoked: string[] = [];
-        const { req, runtime, sharedLayer } = yield* makeConnectionHarness({
-          config: {
-            tiktokAdsAppId: Option.some("tt_undo_app"),
-            tiktokAdsAppSecret: Option.some(Redacted.make("tt_undo_secret")),
-          },
-          onOutbound: (request) => {
-            const { pathname } = new URL(request.url);
-            if (pathname.endsWith("/oauth2/access_token/")) {
-              return jsonReply({
-                code: 0,
-                data: { access_token: "tt_undo_token", advertiser_ids: ["7001"] },
-              });
-            }
-            if (pathname.endsWith("/oauth2/revoke_token/")) {
-              revoked.push(request.headers["access-token"] ?? "");
+  for (const { code, failure } of [
+    { code: "connect_failed", failure: new Forbidden({ reason: "synthetic failure" }) },
+    {
+      code: "ad_account_limit_reached",
+      failure: new WorkspaceListFull({ reason: "synthetic failure" }),
+    },
+  ]) {
+    it.live(
+      `revokes the token of a new TikTok ad account that nobody else connected: ${code}`,
+      () =>
+        Effect.scoped(
+          Effect.gen(function* () {
+            const workspaceId = WorkspaceId.make("ws_undo_tiktok");
+            const revoked: string[] = [];
+            const { req, runtime, sharedLayer } = yield* makeConnectionHarness({
+              config: {
+                tiktokAdsAppId: Option.some("tt_undo_app"),
+                tiktokAdsAppSecret: Option.some(Redacted.make("tt_undo_secret")),
+              },
+              onOutbound: (request) => {
+                const { pathname } = new URL(request.url);
+                if (pathname.endsWith("/oauth2/access_token/")) {
+                  return jsonReply({
+                    code: 0,
+                    data: { access_token: "tt_undo_token", advertiser_ids: ["7001"] },
+                  });
+                }
+                if (pathname.endsWith("/oauth2/revoke_token/")) {
+                  revoked.push(request.headers["access-token"] ?? "");
 
-              return jsonReply({ code: 0 });
-            }
+                  return jsonReply({ code: 0 });
+                }
 
-            return jsonReply({
-              code: 0,
-              data: { list: [{ advertiser_id: "7001", currency: "USD", name: "Northstar" }] },
+                return jsonReply({
+                  code: 0,
+                  data: { list: [{ advertiser_id: "7001", currency: "USD", name: "Northstar" }] },
+                });
+              },
+              wrapPeal: (base) => ({
+                ...base,
+                ConnectAdAccount: () => Effect.fail(failure),
+              }),
             });
-          },
-          wrapPeal: (base) => ({
-            ...base,
-            ConnectAdAccount: () => Effect.fail(new Forbidden({ reason: "synthetic failure" })),
+
+            yield* Effect.gen(function* () {
+              const store = yield* OperationalStore;
+              const { ownerHeaders } = yield* seedConnectionWorkspace({
+                prefix: "undotiktok",
+                workspaceId,
+              });
+              yield* runtime.control.drain;
+              const started = yield* startOAuthFlow(
+                req,
+                `/api/oauth/${workspaceId}/ads/tiktok/start`,
+                ownerHeaders,
+              );
+              const query = yield* finishOAuthFlow(
+                req,
+                {
+                  callbackPath: "/api/oauth/ads/tiktok/callback",
+                  code: "unused",
+                  query: { auth_code: "undo" },
+                },
+                started,
+              );
+
+              expect(query.get("oauth_error")).toBe(code);
+              const connected = yield* store.countWorkspaceTokens(workspaceId, "ad");
+              expect(connected).toBe(0);
+              expect(revoked).toEqual(["tt_undo_token"]);
+            }).pipe(Effect.provide(sharedLayer));
           }),
-        });
-
-        yield* Effect.gen(function* () {
-          const store = yield* OperationalStore;
-          const { ownerHeaders } = yield* seedConnectionWorkspace({
-            prefix: "undotiktok",
-            workspaceId,
-          });
-          yield* runtime.control.drain;
-          const started = yield* startOAuthFlow(
-            req,
-            `/api/oauth/${workspaceId}/ads/tiktok/start`,
-            ownerHeaders,
-          );
-          const query = yield* finishOAuthFlow(
-            req,
-            {
-              callbackPath: "/api/oauth/ads/tiktok/callback",
-              code: "unused",
-              query: { auth_code: "undo" },
-            },
-            started,
-          );
-
-          expect(query.get("oauth_error")).toBe("connect_failed");
-          const connected = yield* store.countWorkspaceTokens(workspaceId, "ad");
-          expect(connected).toBe(0);
-          expect(revoked).toEqual(["tt_undo_token"]);
-        }).pipe(Effect.provide(sharedLayer));
-      }),
-    ),
-  );
+        ),
+    );
+  }
 });

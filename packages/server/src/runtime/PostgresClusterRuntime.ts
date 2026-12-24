@@ -28,6 +28,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import type * as Redacted from "effect/Redacted";
@@ -38,11 +39,13 @@ import { SqlClient } from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import { WorkflowEngine } from "effect/workflow";
+import { shortenAdChangeLists } from "./AdChangeLists.ts";
 import {
   domainObjectBelongsToWorkspace,
   eventOwnerRecord,
   needsEventForOwner,
 } from "./DomainObjectOwnership.ts";
+import { isUnkeptInput, UNLOGGED_VIEW_OBJECTS, withRecentSources } from "./ViewStorage.ts";
 
 const MAX_CACHED_INSTANCES = 4096;
 /** Characters of stored text the cached objects keep in memory together: 256 MiB at two bytes each. */
@@ -191,6 +194,8 @@ interface RunningObjectInstance {
 }
 
 interface TxOverlay {
+  /** By log, the last of the rows at its start that this transaction deleted. */
+  readonly goneThrough: Map<string, string>;
   readonly staged: Map<string, string | null>;
 }
 
@@ -242,6 +247,7 @@ type DomainRetentionMode =
   | "cancelled_scheduled"
   | "completed_rewrite"
   | "settled_revision"
+  | "unkept_input"
   | "view_entry";
 
 interface DomainRetentionKind {
@@ -326,6 +332,7 @@ export const listPostgresWorkspaceAnalyticsIds = (
         OR starts_with(object, 'Peal.WorkspaceAdsView')
       )
         AND position('/' IN object) > 0
+        AND key = 'snapshot'
     `,
   });
 
@@ -343,7 +350,8 @@ export const listPostgresWorkspaceAnalyticsIds = (
  * retention windows at or above upstream `@alchemy.run/domain/EffectCluster` defaults
  * (30 days for receipts/decisions, 7 days for policy deliveries, cancelled schedules,
  * completed rewrite receipts, and settled view revision markers). Also deletes the `entry:` rows
- * earlier versions wrote for every change of a view.
+ * earlier versions wrote for every change of a view, and the `in:` and `rev:` rows of the views
+ * that keep no log.
  */
 export const prunePostgresDomainRetentionOnce = (
   sql: SqlClient,
@@ -364,6 +372,7 @@ export const prunePostgresDomainRetentionOnce = (
           "cancelled_scheduled",
           "completed_rewrite",
           "settled_revision",
+          "unkept_input",
           "view_entry",
         ]),
         prefix: Schema.String,
@@ -424,8 +433,14 @@ export const prunePostgresDomainRetentionOnce = (
           `;
         }
 
-        const ofView =
-          req.mode === "view_entry" ? sql`AND object ~ '^Peal\\.\\w+View(V\\d+)?/'` : sql``;
+        const ofView = Match.value(req.mode).pipe(
+          Match.when(
+            "unkept_input",
+            () => sql`AND object ~ ${sql.literal(`'${UNLOGGED_VIEW_OBJECTS}'`)}`,
+          ),
+          Match.when("view_entry", () => sql`AND object ~ '^Peal\\.\\w+View(V\\d+)?/'`),
+          Match.orElse(() => sql``),
+        );
 
         return sql`
           DELETE FROM alchemy_domain_objects
@@ -457,6 +472,9 @@ export const prunePostgresDomainRetentionOnce = (
       // Views emit no events any more (see `Peal`'s views). Each one of these was a copy of a whole
       // view, and nothing reads them.
       { bucket: "viewEntries", mode: "view_entry", prefix: "entry:", windowMs: 0 },
+      // Earlier versions logged every event these views took in. Nothing reads that log any more.
+      { bucket: "viewEntries", mode: "unkept_input", prefix: "in:", windowMs: 0 },
+      { bucket: "viewEntries", mode: "unkept_input", prefix: "rev:", windowMs: 0 },
     ];
 
     const counts = { cancelled: 0, deliveries: 0, receipts: 0, rewrites: 0, viewEntries: 0 };
@@ -495,6 +513,11 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
       const runtimeScope = yield* Scope.Scope;
       const maxCachedLength = yield* MaxCachedLength;
       yield* ObjectHost.migrate(sql);
+      yield* shortenAdChangeLists(sql).pipe(
+        Effect.catch((error) =>
+          Effect.logWarning("Could not shorten the lists of ad changes that are too long", error),
+        ),
+      );
 
       const checkIndexQuery = SqlSchema.findOneOption({
         Request: Schema.String,
@@ -907,14 +930,15 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
                 return;
               }
               const encodedEntries: Array<readonly [string, string]> = [];
-
-              if (isPropertyKeyString(keyOrEntries)) {
-                const encoded = yield* encodeJsonUnknown(value ?? null);
-                encodedEntries.push([keyOrEntries, encoded]);
-              } else {
-                for (const [entryKey, entryValue] of Object.entries(keyOrEntries)) {
-                  const encoded = yield* encodeJsonUnknown(entryValue ?? null);
-                  encodedEntries.push([entryKey, encoded]);
+              const entries: ReadonlyArray<readonly [string, T | undefined]> = isPropertyKeyString(
+                keyOrEntries,
+              )
+                ? [[keyOrEntries, value]]
+                : Object.entries(keyOrEntries);
+              for (const [entryKey, entryValue] of entries) {
+                if (!isUnkeptInput(fullId, entryKey)) {
+                  const kept = withRecentSources(fullId, entryKey, entryValue ?? null);
+                  encodedEntries.push([entryKey, yield* encodeJsonUnknown(kept)]);
                 }
               }
 
@@ -974,6 +998,51 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
           );
         }
 
+        /**
+         * The first `limit` rows of a log's range that this transaction did not delete, with the
+         * deleted ones before them. A transaction that empties a log asks for its first rows again
+         * and again: what it went through already is not read a second time.
+         */
+        const readLog = (log: string, options: ListOptions, limit: number | undefined) =>
+          Effect.gen(function* () {
+            const tx = activeTx;
+            const goneThrough = tx?.goneThrough.get(log);
+            const fromStart =
+              options.prefix === log &&
+              options.start === undefined &&
+              options.startAfter === undefined &&
+              options.reverse !== true;
+            const rows: Array<typeof StorageRowSchema.Type> = [];
+            let readThrough = fromStart ? goneThrough : undefined;
+            let live = 0;
+            while (true) {
+              const after = options.reverse === true ? "end" : "startAfter";
+              const page = yield* loadLogRange(fullId, log, {
+                ...options,
+                ...(limit === undefined ? {} : { limit }),
+                ...(readThrough === undefined ? {} : { [after]: readThrough }),
+              });
+              for (const row of page) {
+                rows.push(row);
+                const gone = tx?.staged.get(row.key) === null;
+                live += gone ? 0 : 1;
+                if (gone && fromStart && live === 0) {
+                  tx.goneThrough.set(log, row.key);
+                }
+              }
+              const last = page.at(-1);
+              if (
+                limit === undefined ||
+                last === undefined ||
+                page.length < limit ||
+                live >= limit
+              ) {
+                return rows;
+              }
+              readThrough = last.key;
+            }
+          });
+
         const list = <T>(options: ListOptions = {}): Effect.Effect<Map<string, T>> =>
           run(
             Effect.gen(function* () {
@@ -982,19 +1051,16 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
                 options.limit === undefined ? undefined : Math.max(0, Math.trunc(options.limit));
               const staged = activeTx?.staged ?? new Map<string, string | null>();
               const matched = new Map<string, string>();
-              const logs = disposed ? [] : logsIn(options);
+              const logs = disposed
+                ? []
+                : logsIn(options).filter((log) => !isUnkeptInput(fullId, log));
               for (const log of logs) {
-                // Rows this transaction already deleted may be among the first ones.
-                const rows = yield* loadLogRange(fullId, log, {
-                  ...options,
-                  ...(limit === undefined ? {} : { limit: limit + staged.size }),
-                });
-                for (const row of rows) {
+                for (const row of yield* readLog(log, options, limit)) {
                   matched.set(row.key, row.value);
                 }
               }
               for (const [key, value] of cache) {
-                if (!isLogKey(key) && isInRange(key, options)) {
+                if (!isLogKey(key) && !isUnkeptInput(fullId, key) && isInRange(key, options)) {
                   matched.set(key, value);
                 }
               }
@@ -1032,7 +1098,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
             Effect.suspend(() => {
               const parentTx = activeTx;
               const overlay = new Map<string, string | null>(parentTx?.staged);
-              activeTx = { staged: overlay };
+              activeTx = { goneThrough: new Map(), staged: overlay };
 
               return Effect.gen(function* () {
                 yield* ensureLoaded;

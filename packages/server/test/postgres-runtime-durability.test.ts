@@ -273,7 +273,12 @@ const makeDomainSqlLayer = (
         const limit = readParamNumber(params, limitParamIndex) ?? 1000;
         const deleted: Array<{ readonly key: string; readonly object: string }> = [];
 
+        const ofObjects = /AND object ~ '([^']+)'/u.exec(normalized)?.[1];
+
         for (const [objectName, kv] of rows) {
+          if (ofObjects !== undefined && !new RegExp(ofObjects, "u").test(objectName)) {
+            continue;
+          }
           for (const [key, row] of Array.from(kv.entries())) {
             if (deleted.length >= limit) {
               break;
@@ -1019,6 +1024,11 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
         });
         viewObj.set("entry:000000000001", { at: now - 1_000, value: '{"state":{}}' });
         viewObj.set("in:000000000001", { at: now - 1_000, value: '{"delivery":{}}' });
+        const adsViewObj = ensureObjectRows(rows, "Peal.WorkspaceAdsView/ws_ret");
+        adsViewObj.set("in:000000000001", { at: now - 1_000, value: '{"delivery":{}}' });
+        adsViewObj.set("rev:AdAccount/ad_ret|000000000001", { at: now - 1_000, value: "{}" });
+        const postsViewObj = ensureObjectRows(rows, "Peal.WorkspacePostsView/ws_ret");
+        postsViewObj.set("in:000000000001", { at: now - 1_000, value: '{"delivery":{}}' });
         viewObj.set("revised:root_busy|src_busy", {
           at: now - DOMAIN_REWRITE_RETENTION_MS - 1_000,
           value: '{"at":1}',
@@ -1035,8 +1045,8 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
         expect(summary.deliveriesPruned).toBe(1);
         expect(summary.cancelledPruned).toBe(1);
         expect(summary.rewritesPruned).toBe(2);
-        expect(summary.viewEntriesPruned).toBe(1);
-        expect(summary.totalPruned).toBe(7);
+        expect(summary.viewEntriesPruned).toBe(4);
+        expect(summary.totalPruned).toBe(10);
 
         expect(postObj.has("receipt:cmd_old")).toBe(false);
         expect(postObj.has("decided:dec_old")).toBe(false);
@@ -1053,7 +1063,10 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
         expect(snapshotObj.has("rw:incomplete_old")).toBe(true);
         expect(activeRewriteObj.has("rw:blocked_old")).toBe(true);
         expect(viewObj.has("entry:000000000001")).toBe(false);
-        expect(viewObj.has("in:000000000001")).toBe(true);
+        // Only the views that list statistics and ad accounts do without a log of what they took in.
+        expect(viewObj.has("in:000000000001")).toBe(false);
+        expect(adsViewObj.size).toBe(0);
+        expect(postsViewObj.has("in:000000000001")).toBe(true);
         expect(viewObj.has("revised:root_recent|src_recent")).toBe(true);
         expect(viewObj.has("revised:root_busy|src_busy")).toBe(true);
         // NULL-timestamp row was stamped with `now` rather than deleted prematurely.

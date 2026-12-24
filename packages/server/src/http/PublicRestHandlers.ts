@@ -88,6 +88,7 @@ import {
   sanitizeFilename,
 } from "../media/MediaStorage.ts";
 import { PublicHttp, validateOutboundUrl } from "../outbound/PublicHttp.ts";
+import { CommittedDomain } from "../runtime/CommittedDomain.ts";
 import { buildCapabilitiesFromConfig, PostHogService } from "../telemetry/PostHogService.ts";
 import { scheduleMediaDeletion } from "../workers/JobIds.ts";
 import { WEBHOOK_MAX_ATTEMPTS } from "../workers/WebhookDeliveryWorker.ts";
@@ -646,6 +647,18 @@ const mapDomainAdError = (
         }),
     ),
     Match.when(
+      "WorkspaceListFull",
+      () =>
+        new ApiConflictError({
+          error: {
+            code: "CONFLICT",
+            hint: "Ask an owner to approve or reject some of the pending Change Sheets, then propose this one again.",
+            message: "This workspace has as many Change Sheets waiting for an answer as it can.",
+            retryable: false,
+          },
+        }),
+    ),
+    Match.when(
       "AdAccountDisconnectedError",
       () =>
         new ApiConflictError({
@@ -1130,6 +1143,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
     const config = yield* ServerConfig;
     const auth = yield* AuthService;
     const maybePealClient = yield* Effect.serviceOption(PealApi.Client);
+    const maybeCommitted = yield* Effect.serviceOption(CommittedDomain);
     const maybePosthog = yield* Effect.serviceOption(PostHogService);
     const maybePlatformStore = yield* Effect.serviceOption(PlatformStore);
     const maybeOpStore = yield* Effect.serviceOption(OperationalStore);
@@ -1615,6 +1629,44 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
           )
         : Effect.succeed(null);
 
+    /**
+     * The ads of the workspace with this Change Sheet among them. `WorkspaceAds` only lists the last
+     * ones, so one that left the list is read by itself: the stored sheet doesn't know how a change
+     * that was answered in the app ended.
+     */
+    const withChangeSheet = Effect.fnUntraced(function* (
+      view: WorkspaceAdsState | null,
+      workspaceId: string,
+      changeSheetId: string,
+    ) {
+      const proposalId = Schema.decodeOption(AdChangeProposalId)(changeSheetId);
+      if (
+        view === null ||
+        view.proposals[changeSheetId] !== undefined ||
+        Option.isNone(maybeCommitted) ||
+        Option.isNone(proposalId)
+      ) {
+        return view;
+      }
+      const proposal = yield* maybeCommitted.value.adChangeProposal(proposalId.value);
+      if (proposal._tag === "Absent" || proposal.workspaceId !== workspaceId) {
+        return view;
+      }
+      const { budgetRef, dailyBudgetCents } = proposal.liveBudget;
+
+      return {
+        ...view,
+        proposals: {
+          ...view.proposals,
+          [changeSheetId]: {
+            ...proposal,
+            // Until the ad network's budget was read, there is none to show.
+            ...(budgetRef === "" ? {} : { currentDailyBudgetCents: dailyBudgetCents }),
+          },
+        },
+      } satisfies WorkspaceAdsState;
+    });
+
     /** The ad account a Change Sheet is about, from the domain or from the stored sheet. */
     const findChangeSheetAccountId = (
       workspaceId: string,
@@ -1626,7 +1678,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
           workspaceId,
           headers,
           "Unable to read the ad account of this Change Sheet; please retry.",
-        );
+        ).pipe(Effect.flatMap((view) => withChangeSheet(view, workspaceId, changeSheetId)));
         const fromDomain = adsView?.proposals[changeSheetId]?.adAccountId;
         if (fromDomain !== undefined) {
           return fromDomain;
@@ -3553,6 +3605,8 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 workspaceId,
                 request.headers,
                 "Unable to read authoritative ad Change Sheet status; please retry.",
+              ).pipe(
+                Effect.flatMap((view) => withChangeSheet(view, workspaceId, params.changeSheetId)),
               ),
             ],
             { concurrency: 2 },
@@ -3625,6 +3679,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                       workspaceId,
                       request.headers,
                       "Unable to read live ad account month-to-date spend; refusing approval against spend ceiling.",
+                    ).pipe(
+                      Effect.flatMap((view) =>
+                        withChangeSheet(view, workspaceId, params.changeSheetId),
+                      ),
                     ),
                   ],
                   { concurrency: 2 },
@@ -3678,7 +3736,12 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                     },
                     headers: request.headers,
                   },
-                ).pipe(Effect.orElseSucceed(() => null));
+                ).pipe(
+                  Effect.orElseSucceed(() => null),
+                  Effect.flatMap((view) =>
+                    withChangeSheet(view, workspaceId, params.changeSheetId),
+                  ),
+                );
                 const nextStatus =
                   updatedView?.proposals[params.changeSheetId]?.status ?? ("approved" as const);
                 const syncedOpt = yield* store
@@ -3844,7 +3907,12 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                     version: rejectedCommit.version,
                   },
                   headers: request.headers,
-                }).pipe(Effect.orElseSucceed(() => null)),
+                }).pipe(
+                  Effect.orElseSucceed(() => null),
+                  Effect.flatMap((view) =>
+                    withChangeSheet(view, workspaceId, params.changeSheetId),
+                  ),
+                ),
               ],
               { concurrency: 2 },
             );
@@ -3970,7 +4038,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 },
                 headers: request.headers,
               },
-            ).pipe(Effect.orElseSucceed(() => null));
+            ).pipe(
+              Effect.orElseSucceed(() => null),
+              Effect.flatMap((view) => withChangeSheet(view, workspaceId, params.changeSheetId)),
+            );
             const nextStatus =
               updatedView?.proposals[params.changeSheetId]?.status ?? ("executing" as const);
             const syncedOpt = yield* store

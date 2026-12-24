@@ -9,6 +9,7 @@ import * as Schema from "effect/Schema";
 import * as SchemaGetter from "effect/SchemaGetter";
 import { Forbidden, HumanSessionRequired } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
+import { WorkspaceListFull } from "../shared/WorkspaceListLimits.ts";
 import { MemberDirectory } from "./MemberAddress.ts";
 
 export const WorkspaceName = Schema.NonEmptyString.check(Schema.isMaxLength(120));
@@ -199,7 +200,7 @@ export class InviteMember extends Domain.Command("InviteMember", {
     workspaceId: WorkspaceId,
   },
   middleware: [Session],
-  rejects: [Forbidden, HumanSessionRequired, WorkspaceNotActive],
+  rejects: [Forbidden, HumanSessionRequired, WorkspaceNotActive, WorkspaceListFull],
 }) {}
 
 export class AcceptInvitation extends Domain.Command("AcceptInvitation", {

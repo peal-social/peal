@@ -27,6 +27,7 @@ export * from "./ads/AdChangeProposal.aggregate.ts";
 export * from "./ads/AdChangeWebhooks.policy.ts";
 export * from "./ads/AdExecutor.external.ts";
 export * from "./ads/Ads.model.ts";
+export * from "./ads/WorkspaceAdsLimit.ts";
 export * from "./analytics/Analytics.model.ts";
 export * from "./billing/Billing.model.ts";
 export * from "./billing/BillingAccount.aggregate.ts";

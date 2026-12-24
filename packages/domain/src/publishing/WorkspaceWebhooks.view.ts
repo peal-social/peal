@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import { WorkspaceId } from "@peal/shared/Ids";
+import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
@@ -27,7 +28,11 @@ export class WorkspaceWebhooks extends Domain.View("WorkspaceWebhooks", {
     WebhookEndpointRegistered: (view, event, context) => ({
       endpoints: {
         ...view.endpoints,
-        [event.endpointId]: { createdAt: context.at, events: event.events, url: event.url },
+        [event.endpointId]: {
+          createdAt: context.at,
+          events: Array.dedupe(event.events),
+          url: event.url,
+        },
       },
     }),
     WebhookEndpointRevoked: (view, event) => ({

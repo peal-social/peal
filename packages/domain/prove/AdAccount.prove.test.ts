@@ -72,6 +72,7 @@ describe("AdAccount formal SMT proofs (Prove)", () => {
               "AuthorizeAdAccountWrite",
               "AdoptAdAccountChangeLimits",
               "SettleAdAccountChange",
+              "RecordAdAccountCleanup",
             ],
           ),
         ).toEqual([]);

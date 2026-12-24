@@ -6,6 +6,8 @@ sources:
   - packages/domain/src/billing/WorkspaceEntitlements.view.ts
   - packages/server/src/workers/AccountLimitsWorker.ts
   - packages/domain/src/publishing/WorkspacePostsLimit.ts
+  - packages/domain/src/shared/WorkspaceListLimits.ts
+  - packages/domain/src/ads/WorkspaceAdsLimit.ts
   - packages/server/src/mail/UserMail.ts
 ---
 
@@ -72,6 +74,24 @@ After that, X posts stop publishing until the month ends. Posts to other network
 Peal doesn't limit how many posts you publish. The posts you still have open (drafts, scheduled posts, and posts that failed) can hold about 6 million characters together. That's around 3,000 posts of 2,000 characters. Text you write for single accounts counts too. Past that, you can't create or edit posts until you cancel or publish some.
 
 With finished posts included, the list goes up to about 8 million characters. To make room for new posts, Peal first drops the full text of the oldest published and cancelled ones and keeps their title, status, accounts, and first 140 characters. If that isn't enough, the oldest ones leave the list. Nothing changes on the networks.
+
+## How many of everything else a workspace holds
+
+These count what is still open, on every plan and on your own server. Past the limit, you can't add another until you close one.
+
+| In one workspace                                 | At most |
+| ------------------------------------------------ | ------- |
+| Ad accounts                                      | 100     |
+| Ad changes waiting for approval or still running | 100     |
+| Review links still open                          | 200     |
+| Connect links still open                         | 500     |
+| Invitations nobody has accepted yet              | 500     |
+| API keys                                         | 500     |
+| Webhook endpoints                                | 100     |
+
+An ad account you disconnect counts for up to an hour more, until Peal has deleted what it knew about it. The open ad changes can also hold about 1 million characters together.
+
+**Ads > Approvals** lists the last 200 ad changes. The oldest ones that are done leave the list first. You can still read one by its ID with `GET /v1/ads/change-sheets/{changeSheetId}`. The review page lists the last 300 links in the same way.
 
 ## How many emails owners get
 

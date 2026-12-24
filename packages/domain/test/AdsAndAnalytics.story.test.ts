@@ -18,6 +18,7 @@ import {
   AdAccount,
   AdAccountChangeSettled,
   AdAccountCommittedSpendUpdated,
+  AdAccountCleanedUp,
   AdAccountConnected,
   AdAccountCurrencyUnknown,
   AdAccountDisconnected,
@@ -31,6 +32,7 @@ import {
   ConnectAdAccount,
   DisconnectAdAccount,
   InvalidSpendCeiling,
+  RecordAdAccountCleanup,
   ScrubDisconnectedAdAccount,
   SyncAdAccountMonthSpend,
 } from "../src/ads/AdAccount.aggregate.ts";
@@ -4036,6 +4038,24 @@ describe("Ads Change Sheet & Analytics separation", () => {
           expect(view.proposals[proposalId]?.adAccountId).toBe(adAccountId);
           expect(view.proposals[proposalId]?.status).toBe("pendingApproval");
         }),
+        // The list of the PostgreSQL runtime learns it from an event, and only from Peal itself
+        Story.when(new RecordAdAccountCleanup({ adAccountId, workspaceId: wsId })),
+        Story.rejected(
+          new Forbidden({
+            reason: "Only system workers may record that an ad account was cleaned up.",
+          }),
+        ),
+        Story.provide(CurrentActor, system("domain-paid-retention")),
+        Story.when(new RecordAdAccountCleanup({ adAccountId, workspaceId: wsId })),
+        Story.then(
+          adAccountRef,
+          new AdAccountCleanedUp({
+            adAccountId,
+            committedDailyBudgetCents: 0,
+            currency: "USD",
+            workspaceId: wsId,
+          }),
+        ),
         // Second scrub is an idempotent no-op
         Story.rewrite(adAccountRef, new ScrubDisconnectedAdAccount()),
         Story.view(WorkspaceAds, wsId, (view) => {

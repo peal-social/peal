@@ -51,6 +51,7 @@ import {
 } from "./AdChangeProposal.aggregate.ts";
 import { AdChangeWebhooks, AdChangeWebhooksLive } from "./AdChangeWebhooks.policy.ts";
 import { AdExecutionError, AdExecutor } from "./AdExecutor.external.ts";
+import { cleanedUpAdAccountName, fitAdAccounts, fitAdProposals } from "./WorkspaceAdsLimit.ts";
 
 export { AdExecutionError, AdExecutor } from "./AdExecutor.external.ts";
 
@@ -685,9 +686,50 @@ const ChangeSheetRow = Schema.Struct({
   targetRef: Schema.optionalKey(Schema.String),
 });
 
+const WorkspaceAdsState = Schema.Struct({
+  accounts: Schema.Record(Schema.String, AdAccountSummary),
+  proposals: Schema.Record(Schema.String, ChangeSheetRow),
+});
+
+/** The list with a proposal added or changed, within the size it can have. */
+const withProposal = (
+  view: typeof WorkspaceAdsState.Type,
+  proposalId: string,
+  proposal: typeof ChangeSheetRow.Type,
+): typeof WorkspaceAdsState.Type => ({
+  ...view,
+  proposals: fitAdProposals(
+    { ...view.proposals, [proposalId]: proposal },
+    proposalId,
+    view.proposals[proposalId] === undefined,
+  ),
+});
+
 export class WorkspaceAds extends Domain.View("WorkspaceAds", {
   events: [],
   evolve: {
+    AdAccountCleanedUp: (view, event) => {
+      const existing = view.accounts[event.adAccountId];
+      if (existing === undefined) {
+        return view;
+      }
+      const { currency: _, ...account } = existing;
+
+      return {
+        ...view,
+        accounts: {
+          ...view.accounts,
+          [event.adAccountId]: {
+            ...account,
+            ceiling: { ...existing.ceiling, currency: event.currency ?? ("USD" as const) },
+            committedDailyBudgetCents: event.committedDailyBudgetCents,
+            ...(event.currency !== undefined ? { currency: event.currency } : {}),
+            currentMonthSpendCents: 0,
+            displayName: cleanedUpAdAccountName,
+          },
+        },
+      };
+    },
     AdAccountCommittedSpendUpdated: (view, event) => {
       const existing = view.accounts[event.adAccountId];
 
@@ -710,27 +752,31 @@ export class WorkspaceAds extends Domain.View("WorkspaceAds", {
 
       return {
         ...view,
-        accounts: {
-          ...view.accounts,
-          [event.adAccountId]: {
-            ceiling: {
-              currency: resolvedCurrency ?? ("USD" as const),
-              dailyBudgetCapCents: 0,
-              monthlySpendCeilingCents: 0,
+        accounts: fitAdAccounts(
+          {
+            ...view.accounts,
+            [event.adAccountId]: {
+              ceiling: {
+                currency: resolvedCurrency ?? ("USD" as const),
+                dailyBudgetCapCents: 0,
+                monthlySpendCeilingCents: 0,
+              },
+              ...(existing?.changeLimits !== undefined
+                ? { changeLimits: existing.changeLimits }
+                : {}),
+              ...(existing?.committedDailyBudgetCents !== undefined
+                ? { committedDailyBudgetCents: existing.committedDailyBudgetCents }
+                : {}),
+              ...(resolvedCurrency !== undefined ? { currency: resolvedCurrency } : {}),
+              currentMonthSpendCents: existing?.currentMonthSpendCents ?? 0,
+              displayName: event.displayName,
+              network: event.network,
+              status: "connectedReadOnly" as const,
             },
-            ...(existing?.changeLimits !== undefined
-              ? { changeLimits: existing.changeLimits }
-              : {}),
-            ...(existing?.committedDailyBudgetCents !== undefined
-              ? { committedDailyBudgetCents: existing.committedDailyBudgetCents }
-              : {}),
-            ...(resolvedCurrency !== undefined ? { currency: resolvedCurrency } : {}),
-            currentMonthSpendCents: existing?.currentMonthSpendCents ?? 0,
-            displayName: event.displayName,
-            network: event.network,
-            status: "connectedReadOnly" as const,
           },
-        },
+          event.adAccountId,
+          existing === undefined,
+        ),
       };
     },
     AdAccountDisconnected: (view, event) => {
@@ -805,17 +851,11 @@ export class WorkspaceAds extends Domain.View("WorkspaceAds", {
 
       return existing === undefined
         ? view
-        : {
-            ...view,
-            proposals: {
-              ...view.proposals,
-              [event.proposalId]: {
-                ...existing,
-                approvedBy: event.approvedBy,
-                status: "approved" as const,
-              },
-            },
-          };
+        : withProposal(view, event.proposalId, {
+            ...existing,
+            approvedBy: event.approvedBy,
+            status: "approved" as const,
+          });
     },
     AdChangeCurrentBudgetRead: (view, event) => {
       const existing = view.proposals[event.proposalId];
@@ -825,100 +865,71 @@ export class WorkspaceAds extends Domain.View("WorkspaceAds", {
 
       const proposedDailyBudgetCents = existing.proposedDailyBudgetCents ?? 0;
 
-      return {
-        ...view,
-        proposals: {
-          ...view.proposals,
-          [event.proposalId]: {
-            ...existing,
-            ...describeAdChange({
-              currency: view.accounts[existing.adAccountId]?.currency,
-              currentDailyBudgetCents: event.currentDailyBudgetCents,
-              kind: existing.kind,
-              proposedDailyBudgetCents,
-              proposedValue: existing.proposedValue,
-            }),
-            currentDailyBudgetCents: event.currentDailyBudgetCents,
-            ...(existing.kind === "updateBudget" && event.currentDailyBudgetCents > 0
-              ? {
-                  estimatedDailySpendDeltaCents:
-                    proposedDailyBudgetCents - event.currentDailyBudgetCents,
-                }
-              : {}),
-          },
-        },
-      };
+      return withProposal(view, event.proposalId, {
+        ...existing,
+        ...describeAdChange({
+          currency: view.accounts[existing.adAccountId]?.currency,
+          currentDailyBudgetCents: event.currentDailyBudgetCents,
+          kind: existing.kind,
+          proposedDailyBudgetCents,
+          proposedValue: existing.proposedValue,
+        }),
+        currentDailyBudgetCents: event.currentDailyBudgetCents,
+        ...(existing.kind === "updateBudget" && event.currentDailyBudgetCents > 0
+          ? {
+              estimatedDailySpendDeltaCents:
+                proposedDailyBudgetCents - event.currentDailyBudgetCents,
+            }
+          : {}),
+      });
     },
     AdChangeExecutionFailed: (view, event) => {
       const existing = view.proposals[event.proposalId];
 
       return existing === undefined
         ? view
-        : {
-            ...view,
-            proposals: {
-              ...view.proposals,
-              [event.proposalId]: { ...existing, status: "failed" as const },
-            },
-          };
+        : withProposal(view, event.proposalId, { ...existing, status: "failed" as const });
     },
-    AdChangeProposed: (view, event) => ({
-      ...view,
-      proposals: {
-        ...view.proposals,
-        [event.proposalId]: {
-          adAccountId: event.adAccountId,
-          ...describeAdChange({
-            currency: view.accounts[event.adAccountId]?.currency,
-            kind: event.kind,
-            proposedDailyBudgetCents: event.proposedDailyBudgetCents,
-            proposedValue: event.proposedValue,
-          }),
-          estimatedDailySpendDeltaCents: event.estimatedDailySpendDeltaCents,
-          field: event.field,
+    AdChangeProposed: (view, event) =>
+      withProposal(view, event.proposalId, {
+        adAccountId: event.adAccountId,
+        ...describeAdChange({
+          currency: view.accounts[event.adAccountId]?.currency,
           kind: event.kind,
-          liveVerifiedValue: null,
-          network: event.network,
-          previousValueSnapshot: null,
-          ...(event.proposedByCredentialId !== undefined
-            ? { proposedByCredentialId: event.proposedByCredentialId }
-            : {}),
-          proposedByKind: event.proposedByKind,
-          ...(event.proposedByUserId !== undefined
-            ? { proposedByUserId: event.proposedByUserId }
-            : {}),
           proposedDailyBudgetCents: event.proposedDailyBudgetCents,
-          rationale: event.rationale,
-          status: "pendingApproval" as const,
-          targetRef: event.targetRef,
-        },
-      },
-    }),
+          proposedValue: event.proposedValue,
+        }),
+        estimatedDailySpendDeltaCents: event.estimatedDailySpendDeltaCents,
+        field: event.field,
+        kind: event.kind,
+        liveVerifiedValue: null,
+        network: event.network,
+        previousValueSnapshot: null,
+        ...(event.proposedByCredentialId !== undefined
+          ? { proposedByCredentialId: event.proposedByCredentialId }
+          : {}),
+        proposedByKind: event.proposedByKind,
+        ...(event.proposedByUserId !== undefined
+          ? { proposedByUserId: event.proposedByUserId }
+          : {}),
+        proposedDailyBudgetCents: event.proposedDailyBudgetCents,
+        rationale: event.rationale,
+        status: "pendingApproval" as const,
+        targetRef: event.targetRef,
+      }),
     AdChangeRejected: (view, event) => {
       const existing = view.proposals[event.proposalId];
 
       return existing === undefined
         ? view
-        : {
-            ...view,
-            proposals: {
-              ...view.proposals,
-              [event.proposalId]: { ...existing, status: "rejected" as const },
-            },
-          };
+        : withProposal(view, event.proposalId, { ...existing, status: "rejected" as const });
     },
     AdChangeRollbackFailed: (view, event) => {
       const existing = view.proposals[event.proposalId];
 
       return existing === undefined
         ? view
-        : {
-            ...view,
-            proposals: {
-              ...view.proposals,
-              [event.proposalId]: { ...existing, status: "verified" as const },
-            },
-          };
+        : withProposal(view, event.proposalId, { ...existing, status: "verified" as const });
     },
     AdChangeRollbackRequested: (view, event) => {
       const existing = view.proposals[event.proposalId];
@@ -926,53 +937,36 @@ export class WorkspaceAds extends Domain.View("WorkspaceAds", {
         return view;
       }
 
-      return {
-        ...view,
-        proposals: {
-          ...view.proposals,
-          [event.proposalId]: {
-            ...existing,
-            status: event.twoPhase === true ? ("executing" as const) : ("rolledBack" as const),
-          },
-        },
-      };
+      return withProposal(view, event.proposalId, {
+        ...existing,
+        status: event.twoPhase === true ? ("executing" as const) : ("rolledBack" as const),
+      });
     },
     AdChangeRolledBack: (view, event) => {
       const existing = view.proposals[event.proposalId];
 
       return existing === undefined
         ? view
-        : {
-            ...view,
-            proposals: {
-              ...view.proposals,
-              [event.proposalId]: { ...existing, status: "rolledBack" as const },
-            },
-          };
+        : withProposal(view, event.proposalId, { ...existing, status: "rolledBack" as const });
     },
     AdChangeVerified: (view, event) => {
       const existing = view.proposals[event.proposalId];
 
       return existing === undefined
         ? view
-        : {
-            ...view,
-            proposals: {
-              ...view.proposals,
-              [event.proposalId]: {
-                ...existing,
-                liveVerifiedValue: event.liveVerifiedValue,
-                previousValueSnapshot: event.previousValueSnapshot,
-                status: "verified" as const,
-              },
-            },
-          };
+        : withProposal(view, event.proposalId, {
+            ...existing,
+            liveVerifiedValue: event.liveVerifiedValue,
+            previousValueSnapshot: event.previousValueSnapshot,
+            status: "verified" as const,
+          });
     },
   },
   from: [AdAccount, AdChangeProposal],
   initial: { accounts: {}, proposals: {} },
   key: WorkspaceId,
   keyOf: {
+    AdAccountCleanedUp: ({ event }) => event.workspaceId,
     AdAccountCommittedSpendUpdated: ({ event }) => event.workspaceId,
     AdAccountConnected: ({ event }) => event.workspaceId,
     AdAccountDisconnected: ({ event }) => event.workspaceId,
@@ -990,10 +984,7 @@ export class WorkspaceAds extends Domain.View("WorkspaceAds", {
   },
   middleware: [Session],
   rejects: [Forbidden],
-  state: Schema.Struct({
-    accounts: Schema.Record(Schema.String, AdAccountSummary),
-    proposals: Schema.Record(Schema.String, ChangeSheetRow),
-  }),
+  state: WorkspaceAdsState,
 }) {}
 
 export const WorkspaceAdsLive = WorkspaceAds.toLayer(

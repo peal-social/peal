@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import { WorkspaceId } from "@peal/shared/Ids";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -8,6 +9,7 @@ import { PostRevision } from "../publishing/Post.command.ts";
 import { requireWorkspaceAccess } from "../shared/Authorization.ts";
 import { Forbidden } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
+import { withoutOldest } from "../shared/WorkspaceListLimits.ts";
 import {
   RecordReviewDecisionDecision,
   ReviewBatch,
@@ -60,21 +62,34 @@ const BatchSummary = Schema.Struct({
   title: Schema.String,
 });
 
+/** How many review batches `WorkspaceReviews` lists. The oldest ones that are over leave it first. */
+export const maxListedReviewBatches = 300;
+
+/** Whether the reviewer can still answer. */
+export const isOpenReviewBatch = (
+  batch: Pick<typeof BatchSummary.Type, "expiresAt" | "status">,
+  now: DateTime.Utc,
+): boolean => batch.status === "open" && DateTime.isGreaterThan(batch.expiresAt, now);
+
 export class WorkspaceReviews extends Domain.View("WorkspaceReviews", {
   events: [],
   evolve: {
-    ReviewBatchCreated: (view, event) => ({
+    ReviewBatchCreated: (view, event, { at }) => ({
       ...view,
-      batches: {
-        ...view.batches,
-        [event.reviewBatchId]: {
-          decidedCount: 0,
-          expiresAt: event.expiresAt,
-          postCount: event.postIds.length,
-          status: "open" as const,
-          title: event.title,
+      batches: withoutOldest(
+        {
+          ...view.batches,
+          [event.reviewBatchId]: {
+            decidedCount: 0,
+            expiresAt: event.expiresAt,
+            postCount: event.postIds.length,
+            status: "open" as const,
+            title: event.title,
+          },
         },
-      },
+        maxListedReviewBatches,
+        (batch) => !isOpenReviewBatch(batch, at),
+      ),
     }),
     ReviewBatchRevoked: (view, event) => {
       const existing = view.batches[event.reviewBatchId];
