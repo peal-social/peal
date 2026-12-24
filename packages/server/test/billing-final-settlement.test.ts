@@ -25,6 +25,7 @@ import type * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import { AuthService, AuthServiceMemory, SessionLive } from "../src/auth/AuthService.ts";
 import { StripePaymentProviderLive } from "../src/billing/StripePaymentProvider.ts";
+import { REFUNDED_AS_EXTRA } from "../src/billing/StripeSettlement.ts";
 import { processStripeWebhook, signStripeWebhookPayload } from "../src/billing/StripeWebhook.ts";
 import type { ServerConfig } from "../src/config/ServerConfig.ts";
 import { ServerConfigTest } from "../src/config/ServerConfig.ts";
@@ -70,6 +71,31 @@ interface FakeInvoice {
   readonly usageCents: number;
 }
 
+/** A change to the customer's balance. A negative amount is credit for later invoices. */
+interface FakeBalanceChange {
+  readonly amount: number;
+  readonly checkout_session: null | { readonly id: string; readonly subscription: string };
+  readonly created: number;
+  readonly currency: "usd";
+  readonly id: string;
+  readonly invoice: string | null;
+  readonly metadata: Record<string, string>;
+}
+
+/** A subscription next to the one the workspace is on. */
+interface FakeOtherSubscription {
+  comment: string | null;
+  readonly customer: string;
+  readonly id: string;
+  status: string;
+}
+
+interface FakeCheckout {
+  readonly id: string;
+  status: "complete" | "expired" | "open";
+  subscription: string | null;
+}
+
 interface FakeReply {
   readonly body: string;
   readonly status: number;
@@ -88,18 +114,21 @@ const makeFakeStripe = () => {
   const state = {
     /** Runs before each answer, so a test can act while a request is on its way. */
     before: (_request: string): Effect.Effect<void> => Effect.void,
+    balanceChanges: [] as FakeBalanceChange[],
     cardDeclined: false,
     /** Newest first, as Stripe lists them. */
     cards: ["pm_settle"],
     cancellationReason: null as string | null,
     /** The cards that paid an invoice, in order. */
     chargedCards: [] as string[],
+    checkouts: [] as FakeCheckout[],
     collectedCents: 0,
     customerCard: null as string | null,
     declinedCards: [] as string[],
     endedAt: null as number | null,
     invoices: [] as FakeInvoice[],
     nowSec: 1_000,
+    otherSubscriptions: [] as FakeOtherSubscription[],
     /** Answers `503` for the requests it matches. */
     outage: (_request: string): boolean => false,
     pendingItems: [] as { readonly amount: number; readonly date: number; readonly id: string }[],
@@ -118,6 +147,22 @@ const makeFakeStripe = () => {
   const idempotent = new Map<string, FakeReply>();
   let itemCount = 0;
 
+  const changeBalance = (
+    change: Pick<FakeBalanceChange, "amount"> & Partial<FakeBalanceChange>,
+  ): FakeBalanceChange => {
+    const added: FakeBalanceChange = {
+      checkout_session: null,
+      created: state.nowSec,
+      currency: "usd",
+      id: `cbtxn_${String(state.balanceChanges.length + 1)}`,
+      invoice: null,
+      metadata: {},
+      ...change,
+    };
+    state.balanceChanges.push(added);
+
+    return added;
+  };
   const addUsage = (amount: number, count = 1) => {
     for (let index = 0; index < count; index += 1) {
       itemCount += 1;
@@ -169,6 +214,11 @@ const makeFakeStripe = () => {
       id: `in_${String(state.invoices.length + 1)}`,
     };
     state.invoices.push(added);
+    // Stripe keeps what a smaller plan gives back as credit, and uses credit on later invoices.
+    const balanceChange = added.creditCents + Math.min(0, added.amount);
+    if (balanceChange !== 0) {
+      changeBalance({ amount: balanceChange, invoice: added.id });
+    }
 
     return added;
   };
@@ -238,8 +288,89 @@ const makeFakeStripe = () => {
       return reply(subscriptionJson());
     }
 
+    const other = state.otherSubscriptions.find(
+      (item) => url.pathname === `/v1/subscriptions/${item.id}`,
+    );
+    if (other !== undefined) {
+      if (req.method === "DELETE") {
+        other.status = "canceled";
+        other.comment = params.get("cancellation_details[comment]");
+      }
+
+      return reply({
+        cancellation_details: { comment: other.comment },
+        created: state.subscribedAt,
+        customer: other.customer,
+        id: other.id,
+        items: { data: [{ id: "si_other", price: { id: "price_pro" } }] },
+        object: "subscription",
+        status: other.status,
+      });
+    }
+
+    if (route === "POST /v1/checkout/sessions") {
+      const checkout: FakeCheckout = {
+        id: `cs_${String(state.checkouts.length + 1)}`,
+        status: "open",
+        subscription: null,
+      };
+      state.checkouts.push(checkout);
+
+      return reply({ ...checkout, url: `https://checkout.stripe.com/${checkout.id}` });
+    }
+
+    const [, checkoutId, isExpiry] =
+      /^\/v1\/checkout\/sessions\/([^/]+)(\/expire)?$/u.exec(url.pathname) ?? [];
+    const checkout = state.checkouts.find((item) => item.id === checkoutId);
+    if (checkout !== undefined) {
+      if (isExpiry !== undefined && checkout.status !== "open") {
+        return refuse(400, { message: "Session is not open", type: "invalid_request_error" });
+      }
+      if (isExpiry !== undefined) {
+        checkout.status = "expired";
+      }
+
+      return reply({ ...checkout });
+    }
+
+    if (url.pathname === `/v1/customers/${CUSTOMER}/balance_transactions`) {
+      if (req.method === "GET") {
+        const since = Number(params.get("created[gte]"));
+        const start =
+          state.balanceChanges.findIndex((item) => item.id === params.get("starting_after")) + 1;
+        const changes = state.balanceChanges.filter((item) => item.created >= since);
+
+        // One change a page, so a sum is only right when every page is read.
+        return reply({
+          data: changes.slice(start, start + 1).map((item) => ({ ...item })),
+          has_more: start + 1 < changes.length,
+          object: "list",
+          url: url.pathname,
+        });
+      }
+      const change = reply({
+        ...changeBalance({
+          amount: Number(params.get("amount")),
+          metadata: {
+            pealRefundedSubscription: params.get("metadata[pealRefundedSubscription]") ?? "",
+          },
+        }),
+      });
+      idempotent.set(key, change);
+
+      return change;
+    }
+
     if (route === "GET /v1/subscriptions") {
-      return listOf([subscriptionJson()]);
+      return listOf([
+        ...state.otherSubscriptions.toReversed().map((item) => ({
+          cancellation_details: { comment: item.comment, reason: "cancellation_requested" },
+          id: item.id,
+          object: "subscription",
+          status: item.status,
+        })),
+        subscriptionJson(),
+      ]);
     }
 
     if (route === `GET /v1/customers/${CUSTOMER}`) {
@@ -420,7 +551,9 @@ const makeFakeStripe = () => {
     Effect.suspend(() => state.before(routeOf(req))).pipe(Effect.map(() => answer(req))),
   );
 
-  return { addInvoice, addUsage, layer, state };
+  const balance = () => state.balanceChanges.reduce((sum, change) => sum + change.amount, 0);
+
+  return { addInvoice, addUsage, balance, changeBalance, layer, state };
 };
 
 /** Calls a billing route as the owner of the workspace, and returns its status. */
@@ -1011,6 +1144,31 @@ describe("Workspace erasure and Stripe", () => {
 
       expect(state.subscriptionStatus).toBe("canceled");
       expect(state.cards).toEqual([]);
+    }).pipe(Effect.provide(layer), StripeRetry.none);
+  });
+
+  it.effect("looks past a newer subscription Peal refunded", () => {
+    const { layer, state } = makeHarness();
+
+    return Effect.gen(function* () {
+      const store = yield* OperationalStore;
+      yield* store.upsertWorkspaceBilling({
+        ...proBilling,
+        stripeSubscriptionId: null,
+        tier: "free",
+      });
+      state.otherSubscriptions.push({
+        comment: REFUNDED_AS_EXTRA,
+        customer: CUSTOMER,
+        id: "sub_refunded",
+        status: "canceled",
+      });
+      yield* enqueueErasure;
+
+      const erased = yield* runErasureOnce();
+
+      expect(erased.erasedWorkspaces).toBe(1);
+      expect(state.subscriptionStatus).toBe("canceled");
     }).pipe(Effect.provide(layer), StripeRetry.none);
   });
 
@@ -1734,6 +1892,71 @@ describe("Withdrawal and Stripe", () => {
     }).pipe(Effect.provide(layer), StripeRetry.none);
   });
 
+  it.effect("takes back the credit of a move to a smaller plan, once", () => {
+    const { addInvoice, balance, changeBalance, drain, layer, state } = makeHarness();
+
+    return Effect.gen(function* () {
+      yield* seedPlan("pro");
+      yield* drain;
+      subscribeYesterday(state);
+      changeBalance({ amount: -500, created: state.subscribedAt - 100_000 });
+      addInvoice({ ...firstMonth, amount: 9_900 });
+      addInvoice({ ...firstMonth, amount: -7_000, billing_reason: "subscription_update" });
+      expect(balance()).toBe(-7_500);
+
+      state.outage = (request) => request === `DELETE /v1/subscriptions/${SUBSCRIPTION}`;
+      const interrupted = yield* withdraw;
+      expect(interrupted).toBe(502);
+      state.outage = () => false;
+      const status = yield* withdraw;
+
+      expect(status).toBe(200);
+      expect(state.subscriptionStatus).toBe("canceled");
+      expect(state.refundedPayments).toContain("pi_in_1");
+      // The credit from before the subscription is still there.
+      expect(balance()).toBe(-500);
+    }).pipe(Effect.provide(layer), StripeRetry.none);
+  });
+
+  it.effect("gives back the older credit the subscription used", () => {
+    const { addInvoice, balance, changeBalance, drain, layer, state } = makeHarness();
+
+    return Effect.gen(function* () {
+      yield* seedPlan("pro");
+      yield* drain;
+      subscribeYesterday(state);
+      changeBalance({ amount: -500, created: state.subscribedAt - 100_000 });
+      addInvoice({ ...firstMonth, creditCents: 500 });
+      expect(balance()).toBe(0);
+
+      const status = yield* withdraw;
+
+      expect(status).toBe(200);
+      expect(balance()).toBe(-500);
+    }).pipe(Effect.provide(layer), StripeRetry.none);
+  });
+
+  it.effect("does not turn a Checkout payment that passed through the balance into credit", () => {
+    const { addInvoice, balance, changeBalance, drain, layer, state } = makeHarness();
+
+    return Effect.gen(function* () {
+      yield* seedPlan("pro");
+      yield* drain;
+      subscribeYesterday(state);
+      changeBalance({
+        amount: -1_900,
+        checkout_session: { id: "cs_paid", subscription: SUBSCRIPTION },
+        created: state.subscribedAt - 1,
+      });
+      addInvoice({ ...firstMonth, creditCents: 1_900 });
+
+      const status = yield* withdraw;
+
+      expect(status).toBe(200);
+      expect(balance()).toBe(0);
+    }).pipe(Effect.provide(layer), StripeRetry.none);
+  });
+
   it.effect("does not store billing again for a workspace erased meanwhile", () => {
     const { addInvoice, drain, layer, state } = makeHarness();
 
@@ -1752,6 +1975,264 @@ describe("Withdrawal and Stripe", () => {
 
       const billing = yield* store.getWorkspaceBilling(wsId);
       expect(billing).toBeNull();
+    }).pipe(Effect.provide(layer), StripeRetry.none);
+  });
+});
+
+describe("A second Stripe subscription", () => {
+  const EXTRA = "sub_extra";
+  const extraMonth = {
+    amount: 2_900,
+    billing_reason: "subscription_create",
+    status: "paid" as const,
+    subscription: EXTRA,
+  };
+  const deliverPaidCheckout = (id: string) =>
+    deliverWebhook(id, "checkout.session.completed", {
+      client_reference_id: wsId,
+      customer: "cus_extra",
+      id: "cs_extra",
+      metadata: { planTier: "scale", workspaceId: wsId },
+      payment_status: "paid",
+      status: "complete",
+      subscription: EXTRA,
+    });
+  const billingNow = Effect.gen(function* () {
+    const store = yield* OperationalStore;
+    const billing = yield* store.getWorkspaceBilling(wsId);
+
+    return { subscription: billing?.stripeSubscriptionId, tier: billing?.tier };
+  });
+  const checkOut = postAsOwner("checkout", { tier: "pro" });
+
+  it.effect("is refunded and ended, and the first one stays", () => {
+    const { addInvoice, drain, layer, state } = makeHarness();
+
+    return Effect.gen(function* () {
+      yield* seedPlan("pro");
+      yield* drain;
+      state.otherSubscriptions.push({
+        comment: null,
+        customer: "cus_extra",
+        id: EXTRA,
+        status: "active",
+      });
+      addInvoice(extraMonth);
+
+      state.outage = (request) => request === "POST /v1/refunds";
+      const failed = yield* Effect.exit(deliverPaidCheckout("evt_extra_paid"));
+      expect(failed._tag).toBe("Failure");
+      state.outage = () => false;
+      yield* deliverPaidCheckout("evt_extra_paid");
+      yield* deliverWebhook("evt_extra_created", "customer.subscription.created", {
+        customer: "cus_extra",
+        id: EXTRA,
+        metadata: { planTier: "scale", workspaceId: wsId },
+        status: "active",
+      });
+      yield* drain;
+
+      expect(state.otherSubscriptions[0]?.status).toBe("canceled");
+      expect(new Set(state.refundedPayments)).toEqual(new Set(["pi_in_1"]));
+      expect(state.subscriptionStatus).toBe("active");
+      const billing = yield* billingNow;
+      expect(billing).toEqual({ subscription: SUBSCRIPTION, tier: "pro" });
+    }).pipe(Effect.provide(layer), StripeRetry.none);
+  });
+
+  it.effect("is refunded when its first payment settles after it ended", () => {
+    const { addInvoice, drain, layer, state } = makeHarness();
+
+    return Effect.gen(function* () {
+      yield* seedPlan("pro");
+      yield* drain;
+      state.otherSubscriptions.push({
+        comment: null,
+        customer: "cus_extra",
+        id: EXTRA,
+        status: "incomplete",
+      });
+      yield* deliverPaidCheckout("evt_extra_pending");
+      expect(state.refundedPayments).toEqual([]);
+      expect(state.otherSubscriptions[0]?.status).toBe("canceled");
+
+      addInvoice(extraMonth);
+      yield* deliverWebhook("evt_extra_settled", "invoice.paid", {
+        customer: "cus_extra",
+        id: "in_1",
+        parent: {
+          subscription_details: { metadata: { workspaceId: wsId }, subscription: EXTRA },
+        },
+        status: "paid",
+      });
+
+      expect(state.refundedPayments).toEqual(["pi_in_1"]);
+    }).pipe(Effect.provide(layer), StripeRetry.none);
+  });
+
+  it.effect("keeps the payments of an older subscription that ended on its own", () => {
+    const { addInvoice, drain, layer, state } = makeHarness();
+
+    return Effect.gen(function* () {
+      yield* seedPlan("pro");
+      yield* drain;
+      state.otherSubscriptions.push({
+        comment: null,
+        customer: CUSTOMER,
+        id: EXTRA,
+        status: "canceled",
+      });
+      addInvoice(extraMonth);
+
+      yield* deliverPaidCheckout("evt_old_again");
+
+      expect(state.refundedPayments).toEqual([]);
+      const billing = yield* billingNow;
+      expect(billing).toEqual({ subscription: SUBSCRIPTION, tier: "pro" });
+    }).pipe(Effect.provide(layer), StripeRetry.none);
+  });
+
+  it.effect("takes over from one that ended or was never paid", () => {
+    const { addInvoice, drain, layer, state } = makeHarness();
+
+    return Effect.gen(function* () {
+      yield* seedPlan("pro");
+      yield* drain;
+      state.subscriptionStatus = "incomplete";
+      state.otherSubscriptions.push({
+        comment: null,
+        customer: "cus_extra",
+        id: EXTRA,
+        status: "active",
+      });
+      addInvoice(extraMonth);
+
+      yield* deliverPaidCheckout("evt_takes_over");
+      yield* drain;
+
+      expect(state.refundedPayments).toEqual([]);
+      expect(state.subscriptionStatus).toBe("canceled");
+      const billing = yield* billingNow;
+      expect(billing).toEqual({ subscription: EXTRA, tier: "scale" });
+    }).pipe(Effect.provide(layer), StripeRetry.none);
+  });
+
+  it.effect("is refunded when its workspace was deleted before the payment", () => {
+    const { addInvoice, layer, state } = makeHarness();
+
+    return Effect.gen(function* () {
+      state.otherSubscriptions.push({
+        comment: null,
+        customer: "cus_extra",
+        id: EXTRA,
+        status: "active",
+      });
+      addInvoice(extraMonth);
+
+      const outcome = yield* deliverPaidCheckout("evt_no_workspace");
+
+      expect(outcome.handled).toBe(false);
+      expect(state.otherSubscriptions[0]?.status).toBe("canceled");
+      expect(state.refundedPayments).toEqual(["pi_in_1"]);
+      const billing = yield* billingNow;
+      expect(billing).toEqual({ subscription: undefined, tier: undefined });
+    }).pipe(Effect.provide(layer), StripeRetry.none);
+  });
+
+  it.effect("cannot be bought on a second Checkout page", () => {
+    const { layer, state } = makeHarness();
+
+    return Effect.gen(function* () {
+      const answer1 = yield* checkOut;
+      expect(answer1).toBe(200);
+      // The clock decides which page is the latest.
+      yield* TestClock.adjust("1 second");
+      const answer2 = yield* checkOut;
+      expect(answer2).toBe(200);
+      expect(state.checkouts.map((checkout) => checkout.status)).toEqual(["expired", "open"]);
+      yield* TestClock.adjust("1 second");
+
+      // The second page is paid while the owner asks for a third one.
+      state.otherSubscriptions.push({
+        comment: null,
+        customer: "cus_extra",
+        id: EXTRA,
+        status: "active",
+      });
+      const pay = Effect.sync(() => {
+        const [, page] = state.checkouts;
+        if (page !== undefined) {
+          page.status = "complete";
+          page.subscription = EXTRA;
+        }
+      });
+      state.before = (request) => (request.endsWith("/cs_2/expire") ? pay : Effect.void);
+      const answer3 = yield* checkOut;
+      expect(answer3).toBe(409);
+      const answer4 = yield* checkOut;
+      expect(answer4).toBe(409);
+      expect(state.checkouts).toHaveLength(2);
+
+      // Once that subscription has ended, the workspace can buy again.
+      for (const subscription of state.otherSubscriptions) {
+        subscription.status = "canceled";
+      }
+      const answer5 = yield* checkOut;
+      expect(answer5).toBe(200);
+    }).pipe(Effect.provide(layer), StripeRetry.none);
+  });
+
+  for (const isPaid of [false, true]) {
+    it.effect(
+      `leaves nothing to pay after a deletion (Checkout ${isPaid ? "paid" : "open"})`,
+      () => {
+        const { addInvoice, layer, state } = makeHarness();
+
+        return Effect.gen(function* () {
+          const store = yield* OperationalStore;
+          yield* store.upsertWorkspaceBilling({
+            ...proBilling,
+            stripeCustomerId: null,
+            stripeSubscriptionId: null,
+            tier: "free",
+          });
+          const answer6 = yield* checkOut;
+          expect(answer6).toBe(200);
+          const [page] = state.checkouts;
+          if (isPaid && page !== undefined) {
+            page.status = "complete";
+            page.subscription = EXTRA;
+            state.otherSubscriptions.push({
+              comment: null,
+              customer: "cus_extra",
+              id: EXTRA,
+              status: "active",
+            });
+            addInvoice(extraMonth);
+          }
+
+          yield* enqueueErasure;
+          const erased = yield* runErasureOnce();
+          expect(erased.erasedWorkspaces).toBe(1);
+
+          expect(page?.status).toBe(isPaid ? "complete" : "expired");
+          expect(state.otherSubscriptions.map((item) => item.status)).toEqual(
+            isPaid ? ["canceled"] : [],
+          );
+          expect(state.refundedPayments).toEqual(isPaid ? ["pi_in_1"] : []);
+        }).pipe(Effect.provide(layer), StripeRetry.none);
+      },
+    );
+  }
+
+  it.effect("cannot start from two requests sent at the same time", () => {
+    const { layer, state } = makeHarness();
+
+    return Effect.gen(function* () {
+      yield* Effect.all([checkOut, checkOut, checkOut], { concurrency: 3 });
+
+      const open = state.checkouts.filter((checkout) => checkout.status === "open");
+      expect(open).toHaveLength(1);
     }).pipe(Effect.provide(layer), StripeRetry.none);
   });
 });

@@ -4,6 +4,8 @@ description: Upgrade, add accounts past 100, understand tax and currency, cancel
 sources:
   - packages/server/src/http/BillingRoutes.ts
   - packages/server/src/billing/StripeSettlement.ts
+  - packages/server/src/billing/StripeCheckout.ts
+  - packages/server/src/billing/StripeRefund.ts
   - packages/server/src/workers/AccountBillingWorker.ts
   - packages/server/src/workers/AccountLimitsWorker.ts
   - packages/domain/src/billing/BillingAccount.aggregate.ts
@@ -13,7 +15,7 @@ Owners manage all of this in **Settings > Billing**. Prices are in US dollars, b
 
 ## Upgrade
 
-Pick a plan and pay with a card. The new limits apply as soon as the payment goes through. Already on a paid plan? Pick another one and confirm the change in Stripe. When you move up, Stripe charges the price difference for the rest of the period right away, and the higher limits apply once it's paid. If an earlier invoice is still unpaid, Stripe opens your billing page so you can pay it first, then you can switch plans. Invoices and payment details are under **Manage in Stripe**.
+Pick a plan and pay with a card. The new limits apply as soon as the payment goes through. Already on a paid plan? Pick another one and confirm the change in Stripe. When you move up, Stripe charges the price difference for the rest of the period right away, and the higher limits apply once it's paid. If an earlier invoice is still unpaid, Stripe opens your billing page so you can pay it first, then you can switch plans. A workspace has one plan at a time: opening checkout again closes the earlier page, and if two payments still go through, Peal refunds the second one in full and ends it. Invoices and payment details are under **Manage in Stripe**.
 
 ## Tax and currency
 
@@ -40,7 +42,7 @@ If the new plan covers fewer accounts than you have, Peal asks which ones to kee
 
 Select **Cancel plan** and confirm to stop renewal at the end of the period you've paid for. Your workspace then moves to Free and keeps its posts and drafts. Free covers 3 accounts, so any others are paused. Extra Scale accounts you haven't been billed for yet are charged when the plan ends.
 
-If you subscribed as a consumer, you can exercise your 14-day right of withdrawal directly in **Settings > Billing**: select **Withdraw from contract here**, enter your name and email address, and select **Confirm withdrawal**. Peal ends the paid plan immediately, moves the workspace to Free, refunds everything you paid for the subscription to your original payment method with no fee, cancels any unpaid invoice or extra account charge from it, and emails you a timestamped acknowledgment. [Full withdrawal terms](/legal/terms-of-service#right-of-withdrawal)
+If you subscribed as a consumer, you can exercise your 14-day right of withdrawal directly in **Settings > Billing**: select **Withdraw from contract here**, enter your name and email address, and select **Confirm withdrawal**. Peal ends the paid plan immediately, moves the workspace to Free, refunds everything you paid for the subscription to your original payment method with no fee, cancels any unpaid invoice or extra account charge from it, removes the credit that a move to a smaller plan added, and emails you a timestamped acknowledgment. [Full withdrawal terms](/legal/terms-of-service#right-of-withdrawal)
 
 This right is for consumers, so you won't see the button if you gave a business tax ID at checkout. If you bought the plan as a consumer, email [legal@peal.social](mailto:legal@peal.social).
 
@@ -54,4 +56,4 @@ Go to **Settings > General** and select **Delete workspace**. You'll type the wo
 
 This permanently deletes its posts, media, analytics, and connected account tokens, and it can't be undone. Posts that are already live stay on the networks.
 
-If you're on a paid plan, it ends at once, and Peal charges your card for any extra Scale accounts or plan change you haven't been billed for yet, plus any renewal that wasn't paid. If you already cancelled your plan, Peal charges what's still unpaid on it. It uses your default card, then any other saved card if that one is declined. If you tried to move to a higher plan and the payment failed, you aren't charged for that plan. A declined card doesn't stop the deletion.
+If you're on a paid plan, it ends at once, and Peal charges your card for any extra Scale accounts or plan change you haven't been billed for yet, plus any renewal that wasn't paid. If you already cancelled your plan, Peal charges what's still unpaid on it. It uses your default card, then any other saved card if that one is declined. If you tried to move to a higher plan and the payment failed, you aren't charged for that plan. If you paid for a plan that hasn't reached your workspace yet, Peal refunds it. A declined card doesn't stop the deletion.

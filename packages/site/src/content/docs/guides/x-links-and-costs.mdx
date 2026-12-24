@@ -6,6 +6,7 @@ sources:
   - packages/shared/src/Pricing.ts
   - packages/server/src/adapters/social/XAdapter.ts
   - packages/server/src/http/OAuthConnectRoutes.ts
+  - packages/server/src/workers/PostDispatchWorker.ts
 ---
 
 X charges for every post sent through its API. A normal post costs $0.015. A post with a link costs $0.20, about 13 times more.
@@ -32,7 +33,7 @@ On self-hosted Peal, links work without this setting because you already use you
 
 ## When you use up your monthly posts
 
-Each paid [plan](/docs/plans-and-limits) includes a set number of X posts a month. After that, X posts fail until the first of the next month, UTC. To keep posting, choose a bigger plan or [use your own X app](#use-your-own-x-app).
+Each paid [plan](/docs/plans-and-limits) includes a set number of X posts a month. Each part of a thread counts as one post, for every X account it goes to. Peal counts the posts before it sends them, so if a post goes to several X accounts and only some of them fit, the rest fail. Once the number is used up, X posts fail until the first of the next month, UTC. To keep posting, choose a bigger plan or [use your own X app](#use-your-own-x-app).
 
 ## X analytics
 

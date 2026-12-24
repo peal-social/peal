@@ -135,6 +135,7 @@ export class ConfigureXGuardrail extends Domain.Command("ConfigureXGuardrail", {
   rejects: [Forbidden, HumanSessionRequired, BillingNotActive],
 }) {}
 
+/** Counts X posts against the plan, or refuses them. Sent before the posts go out. */
 export class RecordXPostUsage extends Domain.Command("RecordXPostUsage", {
   events: [XPostUsageRecorded],
   input: {
@@ -144,6 +145,19 @@ export class RecordXPostUsage extends Domain.Command("RecordXPostUsage", {
   },
   middleware: [Session],
   rejects: [Forbidden, BillingNotActive, XLinkPostBlockedOnCloud, XMonthlyCapExceeded],
+}) {}
+
+/** Gives back posts counted by `RecordXPostUsage` that never went out. */
+export class ReleaseXPostUsage extends Domain.Command("ReleaseXPostUsage", {
+  events: [XPostUsageRecorded],
+  input: {
+    postCount: PositivePostCount,
+    /** The month the posts were counted in. A later month starts from zero without them. */
+    usageMonth: UsageMonth,
+    workspaceId: WorkspaceId,
+  },
+  middleware: [Session],
+  rejects: [Forbidden, BillingNotActive],
 }) {}
 
 export class ResetBillingPeriod extends Domain.Command("ResetBillingPeriod", {

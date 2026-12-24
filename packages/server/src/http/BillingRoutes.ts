@@ -1,17 +1,9 @@
-import type { StripeOpError } from "@distilled.cloud/stripe";
 import * as StripeCredentials from "@distilled.cloud/stripe/Credentials";
-import type {
-  CreateBillingPortalSessionRequestFlowData,
-  InvoicePayment,
-} from "@distilled.cloud/stripe/stripe";
+import type { CreateBillingPortalSessionRequestFlowData } from "@distilled.cloud/stripe/stripe";
 import {
   CreateBillingPortalSession,
   CreateCheckoutSession,
-  CreateRefund,
   DeleteSubscription,
-  GetInvoicePayments,
-  GetInvoices,
-  GetRefunds,
   GetSubscription,
 } from "@distilled.cloud/stripe/stripe";
 import { ChangePlanTier, PealApi, StripeId } from "@peal/domain";
@@ -31,12 +23,19 @@ import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import { AuthService } from "../auth/AuthService.ts";
+import { CHECKOUT_STARTED_ACTION, closeLatestCheckout } from "../billing/StripeCheckout.ts";
+import { undoStripeSubscription } from "../billing/StripeRefund.ts";
 import {
-  dropStripeBalance,
+  idOf,
   isStripeAlreadyGoneError,
+  isTerminalSubscriptionStatus,
   readStripeInvoiceStanding,
 } from "../billing/StripeSettlement.ts";
-import { paidTierRank, tierFromPriceId } from "../billing/StripeWebhook.ts";
+import {
+  paidTierRank,
+  tierFromPriceId,
+  withWorkspaceStripeLock,
+} from "../billing/StripeWebhook.ts";
 import type { ServerConfigValues } from "../config/ServerConfig.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import type { WorkspaceBillingSnapshot } from "../db/OperationalStore.ts";
@@ -195,65 +194,6 @@ export const computeFrenchWithdrawalDeadlineMs = (subscribedAtMs: number): numbe
   const offsetSecond = parisWallClockOffsetMs(refinedUtc);
 
   return naiveEndOfDayUtc - offsetSecond;
-};
-
-const isStripeAlreadyRefundedError = (error: StripeOpError): boolean => {
-  if (error._tag === "InvalidRequestError" && error.code === "charge_already_refunded") {
-    return true;
-  }
-
-  return String(error).toLowerCase().includes("already been refunded");
-};
-
-const extractStripeObjectId = (
-  value: string | { readonly id: string } | null | undefined,
-): string | null => {
-  if (value === undefined || value === null) {
-    return null;
-  }
-  if (Schema.is(Schema.String)(value)) {
-    return value.length > 0 ? value : null;
-  }
-
-  return value.id.length > 0 ? value.id : null;
-};
-
-interface RefundTarget {
-  readonly amountPaid: number;
-  readonly kind: "charge" | "payment_intent";
-  readonly ref: string;
-}
-
-const extractRefundTargets = (
-  payments: readonly InvoicePayment[],
-  fallbackInvoiceAmountPaid: number,
-): readonly RefundTarget[] => {
-  const seen = new Set<string>();
-  const targets: RefundTarget[] = [];
-
-  for (const item of payments) {
-    if (item.status !== "paid") {
-      continue;
-    }
-
-    const amountPaid = item.amount_paid ?? fallbackInvoiceAmountPaid;
-    const pi = extractStripeObjectId(item.payment.payment_intent);
-    if (pi !== null) {
-      if (!seen.has(`pi:${pi}`)) {
-        seen.add(`pi:${pi}`);
-        targets.push({ amountPaid, kind: "payment_intent", ref: pi });
-      }
-      continue;
-    }
-
-    const ch = extractStripeObjectId(item.payment.charge);
-    if (ch !== null && !seen.has(`ch:${ch}`)) {
-      seen.add(`ch:${ch}`);
-      targets.push({ amountPaid, kind: "charge", ref: ch });
-    }
-  }
-
-  return targets;
 };
 
 const formatUsdCentsForEmail = (cents: number): string => `$${(cents / 100).toFixed(2)} USD`;
@@ -598,7 +538,7 @@ const verifyEligibleWithdrawalSubscription = (input: {
 
     return {
       alreadyCanceledInStripe: existingSub.status === "canceled",
-      customerId: extractStripeObjectId(existingSub.customer),
+      customerId: idOf(existingSub.customer),
       subscribedAt: existingSub.created,
     };
   });
@@ -717,133 +657,6 @@ const sendWithdrawalAcknowledgmentEmail = (input: {
       ),
     );
 };
-
-const recoverExistingRefundTotals = (input: {
-  readonly publicHttp: PublicHttp["Service"];
-  readonly stripeCredsLayer: Layer.Layer<StripeCredentials.Credentials>;
-  readonly target: RefundTarget;
-}): Effect.Effect<{ readonly amount: number; readonly ids: readonly string[] }> =>
-  GetRefunds({
-    ...(input.target.kind === "payment_intent"
-      ? { payment_intent: input.target.ref }
-      : { charge: input.target.ref }),
-    limit: 100,
-  }).pipe(
-    Effect.provide(input.stripeCredsLayer),
-    Effect.provideService(HttpClient.HttpClient, input.publicHttp.client),
-    Effect.map((res) => {
-      const succeeded = res.data.filter((r) => r.status !== "failed" && r.status !== "canceled");
-      if (succeeded.length === 0) {
-        return { amount: input.target.amountPaid, ids: [] as readonly string[] };
-      }
-
-      return {
-        amount: succeeded.reduce((sum, r) => sum + r.amount, 0),
-        ids: succeeded.map((r) => r.id),
-      };
-    }),
-    Effect.orElseSucceed(() => ({ amount: input.target.amountPaid, ids: [] as readonly string[] })),
-  );
-
-const refundSubscriptionPaidInvoices = (input: {
-  readonly publicHttp: PublicHttp["Service"];
-  readonly referenceId: string;
-  readonly stripeCredsLayer: Layer.Layer<StripeCredentials.Credentials>;
-  readonly subscriptionId: string;
-  readonly workspaceId: string;
-}): Effect.Effect<
-  { readonly refundedCents: number; readonly refundIds: readonly string[] },
-  HttpServerResponse.HttpServerResponse
-> =>
-  Effect.gen(function* () {
-    const invoices = yield* GetInvoices({
-      limit: 100,
-      status: "paid",
-      subscription: input.subscriptionId,
-    }).pipe(
-      Effect.provide(input.stripeCredsLayer),
-      Effect.provideService(HttpClient.HttpClient, input.publicHttp.client),
-      Effect.mapError((err) =>
-        HttpServerResponse.jsonUnsafe(
-          { error: `Failed to list Stripe invoices for withdrawal refund: ${String(err)}` },
-          { status: 502 },
-        ),
-      ),
-    );
-
-    let refundedCents = 0;
-    const refundIds: string[] = [];
-
-    for (const invoice of invoices.data) {
-      if (invoice.amount_paid <= 0) {
-        continue;
-      }
-
-      const invoicePayments = yield* GetInvoicePayments({
-        invoice: invoice.id,
-        limit: 100,
-        status: "paid",
-      }).pipe(
-        Effect.provide(input.stripeCredsLayer),
-        Effect.provideService(HttpClient.HttpClient, input.publicHttp.client),
-        Effect.map((res) => res.data),
-        Effect.catchIf(isStripeAlreadyGoneError, () => Effect.succeed([] as InvoicePayment[])),
-        Effect.mapError((err) =>
-          HttpServerResponse.jsonUnsafe(
-            { error: `Failed to inspect Stripe invoice payments for refund: ${String(err)}` },
-            { status: 502 },
-          ),
-        ),
-      );
-
-      const payments =
-        invoicePayments.length > 0 ? invoicePayments : (invoice.payments?.data ?? []);
-      const targets = extractRefundTargets(payments, invoice.amount_paid);
-
-      for (const target of targets) {
-        const refund = yield* CreateRefund({
-          ...(target.kind === "payment_intent"
-            ? { payment_intent: target.ref }
-            : { charge: target.ref }),
-          idempotencyKey: `withdraw:${input.workspaceId}:${input.subscriptionId}:${target.ref}`,
-          metadata: {
-            reason: "eu_14_day_withdrawal",
-            referenceId: input.referenceId,
-            workspaceId: input.workspaceId,
-          },
-          reason: "requested_by_customer",
-        }).pipe(
-          Effect.provide(input.stripeCredsLayer),
-          Effect.provideService(HttpClient.HttpClient, input.publicHttp.client),
-          Effect.catchIf(isStripeAlreadyRefundedError, () => Effect.succeed(null)),
-          Effect.mapError((err) =>
-            HttpServerResponse.jsonUnsafe(
-              { error: `Stripe withdrawal refund failed: ${String(err)}` },
-              { status: 502 },
-            ),
-          ),
-        );
-
-        if (refund !== null) {
-          refundedCents += refund.amount;
-          refundIds.push(refund.id);
-        } else {
-          const recovered = yield* recoverExistingRefundTotals({
-            publicHttp: input.publicHttp,
-            stripeCredsLayer: input.stripeCredsLayer,
-            target,
-          });
-          refundedCents += recovered.amount;
-          refundIds.push(...recovered.ids);
-        }
-      }
-    }
-
-    return { refundedCents, refundIds };
-  });
-
-const isTerminalSubscriptionStatus = (status: string | undefined): boolean =>
-  status === "canceled" || status === "incomplete_expired";
 
 const nonEmptyOrNull = (value: string | null | undefined): string | null =>
   value !== undefined && value !== null && value.length > 0 ? value : null;
@@ -1143,46 +956,76 @@ export const BillingRoutes = HttpRouter.use(
           }
         }
 
-        const session = yield* CreateCheckoutSession({
-          cancel_url: cancelUrl,
-          client_reference_id: workspaceId,
-          ...(existingCustomerId !== null ? { customer: existingCustomerId } : {}),
-          line_items: [{ price: priceIdOpt.value, quantity }],
-          // Stripe is the merchant of record: it charges, files and pays sales tax and VAT in 80+
-          // countries. It sets the currency, tax and address options, and refuses them from us.
-          managed_payments: { enabled: true },
-          metadata: {
-            planTier: body.tier,
-            workspaceId,
-          },
-          mode: "subscription",
-          subscription_data: {
-            metadata: {
-              planTier: body.tier,
-              workspaceId,
-            },
-          },
-          success_url: successUrl,
-        }).pipe(
-          Effect.provide(activeStripeCreds),
-          Effect.provideService(HttpClient.HttpClient, publicHttp.client),
-          Effect.mapError((err) =>
-            HttpServerResponse.jsonUnsafe(
-              { error: `Stripe Checkout session creation failed: ${String(err)}` },
-              { status: 502 },
-            ),
-          ),
-        );
-
-        yield* recordOwnerAudit({
-          action: "billing.checkout_started",
-          category: "workspace",
-          metadata: { sessionId: session.id, tier: body.tier },
-          store,
-          targetId: workspaceId,
-          userId: owner.userId,
+        // One page at a time: a workspace with two open pages can pay for two subscriptions.
+        const session = yield* withWorkspaceStripeLock(
           workspaceId,
-        });
+          Effect.gen(function* () {
+            const alreadyPaid = yield* closeLatestCheckout(workspaceId).pipe(
+              Effect.provide(activeStripeCreds),
+              Effect.provideService(HttpClient.HttpClient, publicHttp.client),
+              Effect.mapError((err) =>
+                HttpServerResponse.jsonUnsafe(
+                  { error: `Failed to close the earlier Stripe Checkout: ${String(err)}` },
+                  { status: 502 },
+                ),
+              ),
+            );
+            if (alreadyPaid !== null) {
+              return yield* Effect.fail(
+                HttpServerResponse.jsonUnsafe(
+                  {
+                    error:
+                      "This workspace already paid for a plan. It appears here within a few minutes, so you don't need to pay again.",
+                  },
+                  { status: 409 },
+                ),
+              );
+            }
+
+            const created = yield* CreateCheckoutSession({
+              cancel_url: cancelUrl,
+              client_reference_id: workspaceId,
+              ...(existingCustomerId !== null ? { customer: existingCustomerId } : {}),
+              line_items: [{ price: priceIdOpt.value, quantity }],
+              // Stripe is the merchant of record: it charges, files and pays sales tax and VAT in 80+
+              // countries. It sets the currency, tax and address options, and refuses them from us.
+              managed_payments: { enabled: true },
+              metadata: {
+                planTier: body.tier,
+                workspaceId,
+              },
+              mode: "subscription",
+              subscription_data: {
+                metadata: {
+                  planTier: body.tier,
+                  workspaceId,
+                },
+              },
+              success_url: successUrl,
+            }).pipe(
+              Effect.provide(activeStripeCreds),
+              Effect.provideService(HttpClient.HttpClient, publicHttp.client),
+              Effect.mapError((err) =>
+                HttpServerResponse.jsonUnsafe(
+                  { error: `Stripe Checkout session creation failed: ${String(err)}` },
+                  { status: 502 },
+                ),
+              ),
+            );
+
+            yield* recordOwnerAudit({
+              action: CHECKOUT_STARTED_ACTION,
+              category: "workspace",
+              metadata: { sessionId: created.id, tier: body.tier },
+              store,
+              targetId: workspaceId,
+              userId: owner.userId,
+              workspaceId,
+            });
+
+            return created;
+          }),
+        );
 
         return HttpServerResponse.jsonUnsafe({
           sessionId: session.id,
@@ -1365,48 +1208,24 @@ export const BillingRoutes = HttpRouter.use(
               stripeCredsLayer: activeStripeCreds,
             });
 
-          const { refundedCents, refundIds } = yield* refundSubscriptionPaidInvoices({
-            publicHttp,
+          const { refundedCents, refundIds } = yield* undoStripeSubscription({
+            customerId,
+            isEnded: alreadyCanceledInStripe,
+            reason: "withdrawal",
             referenceId: target.referenceId,
-            stripeCredsLayer: activeStripeCreds,
+            subscribedAt,
             subscriptionId: target.existingSubscriptionId,
             workspaceId,
-          });
-
-          // A withdrawal is free, so nothing may be left for the settlement that follows the end of
-          // the subscription.
-          if (customerId !== null) {
-            yield* dropStripeBalance({
-              customerId,
-              subscribedAt,
-              subscriptionId: target.existingSubscriptionId,
-            }).pipe(
-              Effect.provide(activeStripeCreds),
-              Effect.provideService(HttpClient.HttpClient, publicHttp.client),
-              Effect.mapError((err) =>
-                HttpServerResponse.jsonUnsafe(
-                  { error: `Failed to cancel unpaid Stripe charges: ${String(err)}` },
-                  { status: 502 },
-                ),
+          }).pipe(
+            Effect.provide(activeStripeCreds),
+            Effect.provideService(HttpClient.HttpClient, publicHttp.client),
+            Effect.mapError((err) =>
+              HttpServerResponse.jsonUnsafe(
+                { error: `Stripe could not complete the withdrawal: ${String(err)}` },
+                { status: 502 },
               ),
-            );
-          }
-
-          if (!alreadyCanceledInStripe) {
-            yield* DeleteSubscription({
-              subscription_exposed_id: target.existingSubscriptionId,
-            }).pipe(
-              Effect.provide(activeStripeCreds),
-              Effect.provideService(HttpClient.HttpClient, publicHttp.client),
-              Effect.catchIf(isStripeAlreadyGoneError, () => Effect.void),
-              Effect.mapError((err) =>
-                HttpServerResponse.jsonUnsafe(
-                  { error: `Failed to terminate Stripe subscription after refund: ${String(err)}` },
-                  { status: 502 },
-                ),
-              ),
-            );
-          }
+            ),
+          );
 
           // Never inserts, so a workspace erased while Stripe answered stays erased.
           yield* store

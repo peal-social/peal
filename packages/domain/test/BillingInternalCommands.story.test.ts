@@ -10,6 +10,7 @@ import {
   InitializeBilling,
   PlanTierChanged,
   RecordXPostUsage,
+  ReleaseXPostUsage,
   ResetBillingPeriod,
   SetByoXAppConfigured,
   XPostUsageRecorded,
@@ -53,6 +54,10 @@ const internalCommands = [
   [
     "record X post usage",
     new RecordXPostUsage({ hasLink: false, postCount: 500, workspaceId: wsId }),
+  ],
+  [
+    "release X post usage",
+    new ReleaseXPostUsage({ postCount: 1, usageMonth: "2026-12", workspaceId: wsId }),
   ],
   ["change billing tier", new ChangePlanTier({ ...paidPlan, tier: "scale" })],
   ["reset billing period", new ResetBillingPeriod({ workspaceId: wsId })],
@@ -109,5 +114,50 @@ describe("Billing commands reserved for Peal's own workers", () => {
         }),
       ),
     ),
+  );
+
+  it.effect(
+    "gives back X posts that never went out, but only in the month that counted them",
+    () => {
+      const counted = (posts: number, month: string, isRecorded = true) =>
+        Story.then(
+          billingRef,
+          new XPostUsageRecorded({
+            billedCents: 0,
+            hasLink: false,
+            monthSpendAfterCents: 0,
+            standardPostsUsedAfter: posts,
+            ...(isRecorded ? { stripeCustomerId: "cus_internal" } : {}),
+            usageMonth: month,
+            workspaceId: wsId,
+          }),
+        );
+      const release = (postCount: number) =>
+        Story.when(new ReleaseXPostUsage({ postCount, usageMonth: "2026-12", workspaceId: wsId }));
+
+      return story(
+        Story.clock("2026-12-31T23:59:00Z"),
+        Story.given(
+          billingRef,
+          new BillingInitialized({ billingEnabled: true, tier: "free", workspaceId: wsId }),
+          new PlanTierChanged(paidPlan),
+        ),
+        Story.provide(CurrentActor, system("post-dispatch-worker")),
+        Story.when(new RecordXPostUsage({ hasLink: false, postCount: 5, workspaceId: wsId })),
+        counted(5, "2026-12"),
+        release(2),
+        counted(3, "2026-12", false),
+        release(9),
+        counted(0, "2026-12", false),
+        Story.clock("2027-01-01T00:01:00Z"),
+        Story.when(new RecordXPostUsage({ hasLink: false, postCount: 4, workspaceId: wsId })),
+        counted(4, "2027-01"),
+        release(3),
+        Story.then(billingRef),
+        Story.state(billingRef, (state) => {
+          expect(state).toMatchObject({ usageMonth: "2027-01", xStandardPostsUsed: 4 });
+        }),
+      );
+    },
   );
 });

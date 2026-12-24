@@ -15,6 +15,8 @@ import * as Schema from "effect/Schema";
 import { SqlClient } from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
 import { PealBetterAuth } from "../auth/EnterpriseAuth.ts";
+import { closeLatestCheckout } from "../billing/StripeCheckout.ts";
+import { undoExtraStripeSubscription } from "../billing/StripeRefund.ts";
 import type {
   EndedStripeSubscription,
   StripeSettlementUnfinished,
@@ -125,6 +127,27 @@ const cancelWorkspaceStripeBilling = (
             }),
           );
 
+    // An open Checkout page can still be paid after the workspace is gone, and a payment made just
+    // before the deletion may not have reached the billing row yet.
+    const closeCheckout = closeLatestCheckout(workspaceId).pipe(
+      Effect.flatMap((paid) =>
+        paid === null || paid.id === billing.stripeSubscriptionId
+          ? Effect.void
+          : undoExtraStripeSubscription({
+              referenceId: workspaceId,
+              subscriptionId: paid.id,
+              workspaceId,
+            }),
+      ),
+      Effect.provide(creds),
+      Effect.provideService(HttpClient.HttpClient, client),
+      Effect.provideService(OperationalStore, store),
+      Effect.mapError(
+        (err) =>
+          new ErasureDeliveryFailed({ reason: `Stripe Checkout closing failed: ${String(err)}` }),
+      ),
+    );
+
     // Ending the subscription makes Stripe send a webhook that clears it from the billing row, so a
     // retry finds it through the customer.
     const findSubscription = Effect.gen(function* () {
@@ -208,6 +231,7 @@ const cancelWorkspaceStripeBilling = (
           )
         : Effect.void;
 
+    yield* closeCheckout;
     const subscriptionId = yield* findSubscription;
     const endedSubscription = yield* endSubscription(subscriptionId);
     yield* settle(endedSubscription);

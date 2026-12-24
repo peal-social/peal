@@ -1,12 +1,12 @@
 import {
-  computeXPostUsageChargeCents,
-  effectiveMonthlyXUsage,
   MarkNeedsReconnect,
   PealApi,
   PublishDispatcher,
   PublishDispatchFailed,
   RecordTargetOutcome,
   RecordXPostUsage,
+  ReleaseXPostUsage,
+  SetByoXAppConfigured,
   StartPostPublishing,
 } from "@peal/domain";
 import { PostId, PostTargetId, SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
@@ -16,7 +16,7 @@ import type { PlanTier } from "@peal/shared/Pricing";
 import {
   isXLinkPostBlocked,
   isXPostingUnavailableOnPlan,
-  xApiCostCents,
+  utcYearMonth,
 } from "@peal/shared/Pricing";
 import type { TargetOptions } from "@peal/shared/TargetOptions";
 import { TargetOptionsSchema } from "@peal/shared/TargetOptions";
@@ -413,7 +413,15 @@ const WebhookEnvelopePayloadSchema = Schema.fromJsonString(
 const isPermanentAdapterError = (kind: SocialAdapterErrorKind): boolean =>
   kind === "auth_expired" || kind === "content_rejected" || kind === "media_rejected";
 
-const textContainsExternalUrl = (text: string): boolean => xLinksIn(text).length > 0;
+/** What a target sends to X, counting every part of a thread and the first comment. */
+const planXPosts = (target: Parameters<typeof collectXPublishSegments>[0]) => {
+  const segments = collectXPublishSegments(target);
+
+  return {
+    hasLink: segments.some((segment) => xLinksIn(segment).length > 0),
+    postCount: Math.max(1, segments.length),
+  };
+};
 
 const normalizeFingerprintThreadParts = (threadParts?: readonly string[]): readonly string[] =>
   (threadParts ?? []).map((part) => part.trim()).filter((part) => part.length > 0);
@@ -784,6 +792,8 @@ const BYO_X_UNREADABLE_PUBLISH_REASON =
 
 const X_NOT_ON_PLAN_PUBLISH_REASON =
   "The Free plan doesn't include X posts. Upgrade, or add your own X app in Settings → Billing, then retry this post.";
+const X_ALLOWANCE_USED_PUBLISH_REASON =
+  "This workspace has used its X posts for the month. Choose a bigger plan, or add your own X app in Settings → Billing.";
 const X_BILLING_NOT_READY_PUBLISH_REASON =
   "Peal is still setting up billing for this workspace. Retry this post in a few minutes.";
 
@@ -1843,6 +1853,12 @@ export const runPostDispatchOnce = (
                 })
               : cloudBillingFallback;
 
+          const isXMetered =
+            entitlements !== null &&
+            entitlements.billingEnabled &&
+            entitlements.tier !== "selfHosted" &&
+            effectiveXBillingMode !== "byoApp";
+
           const startResult = yield* peal
             .StartPostPublishing(new StartPostPublishing({ postId, workspaceId }), { headers })
             .pipe(Effect.result);
@@ -2332,51 +2348,6 @@ export const runPostDispatchOnce = (
                   return;
                 }
 
-                // Pre-check X monthly standard-post allowance on Peal Cloud BEFORE calling X API
-                // so exhausted workspaces never incur unbilled X API usage (rolling over automatically on
-                // new UTC calendar months and counting every tweet in a multi-part thread).
-                if (
-                  target.platform === "x" &&
-                  entitlements !== null &&
-                  entitlements.billingEnabled &&
-                  entitlements.tier !== "selfHosted" &&
-                  effectiveXBillingMode !== "byoApp"
-                ) {
-                  const xSegments = collectXPublishSegments(target);
-                  const isLinkPost = xSegments.some((segment) => textContainsExternalUrl(segment));
-                  const nowMs = yield* Clock.currentTimeMillis;
-                  const usage = effectiveMonthlyXUsage(entitlements, nowMs);
-                  const plannedPostCount = Math.max(1, xSegments.length);
-                  const projectedCharge = isLinkPost
-                    ? xApiCostCents.linkPost
-                    : computeXPostUsageChargeCents({
-                        billingEnabled: entitlements.billingEnabled,
-                        postCount: plannedPostCount,
-                        standardPostsUsed: usage.xStandardPostsUsed,
-                        tier: entitlements.tier,
-                        xBillingMode: effectiveXBillingMode,
-                      });
-
-                  if (!isLinkPost && projectedCharge > 0) {
-                    yield* releasePublishLocks(
-                      "Failed to release publish fingerprint after X allowance block",
-                    );
-                    const reason =
-                      "This workspace has used its X posts for the month. Choose a bigger plan, or add your own X app in Settings → Billing.";
-                    deferredFailures.push({
-                      countInSummary: true,
-                      failureReason: reason,
-                      platform: target.platform,
-                      postPreview: target.text,
-                      status: "failed",
-                      targetId,
-                      targetIdRaw: target.targetId,
-                      unconfirmed: false,
-                    });
-                    return;
-                  }
-                }
-
                 const elapsedMs = (yield* Clock.currentTimeMillis) - startedMs;
                 if (
                   elapsedMs > INDEPENDENT_SERVER_POST_BUDGET_MS &&
@@ -2426,6 +2397,96 @@ export const runPostDispatchOnce = (
                     workspaceId: parsed.workspaceId,
                   });
                 }
+
+                // Count the posts before X gets them, so targets and posts that go out at the same time
+                // never share what is left of the allowance.
+                const xPosts =
+                  target.platform === "x"
+                    ? planXPosts({ ...target, firstComment: effectiveFirstComment })
+                    : null;
+                const usageMonth = yield* Effect.map(Clock.currentTimeMillis, utcYearMonth);
+                // The adapter refuses a blocked link post before it calls X.
+                if (xPosts !== null && !(xPosts.hasLink && blockXLinkPosts)) {
+                  // The plan still says the workspace uses its own app, which would leave these posts
+                  // uncounted, but that app is gone.
+                  const isOwnAppGone = isXMetered && entitlements.xBillingMode === "byoApp";
+                  const counted = yield* (
+                    isOwnAppGone
+                      ? peal.SetByoXAppConfigured(
+                          new SetByoXAppConfigured({ configured: false, workspaceId }),
+                          { headers },
+                        )
+                      : Effect.void
+                  ).pipe(
+                    Effect.andThen(
+                      peal.RecordXPostUsage(new RecordXPostUsage({ ...xPosts, workspaceId }), {
+                        headers,
+                      }),
+                    ),
+                    Effect.result,
+                  );
+                  if (Result.isFailure(counted)) {
+                    const isOverAllowance = counted.failure._tag === "XMonthlyCapExceeded";
+                    const { errorTag, reason } = formatTaggedError(counted.failure);
+                    if (!isOverAllowance) {
+                      yield* warnWorkerFailure({
+                        entityId: target.targetId,
+                        errorTag,
+                        message: "Failed to record X post usage",
+                        operation: "record_x_post_usage",
+                        reason,
+                        worker: "post-dispatch",
+                        workspaceId: parsed.workspaceId,
+                      });
+                    }
+                    if (isOverAllowance || isXMetered) {
+                      yield* releasePublishLocks(
+                        "Failed to release publish fingerprint after X allowance block",
+                      );
+                      if (!isOverAllowance && job.attempts < job.maxAttempts) {
+                        hadTransientError = true;
+                        lastTransientReason = `X post usage could not be recorded: ${reason}`;
+                        return;
+                      }
+                      deferredFailures.push({
+                        countInSummary: true,
+                        failureReason: isOverAllowance
+                          ? X_ALLOWANCE_USED_PUBLISH_REASON
+                          : X_BILLING_NOT_READY_PUBLISH_REASON,
+                        platform: target.platform,
+                        postPreview: target.text,
+                        status: "failed",
+                        targetId,
+                        targetIdRaw: target.targetId,
+                        unconfirmed: false,
+                      });
+                      return;
+                    }
+                  }
+                }
+
+                /** Gives back the counted posts that never went out. */
+                const releaseXPosts = (publishedCount: number) => {
+                  const unsent =
+                    xPosts === null || xPosts.hasLink ? 0 : xPosts.postCount - publishedCount;
+
+                  return unsent <= 0
+                    ? Effect.void
+                    : peal
+                        .ReleaseXPostUsage(
+                          new ReleaseXPostUsage({ postCount: unsent, usageMonth, workspaceId }),
+                          { headers },
+                        )
+                        .pipe(
+                          catchAndWarnWorkerFailure({
+                            entityId: target.targetId,
+                            message: "Failed to release X post usage",
+                            operation: "release_x_post_usage",
+                            worker: "post-dispatch",
+                            workspaceId: parsed.workspaceId,
+                          }),
+                        );
+                };
 
                 targetPublishPhase = "in_flight";
                 const publishResult = yield* adapter
@@ -2516,31 +2577,7 @@ export const runPostDispatchOnce = (
                     }
                   }
 
-                  if (target.platform === "x") {
-                    const xSegments = collectXPublishSegments(target);
-                    const isLinkPost = xSegments.some((segment) =>
-                      textContainsExternalUrl(segment),
-                    );
-                    const publishedPostCount = Math.max(1, outcome.threadIds.length);
-                    yield* peal
-                      .RecordXPostUsage(
-                        new RecordXPostUsage({
-                          hasLink: isLinkPost,
-                          postCount: publishedPostCount,
-                          workspaceId,
-                        }),
-                        { headers },
-                      )
-                      .pipe(
-                        catchAndWarnWorkerFailure({
-                          entityId: target.targetId,
-                          message: "Failed to record X post usage",
-                          operation: "record_x_post_usage",
-                          worker: "post-dispatch",
-                          workspaceId: parsed.workspaceId,
-                        }),
-                      );
-                  }
+                  yield* releaseXPosts(Math.max(1, outcome.threadIds.length));
 
                   if (needsDelayedVerify) {
                     const nowMs = yield* Clock.currentTimeMillis;
@@ -2615,6 +2652,7 @@ export const runPostDispatchOnce = (
                   yield* releasePublishLocks(
                     "Failed to release publish fingerprint after adapter rejection",
                   );
+                  yield* releaseXPosts(0);
                 }
 
                 if (err.kind === "auth_expired") {

@@ -1,7 +1,8 @@
 import { isTransientError } from "@distilled.cloud/core/category";
 import type { StripeOpContext, StripeOpError } from "@distilled.cloud/stripe";
-import type { Invoice } from "@distilled.cloud/stripe/stripe";
+import type { CustomerBalanceTransaction, Invoice } from "@distilled.cloud/stripe/stripe";
 import {
+  CreateCustomerBalanceTransaction,
   CreateInvoice,
   CreateInvoiceFinalize,
   CreateInvoiceitem,
@@ -10,6 +11,7 @@ import {
   DeleteInvoiceitem,
   DeleteSubscription,
   GetCustomer,
+  GetCustomerBalanceTransactions,
   GetCustomerPaymentMethods,
   GetInvoiceitems,
   GetInvoiceLines,
@@ -24,6 +26,12 @@ import * as Schema from "effect/Schema";
 
 /** Marks the invoices Peal creates here, so an interrupted settlement can be finished later. */
 const SETTLEMENT_METADATA_KEY = "pealFinalSettlement";
+
+/** Marks the credit Peal corrected, with the ID of the subscription it belonged to. */
+const CREDIT_METADATA_KEY = "pealRefundedSubscription";
+
+/** Set on a subscription Peal refunded because the workspace already had one, or was gone. */
+export const REFUNDED_AS_EXTRA = "Refunded by Peal: this workspace could not use the subscription.";
 
 /** Stripe puts at most 250 pending items on one invoice, so this covers 5,000 charges per try. */
 const MAX_SETTLEMENT_INVOICES = 20;
@@ -84,8 +92,12 @@ const isWorthRetrying = (error: StripeOpError): boolean => {
   );
 };
 
-const idOf = (reference: string | { readonly id: string } | null | undefined): string | null =>
-  Predicate.isString(reference) ? reference : (reference?.id ?? null);
+export const isTerminalSubscriptionStatus = (status: string | undefined): boolean =>
+  status === "canceled" || status === "incomplete_expired";
+
+export const idOf = (
+  reference: string | { readonly id?: string | undefined } | null | undefined,
+): string | null => (Predicate.isString(reference) ? reference : (reference?.id ?? null));
 
 export interface EndedStripeSubscription {
   readonly customerId: string | null;
@@ -132,9 +144,11 @@ export const cancelStripeSubscriptionNow = (
 export const findStripeSubscriptionToSettle = (
   customerId: string,
 ): Effect.Effect<string | null, StripeOpError, StripeOpContext> =>
-  GetSubscriptions({ customer: customerId, limit: 1, status: "all" }).pipe(
+  GetSubscriptions({ customer: customerId, limit: 100, status: "all" }).pipe(
     Effect.map((listed) => {
-      const latest = listed.data?.[0];
+      const latest = listed.data?.find(
+        (subscription) => subscription.cancellation_details?.comment !== REFUNDED_AS_EXTRA,
+      );
       const reason = latest?.cancellation_details?.reason;
 
       return latest === undefined || reason === "payment_failed" || reason === "payment_disputed"
@@ -239,32 +253,44 @@ const sortUnpaidInvoices =
     return { due, neverGranted };
   };
 
+/** Reads every page of a Stripe list. */
+const collectPages = <A extends { readonly id: string }, E, R>(
+  readPage: (after: {
+    readonly starting_after?: string;
+  }) => Effect.Effect<
+    { readonly data?: readonly A[] | undefined; readonly has_more?: boolean | undefined },
+    E,
+    R
+  >,
+): Effect.Effect<readonly A[], E, R> =>
+  Effect.gen(function* () {
+    const collected: A[] = [];
+    let startingAfter: string | undefined;
+
+    do {
+      const page = yield* readPage(
+        startingAfter !== undefined ? { starting_after: startingAfter } : {},
+      );
+      const items = page.data ?? [];
+      collected.push(...items);
+      startingAfter = page.has_more === true ? items.at(-1)?.id : undefined;
+    } while (startingAfter !== undefined);
+
+    return collected;
+  });
+
 /**
  * Adds up the X usage on an invoice, from when Peal sold extra X posts. Everything else on it bills
  * the plan.
  */
 const usageCentsOn = (invoiceId: string) =>
-  Effect.gen(function* () {
-    let usageCents = 0;
-    let startingAfter: string | undefined;
-
-    do {
-      const page = yield* GetInvoiceLines({
-        invoice: invoiceId,
-        limit: 100,
-        ...(startingAfter !== undefined ? { starting_after: startingAfter } : {}),
-      });
-      const lines = page.data ?? [];
-      for (const line of lines) {
-        if (line.parent?.invoice_item_details?.proration === false) {
-          usageCents += line.amount;
-        }
-      }
-      startingAfter = page.has_more ? lines.at(-1)?.id : undefined;
-    } while (startingAfter !== undefined);
-
-    return usageCents;
-  });
+  collectPages((after) => GetInvoiceLines({ invoice: invoiceId, limit: 100, ...after })).pipe(
+    Effect.map((lines) =>
+      lines
+        .filter((line) => line.parent?.invoice_item_details?.proration === false)
+        .reduce((sum, line) => sum + line.amount, 0),
+    ),
+  );
 
 /**
  * Charges what a customer still owes before Peal lets go of the subscription or the card: pending
@@ -476,30 +502,92 @@ export const settleStripeBalance = (input: {
   );
 };
 
-/** Lists the items billed since `sinceSec` that are not on an invoice yet. */
-const listPendingItemIds = (customerId: string, sinceSec: number) =>
+/**
+ * Lists the items billed since a subscription started that are not on an invoice yet, except those
+ * of another subscription.
+ */
+const listPendingItemIds = (input: {
+  readonly customerId: string;
+  readonly subscribedAt: number;
+  readonly subscriptionId: string;
+}) =>
+  collectPages((after) =>
+    GetInvoiceitems({ customer: input.customerId, limit: 100, pending: true, ...after }),
+  ).pipe(
+    Effect.map((items) =>
+      items
+        .filter(
+          (item) =>
+            item.date >= input.subscribedAt &&
+            (item.parent?.subscription_details?.subscription ?? input.subscriptionId) ===
+              input.subscriptionId,
+        )
+        .map((item) => item.id),
+    ),
+  );
+
+/** Whether a subscription caused this change to the balance, through an invoice or its payment. */
+const isBalanceChangeOf =
+  (subscriptionId: string, invoiceIds: ReadonlySet<string>) =>
+  (change: CustomerBalanceTransaction): boolean => {
+    const checkout = change.checkout_session;
+    const paidFor = Predicate.isString(checkout) ? null : idOf(checkout?.subscription);
+
+    return (
+      invoiceIds.has(idOf(change.invoice) ?? "") ||
+      paidFor === subscriptionId ||
+      change.metadata?.[CREDIT_METADATA_KEY] === subscriptionId
+    );
+  };
+
+/**
+ * Leaves the customer's credit in Stripe as if the subscription had never been invoiced. A move to a
+ * smaller plan adds credit, and credit pays part of later invoices. Refunds touch neither, so without
+ * this the customer keeps credit for money they got back, or loses credit they had before.
+ *
+ * The correction carries the subscription ID, so a second run counts it and changes nothing.
+ */
+const restoreStripeCredit = (input: {
+  readonly customerId: string;
+  readonly invoiceIds: ReadonlySet<string>;
+  readonly subscribedAt: number;
+  readonly subscriptionId: string;
+}) =>
   Effect.gen(function* () {
-    const itemIds: string[] = [];
-    let startingAfter: string | undefined;
-
-    do {
-      const page = yield* GetInvoiceitems({
-        customer: customerId,
+    const changes = yield* collectPages((after) =>
+      GetCustomerBalanceTransactions({
+        // Stripe can add a Checkout payment to the balance just before the subscription starts.
+        created: { gte: input.subscribedAt - 86_400 },
+        customer: input.customerId,
+        expand: ["data.checkout_session"],
         limit: 100,
-        pending: true,
-        ...(startingAfter !== undefined ? { starting_after: startingAfter } : {}),
-      });
-      const items = page.data ?? [];
-      itemIds.push(...items.filter((item) => item.date >= sinceSec).map((item) => item.id));
-      startingAfter = page.has_more ? items.at(-1)?.id : undefined;
-    } while (startingAfter !== undefined);
+        ...after,
+      }),
+    );
+    const sumByCurrency = new Map<string, number>();
+    for (const change of changes.filter(
+      isBalanceChangeOf(input.subscriptionId, input.invoiceIds),
+    )) {
+      sumByCurrency.set(change.currency, (sumByCurrency.get(change.currency) ?? 0) + change.amount);
+    }
 
-    return itemIds;
+    for (const [currency, amount] of sumByCurrency) {
+      if (amount !== 0) {
+        yield* CreateCustomerBalanceTransaction({
+          amount: -amount,
+          currency,
+          customer: input.customerId,
+          description: "Peal refunded this subscription",
+          idempotencyKey: `restore-credit:${input.subscriptionId}:${currency}:${String(amount)}`,
+          metadata: { [CREDIT_METADATA_KEY]: input.subscriptionId },
+        });
+      }
+    }
   });
 
 /**
- * Cancels what is still unpaid on a subscription the customer withdrew from: its open invoices and
- * the pending items added since it started. Run it before the subscription ends, because the end of
+ * Cancels what is still unpaid on a subscription Peal refunds, and the credit it left: its open
+ * invoices, the pending items added since it started and its changes to the balance. Run it before the subscription ends, because the end of
  * a subscription, a card removal and an erasure all charge what is left through
  * `settleStripeBalance`. What the customer owes from before the subscription stays due.
  */
@@ -518,7 +606,7 @@ export const dropStripeBalance = (input: {
       { concurrency: 1, discard: true },
     );
 
-    const itemIds = yield* listPendingItemIds(input.customerId, input.subscribedAt);
+    const itemIds = yield* listPendingItemIds(input);
     yield* Effect.forEach(
       itemIds,
       (itemId) =>
@@ -527,4 +615,8 @@ export const dropStripeBalance = (input: {
         ),
       { concurrency: 4, discard: true },
     );
+    yield* restoreStripeCredit({
+      ...input,
+      invoiceIds: new Set(invoices.flatMap((invoice) => invoice.id ?? [])),
+    });
   }).pipe(Effect.catchIf(isStripeAlreadyGoneError, () => Effect.void));

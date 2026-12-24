@@ -2259,6 +2259,23 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           // 9. Bug #12: Stripe webhook failure releases event.id dedupe lock so retry succeeds!
           // Trigger 500 on a closed billing workspace, then verify deleteStripeEvent released lock
           const closedWs = WorkspaceId.make("ws_stripe_retry_1");
+          const closedOwner = UserId.make("usr_stripe_retry_owner");
+          yield* auth.registerSession({
+            secondFactor: true,
+            token: "tok_stripe_retry_person",
+            userId: closedOwner,
+          });
+          yield* peal.CreateWorkspace(
+            new CreateWorkspace({
+              name: "Closed Billing",
+              ownerId: closedOwner,
+              slug: "closed-billing",
+              timeZone: TimeZone.make("UTC"),
+              workspaceId: closedWs,
+            }),
+            { headers: Headers.fromInput({ authorization: "Bearer tok_stripe_retry_person" }) },
+          );
+          yield* runtime.control.drain;
           yield* peal
             .InitializeBilling(
               new InitializeBilling({
