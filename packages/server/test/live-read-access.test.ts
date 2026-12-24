@@ -3,36 +3,16 @@ import { ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import type * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
-import {
-  AuthService,
-  LiveReadRecheckInterval,
-  RequestAuthMemo,
-  SessionLive,
-} from "../src/auth/AuthService.ts";
+import { LiveReadRecheckInterval, SessionLive } from "../src/auth/AuthService.ts";
 import { startMemoryServer } from "./support/memory-server.ts";
 
 const ws = "ws_live";
 const recheck = Duration.millis(40);
 
-/** Answers from the request's memo when it can, as the live `AuthService` does. */
-const MemoizingAuth = Layer.effect(
-  AuthService,
-  Effect.map(AuthService, (inner) => ({
-    ...inner,
-    resolveHeaders: Effect.fn(function* (headers: Headers.Headers) {
-      const memo = yield* RequestAuthMemo;
-      const cached = memo?.get("caller") ?? (yield* Effect.result(inner.resolveHeaders(headers)));
-      memo?.set("caller", cached);
-
-      return yield* Effect.fromResult(cached);
-    }),
-  })),
-);
 const sessionLayer = SessionLive.pipe(
-  Layer.provide([Layer.succeed(LiveReadRecheckInterval, recheck), MemoizingAuth]),
+  Layer.provide(Layer.succeed(LiveReadRecheckInterval, recheck)),
 );
 
 /** Opens `GET /v1/WorkspacePosts/{ws}/watch` and gathers what it sends until it ends. */

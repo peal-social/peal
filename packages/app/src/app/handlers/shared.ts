@@ -2170,6 +2170,7 @@ const extractPublicReviewTargetExtras = (
 
 const mapPublicReviewPostItem = (
   post: PublicReviewBatchPayload["posts"][number],
+  filesById: ReadonlyMap<string, MutableReviewMediaItem>,
   batchTimeZone?: string | null,
 ) => {
   const normalizedParts =
@@ -2180,7 +2181,12 @@ const mapPublicReviewPostItem = (
   const sharedSelfReply = normalizedParts[1]?.text ?? "";
   const media =
     post.media !== undefined && post.media.length > 0
-      ? { media: post.media.map(normalizePublicReviewMediaItem) }
+      ? {
+          media: post.media.map((item) => ({
+            ...filesById.get(item.id),
+            ...normalizePublicReviewMediaItem(item),
+          })),
+        }
       : {};
   const targets = post.targets ?? [];
   const resolvedTz = resolveTimeZoneName(post.timeZone ?? batchTimeZone);
@@ -2204,14 +2210,24 @@ const mapPublicReviewPostItem = (
   };
 };
 
-export const mapPublicReviewPayload = (token: string, payload: PublicReviewBatchPayload) => ({
-  error: null as string | null,
-  ok: true,
-  posts: payload.posts.map((post) => mapPublicReviewPostItem(post, payload.timeZone)),
-  reviewBatchId: payload.reviewBatchId,
-  title: payload.title,
-  token,
-});
+export const mapPublicReviewPayload = (token: string, payload: PublicReviewBatchPayload) => {
+  // Alt text belongs to a post, so one post never shows what another says about the same file.
+  const filesById = new Map(
+    (payload.media ?? []).map(({ altText: _, ...file }) => [
+      file.id,
+      normalizePublicReviewMediaItem(file),
+    ]),
+  );
+
+  return {
+    error: null as string | null,
+    ok: true,
+    posts: payload.posts.map((post) => mapPublicReviewPostItem(post, filesById, payload.timeZone)),
+    reviewBatchId: payload.reviewBatchId,
+    title: payload.title,
+    token,
+  };
+};
 
 export const loadPublicReviewCmd = (token: string) =>
   LoadPublicReviewCommand.make({ token }).pipe(

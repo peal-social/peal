@@ -52,6 +52,12 @@ import { ErasureCascadeLive } from "./workers/ErasureWorker.ts";
 import { PublishDispatcherLive } from "./workers/PostDispatchWorker.ts";
 import { PealWorkersLive } from "./workers/WorkerSupervisor.ts";
 
+/**
+ * Seconds without a byte either way before a connection is closed, 255 at most. It frees what is
+ * left of an answer nobody reads. A quiet live read sends a comment more often than this.
+ */
+const CONNECTION_IDLE_SECONDS = 240;
+
 const seedLocalDemo = Layer.effectDiscard(
   Effect.gen(function* () {
     const config = yield* ServerConfig;
@@ -406,7 +412,11 @@ const buildServerLayer = () =>
       const runtime = Layer.mergeAll(fullInfra, externals, domainRuntime).pipe(
         Layer.provideMerge(observability),
       );
-      const httpServer = BunHttpServer.layer({ hostname: config.host, port: config.port });
+      const httpServer = BunHttpServer.layer({
+        hostname: config.host,
+        idleTimeout: CONNECTION_IDLE_SECONDS,
+        port: config.port,
+      });
       const allRoutes = Layer.mergeAll(PealFullServerRoutes, StaticAppSpaRoutes);
 
       return Layer.mergeAll(

@@ -2252,7 +2252,9 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
           media: Schema.Array(ReviewMediaItemSchema),
           posts: Schema.Array(
             Schema.Struct({
-              media: Schema.Array(ReviewMediaItemSchema),
+              media: Schema.Array(
+                Schema.Struct({ altText: Schema.optional(Schema.String), id: Schema.String }),
+              ),
               postId: Schema.String,
             }),
           ),

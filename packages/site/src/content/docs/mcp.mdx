@@ -129,6 +129,8 @@ claude mcp add --transport http peal https://api.peal.social/api/mcp \
 
 The server speaks Streamable HTTP and MCP version `2025-11-25`. A request without credentials gets a `401` whose `WWW-Authenticate` header points to the [protected resource metadata](https://api.peal.social/.well-known/oauth-protected-resource/api/mcp) (RFC 9728), which lists the authorization server and scopes.
 
+Start with `initialize`, in a request of 8 KB or less. The session belongs to the person who started it and ends when nobody uses it for 8 hours. One person can have 50, and starting another ends the one unused for longest. When a session is over, requests get a `404`: send `initialize` again. To end one yourself, send a `DELETE` with its `Mcp-Session-Id`.
+
 ## Next steps
 
 <Cards>

@@ -419,6 +419,8 @@ const PublicReviewPostSchema = Schema.Struct({
 
 const PublicReviewBatchResponseSchema = Schema.Struct({
   expiresAtIso: Schema.String,
+  /** Each file once. A post names its files by id, with its own alt text. */
+  media: Schema.optional(Schema.Array(PublicReviewMediaSchema)),
   posts: Schema.Array(PublicReviewPostSchema),
   reviewBatchId: Schema.String,
   timeZone: Schema.optional(Schema.NullOr(Schema.String)),

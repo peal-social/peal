@@ -16,6 +16,7 @@ import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as Etag from "effect/http/Etag";
+import * as HttpEffect from "effect/http/HttpEffect";
 import * as HttpMiddleware from "effect/http/HttpMiddleware";
 import * as HttpPlatform from "effect/http/HttpPlatform";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -37,9 +38,11 @@ import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { processResendWebhook } from "../mail/ResendWebhook.ts";
+import { makeMcpSessions, MAX_MCP_INITIALIZE_BYTES } from "../mcp/McpSessions.ts";
 import {
   buildOAuthProtectedResourceMetadata,
   buildOAuthProtectedResourceMetadataUrl,
+  MCP_RESOURCE_PATH,
   OAUTH_PROTECTED_RESOURCE_MCP_PATH,
   OAUTH_PROTECTED_RESOURCE_ROOT_PATH,
   PealMcpHttpLayer,
@@ -57,12 +60,14 @@ import {
   unregisterRequestDomainSyncSlot,
 } from "./DomainSync.ts";
 import { EnterpriseRoutes } from "./EnterpriseRoutes.ts";
-import { guardedPathOf, requestPathname } from "./GuardedPaths.ts";
+import { guardedPathOf, limitedRequestOf, requestPathname } from "./GuardedPaths.ts";
 import { randomTokenHex, readBoundedRequestText } from "./HttpHelpers.ts";
 import { MetaDataDeletionRoutes } from "./MetaDataDeletionRoutes.ts";
 import { OAuthConnectRoutes } from "./OAuthConnectRoutes.ts";
 import { PublicRestHandlersLive } from "./PublicRestHandlers.ts";
 import { PublicVisitorRoutes } from "./PublicVisitorRoutes.ts";
+import { callerOf } from "./RequestCallers.ts";
+import { AdmittedRequest, makeRequestLimiter } from "./RequestLimits.ts";
 
 const MUTATION_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const MAX_DOMAIN_BODY_BYTES = 2 * 1024 * 1024;
@@ -540,6 +545,27 @@ const buildStrictSyncErrorResponse = (err: DomainSyncError) => {
   );
 };
 
+/** What `app` answers to a request the server sends itself. */
+const answerOwnRequest = <A, E, R>(app: () => Effect.Effect<A, E, R>, request: Request) =>
+  Effect.orDie(app()).pipe(
+    Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(request)),
+    Effect.scoped,
+  );
+
+/** An MCP session that isn't the caller's looks like one that never was, as its server says it. */
+const unknownMcpSessionResponse = HttpServerResponse.jsonUnsafe(
+  {
+    error: {
+      code: -32_600,
+      message:
+        "Unknown or expired MCP-Session-Id; send initialize without an MCP-Session-Id header to start a new session",
+    },
+    id: null,
+    jsonrpc: "2.0",
+  },
+  { status: 404 },
+);
+
 /**
  * Global split-origin CORS (`PEAL_APP_URL` <-> `PEAL_API_URL`), CSRF protection on cookie-authenticated
  * mutations, RFC 9728 HTTP 401 `WWW-Authenticate` gate on `/api/mcp`, 2 MiB domain body cap,
@@ -594,9 +620,43 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
       allowedMethods: ["GET", "HEAD", "PUT", "PATCH", "POST", "DELETE", "OPTIONS"],
       allowedOrigins: (origin) => allowedOrigins.has(origin),
       credentials: true,
-      exposedHeaders: ["mcp-session-id", "www-authenticate"],
+      exposedHeaders: ["mcp-session-id", "retry-after", "www-authenticate"],
       maxAge: 86_400,
     });
+
+    const limiter = yield* makeRequestLimiter;
+    const mcpSessions = yield* makeMcpSessions((sessionId) =>
+      auth.internalSystemHeaders("mcp-session-end").pipe(
+        Effect.flatMap((headers) =>
+          answerOwnRequest(
+            router.asHttpEffect,
+            new Request(`${apiBase}${MCP_RESOURCE_PATH}`, {
+              headers: { ...headers, "mcp-session-id": sessionId },
+              method: "DELETE",
+            }),
+          ),
+        ),
+        Effect.ignoreCause,
+      ),
+    );
+
+    /** Counts a request before anything reads its body. */
+    const admit = <E, R>(app: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>) =>
+      Effect.gen(function* () {
+        const request = yield* HttpServerRequest.HttpServerRequest;
+        const limited = limitedRequestOf(request.method, request.url);
+        if (limited === undefined || request.method === "OPTIONS") {
+          return yield* app;
+        }
+
+        const caller = yield* callerOf(
+          { auth, store: Option.getOrUndefined(maybeStore) },
+          request,
+          limited,
+        );
+
+        return yield* limiter.admit({ caller, path: limited.path }, app);
+      });
 
     const securityMiddleware = HttpMiddleware.make((app) =>
       Effect.suspend(() => {
@@ -684,48 +744,32 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
             resolvedActor = actorOutcome.success;
           }
 
+          // Whose MCP sessions these are. The server ends them itself, under no caller.
+          const admitted = yield* AdmittedRequest;
+          const mcpCaller = guardedPath === "mcp" ? (admitted?.caller?.keys[0] ?? null) : null;
+          const mcpSessionId = request.headers["mcp-session-id"];
+          if (
+            mcpCaller !== null &&
+            mcpSessionId !== undefined &&
+            !(yield* mcpSessions.claim(mcpSessionId, mcpCaller))
+          ) {
+            return yield* finishWithMetrics(unknownMcpSessionResponse);
+          }
+
           const isApiLoggedPath = guardedPath === "rest" || guardedPath === "mcp";
           const startedAtMs = isApiLoggedPath ? requestStartedAtMs : 0;
 
-          // Enforce a 2 MiB hard body limit before forwarding `/v1/*`, `/rpc`, or `/api/mcp` payloads.
-          if (MUTATION_METHODS.has(method) && guardedPath !== undefined) {
-            const declaredLen = Number(request.headers["content-length"]);
-            if (Number.isFinite(declaredLen) && declaredLen > MAX_DOMAIN_BODY_BYTES) {
-              return yield* finishWithMetrics(
-                HttpServerResponse.jsonUnsafe(
-                  { error: `Request payload exceeds ${String(MAX_DOMAIN_BODY_BYTES)} byte limit` },
-                  { status: 413 },
-                ),
-              );
-            }
-
-            const bodyResult = yield* request.text.pipe(
-              Effect.provideService(HttpServerRequest.MaxBodySize, MAX_DOMAIN_BODY_SIZE),
-              Effect.result,
-            );
-            if (Result.isFailure(bodyResult)) {
-              return yield* finishWithMetrics(
-                HttpServerResponse.jsonUnsafe(
-                  { error: `Request payload exceeds ${String(MAX_DOMAIN_BODY_BYTES)} byte limit` },
-                  { status: 413 },
-                ),
-              );
-            }
-            if (Buffer.byteLength(bodyResult.success, "utf8") > MAX_DOMAIN_BODY_BYTES) {
-              return yield* finishWithMetrics(
-                HttpServerResponse.jsonUnsafe(
-                  { error: `Request payload exceeds ${String(MAX_DOMAIN_BODY_BYTES)} byte limit` },
-                  { status: 413 },
-                ),
-              );
-            }
-          }
-
+          // `/v1/*`, `/rpc`, `/api/mcp` and the visitor routes take 2 MiB at most, or less by a limit of
+          // their own. Without a session, only the request that starts one is answered, and it is kept.
+          const maxBodyBytes =
+            guardedPath === "mcp" && mcpSessionId === undefined
+              ? MAX_MCP_INITIALIZE_BYTES
+              : MAX_DOMAIN_BODY_BYTES;
           const syncErrorSlot: DomainSyncErrorSlot = {};
           const requestSyncId = randomTokenHex(16);
           registerRequestDomainSyncSlot(session, requestSyncId, syncErrorSlot);
 
-          const appOutcome = yield* app.pipe(
+          const appOutcome = yield* limiter.run(maxBodyBytes, app).pipe(
             // Every other route that reads a whole body gets the same limit. Uploads, webhooks and
             // the analytics relay read the stream and count it against limits of their own.
             Effect.provideService(HttpServerRequest.MaxBodySize, MAX_DOMAIN_BODY_SIZE),
@@ -756,6 +800,21 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
           }
 
           const response = appOutcome.value;
+
+          if (mcpCaller !== null) {
+            if (method === "DELETE" && mcpSessionId !== undefined) {
+              yield* mcpSessions.remove(mcpSessionId);
+            } else if (mcpSessionId === undefined) {
+              // The MCP server names a new session just before its answer is sent.
+              yield* HttpEffect.appendPreResponseHandler((_request, answer) => {
+                const started = answer.headers["mcp-session-id"];
+
+                return started === undefined
+                  ? Effect.succeed(answer)
+                  : Effect.as(mcpSessions.add(started, mcpCaller), answer);
+              });
+            }
+          }
 
           // 4. Persist `kind: "api"` developer logs ONLY for authenticated workspace members
           // (never trust unauthenticated `x-peal-workspace-id` headers or path segments to avoid
@@ -792,7 +851,7 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
           }
 
           return yield* finishWithMetrics(response);
-        }).pipe(Effect.provideService(RequestAuthMemo, requestAuthMemo));
+        }).pipe(admit, Effect.provideService(RequestAuthMemo, requestAuthMemo));
       }),
     );
 

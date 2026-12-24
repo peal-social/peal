@@ -5,6 +5,7 @@ sources:
   - packages/app/src/features/review/ExternalReviewView.ts
   - packages/app/src/features/review/PostVersions.ts
   - packages/domain/src/reviews/ReviewBatch.aggregate.ts
+  - packages/server/src/http/PublicVisitorRoutes.ts
   - packages/server/src/mail/UserMail.ts
 ---
 
@@ -47,7 +48,7 @@ A link lasts 7 days. When every post has an answer, the batch is complete and cl
 
 ## Create a link from the API
 
-[`reviews.createBatch`](/docs/api-reference/reviews/create-batch) returns the link as `reviewUrl`. Agents get the same reply. You choose when it expires, up to 30 days away.
+[`reviews.createBatch`](/docs/api-reference/reviews/create-batch) returns the link as `reviewUrl`. Agents get the same reply. You choose when it expires, up to 30 days away. A page can show 2,000 different files at most, so split up a batch that has more.
 
 ## Revoke a link
 

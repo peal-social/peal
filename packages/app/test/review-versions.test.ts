@@ -234,6 +234,31 @@ describe("reviewers see what every account publishes", () => {
   );
 });
 
+describe("files that posts share", () => {
+  it("are read from the batch, with the alt text of each post", () => {
+    const shared = { altText: "From the first post", contentType: "image/png", id: "med_1" };
+    const mapped = mapPublicReviewPayload(token, {
+      ...publicBatch({}),
+      media: [{ ...shared, fileName: "hero.png", publicUrl: "https://media.example/hero.png" }],
+      posts: [
+        publicPost({ media: [{ altText: "A hero", id: "med_1" }], postId: "post_a" }),
+        publicPost({ media: [{ id: "med_1" }], postId: "post_b" }),
+      ],
+    });
+    const file = {
+      contentType: "image/png",
+      fileName: "hero.png",
+      id: "med_1",
+      publicUrl: "https://media.example/hero.png",
+    };
+
+    assert.deepStrictEqual(
+      mapped.posts.map((post) => post.media),
+      [[{ ...file, altText: "A hero" }], [file]],
+    );
+  });
+});
+
 describe("posts the server could not show", () => {
   it.effect("offers no decision on a post without content", () =>
     Effect.gen(function* () {

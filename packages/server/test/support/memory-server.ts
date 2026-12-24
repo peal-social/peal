@@ -10,11 +10,13 @@ import { CreateWorkspace, PealApi } from "@peal/domain";
 import { UserId, WorkspaceId } from "@peal/shared/Ids";
 import type { WorkspaceRole } from "@peal/shared/Roles";
 import { TimeZone } from "@peal/shared/TimeZone";
+import type * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import { resolveOncePerTurn } from "../../src/auth/AuthContext.ts";
 import { AuthService, AuthServiceMemory, SessionLive } from "../../src/auth/AuthService.ts";
 import { TokenVaultLive } from "../../src/auth/TokenVault.ts";
 import { makePaymentProviderMemory } from "../../src/billing/StripePaymentProvider.ts";
@@ -25,7 +27,11 @@ import {
   sha256Hex,
 } from "../../src/db/OperationalStore.ts";
 import { PealServerRoutes } from "../../src/http/PealHttpServer.ts";
+import { PublicVisitorRoutes } from "../../src/http/PublicVisitorRoutes.ts";
+import type { RequestLimitValues } from "../../src/http/RequestLimits.ts";
+import { RequestLimits } from "../../src/http/RequestLimits.ts";
 import { MailerMemory, ReconnectAlertsLive } from "../../src/mail/Mailer.ts";
+import { McpSessionLimits } from "../../src/mcp/McpSessions.ts";
 import { MediaStorageMemory } from "../../src/media/MediaStorage.ts";
 import { PublicHttpLive } from "../../src/outbound/PublicHttp.ts";
 import {
@@ -44,8 +50,19 @@ export const inAWeek = () => DateTime.formatIso(DateTime.add(DateTime.nowUnsafe(
 export const linkDigestIn = (reply: string): Effect.Effect<string> =>
   sha256Hex(/\/(?:review|connect)\/((?:rev|con)_[0-9a-f]{40})/u.exec(reply)?.[1] ?? "no link");
 
+/** Answers from the request's memo when it can, as the live `AuthService` does. */
+const AuthWithMemo = Layer.effect(
+  AuthService,
+  Effect.map(AuthService, (inner) => ({
+    ...inner,
+    resolveHeaders: resolveOncePerTurn(inner.resolveHeaders),
+  })),
+).pipe(Layer.provide(AuthServiceMemory));
+
 /** The whole server in memory: its HTTP routes, and the services behind them. */
 export const startMemoryServer = (options?: {
+  readonly limits?: Partial<RequestLimitValues>;
+  readonly mcpSessions?: Partial<Context.Service.Shape<typeof McpSessionLimits>>;
   readonly runtime?: Parameters<typeof makePealRuntimeInMemory>[0];
   readonly sessionLayer?: Layer.Layer<
     MediaLibrary | MemberDirectory | Session | ShareLinkIssuer | StoredMedia,
@@ -57,7 +74,7 @@ export const startMemoryServer = (options?: {
   Effect.gen(function* () {
     const runtime = makePealRuntimeInMemory(options?.runtime);
     const coreInfra = Layer.mergeAll(
-      AuthServiceMemory,
+      AuthWithMemo,
       options?.storeLayer ?? OperationalStoreMemory,
       MailerMemory,
       MediaStorageMemory,
@@ -91,8 +108,20 @@ export const startMemoryServer = (options?: {
       { concurrency: 1 },
     ).pipe(Effect.provide(context));
 
+    const limits = Layer.mergeAll(
+      Layer.effect(
+        RequestLimits,
+        Effect.map(RequestLimits, (defaults) => ({ ...defaults, ...options?.limits })),
+      ),
+      Layer.effect(
+        McpSessionLimits,
+        Effect.map(McpSessionLimits, (defaults) => ({ ...defaults, ...options?.mcpSessions })),
+      ),
+    );
     const { dispose, handler } = HttpRouter.toWebHandler(
-      PealServerRoutes.pipe(Layer.provide(Layer.succeedContext(context))),
+      Layer.mergeAll(PealServerRoutes, PublicVisitorRoutes).pipe(
+        Layer.provide([limits, Layer.succeedContext(context)]),
+      ),
       { disableLogger: true },
     );
     yield* Effect.addFinalizer(() => Effect.promise(dispose));

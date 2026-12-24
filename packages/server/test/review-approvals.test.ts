@@ -504,3 +504,91 @@ describe("review links stay under the workspace's control", () => {
     }).pipe(Effect.scoped),
   );
 });
+
+describe("the size of a review page", () => {
+  const PageMedia = Schema.Struct({
+    media: Schema.Array(Schema.Struct({ fileName: Schema.String, id: Schema.String })),
+    posts: Schema.Array(
+      Schema.Struct({ media: Schema.Array(Schema.Struct({ id: Schema.String })) }),
+    ),
+  });
+  const storeFiles = (server: ReviewServer, count: number, fileName: string) =>
+    Effect.forEach(
+      Array.from({ length: count }, (_, i) => `med_${String(i)}`),
+      (mediaAssetId) =>
+        server.store
+          .saveMediaAsset({
+            byteSize: 1,
+            contentType: "image/png",
+            createdAtIso: "2026-12-01T00:00:00.000Z",
+            fileName,
+            mediaAssetId,
+            objectKey: `workspaces/${reviewWorkspaceId}/media/${mediaAssetId}/a.png`,
+            publicUrl: `/api/media/local/${reviewWorkspaceId}/${mediaAssetId}`,
+            workspaceId: reviewWorkspaceId,
+          })
+          .pipe(Effect.as(mediaAssetId)),
+      { concurrency: 1 },
+    );
+
+  it.live("grows with the files, not with every post that uses them", () =>
+    Effect.gen(function* () {
+      const server = yield* makeReviewServer({ uncheckedMedia: true });
+      // Names this long could be saved before uploads limited them.
+      const files = yield* storeFiles(server, 30, "n".repeat(20_000));
+      const postIds = Array.from({ length: 40 }, (_, i) => `post_${String(i)}`);
+      yield* Effect.forEach(postIds, (id) => server.createPost(id, "Shared files", files), {
+        concurrency: 1,
+      });
+      yield* readPosts(server, (posts) => Object.keys(posts).length === postIds.length);
+      const { token } = yield* shareBatch(server, postIds);
+
+      const res = yield* server.request(`/api/public/review/${token}`);
+      expect(res.status).toBe(200);
+      expect(res.text.length).toBeLessThan(400_000);
+      const page = yield* decodeJson(PageMedia, res.text);
+      expect(page.media).toHaveLength(files.length);
+      expect(page.media[0]?.fileName).toHaveLength(256);
+      expect(page.posts.map((post) => post.media.length)).toEqual(postIds.map(() => files.length));
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("is refused when it would show thousands of files", () =>
+    Effect.gen(function* () {
+      const server = yield* makeReviewServer({ uncheckedMedia: true });
+      const postIds = Array.from({ length: 60 }, (_, i) => `post_${String(i)}`);
+      yield* Effect.forEach(
+        postIds,
+        (id) =>
+          server.createPost(
+            id,
+            "Many files",
+            Array.from({ length: 35 }, (_, i) => `med_${id}_${String(i)}`),
+          ),
+        { concurrency: 1 },
+      );
+      yield* readPosts(server, (posts) => Object.keys(posts).length === postIds.length);
+      const { token } = yield* shareBatch(server, postIds);
+
+      const res = yield* server.request(`/api/public/review/${token}`);
+      expect(res).toMatchObject({ status: 413 });
+      expect(res.text).toContain("REVIEW_TOO_LARGE");
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("doesn't take a file name longer than a file can have", () =>
+    Effect.gen(function* () {
+      const server = yield* makeReviewServer();
+      const presign = (filename: string) =>
+        server.request(
+          "/api/media/presign",
+          {
+            body: { byteSize: 1, filename, mimeType: "image/png", workspaceId: reviewWorkspaceId },
+          },
+          "owner_token",
+        );
+      expect((yield* presign(`${"n".repeat(252)}.png`)).status).toBe(200);
+      expect((yield* presign(`${"n".repeat(253)}.png`)).status).toBe(400);
+    }).pipe(Effect.scoped),
+  );
+});

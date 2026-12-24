@@ -345,8 +345,8 @@ const CreateApiKeyBodySchema = Schema.Struct({
 
 const PresignMediaBodySchema = Schema.Struct({
   byteSize: Schema.Finite,
-  filename: Schema.String,
-  mimeType: Schema.String,
+  filename: Schema.String.check(Schema.isMaxLength(256)),
+  mimeType: Schema.String.check(Schema.isMaxLength(256)),
   workspaceId: Schema.String,
 });
 
