@@ -756,15 +756,10 @@ jobs:
               echo "Staging app smoke checks passed (/healthz, /readyz, /openapi.json, SPA /)."
               ;;
             site)
-              until bun run site:smoke -- --base-url "https://staging.peal.social"; do
-                if [ "$attempt" -ge "$max_attempts" ]; then
-                  echo "::error title=Staging site smoke failed::Site staging smoke checks failed after ${max_attempts} attempts for https://staging.peal.social."
-                  exit 1
-                fi
-                echo "Staging site smoke attempt ${attempt}/${max_attempts} failed; retrying in 10s..."
-                attempt=$((attempt + 1))
-                sleep 10
-              done
+              if ! bun run site:smoke -- --base-url "https://staging.peal.social" --wait-seconds 120; then
+                echo "::error title=Staging site smoke failed::Site staging smoke checks failed for https://staging.peal.social."
+                exit 1
+              fi
               ;;
             telemetry)
               echo "Telemetry staging stack deployed cleanly (no HTTP endpoint to probe)."
@@ -1067,15 +1062,10 @@ jobs:
               echo "Production app smoke checks passed (/healthz, /readyz, /openapi.json, SPA /)."
               ;;
             site)
-              until bun run site:smoke -- --base-url "https://peal.social"; do
-                if [ "$attempt" -ge "$max_attempts" ]; then
-                  echo "::error title=Production site smoke failed::Site production smoke checks failed after ${max_attempts} attempts for https://peal.social."
-                  exit 1
-                fi
-                echo "Production site smoke attempt ${attempt}/${max_attempts} failed; retrying in 10s..."
-                attempt=$((attempt + 1))
-                sleep 10
-              done
+              if ! bun run site:smoke -- --base-url "https://peal.social" --wait-seconds 120; then
+                echo "::error title=Production site smoke failed::Site production smoke checks failed for https://peal.social."
+                exit 1
+              fi
               ;;
             telemetry|global)
               echo "Production ${STACK} stack deployed cleanly (no HTTP endpoint to probe)."

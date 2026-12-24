@@ -1,10 +1,14 @@
 // Runtime HTTP smoke test for the built @peal/site static bundle or a live preview URL.
 //
 // Usage:
-//   bun packages/site/scripts/smoke-test-site.ts [--base-url <url>] [--dist <dir>]
+//   bun packages/site/scripts/smoke-test-site.ts [--base-url <url>] [--dist <dir>] [--wait-seconds <n>]
 //
 // When --base-url is omitted, serves packages/site/dist on an ephemeral port (127.0.0.1:0)
 // replicating public/_headers and 404.html fallback, and shuts down cleanly in finally.
+//
+// After a deploy, Cloudflare takes up to a few minutes to serve a new hostname or version on every
+// machine of its edge: names don't resolve yet and some requests answer 500. `--wait-seconds` is how
+// long each route may take to answer with its expected status. What it then serves is checked once.
 import { existsSync, statSync } from "node:fs";
 import path from "node:path";
 
@@ -37,7 +41,9 @@ export interface SmokeFailure {
 export interface SmokeTestOptions {
   readonly baseUrl?: string;
   readonly distDir?: string;
+  readonly pollMs?: number;
   readonly timeoutMs?: number;
+  readonly waitMs?: number;
 }
 
 export interface SmokeTestResult {
@@ -630,31 +636,70 @@ export const validateXmlDocument = (
   return [];
 };
 
-const verifyRoute = async (
-  baseUrl: string,
-  route: SmokeRouteSpec,
+interface SmokeTiming {
+  /** When a route that doesn't answer as expected stops being asked again, as a `Date.now()`. */
+  readonly deadlineMs: number;
+  readonly pollMs: number;
+  readonly timeoutMs: number;
+}
+
+type RouteReply =
+  | { readonly body: string; readonly ok: true; readonly response: Response }
+  | { readonly message: string; readonly ok: false };
+
+const requestRoute = async (
+  url: string,
   timeoutMs: number
-): Promise<readonly SmokeFailure[]> => {
-  const url = `${baseUrl}${route.path}`;
-
-  let response: Response;
-
+): Promise<RouteReply> => {
   try {
-    response = await fetch(url, {
+    const response = await fetch(url, {
       redirect: "follow",
       signal: AbortSignal.timeout(timeoutMs),
     });
+
+    return { body: await response.text(), ok: true, response };
   } catch (error: unknown) {
-    return [
-      {
-        check: "fetch",
-        message: `Request failed for ${url}: ${error instanceof Error ? error.message : String(error)}`,
-        path: route.path,
-      },
-    ];
+    return {
+      message: `Request failed for ${url}: ${error instanceof Error ? error.message : String(error)}`,
+      ok: false,
+    };
+  }
+};
+
+/** Asks for a route until it answers with its expected status, or until the deadline. */
+const requestServedRoute = async (
+  url: string,
+  route: SmokeRouteSpec,
+  timing: SmokeTiming
+): Promise<RouteReply> => {
+  const reply = await requestRoute(url, timing.timeoutMs);
+  const isServed = reply.ok && reply.response.status === route.expectedStatus;
+
+  if (isServed || Date.now() + timing.pollMs > timing.deadlineMs) {
+    return reply;
   }
 
-  const body = await response.text();
+  await Bun.sleep(timing.pollMs);
+
+  return await requestServedRoute(url, route, timing);
+};
+
+const verifyRoute = async (
+  baseUrl: string,
+  route: SmokeRouteSpec,
+  timing: SmokeTiming
+): Promise<readonly SmokeFailure[]> => {
+  const reply = await requestServedRoute(
+    `${baseUrl}${route.path}`,
+    route,
+    timing
+  );
+
+  if (!reply.ok) {
+    return [{ check: "fetch", message: reply.message, path: route.path }];
+  }
+
+  const { body, response } = reply;
   const failures: SmokeFailure[] = [];
 
   if (response.status !== route.expectedStatus) {
@@ -754,7 +799,11 @@ export const runSmokeTest = async (
 
   const distDir = options.distDir ?? path.join(siteDir, "dist");
 
-  const timeoutMs = options.timeoutMs ?? 15_000;
+  const timing: SmokeTiming = {
+    deadlineMs: Date.now() + (options.waitMs ?? 0),
+    pollMs: options.pollMs ?? 3000,
+    timeoutMs: options.timeoutMs ?? 15_000,
+  };
 
   let localServer: StaticSiteServer | null = null;
   let targetBaseUrl: string;
@@ -784,7 +833,7 @@ export const runSmokeTest = async (
   try {
     const failureGroups = await Promise.all(
       SMOKE_ROUTES.map(
-        async (route) => await verifyRoute(targetBaseUrl, route, timeoutMs)
+        async (route) => await verifyRoute(targetBaseUrl, route, timing)
       )
     );
 
@@ -801,17 +850,20 @@ export const runSmokeTest = async (
 interface MutableSmokeTestOptions {
   baseUrl?: string;
   distDir?: string;
+  waitMs?: number;
 }
 
 const parseCliArgs = (argv: readonly string[]): SmokeTestOptions => {
   const flags = parseStrictFlags(argv, {
     "base-url": { type: "string" },
     dist: { type: "string" },
+    "wait-seconds": { type: "string" },
   });
 
   const parsed: MutableSmokeTestOptions = {};
   const baseUrl = readStringFlag(flags, "base-url");
   const distDir = readStringFlag(flags, "dist");
+  const waitSeconds = readStringFlag(flags, "wait-seconds");
 
   if (baseUrl !== undefined) {
     parsed.baseUrl = baseUrl;
@@ -819,6 +871,16 @@ const parseCliArgs = (argv: readonly string[]): SmokeTestOptions => {
 
   if (distDir !== undefined) {
     parsed.distDir = distDir;
+  }
+
+  if (waitSeconds !== undefined) {
+    if (!/^\d+$/u.test(waitSeconds)) {
+      throw new Error(
+        `--wait-seconds must be a whole number of seconds, got "${waitSeconds}".`
+      );
+    }
+
+    parsed.waitMs = Number(waitSeconds) * 1000;
   }
 
   return parsed;

@@ -128,7 +128,7 @@ runs:
           local tmp_bin
           tmp_bin="$(mktemp)"
           trap 'rm -f "${tmp_bin:-}"' RETURN
-          curl --fail --silent --show-error --location --output "$tmp_bin" \
+          curl --fail --silent --show-error --retry 4 --retry-all-errors --location --output "$tmp_bin" \
             "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/${asset}"
           echo "${expected_sha}  ${tmp_bin}" | sha256sum --check --strict
           chmod 755 "$tmp_bin"

@@ -54,11 +54,21 @@ runs:
       env:
         INSTALL_ARGS: ${{ inputs.install-args }}
       run: |
-        if [ -z "$INSTALL_ARGS" ]; then
-          bun install
-        else
-          python3 -c 'import shlex, subprocess, sys; sys.exit(subprocess.call(["bun", "install", *shlex.split(sys.argv[1])]))' "$INSTALL_ARGS"
+        # An install takes under 15 seconds, but now and then Bun stops making progress and would use up
+        # the job's whole time limit. Stop it then and start it once more. An install that fails by
+        # itself is never repeated.
+        install() {
+          timeout --kill-after=10 "${INSTALL_TIMEOUT_SECONDS:-90}" \
+            python3 -c 'import os, shlex, sys; os.execvp("bun", ["bun", "install", *shlex.split(sys.argv[1])])' "$INSTALL_ARGS"
+        }
+        status=0
+        install || status=$?
+        if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then
+          echo "::warning title=bun install hung::bun install made no progress and was stopped. Starting it once more."
+          status=0
+          install || status=$?
         fi
+        exit "$status"
 
     - if: ${{ inputs.cache-key-prefix != '' }}
       id: vp-cache

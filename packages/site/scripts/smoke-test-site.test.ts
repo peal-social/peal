@@ -138,6 +138,47 @@ const createCompleteDistFixture = (root: string): void => {
   );
 };
 
+/** Serves a complete site through an edge that answers 500 to the first `errors` requests of a route. */
+const withSettlingEdge = async (
+  errors: number,
+  use: (edge: {
+    readonly baseUrl: string;
+    readonly requestsOf: (pathname: string) => number;
+    readonly root: string;
+  }) => Promise<void>
+): Promise<void> => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "peal-smoke-edge-"));
+  createCompleteDistFixture(root);
+  const site = await startStaticSiteServer(root);
+  const requests = new Map<string, number>();
+
+  const edge = Bun.serve({
+    fetch: async (request) => {
+      const { pathname } = new URL(request.url);
+      const count = (requests.get(pathname) ?? 0) + 1;
+      requests.set(pathname, count);
+
+      return count <= errors
+        ? new Response("<html>Internal error</html>", { status: 500 })
+        : await fetch(`${site.baseUrl}${pathname}`);
+    },
+    hostname: "127.0.0.1",
+    port: 0,
+  });
+
+  try {
+    await use({
+      baseUrl: `http://127.0.0.1:${String(edge.port)}`,
+      requestsOf: (pathname) => requests.get(pathname) ?? 0,
+      root,
+    });
+  } finally {
+    await edge.stop(true);
+    await site.stop();
+    rmSync(root, { force: true, recursive: true });
+  }
+};
+
 describe("smoke-test-site", () => {
   it("parses Cloudflare _headers rules and applies matching response headers", () => {
     const rules = parseHeadersFile(
@@ -369,6 +410,56 @@ describe("smoke-test-site", () => {
     } finally {
       rmSync(tempDir, { force: true, recursive: true });
     }
+  });
+
+  it("waits for a new hostname to be served, and only when told to", async () => {
+    await withSettlingEdge(3, async ({ baseUrl, requestsOf }) => {
+      const impatient = await runSmokeTest({ baseUrl, pollMs: 1 });
+
+      expect(impatient.failures).not.toEqual([]);
+      expect(requestsOf("/pricing")).toBe(1);
+
+      const patient = await runSmokeTest({
+        baseUrl,
+        pollMs: 1,
+        waitMs: 60_000,
+      });
+
+      expect(patient.failures).toEqual([]);
+    });
+  });
+
+  it("still fails when a route never answers as expected", async () => {
+    await withSettlingEdge(
+      Number.POSITIVE_INFINITY,
+      async ({ baseUrl, requestsOf }) => {
+        const { failures } = await runSmokeTest({
+          baseUrl,
+          pollMs: 1,
+          waitMs: 50,
+        });
+
+        expect(failures.filter(({ check }) => check === "status")).toHaveLength(
+          SMOKE_ROUTES.length
+        );
+        expect(requestsOf("/pricing")).toBeGreaterThan(1);
+      }
+    );
+  });
+
+  it("judges what a route serves once, however long it may wait", async () => {
+    await withSettlingEdge(0, async ({ baseUrl, requestsOf, root }) => {
+      writeFile(root, "pricing/index.html", "<html><body></body></html>");
+
+      const { failures } = await runSmokeTest({
+        baseUrl,
+        pollMs: 1,
+        waitMs: 60_000,
+      });
+
+      expect(failures.map((failure) => failure.path)).toContain("/pricing");
+      expect(requestsOf("/pricing")).toBe(1);
+    });
   });
 
   it("passes against the real built packages/site/dist when present", async () => {
