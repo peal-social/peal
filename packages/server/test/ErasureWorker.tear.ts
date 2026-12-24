@@ -621,6 +621,8 @@ const makeBoundaryLayers = (
       Effect.fail(new MediaStorageError({ reason: "Unused in erasure test" })),
     completeMultipartUpload: () =>
       Effect.fail(new MediaStorageError({ reason: "Unused in erasure test" })),
+    deleteMediaFiles: () =>
+      Effect.fail(new MediaStorageError({ reason: "Unused in erasure test" })),
     deleteWorkspaceMedia: (workspaceId) =>
       Effect.gen(function* () {
         yield* Effect.yieldNow;

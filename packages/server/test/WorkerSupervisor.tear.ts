@@ -50,6 +50,7 @@ import {
   runUserCleanupOnce,
 } from "../src/workers/ErasureWorker.ts";
 import { runLiveVerificationOnce } from "../src/workers/LiveVerificationWorker.ts";
+import { runMediaDeletionOnce } from "../src/workers/MediaDeletionWorker.ts";
 import { runMetricsSyncAllWorkspacesOnce } from "../src/workers/MetricsSyncWorker.ts";
 import { runPostDispatchOnce } from "../src/workers/PostDispatchWorker.ts";
 import { runTokenHealthOnce } from "../src/workers/TokenHealthWorker.ts";
@@ -68,11 +69,17 @@ const ALL_WORKERS = [
   "metrics-sync",
   "erasure",
   "user-cleanup",
+  "media-deletion",
 ] as const;
 
 type WorkerId = (typeof ALL_WORKERS)[number];
 
-const CANARY_WORKERS = ["live-verification", "token-health", "metrics-sync"] as const;
+const CANARY_WORKERS = [
+  "live-verification",
+  "token-health",
+  "metrics-sync",
+  "media-deletion",
+] as const;
 
 const TARGET_WORKERS = ["post-dispatch", "webhook-delivery", "erasure", "user-cleanup"] as const;
 type TargetWorker = (typeof TARGET_WORKERS)[number];
@@ -83,6 +90,7 @@ type WorkerHealth = "idle" | "healthy" | "degraded-recoverable" | "degraded";
 const WORKER_INTERVALS: WorkerIntervals = {
   erasureInterval: Duration.millis(INTERVAL_MS),
   liveVerificationInterval: Duration.millis(INTERVAL_MS),
+  mediaDeletionInterval: Duration.millis(INTERVAL_MS),
   metricsSyncInterval: Duration.millis(INTERVAL_MS),
   postDispatchInterval: Duration.millis(INTERVAL_MS),
   tokenHealthInterval: Duration.millis(INTERVAL_MS),
@@ -285,6 +293,7 @@ const isWorkerId = (value: string): value is WorkerId =>
 const WORKER_BY_JOB_KIND: Readonly<Record<ScheduledJobKind, WorkerId>> = {
   erasure: "erasure",
   liveVerification: "live-verification",
+  mediaDeletion: "media-deletion",
   publishPost: "post-dispatch",
   userCleanup: "user-cleanup",
   webhookDelivery: "webhook-delivery",
@@ -295,6 +304,7 @@ const workerForJobKind = (kind: ScheduledJobKind): WorkerId => WORKER_BY_JOB_KIN
 const makeWorkerRecord = <T>(getValue: (worker: WorkerId) => T): Record<WorkerId, T> => ({
   erasure: getValue("erasure"),
   "live-verification": getValue("live-verification"),
+  "media-deletion": getValue("media-deletion"),
   "metrics-sync": getValue("metrics-sync"),
   "post-dispatch": getValue("post-dispatch"),
   "token-health": getValue("token-health"),
@@ -553,6 +563,11 @@ const makePlantedBugWorkersLive = (intervals: WorkerIntervals) =>
         "erasure",
         intervals.erasureInterval ?? "60 seconds",
         Effect.all([runErasureOnce(), runUserCleanupOnce()], { concurrency: 2 }),
+      );
+      yield* spawnPlantedBugLoop(
+        "media-deletion",
+        intervals.mediaDeletionInterval ?? "15 seconds",
+        runMediaDeletionOnce(),
       );
     }),
   );

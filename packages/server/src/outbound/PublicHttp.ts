@@ -9,6 +9,7 @@ import * as HttpClientError from "effect/http/HttpClientError";
 import type * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Layer from "effect/Layer";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { stripTrailingDots } from "../shared/ServerHelpers.ts";
@@ -665,6 +666,37 @@ export interface PublicHttpShape {
  * Only `packages/server/src/outbound/**` may import `effect/http/FetchHttpClient`.
  */
 export class PublicHttp extends Context.Service<PublicHttp, PublicHttpShape>()("Peal/PublicHttp") {}
+
+/**
+ * Sends a request to an address a customer gave. The path or query of such an address can be the
+ * credential, as for the webhooks of chat apps, so its trace names the host and nothing after it.
+ */
+export const tracedByHost = <E extends { readonly _tag: string }>(
+  request: HttpClientRequest.HttpClientRequest,
+  send: Effect.Effect<HttpClientResponse.HttpClientResponse, E>,
+  attributes: Readonly<Record<string, string>> = {},
+): Effect.Effect<HttpClientResponse.HttpClientResponse, E> =>
+  send.pipe(
+    Effect.provideService(HttpClient.TracerDisabledWhen, () => true),
+    // The span ends with a result, because a failure would add its message, which has the address.
+    Effect.result,
+    Effect.tap((result) =>
+      Effect.annotateCurrentSpan(
+        Result.isSuccess(result)
+          ? { "http.response.status_code": result.success.status }
+          : { "error.type": result.failure._tag },
+      ),
+    ),
+    Effect.withSpan(request.method, {
+      attributes: {
+        ...attributes,
+        "http.request.method": request.method,
+        "server.address": URL.parse(request.url)?.hostname ?? "",
+      },
+      kind: "client",
+    }),
+    Effect.flatMap(Effect.fromResult),
+  );
 
 const isNullBodyStatus = (status: number): boolean =>
   status === 204 || status === 205 || status === 304;

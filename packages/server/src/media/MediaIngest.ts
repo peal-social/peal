@@ -5,6 +5,7 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import type { PublicHttpShape } from "../outbound/PublicHttp.ts";
+import { tracedByHost } from "../outbound/PublicHttp.ts";
 import { MAX_IMAGE_BYTES } from "./MediaStorage.ts";
 
 /** Files added by URL pass through this process, so they stay below the direct upload limits. */
@@ -117,24 +118,23 @@ export const downloadMedia = (input: {
     const maxBytes =
       familyOf(input.expectedMimeType) === "image" ? MAX_IMAGE_BYTES : MAX_INGEST_BYTES;
     const failed = (reason: string) => new MediaIngestError({ reason });
-    const response = yield* input.publicHttp
-      .executeWithPolicy(HttpClientRequest.get(input.sourceUrl), {
-        maxBytes,
-        timeoutMs: INGEST_TIMEOUT_MS,
-      })
-      .pipe(
-        Effect.catchTags({
-          HttpClientError: () =>
-            Effect.fail(failed("Peal couldn't download the file from sourceUrl.")),
-          OutboundResponseTooLargeError: () =>
-            Effect.fail(
-              failed(
-                `The file is larger than ${String(maxBytes / 1024 / 1024)} MB, the limit for this type when it's added by URL.`,
-              ),
+    const request = HttpClientRequest.get(input.sourceUrl);
+    const response = yield* tracedByHost(
+      request,
+      input.publicHttp.executeWithPolicy(request, { maxBytes, timeoutMs: INGEST_TIMEOUT_MS }),
+    ).pipe(
+      Effect.catchTags({
+        HttpClientError: () =>
+          Effect.fail(failed("Peal couldn't download the file from sourceUrl.")),
+        OutboundResponseTooLargeError: () =>
+          Effect.fail(
+            failed(
+              `The file is larger than ${String(maxBytes / 1024 / 1024)} MB, the limit for this type when it's added by URL.`,
             ),
-          SsrfBlockedError: () => Effect.fail(failed("sourceUrl must be a public HTTPS address.")),
-        }),
-      );
+          ),
+        SsrfBlockedError: () => Effect.fail(failed("sourceUrl must be a public HTTPS address.")),
+      }),
+    );
     if (response.status !== 200) {
       return yield* failed(
         `sourceUrl answered HTTP ${String(response.status)}. Use an address that returns the file itself.`,

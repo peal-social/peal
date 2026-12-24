@@ -1,3 +1,4 @@
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import type {
   OperationalStoreError,
@@ -92,4 +93,38 @@ export const enqueueJobOnce = (
       yield* store.cancelJob(job.workspaceId, legacyId);
     }
     yield* store.enqueueJob({ ...job, id });
+  });
+
+/** By then, no upload address given out before the deletion stores anything any more. */
+const LATE_MEDIA_DELETION_DELAY_MS = 60 * 60 * 1000;
+/** With the worker's backoff, storage may be down for more than a day. */
+const MEDIA_DELETION_MAX_ATTEMPTS = 12;
+
+export interface MediaRef {
+  readonly mediaId: string;
+  readonly workspaceId: string;
+}
+
+/**
+ * Has the worker delete what storage holds for one media file, now and once more when the
+ * addresses to upload it with have ended.
+ */
+export const scheduleMediaDeletion = (
+  store: OperationalStoreShape,
+  { mediaId, workspaceId }: MediaRef,
+): Effect.Effect<void, OperationalStoreError> =>
+  Effect.gen(function* () {
+    const nowMs = yield* Clock.currentTimeMillis;
+    for (const pass of ["now", "late"] as const) {
+      yield* store.enqueueJob({
+        fingerprint: null,
+        id: compositeKey("media-delete", workspaceId, mediaId, pass),
+        kind: "mediaDeletion",
+        maxAttempts: MEDIA_DELETION_MAX_ATTEMPTS,
+        payloadJson: "{}",
+        runAtMs: pass === "now" ? nowMs : nowMs + LATE_MEDIA_DELETION_DELAY_MS,
+        targetRef: mediaId,
+        workspaceId,
+      });
+    }
   });

@@ -949,6 +949,7 @@ describe("Background workers hardening (PostDispatch, Erasure, LiveVerification,
             Effect.fail(new MediaStorageError({ reason: "Unused in erasure test" })),
           completeMultipartUpload: () =>
             Effect.fail(new MediaStorageError({ reason: "Unused in erasure test" })),
+          deleteMediaFiles: () => Effect.fail(new MediaStorageError({ reason: "unused" })),
           deleteWorkspaceMedia: () =>
             Effect.fail(new MediaStorageError({ reason: "S3 503 during deleteObjects" })),
           hasObject: () => Effect.fail(new MediaStorageError({ reason: "unused" })),
@@ -2184,6 +2185,7 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
         const failingMedia = Layer.succeed(MediaStorage, {
           abortMultipartUpload: () => Effect.fail(new MediaStorageError({ reason: "unused" })),
           completeMultipartUpload: () => Effect.fail(new MediaStorageError({ reason: "unused" })),
+          deleteMediaFiles: () => Effect.fail(new MediaStorageError({ reason: "unused" })),
           deleteWorkspaceMedia: () =>
             Effect.fail(new MediaStorageError({ reason: "Transient S3 error" })),
           hasObject: () => Effect.fail(new MediaStorageError({ reason: "unused" })),

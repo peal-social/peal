@@ -89,6 +89,7 @@ import {
 } from "../media/MediaStorage.ts";
 import { PublicHttp, validateOutboundUrl } from "../outbound/PublicHttp.ts";
 import { buildCapabilitiesFromConfig, PostHogService } from "../telemetry/PostHogService.ts";
+import { scheduleMediaDeletion } from "../workers/JobIds.ts";
 import { WEBHOOK_MAX_ATTEMPTS } from "../workers/WebhookDeliveryWorker.ts";
 import { enqueueWorkspaceWebhookEvent } from "../workers/WebhookEmitter.ts";
 import { ConnectVisitorMetadataSchema } from "./DomainSync.ts";
@@ -2453,12 +2454,22 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
           });
           const { pending } = yield* endUpload(
             { mediaId: params.mediaId, targetStatus: "aborting", workspaceId },
-            ({ objectKey, uploadId }) =>
-              (uploadId === undefined
-                ? Effect.void
-                : mediaStorage.abortMultipartUpload({ ...storageClientInput, objectKey, uploadId })
-              ).pipe(
-                Effect.as("aborted" as const),
+            ({ mediaId, objectKey, uploadId }) =>
+              Effect.gen(function* () {
+                if (uploadId !== undefined) {
+                  yield* mediaStorage.abortMultipartUpload({
+                    ...storageClientInput,
+                    objectKey,
+                    uploadId,
+                  });
+                }
+                // The file may have been sent already, and its address works for a while longer.
+                if (Option.isSome(maybeOpStore)) {
+                  yield* scheduleMediaDeletion(maybeOpStore.value, { mediaId, workspaceId });
+                }
+
+                return "aborted" as const;
+              }).pipe(
                 Effect.mapError(
                   (err) =>
                     new ApiBadRequestError({

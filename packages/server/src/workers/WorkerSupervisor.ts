@@ -28,6 +28,7 @@ import { pruneDomainOrganicMetricsOnce } from "./DomainAnalyticsRetention.ts";
 import { pruneDomainPaidDataOnce } from "./DomainPaidRetention.ts";
 import { resumeLostErasures, runErasureOnce, runUserCleanupOnce } from "./ErasureWorker.ts";
 import { runLiveVerificationOnce } from "./LiveVerificationWorker.ts";
+import { resumeUnfollowedMediaDeletions, runMediaDeletionOnce } from "./MediaDeletionWorker.ts";
 import { runMetricsSyncAllWorkspacesOnce } from "./MetricsSyncWorker.ts";
 import { runPostDispatchOnce } from "./PostDispatchWorker.ts";
 import { runTokenHealthOnce } from "./TokenHealthWorker.ts";
@@ -79,6 +80,7 @@ export interface ScheduledJobRetentionSummary {
   readonly idempotencyKeysPruned: number;
   readonly leftoverAdTokensDeleted: number;
   readonly lostErasuresResumed: number;
+  readonly mediaDeletionsResumed: number;
   readonly oauthStatesPruned: number;
   readonly prunedCount: number;
   readonly publishFingerprintsPruned: number;
@@ -97,6 +99,7 @@ export interface WorkerIntervals {
   readonly accountLimitsInterval?: Duration.Input;
   readonly erasureInterval?: Duration.Input;
   readonly liveVerificationInterval?: Duration.Input;
+  readonly mediaDeletionInterval?: Duration.Input;
   readonly metricsSyncInterval?: Duration.Input;
   readonly postDispatchInterval?: Duration.Input;
   readonly scheduledJobPruneInterval?: Duration.Input;
@@ -215,12 +218,21 @@ export const runScheduledJobRetentionOnce = (
 
     let domainDedupeRowsPruned = 0;
     let lostErasuresResumed = 0;
+    let mediaDeletionsResumed = 0;
     if (Option.isSome(maybeSql)) {
       lostErasuresResumed = yield* resumeLostErasures(maybeSql.value).pipe(
         orElseWarnWorkerFailure({
           fallback: () => 0,
           message: "Failed to resume workspace erasures that lost their job",
           operation: "resume_lost_erasures",
+          worker: "scheduled-job-prune",
+        }),
+      );
+      mediaDeletionsResumed = yield* resumeUnfollowedMediaDeletions(maybeSql.value).pipe(
+        orElseWarnWorkerFailure({
+          fallback: () => 0,
+          message: "Failed to resume media deletions that never reached storage",
+          operation: "resume_media_deletions",
           worker: "scheduled-job-prune",
         }),
       );
@@ -261,6 +273,7 @@ export const runScheduledJobRetentionOnce = (
       idempotencyKeysPruned,
       leftoverAdTokensDeleted,
       lostErasuresResumed,
+      mediaDeletionsResumed,
       oauthStatesPruned,
       prunedCount,
       publishFingerprintsPruned,
@@ -370,6 +383,7 @@ const spawnSupervisedLoop = <Summary, R>(
  * - Proactive OAuth token health scanner (15m) with automatic refresh rotation & deduplicated 7d/3d/expired owner alerts
  * - Organic & Paid Ads metrics + MTD spend ceiling syncer (30m) across all workspaces
  * - GDPR operational cascade erasure worker (60s) and isolated user-cleanup worker (60s)
+ * - Media deletion worker (15s) removing the files of deleted media and aborted uploads from storage
  * - Scheduled-job retention pruning loop (1h) deleting terminal rows older than 30 days
  */
 export const makePealWorkersLive = (
@@ -531,6 +545,21 @@ export const makePealWorkersLive = (
           retried: 0,
         }));
         yield* register(
+          "media-deletion",
+          intervals.mediaDeletionInterval ?? "15 seconds",
+          runMediaDeletionOnce(),
+          (summary) => ({
+            annotations: {
+              deletedMediaFiles: summary.deletedFiles,
+              failedMediaDeletions: summary.failedDeletions,
+            },
+            expired: 0,
+            failed: summary.failedDeletions,
+            processed: summary.deletedFiles,
+            retried: 0,
+          }),
+        );
+        yield* register(
           "account-limits",
           intervals.accountLimitsInterval ?? "60 seconds",
           runAccountLimitsOnce,
@@ -579,6 +608,7 @@ export const makePealWorkersLive = (
               idempotencyKeysPruned: summary.idempotencyKeysPruned,
               leftoverAdTokensDeleted: summary.leftoverAdTokensDeleted,
               lostErasuresResumed: summary.lostErasuresResumed,
+              mediaDeletionsResumed: summary.mediaDeletionsResumed,
               oauthStatesPruned: summary.oauthStatesPruned,
               prunedCount: summary.prunedCount,
               publishFingerprintsPruned: summary.publishFingerprintsPruned,
@@ -599,7 +629,8 @@ export const makePealWorkersLive = (
               summary.domainPaidCampaignsPurged +
               summary.disconnectedAdAccountsScrubbed +
               summary.leftoverAdTokensDeleted +
-              summary.lostErasuresResumed,
+              summary.lostErasuresResumed +
+              summary.mediaDeletionsResumed,
             retried: 0,
           }),
         );

@@ -27,6 +27,7 @@ import type {
 } from "../db/OperationalStore.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import { makeMemoryPlatformStore, PlatformStore } from "../db/PlatformStore.ts";
+import { getLocalMedia, putLocalMedia } from "../media/LocalMedia.ts";
 import {
   ALLOWED_MEDIA_MIME_TYPES,
   MediaStorage,
@@ -53,15 +54,9 @@ import {
   requireWorkspaceMemberActor,
 } from "./HttpHelpers.ts";
 
-interface LocalMediaObject {
-  readonly bytes: Uint8Array;
-  readonly contentType: string;
-}
-
 const MAX_AUTH_BODY_BYTES = 512 * 1024;
 const MAX_STRIPE_WEBHOOK_BYTES = 256 * 1024;
 const MAX_LOCAL_MEDIA_BYTES = 50 * 1024 * 1024;
-const MAX_LOCAL_MEDIA_ENTRIES = 64;
 const MAX_MEDIA_LOOKUP_IDS = 100;
 const MAX_POSTHOG_RELAY_BYTES = 1024 * 1024;
 const ALLOWED_OAUTH_SCOPE_SET = new Set<string>(PEAL_OAUTH_SCOPES);
@@ -86,14 +81,12 @@ const normalizeAuthPath = (rawUrl: string, baseUrl: string): string => {
   }
   return stripTrailingSlashes(pathname.replace(/\/+/gu, "/")).toLowerCase();
 };
-const localMediaObjects = new Map<string, LocalMediaObject>();
 
 // Allow social adapters to resolve signed `/api/media/local/:workspaceId/:assetId` uploads
 // in-process without hitting outbound SSRF loopback blocks.
-registerLocalMediaResolver((workspaceId, assetId) => {
-  const entry = localMediaObjects.get(`${workspaceId}/${assetId}`);
-  return entry !== undefined ? entry.bytes : null;
-});
+registerLocalMediaResolver(
+  (workspaceId, assetId) => getLocalMedia(workspaceId, assetId)?.bytes ?? null,
+);
 
 const POSTHOG_BUNDLE_PATH_RE = /^\/static\/[A-Za-z0-9._/-]+$/u;
 
@@ -235,18 +228,6 @@ const verifyLocalMediaSignature = (
 
     return { valid: timingSafeEqualHex(expected, sigParam) };
   });
-
-const putLocalMediaObject = (key: string, entry: LocalMediaObject): void => {
-  if (localMediaObjects.size >= MAX_LOCAL_MEDIA_ENTRIES) {
-    const oldestKey = localMediaObjects.keys().next().value;
-
-    if (oldestKey !== undefined) {
-      localMediaObjects.delete(oldestKey);
-    }
-  }
-
-  localMediaObjects.set(key, entry);
-};
 
 const ALREADY_UPLOADED = { error: "This media was already uploaded; start a new upload" };
 
@@ -902,7 +883,7 @@ export const EnterpriseRoutes = HttpRouter.use(
             return false;
           }
 
-          putLocalMediaObject(`${workspaceId}/${assetId}`, { bytes, contentType });
+          putLocalMedia(workspaceId, assetId, { bytes, contentType });
           yield* uploadSessions
             .finalizeUploadSession({ mediaId: assetId, nextStatus: "completed", workspaceId })
             .pipe(Effect.ignore);
@@ -957,7 +938,7 @@ export const EnterpriseRoutes = HttpRouter.use(
           });
         }
 
-        const stored = localMediaObjects.get(`${workspaceId}/${assetId}`);
+        const stored = getLocalMedia(workspaceId, assetId);
 
         if (stored === undefined) {
           return HttpServerResponse.jsonUnsafe(
@@ -1052,7 +1033,7 @@ export const EnterpriseRoutes = HttpRouter.use(
           );
         }
 
-        const stored = localMediaObjects.get(`${workspaceId}/${assetId}`);
+        const stored = getLocalMedia(workspaceId, assetId);
         if (stored === undefined) {
           return HttpServerResponse.jsonUnsafe(
             { error: "Media object not found" },

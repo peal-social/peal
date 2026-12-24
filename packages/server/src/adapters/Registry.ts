@@ -13,7 +13,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
-import { PublicHttp } from "../outbound/PublicHttp.ts";
+import { PublicHttp, tracedByHost } from "../outbound/PublicHttp.ts";
 import type { AdAdapterError } from "./ads/AdAdapter.ts";
 import {
   AdAdapterRegistry,
@@ -376,9 +376,9 @@ export const deliverStandardWebhook = (input: {
       HttpClientRequest.bodyText(body, "application/json"),
     );
 
-    const response = yield* publicHttp
-      .execute(request)
-      .pipe(Effect.mapError((err) => new PublishDispatchFailed({ reason: String(err) })));
+    const response = yield* tracedByHost(request, publicHttp.execute(request)).pipe(
+      Effect.mapError((err) => new PublishDispatchFailed({ reason: String(err) })),
+    );
 
     if (response.status < 200 || response.status >= 300) {
       return yield* new PublishDispatchFailed({

@@ -69,7 +69,7 @@ Above 90 MB, Peal splits the upload into parts and returns `uploadMode: "s3_mult
 
 List every part once. If the finished file isn't the `byteSize` you gave at the start, Peal deletes it and you have to start a new upload. If you get a `503`, or your request times out, send the same request again: the parts are kept.
 
-If an address expires before you use it, get a new one with [`media.resignUploadParts`](/docs/api-reference/media/resign-upload-parts). To give up, call [`media.abortUpload`](/docs/api-reference/media/abort-upload).
+If an address expires before you use it, get a new one with [`media.resignUploadParts`](/docs/api-reference/media/resign-upload-parts). To give up, call [`media.abortUpload`](/docs/api-reference/media/abort-upload). Peal then deletes whatever you had already sent.
 
 ## Use a public URL
 

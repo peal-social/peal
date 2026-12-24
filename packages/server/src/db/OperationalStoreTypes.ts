@@ -13,7 +13,8 @@ export type ScheduledJobKind =
   | "liveVerification"
   | "webhookDelivery"
   | "erasure"
-  | "userCleanup";
+  | "userCleanup"
+  | "mediaDeletion";
 export type ScheduledJobStatus = "pending" | "running" | "completed" | "failed";
 
 export interface WorkspaceMembershipRecord {

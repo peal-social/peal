@@ -79,6 +79,7 @@ import { PublicHttp } from "../outbound/PublicHttp.ts";
 import type { CommittedDomainShape } from "../runtime/CommittedDomain.ts";
 import { CommittedDomain } from "../runtime/CommittedDomain.ts";
 import { compositeKey } from "../shared/CompositeKey.ts";
+import { scheduleMediaDeletion } from "../workers/JobIds.ts";
 import { revokeTikTokAdsTokenIfUnused } from "./oauth/tiktokAdsToken.ts";
 import {
   revokeGoogleOAuthToken,
@@ -905,7 +906,12 @@ const syncCommandCore = (input: {
             yield* follow(
               store,
               mark,
-              store.deleteMediaAsset(workspaceId, mediaId).pipe(step("deleteMediaAsset")),
+              Effect.andThen(
+                store.deleteMediaAsset(workspaceId, mediaId).pipe(step("deleteMediaAsset")),
+                scheduleMediaDeletion(store, { mediaId, workspaceId }).pipe(
+                  step("scheduleMediaDeletion"),
+                ),
+              ),
             );
             return;
           }

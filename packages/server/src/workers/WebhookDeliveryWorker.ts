@@ -11,7 +11,7 @@ import { decryptSecret } from "../auth/TokenVault.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import { PlatformStore } from "../db/PlatformStore.ts";
-import { PublicHttp } from "../outbound/PublicHttp.ts";
+import { PublicHttp, tracedByHost } from "../outbound/PublicHttp.ts";
 import { compositeKey } from "../shared/CompositeKey.ts";
 import {
   catchAndWarnWorkerFailure,
@@ -451,13 +451,15 @@ export const runWebhookDeliveryOnce = (
             HttpClientRequest.bodyText(payload.payloadJson, "application/json"),
           );
 
-          const responseExit = yield* publicHttp.execute(request).pipe(Effect.result);
+          const endpointId = payload.endpointId ?? job.targetRef;
+          const responseExit = yield* tracedByHost(request, publicHttp.execute(request), {
+            "peal.webhook.endpoint_id": endpointId,
+          }).pipe(Effect.result);
           const finishedAt = yield* Clock.currentTimeMillis;
           const latencyMs = Math.max(1, finishedAt - startedAt);
           const createdAtIso = DateTime.formatIso(DateTime.makeUnsafe(finishedAt));
 
           const deliveryId = yield* webhookDeliveryId(job.id, job.attempts);
-          const endpointId = payload.endpointId ?? job.targetRef;
           const attemptResult = buildWebhookAttemptOutcome(responseExit, job, createdAtIso);
           const nextRetryAtMs =
             attemptResult.canRetry && attemptResult.backoffMs !== null

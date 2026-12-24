@@ -148,6 +148,12 @@ export interface MediaStorageShape {
   readonly completeMultipartUpload: (
     input: CompleteMultipartUploadInput & { readonly httpClient?: HttpClient.HttpClient },
   ) => Effect.Effect<"rejected" | "stored", MediaStorageError | MediaStorageUnavailableError>;
+  /** Deletes everything stored for one media file, and returns how many objects that was. */
+  readonly deleteMediaFiles: (input: {
+    readonly httpClient?: HttpClient.HttpClient;
+    readonly mediaAssetId: string;
+    readonly workspaceId: string;
+  }) => Effect.Effect<number, MediaStorageError>;
   /** Deletes all objects under `workspaces/<workspaceId>/` during GDPR workspace erasure. */
   readonly deleteWorkspaceMedia: (
     workspaceId: WorkspaceId,
@@ -743,89 +749,107 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
       };
     });
 
-    const deleteWorkspaceMedia: MediaStorageShape["deleteWorkspaceMedia"] = Effect.fn(
-      function* (workspaceId, httpClient) {
-        yield* validateSafeStorageId("workspaceId", workspaceId);
-        if (
-          httpClient === undefined ||
-          Option.isNone(config.s3AccessKeyId) ||
-          Option.isNone(config.s3SecretAccessKey)
-        ) {
-          return 0;
-        }
+    /** Deletes every object whose key starts with `prefix`. Does nothing without credentials. */
+    const deletePrefix = Effect.fn(function* (
+      prefix: string,
+      httpClient: HttpClient.HttpClient | undefined,
+    ) {
+      if (
+        httpClient === undefined ||
+        Option.isNone(config.s3AccessKeyId) ||
+        Option.isNone(config.s3SecretAccessKey)
+      ) {
+        return 0;
+      }
 
-        const s3Layer = yield* buildS3Layer();
-        const fullS3Layer = Layer.mergeAll(
-          s3Layer,
-          Layer.succeed(HttpClient.HttpClient, httpClient),
-          Layer.succeed(
-            S3Endpoint.Endpoint,
-            Effect.succeed(Option.getOrUndefined(config.s3Endpoint)),
-          ),
+      const s3Layer = yield* buildS3Layer();
+      const fullS3Layer = Layer.mergeAll(
+        s3Layer,
+        Layer.succeed(HttpClient.HttpClient, httpClient),
+        Layer.succeed(
+          S3Endpoint.Endpoint,
+          Effect.succeed(Option.getOrUndefined(config.s3Endpoint)),
+        ),
+      );
+      let deletedCount = 0;
+      let continuationToken: string | undefined;
+      let truncated = false;
+
+      for (let page = 0; page < 100; page += 1) {
+        const listed = yield* S3.listObjectsV2({
+          Bucket: config.s3Bucket,
+          ...(continuationToken !== undefined ? { ContinuationToken: continuationToken } : {}),
+          Prefix: prefix,
+          region: config.s3Region,
+        }).pipe(
+          Effect.provide(fullS3Layer),
+          Effect.mapError((err) => new MediaStorageError({ reason: String(err) })),
         );
-        const prefix = `workspaces/${workspaceId}/`;
-        let deletedCount = 0;
-        let continuationToken: string | undefined;
-        let truncated = false;
 
-        for (let page = 0; page < 100; page += 1) {
-          const listed = yield* S3.listObjectsV2({
+        const keys = (listed.Contents ?? [])
+          .map((item) => item.Key)
+          .filter((key): key is string => typeof key === "string" && key.startsWith(prefix));
+
+        if (keys.length > 0) {
+          const deleteResult = yield* S3.deleteObjects({
             Bucket: config.s3Bucket,
-            ...(continuationToken !== undefined ? { ContinuationToken: continuationToken } : {}),
-            Prefix: prefix,
+            Delete: {
+              Objects: keys.map((Key) => ({ Key })),
+              Quiet: true,
+            },
             region: config.s3Region,
           }).pipe(
             Effect.provide(fullS3Layer),
             Effect.mapError((err) => new MediaStorageError({ reason: String(err) })),
           );
-
-          const keys = (listed.Contents ?? [])
-            .map((item) => item.Key)
-            .filter((key): key is string => typeof key === "string" && key.startsWith(prefix));
-
-          if (keys.length > 0) {
-            const deleteResult = yield* S3.deleteObjects({
-              Bucket: config.s3Bucket,
-              Delete: {
-                Objects: keys.map((Key) => ({ Key })),
-                Quiet: true,
-              },
-              region: config.s3Region,
-            }).pipe(
-              Effect.provide(fullS3Layer),
-              Effect.mapError((err) => new MediaStorageError({ reason: String(err) })),
-            );
-            const deleteErrors = deleteResult.Errors ?? [];
-            if (deleteErrors.length > 0) {
-              return yield* new MediaStorageError({
-                reason: `S3 deleteObjects failed for ${String(deleteErrors.length)} object(s) in workspace ${workspaceId}`,
-              });
-            }
-            deletedCount += keys.length;
-          }
-
-          if (listed.IsTruncated !== true) {
-            truncated = false;
-            break;
-          }
-
-          if (listed.NextContinuationToken === undefined) {
+          const deleteErrors = deleteResult.Errors ?? [];
+          if (deleteErrors.length > 0) {
             return yield* new MediaStorageError({
-              reason: `S3 listObjectsV2 returned IsTruncated=true without NextContinuationToken for workspace ${workspaceId}`,
+              reason: `S3 deleteObjects failed for ${String(deleteErrors.length)} object(s) under ${prefix}`,
             });
           }
-
-          truncated = true;
-          continuationToken = listed.NextContinuationToken;
+          deletedCount += keys.length;
         }
 
-        if (truncated) {
+        if (listed.IsTruncated !== true) {
+          truncated = false;
+          break;
+        }
+
+        if (listed.NextContinuationToken === undefined) {
           return yield* new MediaStorageError({
-            reason: `S3 media deletion for workspace ${workspaceId} remained truncated after 100 pages; retry required`,
+            reason: `S3 listObjectsV2 returned IsTruncated=true without NextContinuationToken for ${prefix}`,
           });
         }
 
-        return deletedCount;
+        truncated = true;
+        continuationToken = listed.NextContinuationToken;
+      }
+
+      if (truncated) {
+        return yield* new MediaStorageError({
+          reason: `S3 media deletion under ${prefix} remained truncated after 100 pages; retry required`,
+        });
+      }
+
+      return deletedCount;
+    });
+
+    const deleteMediaFiles: MediaStorageShape["deleteMediaFiles"] = Effect.fn(function* (input) {
+      yield* validateSafeStorageId("workspaceId", input.workspaceId);
+      yield* validateSafeStorageId("mediaAssetId", input.mediaAssetId);
+
+      return yield* deletePrefix(
+        mediaObjectPrefix(input.workspaceId, input.mediaAssetId),
+        input.httpClient,
+      );
+    });
+
+    const deleteWorkspaceMedia: MediaStorageShape["deleteWorkspaceMedia"] = Effect.fn(
+      function* (workspaceId, httpClient) {
+        yield* validateSafeStorageId("workspaceId", workspaceId);
+
+        return yield* deletePrefix(`workspaces/${workspaceId}/`, httpClient);
       },
     );
 
@@ -1076,6 +1100,7 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
     return {
       abortMultipartUpload,
       completeMultipartUpload,
+      deleteMediaFiles,
       deleteWorkspaceMedia,
       hasObject,
       initiateMultipartUpload,
@@ -1103,6 +1128,15 @@ export const MediaStorageMemory: Layer.Layer<MediaStorage> = Layer.succeed(Media
     yield* validateCompletedParts(input);
 
     return "stored" as const;
+  }),
+  deleteMediaFiles: Effect.fn(function* (input: {
+    readonly mediaAssetId: string;
+    readonly workspaceId: string;
+  }) {
+    yield* validateSafeStorageId("workspaceId", input.workspaceId);
+    yield* validateSafeStorageId("mediaAssetId", input.mediaAssetId);
+
+    return 0;
   }),
   deleteWorkspaceMedia: Effect.fn(function* (workspaceId: WorkspaceId) {
     yield* validateSafeStorageId("workspaceId", workspaceId);

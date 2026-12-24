@@ -273,6 +273,10 @@ export const redactTelemetryText = (input: string): string => {
     : scrubbed;
 };
 
+/** `url.query` holds a query without its `?`, so its text alone doesn't show that it is one. */
+const redactAttributeText = (value: string, key: string | undefined): string =>
+  redactTelemetryText(key === "url.query" ? redactQueryPairs(value) : value);
+
 const isJsonArray = (value: Schema.Json | undefined): value is readonly Schema.Json[] =>
   Array.isArray(value);
 
@@ -304,7 +308,7 @@ export const redactTelemetryValue = (value: Schema.Json, key?: string): Schema.J
   }
 
   if (Predicate.isString(value)) {
-    return redactTelemetryText(value);
+    return redactAttributeText(value, key);
   }
 
   if (value === null || Predicate.isBoolean(value) || Predicate.isNumber(value)) {
@@ -357,7 +361,7 @@ const redactOtlpAnyValue = (value: Schema.Json, key?: string): Schema.Json => {
 
   return updateJsonObject(value, (field, fieldValue) => {
     if (field === "stringValue" && Predicate.isString(fieldValue)) {
-      return redactTelemetryText(fieldValue);
+      return redactAttributeText(fieldValue, key);
     }
 
     if (field === "arrayValue" && isJsonObject(fieldValue)) {

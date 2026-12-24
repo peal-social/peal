@@ -116,6 +116,46 @@ export const listLostErasures = (
     `,
   })(undefined).pipe(Effect.map((rows) => rows.map((row) => row.workspace_id)));
 
+const MEDIA_OBJECT_PREFIX = "Peal.MediaAssetAggregate/";
+const DeletedMediaRow = Schema.Struct({ media_id: Schema.String, workspace_id: Schema.String });
+
+/**
+ * Lists deleted media whose deletion never reached the operational records. Earlier versions
+ * hid such a file from the library and left it in storage.
+ */
+export const listUnfollowedMediaDeletions = (
+  sql: SqlClient,
+  limit: number,
+): Effect.Effect<
+  readonly { readonly mediaId: string; readonly workspaceId: string }[],
+  SqlError.SqlError | Schema.SchemaError
+> =>
+  SqlSchema.findAll({
+    Request: Schema.Void,
+    Result: DeletedMediaRow,
+    execute: () => sql`
+      SELECT * FROM (
+        SELECT
+          substr(object, ${MEDIA_OBJECT_PREFIX.length + 1}::int) AS media_id,
+          substring(value FROM '"workspaceId":"([^"]+)"') AS workspace_id
+        FROM alchemy_domain_objects
+        WHERE starts_with(object, ${MEDIA_OBJECT_PREFIX})
+          AND key = 'meta'
+          AND value LIKE '%"_tag":"Deleted"%'
+      ) AS deleted
+      WHERE workspace_id IS NOT NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM peal_domain_sync_marks AS mark
+          WHERE mark.mark_key = 'MediaAsset/' || deleted.media_id
+        )
+      LIMIT ${limit}
+    `,
+  })(undefined).pipe(
+    Effect.map((rows) =>
+      rows.map((row) => ({ mediaId: row.media_id, workspaceId: row.workspace_id })),
+    ),
+  );
+
 const DeletedObjectRow = Schema.Struct({ object: Schema.String });
 
 const escapeLikePattern = (value: string): string =>

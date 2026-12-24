@@ -31,6 +31,7 @@ import { OperationalStore } from "../db/OperationalStore.ts";
 import { DEFAULT_JOB_LEASE_MS, ERASURE_ROUND_DELAY_MS } from "../db/OperationalStoreTypes.ts";
 import { PlatformStore } from "../db/PlatformStore.ts";
 import { PLATFORM_STORE_TABLE_COUNT } from "../db/PlatformStoreDdl.ts";
+import { deleteWorkspaceLocalMedia } from "../media/LocalMedia.ts";
 import { MediaStorage } from "../media/MediaStorage.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
 import {
@@ -334,9 +335,11 @@ const executeWorkspaceCascade = (input: {
     const maybePlatformStore = yield* Effect.serviceOption(PlatformStore);
     const maybeSql = yield* Effect.serviceOption(SqlClient);
 
-    const deleteMedia = () =>
-      Option.isSome(maybeMediaStorage)
-        ? maybeMediaStorage.value
+    const deleteMedia = Effect.fnUntraced(function* () {
+      deleteWorkspaceLocalMedia(input.workspaceId);
+
+      return Option.isSome(maybeMediaStorage)
+        ? yield* maybeMediaStorage.value
             .deleteWorkspaceMedia(
               WorkspaceId.make(input.workspaceId),
               Option.isSome(maybePublicHttp) ? maybePublicHttp.value.client : undefined,
@@ -349,7 +352,8 @@ const executeWorkspaceCascade = (input: {
                   }),
               ),
             )
-        : Effect.succeed(0);
+        : 0;
+    });
 
     const deleteBetterAuth = () =>
       Option.isSome(maybeBetterAuth)

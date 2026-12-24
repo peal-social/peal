@@ -61,13 +61,15 @@ interface FakeS3 {
   readonly nextMultipartSize: { value: number };
 }
 
+const utf8 = new TextDecoder();
+
 const NO_SUCH_UPLOAD: FakeHttpReply = {
   body: `<?xml version="1.0"?><Error><Code>NoSuchUpload</Code><Message>The upload does not exist.</Message></Error>`,
   headers: { "content-type": "application/xml" },
   status: 404,
 };
 
-/** Answers the S3 calls the server makes itself: create, complete, abort, HEAD, PUT and DELETE. */
+/** Answers the S3 calls the server makes itself, one object at a time, by prefix, or in parts. */
 export const makeFakeS3 = (): FakeS3 => {
   const objects = new Map<string, FakeS3Object>();
   const completedUploads: string[] = [];
@@ -79,17 +81,40 @@ export const makeFakeS3 = (): FakeS3 => {
     completedUploads,
     handle: (request) => {
       const url = new URL(request.url);
-      if (url.origin !== S3_ORIGIN || !url.pathname.startsWith(prefix)) {
+      if (url.origin !== S3_ORIGIN || !`${url.pathname}/`.startsWith(prefix)) {
         return null;
       }
 
       // Effect keeps query parameters beside the URL for some requests.
-      const query = new Set([
-        ...url.searchParams.keys(),
-        ...request.urlParams.params.map(([name]) => name),
+      const query = new Map([
+        ...url.searchParams,
+        ...request.urlParams.params.map(
+          ([name, value]) => [name, Redacted.isRedacted(value) ? "" : value] as const,
+        ),
       ]);
       const key = decodeURIComponent(url.pathname.slice(prefix.length));
       const xml = { "content-type": "application/xml" };
+      if (request.method === "GET" && key === "") {
+        const found = [...objects.keys()].filter((name) =>
+          name.startsWith(query.get("prefix") ?? ""),
+        );
+        return {
+          body: `<?xml version="1.0"?><ListBucketResult><Name>${S3_BUCKET}</Name><IsTruncated>false</IsTruncated>${found.map((name) => `<Contents><Key>${name}</Key></Contents>`).join("")}</ListBucketResult>`,
+          headers: xml,
+          status: 200,
+        };
+      }
+      if (request.method === "POST" && query.has("delete")) {
+        const body = request.body._tag === "Uint8Array" ? utf8.decode(request.body.body) : "";
+        for (const [, name = ""] of body.matchAll(/<Key>([^<]*)<\/Key>/gu)) {
+          objects.delete(name);
+        }
+        return {
+          body: `<?xml version="1.0"?><DeleteResult></DeleteResult>`,
+          headers: xml,
+          status: 200,
+        };
+      }
       if (request.method === "POST" && query.has("uploads")) {
         openUploads.add(key);
         return {

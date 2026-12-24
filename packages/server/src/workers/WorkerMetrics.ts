@@ -12,6 +12,7 @@ export type PealWorkerName =
   | "metrics-sync"
   | "erasure"
   | "user-cleanup"
+  | "media-deletion"
   | "scheduled-job-prune"
   | "account-billing"
   | "account-limits";
