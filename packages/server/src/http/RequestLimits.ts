@@ -347,6 +347,35 @@ const makeOutbox = Effect.fnUntraced(function* (options: {
       changed.openUnsafe();
     });
 
+  /** The next piece of the answer being sent, or of the one after it. `null` when there is neither. */
+  const takePiece = (nowMs: number): Uint8Array | null => {
+    if (sending === null) {
+      if (next === null) {
+        return null;
+      }
+      sending = next;
+      offset = 0;
+      next = null;
+      setDue(nowMs);
+    }
+
+    const part = sending.parts[0];
+    // A copy, so a piece that stays in a socket doesn't keep the whole answer in memory.
+    const piece = part?.slice(offset, offset + PIECE_BYTES) ?? new Uint8Array();
+    offset += piece.byteLength;
+    if (part === undefined || offset >= part.byteLength) {
+      sending.parts.shift();
+      offset = 0;
+    }
+    if (sending.parts.length === 0) {
+      usage.give(caller, "bytes", sending.byteLength);
+      sending = null;
+      setDue(nowMs);
+    }
+
+    return piece;
+  };
+
   const pull = Effect.gen(function* () {
     while (true) {
       if (ended) {
@@ -354,28 +383,8 @@ const makeOutbox = Effect.fnUntraced(function* (options: {
       }
 
       const nowMs = yield* Clock.currentTimeMillis;
-      if (sending === null && next !== null) {
-        sending = next;
-        offset = 0;
-        next = null;
-        setDue(nowMs);
-      }
-
-      if (sending !== null) {
-        const part = sending.parts[0];
-        // A copy, so a piece that stays in a socket doesn't keep the whole answer in memory.
-        const piece = part?.slice(offset, offset + PIECE_BYTES) ?? new Uint8Array();
-        offset += piece.byteLength;
-        if (part === undefined || offset >= part.byteLength) {
-          sending.parts.shift();
-          offset = 0;
-        }
-        if (sending.parts.length === 0) {
-          usage.give(caller, "bytes", sending.byteLength);
-          sending = null;
-          setDue(nowMs);
-        }
-
+      const piece = takePiece(nowMs);
+      if (piece !== null) {
         return [piece] as const;
       }
 

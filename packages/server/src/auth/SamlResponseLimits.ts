@@ -63,16 +63,46 @@ const hasPlainAttributes = (attributes: string): boolean => {
   return true;
 };
 
+interface ElementCounts {
+  /** How many children each element that is still open has so far. */
+  readonly open: { children: number; readonly max: number }[];
+  others: number;
+  readonly seen: Map<string, number>;
+}
+
+/** Counts the element a tag opens, and answers whether the response is still within the limits. */
+const openElement = (
+  counts: ElementCounts,
+  tag: { readonly attributes: string; readonly isEmpty: boolean; readonly name: string },
+): boolean => {
+  const { attributes, isEmpty, name } = tag;
+  const count = (counts.seen.get(name) ?? 0) + 1;
+  counts.seen.set(name, count);
+  counts.others += name === "Attribute" || name === "AttributeValue" ? 0 : 1;
+  const parent = counts.open.at(-1);
+  if (parent !== undefined) {
+    parent.children += 1;
+  }
+  if (!isEmpty) {
+    counts.open.push({ children: 0, max: name === "Attribute" ? Infinity : MAX_CHILDREN });
+  }
+
+  return (
+    counts.others <= MAX_OTHER_ELEMENTS &&
+    count <= (MAX_BY_NAME.get(name) ?? MAX_SAME_NAME) &&
+    (parent === undefined || parent.children <= parent.max) &&
+    counts.open.length <= MAX_DEPTH &&
+    hasPlainAttributes(attributes)
+  );
+};
+
 const isWithinSamlLimits = (encodedResponse: string): boolean => {
   if (encodedResponse.length > MAX_ENCODED_LENGTH) {
     return false;
   }
 
   const xml = Buffer.from(encodedResponse, "base64").toString();
-  const seen = new Map<string, number>();
-  /** How many children each element that is still open has so far. */
-  const open: { children: number; readonly max: number }[] = [];
-  let others = 0;
+  const counts: ElementCounts = { open: [], others: 0, seen: new Map() };
   let position = BEFORE_FIRST_TAG.exec(xml)?.[0].length ?? 0;
 
   while (position < xml.length) {
@@ -85,33 +115,17 @@ const isWithinSamlLimits = (encodedResponse: string): boolean => {
     position = TAG.lastIndex;
     const opened = match.groups?.["opened"];
     if (opened === undefined) {
-      open.pop();
+      counts.open.pop();
       continue;
     }
 
-    const name = localNameOf(opened);
-    const count = (seen.get(name) ?? 0) + 1;
-    seen.set(name, count);
-    others += name === "Attribute" || name === "AttributeValue" ? 0 : 1;
-    const parent = open.at(-1);
-    if (parent !== undefined) {
-      parent.children += 1;
-    }
-
-    if (
-      others > MAX_OTHER_ELEMENTS ||
-      count > (MAX_BY_NAME.get(name) ?? MAX_SAME_NAME) ||
-      (parent !== undefined && parent.children > parent.max) ||
-      !hasPlainAttributes(match.groups?.["attributes"] ?? "")
-    ) {
+    const tag = {
+      attributes: match.groups?.["attributes"] ?? "",
+      isEmpty: match.groups?.["empty"] !== "",
+      name: localNameOf(opened),
+    };
+    if (!openElement(counts, tag)) {
       return false;
-    }
-
-    if (match.groups?.["empty"] === "") {
-      open.push({ children: 0, max: name === "Attribute" ? Infinity : MAX_CHILDREN });
-      if (open.length > MAX_DEPTH) {
-        return false;
-      }
     }
   }
 

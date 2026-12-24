@@ -134,6 +134,13 @@ const isInRange = (key: string, { end, prefix, start, startAfter }: ListOptions)
   (startAfter === undefined || key > startAfter) &&
   (end === undefined || key < end);
 
+/** Whether these options read a log from its first row on. */
+const readsFromStart = (log: string, options: ListOptions): boolean =>
+  options.prefix === log &&
+  options.start === undefined &&
+  options.startAfter === undefined &&
+  options.reverse !== true;
+
 /** The key a cached object remembers one of its events under, to tell whose it is. No row has it. */
 const OWNER_EVENT_KEY = "event:";
 
@@ -198,6 +205,27 @@ interface TxOverlay {
   readonly goneThrough: Map<string, string>;
   readonly staged: Map<string, string | null>;
 }
+
+/**
+ * Counts the rows of a page that this transaction did not delete. When the page is the next one from
+ * the start of `log`, the deleted rows before the first other one are gone through.
+ */
+const countLive = (
+  page: ReadonlyArray<typeof StorageRowSchema.Type>,
+  tx: TxOverlay | undefined,
+  log: string | null,
+): number => {
+  let live = 0;
+  for (const { key } of page) {
+    if (tx?.staged.get(key) !== null) {
+      live += 1;
+    } else if (log !== null && live === 0) {
+      tx.goneThrough.set(log, key);
+    }
+  }
+
+  return live;
+};
 
 interface CachedStorageHandle {
   readonly isDisposed: () => boolean;
@@ -1006,14 +1034,9 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
         const readLog = (log: string, options: ListOptions, limit: number | undefined) =>
           Effect.gen(function* () {
             const tx = activeTx;
-            const goneThrough = tx?.goneThrough.get(log);
-            const fromStart =
-              options.prefix === log &&
-              options.start === undefined &&
-              options.startAfter === undefined &&
-              options.reverse !== true;
-            const rows: Array<typeof StorageRowSchema.Type> = [];
-            let readThrough = fromStart ? goneThrough : undefined;
+            const fromStart = readsFromStart(log, options);
+            let rows: ReadonlyArray<typeof StorageRowSchema.Type> = [];
+            let readThrough = fromStart ? tx?.goneThrough.get(log) : undefined;
             let live = 0;
             while (true) {
               const after = options.reverse === true ? "end" : "startAfter";
@@ -1022,14 +1045,8 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
                 ...(limit === undefined ? {} : { limit }),
                 ...(readThrough === undefined ? {} : { [after]: readThrough }),
               });
-              for (const row of page) {
-                rows.push(row);
-                const gone = tx?.staged.get(row.key) === null;
-                live += gone ? 0 : 1;
-                if (gone && fromStart && live === 0) {
-                  tx.goneThrough.set(log, row.key);
-                }
-              }
+              rows = rows.concat(page);
+              live += countLive(page, tx, fromStart && live === 0 ? log : null);
               const last = page.at(-1);
               if (
                 limit === undefined ||

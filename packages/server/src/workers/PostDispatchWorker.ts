@@ -31,7 +31,7 @@ import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { MAX_SOCIAL_MEDIA_BYTES, ReservedMediaBytes } from "../adapters/social/MediaFetch.ts";
+import { ReservedMediaBytes } from "../adapters/social/MediaFetch.ts";
 import type { SocialAdapterErrorKind } from "../adapters/social/SocialAdapter.ts";
 import { SocialAdapterRegistry } from "../adapters/social/SocialAdapter.ts";
 import { AuthService } from "../auth/AuthService.ts";
@@ -49,12 +49,10 @@ import { DEFAULT_JOB_LEASE_MS } from "../db/OperationalStoreTypes.ts";
 import { canPostFirstComment, isXTokenBilledToServer } from "../http/oauth/descriptors.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { takeOwnerMail } from "../mail/UserMail.ts";
-import { mediaMemory } from "../media/MediaMemory.ts";
 import { MediaStorage, resolveMediaDeliveryUrl } from "../media/MediaStorage.ts";
 import type { PublicHttp } from "../outbound/PublicHttp.ts";
 import { isIndependentBlueskyServer } from "../shared/BlueskyServers.ts";
 import { compositeKey } from "../shared/CompositeKey.ts";
-import { startWithin } from "../shared/FairBudget.ts";
 import type { JobId } from "./JobIds.ts";
 import {
   enqueueJobOnce,
@@ -64,6 +62,7 @@ import {
   webhookJobId,
 } from "./JobIds.ts";
 import { runInSlots } from "./JobSlots.ts";
+import { reservedMediaBytesOf, startPublishTurn } from "./PublishTurn.ts";
 import { renewSocialLogin } from "./TokenHealthWorker.ts";
 import { WEBHOOK_MAX_ATTEMPTS, WebhookDeliveryPayloadSchema } from "./WebhookDeliveryWorker.ts";
 import { enqueueWorkspaceWebhookEvent } from "./WebhookEmitter.ts";
@@ -1697,11 +1696,6 @@ const PUBLISH_SLOTS = 4;
  */
 const PUBLISH_JOB_SHARE: JobShare = { independentServers: 2, perWorkspace: 2 };
 
-/**
- * After this long, a post starts on no other account, and its job goes back in line for the rest. So
- * a post that takes hours, such as a large video for many accounts, never keeps a slot from others.
- */
-const PUBLISH_TURN = Duration.minutes(2);
 const EARLIER_FAILURE_REASON = "The post couldn't be published to some of its accounts";
 
 /** Time spent on servers Bluesky doesn't run, after which a post starts on no other such account. */
@@ -1714,25 +1708,73 @@ const LOGIN_NEEDED_FOR_MS = 5 * 60 * 1000;
 const LOGIN_NOT_RENEWED_REASON =
   "Peal couldn't renew this account's access because the network didn't answer. Schedule the post again.";
 
-/** Networks that get the file itself from Peal, and not only its address. */
-const FILE_UPLOAD_PLATFORMS: ReadonlySet<SocialPlatform> = new Set([
-  "bluesky",
-  "linkedin",
-  "tiktok",
-  "x",
-  "youtube",
-]);
+/** What a job that was put back knows of its earlier turns. */
+interface EarlierTurns {
+  readonly independentServerMs: number;
+  readonly outcomes: ReadonlyMap<string, "failed" | "unconfirmed">;
+}
 
-/** How much memory each file of a target gets while it goes out. One of unknown size gets the most. */
-const reservedMediaBytesOf = (target: ResolvedPublishTarget): ReadonlyMap<string, number> =>
-  new Map(
-    FILE_UPLOAD_PLATFORMS.has(target.platform)
-      ? target.media.map(
-          ({ byteSize = 0, url }) =>
-            [url, byteSize > 0 ? byteSize : MAX_SOCIAL_MEDIA_BYTES] as const,
-        )
-      : [],
-  );
+/** Which targets of a post earlier attempts and turns are done with. */
+const readDoneTargets = (
+  postSummary: PostSummarySnapshot | undefined,
+  earlier: EarlierTurns | undefined,
+) => {
+  // The list of posts can be a moment behind the turn that just ended.
+  const statuses = new Map([
+    ...extractSettledTargetStatuses(postSummary),
+    ...(earlier?.outcomes ?? []),
+  ]);
+  // Starting a post makes its failed targets pending again, so one that failed since then did so in
+  // an earlier turn of this job.
+  const hasFailedEarlier = (targetId: string) =>
+    statuses.get(targetId) === "failed" &&
+    (postSummary?.status === "publishing" || earlier?.outcomes.has(targetId) === true);
+
+  return {
+    hasFailedEarlier,
+    isDone: (targetId: string) =>
+      isSettledSkipStatus(statuses.get(targetId)) || hasFailedEarlier(targetId),
+  };
+};
+
+/** Loads the login a target goes out with, and renews it first when it has lapsed or is about to. */
+const loadPublishLogin = (input: {
+  readonly headers: Readonly<Record<string, string>>;
+  readonly target: ResolvedPublishTarget;
+  readonly vault: TokenVault["Service"];
+  readonly workspaceId: string;
+}) =>
+  Effect.gen(function* () {
+    const { platform, socialAccountId } = input.target;
+    const load = input.vault
+      .getSocialCredential(socialAccountId, { platform, workspaceId: input.workspaceId })
+      .pipe(Effect.result);
+    const endsBy = (login: Effect.Success<typeof load>, timeMs: number) =>
+      Result.isSuccess(login) &&
+      login.success.expiresAtMs !== null &&
+      login.success.expiresAtMs <= timeMs;
+
+    const stored = yield* load;
+    const nowMs = yield* Clock.currentTimeMillis;
+    const isPaused = Result.isSuccess(stored) && stored.success.paused === true;
+    if (isPaused || !endsBy(stored, nowMs + LOGIN_NEEDED_FOR_MS)) {
+      return { isRenewalPending: false, login: stored };
+    }
+
+    const renewal = yield* renewSocialLogin({
+      accountRefId: socialAccountId,
+      headers: input.headers,
+      neededForMs: LOGIN_NEEDED_FOR_MS,
+    });
+    const login = yield* load;
+    const renewedMs = yield* Clock.currentTimeMillis;
+
+    return {
+      /** The network couldn't be asked for a new token, which says nothing about the login. */
+      isRenewalPending: renewal === "unavailable" && endsBy(login, renewedMs),
+      login,
+    };
+  });
 
 /**
  * Claims due `publishPost` jobs from `OperationalStore`, verifies authoritative post status,
@@ -1772,13 +1814,7 @@ export const runPostDispatchOnce = (
     let failedTargets = 0;
     let deduplicatedTargets = 0;
     /** What this run knows of the earlier turns of each job that was put back. */
-    const earlierTurns = new Map<
-      string,
-      {
-        readonly independentServerMs: number;
-        readonly outcomes: ReadonlyMap<string, "failed" | "unconfirmed">;
-      }
-    >();
+    const earlierTurns = new Map<string, EarlierTurns>();
 
     const settleExpired = Effect.gen(function* () {
       const expiredJobs = yield* store
@@ -2027,20 +2063,9 @@ export const runPostDispatchOnce = (
             return;
           }
           const postSummary = loaded.value;
-          // The list of posts can be a moment behind the turn that just ended.
           const earlier = earlierTurns.get(job.id);
           earlierTurns.delete(job.id);
-          const settledTargetStatuses = new Map([
-            ...extractSettledTargetStatuses(postSummary),
-            ...(earlier?.outcomes ?? []),
-          ]);
-          // Starting a post makes its failed targets pending again, so one that failed since then did
-          // so in an earlier turn of this job.
-          const hasFailedEarlier = (targetId: string) =>
-            settledTargetStatuses.get(targetId) === "failed" &&
-            (postSummary?.status === "publishing" || earlier?.outcomes.has(targetId) === true);
-          const isDone = (targetId: string) =>
-            isSettledSkipStatus(settledTargetStatuses.get(targetId)) || hasFailedEarlier(targetId);
+          const { hasFailedEarlier, isDone } = readDoneTargets(postSummary, earlier);
           if (yield* endSkippedJob(job, parsed, postSummary)) {
             return;
           }
@@ -2119,30 +2144,10 @@ export const runPostDispatchOnce = (
           let leaveJobRunningForLeaseRecovery = false;
           const deferredFailures: DeferredTargetFailure[] = [];
 
-          const turnEndsMs = (yield* Clock.currentTimeMillis) + Duration.toMillis(PUBLISH_TURN);
-          let isTurnOver = false;
-          const endTurn = Effect.sync(() => {
-            isTurnOver = true;
+          const turn = yield* startPublishTurn({
+            holder,
+            independentServerMs: earlier?.independentServerMs ?? 0,
           });
-
-          /** Time with at least one target of this post on a server Bluesky doesn't run. */
-          const independentServers = {
-            sinceMs: 0,
-            spentMs: earlier?.independentServerMs ?? 0,
-            targets: 0,
-          };
-          const timeOnIndependentServers = Effect.map(
-            Clock.currentTimeMillis,
-            (nowMs) =>
-              independentServers.spentMs +
-              (independentServers.targets > 0 ? nowMs - independentServers.sinceMs : 0),
-          );
-          const countIndependentTarget = (change: -1 | 1) =>
-            Effect.gen(function* () {
-              independentServers.spentMs = yield* timeOnIndependentServers;
-              independentServers.sinceMs = yield* Clock.currentTimeMillis;
-              independentServers.targets += change;
-            });
 
           yield* Effect.forEach(
             resolvedTargets,
@@ -2162,692 +2167,553 @@ export const runPostDispatchOnce = (
                 | "failed_known" = "before_publish";
 
               const reservedMediaBytes = reservedMediaBytesOf(target);
-              const publishTarget = Effect.gen(function* () {
-                const targetId = PostTargetId.make(target.targetId);
-                const socialAccountId = SocialAccountId.make(target.socialAccountId);
+              const targetId = PostTargetId.make(target.targetId);
 
-                // Never silently drop missing, unsupported, or unreadable media and publish text-only.
-                if (target.mediaValidationError !== undefined) {
-                  deferredFailures.push({
-                    countInSummary: true,
-                    failureReason: target.mediaValidationError,
-                    platform: target.platform,
-                    postPreview: target.text,
-                    status: "failed",
-                    targetId,
-                    targetIdRaw: target.targetId,
-                    unconfirmed: false,
-                  });
-                  return;
-                }
-
-                if (target.mediaLoadError !== undefined) {
-                  if (job.attempts < job.maxAttempts) {
-                    hadTransientError = true;
-                    lastTransientReason = target.mediaLoadError;
-                    return;
-                  }
-
-                  deferredFailures.push({
-                    countInSummary: true,
-                    failureReason: target.mediaLoadError,
-                    platform: target.platform,
-                    postPreview: target.text,
-                    status: "failed",
-                    targetId,
-                    targetIdRaw: target.targetId,
-                    unconfirmed: false,
-                  });
-                  return;
-                }
-
-                if (target.missingMediaIds !== undefined && target.missingMediaIds.length > 0) {
-                  const reason =
-                    target.missingMediaIds.length === 1
-                      ? `Media asset not found: ${target.missingMediaIds[0]}`
-                      : `Media assets not found: ${target.missingMediaIds.join(", ")}`;
-                  deferredFailures.push({
-                    countInSummary: true,
-                    failureReason: reason,
-                    platform: target.platform,
-                    postPreview: target.text,
-                    status: "failed",
-                    targetId,
-                    targetIdRaw: target.targetId,
-                    unconfirmed: false,
-                  });
-                  return;
-                }
-
-                const fingerprint = yield* computePublishFingerprint({
-                  ...(target.firstComment !== undefined
-                    ? { firstComment: target.firstComment }
-                    : {}),
-                  mediaUrls: target.media.map((m) => m.fingerprintUrl),
+              /** Ends this target. The post hears about it once its other targets are done. */
+              const endTarget = (
+                failureReason: string,
+                options: {
+                  readonly countInSummary?: boolean;
+                  readonly status?: "failed" | "unconfirmed";
+                } = {},
+              ) => {
+                const { countInSummary = true, status = "failed" } = options;
+                deferredFailures.push({
+                  countInSummary,
+                  failureReason,
                   platform: target.platform,
-                  socialAccountId: target.socialAccountId,
-                  text: target.text,
-                  ...(target.threadParts !== undefined ? { threadParts: target.threadParts } : {}),
-                  workspaceId: parsed.workspaceId,
+                  postPreview: target.text,
+                  status,
+                  targetId,
+                  targetIdRaw: target.targetId,
+                  unconfirmed: status === "unconfirmed",
                 });
+              };
+              /** Leaves this target to the job's next attempt, or ends it after the last one. */
+              const retryOrEnd = (
+                reason: string,
+                options: {
+                  readonly failureReason?: string;
+                  readonly status?: "failed" | "unconfirmed";
+                } = {},
+              ) => {
+                const { failureReason = reason, status = "failed" } = options;
+                if (job.attempts < job.maxAttempts) {
+                  hadTransientError = true;
+                  lastTransientReason = reason;
+                } else {
+                  endTarget(failureReason, { status });
+                }
+              };
+              /** The target is live, so it never ends as failed: only its record is missing. */
+              const retryOrLeaveRunning = (reason: string) => {
+                if (job.attempts < job.maxAttempts) {
+                  hadTransientError = true;
+                  lastTransientReason = reason;
+                } else {
+                  leaveJobRunningForLeaseRecovery = true;
+                }
+              };
 
-                const dedupeResult = yield* store
-                  .checkAndRecordFingerprint({
-                    fingerprint,
-                    postId: parsed.postId,
-                    targetId: target.targetId,
-                    ttlMs: PUBLISH_DEDUPE_WINDOW_MS,
-                    workspaceId: parsed.workspaceId,
-                  })
-                  .pipe(Effect.result);
+              return turn.publish(
+                target,
+                reservedMediaBytes,
+                Effect.gen(function* () {
+                  const socialAccountId = SocialAccountId.make(target.socialAccountId);
 
-                if (Result.isFailure(dedupeResult)) {
-                  if (job.attempts < job.maxAttempts) {
-                    hadTransientError = true;
-                    lastTransientReason = `Fingerprint dedupe check failed: ${dedupeResult.failure.reason}`;
+                  // Never silently drop missing, unsupported, or unreadable media and publish text-only.
+                  if (target.mediaValidationError !== undefined) {
+                    endTarget(target.mediaValidationError);
                     return;
                   }
 
-                  const reason = `Publish dedupe store unavailable after retries: ${dedupeResult.failure.reason}`;
-                  deferredFailures.push({
-                    countInSummary: true,
-                    failureReason: reason,
+                  if (target.mediaLoadError !== undefined) {
+                    retryOrEnd(target.mediaLoadError);
+                    return;
+                  }
+
+                  if (target.missingMediaIds !== undefined && target.missingMediaIds.length > 0) {
+                    const reason =
+                      target.missingMediaIds.length === 1
+                        ? `Media asset not found: ${target.missingMediaIds[0]}`
+                        : `Media assets not found: ${target.missingMediaIds.join(", ")}`;
+                    endTarget(reason);
+                    return;
+                  }
+
+                  const fingerprint = yield* computePublishFingerprint({
+                    ...(target.firstComment !== undefined
+                      ? { firstComment: target.firstComment }
+                      : {}),
+                    mediaUrls: target.media.map((m) => m.fingerprintUrl),
                     platform: target.platform,
-                    postPreview: target.text,
-                    status: "failed",
-                    targetId,
-                    targetIdRaw: target.targetId,
-                    unconfirmed: false,
+                    socialAccountId: target.socialAccountId,
+                    text: target.text,
+                    ...(target.threadParts !== undefined
+                      ? { threadParts: target.threadParts }
+                      : {}),
+                    workspaceId: parsed.workspaceId,
                   });
 
-                  return;
-                }
+                  const dedupeResult = yield* store
+                    .checkAndRecordFingerprint({
+                      fingerprint,
+                      postId: parsed.postId,
+                      targetId: target.targetId,
+                      ttlMs: PUBLISH_DEDUPE_WINDOW_MS,
+                      workspaceId: parsed.workspaceId,
+                    })
+                    .pipe(Effect.result);
 
-                const dedupe = dedupeResult.success;
-
-                if (dedupe.duplicate) {
-                  deduplicatedTargets += 1;
-                  if (dedupe.existingPostId !== parsed.postId) {
-                    const reason =
-                      "Skipped duplicate publish: identical content already published to this connection within the last 23 hours";
-                    deferredFailures.push({
-                      countInSummary: false,
-                      failureReason: reason,
-                      platform: target.platform,
-                      postPreview: target.text,
-                      status: "failed",
-                      targetId,
-                      targetIdRaw: target.targetId,
-                      unconfirmed: false,
+                  if (Result.isFailure(dedupeResult)) {
+                    const { reason } = dedupeResult.failure;
+                    retryOrEnd(`Fingerprint dedupe check failed: ${reason}`, {
+                      failureReason: `Publish dedupe store unavailable after retries: ${reason}`,
                     });
-                  } else if (dedupe.confirmed) {
-                    // Target already published on an earlier attempt (or prior schedule round) and
-                    // confirmed atomically on peal_publish_fingerprints; ensure the domain aggregate
-                    // records `published` (idempotent no-op if already recorded) so a crash,
-                    // transient domain write failure, or rescheduled post never strands the post in
-                    // `"publishing"`.
+
+                    return;
+                  }
+
+                  const dedupe = dedupeResult.success;
+
+                  if (dedupe.duplicate) {
+                    deduplicatedTargets += 1;
+                    if (dedupe.existingPostId !== parsed.postId) {
+                      const reason =
+                        "Skipped duplicate publish: identical content already published to this connection within the last 23 hours";
+                      endTarget(reason, { countInSummary: false });
+                    } else if (dedupe.confirmed) {
+                      // Target already published on an earlier attempt (or prior schedule round) and
+                      // confirmed atomically on peal_publish_fingerprints; ensure the domain aggregate
+                      // records `published` (idempotent no-op if already recorded) so a crash,
+                      // transient domain write failure, or rescheduled post never strands the post in
+                      // `"publishing"`.
+                      targetPublishPhase = "succeeded";
+                      const needsDelayedVerify =
+                        target.platform === "tiktok" || target.platform === "youtube";
+                      const recoverOutcome = yield* recordOutcomeWithRetry({
+                        failureReason: null,
+                        headers,
+                        liveVerification: needsDelayedVerify ? "pending" : "verifiedPublic",
+                        peal,
+                        permalink: null,
+                        platformPostId: null,
+                        postId,
+                        status: "published",
+                        targetId,
+                        workspaceId,
+                      });
+
+                      if (!recoverOutcome.ok) {
+                        yield* warnWorkerFailure({
+                          entityId: target.targetId,
+                          errorTag: recoverOutcome.errorTag,
+                          message:
+                            "Failed to record confirmed published target outcome during retry recovery",
+                          operation: "record_target_outcome",
+                          reason: recoverOutcome.reason,
+                          worker: "post-dispatch",
+                          workspaceId: parsed.workspaceId,
+                        });
+                        retryOrLeaveRunning(
+                          `Confirmed publish recovery failed: ${recoverOutcome.reason}`,
+                        );
+                      }
+                    } else {
+                      // Retry or reschedule of the same post after an ambiguous network_error where
+                      // the fingerprint lock was retained: settle as "unconfirmed" rather than
+                      // silently skipping and leaving the post permanently stuck in "publishing".
+                      const reason =
+                        "Previous publish attempt encountered an ambiguous network error; verify on platform before republishing";
+                      endTarget(reason, { status: "unconfirmed" });
+                    }
+
+                    return;
+                  }
+
+                  let crossAccountFingerprint: string | null = null;
+                  if (target.platform === "x" && target.text.trim().length > 0) {
+                    const xFp = yield* computeXCrossAccountFingerprint({
+                      text: target.text,
+                      ...(target.threadParts !== undefined
+                        ? { threadParts: target.threadParts }
+                        : {}),
+                      workspaceId: parsed.workspaceId,
+                    });
+                    const crossAccountDedupe = yield* store
+                      .checkAndRecordFingerprint({
+                        fingerprint: xFp,
+                        postId: parsed.postId,
+                        targetId: target.socialAccountId,
+                        ttlMs: PUBLISH_DEDUPE_WINDOW_MS,
+                        workspaceId: parsed.workspaceId,
+                      })
+                      .pipe(Effect.result);
+
+                    if (Result.isFailure(crossAccountDedupe)) {
+                      yield* store
+                        .releaseFingerprint(fingerprint, parsed.postId)
+                        .pipe(Effect.ignore);
+                      const reason = `X cross-account dedupe check unavailable for ${target.targetId}: ${crossAccountDedupe.failure.reason}`;
+                      retryOrEnd(reason);
+                      return;
+                    }
+
+                    if (
+                      crossAccountDedupe.success.duplicate &&
+                      crossAccountDedupe.success.existingTargetId !== target.socialAccountId
+                    ) {
+                      yield* store
+                        .releaseFingerprint(fingerprint, parsed.postId)
+                        .pipe(Effect.ignore);
+                      const reason =
+                        "Blocked duplicate X post across multiple X accounts (X Automation Rules forbid posting identical content across accounts). Edit the copy for each X account.";
+                      endTarget(reason);
+                      return;
+                    }
+
+                    if (!crossAccountDedupe.success.duplicate) {
+                      crossAccountFingerprint = xFp;
+                    }
+                  }
+
+                  const releasePublishLocks = (message: string) =>
+                    Effect.all(
+                      [
+                        store.releaseFingerprint(fingerprint, parsed.postId),
+                        ...(crossAccountFingerprint !== null
+                          ? [store.releaseFingerprint(crossAccountFingerprint, parsed.postId)]
+                          : []),
+                      ],
+                      { concurrency: 2 },
+                    ).pipe(
+                      catchAndWarnWorkerFailure({
+                        entityId: parsed.postId,
+                        message,
+                        operation: "release_fingerprint",
+                        worker: "post-dispatch",
+                        workspaceId: parsed.workspaceId,
+                      }),
+                    );
+
+                  const { isRenewalPending, login } = yield* loadPublishLogin({
+                    headers,
+                    target,
+                    vault,
+                    workspaceId: parsed.workspaceId,
+                  });
+
+                  if (Result.isFailure(login)) {
+                    const credError = login.failure;
+                    yield* warnWorkerFailure({
+                      entityId: target.socialAccountId,
+                      errorTag: credError._tag,
+                      message: `Failed to load ${target.platform} credential during publish dispatch`,
+                      operation: "get_social_credential",
+                      reason: credError.reason,
+                      worker: "post-dispatch",
+                      workspaceId: parsed.workspaceId,
+                    });
+
+                    yield* releasePublishLocks(
+                      "Failed to release publish fingerprint after credential load failure",
+                    );
+
+                    if (!isPermanentVaultCredentialError(credError)) {
+                      // Transient backing-store error: never disconnect the social account!
+                      retryOrEnd(`Transient credential store error: ${credError.reason}`, {
+                        failureReason: `Credential store temporarily unavailable: ${credError.reason}`,
+                      });
+                      return;
+                    }
+
+                    const reason = "Connection credentials missing — reconnect required";
+                    yield* peal
+                      .MarkNeedsReconnect(
+                        new MarkNeedsReconnect({
+                          reason: "OAuth credentials missing from encrypted vault",
+                          socialAccountId,
+                          workspaceId,
+                        }),
+                        { headers },
+                      )
+                      .pipe(
+                        catchAndWarnWorkerFailure({
+                          entityId: target.socialAccountId,
+                          message:
+                            "Failed to mark connection needsReconnect after missing credential",
+                          operation: "mark_needs_reconnect",
+                          worker: "post-dispatch",
+                          workspaceId: parsed.workspaceId,
+                        }),
+                      );
+
+                    endTarget(reason);
+
+                    return;
+                  }
+
+                  const storedCred = login.success;
+
+                  if (storedCred.paused === true) {
+                    yield* releasePublishLocks(
+                      "Failed to release publish fingerprint for a paused account",
+                    );
+                    endTarget(PAUSED_ACCOUNT_REASON);
+                    return;
+                  }
+
+                  if (isRenewalPending) {
+                    yield* releasePublishLocks(
+                      "Failed to release publish fingerprint after a login couldn't be renewed",
+                    );
+                    retryOrEnd(LOGIN_NOT_RENEWED_REASON);
+                    return;
+                  }
+
+                  // Close BYO X cost leak and fail closed on Cloud billing/BYO lookup failures:
+                  // never publish an X target with an unverified or mismatched client on Cloud.
+                  const xPrecheck = evaluateXPublishPrecheck({
+                    byoXResult,
+                    cloudBillingFallback,
+                    effectiveXBillingMode,
+                    entitlementsResult,
+                    platform: target.platform,
+                    storedOAuthClientId: storedCred.oauthClientId,
+                    tokenBilledToServer: Option.match(maybeConfig, {
+                      onNone: () => false,
+                      onSome: (config) => isXTokenBilledToServer(config, storedCred.oauthClientId),
+                    }),
+                  });
+                  if (xPrecheck.kind !== "allow") {
+                    yield* releasePublishLocks(
+                      "Failed to release publish fingerprint after X publish precheck block",
+                    );
+                    (xPrecheck.kind === "transient" ? retryOrEnd : endTarget)(xPrecheck.reason);
+                    return;
+                  }
+
+                  const isOnIndependentServer = isIndependentBlueskyServer(
+                    storedCred.credentials.serviceUrl,
+                  );
+                  if (
+                    isOnIndependentServer &&
+                    (yield* turn.timeOnIndependentServers) > INDEPENDENT_SERVER_POST_BUDGET_MS
+                  ) {
+                    yield* releasePublishLocks(
+                      "Failed to release publish fingerprint after a slow account server",
+                    );
+                    endTarget(SLOW_SERVER_REASON);
+                    return;
+                  }
+
+                  const adapter = registry.get(target.platform);
+                  const targetOptions =
+                    target.targetOptions !== undefined &&
+                    target.targetOptions.platform === target.platform
+                      ? target.targetOptions
+                      : defaultTargetOptions(target.platform);
+                  const hasExplicitFirstComment =
+                    target.firstComment !== undefined && target.firstComment.trim().length > 0;
+                  const shouldSkipFirstComment =
+                    hasExplicitFirstComment &&
+                    !canPostFirstComment(target.platform, storedCred.scopes);
+                  const effectiveFirstComment = shouldSkipFirstComment
+                    ? undefined
+                    : target.firstComment;
+
+                  if (shouldSkipFirstComment) {
+                    yield* warnWorkerFailure({
+                      entityId: target.targetId,
+                      errorTag: "MissingFirstCommentScope",
+                      message:
+                        "First comment not posted. Reconnect this account to allow Peal to post comments.",
+                      operation: "first_comment_scope_missing",
+                      reason:
+                        "First comment not posted. Reconnect this account to allow Peal to post comments.",
+                      worker: "post-dispatch",
+                      workspaceId: parsed.workspaceId,
+                    });
+                  }
+
+                  // Count the posts before X gets them, so targets and posts that go out at the same time
+                  // never share what is left of the allowance.
+                  const xPosts =
+                    target.platform === "x"
+                      ? planXPosts({ ...target, firstComment: effectiveFirstComment })
+                      : null;
+                  const usageMonth = yield* Effect.map(Clock.currentTimeMillis, utcYearMonth);
+                  // The adapter refuses a blocked link post before it calls X.
+                  if (xPosts !== null && !(xPosts.hasLink && blockXLinkPosts)) {
+                    const counted = yield* (
+                      isOwnAppGone
+                        ? peal.SetByoXAppConfigured(
+                            new SetByoXAppConfigured({ configured: false, workspaceId }),
+                            { headers },
+                          )
+                        : Effect.void
+                    ).pipe(
+                      Effect.andThen(
+                        peal.RecordXPostUsage(new RecordXPostUsage({ ...xPosts, workspaceId }), {
+                          headers,
+                        }),
+                      ),
+                      Effect.result,
+                    );
+                    if (Result.isFailure(counted)) {
+                      const isOverAllowance = counted.failure._tag === "XMonthlyCapExceeded";
+                      const { errorTag, reason } = formatTaggedError(counted.failure);
+                      if (!isOverAllowance) {
+                        yield* warnWorkerFailure({
+                          entityId: target.targetId,
+                          errorTag,
+                          message: "Failed to record X post usage",
+                          operation: "record_x_post_usage",
+                          reason,
+                          worker: "post-dispatch",
+                          workspaceId: parsed.workspaceId,
+                        });
+                      }
+                      if (isOverAllowance || isXMetered) {
+                        yield* releasePublishLocks(
+                          "Failed to release publish fingerprint after X allowance block",
+                        );
+                        if (isOverAllowance) {
+                          endTarget(X_ALLOWANCE_USED_PUBLISH_REASON);
+                        } else {
+                          retryOrEnd(`X post usage could not be recorded: ${reason}`, {
+                            failureReason: X_BILLING_NOT_READY_PUBLISH_REASON,
+                          });
+                        }
+                        return;
+                      }
+                    }
+                  }
+
+                  /** Gives back the counted posts that never went out. */
+                  const releaseXPosts = (publishedCount: number) => {
+                    const unsent =
+                      xPosts === null || xPosts.hasLink ? 0 : xPosts.postCount - publishedCount;
+
+                    return unsent <= 0
+                      ? Effect.void
+                      : peal
+                          .ReleaseXPostUsage(
+                            new ReleaseXPostUsage({ postCount: unsent, usageMonth, workspaceId }),
+                            { headers },
+                          )
+                          .pipe(
+                            catchAndWarnWorkerFailure({
+                              entityId: target.targetId,
+                              message: "Failed to release X post usage",
+                              operation: "release_x_post_usage",
+                              worker: "post-dispatch",
+                              workspaceId: parsed.workspaceId,
+                            }),
+                          );
+                  };
+
+                  targetPublishPhase = "in_flight";
+                  const publish = adapter
+                    .publish({
+                      ...(target.platform === "x" ? { blockXLinkPosts } : {}),
+                      credentials: storedCred.credentials,
+                      ...(effectiveFirstComment !== undefined
+                        ? { firstComment: effectiveFirstComment }
+                        : {}),
+                      media: target.media.map((m) => ({
+                        ...(m.altText !== undefined ? { altText: m.altText } : {}),
+                        byteSize: m.byteSize ?? 1,
+                        ...(m.durationMs !== undefined ? { durationMs: m.durationMs } : {}),
+                        mimeType: m.mimeType,
+                        url: m.url,
+                      })),
+                      targetOptions,
+                      text: target.text,
+                      ...(target.threadParts !== undefined
+                        ? { threadParts: target.threadParts }
+                        : {}),
+                      workspaceId: parsed.workspaceId,
+                      ...(target.xLinkGuardrailApproved !== undefined
+                        ? { xLinkGuardrailApproved: target.xLinkGuardrailApproved }
+                        : {}),
+                    })
+                    .pipe(
+                      Effect.provideService(ReservedMediaBytes, reservedMediaBytes),
+                      Effect.result,
+                    );
+                  const publishResult = yield* isOnIndependentServer
+                    ? turn.onIndependentServer(publish)
+                    : publish;
+
+                  if (Result.isSuccess(publishResult)) {
                     targetPublishPhase = "succeeded";
+                    const outcome = publishResult.success;
+                    publishedTargets += 1;
+                    if (outcome.warnings.length > 0) {
+                      yield* warnWorkerFailure({
+                        entityId: target.targetId,
+                        errorTag: "AdapterPublishWarning",
+                        message: `Social adapter published ${target.platform} target with warning(s)`,
+                        operation: "adapter_publish_warning",
+                        reason: outcome.warnings.join("; "),
+                        worker: "post-dispatch",
+                        workspaceId: parsed.workspaceId,
+                      });
+                    }
+                    yield* store
+                      .confirmPublishFingerprint(
+                        parsed.workspaceId,
+                        target.socialAccountId,
+                        fingerprint,
+                      )
+                      .pipe(
+                        catchAndWarnWorkerFailure({
+                          entityId: parsed.postId,
+                          message: "Failed to confirm publish fingerprint",
+                          operation: "confirm_publish_fingerprint",
+                          worker: "post-dispatch",
+                          workspaceId: parsed.workspaceId,
+                        }),
+                      );
                     const needsDelayedVerify =
                       target.platform === "tiktok" || target.platform === "youtube";
-                    const recoverOutcome = yield* recordOutcomeWithRetry({
+
+                    const recordOutcome = yield* recordOutcomeWithRetry({
                       failureReason: null,
                       headers,
                       liveVerification: needsDelayedVerify ? "pending" : "verifiedPublic",
                       peal,
-                      permalink: null,
-                      platformPostId: null,
+                      permalink: outcome.permalink,
+                      platformPostId: outcome.externalPostId,
                       postId,
                       status: "published",
                       targetId,
                       workspaceId,
                     });
 
-                    if (!recoverOutcome.ok) {
+                    if (!recordOutcome.ok) {
                       yield* warnWorkerFailure({
                         entityId: target.targetId,
-                        errorTag: recoverOutcome.errorTag,
-                        message:
-                          "Failed to record confirmed published target outcome during retry recovery",
+                        errorTag: recordOutcome.errorTag,
+                        message: "Failed to record published target outcome",
                         operation: "record_target_outcome",
-                        reason: recoverOutcome.reason,
+                        reason: recordOutcome.reason,
                         worker: "post-dispatch",
                         workspaceId: parsed.workspaceId,
                       });
-                      if (job.attempts < job.maxAttempts) {
-                        hadTransientError = true;
-                        lastTransientReason = `Confirmed publish recovery failed: ${recoverOutcome.reason}`;
-                      } else {
-                        leaveJobRunningForLeaseRecovery = true;
-                      }
-                    }
-                  } else {
-                    // Retry or reschedule of the same post after an ambiguous network_error where
-                    // the fingerprint lock was retained: settle as "unconfirmed" rather than
-                    // silently skipping and leaving the post permanently stuck in "publishing".
-                    const reason =
-                      "Previous publish attempt encountered an ambiguous network error; verify on platform before republishing";
-                    deferredFailures.push({
-                      countInSummary: true,
-                      failureReason: reason,
-                      platform: target.platform,
-                      postPreview: target.text,
-                      status: "unconfirmed",
-                      targetId,
-                      targetIdRaw: target.targetId,
-                      unconfirmed: true,
-                    });
-                  }
-
-                  return;
-                }
-
-                let crossAccountFingerprint: string | null = null;
-                if (target.platform === "x" && target.text.trim().length > 0) {
-                  const xFp = yield* computeXCrossAccountFingerprint({
-                    text: target.text,
-                    ...(target.threadParts !== undefined
-                      ? { threadParts: target.threadParts }
-                      : {}),
-                    workspaceId: parsed.workspaceId,
-                  });
-                  const crossAccountDedupe = yield* store
-                    .checkAndRecordFingerprint({
-                      fingerprint: xFp,
-                      postId: parsed.postId,
-                      targetId: target.socialAccountId,
-                      ttlMs: PUBLISH_DEDUPE_WINDOW_MS,
-                      workspaceId: parsed.workspaceId,
-                    })
-                    .pipe(Effect.result);
-
-                  if (Result.isFailure(crossAccountDedupe)) {
-                    yield* store.releaseFingerprint(fingerprint, parsed.postId).pipe(Effect.ignore);
-                    const reason = `X cross-account dedupe check unavailable for ${target.targetId}: ${crossAccountDedupe.failure.reason}`;
-                    if (job.attempts < job.maxAttempts) {
-                      hadTransientError = true;
-                      lastTransientReason = reason;
-                    } else {
-                      deferredFailures.push({
-                        countInSummary: true,
-                        failureReason: reason,
-                        platform: target.platform,
-                        postPreview: target.text,
-                        status: "failed",
-                        targetId,
-                        targetIdRaw: target.targetId,
-                        unconfirmed: false,
-                      });
-                    }
-                    return;
-                  }
-
-                  if (
-                    crossAccountDedupe.success.duplicate &&
-                    crossAccountDedupe.success.existingTargetId !== target.socialAccountId
-                  ) {
-                    yield* store.releaseFingerprint(fingerprint, parsed.postId).pipe(Effect.ignore);
-                    const reason =
-                      "Blocked duplicate X post across multiple X accounts (X Automation Rules forbid posting identical content across accounts). Edit the copy for each X account.";
-                    deferredFailures.push({
-                      countInSummary: true,
-                      failureReason: reason,
-                      platform: target.platform,
-                      postPreview: target.text,
-                      status: "failed",
-                      targetId,
-                      targetIdRaw: target.targetId,
-                      unconfirmed: false,
-                    });
-                    return;
-                  }
-
-                  if (!crossAccountDedupe.success.duplicate) {
-                    crossAccountFingerprint = xFp;
-                  }
-                }
-
-                const releasePublishLocks = (message: string) =>
-                  Effect.all(
-                    [
-                      store.releaseFingerprint(fingerprint, parsed.postId),
-                      ...(crossAccountFingerprint !== null
-                        ? [store.releaseFingerprint(crossAccountFingerprint, parsed.postId)]
-                        : []),
-                    ],
-                    { concurrency: 2 },
-                  ).pipe(
-                    catchAndWarnWorkerFailure({
-                      entityId: parsed.postId,
-                      message,
-                      operation: "release_fingerprint",
-                      worker: "post-dispatch",
-                      workspaceId: parsed.workspaceId,
-                    }),
-                  );
-
-                const loadCredential = vault
-                  .getSocialCredential(target.socialAccountId, {
-                    platform: target.platform,
-                    workspaceId: parsed.workspaceId,
-                  })
-                  .pipe(Effect.result);
-                const firstCredResult = yield* loadCredential;
-                const neededUntilMs = (yield* Clock.currentTimeMillis) + LOGIN_NEEDED_FOR_MS;
-                const hasLapsed =
-                  Result.isSuccess(firstCredResult) &&
-                  firstCredResult.success.paused !== true &&
-                  firstCredResult.success.expiresAtMs !== null &&
-                  firstCredResult.success.expiresAtMs <= neededUntilMs;
-                const renewal = hasLapsed
-                  ? yield* renewSocialLogin({
-                      accountRefId: target.socialAccountId,
-                      headers,
-                      neededForMs: LOGIN_NEEDED_FOR_MS,
-                    })
-                  : "notNeeded";
-                const storedCredResult = hasLapsed ? yield* loadCredential : firstCredResult;
-
-                if (Result.isFailure(storedCredResult)) {
-                  const credError = storedCredResult.failure;
-                  yield* warnWorkerFailure({
-                    entityId: target.socialAccountId,
-                    errorTag: credError._tag,
-                    message: `Failed to load ${target.platform} credential during publish dispatch`,
-                    operation: "get_social_credential",
-                    reason: credError.reason,
-                    worker: "post-dispatch",
-                    workspaceId: parsed.workspaceId,
-                  });
-
-                  yield* releasePublishLocks(
-                    "Failed to release publish fingerprint after credential load failure",
-                  );
-
-                  if (!isPermanentVaultCredentialError(credError)) {
-                    // Transient backing-store error: never disconnect the social account!
-                    if (job.attempts < job.maxAttempts) {
-                      hadTransientError = true;
-                      lastTransientReason = `Transient credential store error: ${credError.reason}`;
-                      return;
-                    }
-
-                    deferredFailures.push({
-                      countInSummary: true,
-                      failureReason: `Credential store temporarily unavailable: ${credError.reason}`,
-                      platform: target.platform,
-                      postPreview: target.text,
-                      status: "failed",
-                      targetId,
-                      targetIdRaw: target.targetId,
-                      unconfirmed: false,
-                    });
-                    return;
-                  }
-
-                  const reason = "Connection credentials missing — reconnect required";
-                  yield* peal
-                    .MarkNeedsReconnect(
-                      new MarkNeedsReconnect({
-                        reason: "OAuth credentials missing from encrypted vault",
-                        socialAccountId,
-                        workspaceId,
-                      }),
-                      { headers },
-                    )
-                    .pipe(
-                      catchAndWarnWorkerFailure({
-                        entityId: target.socialAccountId,
-                        message:
-                          "Failed to mark connection needsReconnect after missing credential",
-                        operation: "mark_needs_reconnect",
-                        worker: "post-dispatch",
-                        workspaceId: parsed.workspaceId,
-                      }),
-                    );
-
-                  deferredFailures.push({
-                    countInSummary: true,
-                    failureReason: reason,
-                    platform: target.platform,
-                    postPreview: target.text,
-                    status: "failed",
-                    targetId,
-                    targetIdRaw: target.targetId,
-                    unconfirmed: false,
-                  });
-
-                  return;
-                }
-
-                const storedCred = storedCredResult.success;
-
-                if (storedCred.paused === true) {
-                  yield* releasePublishLocks(
-                    "Failed to release publish fingerprint for a paused account",
-                  );
-                  deferredFailures.push({
-                    countInSummary: true,
-                    failureReason: PAUSED_ACCOUNT_REASON,
-                    platform: target.platform,
-                    postPreview: target.text,
-                    status: "failed",
-                    targetId,
-                    targetIdRaw: target.targetId,
-                    unconfirmed: false,
-                  });
-                  return;
-                }
-
-                // The network couldn't be asked for a new token, which says nothing about the login.
-                const credentialNowMs = yield* Clock.currentTimeMillis;
-                if (
-                  renewal === "unavailable" &&
-                  storedCred.expiresAtMs !== null &&
-                  storedCred.expiresAtMs <= credentialNowMs
-                ) {
-                  yield* releasePublishLocks(
-                    "Failed to release publish fingerprint after a login couldn't be renewed",
-                  );
-                  if (job.attempts < job.maxAttempts) {
-                    hadTransientError = true;
-                    lastTransientReason = LOGIN_NOT_RENEWED_REASON;
-                    return;
-                  }
-                  deferredFailures.push({
-                    countInSummary: true,
-                    failureReason: LOGIN_NOT_RENEWED_REASON,
-                    platform: target.platform,
-                    postPreview: target.text,
-                    status: "failed",
-                    targetId,
-                    targetIdRaw: target.targetId,
-                    unconfirmed: false,
-                  });
-                  return;
-                }
-
-                // Close BYO X cost leak and fail closed on Cloud billing/BYO lookup failures:
-                // never publish an X target with an unverified or mismatched client on Cloud.
-                const xPrecheck = evaluateXPublishPrecheck({
-                  byoXResult,
-                  cloudBillingFallback,
-                  effectiveXBillingMode,
-                  entitlementsResult,
-                  platform: target.platform,
-                  storedOAuthClientId: storedCred.oauthClientId,
-                  tokenBilledToServer: Option.match(maybeConfig, {
-                    onNone: () => false,
-                    onSome: (config) => isXTokenBilledToServer(config, storedCred.oauthClientId),
-                  }),
-                });
-                if (xPrecheck.kind !== "allow") {
-                  yield* releasePublishLocks(
-                    "Failed to release publish fingerprint after X publish precheck block",
-                  );
-                  if (xPrecheck.kind === "transient" && job.attempts < job.maxAttempts) {
-                    hadTransientError = true;
-                    lastTransientReason = xPrecheck.reason;
-                    return;
-                  }
-                  deferredFailures.push({
-                    countInSummary: true,
-                    failureReason: xPrecheck.reason,
-                    platform: target.platform,
-                    postPreview: target.text,
-                    status: "failed",
-                    targetId,
-                    targetIdRaw: target.targetId,
-                    unconfirmed: false,
-                  });
-                  return;
-                }
-
-                const isOnIndependentServer = isIndependentBlueskyServer(
-                  storedCred.credentials.serviceUrl,
-                );
-                if (
-                  isOnIndependentServer &&
-                  (yield* timeOnIndependentServers) > INDEPENDENT_SERVER_POST_BUDGET_MS
-                ) {
-                  yield* releasePublishLocks(
-                    "Failed to release publish fingerprint after a slow account server",
-                  );
-                  deferredFailures.push({
-                    countInSummary: true,
-                    failureReason: SLOW_SERVER_REASON,
-                    platform: target.platform,
-                    postPreview: target.text,
-                    status: "failed",
-                    targetId,
-                    targetIdRaw: target.targetId,
-                    unconfirmed: false,
-                  });
-                  return;
-                }
-
-                const adapter = registry.get(target.platform);
-                const targetOptions =
-                  target.targetOptions !== undefined &&
-                  target.targetOptions.platform === target.platform
-                    ? target.targetOptions
-                    : defaultTargetOptions(target.platform);
-                const hasExplicitFirstComment =
-                  target.firstComment !== undefined && target.firstComment.trim().length > 0;
-                const shouldSkipFirstComment =
-                  hasExplicitFirstComment &&
-                  !canPostFirstComment(target.platform, storedCred.scopes);
-                const effectiveFirstComment = shouldSkipFirstComment
-                  ? undefined
-                  : target.firstComment;
-
-                if (shouldSkipFirstComment) {
-                  yield* warnWorkerFailure({
-                    entityId: target.targetId,
-                    errorTag: "MissingFirstCommentScope",
-                    message:
-                      "First comment not posted. Reconnect this account to allow Peal to post comments.",
-                    operation: "first_comment_scope_missing",
-                    reason:
-                      "First comment not posted. Reconnect this account to allow Peal to post comments.",
-                    worker: "post-dispatch",
-                    workspaceId: parsed.workspaceId,
-                  });
-                }
-
-                // Count the posts before X gets them, so targets and posts that go out at the same time
-                // never share what is left of the allowance.
-                const xPosts =
-                  target.platform === "x"
-                    ? planXPosts({ ...target, firstComment: effectiveFirstComment })
-                    : null;
-                const usageMonth = yield* Effect.map(Clock.currentTimeMillis, utcYearMonth);
-                // The adapter refuses a blocked link post before it calls X.
-                if (xPosts !== null && !(xPosts.hasLink && blockXLinkPosts)) {
-                  const counted = yield* (
-                    isOwnAppGone
-                      ? peal.SetByoXAppConfigured(
-                          new SetByoXAppConfigured({ configured: false, workspaceId }),
-                          { headers },
-                        )
-                      : Effect.void
-                  ).pipe(
-                    Effect.andThen(
-                      peal.RecordXPostUsage(new RecordXPostUsage({ ...xPosts, workspaceId }), {
-                        headers,
-                      }),
-                    ),
-                    Effect.result,
-                  );
-                  if (Result.isFailure(counted)) {
-                    const isOverAllowance = counted.failure._tag === "XMonthlyCapExceeded";
-                    const { errorTag, reason } = formatTaggedError(counted.failure);
-                    if (!isOverAllowance) {
-                      yield* warnWorkerFailure({
-                        entityId: target.targetId,
-                        errorTag,
-                        message: "Failed to record X post usage",
-                        operation: "record_x_post_usage",
-                        reason,
-                        worker: "post-dispatch",
-                        workspaceId: parsed.workspaceId,
-                      });
-                    }
-                    if (isOverAllowance || isXMetered) {
-                      yield* releasePublishLocks(
-                        "Failed to release publish fingerprint after X allowance block",
+                      retryOrLeaveRunning(
+                        `Failed to record published outcome: ${recordOutcome.reason}`,
                       );
-                      if (!isOverAllowance && job.attempts < job.maxAttempts) {
-                        hadTransientError = true;
-                        lastTransientReason = `X post usage could not be recorded: ${reason}`;
-                        return;
-                      }
-                      deferredFailures.push({
-                        countInSummary: true,
-                        failureReason: isOverAllowance
-                          ? X_ALLOWANCE_USED_PUBLISH_REASON
-                          : X_BILLING_NOT_READY_PUBLISH_REASON,
-                        platform: target.platform,
-                        postPreview: target.text,
-                        status: "failed",
-                        targetId,
-                        targetIdRaw: target.targetId,
-                        unconfirmed: false,
-                      });
-                      return;
                     }
-                  }
-                }
 
-                /** Gives back the counted posts that never went out. */
-                const releaseXPosts = (publishedCount: number) => {
-                  const unsent =
-                    xPosts === null || xPosts.hasLink ? 0 : xPosts.postCount - publishedCount;
+                    yield* releaseXPosts(Math.max(1, outcome.threadIds.length));
 
-                  return unsent <= 0
-                    ? Effect.void
-                    : peal
-                        .ReleaseXPostUsage(
-                          new ReleaseXPostUsage({ postCount: unsent, usageMonth, workspaceId }),
-                          { headers },
-                        )
-                        .pipe(
-                          catchAndWarnWorkerFailure({
-                            entityId: target.targetId,
-                            message: "Failed to release X post usage",
-                            operation: "release_x_post_usage",
-                            worker: "post-dispatch",
-                            workspaceId: parsed.workspaceId,
-                          }),
-                        );
-                };
-
-                targetPublishPhase = "in_flight";
-                const publish = adapter
-                  .publish({
-                    ...(target.platform === "x" ? { blockXLinkPosts } : {}),
-                    credentials: storedCred.credentials,
-                    ...(effectiveFirstComment !== undefined
-                      ? { firstComment: effectiveFirstComment }
-                      : {}),
-                    media: target.media.map((m) => ({
-                      ...(m.altText !== undefined ? { altText: m.altText } : {}),
-                      byteSize: m.byteSize ?? 1,
-                      ...(m.durationMs !== undefined ? { durationMs: m.durationMs } : {}),
-                      mimeType: m.mimeType,
-                      url: m.url,
-                    })),
-                    targetOptions,
-                    text: target.text,
-                    ...(target.threadParts !== undefined
-                      ? { threadParts: target.threadParts }
-                      : {}),
-                    workspaceId: parsed.workspaceId,
-                    ...(target.xLinkGuardrailApproved !== undefined
-                      ? { xLinkGuardrailApproved: target.xLinkGuardrailApproved }
-                      : {}),
-                  })
-                  .pipe(
-                    Effect.provideService(ReservedMediaBytes, reservedMediaBytes),
-                    Effect.result,
-                  );
-                const publishResult = yield* isOnIndependentServer
-                  ? Effect.acquireUseRelease(
-                      countIndependentTarget(1),
-                      () => publish,
-                      () => countIndependentTarget(-1),
-                    )
-                  : publish;
-
-                if (Result.isSuccess(publishResult)) {
-                  targetPublishPhase = "succeeded";
-                  const outcome = publishResult.success;
-                  publishedTargets += 1;
-                  if (outcome.warnings.length > 0) {
-                    yield* warnWorkerFailure({
-                      entityId: target.targetId,
-                      errorTag: "AdapterPublishWarning",
-                      message: `Social adapter published ${target.platform} target with warning(s)`,
-                      operation: "adapter_publish_warning",
-                      reason: outcome.warnings.join("; "),
-                      worker: "post-dispatch",
-                      workspaceId: parsed.workspaceId,
-                    });
-                  }
-                  yield* store
-                    .confirmPublishFingerprint(
-                      parsed.workspaceId,
-                      target.socialAccountId,
-                      fingerprint,
-                    )
-                    .pipe(
-                      catchAndWarnWorkerFailure({
-                        entityId: parsed.postId,
-                        message: "Failed to confirm publish fingerprint",
-                        operation: "confirm_publish_fingerprint",
-                        worker: "post-dispatch",
-                        workspaceId: parsed.workspaceId,
-                      }),
-                    );
-                  const needsDelayedVerify =
-                    target.platform === "tiktok" || target.platform === "youtube";
-
-                  const recordOutcome = yield* recordOutcomeWithRetry({
-                    failureReason: null,
-                    headers,
-                    liveVerification: needsDelayedVerify ? "pending" : "verifiedPublic",
-                    peal,
-                    permalink: outcome.permalink,
-                    platformPostId: outcome.externalPostId,
-                    postId,
-                    status: "published",
-                    targetId,
-                    workspaceId,
-                  });
-
-                  if (!recordOutcome.ok) {
-                    yield* warnWorkerFailure({
-                      entityId: target.targetId,
-                      errorTag: recordOutcome.errorTag,
-                      message: "Failed to record published target outcome",
-                      operation: "record_target_outcome",
-                      reason: recordOutcome.reason,
-                      worker: "post-dispatch",
-                      workspaceId: parsed.workspaceId,
-                    });
-                    if (job.attempts < job.maxAttempts) {
-                      hadTransientError = true;
-                      lastTransientReason = `Failed to record published outcome: ${recordOutcome.reason}`;
-                    } else {
-                      leaveJobRunningForLeaseRecovery = true;
-                    }
-                  }
-
-                  yield* releaseXPosts(Math.max(1, outcome.threadIds.length));
-
-                  if (needsDelayedVerify) {
-                    const nowMs = yield* Clock.currentTimeMillis;
-                    const verifyPayload = yield* Schema.encodeEffect(LiveVerificationPayloadSchema)(
-                      {
+                    if (needsDelayedVerify) {
+                      const nowMs = yield* Clock.currentTimeMillis;
+                      const verifyPayload = yield* Schema.encodeEffect(
+                        LiveVerificationPayloadSchema,
+                      )({
                         externalPostId: outcome.externalPostId,
                         platform: target.platform,
                         postId: parsed.postId,
@@ -2855,184 +2721,197 @@ export const runPostDispatchOnce = (
                         targetId: target.targetId,
                         targetOptions,
                         workspaceId: parsed.workspaceId,
-                      },
-                    ).pipe(
-                      orElseWarnWorkerFailure({
-                        entityId: target.targetId,
-                        fallback: () => "{}",
-                        message: "Failed to encode liveVerification job payload",
-                        operation: "encode_job_payload",
-                        worker: "post-dispatch",
-                        workspaceId: parsed.workspaceId,
-                      }),
-                    );
-                    yield* enqueueJobOnce(
-                      store,
-                      liveVerificationJobId({
-                        postId: parsed.postId,
-                        targetId: target.targetId,
-                        workspaceId: parsed.workspaceId,
-                      }),
-                      {
-                        fingerprint: null,
-                        kind: "liveVerification",
-                        maxAttempts: LIVE_VERIFICATION_MAX_ATTEMPTS,
-                        payloadJson: verifyPayload,
-                        runAtMs: nowMs + LIVE_VERIFICATION_DELAY_MS,
-                        targetRef: target.targetId,
-                        workspaceId: parsed.workspaceId,
-                      },
-                    ).pipe(
-                      catchAndWarnWorkerFailure({
-                        entityId: target.targetId,
-                        message: "Failed to enqueue delayed liveVerification job",
-                        operation: "enqueue_live_verification",
-                        worker: "post-dispatch",
-                        workspaceId: parsed.workspaceId,
-                      }),
-                    );
+                      }).pipe(
+                        orElseWarnWorkerFailure({
+                          entityId: target.targetId,
+                          fallback: () => "{}",
+                          message: "Failed to encode liveVerification job payload",
+                          operation: "encode_job_payload",
+                          worker: "post-dispatch",
+                          workspaceId: parsed.workspaceId,
+                        }),
+                      );
+                      yield* enqueueJobOnce(
+                        store,
+                        liveVerificationJobId({
+                          postId: parsed.postId,
+                          targetId: target.targetId,
+                          workspaceId: parsed.workspaceId,
+                        }),
+                        {
+                          fingerprint: null,
+                          kind: "liveVerification",
+                          maxAttempts: LIVE_VERIFICATION_MAX_ATTEMPTS,
+                          payloadJson: verifyPayload,
+                          runAtMs: nowMs + LIVE_VERIFICATION_DELAY_MS,
+                          targetRef: target.targetId,
+                          workspaceId: parsed.workspaceId,
+                        },
+                      ).pipe(
+                        catchAndWarnWorkerFailure({
+                          entityId: target.targetId,
+                          message: "Failed to enqueue delayed liveVerification job",
+                          operation: "enqueue_live_verification",
+                          worker: "post-dispatch",
+                          workspaceId: parsed.workspaceId,
+                        }),
+                      );
+                    }
+
+                    return;
                   }
 
-                  return;
-                }
+                  targetPublishPhase = "failed_known";
+                  const err = publishResult.failure;
+                  // Recorded on the post and emailed, so it must not carry a presigned address.
+                  const failureReason = redactMemberReason(err.reason);
+                  yield* warnWorkerFailure({
+                    entityId: target.targetId,
+                    errorTag: err.kind,
+                    message: `Social adapter publish failed for ${target.platform}`,
+                    operation: "adapter_publish",
+                    reason: err.reason,
+                    worker: "post-dispatch",
+                    workspaceId: parsed.workspaceId,
+                  });
 
-                targetPublishPhase = "failed_known";
-                const err = publishResult.failure;
-                // Recorded on the post and emailed, so it must not carry a presigned address.
-                const failureReason = redactMemberReason(err.reason);
-                yield* warnWorkerFailure({
-                  entityId: target.targetId,
-                  errorTag: err.kind,
-                  message: `Social adapter publish failed for ${target.platform}`,
-                  operation: "adapter_publish",
-                  reason: err.reason,
-                  worker: "post-dispatch",
-                  workspaceId: parsed.workspaceId,
-                });
-
-                // Release the 23h dedupe lock whenever the platform definitively rejected or rate-limited
-                // the request (nothing was published), so retries succeed and users can fix & re-publish.
-                // Keep the lock only on ambiguous `network_error` where the remote platform may have accepted it.
-                if (err.kind !== "network_error") {
-                  yield* releasePublishLocks(
-                    "Failed to release publish fingerprint after adapter rejection",
-                  );
-                  yield* releaseXPosts(0);
-                }
-
-                if (err.kind === "auth_expired") {
-                  yield* peal
-                    .MarkNeedsReconnect(
-                      new MarkNeedsReconnect({
-                        reason: failureReason,
-                        socialAccountId,
-                        workspaceId,
-                      }),
-                      { headers },
-                    )
-                    .pipe(
-                      catchAndWarnWorkerFailure({
-                        entityId: target.socialAccountId,
-                        message: "Failed to mark social account needsReconnect after auth_expired",
-                        operation: "mark_needs_reconnect",
-                        worker: "post-dispatch",
-                        workspaceId: parsed.workspaceId,
-                      }),
+                  // Release the 23h dedupe lock whenever the platform definitively rejected or rate-limited
+                  // the request (nothing was published), so retries succeed and users can fix & re-publish.
+                  // Keep the lock only on ambiguous `network_error` where the remote platform may have accepted it.
+                  if (err.kind !== "network_error") {
+                    yield* releasePublishLocks(
+                      "Failed to release publish fingerprint after adapter rejection",
                     );
-                }
+                    yield* releaseXPosts(0);
+                  }
 
-                if (!isPermanentAdapterError(err.kind) && job.attempts < job.maxAttempts) {
-                  hadTransientError = true;
-                  lastTransientReason = failureReason;
+                  if (err.kind === "auth_expired") {
+                    yield* peal
+                      .MarkNeedsReconnect(
+                        new MarkNeedsReconnect({
+                          reason: failureReason,
+                          socialAccountId,
+                          workspaceId,
+                        }),
+                        { headers },
+                      )
+                      .pipe(
+                        catchAndWarnWorkerFailure({
+                          entityId: target.socialAccountId,
+                          message:
+                            "Failed to mark social account needsReconnect after auth_expired",
+                          operation: "mark_needs_reconnect",
+                          worker: "post-dispatch",
+                          workspaceId: parsed.workspaceId,
+                        }),
+                      );
+                  }
 
-                  return;
-                }
-
-                const unconfirmed = err.kind === "network_error";
-                deferredFailures.push({
-                  countInSummary: true,
-                  failureReason,
-                  platform: target.platform,
-                  postPreview: target.text,
-                  status: unconfirmed ? "unconfirmed" : "failed",
-                  targetId,
-                  targetIdRaw: target.targetId,
-                  unconfirmed,
-                });
-              }).pipe(
-                isolateWorkerItemDefect({
-                  entityId: target.targetId,
-                  fallback: () => {
-                    if (targetPublishPhase === "succeeded") {
-                      // Never settle a live published post as `failed`.
-                      if (job.attempts < job.maxAttempts) {
-                        hadTransientError = true;
-                        lastTransientReason = "Unexpected defect after publish succeeded";
-                      } else {
-                        leaveJobRunningForLeaseRecovery = true;
+                  const status = err.kind === "network_error" ? "unconfirmed" : "failed";
+                  (isPermanentAdapterError(err.kind) ? endTarget : retryOrEnd)(failureReason, {
+                    status,
+                  });
+                }).pipe(
+                  isolateWorkerItemDefect({
+                    entityId: target.targetId,
+                    fallback: () => {
+                      if (targetPublishPhase === "succeeded") {
+                        // Never settle a live published post as `failed`.
+                        retryOrLeaveRunning("Unexpected defect after publish succeeded");
+                        return;
                       }
-                      return;
-                    }
 
-                    if (job.attempts < job.maxAttempts) {
-                      hadTransientError = true;
-                      lastTransientReason =
-                        targetPublishPhase === "in_flight"
-                          ? "Unexpected defect while publish was in flight"
-                          : "Unexpected defect during publish target dispatch";
-                      return;
-                    }
+                      if (targetPublishPhase === "in_flight") {
+                        retryOrEnd("Unexpected defect while publish was in flight", {
+                          failureReason:
+                            "Unexpected defect while publish was in flight; verify on platform before republishing",
+                          status: "unconfirmed",
+                        });
+                        return;
+                      }
 
-                    const isAmbiguous = targetPublishPhase === "in_flight";
-                    deferredFailures.push({
-                      countInSummary: true,
-                      failureReason: isAmbiguous
-                        ? "Unexpected defect while publish was in flight; verify on platform before republishing"
-                        : "Unexpected defect during publish target dispatch",
-                      platform: target.platform,
-                      postPreview: target.text,
-                      status: isAmbiguous ? "unconfirmed" : "failed",
-                      targetId: PostTargetId.make(target.targetId),
-                      targetIdRaw: target.targetId,
-                      unconfirmed: isAmbiguous,
-                    });
-                  },
-                  message: `Unexpected defect while dispatching ${target.platform} publish target`,
-                  operation: "dispatch_target",
-                  worker: "post-dispatch",
-                  workspaceId: parsed.workspaceId,
-                }),
+                      retryOrEnd("Unexpected defect during publish target dispatch");
+                    },
+                    message: `Unexpected defect while dispatching ${target.platform} publish target`,
+                    operation: "dispatch_target",
+                    worker: "post-dispatch",
+                    workspaceId: parsed.workspaceId,
+                  }),
+                ),
               );
-              const mediaBytes = target.media.reduce(
-                (sum, { url }) => sum + (reservedMediaBytes.get(url) ?? 0),
-                0,
-              );
-
-              return Effect.flatMap(Clock.currentTimeMillis, (nowMs) => {
-                if (nowMs >= turnEndsMs) {
-                  return endTurn;
-                }
-
-                return mediaBytes === 0
-                  ? publishTarget
-                  : startWithin({
-                      onLate: endTurn,
-                      queue: mediaMemory.withShare(`publish:${holder}`, mediaBytes),
-                      use: publishTarget,
-                      wait: Duration.millis(turnEndsMs - nowMs),
-                    });
-              });
             },
             { concurrency: 4 },
           );
 
           const putBack = (failures: readonly DeferredTargetFailure[]) =>
             earlierTurns.set(job.id, {
-              independentServerMs: independentServers.spentMs,
+              independentServerMs: turn.independentServerMs(),
               outcomes: new Map([
                 ...(earlier?.outcomes ?? []),
                 ...failures.map(({ status, targetIdRaw }) => [targetIdRaw, status] as const),
               ]),
+            });
+          /** Ends the job, unless some of its targets wait for another turn or for their record. */
+          const settleJob = (
+            failureReason: string | null,
+            recordedFailures: readonly DeferredTargetFailure[],
+          ) =>
+            Effect.gen(function* () {
+              if (turn.isOver()) {
+                // The other accounts still wait, so nothing is settled yet.
+                putBack(recordedFailures);
+                const nowMs = yield* Clock.currentTimeMillis;
+                yield* store
+                  .restartJob(job.workspaceId, job.id, TURN_OVER_REASON, nowMs, job.attempts)
+                  .pipe(
+                    catchAndWarnWorkerFailure({
+                      entityId: job.id,
+                      message: "Failed to put back a publishPost job whose turn was over",
+                      operation: "restart_job",
+                      worker: "post-dispatch",
+                      workspaceId: parsed.workspaceId,
+                    }),
+                  );
+              } else if (leaveJobRunningForLeaseRecovery) {
+                // Do NOT complete or fail the job: the post doesn't know the outcome of a target yet, so
+                // leave the row `running` for expired-lease recovery, from the confirmed publish
+                // fingerprint when that target was published.
+                yield* warnWorkerFailure({
+                  entityId: job.id,
+                  errorTag: "SettlementDeferred",
+                  message:
+                    "Leaving publishPost job running for expired-lease recovery after an outcome write failure",
+                  operation: "record_target_outcome",
+                  reason: "The outcome of a target could not be recorded in the domain",
+                  worker: "post-dispatch",
+                  workspaceId: parsed.workspaceId,
+                });
+              } else if (failureReason !== null) {
+                // Leave job in terminal `failed` status (not `completed`) so fixing and re-scheduling
+                // the post can re-arm `publishJobId(workspaceId, postId)` instead of being silently ignored.
+                yield* store
+                  .failJob(job.workspaceId, job.id, failureReason, null, job.attempts)
+                  .pipe(
+                    catchAndWarnWorkerFailure({
+                      entityId: job.id,
+                      message: "Failed to mark publishPost job with target failure as failed",
+                      operation: "fail_job",
+                      worker: "post-dispatch",
+                      workspaceId: parsed.workspaceId,
+                    }),
+                  );
+              } else {
+                yield* store.completeJob(job.workspaceId, job.id, job.attempts).pipe(
+                  catchAndWarnWorkerFailure({
+                    entityId: job.id,
+                    message: "Failed to complete publishPost job",
+                    operation: "complete_job",
+                    worker: "post-dispatch",
+                    workspaceId: parsed.workspaceId,
+                  }),
+                );
+                completedJobs += 1;
+              }
             });
           if (hadTransientError) {
             putBack([]);
@@ -3112,61 +2991,7 @@ export const runPostDispatchOnce = (
               { concurrency: 4, discard: true },
             );
 
-            if (isTurnOver) {
-              // The other accounts still wait, so nothing is settled yet.
-              putBack(recordedFailures);
-              const nowMs = yield* Clock.currentTimeMillis;
-              yield* store
-                .restartJob(job.workspaceId, job.id, TURN_OVER_REASON, nowMs, job.attempts)
-                .pipe(
-                  catchAndWarnWorkerFailure({
-                    entityId: job.id,
-                    message: "Failed to put back a publishPost job whose turn was over",
-                    operation: "restart_job",
-                    worker: "post-dispatch",
-                    workspaceId: parsed.workspaceId,
-                  }),
-                );
-            } else if (leaveJobRunningForLeaseRecovery) {
-              // Do NOT complete or fail the job: the post doesn't know the outcome of a target yet, so
-              // leave the row `running` for expired-lease recovery, from the confirmed publish
-              // fingerprint when that target was published.
-              yield* warnWorkerFailure({
-                entityId: job.id,
-                errorTag: "SettlementDeferred",
-                message:
-                  "Leaving publishPost job running for expired-lease recovery after an outcome write failure",
-                operation: "record_target_outcome",
-                reason: "The outcome of a target could not be recorded in the domain",
-                worker: "post-dispatch",
-                workspaceId: parsed.workspaceId,
-              });
-            } else if (jobFailureReason !== null) {
-              // Leave job in terminal `failed` status (not `completed`) so fixing and re-scheduling
-              // the post can re-arm `publishJobId(workspaceId, postId)` instead of being silently ignored.
-              yield* store
-                .failJob(job.workspaceId, job.id, jobFailureReason, null, job.attempts)
-                .pipe(
-                  catchAndWarnWorkerFailure({
-                    entityId: job.id,
-                    message: "Failed to mark publishPost job with target failure as failed",
-                    operation: "fail_job",
-                    worker: "post-dispatch",
-                    workspaceId: parsed.workspaceId,
-                  }),
-                );
-            } else {
-              yield* store.completeJob(job.workspaceId, job.id, job.attempts).pipe(
-                catchAndWarnWorkerFailure({
-                  entityId: job.id,
-                  message: "Failed to complete publishPost job",
-                  operation: "complete_job",
-                  worker: "post-dispatch",
-                  workspaceId: parsed.workspaceId,
-                }),
-              );
-              completedJobs += 1;
-            }
+            yield* settleJob(jobFailureReason, recordedFailures);
 
             // The mail can take long, and the post can be scheduled again from now on.
             yield* notifyPublishFailures({

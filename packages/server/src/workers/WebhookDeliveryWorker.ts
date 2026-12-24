@@ -10,7 +10,7 @@ import { signStandardWebhook } from "../adapters/Registry.ts";
 import { decryptSecret } from "../auth/TokenVault.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
-import type { JobShare } from "../db/OperationalStoreTypes.ts";
+import type { JobShare, ScheduledJobRecord } from "../db/OperationalStoreTypes.ts";
 import { DEFAULT_JOB_LEASE_MS, UNLIMITED_JOB_SHARE } from "../db/OperationalStoreTypes.ts";
 import { PlatformStore } from "../db/PlatformStore.ts";
 import { PublicHttp, tracedByHost } from "../outbound/PublicHttp.ts";
@@ -310,6 +310,95 @@ const loadSigningSecret = (
     );
   });
 
+/** Ends the job of a delivered webhook, or of one that is given up. Another one gets its next time. */
+const settleWebhookJob = (input: {
+  readonly attemptResult: WebhookAttemptOutcome;
+  readonly finishedAt: number;
+  readonly job: ScheduledJobRecord;
+  readonly store: OperationalStore["Service"];
+}): Effect.Effect<void> => {
+  const { attemptResult, finishedAt, job, store } = input;
+  if (attemptResult.ok) {
+    return store.completeJob(job.workspaceId, job.id, job.attempts).pipe(
+      catchAndWarnWorkerFailure({
+        entityId: job.id,
+        message: "Failed to complete delivered webhookDelivery job",
+        operation: "complete_job",
+        worker: "webhook-delivery",
+        workspaceId: job.workspaceId,
+      }),
+    );
+  }
+
+  const nextRetryAtMs =
+    attemptResult.canRetry && attemptResult.backoffMs !== null
+      ? finishedAt + attemptResult.backoffMs
+      : null;
+
+  return store
+    .failJob(
+      job.workspaceId,
+      job.id,
+      attemptResult.lastError ?? "Webhook delivery failed",
+      nextRetryAtMs,
+      job.attempts,
+    )
+    .pipe(
+      catchAndWarnWorkerFailure({
+        entityId: job.id,
+        message: "Failed to update failed webhookDelivery job state",
+        operation: "fail_job",
+        worker: "webhook-delivery",
+        workspaceId: job.workspaceId,
+      }),
+    );
+};
+
+/** Signs and sends one attempt. `null` means that it couldn't be signed, so nothing was sent. */
+const sendSignedWebhook = (input: {
+  readonly endpointId: string;
+  readonly job: ScheduledJobRecord;
+  readonly payload: typeof WebhookDeliveryPayloadSchema.Type;
+  readonly publicHttp: PublicHttp["Service"];
+  readonly secret: string;
+}): Effect.Effect<WebhookResponse | null> =>
+  Effect.gen(function* () {
+    const { job, payload } = input;
+    const nowMs = yield* Clock.currentTimeMillis;
+    const timestampSeconds = Math.floor(nowMs / 1000);
+    const signature = yield* signStandardWebhook({
+      body: payload.payloadJson,
+      eventId: job.id,
+      secret: input.secret,
+      timestampSeconds,
+    }).pipe(Effect.result);
+
+    if (Result.isFailure(signature)) {
+      yield* warnWorkerFailure({
+        entityId: job.id,
+        message: "Webhook HMAC signing failed",
+        operation: "sign_webhook",
+        reason: String(signature.failure),
+        worker: "webhook-delivery",
+        workspaceId: payload.workspaceId,
+      });
+
+      return null;
+    }
+
+    const request = HttpClientRequest.post(payload.endpointUrl).pipe(
+      HttpClientRequest.setHeader("content-type", "application/json"),
+      HttpClientRequest.setHeader("webhook-id", job.id),
+      HttpClientRequest.setHeader("webhook-timestamp", String(timestampSeconds)),
+      HttpClientRequest.setHeader("webhook-signature", signature.success),
+      HttpClientRequest.bodyText(payload.payloadJson, "application/json"),
+    );
+
+    return yield* tracedByHost(request, input.publicHttp.execute(request), {
+      "peal.webhook.endpoint_id": input.endpointId,
+    }).pipe(Effect.result);
+  });
+
 /**
  * Claims pending `webhookDelivery` jobs, delivers Standard Webhooks HMAC-SHA256 signed requests
  * through SSRF-guarded `PublicHttp`, applies 8-step exponential backoff (10s -> 15h) on transient
@@ -385,37 +474,16 @@ export const runWebhookDeliveryOnce = (
           const endpointId = payload.endpointId ?? job.targetRef;
           let responseExit: WebhookResponse | null = null;
           if (signing._tag === "Found") {
-            const timestampSeconds = Math.floor(startedAt / 1000);
-            const signatureExit = yield* signStandardWebhook({
-              body: payload.payloadJson,
-              eventId: job.id,
+            responseExit = yield* sendSignedWebhook({
+              endpointId,
+              job,
+              payload,
+              publicHttp,
               secret: signing.secret,
-              timestampSeconds,
-            }).pipe(Effect.result);
-
-            if (Result.isFailure(signatureExit)) {
-              yield* warnWorkerFailure({
-                entityId: job.id,
-                message: "Webhook HMAC signing failed",
-                operation: "sign_webhook",
-                reason: String(signatureExit.failure),
-                worker: "webhook-delivery",
-                workspaceId: payload.workspaceId,
-              });
-
+            });
+            if (responseExit === null) {
               return yield* endJob("Webhook HMAC signing failed");
             }
-
-            const request = HttpClientRequest.post(payload.endpointUrl).pipe(
-              HttpClientRequest.setHeader("content-type", "application/json"),
-              HttpClientRequest.setHeader("webhook-id", job.id),
-              HttpClientRequest.setHeader("webhook-timestamp", String(timestampSeconds)),
-              HttpClientRequest.setHeader("webhook-signature", signatureExit.success),
-              HttpClientRequest.bodyText(payload.payloadJson, "application/json"),
-            );
-            responseExit = yield* tracedByHost(request, publicHttp.execute(request), {
-              "peal.webhook.endpoint_id": endpointId,
-            }).pipe(Effect.result);
           }
           const finishedAt = yield* Clock.currentTimeMillis;
           const latencyMs = Math.max(1, finishedAt - startedAt);
@@ -426,11 +494,6 @@ export const runWebhookDeliveryOnce = (
             responseExit === null
               ? buildUnsentOutcome(job)
               : buildWebhookAttemptOutcome(responseExit, job, createdAtIso);
-          const nextRetryAtMs =
-            attemptResult.canRetry && attemptResult.backoffMs !== null
-              ? finishedAt + attemptResult.backoffMs
-              : null;
-
           yield* Effect.all(
             [
               persistWebhookAttempt({
@@ -450,33 +513,7 @@ export const runWebhookDeliveryOnce = (
                 store,
                 workspaceId: payload.workspaceId,
               }),
-              attemptResult.ok
-                ? store.completeJob(job.workspaceId, job.id, job.attempts).pipe(
-                    catchAndWarnWorkerFailure({
-                      entityId: job.id,
-                      message: "Failed to complete delivered webhookDelivery job",
-                      operation: "complete_job",
-                      worker: "webhook-delivery",
-                      workspaceId: payload.workspaceId,
-                    }),
-                  )
-                : store
-                    .failJob(
-                      job.workspaceId,
-                      job.id,
-                      attemptResult.lastError ?? "Webhook delivery failed",
-                      nextRetryAtMs,
-                      job.attempts,
-                    )
-                    .pipe(
-                      catchAndWarnWorkerFailure({
-                        entityId: job.id,
-                        message: "Failed to update failed webhookDelivery job state",
-                        operation: "fail_job",
-                        worker: "webhook-delivery",
-                        workspaceId: payload.workspaceId,
-                      }),
-                    ),
+              settleWebhookJob({ attemptResult, finishedAt, job, store }),
               attemptResult.quarantineToDlq && Option.isSome(maybePlatformStore)
                 ? maybePlatformStore.value
                     .quarantineWebhookDelivery({
