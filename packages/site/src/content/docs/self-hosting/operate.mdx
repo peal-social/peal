@@ -114,7 +114,7 @@ Back up first, then:
 git pull && ./update.sh
 ```
 
-The script gets the newest image and checks its signed build record. If Peal's release workflow didn't build that image, the script stops and your server keeps running the old one. Otherwise it saves the image's digest as `PEAL_IMAGE` in `.env` and restarts Peal, and later restarts use that same image. Don't pull the image yourself, because only the script checks it. Run the script as a user who can read `.env`. If it can't read the file, it stops and changes nothing.
+The script gets the newest image and checks its signed build record. If Peal's release workflow didn't build that image, the script stops and your server keeps running the old one. Otherwise it saves the image's digest as `PEAL_IMAGE` in `.env` and restarts Peal, and later restarts use that same image. Don't pull the image yourself, because only the script checks it. Run the script as a user who can read `.env`. If it can't read the file, it stops and changes nothing. A read-only `.env` works too, and stays read-only.
 
 Peal updates the database when it starts. Read the [changelog](/changelog) before a major version.
 
