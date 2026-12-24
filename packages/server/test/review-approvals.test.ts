@@ -252,7 +252,7 @@ describe("review approvals are tied to the content that was reviewed", () => {
       const batch = yield* shareBatch(server, ["post_a", "post_missing"]);
       const seen = yield* openBatch(server, batch.token);
 
-      // An id never takes another file, so what can still change is the size, or that it is gone.
+      // An id never takes another file, so a row only changes in the database itself, or is deleted.
       const replaced = yield* server.store.saveMediaAsset({
         ...asset,
         byteSize: 99,
@@ -260,9 +260,13 @@ describe("review approvals are tied to the content that was reviewed", () => {
       });
       expect(replaced).toBe("exists");
       const approveSeen = decide(server, batch.token, "post_a", seen.get("post_a") ?? "");
-      yield* server.store.setMediaAssetByteSize(reviewWorkspaceId, "med_a", 99);
+      const { getMediaAsset } = server.store;
+      Object.assign(server.store, {
+        getMediaAsset: (...args: Parameters<typeof getMediaAsset>) =>
+          Effect.map(getMediaAsset(...args), (file) => file && { ...file, byteSize: 99 }),
+      });
       expect((yield* approveSeen).status).toBe(409);
-      yield* server.store.setMediaAssetByteSize(reviewWorkspaceId, "med_a", asset.byteSize);
+      Object.assign(server.store, { getMediaAsset });
       yield* server.store.deleteMediaAsset(reviewWorkspaceId, "med_a");
       expect((yield* approveSeen).status).toBe(409);
       expect(

@@ -885,8 +885,9 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
             { headers: ownerHeaders },
           );
 
+          // The size from the start of the upload stands, because publishing sets memory aside by it.
           const afterReady = yield* store.getMediaAsset(wsId, mediaId);
-          expect(afterReady?.byteSize).toBe(4120);
+          expect(afterReady?.byteSize).toBe(4096);
           expect(afterReady?.publicUrl).toBe(`https://cdn.peal.example/${storageKey}`);
 
           // Pre-registered local URL is preserved across ReserveMediaUpload sync
@@ -1044,7 +1045,7 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
           expect(summary.publishedTargets).toBe(1);
           expect(harness.calls).toHaveLength(1);
           expect(harness.calls[0]?.media).toHaveLength(1);
-          expect(harness.calls[0]?.media[0]?.byteSize).toBe(4120);
+          expect(harness.calls[0]?.media[0]?.byteSize).toBe(4096);
           expect(harness.calls[0]?.media[0]?.url).toBe(`https://cdn.peal.example/${storageKey}`);
         }).pipe(Effect.provide(harness.fullLayer));
       },

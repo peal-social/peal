@@ -66,6 +66,7 @@ export const claimNext = () => {
   claim(turnA < turnB ? "busyA" : "busyB");
 };
 
+/** Also a post whose turn is over: it gives its slot back and is due again for its other accounts. */
 export const jobEnds = (holder: Holder) => {
   if (holder === "busyA" && runningA > 0) runningA = runningA - 1;
   if (holder === "busyB" && runningB > 0) runningB = runningB - 1;

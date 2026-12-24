@@ -1926,19 +1926,6 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           ),
         ),
 
-      setMediaAssetByteSize: (workspaceId, mediaAssetId, byteSize) =>
-        Ref.update(stateRef, (state) => {
-          const key = `${workspaceId}:${mediaAssetId}`;
-          const existing = state.mediaAssets.get(key) ?? null;
-          if (existing === null) {
-            return state;
-          }
-          const next = new Map(state.mediaAssets);
-          next.set(key, { ...existing, byteSize });
-
-          return { ...state, mediaAssets: next };
-        }),
-
       touchApiKeyLastUsed: (id) =>
         Effect.gen(function* () {
           const nowMs = yield* Clock.currentTimeMillis;

@@ -2985,13 +2985,6 @@ export const OperationalStorePostgres: Layer.Layer<
           ),
         ),
 
-      setMediaAssetByteSize: (workspaceId, mediaAssetId, byteSize) =>
-        sql`
-          UPDATE peal_media_assets
-          SET byte_size = ${byteSize}
-          WHERE workspace_id = ${workspaceId} AND media_asset_id = ${mediaAssetId}
-        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
-
       touchApiKeyLastUsed: (id) =>
         sql`UPDATE peal_api_keys SET last_used_at = now() WHERE id = ${id}`.pipe(
           Effect.asVoid,

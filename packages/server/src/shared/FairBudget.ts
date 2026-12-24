@@ -1,3 +1,4 @@
+import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as PartitionedSemaphore from "effect/PartitionedSemaphore";
 import * as Semaphore from "effect/Semaphore";
@@ -9,6 +10,38 @@ export interface FairBudget {
     amount: number,
   ) => <A, E, R>(use: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
 }
+
+/**
+ * Waits at most `wait` to get through `queue`, and answers `onLate` after that. `use` runs to its end
+ * once it has started, and never starts late.
+ */
+export const startWithin = <A, B, E, E2, R, R2>(input: {
+  readonly onLate: Effect.Effect<B, E2, R2>;
+  readonly queue: (use: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
+  readonly use: Effect.Effect<A, E, R>;
+  readonly wait: Duration.Input;
+}): Effect.Effect<A | B, E | E2, R | R2> =>
+  Effect.suspend(() => {
+    let turn: "late" | "started" | "waiting" = "waiting";
+    const start = Effect.suspend(() => {
+      if (turn === "late") {
+        return Effect.never;
+      }
+      turn = "started";
+
+      return input.use;
+    });
+    const giveUp = Effect.suspend(() => {
+      if (turn === "started") {
+        return Effect.never;
+      }
+      turn = "late";
+
+      return input.onLate;
+    }).pipe(Effect.delay(input.wait));
+
+    return Effect.raceFirst(input.queue(start), giveUp);
+  });
 
 /**
  * Shares a fixed amount of something in this process. No holder has more than `perHolder` of it,

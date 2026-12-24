@@ -5,7 +5,7 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Schema from "effect/Schema";
 import type { PublicHttpShape } from "../outbound/PublicHttp.ts";
 import { tracedByHost } from "../outbound/PublicHttp.ts";
-import { makeFairBudget } from "../shared/FairBudget.ts";
+import { makeFairBudget, startWithin } from "../shared/FairBudget.ts";
 import { mediaMemory } from "./MediaMemory.ts";
 import { MAX_IMAGE_BYTES } from "./MediaStorage.ts";
 
@@ -31,24 +31,15 @@ export const withIngestSlot = <A, E, R>(
   ingest: Effect.Effect<A, E, R>,
   maxBytes = MAX_INGEST_BYTES,
 ): Effect.Effect<A, E | MediaIngestBusyError, R> =>
-  Effect.suspend(() => {
-    let hasStarted = false;
-    const started = Effect.sync(() => {
-      hasStarted = true;
-    });
-    const giveUp = Effect.sleep(INGEST_WAIT).pipe(
-      Effect.andThen(
-        Effect.suspend(() => (hasStarted ? Effect.never : Effect.fail(new MediaIngestBusyError()))),
-      ),
-    );
-
-    return Effect.raceFirst(
-      Effect.andThen(started, ingest).pipe(
+  startWithin({
+    onLate: Effect.failSync(() => new MediaIngestBusyError()),
+    queue: (use) =>
+      use.pipe(
         mediaMemory.withShare(`ingest:${holder}`, maxBytes),
         ingestSlots.withShare(holder, 1),
       ),
-      giveUp,
-    );
+    use: ingest,
+    wait: INGEST_WAIT,
   });
 
 export class MediaIngestError extends Schema.TaggedError<
