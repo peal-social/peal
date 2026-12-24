@@ -184,6 +184,7 @@ describe("Coming back to the sign-in page", () => {
     ["/login?error=account_not_linked", "If you need a new confirmation link"],
     ["/login?error=email_not_verified", "with the newest link we mailed you."],
     ["/login?error=email_changed_in_directory", "Sign in with your earlier address."],
+    ["/login?error=saml_response_too_large", "send fewer groups or attributes"],
   ] as const;
   for (const [path, message] of cases) {
     it.effect(`explains ${path}`, () =>

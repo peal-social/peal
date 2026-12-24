@@ -6,6 +6,7 @@ sources:
   - packages/domain/src/access/Workspace.aggregate.ts
   - packages/server/src/auth/DirectoryMembers.ts
   - packages/server/src/auth/EnterpriseAuth.ts
+  - packages/server/src/auth/SamlResponseLimits.ts
   - packages/server/src/mail/UserMail.ts
 ---
 
@@ -68,6 +69,8 @@ Peal asks for a new TXT record whenever you change the domain, certificate, issu
 Turn on **Allow sign-in with SAML** to let people sign in through your identity provider. It's an extra way to sign in, not a requirement: members can still use a password, Google, or GitHub. To take away someone's access, remove them from the workspace.
 
 SAML only signs in people whose email address is on your verified domain. Subdomains don't count, so `ana@eu.northstar.example` can't sign in through `northstar.example`.
+
+Peal doesn't use the groups in a SAML response, so your identity provider doesn't need to send them. Peal refuses a response that's over 48 KB or has more than 100 attributes or 500 attribute values.
 
 ### Sync people from your directory
 

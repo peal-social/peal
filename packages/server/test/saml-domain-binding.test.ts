@@ -544,3 +544,72 @@ describe("Confirming an email address", () => {
     }).pipe(Effect.scoped),
   );
 });
+
+const signatureWith = (references: number, transforms: number) =>
+  `<ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#"><ds:SignedInfo><ds:CanonicalizationMethod Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/><ds:SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"/>${`<ds:Reference URI="#a"><ds:Transforms>${'<ds:Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/>'.repeat(transforms)}</ds:Transforms><ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/><ds:DigestValue>AAAA</ds:DigestValue></ds:Reference>`.repeat(references)}</ds:SignedInfo><ds:SignatureValue>AAAA</ds:SignatureValue></ds:Signature>`;
+
+const responseWith = (assertionContent: string, messageSignature = "") =>
+  `<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" ID="r" Version="2.0">${messageSignature}<samlp:Status><samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/></samlp:Status><saml:Assertion xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="a">${assertionContent}</saml:Assertion></samlp:Response>`;
+
+// Reading a response takes the only thread, so a small one that makes it slow stops every request.
+describe("a SAML response that would take long to read", () => {
+  const post = async ({ app, owner }: SamlWorkspace, response: string) => {
+    const res = await app
+      .newBrowser()
+      .send(`/api/auth/sso/saml2/sp/acs/peal_${owner.workspaceId}`, {
+        form: { SAMLResponse: Buffer.from(response).toString("base64") },
+      });
+
+    return new URL(res.headers.get("location") ?? "").searchParams.get("error");
+  };
+
+  it.live("is refused before its signature is checked", () =>
+    Effect.gen(function* () {
+      const workspace = yield* samlWorkspace;
+      const signature = signatureWith(1, 2);
+      yield* Effect.promise(async () => {
+        const slow = {
+          "a repeated element with another prefix": responseWith(
+            `${signature}<x:Subject xmlns:x="urn:oasis:names:tc:SAML:2.0:assertion"/>${"<saml:Subject />".repeat(20)}`,
+          ),
+          "a repeated statement": responseWith(signature + "<saml:AuthnStatement/>".repeat(21)),
+          "many attributes": responseWith(signature + "<saml:Attribute/>".repeat(101)),
+          "many comments": responseWith(signature + "<!---->".repeat(2000)),
+          "many references": responseWith(signatureWith(3, 1)),
+          "many signatures": responseWith(signature + signature, signature),
+          "many transforms": responseWith(signatureWith(1, 5)),
+          "many values": responseWith(signature + "<saml:AttributeValue/>".repeat(501)),
+          "much text": responseWith(signature + "x".repeat(48 * 1024)),
+        };
+        for (const [name, response] of Object.entries(slow)) {
+          expect([name, await post(workspace, response)]).toEqual([
+            name,
+            "saml_response_too_large",
+          ]);
+        }
+
+        // At the limits, it is the signature that is wrong.
+        const allowed = responseWith(
+          `${signature}${"<saml:AuthnStatement/>".repeat(20)}${"<saml:Attribute/>".repeat(100)}${"<saml:AttributeValue/>".repeat(500)}`,
+          signature,
+        );
+        expect(await post(workspace, allowed)).toBe("saml_error");
+      });
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("does not include one that lists hundreds of groups", () =>
+    Effect.gen(function* () {
+      const { app, idp, owner } = yield* samlWorkspace;
+      yield* Effect.promise(async () => {
+        const browser = app.newBrowser();
+        await idp.signIn(browser, owner.workspaceId, {
+          email: `groups@${DOMAIN}`,
+          groups: Array.from({ length: 400 }, () => crypto.randomUUID()),
+          nameId: "groups-1",
+        });
+        expect((await browser.session()).user?.email).toBe(`groups@${DOMAIN}`);
+      });
+    }).pipe(Effect.scoped),
+  );
+});

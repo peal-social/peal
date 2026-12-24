@@ -1288,6 +1288,10 @@ const signInErrorMessages = new Map([
     "email_outside_saml_domain",
     "Your email address isn't on the domain your company verified for SAML sign-in.",
   ],
+  [
+    "saml_response_too_large",
+    "Your company's sign-in sent more information about you than Peal accepts. Ask your administrator to send fewer groups or attributes to Peal.",
+  ],
 ]);
 
 /** What a confirmation link or a sign-in provider sent back to the app in its address. */

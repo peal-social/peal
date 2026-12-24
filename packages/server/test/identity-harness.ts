@@ -385,7 +385,11 @@ export const makeIdentityProvider = (host: string) => {
   const signIn = async (
     browser: TestBrowser,
     workspaceId: string,
-    subject: { readonly email: string; readonly nameId: string },
+    subject: {
+      readonly email: string;
+      readonly groups?: readonly string[];
+      readonly nameId: string;
+    },
   ): Promise<Response> => {
     const providerId = `peal_${workspaceId}`;
     const started = await browser.send("/api/auth/sign-in/sso", {
@@ -406,7 +410,12 @@ export const makeIdentityProvider = (host: string) => {
     const issuerXml = `<saml:Issuer xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion">${issuer}</saml:Issuer>`;
     const nestedIssuer = `<saml:Issuer>${issuer}</saml:Issuer>`;
     const assertionOpen = `<saml:Assertion xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="${id}" IssueInstant="${at(0)}" Version="2.0">`;
-    const assertionBody = `<saml:Subject><saml:NameID Format="urn:oasis:names:tc:SAML:2.0:nameid-format:persistent">${subject.nameId}</saml:NameID><saml:SubjectConfirmation Method="urn:oasis:names:tc:SAML:2.0:cm:bearer"><saml:SubjectConfirmationData InResponseTo="${requestId}" NotOnOrAfter="${at(300_000)}" Recipient="${acs}"></saml:SubjectConfirmationData></saml:SubjectConfirmation></saml:Subject><saml:Conditions NotBefore="${at(-60_000)}" NotOnOrAfter="${at(300_000)}"><saml:AudienceRestriction><saml:Audience>${audience}</saml:Audience></saml:AudienceRestriction></saml:Conditions><saml:AuthnStatement AuthnInstant="${at(0)}" SessionIndex="${id}"><saml:AuthnContext><saml:AuthnContextClassRef>urn:oasis:names:tc:SAML:2.0:ac:classes:Password</saml:AuthnContextClassRef></saml:AuthnContext></saml:AuthnStatement><saml:AttributeStatement><saml:Attribute Name="email"><saml:AttributeValue>${subject.email}</saml:AttributeValue></saml:Attribute></saml:AttributeStatement></saml:Assertion>`;
+    const groupValues = (subject.groups ?? [])
+      .map((group) => `<saml:AttributeValue>${group}</saml:AttributeValue>`)
+      .join("");
+    const groups =
+      groupValues.length > 0 ? `<saml:Attribute Name="groups">${groupValues}</saml:Attribute>` : "";
+    const assertionBody = `<saml:Subject><saml:NameID Format="urn:oasis:names:tc:SAML:2.0:nameid-format:persistent">${subject.nameId}</saml:NameID><saml:SubjectConfirmation Method="urn:oasis:names:tc:SAML:2.0:cm:bearer"><saml:SubjectConfirmationData InResponseTo="${requestId}" NotOnOrAfter="${at(300_000)}" Recipient="${acs}"></saml:SubjectConfirmationData></saml:SubjectConfirmation></saml:Subject><saml:Conditions NotBefore="${at(-60_000)}" NotOnOrAfter="${at(300_000)}"><saml:AudienceRestriction><saml:Audience>${audience}</saml:Audience></saml:AudienceRestriction></saml:Conditions><saml:AuthnStatement AuthnInstant="${at(0)}" SessionIndex="${id}"><saml:AuthnContext><saml:AuthnContextClassRef>urn:oasis:names:tc:SAML:2.0:ac:classes:Password</saml:AuthnContextClassRef></saml:AuthnContext></saml:AuthnStatement><saml:AttributeStatement><saml:Attribute Name="email"><saml:AttributeValue>${subject.email}</saml:AttributeValue></saml:Attribute>${groups}</saml:AttributeStatement></saml:Assertion>`;
     const digest = createHash("sha256")
       .update(`${assertionOpen}${nestedIssuer}${assertionBody}`)
       .digest("base64");

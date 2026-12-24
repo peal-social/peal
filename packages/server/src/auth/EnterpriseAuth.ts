@@ -75,6 +75,7 @@ import {
   revokeOAuthGrant as revokeStoredOAuthGrant,
   splitScopes,
 } from "./OAuthGrants.ts";
+import { refuseOversizedSamlResponse, SAML_RESPONSE_PATH } from "./SamlResponseLimits.ts";
 
 /**
  * Better Auth posts sign-out notices to an app's `backchannel_logout_uri` with a plain `fetch`,
@@ -1011,6 +1012,8 @@ const buildBetterAuthInstance = (input: {
           await noteInactiveEntry(ctx);
         } else if (ctx.path === "/delete-user") {
           await requirePasswordToDelete(ctx);
+        } else if (ctx.path === SAML_RESPONSE_PATH) {
+          refuseOversizedSamlResponse(ctx, `${appBase}/login`);
         }
       }),
     },
