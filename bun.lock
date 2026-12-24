@@ -263,6 +263,9 @@
       },
     },
   },
+  "patchedDependencies": {
+    "@alchemy.run/domain@2.0.0-beta.88": "packages/server/patches/@alchemy.run%2Fdomain@2.0.0-beta.88.patch",
+  },
   "overrides": {
     "@posthog/browser-common": "0.16.6",
     "@posthog/core": "1.73.3",

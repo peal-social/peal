@@ -72,5 +72,8 @@
     "bun": "1.4.5",
     "node": ">=26.13.0"
   },
-  "packageManager": "bun@1.4.5"
+  "packageManager": "bun@1.4.5",
+  "patchedDependencies": {
+    "@alchemy.run/domain@2.0.0-beta.88": "packages/server/patches/@alchemy.run%2Fdomain@2.0.0-beta.88.patch"
+  }
 }

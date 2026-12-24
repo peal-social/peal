@@ -728,6 +728,7 @@ describe("container image", () => {
         "bun.lock",
         "bunfig.toml",
         ...new Glob("packages/*/package.json").scanSync({ cwd: REPO_ROOT }),
+        ...new Glob("packages/*/patches/*.patch").scanSync({ cwd: REPO_ROOT }),
       ]) {
         cpSync(path.join(REPO_ROOT, file), path.join(temp, file));
       }

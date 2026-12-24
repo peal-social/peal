@@ -1,0 +1,41 @@
+diff --git a/lib/Backfill.js b/lib/Backfill.js
+index 656cfeb5fa1ad0872c3ce3dad7a64628a05f72a8..e9cd3cc08749a308546716aaad32602f87ff00c4 100644
+--- a/lib/Backfill.js
++++ b/lib/Backfill.js
+@@ -239,11 +239,14 @@ export const makeSource = (storage, jobs, net, host, limits = defaultLimits) =>
+         if (!host.model().includes(target))
+             return "stale";
+         const result = yield* storage.exclusive(Effect.gen(function* () {
++            const version = yield* host.version;
+             // Rows were added after the reader read up to `through`: it reads them first.
+-            if ((yield* host.version) > through)
++            // (Changed by Peal: a rewrite or a compaction may have removed every row up to
++            // `version`. Then there is none to read, and the target goes live from here.)
++            if (version > through && (yield* host.log(through, 1)).length > 0)
+                 return "more";
+             const routed = yield* host.routed;
+-            if (routed !== undefined && (routed[target] ?? 0) < through)
++            if (routed !== undefined && (routed[target] ?? 0) < version)
+                 yield* host.markLive(target);
+             yield* storage.delete([kickedKey(target)]);
+             return "live";
+diff --git a/src/Backfill.ts b/src/Backfill.ts
+index a5e503af272bfecdbf16061ed47d026a16ce859e..9d9a5547ad9048dec49da40ed8224cfb645a2a4d 100644
+--- a/src/Backfill.ts
++++ b/src/Backfill.ts
+@@ -664,10 +664,13 @@ export const makeSource = (
+       if (!host.model().includes(target)) return "stale" as Handoff;
+       const result = yield* storage.exclusive(
+         Effect.gen(function* () {
++          const version = yield* host.version;
+           // Rows were added after the reader read up to `through`: it reads them first.
+-          if ((yield* host.version) > through) return "more" as const;
++          // (Changed by Peal: a rewrite or a compaction may have removed every row up to
++          // `version`. Then there is none to read, and the target goes live from here.)
++          if (version > through && (yield* host.log(through, 1)).length > 0) return "more" as const;
+           const routed = yield* host.routed;
+-          if (routed !== undefined && (routed[target] ?? 0) < through) yield* host.markLive(target);
++          if (routed !== undefined && (routed[target] ?? 0) < version) yield* host.markLive(target);
+           yield* storage.delete([kickedKey(target)]);
+           return "live" as const;
+         }),

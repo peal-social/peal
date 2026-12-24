@@ -506,6 +506,8 @@ jobs:
           bun test --preload ./packages/utils/src/test-preload.ts
           packages/e2e/test/postgres-persistence.test.ts
           packages/e2e/test/postgres-backup-restore.test.ts
+          packages/server/test/emptied-logs.test.ts
+          packages/server/test/emptied-logs-postgres.test.ts
           packages/server/test/postgres-platform-store.test.ts
           packages/server/test/auth-2fa-and-delete-user.test.ts
           packages/server/test/readiness.test.ts

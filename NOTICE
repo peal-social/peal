@@ -34,6 +34,8 @@ carries its own licence, which applies to it instead:
 - .agents/traits and packages/oxlint/src: reusable Effect and Effect UI traits
   and Oxlint plugins copied from https://github.com/devinjameson/effect-traits
   at commit b85cebcae094f12fb21252d480bb024a2ad29349.
+- packages/server/patches: changes to files of @alchemy.run/domain, copied from
+  https://github.com/alchemy-run/alchemy under the Apache License, Version 2.0.
 - The webapp bundles the Inter and Geist Mono typefaces from the
   @fontsource-variable packages, under the SIL Open Font License 1.1.
 

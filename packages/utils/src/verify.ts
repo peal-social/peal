@@ -105,6 +105,8 @@ const COMPOSE_TRIGGER_FILES: ReadonlySet<string> = new Set([
 
 export const LIVE_POSTGRES_TEST_FILES = [
   "packages/e2e/test/postgres-persistence.test.ts",
+  "packages/server/test/emptied-logs.test.ts",
+  "packages/server/test/emptied-logs-postgres.test.ts",
   "packages/server/test/postgres-platform-store.test.ts",
   "packages/server/test/auth-2fa-and-delete-user.test.ts",
   "packages/server/test/readiness.test.ts",
