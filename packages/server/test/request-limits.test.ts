@@ -6,15 +6,17 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
+import { networkOf } from "../src/http/RequestCallers.ts";
 import type { RequestLimitValues } from "../src/http/RequestLimits.ts";
 import { makeRequestLimiter, RequestLimits } from "../src/http/RequestLimits.ts";
 import { MAX_MCP_INITIALIZE_BYTES } from "../src/mcp/McpSessions.ts";
-import { startMemoryServer } from "./support/memory-server.ts";
+import { inAWeek, startMemoryServer } from "./support/memory-server.ts";
 
 const API = "https://api.peal.example";
 const ws = "ws_limits";
 const other = "ws_other";
 const KIB = 1024;
+const MAX_BODY = 1024 * KIB;
 const lots = { bytes: 1024 * KIB, calls: 16, liveReads: 30, open: 200 };
 
 /** A server with two workspaces, each with its own owner and about 250 KB of posts. */
@@ -71,6 +73,7 @@ const startServer = (options?: Parameters<typeof startMemoryServer>[0]) =>
 
     return {
       ...server,
+      command: server.send,
       createPost,
       /** Asks for a workspace's posts, and leaves the answer unread. */
       list: (id: string) => send(`/v1/WorkspacePosts/${id}`, id),
@@ -237,8 +240,11 @@ describe("the turn of a request", () => {
       const sent = (caller: string) =>
         limiter
           .admit(
-            { caller, path: "visitor" },
-            limiter.run(Effect.as(Effect.sleep("1 second"), HttpServerResponse.text("done"))),
+            { caller: { keys: [caller], signedIn: true }, path: "visitor" },
+            limiter.run(
+              MAX_BODY,
+              Effect.as(Effect.sleep("1 second"), HttpServerResponse.text("done")),
+            ),
           )
           .pipe(
             Effect.map((response) => ({ status: response.status })),
@@ -302,6 +308,249 @@ describe("the turn of a request", () => {
       yield* TestClock.adjust("1 second");
       expect((yield* Fiber.join(second)).status).toBe(200);
     }).pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, request), Effect.scoped),
+  );
+});
+
+describe("callers who aren't signed in", () => {
+  /** A body that starts, and never ends. */
+  const unfinished = (start = "{") =>
+    new ReadableStream<Uint8Array>({
+      start: (controller) => {
+        controller.enqueue(new TextEncoder().encode(start));
+      },
+    });
+  const sendUnfinished = (
+    server: { readonly handler: (request: Request) => Promise<Response> },
+    path: string,
+    address: string,
+  ) =>
+    Effect.promise(async () => {
+      const response = await server.handler(
+        new Request(`${API}${path}`, {
+          body: unfinished(),
+          headers: { "cf-connecting-ip": address, "content-type": "application/json" },
+          method: "POST",
+        }),
+      );
+
+      return response.status;
+    }).pipe(Effect.forkScoped({ startImmediately: true }));
+  /** The addresses of `count` review links to all posts of a workspace. */
+  const makeLinks = (
+    server: Effect.Success<ReturnType<typeof startServer>>,
+    id: string,
+    count: number,
+  ) =>
+    Effect.forEach(
+      Array.from({ length: count }, (_, i) => `rvb_${id}_${String(i)}`),
+      (reviewBatchId) =>
+        server
+          .command(id, "CreateReviewBatch", {
+            expiresAt: inAWeek(),
+            postIds: Array.from({ length: 10 }, (_, i) => `${id}_post_${String(i)}`),
+            reviewBatchId,
+            title: "Posts",
+            workspaceId: id,
+          })
+          .pipe(
+            Effect.map(
+              ({ text }) => `/api/public/review/${/rev_[0-9a-f]{40}/u.exec(text)?.[0] ?? text}`,
+            ),
+          ),
+      { concurrency: 1 },
+    );
+
+  it.live("count for the workspace that made their link, however many links it makes", () =>
+    Effect.gen(function* () {
+      const server = yield* startServer({ limits: { caller: { ...lots, bytes: 600 * KIB } } });
+      const links = yield* makeLinks(server, ws, 3);
+      const [elsewhere = ""] = yield* makeLinks(server, other, 1);
+      const open = (link: string, address: string) =>
+        Effect.promise(() =>
+          server.handler(
+            new Request(`${API}${link}`, { headers: { "cf-connecting-ip": address } }),
+          ),
+        );
+      const statuses = yield* Effect.forEach(
+        links,
+        (link, i) => Effect.map(open(link, `192.0.2.${String(i)}`), ({ status }) => status),
+        { concurrency: 1 },
+      );
+      expect(statuses).toEqual([200, 200, 429]);
+      // The people of that workspace and the visitors of another one have room of their own.
+      expect((yield* server.list(ws)).status).toBe(200);
+      expect((yield* open(elsewhere, "192.0.2.9")).status).toBe(200);
+      // One address counts through all links too.
+      expect((yield* open(elsewhere, "192.0.2.10")).status).toBe(200);
+      expect((yield* open(elsewhere, "192.0.2.11")).status).toBe(429);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("take no turn from others while their requests are still arriving", () =>
+    Effect.gen(function* () {
+      const server = yield* startServer({
+        limits: {
+          bodyDeadline: Duration.millis(500),
+          caller: { ...lots, calls: 1, open: 4 },
+          everyone: { ...lots, calls: 1 },
+        },
+      });
+      const links = yield* makeLinks(server, ws, 3);
+      const sent = yield* Effect.forEach(
+        links.flatMap((link) => [link, link]),
+        (link, i) => sendUnfinished(server, `${link}/decisions`, `192.0.2.${String(i)}`),
+        { concurrency: 1 },
+      );
+      yield* Effect.sleep("100 millis");
+      expect((yield* server.list(other)).status).toBe(200);
+      expect((yield* server.list(ws)).status).toBe(200);
+      const statuses = yield* Effect.forEach(sent, Fiber.join, { concurrency: 1 });
+      expect(statuses).toEqual([408, 408, 408, 408, 429, 429]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("leave room for those who are, and count once for each network", () =>
+    Effect.gen(function* () {
+      const server = yield* startServer({
+        limits: {
+          bodyDeadline: Duration.millis(800),
+          caller: { ...lots, open: 3 },
+          everyone: { ...lots, open: 6 },
+          visitors: { ...lots, open: 5 },
+        },
+      });
+      const sent = yield* Effect.forEach(
+        [
+          "2001:db8:1:1::1",
+          "2001:db8:1:1:ffff::2",
+          "2001:DB8:1:1:0:0:0:3",
+          "2001:db8:1:1::4",
+          "2001:db8:1:2::1",
+          "2001:db8:1:3::1",
+          "2001:db8:1:4::1",
+        ],
+        (address) => sendUnfinished(server, "/rpc", address),
+        { concurrency: 1 },
+      );
+      yield* Effect.sleep("100 millis");
+      expect((yield* server.list(ws)).status).toBe(200);
+      const statuses = yield* Effect.forEach(sent, Fiber.join, { concurrency: 1 });
+      expect(statuses).toEqual([408, 408, 408, 429, 408, 408, 503]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("are the same one from every address of their network", () =>
+    Effect.sync(() => {
+      expect(
+        [
+          "192.0.2.7",
+          "192.0.2.7:4711",
+          "::ffff:192.0.2.7",
+          "[::ffff:c000:207]:4711",
+          "2001:db8:0:7::1",
+          "2001:DB8::7:ffff:0:0:9%eth0",
+          "[2001:db8:0:7:1:2:3:4]:4711",
+          "2001:db8:0:8::1",
+          "unknown",
+        ].map(networkOf),
+      ).toEqual([
+        "192.0.2.7",
+        "192.0.2.7",
+        "192.0.2.7",
+        "192.0.2.7",
+        "2001:db8:0:7::/64",
+        "2001:db8:0:7::/64",
+        "2001:db8:0:7::/64",
+        "2001:db8:0:8::/64",
+        "unknown",
+      ]);
+    }),
+  );
+});
+
+describe("what is counted", () => {
+  const caller = { keys: ["one"], signedIn: true };
+  const answerTo = (
+    limiter: Effect.Success<typeof makeRequestLimiter>,
+    request: Request,
+    answer: Effect.Effect<HttpServerResponse.HttpServerResponse>,
+  ) =>
+    limiter
+      .admit({ caller, path: "rest" }, limiter.run(MAX_BODY, answer))
+      .pipe(
+        Effect.provideService(
+          HttpServerRequest.HttpServerRequest,
+          HttpServerRequest.fromWeb(request),
+        ),
+      );
+
+  it.live("is a body as it arrives, until its request is answered", () =>
+    Effect.gen(function* () {
+      const limiter = yield* makeRequestLimiter;
+      let finish = () => {};
+      const slow = new ReadableStream<Uint8Array>({
+        start: (controller) => {
+          controller.enqueue(new Uint8Array(100 * KIB));
+          finish = () => {
+            controller.close();
+          };
+        },
+      });
+      const send = (body: ReadableStream<Uint8Array> | Uint8Array<ArrayBuffer>) =>
+        answerTo(
+          limiter,
+          new Request(API, { body, method: "POST" }),
+          Effect.sync(() => HttpServerResponse.text("done")),
+        ).pipe(Effect.map(({ status }) => status));
+      const first = yield* Effect.forkScoped(send(slow), { startImmediately: true });
+      yield* Effect.sleep("50 millis");
+      const tooMuch = yield* send(new Uint8Array(100 * KIB));
+      const fitting = yield* send(new Uint8Array(40 * KIB));
+      finish();
+      const finished = yield* Fiber.join(first);
+      const afterwards = yield* send(new Uint8Array(100 * KIB));
+      expect({ afterwards, finished, fitting, tooMuch }).toEqual({
+        afterwards: 200,
+        finished: 200,
+        fitting: 200,
+        tooMuch: 429,
+      });
+    }).pipe(
+      Effect.updateService(RequestLimits, (defaults) => ({
+        ...defaults,
+        caller: { ...lots, bytes: 150 * KIB },
+      })),
+      Effect.scoped,
+    ),
+  );
+
+  it.live("is close to the memory that unread answers take", () =>
+    Effect.gen(function* () {
+      const limiter = yield* makeRequestLimiter;
+      const usedMemory = Effect.gen(function* () {
+        for (let i = 0; i < 3; i += 1) {
+          Bun.gc(true);
+          yield* Effect.sleep("50 millis");
+        }
+
+        return process.memoryUsage().external;
+      });
+      const before = yield* usedMemory;
+      const size = 4 * 1024 * KIB;
+      const unread = yield* Effect.forEach(
+        Array.from({ length: 12 }, (_, i) => String(i)),
+        (text) =>
+          answerTo(
+            limiter,
+            new Request(API),
+            Effect.sync(() => HttpServerResponse.jsonUnsafe(text.padEnd(size, "x"))),
+          ),
+        { concurrency: 1 },
+      );
+      const held = (yield* usedMemory) - before;
+      expect(unread.map(({ status }) => status)).toEqual(unread.map(() => 200));
+      expect(held / (unread.length * size)).toBeLessThan(1.5);
+    }).pipe(Effect.scoped),
   );
 });
 

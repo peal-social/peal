@@ -31,7 +31,7 @@ Resource endpoints return an `error` object. `retryable` tells you whether sendi
 
 ## Which errors to retry
 
-Retry `429` and `5xx` errors and timeouts, waiting longer each time, or as long as `Retry-After` says. Use a [`commandId`](/docs/developers/requests-and-retries#retry-without-doing-it-twice) so nothing happens twice. Don't retry other `4xx` errors until you've changed the request.
+Retry `408`, `429` and `5xx` errors and timeouts, waiting longer each time, or as long as `Retry-After` says. Use a [`commandId`](/docs/developers/requests-and-retries#retry-without-doing-it-twice) so nothing happens twice. Don't retry other `4xx` errors until you've changed the request.
 
 The SDKs retry temporary failures for you.
 
@@ -43,6 +43,7 @@ The SDKs retry temporary failures for you.
 | `401`  | The API key is missing, wrong, or revoked                       |
 | `403`  | The key is valid but isn't allowed to do this                   |
 | `404`  | Nothing with that ID in your workspace                          |
+| `408`  | The request took over 30 seconds to arrive. Send it again.      |
 | `409`  | It conflicts with something that already exists or has happened |
 | `413`  | The request body is over 2 MB                                   |
 | `422`  | An action was refused. Look at `_tag`.                          |

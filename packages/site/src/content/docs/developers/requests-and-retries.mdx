@@ -94,6 +94,8 @@ Peal has no limit on how many requests you make in a day, only on what is open a
 
 Over a limit you get a `429`. If the whole server is busy, you get a `503`. Both have a `Retry-After` header with the seconds to wait, and the SDKs follow it.
 
+The body of a request has 30 seconds to arrive. After that you get a `408`.
+
 Read each answer as it arrives. Peal gives up on a large one that is read slower than 32 KB a second, after 30 seconds of patience, and closes the connection.
 
 ## Page through a list

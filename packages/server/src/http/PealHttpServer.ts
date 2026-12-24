@@ -24,7 +24,6 @@ import * as HttpServerError from "effect/http/HttpServerError";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
-import * as Match from "effect/Match";
 import * as Metric from "effect/Metric";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
@@ -61,14 +60,14 @@ import {
   unregisterRequestDomainSyncSlot,
 } from "./DomainSync.ts";
 import { EnterpriseRoutes } from "./EnterpriseRoutes.ts";
-import type { LimitedRequest } from "./GuardedPaths.ts";
 import { guardedPathOf, limitedRequestOf, requestPathname } from "./GuardedPaths.ts";
 import { randomTokenHex, readBoundedRequestText } from "./HttpHelpers.ts";
 import { MetaDataDeletionRoutes } from "./MetaDataDeletionRoutes.ts";
 import { OAuthConnectRoutes } from "./OAuthConnectRoutes.ts";
 import { PublicRestHandlersLive } from "./PublicRestHandlers.ts";
 import { PublicVisitorRoutes } from "./PublicVisitorRoutes.ts";
-import { makeRequestLimiter } from "./RequestLimits.ts";
+import { callerOf } from "./RequestCallers.ts";
+import { AdmittedRequest, makeRequestLimiter } from "./RequestLimits.ts";
 
 const MUTATION_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const MAX_DOMAIN_BODY_BYTES = 2 * 1024 * 1024;
@@ -546,46 +545,6 @@ const buildStrictSyncErrorResponse = (err: DomainSyncError) => {
   );
 };
 
-/**
- * The address a request came from: Cloudflare names it, and other proxies add it at the end of
- * `x-forwarded-for`. Callers who can write these headers themselves are only stopped by the limits
- * that hold for everyone together.
- */
-const addressOf = (request: HttpServerRequest.HttpServerRequest): string =>
-  request.headers["cf-connecting-ip"]?.trim() ??
-  request.headers["x-forwarded-for"]?.split(",").at(-1)?.trim() ??
-  Option.getOrElse(request.remoteAddress, () => "unknown");
-
-/** One person under all their keys, tokens and sessions, one shared link, or the server itself. */
-const callerKeyOf = (actor: Actor): string | null =>
-  Match.value(actor).pipe(
-    Match.tag("Member", "Person", ({ userId }) => `user:${userId}`),
-    Match.tag("Visitor", ({ tokenDigest }) => `link:${tokenDigest}`),
-    Match.tag("System", () => null),
-    Match.exhaustive,
-  );
-
-/** Whose limits a request counts towards, or `null` for a call the server makes to itself. */
-const callerOf = (
-  auth: AuthService["Service"],
-  request: HttpServerRequest.HttpServerRequest,
-  { path, visitorToken }: LimitedRequest,
-): Effect.Effect<string | null> => {
-  if (visitorToken !== undefined) {
-    return Effect.succeed(`link:${visitorToken}`);
-  }
-
-  const address = `address:${addressOf(request)}`;
-  if (path === "saml") {
-    return Effect.succeed(address);
-  }
-
-  return auth.resolveHeaders(request.headers).pipe(
-    Effect.map(callerKeyOf),
-    Effect.orElseSucceed(() => address),
-  );
-};
-
 /** What `app` answers to a request the server sends itself. */
 const answerOwnRequest = <A, E, R>(app: () => Effect.Effect<A, E, R>, request: Request) =>
   Effect.orDie(app()).pipe(
@@ -690,9 +649,13 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
           return yield* app;
         }
 
-        const caller = yield* callerOf(auth, request, limited);
+        const caller = yield* callerOf(
+          { auth, store: Option.getOrUndefined(maybeStore) },
+          request,
+          limited,
+        );
 
-        return yield* limiter.admit(caller === null ? null : { caller, path: limited.path }, app);
+        return yield* limiter.admit({ caller, path: limited.path }, app);
       });
 
     const securityMiddleware = HttpMiddleware.make((app) =>
@@ -781,8 +744,9 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
             resolvedActor = actorOutcome.success;
           }
 
-          // The server ends sessions itself, under no caller.
-          const mcpCaller = resolvedActor === null ? null : callerKeyOf(resolvedActor);
+          // Whose MCP sessions these are. The server ends them itself, under no caller.
+          const admitted = yield* AdmittedRequest;
+          const mcpCaller = guardedPath === "mcp" ? (admitted?.caller?.keys[0] ?? null) : null;
           const mcpSessionId = request.headers["mcp-session-id"];
           if (
             mcpCaller !== null &&
@@ -795,50 +759,17 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
           const isApiLoggedPath = guardedPath === "rest" || guardedPath === "mcp";
           const startedAtMs = isApiLoggedPath ? requestStartedAtMs : 0;
 
-          // Enforce a 2 MiB hard body limit before forwarding `/v1/*`, `/rpc`, or `/api/mcp` payloads.
-          // Without a session, only the request that starts one is answered, and it is kept.
+          // `/v1/*`, `/rpc`, `/api/mcp` and the visitor routes take 2 MiB at most, or less by a limit of
+          // their own. Without a session, only the request that starts one is answered, and it is kept.
           const maxBodyBytes =
             guardedPath === "mcp" && mcpSessionId === undefined
               ? MAX_MCP_INITIALIZE_BYTES
               : MAX_DOMAIN_BODY_BYTES;
-          if (MUTATION_METHODS.has(method) && guardedPath !== undefined) {
-            const declaredLen = Number(request.headers["content-length"]);
-            if (Number.isFinite(declaredLen) && declaredLen > maxBodyBytes) {
-              return yield* finishWithMetrics(
-                HttpServerResponse.jsonUnsafe(
-                  { error: `Request payload exceeds ${String(maxBodyBytes)} byte limit` },
-                  { status: 413 },
-                ),
-              );
-            }
-
-            const bodyResult = yield* request.text.pipe(
-              Effect.provideService(HttpServerRequest.MaxBodySize, ByteSize.bytes(maxBodyBytes)),
-              Effect.result,
-            );
-            if (Result.isFailure(bodyResult)) {
-              return yield* finishWithMetrics(
-                HttpServerResponse.jsonUnsafe(
-                  { error: `Request payload exceeds ${String(maxBodyBytes)} byte limit` },
-                  { status: 413 },
-                ),
-              );
-            }
-            if (Buffer.byteLength(bodyResult.success, "utf8") > maxBodyBytes) {
-              return yield* finishWithMetrics(
-                HttpServerResponse.jsonUnsafe(
-                  { error: `Request payload exceeds ${String(maxBodyBytes)} byte limit` },
-                  { status: 413 },
-                ),
-              );
-            }
-          }
-
           const syncErrorSlot: DomainSyncErrorSlot = {};
           const requestSyncId = randomTokenHex(16);
           registerRequestDomainSyncSlot(session, requestSyncId, syncErrorSlot);
 
-          const appOutcome = yield* limiter.run(app).pipe(
+          const appOutcome = yield* limiter.run(maxBodyBytes, app).pipe(
             // Every other route that reads a whole body gets the same limit. Uploads, webhooks and
             // the analytics relay read the stream and count it against limits of their own.
             Effect.provideService(HttpServerRequest.MaxBodySize, MAX_DOMAIN_BODY_SIZE),

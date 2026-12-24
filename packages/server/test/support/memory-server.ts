@@ -26,6 +26,7 @@ import {
   sha256Hex,
 } from "../../src/db/OperationalStore.ts";
 import { PealServerRoutes } from "../../src/http/PealHttpServer.ts";
+import { PublicVisitorRoutes } from "../../src/http/PublicVisitorRoutes.ts";
 import type { RequestLimitValues } from "../../src/http/RequestLimits.ts";
 import { RequestLimits } from "../../src/http/RequestLimits.ts";
 import { MailerMemory, ReconnectAlertsLive } from "../../src/mail/Mailer.ts";
@@ -108,7 +109,9 @@ export const startMemoryServer = (options?: {
       ),
     );
     const { dispose, handler } = HttpRouter.toWebHandler(
-      PealServerRoutes.pipe(Layer.provide([limits, Layer.succeedContext(context)])),
+      Layer.mergeAll(PealServerRoutes, PublicVisitorRoutes).pipe(
+        Layer.provide([limits, Layer.succeedContext(context)]),
+      ),
       { disableLogger: true },
     );
     yield* Effect.addFinalizer(() => Effect.promise(dispose));

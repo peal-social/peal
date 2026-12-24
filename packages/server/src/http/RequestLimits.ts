@@ -17,6 +17,8 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import type { LimitedPath } from "./GuardedPaths.ts";
+import { readBoundedRequestBytes } from "./HttpHelpers.ts";
+import type { RequestCaller } from "./RequestCallers.ts";
 
 const MIB = 1024 * 1024;
 
@@ -33,7 +35,9 @@ export interface RequestAllowance {
 }
 
 export interface RequestLimitValues {
-  /** One caller: a person with all their keys and tokens, a shared link, or an address. */
+  /** How long the body of a request may take to arrive. */
+  readonly bodyDeadline: Duration.Duration;
+  /** One caller: a person, an address, or a workspace through all its links (`RequestCallers.ts`). */
   readonly caller: RequestAllowance;
   /** All callers together. One server process does everything, within 4 GB. */
   readonly everyone: RequestAllowance;
@@ -43,20 +47,25 @@ export interface RequestLimitValues {
   readonly readingGrace: Duration.Duration;
   /** The slowest a large answer may be read, over all of it. */
   readonly slowestReadBytesPerSecond: number;
+  /** All callers who aren't signed in together. What is left is only for people who are. */
+  readonly visitors: RequestAllowance;
 }
 
 /**
  * Room for the web app in several tabs next to an integration that publishes to hundreds of
  * accounts: requests above `calls` wait for their turn, and only what doesn't fit in the rest is
- * refused. People in one office share an address, but once signed in they count one by one.
+ * refused. People in one office share an address, but once signed in they count one by one. Anyone
+ * can send from many addresses, so together those who aren't signed in get half of the server.
  */
 export const RequestLimits = Context.Reference<RequestLimitValues>("Peal/RequestLimits", {
   defaultValue: () => ({
+    bodyDeadline: Duration.seconds(30),
     caller: { bytes: 128 * MIB, calls: maxRpcCallsPerRequest, liveReads: 30, open: 200 },
     everyone: { bytes: 768 * MIB, calls: 512, liveReads: 500, open: 4000 },
     longestWait: Duration.seconds(30),
     readingGrace: Duration.seconds(30),
     slowestReadBytesPerSecond: 32 * 1024,
+    visitors: { bytes: 384 * MIB, calls: 256, liveReads: 250, open: 2000 },
   }),
 });
 
@@ -100,6 +109,15 @@ const refusalResponse = ({ by, resource }: Refusal): HttpServerResponse.HttpServ
     { status: by === "caller" ? 429 : 503 },
   ).pipe(HttpServerResponse.setHeader("retry-after", RETRY_AFTER_SECONDS));
 
+const bodyTooSlowResponse = HttpServerResponse.jsonUnsafe(
+  {
+    _tag: "RequestTimeout",
+    code: "REQUEST_TIMEOUT",
+    error: "The request took too long to arrive. Try again.",
+  },
+  { status: 408 },
+);
+
 /** Its reader was too slow, so an answer was given up before its end. */
 class AnswerGivenUp extends Schema.TaggedError<AnswerGivenUp, { readonly brand: unique symbol }>()(
   "AnswerGivenUp",
@@ -108,81 +126,124 @@ class AnswerGivenUp extends Schema.TaggedError<AnswerGivenUp, { readonly brand: 
 
 /** Counts what each caller takes up. Every step is synchronous, so none can be interrupted halfway. */
 const makeUsage = (limits: RequestLimitValues) => {
-  type Usage = { -readonly [R in Resource]: number };
-  const nothing = (): Usage => ({ bytes: 0, calls: 0, liveReads: 0, open: 0 });
-  const everyone = nothing();
-  const callers = new Map<string, Usage>();
+  /** Room that one or more callers share. */
+  interface Pool {
+    readonly by: Refusal["by"];
+    readonly limit: RequestAllowance;
+    readonly used: { -readonly [R in Resource]: number };
+  }
+  const makePool = (by: Refusal["by"], limit: RequestAllowance): Pool => ({
+    by,
+    limit,
+    used: { bytes: 0, calls: 0, liveReads: 0, open: 0 },
+  });
+  const everyone = makePool("everyone", limits.everyone);
+  const visitors = makePool("everyone", limits.visitors);
+  const callers = new Map<string, Pool>();
   const waiting = new Set<{
     readonly calls: number;
-    readonly caller: string;
+    readonly caller: RequestCaller;
+    refusal: Refusal;
     readonly started: Deferred.Deferred<void>;
   }>();
 
-  const take = (caller: string, resource: Resource, amount: number): Refusal | null => {
-    const used = callers.get(caller) ?? nothing();
-    if (used[resource] + amount > limits.caller[resource]) {
-      return new Refusal({ by: "caller", resource });
-    }
-    if (everyone[resource] + amount > limits.everyone[resource]) {
-      return new Refusal({ by: "everyone", resource });
-    }
+  /** Every pool a request of this caller takes from. */
+  const poolsOf = ({ keys, signedIn }: RequestCaller): readonly Pool[] => [
+    ...keys.map((key) => {
+      const pool = callers.get(key) ?? makePool("caller", limits.caller);
+      callers.set(key, pool);
 
-    used[resource] += amount;
-    everyone[resource] += amount;
-    callers.set(caller, used);
+      return pool;
+    }),
+    ...(signedIn ? [] : [visitors]),
+    everyone,
+  ];
 
-    return null;
-  };
-
-  const startWaiting = () => {
-    // Each caller's requests start in the order they came; another caller's don't wait for them.
-    const full = new Set<string>();
-    for (const waiter of waiting) {
-      if (!full.has(waiter.caller) && take(waiter.caller, "calls", waiter.calls) === null) {
-        waiting.delete(waiter);
-        Deferred.doneUnsafe(waiter.started, Exit.void);
-      } else {
-        full.add(waiter.caller);
+  const forgetUnused = ({ keys }: RequestCaller) => {
+    for (const key of keys) {
+      const pool = callers.get(key);
+      if (pool !== undefined && Object.values(pool.used).every((value) => value === 0)) {
+        callers.delete(key);
       }
     }
   };
 
-  const give = (caller: string, resource: Resource, amount: number) => {
-    const used = callers.get(caller);
-    if (used === undefined) {
-      return;
+  /** Takes from all the caller's pools, or from none: then it returns the first without room. */
+  const takeUnless = (
+    isFull: (pool: Pool) => boolean,
+    caller: RequestCaller,
+    resource: Resource,
+    amount: number,
+  ): Pool | null => {
+    const pools = poolsOf(caller);
+    const full = pools.find(
+      (pool) => isFull(pool) || pool.used[resource] + amount > pool.limit[resource],
+    );
+    if (full !== undefined) {
+      forgetUnused(caller);
+
+      return full;
     }
 
-    used[resource] -= amount;
-    everyone[resource] -= amount;
-    if (Object.values(used).every((value) => value === 0)) {
-      callers.delete(caller);
+    for (const pool of pools) {
+      pool.used[resource] += amount;
     }
+
+    return null;
+  };
+
+  const take = (caller: RequestCaller, resource: Resource, amount: number): Refusal | null => {
+    const full = takeUnless(() => false, caller, resource, amount);
+
+    return full === null ? null : new Refusal({ by: full.by, resource });
+  };
+
+  const startWaiting = () => {
+    // Requests that wait for the same room start in the order they came. Others don't wait for them.
+    const full = new Set<Pool>();
+    for (const waiter of waiting) {
+      const pool = takeUnless((other) => full.has(other), waiter.caller, "calls", waiter.calls);
+      if (pool === null) {
+        waiting.delete(waiter);
+        Deferred.doneUnsafe(waiter.started, Exit.void);
+      } else {
+        full.add(pool);
+        waiter.refusal = new Refusal({ by: pool.by, resource: "calls" });
+      }
+    }
+  };
+
+  const give = (caller: RequestCaller, resource: Resource, amount: number) => {
+    for (const pool of poolsOf(caller)) {
+      pool.used[resource] -= amount;
+    }
+    forgetUnused(caller);
     if (resource === "calls") {
       startWaiting();
     }
   };
 
   /** Takes `calls`, waiting for running ones to finish when they are all in use. */
-  const takeCalls = (caller: string, calls: number): Effect.Effect<Refusal | null> =>
+  const takeCalls = (caller: RequestCaller, calls: number): Effect.Effect<Refusal | null> =>
     Effect.suspend(() => {
-      const isQueued = [...waiting].some((waiter) => waiter.caller === caller);
-      const refusal = isQueued ? null : take(caller, "calls", calls);
-      if (!isQueued && refusal === null) {
+      const waiter = {
+        calls,
+        caller,
+        refusal: new Refusal({ by: "caller", resource: "calls" }),
+        started: Deferred.makeUnsafe<void>(),
+      };
+      waiting.add(waiter);
+      startWaiting();
+      if (!waiting.has(waiter)) {
         return Effect.succeed(null);
       }
-
-      const waiter = { calls, caller, started: Deferred.makeUnsafe<void>() };
-      waiting.add(waiter);
 
       return Deferred.await(waiter.started).pipe(
         Effect.timeoutOption(limits.longestWait),
         Effect.interruptible,
         // It can start in the moment the wait ends.
         Effect.map((started) =>
-          Option.isSome(started) || !waiting.delete(waiter)
-            ? null
-            : (refusal ?? new Refusal({ by: "caller", resource: "calls" })),
+          Option.isSome(started) || !waiting.delete(waiter) ? null : waiter.refusal,
         ),
         Effect.onInterrupt(() =>
           Effect.sync(() => {
@@ -199,39 +260,54 @@ const makeUsage = (limits: RequestLimitValues) => {
 
 type RequestUsage = ReturnType<typeof makeUsage>;
 
+/** An answer, or one state of a live read, as the pieces it is made of. They leave as they are sent. */
+interface Held {
+  readonly byteLength: number;
+  readonly parts: Uint8Array[];
+}
+
+const held = (parts: Uint8Array[]): Held => ({
+  byteLength: parts.reduce((size, part) => size + part.byteLength, 0),
+  parts,
+});
+
+const doNothing = () => {};
+
 /**
  * An answer kept in memory until it is read. It takes `frames` as soon as they are made, so nothing
  * piles up behind it, and holds at most two: one being sent, and the newest one after it. Each
  * frame of a live read is the whole state, so a newer one replaces the one that still waits.
  */
 const makeOutbox = Effect.fnUntraced(function* (options: {
-  readonly caller: string;
+  readonly caller: RequestCaller;
   readonly limits: RequestLimitValues;
   readonly onEnd: () => void;
   readonly scope: Scope.Scope;
   readonly source:
     | { readonly _tag: "Live"; readonly frames: Stream.Stream<Uint8Array> }
     /** Already counted for the caller. */
-    | { readonly _tag: "Whole"; readonly bytes: Uint8Array };
+    | { readonly _tag: "Whole"; readonly answer: Held };
   readonly usage: RequestUsage;
 }) {
   const { caller, limits, scope, source, usage } = options;
   const changed = Latch.makeUnsafe(false);
   const fibers: Fiber.Fiber<void>[] = [];
-  let sending: { readonly bytes: Uint8Array; offset: number } | null = null;
-  let next: Uint8Array | null = source._tag === "Whole" ? source.bytes : null;
+  let sending: Held | null = null;
+  /** How much of the first part of `sending` is sent. */
+  let offset = 0;
+  let next: Held | null = source._tag === "Whole" ? source.answer : null;
   let finished: Exit.Exit<void> | null = source._tag === "Whole" ? Exit.void : null;
   let ended = false;
   let dueAtMs = Infinity;
 
   const setDue = (nowMs: number) => {
-    const bytes = sending?.bytes ?? next;
+    const answer = sending ?? next;
     dueAtMs =
-      bytes === null
+      answer === null
         ? Infinity
         : nowMs +
           Duration.toMillis(limits.readingGrace) +
-          (bytes.byteLength / limits.slowestReadBytesPerSecond) * 1000;
+          (answer.byteLength / limits.slowestReadBytesPerSecond) * 1000;
   };
 
   const end = () => {
@@ -240,7 +316,10 @@ const makeOutbox = Effect.fnUntraced(function* (options: {
     }
 
     ended = true;
-    usage.give(caller, "bytes", (sending?.bytes.byteLength ?? 0) + (next?.byteLength ?? 0));
+    usage.give(caller, "bytes", (sending?.byteLength ?? 0) + (next?.byteLength ?? 0));
+    // Whoever still holds the answer holds nothing then.
+    sending?.parts.splice(0);
+    next?.parts.splice(0);
     sending = null;
     next = null;
     changed.openUnsafe();
@@ -259,7 +338,7 @@ const makeOutbox = Effect.fnUntraced(function* (options: {
         return;
       }
 
-      next = frame;
+      next = held([frame]);
       if (sending === null) {
         const nowMs = yield* Clock.currentTimeMillis;
         setDue(nowMs);
@@ -275,17 +354,23 @@ const makeOutbox = Effect.fnUntraced(function* (options: {
 
       const nowMs = yield* Clock.currentTimeMillis;
       if (sending === null && next !== null) {
-        sending = { bytes: next, offset: 0 };
+        sending = next;
+        offset = 0;
         next = null;
         setDue(nowMs);
       }
 
       if (sending !== null) {
+        const part = sending.parts[0];
         // A copy, so a piece that stays in a socket doesn't keep the whole answer in memory.
-        const piece = sending.bytes.slice(sending.offset, sending.offset + PIECE_BYTES);
-        sending.offset += piece.byteLength;
-        if (sending.offset >= sending.bytes.byteLength) {
-          usage.give(caller, "bytes", sending.bytes.byteLength);
+        const piece = part?.slice(offset, offset + PIECE_BYTES) ?? new Uint8Array();
+        offset += piece.byteLength;
+        if (part === undefined || offset >= part.byteLength) {
+          sending.parts.shift();
+          offset = 0;
+        }
+        if (sending.parts.length === 0) {
+          usage.give(caller, "bytes", sending.byteLength);
           sending = null;
           setDue(nowMs);
         }
@@ -339,15 +424,28 @@ const makeOutbox = Effect.fnUntraced(function* (options: {
   return Stream.fromPull(Effect.succeed(pull)).pipe(Stream.ensuring(Effect.sync(end)));
 });
 
-interface AdmittedRequest {
-  readonly caller: string;
+interface LimitedRequestState {
+  /** `null` for the server's own requests, which aren't counted. */
+  readonly caller: RequestCaller | null;
   readonly path: LimitedPath;
 }
 
 /** The limited request being answered, if it is one. */
-const CurrentRequest = Context.Reference<AdmittedRequest | null>("Peal/AdmittedRequest", {
-  defaultValue: () => null,
-});
+export const AdmittedRequest = Context.Reference<LimitedRequestState | null>(
+  "Peal/AdmittedRequest",
+  { defaultValue: () => null },
+);
+
+const METHODS_WITH_BODY = new Set(["DELETE", "PATCH", "POST", "PUT"]);
+
+/** `request` with a body that has arrived. */
+const withBody = (
+  request: HttpServerRequest.HttpServerRequest,
+  body: Uint8Array<ArrayBuffer>,
+): HttpServerRequest.HttpServerRequest =>
+  HttpServerRequest.fromWeb(
+    new Request(request.originalUrl, { body, method: request.method }),
+  ).modify({ headers: request.headers, remoteAddress: request.remoteAddress, url: request.url });
 
 type App<E, R> = Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>;
 
@@ -362,7 +460,7 @@ export const makeRequestLimiter = Effect.gen(function* () {
 
   /** Answers with `app` while the caller holds what `acquire` takes, or says why they can't. */
   const holding = <E, R>(
-    caller: string,
+    caller: RequestCaller,
     resource: Resource,
     amount: number,
     app: App<E, R>,
@@ -379,8 +477,8 @@ export const makeRequestLimiter = Effect.gen(function* () {
         }),
     );
 
-  /** The whole answer in memory and counted for the caller, or why it doesn't fit. */
-  const takeWhole = (caller: string, body: Stream.Stream<Uint8Array>) =>
+  /** All parts of an answer, counted for the caller, or why they don't fit. */
+  const takeWhole = (caller: RequestCaller, body: Stream.Stream<Uint8Array>) =>
     Effect.suspend(() => {
       let taken = 0;
 
@@ -397,13 +495,13 @@ export const makeRequestLimiter = Effect.gen(function* () {
           }),
         ),
         Stream.runCollect,
-        Effect.map(Bytes.concat),
+        Effect.map(held),
         Effect.onError(() => Effect.sync(() => usage.give(caller, "bytes", taken))),
       );
     });
 
   const sendWhole = (
-    caller: string,
+    caller: RequestCaller,
     response: HttpServerResponse.HttpServerResponse,
   ): App<never, never> =>
     Effect.gen(function* () {
@@ -430,30 +528,35 @@ export const makeRequestLimiter = Effect.gen(function* () {
             );
       }
 
-      const bytes = collected.value;
-      if (bytes.byteLength <= PIECE_BYTES) {
-        usage.give(caller, "bytes", bytes.byteLength);
+      // Nothing below may keep `response` or the answer itself: it can take minutes to be read.
+      const answer = collected.value;
+      const { byteLength } = answer;
+      if (byteLength <= PIECE_BYTES) {
+        usage.give(caller, "bytes", byteLength);
 
-        return HttpServerResponse.setBody(response, HttpBody.uint8Array(bytes, body.contentType));
+        return HttpServerResponse.setBody(
+          response,
+          HttpBody.uint8Array(Bytes.concat(answer.parts), body.contentType),
+        );
       }
 
       const pieces = yield* makeOutbox({
         caller,
         limits,
-        onEnd: () => {},
+        onEnd: doNothing,
         scope,
-        source: { _tag: "Whole", bytes },
+        source: { _tag: "Whole", answer },
         usage,
       });
 
       return HttpServerResponse.setBody(
         response,
-        HttpBody.stream(pieces, body.contentType, bytes.byteLength),
+        HttpBody.stream(pieces, body.contentType, byteLength),
       );
     }).pipe(Effect.uninterruptible);
 
   /** Opens a live read. It counts for its caller until it ends, long after this returns. */
-  const openLiveRead = <E, R>(caller: string, app: App<E, R>): App<E, R> =>
+  const openLiveRead = <E, R>(caller: RequestCaller, app: App<E, R>): App<E, R> =>
     Effect.suspend(() => {
       const refusal = usage.take(caller, "liveReads", 1);
       if (refusal !== null) {
@@ -496,58 +599,107 @@ export const makeRequestLimiter = Effect.gen(function* () {
     }).pipe(Effect.uninterruptible);
 
   /** How many calls a request makes: one for each message it sends to `/rpc`. */
-  const callsIn = (path: LimitedPath, body: string): number =>
+  const callsIn = (path: LimitedPath, body: Uint8Array): number =>
     path === "rpc"
       ? Math.min(
           maxRpcCallsPerRequest,
-          Math.max(1, body.split("\n").filter((line) => line.trim().length > 0).length),
+          Math.max(
+            1,
+            new TextDecoder()
+              .decode(body)
+              .split("\n")
+              .filter((line) => line.trim().length > 0).length,
+          ),
         )
       : 1;
 
-  return {
-    /** Counts a request from its arrival to its answer. `null` is the server's own request. */
-    admit: <E, R>(request: AdmittedRequest | null, app: App<E, R>): App<E, R> =>
-      request === null
-        ? app
-        : holding(
-            request.caller,
-            "open",
-            1,
-            app.pipe(Effect.provideService(CurrentRequest, request)),
+  /** Answers a request whose body is here once it is its turn. */
+  const answerInTurn = <E, R>(
+    { caller, path }: LimitedRequestState,
+    calls: number,
+    app: App<E, R>,
+  ): App<E, R> => {
+    if (caller === null) {
+      return app;
+    }
+
+    return holding(
+      caller,
+      "calls",
+      calls,
+      path === "live"
+        ? openLiveRead(caller, app)
+        : app.pipe(Effect.flatMap((response) => sendWhole(caller, response))),
+      usage.takeCalls(caller, calls),
+    );
+  };
+
+  /** Reads the body before the request takes a turn: a caller can take as long as they want to send it. */
+  const receive = <E, R>(
+    admitted: LimitedRequestState,
+    request: HttpServerRequest.HttpServerRequest,
+    maxBodyBytes: number,
+    app: App<E, R>,
+  ): App<E, R> => {
+    const { caller } = admitted;
+    let taken = 0;
+    const count = (byteLength: number) =>
+      Effect.suspend(() => {
+        const refusal = caller === null ? null : usage.take(caller, "bytes", byteLength);
+        if (refusal !== null) {
+          return Effect.fail(refusalResponse(refusal));
+        }
+        taken += byteLength;
+
+        return Effect.void;
+      });
+
+    return readBoundedRequestBytes(request, maxBodyBytes, count).pipe(
+      Effect.timeoutOrElse({
+        duration: limits.bodyDeadline,
+        orElse: () => Effect.fail(bodyTooSlowResponse),
+      }),
+      Effect.interruptible,
+      Effect.matchEffect({
+        onFailure: Effect.succeed,
+        onSuccess: (body) =>
+          answerInTurn(admitted, callsIn(admitted.path, body), app).pipe(
+            Effect.provideService(HttpServerRequest.HttpServerRequest, withBody(request, body)),
           ),
-    /** Runs what answers an admitted request once it is its turn, and counts the answer. */
-    run: <E, R>(app: App<E, R>): App<E, R | HttpServerRequest.HttpServerRequest> =>
+      }),
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (caller !== null) {
+            usage.give(caller, "bytes", taken);
+          }
+        }),
+      ),
+    );
+  };
+
+  return {
+    /** Counts a request from its arrival to its answer. */
+    admit: <E, R>(admitted: LimitedRequestState, app: App<E, R>): App<E, R> => {
+      const answer = app.pipe(Effect.provideService(AdmittedRequest, admitted));
+
+      return admitted.caller === null ? answer : holding(admitted.caller, "open", 1, answer);
+    },
+    /** Runs what answers an admitted request once its body is here and it is its turn. */
+    run: <E, R>(
+      maxBodyBytes: number,
+      app: App<E, R>,
+    ): App<E, R | HttpServerRequest.HttpServerRequest> =>
       Effect.gen(function* () {
-        const admitted = yield* CurrentRequest;
+        const admitted = yield* AdmittedRequest;
         if (admitted === null) {
           return yield* app;
         }
 
-        const { caller, path } = admitted;
-        // The other paths read their own body, up to a much lower limit.
-        const body =
-          path === "saml" || path === "visitor"
-            ? ""
-            : yield* HttpServerRequest.HttpServerRequest.pipe(
-                Effect.flatMap((request) => request.text),
-                Effect.orElseSucceed(() => ""),
-              );
-        const calls = callsIn(path, body);
+        const request = yield* HttpServerRequest.HttpServerRequest;
 
-        return yield* holding(
-          caller,
-          "bytes",
-          body.length,
-          holding(
-            caller,
-            "calls",
-            calls,
-            path === "live"
-              ? openLiveRead(caller, app)
-              : app.pipe(Effect.flatMap((response) => sendWhole(caller, response))),
-            usage.takeCalls(caller, calls),
-          ),
-        );
+        return yield* METHODS_WITH_BODY.has(request.method)
+          ? receive(admitted, request, maxBodyBytes, app)
+          : answerInTurn(admitted, 1, app);
       }),
   };
 });

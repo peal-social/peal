@@ -180,7 +180,8 @@ const isBlockedIpv4 = (octets: readonly [number, number, number, number]): strin
 const stripIpv6Brackets = (hostname: string): string =>
   hostname.startsWith("[") && hostname.endsWith("]") ? hostname.slice(1, -1) : hostname;
 
-const parseIpv6Groups = (rawHost: string): readonly number[] | null => {
+/** The eight groups of an IPv6 address, or `null` when it is not one. */
+export const parseIpv6Groups = (rawHost: string): readonly number[] | null => {
   const withoutZone = stripIpv6Brackets(rawHost).toLowerCase().split("%")[0] ?? "";
 
   if (!withoutZone.includes(":")) {
