@@ -1,6 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 import type * as Schema from "effect/Schema";
-import { maxUnlistedSources, withRecentSources } from "../src/runtime/ViewStorage.ts";
+import {
+  isUnkeptInput,
+  maxUnlistedSources,
+  withRecentSources,
+} from "../src/runtime/ViewStorage.ts";
 
 const ADS = "Peal.WorkspaceAdsView/ws_1";
 const POSTS = "Peal.WorkspacePostsView/ws_1";
@@ -81,5 +85,18 @@ describe("what a view remembers of the objects it heard from", () => {
     expect(withRecentSources("Peal.PostAggregate/post_1", "snapshot", snapshot)).toBe(snapshot);
     expect(withRecentSources(POSTS, "routed", snapshot)).toBe(snapshot);
     expect(withRecentSources(POSTS, "snapshot", { state: null })).toEqual({ state: null });
+  });
+});
+
+describe("the views that keep no log", () => {
+  it("are those of ad accounts and statistics, which take no rewrite either", () => {
+    for (const view of [ADS, "Peal.WorkspaceAnalyticsViewV1/ws_1"]) {
+      expect(isUnkeptInput(view, "in:000000000001")).toBe(true);
+      expect(isUnkeptInput(view, "rev:AdAccount/ad_1|000000000001")).toBe(true);
+      expect(isUnkeptInput(view, "revs")).toBe(false);
+      expect(isUnkeptInput(view, "rev-wait:root|AdAccount/ad_1")).toBe(false);
+    }
+    expect(isUnkeptInput(POSTS, "in:000000000001")).toBe(false);
+    expect(isUnkeptInput(POSTS, "rev:Post/post_1|000000000001")).toBe(false);
   });
 });

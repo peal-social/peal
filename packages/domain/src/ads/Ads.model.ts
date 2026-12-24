@@ -51,7 +51,7 @@ import {
 } from "./AdChangeProposal.aggregate.ts";
 import { AdChangeWebhooks, AdChangeWebhooksLive } from "./AdChangeWebhooks.policy.ts";
 import { AdExecutionError, AdExecutor } from "./AdExecutor.external.ts";
-import { fitAdAccounts, fitAdProposals } from "./WorkspaceAdsLimit.ts";
+import { cleanedUpAdAccountName, fitAdAccounts, fitAdProposals } from "./WorkspaceAdsLimit.ts";
 
 export { AdExecutionError, AdExecutor } from "./AdExecutor.external.ts";
 
@@ -708,6 +708,28 @@ const withProposal = (
 export class WorkspaceAds extends Domain.View("WorkspaceAds", {
   events: [],
   evolve: {
+    AdAccountCleanedUp: (view, event) => {
+      const existing = view.accounts[event.adAccountId];
+      if (existing === undefined) {
+        return view;
+      }
+      const { currency: _, ...account } = existing;
+
+      return {
+        ...view,
+        accounts: {
+          ...view.accounts,
+          [event.adAccountId]: {
+            ...account,
+            ceiling: { ...existing.ceiling, currency: event.currency ?? ("USD" as const) },
+            committedDailyBudgetCents: event.committedDailyBudgetCents,
+            ...(event.currency !== undefined ? { currency: event.currency } : {}),
+            currentMonthSpendCents: 0,
+            displayName: cleanedUpAdAccountName,
+          },
+        },
+      };
+    },
     AdAccountCommittedSpendUpdated: (view, event) => {
       const existing = view.accounts[event.adAccountId];
 
@@ -944,6 +966,7 @@ export class WorkspaceAds extends Domain.View("WorkspaceAds", {
   initial: { accounts: {}, proposals: {} },
   key: WorkspaceId,
   keyOf: {
+    AdAccountCleanedUp: ({ event }) => event.workspaceId,
     AdAccountCommittedSpendUpdated: ({ event }) => event.workspaceId,
     AdAccountConnected: ({ event }) => event.workspaceId,
     AdAccountDisconnected: ({ event }) => event.workspaceId,

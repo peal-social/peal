@@ -3,19 +3,20 @@ import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 
 /**
- * The views that list statistics. The library logs every event a view takes in, to fold them all
- * again when one of them is rewritten: work that grows with the workspace's whole history each time
- * one post is removed. Nothing is ever changed in a statistic, only removed, and an event of its own
- * says so. So these views keep no log. `STATISTICS_VIEW_OBJECTS` is the same for a regular
- * expression in SQL.
+ * The views that list what is cleaned up later: statistics and ad accounts. The library logs every
+ * event a view takes in (`in:`), to fold them all again when one of them is rewritten: work that grows
+ * with the workspace's whole history each time one post or ad account goes. So these views keep no
+ * log, and an event of its own tells them what a rewrite left. They don't take the rewrite itself
+ * (`rev:`) either: with nothing to change, it would look like the only events they ever had.
+ * `UNLOGGED_VIEW_OBJECTS` is a regular expression for SQL too.
  */
-export const STATISTICS_VIEW_OBJECTS = String.raw`^Peal\.Workspace(Organic)?AnalyticsView(V\d+)?/`;
-const statisticsView = new RegExp(STATISTICS_VIEW_OBJECTS, "u");
+export const UNLOGGED_VIEW_OBJECTS = String.raw`^Peal\.Workspace(Ads|(Organic)?Analytics)View(V\d+)?/`;
+const unloggedView = new RegExp(UNLOGGED_VIEW_OBJECTS, "u");
 const viewObject = /^Peal\.\w+View(V\d+)?\//u;
 
-/** Whether `key` is a row of the log a view of statistics does without. */
+/** Whether `key` is a row that a view without a log does without. */
 export const isUnkeptInput = (object: string, key: string): boolean =>
-  key.startsWith("in:") && statisticsView.test(object);
+  (key.startsWith("in:") || key.startsWith("rev:")) && unloggedView.test(object);
 
 /** How many objects a view remembers it heard from, besides the ones it lists. */
 export const maxUnlistedSources = 1000;

@@ -21,7 +21,7 @@ import {
 import { Forbidden, HumanSessionRequired } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
 import { WorkspaceListFull } from "../shared/WorkspaceListLimits.ts";
-import { cleanedUpAdAccountName } from "./WorkspaceAdsLimit.ts";
+import { cleanedUpAdAccountName, isCleanedUpAdAccount } from "./WorkspaceAdsLimit.ts";
 
 export const AdCents = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
@@ -126,6 +126,14 @@ export class AdAccountDisconnected extends Domain.Event("AdAccountDisconnected",
   workspaceId: WorkspaceId,
 }) {}
 
+/** Nothing the ad network said about a disconnected account is left. What Peal knows by itself is here. */
+export class AdAccountCleanedUp extends Domain.Event("AdAccountCleanedUp", {
+  adAccountId: AdAccountId,
+  committedDailyBudgetCents: AdCents,
+  currency: Schema.optionalKey(Iso4217Currency),
+  workspaceId: WorkspaceId,
+}) {}
+
 // The workspace's list of ad accounts holds these.
 const AdAccountTextInput = Schema.NonEmptyString.check(Schema.isMaxLength(1000));
 
@@ -192,6 +200,20 @@ export class DisconnectAdAccount extends Domain.Command("DisconnectAdAccount", {
   },
   middleware: [Session],
   rejects: [Forbidden, HumanSessionRequired, AdAccountNotFound],
+}) {}
+
+/**
+ * Tells `WorkspaceAds` that `ScrubDisconnectedAdAccount` ran. The rewrite alone doesn't reach it: the
+ * list keeps no log of what it was told, so what was changed there can't be told again.
+ */
+export class RecordAdAccountCleanup extends Domain.Command("RecordAdAccountCleanup", {
+  events: [AdAccountCleanedUp],
+  input: {
+    adAccountId: AdAccountId,
+    workspaceId: WorkspaceId,
+  },
+  middleware: [Session],
+  rejects: [Forbidden],
 }) {}
 
 export class ReleaseAdAccountCommittedSpend extends Domain.Command(
@@ -799,6 +821,9 @@ const changeLimitsAfter = (
     : {};
 };
 
+/** What the external ID of an ad account is replaced with once the account is cleaned up. */
+const cleanedUpExternalAccountId = "removed";
+
 export class AdAccount extends Domain.Aggregate("AdAccount", {
   commands: [
     ConnectAdAccount,
@@ -809,6 +834,7 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
     AuthorizeAdAccountWrite,
     AdoptAdAccountChangeLimits,
     SettleAdAccountChange,
+    RecordAdAccountCleanup,
   ],
   decide: {
     AdoptAdAccountChangeLimits: Effect.fn(function* (state, cmd) {
@@ -957,6 +983,24 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
           workspaceId: cmd.workspaceId,
         }),
       ];
+    }),
+    RecordAdAccountCleanup: Effect.fn(function* (state, cmd) {
+      yield* requireSystem("record that an ad account was cleaned up");
+
+      // Connected again since, or not cleaned up yet: the list keeps it as it is for the next sweep.
+      return state._tag === "Connected" &&
+        state.workspaceId === cmd.workspaceId &&
+        state.externalAccountId === cleanedUpExternalAccountId &&
+        isCleanedUpAdAccount(state)
+        ? [
+            new AdAccountCleanedUp({
+              adAccountId: cmd.adAccountId,
+              committedDailyBudgetCents: state.committedDailyBudgetCents,
+              ...(state.currency !== undefined ? { currency: state.currency } : {}),
+              workspaceId: cmd.workspaceId,
+            }),
+          ]
+        : [];
     }),
     ReleaseAdAccountCommittedSpend: Effect.fn(function* (state, cmd) {
       yield* requireSystem("release committed ad spend");
@@ -1111,6 +1155,7 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
         ),
       };
     },
+    AdAccountCleanedUp: (state) => state,
     AdAccountCommittedSpendUpdated: (state, event, { at }) => {
       if (state._tag !== "Connected") {
         return state;
@@ -1329,19 +1374,22 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
 /**
  * Removes what the ad network told Peal about a disconnected ad account: every synced spend
  * total, its name, and its external ID. The connection record itself stays, so past Change
- * Sheets keep a valid reference. Only run it on an account whose status is `disconnected`.
+ * Sheets keep a valid reference. Only run it on an account whose status is `disconnected`, and send
+ * `RecordAdAccountCleanup` afterwards: the PostgreSQL runtime keeps no log in `WorkspaceAds`, so
+ * the list doesn't follow by itself.
  */
 export class ScrubDisconnectedAdAccount extends Domain.Rewrite("ScrubDisconnectedAdAccount", {
   events: {
     AdAccountConnected: (event) =>
-      event.displayName === cleanedUpAdAccountName && event.externalAccountId === "removed"
+      event.displayName === cleanedUpAdAccountName &&
+      event.externalAccountId === cleanedUpExternalAccountId
         ? event
         : new AdAccountConnected({
             adAccountId: event.adAccountId,
             ...(event.currency !== undefined ? { currency: event.currency } : {}),
             defaultAttributionWindow: event.defaultAttributionWindow,
             displayName: cleanedUpAdAccountName,
-            externalAccountId: "removed",
+            externalAccountId: cleanedUpExternalAccountId,
             network: event.network,
             vaultRef: event.vaultRef,
             workspaceId: event.workspaceId,

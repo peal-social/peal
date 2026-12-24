@@ -45,7 +45,7 @@ import {
   eventOwnerRecord,
   needsEventForOwner,
 } from "./DomainObjectOwnership.ts";
-import { isUnkeptInput, STATISTICS_VIEW_OBJECTS, withRecentSources } from "./ViewStorage.ts";
+import { isUnkeptInput, UNLOGGED_VIEW_OBJECTS, withRecentSources } from "./ViewStorage.ts";
 
 const MAX_CACHED_INSTANCES = 4096;
 /** Characters of stored text the cached objects keep in memory together: 256 MiB at two bytes each. */
@@ -247,7 +247,7 @@ type DomainRetentionMode =
   | "cancelled_scheduled"
   | "completed_rewrite"
   | "settled_revision"
-  | "statistics_input"
+  | "unkept_input"
   | "view_entry";
 
 interface DomainRetentionKind {
@@ -350,7 +350,8 @@ export const listPostgresWorkspaceAnalyticsIds = (
  * retention windows at or above upstream `@alchemy.run/domain/EffectCluster` defaults
  * (30 days for receipts/decisions, 7 days for policy deliveries, cancelled schedules,
  * completed rewrite receipts, and settled view revision markers). Also deletes the `entry:` rows
- * earlier versions wrote for every change of a view, and the `in:` rows of the analytics views.
+ * earlier versions wrote for every change of a view, and the `in:` and `rev:` rows of the views
+ * that keep no log.
  */
 export const prunePostgresDomainRetentionOnce = (
   sql: SqlClient,
@@ -371,7 +372,7 @@ export const prunePostgresDomainRetentionOnce = (
           "cancelled_scheduled",
           "completed_rewrite",
           "settled_revision",
-          "statistics_input",
+          "unkept_input",
           "view_entry",
         ]),
         prefix: Schema.String,
@@ -434,8 +435,8 @@ export const prunePostgresDomainRetentionOnce = (
 
         const ofView = Match.value(req.mode).pipe(
           Match.when(
-            "statistics_input",
-            () => sql`AND object ~ ${sql.literal(`'${STATISTICS_VIEW_OBJECTS}'`)}`,
+            "unkept_input",
+            () => sql`AND object ~ ${sql.literal(`'${UNLOGGED_VIEW_OBJECTS}'`)}`,
           ),
           Match.when("view_entry", () => sql`AND object ~ '^Peal\\.\\w+View(V\\d+)?/'`),
           Match.orElse(() => sql``),
@@ -471,8 +472,9 @@ export const prunePostgresDomainRetentionOnce = (
       // Views emit no events any more (see `Peal`'s views). Each one of these was a copy of a whole
       // view, and nothing reads them.
       { bucket: "viewEntries", mode: "view_entry", prefix: "entry:", windowMs: 0 },
-      // Earlier versions logged every statistic a view took in. Nothing reads that log any more.
-      { bucket: "viewEntries", mode: "statistics_input", prefix: "in:", windowMs: 0 },
+      // Earlier versions logged every event these views took in. Nothing reads that log any more.
+      { bucket: "viewEntries", mode: "unkept_input", prefix: "in:", windowMs: 0 },
+      { bucket: "viewEntries", mode: "unkept_input", prefix: "rev:", windowMs: 0 },
     ];
 
     const counts = { cancelled: 0, deliveries: 0, receipts: 0, rewrites: 0, viewEntries: 0 };
@@ -1058,7 +1060,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
                 }
               }
               for (const [key, value] of cache) {
-                if (!isLogKey(key) && isInRange(key, options)) {
+                if (!isLogKey(key) && !isUnkeptInput(fullId, key) && isInRange(key, options)) {
                   matched.set(key, value);
                 }
               }

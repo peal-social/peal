@@ -286,8 +286,8 @@ export const CompactPostMetricSnapshotLive = CompactPostMetricSnapshot.toLayer(
  * Permanently removes a `PostMetricSnapshot` instance's event log without resetting its stream
  * version. `UnlistPurgedPostMetrics` then takes the post out of the views.
  *
- * The PostgreSQL runtime keeps no log of what the analytics views were told, so a rewrite of
- * `PostMetricSnapshot` or `AdCampaignSnapshot` may only remove events, never change them.
+ * The PostgreSQL runtime keeps no log of what the analytics views and `WorkspaceAds` were told, so
+ * no rewrite of what they list reaches them: an event has to say what it left.
  */
 export class PurgePostMetricSnapshot extends Domain.Rewrite("PurgePostMetricSnapshot", {
   delete: true,

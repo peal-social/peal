@@ -3,6 +3,7 @@ import {
   AdCampaignSnapshot,
   PealApi,
   PurgeAdCampaignSnapshot,
+  RecordAdAccountCleanup,
   ScrubDisconnectedAdAccount,
   UnlistPurgedAdCampaign,
   adCampaignSnapshotKey,
@@ -20,7 +21,6 @@ import * as Schema from "effect/Schema";
 import { SqlClient } from "effect/sql/SqlClient";
 import { AuthService } from "../auth/AuthService.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
-import { forgetUnlistedAds } from "../runtime/AdChangeLists.ts";
 import { discoverRetentionWorkspaces } from "./DomainAnalyticsRetention.ts";
 import {
   formatTaggedError,
@@ -88,6 +88,9 @@ const purgePaidCampaignSnapshot = (input: {
 const scrubDisconnectedAdAccount = (input: {
   readonly adAccountId: AdAccountId;
   readonly adAccounts: (typeof AdAccount)["Service"];
+  readonly headers: Headers.Headers;
+  readonly peal: (typeof PealApi.Client)["Service"];
+  /** Set once the list shows the account as cleaned up. */
   readonly rewriteId?: string;
   readonly workspaceId: WorkspaceId;
 }): Effect.Effect<number> =>
@@ -98,6 +101,17 @@ const scrubDisconnectedAdAccount = (input: {
       input.rewriteId !== undefined ? { rewriteId: input.rewriteId } : undefined,
     )
     .pipe(
+      Effect.tap(() =>
+        input.rewriteId === undefined
+          ? input.peal.RecordAdAccountCleanup(
+              new RecordAdAccountCleanup({
+                adAccountId: input.adAccountId,
+                workspaceId: input.workspaceId,
+              }),
+              { headers: input.headers },
+            )
+          : Effect.void,
+      ),
       Effect.map((receipt) => (receipt.changed > 0 ? 1 : 0)),
       orElseWarnWorkerFailure({
         entityId: input.adAccountId,
@@ -224,8 +238,9 @@ const scrubDisconnectedAdAccounts = (input: {
       }
     >
   >;
+  readonly headers: Headers.Headers;
   readonly maybeAdAccounts: Option.Option<(typeof AdAccount)["Service"]>;
-  readonly maybeSql: Option.Option<SqlClient>;
+  readonly peal: (typeof PealApi.Client)["Service"];
   readonly utcDay: string;
   readonly workspaceId: WorkspaceId;
 }): Effect.Effect<number> =>
@@ -241,18 +256,6 @@ const scrubDisconnectedAdAccounts = (input: {
     );
     let scrubbedCount = 0;
 
-    if (disconnected.length > 0 && Option.isSome(input.maybeSql)) {
-      yield* forgetUnlistedAds(input.maybeSql.value, input.workspaceId).pipe(
-        orElseWarnWorkerFailure({
-          fallback: () => undefined,
-          message: "Failed to clear the log of unlisted ads before scrubbing ad accounts",
-          operation: "forget_unlisted_ads",
-          worker: "scheduled-job-prune",
-          workspaceId: input.workspaceId,
-        }),
-      );
-    }
-
     for (const [rawAdAccountId, account] of disconnected) {
       const decodedAccountId = decodeAdAccountIdOption(rawAdAccountId);
       if (Option.isNone(decodedAccountId)) {
@@ -265,6 +268,8 @@ const scrubDisconnectedAdAccounts = (input: {
       scrubbedCount += yield* scrubDisconnectedAdAccount({
         adAccountId: decodedAccountId.value,
         adAccounts,
+        headers: input.headers,
+        peal: input.peal,
         ...(isCleanedUpAdAccount(account) ? { rewriteId: dailyRewriteId } : {}),
         workspaceId: input.workspaceId,
       });
@@ -277,7 +282,6 @@ const pruneWorkspaceDomainPaidData = (input: {
   readonly headers: Headers.Headers;
   readonly maybeAdAccounts: Option.Option<(typeof AdAccount)["Service"]>;
   readonly maybeCampaignSnapshots: Option.Option<(typeof AdCampaignSnapshot)["Service"]>;
-  readonly maybeSql: Option.Option<SqlClient>;
   readonly peal: (typeof PealApi.Client)["Service"];
   readonly rawWorkspaceId: string;
   readonly store: OperationalStore["Service"];
@@ -369,8 +373,9 @@ const pruneWorkspaceDomainPaidData = (input: {
       adsView !== null
         ? yield* scrubDisconnectedAdAccounts({
             accounts: adsView.accounts,
+            headers: input.headers,
             maybeAdAccounts: input.maybeAdAccounts,
-            maybeSql: input.maybeSql,
+            peal: input.peal,
             utcDay: input.utcDay,
             workspaceId,
           })
@@ -430,7 +435,6 @@ export const pruneDomainPaidDataOnce = (
           headers,
           maybeAdAccounts,
           maybeCampaignSnapshots,
-          maybeSql,
           peal: maybePeal.value,
           rawWorkspaceId,
           store,
