@@ -19,7 +19,6 @@ import {
 } from "@peal/domain";
 import { remainingDaysInUtcMonth } from "@peal/shared/Ads";
 import { ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
-import { entitlementsFor } from "@peal/shared/Pricing";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -346,18 +345,10 @@ export const AuthServiceLive: Layer.Layer<AuthService, never, OperationalStore |
       const buildEntitlements = (
         billing: WorkspaceBillingSnapshot | null,
         activeSocialAccountCount: number,
-      ): MemberEntitlements => {
-        const billingEnabled = billing?.billingEnabled ?? defaultBillingEnabled;
-        const tier = billing?.tier ?? (billingEnabled ? "free" : "selfHosted");
-        const limits = entitlementsFor(tier, billingEnabled);
-
-        return {
-          activeSocialAccountCount,
-          adsWriteApprovalEnabled: limits.adsWriteApprovalEnabled,
-          clientConnectLinksIncluded: limits.clientConnectLinksIncluded,
-          maxSocialAccounts: workspaceAccountLimit(billing, defaultBillingEnabled),
-        };
-      };
+      ): MemberEntitlements => ({
+        activeSocialAccountCount,
+        maxSocialAccounts: workspaceAccountLimit(billing, defaultBillingEnabled),
+      });
 
       const attachEntitlements = (
         actor: Extract<Actor, { readonly _tag: "Member" }>,

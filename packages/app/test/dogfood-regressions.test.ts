@@ -342,7 +342,7 @@ describe("Production dogfooding UI & session regressions", () => {
   });
 
   it.effect(
-    "renders deduplicated IP in AccountSecuritySettingsView, disables Save draft with 0 platforms, gates Client Connect Link on Free plan, and distinguishes empty Connections state",
+    "renders deduplicated IP in AccountSecuritySettingsView, disables Save draft with 0 platforms, offers Client Connect Link on Free plan, and distinguishes empty Connections state",
     () =>
       Effect.gen(function* () {
         const snapshot = makeInitialWorkspaceSnapshot();
@@ -527,10 +527,10 @@ describe("Production dogfooding UI & session regressions", () => {
 
         const modalScene = yield* HtmlScene.make(ConnectModalProbe, {});
         const modalRendered = yield* HtmlServer.renderToHtml(ConnectModalProbe, {});
-        expect(modalRendered.html).toContain("Agency or Scale plan required");
+        expect(modalRendered.html).not.toContain("plan required");
         modalScene
           .expect(HtmlLocator.role("button", { name: "Generate link" }))
-          .toHaveAttribute("aria-disabled", "true");
+          .toHaveAttribute("aria-disabled", false);
 
         // 4. WorkspaceConnectionsSettingsView: says "No connections yet" when workspace has 0 connections
         const ConnectionsProbe = Html.component({

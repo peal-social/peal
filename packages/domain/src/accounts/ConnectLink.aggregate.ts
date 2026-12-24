@@ -67,17 +67,7 @@ export class ConnectLink extends Domain.Aggregate("ConnectLink", {
   commands: [CreateConnectLink, RecordConnectLinkUse, RevokeConnectLink],
   decide: {
     CreateConnectLink: Effect.fn(function* (state, cmd) {
-      const actor = yield* requireHumanOwner(cmd.workspaceId, "create a client connect link");
-
-      if (
-        actor._tag === "Member" &&
-        actor.entitlements !== undefined &&
-        !actor.entitlements.clientConnectLinksIncluded
-      ) {
-        return yield* new Forbidden({
-          reason: "Client connect links require the Agency plan or higher (or self-hosted mode).",
-        });
-      }
+      yield* requireHumanOwner(cmd.workspaceId, "create a client connect link");
 
       if (state._tag !== "Absent") {
         return yield* new ConnectLinkAlreadyExists();

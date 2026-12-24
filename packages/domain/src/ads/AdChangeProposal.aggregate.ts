@@ -459,17 +459,11 @@ const proposerOf = (actor: Actor): Proposer => {
   };
 };
 
-const adWritesNotInPlan = (actor: MemberActor): boolean =>
-  actor.entitlements !== undefined && !actor.entitlements.adsWriteApprovalEnabled;
-
 /**
  * The remaining UTC days the server put on `CurrentActor` (31 when unset). NEVER the client-supplied
  * `remainingDaysInMonth`.
  */
 const remainingDaysOf = (actor: MemberActor): number => actor.remainingDaysInMonth ?? 31;
-
-const adWritesPlanReason =
-  "Ad write approvals require the Pro plan or higher (or self-hosted mode).";
 
 export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
   commands: [
@@ -770,10 +764,9 @@ const requireProposal = Effect.fnUntraced(function* (
   return proposal;
 });
 
-/** The account a decision writes to, as long as its owner allows writes and the plan includes them. */
+/** The account a decision writes to, as long as its owner allows writes. */
 const requireWritableAccount = Effect.fnUntraced(function* (
   account: AdAccountState,
-  actor: MemberActor,
   workspaceId: WorkspaceId,
 ) {
   if (account._tag !== "Connected" || account.workspaceId !== workspaceId) {
@@ -782,10 +775,6 @@ const requireWritableAccount = Effect.fnUntraced(function* (
 
   if (account.status !== "writesApproved") {
     return yield* new AdAccountNotApprovedForWrites();
-  }
-
-  if (adWritesNotInPlan(actor)) {
-    return yield* new Forbidden({ reason: adWritesPlanReason });
   }
 
   return account;
@@ -993,7 +982,7 @@ export class ApproveAdChangeDecision extends Domain.Decision(ApproveAdChange, {
         return yield* new ProposalNotPending();
       }
 
-      const connectedAccount = yield* requireWritableAccount(account.state, actor, cmd.workspaceId);
+      const connectedAccount = yield* requireWritableAccount(account.state, cmd.workspaceId);
       const budgets = committedBudgetsOf(connectedAccount);
 
       if (cmd.expectedDailyBudgetCents !== existingProposal.proposedDailyBudgetCents) {
@@ -1161,7 +1150,7 @@ export class RollbackAdChangeDecision extends Domain.Decision(RollbackAdChange, 
         return yield* new ProposalNotVerified();
       }
 
-      const connectedAccount = yield* requireWritableAccount(account.state, actor, cmd.workspaceId);
+      const connectedAccount = yield* requireWritableAccount(account.state, cmd.workspaceId);
       const budgets = committedBudgetsOf(connectedAccount);
       const commitmentRef = commitmentRefOf(existingProposal);
       const budgetRef = budgetRefOf(existingProposal);

@@ -55,7 +55,7 @@ export const BillingSyncLive = BillingSync.toLayer(
                   )
                 : Effect.void;
 
-            // The final invoice needs the saved card, so cards are detached last.
+            // Stripe stops collecting once the subscription ends, so cards are detached last.
             yield* cancelEffect;
             yield* detachEffect;
           }),

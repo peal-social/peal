@@ -95,12 +95,13 @@ const runOnPlan = async (tier: PlanTier) => {
   return { outcomes, written };
 };
 
-test("an approved change and a rollback don't run once the plan lost ad changes", async () => {
-  expect(await runOnPlan("free")).toEqual({ outcomes: [false, false], written: [] });
-  expect(await runOnPlan("pro")).toEqual({
-    outcomes: [true, true],
-    written: ["apply", "rollback"],
-  });
+test("an approved change and a rollback run on every plan", async () => {
+  for (const tier of ["free", "pro", "agency", "scale"] as const) {
+    expect(await runOnPlan(tier)).toEqual({
+      outcomes: [true, true],
+      written: ["apply", "rollback"],
+    });
+  }
 });
 
 test("a pause that may have run before doesn't take its own status for the previous one", async () => {

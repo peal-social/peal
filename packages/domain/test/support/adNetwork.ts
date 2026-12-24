@@ -42,11 +42,9 @@ export const adAccountId = AdAccountId.make("ad_acct_1");
 
 const paidPlan: MemberEntitlements = {
   activeSocialAccountCount: 0,
-  adsWriteApprovalEnabled: true,
-  clientConnectLinksIncluded: true,
   maxSocialAccounts: null,
 };
-const freePlan: MemberEntitlements = { ...paidPlan, adsWriteApprovalEnabled: false };
+const freePlan: MemberEntitlements = { ...paidPlan, maxSocialAccounts: 3 };
 
 /** A whole month is left for an owner's decision, unless a test says otherwise. */
 export const owner = humanMember(workspaceId, ownerId, "owner", true, {

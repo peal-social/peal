@@ -888,21 +888,7 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
         : [];
     }),
     ConfigureAdAccountWrites: Effect.fn(function* (state, cmd) {
-      const actor = yield* requireHumanOwner(
-        cmd.workspaceId,
-        "configure ad write approvals and spend caps",
-      );
-
-      if (
-        cmd.enableWrites &&
-        actor._tag === "Member" &&
-        actor.entitlements !== undefined &&
-        !actor.entitlements.adsWriteApprovalEnabled
-      ) {
-        return yield* new Forbidden({
-          reason: "Ad write approvals require the Pro plan or higher (or self-hosted mode).",
-        });
-      }
+      yield* requireHumanOwner(cmd.workspaceId, "configure ad write approvals and spend caps");
 
       if (state._tag !== "Connected" || state.workspaceId !== cmd.workspaceId) {
         return yield* new AdAccountNotFound();

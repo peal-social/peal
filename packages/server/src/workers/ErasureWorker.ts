@@ -1,4 +1,3 @@
-import type { StripeOpError } from "@distilled.cloud/stripe";
 import * as StripeCredentials from "@distilled.cloud/stripe/Credentials";
 import {
   CreatePaymentMethodDetach,
@@ -17,15 +16,10 @@ import type * as SqlError from "effect/sql/SqlError";
 import { PealBetterAuth } from "../auth/EnterpriseAuth.ts";
 import { closeLatestCheckout } from "../billing/StripeCheckout.ts";
 import { undoExtraStripeSubscription } from "../billing/StripeRefund.ts";
-import type {
-  EndedStripeSubscription,
-  StripeSettlementUnfinished,
-} from "../billing/StripeSettlement.ts";
 import {
   cancelStripeSubscriptionNow,
-  findStripeSubscriptionToSettle,
+  findLiveStripeSubscription,
   isStripeAlreadyGoneError,
-  settleStripeBalance,
 } from "../billing/StripeSettlement.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import type { OperationalStoreError } from "../db/OperationalStore.ts";
@@ -78,8 +72,8 @@ export interface ErasureRunSummary {
 }
 
 /**
- * Ends the subscription, collects what the workspace still owes, then detaches its cards, in that
- * order. On the last attempt a settlement Stripe keeps failing is given up, so money owed to Peal
+ * Ends the subscription, then detaches its cards, without a charge. A subscription the billing row
+ * does not name is looked up. On the last attempt a lookup Stripe keeps failing is given up, so it
  * never outweighs the right to erasure.
  */
 const cancelWorkspaceStripeBilling = (
@@ -110,22 +104,6 @@ const cancelWorkspaceStripeBilling = (
     const client = maybePublicHttp.value.client;
 
     const customerId = billing.stripeCustomerId ?? "";
-    const giveUpOnLastAttempt = (err: StripeOpError | StripeSettlementUnfinished) =>
-      isLastAttempt
-        ? warnWorkerFailure({
-            entityId: workspaceId,
-            errorTag: err._tag,
-            message: "Erasing the workspace without its final Stripe settlement",
-            operation: "settle_stripe_balance",
-            reason: String(err),
-            worker: "erasure",
-            workspaceId,
-          })
-        : Effect.fail(
-            new ErasureDeliveryFailed({
-              reason: `Stripe final settlement failed: ${String(err)}`,
-            }),
-          );
 
     // An open Checkout page can still be paid after the workspace is gone, and a payment made just
     // before the deletion may not have reached the billing row yet.
@@ -147,8 +125,7 @@ const cancelWorkspaceStripeBilling = (
       ),
     );
 
-    // Ending the subscription makes Stripe send a webhook that clears it from the billing row, so a
-    // retry finds it through the customer.
+    // The webhook that names a new subscription can be behind, so look it up through the customer.
     const findSubscription = Effect.gen(function* () {
       if (billing.stripeSubscriptionId !== null && billing.stripeSubscriptionId.length > 0) {
         return billing.stripeSubscriptionId;
@@ -157,10 +134,26 @@ const cancelWorkspaceStripeBilling = (
         return null;
       }
 
-      return yield* findStripeSubscriptionToSettle(customerId).pipe(
+      return yield* findLiveStripeSubscription(customerId).pipe(
         Effect.provide(creds),
         Effect.provideService(HttpClient.HttpClient, client),
-        Effect.catch((err) => giveUpOnLastAttempt(err).pipe(Effect.as(null))),
+        Effect.catch((err) =>
+          isLastAttempt
+            ? warnWorkerFailure({
+                entityId: workspaceId,
+                errorTag: err._tag,
+                message: "Erasing the workspace without looking up its Stripe subscription",
+                operation: "find_stripe_subscription",
+                reason: String(err),
+                worker: "erasure",
+                workspaceId,
+              }).pipe(Effect.as(null))
+            : Effect.fail(
+                new ErasureDeliveryFailed({
+                  reason: `Stripe subscription lookup failed: ${String(err)}`,
+                }),
+              ),
+        ),
       );
     });
 
@@ -175,19 +168,6 @@ const cancelWorkspaceStripeBilling = (
                   reason: `Stripe subscription cancellation failed for ${id}: ${String(err)}`,
                 }),
             ),
-          )
-        : Effect.succeed(null);
-
-    const settle = (ended: EndedStripeSubscription | null) =>
-      customerId.length > 0
-        ? settleStripeBalance({
-            customerId,
-            endedSubscription: ended,
-            workspaceId,
-          }).pipe(
-            Effect.provide(creds),
-            Effect.provideService(HttpClient.HttpClient, client),
-            Effect.catch(giveUpOnLastAttempt),
           )
         : Effect.void;
 
@@ -232,8 +212,7 @@ const cancelWorkspaceStripeBilling = (
 
     yield* closeCheckout;
     const subscriptionId = yield* findSubscription;
-    const endedSubscription = yield* endSubscription(subscriptionId);
-    yield* settle(endedSubscription);
+    yield* endSubscription(subscriptionId);
     yield* detachMethods;
   });
 
@@ -593,7 +572,7 @@ const executeWorkspaceCascade = (input: {
 /**
  * Full GDPR cascade erasure across:
  * 1. Snapshot all workspace member user IDs BEFORE deleting operational rows
- * 2. Active Stripe subscription cancellation, final settlement, then payment method detachment
+ * 2. Active Stripe subscription cancellation, then payment method detachment
  * 3. S3/R2 workspace media prefix deletion (`workspaces/${workspaceId}/`)
  * 4. Better Auth workspace SSO providers, directory (SCIM) data & OAuth 2.1 clients/tokens
  * 5. `alchemy_domain_objects` workspace event/snapshot rows (when Postgres SqlClient is active)

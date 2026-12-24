@@ -21,8 +21,6 @@ export type Credential = typeof Credential.Type;
 /** Server-resolved workspace plan entitlements attached authoritatively by `Session` middleware. */
 export const MemberEntitlements = Schema.Struct({
   activeSocialAccountCount: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
-  adsWriteApprovalEnabled: Schema.Boolean,
-  clientConnectLinksIncluded: Schema.Boolean,
   maxSocialAccounts: Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
 });
 export type MemberEntitlements = typeof MemberEntitlements.Type;

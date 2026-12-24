@@ -181,7 +181,6 @@ const seedFullWorkspace = (suffix: string, sys: Headers.Headers) =>
     const strong = { consistency: "strong", headers: sys } as const;
 
     yield* createWorkspace(workspaceId, sys);
-    // Approving an ad change needs a plan with ad writes.
     yield* (yield* OperationalStore).upsertWorkspaceBilling({
       billingEnabled: true,
       byoXAppConfigured: false,

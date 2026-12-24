@@ -1466,12 +1466,8 @@ const buildPlansRegion = (): string => {
         formatLimit(plan.includedMonthlyStandardXPosts)
       ),
       row("See ad results", () => "Yes"),
-      row("Change ads from Peal", (plan) =>
-        yesNo(plan.adsWriteApprovalEnabled)
-      ),
-      row("Client connect links", (plan) =>
-        yesNo(plan.clientConnectLinksIncluded)
-      ),
+      row("Change ads from Peal", () => "Yes"),
+      row("Client connect links", () => "Yes"),
       row("API, CLI, and MCP server", (plan) => yesNo(plan.mcpAndApiIncluded)),
       row("Teammates", () => "Unlimited"),
     ]

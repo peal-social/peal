@@ -66,7 +66,6 @@ describe("Billing model", () => {
 
           return (
             view.tier === "free" &&
-            !limits.adsWriteApprovalEnabled &&
             limits.maxSocialAccounts === 3 &&
             limits.monthlyPriceUsdCents === 0
           );
@@ -108,7 +107,6 @@ describe("Billing model", () => {
 
           return (
             view.tier === "pro" &&
-            limits.adsWriteApprovalEnabled &&
             limits.maxSocialAccounts === 10 &&
             limits.monthlyPriceUsdCents === 2900
           );
@@ -277,8 +275,6 @@ describe("Billing model", () => {
 
         return (
           view.tier === "selfHosted" &&
-          limits.adsWriteApprovalEnabled &&
-          limits.clientConnectLinksIncluded &&
           limits.maxSocialAccounts === null &&
           limits.monthlyPriceUsdCents === 0 &&
           limits.unlimitedWeeklyReviewLinks

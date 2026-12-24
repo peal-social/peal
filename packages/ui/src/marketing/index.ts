@@ -88,7 +88,7 @@ const tierCopy: Readonly<
     badge: "For client work",
     ctaHref: "https://app.peal.social/onboarding/welcome?plan=agency",
     ctaLabel: `Start Agency (${formatUsdCents(planRateCard.agency.monthlyPriceUsdCents)}/mo)`,
-    description: `${String(planRateCard.agency.maxSocialAccounts ?? 0)} social accounts, and links your clients use to connect their own.`,
+    description: `${String(planRateCard.agency.maxSocialAccounts ?? 0)} social accounts and ${formatInteger(planRateCard.agency.includedMonthlyStandardXPosts ?? 0)} X posts a month, with every feature.`,
     featured: true,
     name: "Agency",
     shortBadgeLabel: "AGENCIES",
@@ -98,7 +98,7 @@ const tierCopy: Readonly<
     badge: "No card needed",
     ctaHref: "https://app.peal.social/onboarding/welcome",
     ctaLabel: "Start free",
-    description: `Schedule to ${String(allSocialPlatforms.length - 1)} networks, plus X with your own X app. The API, the MCP server, and ad results are included.`,
+    description: `Schedule to ${String(allSocialPlatforms.length - 1)} networks, plus X with your own X app. Every feature is included.`,
     featured: false,
     name: "Free",
     shortBadgeLabel: null,
@@ -108,7 +108,7 @@ const tierCopy: Readonly<
     badge: "For one brand",
     ctaHref: "https://app.peal.social/onboarding/welcome?plan=pro",
     ctaLabel: `Start Pro (${formatUsdCents(planRateCard.pro.monthlyPriceUsdCents)}/mo)`,
-    description: `${String(planRateCard.pro.maxSocialAccounts ?? 0)} social accounts, ad changes with owner approval, and ${formatInteger(planRateCard.pro.includedMonthlyStandardXPosts ?? 0)} X posts a month.`,
+    description: `${String(planRateCard.pro.maxSocialAccounts ?? 0)} social accounts and ${formatInteger(planRateCard.pro.includedMonthlyStandardXPosts ?? 0)} X posts a month, with every feature.`,
     featured: false,
     name: "Pro",
     shortBadgeLabel: null,
@@ -118,7 +118,7 @@ const tierCopy: Readonly<
     badge: "For many brands",
     ctaHref: "https://app.peal.social/onboarding/welcome?plan=scale",
     ctaLabel: `Start Scale (${formatUsdCents(planRateCard.scale.monthlyPriceUsdCents)}/mo)`,
-    description: `${String(scaleAccountPricing.includedSocialAccounts)} social accounts, then ${formatUsdCents(scaleAccountPricing.extraSocialAccountUsdCents)} a month for each one more, ${formatInteger(planRateCard.scale.includedMonthlyStandardXPosts ?? 0)} X posts a month, and links your clients use to connect their own.`,
+    description: `${String(scaleAccountPricing.includedSocialAccounts)} social accounts, then ${formatUsdCents(scaleAccountPricing.extraSocialAccountUsdCents)} a month for each one more, and ${formatInteger(planRateCard.scale.includedMonthlyStandardXPosts ?? 0)} X posts a month, with every feature.`,
     featured: false,
     name: "Scale",
     shortBadgeLabel: null,
@@ -178,21 +178,9 @@ export const marketingPricingCards: readonly MarketingPricingCard[] = orderedTie
   highlightItems.push(
     { icon: "circleCheck", text: "Client review links" },
     { icon: "barChart3", text: "Meta and Google Ads results" },
+    { icon: "shieldCheck", text: "Ad changes with owner approval and rollback" },
+    { icon: "link2", text: "Links for clients to connect their accounts" },
   );
-
-  if (ent.adsWriteApprovalEnabled) {
-    highlightItems.push({
-      icon: "shieldCheck",
-      text: "Ad changes with owner approval and rollback",
-    });
-  }
-
-  if (ent.clientConnectLinksIncluded) {
-    highlightItems.push({
-      icon: "link2",
-      text: "Links for clients to connect their accounts",
-    });
-  }
 
   return {
     annualBillingSupported: false,

@@ -13,11 +13,7 @@ import type * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import { ServerConfig } from "../config/ServerConfig.ts";
-import {
-  cancelStripeSubscriptionNow,
-  isStripeAlreadyGoneError,
-  settleStripeBalance,
-} from "./StripeSettlement.ts";
+import { cancelStripeSubscriptionNow, isStripeAlreadyGoneError } from "./StripeSettlement.ts";
 
 const isStripeInvalidRequestOrBadRequestError = (error: StripeOpError): boolean =>
   error._tag === "InvalidRequestError" || error._tag === "BadRequest";
@@ -25,7 +21,7 @@ const isStripeInvalidRequestOrBadRequestError = (error: StripeOpError): boolean 
 /**
  * Live domain `PaymentProvider` backed by `@distilled.cloud/stripe/stripe` over Effect `HttpClient`.
  * Implements 1-click self-serve cancel (immediate or at period end) and payment-method detachment.
- * Ending a subscription immediately and detaching cards first collect what the customer still owes.
+ * Neither ending a subscription immediately nor detaching cards charges anything.
  */
 export const StripePaymentProviderLive = PaymentProvider.toLayer(
   Effect.gen(function* () {
@@ -61,15 +57,6 @@ export const StripePaymentProviderLive = PaymentProvider.toLayer(
         const creds = yield* requireStripeLayer();
         if (args.cancelImmediately) {
           yield* cancelStripeSubscriptionNow(args.stripeSubscriptionId).pipe(
-            Effect.flatMap((ended) =>
-              ended === null || ended.customerId === null
-                ? Effect.void
-                : settleStripeBalance({
-                    customerId: ended.customerId,
-                    endedSubscription: ended,
-                    workspaceId: args.workspaceId,
-                  }),
-            ),
             Effect.provide(creds),
             Effect.provideService(HttpClient.HttpClient, httpClient),
             Effect.mapError((err) => new PaymentSyncFailed({ reason: String(err) })),
@@ -110,16 +97,6 @@ export const StripePaymentProviderLive = PaymentProvider.toLayer(
         }
 
         const creds = yield* requireStripeLayer();
-        // Once the card is gone nothing can collect what is still due, such as extra Scale accounts.
-        yield* settleStripeBalance({
-          customerId: args.stripeCustomerId,
-          endedSubscription: null,
-          workspaceId: args.workspaceId,
-        }).pipe(
-          Effect.provide(creds),
-          Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.mapError((err) => new PaymentSyncFailed({ reason: String(err) })),
-        );
         const listed = yield* GetCustomerPaymentMethods({
           customer: args.stripeCustomerId,
           limit: 100,

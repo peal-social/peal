@@ -36,8 +36,7 @@ export const buildHeaderActions = (
     model.route._tag === "PublishPost";
   const onOverview = isOverviewRoute(model.route);
   const reviewCount = workspace.posts.filter((post) => post.status === "inReview").length;
-  const showShareReviewAction =
-    reviewCount > 0 || workspace.planTier === "agency" || model.onboardingRole === "agency";
+  const showShareReviewAction = reviewCount > 0 || model.onboardingRole === "agency";
 
   return [
     onOverview &&

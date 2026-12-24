@@ -24,10 +24,6 @@ export const WorkspaceEntitlementsViewState = Schema.Struct({
 
 export class WorkspaceEntitlements extends Domain.View("WorkspaceEntitlements", {
   computed: {
-    adsWriteApprovalEnabled: (view) =>
-      entitlementsFor(view.tier, view.billingEnabled).adsWriteApprovalEnabled,
-    clientConnectLinksIncluded: (view) =>
-      entitlementsFor(view.tier, view.billingEnabled).clientConnectLinksIncluded,
     extraSocialAccountUsdCents: (view) =>
       entitlementsFor(view.tier, view.billingEnabled).extraSocialAccountUsdCents,
     includedSocialAccounts: (view) =>
