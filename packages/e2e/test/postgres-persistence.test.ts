@@ -2846,9 +2846,13 @@ describePostgres(
 
               expect(v1Cleared).toBe(true);
 
-              const v1After = yield* peal.WorkspaceAnalytics.get(wsV1, {
-                headers: sysHeaders,
-              });
+              // The list follows the sweep by itself, a moment later.
+              const v1After = yield* waitForWorkspaceAnalytics(
+                peal,
+                wsV1,
+                sysHeaders,
+                (posts) => posts[v1Key] === undefined
+              );
 
               expect(v1After?.organicPosts[v1Key]).toBeUndefined();
 
@@ -2927,9 +2931,12 @@ describePostgres(
 
               expect(retryCleared).toBe(true);
 
-              const retryAfter = yield* peal.WorkspaceAnalytics.get(wsRetry, {
-                headers: sysHeaders,
-              });
+              const retryAfter = yield* waitForWorkspaceAnalytics(
+                peal,
+                wsRetry,
+                sysHeaders,
+                (posts) => posts[retryKey] === undefined
+              );
 
               expect(retryAfter?.organicPosts[retryKey]).toBeUndefined();
 
@@ -3102,14 +3109,20 @@ describePostgres(
                   AND starts_with(key, 'rw:')
               `;
 
-              const revisedBeforePrune = yield* sql<{ readonly cnt: number }>`
-                SELECT count(*)::int AS cnt FROM alchemy_domain_objects
-                WHERE object = ${`Peal.WorkspaceAnalyticsViewV1/${wsCross}`}
-                  AND starts_with(key, 'revised:')
-              `;
+              // The view hears of the rewrite by itself, a moment later.
+              const revisedBeforePrune = yield* waitForSqlCondition(
+                Effect.map(
+                  sql<{ readonly cnt: number }>`
+                    SELECT count(*)::int AS cnt FROM alchemy_domain_objects
+                    WHERE object = ${`Peal.WorkspaceAnalyticsViewV1/${wsCross}`}
+                      AND starts_with(key, 'revised:')
+                  `,
+                  (rows) => (rows[0]?.cnt ?? 0) >= 1
+                )
+              );
 
               expect(rwBeforePrune[0]?.cnt ?? 0).toBeGreaterThanOrEqual(3);
-              expect(revisedBeforePrune[0]?.cnt ?? 0).toBeGreaterThanOrEqual(1);
+              expect(revisedBeforePrune).toBe(true);
 
               // Backdate completed rw: and settled revised: rows past DOMAIN_REWRITE_RETENTION_MS
               const expiredAt =

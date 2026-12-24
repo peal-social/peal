@@ -1,10 +1,12 @@
 import {
+  CompactPostMetricSnapshot,
   ForgetOrganicPostMetrics,
   PealApi,
   PostMetricKey,
   PostMetricSnapshot,
   PruneExpiredOrganicPostMetrics,
   PurgePostMetricSnapshot,
+  UnlistPurgedPostMetrics,
 } from "@peal/domain";
 import { WorkspaceId } from "@peal/shared/Ids";
 import * as DateTime from "effect/DateTime";
@@ -21,6 +23,7 @@ import { ANALYTICS_RETENTION_DAYS, SHORT_ANALYTICS_RETENTION_DAYS } from "../db/
 import { listPostgresWorkspaceAnalyticsIds } from "../runtime/PostgresClusterRuntime.ts";
 import type { PealWorkerName } from "./WorkerMetrics.ts";
 import {
+  catchAndWarnWorkerFailure,
   formatTaggedError,
   isolateWorkerItemDefect,
   orElseWarnWorkerFailure,
@@ -55,12 +58,20 @@ const parseAccountIdFromMetricKey = (rawMetricKey: string): string | undefined =
 };
 
 /**
+ * How many posts of one account the analytics views list. A sync reads the latest ones, and the
+ * rest only wait for their age limit, so those whose numbers changed longest ago leave first.
+ */
+export const maxListedPostsPerAccount = 100;
+
+/**
  * Purges a single organic post metric entry from the domain log and `WorkspaceAnalytics`
  * without resetting the stream's monotonic version counter.
  *
  * When `PostMetricSnapshot` is available, `PurgePostMetricSnapshot` (`delete: true`) runs
  * FIRST so that any failure or process crash leaves the entry discoverable in
  * `WorkspaceAnalytics` for retry on the next sweep (never returning `true` when purge fails).
+ * `UnlistPurgedPostMetrics` then takes the entry out of the views, and the compaction removes the
+ * event that says so, which names the post.
  * When `PostMetricSnapshot` is absent (client-only harnesses), falls back to
  * `ForgetOrganicPostMetrics`.
  */
@@ -92,19 +103,21 @@ export const forgetAndPurgeOrganicPostMetric = (input: {
 
         return false;
       }
-
-      return true;
     }
 
-    const forgot = yield* input.peal
-      .ForgetOrganicPostMetrics(
-        new ForgetOrganicPostMetrics({
-          metricKey: input.metricKey,
-          workspaceId: input.workspaceId,
-        }),
-        { headers: input.headers },
-      )
-      .pipe(Effect.result);
+    const { metricKey, workspaceId } = input;
+    const options = { headers: input.headers };
+    const forgot = yield* (
+      Option.isSome(input.maybeSnapshots)
+        ? input.peal.UnlistPurgedPostMetrics(
+            new UnlistPurgedPostMetrics({ metricKey, workspaceId }),
+            options,
+          )
+        : input.peal.ForgetOrganicPostMetrics(
+            new ForgetOrganicPostMetrics({ metricKey, workspaceId }),
+            options,
+          )
+    ).pipe(Effect.result);
 
     if (Result.isFailure(forgot)) {
       const formatted = formatTaggedError(forgot.failure);
@@ -121,6 +134,18 @@ export const forgetAndPurgeOrganicPostMetric = (input: {
       return false;
     }
 
+    if (Option.isSome(input.maybeSnapshots)) {
+      yield* input.maybeSnapshots.value.compact(metricKey, CompactPostMetricSnapshot).pipe(
+        catchAndWarnWorkerFailure({
+          entityId: metricKey,
+          message: "Failed to compact a purged PostMetricSnapshot in domain log",
+          operation: "compact_post_metric_snapshot",
+          worker: input.worker,
+          workspaceId,
+        }),
+      );
+    }
+
     return true;
   }).pipe(
     isolateWorkerItemDefect({
@@ -135,8 +160,7 @@ export const forgetAndPurgeOrganicPostMetric = (input: {
 
 /**
  * Trims historical `OrganicPostMetricsRecorded` events older than `cutoffMs` on an active
- * `PostMetricSnapshot` (and their `in:` / `entry:` rows on `WorkspaceAnalytics`) while
- * keeping newer events and current counts intact.
+ * `PostMetricSnapshot` while keeping newer events and current counts intact.
  */
 export const pruneAgedActiveOrganicPostEvents = (input: {
   readonly cutoffMs: number;
@@ -381,6 +405,27 @@ const shouldForgetOrganicMetric = (input: {
   return input.syncedAtMs !== undefined && input.syncedAtMs < input.retentionCutoffMs;
 };
 
+/** The posts past the number one account can have in the lists, the ones that changed last kept. */
+const metricKeysOverLimit = (
+  entries: readonly (readonly [string, OrganicEntryShape])[],
+): ReadonlySet<string> => {
+  const byAccount = Map.groupBy(
+    entries,
+    ([metricKey, entry]) => entry.socialAccountId ?? parseAccountIdFromMetricKey(metricKey),
+  );
+  const syncedAtMs = ([, { syncedAt }]: readonly [string, OrganicEntryShape]): number =>
+    syncedAt === undefined ? 0 : DateTime.toEpochMillis(syncedAt);
+
+  return new Set(
+    [...byAccount.values()].flatMap((posts) =>
+      posts
+        .toSorted((left, right) => syncedAtMs(right) - syncedAtMs(left))
+        .slice(maxListedPostsPerAccount)
+        .map(([metricKey]) => metricKey),
+    ),
+  );
+};
+
 const loadWorkspaceRetentionContext = (input: {
   readonly headers: Headers.Headers;
   readonly peal: (typeof PealApi.Client)["Service"];
@@ -478,6 +523,7 @@ const pruneWorkspaceDomainOrganicMetrics = (input: {
 
     let forgotten = 0;
     let eventsTrimmed = 0;
+    const overLimit = metricKeysOverLimit(context.entries);
 
     for (const [rawMetricKey, entry] of context.entries) {
       const decodedKey = decodePostMetricKeyOption(rawMetricKey);
@@ -500,14 +546,16 @@ const pruneWorkspaceDomainOrganicMetrics = (input: {
         input.defaultCutoffMs,
       );
 
-      const shouldForget = shouldForgetOrganicMetric({
-        connections: context.connections,
-        platform: entry.platform,
-        retentionCutoffMs,
-        socialAccountId: meta.socialAccountId,
-        syncedAtMs: meta.syncedAtMs,
-        tokensByAccountId: context.tokensByAccountId,
-      });
+      const shouldForget =
+        overLimit.has(rawMetricKey) ||
+        shouldForgetOrganicMetric({
+          connections: context.connections,
+          platform: entry.platform,
+          retentionCutoffMs,
+          socialAccountId: meta.socialAccountId,
+          syncedAtMs: meta.syncedAtMs,
+          tokensByAccountId: context.tokensByAccountId,
+        });
 
       if (shouldForget) {
         const purged = yield* forgetAndPurgeOrganicPostMetric({
@@ -547,6 +595,7 @@ const pruneWorkspaceDomainOrganicMetrics = (input: {
  * - Purges YouTube and X posts older than 29 days (`SHORT_ANALYTICS_RETENTION_DAYS`)
  * - Purges all other platforms' posts older than 90 days (`ANALYTICS_RETENTION_DAYS`)
  * - Purges posts for disconnected social accounts and opted-out X accounts
+ * - Purges the posts of an account past `maxListedPostsPerAccount`
  * - Trims aged historical `OrganicPostMetricsRecorded` events (>29d / >90d) on active posts
  *   while preserving current counts and monotonic stream version counters.
  */

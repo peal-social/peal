@@ -309,6 +309,7 @@ const statusForRpcTag = (tag: string | undefined): number => {
     tag === "Conflict" ||
     tag === "PostContentChanged" ||
     tag === "WorkspaceNotActive" ||
+    tag === "WorkspaceListFull" ||
     tag === "WorkspacePostsFull" ||
     tag.endsWith("AlreadyExists")
   ) {

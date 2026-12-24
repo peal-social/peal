@@ -1,6 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import { AdPerformanceRow } from "@peal/shared/Ads";
-import { PostId, SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
+import { AdAccountId, AdCampaignId, PostId, SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
 import { SocialPlatform, maxPlatformPostIdLength } from "@peal/shared/Platforms";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -93,6 +93,20 @@ export class ForgetOrganicPostMetrics extends Domain.Command("ForgetOrganicPostM
   rejects: [Forbidden],
 }) {}
 
+/**
+ * Takes a post out of the lists once `PurgePostMetricSnapshot` removed its history. The purge alone
+ * leaves it there: the lists keep no log of what they were told, so they cannot be told less.
+ */
+export class UnlistPurgedPostMetrics extends Domain.Command("UnlistPurgedPostMetrics", {
+  events: [OrganicPostMetricsForgotten],
+  input: {
+    metricKey: PostMetricKey,
+    workspaceId: WorkspaceId,
+  },
+  middleware: [Session],
+  rejects: [Forbidden],
+}) {}
+
 export const PostMetricSnapshotState = Schema.Union([
   Schema.TaggedStruct("Absent", {}),
   Schema.TaggedStruct("Recorded", {
@@ -119,7 +133,7 @@ export const PostMetricSnapshotState = Schema.Union([
  * recent native posts on connected accounts (`source: "native"`), giving Day-1 analytics.
  */
 export class PostMetricSnapshot extends Domain.Aggregate("PostMetricSnapshot", {
-  commands: [RecordOrganicPostMetrics, ForgetOrganicPostMetrics],
+  commands: [RecordOrganicPostMetrics, ForgetOrganicPostMetrics, UnlistPurgedPostMetrics],
   decide: {
     ForgetOrganicPostMetrics: Effect.fn(function* (state, cmd) {
       yield* requireSystem("forget expired or revoked organic post metrics");
@@ -189,6 +203,19 @@ export class PostMetricSnapshot extends Domain.Aggregate("PostMetricSnapshot", {
         }),
       ];
     }),
+    UnlistPurgedPostMetrics: Effect.fn(function* (state, cmd) {
+      yield* requireSystem("take a purged post out of the lists");
+
+      // Recorded again since the purge: it stays listed, so that the next sweep finds it.
+      return state._tag === "Recorded"
+        ? []
+        : [
+            new OrganicPostMetricsForgotten({
+              metricKey: cmd.metricKey,
+              workspaceId: cmd.workspaceId,
+            }),
+          ];
+    }),
   },
   evolve: {
     OrganicPostMetricsForgotten: () => ({ _tag: "Absent" as const }),
@@ -256,8 +283,11 @@ export const CompactPostMetricSnapshotLive = CompactPostMetricSnapshot.toLayer(
 );
 
 /**
- * Permanently removes a `PostMetricSnapshot` instance's event log and recalls its
- * historical input rows from `WorkspaceAnalytics` without resetting its stream version.
+ * Permanently removes a `PostMetricSnapshot` instance's event log without resetting its stream
+ * version. `UnlistPurgedPostMetrics` then takes the post out of the views.
+ *
+ * The PostgreSQL runtime keeps no log of what the analytics views were told, so a rewrite of
+ * `PostMetricSnapshot` or `AdCampaignSnapshot` may only remove events, never change them.
  */
 export class PurgePostMetricSnapshot extends Domain.Rewrite("PurgePostMetricSnapshot", {
   delete: true,
@@ -266,8 +296,7 @@ export class PurgePostMetricSnapshot extends Domain.Rewrite("PurgePostMetricSnap
 
 /**
  * Drops historical `OrganicPostMetricsRecorded` events older than `cutoff` on active
- * `PostMetricSnapshot` instances and removes their corresponding `in:` / `entry:` rows
- * from `WorkspaceAnalytics` while preserving newer events and current counts.
+ * `PostMetricSnapshot` instances while preserving newer events and current counts.
  */
 export class PruneExpiredOrganicPostMetrics extends Domain.Rewrite(
   "PruneExpiredOrganicPostMetrics",
@@ -300,6 +329,24 @@ export class RecordPaidCampaignSnapshot extends Domain.Command("RecordPaidCampai
   rejects: [Forbidden],
 }) {}
 
+export class PaidCampaignSnapshotForgotten extends Domain.Event("PaidCampaignSnapshotForgotten", {
+  adAccountId: AdAccountId,
+  campaignId: AdCampaignId,
+  workspaceId: WorkspaceId,
+}) {}
+
+/** Takes a campaign out of `WorkspaceAnalytics` once `PurgeAdCampaignSnapshot` removed its history. */
+export class UnlistPurgedAdCampaign extends Domain.Command("UnlistPurgedAdCampaign", {
+  events: [PaidCampaignSnapshotForgotten],
+  input: {
+    adAccountId: AdAccountId,
+    campaignId: AdCampaignId,
+    workspaceId: WorkspaceId,
+  },
+  middleware: [Session],
+  rejects: [Forbidden],
+}) {}
+
 export const AdCampaignSnapshotState = Schema.Union([
   Schema.TaggedStruct("Absent", {}),
   Schema.TaggedStruct("Recorded", {
@@ -311,7 +358,7 @@ export const AdCampaignSnapshotState = Schema.Union([
 
 /** Synced paid Meta & Google Ads metrics kept strictly separate from organic metrics. */
 export class AdCampaignSnapshot extends Domain.Aggregate("AdCampaignSnapshot", {
-  commands: [RecordPaidCampaignSnapshot],
+  commands: [RecordPaidCampaignSnapshot, UnlistPurgedAdCampaign],
   decide: {
     RecordPaidCampaignSnapshot: Effect.fn(function* (state, cmd) {
       yield* requireSystem("record synced paid campaign metrics");
@@ -347,8 +394,23 @@ export class AdCampaignSnapshot extends Domain.Aggregate("AdCampaignSnapshot", {
         }),
       ];
     }),
+    UnlistPurgedAdCampaign: Effect.fn(function* (state, cmd) {
+      yield* requireSystem("take a purged ad campaign out of the lists");
+
+      // Recorded again since the purge: it stays listed, so that the next sweep finds it.
+      return state._tag === "Recorded"
+        ? []
+        : [
+            new PaidCampaignSnapshotForgotten({
+              adAccountId: cmd.adAccountId,
+              campaignId: cmd.campaignId,
+              workspaceId: cmd.workspaceId,
+            }),
+          ];
+    }),
   },
   evolve: {
+    PaidCampaignSnapshotForgotten: () => ({ _tag: "Absent" as const }),
     PaidCampaignSnapshotRecorded: (_, event) => ({
       _tag: "Recorded" as const,
       row: event.row,
@@ -358,11 +420,15 @@ export class AdCampaignSnapshot extends Domain.Aggregate("AdCampaignSnapshot", {
   },
   id: AdCampaignKey,
   initial: { _tag: "Absent" },
-  keyOf: (cmd) => adCampaignSnapshotKey(cmd.workspaceId, cmd.row.adAccountId, cmd.row.campaignId),
+  keyOf: (cmd) => {
+    const { adAccountId, campaignId } = cmd._tag === "UnlistPurgedAdCampaign" ? cmd : cmd.row;
+
+    return adCampaignSnapshotKey(cmd.workspaceId, adAccountId, campaignId);
+  },
   state: AdCampaignSnapshotState,
 }) {}
 
-/** Removes one ad campaign's stored results, and its row in `WorkspaceAnalytics.paidCampaigns`. */
+/** Removes one ad campaign's stored results. `UnlistPurgedAdCampaign` then removes its row. */
 export class PurgeAdCampaignSnapshot extends Domain.Rewrite("PurgeAdCampaignSnapshot", {
   delete: true,
   of: AdCampaignSnapshot,
@@ -446,6 +512,13 @@ export class WorkspaceAnalytics extends Domain.View("WorkspaceAnalytics", {
         [event.metricKey]: toOrganicSummaryRow(event),
       },
     }),
+    PaidCampaignSnapshotForgotten: (view, event) => ({
+      ...view,
+      paidCampaigns: Record.remove(
+        view.paidCampaigns,
+        workspacePaidCampaignKey(event.adAccountId, event.campaignId),
+      ),
+    }),
     PaidCampaignSnapshotRecorded: (view, event) => ({
       ...view,
       paidCampaigns: {
@@ -460,6 +533,7 @@ export class WorkspaceAnalytics extends Domain.View("WorkspaceAnalytics", {
   keyOf: {
     OrganicPostMetricsForgotten: ({ event }) => event.workspaceId,
     OrganicPostMetricsRecorded: ({ event }) => event.workspaceId,
+    PaidCampaignSnapshotForgotten: ({ event }) => event.workspaceId,
     PaidCampaignSnapshotRecorded: ({ event }) => event.workspaceId,
   },
   middleware: [Session],

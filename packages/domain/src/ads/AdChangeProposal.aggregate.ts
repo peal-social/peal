@@ -26,6 +26,7 @@ import {
 } from "../shared/Authorization.ts";
 import { Forbidden, HumanSessionRequired } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
+import { WorkspaceListFull } from "../shared/WorkspaceListLimits.ts";
 import {
   AdAccount,
   AdAccountCommittedSpendUpdated,
@@ -227,7 +228,7 @@ export class ProposeAdChange extends Domain.Command("ProposeAdChange", {
     workspaceId: WorkspaceId,
   },
   middleware: [Session],
-  rejects: [Forbidden, ProposalAlreadyExists],
+  rejects: [Forbidden, ProposalAlreadyExists, WorkspaceListFull],
   reply: { proposalId: AdChangeProposalId },
 }) {}
 

@@ -6,6 +6,7 @@ import * as Schema from "effect/Schema";
 import { Forbidden, HumanSessionRequired } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
 import { ShareLinkExpiryOutOfRange, ShareLinkIssuer } from "../shared/ShareLink.ts";
+import { WorkspaceListFull } from "../shared/WorkspaceListLimits.ts";
 
 export const ConnectLinkLabel = Schema.NonEmptyString.check(Schema.isMaxLength(120));
 export const ConnectTokenDigest = Schema.Redacted(
@@ -56,7 +57,13 @@ export class CreateConnectLink extends Domain.Command("CreateConnectLink", {
     workspaceId: WorkspaceId,
   },
   middleware: [Session, ShareLinkIssuer],
-  rejects: [Forbidden, HumanSessionRequired, ConnectLinkAlreadyExists, ShareLinkExpiryOutOfRange],
+  rejects: [
+    Forbidden,
+    HumanSessionRequired,
+    ConnectLinkAlreadyExists,
+    ShareLinkExpiryOutOfRange,
+    WorkspaceListFull,
+  ],
   reply: {
     connectLinkId: ConnectLinkId,
     connectUrl: Schema.optionalKey(

@@ -646,6 +646,18 @@ const mapDomainAdError = (
         }),
     ),
     Match.when(
+      "WorkspaceListFull",
+      () =>
+        new ApiConflictError({
+          error: {
+            code: "CONFLICT",
+            hint: "Ask an owner to approve or reject some of the pending Change Sheets, then propose this one again.",
+            message: "This workspace has as many Change Sheets waiting for an answer as it can.",
+            retryable: false,
+          },
+        }),
+    ),
+    Match.when(
       "AdAccountDisconnectedError",
       () =>
         new ApiConflictError({

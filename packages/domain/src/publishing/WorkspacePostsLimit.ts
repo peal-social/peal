@@ -15,19 +15,20 @@ interface ListedPost {
   readonly status: PostStatus;
 }
 
-const encodeListedPost = Schema.encodeOption(Schema.fromJsonString(Schema.Unknown));
+const encodeEntry = Schema.encodeOption(Schema.fromJsonString(Schema.Unknown));
 
-// A batch of events measures the same posts again and again.
-const measured = new WeakMap<ListedPost, number>();
+// A batch of events measures the same entries again and again.
+const measured = new WeakMap<WeakKey, number>();
 
-const lengthOf = (post: ListedPost): number => {
-  const known = measured.get(post);
+/** How long an entry of a list is, in characters of JSON. */
+export const lengthOf = <Entry extends WeakKey>(entry: Entry): number => {
+  const known = measured.get(entry);
   if (known !== undefined) {
     return known;
   }
 
-  const length = Option.getOrElse(encodeListedPost(post), () => "").length;
-  measured.set(post, length);
+  const length = Option.getOrElse(encodeEntry(entry), () => "").length;
+  measured.set(entry, length);
 
   return length;
 };

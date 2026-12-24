@@ -22,6 +22,7 @@ import {
   ShareLinkExpiryOutOfRange,
   ShareLinkIssuer,
 } from "../shared/ShareLink.ts";
+import { WorkspaceListFull } from "../shared/WorkspaceListLimits.ts";
 
 /** Longest title of a review batch, in UTF-16 code units. */
 export const maxReviewBatchTitleLength = 200;
@@ -93,7 +94,13 @@ export class CreateReviewBatch extends Domain.Command("CreateReviewBatch", {
     workspaceId: WorkspaceId,
   },
   middleware: [Session, ShareLinkIssuer],
-  rejects: [Forbidden, ReviewBatchAlreadyExists, ReviewBatchEmpty, ShareLinkExpiryOutOfRange],
+  rejects: [
+    Forbidden,
+    ReviewBatchAlreadyExists,
+    ReviewBatchEmpty,
+    ShareLinkExpiryOutOfRange,
+    WorkspaceListFull,
+  ],
   reply: {
     reviewBatchId: ReviewBatchId,
     reviewUrl: Schema.optionalKey(

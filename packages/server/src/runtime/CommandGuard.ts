@@ -2,7 +2,6 @@ import * as Domain from "@alchemy.run/domain";
 import type { Any as AnyAggregate, ClientImpl } from "@alchemy.run/domain/Aggregate";
 import { predict, targetOf } from "@alchemy.run/domain/Aggregate";
 import { Internals } from "@alchemy.run/domain/Model";
-import type { ViewStore } from "@alchemy.run/domain/Platform";
 import type { Actor } from "@peal/domain";
 import {
   ApproveAdChange,
@@ -41,6 +40,8 @@ import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { sha256Hex } from "../db/OperationalStore.ts";
+import type { ReadView } from "./WorkspaceLists.ts";
+import { requireRoomInList } from "./WorkspaceLists.ts";
 
 type Command = Parameters<ClientImpl["send"]>[0];
 
@@ -165,7 +166,6 @@ const authorizeAgainstState = (
   });
 
 type ReadReviewBatch = ClientImpl["get"];
-type ReadWorkspacePosts = ViewStore["read"];
 
 /** A decision reads several aggregates, so its access rule is stated here. Unlisted ones are refused. */
 const authorizeDecision = (
@@ -283,7 +283,7 @@ const sendGuarded = (
  * may miss the last changes; `fitWorkspacePosts` keeps it within its limit whatever gets through.
  */
 const requireRoomForPost = (
-  readWorkspacePosts: ReadWorkspacePosts,
+  readView: ReadView,
   command: Command,
 ): Effect.Effect<void, WorkspacePostsFull> =>
   Effect.gen(function* () {
@@ -305,7 +305,7 @@ const requireRoomForPost = (
       return;
     }
 
-    const { state } = yield* readWorkspacePosts(command.workspaceId);
+    const { state } = yield* readView(WorkspacePosts.viewName, command.workspaceId);
     if (!isStoredPostList(state)) {
       return;
     }
@@ -322,12 +322,13 @@ const requireRoomForPost = (
 
 const guardClient = (
   readReviewBatch: ReadReviewBatch,
-  readWorkspacePosts: ReadWorkspacePosts,
+  readView: ReadView,
   client: ClientImpl,
 ): ClientImpl => ({
   ...client,
   send: (command, options) =>
-    requireRoomForPost(readWorkspacePosts, command).pipe(
+    requireRoomForPost(readView, command).pipe(
+      Effect.andThen(requireRoomInList(readView, command)),
       Effect.andThen(sendGuarded(readReviewBatch, client, command, options)),
       Effect.tap((receipt) => Effect.flatMap(AfterCommit, (afterCommit) => afterCommit(receipt))),
     ),
@@ -345,16 +346,14 @@ export const CommandGuardLive: Layer.Layer<Internals, never, Internals> = Layer.
     const readReviewBatch: ReadReviewBatch = (id) =>
       internals.commands.get(CreateReviewBatch.tag)?.get(id) ??
       Effect.die("The model hosts no review batches");
-    const readWorkspacePosts: ReadWorkspacePosts = (workspaceId) =>
-      internals.views.get(WorkspacePosts.viewName)?.read(workspaceId) ??
-      Effect.die("The model hosts no list of posts");
+    const readView: ReadView = (view, key) =>
+      internals.views.get(view)?.read(key) ?? Effect.die(`The model hosts no view "${view}"`);
 
     return {
       ...internals,
       commands: new Map(
         [...internals.commands].map(
-          ([tag, client]) =>
-            [tag, guardClient(readReviewBatch, readWorkspacePosts, client)] as const,
+          ([tag, client]) => [tag, guardClient(readReviewBatch, readView, client)] as const,
         ),
       ),
     };

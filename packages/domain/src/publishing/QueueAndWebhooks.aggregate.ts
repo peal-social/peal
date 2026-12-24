@@ -8,6 +8,7 @@ import * as Schema from "effect/Schema";
 import { requireHumanOwner, requireWorkspaceAccess } from "../shared/Authorization.ts";
 import { Forbidden, HumanSessionRequired } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
+import { WorkspaceListFull } from "../shared/WorkspaceListLimits.ts";
 
 // --- Weekly Queue Slots ---
 
@@ -144,7 +145,13 @@ export class RegisterWebhookEndpoint extends Domain.Command("RegisterWebhookEndp
     workspaceId: WorkspaceId,
   },
   middleware: [Session],
-  rejects: [Forbidden, HumanSessionRequired, WebhookAlreadyExists, EmptyWebhookEvents],
+  rejects: [
+    Forbidden,
+    HumanSessionRequired,
+    WebhookAlreadyExists,
+    EmptyWebhookEvents,
+    WorkspaceListFull,
+  ],
   reply: { endpointId: WebhookEndpointId },
 }) {}
 
