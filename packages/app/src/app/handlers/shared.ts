@@ -311,7 +311,12 @@ export const AppMessage = UiSchema.TaggedEnum({
   ChangedOnboardingWorkspaceName: { name: Schema.String },
   ChangedPlanTier: { tier: PlanTier },
   ConfirmedKeptAccounts: {},
-  KeptAccountsSaved: { error: Schema.NullOr(Schema.String), ok: Schema.Boolean },
+  KeptAccountsSaved: {
+    error: Schema.NullOr(Schema.String),
+    ok: Schema.Boolean,
+    tier: PlanTier,
+    workspaceId: Schema.String,
+  },
   ResumedConnections: { connectionIds: Schema.Array(Schema.String) },
   ToggledKeptAccount: { connectionId: Schema.String },
   ChangedPreviewPlatform: { platform: SocialPlatform },

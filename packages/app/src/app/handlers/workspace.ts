@@ -57,6 +57,7 @@ import {
   hasWorkspaceId,
   isComposerDraftDirty,
   isLiveMutating,
+  isTargetWorkspaceActive,
   makeHydrateWorkspaceCmd,
   maybePrepareTikTokCreatorInfoForDraft,
   mergeHydratedWorkspace,
@@ -299,7 +300,9 @@ const cancelAtPeriodEnd = (workspaceId: string, successMessage: string | null) =
 const changePlan = <Tag extends "ChangedPlanTier" | "ConfirmedKeptAccounts" | "KeptAccountsSaved">(
   $: AppUpdate<Tag>,
   tier: PlanTier,
-  patch: Partial<Pick<AppModel, "activeModal" | "modalSubmitting" | "snapshot">> = {},
+  patch: Partial<
+    Pick<AppModel, "activeModal" | "modalSubmitting" | "snapshot" | "submittingModalWorkspaceId">
+  > = {},
 ) => {
   const seq = $.model.nextSeq;
   const workspace = activeWorkspaceOf($.model.snapshot);
@@ -596,18 +599,21 @@ export const workspaceHandlers = {
       return $.model;
     }
 
+    const tier = $.model.keepAccountsTier;
+
     if (isLiveMutating($.model)) {
-      return $.evolve({ modalSubmitting: true }).run(
-        SaveKeptAccountsCommand.make({
-          accountIds: $.model.keptAccountIds,
-          workspaceId: activeWorkspaceOf($.model.snapshot).id,
-        }).pipe(Command.map((res) => AppMessage.KeptAccountsSaved(res))),
+      const workspaceId = activeWorkspaceOf($.model.snapshot).id;
+
+      return $.evolve({ modalSubmitting: true, submittingModalWorkspaceId: workspaceId }).run(
+        SaveKeptAccountsCommand.make({ accountIds: $.model.keptAccountIds, workspaceId }).pipe(
+          Command.map((res) => AppMessage.KeptAccountsSaved({ ...res, tier, workspaceId })),
+        ),
       );
     }
 
     const kept = new Set($.model.keptAccountIds);
 
-    return changePlan($, $.model.keepAccountsTier, {
+    return changePlan($, tier, {
       activeModal: "none" as const,
       snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
         ...ws,
@@ -621,19 +627,38 @@ export const workspaceHandlers = {
 
   KeptAccountsSaved: (
     $: AppUpdate<"KeptAccountsSaved">,
-    { error, ok }: AppMsg<"KeptAccountsSaved">,
+    { error, ok, tier, workspaceId }: AppMsg<"KeptAccountsSaved">,
   ) => {
-    if (ok) {
-      return changePlan($, $.model.keepAccountsTier, {
-        activeModal: "none" as const,
-        modalSubmitting: false,
-      });
+    const isTargetActive = isTargetWorkspaceActive($.model, workspaceId);
+    const clearSubmit = clearModalSubmittingForWorkspace($.model, workspaceId, isTargetActive);
+
+    if (ok && isTargetActive) {
+      return changePlan($, tier, { ...clearSubmit, activeModal: "none" as const });
     }
 
     const seq = $.model.nextSeq;
 
+    if (ok) {
+      // The person has moved on, and a plan change can take them to Stripe or end a subscription.
+      const target = $.model.snapshot.workspaces.find(({ id }) => id === workspaceId);
+
+      return target === undefined
+        ? $.evolve(clearSubmit)
+        : $.evolve({
+            ...clearSubmit,
+            nextSeq: seq + 1,
+            toasts: appendToast(
+              $.model.toasts,
+              seq,
+              `The plan of ${target.name} didn't change`,
+              "warning",
+              "You opened another workspace first. Go back to its billing page and choose the plan again.",
+            ),
+          });
+    }
+
     return $.evolve({
-      modalSubmitting: false,
+      ...clearSubmit,
       nextSeq: seq + 1,
       toasts: appendToast(
         $.model.toasts,

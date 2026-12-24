@@ -6,6 +6,12 @@ import { Router, UiSchema } from "effect/ui";
 import { Html, HtmlServer } from "effect/ui/html";
 import { Story } from "effect/ui/testing";
 import { App, AppMessage } from "../src/App.ts";
+import {
+  CancelSubscriptionCommand,
+  HydrateWorkspaceCommand,
+  SaveKeptAccountsCommand,
+  StartBillingCheckoutCommand,
+} from "../src/app/AppCommands.ts";
 import { AppNavigation } from "../src/app/AppHelpers.ts";
 import {
   evaluateComposerDraft,
@@ -20,6 +26,7 @@ import {
   makeInitialWorkspaceSnapshot,
   WorkspaceSnapshotQuery,
 } from "../src/state/WorkspaceData.ts";
+import { liveBrowser } from "./live-browser.ts";
 
 const ProbeMessage = UiSchema.TaggedEnum({ Noop: {} });
 const noop = () => ProbeMessage.Noop();
@@ -177,6 +184,118 @@ describe("X posts on the Free plan", () => {
       assert.equal(s.model.activeModal, "none");
     }).pipe(Effect.scoped),
   );
+
+  describe("a plan change that waits for the accounts to keep", () => {
+    const accounts = Array.from({ length: 60 }, (_, index) => ({
+      ...connection,
+      id: `conn_${String(index)}`,
+    }));
+    const north: SampleWorkspace = {
+      ...makeEmptyWorkspaceRecord({ id: "ws_north", name: "Northstar", slug: "northstar" }),
+      connections: accounts,
+      planTier: "scale",
+    };
+    const other: SampleWorkspace = {
+      ...makeEmptyWorkspaceRecord({ id: "ws_other", name: "Other studio", slug: "other" }),
+      connections: accounts,
+      planTier: "scale",
+    };
+
+    /** Signed in with two workspaces, with the accounts to keep in the first one being saved. */
+    const confirmKeptAccounts = (tier: "free" | "pro") =>
+      Effect.gen(function* () {
+        const s = yield* Story.make(App, {
+          route: AppRoute.SettingsBilling({ params: { workspace: north.slug } }),
+        }).pipe(
+          Effect.provide([
+            Router.memory({ routes: AppRoute, url: `/${north.slug}/settings/billing` }),
+            WorkspaceSnapshotQuery.layerSample,
+            makeAppPersistenceLayer("user_1", north.id),
+          ]),
+        );
+        s.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+        yield* liveBrowser(`/${north.slug}/settings/billing`);
+        s.send(
+          AppMessage.BrowserSessionHydrated({
+            authenticated: true,
+            billingEnabled: true,
+            email: "maya@northstar.example",
+            githubEnabled: false,
+            googleEnabled: false,
+            name: "Maya",
+            oauthProviders: null,
+            sessionEpoch: s.model.sessionEpoch,
+            sessions: [],
+            twoFactorEnabled: false,
+            userId: "user_1",
+            workspaces: [north, other],
+          }),
+        );
+        s.loaded("persistedWorkspace", s.model.snapshot);
+        s.send(AppMessage.ChangedPlanTier({ tier }));
+        assert.equal(s.model.activeModal, "keepAccounts");
+        const accountIds = s.model.keptAccountIds;
+        s.send(AppMessage.ConfirmedKeptAccounts());
+
+        return { s, save: SaveKeptAccountsCommand.make({ accountIds, workspaceId: north.id }) };
+      });
+
+    const saved = { error: null, ok: true };
+
+    for (const tier of ["free", "pro"] as const) {
+      const change =
+        tier === "free"
+          ? CancelSubscriptionCommand.make({ cancelImmediately: false, workspaceId: north.id })
+          : StartBillingCheckoutCommand.make({
+              tier,
+              workspaceId: north.id,
+              workspaceSlug: north.slug,
+            });
+
+      it.effect(`changes the workspace of those accounts to ${tier}`, () =>
+        Effect.gen(function* () {
+          const { s, save } = yield* confirmKeptAccounts(tier);
+          s.resolve(save, saved);
+          assert.equal(s.model.activeModal, "none");
+          assert.isFalse(s.model.modalSubmitting);
+          s.resolve(change, { error: "Stop here.", ok: false as const, status: 500 });
+          s.resolve(HydrateWorkspaceCommand, {
+            error: null,
+            failedSections: [],
+            loadedSections: [],
+            workspace: north,
+          });
+        }).pipe(Effect.scoped),
+      );
+
+      it.effect(`changes no workspace to ${tier} after a switch to another one, and says so`, () =>
+        Effect.gen(function* () {
+          const { s, save } = yield* confirmKeptAccounts(tier);
+          s.keepPending(save);
+          s.send(
+            AppMessage.ChangedRoute({
+              route: AppRoute.SettingsBilling({ params: { workspace: other.slug } }),
+            }),
+          );
+          s.loaded("persistedWorkspace", s.model.snapshot);
+          s.resolve(HydrateWorkspaceCommand, {
+            error: null,
+            failedSections: [],
+            loadedSections: [],
+            workspace: other,
+          });
+          // The other workspace asks its own question while the first answer is on its way.
+          s.send(AppMessage.ChangedPlanTier({ tier: "free" }));
+
+          // A cancellation or a checkout here would be left unanswered, which fails the story.
+          s.resolve(save, saved);
+          assert.equal(s.model.snapshot.activeWorkspaceId, other.id);
+          assert.equal(s.model.activeModal, "keepAccounts");
+          assert.equal(s.model.toasts.at(-1)?.title, "The plan of Northstar didn't change");
+        }).pipe(Effect.scoped),
+      );
+    }
+  });
 
   it.effect("says every account will be paused when another Free workspace uses the accounts", () =>
     Effect.gen(function* () {
