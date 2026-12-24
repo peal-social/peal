@@ -548,8 +548,8 @@ describe("Confirming an email address", () => {
 const signatureWith = (references: number, transforms: number) =>
   `<ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#"><ds:SignedInfo><ds:CanonicalizationMethod Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/><ds:SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"/>${`<ds:Reference URI="#a"><ds:Transforms>${'<ds:Transform Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"/>'.repeat(transforms)}</ds:Transforms><ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/><ds:DigestValue>AAAA</ds:DigestValue></ds:Reference>`.repeat(references)}</ds:SignedInfo><ds:SignatureValue>AAAA</ds:SignatureValue></ds:Signature>`;
 
-const responseWith = (assertionContent: string, messageSignature = "") =>
-  `<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" ID="r" Version="2.0">${messageSignature}<samlp:Status><samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/></samlp:Status><saml:Assertion xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="a">${assertionContent}</saml:Assertion></samlp:Response>`;
+const responseWith = (assertionContent: string, messageSignature = "", namespaces = "") =>
+  `<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"${namespaces} ID="r" Version="2.0">${messageSignature}<samlp:Status><samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/></samlp:Status><saml:Assertion xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="a">${assertionContent}</saml:Assertion></samlp:Response>`;
 
 // Reading a response takes the only thread, so a small one that makes it slow stops every request.
 describe("a SAML response that would take long to read", () => {
@@ -568,7 +568,32 @@ describe("a SAML response that would take long to read", () => {
       const workspace = yield* samlWorkspace;
       const signature = signatureWith(1, 2);
       yield* Effect.promise(async () => {
+        const children = (count: number, prefix = "") =>
+          Array.from({ length: count }, (_, i) => `<${prefix}e${String(i % 90)}/>`).join("");
         const slow = {
+          // Canonicalization writes the namespace again on each child, with every quote as `&quot;`.
+          "a long namespace on many children": responseWith(
+            signature + children(190, "a:"),
+            "",
+            ` xmlns:a='${'"'.repeat(8000)}'`,
+          ),
+          "a namespace that grows when it is written": responseWith(
+            signature,
+            "",
+            ` xmlns:a='${'"'.repeat(100)}'`,
+          ),
+          "a document type": `<!DOCTYPE r [<!ENTITY e "x">]>${responseWith(signature)}`,
+          "a tag inside a comment": responseWith(`${signature}<!-- <a> -->`),
+          "deep nesting": responseWith(
+            `${signature}${children(40).replaceAll("/>", ">")}x${children(40).replaceAll("<", "</").replaceAll("/>", ">")}`,
+          ),
+          "many attributes on one element": responseWith(
+            `${signature}<e ${Array.from({ length: 31 }, (_, i) => `a${String(i)}=""`).join(" ")}/>`,
+          ),
+          "many children of one element": responseWith(signature + children(125)),
+          "many elements of different names": responseWith(
+            `${signature}<x>${children(100)}</x><y>${children(100)}</y>`,
+          ),
           "a repeated element with another prefix": responseWith(
             `${signature}<x:Subject xmlns:x="urn:oasis:names:tc:SAML:2.0:assertion"/>${"<saml:Subject />".repeat(20)}`,
           ),
@@ -589,11 +614,19 @@ describe("a SAML response that would take long to read", () => {
         }
 
         // At the limits, it is the signature that is wrong.
+        const namespaces = Array.from(
+          { length: 20 },
+          (_, i) => ` xmlns:p${String(i)}="urn:${"n".repeat(196)}"`,
+        ).join("");
         const allowed = responseWith(
-          `${signature}${"<saml:AuthnStatement/>".repeat(20)}${"<saml:Attribute/>".repeat(100)}${"<saml:AttributeValue/>".repeat(500)}`,
+          `${signature}${children(70)}${"<saml:AuthnStatement/>".repeat(20)}<saml:AttributeStatement>${"<saml:Attribute/>".repeat(99)}<saml:Attribute>${'<p1:AttributeValue p2:a="" p3:a=""/>'.repeat(500)}</saml:Attribute></saml:AttributeStatement>`,
           signature,
+          namespaces,
         );
+        const startedAt = performance.now();
         expect(await post(workspace, allowed)).toBe("saml_error");
+        // About 20 ms. Before these limits, a response this size took more than 10 seconds.
+        expect(performance.now() - startedAt).toBeLessThan(2000);
       });
     }).pipe(Effect.scoped),
   );
