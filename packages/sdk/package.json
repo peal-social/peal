@@ -1,6 +1,6 @@
 {
   "name": "@peal/sdk",
-  "version": "2.0.0-alpha.1",
+  "version": "2.0.0-alpha.2",
   "private": true,
   "description": "OpenAPI 3.1 exporter, Fern SDK configuration, custom TypeScript/Python wrappers, and SDK contract tests.",
   "homepage": "https://peal.social/docs/sdk-and-api",
