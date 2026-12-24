@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { SqlClient } from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
@@ -16,6 +17,10 @@ import * as SqlSchema from "effect/sql/SqlSchema";
  * - A policy, or a scan of a view's run, is keyed `<Source>/<id>` and belongs with that source.
  *
  * Anything else (the instance directory, a run's root and relays) is shared by all workspaces.
+ *
+ * The owner is the `workspaceId` field of the stored state or event itself. The same text can stand
+ * anywhere else in the value, for instance as a key of a post's alt texts, so finding the text only
+ * selects the rows worth parsing.
  */
 export const WORKSPACE_KEYED_AGGREGATES: readonly string[] = [
   "BillingAccount",
@@ -29,11 +34,31 @@ const POLICY_CLASS = /^Peal\.\w+Policy$/u;
 const RUN_CLASS = /^Peal\.\w+Run$/u;
 const SCAN_PREFIX = "~scan/";
 
-const ownerField = (workspaceId: string): string => `"workspaceId":"${workspaceId}"`;
+const OWNER_TEXT = '"workspaceId":"';
+const ownerText = (workspaceId: string): string => `${OWNER_TEXT}${workspaceId}"`;
 
-const someRow = (rows: ReadonlyMap<string, string>, prefix: string, needle: string): boolean => {
+const OwnerRecord = Schema.Struct({ workspaceId: Schema.String });
+const decodeState = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ state: OwnerRecord })),
+);
+const decodeEvent = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ event: OwnerRecord })),
+);
+
+const stateOwner = (meta: string | undefined): string | undefined =>
+  Option.getOrUndefined(decodeState(meta))?.state.workspaceId;
+
+const someEventOf = (
+  rows: ReadonlyMap<string, string>,
+  prefix: string,
+  workspaceId: string,
+): boolean => {
   for (const [key, value] of rows) {
-    if (key.startsWith(prefix) && value.includes(needle)) {
+    if (
+      key.startsWith(prefix) &&
+      value.includes(ownerText(workspaceId)) &&
+      Option.getOrUndefined(decodeEvent(value))?.event.workspaceId === workspaceId
+    ) {
       return true;
     }
   }
@@ -58,7 +83,7 @@ export const domainObjectBelongsToWorkspace = (
   }
 
   if (POLICY_CLASS.test(className)) {
-    return isWorkspaceKeyedSource(key) || someRow(rows, "inbox:", ownerField(workspaceId));
+    return isWorkspaceKeyedSource(key) || someEventOf(rows, "inbox:", workspaceId);
   }
 
   if (RUN_CLASS.test(className)) {
@@ -76,11 +101,33 @@ export const domainObjectBelongsToWorkspace = (
     return key.startsWith(`${workspaceId}:`);
   }
 
-  const state = rows.get("meta");
-  return state?.includes('"workspaceId":"') === true
-    ? state.includes(ownerField(workspaceId))
-    : someRow(rows, "event:", ownerField(workspaceId));
+  const meta = rows.get("meta");
+  if (meta?.includes(ownerText(workspaceId)) === true && stateOwner(meta) === workspaceId) {
+    return true;
+  }
+  return someEventOf(rows, "event:", workspaceId) && stateOwner(meta) === undefined;
 };
+
+const escapeLikePattern = (value: string): string =>
+  value.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_");
+
+/**
+ * Reads one text field of a stored `value`, or NULL when the value does not contain `text`. CASE
+ * keeps PostgreSQL from parsing the other rows. A post can hold `\u0000` or half an emoji, which
+ * `jsonb` refuses, so every escape sequence becomes `?` first. Names and ids have none.
+ */
+const storedField = (
+  sql: SqlClient,
+  path: readonly ["event" | "state", "_tag" | "workspaceId"],
+  text: string,
+) => sql`
+  CASE WHEN value LIKE ${`%${escapeLikePattern(text)}%`} ESCAPE '\\' THEN
+    regexp_replace(value, '\\\\(u[0-9a-fA-F]{4}|.)', '?', 'g')::jsonb #>> ${`{${path.join(",")}}`}::text[]
+  END
+`;
+
+const stateIs = (sql: SqlClient, tag: "Deleted" | "Erased") =>
+  sql`(${storedField(sql, ["state", "_tag"], `"_tag":"${tag}"`)}) IS NOT DISTINCT FROM ${tag}`;
 
 const WorkspaceRow = Schema.Struct({ workspace_id: Schema.String });
 
@@ -105,7 +152,7 @@ export const listLostErasures = (
         SELECT 1 FROM alchemy_domain_objects AS erased
         WHERE erased.object = 'Peal.WorkspaceAggregate/' || held.workspace_id
           AND erased.key = 'meta'
-          AND erased.value LIKE '%"_tag":"Erased"%'
+          AND ${stateIs(sql, "Erased")}
       )
       AND NOT EXISTS (
         SELECT 1 FROM peal_scheduled_jobs AS job
@@ -137,11 +184,11 @@ export const listUnfollowedMediaDeletions = (
       SELECT * FROM (
         SELECT
           substr(object, ${MEDIA_OBJECT_PREFIX.length + 1}::int) AS media_id,
-          substring(value FROM '"workspaceId":"([^"]+)"') AS workspace_id
+          ${storedField(sql, ["state", "workspaceId"], OWNER_TEXT)} AS workspace_id
         FROM alchemy_domain_objects
         WHERE starts_with(object, ${MEDIA_OBJECT_PREFIX})
           AND key = 'meta'
-          AND value LIKE '%"_tag":"Deleted"%'
+          AND ${stateIs(sql, "Deleted")}
       ) AS deleted
       WHERE workspace_id IS NOT NULL
         AND NOT EXISTS (
@@ -158,9 +205,6 @@ export const listUnfollowedMediaDeletions = (
 
 const DeletedObjectRow = Schema.Struct({ object: Schema.String });
 
-const escapeLikePattern = (value: string): string =>
-  value.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_");
-
 /**
  * Deletes every domain object of `workspaceId`, by the same rules, and returns their names. The
  * `meta` row that marks the workspace itself as erased stays, so its id can never be used again.
@@ -173,7 +217,8 @@ export const deleteWorkspaceDomainObjects = (
   SqlError.SqlError | Schema.SchemaError
 > => {
   const workspaceObject = `Peal.WorkspaceAggregate/${workspaceId}`;
-  const ownerPattern = `%${escapeLikePattern(ownerField(workspaceId))}%`;
+  const namesOwner = (container: "event" | "state") =>
+    sql`(${storedField(sql, [container, "workspaceId"], ownerText(workspaceId))}) = ${workspaceId}`;
   const keyedObjects = WORKSPACE_KEYED_AGGREGATES.map(
     (name) => `Peal.${name}Aggregate/${workspaceId}`,
   );
@@ -193,24 +238,25 @@ export const deleteWorkspaceDomainObjects = (
           OR (
             object ~ '^Peal\\.\\w+Aggregate/'
             AND key = 'meta'
-            AND value LIKE ${ownerPattern} ESCAPE '\\'
+            AND ${namesOwner("state")}
           )
           OR (
             object ~ '^Peal\\.\\w+Policy/'
             AND starts_with(key, 'inbox:')
-            AND value LIKE ${ownerPattern} ESCAPE '\\'
+            AND ${namesOwner("event")}
           )
         UNION
-        SELECT e.object FROM alchemy_domain_objects AS e
-        WHERE e.object ~ '^Peal\\.\\w+Aggregate/'
-          AND starts_with(e.key, 'event:')
-          AND e.value LIKE ${ownerPattern} ESCAPE '\\'
-          AND NOT EXISTS (
-            SELECT 1 FROM alchemy_domain_objects AS m
-            WHERE m.object = e.object
-              AND m.key = 'meta'
-              AND m.value LIKE '%"workspaceId":"%'
-          )
+        SELECT object FROM (
+          SELECT DISTINCT object FROM alchemy_domain_objects
+          WHERE object ~ '^Peal\\.\\w+Aggregate/'
+            AND starts_with(key, 'event:')
+            AND ${namesOwner("event")}
+        ) AS recorded
+        WHERE (
+          SELECT ${storedField(sql, ["state", "workspaceId"], OWNER_TEXT)}
+          FROM alchemy_domain_objects AS m
+          WHERE m.object = recorded.object AND m.key = 'meta'
+        ) IS NULL
       ),
       sources AS (
         SELECT regexp_replace(object, '^Peal\\.(\\w+)Aggregate/', '\\1/') AS ref FROM owned
@@ -228,7 +274,7 @@ export const deleteWorkspaceDomainObjects = (
           )
         )
         AND NOT (
-          object = ${workspaceObject} AND key = 'meta' AND value LIKE '%"_tag":"Erased"%'
+          object = ${workspaceObject} AND key = 'meta' AND ${stateIs(sql, "Erased")}
         )
         RETURNING object
       )

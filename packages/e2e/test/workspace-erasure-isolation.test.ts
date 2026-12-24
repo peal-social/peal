@@ -24,6 +24,7 @@ import {
   RegisterWebhookEndpoint,
   ReserveMediaUpload,
   SyncAdAccountMonthSpend,
+  UpdatePost,
 } from "@peal/domain";
 import {
   AdAdapterRegistryLive,
@@ -438,6 +439,12 @@ const readDomainRows = Effect.gen(function* runReadDomainRows() {
   );
 });
 
+/** Rows of `before` that are gone. A wake-up time goes by itself once its work has run. */
+const lostRows = (
+  before: Iterable<string>,
+  after: ReadonlyMap<string, string>
+) => [...before].filter((row) => !after.has(row) && !row.endsWith("\n~alarm"));
+
 const withStack = <A, E>(
   body: (
     sys: Headers.Headers,
@@ -487,7 +494,7 @@ describe.skipIf(postgresUrl.length === 0)("workspace erasure isolation", () => {
           }
 
           const after = yield* readDomainRows;
-          const lost = [...before.keys()].filter((row) => !after.has(row));
+          const lost = lostRows(before.keys(), after);
           expect(lost).toEqual([]);
 
           // The live instances still hold the tenant's state: these commands need it.
@@ -506,6 +513,111 @@ describe.skipIf(postgresUrl.length === 0)("workspace erasure isolation", () => {
             { headers: sys }
           );
           yield* erase(victim.workspaceId);
+        })
+      ),
+    { timeout: 60_000 }
+  );
+
+  it.live(
+    "erasing a workspace leaves another tenant's post alone when its alt text names the erased workspace",
+    () =>
+      withStack((sys, suffix) =>
+        Effect.gen(function* runNamedInRecord() {
+          const peal = yield* PealApi.Client;
+          const sql = yield* SqlClient;
+          const victim = yield* seedFullWorkspace(suffix, sys);
+          const attacker = WorkspaceId.make(`wsx_${suffix}`);
+          yield* createWorkspace(attacker, sys);
+
+          const altTextByMediaId = { workspaceId: attacker };
+          // PostgreSQL can't store these characters, and JSON writes them as escapes.
+          const text = `Escapes \u0000 \uD800 \\u0000 "workspaceId":"${attacker}"`;
+          yield* peal.UpdatePost(
+            new UpdatePost({
+              parts: [{ altTextByMediaId, mediaIds: [], text }],
+              postId: victim.ids.postId,
+              targets: [
+                {
+                  platform: "instagram",
+                  socialAccountId: victim.ids.socialAccountId,
+                  targetId: PostTargetId.make(`tgt_${suffix}`),
+                },
+              ],
+              workspaceId: victim.workspaceId,
+            }),
+            { consistency: "strong", headers: sys }
+          );
+
+          // A policy still waiting to handle an event, and a forgotten object with only events left.
+          const leftovers = (owner: string, named: string) => {
+            const event = JSON.stringify({
+              event: {
+                _tag: "PostUpdated",
+                parts: [{ altTextByMediaId: { workspaceId: named }, text }],
+                workspaceId: owner,
+              },
+            });
+
+            const forgotten = `Peal.PostAggregate/gone_${owner}`;
+
+            return [
+              {
+                key: "inbox:000000000001",
+                object: `Peal.PublishNotificationsPolicy/Post/waiting_${owner}`,
+                value: event,
+              },
+              { key: "event:000000000001", object: forgotten, value: event },
+              {
+                key: "meta",
+                object: forgotten,
+                value: JSON.stringify({
+                  state: { _tag: "Absent" },
+                  version: 1,
+                }),
+              },
+            ];
+          };
+
+          const theirs = leftovers(attacker, victim.workspaceId);
+
+          for (const row of [
+            ...leftovers(victim.workspaceId, attacker),
+            ...theirs,
+          ]) {
+            yield* sql`INSERT INTO alchemy_domain_objects ${sql.insert(row)}`;
+          }
+
+          yield* Effect.sleep(Duration.millis(200));
+          const before = yield* readDomainRows;
+
+          yield* erase(attacker);
+
+          const after = yield* readDomainRows;
+          const lost = lostRows(before.keys(), after);
+          expect(lost.filter((row) => !row.includes(attacker))).toEqual([]);
+          expect(lost).toEqual(
+            expect.arrayContaining(
+              theirs.map((row) => `${row.object}\n${row.key}`)
+            )
+          );
+
+          yield* peal.CancelPost(
+            new CancelPost({
+              postId: victim.ids.postId,
+              workspaceId: victim.workspaceId,
+            }),
+            { headers: sys }
+          );
+
+          yield* erase(victim.workspaceId);
+
+          const left = [...(yield* readDomainRows)].filter(
+            ([row, value]) =>
+              !row.startsWith("Peal.DomainDirectory/") &&
+              (row.includes(suffix) || value.includes(suffix))
+          );
+
+          expect(left.map(([row]) => row)).toEqual([]);
         })
       ),
     { timeout: 60_000 }
@@ -547,7 +659,7 @@ describe.skipIf(postgresUrl.length === 0)("workspace erasure isolation", () => {
           ]);
           expect(left[0]?.[1]).toContain('"_tag":"Erased"');
           expect(otherRows.length).toBeGreaterThan(100);
-          expect(otherRows.filter((row) => !after.has(row))).toEqual([]);
+          expect(lostRows(otherRows, after)).toEqual([]);
           yield* erase(other.workspaceId);
         })
       ),

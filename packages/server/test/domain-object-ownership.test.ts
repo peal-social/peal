@@ -8,7 +8,7 @@ import {
 } from "../src/runtime/DomainObjectOwnership.ts";
 
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
-const stateRow = (state: { readonly [field: string]: string }) =>
+const stateRow = (state: { readonly [field: string]: Schema.Json }) =>
   new Map([["meta", encodeJson({ state, version: 1 })]]);
 const owned = (workspaceId: string) => stateRow({ _tag: "Existing", workspaceId });
 const none = new Map<string, string>();
@@ -57,6 +57,24 @@ describe("domainObjectBelongsToWorkspace", () => {
     expect(domainObjectBelongsToWorkspace("Peal.PostAggregate/post_1", quoted, "ws_1")).toBe(false);
   });
 
+  it("reads the owner from its own field, never from a record a user filled", () => {
+    const parts = [{ altTextByMediaId: { workspaceId: "ws_1" }, mediaIds: [], text: "Content" }];
+    const event = encodeJson({ event: { _tag: "PostUpdated", parts, workspaceId: "ws_2" } });
+    const post = "Peal.PostAggregate/post_1";
+    const existing = stateRow({ _tag: "Existing", parts, workspaceId: "ws_2" });
+    const forgotten = new Map([...stateRow({ _tag: "Absent" }), ["event:000000000001", event]]);
+    const policy = "Peal.PublishNotificationsPolicy/Post/post_1";
+    const pending = new Map([["inbox:000000000001", event]]);
+    for (const [object, rows] of [
+      [post, existing],
+      [post, forgotten],
+      [policy, pending],
+    ] as const) {
+      expect(domainObjectBelongsToWorkspace(object, rows, "ws_1")).toBe(false);
+      expect(domainObjectBelongsToWorkspace(object, rows, "ws_2")).toBe(true);
+    }
+  });
+
   it("ties a policy and a run's scan to the source they are keyed by", () => {
     const pending = new Map([
       ["inbox:1", encodeJson({ event: { _tag: "PostCancelled", workspaceId: "ws_1" } })],
@@ -88,13 +106,33 @@ describe("domainObjectBelongsToWorkspace", () => {
       expect(keyedSchemas.has(view.definition.key)).toBe(true);
     }
 
+    const Variant = Schema.Struct({
+      properties: Schema.Record(Schema.String, Schema.Unknown),
+    });
+    const variantsOf = Schema.decodeUnknownSync(Schema.Struct({ anyOf: Schema.Array(Variant) }));
     for (const aggregate of Peal.aggregates) {
-      if (aggregate.definition.id === WorkspaceId) {
+      const { commands, events, id, state } = aggregate.definition;
+      if (id === WorkspaceId) {
         continue;
       }
-      const states = Schema.toJsonSchemaDocument(aggregate.definition.state);
-      const text = encodeJson(states);
-      expect(text).toContain('"workspaceId"');
+      // Every event names its workspace, and so does every state that holds data.
+      const recorded: readonly { readonly fields: object; readonly tag: string }[] = [
+        ...events,
+        ...commands.flatMap(
+          (command): readonly { fields: object; tag: string }[] => command.events,
+        ),
+      ];
+      expect(recorded.length).toBeGreaterThan(0);
+      expect(recorded.filter((event) => !("workspaceId" in event.fields))).toEqual([]);
+      if (aggregate.aggregateName === "AdCampaignSnapshot") {
+        continue;
+      }
+      const [absent, ...held] = variantsOf(Schema.toJsonSchemaDocument(state).schema).anyOf;
+      expect(Object.keys(absent?.properties ?? {})).toEqual(["_tag"]);
+      expect(held.length).toBeGreaterThan(0);
+      for (const variant of held) {
+        expect(Object.keys(variant.properties)).toContain("workspaceId");
+      }
     }
   });
 });
