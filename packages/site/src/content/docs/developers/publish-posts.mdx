@@ -108,7 +108,7 @@ await peal.posts.create({
 });
 ```
 
-Each network's options are on its [platform page](/docs/platforms). The API accepts a few options that Peal doesn't send to the network yet, so rely on the ones listed there.
+Each network's options are on its [platform page](/docs/platforms). If you set one that Peal can't send to that network yet, creating or updating the post returns [`PostOptionNotSent`](/docs/developers/errors#postoptionnotsent) with its name, and validation reports `OPTION_NOT_SENT`.
 
 ## Give it a title
 

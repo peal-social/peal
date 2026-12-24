@@ -19,6 +19,8 @@ import {
   NotSignedIn,
   openPostsLength,
   Peal,
+  PostOptionNotSent,
+  PostState,
   PostStatus,
   RecordReviewDecision,
   requireInteractiveHumanOwner,
@@ -31,6 +33,8 @@ import {
   WorkspacePostsFull,
   WorkspaceState,
 } from "@peal/domain";
+import type { UnsentTargetOptions } from "@peal/shared/TargetOptions";
+import { unsentOptionsIn } from "@peal/shared/TargetOptions";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -40,6 +44,7 @@ import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { sha256Hex } from "../db/OperationalStore.ts";
+import { UnsentOptions } from "./UnsentOptions.ts";
 import type { ReadView } from "./WorkspaceLists.ts";
 import { requireRoomInList } from "./WorkspaceLists.ts";
 
@@ -64,6 +69,7 @@ const isRecordReviewDecision = Schema.is(RecordReviewDecision);
 const isReviewBatchState = Schema.is(ReviewBatchState);
 const isCreatePost = Schema.is(CreatePost);
 const isUpdatePost = Schema.is(UpdatePost);
+const isPostState = Schema.is(PostState);
 const isStoredPostList = Schema.is(
   Schema.Struct({ posts: Schema.Record(Schema.String, Schema.Struct({ status: PostStatus })) }),
 );
@@ -278,33 +284,31 @@ const sendGuarded = (
   });
 };
 
-/**
- * Refuses more post content than `WorkspacePosts` can list. The list is read as it is stored, so it
- * may miss the last changes; `fitWorkspacePosts` keeps it within its limit whatever gets through.
- */
-const requireRoomForPost = (
-  readView: ReadView,
-  command: Command,
-): Effect.Effect<void, WorkspacePostsFull> =>
+/** Whether the caller may write this post. Only they learn anything about it or its workspace. */
+const mayWritePost = (command: CreatePost | UpdatePost): Effect.Effect<boolean> =>
   Effect.gen(function* () {
-    if (!isCreatePost(command) && !isUpdatePost(command)) {
-      return;
-    }
-
-    // Only someone who may write the post learns how full the workspace is.
     const actor = yield* Effect.serviceOption(CurrentActor);
     if (Option.isNone(actor)) {
-      return;
+      return false;
     }
     const access = yield* requireWorkspaceAccess(
       command.workspaceId,
       "workspace:write",
       "workspace:write",
     ).pipe(Effect.provideService(CurrentActor, actor.value), Effect.option);
-    if (Option.isNone(access)) {
-      return;
-    }
 
+    return Option.isSome(access);
+  });
+
+/**
+ * Refuses more post content than `WorkspacePosts` can list. The list is read as it is stored, so it
+ * may miss the last changes; `fitWorkspacePosts` keeps it within its limit whatever gets through.
+ */
+const requireRoomForPost = (
+  readView: ReadView,
+  command: CreatePost | UpdatePost,
+): Effect.Effect<void, WorkspacePostsFull> =>
+  Effect.gen(function* () {
     const { state } = yield* readView(WorkspacePosts.viewName, command.workspaceId);
     if (!isStoredPostList(state)) {
       return;
@@ -320,14 +324,72 @@ const requireRoomForPost = (
     }
   });
 
+/**
+ * Refuses options no network receives. An option the post was already stored with may stay on the
+ * same account, so a post saved before this rule can still be edited.
+ */
+const requireSentOptions = (
+  unsentByPlatform: UnsentTargetOptions,
+  client: ClientImpl,
+  command: CreatePost | UpdatePost,
+): Effect.Effect<void, PostOptionNotSent> =>
+  Effect.gen(function* () {
+    const unsent = command.targets.flatMap(({ options, platform, socialAccountId, targetId }) =>
+      unsentOptionsIn(options, unsentByPlatform).map((found) => ({
+        ...found,
+        platform,
+        socialAccountId,
+        targetId,
+      })),
+    );
+    if (unsent.length === 0) {
+      return;
+    }
+
+    const state = isUpdatePost(command) ? yield* client.get(command.postId) : undefined;
+    const stored =
+      isPostState(state) && state._tag === "Existing" && state.workspaceId === command.workspaceId
+        ? Object.values(state.targets).map(({ spec }) => spec)
+        : [];
+    const refused = unsent.find(
+      ({ option, socialAccountId }) =>
+        !stored.some(
+          (target) =>
+            target.socialAccountId === socialAccountId && option in (target.options ?? {}),
+        ),
+    );
+    if (refused !== undefined) {
+      return yield* new PostOptionNotSent({
+        option: refused.option,
+        platform: refused.platform,
+        reason: refused.message,
+        targetId: refused.targetId,
+      });
+    }
+  });
+
+const requirePublishablePost = (
+  unsentByPlatform: UnsentTargetOptions,
+  readView: ReadView,
+  client: ClientImpl,
+  command: Command,
+): Effect.Effect<void, PostOptionNotSent | WorkspacePostsFull> =>
+  Effect.gen(function* () {
+    if ((isCreatePost(command) || isUpdatePost(command)) && (yield* mayWritePost(command))) {
+      yield* requireSentOptions(unsentByPlatform, client, command);
+      yield* requireRoomForPost(readView, command);
+    }
+  });
+
 const guardClient = (
+  unsentByPlatform: UnsentTargetOptions,
   readReviewBatch: ReadReviewBatch,
   readView: ReadView,
   client: ClientImpl,
 ): ClientImpl => ({
   ...client,
   send: (command, options) =>
-    requireRoomForPost(readView, command).pipe(
+    requirePublishablePost(unsentByPlatform, readView, client, command).pipe(
       Effect.andThen(requireRoomInList(readView, command)),
       Effect.andThen(sendGuarded(readReviewBatch, client, command, options)),
       Effect.tap((receipt) => Effect.flatMap(AfterCommit, (afterCommit) => afterCommit(receipt))),
@@ -342,7 +404,9 @@ const guardClient = (
  */
 export const CommandGuardLive: Layer.Layer<Internals, never, Internals> = Layer.effect(
   Internals,
-  Effect.map(Internals, (internals) => {
+  Effect.gen(function* () {
+    const internals = yield* Internals;
+    const unsentByPlatform = yield* UnsentOptions;
     const readReviewBatch: ReadReviewBatch = (id) =>
       internals.commands.get(CreateReviewBatch.tag)?.get(id) ??
       Effect.die("The model hosts no review batches");
@@ -353,7 +417,8 @@ export const CommandGuardLive: Layer.Layer<Internals, never, Internals> = Layer.
       ...internals,
       commands: new Map(
         [...internals.commands].map(
-          ([tag, client]) => [tag, guardClient(readReviewBatch, readView, client)] as const,
+          ([tag, client]) =>
+            [tag, guardClient(unsentByPlatform, readReviewBatch, readView, client)] as const,
         ),
       ),
     };

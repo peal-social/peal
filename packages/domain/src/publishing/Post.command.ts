@@ -150,6 +150,14 @@ export class WorkspacePostsFull extends Domain.Rejection(
   { httpApiStatus: 409 },
 ) {}
 
+/** The post asks for something Peal can't send to that network, so it would go out without it. */
+export class PostOptionNotSent extends Domain.Rejection("PostOptionNotSent", {
+  option: Schema.String,
+  platform: SocialPlatform,
+  reason: Schema.String,
+  targetId: PostTargetId,
+}) {}
+
 export class PostCreated extends Domain.Event("PostCreated", {
   idempotencyKey: Schema.NonEmptyString,
   parts: Schema.Array(PostPart),
@@ -235,7 +243,14 @@ export class CreatePost extends Domain.Command("CreatePost", {
     workspaceId: WorkspaceId,
   },
   middleware: [Session, StoredMedia],
-  rejects: [Forbidden, PostAlreadyExists, EmptyPostParts, EmptyPostTargets, WorkspacePostsFull],
+  rejects: [
+    Forbidden,
+    PostAlreadyExists,
+    EmptyPostParts,
+    EmptyPostTargets,
+    PostOptionNotSent,
+    WorkspacePostsFull,
+  ],
   reply: { postId: PostId },
 }) {}
 
@@ -255,6 +270,7 @@ export class UpdatePost extends Domain.Command("UpdatePost", {
     PostNotEditable,
     EmptyPostParts,
     EmptyPostTargets,
+    PostOptionNotSent,
     WorkspacePostsFull,
   ],
   reply: { revision: PostRevision },
