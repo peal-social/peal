@@ -49,6 +49,7 @@ import {
   RollbackAdChangeDecision,
   rollbackChangeId,
 } from "./AdChangeProposal.aggregate.ts";
+import type { AdChangeProposalState } from "./AdChangeProposal.aggregate.ts";
 import { AdChangeWebhooks, AdChangeWebhooksLive } from "./AdChangeWebhooks.policy.ts";
 import { AdExecutionError, AdExecutor } from "./AdExecutor.external.ts";
 import { cleanedUpAdAccountName, fitAdAccounts, fitAdProposals } from "./WorkspaceAdsLimit.ts";
@@ -78,6 +79,25 @@ const networkChangedBy = <A>(
 
   return isFirstRun && outcome.failure.nothingWritten === true ? false : undefined;
 };
+
+/**
+ * What the recorded end of an approval proves about the ad network. Only a change that was verified
+ * is rolled back, so those ran too. A failure doesn't say whether something was written.
+ */
+const recordedApproval = (proposal: AdChangeProposalState) => {
+  if (proposal._tag !== "Existing") {
+    return { networkChanged: undefined, previousValueSnapshot: null };
+  }
+
+  const { previousValueSnapshot, status } = proposal;
+  const ran = status === "verified" || status === "executing" || status === "rolledBack";
+
+  return { networkChanged: ran ? true : undefined, previousValueSnapshot };
+};
+
+/** Whether a rollback is recorded as done. One that failed leaves the change verified. */
+const rollbackRan = (proposal: AdChangeProposalState): true | undefined =>
+  proposal._tag === "Existing" && proposal.status === "rolledBack" ? true : undefined;
 
 /** What the campaign counts for once an approval ran or failed. */
 const dailyBudgetAfter = (
@@ -155,6 +175,7 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
       readonly budgetChanged: boolean | undefined;
       readonly changeId: string;
       readonly dailyBudgetCents: number | undefined;
+      readonly recordedEarlier: boolean;
       readonly targetRef: string;
       readonly workspaceId: WorkspaceId;
     }) {
@@ -167,6 +188,7 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
             ...(args.dailyBudgetCents !== undefined
               ? { dailyBudgetCents: args.dailyBudgetCents }
               : {}),
+            ...(args.recordedEarlier ? { recordedEarlier: true as const } : {}),
             targetRef: args.targetRef,
             workspaceId: args.workspaceId,
           }),
@@ -297,13 +319,16 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
             const proposal = yield* proposals.get(AdChangeProposal.ref(approved.proposalId));
             if (proposal._tag !== "Existing" || proposal.status !== "approved") {
               // An earlier run already recorded how it ended. It may have stopped before it told the
-              // account, which then keeps the higher budget and the change in its history.
+              // account. When the record leaves it unclear, the higher budget goes on counting and
+              // the change stays in the 24-hour history.
+              const { networkChanged, previousValueSnapshot } = recordedApproval(proposal);
               yield* settleChange({
                 adAccountId: approved.adAccountId,
-                budgetChanged: undefined,
+                budgetChanged: networkChanged,
                 changeId: approved.proposalId,
-                dailyBudgetCents: dailyBudgetAfter(approved, undefined),
-                targetRef: approvedRef(null),
+                dailyBudgetCents: dailyBudgetAfter(approved, networkChanged),
+                recordedEarlier: true,
+                targetRef: approvedRef(previousValueSnapshot),
                 workspaceId: approved.workspaceId,
               });
               return;
@@ -346,6 +371,7 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
                 budgetChanged: networkChanged,
                 changeId: approved.proposalId,
                 dailyBudgetCents: dailyBudgetAfter(approved, networkChanged),
+                recordedEarlier: false,
                 targetRef: approvedRef(previousValueSnapshot),
                 workspaceId: approved.workspaceId,
               });
@@ -493,7 +519,7 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
           AdChangeRollbackRequested: Effect.fn(function* (rollback) {
             const commitmentRef = rollback.commitmentRef ?? rollback.targetRef;
             const changeId = rollbackChangeId(rollback.proposalId);
-            const settle = (networkChanged: boolean | undefined) =>
+            const settle = (networkChanged: boolean | undefined, recordedEarlier = false) =>
               settleChange({
                 adAccountId: rollback.adAccountId,
                 budgetChanged: networkChanged,
@@ -503,6 +529,7 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
                   Match.when(false, () => rollback.committedDailyBudgetBeforeCents),
                   Match.orElse(() => rollback.expectedTargetDailyBudgetCents),
                 ),
+                recordedEarlier,
                 targetRef: commitmentRef,
                 workspaceId: rollback.workspaceId,
               });
@@ -512,7 +539,7 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
               (proposal._tag !== "Existing" || !proposal.rollbackInFlight)
             ) {
               // As for an approval: an earlier run already recorded how it ended.
-              yield* settle(undefined);
+              yield* settle(rollbackRan(proposal), true);
               return;
             }
 

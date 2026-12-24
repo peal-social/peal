@@ -12,6 +12,14 @@ const expectCommitted = (world: World, dailyBudgetCents: number) =>
     }),
   );
 
+/** What the next approval is measured from. */
+const expectCounted = (world: World, dailyBudgetCents: number) =>
+  world.counted.pipe(
+    Effect.map((counted) => {
+      expect(counted).toBe(dailyBudgetCents);
+    }),
+  );
+
 /** Approves a new budget, and stops the server right after the ad network took it. */
 const interruptedChange = (world: World, id: string, dailyBudgetCents: number) =>
   Effect.gen(function* () {
@@ -340,6 +348,231 @@ describe("a change that ran but whose end was not recorded", () => {
       yield* world.sync();
       yield* expectCommitted(world, 0);
       expect((yield* otherSpends(world)).rejected).toBeNull();
+    }).pipe(Effect.provide(world.layer));
+  });
+});
+
+describe("a change whose end was recorded before the account heard about it", () => {
+  /** Approves a change, and stops the server between recording that it ran and settling it. */
+  const recordedOnly = (world: World, change: Parameters<World["change"]>[0]) =>
+    Effect.gen(function* () {
+      world.hooks.interruptCommand = "SettleAdAccountChange";
+      const { proposalId, rejected } = yield* world.change(change);
+      world.hooks.interruptCommand = "";
+      expect(rejected).toBeNull();
+      expect((yield* world.view).proposals[proposalId]?.status).toBe("verified");
+
+      return proposalId;
+    });
+  const setBudget = (id: string, dailyBudgetCents: number) => ({
+    dailyBudgetCents,
+    id,
+    kind: "updateBudget" as const,
+    targetRef: "camp_1",
+  });
+
+  for (const synced of [false, true]) {
+    it.live(`a lowered budget can be rolled back ${synced ? "after" : "before"} a sync`, () => {
+      const world = makeAdsWorld({ camp_1: { active: true, dailyBudgetCents: 10_000 } });
+
+      return Effect.gen(function* () {
+        yield* world.connect;
+        yield* world.configure({});
+        const lowered = yield* recordedOnly(world, setBudget("prop_lower", 6000));
+        yield* world.deliverAgain(lowered);
+        if (synced) {
+          yield* world.sync();
+        }
+
+        const refused = yield* world.rollback(lowered);
+        yield* world.settle;
+        expect(refused).toBeNull();
+        expect((yield* world.view).proposals[lowered]?.status).toBe("rolledBack");
+        expect(world.network.get("camp_1")?.dailyBudgetCents).toBe(10_000);
+        yield* expectCommitted(world, 10_000);
+      }).pipe(Effect.provide(world.layer));
+    });
+  }
+
+  // Someone set 12,000 in the ad network, or put back the 10,000 that the sync before had read.
+  for (const setSince of [12_000, 10_000]) {
+    it.live(`counts ${String(setSince)} that a sync read after it ran`, () => {
+      const world = makeAdsWorld({ camp_1: { active: true, dailyBudgetCents: 10_000 } });
+
+      return Effect.gen(function* () {
+        yield* world.connect;
+        yield* world.configure({});
+        const lowered = yield* recordedOnly(world, setBudget("prop_lower", 6000));
+        yield* world.outsidePeal("camp_1", { dailyBudgetCents: setSince });
+        yield* world.sync();
+        yield* world.deliverAgain(lowered);
+
+        yield* expectCounted(world, setSince);
+        yield* expectCommitted(world, setSince);
+
+        // It did run, so 24 hours are measured from the budget before it.
+        yield* expectLimited(world, "prop_more", 15_500);
+      }).pipe(Effect.provide(world.layer));
+    });
+  }
+
+  it.live("doesn't count its budget again once a later change replaced it", () => {
+    const world = makeAdsWorld({ camp_1: { active: true, dailyBudgetCents: 10_000 } });
+
+    return Effect.gen(function* () {
+      yield* world.connect;
+      yield* world.configure({});
+      const raised = yield* world.change(setBudget("prop_raise", 15_000));
+      yield* world.change(setBudget("prop_lower", 12_000));
+      yield* world.deliverAgain(raised.proposalId);
+
+      expect(world.network.get("camp_1")?.dailyBudgetCents).toBe(12_000);
+      yield* expectCounted(world, 12_000);
+      yield* expectCommitted(world, 12_000);
+    }).pipe(Effect.provide(world.layer));
+  });
+
+  it.live("a rollback gives back the room of the budget it lowered", () => {
+    const world = makeAdsWorld({
+      camp_1: { active: true, dailyBudgetCents: 40_000 },
+      camp_2: { active: false, dailyBudgetCents: 60_000 },
+    });
+
+    return Effect.gen(function* () {
+      yield* world.connect;
+      yield* world.configure({ monthlySpendCeilingCents: 3_100_000 });
+      const { proposalId } = yield* world.change(setBudget("prop_raise", 60_000));
+      world.hooks.interruptCommand = "SettleAdAccountChange";
+      const refused = yield* world.rollback(proposalId);
+      yield* world.settle;
+      world.hooks.interruptCommand = "";
+      expect(refused).toBeNull();
+      expect((yield* world.view).proposals[proposalId]?.status).toBe("rolledBack");
+      yield* expectCommitted(world, 60_000);
+
+      yield* world.deliverAgain(proposalId);
+      yield* expectCommitted(world, 40_000);
+      const other = yield* world.change({
+        dailyBudgetCents: 60_000,
+        id: "prop_other",
+        kind: "resumeCampaign",
+        targetRef: "camp_2",
+      });
+      expect(other.rejected).toBeNull();
+    }).pipe(Effect.provide(world.layer));
+  });
+
+  it.live("a new campaign counts once, under the id the ad network gave it", () => {
+    const world = makeAdsWorld();
+
+    return Effect.gen(function* () {
+      yield* world.connect;
+      yield* world.configure({});
+      const createdBy = yield* recordedOnly(world, {
+        dailyBudgetCents: 60_000,
+        id: "prop_create",
+        kind: "createPausedCampaign",
+        targetRef: "new",
+      });
+      yield* world.deliverAgain(createdBy);
+      const resumed = yield* world.change({
+        dailyBudgetCents: 60_000,
+        id: "prop_resume",
+        kind: "resumeCampaign",
+        targetRef: "created_1",
+      });
+
+      expect(resumed.rejected).toBeNull();
+      yield* expectCounted(world, 60_000);
+    }).pipe(Effect.provide(world.layer));
+  });
+});
+
+describe("a change to a new campaign that waits when its creation is settled", () => {
+  const change = (id: string, targetRef: string, dailyBudgetCents: number) => ({
+    dailyBudgetCents,
+    id,
+    kind: "resumeCampaign" as const,
+    targetRef,
+  });
+  const creation = {
+    dailyBudgetCents: 40_000,
+    id: "prop_create",
+    kind: "createPausedCampaign",
+    targetRef: "new",
+  } as const;
+
+  /** The creation is settled, and `waiting` started the new campaign on 50,000 but didn't run yet. */
+  const expectWaitingChangeCounted = (world: World, waiting: AdChangeProposalId) =>
+    Effect.gen(function* () {
+      yield* expectCounted(world, 50_000);
+      // The campaign is still paused, so the sync doesn't see it.
+      yield* world.sync();
+      yield* expectCounted(world, 50_000);
+      const early = yield* world.change(change("prop_early", "camp_2", 60_000));
+      expect(early.rejected).toBe("AdSpendCeilingExceeded");
+
+      yield* world.deliverAgain(waiting);
+      expect(world.network.get("created_1")).toEqual({ active: true, dailyBudgetCents: 40_000 });
+      expect(world.network.get("camp_2")?.active).toBe(false);
+
+      // Both are over, so the next sync says what runs.
+      yield* world.sync();
+      yield* expectCommitted(world, 40_000);
+      yield* expectCounted(world, 40_000);
+      const later = yield* world.change(change("prop_later", "camp_2", 60_000));
+      expect(later.rejected).toBeNull();
+    });
+
+  it.live("keeps its place when it was approved right before", () => {
+    const world = makeAdsWorld({
+      camp_2: { active: false, dailyBudgetCents: 60_000 },
+      // The id the creation gets, so that a change to it can be proposed already.
+      created_1: { active: false, dailyBudgetCents: 40_000 },
+    });
+
+    return Effect.gen(function* () {
+      yield* world.connect;
+      // A whole month left: this allows 100,000 a day in total.
+      yield* world.configure({ monthlySpendCeilingCents: 3_100_000 });
+      yield* world.sync();
+      const waiting = yield* world.propose(change("prop_resume", "created_1", 50_000));
+      const services = yield* Effect.context<Effect.Services<ReturnType<World["approve"]>>>();
+      world.hooks.before = {
+        command: "SettleAdAccountChange",
+        run: world.approve(waiting, { seenDailyBudgetCents: 50_000 }).pipe(
+          Effect.map((rejected) => {
+            expect(rejected).toBeNull();
+            world.hooks.interruptBefore = true;
+          }),
+          Effect.provideContext(services),
+        ),
+      };
+      expect((yield* world.change(creation)).rejected).toBeNull();
+      expect(world.hooks.interruptBefore).toBe(true);
+      world.hooks.interruptBefore = false;
+
+      yield* expectWaitingChangeCounted(world, waiting);
+    }).pipe(Effect.provide(world.layer));
+  });
+
+  it.live("keeps its place when the server stopped before it settled the creation", () => {
+    const world = makeAdsWorld({ camp_2: { active: false, dailyBudgetCents: 60_000 } });
+
+    return Effect.gen(function* () {
+      yield* world.connect;
+      yield* world.configure({ monthlySpendCeilingCents: 3_100_000 });
+      yield* world.sync();
+      world.hooks.interruptCommand = "SettleAdAccountChange";
+      const created = yield* world.change(creation);
+      world.hooks.interruptCommand = "";
+      world.hooks.interruptBefore = true;
+      const waiting = yield* world.change(change("prop_resume", "created_1", 50_000));
+      world.hooks.interruptBefore = false;
+      expect([created.rejected, waiting.rejected]).toEqual([null, null]);
+
+      yield* world.deliverAgain(created.proposalId);
+      yield* expectWaitingChangeCounted(world, waiting.proposalId);
     }).pipe(Effect.provide(world.layer));
   });
 });

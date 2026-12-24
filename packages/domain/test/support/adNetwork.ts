@@ -84,6 +84,8 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
    * the server when it is about to send that command to an ad account or a proposal.
    */
   const hooks = {
+    /** Runs once, right before that command reaches an ad account or a proposal. */
+    before: { command: "", run: Effect.void },
     failAfterWrite: false,
     failReads: false,
     interrupt: false,
@@ -260,12 +262,20 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
                   Effect.map((store) => ({
                     ...store,
                     send: (id, command, meta) =>
-                      Effect.suspend(() =>
-                        hooks.interruptCommand !== "" &&
-                        JSON.stringify(command).includes(`"${hooks.interruptCommand}"`)
-                          ? Effect.die("the server restarted")
-                          : store.send(id, command, meta),
-                      ),
+                      Effect.suspend(() => {
+                        const isSent = (name: string) =>
+                          name !== "" && JSON.stringify(command).includes(`"${name}"`);
+                        if (isSent(hooks.interruptCommand)) {
+                          return Effect.die("the server restarted");
+                        }
+                        if (!isSent(hooks.before.command)) {
+                          return store.send(id, command, meta);
+                        }
+                        const { run } = hooks.before;
+                        hooks.before = { command: "", run: Effect.void };
+
+                        return run.pipe(Effect.andThen(store.send(id, command, meta)));
+                      }),
                   })),
                 ),
               policy: (policy, kit) =>

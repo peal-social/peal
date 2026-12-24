@@ -163,6 +163,7 @@ describe("ad spend safety over any sequence of approvals, rollbacks, restarts an
                 const again = interrupted.shift();
                 if (again !== undefined) {
                   yield* world.deliverAgain(again);
+                  verified.push(again);
                 }
               } else if (next.kind === "sync") {
                 yield* world.sync();
