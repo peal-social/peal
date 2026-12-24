@@ -4,6 +4,7 @@ import { MediaType } from "@peal/shared/Platforms";
 import * as Schema from "effect/Schema";
 import { Forbidden } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
+import { MediaLibrary } from "./MediaLibrary.middleware.ts";
 
 export const PositiveInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
@@ -94,6 +95,6 @@ export class DeleteMediaAsset extends Domain.Command("DeleteMediaAsset", {
     mediaId: MediaAssetId,
     workspaceId: WorkspaceId,
   },
-  middleware: [Session],
+  middleware: [Session, MediaLibrary],
   rejects: [Forbidden, MediaNotFound],
 }) {}

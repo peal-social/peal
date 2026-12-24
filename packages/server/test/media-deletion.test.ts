@@ -33,6 +33,12 @@ const InitiateBody = Schema.Struct({
   data: Schema.Struct({ mediaId: Schema.String, objectKey: Schema.String }),
 });
 
+const FromUrlBody = Schema.Struct({ data: Schema.Struct({ mediaId: Schema.String }) });
+const LibraryBody = Schema.Struct({
+  mediaAssets: Schema.Array(Schema.Struct({ id: Schema.String })),
+});
+const SOURCE_URL = "https://files.example.com/leak.png";
+
 const bodyOf = <S extends Schema.Decoder<unknown>>(response: Response, schema: S) =>
   Effect.flatMap(
     Effect.promise(() => response.json()),
@@ -48,7 +54,10 @@ const startServer = (name: string, config: typeof withS3 | typeof withoutS3 = wi
     const server = yield* makeMediaServer({
       config,
       outbound: (request): FakeHttpReply =>
-        outage.value ? { body: "", status: 503 } : (s3.handle(request) ?? { status: 404 }),
+        outage.value
+          ? { body: "", status: 503 }
+          : (s3.handle(request) ??
+            (request.url === SOURCE_URL ? { body: PNG_BYTES, status: 200 } : { status: 404 })),
     });
     const { apiKey, wsId } = yield* seedWorkspaceWithKey({
       scopes: ["workspace:read", "workspace:write"],
@@ -247,12 +256,125 @@ describe("deleting a media file", () => {
   );
 });
 
-describe("aborting an upload", () => {
-  const initiate = (server: Effect.Success<ReturnType<typeof startServer>>) =>
-    server.post("/v1/media/uploads", pngUpload).pipe(
-      Effect.flatMap((response) => bodyOf(response, InitiateBody)),
-      Effect.map(({ data }) => data),
+const initiate = (server: Effect.Success<ReturnType<typeof startServer>>) =>
+  server.post("/v1/media/uploads", pngUpload).pipe(
+    Effect.flatMap((response) => bodyOf(response, InitiateBody)),
+    Effect.map(({ data }) => data),
+  );
+
+/** Uploads a file through the REST API, which registers it without a domain command. */
+const uploadOverRest = (server: Effect.Success<ReturnType<typeof startServer>>) =>
+  Effect.gen(function* () {
+    const upload = yield* initiate(server);
+    yield* server.putInStorage(upload.objectKey);
+    const completed = yield* server.post(`/v1/media/uploads/${upload.mediaId}/complete`, {});
+    expect(completed.status).toBe(200);
+
+    return upload;
+  });
+
+describe("deleting a file that no domain command registered", () => {
+  const libraryOf = (server: Effect.Success<ReturnType<typeof startServer>>) =>
+    server.request("GET", `/api/media/${server.wsId}`, server.apiKey).pipe(
+      Effect.flatMap((response) => bodyOf(response, LibraryBody)),
+      Effect.map(({ mediaAssets }) => mediaAssets.map((asset) => asset.id)),
     );
+
+  it.effect("removes it from the library and from storage, however it was added", () =>
+    Effect.gen(function* () {
+      const server = yield* startServer("delete_rest");
+      const uploaded = yield* uploadOverRest(server);
+      const fromUrl = yield* server
+        .post("/v1/media/from-url", { fileName: pngUpload.fileName, sourceUrl: SOURCE_URL })
+        .pipe(Effect.flatMap((response) => bodyOf(response, FromUrlBody)));
+      const cutOff = yield* server
+        .post("/api/media/presign", {
+          byteSize: pngUpload.byteSize,
+          filename: pngUpload.fileName,
+          mimeType: pngUpload.mimeType,
+          workspaceId: server.wsId,
+        })
+        .pipe(Effect.flatMap((response) => bodyOf(response, PresignBody)));
+      yield* server.putInStorage(cutOff.objectKey);
+      const added = [uploaded.mediaId, fromUrl.data.mediaId, cutOff.mediaAssetId];
+      const listed = yield* libraryOf(server);
+      expect(listed.toSorted()).toEqual(added.toSorted());
+      expect(server.s3.objects.size).toBe(3);
+
+      yield* Effect.forEach(added, server.deleteMedia, { concurrency: 1, discard: true });
+      const summary = yield* server.runWorker;
+
+      const left = yield* libraryOf(server);
+      expect(left).toEqual([]);
+      expect(server.s3.objects.size).toBe(0);
+      expect(summary).toEqual({ deletedFiles: 3, failedDeletions: 0 });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("answers the same when the deletion is sent again", () =>
+    Effect.gen(function* () {
+      const server = yield* startServer("delete_rest_again");
+      const { mediaId } = yield* uploadOverRest(server);
+      const remove = server
+        .post("/v1/DeleteMediaAsset", {
+          commandId: "delete-once",
+          input: { mediaId, workspaceId: server.wsId },
+        })
+        .pipe(Effect.map((response) => response.status));
+
+      const first = yield* remove;
+      const resent = yield* remove;
+      yield* server.deleteMedia(mediaId);
+
+      expect([first, resent]).toEqual([200, 200]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("is only up to the workspace that has the file, whoever used its id", () =>
+    Effect.gen(function* () {
+      const server = yield* startServer("delete_rest_owner");
+      const { mediaId, objectKey } = yield* uploadOverRest(server);
+      const other = yield* seedWorkspaceWithKey({
+        scopes: ["workspace:read", "workspace:write"],
+        workspaceId: "ws_delete_rest_other",
+      }).pipe(Effect.provide(server.services));
+      const sendAsOther = (command: string, input: Record<string, string | number>) =>
+        server
+          .request("POST", `/v1/${command}`, other.apiKey, {
+            input: { mediaId, workspaceId: other.wsId, ...input },
+          })
+          .pipe(Effect.map((response) => response.status));
+
+      const notTheirs = yield* sendAsOther("DeleteMediaAsset", {});
+      const notAllowed = yield* sendAsOther("DeleteMediaAsset", { workspaceId: server.wsId });
+      expect([notTheirs, notAllowed]).toEqual([422, 403]);
+      const afterRefusals = yield* libraryOf(server);
+      expect(afterRefusals).toEqual([mediaId]);
+
+      // Anyone can read the id in the file's public address, and use it in their own workspace.
+      const theirKey = `workspaces/${other.wsId}/media/${mediaId}/a.png`;
+      const reserved = yield* sendAsOther("ReserveMediaUpload", {
+        byteSize: 9,
+        contentType: "image/png",
+        fileName: "a.png",
+        storageKey: theirKey,
+      });
+      expect(reserved).toBe(200);
+      yield* server.putInStorage(theirKey);
+      yield* server.deleteMedia(mediaId);
+      yield* server.runWorker;
+
+      expect([...server.s3.objects.keys()]).toEqual([theirKey]);
+      expect(objectKey).not.toBe(theirKey);
+      const theirs = yield* sendAsOther("DeleteMediaAsset", {});
+      yield* server.runWorker;
+      expect(theirs).toBe(200);
+      expect(server.s3.objects.size).toBe(0);
+    }).pipe(Effect.scoped),
+  );
+});
+
+describe("aborting an upload", () => {
   const abort = (server: Effect.Success<ReturnType<typeof startServer>>, mediaId: string) =>
     server.request("DELETE", `/v1/media/uploads/${mediaId}`, server.apiKey);
 

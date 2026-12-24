@@ -1,5 +1,6 @@
 import type {
   Actor,
+  MediaLibrary,
   MemberDirectory,
   MemberEntitlements,
   ShareLinkIssuer,
@@ -43,6 +44,7 @@ import {
 } from "../http/DomainSync.ts";
 import { ShareLinkIssuerLive } from "../http/ShareLinks.ts";
 import { Mailer } from "../mail/Mailer.ts";
+import { MediaLibraryLive } from "../media/MediaLibraryLive.ts";
 import { StoredMediaLive } from "../media/StoredMediaLive.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
 import { AfterCommit } from "../runtime/CommandGuard.ts";
@@ -671,11 +673,12 @@ const accessOf = (actor: Actor): string =>
  * Runs verified post-commit `DomainSync` side effects as soon as a domain command is committed,
  * covering `/rpc`, `/v1/*`, `/api/mcp`, and direct in-process `PealApi.Client` calls.
  * Comes with `StoredMedia`, which keeps posts from naming files that aren't uploaded, with
+ * `MediaLibrary`, which tells whether a workspace has the file it deletes, with
  * `ShareLinkIssuer`, which makes the tokens of review and connect links, and with
  * `MemberDirectory`, which tells a workspace the address of the member it removes.
  */
 export const SessionLive: Layer.Layer<
-  MemberDirectory | Session | ShareLinkIssuer | StoredMedia,
+  MediaLibrary | MemberDirectory | Session | ShareLinkIssuer | StoredMedia,
   never,
   AuthService
 > = Layer.effect(
@@ -759,4 +762,8 @@ export const SessionLive: Layer.Layer<
 
     return middleware;
   }),
-).pipe(Layer.merge(Layer.mergeAll(MemberDirectoryLive, ShareLinkIssuerLive, StoredMediaLive)));
+).pipe(
+  Layer.merge(
+    Layer.mergeAll(MediaLibraryLive, MemberDirectoryLive, ShareLinkIssuerLive, StoredMediaLive),
+  ),
+);

@@ -5,7 +5,9 @@ export interface LocalMediaObject {
 }
 
 const MAX_LOCAL_MEDIA_ENTRIES = 64;
-/** Keyed `<workspaceId>/<mediaAssetId>`. Neither id can hold a slash. */
+export const MAX_LOCAL_MEDIA_WORKSPACE_BYTES = 256 * 1024 * 1024;
+export const MAX_LOCAL_MEDIA_TOTAL_BYTES = 512 * 1024 * 1024;
+/** Keyed `<workspaceId>/<mediaAssetId>`, oldest first. Neither id can hold a slash. */
 const objects = new Map<string, LocalMediaObject>();
 
 export const getLocalMedia = (
@@ -13,12 +15,28 @@ export const getLocalMedia = (
   mediaAssetId: string,
 ): LocalMediaObject | undefined => objects.get(`${workspaceId}/${mediaAssetId}`);
 
-/** Keeps a file, in place of the oldest one when there is no room. */
+/** Drops the oldest files whose key starts with `prefix` until at most `maxBytes` are left. */
+const dropOldest = (prefix: string, maxBytes: number): void => {
+  const found = [...objects].filter(([key]) => key.startsWith(prefix));
+  let size = found.reduce((total, [, { bytes }]) => total + bytes.byteLength, 0);
+  for (const [key, { bytes }] of found) {
+    if (size <= maxBytes) {
+      return;
+    }
+    objects.delete(key);
+    size -= bytes.byteLength;
+  }
+};
+
+/** Keeps a file, in place of the workspace's oldest ones, then anyone's, when there is no room. */
 export const putLocalMedia = (
   workspaceId: string,
   mediaAssetId: string,
   entry: LocalMediaObject,
 ): void => {
+  const { byteLength } = entry.bytes;
+  dropOldest(`${workspaceId}/`, MAX_LOCAL_MEDIA_WORKSPACE_BYTES - byteLength);
+  dropOldest("", MAX_LOCAL_MEDIA_TOTAL_BYTES - byteLength);
   if (objects.size >= MAX_LOCAL_MEDIA_ENTRIES) {
     const oldestKey = objects.keys().next().value;
 

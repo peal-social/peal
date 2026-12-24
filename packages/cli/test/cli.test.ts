@@ -14,6 +14,8 @@ import {
   PublishDispatcher,
   ReconnectAlerts,
   Session,
+  LibraryFile,
+  MediaLibrary,
   MemberAddress,
   MemberDirectory,
   StoredMedia,
@@ -117,6 +119,9 @@ const HostedPeal = Layer.mergeAll(
   TestSessionLive,
   Layer.succeed(MemberDirectory, (effect) =>
     Effect.provideService(effect, MemberAddress, { email: null }),
+  ),
+  Layer.succeed(MediaLibrary, (effect) =>
+    Effect.provideService(effect, LibraryFile, { listed: false }),
   ),
   Layer.succeed(StoredMedia, (effect) => effect),
   TestShareLinkIssuerLive,

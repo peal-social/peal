@@ -14,6 +14,7 @@ import {
   InvalidConnectToken,
   InvalidReviewToken,
   IssuedShareLink,
+  LibraryFile,
   MemberAddress,
   maxOpenPostsLength,
   NotSignedIn,
@@ -150,7 +151,7 @@ const authorizeAgainstState = (
     const request = yield* Effect.context();
     const outcome = predict(aggregate, state, command, {
       context: Context.make(CurrentActor, actor).pipe(
-        Context.merge(Context.pick(IssuedShareLink, MemberAddress)(request)),
+        Context.merge(Context.pick(IssuedShareLink, LibraryFile, MemberAddress)(request)),
       ),
       now,
     });

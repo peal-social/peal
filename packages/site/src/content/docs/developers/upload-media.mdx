@@ -107,6 +107,10 @@ The address has to be public, use HTTPS, and return the file itself, not a redir
 
 Peal downloads one file at a time for each workspace. Send these requests one after the other: a request that waits more than 10 seconds for its turn gets a `503`.
 
+## Delete a file
+
+Call [`media.delete`](/docs/api-reference/media/delete) with your workspace ID and the `mediaId`. This works for any file in the library, however it was added. Peal takes it out of the library at once and removes it from storage, usually within a minute. A post that still uses the file fails to publish.
+
 ## Limits
 
 Images can be up to 50 MB, videos 1 GB, and PDFs 100 MB. Networks have [their own limits](/docs/platforms), which are often lower. Send the file's details to [`posts.validate`](/docs/developers/publish-posts#check-it-first) to check before you schedule.

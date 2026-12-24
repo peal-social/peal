@@ -33,8 +33,10 @@ import type {
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import { makeMemoryPlatformStore, PlatformStore } from "../db/PlatformStore.ts";
 import { getLocalMedia, putLocalMedia } from "../media/LocalMedia.ts";
+import { withIngestSlot } from "../media/MediaIngest.ts";
 import {
   ALLOWED_MEDIA_MIME_TYPES,
+  hasS3Credentials,
   MediaStorage,
   isSafeMediaObjectKey,
   sanitizeFilename,
@@ -62,6 +64,8 @@ import {
 const MAX_AUTH_BODY_BYTES = 512 * 1024;
 const MAX_STRIPE_WEBHOOK_BYTES = 256 * 1024;
 const MAX_LOCAL_MEDIA_BYTES = 50 * 1024 * 1024;
+/** How long one file may take to arrive, so nobody keeps a place that others wait for. */
+const LOCAL_UPLOAD_TIMEOUT = "2 minutes";
 const MAX_MEDIA_LOOKUP_IDS = 100;
 const MAX_POSTHOG_RELAY_BYTES = 1024 * 1024;
 const ALLOWED_OAUTH_SCOPE_SET = new Set<string>(PEAL_OAUTH_SCOPES);
@@ -686,13 +690,11 @@ export const EnterpriseRoutes = HttpRouter.use(
 
         // Always a new id: posts refer to media by id, so a caller must not be able to pick one.
         const assetId = MediaAssetId.make(`med_${randomTokenHex(10)}`);
-        const hasS3Credentials =
-          Option.isSome(config.s3AccessKeyId) && Option.isSome(config.s3SecretAccessKey);
         const apiBase = config.apiUrl.replace(/\/+$/u, "");
         const buildPrivateMediaViewUrl = (wsId: string, id: string): string =>
           `${apiBase}/api/media/view/${encodeURIComponent(wsId)}/${encodeURIComponent(id)}`;
 
-        if (hasS3Credentials) {
+        if (hasS3Credentials(config)) {
           const presigned = yield* mediaStorage
             .presignUpload({
               byteSize: body.byteSize,
@@ -810,8 +812,75 @@ export const EnterpriseRoutes = HttpRouter.use(
       ),
     );
 
+    /** Reads a file into memory and answers its size, for a few senders at a time. */
+    const receiveLocalMedia = (input: {
+      readonly contentType: string;
+      readonly maxBytes: number;
+      readonly mediaId: string;
+      readonly request: HttpServerRequest.HttpServerRequest;
+      readonly workspaceId: string;
+    }) =>
+      Effect.gen(function* () {
+        const { contentType, mediaId, workspaceId } = input;
+        const bytes = yield* readBoundedRequestBytes(input.request, input.maxBytes).pipe(
+          Effect.timeoutOrElse({
+            duration: LOCAL_UPLOAD_TIMEOUT,
+            orElse: () =>
+              Effect.fail(
+                HttpServerResponse.jsonUnsafe(
+                  { error: "The file took too long to arrive" },
+                  { status: 408 },
+                ),
+              ),
+          }),
+        );
+        if (bytes.byteLength === 0) {
+          return yield* Effect.fail(
+            HttpServerResponse.jsonUnsafe({ error: "Empty media body" }, { status: 400 }),
+          );
+        }
+
+        // One request wins the open upload, so a stored file is never written twice. It keeps going
+        // when the sender leaves, or the upload would stay claimed without its file.
+        yield* Effect.gen(function* () {
+          const claimed = yield* uploadSessions
+            .claimUploadSessionTransition({ mediaId, targetStatus: "completing", workspaceId })
+            .pipe(Effect.mapError(uploadNotReserved));
+          if (claimed.kind !== "claimed") {
+            return yield* Effect.fail(
+              HttpServerResponse.jsonUnsafe(ALREADY_UPLOADED, { status: 409 }),
+            );
+          }
+
+          putLocalMedia(workspaceId, mediaId, { bytes, contentType });
+          yield* uploadSessions
+            .finalizeUploadSession({ mediaId, nextStatus: "completed", workspaceId })
+            .pipe(Effect.ignore);
+        }).pipe(Effect.uninterruptible);
+
+        return bytes.byteLength;
+      }).pipe(
+        (receive) => withIngestSlot(input.workspaceId, receive),
+        Effect.catchTag("MediaIngestBusyError", () =>
+          Effect.fail(
+            HttpServerResponse.jsonUnsafe(
+              { error: "Peal is still receiving other files. Try again in a moment." },
+              { status: 503 },
+            ),
+          ),
+        ),
+      );
+
     yield* router.add("PUT", "/api/media/local/:workspaceId/:assetId", (request) =>
       Effect.gen(function* () {
+        // With S3, files go straight to storage: here they would only fill this process's memory.
+        if (hasS3Credentials(config)) {
+          return HttpServerResponse.jsonUnsafe(
+            { error: "Send the file to the uploadUrl you got when you started the upload" },
+            { status: 404 },
+          );
+        }
+
         const params = yield* HttpRouter.params;
         const workspaceId = params["workspaceId"] ?? "";
         const assetId = params["assetId"] ?? "";
@@ -877,39 +946,16 @@ export const EnterpriseRoutes = HttpRouter.use(
           sigCheck.maxBytes ?? reserved.value.byteSize ?? MAX_LOCAL_MEDIA_BYTES,
           MAX_LOCAL_MEDIA_BYTES,
         );
-        const bytes = yield* readBoundedRequestBytes(request, maxAllowedBytes);
-
-        if (bytes.byteLength === 0) {
-          return HttpServerResponse.jsonUnsafe({ error: "Empty media body" }, { status: 400 });
-        }
-
-        // One request wins the open upload, so a stored file is never written twice. It keeps going
-        // when the sender leaves, or the upload would stay claimed without its file.
-        const stored = yield* Effect.gen(function* () {
-          const claimed = yield* uploadSessions
-            .claimUploadSessionTransition({
-              mediaId: assetId,
-              targetStatus: "completing",
-              workspaceId,
-            })
-            .pipe(Effect.mapError(uploadNotReserved));
-          if (claimed.kind !== "claimed") {
-            return false;
-          }
-
-          putLocalMedia(workspaceId, assetId, { bytes, contentType });
-          yield* uploadSessions
-            .finalizeUploadSession({ mediaId: assetId, nextStatus: "completed", workspaceId })
-            .pipe(Effect.ignore);
-
-          return true;
-        }).pipe(Effect.uninterruptible);
-        if (!stored) {
-          return HttpServerResponse.jsonUnsafe(ALREADY_UPLOADED, { status: 409 });
-        }
+        const byteSize = yield* receiveLocalMedia({
+          contentType,
+          maxBytes: maxAllowedBytes,
+          mediaId: assetId,
+          request,
+          workspaceId,
+        });
 
         return HttpServerResponse.jsonUnsafe({
-          byteSize: bytes.byteLength,
+          byteSize,
           contentType,
           mediaAssetId: assetId,
           stored: true,
@@ -976,7 +1022,7 @@ export const EnterpriseRoutes = HttpRouter.use(
       readonly publicUrl: string;
       readonly workspaceId: string;
     }): string => {
-      const hasS3 = Option.isSome(config.s3AccessKeyId) && Option.isSome(config.s3SecretAccessKey);
+      const hasS3 = hasS3Credentials(config);
       const s3EndpointPrefix = Option.isSome(config.s3Endpoint)
         ? config.s3Endpoint.value.replace(/\/+$/u, "")
         : null;
@@ -1030,9 +1076,7 @@ export const EnterpriseRoutes = HttpRouter.use(
           return HttpServerResponse.jsonUnsafe({ error: "Media asset not found" }, { status: 404 });
         }
 
-        const hasS3 =
-          Option.isSome(config.s3AccessKeyId) && Option.isSome(config.s3SecretAccessKey);
-        if (hasS3) {
+        if (hasS3Credentials(config)) {
           const signedUrl = yield* mediaStorage
             .presignDownload(asset.objectKey, 900)
             .pipe(

@@ -69,6 +69,61 @@ const serverLayer = (databaseUrl: string, s3: ReturnType<typeof makeFakeS3>) => 
   );
 };
 
+describe.skipIf(postgresUrl.length === 0)("a file that only the library knows", () => {
+  it.live(
+    "is deleted by its own workspace, also when another one used its id",
+    () =>
+      Effect.gen(function* () {
+        const s3 = makeFakeS3();
+        const databaseUrl = yield* ownDatabase;
+        yield* Effect.gen(function* () {
+          const store = yield* OperationalStore;
+          const peal = yield* PealApi.Client;
+          const auth = yield* AuthService;
+          const headers = yield* auth.internalSystemHeaders("media-deletion-test");
+          const mediaId = MediaAssetId.make("med_rest");
+          const workspaceId = WorkspaceId.make("ws_rest");
+          const otherId = WorkspaceId.make("ws_other");
+          const keyOf = (owner: string) => `workspaces/${owner}/media/${mediaId}/a.png`;
+          yield* store.saveMediaAsset({
+            byteSize: 9,
+            contentType: "image/png",
+            createdAtIso: "2026-12-20T00:00:00.000Z",
+            fileName: "a.png",
+            mediaAssetId: mediaId,
+            objectKey: keyOf(workspaceId),
+            publicUrl: "https://cdn.peal.example/a.png",
+            workspaceId,
+          });
+          yield* peal.ReserveMediaUpload(
+            new ReserveMediaUpload({
+              byteSize: 9,
+              contentType: "image/png",
+              fileName: "a.png",
+              mediaId,
+              storageKey: keyOf(otherId),
+              workspaceId: otherId,
+            }),
+            { headers },
+          );
+          for (const owner of [workspaceId, otherId]) {
+            s3.objects.set(keyOf(owner), { contentType: "image/png", size: 9 });
+          }
+
+          yield* peal.DeleteMediaAsset(new DeleteMediaAsset({ mediaId, workspaceId }), { headers });
+          const removed = yield* runMediaDeletionOnce();
+
+          expect(removed).toEqual({ deletedFiles: 1, failedDeletions: 0 });
+          expect([...s3.objects.keys()]).toEqual([keyOf(otherId)]);
+          const own = yield* store.getMediaAsset(workspaceId, mediaId);
+          const others = yield* store.getMediaAsset(otherId, mediaId);
+          expect([own, others?.objectKey]).toEqual([null, keyOf(otherId)]);
+        }).pipe(Effect.provide(serverLayer(databaseUrl, s3)));
+      }).pipe(Effect.scoped),
+    { timeout: 60_000 },
+  );
+});
+
 describe.skipIf(postgresUrl.length === 0)("files that earlier versions left in storage", () => {
   it.live(
     "are deleted once, and files still in the library are kept",

@@ -222,6 +222,11 @@ const encodeRfc3986Segment = (segment: string): string =>
 const encodeObjectKeyPath = (objectKey: string): string =>
   objectKey.split("/").map(encodeRfc3986Segment).join("/");
 
+/** Whether files go straight to S3 storage, and none through this process's memory. */
+export const hasS3Credentials = (
+  config: Pick<ServerConfigValues, "s3AccessKeyId" | "s3SecretAccessKey">,
+): boolean => Option.isSome(config.s3AccessKeyId) && Option.isSome(config.s3SecretAccessKey);
+
 /**
  * Resolves the canonical public or authenticated-view URL for a media object key registered via
  * domain commands (`ReserveMediaUpload` / `MarkMediaReady`) so `PostDispatchWorker` and media
@@ -249,9 +254,7 @@ export const resolveMediaPublicUrl = (
     return `${stripTrailingSlashes(config.s3PublicBaseUrl.value)}/${encodedKey}`;
   }
 
-  const hasS3Credentials =
-    Option.isSome(config.s3AccessKeyId) && Option.isSome(config.s3SecretAccessKey);
-  if (hasS3Credentials) {
+  if (hasS3Credentials(config)) {
     const apiBase = stripTrailingSlashes(config.apiUrl);
     return `${apiBase}/api/media/view/${encodeURIComponent(input.workspaceId)}/${encodeURIComponent(input.mediaAssetId)}`;
   }
@@ -315,17 +318,15 @@ export const resolveMediaDeliveryUrl = (input: {
       storageKey: asset.objectKey,
       workspaceId: asset.workspaceId,
     });
-    const hasS3Credentials =
-      Option.isSome(config.s3AccessKeyId) && Option.isSome(config.s3SecretAccessKey);
     // Rows saved from a link before Peal kept its own copy have no size and an outside address.
-    const mayBeLinkOnly = asset.byteSize === 0 || !hasS3Credentials;
+    const mayBeLinkOnly = asset.byteSize === 0 || !hasS3Credentials(config);
     if (mayBeLinkOnly && asset.publicUrl !== storedUrl) {
       return yield* notStored;
     }
 
     const hasPublicBaseUrl =
       Option.isSome(config.s3PublicBaseUrl) && config.s3PublicBaseUrl.value.trim().length > 0;
-    if (!hasS3Credentials || hasPublicBaseUrl) {
+    if (!hasS3Credentials(config) || hasPublicBaseUrl) {
       return storedUrl;
     }
     if (Option.isNone(maybeMediaStorage)) {
@@ -364,7 +365,7 @@ export const isMediaFileStored = (input: {
       return input.hasLocalFile(asset.workspaceId, asset.mediaAssetId);
     }
     // Without storage credentials Peal gives out no upload address, so nobody can fill the row later.
-    if (Option.isNone(config.s3AccessKeyId) || Option.isNone(config.s3SecretAccessKey)) {
+    if (!hasS3Credentials(config)) {
       return true;
     }
     if (Option.isNone(maybeMediaStorage)) {

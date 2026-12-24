@@ -39,7 +39,7 @@ const claimIngestSlot = (workspaceId: string): Effect.Effect<void, MediaIngestBu
   });
 
 /**
- * Bounds how many files are held in memory between their download and their copy to storage. A
+ * Bounds how many files are held in memory while they arrive, before they are stored. A
  * workspace has one at a time, so it can't keep the others waiting, and gives up after a few seconds.
  */
 export const withIngestSlot = <A, E, R>(

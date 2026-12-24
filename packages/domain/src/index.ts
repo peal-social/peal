@@ -36,6 +36,7 @@ export * from "./billing/PaymentProvider.external.ts";
 export * from "./billing/WorkspaceEntitlements.view.ts";
 export * from "./publishing/MediaAsset.aggregate.ts";
 export * from "./publishing/MediaAsset.command.ts";
+export * from "./publishing/MediaLibrary.middleware.ts";
 export * from "./publishing/MediaWebhooks.policy.ts";
 export * from "./publishing/Post.aggregate.ts";
 export * from "./publishing/Post.command.ts";

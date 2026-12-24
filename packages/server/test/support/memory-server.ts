@@ -1,5 +1,11 @@
 import { Internals } from "@alchemy.run/domain/Model";
-import type { MemberDirectory, Session, ShareLinkIssuer, StoredMedia } from "@peal/domain";
+import type {
+  MediaLibrary,
+  MemberDirectory,
+  Session,
+  ShareLinkIssuer,
+  StoredMedia,
+} from "@peal/domain";
 import { CreateWorkspace, PealApi } from "@peal/domain";
 import { UserId, WorkspaceId } from "@peal/shared/Ids";
 import type { WorkspaceRole } from "@peal/shared/Roles";
@@ -42,7 +48,7 @@ export const linkDigestIn = (reply: string): Effect.Effect<string> =>
 export const startMemoryServer = (options?: {
   readonly runtime?: Parameters<typeof makePealRuntimeInMemory>[0];
   readonly sessionLayer?: Layer.Layer<
-    MemberDirectory | Session | ShareLinkIssuer | StoredMedia,
+    MediaLibrary | MemberDirectory | Session | ShareLinkIssuer | StoredMedia,
     never,
     AuthService
   >;

@@ -31,6 +31,7 @@ import {
   MediaUploadReserved,
   ReserveMediaUpload,
 } from "../src/publishing/MediaAsset.command.ts";
+import { LibraryFile, MediaLibrary } from "../src/publishing/MediaLibrary.middleware.ts";
 import { mergeTargetsOnPostUpdate, Post, PostState } from "../src/publishing/Post.aggregate.ts";
 import {
   CancelPost,
@@ -3377,6 +3378,9 @@ describe("Publishing & Reviews models", () => {
         return Effect.provideService(effect, CurrentActor, actor);
       });
 
+      const testMediaLibraryLayer = Layer.succeed(MediaLibrary, (effect) =>
+        Effect.provideService(effect, LibraryFile, { listed: false }),
+      );
       const testStoredMediaLayer = Layer.succeed(StoredMedia, (effect) => effect);
 
       const testDispatcherLayer = Layer.succeed(PublishDispatcher, {
@@ -3393,6 +3397,7 @@ describe("Publishing & Reviews models", () => {
           Layer.mergeAll(
             Domain.InMemory,
             testSessionLayer,
+            testMediaLibraryLayer,
             testStoredMediaLayer,
             testDispatcherLayer,
           ),
