@@ -55,13 +55,14 @@ export interface RequestLimitValues {
 /**
  * Room for the web app in several tabs next to an integration that publishes to hundreds of
  * accounts: requests above `calls` wait for their turn, and only what doesn't fit in the rest is
- * refused. People in one office share an address, but once signed in they count one by one. Anyone
- * can send from many addresses, so together those who aren't signed in get half of the server.
+ * refused. Two full `/rpc` requests fit at once, so one of them doesn't have to wait for a long
+ * download to end. People in one office share an address, but once signed in they count one by one.
+ * Anyone can send from many addresses, so together those who aren't signed in get half of the server.
  */
 export const RequestLimits = Context.Reference<RequestLimitValues>("Peal/RequestLimits", {
   defaultValue: () => ({
     bodyDeadline: Duration.seconds(30),
-    caller: { bytes: 128 * MIB, calls: maxRpcCallsPerRequest, liveReads: 30, open: 200 },
+    caller: { bytes: 128 * MIB, calls: 2 * maxRpcCallsPerRequest, liveReads: 30, open: 200 },
     everyone: { bytes: 768 * MIB, calls: 512, liveReads: 500, open: 4000 },
     longestWait: Duration.seconds(30),
     readingGrace: Duration.seconds(30),
@@ -141,12 +142,15 @@ const makeUsage = (limits: RequestLimitValues) => {
   const everyone = makePool("everyone", limits.everyone);
   const visitors = makePool("everyone", limits.visitors);
   const callers = new Map<string, Pool>();
-  const waiting = new Set<{
+
+  /** A request that waits for its turn. */
+  interface Waiter {
     readonly calls: number;
     readonly caller: RequestCaller;
     refusal: Refusal;
     readonly started: Deferred.Deferred<void>;
-  }>();
+  }
+  const waiting = new Set<Waiter>();
 
   /** Every pool a request of this caller takes from. */
   const poolsOf = ({ keys, signedIn }: RequestCaller): readonly Pool[] => [
@@ -199,6 +203,7 @@ const makeUsage = (limits: RequestLimitValues) => {
     return full === null ? null : new Refusal({ by: full.by, resource });
   };
 
+  /** Starts all waiting requests there is room for. Needed whenever one ends or stops waiting. */
   const startWaiting = () => {
     // Requests that wait for the same room start in the order they came. Others don't wait for them.
     const full = new Set<Pool>();
@@ -214,6 +219,16 @@ const makeUsage = (limits: RequestLimitValues) => {
     }
   };
 
+  /** Ends the wait of a request, which others may be behind. `false` if it started already. */
+  const stopWaiting = (waiter: Waiter): boolean => {
+    const waited = waiting.delete(waiter);
+    if (waited) {
+      startWaiting();
+    }
+
+    return waited;
+  };
+
   const give = (caller: RequestCaller, resource: Resource, amount: number) => {
     for (const pool of poolsOf(caller)) {
       pool.used[resource] -= amount;
@@ -227,7 +242,7 @@ const makeUsage = (limits: RequestLimitValues) => {
   /** Takes `calls`, waiting for running ones to finish when they are all in use. */
   const takeCalls = (caller: RequestCaller, calls: number): Effect.Effect<Refusal | null> =>
     Effect.suspend(() => {
-      const waiter = {
+      const waiter: Waiter = {
         calls,
         caller,
         refusal: new Refusal({ by: "caller", resource: "calls" }),
@@ -244,11 +259,11 @@ const makeUsage = (limits: RequestLimitValues) => {
         Effect.interruptible,
         // It can start in the moment the wait ends.
         Effect.map((started) =>
-          Option.isSome(started) || !waiting.delete(waiter) ? null : waiter.refusal,
+          Option.isSome(started) || !stopWaiting(waiter) ? null : waiter.refusal,
         ),
         Effect.onInterrupt(() =>
           Effect.sync(() => {
-            if (!waiting.delete(waiter)) {
+            if (!stopWaiting(waiter)) {
               give(caller, "calls", calls);
             }
           }),

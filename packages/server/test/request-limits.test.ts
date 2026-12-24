@@ -1,8 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
+import { maxRpcCallsPerRequest } from "@peal/domain";
 import { ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
@@ -238,33 +240,37 @@ describe("live reads", () => {
 });
 
 describe("the turn of a request", () => {
-  /** A limiter whose requests each take one second, and what became of the ones it was sent. */
-  const startLimiter = (limits: Partial<RequestLimitValues>) =>
+  /** A limiter whose requests take one second by default, and what became of the ones it was sent. */
+  const startLimiter = (limits: Partial<RequestLimitValues> = {}) =>
     Effect.gen(function* () {
       const limiter = yield* makeRequestLimiter;
-      const sent = (caller: string) =>
+      /** Sends one request, or one to `/rpc` that makes this many calls. */
+      const sent = (
+        caller: string,
+        { calls = 1, takes = "1 second" }: { calls?: number; takes?: Duration.Input } = {},
+      ) =>
         limiter
           .admit(
-            { caller: { keys: [caller], signedIn: true }, path: "visitor" },
-            limiter.run(
-              MAX_BODY,
-              Effect.as(Effect.sleep("1 second"), HttpServerResponse.text("done")),
-            ),
+            { caller: { keys: [caller], signedIn: true }, path: calls === 1 ? "visitor" : "rpc" },
+            limiter.run(MAX_BODY, Effect.as(Effect.sleep(takes), HttpServerResponse.text("done"))),
           )
           .pipe(
             Effect.map((response) => ({ status: response.status })),
+            Effect.provideService(
+              HttpServerRequest.HttpServerRequest,
+              HttpServerRequest.fromWeb(
+                calls === 1
+                  ? new Request(API)
+                  : new Request(API, { body: "{}\n".repeat(calls), method: "POST" }),
+              ),
+            ),
             Effect.forkScoped({ startImmediately: true }),
+            // A body arrives in real time, whatever the test's clock says.
+            Effect.tap(() => TestClock.withLive(Effect.sleep(calls === 1 ? 0 : "20 millis"))),
           );
 
       return { sent };
-    }).pipe(
-      Effect.updateService(RequestLimits, (defaults) => ({ ...defaults, ...limits })),
-      Effect.provideService(
-        HttpServerRequest.HttpServerRequest,
-        HttpServerRequest.fromWeb(new Request(API)),
-      ),
-    );
-  const request = HttpServerRequest.fromWeb(new Request(API));
+    }).pipe(Effect.updateService(RequestLimits, (defaults) => ({ ...defaults, ...limits })));
 
   it.effect("comes once an earlier one of the same caller is done", () =>
     Effect.gen(function* () {
@@ -279,7 +285,7 @@ describe("the turn of a request", () => {
       expect(second.pollUnsafe()).toBeUndefined();
       yield* TestClock.adjust("1 second");
       expect((yield* Fiber.join(second)).status).toBe(200);
-    }).pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, request), Effect.scoped),
+    }).pipe(Effect.scoped),
   );
 
   it.effect("is refused when it doesn't come soon, and its place is free again", () =>
@@ -299,7 +305,7 @@ describe("the turn of a request", () => {
       const next = yield* sent("busy");
       yield* TestClock.adjust("1 second");
       expect((yield* Fiber.join(next)).status).toBe(200);
-    }).pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, request), Effect.scoped),
+    }).pipe(Effect.scoped),
   );
 
   it.effect("goes to the next one when a caller leaves", () =>
@@ -312,7 +318,57 @@ describe("the turn of a request", () => {
       yield* Fiber.interrupt(first);
       yield* TestClock.adjust("1 second");
       expect((yield* Fiber.join(second)).status).toBe(200);
-    }).pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, request), Effect.scoped),
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("comes at once for a full /rpc request next to a long one", () =>
+    Effect.gen(function* () {
+      const { sent } = yield* startLimiter();
+      const long = yield* sent("busy", { takes: "1 minute" });
+      const batch = yield* sent("busy", { calls: maxRpcCallsPerRequest });
+      const single = yield* sent("busy");
+      yield* TestClock.adjust("1 second");
+      expect(long.pollUnsafe()).toBeUndefined();
+      expect([batch, single].map((fiber) => fiber.pollUnsafe())).toEqual([
+        Exit.succeed({ status: 200 }),
+        Exit.succeed({ status: 200 }),
+      ]);
+    }).pipe(Effect.scoped),
+  );
+
+  /** One call runs for a minute, a request that needs all places waits, and one more is behind it. */
+  const startQueue = Effect.gen(function* () {
+    const { sent } = yield* startLimiter({
+      caller: { ...lots, calls: maxRpcCallsPerRequest },
+      longestWait: Duration.seconds(30),
+    });
+    yield* sent("busy", { takes: "1 minute" });
+    const batch = yield* sent("busy", { calls: maxRpcCallsPerRequest });
+    yield* TestClock.adjust("20 seconds");
+    const single = yield* sent("busy");
+    yield* TestClock.adjust("9 seconds");
+    expect([batch, single].map((fiber) => fiber.pollUnsafe())).toEqual([undefined, undefined]);
+
+    return { batch, single };
+  });
+
+  it.effect("goes to the next one as soon as a request gives up waiting", () =>
+    Effect.gen(function* () {
+      const { batch, single } = yield* startQueue;
+      yield* TestClock.adjust("1 second");
+      expect(batch.pollUnsafe()).toEqual(Exit.succeed({ status: 429 }));
+      yield* TestClock.adjust("1 second");
+      expect(single.pollUnsafe()).toEqual(Exit.succeed({ status: 200 }));
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("goes to the next one as soon as a waiting caller leaves", () =>
+    Effect.gen(function* () {
+      const { batch, single } = yield* startQueue;
+      yield* Fiber.interrupt(batch);
+      yield* TestClock.adjust("1 second");
+      expect(single.pollUnsafe()).toEqual(Exit.succeed({ status: 200 }));
+    }).pipe(Effect.scoped),
   );
 });
 
