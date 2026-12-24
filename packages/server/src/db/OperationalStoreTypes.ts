@@ -286,8 +286,17 @@ export const foreignJobIdError = (jobId: string): OperationalStoreError =>
   new OperationalStoreError({ reason: `Job "${jobId}" belongs to another workspace` });
 
 export const FINAL_ATTEMPT_LEASE_EXPIRED_ERROR = "Job lease expired on final attempt";
-/** How long an erasure job that used up its attempts waits before a new round of attempts. */
-export const ERASURE_ROUND_DELAY_MS = 60 * 60 * 1000;
+/**
+ * Jobs that delete someone's data. The request never expires, so a job that used up its attempts
+ * starts a new round of them instead of failing.
+ */
+export const LASTING_JOB_KINDS: readonly ScheduledJobKind[] = [
+  "erasure",
+  "mediaDeletion",
+  "userCleanup",
+];
+/** How long such a job waits before a new round of attempts. */
+export const JOB_ROUND_DELAY_MS = 60 * 60 * 1000;
 
 const StringArrayJson = Schema.fromJsonString(Schema.Array(Schema.String));
 

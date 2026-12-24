@@ -1,6 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
-import { retryPolicyDelivery } from "../shared/PolicyRetry.ts";
+import { retryPolicyDeliveryOrDie } from "../shared/PolicyRetry.ts";
 import { MediaAsset } from "./MediaAsset.aggregate.ts";
 import { MediaMarkedReady } from "./MediaAsset.command.ts";
 import { PublishDispatcher } from "./PublishDispatcher.external.ts";
@@ -28,7 +28,7 @@ export const MediaWebhooksLive = MediaWebhooks.toLayer(
         return;
       }
 
-      yield* retryPolicyDelivery(
+      yield* retryPolicyDeliveryOrDie(
         "MediaWebhooks.emitWorkspaceEvent",
         {
           eventType: "media.ready",

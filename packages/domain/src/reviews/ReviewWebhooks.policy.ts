@@ -2,7 +2,7 @@ import * as Domain from "@alchemy.run/domain";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import { PublishDispatcher } from "../publishing/PublishDispatcher.external.ts";
-import { retryPolicyDelivery } from "../shared/PolicyRetry.ts";
+import { retryPolicyDeliveryOrDie } from "../shared/PolicyRetry.ts";
 import {
   ReviewBatch,
   ReviewBatchCreated,
@@ -25,7 +25,7 @@ export const ReviewWebhooksLive = ReviewWebhooks.toLayer(
       yield* Match.value(event).pipe(
         Match.tagsExhaustive({
           ReviewBatchCreated: (created) =>
-            retryPolicyDelivery(
+            retryPolicyDeliveryOrDie(
               "ReviewWebhooks.emitWorkspaceEvent",
               {
                 eventType: "review.batch_created",
@@ -48,7 +48,7 @@ export const ReviewWebhooksLive = ReviewWebhooks.toLayer(
               }),
             ),
           ReviewDecisionRecorded: (recorded) =>
-            retryPolicyDelivery(
+            retryPolicyDeliveryOrDie(
               "ReviewWebhooks.emitWorkspaceEvent",
               {
                 eventType: "review.decision_recorded",

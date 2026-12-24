@@ -6,6 +6,7 @@ import {
   CreateWorkspace,
   PealApi,
   PublishDispatcher,
+  PublishDispatchFailed,
   SchedulePost,
 } from "@peal/domain";
 import { PostId, PostTargetId, SocialAccountId, UserId, WorkspaceId } from "@peal/shared/Ids";
@@ -146,6 +147,7 @@ const matchesKeyConditions = (sqlText: string, params: FakeSqlParams, key: strin
 const makeDomainSqlLayer = (
   rows: DomainRowStore,
   hooks?: {
+    readonly isDown?: (sqlText: string) => boolean;
     readonly onAfterInsert?: (
       inserted: readonly { readonly key: string; readonly object: string }[],
     ) => Effect.Effect<void, SqlError.SqlError>;
@@ -161,6 +163,10 @@ const makeDomainSqlLayer = (
       const normalized = sqlText.replace(/\s+/gu, " ").trim();
       const upper = normalized.toUpperCase();
       executedSql.push(normalized);
+
+      if (hooks?.isDown?.(normalized) === true) {
+        return yield* makeSqlConnectionError("the database is restarting");
+      }
 
       if (
         upper.startsWith("BEGIN") ||
@@ -553,6 +559,149 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
         (item) => item.kind === "enqueueScheduledPublish" && item.postId === "post_d1",
       ),
     ).toBe(true);
+  });
+
+  it("D1b: delivers what fell due during a database outage, without a restart", async () => {
+    const outage = { value: false };
+    const dispatcher = makePublishDispatcherMemory();
+    const sqlLayer = makeDomainSqlLayer(new Map(), { isDown: () => outage.value }).layer;
+    const isQueued = (postId: string) =>
+      dispatcher
+        .getDispatches()
+        .pipe(
+          Effect.map((items) =>
+            items.some((item) => item.kind === "enqueueScheduledPublish" && item.postId === postId),
+          ),
+        );
+
+    const delivered = await Effect.runPromise(
+      Effect.gen(function* () {
+        yield* seedWorkspaceAndPost("post_d1b");
+        const peal = yield* PealApi.Client;
+        yield* peal.SchedulePost(
+          new SchedulePost({
+            postId: PostId.make("post_d1b"),
+            scheduledAt: DateTime.makeUnsafe(Date.now() + 60_000),
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: TEST_WS,
+          }),
+          OWNER_HEADERS,
+        );
+        // The command succeeded. The database goes away before its event is delivered.
+        outage.value = true;
+        yield* Effect.sleep("300 millis");
+        const queuedMeanwhile = yield* isQueued("post_d1b");
+        expect(queuedMeanwhile).toBe(false);
+        outage.value = false;
+
+        return yield* waitUntil(() => isQueued("post_d1b"));
+      }).pipe(Effect.provide(buildPostgresRuntimeLayer(sqlLayer, dispatcher.layer)), Effect.scoped),
+    );
+
+    expect(delivered).toBe(true);
+  });
+
+  it("D1d: delivers a schedule and its webhook again when the job store fails for longer", async () => {
+    const attempts = { publish: 0, webhook: 0 };
+    const fail = Effect.fail(new PublishDispatchFailed({ reason: "the database is restarting" }));
+    // Three attempts belong to one delivery, so the last of these fails in the second one.
+    const flakyDispatcher = PublishDispatcher.toLayer(
+      Effect.succeed({
+        cancelScheduledPublish: () => Effect.succeed({ cancelled: true }),
+        emitWebhook: () =>
+          Effect.suspend(() => {
+            attempts.webhook += 1;
+            return attempts.webhook <= 4 ? fail : Effect.succeed({ queued: true });
+          }),
+        emitWorkspaceEvent: () => Effect.succeed({ queued: true }),
+        enqueueLiveVerification: () => Effect.succeed({ queued: true }),
+        enqueueScheduledPublish: () =>
+          Effect.suspend(() => {
+            attempts.publish += 1;
+            return attempts.publish <= 4 ? fail : Effect.succeed({ queued: true });
+          }),
+      }),
+    );
+
+    const delivered = await Effect.runPromise(
+      Effect.gen(function* () {
+        yield* seedWorkspaceAndPost("post_d1d");
+        const peal = yield* PealApi.Client;
+        yield* peal.SchedulePost(
+          new SchedulePost({
+            postId: PostId.make("post_d1d"),
+            scheduledAt: DateTime.makeUnsafe(Date.now() + 60_000),
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: TEST_WS,
+          }),
+          OWNER_HEADERS,
+        );
+
+        return yield* waitUntil(() =>
+          Effect.sync(() => attempts.publish > 4 && attempts.webhook > 4),
+        );
+      }).pipe(
+        Effect.provide(
+          buildPostgresRuntimeLayer(makeDomainSqlLayer(new Map()).layer, flakyDispatcher),
+        ),
+        Effect.scoped,
+      ),
+    );
+
+    expect(delivered).toBe(true);
+  });
+
+  it("D1c: finds pending work again when the database fails just after a start", async () => {
+    const rows: DomainRowStore = new Map();
+    const stuckDispatcher = PublishDispatcher.toLayer(
+      Effect.succeed({
+        cancelScheduledPublish: () => Effect.never,
+        emitWebhook: () => Effect.never,
+        emitWorkspaceEvent: () => Effect.never,
+        enqueueLiveVerification: () => Effect.never,
+        enqueueScheduledPublish: () => Effect.never,
+      }),
+    );
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        yield* seedWorkspaceAndPost("post_d1c");
+        const peal = yield* PealApi.Client;
+        yield* peal.SchedulePost(
+          new SchedulePost({
+            postId: PostId.make("post_d1c"),
+            scheduledAt: DateTime.makeUnsafe(Date.now() + 60_000),
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: TEST_WS,
+          }),
+          OWNER_HEADERS,
+        );
+        yield* Effect.sleep("300 millis");
+      }).pipe(
+        Effect.provide(buildPostgresRuntimeLayer(makeDomainSqlLayer(rows).layer, stuckDispatcher)),
+        Effect.scoped,
+      ),
+    );
+
+    // The server starts and lists the pending objects, but none can be loaded for a moment.
+    const dispatcher = makePublishDispatcherMemory();
+    const outageEndsAt = Date.now() + 1_000;
+    const fake = makeDomainSqlLayer(rows, {
+      isDown: (text) =>
+        text.startsWith("SELECT key, value FROM alchemy_domain_objects") &&
+        Date.now() < outageEndsAt,
+    });
+    const delivered = await Effect.runPromise(
+      waitUntil(() =>
+        dispatcher
+          .getDispatches()
+          .pipe(Effect.map((items) => items.some((item) => item.postId === "post_d1c"))),
+      ).pipe(
+        Effect.provide(buildPostgresRuntimeLayer(fake.layer, dispatcher.layer)),
+        Effect.scoped,
+      ),
+    );
+
+    expect(delivered).toBe(true);
   });
 
   it("D2: keeps SQL commit and cache update atomic under client interruption and drops cache on flush failure", async () => {

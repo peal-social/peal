@@ -10,6 +10,7 @@ import { MediaStorageMemory } from "../src/media/MediaStorage.ts";
 import type { FakeHttpReply } from "../src/outbound/PublicHttp.ts";
 import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { eraseWorkspaceCascade } from "../src/workers/ErasureWorker.ts";
+import { workspaceMediaDeletionJobId } from "../src/workers/JobIds.ts";
 import { runMediaDeletionOnce } from "../src/workers/MediaDeletionWorker.ts";
 import {
   CDN_ORIGIN,
@@ -122,6 +123,37 @@ describe("erasing a workspace", () => {
       expect(getLocalMedia("ws_erased", "med_1")).toBeUndefined();
       expect(getLocalMedia("ws_erased_not", "med_1")).toEqual(file);
     }),
+  );
+});
+
+describe("erasing a workspace with an upload address in use", () => {
+  it.effect("deletes what the address stored after the erasure, then forgets the workspace", () =>
+    Effect.gen(function* () {
+      const server = yield* startServer("erased_late");
+      const removed = yield* server.upload;
+      yield* server.deleteMedia(removed.mediaAssetId);
+      const used = yield* server.upload;
+      yield* server.putInStorage(used.objectKey);
+      yield* eraseWorkspaceCascade({ actorUserId: "usr_1", workspaceId: server.wsId }).pipe(
+        Effect.provide(server.services),
+      );
+      expect(server.s3.objects.size).toBe(0);
+
+      // Both addresses still work for a while, and storage asks nobody.
+      yield* server.putInStorage(used.objectKey);
+      yield* server.putInStorage(removed.objectKey);
+      yield* server.putInStorage("workspaces/ws_other/media/med_1/a.png");
+      yield* TestClock.adjust("1 hour");
+      const summary = yield* server.runWorker;
+
+      expect(summary).toEqual({ deletedFiles: 2, failedDeletions: 0 });
+      expect([...server.s3.objects.keys()]).toEqual(["workspaces/ws_other/media/med_1/a.png"]);
+      yield* TestClock.adjust("1 day");
+      const due = yield* server.store.claimDueJobs("mediaDeletion");
+      expect(due).toEqual([]);
+      const lateJob = yield* server.store.getJob(workspaceMediaDeletionJobId(server.wsId));
+      expect(lateJob).toBeNull();
+    }).pipe(Effect.scoped),
   );
 });
 

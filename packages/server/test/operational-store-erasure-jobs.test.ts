@@ -8,9 +8,10 @@ import {
   OperationalStoreMemory,
   OperationalStorePostgres,
 } from "../src/db/OperationalStore.ts";
+import type { ScheduledJobKind } from "../src/db/OperationalStoreTypes.ts";
 import {
-  ERASURE_ROUND_DELAY_MS,
   FINAL_ATTEMPT_LEASE_EXPIRED_ERROR,
+  JOB_ROUND_DELAY_MS,
 } from "../src/db/OperationalStoreTypes.ts";
 import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
 
@@ -31,7 +32,7 @@ const stores = [
 for (const { layer, name, skip } of stores) {
   describe.skipIf(skip)(`Erasure jobs and billing rows (${name})`, () => {
     /** Enqueues a job that is on its only attempt, with a lease that has already run out. */
-    const claimOnlyAttempt = (kind: "erasure" | "userCleanup") =>
+    const claimOnlyAttempt = (kind: ScheduledJobKind) =>
       Effect.gen(function* () {
         const store = yield* OperationalStore;
         const nowMs = yield* Clock.currentTimeMillis;
@@ -53,31 +54,35 @@ for (const { layer, name, skip } of stores) {
         return { id, nowMs, workspaceId };
       });
 
-    it.live("gives an erasure job a new round when its last lease runs out", () =>
-      Effect.gen(function* () {
-        const store = yield* OperationalStore;
-        const { id, nowMs, workspaceId } = yield* claimOnlyAttempt("erasure");
+    for (const kind of ["erasure", "mediaDeletion", "userCleanup"] as const) {
+      it.live(
+        `gives a job that deletes data a new round when its last lease runs out: ${kind}`,
+        () =>
+          Effect.gen(function* () {
+            const store = yield* OperationalStore;
+            const { id, nowMs, workspaceId } = yield* claimOnlyAttempt(kind);
 
-        const claimed = yield* store.claimDueJobs("erasure", 1_000, 0);
+            const claimed = yield* store.claimDueJobs(kind, 1_000, 0);
 
-        expect(claimed.find((job) => job.id === id)).toBeUndefined();
-        const job = yield* store.getJob(id);
-        expect(job).toMatchObject({
-          attempts: 0,
-          lastError: FINAL_ATTEMPT_LEASE_EXPIRED_ERROR,
-          status: "pending",
-        });
-        expect(job?.runAtMs).toBeGreaterThan(nowMs + ERASURE_ROUND_DELAY_MS / 2);
-        yield* store.cancelJob(workspaceId, id);
-      }).pipe(Effect.provide(layer)),
-    );
+            expect(claimed.find((job) => job.id === id)).toBeUndefined();
+            const job = yield* store.getJob(id);
+            expect(job).toMatchObject({
+              attempts: 0,
+              lastError: FINAL_ATTEMPT_LEASE_EXPIRED_ERROR,
+              status: "pending",
+            });
+            expect(job?.runAtMs).toBeGreaterThan(nowMs + JOB_ROUND_DELAY_MS / 2);
+            yield* store.cancelJob(workspaceId, id);
+          }).pipe(Effect.provide(layer)),
+      );
+    }
 
     it.live("still fails other jobs when their last lease runs out", () =>
       Effect.gen(function* () {
         const store = yield* OperationalStore;
-        const { id } = yield* claimOnlyAttempt("userCleanup");
+        const { id } = yield* claimOnlyAttempt("webhookDelivery");
 
-        yield* store.claimDueJobs("userCleanup", 1_000, 0);
+        yield* store.claimDueJobs("webhookDelivery", 1_000, 0);
 
         const job = yield* store.getJob(id);
         expect(job?.status).toBe("failed");

@@ -109,6 +109,8 @@ To run a certain version, add it: `./update.sh 1.2.3`.
 
 Point your uptime monitor at `/readyz`. To see what's happening, run `docker compose logs -f peal`.
 
+If the database restarts while Peal is running, leave Peal alone. It picks up the work that was cut short by itself, usually within a minute, and scheduled posts still go out.
+
 ## Common problems
 
 - **Sign-up emails don't arrive.** Check `RESEND_API_KEY`, and that Resend has verified the domain in `PEAL_EMAIL_FROM`.

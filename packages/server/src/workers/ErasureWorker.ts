@@ -30,7 +30,7 @@ import {
 import { ServerConfig } from "../config/ServerConfig.ts";
 import type { OperationalStoreError } from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
-import { DEFAULT_JOB_LEASE_MS, ERASURE_ROUND_DELAY_MS } from "../db/OperationalStoreTypes.ts";
+import { DEFAULT_JOB_LEASE_MS } from "../db/OperationalStoreTypes.ts";
 import { PlatformStore } from "../db/PlatformStore.ts";
 import { PLATFORM_STORE_TABLE_COUNT } from "../db/PlatformStoreDdl.ts";
 import { deleteWorkspaceLocalMedia } from "../media/LocalMedia.ts";
@@ -42,7 +42,7 @@ import {
 } from "../runtime/DomainObjectOwnership.ts";
 import { invalidatePostgresObjectCacheForWorkspace } from "../runtime/PostgresClusterRuntime.ts";
 import { PostHogService } from "../telemetry/PostHogService.ts";
-import { erasureJobId } from "./JobIds.ts";
+import { erasureJobId, retryLastingJob, scheduleWorkspaceMediaDeletion } from "./JobIds.ts";
 import {
   catchAndWarnWorkerFailure,
   isolateWorkerItemDefect,
@@ -551,6 +551,8 @@ const executeWorkspaceCascade = (input: {
       const [secondPassMedia] = yield* Effect.all([deleteMedia(), deleteBetterAuth()], {
         concurrency: 2,
       });
+      // An upload address given out just before the erasure still stores a file after this.
+      yield* scheduleWorkspaceMediaDeletion(store, input.workspaceId);
 
       if (recordedJobId !== undefined) {
         yield* store.cancelJob(input.workspaceId, recordedJobId);
@@ -597,7 +599,8 @@ const executeWorkspaceCascade = (input: {
  * 4. Better Auth workspace SSO providers, directory (SCIM) data & OAuth 2.1 clients/tokens
  * 5. `alchemy_domain_objects` workspace event/snapshot rows (when Postgres SqlClient is active)
  * 6. PostHog person bulk deletion for all snapshotted workspace members
- * 7. All 18 `OperationalStore` + 9 `PlatformStore` tables (27 total) + post-purge external catch-up sweep
+ * 7. All 18 `OperationalStore` + 9 `PlatformStore` tables (27 total) + post-purge external catch-up sweep,
+ *    and a job that deletes the files uploaded since, with addresses given out before the erasure
  *
  * Failures in S3 deletion (including truncated pagination), Better Auth cleanup,
  * `DELETE FROM alchemy_domain_objects`, PostHog erasure, or `OperationalStore`
@@ -693,12 +696,6 @@ export const runErasureOnce = (
           }).pipe(Effect.result);
 
           if (Result.isFailure(outcome)) {
-            const nowMs = yield* Clock.currentTimeMillis;
-            const canRetry = job.attempts < job.maxAttempts;
-            const backoffMs = Math.min(
-              60_000 * 2 ** Math.max(0, job.attempts - 1),
-              MAX_ERASURE_BACKOFF_MS,
-            );
             yield* warnWorkerFailure({
               entityId: job.id,
               errorTag: outcome.failure._tag,
@@ -708,24 +705,7 @@ export const runErasureOnce = (
               worker: "erasure",
               workspaceId: parsed.workspaceId,
             });
-            // An erasure request never expires: a job that ran out of attempts starts a new round.
-            yield* (
-              canRetry
-                ? store.failJob(
-                    job.workspaceId,
-                    job.id,
-                    outcome.failure.reason,
-                    nowMs + backoffMs,
-                    job.attempts,
-                  )
-                : store.restartJob(
-                    job.workspaceId,
-                    job.id,
-                    outcome.failure.reason,
-                    nowMs + ERASURE_ROUND_DELAY_MS,
-                    job.attempts,
-                  )
-            ).pipe(
+            yield* retryLastingJob(store, job, outcome.failure.reason, MAX_ERASURE_BACKOFF_MS).pipe(
               catchAndWarnWorkerFailure({
                 entityId: job.id,
                 message: "Failed to update failed erasure job state",
@@ -876,12 +856,6 @@ export const runUserCleanupOnce = (
             return "cleaned" as const;
           }).pipe(Effect.result);
           if (Result.isFailure(outcome)) {
-            const nowMs = yield* Clock.currentTimeMillis;
-            const canRetry = job.attempts < job.maxAttempts;
-            const backoffMs = Math.min(
-              60_000 * 2 ** Math.max(0, job.attempts - 1),
-              MAX_ERASURE_BACKOFF_MS,
-            );
             yield* warnWorkerFailure({
               entityId: job.id,
               errorTag: outcome.failure._tag,
@@ -891,23 +865,15 @@ export const runUserCleanupOnce = (
               worker: "erasure",
               workspaceId: job.workspaceId,
             });
-            yield* store
-              .failJob(
-                job.workspaceId,
-                job.id,
-                outcome.failure.reason,
-                canRetry ? nowMs + backoffMs : null,
-                job.attempts,
-              )
-              .pipe(
-                catchAndWarnWorkerFailure({
-                  entityId: job.id,
-                  message: "Failed to update failed userCleanup job state",
-                  operation: "fail_job",
-                  worker: "erasure",
-                  workspaceId: job.workspaceId,
-                }),
-              );
+            yield* retryLastingJob(store, job, outcome.failure.reason, MAX_ERASURE_BACKOFF_MS).pipe(
+              catchAndWarnWorkerFailure({
+                entityId: job.id,
+                message: "Failed to update failed userCleanup job state",
+                operation: "fail_job",
+                worker: "erasure",
+                workspaceId: job.workspaceId,
+              }),
+            );
             failedCleanups += 1;
 
             return;

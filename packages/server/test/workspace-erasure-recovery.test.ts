@@ -230,6 +230,8 @@ const startServer = (databaseUrl: string, boundaries: Boundaries = {}) =>
   });
 
 const NOTHING_LEFT = { apiKeyWorks: false, members: 0, tokens: 0 };
+/** Deletes the files stored since with an upload address given out before the erasure. */
+const LATE_MEDIA_PASS = [{ kind: "mediaDeletion", status: "pending" }];
 const EVERYTHING_LEFT = { apiKeyWorks: true, members: 1, tokens: 1 };
 
 const newWorkspaceId = () => WorkspaceId.make(`ws_${crypto.randomUUID().slice(0, 12)}`);
@@ -263,7 +265,7 @@ describe.skipIf(postgresUrl.length === 0)("workspace erasure survives a server s
         const after = yield* second.leftovers(workspaceId);
         expect(after).toEqual(NOTHING_LEFT);
         const jobsAfter = yield* second.jobs(workspaceId);
-        expect(jobsAfter).toEqual([]);
+        expect(jobsAfter).toEqual(LATE_MEDIA_PASS);
       }).pipe(Effect.scoped),
     { timeout: 60_000 },
   );
@@ -301,7 +303,7 @@ describe.skipIf(postgresUrl.length === 0)("workspace erasure survives a server s
         expect(summary).toMatchObject({ erasedWorkspaces: 1, failedErasures: 0 });
         expect(laterPasses).toBeGreaterThan(0);
         const jobsAfter = yield* second.jobs(workspaceId);
-        expect(jobsAfter).toEqual([]);
+        expect(jobsAfter).toEqual(LATE_MEDIA_PASS);
       }).pipe(Effect.scoped),
     { timeout: 60_000 },
   );

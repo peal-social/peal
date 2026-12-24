@@ -4,7 +4,7 @@ import type { ToldWebhookEvent } from "@peal/shared/WebhookEvents";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import { PublishDispatcher } from "../publishing/PublishDispatcher.external.ts";
-import { retryPolicyDelivery } from "../shared/PolicyRetry.ts";
+import { retryPolicyDeliveryOrDie } from "../shared/PolicyRetry.ts";
 import { SocialAccount } from "./SocialAccount.aggregate.ts";
 import {
   AccountMarkedNeedsReconnect,
@@ -35,7 +35,7 @@ export const AccountWebhooksLive = AccountWebhooks.toLayer(
         socialAccountId: SocialAccountId,
         workspaceId: WorkspaceId,
       ) =>
-        retryPolicyDelivery(
+        retryPolicyDeliveryOrDie(
           "AccountWebhooks.emitWorkspaceEvent",
           {
             eventType: webhookEvent.type,

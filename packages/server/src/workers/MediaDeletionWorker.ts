@@ -1,4 +1,4 @@
-import * as Clock from "effect/Clock";
+import { WorkspaceId } from "@peal/shared/Ids";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
@@ -6,12 +6,12 @@ import type { SqlClient } from "effect/sql/SqlClient";
 import type { ScheduledJobRecord } from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { PlatformStore } from "../db/PlatformStore.ts";
-import { deleteLocalMedia } from "../media/LocalMedia.ts";
+import { deleteLocalMedia, deleteWorkspaceLocalMedia } from "../media/LocalMedia.ts";
 import { makeStorageHttpClient, MediaStorage } from "../media/MediaStorage.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
 import { listUnfollowedMediaDeletions } from "../runtime/DomainObjectOwnership.ts";
 import type { MediaRef } from "./JobIds.ts";
-import { scheduleMediaDeletion } from "./JobIds.ts";
+import { retryLastingJob, scheduleMediaDeletion, workspaceMediaDeletionJobId } from "./JobIds.ts";
 import {
   catchAndWarnWorkerFailure,
   isolateWorkerItemDefect,
@@ -46,7 +46,10 @@ export interface MediaDeletionRunSummary {
   readonly failedDeletions: number;
 }
 
-/** Claims due `mediaDeletion` jobs and deletes the files of deleted media and aborted uploads. */
+/**
+ * Claims due `mediaDeletion` jobs and deletes the files of deleted media, aborted uploads and
+ * erased workspaces.
+ */
 export const runMediaDeletionOnce = (
   limit = 20,
 ): Effect.Effect<MediaDeletionRunSummary, never, OperationalStore> =>
@@ -55,10 +58,7 @@ export const runMediaDeletionOnce = (
     const maybeMediaStorage = yield* Effect.serviceOption(MediaStorage);
     const maybePlatformStore = yield* Effect.serviceOption(PlatformStore);
     const maybePublicHttp = yield* Effect.serviceOption(PublicHttp);
-    const storageClientInput = Option.match(maybePublicHttp, {
-      onNone: () => ({}),
-      onSome: (publicHttp) => ({ httpClient: makeStorageHttpClient(publicHttp) }),
-    });
+    const httpClient = Option.getOrUndefined(Option.map(maybePublicHttp, makeStorageHttpClient));
 
     /** Without this, an upload that was still open could store the file again. */
     const closeUpload = (platformStore: PlatformStore["Service"], upload: MediaRef) =>
@@ -85,11 +85,20 @@ export const runMediaDeletionOnce = (
 
         return Option.isSome(maybeMediaStorage)
           ? yield* maybeMediaStorage.value.deleteMediaFiles({
-              ...storageClientInput,
+              ...(httpClient === undefined ? {} : { httpClient }),
               mediaAssetId: media.mediaId,
               workspaceId: media.workspaceId,
             })
           : 0;
+      });
+
+    const deleteWorkspaceFiles = (workspaceId: string) =>
+      Effect.suspend(() => {
+        deleteWorkspaceLocalMedia(workspaceId);
+
+        return Option.isSome(maybeMediaStorage)
+          ? maybeMediaStorage.value.deleteWorkspaceMedia(WorkspaceId.make(workspaceId), httpClient)
+          : Effect.succeed(0);
       });
 
     const jobs = yield* store.claimDueJobs("mediaDeletion", limit).pipe(
@@ -106,13 +115,18 @@ export const runMediaDeletionOnce = (
 
     const runJob = (job: ScheduledJobRecord) =>
       Effect.gen(function* () {
-        const outcome = yield* deleteFiles({
-          mediaId: job.targetRef,
-          workspaceId: job.workspaceId,
-        }).pipe(Effect.result);
+        const isOfWorkspace = job.id === workspaceMediaDeletionJobId(job.workspaceId);
+        const outcome = yield* (
+          isOfWorkspace
+            ? deleteWorkspaceFiles(job.workspaceId)
+            : deleteFiles({ mediaId: job.targetRef, workspaceId: job.workspaceId })
+        ).pipe(Effect.result);
         if (Result.isSuccess(outcome)) {
           deletedFiles += outcome.success;
-          yield* store.completeJob(job.workspaceId, job.id, job.attempts);
+          // Nothing of an erased workspace stays, this job included.
+          yield* isOfWorkspace
+            ? store.cancelJob(job.workspaceId, job.id)
+            : store.completeJob(job.workspaceId, job.id, job.attempts);
 
           return;
         }
@@ -128,9 +142,7 @@ export const runMediaDeletionOnce = (
           worker: "media-deletion",
           workspaceId: job.workspaceId,
         });
-        const nowMs = yield* Clock.currentTimeMillis;
-        const backoffMs = Math.min(60_000 * 2 ** Math.max(0, job.attempts - 1), MAX_BACKOFF_MS);
-        yield* store.failJob(job.workspaceId, job.id, reason, nowMs + backoffMs, job.attempts);
+        yield* retryLastingJob(store, job, reason, MAX_BACKOFF_MS);
       }).pipe(
         catchAndWarnWorkerFailure({
           entityId: job.id,

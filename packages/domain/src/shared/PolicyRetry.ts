@@ -7,15 +7,16 @@ import * as Schedule from "effect/Schedule";
  *
  * Intentionally NOT passed to `Domain.Policy.toLayer({ retry })`: Alchemy's policy retry
  * converts defects into failures and re-runs the entire handler, which duplicates
- * non-idempotent side effects in multi-step policies (ads, billing, publish notifications).
+ * non-idempotent side effects in multi-step policies (ads, billing).
  */
 export const policyRetrySchedule = Schedule.exponential("50 millis").pipe(
   Schedule.upTo({ times: 2 }),
 );
 
 /**
- * Retries an idempotent external policy delivery with bounded exponential backoff,
- * logging a structured warning when retries are exhausted instead of silently dropping errors.
+ * Retries an idempotent external policy delivery with bounded exponential backoff, then logs a
+ * warning and gives it up. Only for a delivery that may be lost, like an alert by email: anything
+ * the product promises goes through `retryPolicyDeliveryOrDie`.
  */
 export const retryPolicyDelivery = <
   A,
@@ -42,7 +43,7 @@ export const retryPolicyDelivery = <
 /**
  * Retries an idempotent external policy delivery with bounded exponential backoff, then
  * propagates exhaustion as a policy defect (`Effect.orDie`) so the domain runtime redelivers
- * instead of silently dropping critical external side effects (such as Stripe cancellations).
+ * instead of dropping critical external side effects: Stripe cancellations, publish jobs, webhooks.
  */
 export const retryPolicyDeliveryOrDie = <
   A,

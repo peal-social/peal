@@ -51,4 +51,45 @@ describe.skipIf(postgresUrl.length === 0)("upgrading an existing installation", 
       Effect.orDie,
     ),
   );
+
+  it.live("takes up again what an earlier version left of a deleted account", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient;
+      const store = yield* OperationalStore;
+      const id = `upgrade_${randomTokenHex(8)}`;
+      const enqueueFailed = Effect.fn(function* (kind: "userCleanup" | "webhookDelivery") {
+        const jobId = `${kind}_${id}`;
+        yield* store.enqueueJob({
+          fingerprint: null,
+          id: jobId,
+          kind,
+          maxAttempts: 5,
+          payloadJson: "{}",
+          runAtMs: Date.now() + DAY_MS,
+          targetRef: id,
+          workspaceId: id,
+        });
+        yield* store.failJob(id, jobId, "PostHog is down", null);
+      });
+      yield* enqueueFailed("userCleanup");
+      yield* enqueueFailed("webhookDelivery");
+      yield* sql`DROP TABLE IF EXISTS peal_mail_allowances`;
+
+      yield* ensureOperationalTables(sql);
+
+      const cleanup = yield* store.getJob(`userCleanup_${id}`);
+      expect(cleanup).toMatchObject({ attempts: 0, status: "pending" });
+      expect(cleanup?.runAtMs).toBeLessThan(Date.now() + DAY_MS / 2);
+      const webhook = yield* store.getJob(`webhookDelivery_${id}`);
+      expect(webhook?.status).toBe("failed");
+      yield* store.deleteWorkspaceData(id);
+    }).pipe(
+      Effect.provide(
+        OperationalStorePostgres.pipe(
+          Layer.provideMerge(makePostgresSqlLayer(Redacted.make(postgresUrl), 2)),
+        ),
+      ),
+      Effect.orDie,
+    ),
+  );
 });

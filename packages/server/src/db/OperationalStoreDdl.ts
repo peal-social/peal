@@ -491,6 +491,13 @@ export const ensureOperationalTables = (
       WHERE expires_at > created_at + INTERVAL '30 days 1 hour'
     `;
 
+    // Earlier versions gave up what was left of a deleted account after a few failures.
+    yield* sql`
+      UPDATE peal_scheduled_jobs
+      SET status = 'pending', attempts = 0, run_at = now(), updated_at = now()
+      WHERE kind = 'userCleanup' AND status = 'failed'
+    `;
+
     yield* sql`
       CREATE TABLE IF NOT EXISTS peal_mail_allowances (
         allowance_key TEXT NOT NULL,

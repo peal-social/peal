@@ -3008,16 +3008,7 @@ export const PublishDispatcherLive = PublishDispatcher.toLayer(
 
         const endpoints = yield* store
           .listActiveWebhookEndpoints(args.workspaceId, args.eventType)
-          .pipe(
-            orElseWarnWorkerFailure({
-              entityId: args.postId,
-              fallback: () => [],
-              message: "Failed to list active webhook endpoints for publish event",
-              operation: "list_webhook_endpoints",
-              worker: "post-dispatch",
-              workspaceId: args.workspaceId,
-            }),
-          );
+          .pipe(Effect.mapError((err) => new PublishDispatchFailed({ reason: err.reason })));
 
         const eventIdentity = args.eventIdentity;
         const endpointDeliveries = yield* Effect.forEach(

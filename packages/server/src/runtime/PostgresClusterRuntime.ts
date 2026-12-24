@@ -25,11 +25,13 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import type * as Redacted from "effect/Redacted";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import { SqlClient } from "effect/sql/SqlClient";
@@ -58,6 +60,11 @@ const ALARMS_INDEX_NAME = "alchemy_domain_objects_alarms";
 const CALLBACKS_INDEX_NAME = "alchemy_domain_objects_callbacks";
 const DOMAIN_RETENTION_BATCH_SIZE = 1000;
 const DOMAIN_RETENTION_MAX_BATCHES_PER_KIND = 50;
+/** How long work the database refused waits before it is tried again: 1 second, doubling to a minute. */
+const RECOVERY_SCHEDULE = Schedule.min([
+  Schedule.exponential("1 second"),
+  Schedule.spaced("1 minute"),
+]).pipe(Schedule.jittered);
 const CANCELLED_SCHEDULED_VALUE = JSON.stringify("cancelled");
 
 /** Default retention windows for `alchemy_domain_objects` dedupe rows (matching upstream EffectCluster defaults). */
@@ -156,6 +163,11 @@ export class ClusterObjectNotFoundError extends Schema.TaggedError<
 
 interface AlarmCallbackRef {
   fire: Effect.Effect<void>;
+}
+
+interface StorageFailureRef {
+  /** Runs whenever an operation on the object's storage fails or is cut short. */
+  notify: Effect.Effect<void>;
 }
 
 interface BackgroundTaskItem {
@@ -697,6 +709,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
       const makeCachedObjectStorage = (
         fullId: string,
         gate: InputGateShape,
+        failure: StorageFailureRef,
       ): CachedStorageHandle => {
         let loaded = false;
         let invalidated = false;
@@ -749,8 +762,13 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
           forget(key);
         };
 
+        const orDieAndNotify = <A, E>(effect: Effect.Effect<A, E>): Effect.Effect<A> =>
+          effect.pipe(
+            Effect.orDie,
+            Effect.onError(() => failure.notify),
+          );
         const run = <A, E>(effect: Effect.Effect<A, E>): Effect.Effect<A> =>
-          gate.storage(Effect.orDie(effect));
+          gate.storage(orDieAndNotify(effect));
 
         const rememberOwner = (event: string): void => {
           const owner = eventOwnerRecord(event);
@@ -788,7 +806,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
                   forgetAll();
                 }),
               ),
-              Effect.orDie,
+              orDieAndNotify,
             ),
           );
 
@@ -814,7 +832,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
               rememberOwner(firstEvent.value.value);
             }
             loaded = true;
-          }).pipe(Effect.orDie);
+          }).pipe(orDieAndNotify);
         });
 
         /** What this object holds under `key`: staged, cached, or in its logs. */
@@ -1101,9 +1119,8 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
 
       // Single startup alarm discovery query across all declared classes (replaces 38 per-class LIKE scans).
       const pendingAlarmsByClass = new Map<string, string[]>();
-      const allPendingAlarms = yield* loadAllPendingAlarmsQuery(undefined).pipe(
-        Effect.orElseSucceed(() => []),
-      );
+      // Without this list, nothing would deliver what was pending: better not to start at all.
+      const allPendingAlarms = yield* loadAllPendingAlarmsQuery(undefined).pipe(Effect.orDie);
       for (const row of allPendingAlarms) {
         const parsed = parseObjectName(row.object);
         if (parsed === undefined) continue;
@@ -1215,23 +1232,28 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
         ),
       ).pipe(Effect.forkIn(runtimeScope));
 
-      const hydrateInstance = (
+      const startInstance = (
         impl: ObjectImpl,
         fullId: string,
-      ): Effect.Effect<{
-        readonly cachedStorage: CachedStorageHandle;
-        readonly running: RunningObjectInstance;
-      }> =>
+        gate: InputGateShape,
+        cachedStorage: CachedStorageHandle,
+        storageFailure: StorageFailureRef,
+      ): Effect.Effect<RunningObjectInstance> =>
         Effect.gen(function* () {
-          const gate = yield* makeInputGate;
-          const cachedStorage = makeCachedObjectStorage(fullId, gate);
           const storage = cachedStorage.storage;
+          const callbacksRef: AlarmCallbackRef = { fire: Effect.void };
+          // The `cb:` rows alone say what is due, and `fire` sets the alarm for what they leave.
+          const runDueCallbacks = Effect.suspend(() =>
+            cachedStorage.isInvalidated()
+              ? Effect.void
+              : Effect.andThen(storage.delete("~alarm"), callbacksRef.fire),
+          );
           let alarmSeq = 0;
           let activeCalls = 0;
           let pendingAlarmOffers = 0;
           let activeAlarmFiber: Fiber.Fiber<void, never> | undefined;
 
-          const scheduleAlarm = (at: number, fire: Effect.Effect<void>, persist = true) =>
+          const scheduleAlarm = (at: number, persist = true) =>
             Effect.gen(function* () {
               if (cachedStorage.isInvalidated()) {
                 return;
@@ -1280,13 +1302,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
                           if (currentSeq === alarmSeq) {
                             activeAlarmFiber = undefined;
                           }
-                          const storedAt = yield* storage.get<number>("~alarm");
-
-                          if (storedAt !== undefined && storedAt <= at) {
-                            yield* storage.delete("~alarm");
-                          }
-
-                          yield* fire;
+                          yield* runDueCallbacks;
                         }),
                       ),
                     () =>
@@ -1328,12 +1344,56 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
               );
             });
 
-          const callbacksRef: AlarmCallbackRef = { fire: Effect.void };
           const callbacks = storageCallbacks(storage, {
             get: storage.get<number>("~alarm").pipe(Effect.map((at) => at ?? null)),
-            set: (at) => scheduleAlarm(at, callbacksRef.fire, true),
+            set: (at) => scheduleAlarm(at),
           });
           callbacksRef.fire = callbacks.fire;
+
+          // A storage operation that failed may have left work without its alarm, and an alarm that
+          // failed is not delivered again. So the object looks at its callbacks once more, until it
+          // gets through them with no failure.
+          let storageFailures = 0;
+          let recovering = false;
+          const recover = Effect.suspend(() => {
+            const failuresBefore = storageFailures;
+
+            return gate
+              .call(runDueCallbacks)
+              .pipe(
+                Effect.andThen(
+                  Effect.suspend(() =>
+                    storageFailures === failuresBefore
+                      ? Effect.void
+                      : Effect.die(new Error("The storage failed again during the recovery")),
+                  ),
+                ),
+              );
+          }).pipe(
+            Effect.tapCause((cause) =>
+              Effect.logWarning(`Postgres object ${fullId} is not recovered yet`, cause),
+            ),
+            Effect.sandbox,
+            Effect.retry(RECOVERY_SCHEDULE),
+            Effect.orDie,
+            Effect.delay("1 second"),
+            Effect.ensuring(
+              Effect.sync(() => {
+                recovering = false;
+                activeCalls = Math.max(0, activeCalls - 1);
+              }),
+            ),
+          );
+          storageFailure.notify = Effect.suspend(() => {
+            storageFailures += 1;
+            if (recovering || cachedStorage.isInvalidated()) {
+              return Effect.void;
+            }
+            recovering = true;
+            activeCalls += 1;
+
+            return Effect.asVoid(Queue.offer(backgroundQueue, { effect: recover }));
+          });
 
           const state: ObjectStateShape = {
             exclusive: (effect) => gate.exclusive(effect),
@@ -1378,7 +1438,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
           }
           if (nextWakeAt !== undefined && !cachedStorage.isInvalidated()) {
             const shouldPersistAlarm = pendingAlarm === undefined || nextWakeAt < pendingAlarm;
-            yield* scheduleAlarm(nextWakeAt, callbacks.fire, shouldPersistAlarm);
+            yield* scheduleAlarm(nextWakeAt, shouldPersistAlarm);
           }
 
           const running: RunningObjectInstance = {
@@ -1435,6 +1495,25 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
               activeCalls += 1;
             },
           };
+
+          return running;
+        });
+
+      const hydrateInstance = (
+        impl: ObjectImpl,
+        fullId: string,
+      ): Effect.Effect<{
+        readonly cachedStorage: CachedStorageHandle;
+        readonly running: RunningObjectInstance;
+      }> =>
+        Effect.gen(function* () {
+          const gate = yield* makeInputGate;
+          const failure: StorageFailureRef = { notify: Effect.void };
+          const cachedStorage = makeCachedObjectStorage(fullId, gate, failure);
+          const running = yield* startInstance(impl, fullId, gate, cachedStorage, failure).pipe(
+            // Nobody gets this instance, so none of its timers may work beside the next one.
+            Effect.onError(() => Effect.sync(cachedStorage.markDisposed)),
+          );
 
           return { cachedStorage, running };
         });
@@ -1532,6 +1611,42 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
           }
         });
 
+      /** Loads objects so that they set their alarms. Those that can't be loaded are tried again. */
+      const rearm = (classKey: string, keys: readonly string[]): Effect.Effect<void> => {
+        let left = keys;
+        const loadLeft = Effect.gen(function* () {
+          const failed: string[] = [];
+          yield* Effect.forEach(
+            left,
+            (key) =>
+              Effect.acquireUseRelease(
+                acquireInstance(classKey, key),
+                () => Effect.void,
+                (instance) => Effect.sync(() => instance.release()),
+              ).pipe(
+                Effect.exit,
+                Effect.tap((exit) => {
+                  if (Exit.isSuccess(exit)) {
+                    return Effect.void;
+                  }
+                  failed.push(key);
+
+                  return Effect.logWarning(`Postgres object ${classKey}/${key} is not loaded yet`);
+                }),
+              ),
+            { concurrency: 8, discard: true },
+          );
+          left = failed;
+
+          return failed.length;
+        });
+
+        return loadLeft.pipe(
+          Effect.repeat({ schedule: RECOVERY_SCHEDULE, until: (failed) => failed === 0 }),
+          Effect.asVoid,
+        );
+      };
+
       const makeNamespaceFor = (classKey: string): Namespace => ({
         getByName: (key: string): Stub =>
           new Proxy<Stub>(
@@ -1565,18 +1680,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
             const pendingKeys = pendingAlarmsByClass.get(classKey);
             if (pendingKeys !== undefined && pendingKeys.length > 0) {
               pendingAlarmsByClass.delete(classKey);
-              yield* Queue.offer(backgroundQueue, {
-                effect: Effect.forEach(
-                  pendingKeys,
-                  (objectKey) =>
-                    Effect.acquireUseRelease(
-                      acquireInstance(classKey, objectKey),
-                      () => Effect.void,
-                      (instance) => Effect.sync(() => instance.release()),
-                    ).pipe(Effect.ignore),
-                  { concurrency: 8, discard: true },
-                ),
-              });
+              yield* Queue.offer(backgroundQueue, { effect: rearm(classKey, pendingKeys) });
             }
 
             return makeNamespaceFor(classKey);

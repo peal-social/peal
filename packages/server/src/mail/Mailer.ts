@@ -229,7 +229,8 @@ export const ReconnectAlertsLive = ReconnectAlerts.toLayer(
         const ownerEmails = Option.isSome(maybeStore)
           ? yield* maybeStore.value
               .listOwnerEmails(args.workspaceId)
-              .pipe(Effect.orElseSucceed(() => [] as readonly string[]))
+              // Dying has the event delivered again, once the database answers.
+              .pipe(Effect.orDie)
           : [];
         const fromDomain = config.emailFrom.split("@")[1]?.replace(/>.*$/u, "").trim();
         const fallbackRecipients =

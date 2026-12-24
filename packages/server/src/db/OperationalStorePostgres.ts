@@ -43,7 +43,6 @@ import type {
 import {
   CONNECT_SESSION_CLAIM_MS,
   DEFAULT_JOB_LEASE_MS,
-  ERASURE_ROUND_DELAY_MS,
   FINAL_ATTEMPT_LEASE_EXPIRED_ERROR,
   UNLIMITED_JOB_SHARE,
   foreignJobIdError,
@@ -54,6 +53,8 @@ import {
   encodeStringArrayEffect,
   evaluateUserDeletionSafety,
   utcDayStartMs,
+  JOB_ROUND_DELAY_MS,
+  LASTING_JOB_KINDS,
 } from "./OperationalStoreTypes.ts";
 import {
   PLATFORM_STORE_TABLE_COUNT,
@@ -772,12 +773,12 @@ export const OperationalStorePostgres: Layer.Layer<
         `,
     });
 
-    // An erasure request never expires, so its job starts a new round of attempts instead of failing.
+    const isLastingJob = sql.in("kind", LASTING_JOB_KINDS);
     const settleExpiredFinalAttempt = sql`
-      status = CASE WHEN kind = 'erasure' THEN 'pending' ELSE 'failed' END,
-      attempts = CASE WHEN kind = 'erasure' THEN 0 ELSE attempts END,
+      status = CASE WHEN ${isLastingJob} THEN 'pending' ELSE 'failed' END,
+      attempts = CASE WHEN ${isLastingJob} THEN 0 ELSE attempts END,
       run_at = CASE
-        WHEN kind = 'erasure' THEN now() + (${ERASURE_ROUND_DELAY_MS} * interval '1 millisecond')
+        WHEN ${isLastingJob} THEN now() + (${JOB_ROUND_DELAY_MS} * interval '1 millisecond')
         ELSE run_at
       END,
       lease_expires_at = NULL,

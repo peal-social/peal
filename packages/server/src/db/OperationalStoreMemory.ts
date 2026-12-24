@@ -33,7 +33,6 @@ import type {
 import {
   CONNECT_SESSION_CLAIM_MS,
   DEFAULT_JOB_LEASE_MS,
-  ERASURE_ROUND_DELAY_MS,
   FINAL_ATTEMPT_LEASE_EXPIRED_ERROR,
   UNLIMITED_JOB_SHARE,
   foreignJobIdError,
@@ -41,6 +40,8 @@ import {
   OperationalStoreError,
   evaluateUserDeletionSafety,
   utcDayStartMs,
+  JOB_ROUND_DELAY_MS,
+  LASTING_JOB_KINDS,
 } from "./OperationalStoreTypes.ts";
 
 interface MemoryJobEntry {
@@ -236,17 +237,15 @@ const isExpiredFinalAttemptEntry = (
 
 const settleExpiredEntry = (entry: MemoryJobEntry, now: number) => {
   const lastError = entry.job.lastError ?? FINAL_ATTEMPT_LEASE_EXPIRED_ERROR;
-  // An erasure request never expires, so its job starts a new round of attempts instead.
-  const updated: ScheduledJobRecord =
-    entry.job.kind === "erasure"
-      ? {
-          ...entry.job,
-          attempts: 0,
-          lastError,
-          runAtMs: now + ERASURE_ROUND_DELAY_MS,
-          status: "pending",
-        }
-      : { ...entry.job, lastError, status: "failed" };
+  const updated: ScheduledJobRecord = LASTING_JOB_KINDS.includes(entry.job.kind)
+    ? {
+        ...entry.job,
+        attempts: 0,
+        lastError,
+        runAtMs: now + JOB_ROUND_DELAY_MS,
+        status: "pending",
+      }
+    : { ...entry.job, lastError, status: "failed" };
   const nextEntry: MemoryJobEntry = {
     job: updated,
     leaseExpiresAtMs: null,

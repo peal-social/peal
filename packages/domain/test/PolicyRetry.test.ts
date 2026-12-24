@@ -146,7 +146,7 @@ describe("Policy retry guards & pre-upgrade rollback safety", () => {
   });
 
   it.live(
-    "PublishNotificationsLive emits webhook once on failure while still retrying deterministic queue jobs",
+    "PublishNotificationsLive tries the publish job and the webhook again after a failure",
     () => {
       const postId = PostId.make("post_policy_retry_1");
       const postRef = Post.ref(postId);
@@ -213,6 +213,12 @@ describe("Policy retry guards & pre-upgrade rollback safety", () => {
           workspaceId: wsId,
         }),
         Story.succeed(PublishDispatcher.enqueueScheduledPublish, { queued: true }),
+        Story.call(PublishDispatcher.emitWebhook, {
+          eventType: "post.scheduled",
+          postId,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.emitWebhook, { queued: true }),
       );
     },
   );

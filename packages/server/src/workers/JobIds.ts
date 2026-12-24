@@ -5,6 +5,7 @@ import type {
   OperationalStoreShape,
   ScheduledJobRecord,
 } from "../db/OperationalStore.ts";
+import { JOB_ROUND_DELAY_MS } from "../db/OperationalStoreTypes.ts";
 import { compositeKey } from "../shared/CompositeKey.ts";
 
 /** A job's stored id, and the id earlier versions gave the same job. */
@@ -95,9 +96,27 @@ export const enqueueJobOnce = (
     yield* store.enqueueJob({ ...job, id });
   });
 
+/**
+ * Has a job of one of the `LASTING_JOB_KINDS` tried again after a failure: with backoff while it
+ * has attempts left, then in a new round of them.
+ */
+export const retryLastingJob = (
+  store: OperationalStoreShape,
+  { attempts, id, maxAttempts, workspaceId }: ScheduledJobRecord,
+  reason: string,
+  maxBackoffMs: number,
+): Effect.Effect<void, OperationalStoreError> =>
+  Effect.gen(function* () {
+    const nowMs = yield* Clock.currentTimeMillis;
+    const backoffMs = Math.min(60_000 * 2 ** Math.max(0, attempts - 1), maxBackoffMs);
+
+    yield* attempts < maxAttempts
+      ? store.failJob(workspaceId, id, reason, nowMs + backoffMs, attempts)
+      : store.restartJob(workspaceId, id, reason, nowMs + JOB_ROUND_DELAY_MS, attempts);
+  });
+
 /** By then, no upload address given out before the deletion stores anything any more. */
 const LATE_MEDIA_DELETION_DELAY_MS = 60 * 60 * 1000;
-/** With the worker's backoff, storage may be down for more than a day. */
 const MEDIA_DELETION_MAX_ATTEMPTS = 12;
 
 export interface MediaRef {
@@ -127,4 +146,30 @@ export const scheduleMediaDeletion = (
         workspaceId,
       });
     }
+  });
+
+/** The job that deletes every file of an erased workspace. Its id has no media in it. */
+export const workspaceMediaDeletionJobId = (workspaceId: string): string =>
+  compositeKey("media-delete", workspaceId);
+
+/**
+ * Has the worker delete an erased workspace's files once more, when the addresses to upload them
+ * with have ended. This replaces the late pass of each of its media, which the erasure drops.
+ */
+export const scheduleWorkspaceMediaDeletion = (
+  store: OperationalStoreShape,
+  workspaceId: string,
+): Effect.Effect<void, OperationalStoreError> =>
+  Effect.gen(function* () {
+    const nowMs = yield* Clock.currentTimeMillis;
+    yield* store.enqueueJob({
+      fingerprint: null,
+      id: workspaceMediaDeletionJobId(workspaceId),
+      kind: "mediaDeletion",
+      maxAttempts: MEDIA_DELETION_MAX_ATTEMPTS,
+      payloadJson: "{}",
+      runAtMs: nowMs + LATE_MEDIA_DELETION_DELAY_MS,
+      targetRef: workspaceId,
+      workspaceId,
+    });
   });

@@ -47,6 +47,7 @@ import {
   PealBetterAuth,
   PealBetterAuthLive,
   cleanupDeletedUserOperationalData,
+  recordUserCleanup,
 } from "../src/auth/EnterpriseAuth.ts";
 import { TokenVault, TokenVaultLive, encryptSecret } from "../src/auth/TokenVault.ts";
 import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
@@ -2740,6 +2741,40 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
         const ghostAfter = yield* store.getMembership(wsId, userId);
         expect(ghostAfter).toBeNull();
       }).pipe(Effect.provide([OperationalStoreMemory, PostHogServiceMemory])),
+  );
+
+  it.effect("keeps erasing a deleted account from PostHog however long PostHog is down", () =>
+    Effect.gen(function* () {
+      const store = yield* OperationalStore;
+      const inner = yield* PostHogService;
+      const userId = "usr_long_outage";
+      const outage = { value: true };
+      const run = runUserCleanupOnce().pipe(
+        Effect.provideService(PostHogService, {
+          ...inner,
+          erasePerson: (id) =>
+            Effect.suspend(() =>
+              outage.value
+                ? Effect.fail(new ErasureDeliveryFailed({ reason: "PostHog 503" }))
+                : inner.erasePerson(id),
+            ),
+        }),
+      );
+      yield* recordUserCleanup(store, userId, 0);
+
+      let failures = 0;
+      for (let minute = 0; minute < 24 * 60; minute += 1) {
+        failures += (yield* run).failedCleanups;
+        yield* TestClock.adjust("1 minute");
+      }
+      expect(failures).toBeGreaterThan(10);
+
+      outage.value = false;
+      yield* TestClock.adjust("1 hour");
+      expect((yield* run).cleanedUsers).toBe(1);
+      const erased = yield* inner.getErasures;
+      expect(erased).toContain(userId);
+    }).pipe(Effect.provide([OperationalStoreMemory, PostHogServiceMemory])),
   );
 
   it.effect(

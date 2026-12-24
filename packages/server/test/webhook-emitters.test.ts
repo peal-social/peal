@@ -25,6 +25,7 @@ import {
   PealApi,
   ProposeAdChange,
   PublishDispatcher,
+  ReconnectAlerts,
   RecordReviewDecision,
   RecordTargetOutcome,
   RejectAdChange,
@@ -55,6 +56,7 @@ import { RuntimeContext } from "alchemy/RuntimeContext";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Headers from "effect/http/Headers";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
@@ -1828,4 +1830,61 @@ describe("PR D: domain and REST webhook emitters", () => {
       await dispose();
     }
   });
+});
+
+describe("a database that is away when an event is delivered", () => {
+  const storeWithout = (method: "listActiveWebhookEndpoints" | "listOwnerEmails") =>
+    Layer.effect(
+      OperationalStore,
+      Effect.map(OperationalStore, (store) => ({
+        ...store,
+        [method]: () => Effect.fail(new OperationalStoreError({ reason: "database is away" })),
+      })),
+    ).pipe(Layer.provide(OperationalStoreMemory));
+  const workspaceId = WorkspaceId.make("ws_away");
+
+  it.effect("fails a post webhook, so that the event is delivered again", () =>
+    Effect.gen(function* () {
+      const dispatcher = yield* PublishDispatcher;
+      const error = yield* Effect.flip(
+        dispatcher.emitWebhook({
+          eventIdentity: "seq_1",
+          eventType: "post.published",
+          postId: PostId.make("post_away"),
+          workspaceId,
+        }),
+      );
+
+      expect(error.reason).toBe("database is away");
+    }).pipe(
+      Effect.provide([
+        PublishDispatcherLive.pipe(Layer.provide(storeWithout("listActiveWebhookEndpoints"))),
+        makeTestRuntimeContext("webhook-away"),
+      ]),
+    ),
+  );
+
+  it.effect("does not count a reconnect alert nobody could be found for as delivered", () =>
+    Effect.gen(function* () {
+      const alerts = yield* ReconnectAlerts;
+      const exit = yield* Effect.exit(
+        alerts.notifyReconnectRequired({
+          expiresAt: null,
+          platform: "bluesky",
+          reason: "The token was revoked",
+          socialAccountId: SocialAccountId.make("soc_away"),
+          workspaceId,
+        }),
+      );
+
+      expect(Exit.hasDies(exit)).toBe(true);
+    }).pipe(
+      Effect.provide([
+        ReconnectAlertsLive.pipe(
+          Layer.provide([storeWithout("listOwnerEmails"), MailerMemory, ServerConfigTest()]),
+        ),
+        makeTestRuntimeContext("alert-away"),
+      ]),
+    ),
+  );
 });

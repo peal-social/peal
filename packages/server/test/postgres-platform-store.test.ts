@@ -533,16 +533,16 @@ describe.skipIf(!postgresUrl)(
           yield* opStore.enqueueJob({
             fingerprint: null,
             id: zombieId,
-            kind: "userCleanup",
+            kind: "liveVerification",
             maxAttempts: 1,
             payloadJson: "{}",
             runAtMs: nowMs - 5_000,
             targetRef: ws,
             workspaceId: ws,
           });
-          const z1 = yield* opStore.claimDueJobs("userCleanup", 50, -1000);
+          const z1 = yield* opStore.claimDueJobs("liveVerification", 50, -1000);
           expect(z1.some((j) => j.id === zombieId)).toBe(true);
-          const z2 = yield* opStore.claimDueJobs("userCleanup", 50, 60_000);
+          const z2 = yield* opStore.claimDueJobs("liveVerification", 50, 60_000);
           expect(z2.some((j) => j.id === zombieId)).toBe(false);
 
           const zombieStatusQuery = SqlSchema.findOneOption({
