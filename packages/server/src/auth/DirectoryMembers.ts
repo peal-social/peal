@@ -4,9 +4,12 @@ import type { WorkspaceRole } from "@peal/shared/Roles";
 import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
+import type { SqlClient } from "effect/sql/SqlClient";
+import type { SqlError } from "effect/sql/SqlError";
 import type { OperationalStoreShape } from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { CommittedDomain } from "../runtime/CommittedDomain.ts";
+import { listMembersWithoutAccount } from "../runtime/DomainObjectOwnership.ts";
 import { AuthService } from "./AuthContext.ts";
 
 /**
@@ -33,7 +36,7 @@ export interface DirectoryMember {
   readonly workspaceId: string;
 }
 
-/** Changes workspace membership on behalf of the workspace's directory (SCIM). */
+/** Changes workspace membership for the workspace's directory (SCIM) and for account deletions. */
 export interface DirectoryMembers {
   /** Adds the person, or changes nothing if they are a member already. */
   readonly provision: (
@@ -100,7 +103,7 @@ export const makeDirectoryMembers: Effect.Effect<
       }),
     remove: ({ userId, workspaceId }) =>
       Effect.gen(function* () {
-        const headers = yield* auth.internalSystemHeaders("scim-provisioning");
+        const headers = yield* auth.internalSystemHeaders("member-removal");
         yield* peal
           .RemoveMember(
             new RemoveMember({
@@ -224,3 +227,29 @@ export const adoptDirectoryMembers = (
       { concurrency: 1, discard: true },
     );
   });
+
+/**
+ * Takes people whose account is gone out of their workspaces, so that they stop counting as owners.
+ * Safe to repeat.
+ */
+export const removeMembersWithoutAccount = (
+  members: DirectoryMembers,
+  sql: SqlClient,
+): Effect.Effect<void, SqlError | Schema.SchemaError> =>
+  listMembersWithoutAccount(sql).pipe(
+    Effect.flatMap(
+      Effect.forEach(
+        (member) =>
+          members.remove(member).pipe(
+            // A workspace whose only owner is gone needs someone to give it a new one.
+            Effect.catchCause((cause) =>
+              Effect.logWarning(
+                `Could not remove deleted account ${member.userId} from workspace ${member.workspaceId}`,
+                cause,
+              ),
+            ),
+          ),
+        { concurrency: 1, discard: true },
+      ),
+    ),
+  );

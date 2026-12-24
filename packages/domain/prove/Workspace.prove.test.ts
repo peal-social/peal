@@ -2,7 +2,12 @@ import * as Prove from "@alchemy.run/domain/Prove";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { Workspace } from "../src/access/Workspace.aggregate.ts";
+import {
+  hasOpenInvitation,
+  invitationsTo,
+  removeInvitations,
+  Workspace,
+} from "../src/access/Workspace.aggregate.ts";
 import { holdsFor, proofTimeoutMs } from "./proof.ts";
 
 const at = (file: string) => new URL(`../${file}`, import.meta.url);
@@ -12,8 +17,10 @@ describe("Workspace formal SMT proofs (Prove)", () => {
     "proves Workspace keeps at least one owner and erased workspaces stay erased",
     () =>
       Effect.gen(function* () {
-        // Zero `opaque` overrides: Prove translates all helpers inline.
+        // The helpers that read an invitation the prover cannot see are taken as able to answer
+        // anything, so what is proven holds whatever they answer.
         const report = yield* Prove.report(Workspace, {
+          opaque: [hasOpenInvitation, invitationsTo, removeInvitations],
           source: at("src/access/Workspace.aggregate.ts"),
         });
 

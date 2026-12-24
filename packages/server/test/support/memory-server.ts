@@ -1,4 +1,4 @@
-import type { Session, ShareLinkIssuer, StoredMedia } from "@peal/domain";
+import type { MemberDirectory, Session, ShareLinkIssuer, StoredMedia } from "@peal/domain";
 import { CreateWorkspace, PealApi } from "@peal/domain";
 import { UserId, WorkspaceId } from "@peal/shared/Ids";
 import type { WorkspaceRole } from "@peal/shared/Roles";
@@ -40,7 +40,11 @@ export const linkDigestIn = (reply: string): Effect.Effect<string> =>
 /** The whole server in memory: its HTTP routes, and the services behind them. */
 export const startMemoryServer = (options?: {
   readonly runtime?: Parameters<typeof makePealRuntimeInMemory>[0];
-  readonly sessionLayer?: Layer.Layer<Session | ShareLinkIssuer | StoredMedia, never, AuthService>;
+  readonly sessionLayer?: Layer.Layer<
+    MemberDirectory | Session | ShareLinkIssuer | StoredMedia,
+    never,
+    AuthService
+  >;
   readonly storeLayer?: Layer.Layer<OperationalStore>;
 }) =>
   Effect.gen(function* () {

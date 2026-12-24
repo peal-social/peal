@@ -118,7 +118,7 @@ const escapeLikePattern = (value: string): string =>
  */
 const storedField = (
   sql: SqlClient,
-  path: readonly ["event" | "state", "_tag" | "workspaceId"],
+  path: readonly ["event" | "state", "_tag" | "members" | "workspaceId"],
   text: string,
 ) => sql`
   CASE WHEN value LIKE ${`%${escapeLikePattern(text)}%`} ESCAPE '\\' THEN
@@ -130,6 +130,44 @@ const stateIs = (sql: SqlClient, tag: "Deleted" | "Erased") =>
   sql`(${storedField(sql, ["state", "_tag"], `"_tag":"${tag}"`)}) IS NOT DISTINCT FROM ${tag}`;
 
 const WorkspaceRow = Schema.Struct({ workspace_id: Schema.String });
+
+const WORKSPACE_OBJECT_PREFIX = "Peal.WorkspaceAggregate/";
+const MemberRow = Schema.Struct({ user_id: Schema.String, workspace_id: Schema.String });
+
+/**
+ * Lists the members of workspaces who no longer have an account. Earlier versions left them in the
+ * workspace when the account was deleted. A membership row says that someone is joining right now.
+ */
+export const listMembersWithoutAccount = (
+  sql: SqlClient,
+): Effect.Effect<
+  readonly { readonly userId: string; readonly workspaceId: string }[],
+  SqlError.SqlError | Schema.SchemaError
+> =>
+  SqlSchema.findAll({
+    Request: Schema.Void,
+    Result: MemberRow,
+    execute: () => sql`
+      SELECT listed.workspace_id, member.user_id
+      FROM (
+        SELECT
+          substr(object, ${WORKSPACE_OBJECT_PREFIX.length + 1}::int) AS workspace_id,
+          (${storedField(sql, ["state", "members"], '"members":{')})::jsonb AS members
+        FROM alchemy_domain_objects
+        WHERE starts_with(object, ${WORKSPACE_OBJECT_PREFIX}) AND key = 'meta'
+      ) AS listed
+      CROSS JOIN LATERAL jsonb_object_keys(listed.members) AS member(user_id)
+      WHERE NOT EXISTS (SELECT 1 FROM "user" AS account WHERE account.id = member.user_id)
+        AND NOT EXISTS (
+          SELECT 1 FROM peal_workspace_memberships AS row
+          WHERE row.workspace_id = listed.workspace_id AND row.user_id = member.user_id
+        )
+    `,
+  })(undefined).pipe(
+    Effect.map((rows) =>
+      rows.map((row) => ({ userId: row.user_id, workspaceId: row.workspace_id })),
+    ),
+  );
 
 /**
  * Lists erased workspaces that still hold data while no job is due to delete it. Earlier versions

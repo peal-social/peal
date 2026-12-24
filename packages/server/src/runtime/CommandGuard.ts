@@ -12,6 +12,7 @@ import {
   InvalidConnectToken,
   InvalidReviewToken,
   IssuedShareLink,
+  MemberAddress,
   NotSignedIn,
   Peal,
   RecordReviewDecision,
@@ -131,13 +132,11 @@ const authorizeAgainstState = (
   Effect.gen(function* () {
     const state = yield* client.get(targetOf(aggregate, command));
     const now = yield* DateTime.now;
-    const caller = Context.make(CurrentActor, actor);
-    const issuedLink = yield* Effect.serviceOption(IssuedShareLink);
+    const request = yield* Effect.context();
     const outcome = predict(aggregate, state, command, {
-      context: Option.match(issuedLink, {
-        onNone: () => caller,
-        onSome: (link) => Context.add(caller, IssuedShareLink, link),
-      }),
+      context: Context.make(CurrentActor, actor).pipe(
+        Context.merge(Context.pick(IssuedShareLink, MemberAddress)(request)),
+      ),
       now,
     });
 

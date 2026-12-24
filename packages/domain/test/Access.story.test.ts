@@ -13,6 +13,7 @@ import {
   RevokeApiKey,
 } from "../src/access/ApiKey.command.ts";
 import { ErasureNotifier } from "../src/access/ErasureNotifier.external.ts";
+import { MemberAddress } from "../src/access/MemberAddress.ts";
 import { OAuthClient } from "../src/access/OAuthClient.aggregate.ts";
 import {
   GrantOAuthConsent,
@@ -163,8 +164,10 @@ describe("Access model", () => {
           invitationId: InvitationId.make("inv_1"),
           role: "editor",
           userId: editorId,
+          withdrawnInvitationIds: [],
         }),
       ),
+      Story.provide(MemberAddress, { email: null }),
       Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
       Story.when(new RemoveMember({ userId: ownerId, workspaceId: wsId })),
       Story.rejected(new LastOwnerRequired()),

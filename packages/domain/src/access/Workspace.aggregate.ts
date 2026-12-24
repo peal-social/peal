@@ -2,6 +2,7 @@ import * as Domain from "@alchemy.run/domain";
 import { UserId, WorkspaceId } from "@peal/shared/Ids";
 import { WorkspaceRole } from "@peal/shared/Roles";
 import { TimeZone } from "@peal/shared/TimeZone";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
@@ -12,6 +13,7 @@ import {
   requireWorkspaceAccess,
 } from "../shared/Authorization.ts";
 import { Forbidden } from "../shared/Rejections.ts";
+import { MemberAddress } from "./MemberAddress.ts";
 import {
   AcceptInvitation,
   ChangeMemberRole,
@@ -19,6 +21,7 @@ import {
   EmailAddress,
   EraseWorkspace,
   InvitationAccepted,
+  InvitationId,
   InvitationNotFound,
   InvitationRevoked,
   InviteMember,
@@ -44,9 +47,47 @@ import {
 
 export const PendingInvitation = Schema.Struct({
   email: EmailAddress,
+  /** Missing on invitations sent before Peal kept the date. Those have expired. */
+  invitedAt: Schema.optionalKey(Schema.DateTimeUtc),
   role: WorkspaceRole,
 });
 export type PendingInvitation = typeof PendingInvitation.Type;
+
+/** How long an invitation can be accepted. */
+export const invitationDays = 14;
+
+/** When an invitation stops working, or `null` if it is too old to say. */
+export const invitationExpiry = ({ invitedAt }: PendingInvitation): DateTime.Utc | null =>
+  invitedAt === undefined ? null : DateTime.add(invitedAt, { days: invitationDays });
+
+/** Whether the invitation is there and can still be accepted. */
+export const hasOpenInvitation = (
+  invitations: Readonly<Record<string, PendingInvitation>>,
+  invitationId: string,
+  now: DateTime.Utc,
+): boolean => {
+  const invitation = invitations[invitationId];
+  const expiresAt = invitation === undefined ? null : invitationExpiry(invitation);
+
+  return expiresAt !== null && DateTime.isGreaterThan(expiresAt, now);
+};
+
+const normalizedEmail = (email: string): string => email.trim().toLowerCase();
+
+/**
+ * The invitations sent to `email`. They end with the membership: one that outlived it would let
+ * someone back in after an owner removed them.
+ */
+export const invitationsTo = (
+  invitations: Readonly<Record<string, PendingInvitation>>,
+  email: string | null,
+): readonly InvitationId[] => {
+  const sentTo = email === null ? null : normalizedEmail(email);
+
+  return Object.entries(invitations).flatMap(([id, invitation]) =>
+    normalizedEmail(invitation.email) === sentTo ? [InvitationId.make(id)] : [],
+  );
+};
 
 export const WorkspaceState = Schema.Union([
   Schema.TaggedStruct("Absent", {}),
@@ -98,6 +139,12 @@ export const removeInvitation = (
   invitations: Readonly<Record<string, PendingInvitation>>,
   invitationId: string,
 ): Readonly<Record<string, PendingInvitation>> => Record.remove(invitations, invitationId);
+
+export const removeInvitations = (
+  invitations: Readonly<Record<string, PendingInvitation>>,
+  invitationIds: readonly string[] = [],
+): Readonly<Record<string, PendingInvitation>> =>
+  Record.filter(invitations, (_, id) => !invitationIds.includes(id));
 
 export const hasMember = (
   members: Readonly<Record<string, WorkspaceRole>>,
@@ -166,10 +213,10 @@ export class Workspace extends Domain.Aggregate("Workspace", {
         return yield* new InvitationNotFound();
       }
 
-      const expectedEmail = pending.email.trim().toLowerCase();
-      const commandEmail = cmd.email.trim().toLowerCase();
+      const expectedEmail = normalizedEmail(pending.email);
+      const commandEmail = normalizedEmail(cmd.email);
       const authenticatedEmail =
-        actor._tag === "System" ? commandEmail : (actor.email ?? "").trim().toLowerCase();
+        actor._tag === "System" ? commandEmail : normalizedEmail(actor.email ?? "");
 
       if (expectedEmail !== authenticatedEmail || expectedEmail !== commandEmail) {
         return yield* new Forbidden({
@@ -181,11 +228,21 @@ export class Workspace extends Domain.Aggregate("Workspace", {
         return yield* new MemberAlreadyExists();
       }
 
+      const now = yield* DateTime.now;
+      if (!hasOpenInvitation(active.invitations, cmd.invitationId, now)) {
+        return yield* new Forbidden({
+          reason: "This invitation has expired. Ask a workspace owner for a new one.",
+        });
+      }
+
+      const others = removeInvitation(active.invitations, cmd.invitationId);
+
       return [
         new InvitationAccepted({
           invitationId: cmd.invitationId,
           role: pending.role,
           userId: cmd.userId,
+          withdrawnInvitationIds: invitationsTo(others, pending.email),
         }),
       ];
     }),
@@ -244,7 +301,8 @@ export class Workspace extends Domain.Aggregate("Workspace", {
       const actor = yield* requireHumanOwner(cmd.workspaceId, "invite members");
       const active = yield* activeState(state);
 
-      if (hasInvitation(active.invitations, cmd.invitationId)) {
+      const now = yield* DateTime.now;
+      if (hasOpenInvitation(active.invitations, cmd.invitationId, now)) {
         return [];
       }
 
@@ -282,7 +340,14 @@ export class Workspace extends Domain.Aggregate("Workspace", {
         return yield* new LastOwnerRequired();
       }
 
-      return [new MemberRemoved({ userId: cmd.userId })];
+      const { email } = yield* MemberAddress;
+
+      return [
+        new MemberRemoved({
+          userId: cmd.userId,
+          withdrawnInvitationIds: invitationsTo(active.invitations, email),
+        }),
+      ];
     }),
     RenameWorkspace: Effect.fn(function* (state, cmd) {
       yield* requireWorkspaceAccess(cmd.workspaceId, "workspace:manage");
@@ -310,7 +375,10 @@ export class Workspace extends Domain.Aggregate("Workspace", {
       state._tag === "Active"
         ? {
             ...state,
-            invitations: removeInvitation(state.invitations, event.invitationId),
+            invitations: removeInvitations(
+              removeInvitation(state.invitations, event.invitationId),
+              event.withdrawnInvitationIds,
+            ),
             members: putMemberRole(state.members, event.userId, event.role),
           }
         : state,
@@ -318,12 +386,13 @@ export class Workspace extends Domain.Aggregate("Workspace", {
       state._tag === "Active"
         ? { ...state, invitations: removeInvitation(state.invitations, event.invitationId) }
         : state,
-    MemberInvited: (state, event) =>
+    MemberInvited: (state, event, { at }) =>
       state._tag === "Active"
         ? {
             ...state,
             invitations: putInvitation(state.invitations, event.invitationId, {
               email: event.email,
+              invitedAt: at,
               role: event.role,
             }),
           }
@@ -334,7 +403,11 @@ export class Workspace extends Domain.Aggregate("Workspace", {
         : state,
     MemberRemoved: (state, event) =>
       state._tag === "Active"
-        ? { ...state, members: removeMemberEntry(state.members, event.userId) }
+        ? {
+            ...state,
+            invitations: removeInvitations(state.invitations, event.withdrawnInvitationIds),
+            members: removeMemberEntry(state.members, event.userId),
+          }
         : state,
     MemberRoleChanged: (state, event) =>
       state._tag === "Active"

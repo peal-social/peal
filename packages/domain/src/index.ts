@@ -6,6 +6,7 @@ export * from "./access/ApiKey.aggregate.ts";
 export * from "./access/ApiKey.command.ts";
 export * from "./access/ErasureCleanup.policy.ts";
 export * from "./access/ErasureNotifier.external.ts";
+export * from "./access/MemberAddress.ts";
 export * from "./access/OAuthClient.aggregate.ts";
 export * from "./access/OAuthClient.command.ts";
 export * from "./access/Workspace.aggregate.ts";

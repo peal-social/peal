@@ -340,6 +340,7 @@ const sampleValues = new Map<string, Json>([
   ["hour", 9],
   ["idempotencyKey", "launch_2026_12_18"],
   ["invitationId", "inv_sam"],
+  ["invitedAt", "2026-12-14T09:30:00.000Z"],
   ["key", "ws_northstar"],
   ["kind", "updateBudget"],
   ["label", "Production"],

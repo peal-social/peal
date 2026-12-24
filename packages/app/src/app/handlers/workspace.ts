@@ -883,7 +883,7 @@ export const workspaceHandlers = {
             email,
             id: `inv_${String(seq)}`,
             role,
-            sentAt: "Just now",
+            validity: "Expires in 14 days",
           },
           ...ws.invitations,
         ],

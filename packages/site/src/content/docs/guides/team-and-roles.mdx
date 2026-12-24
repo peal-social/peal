@@ -4,6 +4,7 @@ description: Invite teammates and choose what each of them can do.
 sources:
   - packages/shared/src/Roles.ts
   - packages/domain/src/access/Workspace.aggregate.ts
+  - packages/domain/src/access/MemberAddress.ts
   - packages/server/src/auth/DirectoryMembers.ts
   - packages/server/src/auth/EnterpriseAuth.ts
   - packages/server/src/auth/SamlResponseLimits.ts
@@ -17,7 +18,7 @@ Seats are unlimited on every plan, so invite everyone who needs access.
 1. Go to **Settings > Members** and select **Invite member**.
 2. Enter their email address and pick a role.
 
-They get an email with a link. Invitations expire after 14 days. You can copy the link or revoke the invitation from the same page.
+They get an email with a link. Invitations expire after 14 days, and the **Invitations** tab shows until when each one works. You can copy the link or revoke the invitation there.
 
 A workspace on the Free plan can send 20 emails a day to people outside it, and 200 on paid plans or your own server. One address gets at most 10 a day. Over that, the invitation still works, so copy the link and send it yourself.
 
@@ -46,7 +47,9 @@ Editors can schedule without approval. If you want a second pair of eyes, agree 
 
 Do both from **Settings > Members**. A workspace always needs at least one owner, so Peal won't let you remove or demote the last one.
 
-Removing someone also disconnects the agents and apps they connected to the workspace. If they come back, they need to connect them again.
+Removing someone also disconnects the agents and apps they connected to the workspace, and ends any other invitation sent to their address. If you want them back, invite them again. They then need to connect their agents and apps again.
+
+Someone who deletes their Peal account leaves all their workspaces. The only owner of a workspace has to delete it or make someone else an owner first.
 
 ## Protect accounts
 

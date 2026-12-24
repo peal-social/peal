@@ -667,12 +667,13 @@ const buildBetterAuthInstance = (input: {
     });
   };
 
-  const changeDirectoryMember = async <A>(
+  /** Changes who is in a workspace, as the workspace itself records it. */
+  const changeMember = async <A>(
     change: (members: DirectoryMembers) => Effect.Effect<A, DirectoryMembersError>,
   ): Promise<A> => {
     const members = directoryMembers();
     if (members === null) {
-      throw new Error("Directory sync is not connected to workspaces yet.");
+      throw new Error("This server is not connected to its workspaces yet.");
     }
 
     const outcome = await Effect.runPromise(change(members).pipe(Effect.result));
@@ -753,7 +754,7 @@ const buildBetterAuthInstance = (input: {
 
         // Removing someone works even when the domain is no longer verified.
         if (!projected.active) {
-          await changeDirectoryMember((members) => members.remove({ userId, workspaceId }));
+          await changeMember((members) => members.remove({ userId, workspaceId }));
           await Effect.runPromise(store.deleteMembership(workspaceId, userId));
           await deleteOAuthGrants(context.database, memberGrantsWhere(workspaceId, userId));
           await context.database.deleteMany({
@@ -787,7 +788,7 @@ const buildBetterAuthInstance = (input: {
           const email = user?.email ?? `${userId}@scim.local`;
           const name = entries.find((entry) => (entry.displayName ?? "").length > 0)?.displayName;
 
-          const joined = await changeDirectoryMember((members) =>
+          const joined = await changeMember((members) =>
             syncDirectoryMember(store, members, {
               email,
               name: name ?? user?.name ?? email,
@@ -1115,12 +1116,14 @@ const buildBetterAuthInstance = (input: {
             });
           });
 
-          if (!safety.allowed) {
-            throw new APIError("CONFLICT", {
+          const soleOwner = () =>
+            new APIError("CONFLICT", {
               code: "SOLE_WORKSPACE_OWNER",
               message:
                 "You are the only owner of a workspace. Delete it in Settings → General, or make another member an owner, then delete your account. If you just deleted the workspace, try again in a minute.",
             });
+          if (!safety.allowed) {
+            throw soleOwner();
           }
 
           if (transferOwnedSsoProviders !== null) {
@@ -1136,6 +1139,20 @@ const buildBetterAuthInstance = (input: {
               message: "Could not prepare the deletion of your account. Try again.",
             });
           });
+
+          // A workspace would go on counting a deleted account as an owner, and let its last real
+          // one leave. It also has the last word on who that is, so this happens while the account
+          // can still be kept.
+          for (const workspaceId of safety.workspaceIds) {
+            try {
+              await changeMember((members) =>
+                members.remove({ userId: targetUser.id, workspaceId }),
+              );
+            } catch (error) {
+              throw isAPIError(error) && error.status === "CONFLICT" ? soleOwner() : error;
+            }
+            await Effect.runPromise(store.deleteMembership(workspaceId, targetUser.id));
+          }
         },
         enabled: true,
       },
@@ -1345,6 +1362,8 @@ export interface PealBetterAuthShape {
   readonly deleteWorkspaceAuthDataStrict: (
     workspaceId: string,
   ) => Effect.Effect<void, EnterpriseAuthError>;
+  /** The address someone signs in with, or null if they have no account. */
+  readonly emailOf: (userId: string) => Effect.Effect<string | null, EnterpriseAuthError>;
   readonly disableSamlProvider: (providerId: string) => Effect.Effect<void, EnterpriseAuthError>;
   readonly getSession: (headers: globalThis.Headers) => Effect.Effect<{
     readonly email: string;
@@ -1750,13 +1769,16 @@ export const PealBetterAuthLive: Layer.Layer<
         try: async () => revokeStoredOAuthGrant((await auth.$context).adapter, grantId, owner),
       });
 
-    const userExists: PealBetterAuthShape["userExists"] = (userId) =>
+    const emailOf: PealBetterAuthShape["emailOf"] = (userId) =>
       Effect.tryPromise({
         catch: (err) =>
           new EnterpriseAuthError({ reason: `Failed to look up an account: ${String(err)}` }),
         try: async () =>
-          (await (await auth.$context).internalAdapter.findUserById(userId)) !== null,
+          (await (await auth.$context).internalAdapter.findUserById(userId))?.email ?? null,
       });
+
+    const userExists: PealBetterAuthShape["userExists"] = (userId) =>
+      emailOf(userId).pipe(Effect.map((email) => email !== null));
 
     const deleteMemberOAuthGrants: PealBetterAuthShape["deleteMemberOAuthGrants"] = (
       workspaceId,
@@ -2286,6 +2308,7 @@ export const PealBetterAuthLive: Layer.Layer<
       deleteWorkspaceAuthData,
       deleteWorkspaceAuthDataStrict,
       disableSamlProvider,
+      emailOf,
       getSession,
       handler: (request) => {
         if (isDeleteUserRequest(request)) {

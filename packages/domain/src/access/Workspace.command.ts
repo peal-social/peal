@@ -9,6 +9,7 @@ import * as Schema from "effect/Schema";
 import * as SchemaGetter from "effect/SchemaGetter";
 import { Forbidden, HumanSessionRequired } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
+import { MemberDirectory } from "./MemberAddress.ts";
 
 export const WorkspaceName = Schema.NonEmptyString.check(Schema.isMaxLength(120));
 export const WorkspaceSlug = Schema.String.check(
@@ -53,10 +54,14 @@ export class MemberInvited extends Domain.Event("MemberInvited", {
   role: WorkspaceRole,
 }) {}
 
+/** The person's other invitations, which end when they join or leave. Missing on older events. */
+const withdrawnInvitationIds = Schema.optionalKey(Schema.Array(InvitationId));
+
 export class InvitationAccepted extends Domain.Event("InvitationAccepted", {
   invitationId: InvitationId,
   role: WorkspaceRole,
   userId: UserId,
+  withdrawnInvitationIds,
 }) {}
 
 export class InvitationRevoked extends Domain.Event("InvitationRevoked", {
@@ -75,6 +80,7 @@ export class MemberRoleChanged extends Domain.Event("MemberRoleChanged", {
 
 export class MemberRemoved extends Domain.Event("MemberRemoved", {
   userId: UserId,
+  withdrawnInvitationIds,
 }) {}
 
 export class WorkspaceErased extends Domain.Event("WorkspaceErased", {
@@ -253,7 +259,7 @@ export class RemoveMember extends Domain.Command("RemoveMember", {
     userId: UserId,
     workspaceId: WorkspaceId,
   },
-  middleware: [Session],
+  middleware: [Session, MemberDirectory],
   rejects: [Forbidden, HumanSessionRequired, WorkspaceNotActive, LastOwnerRequired],
 }) {}
 

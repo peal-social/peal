@@ -14,6 +14,8 @@ import {
   PublishDispatcher,
   ReconnectAlerts,
   Session,
+  MemberAddress,
+  MemberDirectory,
   StoredMedia,
   ShareLinkIssuer,
   humanMember,
@@ -113,6 +115,9 @@ const ExternalStubs = Layer.mergeAll(
 const HostedPeal = Layer.mergeAll(
   Peal.layer(PealHandlers).pipe(Layer.provide(ExternalStubs)),
   TestSessionLive,
+  Layer.succeed(MemberDirectory, (effect) =>
+    Effect.provideService(effect, MemberAddress, { email: null }),
+  ),
   Layer.succeed(StoredMedia, (effect) => effect),
   TestShareLinkIssuerLive,
 ).pipe(Layer.provide(InMemory));

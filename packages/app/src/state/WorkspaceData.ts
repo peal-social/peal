@@ -207,7 +207,8 @@ export const SampleInvitation = Schema.Struct({
   email: Schema.String,
   id: Schema.String,
   role: Schema.Literals(["owner", "editor", "approver"]),
-  sentAt: Schema.String,
+  /** Until when it can be accepted, as the invitations list says it. */
+  validity: Schema.String,
 });
 export type SampleInvitation = typeof SampleInvitation.Type;
 
@@ -814,7 +815,7 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
           email: "priya@northstar.example",
           id: "inv_priya",
           role: "editor",
-          sentAt: "Dec 14, 2026",
+          validity: "Expires Mon, Dec 28 · 09:00",
         },
       ],
       invoices: [

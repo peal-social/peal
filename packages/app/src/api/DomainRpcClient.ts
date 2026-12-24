@@ -15,6 +15,7 @@ import {
   DisconnectSocialAccount,
   EraseWorkspace,
   InvitationId,
+  invitationExpiry,
   InviteMember,
   MarkMediaReady,
   maxPostTitleLength,
@@ -931,12 +932,22 @@ const mapDomainMemberEntry = (
   };
 };
 
+const invitationValidity = (
+  expiresAt: DateTime.Utc | null,
+  nowMs: number,
+  timeZone: string,
+): string =>
+  expiresAt === null || DateTime.toEpochMillis(expiresAt) <= nowMs
+    ? "Expired. Send a new invitation."
+    : `Expires ${formatDateTimeInZone(expiresAt, timeZone)}`;
+
 const applyMembersViewData = (
   workspace: SampleWorkspace,
   baseWorkspace: SampleWorkspace,
   sessionUser: BrowserSessionState["user"],
   membersData: MembersViewData,
   profiles: EnterpriseStateValue["members"],
+  nowMs: number,
 ): SampleWorkspace => {
   const existingById = new Map(baseWorkspace.members.map((item) => [item.id, item]));
   const profileById = new Map(profiles?.map((item) => [item.id, item]));
@@ -954,7 +965,11 @@ const applyMembersViewData = (
       email: inv.email,
       id: inviteId,
       role: inv.role,
-      sentAt: "Pending",
+      validity: invitationValidity(
+        invitationExpiry(inv),
+        nowMs,
+        membersData.timeZone ?? workspace.timezone,
+      ),
     }),
   );
   const hydratedName = membersData.name ?? workspace.name;
@@ -1488,7 +1503,7 @@ export const hydrateLiveWorkspaceDetailed = async (
   };
 
   acc = applyCoreRead(acc, "members", views.membersView, (ws, data) =>
-    applyMembersViewData(ws, baseWorkspace, sessionUser, data, enterpriseState?.members),
+    applyMembersViewData(ws, baseWorkspace, sessionUser, data, enterpriseState?.members, nowMs),
   );
   acc = applyCoreRead(acc, "connections", views.connectionsView, (ws, data) =>
     applyConnectionsViewData(ws, nowMs, data),

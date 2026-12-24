@@ -12,10 +12,15 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import { SqlClient } from "effect/sql/SqlClient";
 import { registerLocalMediaResolver } from "../adapters/social/MediaFetch.ts";
 import { AuthService } from "../auth/AuthService.ts";
 import { directoryConnectionId } from "../auth/DirectoryErasure.ts";
-import { adoptDirectoryMembers, makeDirectoryMembers } from "../auth/DirectoryMembers.ts";
+import {
+  adoptDirectoryMembers,
+  makeDirectoryMembers,
+  removeMembersWithoutAccount,
+} from "../auth/DirectoryMembers.ts";
 import { PEAL_OAUTH_SCOPES, PealBetterAuth } from "../auth/EnterpriseAuth.ts";
 import type { OAuthGrant, OAuthGrantOwner } from "../auth/OAuthGrants.ts";
 import { processStripeWebhook } from "../billing/StripeWebhook.ts";
@@ -419,6 +424,7 @@ export const EnterpriseRoutes = HttpRouter.use(
     const maybePublicHttp = yield* Effect.serviceOption(PublicHttp);
     const maybePostHog = yield* Effect.serviceOption(PostHogService);
     const maybePlatformStore = yield* Effect.serviceOption(PlatformStore);
+    const maybeSql = yield* Effect.serviceOption(SqlClient);
     const uploadSessions = Option.getOrElse(maybePlatformStore, () => fallbackUploadSessions);
 
     const withRouteServices = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -438,6 +444,14 @@ export const EnterpriseRoutes = HttpRouter.use(
       ),
       Effect.forkScoped,
     );
+    if (Option.isSome(maybeSql)) {
+      yield* removeMembersWithoutAccount(directoryMembers, maybeSql.value).pipe(
+        Effect.catchCause((cause) =>
+          Effect.logError("Could not look for members without an account", cause),
+        ),
+        Effect.forkScoped,
+      );
+    }
 
     const requireVerifiedDomain = (workspaceId: string) =>
       store.getSamlConfig(workspaceId).pipe(

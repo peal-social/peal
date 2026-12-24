@@ -1321,9 +1321,7 @@ export const WorkspaceMembersSettingsView = <M>(
                   h.p
                     .class("truncate text-[13.5px] font-medium text-foreground")
                     .children(invite.email),
-                  h.p
-                    .class("text-xs text-muted-foreground")
-                    .children(`Invited ${invite.sentAt} · Expires in 14 days`),
+                  h.p.class("text-xs text-muted-foreground").children(invite.validity),
                 ),
               h.div.class("flex items-center gap-2").children(
                 PealBadge(h, { label: invite.role, tone: "neutral" }),

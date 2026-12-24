@@ -15,6 +15,7 @@ import * as Scope from "effect/Scope";
 import { SqlClient } from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import { AuthService, AuthServiceLive, SessionLive } from "../src/auth/AuthService.ts";
+import { makeDirectoryMembers, removeMembersWithoutAccount } from "../src/auth/DirectoryMembers.ts";
 import { PealBetterAuthLive } from "../src/auth/EnterpriseAuth.ts";
 import { TokenVaultLive } from "../src/auth/TokenVault.ts";
 import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
@@ -206,8 +207,11 @@ const startServer = (databaseUrl: string, boundaries: Boundaries = {}) =>
           sql`SELECT kind, status FROM peal_scheduled_jobs WHERE workspace_id = ${id}`,
       })(workspaceId);
 
+    const members = yield* makeDirectoryMembers.pipe(Effect.provideContext(context));
+
     return {
       createWorkspace,
+      members,
       erase: (workspaceId: WorkspaceId) =>
         peal.EraseWorkspace(new EraseWorkspace({ workspaceId }), { headers }),
       jobs,
@@ -382,3 +386,48 @@ describe.skipIf(postgresUrl.length === 0)("workspace erasure survives a server s
     { timeout: 60_000 },
   );
 });
+
+describe.skipIf(postgresUrl.length === 0)(
+  "members whose account an earlier version deleted",
+  () => {
+    it.live(
+      "leave their workspaces, except as the only owner",
+      () =>
+        Effect.gen(function* () {
+          const databaseUrl = yield* ownDatabase;
+          const { createWorkspace, members, sql } = yield* startServer(databaseUrl);
+          const [shared, orphaned] = [newWorkspaceId(), newWorkspaceId()];
+          yield* createWorkspace(shared);
+          yield* createWorkspace(orphaned);
+          const deleted = { userId: "usr_deleted", workspaceId: shared };
+          const joining = { userId: "usr_joining", workspaceId: shared };
+          yield* members.provision({ ...deleted, role: "owner" });
+          yield* members.provision({ ...joining, role: "owner" });
+          yield* sql`
+          INSERT INTO "user" (id, name, email, "emailVerified", "createdAt", "updatedAt")
+          VALUES (${ownerId}, 'Synthetic Owner', 'owner@recovery.example', true, now(), now())
+        `;
+          // Their directory writes the row first, and the account is not saved yet.
+          yield* sql`
+          INSERT INTO peal_workspace_memberships
+          SELECT * FROM jsonb_populate_record(
+            (SELECT row FROM peal_workspace_memberships AS row WHERE workspace_id = ${shared}),
+            jsonb_build_object('user_id', ${joining.userId}::text)
+          )
+        `;
+          const orphan = { userId: "usr_orphan", workspaceId: orphaned };
+          yield* members.provision({ ...orphan, role: "owner" });
+          yield* members.remove({ userId: ownerId, workspaceId: orphaned });
+
+          yield* removeMembersWithoutAccount(members, sql);
+          const roles = yield* Effect.forEach(
+            [deleted, joining, { userId: ownerId, workspaceId: shared }, orphan],
+            (member) => members.roleOf(member),
+            { concurrency: 1 },
+          );
+          expect(roles).toEqual([null, "owner", "owner", "owner"]);
+        }).pipe(Effect.scoped),
+      { timeout: 60_000 },
+    );
+  },
+);

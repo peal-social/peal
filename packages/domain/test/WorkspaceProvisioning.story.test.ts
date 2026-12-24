@@ -4,6 +4,7 @@ import { UserId, WorkspaceId } from "@peal/shared/Ids";
 import { TimeZone } from "@peal/shared/TimeZone";
 import { Access, AccessHandlers } from "../src/access/Access.model.ts";
 import { ErasureNotifier } from "../src/access/ErasureNotifier.external.ts";
+import { MemberAddress } from "../src/access/MemberAddress.ts";
 import { Workspace } from "../src/access/Workspace.aggregate.ts";
 import {
   ChangeMemberRole,
@@ -60,8 +61,9 @@ describe("Directory-provisioned members", () => {
       Story.when(provision),
       Story.then(wsRef),
       Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+      Story.provide(MemberAddress, { email: null }),
       Story.when(new RemoveMember({ userId: memberId, workspaceId: wsId })),
-      Story.then(wsRef, new MemberRemoved({ userId: memberId })),
+      Story.then(wsRef, new MemberRemoved({ userId: memberId, withdrawnInvitationIds: [] })),
     ),
   );
 

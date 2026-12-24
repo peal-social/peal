@@ -346,9 +346,14 @@ describe("Coming back to the sign-in page", () => {
 });
 
 describe("Members of a live workspace", () => {
-  it.live("shows owners who each member is, and invents no address for the rest", () =>
+  it.live("shows owners who each member is, and which invitations still work", () =>
     Effect.gen(function* () {
       const members = { usr_known: "editor", usr_owner: "owner", usr_unknown: "editor" };
+      const sent = (invitedAt?: string) => ({
+        email: "guest@peal.example",
+        ...(invitedAt === undefined ? {} : { invitedAt }),
+        role: "editor",
+      });
       const reply = async (...[input, init]: Parameters<typeof fetch>) => {
         const url = input instanceof Request ? input.url : String(input);
         if (url.includes("/state")) {
@@ -392,7 +397,11 @@ describe("Members of a live workspace", () => {
               value: request.tag.includes("WorkspaceMembers")
                 ? {
                     erased: false,
-                    invitations: {},
+                    invitations: {
+                      inv_expired: sent("2026-01-01T09:00:00.000Z"),
+                      inv_open: sent("2126-12-14T08:00:00.000Z"),
+                      inv_undated: sent(),
+                    },
                     members,
                     name: "Northstar",
                     slug: "northstar",
@@ -424,6 +433,11 @@ describe("Members of a live workspace", () => {
         { email: "ana@directory.example", id: "usr_known", name: "Ana Synthetic" },
         { email: "owner@northstar.example", id: "usr_owner", name: "Owner" },
         { email: "", id: "usr_unknown", name: "usr_unknown" },
+      ]);
+      expect(workspace.invitations.map(({ id, validity }) => ({ id, validity }))).toEqual([
+        { id: "inv_expired", validity: "Expired. Send a new invitation." },
+        { id: "inv_open", validity: "Expires Sat, Dec 28 · 09:00" },
+        { id: "inv_undated", validity: "Expired. Send a new invitation." },
       ]);
     }).pipe(Effect.scoped),
   );
