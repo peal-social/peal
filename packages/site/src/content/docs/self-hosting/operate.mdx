@@ -53,7 +53,7 @@ docker compose exec -T postgres psql -X -q -U "${POSTGRES_USER:-peal}" "${POSTGR
 docker compose start peal
 ```
 
-Restore `peal.dump` with `pg_restore`, then load `domain-objects.copy` into `alchemy_domain_objects` with `\copy`. Peal syncs the metrics again. YouTube also requires a user's data to be gone within 7 days of a deletion request, backups included.
+Restore `peal.dump` with `pg_restore`, then load `domain-objects.copy` into `alchemy_domain_objects` with `\copy`. [Hold the scheduled posts](#restore) before you start Peal. It syncs the metrics again. YouTube also requires a user's data to be gone within 7 days of a deletion request, backups included.
 
 ## Restore
 
@@ -62,6 +62,20 @@ On a fresh install with the same `.env` file, start only the database and load t
 ```bash
 docker compose up -d postgres
 docker compose exec -T postgres psql -U "${POSTGRES_USER:-peal}" "${POSTGRES_DB:-peal}" < peal-backup-2027-01-12.sql
+```
+
+**Peal would publish old posts again.** In the restored data, every post that was scheduled at the time of the backup still waits to go out. Peal would send all of them as they were, even if they were published, changed, or deleted since then. Hold them before you start Peal. You can skip this only if you stopped Peal before you made the backup and haven't started it since, for example to move to another server:
+
+```bash
+docker compose exec -T postgres psql -U "${POSTGRES_USER:-peal}" "${POSTGRES_DB:-peal}" <<'SQL'
+UPDATE peal_scheduled_jobs
+SET status = CASE WHEN attempts > 0 THEN 'running' ELSE 'failed' END,
+    attempts = CASE WHEN attempts > 0 THEN max_attempts ELSE 0 END,
+    lease_expires_at = CASE WHEN attempts > 0 THEN now() END,
+    last_error = 'Held after a database restore. Check the network before rescheduling.',
+    updated_at = now()
+WHERE kind = 'publishPost' AND status IN ('pending', 'running');
+SQL
 ```
 
 **A restore also undoes what you withdrew since the backup.** Removed members, changed passwords, browsers that were no longer trusted, and revoked API keys, OAuth apps, connected agents, review links, and connect links work again. Old single sign-on and SCIM settings come back too. If you withdrew anything since then, or you aren't sure, end all of that access before you start Peal:
@@ -82,7 +96,11 @@ UPDATE peal_enterprise_scim SET enabled = false;
 SQL
 ```
 
-Then start Peal with `docker compose up -d`. If you ended access, sign in, check the members and roles of each workspace, and create new keys, OAuth apps, and links. Everyone connects their agents again. Set up single sign-on and SCIM again if you use them. Anyone who changed their password since the backup must change it again.
+Then start Peal with `docker compose up -d`.
+
+The posts you held still show as scheduled in **Publish**, but Peal doesn't send them. Check each one on its network. Delete it if it's already out or you no longer want it. Otherwise, schedule it again.
+
+If you ended access, sign in, check the members and roles of each workspace, and create new keys, OAuth apps, and links. Everyone connects their agents again. Set up single sign-on and SCIM again if you use them. Anyone who changed their password since the backup must change it again.
 
 Try this once before you need it.
 
@@ -94,7 +112,7 @@ Back up first, then:
 git pull && ./update.sh
 ```
 
-The script gets the newest image and checks its signed build record. If Peal's release workflow didn't build that image, the script stops and your server keeps running the old one. Otherwise it saves the image's digest as `PEAL_IMAGE` in `.env` and restarts Peal, and later restarts use that same image. Don't pull the image yourself, because only the script checks it.
+The script gets the newest image and checks its signed build record. If Peal's release workflow didn't build that image, the script stops and your server keeps running the old one. Otherwise it saves the image's digest as `PEAL_IMAGE` in `.env` and restarts Peal, and later restarts use that same image. Don't pull the image yourself, because only the script checks it. Run the script as a user who can read `.env`. If it can't read the file, it stops and changes nothing.
 
 Peal updates the database when it starts. Read the [changelog](/changelog) before a major version.
 

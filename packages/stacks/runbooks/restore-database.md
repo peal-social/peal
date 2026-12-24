@@ -44,26 +44,68 @@ ALTER DATABASE peal_restore RENAME TO peal;
 SQL
 ```
 
-## 5. Hold the posts that may already be out
+## 5. Hold every scheduled post
 
-A post published after the backup is due again in the restored data and **would be published twice**. Save the list, then hold them:
+The restored data plans every post that was scheduled at the time of the backup. Some of them went out since then, some were deleted, and others were changed. Peal **would publish them all as they were**, so hold them before it starts. Then release those that nobody touched.
 
-```sql
-SELECT id, workspace_id, target_ref, run_at, status FROM peal_scheduled_jobs
-WHERE kind = 'publishPost' AND status IN ('pending', 'running') AND run_at <= now()
-ORDER BY run_at;
+`posts.sql` prints the statement that releases each waiting post, with a number at the end that changes when the post does. Put the time you noted in step 2 in it. A post that was due before that time is never printed.
 
+```sh
+psql_peal() {
+  docker --context peal-prod-host exec -i peal-prod-postgres \
+    psql -X -qAt -v ON_ERROR_STOP=1 -U peal -d "$1" -1 -f -
+}
+
+cat > posts.sql <<'SQL'
+SELECT format('UPDATE peal_scheduled_jobs SET status = %L, last_error = NULL, updated_at = now() WHERE id = %L; -- %s',
+    'pending', job.id, md5(concat_ws('|', extract(epoch FROM job.run_at), post.value)))
+  FROM peal_scheduled_jobs AS job
+  JOIN alchemy_domain_objects AS post
+    ON post.object = 'Peal.PostAggregate/' || job.target_ref AND post.key = 'meta'
+  WHERE job.kind = 'publishPost' AND job.status = 'pending' AND job.attempts = 0
+    AND job.run_at >= '<peal-stopped-at-utc>'::timestamptz;
+SQL
+
+cat > hold.sql <<'SQL'
 UPDATE peal_scheduled_jobs
-SET status = 'failed', lease_expires_at = NULL, updated_at = now(),
-    last_error = 'Held after a database restore. Check the network before rescheduling.'
-WHERE kind = 'publishPost' AND status IN ('pending', 'running') AND run_at <= now();
+SET status = CASE WHEN attempts > 0 THEN 'running' ELSE 'failed' END,
+    attempts = CASE WHEN attempts > 0 THEN max_attempts ELSE 0 END,
+    lease_expires_at = CASE WHEN attempts > 0 THEN now() END,
+    last_error = 'Held after a database restore. Check the network before rescheduling.',
+    updated_at = now()
+WHERE kind = 'publishPost' AND status IN ('pending', 'running');
+SQL
+
+psql_peal peal < posts.sql > restored-posts.txt && psql_peal peal < hold.sql
 ```
 
-Use `failed`, not `cancelled`: Peal reads a status it does not know as `pending`. Check each post on its network with the workspace before rescheduling it.
+If this prints an error, correct it and run it again before you go on. Use `failed`, not `cancelled`: Peal reads a status it does not know as `pending`. A post that was going out during the backup has `attempts` above 0. Peal marks it as failed or unconfirmed when it starts, and sends nothing.
+
+### Release the posts that did not change
+
+`release.txt` gets the posts that still wait in `peal_damaged` too, for the same time and with the same content:
+
+```sh
+psql_peal peal_damaged < posts.sql > damaged-posts.txt &&
+  grep -Fx -f damaged-posts.txt restored-posts.txt > release.txt
+psql_peal peal < release.txt
+```
+
+**Release nothing** when `peal_damaged` cannot be read, when the damage put older data back in it, and on a new server. It cannot show what went out or changed, so every post stays held.
+
+### Save the posts that stay held
+
+```sql
+SELECT workspace_id, target_ref AS post_id, run_at FROM peal_scheduled_jobs
+WHERE kind = 'publishPost' AND last_error LIKE 'Held after a database restore%'
+ORDER BY workspace_id, run_at;
+```
+
+Peal still shows these posts as scheduled, but it never sends them. You tell each workspace about its own in step 9.
 
 ## 6. List what was deleted or withdrawn since the backup
 
-The restore brought back erased workspaces, disconnected accounts, withdrawn X consent, removed members, old roles, and revoked keys, links and invitations. In Axiom, list the commands on `peal-prod-traces` after the backup time and save the list. The object is in `domain.id`; for members, roles and invitations it is the workspace:
+The restore brought back erased workspaces, disconnected accounts, withdrawn X consent, removed members, old roles, and revoked keys, links and invitations. It also brought back posts that people deleted, changed or moved. In Axiom, list the commands on `peal-prod-traces` after the backup time and save the list. The object is in `domain.id`; for members, roles and invitations it is the workspace, and for posts it is the post:
 
 ```apl
 ['peal-prod-traces']
@@ -86,7 +128,10 @@ The restore brought back erased workspaces, disconnected accounts, withdrawn X c
     "RevokeOAuthConsent",
     "RevokeReviewBatch",
     "RevokeConnectLink",
-    "RevokeWebhookEndpoint"
+    "RevokeWebhookEndpoint",
+    "CancelPost",
+    "UpdatePost",
+    "SchedulePost"
   )
 | project _time, domain_command, domain_aggregate, domain_id
 | order by _time asc
@@ -117,14 +162,9 @@ COMMIT;
 
 ### Compare with the damaged database
 
-`access.sql` prints, for each thing that gives access, the statement that takes it away:
+`access.sql` prints, for each thing that gives access, the statement that takes it away. `psql_peal` is the function from step 5:
 
 ```sh
-psql_peal() {
-  docker --context peal-prod-host exec -i peal-prod-postgres \
-    psql -X -qAt -v ON_ERROR_STOP=1 -U peal -d "$1" -1 -f -
-}
-
 cat > access.sql <<'SQL'
 SELECT regexp_replace(statement, '[\r\n]+', ' ', 'g') FROM (
   SELECT format('UPDATE peal_api_keys SET revoked = true WHERE id = %L;', id) AS statement
@@ -273,6 +313,8 @@ Check `https://api.peal.social/readyz`, sign in, and open a workspace.
 
 The SQL of step 7 closes access but does not reach the domain log. Repeat in Peal, the same day, every command of step 6 that is not crossed out. **Never repeat a crossed-out command.** It would do the damage again. Start with `RevokeInvitation`: a revoked invitation works again until then, for the person it was sent to.
 
+Repeat `CancelPost` for each held post it names. Do not repeat `UpdatePost` and `SchedulePost`: the traces do not hold the new text or time. Instead, send each workspace the list of its held posts from step 5, and say which ones the traces show as changed. Ask them to check each post on its network, delete it if it is already out or no longer wanted, and otherwise correct it and schedule it again.
+
 If you can read `peal_damaged`, its audit events show what else owners changed. Run the query of step 7 again, leave out what the damage or an intruder did, and tell them what they need to set up again.
 
 Then resend Stripe events created since the backup from the Stripe dashboard.
@@ -295,7 +337,7 @@ DROP DATABASE peal_damaged;
 
 ## New server
 
-Deploy the App stack first (`plan`, then `deploy`), with the same `PEAL_ENCRYPTION_KEY` and `PEAL_BACKUP_ENCRYPTION_KEY`. Then follow steps 1 to 10. In step 4 the empty database takes the name `peal_damaged`; drop it. In step 7 there is nothing to compare with, so end all access as described there.
+Deploy the App stack first (`plan`, then `deploy`), with the same `PEAL_ENCRYPTION_KEY` and `PEAL_BACKUP_ENCRYPTION_KEY`. Then follow steps 1 to 10. In step 4 the empty database takes the name `peal_damaged`; drop it. In step 5 release nothing, so every post stays held. In step 7 there is nothing to compare with, so end all access as described there.
 
 ## Without Peal's tools
 
@@ -307,3 +349,5 @@ age -d -o domain-objects.copy domain-objects.copy.age
 pg_restore --no-owner -d <db> database.dump
 psql -X -v ON_ERROR_STOP=1 -d <db> -c "\copy alchemy_domain_objects(object,key,value,at) from 'domain-objects.copy'"
 ```
+
+Then go on with step 5 before you start Peal.

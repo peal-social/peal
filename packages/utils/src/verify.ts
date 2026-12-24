@@ -109,6 +109,7 @@ export const LIVE_POSTGRES_TEST_FILES = [
   "packages/server/test/auth-2fa-and-delete-user.test.ts",
   "packages/server/test/readiness.test.ts",
   "packages/server/test/restore-runbook-access.test.ts",
+  "packages/server/test/restore-runbook-posts.test.ts",
 ] as const;
 
 interface RawWorkspaceNode {

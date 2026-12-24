@@ -27,6 +27,9 @@ const domainCommands = [
 const withdrawsAccess =
   /^(?:Revoke\w+|Disconnect\w+|EraseWorkspace|RemoveMember|ChangeMemberRole|ConfigureAdAccountWrites)$/u;
 
+/** Commands after which a scheduled post goes out changed, at another time, or never. */
+const changesPlannedPost = /^(?:Cancel|Schedule|Update)Post$/u;
+
 const section = (start: string, end: string): string => {
   const from = runbook.indexOf(start);
   const to = runbook.indexOf(end, from);
@@ -48,6 +51,70 @@ describe("database restore runbook", () => {
     expect(
       withdrawals.filter((name) => !runbook.includes(`"${name}"`))
     ).toStrictEqual([]);
+  });
+
+  it("lists every command that keeps a scheduled post from going out as planned", () => {
+    const changes = domainCommands.filter((name) =>
+      changesPlannedPost.test(name)
+    );
+
+    expect(changes.toSorted()).toStrictEqual([
+      "CancelPost",
+      "SchedulePost",
+      "UpdatePost",
+    ]);
+
+    for (const name of changes) {
+      expect(section("## 6. ", "## 7. ")).toContain(`"${name}"`);
+      expect(section("## 9. ", "## 10. ")).toContain(`\`${name}\``);
+    }
+  });
+
+  it("releases only the posts that wait in both databases, after holding them all", () => {
+    const hold = runbook.indexOf("psql_peal peal < posts.sql");
+    const compare = runbook.indexOf("psql_peal peal_damaged < posts.sql");
+
+    const run = (files: Record<string, string>) => {
+      const commands = [hold, compare].map((start) =>
+        runbook.slice(start, runbook.indexOf("\n```", start))
+      );
+
+      const dir = mkdtempSync(path.join(os.tmpdir(), "peal-runbook-"));
+
+      try {
+        for (const [name, content] of Object.entries(files)) {
+          writeFileSync(path.join(dir, name), content);
+        }
+
+        return Bun.spawnSync(
+          [
+            "bash",
+            "-c",
+            `psql_peal() { cat "$1-$(cat)" 2>/dev/null; }\n${commands.join("\n")}`,
+          ],
+          { cwd: dir }
+        ).stdout.toString();
+      } finally {
+        rmSync(dir, { force: true, recursive: true });
+      }
+    };
+
+    const files = {
+      "hold.sql": "hold",
+      "peal-hold": "held\n",
+      "peal-posts": "release a; -- 1\nrelease b; -- 2\nrelease c; -- 3\n",
+      "peal-release a; -- 1": "released a\n",
+      "posts.sql": "posts",
+    };
+
+    expect(
+      run({
+        ...files,
+        "peal_damaged-posts": "release a; -- 1\nrelease b; -- 9\n",
+      })
+    ).toBe("held\nreleased a\n");
+    expect(run({ ...files, "peal_damaged-posts": "" })).toBe("held\n");
+    expect(run(files)).toBe("held\n");
   });
 
   it("withdraws restored access before the server starts", () => {

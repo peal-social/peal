@@ -10,6 +10,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import os from "node:os";
@@ -524,13 +525,16 @@ PEAL_IMAGE=ghcr.io/peal-social/peal@${digestOf("0")}
 PEAL_ENCRYPTION_KEY=synthetic`;
 
   const update = (input: {
+    readonly mode?: number;
     readonly signedBy: string;
+    readonly stubs?: Record<string, string>;
     readonly version?: string;
   }) =>
     withTempDir((temp) => {
       const server = path.join(temp, "server");
       mkdirSync(server);
       writeFileSync(path.join(server, ".env"), settings);
+      chmodSync(path.join(server, ".env"), input.mode ?? 0o600);
       cpSync(path.join(REPO_ROOT, "update.sh"), path.join(server, "update.sh"));
 
       const { exitCode } = runStep({
@@ -546,16 +550,23 @@ case "$1 $2" in
     while [ "$1" != "--certificate-identity-regexp" ]; do shift; done
     printf '%s' "$SIGNED_BY" | grep -Eq "$2" ;;
 esac`,
+          ...input.stubs,
         },
         temp,
       });
 
+      const { mode } = statSync(path.join(server, ".env"));
+      chmodSync(path.join(server, ".env"), 0o600);
+
       return {
-        commands: readFileSync(path.join(temp, "docker"), "utf-8"),
+        commands: existsSync(path.join(temp, "docker"))
+          ? readFileSync(path.join(temp, "docker"), "utf-8")
+          : "",
         exitCode,
         files: [
           ...new Glob("*").scanSync({ cwd: server, dot: true }),
         ].toSorted(),
+        mode: mode % 0o1000,
         settings: readFileSync(path.join(server, ".env"), "utf-8"),
       };
     });
@@ -595,6 +606,47 @@ PEAL_IMAGE=ghcr.io/peal-social/peal@${digestOf("a")}
       expect(refused.settings).toBe(settings);
       expect(refused.commands).not.toContain("compose");
     }
+  });
+
+  // Root can read every file.
+  it.skipIf(process.getuid?.() === 0)(
+    "keeps the secrets when it can't read them",
+    () => {
+      const refused = update({
+        mode: 0o000,
+        signedBy: `${workflow}@refs/heads/main`,
+      });
+
+      expect(refused.exitCode).not.toBe(0);
+      expect(refused.settings).toBe(settings);
+      expect(refused.commands).not.toContain("compose");
+    }
+  );
+
+  it("keeps the secrets when reading them fails half-way", () => {
+    const refused = update({
+      signedBy: `${workflow}@refs/heads/main`,
+      stubs: {
+        grep: `case "$1" in
+  -v) echo BETTER_AUTH_SECRET=synthetic; exit 2 ;;
+  *) exec /usr/bin/grep "$@" ;;
+esac`,
+      },
+    });
+
+    expect(refused.exitCode).not.toBe(0);
+    expect(refused.settings).toBe(settings);
+    expect(refused.commands).not.toContain("compose");
+  });
+
+  it("leaves the settings to whoever could read them", () => {
+    const updated = update({
+      mode: 0o640,
+      signedBy: `${workflow}@refs/heads/main`,
+    });
+
+    expect(updated.exitCode).toBe(0);
+    expect(updated.mode).toBe(0o640);
   });
 
   it("is how every guide updates a server", () => {

@@ -84,6 +84,8 @@ docker compose exec -T postgres psql -X -q -U "${POSTGRES_USER:-peal}" "${POSTGR
 docker compose start peal
 ```
 
-Restore `peal.dump` with `pg_restore`, then load `domain-objects.copy` into `alchemy_domain_objects` with `\copy`. Peal syncs the metrics again. YouTube also requires a user's data to be gone within 7 days of a deletion request, backups included.
+Restore `peal.dump` with `pg_restore`, then load `domain-objects.copy` into `alchemy_domain_objects` with `\copy`. Hold the scheduled posts, as described below, before you start Peal. It syncs the metrics again. YouTube also requires a user's data to be gone within 7 days of a deletion request, backups included.
 
-**A restore undoes what you withdrew since the backup.** Removed members, revoked API keys, and revoked links work again. [Restore](./packages/site/src/content/docs/self-hosting/operate.mdx#restore) shows how to end that access before you start Peal.
+**A restore publishes old posts again, unless you hold them first.** Every post that was scheduled at the time of the backup waits to go out again, even if it was published, changed, or deleted since then. [Restore](./packages/site/src/content/docs/self-hosting/operate.mdx#restore) has the command that holds them. Run it before you start Peal.
+
+**A restore also undoes what you withdrew since the backup.** Removed members, revoked API keys, and revoked links work again. The same section shows how to end that access before you start Peal.

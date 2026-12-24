@@ -33,6 +33,7 @@ import {
 } from "../src/runtime/PealRuntime.ts";
 import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
 import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
+import { PublishDispatcherLive } from "../src/workers/PostDispatchWorker.ts";
 import { SessionWithoutMediaCheck } from "./media-harness.ts";
 
 export const reviewWorkspaceId = WorkspaceId.make("ws_review_1");
@@ -47,6 +48,8 @@ const API = "https://api.peal.example";
 export const makeReviewServer = (options?: {
   readonly config?: Partial<ServerConfigValues>;
   readonly postgresUrl?: string;
+  /** Plans posts as jobs in the store, as production does. */
+  readonly storedJobs?: boolean;
   /** Lets posts name files that aren't uploaded, as posts saved before that check do. */
   readonly uncheckedMedia?: boolean;
   readonly workspaceId?: WorkspaceId;
@@ -91,7 +94,7 @@ export const makeReviewServer = (options?: {
       ErasureNotifierLive,
       ReconnectAlertsLive,
       payments.layer,
-      dispatcher.layer,
+      options?.storedJobs === true ? PublishDispatcherLive : dispatcher.layer,
       executor.layer,
     ).pipe(Layer.provide(infra));
     const runtimeLayer = Layer.mergeAll(

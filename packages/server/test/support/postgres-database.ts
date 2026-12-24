@@ -12,15 +12,22 @@ const runSql = (statement: string) =>
     yield* sql.unsafe(statement);
   }).pipe(Effect.provide(makePostgresSqlLayer(Redacted.make(postgresUrl), 1)), Effect.orDie);
 
-/** The address of a database that only the calling test uses. It is dropped with the scope. */
-export const ownDatabase = Effect.acquireRelease(
-  Effect.gen(function* () {
-    const name = `t_own_${crypto.randomUUID().slice(0, 8)}`;
-    yield* runSql(`CREATE DATABASE ${name}`);
-    const url = new URL(postgresUrl);
-    url.pathname = `/${name}`;
+const newDatabase = (options: string) =>
+  Effect.acquireRelease(
+    Effect.gen(function* () {
+      const name = `t_own_${crypto.randomUUID().slice(0, 8)}`;
+      yield* runSql(`CREATE DATABASE ${name} ${options}`);
+      const url = new URL(postgresUrl);
+      url.pathname = `/${name}`;
 
-    return { name, url: url.href };
-  }),
-  ({ name }) => runSql(`DROP DATABASE ${name} WITH (FORCE)`),
-).pipe(Effect.map(({ url }) => url));
+      return { name, url: url.href };
+    }),
+    ({ name }) => runSql(`DROP DATABASE ${name} WITH (FORCE)`),
+  ).pipe(Effect.map(({ url }) => url));
+
+/** The address of a database that only the calling test uses. It is dropped with the scope. */
+export const ownDatabase = newDatabase("");
+
+/** The same, with what `databaseUrl` holds now. Nothing may be connected to that database. */
+export const copyDatabase = (databaseUrl: string) =>
+  newDatabase(`TEMPLATE ${new URL(databaseUrl).pathname.slice(1)}`);

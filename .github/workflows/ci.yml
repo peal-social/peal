@@ -510,6 +510,7 @@ jobs:
           packages/server/test/auth-2fa-and-delete-user.test.ts
           packages/server/test/readiness.test.ts
           packages/server/test/restore-runbook-access.test.ts
+          packages/server/test/restore-runbook-posts.test.ts
 
   docker-build:
     name: Docker Image Build & 2-Container Compose Smoke
@@ -915,7 +916,7 @@ jobs:
             { "name": "OpenAPI 3.1.0 & Fern SDK Contract", "command": "bun --cwd packages/sdk test", "status": "$(to_status "$FERN_OUTCOME")" },
             { "name": "Zero Documentation Drift", "command": "bun run docs:check", "status": "$(to_status "$DOCS_OUTCOME")" },
             { "name": "2-Container Self-Host Compose", "command": "docker compose config --services", "status": "$(to_status "$COMPOSE_OUTCOME")" },
-            { "name": "PostgreSQL 18 Persistence E2E", "command": "bun test packages/e2e/test/postgres-persistence.test.ts packages/server/test/{postgres-platform-store,auth-2fa-and-delete-user,readiness,restore-runbook-access}.test.ts", "status": "$(to_status "$POSTGRES_RESULT")" },
+            { "name": "PostgreSQL 18 Persistence E2E", "command": "bun test packages/e2e/test/postgres-persistence.test.ts packages/server/test/{postgres-platform-store,auth-2fa-and-delete-user,readiness,restore-runbook-access,restore-runbook-posts}.test.ts", "status": "$(to_status "$POSTGRES_RESULT")" },
             { "name": "Docker Image Build & Non-Root Smoke", "command": "docker buildx build -t peal-ci-smoke .", "status": "$(to_status "$DOCKER_RESULT")" }
           ]
           EOF

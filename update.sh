@@ -13,6 +13,10 @@ if [ ! -f .env ]; then
   echo "Create .env first. SELF_HOST.md shows what goes in it." >&2
   exit 1
 fi
+if [ ! -r .env ]; then
+  echo "You can't read .env. Run this script as its owner: $(ls -l .env)" >&2
+  exit 1
+fi
 
 digest="$(docker buildx imagetools inspect "$repository:${1:-latest}" --format '{{.Manifest.Digest}}')"
 image="$repository@$digest"
@@ -27,11 +31,12 @@ if ! docker run --rm "$cosign" verify-attestation \
 fi
 
 # Written next to .env and then moved, so an interrupted update never loses a secret.
-umask 077
-{
-  grep -v '^PEAL_IMAGE=' .env || true
-  echo "PEAL_IMAGE=$image"
-} >.env.new
+# The copy keeps the file's owner and mode, also when root runs this. Only grep's exit
+# code 1 means that no other line is left. Anything higher is an error.
+rm -f .env.new
+cp -p .env .env.new
+grep -v '^PEAL_IMAGE=' .env >.env.new || [ $? -eq 1 ]
+echo "PEAL_IMAGE=$image" >>.env.new
 mv .env.new .env
 
 docker compose pull
