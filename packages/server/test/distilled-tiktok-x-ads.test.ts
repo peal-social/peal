@@ -564,6 +564,16 @@ describe("@distilled.cloud/x-ads Effect-native SDK adapter", () => {
               );
             }
 
+            // Campaigns with activity this month
+            if (req.method === "GET" && path.endsWith("/active_entities")) {
+              return HttpClientResponse.fromWeb(
+                req,
+                Response.json({
+                  data: [{ entity_id: "xcamp_new_1", placements: ["ALL_ON_TWITTER"] }],
+                }),
+              );
+            }
+
             // Analytics stats
             if (req.method === "GET" && path.includes("/stats/accounts/")) {
               return HttpClientResponse.fromWeb(

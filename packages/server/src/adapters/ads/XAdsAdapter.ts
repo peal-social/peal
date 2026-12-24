@@ -1,16 +1,19 @@
 import * as XAdsCredentials from "@distilled.cloud/x-ads/Credentials";
 import * as XAdsOAuth1a from "@distilled.cloud/x-ads/OAuth1a";
 import * as XAdsRetry from "@distilled.cloud/x-ads/Retry";
+import type { ListActiveEntitiesResponseDataItem } from "@distilled.cloud/x-ads/x-ads";
 import {
   createCampaign,
   getCampaign,
   getStats,
+  listActiveEntities,
   listCampaigns,
   listFundingInstruments,
   listLineItems,
   updateCampaign,
 } from "@distilled.cloud/x-ads/x-ads";
 import { microsToMinorUnits, minorUnitsToMicros } from "@peal/shared/Ads";
+import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -118,6 +121,8 @@ const sumMetricSeries = (value: XAdsMetricValue | undefined): number => {
 const HOUR_MS = 3_600_000;
 const SEVEN_DAYS_MS = 7 * 24 * HOUR_MS;
 const X_ADS_STATS_BATCH_SIZE = 20;
+/** X takes one placement per request, and bills takeovers under the last two only. */
+const X_ADS_STATS_PLACEMENTS = ["ALL_ON_TWITTER", "SPOTLIGHT", "TREND"] as const;
 
 const formatWholeHourIso = (epochMs: number): string => {
   const roundedMs = Math.floor(epochMs / HOUR_MS) * HOUR_MS;
@@ -125,15 +130,21 @@ const formatWholeHourIso = (epochMs: number): string => {
   return DateTime.formatIso(DateTime.makeUnsafe(roundedMs)).replace(/\.\d{3}Z$/u, "Z");
 };
 
-const buildUtcMonthWindowChunks = (
+interface XStatsWindow {
+  readonly endTime: string;
+  readonly startTime: string;
+}
+
+/** The UTC month so far, whole and in the 7-day chunks X Ads sync `/stats` accepts. */
+const buildUtcMonthWindow = (
   nowMs: number,
-): readonly { readonly endTime: string; readonly startTime: string }[] => {
+): XStatsWindow & { readonly chunks: readonly XStatsWindow[] } => {
   const parts = DateTime.toPartsUtc(DateTime.makeUnsafe(nowMs));
   const monthStartMs = Date.UTC(parts.year, parts.month - 1, 1, 0, 0, 0, 0);
   const ceilHourMs = Math.ceil(nowMs / HOUR_MS) * HOUR_MS;
   const endMs = Math.max(monthStartMs + HOUR_MS, ceilHourMs);
 
-  const chunks: { readonly endTime: string; readonly startTime: string }[] = [];
+  const chunks: XStatsWindow[] = [];
   for (let cursor = monthStartMs; cursor < endMs; cursor += SEVEN_DAYS_MS) {
     const chunkEnd = Math.min(cursor + SEVEN_DAYS_MS, endMs);
     chunks.push({
@@ -142,8 +153,40 @@ const buildUtcMonthWindowChunks = (
     });
   }
 
-  return chunks;
+  return {
+    chunks,
+    endTime: formatWholeHourIso(endMs),
+    startTime: formatWholeHourIso(monthStartMs),
+  };
 };
+
+/**
+ * X allows 250 `/stats` calls in 15 minutes, so ask only about the campaigns, placements and weeks
+ * it lists as active.
+ */
+const planXStatsRequests = (
+  active: readonly ListActiveEntitiesResponseDataItem[],
+  windows: readonly XStatsWindow[],
+) =>
+  windows.flatMap(({ endTime, startTime }) =>
+    X_ADS_STATS_PLACEMENTS.flatMap((placement) => {
+      const ids = active.flatMap((entity) =>
+        entity.entity_id !== undefined &&
+        (entity.placements ?? []).includes(placement) &&
+        (entity.activity_start_time ?? startTime) < endTime &&
+        (entity.activity_end_time ?? endTime) >= startTime
+          ? [entity.entity_id]
+          : [],
+      );
+
+      return Array.chunksOf(ids, X_ADS_STATS_BATCH_SIZE).map((entityIds) => ({
+        end_time: endTime,
+        entity_ids: entityIds,
+        placement,
+        start_time: startTime,
+      }));
+    }),
+  );
 
 /**
  * Conditional X Ads API `v12` adapter powered by Effect-native `@distilled.cloud/x-ads`:
@@ -654,36 +697,36 @@ export const makeXAdsAdapter = (
 
       if (campaigns.length > 0) {
         const nowMs = yield* Clock.currentTimeMillis;
-        // X Ads sync `/stats` supports up to 7-day chunks in whole hours and 20 entity_ids per call.
-        // Partition the full UTC month-to-date range into <=7-day chunks and batch all campaigns by 20.
-        const windowChunks = buildUtcMonthWindowChunks(nowMs);
-        const campaignIdBatches: string[][] = [];
-        for (let idx = 0; idx < campaigns.length; idx += X_ADS_STATS_BATCH_SIZE) {
-          campaignIdBatches.push(
-            campaigns.slice(idx, idx + X_ADS_STATS_BATCH_SIZE).map((camp) => camp.id),
-          );
-        }
+        const month = buildUtcMonthWindow(nowMs);
+        // X lists changes by when it recorded them, and this month's cannot be older than the month,
+        // so this covers everything billed since it began.
+        const active = yield* runAdDistilled(
+          "x",
+          credsLayer,
+          httpClient,
+          listActiveEntities({
+            account_id: accountId,
+            end_time: month.endTime,
+            entity: "CAMPAIGN",
+            start_time: month.startTime,
+          }).pipe(XAdsRetry.none),
+        );
 
-        for (const windowChunk of windowChunks) {
-          for (const batchIds of campaignIdBatches) {
-            const statsRes = yield* getStats({
+        for (const request of planXStatsRequests(active.data ?? [], month.chunks)) {
+          const statsRes = yield* runAdDistilled(
+            "x",
+            credsLayer,
+            httpClient,
+            getStats({
+              ...request,
               account_id: accountId,
-              end_time: windowChunk.endTime,
               entity: "CAMPAIGN",
-              entity_ids: batchIds,
               granularity: "TOTAL",
               metric_groups: ["ENGAGEMENT", "BILLING"],
-              placement: "ALL_ON_TWITTER",
-              start_time: windowChunk.startTime,
-            }).pipe(
-              Effect.provide(credsLayer),
-              XAdsRetry.none,
-              Effect.provideService(HttpClient.HttpClient, httpClient),
-              Effect.mapError((err) => classifyAdAdapterError("x", err)),
-            );
+            }).pipe(XAdsRetry.none),
+          );
 
-            accumulateXCampaignMetrics(rawTotalsByCampaignId, statsRes.data ?? []);
-          }
+          accumulateXCampaignMetrics(rawTotalsByCampaignId, statsRes.data ?? []);
         }
       }
 

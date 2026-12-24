@@ -35,6 +35,7 @@ import { Mailer } from "../mail/Mailer.ts";
 import { takeOwnerMail } from "../mail/UserMail.ts";
 import type { PublicHttp } from "../outbound/PublicHttp.ts";
 import { releasePostgresAdvisoryLock } from "../shared/AdvisoryLock.ts";
+import { isIndependentBlueskyServer } from "../shared/BlueskyServers.ts";
 import { isAdNetwork, isSocialPlatform } from "../shared/ServerHelpers.ts";
 import {
   catchAndWarnWorkerFailure,
@@ -789,6 +790,9 @@ const attemptSocialTokenRefresh = (
     return { kind: "refreshed" };
   });
 
+/** `independent` covers the Bluesky accounts on servers Bluesky does not run, `platforms` the rest. */
+export type TokenHealthServers = "all" | "independent" | "platforms";
+
 /**
  * Proactive OAuth token-health worker:
  * - Scans encrypted social AND ad account tokens expiring within 7 days (or already expired)
@@ -798,9 +802,13 @@ const attemptSocialTokenRefresh = (
  * - Only marks `needsReconnect` / `expiringSoon` and emails owners once per 72h window when no refresh
  *   token exists, client credentials are unconfigured, or refresh fails
  */
-export const runTokenHealthOnce = (
+export const runTokenHealthOnce = ({
+  servers = "all",
   windowMs = SEVEN_DAYS_MS,
-): Effect.Effect<
+}: {
+  readonly servers?: TokenHealthServers;
+  readonly windowMs?: number;
+} = {}): Effect.Effect<
   TokenHealthRunSummary,
   never,
   | OperationalStore
@@ -820,7 +828,7 @@ export const runTokenHealthOnce = (
     const maybeSql = yield* Effect.serviceOption(SqlClient);
 
     const appBase = config.appUrl.replace(/\/+$/u, "");
-    const [tokens, headers] = yield* Effect.all(
+    const [expiring, headers] = yield* Effect.all(
       [
         store.listExpiringTokens(windowMs).pipe(
           orElseWarnWorkerFailure({
@@ -833,6 +841,12 @@ export const runTokenHealthOnce = (
         auth.internalSystemHeaders("token-health-worker"),
       ],
       { concurrency: 2 },
+    );
+
+    const tokens = expiring.filter(
+      (token) =>
+        servers === "all" ||
+        isIndependentBlueskyServer(token.serviceUrl) === (servers === "independent"),
     );
 
     let expiredCount = 0;

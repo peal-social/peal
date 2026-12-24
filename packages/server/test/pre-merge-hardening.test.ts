@@ -1312,7 +1312,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(th2.adAccountsAlerted).toBe(0);
 
           // MetricsSync across all workspaces discovers wsA automatically
-          const allSync = yield* runMetricsSyncAllWorkspacesOnce;
+          const allSync = yield* runMetricsSyncAllWorkspacesOnce();
           expect(allSync.workspacesScanned).toBeGreaterThanOrEqual(1);
 
           // LiveVerificationWorker executes full payload produced by PublishDispatcherLive

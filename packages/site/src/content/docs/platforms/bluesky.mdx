@@ -51,7 +51,8 @@ Links and hashtags become clickable automatically. You don't need to add any mar
 
 Peal gives the images or video of a post five minutes to upload. If the server needs longer, Peal tries the post again later. A thread stops when 90 seconds have passed since its first post, and the parts already published stay up.
 
-Two more limits apply to accounts on a server Bluesky doesn't run:
+Three more limits apply to accounts on a server Bluesky doesn't run:
 
 - If a post is still going out after 10 minutes, it fails for the accounts that haven't started. Retry those from Peal.
 - Workspaces with such an account share two publishing slots. When many of their posts are due at once, some go out later.
+- Peal waits up to 20 seconds for the server when it collects your numbers. If the server takes longer, the numbers stay as they are until the next sync.

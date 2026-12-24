@@ -610,7 +610,7 @@ const syncHost = host<SyncApp, Act, typeof ReplySchema.Type, Snap>({
               ? syncWorkspaceMetricsUnserialized({ workspaceId: WS_ID }).pipe(
                   Effect.map((s) => ({ ...s, workspacesScanned: 1 })),
                 )
-              : runMetricsSyncAllWorkspacesOnce;
+              : runMetricsSyncAllWorkspacesOnce();
             yield* refreshSnapshot(app);
 
             return {

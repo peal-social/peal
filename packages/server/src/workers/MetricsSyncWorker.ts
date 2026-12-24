@@ -43,6 +43,7 @@ import type {
 } from "../db/PlatformStore.ts";
 import { randomTokenHex } from "../http/HttpHelpers.ts";
 import { isXTokenBilledToServer } from "../http/oauth/descriptors.ts";
+import { isIndependentBlueskyServer } from "../shared/BlueskyServers.ts";
 import { cleanupStaleXDomainMetrics } from "./DomainAnalyticsRetention.ts";
 import { enqueueWorkspaceWebhookEvent } from "./WebhookEmitter.ts";
 import {
@@ -1068,6 +1069,8 @@ const recordDomainOrganicPosts = (input: {
 const MAX_ORGANIC_POSTS_PER_ACCOUNT = 100;
 /** One slow platform server must not hold up the sweep for everyone else. */
 const FETCH_ORGANIC_POSTS_TIMEOUT = "2 minutes";
+/** Room for one request, not for the waits a server can ask for between two. */
+const FETCH_INDEPENDENT_POSTS_TIMEOUT = "20 seconds";
 
 /**
  * X charges for every post it reads. A plan that includes no X posts has nothing to pay for reads
@@ -1228,9 +1231,24 @@ export interface AllWorkspacesMetricsSyncSummary extends MetricsSyncSummary {
   readonly workspacesScanned: number;
 }
 
+/**
+ * What a sweep covers. The supervisor runs one sweep for each: anyone can run a Bluesky server that
+ * answers slowly, so accounts on `independentServers` only ever wait for each other, and ad spend
+ * waits for nobody's posts.
+ */
+export type MetricsSyncPart = "ads" | "independentServers" | "platforms";
+
+const ALL_METRICS_SYNC_PARTS: readonly MetricsSyncPart[] = [
+  "ads",
+  "independentServers",
+  "platforms",
+];
+
 export interface WorkspaceMetricsSyncInput {
   readonly attributionWindow?: AttributionWindow;
   readonly conversionAction?: string;
+  /** Everything when left out. */
+  readonly parts?: readonly MetricsSyncPart[];
   readonly workspaceId: string;
 }
 
@@ -1249,7 +1267,7 @@ const EMPTY_METRICS_SYNC_SUMMARY: MetricsSyncSummary = {
 };
 
 /**
- * Workspaces with a metrics sweep in flight, scoped per `TokenVault` runtime instance.
+ * Workspace parts with a metrics sweep in flight, scoped per `TokenVault` runtime instance.
  * Single-process only: it does not coordinate across replicas (unlike `TokenHealthWorker`'s
  * Postgres advisory lock), and scoping by runtime prevents stale entries from leaking across
  * isolated test/server runtimes.
@@ -1267,34 +1285,35 @@ const getInFlightSetForVault = (vault: TokenVault["Service"]): Set<string> => {
 };
 
 /**
- * Runs `effect` only if no other sweep of `workspaceId` is in flight on this runtime; otherwise
- * returns `onBusy` at once. Skipping (instead of queueing) means a hung upstream fetch never piles
- * up a backlog of 30-minute sweeps behind it.
+ * Runs `sync` for the parts of `workspaceId` that no other sweep on this runtime is busy with.
+ * Skipping the others (instead of queueing) means a hung upstream fetch never piles up a backlog of
+ * 30-minute sweeps behind it.
  */
-const withWorkspaceMetricsSyncSlot = <A, E, R>(
+const withWorkspaceMetricsSyncSlots = <E, R>(
   vault: TokenVault["Service"],
   workspaceId: string,
-  effect: Effect.Effect<A, E, R>,
-  onBusy: Effect.Effect<A>,
-): Effect.Effect<A, E, R> => {
+  parts: readonly MetricsSyncPart[],
+  sync: (free: readonly MetricsSyncPart[]) => Effect.Effect<MetricsSyncSummary, E, R>,
+): Effect.Effect<MetricsSyncSummary, E, R> => {
   const inFlight = getInFlightSetForVault(vault);
+  const slot = (part: MetricsSyncPart): string => `${part}:${workspaceId}`;
 
   return Effect.acquireUseRelease(
     Effect.sync(() => {
-      if (inFlight.has(workspaceId)) {
-        return false;
+      const free = parts.filter((part) => !inFlight.has(slot(part)));
+      for (const part of free) {
+        inFlight.add(slot(part));
       }
-      inFlight.add(workspaceId);
 
-      return true;
+      return free;
     }),
-    (acquired) => (acquired ? effect : onBusy),
-    (acquired) =>
-      acquired
-        ? Effect.sync(() => {
-            inFlight.delete(workspaceId);
-          })
-        : Effect.void,
+    (free) => (free.length > 0 ? sync(free) : Effect.succeed(EMPTY_METRICS_SYNC_SUMMARY)),
+    (free) =>
+      Effect.sync(() => {
+        for (const part of free) {
+          inFlight.delete(slot(part));
+        }
+      }),
   );
 };
 
@@ -1324,6 +1343,7 @@ export const syncWorkspaceMetricsUnserialized = (
     const snapshotDate = syncedAtIso.slice(0, 10);
     const attributionWindow: AttributionWindow = input.attributionWindow ?? "1d_view_7d_click";
     const conversionAction = input.conversionAction ?? "purchase";
+    const parts = new Set(input.parts ?? ALL_METRICS_SYNC_PARTS);
 
     let organicPostsSynced = 0;
     let xAccountsSkippedOptOut = 0;
@@ -1332,9 +1352,46 @@ export const syncWorkspaceMetricsUnserialized = (
     let organicLatestSeq: number | null = null;
     let paidSweepWrite: PaidSweepWriteState | null = null;
 
-    // Read authoritative domain views (`WorkspaceConnections` & `WorkspaceAds`) and decrypt
-    // workspace social & ad credentials concurrently.
-    const [connectionsView, adsView, socialCreds, adCreds] = yield* Effect.all(
+    const [storedSocial, adCreds] = yield* Effect.all(
+      [
+        parts.has("independentServers") || parts.has("platforms")
+          ? vault.listWorkspaceSocialCredentials(input.workspaceId).pipe(
+              orElseWarnWorkerFailure({
+                fallback: () => [],
+                message: "Failed to list workspace social credentials during metrics sync",
+                operation: "list_social_credentials",
+                worker: "metrics-sync",
+                workspaceId: input.workspaceId,
+              }),
+            )
+          : Effect.succeed([]),
+        parts.has("ads")
+          ? vault.listWorkspaceAdCredentials(input.workspaceId).pipe(
+              orElseWarnWorkerFailure({
+                fallback: () => [],
+                message: "Failed to list workspace ad credentials during metrics sync",
+                operation: "list_ad_credentials",
+                worker: "metrics-sync",
+                workspaceId: input.workspaceId,
+              }),
+            )
+          : Effect.succeed([]),
+      ],
+      { concurrency: 2 },
+    );
+    const socialCreds = storedSocial.filter((stored) =>
+      parts.has(
+        isIndependentBlueskyServer(stored.credentials.serviceUrl)
+          ? "independentServers"
+          : "platforms",
+      ),
+    );
+    if (socialCreds.length === 0 && adCreds.length === 0) {
+      return EMPTY_METRICS_SYNC_SUMMARY;
+    }
+
+    // Read authoritative domain views (`WorkspaceConnections` & `WorkspaceAds`).
+    const [connectionsView, adsView] = yield* Effect.all(
       [
         peal.WorkspaceConnections.get(workspaceId, { headers }).pipe(
           orElseWarnWorkerFailure({
@@ -1354,26 +1411,8 @@ export const syncWorkspaceMetricsUnserialized = (
             workspaceId: input.workspaceId,
           }),
         ),
-        vault.listWorkspaceSocialCredentials(input.workspaceId).pipe(
-          orElseWarnWorkerFailure({
-            fallback: () => [],
-            message: "Failed to list workspace social credentials during metrics sync",
-            operation: "list_social_credentials",
-            worker: "metrics-sync",
-            workspaceId: input.workspaceId,
-          }),
-        ),
-        vault.listWorkspaceAdCredentials(input.workspaceId).pipe(
-          orElseWarnWorkerFailure({
-            fallback: () => [],
-            message: "Failed to list workspace ad credentials during metrics sync",
-            operation: "list_ad_credentials",
-            worker: "metrics-sync",
-            workspaceId: input.workspaceId,
-          }),
-        ),
       ],
-      { concurrency: 4 },
+      { concurrency: 2 },
     );
 
     const syncSocial = Effect.forEach(
@@ -1430,7 +1469,11 @@ export const syncWorkspaceMetricsUnserialized = (
           const posts = yield* adapter
             .fetchNativePosts(stored.credentials, 25, { xAnalyticsOptIn: effectiveXOptIn })
             .pipe(
-              Effect.timeout(FETCH_ORGANIC_POSTS_TIMEOUT),
+              Effect.timeout(
+                isIndependentBlueskyServer(stored.credentials.serviceUrl)
+                  ? FETCH_INDEPENDENT_POSTS_TIMEOUT
+                  : FETCH_ORGANIC_POSTS_TIMEOUT,
+              ),
               Effect.map((rows) => rows.slice(0, MAX_ORGANIC_POSTS_PER_ACCOUNT)),
               orElseWarnWorkerFailure({
                 entityId: stored.accountRefId,
@@ -1756,7 +1799,7 @@ export const syncWorkspaceMetricsUnserialized = (
 
 /**
  * Day-1 organic & paid ads analytics polling worker:
- * - Runs at most one sweep per workspace at a time in this process; an overlapping tick skips
+ * - Runs at most one sweep per workspace and part at a time in this process; an overlapping tick skips
  *   (returns an empty summary) so sweeps never stampede upstream quotas or overwrite newer
  *   snapshots / month-to-date spend with stale in-flight fetches
  * - Syncs native organic posts into `OrganicPostMetric` (respecting authoritative X `xAnalyticsOptIn` from domain `WorkspaceConnections`)
@@ -1767,19 +1810,21 @@ export const syncWorkspaceMetricsOnce = (
   input: WorkspaceMetricsSyncInput,
 ): Effect.Effect<MetricsSyncSummary, never, WorkspaceMetricsSyncServices> =>
   Effect.flatMap(TokenVault, (vault) =>
-    withWorkspaceMetricsSyncSlot(
+    withWorkspaceMetricsSyncSlots(
       vault,
       input.workspaceId,
-      syncWorkspaceMetricsUnserialized(input),
-      Effect.succeed(EMPTY_METRICS_SYNC_SUMMARY),
+      input.parts ?? ALL_METRICS_SYNC_PARTS,
+      (parts) => syncWorkspaceMetricsUnserialized({ ...input, parts }),
     ),
   );
 
 /**
  * Polls organic post analytics and paid ads MTD spend across EVERY workspace
- * with stored encrypted social/ad OAuth tokens. Scheduled by `WorkerSupervisor`.
+ * with stored encrypted social/ad OAuth tokens. `WorkerSupervisor` schedules each part on its own.
  */
-export const runMetricsSyncAllWorkspacesOnce: Effect.Effect<
+export const runMetricsSyncAllWorkspacesOnce = (
+  parts: readonly MetricsSyncPart[] = ALL_METRICS_SYNC_PARTS,
+): Effect.Effect<
   AllWorkspacesMetricsSyncSummary,
   never,
   | OperationalStore
@@ -1788,49 +1833,50 @@ export const runMetricsSyncAllWorkspacesOnce: Effect.Effect<
   | AdAdapterRegistry
   | AuthService
   | typeof PealApi.Client.Identifier
-> = Effect.gen(function* () {
-  const store = yield* OperationalStore;
-  const workspaceIds = yield* store.listDistinctTokenWorkspaces.pipe(
-    orElseWarnWorkerFailure({
-      fallback: () => [] as readonly string[],
-      message: "Failed to list distinct token workspaces for metrics sync",
-      operation: "list_token_workspaces",
-      worker: "metrics-sync",
-    }),
-  );
+> =>
+  Effect.gen(function* () {
+    const store = yield* OperationalStore;
+    const workspaceIds = yield* store.listDistinctTokenWorkspaces.pipe(
+      orElseWarnWorkerFailure({
+        fallback: () => [] as readonly string[],
+        message: "Failed to list distinct token workspaces for metrics sync",
+        operation: "list_token_workspaces",
+        worker: "metrics-sync",
+      }),
+    );
 
-  const summaries = yield* Effect.forEach(
-    workspaceIds,
-    (workspaceId) =>
-      syncWorkspaceMetricsOnce({ workspaceId }).pipe(
-        isolateWorkerItemDefect({
-          fallback: () => EMPTY_METRICS_SYNC_SUMMARY,
-          message: "Unexpected defect while syncing workspace metrics",
-          operation: "sync_workspace_metrics",
-          worker: "metrics-sync",
-          workspaceId,
-        }),
-      ),
-    { concurrency: 4 },
-  );
+    const summaries = yield* Effect.forEach(
+      workspaceIds,
+      (workspaceId) =>
+        syncWorkspaceMetricsOnce({ parts, workspaceId }).pipe(
+          isolateWorkerItemDefect({
+            fallback: () => EMPTY_METRICS_SYNC_SUMMARY,
+            message: "Unexpected defect while syncing workspace metrics",
+            operation: "sync_workspace_metrics",
+            worker: "metrics-sync",
+            workspaceId,
+          }),
+        ),
+      { concurrency: 4 },
+    );
 
-  let organicPostsSynced = 0;
-  let xAccountsSkippedOptOut = 0;
-  let paidCampaignRowsSynced = 0;
-  let adAccountsSpendSynced = 0;
+    let organicPostsSynced = 0;
+    let xAccountsSkippedOptOut = 0;
+    let paidCampaignRowsSynced = 0;
+    let adAccountsSpendSynced = 0;
 
-  for (const summary of summaries) {
-    organicPostsSynced += summary.organicPostsSynced;
-    xAccountsSkippedOptOut += summary.xAccountsSkippedOptOut;
-    paidCampaignRowsSynced += summary.paidCampaignRowsSynced;
-    adAccountsSpendSynced += summary.adAccountsSpendSynced;
-  }
+    for (const summary of summaries) {
+      organicPostsSynced += summary.organicPostsSynced;
+      xAccountsSkippedOptOut += summary.xAccountsSkippedOptOut;
+      paidCampaignRowsSynced += summary.paidCampaignRowsSynced;
+      adAccountsSpendSynced += summary.adAccountsSpendSynced;
+    }
 
-  return {
-    adAccountsSpendSynced,
-    organicPostsSynced,
-    paidCampaignRowsSynced,
-    workspacesScanned: workspaceIds.length,
-    xAccountsSkippedOptOut,
-  };
-});
+    return {
+      adAccountsSpendSynced,
+      organicPostsSynced,
+      paidCampaignRowsSynced,
+      workspacesScanned: workspaceIds.length,
+      xAccountsSkippedOptOut,
+    };
+  });

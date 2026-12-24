@@ -74,6 +74,13 @@ const ALL_WORKERS = [
 
 type WorkerId = (typeof ALL_WORKERS)[number];
 
+/** These run one loop for each group of accounts, all through the same store call. */
+const LOOPS_BY_WORKER: Partial<Record<WorkerId, number>> = {
+  "metrics-sync": 3,
+  "token-health": 2,
+};
+const loopsOf = (worker: WorkerId): number => LOOPS_BY_WORKER[worker] ?? 1;
+
 const CANARY_WORKERS = [
   "live-verification",
   "token-health",
@@ -211,8 +218,8 @@ interface SupervisorApp {
   readonly drainGates: Map<WorkerId, Deferred.Deferred<void>>;
   readonly healthByWorker: Record<WorkerId, WorkerHealth>;
   readonly interruptedByWorker: Map<WorkerId, number>;
-  readonly lastTickEndGen: Map<WorkerId, number>;
-  readonly lastTickEndMs: Map<WorkerId, number>;
+  /** When the idle loops of each worker ended their last tick, oldest first. */
+  readonly idleLoopEnds: Map<WorkerId, readonly { readonly gen: number; readonly ms: number }[]>;
   readonly maxConcurrentByWorker: Map<WorkerId, number>;
   readonly modes: Record<WorkerId, WorkerMode>;
   readonly postShutdownTicks: TickIssue[];
@@ -341,10 +348,13 @@ const executeWorkerHook = (
       app.postShutdownTicks.push({ gen, worker });
     }
 
-    const lastEnd = app.lastTickEndMs.get(worker);
-    const lastEndGen = app.lastTickEndGen.get(worker);
-    if (lastEnd !== undefined && lastEndGen === gen) {
-      const gap = nowMs - lastEnd;
+    const idle = (app.idleLoopEnds.get(worker) ?? []).filter((end) => end.gen === gen);
+    const [longestIdle] = idle;
+    const running = app.activeByWorker.get(worker) ?? 0;
+    // Until every loop has ticked once, this can be the first tick of another loop.
+    if (longestIdle !== undefined && idle.length + running >= loopsOf(worker)) {
+      app.idleLoopEnds.set(worker, idle.slice(1));
+      const gap = nowMs - longestIdle.ms;
       if (gap < INTERVAL_MS) {
         app.spacingViolations.push({ gap, gen, worker });
       }
@@ -368,8 +378,10 @@ const executeWorkerHook = (
       const current = app.activeByWorker.get(worker) ?? 1;
       app.activeByWorker.set(worker, Math.max(0, current - 1));
       app.totalLiveTicks = Math.max(0, app.totalLiveTicks - 1);
-      app.lastTickEndMs.set(worker, Number(app.sched.runtime.nowNs() / 1_000_000n));
-      app.lastTickEndGen.set(worker, gen);
+      app.idleLoopEnds.set(worker, [
+        ...(app.idleLoopEnds.get(worker) ?? []).filter((end) => end.gen === gen),
+        { gen, ms: Number(app.sched.runtime.nowNs() / 1_000_000n) },
+      ]);
     });
 
     const modeHandlers: Readonly<
@@ -557,7 +569,7 @@ const makePlantedBugWorkersLive = (intervals: WorkerIntervals) =>
       yield* spawnPlantedBugLoop(
         "metrics-sync",
         intervals.metricsSyncInterval ?? "30 minutes",
-        runMetricsSyncAllWorkspacesOnce,
+        runMetricsSyncAllWorkspacesOnce(),
       );
       yield* spawnPlantedBugLoop(
         "erasure",
@@ -788,8 +800,7 @@ const supervisorHost = host<SupervisorApp, Act, typeof ReplySchema.Type, Snap>({
       drainGates: new Map(),
       healthByWorker: makeWorkerRecord(() => "idle"),
       interruptedByWorker: new Map(),
-      lastTickEndGen: new Map(),
-      lastTickEndMs: new Map(),
+      idleLoopEnds: new Map(),
       maxConcurrentByWorker: new Map(),
       modes: makeWorkerRecord(() => "ok"),
       postShutdownTicks: [],
@@ -841,7 +852,7 @@ export default test<Act, State, { readonly supervisor: typeof supervisorHost }>(
 
     for (const worker of ALL_WORKERS) {
       assert(
-        snap.maxConcurrentByWorker[worker] <= 1,
+        snap.maxConcurrentByWorker[worker] <= loopsOf(worker),
         "single-flight-no-overlap",
         `Worker ${worker} overlapped execution (maxConcurrent=${String(snap.maxConcurrentByWorker[worker])})`,
       );

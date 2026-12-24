@@ -29,8 +29,10 @@ import { pruneDomainPaidDataOnce } from "./DomainPaidRetention.ts";
 import { resumeLostErasures, runErasureOnce, runUserCleanupOnce } from "./ErasureWorker.ts";
 import { runLiveVerificationOnce } from "./LiveVerificationWorker.ts";
 import { resumeUnfollowedMediaDeletions, runMediaDeletionOnce } from "./MediaDeletionWorker.ts";
+import type { MetricsSyncPart } from "./MetricsSyncWorker.ts";
 import { runMetricsSyncAllWorkspacesOnce } from "./MetricsSyncWorker.ts";
 import { runPostDispatchOnce } from "./PostDispatchWorker.ts";
+import type { TokenHealthServers } from "./TokenHealthWorker.ts";
 import { runTokenHealthOnce } from "./TokenHealthWorker.ts";
 import { runWebhookDeliveryOnce } from "./WebhookDeliveryWorker.ts";
 import type { PealWorkerName } from "./WorkerMetrics.ts";
@@ -377,12 +379,27 @@ const spawnSupervisedLoop = <Summary, R>(
   );
 
 /**
+ * Anyone can run a Bluesky server that answers slowly, so the accounts there have loops of their own
+ * and never delay the others.
+ */
+const TOKEN_HEALTH_LOOPS: ReadonlyArray<readonly [PealWorkerName, TokenHealthServers]> = [
+  ["token-health", "platforms"],
+  ["token-health-independent", "independent"],
+];
+const METRICS_SYNC_LOOPS: ReadonlyArray<readonly [PealWorkerName, MetricsSyncPart]> = [
+  ["metrics-sync", "platforms"],
+  ["metrics-sync-ads", "ads"],
+  ["metrics-sync-independent", "independentServers"],
+];
+
+/**
  * Supervises all Peal V2 background workers as scoped fibers inside the server process:
  * - Scheduled post dispatcher (15s) with 23-hour anti-duplicate fingerprinting
  * - Post-publish live visibility verifier (60s) for TikTok & YouTube 5-min checks
  * - Standard Webhooks delivery engine (15s) with SSRF guard & Developer Logs persistence
  * - Proactive OAuth token health scanner (15m) with automatic refresh rotation & deduplicated 7d/3d/expired owner alerts
- * - Organic & Paid Ads metrics + MTD spend ceiling syncer (30m) across all workspaces
+ * - Organic metrics syncer and Paid Ads metrics + MTD spend ceiling syncer (30m each) across all workspaces
+ * - Separate token health and organic metrics loops for accounts on independent Bluesky servers
  * - GDPR operational cascade erasure worker (60s) and isolated user-cleanup worker (60s)
  * - Media deletion worker (15s) removing the files of deleted media and aborted uploads from storage
  * - Scheduled-job retention pruning loop (1h) deleting terminal rows older than 30 days
@@ -483,46 +500,50 @@ export const makePealWorkersLive = (
             retried: summary.retried,
           }),
         );
-        yield* register(
-          "token-health",
-          intervals.tokenHealthInterval ?? "15 minutes",
-          runTokenHealthOnce(),
-          (summary) => ({
-            annotations: {
-              adAccountsAlerted: summary.adAccountsAlerted,
-              expiredCount: summary.expiredCount,
-              expiringSoonCount: summary.expiringSoonCount,
-              refreshedCount: summary.refreshedCount,
-              refreshFailedCount: summary.refreshFailedCount,
-              scannedCount: summary.scannedCount,
-            },
-            expired: summary.expiredCount,
-            failed: summary.refreshFailedCount,
-            processed: summary.scannedCount,
-            retried: 0,
-          }),
-        );
-        yield* register(
-          "metrics-sync",
-          intervals.metricsSyncInterval ?? "30 minutes",
-          runMetricsSyncAllWorkspacesOnce,
-          (summary) => ({
-            annotations: {
-              adAccountsSpendSynced: summary.adAccountsSpendSynced,
-              organicPostsSynced: summary.organicPostsSynced,
-              paidCampaignRowsSynced: summary.paidCampaignRowsSynced,
-              workspacesScanned: summary.workspacesScanned,
-              xAccountsSkippedOptOut: summary.xAccountsSkippedOptOut,
-            },
-            expired: 0,
-            failed: 0,
-            processed:
-              summary.organicPostsSynced +
-              summary.paidCampaignRowsSynced +
-              summary.adAccountsSpendSynced,
-            retried: 0,
-          }),
-        );
+        for (const [name, servers] of TOKEN_HEALTH_LOOPS) {
+          yield* register(
+            name,
+            intervals.tokenHealthInterval ?? "15 minutes",
+            runTokenHealthOnce({ servers }),
+            (summary) => ({
+              annotations: {
+                adAccountsAlerted: summary.adAccountsAlerted,
+                expiredCount: summary.expiredCount,
+                expiringSoonCount: summary.expiringSoonCount,
+                refreshedCount: summary.refreshedCount,
+                refreshFailedCount: summary.refreshFailedCount,
+                scannedCount: summary.scannedCount,
+              },
+              expired: summary.expiredCount,
+              failed: summary.refreshFailedCount,
+              processed: summary.scannedCount,
+              retried: 0,
+            }),
+          );
+        }
+        for (const [name, part] of METRICS_SYNC_LOOPS) {
+          yield* register(
+            name,
+            intervals.metricsSyncInterval ?? "30 minutes",
+            runMetricsSyncAllWorkspacesOnce([part]),
+            (summary) => ({
+              annotations: {
+                adAccountsSpendSynced: summary.adAccountsSpendSynced,
+                organicPostsSynced: summary.organicPostsSynced,
+                paidCampaignRowsSynced: summary.paidCampaignRowsSynced,
+                workspacesScanned: summary.workspacesScanned,
+                xAccountsSkippedOptOut: summary.xAccountsSkippedOptOut,
+              },
+              expired: 0,
+              failed: 0,
+              processed:
+                summary.organicPostsSynced +
+                summary.paidCampaignRowsSynced +
+                summary.adAccountsSpendSynced,
+              retried: 0,
+            }),
+          );
+        }
         const erasureInterval = intervals.erasureInterval ?? "60 seconds";
         yield* register("erasure", erasureInterval, runErasureOnce(), (erasure) => ({
           annotations: {

@@ -63,6 +63,13 @@ const makeStubHttpClient = (
     }),
   );
 
+const activeXCampaign = (id: string) => ({
+  activity_end_time: "2026-12-21T15:00:00Z",
+  activity_start_time: "2026-12-01T00:00:00Z",
+  entity_id: id,
+  placements: ["ALL_ON_TWITTER"],
+});
+
 const ChangeSheetEnvelope = Schema.Struct({
   data: Schema.Struct({
     adAccountId: Schema.String,
@@ -727,6 +734,13 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
           },
         };
       }
+      if (parsed.pathname.endsWith("/active_entities")) {
+        return {
+          body: {
+            data: Array.from({ length: 25 }, (_, idx) => activeXCampaign(`xc_${String(idx + 1)}`)),
+          },
+        };
+      }
       if (parsed.pathname.includes("/stats/accounts/")) {
         if (failXStats) {
           return { body: { errors: [{ message: "Internal error" }] }, status: 500 };
@@ -822,6 +836,9 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
             next_cursor: null,
           },
         };
+      }
+      if (pathname.endsWith("/active_entities")) {
+        return { body: { data: campaigns.map((camp) => activeXCampaign(camp.id)) } };
       }
 
       return {
