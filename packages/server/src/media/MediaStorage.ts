@@ -749,6 +749,29 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
       };
     });
 
+    const deleteObjects = Effect.fn(function* (
+      keys: readonly string[],
+      prefix: string,
+      s3Layer: Effect.Success<ReturnType<typeof requireS3ClientLayer>>,
+    ) {
+      const { Errors: errors = [] } = yield* S3.deleteObjects({
+        Bucket: config.s3Bucket,
+        Delete: {
+          Objects: keys.map((Key) => ({ Key })),
+          Quiet: true,
+        },
+        region: config.s3Region,
+      }).pipe(
+        Effect.provide(s3Layer),
+        Effect.mapError((err) => new MediaStorageError({ reason: String(err) })),
+      );
+      if (errors.length > 0) {
+        return yield* new MediaStorageError({
+          reason: `S3 deleteObjects failed for ${String(errors.length)} object(s) under ${prefix}`,
+        });
+      }
+    });
+
     /** Deletes every object whose key starts with `prefix`. Does nothing without credentials. */
     const deletePrefix = Effect.fn(function* (
       prefix: string,
@@ -762,15 +785,7 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
         return 0;
       }
 
-      const s3Layer = yield* buildS3Layer();
-      const fullS3Layer = Layer.mergeAll(
-        s3Layer,
-        Layer.succeed(HttpClient.HttpClient, httpClient),
-        Layer.succeed(
-          S3Endpoint.Endpoint,
-          Effect.succeed(Option.getOrUndefined(config.s3Endpoint)),
-        ),
-      );
+      const fullS3Layer = yield* requireS3ClientLayer(httpClient);
       let deletedCount = 0;
       let continuationToken: string | undefined;
       let truncated = false;
@@ -791,23 +806,7 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
           .filter((key): key is string => typeof key === "string" && key.startsWith(prefix));
 
         if (keys.length > 0) {
-          const deleteResult = yield* S3.deleteObjects({
-            Bucket: config.s3Bucket,
-            Delete: {
-              Objects: keys.map((Key) => ({ Key })),
-              Quiet: true,
-            },
-            region: config.s3Region,
-          }).pipe(
-            Effect.provide(fullS3Layer),
-            Effect.mapError((err) => new MediaStorageError({ reason: String(err) })),
-          );
-          const deleteErrors = deleteResult.Errors ?? [];
-          if (deleteErrors.length > 0) {
-            return yield* new MediaStorageError({
-              reason: `S3 deleteObjects failed for ${String(deleteErrors.length)} object(s) under ${prefix}`,
-            });
-          }
+          yield* deleteObjects(keys, prefix, fullS3Layer);
           deletedCount += keys.length;
         }
 

@@ -727,6 +727,24 @@ const filterCommentCapableTargetIds = (
   return Object.keys(filtered).length > 0 ? filtered : undefined;
 };
 
+/** The first comments of a post whose accounts don't all share the same one. */
+const perTargetFirstCommentsOf = (post: SamplePost): SamplePost["targetFirstComments"] => {
+  const targetFirstComments = post.targetFirstComments;
+  if (targetFirstComments === undefined || targetFirstComments.length === 0) {
+    return undefined;
+  }
+
+  const isPerTarget =
+    targetFirstComments.some((entry) => !isCommentCapablePlatform(entry.platform)) ||
+    hasDistinctOrSubsetTargetComments({
+      platforms: post.platforms.filter(isCommentCapablePlatform),
+      targetFirstComments,
+      targetIdByKey: filterCommentCapableTargetIds(post.targetIdByKey),
+    });
+
+  return isPerTarget ? [...targetFirstComments] : undefined;
+};
+
 export const postToDraft = (post: SamplePost, timeZone = "UTC"): ComposerDraft => {
   const parsedScheduled = parseUtcDateTime(post.scheduledAt);
   const draftTitle = post.titleDerived === true ? "" : post.title;
@@ -739,20 +757,7 @@ export const postToDraft = (post: SamplePost, timeZone = "UTC"): ComposerDraft =
           scheduledAtLocal: utcToLocalDateTimeInput(parsedScheduled, timeZone),
         }
       : defaultFutureScheduleInZone(timeZone);
-  const rawTargetFirstComments =
-    post.targetFirstComments !== undefined && post.targetFirstComments.length > 0
-      ? [...post.targetFirstComments]
-      : undefined;
-  const hasNonCommentTargetComment =
-    rawTargetFirstComments?.some((entry) => !isCommentCapablePlatform(entry.platform)) ?? false;
-  const preservePerTargetMode =
-    rawTargetFirstComments !== undefined &&
-    (hasNonCommentTargetComment ||
-      hasDistinctOrSubsetTargetComments({
-        platforms: post.platforms.filter(isCommentCapablePlatform),
-        targetFirstComments: rawTargetFirstComments,
-        targetIdByKey: filterCommentCapableTargetIds(post.targetIdByKey),
-      }));
+  const targetFirstComments = perTargetFirstCommentsOf(post);
 
   return {
     ...scheduleFields,
@@ -760,7 +765,7 @@ export const postToDraft = (post: SamplePost, timeZone = "UTC"): ComposerDraft =
       ? { approvedRevision: post.reviewContent.revision }
       : {}),
     editingPostId: post.id,
-    firstComment: preservePerTargetMode ? "" : post.firstComment,
+    firstComment: targetFirstComments !== undefined ? "" : post.firstComment,
     instagramFormat: post.instagramFormat,
     ...(post.targetOptionsByKey !== undefined
       ? { loadedSettings: { optionsByKey: post.targetOptionsByKey, title: draftTitle } }
@@ -769,7 +774,7 @@ export const postToDraft = (post: SamplePost, timeZone = "UTC"): ComposerDraft =
     pendingPostId: null,
     platforms: [...post.platforms],
     ...(post.preservedParts !== undefined ? { preservedParts: post.preservedParts } : {}),
-    ...(preservePerTargetMode ? { targetFirstComments: rawTargetFirstComments } : {}),
+    ...(targetFirstComments !== undefined ? { targetFirstComments } : {}),
     ...(post.targetIdByKey !== undefined ? { targetIdByKey: { ...post.targetIdByKey } } : {}),
     text: post.text,
     threadFollowUp: post.threadFollowUp,

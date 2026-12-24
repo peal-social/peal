@@ -1,3 +1,4 @@
+import type { PostSummary } from "@peal/domain";
 import {
   MarkNeedsReconnect,
   PealApi,
@@ -1343,6 +1344,298 @@ export interface PostDispatchRunSummary {
   readonly retriedJobs: number;
 }
 
+const resolvePayloadTarget = (
+  target: typeof PublishTargetPayloadSchema.Type,
+): ResolvedPublishTarget => {
+  const unsupported = target.media.find((item) => !isSupportedPublishMediaMimeType(item.mimeType));
+  return {
+    ...target,
+    media: target.media.map((item) => ({
+      ...item,
+      fingerprintUrl: item.url,
+    })),
+    ...(unsupported !== undefined
+      ? {
+          mediaValidationError: `Unsupported media MIME type "${unsupported.mimeType}"; expected image/*, video/*, or application/pdf.`,
+        }
+      : {}),
+  };
+};
+
+/** The targets of a post as the workspace holds it, with an address for each media file. */
+const resolvePostTargets = (input: {
+  readonly maybeConfig: Option.Option<ServerConfig["Service"]>;
+  readonly maybeMediaStorage: Option.Option<MediaStorage["Service"]>;
+  readonly postSummary: typeof PostSummary.Type | undefined;
+  readonly settledTargetStatuses: ReadonlyMap<string, string>;
+  readonly store: OperationalStore["Service"];
+  readonly workspaceId: string;
+}): Effect.Effect<readonly ResolvedPublishTarget[]> =>
+  Effect.gen(function* () {
+    const {
+      maybeConfig,
+      maybeMediaStorage,
+      postSummary,
+      settledTargetStatuses,
+      store,
+      workspaceId,
+    } = input;
+    const targetSpecs = postSummary?.targets ?? [];
+    const activeTargetSpecs = targetSpecs.filter(
+      (spec) => !isSettledSkipStatus(settledTargetStatuses.get(spec.targetId)),
+    );
+    // Deduplicate and pre-resolve all unique media asset IDs once per post in parallel
+    // instead of re-fetching and re-presigning the same media asset per target platform.
+    const uniqueMediaIds = collectUniqueTargetMediaIds(activeTargetSpecs, postSummary?.parts);
+
+    const mediaOutcomesById = new Map<string, MediaLookupOutcome>();
+    if (uniqueMediaIds.length > 0) {
+      const resolvedList = yield* Effect.forEach(
+        uniqueMediaIds,
+        (mediaId) =>
+          Effect.gen(function* () {
+            const assetResult = yield* store
+              .getMediaAsset(workspaceId, mediaId)
+              .pipe(Effect.result);
+
+            if (Result.isFailure(assetResult)) {
+              yield* warnWorkerFailure({
+                entityId: mediaId,
+                errorTag: assetResult.failure._tag,
+                message: "Failed to load media asset metadata during publish dispatch",
+                operation: "get_media_asset",
+                reason: assetResult.failure.reason,
+                worker: "post-dispatch",
+                workspaceId,
+              });
+              return [
+                mediaId,
+                {
+                  kind: "transient_error",
+                  reason: `Media store unavailable while loading ${mediaId}: ${assetResult.failure.reason}`,
+                } satisfies MediaLookupOutcome,
+              ] as const;
+            }
+
+            const asset = assetResult.success;
+            if (asset === null) {
+              return [mediaId, { kind: "missing" } satisfies MediaLookupOutcome] as const;
+            }
+
+            return [
+              mediaId,
+              yield* resolveAssetMedia({ asset, maybeConfig, maybeMediaStorage }),
+            ] as const;
+          }),
+        { concurrency: 4 },
+      );
+
+      for (const [mediaId, outcome] of resolvedList) {
+        mediaOutcomesById.set(mediaId, outcome);
+      }
+    }
+
+    return targetSpecs.map((spec) => {
+      const { effectiveParts, extraParts, firstComment, primaryText } = extractTargetTextParts(
+        spec,
+        postSummary,
+      );
+      const skipMediaCheck = isSettledSkipStatus(settledTargetStatuses.get(spec.targetId));
+      const attachmentResolution = resolveTargetMediaAttachments(
+        effectiveParts,
+        mediaOutcomesById,
+        skipMediaCheck,
+      );
+
+      return {
+        ...attachmentResolution,
+        ...(firstComment !== undefined ? { firstComment } : {}),
+        platform: spec.platform,
+        socialAccountId: spec.socialAccountId,
+        targetId: spec.targetId,
+        ...(spec.options !== undefined ? { targetOptions: spec.options } : {}),
+        text: primaryText,
+        ...(extraParts !== undefined ? { threadParts: extraParts } : {}),
+      };
+    });
+  });
+
+/** What the workspace's plan and its own X app say about posting to X. */
+const loadXBilling = (input: {
+  readonly hasXTarget: boolean;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly maybeConfig: Option.Option<ServerConfig["Service"]>;
+  readonly peal: typeof PealApi.Client.Service;
+  readonly vault: TokenVault["Service"];
+  readonly workspaceId: WorkspaceId;
+}) =>
+  Effect.gen(function* () {
+    const { hasXTarget, headers, maybeConfig, peal, vault, workspaceId } = input;
+    const [entitlementsResult, byoXResult] = yield* Effect.all(
+      [
+        peal.WorkspaceEntitlements.get(workspaceId, { headers }).pipe(
+          Effect.result,
+          Effect.flatMap((res): Effect.Effect<EntitlementsLoadResult> => {
+            if (Result.isSuccess(res)) {
+              return Effect.succeed({ _tag: "ok", entitlements: res.success ?? null });
+            }
+            const formatted = formatTaggedError(res.failure);
+
+            return warnWorkerFailure({
+              errorTag: formatted.errorTag,
+              message: "Failed to load workspace entitlements during publish dispatch",
+              operation: "get_workspace_entitlements",
+              reason: formatted.reason,
+              worker: "post-dispatch",
+              workspaceId,
+            }).pipe(Effect.as({ _tag: "error", reason: formatted.reason }));
+          }),
+        ),
+        hasXTarget
+          ? vault.getByoXAppCredentials(workspaceId).pipe(
+              Effect.result,
+              Effect.flatMap((res): Effect.Effect<ByoXLoadResult> => {
+                if (Result.isSuccess(res)) {
+                  return Effect.succeed({ _tag: "ok", byoXApp: res.success });
+                }
+                const formatted = formatTaggedError(res.failure);
+
+                return warnWorkerFailure({
+                  errorTag: formatted.errorTag,
+                  message: "Failed to load BYO X app credentials during publish dispatch",
+                  operation: "get_byo_x_credentials",
+                  reason: formatted.reason,
+                  worker: "post-dispatch",
+                  workspaceId,
+                }).pipe(
+                  Effect.as({
+                    _tag: "error",
+                    permanent: isPermanentVaultCredentialError(res.failure),
+                    reason: formatted.reason,
+                  }),
+                );
+              }),
+            )
+          : Effect.succeed<ByoXLoadResult>({ _tag: "ok", byoXApp: null }),
+      ],
+      { concurrency: 2 },
+    );
+    const entitlements = entitlementsResult._tag === "ok" ? entitlementsResult.entitlements : null;
+    const cloudBillingFallback = Option.isSome(maybeConfig) && maybeConfig.value.billingEnabled;
+    const effectiveXBillingMode = resolveEffectiveXBillingMode(entitlements, byoXResult);
+    const blockXLinkPosts =
+      entitlements !== null
+        ? isXLinkPostBlocked({
+            billingEnabled: entitlements.billingEnabled,
+            tier: entitlements.tier,
+            xBillingMode: effectiveXBillingMode,
+          })
+        : cloudBillingFallback;
+
+    const isXMetered =
+      entitlements !== null &&
+      entitlements.billingEnabled &&
+      entitlements.tier !== "selfHosted" &&
+      effectiveXBillingMode !== "byoApp";
+
+    return {
+      blockXLinkPosts,
+      byoXResult,
+      cloudBillingFallback,
+      effectiveXBillingMode,
+      entitlementsResult,
+      // The plan still says the workspace uses its own app, which would leave its posts uncounted,
+      // but that app is gone.
+      isOwnAppGone: isXMetered && entitlements.xBillingMode === "byoApp",
+      isXMetered,
+    };
+  });
+
+/**
+ * Asks the domain to start publishing the post, and ends the job when the domain refuses. False when
+ * the job ended.
+ */
+const startPublishing = (input: {
+  readonly headers: Readonly<Record<string, string>>;
+  readonly job: ScheduledJobRecord;
+  readonly parsed: PublishJobPayload;
+  readonly peal: typeof PealApi.Client.Service;
+  readonly postSummary: typeof PostSummary.Type | undefined;
+  readonly store: OperationalStore["Service"];
+}): Effect.Effect<boolean> =>
+  Effect.gen(function* () {
+    const { headers, job, parsed, peal, postSummary, store } = input;
+    const startResult = yield* peal
+      .StartPostPublishing(
+        new StartPostPublishing({
+          postId: PostId.make(parsed.postId),
+          workspaceId: WorkspaceId.make(parsed.workspaceId),
+        }),
+        { headers },
+      )
+      .pipe(Effect.result);
+
+    if (Result.isFailure(startResult)) {
+      // Respect domain rejections such as YouTube human-approval requirement, edit-to-draft, or cancellation.
+      const errTag = startResult.failure._tag;
+      if (errTag === "HumanSessionRequired") {
+        yield* store
+          .failJob(
+            job.workspaceId,
+            job.id,
+            "Publish requires explicit human approval",
+            null,
+            job.attempts,
+          )
+          .pipe(
+            catchAndWarnWorkerFailure({
+              entityId: job.id,
+              message: "Failed to mark publishPost job requiring human approval as failed",
+              operation: "fail_job",
+              worker: "post-dispatch",
+              workspaceId: parsed.workspaceId,
+            }),
+          );
+        return false;
+      }
+      if (
+        postSummary !== undefined &&
+        postSummary.status !== "published" &&
+        postSummary.status !== "publishing"
+      ) {
+        yield* store
+          .failJob(
+            job.workspaceId,
+            job.id,
+            `StartPostPublishing rejected: ${errTag}`,
+            null,
+            job.attempts,
+          )
+          .pipe(
+            catchAndWarnWorkerFailure({
+              entityId: job.id,
+              message: "Failed to mark rejected publishPost job as failed",
+              operation: "fail_job",
+              worker: "post-dispatch",
+              workspaceId: parsed.workspaceId,
+            }),
+          );
+        return false;
+      }
+      yield* warnWorkerFailure({
+        entityId: parsed.postId,
+        errorTag: errTag,
+        message: "StartPostPublishing failed unexpectedly; continuing dispatch",
+        operation: "start_post_publishing",
+        reason: String(startResult.failure),
+        worker: "post-dispatch",
+        workspaceId: parsed.workspaceId,
+      });
+    }
+
+    return true;
+  });
+
 /** How many scheduled posts go out at the same time. */
 const PUBLISH_SLOTS = 4;
 
@@ -1458,6 +1751,180 @@ export const runPostDispatchOnce = (
         }),
       );
 
+    /** Puts a job back for later, or ends it when it has no attempt left. */
+    const retryOrFailJob = (job: ScheduledJobRecord, reason: string, warning: string) =>
+      Effect.gen(function* () {
+        const nowMs = yield* Clock.currentTimeMillis;
+        const canRetry = job.attempts < job.maxAttempts;
+        yield* store
+          .failJob(
+            job.workspaceId,
+            job.id,
+            reason,
+            canRetry ? nowMs + computePostDispatchBackoffMs(job.attempts) : null,
+            job.attempts,
+          )
+          .pipe(
+            catchAndWarnWorkerFailure({
+              entityId: job.id,
+              message: warning,
+              operation: "fail_job",
+              worker: "post-dispatch",
+              workspaceId: job.workspaceId,
+            }),
+          );
+        if (canRetry) {
+          retriedJobs += 1;
+        }
+      });
+
+    /** The post as the workspace holds it. None once the job is put back because it can't be read. */
+    const loadPostSummary = (job: ScheduledJobRecord, parsed: PublishJobPayload) =>
+      Effect.gen(function* () {
+        const postsViewResult = yield* peal.WorkspacePosts.get(
+          WorkspaceId.make(parsed.workspaceId),
+          { headers },
+        ).pipe(Effect.result);
+
+        if (Result.isFailure(postsViewResult)) {
+          yield* warnWorkerFailure({
+            entityId: job.id,
+            errorTag: postsViewResult.failure._tag,
+            message: "Failed to load WorkspacePosts view during publish dispatch",
+            operation: "get_workspace_posts",
+            reason: String(postsViewResult.failure),
+            worker: "post-dispatch",
+            workspaceId: parsed.workspaceId,
+          });
+          yield* retryOrFailJob(
+            job,
+            `Transient WorkspacePosts.get error: ${String(postsViewResult.failure)}`,
+            "Failed to update failed publishPost job after view read error",
+          );
+
+          return Option.none();
+        }
+
+        const postsView = postsViewResult.success;
+        if (postsView === null && parsed.targets === undefined) {
+          yield* retryOrFailJob(
+            job,
+            "WorkspacePosts view unavailable for scheduled post",
+            "Failed to reschedule publishPost job while view is unavailable",
+          );
+
+          return Option.none();
+        }
+
+        return Option.some(postsView?.posts[parsed.postId]);
+      });
+
+    /** Ends the job of a post that must not go out, such as one cancelled after it was scheduled. */
+    const endSkippedJob = (
+      job: ScheduledJobRecord,
+      parsed: PublishJobPayload,
+      postSummary: typeof PostSummary.Type | undefined,
+    ) =>
+      Effect.gen(function* () {
+        const status = postSummary?.status;
+        // A job that carries its own targets can still have some left on a published post.
+        const isDone =
+          status === "cancelled" || (status === "published" && parsed.targets === undefined);
+        if (isDone) {
+          yield* store.completeJob(job.workspaceId, job.id, job.attempts).pipe(
+            catchAndWarnWorkerFailure({
+              entityId: job.id,
+              message: `Failed to complete the publishPost job of a ${status} post`,
+              operation: "complete_job",
+              worker: "post-dispatch",
+              workspaceId: parsed.workspaceId,
+            }),
+          );
+          completedJobs += 1;
+
+          return true;
+        }
+
+        if (status !== "draft" && status !== "inReview") {
+          return false;
+        }
+
+        // Mark failed (not completed) so a later SchedulePost can re-arm the deterministic job ID.
+        yield* store
+          .failJob(
+            job.workspaceId,
+            job.id,
+            `Skipped publish: post is ${status}`,
+            null,
+            job.attempts,
+          )
+          .pipe(
+            catchAndWarnWorkerFailure({
+              entityId: job.id,
+              message: "Failed to mark skipped non-scheduled publishPost job as failed",
+              operation: "fail_job",
+              worker: "post-dispatch",
+              workspaceId: parsed.workspaceId,
+            }),
+          );
+
+        return true;
+      });
+
+    const endTargetlessJob = (
+      job: ScheduledJobRecord,
+      parsed: PublishJobPayload,
+      postSummary: typeof PostSummary.Type | undefined,
+    ) =>
+      Effect.gen(function* () {
+        if (
+          parsed.targets === undefined &&
+          postSummary === undefined &&
+          job.attempts < job.maxAttempts
+        ) {
+          const nowMs = yield* Clock.currentTimeMillis;
+          const backoffMs = computePostDispatchBackoffMs(job.attempts);
+          yield* store
+            .failJob(
+              job.workspaceId,
+              job.id,
+              "Post projection not yet visible in WorkspacePosts",
+              nowMs + backoffMs,
+              job.attempts,
+            )
+            .pipe(
+              catchAndWarnWorkerFailure({
+                entityId: job.id,
+                message: "Failed to reschedule publishPost job awaiting projection",
+                operation: "fail_job",
+                worker: "post-dispatch",
+                workspaceId: parsed.workspaceId,
+              }),
+            );
+          retriedJobs += 1;
+
+          return;
+        }
+
+        yield* store
+          .failJob(
+            job.workspaceId,
+            job.id,
+            "No publish targets available for post",
+            null,
+            job.attempts,
+          )
+          .pipe(
+            catchAndWarnWorkerFailure({
+              entityId: job.id,
+              message: "Failed to mark targetless publishPost job as failed",
+              operation: "fail_job",
+              worker: "post-dispatch",
+              workspaceId: parsed.workspaceId,
+            }),
+          );
+      });
+
     yield* runInSlots({
       claim: (limit) => Effect.andThen(settleExpired, claimJobs(limit)),
       renewLease: (job) =>
@@ -1503,422 +1970,53 @@ export const runPostDispatchOnce = (
           const workspaceId = WorkspaceId.make(parsed.workspaceId);
           const postId = PostId.make(parsed.postId);
 
-          const postsViewResult = yield* peal.WorkspacePosts.get(workspaceId, { headers }).pipe(
-            Effect.result,
-          );
-
-          if (Result.isFailure(postsViewResult)) {
-            const nowMs = yield* Clock.currentTimeMillis;
-            const canRetry = job.attempts < job.maxAttempts;
-            const backoffMs = computePostDispatchBackoffMs(job.attempts);
-            yield* warnWorkerFailure({
-              entityId: job.id,
-              errorTag: postsViewResult.failure._tag,
-              message: "Failed to load WorkspacePosts view during publish dispatch",
-              operation: "get_workspace_posts",
-              reason: String(postsViewResult.failure),
-              worker: "post-dispatch",
-              workspaceId: parsed.workspaceId,
-            });
-            yield* store
-              .failJob(
-                job.workspaceId,
-                job.id,
-                `Transient WorkspacePosts.get error: ${String(postsViewResult.failure)}`,
-                canRetry ? nowMs + backoffMs : null,
-                job.attempts,
-              )
-              .pipe(
-                catchAndWarnWorkerFailure({
-                  entityId: job.id,
-                  message: "Failed to update failed publishPost job after view read error",
-                  operation: "fail_job",
-                  worker: "post-dispatch",
-                  workspaceId: parsed.workspaceId,
-                }),
-              );
-            if (canRetry) {
-              retriedJobs += 1;
-            }
-
+          const loaded = yield* loadPostSummary(job, parsed);
+          if (Option.isNone(loaded)) {
             return;
           }
-
-          const postsView = postsViewResult.success;
-          if (postsView === null && parsed.targets === undefined) {
-            const nowMs = yield* Clock.currentTimeMillis;
-            const canRetry = job.attempts < job.maxAttempts;
-            const backoffMs = computePostDispatchBackoffMs(job.attempts);
-            yield* store
-              .failJob(
-                job.workspaceId,
-                job.id,
-                "WorkspacePosts view unavailable for scheduled post",
-                canRetry ? nowMs + backoffMs : null,
-                job.attempts,
-              )
-              .pipe(
-                catchAndWarnWorkerFailure({
-                  entityId: job.id,
-                  message: "Failed to reschedule publishPost job while view is unavailable",
-                  operation: "fail_job",
-                  worker: "post-dispatch",
-                  workspaceId: parsed.workspaceId,
-                }),
-              );
-            if (canRetry) {
-              retriedJobs += 1;
-            }
-
-            return;
-          }
-
-          const postSummary = postsView?.posts[parsed.postId];
+          const postSummary = loaded.value;
           const settledTargetStatuses = extractSettledTargetStatuses(postSummary);
-
-          // Never publish cancelled, draft, or in-review posts (e.g., cancelled or edited after scheduling).
-          if (postSummary !== undefined && postSummary.status === "cancelled") {
-            yield* store.completeJob(job.workspaceId, job.id, job.attempts).pipe(
-              catchAndWarnWorkerFailure({
-                entityId: job.id,
-                message: "Failed to complete skipped publishPost job",
-                operation: "complete_job",
-                worker: "post-dispatch",
-                workspaceId: parsed.workspaceId,
-              }),
-            );
-            completedJobs += 1;
-
+          if (yield* endSkippedJob(job, parsed, postSummary)) {
             return;
           }
 
-          if (
-            postSummary !== undefined &&
-            (postSummary.status === "draft" || postSummary.status === "inReview")
-          ) {
-            // Mark failed (not completed) so a later SchedulePost can re-arm the deterministic job ID.
-            yield* store
-              .failJob(
-                job.workspaceId,
-                job.id,
-                `Skipped publish: post is ${postSummary.status}`,
-                null,
-                job.attempts,
-              )
-              .pipe(
-                catchAndWarnWorkerFailure({
-                  entityId: job.id,
-                  message: "Failed to mark skipped non-scheduled publishPost job as failed",
-                  operation: "fail_job",
-                  worker: "post-dispatch",
+          const resolvedTargets =
+            parsed.targets !== undefined
+              ? parsed.targets.map(resolvePayloadTarget)
+              : yield* resolvePostTargets({
+                  maybeConfig,
+                  maybeMediaStorage,
+                  postSummary,
+                  settledTargetStatuses,
+                  store,
                   workspaceId: parsed.workspaceId,
-                }),
-              );
-            return;
-          }
-
-          // For domain-scheduled jobs without explicit targets, skip if post is already published.
-          if (
-            parsed.targets === undefined &&
-            postSummary !== undefined &&
-            postSummary.status === "published"
-          ) {
-            yield* store.completeJob(job.workspaceId, job.id, job.attempts).pipe(
-              catchAndWarnWorkerFailure({
-                entityId: job.id,
-                message: "Failed to complete already-published publishPost job",
-                operation: "complete_job",
-                worker: "post-dispatch",
-                workspaceId: parsed.workspaceId,
-              }),
-            );
-            completedJobs += 1;
-
-            return;
-          }
-
-          let resolvedTargets: readonly ResolvedPublishTarget[];
-          if (parsed.targets !== undefined) {
-            resolvedTargets = parsed.targets.map((target) => {
-              const unsupported = target.media.find(
-                (item) => !isSupportedPublishMediaMimeType(item.mimeType),
-              );
-              return {
-                ...target,
-                media: target.media.map((item) => ({
-                  ...item,
-                  fingerprintUrl: item.url,
-                })),
-                ...(unsupported !== undefined
-                  ? {
-                      mediaValidationError: `Unsupported media MIME type "${unsupported.mimeType}"; expected image/*, video/*, or application/pdf.`,
-                    }
-                  : {}),
-              };
-            });
-          } else {
-            const targetSpecs = postSummary?.targets ?? [];
-            const activeTargetSpecs = targetSpecs.filter(
-              (spec) => !isSettledSkipStatus(settledTargetStatuses.get(spec.targetId)),
-            );
-            // Deduplicate and pre-resolve all unique media asset IDs once per post in parallel
-            // instead of re-fetching and re-presigning the same media asset per target platform.
-            const uniqueMediaIds = collectUniqueTargetMediaIds(
-              activeTargetSpecs,
-              postSummary?.parts,
-            );
-
-            const mediaOutcomesById = new Map<string, MediaLookupOutcome>();
-            if (uniqueMediaIds.length > 0) {
-              const resolvedList = yield* Effect.forEach(
-                uniqueMediaIds,
-                (mediaId) =>
-                  Effect.gen(function* () {
-                    const assetResult = yield* store
-                      .getMediaAsset(parsed.workspaceId, mediaId)
-                      .pipe(Effect.result);
-
-                    if (Result.isFailure(assetResult)) {
-                      yield* warnWorkerFailure({
-                        entityId: mediaId,
-                        errorTag: assetResult.failure._tag,
-                        message: "Failed to load media asset metadata during publish dispatch",
-                        operation: "get_media_asset",
-                        reason: assetResult.failure.reason,
-                        worker: "post-dispatch",
-                        workspaceId: parsed.workspaceId,
-                      });
-                      return [
-                        mediaId,
-                        {
-                          kind: "transient_error",
-                          reason: `Media store unavailable while loading ${mediaId}: ${assetResult.failure.reason}`,
-                        } satisfies MediaLookupOutcome,
-                      ] as const;
-                    }
-
-                    const asset = assetResult.success;
-                    if (asset === null) {
-                      return [mediaId, { kind: "missing" } satisfies MediaLookupOutcome] as const;
-                    }
-
-                    return [
-                      mediaId,
-                      yield* resolveAssetMedia({ asset, maybeConfig, maybeMediaStorage }),
-                    ] as const;
-                  }),
-                { concurrency: 4 },
-              );
-
-              for (const [mediaId, outcome] of resolvedList) {
-                mediaOutcomesById.set(mediaId, outcome);
-              }
-            }
-
-            resolvedTargets = targetSpecs.map((spec) => {
-              const { effectiveParts, extraParts, firstComment, primaryText } =
-                extractTargetTextParts(spec, postSummary);
-              const skipMediaCheck = isSettledSkipStatus(settledTargetStatuses.get(spec.targetId));
-              const attachmentResolution = resolveTargetMediaAttachments(
-                effectiveParts,
-                mediaOutcomesById,
-                skipMediaCheck,
-              );
-
-              return {
-                ...attachmentResolution,
-                ...(firstComment !== undefined ? { firstComment } : {}),
-                platform: spec.platform,
-                socialAccountId: spec.socialAccountId,
-                targetId: spec.targetId,
-                ...(spec.options !== undefined ? { targetOptions: spec.options } : {}),
-                text: primaryText,
-                ...(extraParts !== undefined ? { threadParts: extraParts } : {}),
-              };
-            });
-          }
+                });
 
           if (resolvedTargets.length === 0) {
-            if (
-              parsed.targets === undefined &&
-              postSummary === undefined &&
-              job.attempts < job.maxAttempts
-            ) {
-              const nowMs = yield* Clock.currentTimeMillis;
-              const backoffMs = computePostDispatchBackoffMs(job.attempts);
-              yield* store
-                .failJob(
-                  job.workspaceId,
-                  job.id,
-                  "Post projection not yet visible in WorkspacePosts",
-                  nowMs + backoffMs,
-                  job.attempts,
-                )
-                .pipe(
-                  catchAndWarnWorkerFailure({
-                    entityId: job.id,
-                    message: "Failed to reschedule publishPost job awaiting projection",
-                    operation: "fail_job",
-                    worker: "post-dispatch",
-                    workspaceId: parsed.workspaceId,
-                  }),
-                );
-              retriedJobs += 1;
-
-              return;
-            }
-
-            yield* store
-              .failJob(
-                job.workspaceId,
-                job.id,
-                "No publish targets available for post",
-                null,
-                job.attempts,
-              )
-              .pipe(
-                catchAndWarnWorkerFailure({
-                  entityId: job.id,
-                  message: "Failed to mark targetless publishPost job as failed",
-                  operation: "fail_job",
-                  worker: "post-dispatch",
-                  workspaceId: parsed.workspaceId,
-                }),
-              );
+            yield* endTargetlessJob(job, parsed, postSummary);
 
             return;
           }
 
-          const hasXTarget = resolvedTargets.some((target) => target.platform === "x");
-          const [entitlementsResult, byoXResult] = yield* Effect.all(
-            [
-              peal.WorkspaceEntitlements.get(workspaceId, { headers }).pipe(
-                Effect.result,
-                Effect.flatMap((res): Effect.Effect<EntitlementsLoadResult> => {
-                  if (Result.isSuccess(res)) {
-                    return Effect.succeed({ _tag: "ok", entitlements: res.success ?? null });
-                  }
-                  const formatted = formatTaggedError(res.failure);
+          const {
+            blockXLinkPosts,
+            byoXResult,
+            cloudBillingFallback,
+            effectiveXBillingMode,
+            entitlementsResult,
+            isOwnAppGone,
+            isXMetered,
+          } = yield* loadXBilling({
+            hasXTarget: resolvedTargets.some((target) => target.platform === "x"),
+            headers,
+            maybeConfig,
+            peal,
+            vault,
+            workspaceId,
+          });
 
-                  return warnWorkerFailure({
-                    errorTag: formatted.errorTag,
-                    message: "Failed to load workspace entitlements during publish dispatch",
-                    operation: "get_workspace_entitlements",
-                    reason: formatted.reason,
-                    worker: "post-dispatch",
-                    workspaceId: parsed.workspaceId,
-                  }).pipe(Effect.as({ _tag: "error", reason: formatted.reason }));
-                }),
-              ),
-              hasXTarget
-                ? vault.getByoXAppCredentials(parsed.workspaceId).pipe(
-                    Effect.result,
-                    Effect.flatMap((res): Effect.Effect<ByoXLoadResult> => {
-                      if (Result.isSuccess(res)) {
-                        return Effect.succeed({ _tag: "ok", byoXApp: res.success });
-                      }
-                      const formatted = formatTaggedError(res.failure);
-
-                      return warnWorkerFailure({
-                        errorTag: formatted.errorTag,
-                        message: "Failed to load BYO X app credentials during publish dispatch",
-                        operation: "get_byo_x_credentials",
-                        reason: formatted.reason,
-                        worker: "post-dispatch",
-                        workspaceId: parsed.workspaceId,
-                      }).pipe(
-                        Effect.as({
-                          _tag: "error",
-                          permanent: isPermanentVaultCredentialError(res.failure),
-                          reason: formatted.reason,
-                        }),
-                      );
-                    }),
-                  )
-                : Effect.succeed<ByoXLoadResult>({ _tag: "ok", byoXApp: null }),
-            ],
-            { concurrency: 2 },
-          );
-          const entitlements =
-            entitlementsResult._tag === "ok" ? entitlementsResult.entitlements : null;
-          const cloudBillingFallback =
-            Option.isSome(maybeConfig) && maybeConfig.value.billingEnabled;
-          const effectiveXBillingMode = resolveEffectiveXBillingMode(entitlements, byoXResult);
-          const blockXLinkPosts =
-            entitlements !== null
-              ? isXLinkPostBlocked({
-                  billingEnabled: entitlements.billingEnabled,
-                  tier: entitlements.tier,
-                  xBillingMode: effectiveXBillingMode,
-                })
-              : cloudBillingFallback;
-
-          const isXMetered =
-            entitlements !== null &&
-            entitlements.billingEnabled &&
-            entitlements.tier !== "selfHosted" &&
-            effectiveXBillingMode !== "byoApp";
-
-          const startResult = yield* peal
-            .StartPostPublishing(new StartPostPublishing({ postId, workspaceId }), { headers })
-            .pipe(Effect.result);
-
-          if (Result.isFailure(startResult)) {
-            // Respect domain rejections such as YouTube human-approval requirement, edit-to-draft, or cancellation.
-            const errTag = startResult.failure._tag;
-            if (errTag === "HumanSessionRequired") {
-              yield* store
-                .failJob(
-                  job.workspaceId,
-                  job.id,
-                  "Publish requires explicit human approval",
-                  null,
-                  job.attempts,
-                )
-                .pipe(
-                  catchAndWarnWorkerFailure({
-                    entityId: job.id,
-                    message: "Failed to mark publishPost job requiring human approval as failed",
-                    operation: "fail_job",
-                    worker: "post-dispatch",
-                    workspaceId: parsed.workspaceId,
-                  }),
-                );
-              return;
-            }
-            if (
-              postSummary !== undefined &&
-              postSummary.status !== "published" &&
-              postSummary.status !== "publishing"
-            ) {
-              yield* store
-                .failJob(
-                  job.workspaceId,
-                  job.id,
-                  `StartPostPublishing rejected: ${errTag}`,
-                  null,
-                  job.attempts,
-                )
-                .pipe(
-                  catchAndWarnWorkerFailure({
-                    entityId: job.id,
-                    message: "Failed to mark rejected publishPost job as failed",
-                    operation: "fail_job",
-                    worker: "post-dispatch",
-                    workspaceId: parsed.workspaceId,
-                  }),
-                );
-              return;
-            }
-            yield* warnWorkerFailure({
-              entityId: parsed.postId,
-              errorTag: errTag,
-              message: "StartPostPublishing failed unexpectedly; continuing dispatch",
-              operation: "start_post_publishing",
-              reason: String(startResult.failure),
-              worker: "post-dispatch",
-              workspaceId: parsed.workspaceId,
-            });
+          if (!(yield* startPublishing({ headers, job, parsed, peal, postSummary, store }))) {
+            return;
           }
 
           interface DeferredTargetFailure {
@@ -2407,9 +2505,6 @@ export const runPostDispatchOnce = (
                 const usageMonth = yield* Effect.map(Clock.currentTimeMillis, utcYearMonth);
                 // The adapter refuses a blocked link post before it calls X.
                 if (xPosts !== null && !(xPosts.hasLink && blockXLinkPosts)) {
-                  // The plan still says the workspace uses its own app, which would leave these posts
-                  // uncounted, but that app is gone.
-                  const isOwnAppGone = isXMetered && entitlements.xBillingMode === "byoApp";
                   const counted = yield* (
                     isOwnAppGone
                       ? peal.SetByoXAppConfigured(

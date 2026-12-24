@@ -770,6 +770,26 @@ const reviewContentOf = (summary: DomainPostSummaryEntry): ReviewContent | undef
       }
     : undefined;
 
+/** What the server holds of a post and the composer does not show. */
+const savedPostContent = (
+  summary: DomainPostSummaryEntry,
+  targets: NonNullable<DomainPostSummaryEntry["targets"]>,
+  existing: SamplePost | undefined,
+): Pick<SamplePost, "preservedParts" | "reviewContent" | "targetOptionsByKey"> => {
+  const reviewContent = reviewContentOf(summary);
+  const preservedParts =
+    summary.parts !== undefined
+      ? collectPreservedPostParts({ parts: summary.parts, targets })
+      : existing?.preservedParts;
+  const targetOptionsByKey = collectTargetOptionsByKey(summary.targets, existing);
+
+  return {
+    ...(reviewContent !== undefined ? { reviewContent } : {}),
+    ...(preservedParts !== undefined ? { preservedParts } : {}),
+    ...(targetOptionsByKey !== undefined ? { targetOptionsByKey } : {}),
+  };
+};
+
 const mapDomainPostEntry = (
   id: string,
   summary: DomainPostSummaryEntry,
@@ -786,17 +806,9 @@ const mapDomainPostEntry = (
   const altTextByMediaId = resolvePostAltTextByMediaId(summary, existing);
   const targetFirstComments = collectTargetFirstComments(summary.targets, existing);
   const targetIdByKey = collectTargetIdByKey(summary.targets, existing);
-  const preservedParts =
-    summary.parts !== undefined
-      ? collectPreservedPostParts({ parts: summary.parts, targets })
-      : existing?.preservedParts;
-  const reviewContent = reviewContentOf(summary);
-  const targetOptionsByKey = collectTargetOptionsByKey(summary.targets, existing);
 
   return {
-    ...(reviewContent !== undefined ? { reviewContent } : {}),
-    ...(preservedParts !== undefined ? { preservedParts } : {}),
-    ...(targetOptionsByKey !== undefined ? { targetOptionsByKey } : {}),
+    ...savedPostContent(summary, targets, existing),
     ...optionalPostSyncFlags(
       summary,
       targets,
