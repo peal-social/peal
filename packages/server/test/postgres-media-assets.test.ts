@@ -67,10 +67,6 @@ describe.skipIf(postgresUrl === undefined || postgresUrl.length === 0)(
           expect(late).toBe("exists");
           expect(afterLate).toEqual(winner);
 
-          yield* store.setMediaAssetByteSize(workspaceId, "med_same", 4096);
-          const resized = yield* stored;
-          expect(resized).toEqual({ ...winner, byteSize: 4096 });
-
           yield* store.deleteMediaAsset(workspaceId, "med_same");
           const afterDelete = yield* stored;
           const listed = yield* store.listMediaAssets(workspaceId);

@@ -860,7 +860,16 @@ export const EnterpriseRoutes = HttpRouter.use(
 
         return bytes.byteLength;
       }).pipe(
-        (receive) => withIngestSlot(input.workspaceId, receive),
+        (receive) =>
+          store.getShareHolder(input.workspaceId).pipe(
+            Effect.mapError(() =>
+              HttpServerResponse.jsonUnsafe(
+                { error: "Peal couldn't receive the file. Try again in a moment." },
+                { status: 503 },
+              ),
+            ),
+            Effect.flatMap((holder) => withIngestSlot(holder, receive, input.maxBytes)),
+          ),
         Effect.catchTag("MediaIngestBusyError", () =>
           Effect.fail(
             HttpServerResponse.jsonUnsafe(

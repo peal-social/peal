@@ -207,6 +207,8 @@ interface HeldCallEntry {
   fiber: Fiber.Fiber<WebhookDeliveryRunSummary> | null;
   readonly jobId: string;
   readonly releaseDeferred: Deferred.Deferred<EndpointBehavior>;
+  /** Jobs the same run ended before this call, which it reports only once it ends itself. */
+  readonly settledBefore: number;
 }
 
 interface JobMeta {
@@ -230,6 +232,7 @@ interface HeldCallSnap {
   readonly callId: string;
   readonly endpointId: EndpointId;
   readonly jobId: string;
+  readonly settledBefore: number;
 }
 
 interface Snap {
@@ -479,13 +482,18 @@ const makeImmediatePublicHttpLayer = (getApp: () => WorkerApp): Layer.Layer<Publ
     }),
   );
 
+/** Holds the first call of a run. The run goes on with the next due job once that call is answered. */
 const makeHeldPublicHttpLayer = (
   app: WorkerApp,
   reachedDeferred: Deferred.Deferred<string>,
+  claimedByRun: () => number,
 ): Layer.Layer<PublicHttp> =>
   PublicHttpFake((request) =>
     Effect.gen(function* () {
       const capture = yield* verifyWireRequest(app, request);
+      if (yield* Deferred.isDone(reachedDeferred)) {
+        return yield* respondForBehavior(request, app.endpointBehaviors[capture.endpointId]);
+      }
       const releaseDeferred = yield* Deferred.make<EndpointBehavior>();
       const callId = capture.wireKey;
 
@@ -496,6 +504,7 @@ const makeHeldPublicHttpLayer = (
         fiber: null,
         jobId: capture.jobId,
         releaseDeferred,
+        settledBefore: claimedByRun() - 1,
       });
 
       yield* Deferred.succeed(reachedDeferred, callId);
@@ -517,7 +526,7 @@ const makeInstrumentedStoreLayer = (
 
       return {
         ...inner,
-        claimDueJobs: (kind, limit = 20, leaseMs = JOB_LEASE_MS) =>
+        claimDueJobs: (kind, limit = 20, leaseMs = JOB_LEASE_MS, share) =>
           Effect.gen(function* () {
             const app = getApp();
             const nowMs = app.clock.now();
@@ -544,7 +553,7 @@ const makeInstrumentedStoreLayer = (
               // Simulates a non-locking SELECT followed by async work before UPDATE/claim.
               yield* Effect.yieldNow;
 
-              const actualClaimed = yield* inner.claimDueJobs(kind, limit, leaseMs);
+              const actualClaimed = yield* inner.claimDueJobs(kind, limit, leaseMs, share);
               const claimed =
                 actualClaimed.length > 0
                   ? actualClaimed
@@ -570,7 +579,7 @@ const makeInstrumentedStoreLayer = (
               return claimed;
             }
 
-            const claimed = yield* inner.claimDueJobs(kind, limit, leaseMs);
+            const claimed = yield* inner.claimDueJobs(kind, limit, leaseMs, share);
             for (const job of claimed) {
               const before = preClaimJobs.get(job.id);
               app.activeAttemptByJob.set(job.id, job.attempts);
@@ -736,9 +745,24 @@ const webhookWorkerHost = host<WorkerApp, Act, typeof ReplySchema.Type, Snap>({
       const outcome = await app.runtime.runPromise(
         Effect.gen(function* () {
           const reached = yield* Deferred.make<string>();
-          const heldLayer = makeHeldPublicHttpLayer(app, reached);
+          const store = yield* OperationalStore;
+          let claimed = 0;
+          const countingStore: OperationalStore["Service"] = {
+            ...store,
+            claimDueJobs: (...args) =>
+              store.claimDueJobs(...args).pipe(
+                Effect.tap((jobs) =>
+                  Effect.sync(() => {
+                    claimed += jobs.length;
+                  }),
+                ),
+              ),
+          };
           const fiber = app.runtime.runFork(
-            runWebhookDeliveryOnce(1).pipe(Effect.provide(heldLayer)),
+            runWebhookDeliveryOnce(1).pipe(
+              Effect.provide(makeHeldPublicHttpLayer(app, reached, () => claimed)),
+              Effect.provideService(OperationalStore, countingStore),
+            ),
           );
 
           const raceOutcome = yield* Effect.raceFirst(
@@ -901,6 +925,7 @@ const webhookWorkerHost = host<WorkerApp, Act, typeof ReplySchema.Type, Snap>({
         callId: entry.callId,
         endpointId: entry.endpointId,
         jobId: entry.jobId,
+        settledBefore: entry.settledBefore,
       })),
       (call) => call.callId,
     ),
@@ -1064,8 +1089,9 @@ export default test<Act, State, { readonly worker: typeof webhookWorkerHost }>({
     const settledFailedSet = new Set(w.state.settledFailedJobs);
 
     // 1. Global claim-to-outcome conservation law.
+    const unreported = snap.heldCalls.reduce((sum, call) => sum + call.settledBefore + 1, 0);
     expect(
-      w.state.totalCompletedSummaryCount + snap.heldCalls.length,
+      w.state.totalCompletedSummaryCount + unreported,
       "claimed-jobs-conserved-across-outcomes",
     ).toEqual(snap.claimEvents.length);
 

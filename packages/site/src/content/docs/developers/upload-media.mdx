@@ -105,7 +105,7 @@ curl -X POST "https://api.peal.social/v1/media/from-url" \
 
 The address has to be public, use HTTPS, and return the file itself, not a redirect or a web page. Peal downloads the file right away and keeps its own copy, so what you publish doesn't change if the address does later. Images can be up to 50 MB this way, and videos and PDFs 100 MB. [Upload](#upload-a-file) anything larger.
 
-Peal downloads one file at a time for each workspace. Send these requests one after the other: a request that waits more than 10 seconds for its turn gets a `503`.
+Peal downloads one file at a time for each workspace. The Free workspaces one person created share that turn. Send these requests one after the other: a request that waits more than 10 seconds for its turn gets a `503`.
 
 ## Delete a file
 

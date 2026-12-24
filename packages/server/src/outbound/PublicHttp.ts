@@ -80,6 +80,11 @@ export interface OutboundUrlPolicy {
 }
 
 const DEFAULT_MAX_BYTES = 5 * 1024 * 1024;
+
+/** Lowers the response size limit of every client for the requests made while it is provided. */
+export const OutboundByteLimit = Context.Reference<number>("Peal/OutboundByteLimit", {
+  defaultValue: () => Number.POSITIVE_INFINITY,
+});
 const DEFAULT_TIMEOUT_MS = 15_000;
 
 const BLOCKED_HOSTNAMES = new Set([
@@ -816,7 +821,7 @@ const buildGuardedClient = (
   base: HttpClient.HttpClient,
   policy: OutboundUrlPolicy,
 ): HttpClient.HttpClient => {
-  const maxBytes = policy.maxBytes ?? DEFAULT_MAX_BYTES;
+  const policyMaxBytes = policy.maxBytes ?? DEFAULT_MAX_BYTES;
   const timeoutMs = policy.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const scopedBase = HttpClient.withScope(base);
 
@@ -903,6 +908,8 @@ const buildGuardedClient = (
 
   return HttpClient.make(
     Effect.fn(function* (request) {
+      const requestMaxBytes = yield* OutboundByteLimit;
+      const maxBytes = Math.min(policyMaxBytes, requestMaxBytes);
       const executeAndRead = Effect.scoped(
         Effect.gen(function* () {
           // Bind a local HttpClient scope so interrupting on timeout, size cap, or DNS rebinding
@@ -964,15 +971,20 @@ const buildGuardedClient = (
   );
 };
 
+const TOO_LARGE_RESPONSE =
+  /^Response (?:declared|streamed) (\d+) bytes, exceeding \d+ byte limit$/u;
+
+/** Whether a guarded client refused a response because of its size. */
+export const isResponseTooLarge = (err: HttpClientError.HttpClientError): boolean =>
+  TOO_LARGE_RESPONSE.test(err.reason.description ?? "");
+
 const mapSizeError = (
   err: HttpClientError.HttpClientError,
   url: string,
   maxBytes: number,
 ): HttpClientError.HttpClientError | OutboundResponseTooLargeError => {
   const description = err.reason.description ?? "";
-  const match = /^Response (?:declared|streamed) (\d+) bytes, exceeding \d+ byte limit$/u.exec(
-    description,
-  );
+  const match = TOO_LARGE_RESPONSE.exec(description);
 
   if (match !== null) {
     const receivedBytes = Number.parseInt(match[1] ?? "0", 10);

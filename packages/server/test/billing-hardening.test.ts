@@ -1013,6 +1013,7 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
           MailerMemory,
           PostHogServiceMemory,
           registryLayer,
+          PublicHttpFake(() => ({ body: "{}", status: 200 })),
         );
         const vaultLayer = TokenVaultLive.pipe(Layer.provide(baseInfra));
         const externals = Layer.mergeAll(

@@ -31,6 +31,7 @@ export const REQUIRED_OPERATIONAL_RELATIONS: readonly string[] = [
   "peal_media_assets",
   "peal_domain_sync_marks",
   "peal_mail_allowances",
+  "peal_job_turns",
   "idx_peal_enterprise_scim_token",
   "idx_peal_scheduled_jobs_running_lease",
 ];
@@ -50,6 +51,7 @@ export const ensureOperationalTables = (
           to_regclass('peal_media_assets') IS NOT NULL
           AND to_regclass('peal_domain_sync_marks') IS NOT NULL
           AND to_regclass('peal_mail_allowances') IS NOT NULL
+          AND to_regclass('peal_job_turns') IS NOT NULL
           AND to_regclass('idx_peal_scheduled_jobs_running_lease') IS NOT NULL
           AND to_regclass('idx_peal_enterprise_scim_token') IS NOT NULL
           AND EXISTS (
@@ -517,6 +519,15 @@ export const ensureOperationalTables = (
         day_start TIMESTAMPTZ NOT NULL,
         sent INTEGER NOT NULL,
         PRIMARY KEY (allowance_key, day_start)
+      )
+    `;
+
+    yield* sql`
+      CREATE TABLE IF NOT EXISTS peal_job_turns (
+        kind TEXT NOT NULL,
+        workspace_id TEXT NOT NULL,
+        served_at TIMESTAMPTZ NOT NULL,
+        PRIMARY KEY (kind, workspace_id)
       )
     `;
 

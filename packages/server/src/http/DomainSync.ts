@@ -966,14 +966,9 @@ const syncCommandCore = (input: {
                 outcome === "saved" ? Effect.void : Effect.fail(namesAnotherFile),
               ),
             );
-          // The size is the one detail learned after an upload.
-          const recordSize =
-            state._tag === "Ready"
-              ? store
-                  .setMediaAssetByteSize(workspaceId, mediaId, state.byteSize)
-                  .pipe(step("setMediaAssetByteSize"))
-              : Effect.void;
-          yield* follow(store, mark, existing === null ? register : recordSize);
+          // A stored file keeps the size its upload was signed for. The size a caller sends later isn't
+          // checked against the file, and publishing sets memory aside by it.
+          yield* follow(store, mark, existing === null ? register : Effect.void);
         }),
       );
 

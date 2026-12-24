@@ -2,55 +2,45 @@ import type { MediaType } from "@peal/shared/Platforms";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
-import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import type { PublicHttpShape } from "../outbound/PublicHttp.ts";
 import { tracedByHost } from "../outbound/PublicHttp.ts";
+import { makeFairBudget, startWithin } from "../shared/FairBudget.ts";
+import { mediaMemory } from "./MediaMemory.ts";
 import { MAX_IMAGE_BYTES } from "./MediaStorage.ts";
 
 /** Files added by URL pass through this process, so they stay below the direct upload limits. */
 export const MAX_INGEST_BYTES = 100 * 1024 * 1024;
 const INGEST_TIMEOUT_MS = 60_000;
-const MAX_CONCURRENT_INGESTS = 4;
-const INGEST_SLOT_WAIT = Schedule.spaced(Duration.millis(250)).pipe(
-  Schedule.upTo({ duration: Duration.seconds(10) }),
-);
-const ingestingWorkspaces = new Set<string>();
+const INGEST_WAIT = Duration.seconds(10);
+const ingestSlots = makeFairBudget({ perHolder: 1, total: 16 });
 
-/** Every download slot this workspace could use is taken. */
+/** Other files that are still arriving take up all the room this workspace could use. */
 export class MediaIngestBusyError extends Schema.TaggedError<
   MediaIngestBusyError,
   { readonly brand: unique symbol }
 >()("MediaIngestBusyError", {}) {}
 
-const isIngestBusy = Schema.is(MediaIngestBusyError);
-
-const claimIngestSlot = (workspaceId: string): Effect.Effect<void, MediaIngestBusyError> =>
-  Effect.suspend(() => {
-    if (
-      ingestingWorkspaces.size >= MAX_CONCURRENT_INGESTS ||
-      ingestingWorkspaces.has(workspaceId)
-    ) {
-      return Effect.fail(new MediaIngestBusyError());
-    }
-    ingestingWorkspaces.add(workspaceId);
-
-    return Effect.void;
-  });
-
 /**
- * Bounds how many files are held in memory while they arrive, before they are stored. A
- * workspace has one at a time, so it can't keep the others waiting, and gives up after a few seconds.
+ * Bounds how many bytes of files are held in memory while they arrive, before they are stored.
+ * `holder` comes from `getShareHolder`: it has one file at a time, so it can't keep the others
+ * waiting, and gives up after a few seconds.
  */
 export const withIngestSlot = <A, E, R>(
-  workspaceId: string,
+  holder: string,
   ingest: Effect.Effect<A, E, R>,
+  maxBytes = MAX_INGEST_BYTES,
 ): Effect.Effect<A, E | MediaIngestBusyError, R> =>
-  Effect.acquireUseRelease(
-    claimIngestSlot(workspaceId),
-    () => ingest,
-    () => Effect.sync(() => ingestingWorkspaces.delete(workspaceId)),
-  ).pipe(Effect.retry({ schedule: INGEST_SLOT_WAIT, while: isIngestBusy }));
+  startWithin({
+    onLate: Effect.failSync(() => new MediaIngestBusyError()),
+    queue: (use) =>
+      use.pipe(
+        mediaMemory.withShare(`ingest:${holder}`, maxBytes),
+        ingestSlots.withShare(holder, 1),
+      ),
+    use: ingest,
+    wait: INGEST_WAIT,
+  });
 
 export class MediaIngestError extends Schema.TaggedError<
   MediaIngestError,
@@ -102,6 +92,10 @@ export const detectMediaType = (bytes: Uint8Array): MediaType | null => {
 
 const familyOf = (mimeType: string): string => mimeType.split("/")[0] ?? "";
 
+/** The largest file of this type that can be added by URL. */
+export const maxIngestBytes = (mimeType: string): number =>
+  familyOf(mimeType) === "image" ? MAX_IMAGE_BYTES : MAX_INGEST_BYTES;
+
 /**
  * Downloads a file added by URL once, through the guarded outbound client, and answers its bytes
  * with the type they really have.
@@ -115,8 +109,7 @@ export const downloadMedia = (input: {
   MediaIngestError
 > =>
   Effect.gen(function* () {
-    const maxBytes =
-      familyOf(input.expectedMimeType) === "image" ? MAX_IMAGE_BYTES : MAX_INGEST_BYTES;
+    const maxBytes = maxIngestBytes(input.expectedMimeType);
     const failed = (reason: string) => new MediaIngestError({ reason });
     const request = HttpClientRequest.get(input.sourceUrl);
     const response = yield* tracedByHost(

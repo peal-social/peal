@@ -184,7 +184,7 @@ export interface TokenHealthRunSummary {
 
 type RefreshAttemptOutcome =
   | { readonly kind: "disconnected_purged" }
-  | { readonly expiresAtMs: number; readonly kind: "failed" }
+  | { readonly expiresAtMs: number; readonly isTemporary?: boolean; readonly kind: "failed" }
   | { readonly kind: "healthy_skip" }
   | { readonly expiresAtMs: number; readonly kind: "not_attempted" }
   | { readonly kind: "refreshed" };
@@ -396,9 +396,13 @@ const handleFailedTokenRefresh = (input: {
       return failGuard.outcome;
     }
 
+    const expiresAtMs = input.effectiveExpiresAtMs;
+    if (input.code === "unavailable") {
+      return { expiresAtMs, isTemporary: true, kind: "failed" };
+    }
     const kind =
       input.code === "http_error" || input.code === "invalid_response" ? "failed" : "not_attempted";
-    return { expiresAtMs: input.effectiveExpiresAtMs, kind };
+    return { expiresAtMs, kind };
   });
 
 const executeUninterruptibleTokenRotation = <T extends RotatedTokenPayload, R>(input: {
@@ -788,6 +792,57 @@ const attemptSocialTokenRefresh = (
     }
 
     return { kind: "refreshed" };
+  });
+
+/**
+ * Renews an account's login now, because a post needs it before the next scan. `refused` means that
+ * the login can't be renewed. `unavailable` means that nobody knows yet.
+ */
+export const renewSocialLogin = (input: {
+  readonly accountRefId: string;
+  readonly headers: Readonly<Record<string, string>>;
+  /** A login that lasts longer than this is left as it is. */
+  readonly neededForMs: number;
+}): Effect.Effect<
+  "refused" | "renewed" | "unavailable",
+  never,
+  OperationalStore | ServerConfig | TokenVault | PublicHttp | typeof PealApi.Client.Identifier
+> =>
+  Effect.gen(function* () {
+    const store = yield* OperationalStore;
+    const maybeSql = yield* Effect.serviceOption(SqlClient);
+    const outcome = yield* withSerializedAccountRefreshLock<
+      RefreshAttemptOutcome | null,
+      OperationalStore | ServerConfig | TokenVault | PublicHttp | typeof PealApi.Client.Identifier
+    >(
+      input.accountRefId,
+      maybeSql,
+      null,
+      Effect.gen(function* () {
+        const row = yield* getCurrentEncryptedRow(store, input.accountRefId);
+        if (row === null || row.accountKind !== "social" || !isSocialPlatform(row.platform)) {
+          return null;
+        }
+        const nowMs = yield* Clock.currentTimeMillis;
+
+        return yield* attemptSocialTokenRefresh(
+          row,
+          row,
+          row.platform,
+          nowMs,
+          input.neededForMs,
+          input.headers,
+        );
+      }),
+    );
+    if (outcome?.kind === "refreshed") {
+      return "renewed";
+    }
+
+    return outcome?.kind === "not_attempted" ||
+      (outcome?.kind === "failed" && outcome.isTemporary !== true)
+      ? "refused"
+      : "unavailable";
   });
 
 /** `independent` covers the Bluesky accounts on servers Bluesky does not run, `platforms` the rest. */

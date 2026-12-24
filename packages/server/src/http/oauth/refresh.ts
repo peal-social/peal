@@ -39,6 +39,8 @@ export class OAuthTokenRefreshError extends Schema.TaggedError<
     "http_error",
     "invalid_response",
     "no_refresh_token",
+    // The network gave no usable answer, so the refresh token may still be good.
+    "unavailable",
     "unconfigured_credentials",
   ]),
   reason: Schema.String,
@@ -137,7 +139,7 @@ const executeTokenRefreshRequest = (
       Effect.mapError(
         (err) =>
           new OAuthTokenRefreshError({
-            code: "http_error",
+            code: err._tag === "SsrfBlockedError" ? "http_error" : "unavailable",
             reason: `OAuth token refresh request failed for "${providerLabel}" (${err._tag})`,
           }),
       ),
@@ -145,7 +147,7 @@ const executeTokenRefreshRequest = (
 
     if (response.status < 200 || response.status >= 300) {
       return yield* new OAuthTokenRefreshError({
-        code: "http_error",
+        code: response.status === 429 || response.status >= 500 ? "unavailable" : "http_error",
         reason: `OAuth token refresh for "${providerLabel}" failed with HTTP ${String(response.status)}`,
       });
     }

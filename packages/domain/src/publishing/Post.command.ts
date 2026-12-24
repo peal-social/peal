@@ -313,10 +313,17 @@ export class StartPostPublishing extends Domain.Command("StartPostPublishing", {
   events: [PostPublishingStarted],
   input: {
     postId: PostId,
+    /** The post as Peal's own worker read it. Refused when it has changed since. */
+    read: Schema.optionalKey(
+      Schema.Struct({
+        revision: PostRevision,
+        scheduledAt: Schema.NullOr(Schema.DateTimeUtc),
+      }),
+    ),
     workspaceId: WorkspaceId,
   },
   middleware: [Session],
-  rejects: [Forbidden, HumanSessionRequired, PostNotFound, PostCannotSchedule],
+  rejects: [Forbidden, HumanSessionRequired, PostNotFound, PostCannotSchedule, PostContentChanged],
 }) {}
 
 /** Some posts live on servers anyone can run, and every outcome stays in the post's history. */

@@ -6,7 +6,9 @@ import {
   RecordTargetOutcome,
   SchedulePost,
   StartPostPublishing,
+  UpdatePost,
 } from "@peal/domain";
+import type { SocialAccountId } from "@peal/shared/Ids";
 import { PostId, PostTargetId, WorkspaceId } from "@peal/shared/Ids";
 import { TimeZone } from "@peal/shared/TimeZone";
 import { RuntimeContext } from "alchemy/RuntimeContext";
@@ -16,6 +18,7 @@ import * as Effect from "effect/Effect";
 import * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import * as TestClock from "effect/testing/TestClock";
 import { AuthService } from "../src/auth/AuthService.ts";
 import type { OperationalStoreShape, ScheduledJobRecord } from "../src/db/OperationalStore.ts";
 import {
@@ -28,6 +31,7 @@ import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
 import { publishJobId } from "../src/workers/JobIds.ts";
 import { PublishDispatcherLive, runPostDispatchOnce } from "../src/workers/PostDispatchWorker.ts";
 import {
+  decodeRequestBody,
   jsonReply,
   makeConnectionHarness,
   scheduleDueXPost,
@@ -262,6 +266,104 @@ describe("a post scheduled again while its last job still runs", () => {
       }).pipe(Effect.provide(server.sharedLayer));
     }).pipe(Effect.scoped),
   );
+});
+
+/** Runs `change` once, after the worker has read the post and before it starts publishing it. */
+const makeChangingServer = Effect.gen(function* () {
+  const sentTexts: string[] = [];
+  const change = { run: Effect.void as Effect.Effect<unknown> };
+  const { runtime, sharedLayer } = yield* makeConnectionHarness({
+    config: { billingEnabled: false, ...xConfig },
+    onOutbound: (request) => {
+      if (new URL(request.url).pathname !== "/2/tweets") {
+        return jsonReply({});
+      }
+      sentTexts.push(decodeRequestBody(request));
+
+      return jsonReply({ data: { id: "1", text: "x" } });
+    },
+    wrapStore: (base) => ({
+      ...base,
+      getByoXApp: (id) =>
+        Effect.suspend(() => {
+          const { run } = change;
+          change.run = Effect.void;
+
+          return Effect.andThen(run, base.getByoXApp(id));
+        }),
+    }),
+  });
+
+  return { change, drain: runtime.control.drain, sentTexts, sharedLayer };
+});
+
+const editPost = (text: string, socialAccountId: SocialAccountId) =>
+  Effect.flatMap(PealApi.Client, (peal) =>
+    peal.UpdatePost(
+      new UpdatePost({
+        parts: [{ mediaIds: [], text }],
+        postId,
+        targets: [{ options: { platform: "x" }, platform: "x", socialAccountId, targetId }],
+        workspaceId,
+      }),
+      { headers },
+    ),
+  );
+
+describe("a post changed between the moment its job reads it and the start of publishing", () => {
+  for (const { edited, inMs, label } of [
+    { edited: true, inMs: HOUR_MS, label: "edited and moved" },
+    { edited: false, inMs: HOUR_MS, label: "moved" },
+    { edited: true, inMs: -1000, label: "edited and still due" },
+  ]) {
+    it.effect(`goes out as it is now, at its new time, when it was ${label}`, () =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(1_800_000_000_000);
+        const server = yield* makeChangingServer;
+        yield* Effect.gen(function* () {
+          yield* seedConnectionWorkspace({ prefix: "resched", tier: "pro", workspaceId });
+          const socialAccountId = yield* seedXAccount({
+            accountId: "soc_resched",
+            expiresInMs: 24 * HOUR_MS,
+            oauthClientId: "x_peal_client",
+            prefix: "resched",
+            workspaceId,
+          });
+          yield* scheduleDueXPost({
+            postId,
+            prefix: "resched",
+            socialAccountId,
+            text: "OLD text",
+            workspaceId,
+          });
+          yield* server.drain;
+          const context = yield* Effect.context<typeof PealApi.Client.Identifier>();
+          server.change.run = Effect.gen(function* () {
+            if (edited) {
+              yield* editPost("NEW text", socialAccountId);
+            }
+            yield* scheduleAgain(inMs);
+            yield* server.drain;
+          }).pipe(Effect.provide(context), Effect.orDie);
+
+          yield* runPostDispatchOnce();
+          yield* server.drain;
+          expect(server.sentTexts.join()).not.toContain("OLD text");
+          if (inMs > 0) {
+            expect(server.sentTexts).toEqual([]);
+            yield* expectPost("scheduled");
+          }
+
+          yield* TestClock.adjust("2 hours");
+          yield* runPostDispatchOnce();
+          yield* server.drain;
+          expect(server.sentTexts).toHaveLength(1);
+          expect(server.sentTexts[0]).toContain(edited ? "NEW text" : "OLD text");
+          yield* expectPost("published");
+        }).pipe(Effect.provide(server.sharedLayer));
+      }).pipe(Effect.scoped),
+    );
+  }
 });
 
 const TestRuntimeContext = Layer.succeed(RuntimeContext, {

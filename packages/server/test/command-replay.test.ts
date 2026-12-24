@@ -496,7 +496,7 @@ describe("resending a command id", () => {
       ).toBe(200);
 
       const asset = yield* server.store.getMediaAsset(ws, "med_1");
-      expect(asset?.byteSize).toBe(120);
+      expect(asset?.byteSize).toBe(100);
     }).pipe(Effect.scoped),
   );
 });

@@ -456,8 +456,8 @@ describe("DB regressions: complete workspace erasure, BIGINT ad money columns, a
           const inTxDeletes = txSlice
             .slice(beginIdx + 1, commitIdx)
             .filter((q) => q.sql.startsWith("DELETE FROM "));
-          // 27 tables of workspace data, and the bookkeeping of how far their sync got.
-          expect(inTxDeletes).toHaveLength(28);
+          // 27 tables of workspace data, and the bookkeeping of its sync and its turns.
+          expect(inTxDeletes).toHaveLength(29);
 
           for (const table of PLATFORM_TABLES) {
             const match = inTxDeletes.find((q) =>

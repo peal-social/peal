@@ -283,6 +283,8 @@ export const makeMediaServer = (input: {
 
 /** A workspace with one owner session and one API key holding exactly `scopes`. */
 export const seedWorkspaceWithKey = (input: {
+  /** The owner's id, for a person with several workspaces. */
+  readonly owner?: string;
   readonly scopes: readonly ApiScope[];
   readonly workspaceId: string;
 }) =>
@@ -290,7 +292,7 @@ export const seedWorkspaceWithKey = (input: {
     const auth = yield* AuthService;
     const peal = yield* PealApi.Client;
     const wsId = WorkspaceId.make(input.workspaceId);
-    const ownerId = UserId.make(`usr_${input.workspaceId}`);
+    const ownerId = UserId.make(input.owner ?? `usr_${input.workspaceId}`);
     const email = "owner@peal.example";
     const personToken = `tok_person_${input.workspaceId}`;
     const ownerToken = `tok_owner_${input.workspaceId}`;

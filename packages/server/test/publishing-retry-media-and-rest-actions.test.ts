@@ -58,6 +58,7 @@ import { syncDomainCommandPayload } from "../src/http/DomainSync.ts";
 import { PealServerRoutes } from "../src/http/PealHttpServer.ts";
 import { MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
 import { MediaStorageMemory, resolveMediaPublicUrl } from "../src/media/MediaStorage.ts";
+import { PublicHttpFake } from "../src/outbound/PublicHttp.ts";
 import { makeAdExecutorMemory, makePealRuntimeInMemory } from "../src/runtime/PealRuntime.ts";
 import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { publishJobId } from "../src/workers/JobIds.ts";
@@ -167,6 +168,7 @@ const makeHarness = (options?: {
   const platformStoreLayer = Layer.effect(PlatformStore, makeMemoryPlatformStore);
 
   const core = Layer.mergeAll(
+    PublicHttpFake(() => ({ body: "{}", status: 200 })),
     AuthServiceMemory,
     storeLayer,
     platformStoreLayer,
@@ -883,8 +885,9 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
             { headers: ownerHeaders },
           );
 
+          // The size from the start of the upload stands, because publishing sets memory aside by it.
           const afterReady = yield* store.getMediaAsset(wsId, mediaId);
-          expect(afterReady?.byteSize).toBe(4120);
+          expect(afterReady?.byteSize).toBe(4096);
           expect(afterReady?.publicUrl).toBe(`https://cdn.peal.example/${storageKey}`);
 
           // Pre-registered local URL is preserved across ReserveMediaUpload sync
@@ -1042,7 +1045,7 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
           expect(summary.publishedTargets).toBe(1);
           expect(harness.calls).toHaveLength(1);
           expect(harness.calls[0]?.media).toHaveLength(1);
-          expect(harness.calls[0]?.media[0]?.byteSize).toBe(4120);
+          expect(harness.calls[0]?.media[0]?.byteSize).toBe(4096);
           expect(harness.calls[0]?.media[0]?.url).toBe(`https://cdn.peal.example/${storageKey}`);
         }).pipe(Effect.provide(harness.fullLayer));
       },

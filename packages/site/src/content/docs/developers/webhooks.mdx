@@ -142,7 +142,7 @@ Peal follows the [Standard Webhooks](https://www.standardwebhooks.com) spec, so 
 
 ## Answer quickly
 
-Return any `2xx` status as soon as you've saved the event, then do the slow work afterward.
+Return any `2xx` status as soon as you've saved the event, then do the slow work afterward. Peal sends up to four of a workspace's events at the same time and waits up to 15 seconds for each answer, so slow answers delay your next events. The Free workspaces one person created share these four.
 
 The same event can arrive more than once. Keep the `webhook-id` of the ones you've handled and skip repeats.
 

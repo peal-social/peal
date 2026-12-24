@@ -586,6 +586,26 @@ export const OperationalStorePostgres: Layer.Layer<
       )`;
     };
 
+    /** Who a workspace shares its part of the job slots with, as `getShareHolder` describes. */
+    const shareHolderOf = (workspaceId: Fragment) => sql`COALESCE(
+      (
+        SELECT 'user:' || f.user_id
+        FROM peal_workspace_billing b
+        INNER JOIN peal_workspace_memberships f
+          ON f.workspace_id = b.workspace_id AND f.role = 'owner'
+        WHERE b.workspace_id = ${workspaceId} AND b.billing_enabled AND b.tier = 'free'
+        ORDER BY f.created_at ASC, f.user_id ASC
+        LIMIT 1
+      ),
+      ${workspaceId}
+    )`;
+
+    const getShareHolderQuery = SqlSchema.findOneOption({
+      Request: Schema.String,
+      Result: Schema.Struct({ holder: Schema.String }),
+      execute: (workspaceId) => sql`SELECT ${shareHolderOf(sql`${workspaceId}::text`)} AS holder`,
+    });
+
     const resolveApiKeyAuthContextQuery = SqlSchema.findOneOption({
       Request: Schema.String,
       Result: ApiKeyAuthContextRowSchema,
@@ -692,6 +712,31 @@ export const OperationalStorePostgres: Layer.Layer<
             WHERE kind = ${req.kind} AND status = 'running' AND lease_expires_at > now()
             GROUP BY workspace_id
           ),
+          recent AS (
+            SELECT workspace_id, served_at
+            FROM peal_job_turns
+            WHERE kind = ${req.kind} AND served_at > now() - interval '1 hour'
+          ),
+          holders AS MATERIALIZED (
+            SELECT active.workspace_id, ${shareHolderOf(sql`active.workspace_id`)} AS holder
+            FROM (
+              SELECT job.workspace_id
+              FROM peal_scheduled_jobs job
+              WHERE job.kind = ${req.kind} AND ${isDueJob}
+              UNION SELECT workspace_id FROM running
+              UNION SELECT workspace_id FROM recent
+            ) active
+          ),
+          holder_turns AS (
+            SELECT
+              holders.holder,
+              COALESCE(SUM(running.jobs), 0) AS running_jobs,
+              MAX(recent.served_at) AS served_at
+            FROM holders
+            LEFT JOIN running ON running.workspace_id = holders.workspace_id
+            LEFT JOIN recent ON recent.workspace_id = holders.workspace_id
+            GROUP BY holders.holder
+          ),
           independent AS (
             SELECT DISTINCT workspace_id
             FROM peal_oauth_tokens
@@ -701,12 +746,14 @@ export const OperationalStorePostgres: Layer.Layer<
           turns AS (
             SELECT
               job.id,
-              job.run_at,
+              GREATEST(job.run_at, job.created_at) AS due_since,
+              holder_turns.served_at,
               independent.workspace_id IS NOT NULL AS is_independent,
-              COALESCE(running.jobs, 0)
-                + ROW_NUMBER() OVER (PARTITION BY job.workspace_id ORDER BY job.run_at, job.id) AS turn
+              holder_turns.running_jobs
+                + ROW_NUMBER() OVER (PARTITION BY holders.holder ORDER BY job.run_at, job.id) AS turn
             FROM peal_scheduled_jobs job
-            LEFT JOIN running ON running.workspace_id = job.workspace_id
+            JOIN holders ON holders.workspace_id = job.workspace_id
+            JOIN holder_turns ON holder_turns.holder = holders.holder
             LEFT JOIN independent ON independent.workspace_id = job.workspace_id
             WHERE job.kind = ${req.kind} AND ${isDueJob}
           ),
@@ -714,13 +761,18 @@ export const OperationalStorePostgres: Layer.Layer<
             SELECT
               id,
               turn,
+              served_at,
+              due_since,
               is_independent,
-              ROW_NUMBER() OVER (PARTITION BY is_independent ORDER BY turn, run_at, id) AS place
+              ROW_NUMBER() OVER (
+                PARTITION BY is_independent
+                ORDER BY turn, served_at NULLS FIRST, due_since, id
+              ) AS place
             FROM turns
             WHERE turn <= ${req.perWorkspace}
           ),
           picked AS (
-            SELECT job.id
+            SELECT job.id, job.workspace_id
             FROM peal_scheduled_jobs job
             JOIN shared ON shared.id = job.id
             WHERE ${isDueJob}
@@ -732,9 +784,14 @@ export const OperationalStorePostgres: Layer.Layer<
                   JOIN independent ON independent.workspace_id = running.workspace_id
                 ) <= ${req.independentServers}
               )
-            ORDER BY shared.turn, job.run_at, job.id
+            ORDER BY shared.turn, shared.served_at NULLS FIRST, shared.due_since, job.id
             LIMIT ${req.limit}
             FOR UPDATE OF job SKIP LOCKED
+          ),
+          served AS (
+            INSERT INTO peal_job_turns (kind, workspace_id, served_at)
+            SELECT DISTINCT ${req.kind}, workspace_id, now() FROM picked ORDER BY workspace_id
+            ON CONFLICT (kind, workspace_id) DO UPDATE SET served_at = excluded.served_at
           )
           UPDATE peal_scheduled_jobs job
           SET
@@ -1825,6 +1882,8 @@ export const OperationalStorePostgres: Layer.Layer<
                 `;
               }
 
+              // Compiling this query takes far longer than running it, even with a long queue.
+              yield* sql`SET LOCAL jit = off`;
               const rows = yield* claimDueJobsQuery({
                 independentServers,
                 kind,
@@ -1837,6 +1896,14 @@ export const OperationalStorePostgres: Layer.Layer<
             }),
           );
         }).pipe(Effect.mapError(mapSqlError)),
+
+      getShareHolder: (workspaceId) =>
+        getShareHolderQuery(workspaceId).pipe(
+          Effect.mapBoth({
+            onFailure: mapSqlError,
+            onSuccess: Option.match({ onNone: () => workspaceId, onSome: ({ holder }) => holder }),
+          }),
+        ),
 
       renewJobLease: (workspaceId, jobId, expectedAttempts, leaseMs = DEFAULT_JOB_LEASE_MS) =>
         sql`
@@ -2085,6 +2152,7 @@ export const OperationalStorePostgres: Layer.Layer<
               yield* sql`DELETE FROM peal_media_assets WHERE workspace_id = ${workspaceId}`;
               yield* sql`DELETE FROM peal_workspace_memberships WHERE workspace_id = ${workspaceId}`;
               yield* sql`DELETE FROM peal_domain_sync_marks WHERE workspace_id = ${workspaceId}`;
+              yield* sql`DELETE FROM peal_job_turns WHERE workspace_id = ${workspaceId}`;
               yield* deletePlatformWorkspaceTables(sql, workspaceId);
 
               return { purgedTables: 18 + PLATFORM_STORE_TABLE_COUNT };
@@ -2602,7 +2670,8 @@ export const OperationalStorePostgres: Layer.Layer<
         ),
 
       pruneOldScheduledJobs: (olderThanMs) =>
-        pruneOldScheduledJobsQuery(isoFromMs(olderThanMs)).pipe(
+        sql`DELETE FROM peal_job_turns WHERE served_at <= now() - interval '1 hour'`.pipe(
+          Effect.andThen(pruneOldScheduledJobsQuery(isoFromMs(olderThanMs))),
           Effect.mapBoth({
             onFailure: mapSqlError,
             onSuccess: (row) => (Option.isSome(row) ? row.value.deleted_count : 0),
@@ -2915,13 +2984,6 @@ export const OperationalStorePostgres: Layer.Layer<
             Schema.is(OperationalStoreError)(err) ? err : mapSqlError(err),
           ),
         ),
-
-      setMediaAssetByteSize: (workspaceId, mediaAssetId, byteSize) =>
-        sql`
-          UPDATE peal_media_assets
-          SET byte_size = ${byteSize}
-          WHERE workspace_id = ${workspaceId} AND media_asset_id = ${mediaAssetId}
-        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
 
       touchApiKeyLastUsed: (id) =>
         sql`UPDATE peal_api_keys SET last_used_at = now() WHERE id = ${id}`.pipe(

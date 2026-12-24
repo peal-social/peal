@@ -29,9 +29,9 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
-import * as Queue from "effect/Queue";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import { MAX_SOCIAL_MEDIA_BYTES, ReservedMediaBytes } from "../adapters/social/MediaFetch.ts";
 import type { SocialAdapterErrorKind } from "../adapters/social/SocialAdapter.ts";
 import { SocialAdapterRegistry } from "../adapters/social/SocialAdapter.ts";
 import { AuthService } from "../auth/AuthService.ts";
@@ -49,9 +49,12 @@ import { DEFAULT_JOB_LEASE_MS } from "../db/OperationalStoreTypes.ts";
 import { canPostFirstComment, isXTokenBilledToServer } from "../http/oauth/descriptors.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { takeOwnerMail } from "../mail/UserMail.ts";
+import { mediaMemory } from "../media/MediaMemory.ts";
 import { MediaStorage, resolveMediaDeliveryUrl } from "../media/MediaStorage.ts";
+import type { PublicHttp } from "../outbound/PublicHttp.ts";
 import { isIndependentBlueskyServer } from "../shared/BlueskyServers.ts";
 import { compositeKey } from "../shared/CompositeKey.ts";
+import { startWithin } from "../shared/FairBudget.ts";
 import type { JobId } from "./JobIds.ts";
 import {
   enqueueJobOnce,
@@ -60,6 +63,8 @@ import {
   publishJobId,
   webhookJobId,
 } from "./JobIds.ts";
+import { runInSlots } from "./JobSlots.ts";
+import { renewSocialLogin } from "./TokenHealthWorker.ts";
 import { WEBHOOK_MAX_ATTEMPTS, WebhookDeliveryPayloadSchema } from "./WebhookDeliveryWorker.ts";
 import { enqueueWorkspaceWebhookEvent } from "./WebhookEmitter.ts";
 import {
@@ -1201,6 +1206,9 @@ const settleExpiredFinalAttemptTarget = (input: {
     });
   });
 
+/** Kept as the last error of a job that was put back only because its turn was over. */
+const TURN_OVER_REASON = "The rest of the post's accounts are next";
+
 const settleExpiredFinalAttemptJobs = (input: {
   readonly expiredJobs: readonly {
     readonly attempts: number;
@@ -1310,7 +1318,8 @@ const settleExpiredFinalAttemptJobs = (input: {
           targetSpecs,
           (spec) =>
             settleExpiredFinalAttemptTarget({
-              expiredJobLastError: expiredJob.lastError,
+              expiredJobLastError:
+                expiredJob.lastError === TURN_OVER_REASON ? null : expiredJob.lastError,
               headers: input.headers,
               mediaLookup,
               peal: input.peal,
@@ -1396,26 +1405,17 @@ const resolvePayloadTarget = (
 
 /** The targets of a post as the workspace holds it, with an address for each media file. */
 const resolvePostTargets = (input: {
+  readonly isDone: (targetId: string) => boolean;
   readonly maybeConfig: Option.Option<ServerConfig["Service"]>;
   readonly maybeMediaStorage: Option.Option<MediaStorage["Service"]>;
   readonly postSummary: typeof PostSummary.Type | undefined;
-  readonly settledTargetStatuses: ReadonlyMap<string, string>;
   readonly store: OperationalStore["Service"];
   readonly workspaceId: string;
 }): Effect.Effect<readonly ResolvedPublishTarget[]> =>
   Effect.gen(function* () {
-    const {
-      maybeConfig,
-      maybeMediaStorage,
-      postSummary,
-      settledTargetStatuses,
-      store,
-      workspaceId,
-    } = input;
+    const { isDone, maybeConfig, maybeMediaStorage, postSummary, store, workspaceId } = input;
     const targetSpecs = postSummary?.targets ?? [];
-    const activeTargetSpecs = targetSpecs.filter(
-      (spec) => !isSettledSkipStatus(settledTargetStatuses.get(spec.targetId)),
-    );
+    const activeTargetSpecs = targetSpecs.filter((spec) => !isDone(spec.targetId));
     // Deduplicate and pre-resolve all unique media asset IDs once per post in parallel
     // instead of re-fetching and re-presigning the same media asset per target platform.
     const uniqueMediaIds = collectUniqueTargetMediaIds(activeTargetSpecs, postSummary?.parts);
@@ -1472,7 +1472,7 @@ const resolvePostTargets = (input: {
         spec,
         postSummary,
       );
-      const skipMediaCheck = isSettledSkipStatus(settledTargetStatuses.get(spec.targetId));
+      const skipMediaCheck = isDone(spec.targetId);
       const attachmentResolution = resolveTargetMediaAttachments(
         effectiveParts,
         mediaOutcomesById,
@@ -1593,14 +1593,26 @@ const startPublishing = (input: {
   readonly parsed: PublishJobPayload;
   readonly peal: typeof PealApi.Client.Service;
   readonly postSummary: typeof PostSummary.Type | undefined;
+  readonly retryOrFailJob: (
+    job: ScheduledJobRecord,
+    reason: string,
+    warning: string,
+  ) => Effect.Effect<void>;
   readonly store: OperationalStore["Service"];
 }): Effect.Effect<boolean> =>
   Effect.gen(function* () {
     const { headers, job, parsed, peal, postSummary, store } = input;
+    // An earlier turn of this job started the post, even when the list of posts doesn't say so yet.
+    if (job.lastError === TURN_OVER_REASON) {
+      return true;
+    }
     const startResult = yield* peal
       .StartPostPublishing(
         new StartPostPublishing({
           postId: PostId.make(parsed.postId),
+          ...(postSummary !== undefined && parsed.targets === undefined
+            ? { read: { revision: postSummary.revision, scheduledAt: postSummary.scheduledAt } }
+            : {}),
           workspaceId: WorkspaceId.make(parsed.workspaceId),
         }),
         { headers },
@@ -1610,6 +1622,14 @@ const startPublishing = (input: {
     if (Result.isFailure(startResult)) {
       // Respect domain rejections such as YouTube human-approval requirement, edit-to-draft, or cancellation.
       const errTag = startResult.failure._tag;
+      if (errTag === "PostContentChanged") {
+        yield* input.retryOrFailJob(
+          job,
+          "The post changed while publishing was about to start",
+          "Failed to put back the publishPost job of a post that changed",
+        );
+        return false;
+      }
       if (errTag === "HumanSessionRequired") {
         yield* store
           .failJob(
@@ -1677,49 +1697,41 @@ const PUBLISH_SLOTS = 4;
  */
 const PUBLISH_JOB_SHARE: JobShare = { independentServers: 2, perWorkspace: 2 };
 
-/** How often free slots look for posts that became due while others are still running. */
-const REFILL_INTERVAL = "15 seconds";
+/**
+ * After this long, a post starts on no other account, and its job goes back in line for the rest. So
+ * a post that takes hours, such as a large video for many accounts, never keeps a slot from others.
+ */
+const PUBLISH_TURN = Duration.minutes(2);
+const EARLIER_FAILURE_REASON = "The post couldn't be published to some of its accounts";
 
-/** After this long, a post no longer starts on accounts whose server Bluesky doesn't run. */
+/** Time spent on servers Bluesky doesn't run, after which a post starts on no other such account. */
 const INDEPENDENT_SERVER_POST_BUDGET_MS = 10 * 60 * 1000;
 const SLOW_SERVER_REASON =
   "The server that hosts this Bluesky account was too slow, so Peal didn't send the post to it.";
 
-/**
- * Runs jobs until none is due and none is running, and gives a slot to the next job once free.
- * A job stays leased while it runs, because a post to many accounts can outlast one lease.
- */
-const runInSlots = <R>(input: {
-  readonly claim: (limit: number) => Effect.Effect<readonly ScheduledJobRecord[], never, R>;
-  readonly renewLease: (job: ScheduledJobRecord) => Effect.Effect<void>;
-  readonly run: (job: ScheduledJobRecord) => Effect.Effect<void, never, R>;
-}): Effect.Effect<void, never, R> =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const finished = yield* Queue.unbounded<true>();
-      let running = 0;
+/** A login that ends within this time is renewed before the post goes out. */
+const LOGIN_NEEDED_FOR_MS = 5 * 60 * 1000;
+const LOGIN_NOT_RENEWED_REASON =
+  "Peal couldn't renew this account's access because the network didn't answer. Schedule the post again.";
 
-      while (true) {
-        const free = PUBLISH_SLOTS - running;
-        const jobs = free > 0 ? yield* input.claim(free) : [];
-        for (const job of jobs) {
-          running += 1;
-          const keepLease = input
-            .renewLease(job)
-            .pipe(Effect.delay(DEFAULT_JOB_LEASE_MS / 5), Effect.forever);
-          yield* Effect.raceFirst(input.run(job), keepLease).pipe(
-            Effect.ensuring(Queue.offer(finished, true)),
-            Effect.forkScoped,
-          );
-        }
-        if (running === 0) {
-          return;
-        }
+/** Networks that get the file itself from Peal, and not only its address. */
+const FILE_UPLOAD_PLATFORMS: ReadonlySet<SocialPlatform> = new Set([
+  "bluesky",
+  "linkedin",
+  "tiktok",
+  "x",
+  "youtube",
+]);
 
-        const done = yield* Queue.take(finished).pipe(Effect.timeoutOption(REFILL_INTERVAL));
-        running -= Option.isSome(done) ? 1 : 0;
-      }
-    }),
+/** How much memory each file of a target gets while it goes out. One of unknown size gets the most. */
+const reservedMediaBytesOf = (target: ResolvedPublishTarget): ReadonlyMap<string, number> =>
+  new Map(
+    FILE_UPLOAD_PLATFORMS.has(target.platform)
+      ? target.media.map(
+          ({ byteSize = 0, url }) =>
+            [url, byteSize > 0 ? byteSize : MAX_SOCIAL_MEDIA_BYTES] as const,
+        )
+      : [],
   );
 
 /**
@@ -1739,6 +1751,8 @@ export const runPostDispatchOnce = (
   | TokenVault
   | SocialAdapterRegistry
   | AuthService
+  | PublicHttp
+  | ServerConfig
   | typeof PealApi.Client.Identifier
 > =>
   Effect.gen(function* () {
@@ -1757,6 +1771,14 @@ export const runPostDispatchOnce = (
     let publishedTargets = 0;
     let failedTargets = 0;
     let deduplicatedTargets = 0;
+    /** What this run knows of the earlier turns of each job that was put back. */
+    const earlierTurns = new Map<
+      string,
+      {
+        readonly independentServerMs: number;
+        readonly outcomes: ReadonlyMap<string, "failed" | "unconfirmed">;
+      }
+    >();
 
     const settleExpired = Effect.gen(function* () {
       const expiredJobs = yield* store
@@ -1968,19 +1990,8 @@ export const runPostDispatchOnce = (
 
     yield* runInSlots({
       claim: (limit) => Effect.andThen(settleExpired, claimJobs(limit)),
-      renewLease: (job) =>
-        store.renewJobLease(job.workspaceId, job.id, job.attempts).pipe(
-          catchAndWarnWorkerFailure({
-            entityId: job.id,
-            message: "Failed to renew the lease of a running publishPost job",
-            operation: "renew_job_lease",
-            worker: "post-dispatch",
-            workspaceId: job.workspaceId,
-          }),
-        ),
       run: (job) =>
         Effect.gen(function* () {
-          const startedMs = yield* Clock.currentTimeMillis;
           const parsed = yield* Schema.decodeEffect(PublishJobPayloadSchema)(job.payloadJson).pipe(
             orElseWarnWorkerFailure({
               entityId: job.id,
@@ -2016,7 +2027,20 @@ export const runPostDispatchOnce = (
             return;
           }
           const postSummary = loaded.value;
-          const settledTargetStatuses = extractSettledTargetStatuses(postSummary);
+          // The list of posts can be a moment behind the turn that just ended.
+          const earlier = earlierTurns.get(job.id);
+          earlierTurns.delete(job.id);
+          const settledTargetStatuses = new Map([
+            ...extractSettledTargetStatuses(postSummary),
+            ...(earlier?.outcomes ?? []),
+          ]);
+          // Starting a post makes its failed targets pending again, so one that failed since then did
+          // so in an earlier turn of this job.
+          const hasFailedEarlier = (targetId: string) =>
+            settledTargetStatuses.get(targetId) === "failed" &&
+            (postSummary?.status === "publishing" || earlier?.outcomes.has(targetId) === true);
+          const isDone = (targetId: string) =>
+            isSettledSkipStatus(settledTargetStatuses.get(targetId)) || hasFailedEarlier(targetId);
           if (yield* endSkippedJob(job, parsed, postSummary)) {
             return;
           }
@@ -2025,10 +2049,10 @@ export const runPostDispatchOnce = (
             parsed.targets !== undefined
               ? parsed.targets.map(resolvePayloadTarget)
               : yield* resolvePostTargets({
+                  isDone,
                   maybeConfig,
                   maybeMediaStorage,
                   postSummary,
-                  settledTargetStatuses,
                   store,
                   workspaceId: parsed.workspaceId,
                 });
@@ -2056,9 +2080,28 @@ export const runPostDispatchOnce = (
             workspaceId,
           });
 
-          if (!(yield* startPublishing({ headers, job, parsed, peal, postSummary, store }))) {
+          const hasStarted = yield* startPublishing({
+            headers,
+            job,
+            parsed,
+            peal,
+            postSummary,
+            retryOrFailJob,
+            store,
+          });
+          if (!hasStarted) {
             return;
           }
+          const holder = yield* store.getShareHolder(job.workspaceId).pipe(
+            orElseWarnWorkerFailure({
+              entityId: job.id,
+              fallback: () => job.workspaceId,
+              message: "Failed to load who shares the media memory of a publishPost job",
+              operation: "get_share_holder",
+              worker: "post-dispatch",
+              workspaceId: job.workspaceId,
+            }),
+          );
 
           interface DeferredTargetFailure {
             readonly countInSummary: boolean;
@@ -2076,25 +2119,52 @@ export const runPostDispatchOnce = (
           let leaveJobRunningForLeaseRecovery = false;
           const deferredFailures: DeferredTargetFailure[] = [];
 
+          const turnEndsMs = (yield* Clock.currentTimeMillis) + Duration.toMillis(PUBLISH_TURN);
+          let isTurnOver = false;
+          const endTurn = Effect.sync(() => {
+            isTurnOver = true;
+          });
+
+          /** Time with at least one target of this post on a server Bluesky doesn't run. */
+          const independentServers = {
+            sinceMs: 0,
+            spentMs: earlier?.independentServerMs ?? 0,
+            targets: 0,
+          };
+          const timeOnIndependentServers = Effect.map(
+            Clock.currentTimeMillis,
+            (nowMs) =>
+              independentServers.spentMs +
+              (independentServers.targets > 0 ? nowMs - independentServers.sinceMs : 0),
+          );
+          const countIndependentTarget = (change: -1 | 1) =>
+            Effect.gen(function* () {
+              independentServers.spentMs = yield* timeOnIndependentServers;
+              independentServers.sinceMs = yield* Clock.currentTimeMillis;
+              independentServers.targets += change;
+            });
+
           yield* Effect.forEach(
             resolvedTargets,
             (target) => {
+              // Skip targets that settled on an earlier attempt or turn before waiting for memory,
+              // touching fingerprint dedupe or calling the platform adapter.
+              if (isDone(target.targetId)) {
+                deduplicatedTargets += hasFailedEarlier(target.targetId) ? 0 : 1;
+
+                return Effect.void;
+              }
+
               let targetPublishPhase:
                 | "before_publish"
                 | "in_flight"
                 | "succeeded"
                 | "failed_known" = "before_publish";
 
-              return Effect.gen(function* () {
+              const reservedMediaBytes = reservedMediaBytesOf(target);
+              const publishTarget = Effect.gen(function* () {
                 const targetId = PostTargetId.make(target.targetId);
                 const socialAccountId = SocialAccountId.make(target.socialAccountId);
-
-                // Skip targets that already settled as published or unconfirmed on an earlier
-                // attempt before touching fingerprint dedupe or calling the platform adapter.
-                if (isSettledSkipStatus(settledTargetStatuses.get(target.targetId))) {
-                  deduplicatedTargets += 1;
-                  return;
-                }
 
                 // Never silently drop missing, unsupported, or unreadable media and publish text-only.
                 if (target.mediaValidationError !== undefined) {
@@ -2355,12 +2425,27 @@ export const runPostDispatchOnce = (
                     }),
                   );
 
-                const storedCredResult = yield* vault
+                const loadCredential = vault
                   .getSocialCredential(target.socialAccountId, {
                     platform: target.platform,
                     workspaceId: parsed.workspaceId,
                   })
                   .pipe(Effect.result);
+                const firstCredResult = yield* loadCredential;
+                const neededUntilMs = (yield* Clock.currentTimeMillis) + LOGIN_NEEDED_FOR_MS;
+                const hasLapsed =
+                  Result.isSuccess(firstCredResult) &&
+                  firstCredResult.success.paused !== true &&
+                  firstCredResult.success.expiresAtMs !== null &&
+                  firstCredResult.success.expiresAtMs <= neededUntilMs;
+                const renewal = hasLapsed
+                  ? yield* renewSocialLogin({
+                      accountRefId: target.socialAccountId,
+                      headers,
+                      neededForMs: LOGIN_NEEDED_FOR_MS,
+                    })
+                  : "notNeeded";
+                const storedCredResult = hasLapsed ? yield* loadCredential : firstCredResult;
 
                 if (Result.isFailure(storedCredResult)) {
                   const credError = storedCredResult.failure;
@@ -2453,6 +2538,34 @@ export const runPostDispatchOnce = (
                   return;
                 }
 
+                // The network couldn't be asked for a new token, which says nothing about the login.
+                const credentialNowMs = yield* Clock.currentTimeMillis;
+                if (
+                  renewal === "unavailable" &&
+                  storedCred.expiresAtMs !== null &&
+                  storedCred.expiresAtMs <= credentialNowMs
+                ) {
+                  yield* releasePublishLocks(
+                    "Failed to release publish fingerprint after a login couldn't be renewed",
+                  );
+                  if (job.attempts < job.maxAttempts) {
+                    hadTransientError = true;
+                    lastTransientReason = LOGIN_NOT_RENEWED_REASON;
+                    return;
+                  }
+                  deferredFailures.push({
+                    countInSummary: true,
+                    failureReason: LOGIN_NOT_RENEWED_REASON,
+                    platform: target.platform,
+                    postPreview: target.text,
+                    status: "failed",
+                    targetId,
+                    targetIdRaw: target.targetId,
+                    unconfirmed: false,
+                  });
+                  return;
+                }
+
                 // Close BYO X cost leak and fail closed on Cloud billing/BYO lookup failures:
                 // never publish an X target with an unverified or mismatched client on Cloud.
                 const xPrecheck = evaluateXPublishPrecheck({
@@ -2489,10 +2602,12 @@ export const runPostDispatchOnce = (
                   return;
                 }
 
-                const elapsedMs = (yield* Clock.currentTimeMillis) - startedMs;
+                const isOnIndependentServer = isIndependentBlueskyServer(
+                  storedCred.credentials.serviceUrl,
+                );
                 if (
-                  elapsedMs > INDEPENDENT_SERVER_POST_BUDGET_MS &&
-                  isIndependentBlueskyServer(storedCred.credentials.serviceUrl)
+                  isOnIndependentServer &&
+                  (yield* timeOnIndependentServers) > INDEPENDENT_SERVER_POST_BUDGET_MS
                 ) {
                   yield* releasePublishLocks(
                     "Failed to release publish fingerprint after a slow account server",
@@ -2627,7 +2742,7 @@ export const runPostDispatchOnce = (
                 };
 
                 targetPublishPhase = "in_flight";
-                const publishResult = yield* adapter
+                const publish = adapter
                   .publish({
                     ...(target.platform === "x" ? { blockXLinkPosts } : {}),
                     credentials: storedCred.credentials,
@@ -2651,7 +2766,17 @@ export const runPostDispatchOnce = (
                       ? { xLinkGuardrailApproved: target.xLinkGuardrailApproved }
                       : {}),
                   })
-                  .pipe(Effect.result);
+                  .pipe(
+                    Effect.provideService(ReservedMediaBytes, reservedMediaBytes),
+                    Effect.result,
+                  );
+                const publishResult = yield* isOnIndependentServer
+                  ? Effect.acquireUseRelease(
+                      countIndependentTarget(1),
+                      () => publish,
+                      () => countIndependentTarget(-1),
+                    )
+                  : publish;
 
                 if (Result.isSuccess(publishResult)) {
                   targetPublishPhase = "succeeded";
@@ -2878,11 +3003,39 @@ export const runPostDispatchOnce = (
                   workspaceId: parsed.workspaceId,
                 }),
               );
+              const mediaBytes = target.media.reduce(
+                (sum, { url }) => sum + (reservedMediaBytes.get(url) ?? 0),
+                0,
+              );
+
+              return Effect.flatMap(Clock.currentTimeMillis, (nowMs) => {
+                if (nowMs >= turnEndsMs) {
+                  return endTurn;
+                }
+
+                return mediaBytes === 0
+                  ? publishTarget
+                  : startWithin({
+                      onLate: endTurn,
+                      queue: mediaMemory.withShare(`publish:${holder}`, mediaBytes),
+                      use: publishTarget,
+                      wait: Duration.millis(turnEndsMs - nowMs),
+                    });
+              });
             },
             { concurrency: 4 },
           );
 
+          const putBack = (failures: readonly DeferredTargetFailure[]) =>
+            earlierTurns.set(job.id, {
+              independentServerMs: independentServers.spentMs,
+              outcomes: new Map([
+                ...(earlier?.outcomes ?? []),
+                ...failures.map(({ status, targetIdRaw }) => [targetIdRaw, status] as const),
+              ]),
+            });
           if (hadTransientError) {
+            putBack([]);
             // Defer non-published target failure settlement while sibling targets still have
             // retries remaining so a retrying target finishing first cannot prematurely settle the
             // aggregate to `partialFailure` and drop a recovered sibling's `RecordTargetOutcome`.
@@ -2907,7 +3060,11 @@ export const runPostDispatchOnce = (
               );
             retriedJobs += 1;
           } else {
-            let jobFailureReason: string | null = null;
+            let jobFailureReason = resolvedTargets.some(({ targetId }) =>
+              hasFailedEarlier(targetId),
+            )
+              ? EARLIER_FAILURE_REASON
+              : null;
             const recordedFailures: DeferredTargetFailure[] = [];
             yield* Effect.forEach(
               deferredFailures,
@@ -2955,7 +3112,22 @@ export const runPostDispatchOnce = (
               { concurrency: 4, discard: true },
             );
 
-            if (leaveJobRunningForLeaseRecovery) {
+            if (isTurnOver) {
+              // The other accounts still wait, so nothing is settled yet.
+              putBack(recordedFailures);
+              const nowMs = yield* Clock.currentTimeMillis;
+              yield* store
+                .restartJob(job.workspaceId, job.id, TURN_OVER_REASON, nowMs, job.attempts)
+                .pipe(
+                  catchAndWarnWorkerFailure({
+                    entityId: job.id,
+                    message: "Failed to put back a publishPost job whose turn was over",
+                    operation: "restart_job",
+                    worker: "post-dispatch",
+                    workspaceId: parsed.workspaceId,
+                  }),
+                );
+            } else if (leaveJobRunningForLeaseRecovery) {
               // Do NOT complete or fail the job: the post doesn't know the outcome of a target yet, so
               // leave the row `running` for expired-lease recovery, from the confirmed publish
               // fingerprint when that target was published.
@@ -3019,6 +3191,8 @@ export const runPostDispatchOnce = (
             workspaceId: job.workspaceId,
           }),
         ),
+      slots: PUBLISH_SLOTS,
+      worker: "post-dispatch",
     });
 
     return {

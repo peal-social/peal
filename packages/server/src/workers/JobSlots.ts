@@ -1,0 +1,69 @@
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
+import type { ScheduledJobRecord } from "../db/OperationalStore.ts";
+import { OperationalStore } from "../db/OperationalStore.ts";
+import { DEFAULT_JOB_LEASE_MS } from "../db/OperationalStoreTypes.ts";
+import type { PealWorkerName } from "./WorkerMetrics.ts";
+import { catchAndWarnWorkerFailure } from "./WorkerMetrics.ts";
+
+/** How often free slots look for jobs that became due while others are still running. */
+const REFILL_INTERVAL = "15 seconds";
+
+/**
+ * Runs jobs until none is due and none is running, and gives a slot to the next job once free.
+ * A job stays leased while it runs, because it can outlast one lease. Leases are renewed before each
+ * claim, so a process that was paused doesn't take over its own jobs.
+ */
+export const runInSlots = <R>(input: {
+  readonly claim: (limit: number) => Effect.Effect<readonly ScheduledJobRecord[], never, R>;
+  readonly run: (job: ScheduledJobRecord) => Effect.Effect<void, never, R>;
+  readonly slots: number;
+  readonly worker: PealWorkerName;
+}): Effect.Effect<void, never, OperationalStore | R> =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const store = yield* OperationalStore;
+      const finished = yield* Queue.unbounded<ScheduledJobRecord>();
+      const renewedAtMs = new Map<ScheduledJobRecord, number>();
+      const keepLeases = Effect.gen(function* () {
+        const nowMs = yield* Clock.currentTimeMillis;
+        for (const [job, renewedMs] of renewedAtMs) {
+          if (nowMs - renewedMs >= DEFAULT_JOB_LEASE_MS / 5) {
+            renewedAtMs.set(job, nowMs);
+            yield* store.renewJobLease(job.workspaceId, job.id, job.attempts).pipe(
+              catchAndWarnWorkerFailure({
+                entityId: job.id,
+                message: `Failed to renew the lease of a running ${job.kind} job`,
+                operation: "renew_job_lease",
+                worker: input.worker,
+                workspaceId: job.workspaceId,
+              }),
+            );
+          }
+        }
+      });
+
+      while (true) {
+        yield* keepLeases;
+        const free = input.slots - renewedAtMs.size;
+        const jobs = free > 0 ? yield* input.claim(free) : [];
+        const claimedAtMs = yield* Clock.currentTimeMillis;
+        for (const job of jobs) {
+          renewedAtMs.set(job, claimedAtMs);
+          yield* input
+            .run(job)
+            .pipe(Effect.ensuring(Queue.offer(finished, job)), Effect.forkScoped);
+        }
+        if (renewedAtMs.size === 0) {
+          return;
+        }
+
+        const ended = yield* Queue.takeAll(finished).pipe(Effect.timeoutOption(REFILL_INTERVAL));
+        for (const job of Option.getOrElse(ended, () => [])) {
+          renewedAtMs.delete(job);
+        }
+      }
+    }),
+  );
