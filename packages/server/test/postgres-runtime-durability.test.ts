@@ -55,6 +55,7 @@ import {
   DOMAIN_DELIVERY_RETENTION_MS,
   DOMAIN_RECEIPT_RETENTION_MS,
   DOMAIN_REWRITE_RETENTION_MS,
+  MaxCachedLength,
   prunePostgresDomainRetentionOnce,
 } from "../src/runtime/PostgresClusterRuntime.ts";
 import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
@@ -110,6 +111,36 @@ const ensureObjectRows = (
   }
 
   return map;
+};
+
+const KEY_CONDITION = /key (>=|<|>|=) \$(\d+)|starts_with\(key, \$(\d+)\)|"key" IN \(([^)]*)\)/gu;
+
+/** Whether `key` passes the conditions a statement of the domain runtime puts on it. */
+const matchesKeyConditions = (sqlText: string, params: FakeSqlParams, key: string): boolean => {
+  const param = (position: string | undefined): string =>
+    readParamString(params, Number(position) - 1);
+  const holds = (text: string): boolean =>
+    [...text.matchAll(KEY_CONDITION)].every(([, operator, bound, prefix, list]) => {
+      if (list !== undefined) {
+        return list.split(",").some((item) => param(item.trim().slice(1)) === key);
+      }
+      if (prefix !== undefined) {
+        return key.startsWith(param(prefix));
+      }
+      if (operator === "=") {
+        return key === param(bound);
+      }
+      if (operator === ">=") {
+        return key >= param(bound);
+      }
+
+      return operator === "<" ? key < param(bound) : key > param(bound);
+    });
+  const excluded = sqlText.split("AND NOT (")[1];
+
+  return excluded === undefined
+    ? holds(sqlText)
+    : excluded.split(" OR ").every((range) => !holds(range));
 };
 
 const makeDomainSqlLayer = (
@@ -171,14 +202,13 @@ const makeDomainSqlLayer = (
         return Array.from(matched, (object) => ({ object }));
       }
 
-      if (upper.startsWith("SELECT KEY, VALUE FROM ALCHEMY_DOMAIN_OBJECTS WHERE OBJECT =")) {
-        const objectName = readParamString(params, 0);
-        const kv = rows.get(objectName);
-        if (kv === undefined) {
-          return [];
-        }
+      if (
+        /^SELECT key(?:, value)? FROM alchemy_domain_objects WHERE \(?object =/u.test(normalized)
+      ) {
+        const kv = rows.get(readParamString(params, 0)) ?? new Map<string, StoredDomainRow>();
 
         return Array.from(kv.entries())
+          .filter(([key]) => matchesKeyConditions(normalized, params, key))
           .toSorted(([left], [right]) => compareStringsAsc(left, right))
           .map(([key, row]) => ({ key, value: row.value }));
       }
@@ -632,6 +662,44 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
     );
   });
 
+  it("D2b: gives up the objects used longest ago once they hold too much text together", async () => {
+    const countLoads = async (maxCachedLength?: number) => {
+      const fake = makeDomainSqlLayer(new Map());
+      const layer = buildPostgresRuntimeLayer(fake.layer, makePublishDispatcherMemory().layer).pipe(
+        Layer.provide(
+          maxCachedLength === undefined
+            ? Layer.empty
+            : Layer.succeed(MaxCachedLength, maxCachedLength),
+        ),
+      );
+      const loads = () => fake.executedSql.filter((text) => text.includes("AND NOT (")).length;
+
+      return Effect.runPromise(
+        Effect.gen(function* () {
+          yield* seedWorkspaceAndPost("post_cache");
+          const peal = yield* PealApi.Client;
+          const read = peal.WorkspaceMembers.get(TEST_WS, OWNER_HEADERS);
+          yield* waitUntil(() =>
+            read.pipe(
+              Effect.orDie,
+              Effect.map((view) => view !== null),
+            ),
+          );
+          yield* Effect.sleep(Duration.millis(300));
+          const before = loads();
+          const members = yield* read;
+          yield* read;
+
+          return { loaded: loads() - before, members: Object.keys(members?.members ?? {}) };
+        }).pipe(Effect.provide(layer), Effect.scoped),
+      );
+    };
+
+    // Kept in memory, the list is not read again. With no room at all, each read loads it.
+    expect(await countLoads()).toEqual({ loaded: 0, members: [TEST_OWNER] });
+    expect(await countLoads(1)).toEqual({ loaded: 2, members: [TEST_OWNER] });
+  });
+
   it("D3: scheduling a new alarm does not interrupt an already-firing external call on the same object", async () => {
     const rows: DomainRowStore = new Map();
     const firstCallStarted = Deferred.makeUnsafe<void>();
@@ -800,6 +868,8 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
           at: now,
           value: '{"at":1}',
         });
+        viewObj.set("entry:000000000001", { at: now - 1_000, value: '{"state":{}}' });
+        viewObj.set("in:000000000001", { at: now - 1_000, value: '{"delivery":{}}' });
         viewObj.set("revised:root_busy|src_busy", {
           at: now - DOMAIN_REWRITE_RETENTION_MS - 1_000,
           value: '{"at":1}',
@@ -816,7 +886,8 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
         expect(summary.deliveriesPruned).toBe(1);
         expect(summary.cancelledPruned).toBe(1);
         expect(summary.rewritesPruned).toBe(2);
-        expect(summary.totalPruned).toBe(6);
+        expect(summary.viewEntriesPruned).toBe(1);
+        expect(summary.totalPruned).toBe(7);
 
         expect(postObj.has("receipt:cmd_old")).toBe(false);
         expect(postObj.has("decided:dec_old")).toBe(false);
@@ -832,6 +903,8 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
         expect(snapshotObj.has("rw:prune_aged:youtube:2026-12-20T10")).toBe(true);
         expect(snapshotObj.has("rw:incomplete_old")).toBe(true);
         expect(activeRewriteObj.has("rw:blocked_old")).toBe(true);
+        expect(viewObj.has("entry:000000000001")).toBe(false);
+        expect(viewObj.has("in:000000000001")).toBe(true);
         expect(viewObj.has("revised:root_recent|src_recent")).toBe(true);
         expect(viewObj.has("revised:root_busy|src_busy")).toBe(true);
         // NULL-timestamp row was stamped with `now` rather than deleted prematurely.

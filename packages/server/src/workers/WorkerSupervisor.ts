@@ -244,6 +244,7 @@ export const runScheduledJobRetentionOnce = (
             receiptsPruned: 0,
             rewritesPruned: 0,
             totalPruned: 0,
+            viewEntriesPruned: 0,
           }),
           message: "Failed to prune expired Postgres domain dedupe rows",
           operation: "prune_postgres_domain_retention",

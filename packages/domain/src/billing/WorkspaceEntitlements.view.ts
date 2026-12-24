@@ -38,6 +38,7 @@ export class WorkspaceEntitlements extends Domain.View("WorkspaceEntitlements", 
     unlimitedWeeklyReviewLinks: (view) =>
       entitlementsFor(view.tier, view.billingEnabled).unlimitedWeeklyReviewLinks,
   },
+  events: [],
   evolve: {
     BillingAccountClosed: (view) => ({
       ...view,

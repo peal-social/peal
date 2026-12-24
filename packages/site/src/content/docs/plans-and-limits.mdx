@@ -5,6 +5,7 @@ sources:
   - packages/shared/src/Pricing.ts
   - packages/domain/src/billing/WorkspaceEntitlements.view.ts
   - packages/server/src/workers/AccountLimitsWorker.ts
+  - packages/domain/src/publishing/WorkspacePostsLimit.ts
 ---
 
 Prices are per workspace, per month, in US dollars, [before tax](/docs/guides/billing#tax-and-currency). Every plan includes unlimited teammates, client review links, the API, and the MCP server.
@@ -64,6 +65,12 @@ X charges for each post sent through its API, so paid plans include a monthly nu
 Each part of a thread counts as one post. The count resets on the first of the month, UTC.
 
 After that, X posts stop publishing until the month ends. Posts to other networks aren't affected. [X links and costs](/docs/guides/x-links-and-costs)
+
+## How many posts a workspace holds
+
+Peal doesn't limit how many posts you publish. The posts you still have open (drafts, scheduled posts, and posts that failed) can hold about 6 million characters together. That's around 3,000 posts of 2,000 characters. Text you write for single accounts counts too. Past that, you can't create or edit posts until you cancel or publish some.
+
+With finished posts included, the list goes up to about 8 million characters. To make room for new posts, Peal first drops the full text of the oldest published and cancelled ones and keeps their title, status, accounts, and first 140 characters. If that isn't enough, the oldest ones leave the list. Nothing changes on the networks.
 
 ## File sizes
 

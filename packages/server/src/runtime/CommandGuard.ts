@@ -2,9 +2,11 @@ import * as Domain from "@alchemy.run/domain";
 import type { Any as AnyAggregate, ClientImpl } from "@alchemy.run/domain/Aggregate";
 import { predict, targetOf } from "@alchemy.run/domain/Aggregate";
 import { Internals } from "@alchemy.run/domain/Model";
+import type { ViewStore } from "@alchemy.run/domain/Platform";
 import type { Actor } from "@peal/domain";
 import {
   ApproveAdChange,
+  CreatePost,
   CreateReviewBatch,
   CurrentActor,
   Forbidden,
@@ -13,13 +15,20 @@ import {
   InvalidReviewToken,
   IssuedShareLink,
   MemberAddress,
+  maxOpenPostsLength,
   NotSignedIn,
+  openPostsLength,
   Peal,
+  PostStatus,
   RecordReviewDecision,
   requireInteractiveHumanOwner,
   requireReviewAccess,
+  requireWorkspaceAccess,
   ReviewBatchState,
   RollbackAdChange,
+  UpdatePost,
+  WorkspacePosts,
+  WorkspacePostsFull,
   WorkspaceState,
 } from "@peal/domain";
 import * as Cause from "effect/Cause";
@@ -51,6 +60,12 @@ const isApproveAdChange = Schema.is(ApproveAdChange);
 const isRollbackAdChange = Schema.is(RollbackAdChange);
 const isRecordReviewDecision = Schema.is(RecordReviewDecision);
 const isReviewBatchState = Schema.is(ReviewBatchState);
+const isCreatePost = Schema.is(CreatePost);
+const isUpdatePost = Schema.is(UpdatePost);
+const isStoredPostList = Schema.is(
+  Schema.Struct({ posts: Schema.Record(Schema.String, Schema.Struct({ status: PostStatus })) }),
+);
+const encodePostContent = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 const encodeInput = Schema.encodeUnknownEffect(
   Schema.fromJsonString(
     Schema.toCodecJson(Schema.Union([ApproveAdChange, RecordReviewDecision, RollbackAdChange])),
@@ -149,6 +164,7 @@ const authorizeAgainstState = (
   });
 
 type ReadReviewBatch = ClientImpl["get"];
+type ReadWorkspacePosts = ViewStore["read"];
 
 /** A decision reads several aggregates, so its access rule is stated here. Unlisted ones are refused. */
 const authorizeDecision = (
@@ -261,10 +277,57 @@ const sendGuarded = (
   });
 };
 
-const guardClient = (readReviewBatch: ReadReviewBatch, client: ClientImpl): ClientImpl => ({
+/**
+ * Refuses more post content than `WorkspacePosts` can list. The list is read as it is stored, so it
+ * may miss the last changes; `fitWorkspacePosts` keeps it within its limit whatever gets through.
+ */
+const requireRoomForPost = (
+  readWorkspacePosts: ReadWorkspacePosts,
+  command: Command,
+): Effect.Effect<void, WorkspacePostsFull> =>
+  Effect.gen(function* () {
+    if (!isCreatePost(command) && !isUpdatePost(command)) {
+      return;
+    }
+
+    // Only someone who may write the post learns how full the workspace is.
+    const actor = yield* Effect.serviceOption(CurrentActor);
+    if (Option.isNone(actor)) {
+      return;
+    }
+    const access = yield* requireWorkspaceAccess(
+      command.workspaceId,
+      "workspace:write",
+      "workspace:write",
+    ).pipe(Effect.provideService(CurrentActor, actor.value), Effect.option);
+    if (Option.isNone(access)) {
+      return;
+    }
+
+    const { state } = yield* readWorkspacePosts(command.workspaceId);
+    if (!isStoredPostList(state)) {
+      return;
+    }
+
+    const { parts, targets, title } = command;
+    const added = yield* encodePostContent({ parts, targets, title }).pipe(Effect.orDie);
+    if (openPostsLength(state.posts, command.postId) + added.length > maxOpenPostsLength) {
+      return yield* new WorkspacePostsFull({
+        reason:
+          "The open posts of this workspace hold as much text as Peal can keep. Publish or cancel some of them, then try again.",
+      });
+    }
+  });
+
+const guardClient = (
+  readReviewBatch: ReadReviewBatch,
+  readWorkspacePosts: ReadWorkspacePosts,
+  client: ClientImpl,
+): ClientImpl => ({
   ...client,
   send: (command, options) =>
-    sendGuarded(readReviewBatch, client, command, options).pipe(
+    requireRoomForPost(readWorkspacePosts, command).pipe(
+      Effect.andThen(sendGuarded(readReviewBatch, client, command, options)),
       Effect.tap((receipt) => Effect.flatMap(AfterCommit, (afterCommit) => afterCommit(receipt))),
     ),
 });
@@ -281,12 +344,16 @@ export const CommandGuardLive: Layer.Layer<Internals, never, Internals> = Layer.
     const readReviewBatch: ReadReviewBatch = (id) =>
       internals.commands.get(CreateReviewBatch.tag)?.get(id) ??
       Effect.die("The model hosts no review batches");
+    const readWorkspacePosts: ReadWorkspacePosts = (workspaceId) =>
+      internals.views.get(WorkspacePosts.viewName)?.read(workspaceId) ??
+      Effect.die("The model hosts no list of posts");
 
     return {
       ...internals,
       commands: new Map(
         [...internals.commands].map(
-          ([tag, client]) => [tag, guardClient(readReviewBatch, client)] as const,
+          ([tag, client]) =>
+            [tag, guardClient(readReviewBatch, readWorkspacePosts, client)] as const,
         ),
       ),
     };

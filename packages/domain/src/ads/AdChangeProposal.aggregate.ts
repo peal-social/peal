@@ -203,22 +203,27 @@ export class AdChangeRollbackFailed extends Domain.Event("AdChangeRollbackFailed
   workspaceId: WorkspaceId,
 }) {}
 
+/** Longest text of a proposal, in UTF-16 code units. `WorkspaceAds` lists every proposal. */
+export const maxAdChangeTextLength = 5000;
+
+export const AdChangeTextInput = Schema.String.check(Schema.isMaxLength(maxAdChangeTextLength));
+
 export class ProposeAdChange extends Domain.Command("ProposeAdChange", {
   events: [AdChangeProposed],
   input: {
     adAccountId: AdAccountId,
     campaignId: NullableAdCampaignId,
-    currentValue: Schema.String,
+    currentValue: AdChangeTextInput,
     estimatedDailySpendDeltaCents: Schema.Int,
-    field: Schema.NonEmptyString,
+    field: AdChangeTextInput.check(Schema.isMinLength(1)),
     kind: AdChangeKind,
     linkedPostId: NullablePostId,
     network: AdNetwork,
     proposalId: AdChangeProposalId,
     proposedDailyBudgetCents: AdCents,
-    proposedValue: Schema.String,
-    rationale: Schema.NonEmptyString,
-    targetRef: Schema.NonEmptyString,
+    proposedValue: AdChangeTextInput,
+    rationale: AdChangeTextInput.check(Schema.isMinLength(1)),
+    targetRef: AdChangeTextInput.check(Schema.isMinLength(1)),
     workspaceId: WorkspaceId,
   },
   middleware: [Session],
@@ -272,7 +277,7 @@ export class RejectAdChange extends Domain.Command("RejectAdChange", {
   events: [AdChangeRejected],
   input: {
     proposalId: AdChangeProposalId,
-    reason: Schema.String,
+    reason: AdChangeTextInput,
     workspaceId: WorkspaceId,
   },
   middleware: [Session],

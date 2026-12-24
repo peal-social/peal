@@ -939,7 +939,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     "/v1/WorkspacePosts/{key}",
     {
       description:
-        "Returns every post in the workspace with its status and targets.",
+        "Returns the workspace's posts with their status and targets. In a workspace with a lot of text, the oldest published and cancelled posts come without `parts`, and then no longer at all.",
       group: "posts",
       method: "get",
       summary: "List posts",

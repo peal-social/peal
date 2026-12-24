@@ -124,16 +124,19 @@ export class AdAccountDisconnected extends Domain.Event("AdAccountDisconnected",
   workspaceId: WorkspaceId,
 }) {}
 
+// The workspace's list of ad accounts holds these.
+const AdAccountTextInput = Schema.NonEmptyString.check(Schema.isMaxLength(1000));
+
 export class ConnectAdAccount extends Domain.Command("ConnectAdAccount", {
   events: [AdAccountConnected],
   input: {
     adAccountId: AdAccountId,
     currency: Schema.optionalKey(Iso4217Currency),
     defaultAttributionWindow: AttributionWindow,
-    displayName: Schema.NonEmptyString,
-    externalAccountId: Schema.NonEmptyString,
+    displayName: AdAccountTextInput,
+    externalAccountId: AdAccountTextInput,
     network: AdNetwork,
-    vaultRef: Schema.NonEmptyString,
+    vaultRef: AdAccountTextInput,
     workspaceId: WorkspaceId,
   },
   middleware: [Session],

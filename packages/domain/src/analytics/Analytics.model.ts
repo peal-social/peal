@@ -433,6 +433,7 @@ export const WorkspaceOrganicAnalyticsLive = WorkspaceOrganicAnalytics.toLayer(
 );
 
 export class WorkspaceAnalytics extends Domain.View("WorkspaceAnalytics", {
+  events: [],
   evolve: {
     OrganicPostMetricsForgotten: (view, event) => ({
       ...view,

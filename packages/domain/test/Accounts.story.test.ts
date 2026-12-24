@@ -262,8 +262,9 @@ describe("Accounts model", () => {
         Story.provide(IssuedShareLink, { digest: "digest_good_1" }),
         Story.when(
           new CreateConnectLink({
-            allowedAdNetworks: ["meta"],
-            allowedPlatforms: ["instagram", "facebook"],
+            allowedAdNetworks: ["meta", "meta"],
+            // Each network is kept once, however often the request names it.
+            allowedPlatforms: ["instagram", "facebook", "instagram"],
             connectLinkId: linkId,
             expiresAt,
             label: "Client Onboarding",

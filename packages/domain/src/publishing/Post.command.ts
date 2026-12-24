@@ -143,6 +143,13 @@ export class PostContentChanged extends Domain.Rejection(
   { httpApiStatus: 409 },
 ) {}
 
+/** The workspace's drafts and scheduled posts take up all the room there is for them. */
+export class WorkspacePostsFull extends Domain.Rejection(
+  "WorkspacePostsFull",
+  { reason: Schema.String },
+  { httpApiStatus: 409 },
+) {}
+
 export class PostCreated extends Domain.Event("PostCreated", {
   idempotencyKey: Schema.NonEmptyString,
   parts: Schema.Array(PostPart),
@@ -228,7 +235,7 @@ export class CreatePost extends Domain.Command("CreatePost", {
     workspaceId: WorkspaceId,
   },
   middleware: [Session, StoredMedia],
-  rejects: [Forbidden, PostAlreadyExists, EmptyPostParts, EmptyPostTargets],
+  rejects: [Forbidden, PostAlreadyExists, EmptyPostParts, EmptyPostTargets, WorkspacePostsFull],
   reply: { postId: PostId },
 }) {}
 
@@ -242,7 +249,14 @@ export class UpdatePost extends Domain.Command("UpdatePost", {
     workspaceId: WorkspaceId,
   },
   middleware: [Session, StoredMedia],
-  rejects: [Forbidden, PostNotFound, PostNotEditable, EmptyPostParts, EmptyPostTargets],
+  rejects: [
+    Forbidden,
+    PostNotFound,
+    PostNotEditable,
+    EmptyPostParts,
+    EmptyPostTargets,
+    WorkspacePostsFull,
+  ],
   reply: { revision: PostRevision },
 }) {}
 

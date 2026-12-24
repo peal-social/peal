@@ -1,3 +1,4 @@
+import { Internals } from "@alchemy.run/domain/Model";
 import type { MemberDirectory, Session, ShareLinkIssuer, StoredMedia } from "@peal/domain";
 import { CreateWorkspace, PealApi } from "@peal/domain";
 import { UserId, WorkspaceId } from "@peal/shared/Ids";
@@ -77,6 +78,7 @@ export const startMemoryServer = (options?: {
     const services = yield* Effect.all(
       {
         auth: AuthService,
+        internals: Internals,
         peal: PealApi.Client,
         store: OperationalStore,
       },

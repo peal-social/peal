@@ -58,6 +58,9 @@ import { ReviewWebhooks } from "./reviews/ReviewWebhooks.policy.ts";
 /**
  * Unified Peal V2 domain model composing all 7 bounded contexts into one deployable
  * `@alchemy.run/domain` model for `toHttpApi`, `toCli`, `toMcp`, and `EffectUI`.
+ *
+ * Every view declares `events: []`. A view that emits stores a copy of its whole state for each
+ * event it takes in, for good, and nothing here reads them.
  */
 export class Peal extends Domain.Model("Peal", {
   aggregates: [

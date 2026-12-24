@@ -6,7 +6,6 @@ import type { WorkspaceRole } from "@peal/shared/Roles";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as Schema from "effect/Schema";
-import * as Stream from "effect/Stream";
 import { AuthService } from "../src/auth/AuthService.ts";
 import {
   OperationalStore,
@@ -105,18 +104,21 @@ describe("resending a command id", () => {
   it.live("an id the server made up cannot be borrowed for another command", () =>
     Effect.gen(function* () {
       const server = yield* startWithTeam();
-      const { events } = yield* server.peal.WorkspaceMembers.events(WorkspaceId.make(ws), {
-        headers: { authorization: "Bearer founder" },
-      }).pipe(
-        Stream.takeUntil((entry) => "_tag" in entry),
-        Stream.runCollect,
-        Effect.map((entries) => ({
-          events: entries.flatMap((entry) => ("envelope" in entry ? [entry] : [])),
-        })),
+      // Sent without a commandId, so the library named it. The list of members notes the last one.
+      const invited = yield* server.send("founder", "InviteMember", {
+        email: "last@peal.example",
+        invitationId: "inv_last",
+        role: "editor",
+        workspaceId: ws,
+      });
+      expect(invited.status).toBe(200);
+      yield* server.runtime.control.drain;
+      const members = yield* (
+        server.internals.views.get("WorkspaceMembers")?.read(ws) ??
+          Effect.die("the server hosts no list of members")
       );
-      // InviteMember was sent without a commandId, so the library named it.
-      const madeUp = events.find((entry) => entry.event._tag === "MemberInvited")?.envelope
-        .commandId;
+      expect(JSON.stringify(members.state)).toContain("inv_last");
+      const madeUp = members.emitted?.[`Workspace/${ws}`]?.commandId;
       if (madeUp === undefined) {
         return yield* Effect.die("the invitation has no command id");
       }

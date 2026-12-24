@@ -52,6 +52,7 @@ const setPaused = (
 };
 
 export class WorkspaceConnections extends Domain.View("WorkspaceConnections", {
+  events: [],
   evolve: {
     AccountMarkedNeedsReconnect: (view, event) => {
       const existing = view.connections[event.socialAccountId];

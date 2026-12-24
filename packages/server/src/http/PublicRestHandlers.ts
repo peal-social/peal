@@ -2989,36 +2989,34 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             requiredApiScope: "workspace:read",
             requiredCapability: "workspace:read",
           });
-          const [profilesPage, dlqEntries, socialCreds, endpoints, billing, postsView] =
-            yield* Effect.all(
-              [
-                store
-                  .listProfiles({ limit: 1000, workspaceId })
-                  .pipe(Effect.orElseSucceed(() => ({ items: [], nextCursor: null }))),
-                store.listWebhookDlq(workspaceId).pipe(Effect.orElseSucceed(() => [])),
-                Option.isSome(maybeVault)
-                  ? maybeVault.value
-                      .listWorkspaceSocialCredentials(workspaceId)
-                      .pipe(Effect.orElseSucceed(() => []))
-                  : Effect.succeed([]),
-                Option.isSome(maybeOpStore)
-                  ? maybeOpStore.value
-                      .listActiveWebhookEndpoints(workspaceId)
-                      .pipe(Effect.orElseSucceed(() => []))
-                  : Effect.succeed([]),
-                Option.isSome(maybeOpStore)
-                  ? maybeOpStore.value
-                      .getWorkspaceBilling(workspaceId)
-                      .pipe(Effect.orElseSucceed(() => null))
-                  : Effect.succeed(null),
-                Option.isSome(maybePealClient)
-                  ? maybePealClient.value.WorkspacePosts.get(WorkspaceId.make(workspaceId), {
-                      headers: request.headers,
-                    }).pipe(Effect.orElseSucceed(() => null))
-                  : Effect.succeed(null),
-              ],
-              { concurrency: 6 },
-            );
+          const [counts, socialCreds, endpoints, billing, postsView] = yield* Effect.all(
+            [
+              store
+                .countWebhookDlqAndProfiles(workspaceId)
+                .pipe(Effect.orElseSucceed(() => ({ openWebhookDlq: 0, profiles: 0 }))),
+              Option.isSome(maybeVault)
+                ? maybeVault.value
+                    .listWorkspaceSocialCredentials(workspaceId)
+                    .pipe(Effect.orElseSucceed(() => []))
+                : Effect.succeed([]),
+              Option.isSome(maybeOpStore)
+                ? maybeOpStore.value
+                    .listActiveWebhookEndpoints(workspaceId)
+                    .pipe(Effect.orElseSucceed(() => []))
+                : Effect.succeed([]),
+              Option.isSome(maybeOpStore)
+                ? maybeOpStore.value
+                    .getWorkspaceBilling(workspaceId)
+                    .pipe(Effect.orElseSucceed(() => null))
+                : Effect.succeed(null),
+              Option.isSome(maybePealClient)
+                ? maybePealClient.value.WorkspacePosts.get(WorkspaceId.make(workspaceId), {
+                    headers: request.headers,
+                  }).pipe(Effect.orElseSucceed(() => null))
+                : Effect.succeed(null),
+            ],
+            { concurrency: 5 },
+          );
 
           const nowMs = yield* Clock.currentTimeMillis;
           const postsPublishedThisMonth = countPostsPublishedInUtcMonth(postsView, nowMs);
@@ -3026,10 +3024,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
           return {
             data: {
               accountsConnected: socialCreds.length,
-              dlqCount: dlqEntries.filter((entry) => entry.replayedAt === null).length,
+              dlqCount: counts.openWebhookDlq,
               planTier: billing?.tier ?? "free",
               postsPublishedThisMonth,
-              profilesCount: profilesPage.items.length,
+              profilesCount: counts.profiles,
               webhookEndpointsActive: endpoints.length,
               workspaceId,
             },

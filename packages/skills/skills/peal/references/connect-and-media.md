@@ -5,6 +5,7 @@
 Group end-customer social and paid ad accounts under a customer `Profile` keyed by your own `externalId`:
 
 - `POST /v1/profiles` or idempotent `PUT /v1/profiles/by-external/{externalId}`
+- `metadata` takes at most 50 keys of 64 characters, with values of at most 512 characters
 - `GET /v1/profiles` (keyset cursor pagination) and `GET /v1/profiles/{profileId}`
 
 ## White-Label Connect Sessions

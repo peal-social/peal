@@ -58,6 +58,11 @@ export const ConnectLinkState = Schema.Union([
 ]);
 export type ConnectLinkState = typeof ConnectLinkState.Type;
 
+/** `WorkspaceConnections` lists what every link allows, so a request can't repeat a network. */
+export const eachOnce = <Name extends string>(names: readonly Name[]): readonly Name[] => [
+  ...new Set(names),
+];
+
 export class ConnectLink extends Domain.Aggregate("ConnectLink", {
   commands: [CreateConnectLink, RecordConnectLinkUse, RevokeConnectLink],
   decide: {
@@ -83,8 +88,8 @@ export class ConnectLink extends Domain.Aggregate("ConnectLink", {
 
       return [
         new ConnectLinkCreated({
-          allowedAdNetworks: cmd.allowedAdNetworks,
-          allowedPlatforms: cmd.allowedPlatforms,
+          allowedAdNetworks: eachOnce(cmd.allowedAdNetworks),
+          allowedPlatforms: eachOnce(cmd.allowedPlatforms),
           connectLinkId: cmd.connectLinkId,
           expiresAt: cmd.expiresAt,
           label: cmd.label,

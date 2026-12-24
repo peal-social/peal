@@ -2967,6 +2967,16 @@
               }
             }
           },
+          "409": {
+            "description": "WorkspacePostsFull",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspacePostsFullEncoded"
+                }
+              }
+            }
+          },
           "422": {
             "description": "PostAlreadyExists | EmptyPostParts | EmptyPostTargets | ConsistencyTimeout | CommandIdReused | MediaFileMissing",
             "content": {
@@ -6921,6 +6931,16 @@
               }
             }
           },
+          "409": {
+            "description": "WorkspacePostsFull",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspacePostsFullEncoded"
+                }
+              }
+            }
+          },
           "422": {
             "description": "PostNotFound | PostNotEditable | EmptyPostParts | EmptyPostTargets | ConsistencyTimeout | CommandIdReused | MediaFileMissing",
             "content": {
@@ -9657,7 +9677,7 @@
           }
         },
         "summary": "List posts",
-        "description": "Returns every post in the workspace with its status and targets.",
+        "description": "Returns the workspace's posts with their status and targets. In a workspace with a lot of text, the oldest published and cancelled posts come without `parts`, and then no longer at all.",
         "x-fern-sdk-group-name": "posts",
         "x-fern-sdk-method-name": "get"
       }
@@ -11027,10 +11047,12 @@
             "maximum": 9007199254740991
           },
           "currentValue": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 5000
           },
           "field": {
             "type": "string",
+            "maxLength": 5000,
             "minLength": 1
           },
           "kind": {
@@ -11045,7 +11067,8 @@
             "maximum": 9007199254740991
           },
           "proposedValue": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 5000
           },
           "rationale": {
             "type": "string",
@@ -13649,7 +13672,14 @@
           "metadata": {
             "type": "object",
             "additionalProperties": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 512
+            },
+            "description": "Your own labels. At most 50 keys of 64 characters, with values of 512 characters.",
+            "maxProperties": 50,
+            "propertyNames": {
+              "type": "string",
+              "maxLength": 64
             }
           },
           "timeZone": {
@@ -13680,7 +13710,14 @@
           "metadata": {
             "type": "object",
             "additionalProperties": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 512
+            },
+            "description": "Your own labels. At most 50 keys of 64 characters, with values of 512 characters.",
+            "maxProperties": 50,
+            "propertyNames": {
+              "type": "string",
+              "maxLength": 64
             }
           },
           "timeZone": {
@@ -14697,6 +14734,25 @@
             "type": "string",
             "enum": [
               "MediaCheckUnavailable"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "WorkspacePostsFullEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "WorkspacePostsFull"
             ]
           },
           "reason": {
@@ -15741,18 +15797,21 @@
           },
           "displayName": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 1000
           },
           "externalAccountId": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 1000
           },
           "network": {
             "$ref": "#/components/schemas/AdNetwork"
           },
           "vaultRef": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 1000
           },
           "workspaceId": {
             "type": "string",
@@ -17133,7 +17192,8 @@
           },
           "sha256": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 2048
           },
           "width": {
             "anyOf": [
@@ -17224,7 +17284,8 @@
             ]
           },
           "currentValue": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 5000
           },
           "estimatedDailySpendDeltaCents": {
             "type": "integer",
@@ -17233,6 +17294,7 @@
           },
           "field": {
             "type": "string",
+            "maxLength": 5000,
             "minLength": 1
           },
           "kind": {
@@ -17266,14 +17328,17 @@
             "maximum": 9007199254740991
           },
           "proposedValue": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 5000
           },
           "rationale": {
             "type": "string",
+            "maxLength": 5000,
             "minLength": 1
           },
           "targetRef": {
             "type": "string",
+            "maxLength": 5000,
             "minLength": 1
           },
           "workspaceId": {
@@ -17660,7 +17725,8 @@
             "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
           "reason": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 5000
           },
           "workspaceId": {
             "type": "string",
@@ -17895,7 +17961,8 @@
           },
           "fileName": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 2048
           },
           "mediaId": {
             "type": "string",
@@ -17905,11 +17972,13 @@
           },
           "storageKey": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 2048
           },
           "uploadId": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 2048
           },
           "workspaceId": {
             "type": "string",

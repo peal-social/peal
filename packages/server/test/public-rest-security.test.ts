@@ -60,7 +60,9 @@ const IdEnvelopeSchema = Schema.Struct({
 
 const UsageEnvelopeSchema = Schema.Struct({
   data: Schema.Struct({
+    dlqCount: Schema.Int,
     postsPublishedThisMonth: Schema.Int,
+    profilesCount: Schema.Int,
   }),
 });
 
@@ -521,6 +523,8 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
         new Request("https://api.peal.example/v1/usage", { headers: roHeaders }),
       );
       expect(usageOk.status).toBe(200);
+      const usage = Schema.decodeUnknownSync(UsageEnvelopeSchema)(await usageOk.json()).data;
+      expect(usage).toMatchObject({ dlqCount: 1, profilesCount: 1 });
 
       // Write-only key (without workspace:read) gets 403 on read routes
       for (const path of ["/v1/profiles", "/v1/usage", "/v1/analytics/posts"]) {

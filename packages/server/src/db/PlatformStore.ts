@@ -24,6 +24,8 @@ import {
   ensurePlatformTables,
 } from "./PlatformStoreDdl.ts";
 
+/** More than any metadata within the limits of `ProfileMetadataInput` takes, as JSON. */
+const MAX_STORED_PROFILE_METADATA_BYTES = 200_000;
 export const ANALYTICS_RETENTION_DAYS = 90; // never above 180: LinkedIn's six-month limit
 export const SHORT_ANALYTICS_RETENTION_DAYS = 29; // YouTube and X
 
@@ -311,6 +313,12 @@ export interface PlatformStoreShape {
     readonly workspaceId: string;
   }) => Effect.Effect<
     { readonly items: readonly ProfileRecord[]; readonly nextCursor: string | null },
+    PlatformStoreError
+  >;
+  readonly countWebhookDlqAndProfiles: (
+    workspaceId: string,
+  ) => Effect.Effect<
+    { readonly openWebhookDlq: number; readonly profiles: number },
     PlatformStoreError
   >;
   readonly listWebhookDlq: (
@@ -1582,6 +1590,19 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
     },
   );
 
+  const countWebhookDlqAndProfiles: PlatformStoreShape["countWebhookDlqAndProfiles"] = Effect.fn(
+    function* (workspaceId) {
+      const dlq = yield* listWebhookDlq(workspaceId);
+      const profiles = yield* Ref.get(profilesRef);
+
+      return {
+        openWebhookDlq: dlq.filter((entry) => entry.replayedAt === null).length,
+        profiles: [...profiles.values()].filter((profile) => profile.workspaceId === workspaceId)
+          .length,
+      };
+    },
+  );
+
   const markWebhookDlqReplayed: PlatformStoreShape["markWebhookDlqReplayed"] = Effect.fn(
     function* (workspaceId, deliveryId) {
       const now = yield* isoNow;
@@ -2025,6 +2046,7 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
     getWebhookDlqEntry,
     listAnalyticsSnapshots,
     listProfiles,
+    countWebhookDlqAndProfiles,
     listWebhookDlq,
     markWebhookDlqReplayed,
     pruneAnalyticsSnapshots,
@@ -2093,11 +2115,17 @@ export const makePostgresPlatformStore = (
       `,
     });
 
+    // Metadata had no limit before `ProfileMetadataInput`. A page of profiles must not read it back.
+    const profileMetadata = sql`
+      CASE WHEN octet_length(metadata_json) <= ${MAX_STORED_PROFILE_METADATA_BYTES}
+        THEN metadata_json ELSE '{}' END AS metadata_json
+    `;
+
     const findProfileById = SqlSchema.findOneOption({
       Request: Schema.Struct({ id: Schema.String, workspaceId: Schema.String }),
       Result: ProfileRowSchema,
       execute: (req) => sql`
-        SELECT id, workspace_id, external_id, display_name, time_zone, metadata_json, created_at, updated_at
+        SELECT id, workspace_id, external_id, display_name, time_zone, ${profileMetadata}, created_at, updated_at
         FROM peal_profiles
         WHERE workspace_id = ${req.workspaceId} AND id = ${req.id}
       `,
@@ -2107,7 +2135,7 @@ export const makePostgresPlatformStore = (
       Request: Schema.Struct({ externalId: Schema.String, workspaceId: Schema.String }),
       Result: ProfileRowSchema,
       execute: (req) => sql`
-        SELECT id, workspace_id, external_id, display_name, time_zone, metadata_json, created_at, updated_at
+        SELECT id, workspace_id, external_id, display_name, time_zone, ${profileMetadata}, created_at, updated_at
         FROM peal_profiles
         WHERE workspace_id = ${req.workspaceId} AND external_id = ${req.externalId}
       `,
@@ -2138,7 +2166,7 @@ export const makePostgresPlatformStore = (
             time_zone = CASE WHEN ${req.hasTimeZone} THEN EXCLUDED.time_zone ELSE peal_profiles.time_zone END,
             metadata_json = CASE WHEN ${req.hasMetadata} THEN EXCLUDED.metadata_json ELSE peal_profiles.metadata_json END,
             updated_at = EXCLUDED.updated_at
-        RETURNING id, workspace_id, external_id, display_name, time_zone, metadata_json, created_at, updated_at,
+        RETURNING id, workspace_id, external_id, display_name, time_zone, ${profileMetadata}, created_at, updated_at,
                   (xmax = 0) AS created
       `,
     });
@@ -2154,14 +2182,14 @@ export const makePostgresPlatformStore = (
       execute: (req) =>
         req.externalId !== null
           ? sql`
-              SELECT id, workspace_id, external_id, display_name, time_zone, metadata_json, created_at, updated_at
+              SELECT id, workspace_id, external_id, display_name, time_zone, ${profileMetadata}, created_at, updated_at
               FROM peal_profiles
               WHERE workspace_id = ${req.workspaceId} AND external_id = ${req.externalId} AND id > ${req.cursor}
               ORDER BY id ASC
               LIMIT ${req.limitPlusOne}
             `
           : sql`
-              SELECT id, workspace_id, external_id, display_name, time_zone, metadata_json, created_at, updated_at
+              SELECT id, workspace_id, external_id, display_name, time_zone, ${profileMetadata}, created_at, updated_at
               FROM peal_profiles
               WHERE workspace_id = ${req.workspaceId} AND id > ${req.cursor}
               ORDER BY id ASC
@@ -2543,6 +2571,19 @@ export const makePostgresPlatformStore = (
               WHERE workspace_id = ${req.workspaceId}
               ORDER BY quarantined_at DESC
             `,
+    });
+
+    const countDlqAndProfiles = SqlSchema.findOne({
+      Request: Schema.String,
+      Result: Schema.Struct({ open_webhook_dlq: Schema.Int, profiles: Schema.Int }),
+      execute: (workspaceId) => sql`
+        SELECT
+          (
+            SELECT count(*)::int FROM peal_webhook_dlq
+            WHERE workspace_id = ${workspaceId} AND replayed_at IS NULL
+          ) AS open_webhook_dlq,
+          (SELECT count(*)::int FROM peal_profiles WHERE workspace_id = ${workspaceId}) AS profiles
+      `,
     });
 
     const findUploadSession = SqlSchema.findOneOption({
@@ -3041,6 +3082,11 @@ export const makePostgresPlatformStore = (
           items: mapped,
           nextCursor: hasMore && last !== undefined ? last.id : null,
         };
+      }),
+      countWebhookDlqAndProfiles: Effect.fn(function* (workspaceId) {
+        const row = yield* countDlqAndProfiles(workspaceId).pipe(Effect.mapError(mapError));
+
+        return { openWebhookDlq: row.open_webhook_dlq, profiles: row.profiles };
       }),
       listWebhookDlq: Effect.fn(function* (workspaceId, endpointId) {
         const rows = yield* findDlqList({

@@ -45,6 +45,10 @@ const decodeEvent = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ event: OwnerRecord })),
 );
 
+const encodeEventOwner = Schema.encodeOption(
+  Schema.fromJsonString(Schema.Struct({ event: OwnerRecord })),
+);
+
 const stateOwner = (meta: string | undefined): string | undefined =>
   Option.getOrUndefined(decodeState(meta))?.state.workspaceId;
 
@@ -107,6 +111,18 @@ export const domainObjectBelongsToWorkspace = (
   }
   return someEventOf(rows, "event:", workspaceId) && stateOwner(meta) === undefined;
 };
+
+/** Whether only its events can tell whose the object named `object`, holding `rows`, is. */
+export const needsEventForOwner = (
+  object: string,
+  rows: readonly { readonly key: string; readonly value: string }[],
+): boolean =>
+  AGGREGATE_CLASS.test(object.slice(0, object.indexOf("/"))) &&
+  stateOwner(rows.find((row) => row.key === "meta")?.value) === undefined;
+
+/** What `domainObjectBelongsToWorkspace` needs of a stored event, without the rest of it. */
+export const eventOwnerRecord = (event: string): string | undefined =>
+  Option.getOrUndefined(Option.flatMap(decodeEvent(event), encodeEventOwner));
 
 const escapeLikePattern = (value: string): string =>
   value.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_");

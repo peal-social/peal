@@ -686,6 +686,7 @@ const ChangeSheetRow = Schema.Struct({
 });
 
 export class WorkspaceAds extends Domain.View("WorkspaceAds", {
+  events: [],
   evolve: {
     AdAccountCommittedSpendUpdated: (view, event) => {
       const existing = view.accounts[event.adAccountId];

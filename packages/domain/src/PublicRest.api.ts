@@ -23,6 +23,7 @@ import { TargetOptionsSchema } from "@peal/shared/TargetOptions";
 import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as Schema from "effect/Schema";
+import { AdChangeTextInput } from "./ads/AdChangeProposal.aggregate.ts";
 import { PostRevision } from "./publishing/Post.command.ts";
 
 // --- Request Limits ---
@@ -172,10 +173,27 @@ export const ProfileDto = Schema.Struct({
 });
 export type ProfileDto = typeof ProfileDto.Type;
 
+/** A list answers up to 100 profiles at once, each with all its metadata. */
+export const maxProfileMetadataKeys = 50;
+export const maxProfileMetadataKeyLength = 64;
+export const maxProfileMetadataValueLength = 512;
+
+const ProfileMetadataInput = Schema.Record(
+  Schema.String,
+  Schema.String.check(Schema.isMaxLength(maxProfileMetadataValueLength)),
+)
+  .annotate({
+    description: `Your own labels. At most ${String(maxProfileMetadataKeys)} keys of ${String(maxProfileMetadataKeyLength)} characters, with values of ${String(maxProfileMetadataValueLength)} characters.`,
+  })
+  .check(
+    Schema.isMaxProperties(maxProfileMetadataKeys),
+    Schema.isPropertyNames(Schema.String.check(Schema.isMaxLength(maxProfileMetadataKeyLength))),
+  );
+
 export const CreateProfilePayload = Schema.Struct({
   displayName: Schema.NonEmptyString.check(Schema.isMaxLength(160)),
   externalId: Schema.NonEmptyString.check(Schema.isMaxLength(128)),
-  metadata: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+  metadata: Schema.optionalKey(ProfileMetadataInput),
   timeZone: Schema.optionalKey(Schema.NonEmptyString.check(Schema.isMaxLength(64))),
 }).annotate({
   description: "Payload for creating a multi-tenant customer profile.",
@@ -184,7 +202,7 @@ export const CreateProfilePayload = Schema.Struct({
 
 export const UpsertProfileBody = Schema.Struct({
   displayName: Schema.NonEmptyString.check(Schema.isMaxLength(160)),
-  metadata: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+  metadata: Schema.optionalKey(ProfileMetadataInput),
   timeZone: Schema.optionalKey(Schema.NonEmptyString.check(Schema.isMaxLength(64))),
 }).annotate({
   description: "Payload for idempotent upsert of a customer profile by `externalId`.",
@@ -580,14 +598,14 @@ export const ProposeChangeSheetPayload = Schema.Struct({
   currentDailyBudgetMinorUnits: Schema.optionalKey(
     Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   ),
-  currentValue: Schema.String,
-  field: Schema.NonEmptyString,
+  currentValue: AdChangeTextInput,
+  field: AdChangeTextInput.check(Schema.isMinLength(1)),
   kind: AdChangeKind,
   network: AdNetwork,
   proposedDailyBudgetMinorUnits: Schema.optionalKey(
     Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   ),
-  proposedValue: Schema.String,
+  proposedValue: AdChangeTextInput,
   rationale: Schema.NonEmptyString.check(Schema.isMaxLength(2000)),
   targetRef: Schema.NonEmptyString.check(Schema.isMaxLength(256)),
 }).annotate({

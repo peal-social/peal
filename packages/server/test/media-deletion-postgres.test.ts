@@ -27,27 +27,7 @@ import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
 import { runMediaDeletionOnce } from "../src/workers/MediaDeletionWorker.ts";
 import { runScheduledJobRetentionOnce } from "../src/workers/WorkerSupervisor.ts";
 import { makeFakeS3, withS3 } from "./media-harness.ts";
-
-const postgresUrl = process.env["PEAL_TEST_POSTGRES_URL"]?.trim() ?? "";
-
-const runSql = (statement: string) =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient;
-    yield* sql.unsafe(statement);
-  }).pipe(Effect.provide(makePostgresSqlLayer(Redacted.make(postgresUrl), 1)), Effect.orDie);
-
-/** A database of its own: the worker claims every due job it finds. */
-const ownDatabase = Effect.acquireRelease(
-  Effect.gen(function* () {
-    const name = `t_media_${crypto.randomUUID().slice(0, 8)}`;
-    yield* runSql(`CREATE DATABASE ${name}`);
-    const url = new URL(postgresUrl);
-    url.pathname = `/${name}`;
-
-    return { name, url: url.href };
-  }),
-  ({ name }) => runSql(`DROP DATABASE ${name} WITH (FORCE)`),
-).pipe(Effect.map(({ url }) => url));
+import { ownDatabase, postgresUrl } from "./support/postgres-database.ts";
 
 const serverLayer = (databaseUrl: string, s3: ReturnType<typeof makeFakeS3>) => {
   const url = Redacted.make(databaseUrl);

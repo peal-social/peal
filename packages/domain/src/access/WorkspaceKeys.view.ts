@@ -28,6 +28,7 @@ export const WorkspaceKeysViewState = Schema.Struct({
 });
 
 export class WorkspaceKeys extends Domain.View("WorkspaceKeys", {
+  events: [],
   evolve: {
     ApiKeyIssued: (view, event) => ({
       ...view,

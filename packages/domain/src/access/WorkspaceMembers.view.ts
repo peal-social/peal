@@ -25,6 +25,7 @@ export const WorkspaceMembersViewState = Schema.Struct({
 });
 
 export class WorkspaceMembers extends Domain.View("WorkspaceMembers", {
+  events: [],
   evolve: {
     InvitationAccepted: (view, event) => ({
       ...view,

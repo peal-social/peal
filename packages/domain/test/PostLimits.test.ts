@@ -10,9 +10,19 @@ import * as Exit from "effect/Exit";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import {
+  maxAdChangeTextLength,
+  ProposeAdChange,
+  RejectAdChange,
+} from "../src/ads/AdChangeProposal.aggregate.ts";
+import {
   CompleteMediaUploadPayload,
+  CreateProfilePayload,
   FinalizeConnectSessionPayload,
+  maxProfileMetadataKeyLength,
+  maxProfileMetadataKeys,
+  maxProfileMetadataValueLength,
   ResignMediaPartsPayload,
+  UpsertProfileBody,
   ValidatePostPayload,
 } from "../src/PublicRest.api.ts";
 import { PostState } from "../src/publishing/Post.aggregate.ts";
@@ -258,5 +268,63 @@ describe("review decision limits", () => {
     for (const field of tooLong) {
       expect(acceptsTagged(PostReviewed, { ...inApp, ...field })).toBe(true);
     }
+  });
+});
+
+describe("profile metadata limits", () => {
+  const entries = (count: number, key: string, value: string) =>
+    Object.fromEntries(times(count, (index) => [`${String(index).padStart(3, "0")}${key}`, value]));
+  const withMetadata = (metadata: Readonly<Record<string, string>>) => [
+    accepts(CreateProfilePayload, { displayName: "Client", externalId: "client_1", metadata }),
+    accepts(UpsertProfileBody, { displayName: "Client", metadata }),
+  ];
+
+  it("accepts metadata at every limit", () => {
+    const largest = entries(
+      maxProfileMetadataKeys,
+      "k".repeat(maxProfileMetadataKeyLength - 3),
+      "v".repeat(maxProfileMetadataValueLength),
+    );
+
+    expect(withMetadata(largest)).toEqual([true, true]);
+  });
+
+  it.each([
+    ["too many keys", entries(maxProfileMetadataKeys + 1, "", "v")],
+    ["a key that is too long", entries(1, "k".repeat(maxProfileMetadataKeyLength), "v")],
+    ["a value that is too long", entries(1, "", "v".repeat(maxProfileMetadataValueLength + 1))],
+  ])("refuses %s", (_name, metadata) => {
+    expect(withMetadata(metadata)).toEqual([false, false]);
+  });
+});
+
+describe("limits on what a workspace lists of its ads", () => {
+  const proposal = (fields: Readonly<Record<string, Schema.Json>> = {}) => ({
+    adAccountId: "ad_limits",
+    campaignId: null,
+    currentValue: "10",
+    estimatedDailySpendDeltaCents: 0,
+    field: "daily_budget",
+    kind: "updateBudget",
+    linkedPostId: null,
+    network: "meta",
+    proposalId: "prop_limits",
+    proposedDailyBudgetCents: 1000,
+    proposedValue: "20",
+    rationale: "Synthetic reason",
+    targetRef: "campaign_1",
+    workspaceId: "ws_limits",
+    ...fields,
+  });
+  const text = "a".repeat(maxAdChangeTextLength);
+
+  it("accepts a proposal at the limit and refuses one above it", () => {
+    for (const field of ["currentValue", "field", "proposedValue", "rationale", "targetRef"]) {
+      expect(acceptsTagged(ProposeAdChange, proposal({ [field]: text }))).toBe(true);
+      expect(acceptsTagged(ProposeAdChange, proposal({ [field]: `${text}a` }))).toBe(false);
+    }
+    const rejection = { proposalId: "prop_limits", workspaceId: "ws_limits" };
+    expect(acceptsTagged(RejectAdChange, { ...rejection, reason: text })).toBe(true);
+    expect(acceptsTagged(RejectAdChange, { ...rejection, reason: `${text}a` })).toBe(false);
   });
 });

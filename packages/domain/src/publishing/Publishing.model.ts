@@ -30,6 +30,7 @@ import {
 } from "./Post.command.ts";
 import { PublishDispatcher } from "./PublishDispatcher.external.ts";
 import { Queue, WebhookEndpoint } from "./QueueAndWebhooks.aggregate.ts";
+import { fitWorkspacePosts } from "./WorkspacePostsLimit.ts";
 import { WorkspaceQueueSlots, WorkspaceQueueSlotsLive } from "./WorkspaceQueueSlots.view.ts";
 import { WorkspaceWebhooks, WorkspaceWebhooksLive } from "./WorkspaceWebhooks.view.ts";
 
@@ -280,8 +281,39 @@ export const PostSummary = Schema.Struct({
   title: Schema.optionalKey(PostTitle),
 });
 
+type PostSummary = typeof PostSummary.Type;
+
+/** Lists a new or edited post, and makes room for it when the list is full. */
+const withListedPost = (
+  view: { readonly posts: Readonly<Record<string, PostSummary>> },
+  postId: string,
+  post: PostSummary,
+) => ({
+  ...view,
+  posts: fitWorkspacePosts({
+    changedPostId: postId,
+    isNew: view.posts[postId] === undefined,
+    posts: { ...view.posts, [postId]: post },
+    shorten: ({ parts: _parts, targets, ...summary }) => ({
+      ...summary,
+      ...(targets !== undefined
+        ? {
+            targets: targets.map(({ platform, socialAccountId, status, targetId }) => ({
+              platform,
+              socialAccountId,
+              ...(status !== undefined ? { status } : {}),
+              targetId,
+            })),
+          }
+        : {}),
+    }),
+    // Without targets, a post cannot be approved or sent by mistake.
+    withoutContent: ({ parts: _parts, targets: _targets, ...summary }) => summary,
+  }),
+});
+
 const updatePostSummaryStatusAndTargets = (
-  view: { readonly posts: Readonly<Record<string, typeof PostSummary.Type>> },
+  view: { readonly posts: Readonly<Record<string, PostSummary>> },
   postId: string,
   nextStatus: PostStatus,
   mapTarget: (target: PostSummaryTarget) => PostSummaryTarget,
@@ -307,6 +339,7 @@ const updatePostSummaryStatusAndTargets = (
 };
 
 export class WorkspacePosts extends Domain.View("WorkspacePosts", {
+  events: [],
   evolve: {
     PostCancelled: (view, event) =>
       updatePostSummaryStatusAndTargets(view, event.postId, "cancelled", (target) =>
@@ -314,24 +347,19 @@ export class WorkspacePosts extends Domain.View("WorkspacePosts", {
           ? { ...target, status: "cancelled" as const }
           : target,
       ),
-    PostCreated: (view, event) => ({
-      ...view,
-      posts: {
-        ...view.posts,
-        [event.postId]: {
-          partCount: event.parts.length,
-          parts: event.parts,
-          previewText: (event.parts[0]?.text ?? "").slice(0, 140),
-          revision: 0,
-          scheduledAt: null,
-          status: "draft" as const,
-          targetCount: event.targets.length,
-          targets: event.targets.map((target) => ({ ...target, status: "pending" as const })),
-          timeZone: null,
-          ...(event.title !== undefined ? { title: event.title.trim() } : {}),
-        },
-      },
-    }),
+    PostCreated: (view, event) =>
+      withListedPost(view, event.postId, {
+        partCount: event.parts.length,
+        parts: event.parts,
+        previewText: (event.parts[0]?.text ?? "").slice(0, 140),
+        revision: 0,
+        scheduledAt: null,
+        status: "draft" as const,
+        targetCount: event.targets.length,
+        targets: event.targets.map((target) => ({ ...target, status: "pending" as const })),
+        timeZone: null,
+        ...(event.title !== undefined ? { title: event.title.trim() } : {}),
+      }),
     PostPublishingStarted: (view, event) =>
       updatePostSummaryStatusAndTargets(view, event.postId, "publishing", (target) =>
         target.status === "failed" ? { ...target, status: "pending" as const } : target,
@@ -411,22 +439,16 @@ export class WorkspacePosts extends Domain.View("WorkspacePosts", {
           }
         : resetStatusOnPostUpdate(existing);
 
-      return {
-        ...view,
-        posts: {
-          ...view.posts,
-          [event.postId]: {
-            ...nextBase,
-            partCount: event.parts.length,
-            parts: event.parts,
-            previewText: (event.parts[0]?.text ?? "").slice(0, 140),
-            ...(event.revision !== undefined ? { revision: event.revision } : {}),
-            targetCount: nextTargets.length,
-            targets: nextTargets,
-            ...(event.title !== undefined ? { title: event.title.trim() } : {}),
-          },
-        },
-      };
+      return withListedPost(view, event.postId, {
+        ...nextBase,
+        partCount: event.parts.length,
+        parts: event.parts,
+        previewText: (event.parts[0]?.text ?? "").slice(0, 140),
+        ...(event.revision !== undefined ? { revision: event.revision } : {}),
+        targetCount: nextTargets.length,
+        targets: nextTargets,
+        ...(event.title !== undefined ? { title: event.title.trim() } : {}),
+      });
     },
     TargetOutcomeRecorded: (view, event, context) => {
       const existing = view.posts[event.postId];

@@ -61,6 +61,7 @@ const BatchSummary = Schema.Struct({
 });
 
 export class WorkspaceReviews extends Domain.View("WorkspaceReviews", {
+  events: [],
   evolve: {
     ReviewBatchCreated: (view, event) => ({
       ...view,
