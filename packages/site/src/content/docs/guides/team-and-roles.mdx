@@ -18,7 +18,7 @@ Seats are unlimited on every plan, so invite everyone who needs access.
 1. Go to **Settings > Members** and select **Invite member**.
 2. Enter their email address and pick a role.
 
-They get an email with a link. Invitations expire after 14 days, and the **Invitations** tab shows until when each one works. You can copy the link or revoke the invitation there.
+They get an email with a link. Invitations expire after 14 days, and the **Invitations** tab shows until when each one works. You can copy the link or revoke the invitation there. Up to [500 invitations](/docs/plans-and-limits#how-many-of-everything-else-a-workspace-holds) can be open at once.
 
 A workspace on the Free plan can send 20 emails a day to people outside it, and 200 on paid plans or your own server. One address gets at most 10 a day. Over that, the invitation still works, so copy the link and send it yourself.
 
@@ -73,7 +73,7 @@ Turn on **Allow sign-in with SAML** to let people sign in through your identity 
 
 SAML only signs in people whose email address is on your verified domain. Subdomains don't count, so `ana@eu.northstar.example` can't sign in through `northstar.example`.
 
-Peal doesn't use the groups in a SAML response, so your identity provider doesn't need to send them. Peal refuses a response that's over 48 KB or has more than 100 attributes or 500 attribute values.
+Peal doesn't use the groups in a SAML response, so your identity provider doesn't need to send them. Peal refuses a response that's over 48 KB, has more than 100 attributes or 500 attribute values, or contains a document type or a comment. The person is sent back to the login page.
 
 ### Sync people from your directory
 

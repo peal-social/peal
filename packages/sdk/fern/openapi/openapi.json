@@ -2536,6 +2536,16 @@
               }
             }
           },
+          "409": {
+            "description": "WorkspaceListFull",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceListFullEncoded"
+                }
+              }
+            }
+          },
           "422": {
             "description": "ConsistencyTimeout | CommandIdReused",
             "content": {
@@ -2842,6 +2852,16 @@
               }
             }
           },
+          "409": {
+            "description": "WorkspaceListFull",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceListFullEncoded"
+                }
+              }
+            }
+          },
           "422": {
             "description": "ConnectLinkAlreadyExists | ConsistencyTimeout | CommandIdReused",
             "content": {
@@ -3105,6 +3125,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "WorkspaceListFull",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceListFullEncoded"
                 }
               }
             }
@@ -3597,6 +3627,16 @@
               }
             }
           },
+          "409": {
+            "description": "WorkspaceListFull",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceListFullEncoded"
+                }
+              }
+            }
+          },
           "422": {
             "description": "WorkspaceNotActive | ConsistencyTimeout | CommandIdReused",
             "content": {
@@ -3675,6 +3715,16 @@
                       "$ref": "#/components/schemas/HumanSessionRequiredEncoded"
                     }
                   ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "WorkspaceListFull",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceListFullEncoded"
                 }
               }
             }
@@ -5218,6 +5268,16 @@
               }
             }
           },
+          "409": {
+            "description": "WorkspaceListFull",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceListFullEncoded"
+                }
+              }
+            }
+          },
           "422": {
             "description": "ProposalAlreadyExists | ConsistencyTimeout | CommandIdReused",
             "content": {
@@ -5425,6 +5485,16 @@
                       "$ref": "#/components/schemas/HumanSessionRequiredEncoded"
                     }
                   ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "WorkspaceListFull",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceListFullEncoded"
                 }
               }
             }
@@ -14555,6 +14625,25 @@
         },
         "required": [
           "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "WorkspaceListFullEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "WorkspaceListFull"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag",
+          "reason"
         ],
         "additionalProperties": false
       },
