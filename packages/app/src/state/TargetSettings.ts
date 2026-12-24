@@ -127,6 +127,19 @@ export const firstLoadedOptions = (
 ): TargetOptions | undefined =>
   Object.values(loaded.optionsByKey).find((options) => options.platform === platform);
 
+/**
+ * The settings of the first account a post had on a network. When none of its accounts is
+ * connected any more, the new account takes them.
+ */
+export const replacedOptions = (
+  platform: SocialPlatform,
+  loaded: LoadedSettings,
+  targetedIds: readonly string[],
+): TargetOptions | undefined =>
+  targetedIds
+    .map((accountId) => loaded.optionsByKey[`${platform}:${accountId}`])
+    .find((options) => options !== undefined) ?? firstLoadedOptions(platform, loaded);
+
 const openedOptions = (platform: SocialPlatform, loaded: LoadedSettings) => {
   const title = loaded.title.trim();
 
@@ -145,21 +158,23 @@ const hasSettings = (options: TargetOptions): boolean => Object.keys(options).le
  * when the composer was showing another channel's setting.
  *
  * On a fallback connection (none of the post's accounts is connected any more), the new account
- * takes the settings the composer opened with.
+ * takes the settings of the first account the post had there.
  */
 export const targetOptionsToSave = (input: {
   readonly accountId: string;
   readonly loaded: LoadedSettings | undefined;
   readonly platform: SocialPlatform;
   readonly settings: ComposerSettings;
+  /** The accounts the post had on this network. */
+  readonly targetedIds?: readonly string[];
   readonly usedFallbackConnection: boolean;
 }): TargetOptions | undefined => {
-  const { accountId, loaded, platform, settings, usedFallbackConnection } = input;
+  const { accountId, loaded, platform, settings, targetedIds, usedFallbackConnection } = input;
   const composed = composerOptionsOf(platform, settings);
   const stored =
     loaded?.optionsByKey[`${platform}:${accountId}`] ??
     (loaded !== undefined && usedFallbackConnection
-      ? firstLoadedOptions(platform, loaded)
+      ? replacedOptions(platform, loaded, targetedIds ?? [])
       : undefined);
   if (loaded === undefined || stored === undefined) {
     return composed;

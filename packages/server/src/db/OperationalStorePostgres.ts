@@ -1101,7 +1101,12 @@ export const OperationalStorePostgres: Layer.Layer<
     const listMembershipsForUserQuery = SqlSchema.findAll({
       Request: Schema.String,
       Result: MembershipRowSchema,
-      execute: (userId) => sql`SELECT * FROM peal_workspace_memberships WHERE user_id = ${userId}`,
+      execute: (userId) =>
+        sql`
+          SELECT * FROM peal_workspace_memberships
+          WHERE user_id = ${userId}
+          ORDER BY created_at ASC, workspace_id ASC
+        `,
     });
 
     const listUserWorkspaceIdsQuery = SqlSchema.findAll({

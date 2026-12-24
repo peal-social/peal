@@ -248,8 +248,8 @@ describe("X posts on the Free plan", () => {
           ? CancelSubscriptionCommand.make({ cancelImmediately: false, workspaceId: north.id })
           : StartBillingCheckoutCommand.make({
               tier,
+              workspaceAddress: north.slug,
               workspaceId: north.id,
-              workspaceSlug: north.slug,
             });
 
       it.effect(`changes the workspace of those accounts to ${tier}`, () =>

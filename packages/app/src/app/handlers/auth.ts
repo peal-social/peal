@@ -14,6 +14,7 @@ import {
   saveOnboardingRole,
   savePersistedSessionScope,
 } from "../../persistence/AppPersistence.ts";
+import { findWorkspaceByAddress, workspaceAddressOf } from "../../state/WorkspaceAddress.ts";
 import type { WorkspaceSnapshot } from "../../state/WorkspaceData.ts";
 import { makeEmptyWorkspaceSnapshot } from "../../state/WorkspaceData.ts";
 import {
@@ -44,7 +45,7 @@ import {
   AppNavigation,
   generateRecoveryCodes,
   postToDraft,
-  workspaceSlugOfRoute,
+  workspaceAddressOfRoute,
 } from "../AppHelpers.ts";
 import { consentQueryOf } from "./oauthGrants.ts";
 import type { AppMsg, AppUpdate } from "./shared.ts";
@@ -245,9 +246,7 @@ const selectInitialSignedInWorkspace = (
 ) => {
   const savedSlug = readDefaultWorkspaceSlug(undefined, "");
   const validSavedDefault =
-    savedSlug.length > 0
-      ? mergedWorkspaces.find((ws) => ws.slug === savedSlug || ws.id === savedSlug)
-      : undefined;
+    savedSlug.length > 0 ? findWorkspaceByAddress(mergedWorkspaces, savedSlug) : undefined;
   const firstWs = validSavedDefault ?? mergedWorkspaces[0];
   const firstIndex =
     firstWs !== undefined ? mergedWorkspaces.findIndex((ws) => ws.id === firstWs.id) : -1;
@@ -275,7 +274,9 @@ export const authHandlers = {
       const ws = activeWorkspaceOf($.model.snapshot);
 
       return $.evolve({ authSubmitting: false }).run(
-        AppNavigation.Publish.push({ params: { workspace: ws.slug } }).pipe(Command.asNoop),
+        AppNavigation.Publish.push({
+          params: { workspace: workspaceAddressOf($.model.snapshot, ws) },
+        }).pipe(Command.asNoop),
       );
     }
 
@@ -482,15 +483,13 @@ export const authHandlers = {
         incoming,
       ),
     );
-    const routeSlug = workspaceSlugOfRoute($.model.route);
+    const routeAddress = workspaceAddressOfRoute($.model.route);
     const savedSlug = readDefaultWorkspaceSlug(undefined, "");
     const validSavedDefault =
-      savedSlug.length > 0
-        ? mergedWorkspaces.find((ws) => ws.slug === savedSlug || ws.id === savedSlug)
-        : undefined;
+      savedSlug.length > 0 ? findWorkspaceByAddress(mergedWorkspaces, savedSlug) : undefined;
     const matchedWorkspace =
-      (routeSlug !== null
-        ? mergedWorkspaces.find((ws) => ws.slug === routeSlug || ws.id === routeSlug)
+      (routeAddress !== null
+        ? findWorkspaceByAddress(mergedWorkspaces, routeAddress)
         : undefined) ??
       validSavedDefault ??
       mergedWorkspaces[0];
@@ -598,7 +597,10 @@ export const authHandlers = {
       return state;
     }
 
-    const resolvedDefaultSlug = validSavedDefault?.slug ?? matchedWorkspace.slug;
+    const resolvedDefaultSlug = workspaceAddressOf(
+      { workspaces: mergedWorkspaces },
+      validSavedDefault ?? matchedWorkspace,
+    );
     setActiveBackendWorkspaceId(matchedWorkspace.id);
     savePersistedSessionScope(userId, matchedWorkspace.id);
     if (validSavedDefault === undefined) {
@@ -697,7 +699,7 @@ export const authHandlers = {
     ) {
       commands.push(
         AppNavigation.Publish.replace({
-          params: { workspace: matchedWorkspace.slug },
+          params: { workspace: workspaceAddressOf(hydratedSnapshot, matchedWorkspace) },
         }).pipe(Command.asNoop),
       );
     }
@@ -962,7 +964,10 @@ export const authHandlers = {
       });
     }
 
-    const resolvedDefaultSlug = validSavedDefault?.slug ?? firstWs.slug;
+    const resolvedDefaultSlug = workspaceAddressOf(
+      { workspaces: mergedWorkspaces },
+      validSavedDefault ?? firstWs,
+    );
     setActiveBackendWorkspaceId(firstWs.id);
     savePersistedSessionScope(resolvedUserId, firstWs.id);
     if (validSavedDefault === undefined) {
@@ -1022,9 +1027,9 @@ export const authHandlers = {
       return evolvedSignedIn;
     }
 
-    const navCmd = AppNavigation.Publish.replace({ params: { workspace: firstWs.slug } }).pipe(
-      Command.asNoop,
-    );
+    const navCmd = AppNavigation.Publish.replace({
+      params: { workspace: workspaceAddressOf(hydratedSnapshot, firstWs) },
+    }).pipe(Command.asNoop);
     if (shouldHydrateFirst) {
       return evolvedSignedIn.run(
         navCmd,
@@ -1147,7 +1152,9 @@ export const authHandlers = {
 
     if (redirected !== true && workspace.slug.length > 0) {
       return consentNext.run(
-        AppNavigation.Publish.push({ params: { workspace: workspace.slug } }).pipe(Command.asNoop),
+        AppNavigation.Publish.push({
+          params: { workspace: workspaceAddressOf($.model.snapshot, workspace) },
+        }).pipe(Command.asNoop),
       );
     }
 

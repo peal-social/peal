@@ -97,7 +97,11 @@ import {
 } from "../state/PreservedPostParts.ts";
 import type { ReviewContent } from "../state/ReviewContent.ts";
 import { reviewMediaIds, toReviewPart, toReviewTarget } from "../state/ReviewContent.ts";
-import { resolveTargetAccountsForPlatform, targetIdFor } from "../state/TargetAccounts.ts";
+import {
+  firstCommentForTarget,
+  resolveTargetAccountsForPlatform,
+  targetIdFor,
+} from "../state/TargetAccounts.ts";
 import type { LoadedSettings, TargetOptionsByKey } from "../state/TargetSettings.ts";
 import { targetOptionsToSave } from "../state/TargetSettings.ts";
 import type {
@@ -1695,31 +1699,12 @@ const resolveTargetFirstComment = (
   usedFallbackConnection: boolean,
 ): string | undefined => {
   if (targetFirstComments !== undefined && targetFirstComments.length > 0) {
-    const matched =
-      targetFirstComments.find(
-        (entry) => entry.platform === platform && entry.socialAccountId === socialAccountId,
-      ) ??
-      targetFirstComments.find(
-        (entry) => entry.platform === platform && entry.socialAccountId.trim().length === 0,
-      );
-    if (matched !== undefined) {
-      const trimmed = matched.firstComment.trim();
-      return trimmed.length > 0 ? trimmed : undefined;
-    }
-
-    if (usedFallbackConnection) {
-      const platformEntries = targetFirstComments.filter(
-        (entry) => entry.platform === platform && entry.firstComment.trim().length > 0,
-      );
-      const distinctPlatformComments = new Set(
-        platformEntries.map((entry) => entry.firstComment.trim()),
-      );
-      if (distinctPlatformComments.size === 1) {
-        return platformEntries[0]?.firstComment.trim();
-      }
-    }
-
-    return undefined;
+    return firstCommentForTarget(
+      platform,
+      socialAccountId,
+      targetFirstComments,
+      usedFallbackConnection,
+    );
   }
 
   return trimmedFirstComment.length > 0 && platformRules[platform].followUps?.kind === "comment"
@@ -1806,7 +1791,7 @@ const buildPostPartsAndTargets = (input: {
   ];
 
   const targets = input.platforms.flatMap((platform) => {
-    const { accountIds, usedFallbackConnection } = resolveTargetAccountsForPlatform(
+    const { accountIds, targetedIds, usedFallbackConnection } = resolveTargetAccountsForPlatform(
       platform,
       input.connections,
       input.existingTargetIdByKey,
@@ -1819,6 +1804,7 @@ const buildPostPartsAndTargets = (input: {
         loaded: input.loadedSettings,
         platform,
         settings: input,
+        targetedIds,
         usedFallbackConnection,
       });
       const targetFirstComment = resolveTargetFirstComment(

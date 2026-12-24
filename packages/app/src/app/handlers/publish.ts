@@ -4,6 +4,7 @@ import { isXLinkPostBlocked, isXPostingUnavailableOnPlan } from "@peal/shared/Pr
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Record from "effect/Record";
 import { Command } from "effect/ui";
 import type { ComposerDraft } from "../../features/composer/ComposerView.ts";
 import {
@@ -19,8 +20,10 @@ import {
   copyTargetIds,
   resolveTargetAccountsForPlatform,
   targetIdFor,
+  withSavedAccounts,
 } from "../../state/TargetAccounts.ts";
 import { adoptShownSettings, targetOptionsToSave } from "../../state/TargetSettings.ts";
+import { workspaceAddressOf } from "../../state/WorkspaceAddress.ts";
 import type {
   SampleMediaAsset,
   SamplePost,
@@ -54,6 +57,7 @@ import {
   toggleDisplayProp,
   updateActiveWorkspace,
   updateWorkspaceById,
+  withLibraryAltText,
 } from "../AppHelpers.ts";
 import {
   dayOfWeekInZone,
@@ -160,8 +164,14 @@ const isYouTubeFirstCommentEnabled = (
 const resolveSingleMediaAltText = (
   mediaId: string,
   assetsById: ReadonlyMap<string, SampleMediaAsset>,
+  own?: Readonly<Record<string, string>>,
   fallback?: Readonly<Record<string, string>>,
 ): string | undefined => {
+  const ownAlt = own?.[mediaId]?.trim();
+  if (ownAlt !== undefined) {
+    return ownAlt.length > 0 ? ownAlt : undefined;
+  }
+
   const asset = assetsById.get(mediaId);
   if (asset !== undefined) {
     const assetAlt = asset.altText.trim();
@@ -195,6 +205,10 @@ const filterTargetFirstCommentsForPlatforms = (
   return filtered.length > 0 ? filtered : undefined;
 };
 
+/** The accounts a draft was opened with, by the ID of their target. */
+const openedTargetIds = (draft: ComposerDraft, post: SamplePost | undefined) =>
+  draft.targetIdByKey ?? post?.targetIdByKey;
+
 const collectTargetIdByKeyForSavedPost = (
   platforms: readonly SamplePost["platforms"][number][],
   connections: readonly SampleWorkspace["connections"][number][],
@@ -217,6 +231,48 @@ const collectTargetIdByKeyForSavedPost = (
   return Object.keys(result).length > 0 ? result : existing;
 };
 
+/**
+ * The draft with all that a save works out spelled out: the accounts it goes to, what each of them
+ * keeps, and the alt text of every file. The composer goes on from here once the save succeeds.
+ */
+const resolveDraftToSave = (
+  draft: ComposerDraft,
+  workspace: SampleWorkspace,
+  editingPost: SamplePost | undefined,
+): ComposerDraft => {
+  const targetIdByKey = openedTargetIds(draft, editingPost);
+  const savedTargetIdByKey = collectTargetIdByKeyForSavedPost(
+    draft.platforms,
+    activeConnections(workspace),
+    targetIdByKey,
+    draft.targetFirstComments,
+  );
+  const altText = collectPostAltTextByMediaId(
+    draft.mediaIds,
+    workspace.mediaAssets,
+    draft.altTextByMediaId,
+    editingPost?.altTextByMediaId,
+  );
+
+  return {
+    ...withSavedAccounts(
+      { ...draft, ...(targetIdByKey !== undefined ? { targetIdByKey } : {}) },
+      draft.platforms,
+      savedTargetIdByKey ?? {},
+    ),
+    altTextByMediaId: Object.fromEntries(draft.mediaIds.map((id) => [id, altText?.[id] ?? ""])),
+  };
+};
+
+/** The open draft after a save of `saved`, with what was typed since. */
+const continueFromSaved = (current: ComposerDraft, saved: ComposerDraft): ComposerDraft => ({
+  ...withSavedAccounts(current, saved.platforms, saved.targetIdByKey ?? {}),
+  altTextByMediaId: {
+    ...current.altTextByMediaId,
+    ...Record.filter(saved.altTextByMediaId ?? {}, (_altText, id) => current.mediaIds.includes(id)),
+  },
+});
+
 /** The settings each account was saved with, for a post that opens before the server's copy is back. */
 const collectTargetOptionsForSavedPost = (
   draft: ComposerDraft,
@@ -231,12 +287,13 @@ const collectTargetOptionsForSavedPost = (
   return {
     targetOptionsByKey: Object.fromEntries(
       draft.platforms.flatMap((platform) => {
-        const { accountIds, usedFallbackConnection } = resolveTargetAccountsForPlatform(
-          platform,
-          connections,
-          existing?.targetIdByKey,
-          draft.targetFirstComments,
-        );
+        const { accountIds, targetedIds, usedFallbackConnection } =
+          resolveTargetAccountsForPlatform(
+            platform,
+            connections,
+            openedTargetIds(draft, existing),
+            draft.targetFirstComments,
+          );
 
         return accountIds.map((accountId) => [
           `${platform}:${accountId}`,
@@ -245,6 +302,7 @@ const collectTargetOptionsForSavedPost = (
             loaded,
             platform,
             settings: draft,
+            targetedIds,
             usedFallbackConnection,
           }) ?? { platform },
         ]);
@@ -272,9 +330,11 @@ const unchangedApprovedRevision = (
 
 const withoutApproval = ({ approvedRevision: _approvedRevision, ...draft }: ComposerDraft) => draft;
 
+/** `own` is the alt text the post has. A file that isn't in it takes the library's. */
 const collectPostAltTextByMediaId = (
   mediaIds: readonly string[],
   mediaAssets: readonly SampleMediaAsset[],
+  own?: Readonly<Record<string, string>>,
   fallback?: Readonly<Record<string, string>>,
 ): Readonly<Record<string, string>> | undefined => {
   if (mediaIds.length === 0) {
@@ -285,7 +345,7 @@ const collectPostAltTextByMediaId = (
   const result: Record<string, string> = {};
 
   for (const mediaId of mediaIds) {
-    const resolved = resolveSingleMediaAltText(mediaId, assetsById, fallback);
+    const resolved = resolveSingleMediaAltText(mediaId, assetsById, own, fallback);
     if (resolved !== undefined) {
       result[mediaId] = resolved;
     }
@@ -535,6 +595,7 @@ const buildSavedPostRecord = (input: {
   const altTextByMediaId = collectPostAltTextByMediaId(
     draft.mediaIds,
     targetWorkspace?.mediaAssets ?? [],
+    draft.altTextByMediaId,
     existingPost?.altTextByMediaId,
   );
   const targetFirstComments = filterTargetFirstCommentsForPlatforms(
@@ -544,7 +605,7 @@ const buildSavedPostRecord = (input: {
   const targetIdByKey = collectTargetIdByKeyForSavedPost(
     draft.platforms,
     targetWorkspace === undefined ? [] : activeConnections(targetWorkspace),
-    existingPost?.targetIdByKey,
+    openedTargetIds(draft, existingPost),
     targetFirstComments,
   );
   const schedule = resolveSavedPostSchedule(status, draft, existingPost, targetTimeZone, seq);
@@ -616,7 +677,7 @@ export const dismissComposerOrWarn = (
     composerSavedNotice: null,
   }).run(
     AppNavigation.Publish.push({
-      params: { workspace: workspace.slug },
+      params: { workspace: workspaceAddressOf($.model.snapshot, workspace) },
       search: { view: $.model.publishViewMode },
     }).pipe(Command.asNoop),
   );
@@ -707,7 +768,7 @@ export const publishHandlers = {
     const nextDraft = { ...baseDraft, mediaIds: nextMediaIds };
     const tiktokLoad = prepareTikTokCreatorInfoForDraft($.model, workspace, nextDraft);
     const navCmd = AppNavigation.PublishNew.push({
-      params: { workspace: workspace.slug },
+      params: { workspace: workspaceAddressOf($.model.snapshot, workspace) },
     }).pipe(Command.asNoop);
 
     const nextState = $.evolve({
@@ -839,7 +900,7 @@ export const publishHandlers = {
 
       return $.evolve({ publishDensity: density, publishViewMode: "list" as const }).run(
         AppNavigation.Publish.replace({
-          params: { workspace: workspace.slug },
+          params: { workspace: workspaceAddressOf($.model.snapshot, workspace) },
           search: { view: "list" },
         }).pipe(Command.asNoop),
       );
@@ -888,7 +949,7 @@ export const publishHandlers = {
 
     return $.evolve({ openFilterBarMenu: null, openRowMenuId: null, publishViewMode: view }).run(
       AppNavigation.Publish.replace({
-        params: { workspace: workspace.slug },
+        params: { workspace: workspaceAddressOf($.model.snapshot, workspace) },
         search: { view },
       }).pipe(Command.asNoop),
     );
@@ -938,7 +999,7 @@ export const publishHandlers = {
       composerSavedNotice: null,
     }).run(
       AppNavigation.Publish.push({
-        params: { workspace: workspace.slug },
+        params: { workspace: workspaceAddressOf($.model.snapshot, workspace) },
         search: { view: $.model.publishViewMode },
       }).pipe(Command.asNoop),
     );
@@ -1036,6 +1097,7 @@ export const publishHandlers = {
       const altTextByMediaId = collectPostAltTextByMediaId(
         copy.mediaIds,
         workspace.mediaAssets,
+        postToDraft(source).altTextByMediaId,
         copy.altTextByMediaId,
       );
 
@@ -1103,7 +1165,7 @@ export const publishHandlers = {
     const freshDraft = makeDefaultComposerDraft(activeConnections(workspace), workspace.timezone);
     const tiktokLoad = prepareTikTokCreatorInfoForDraft($.model, workspace, freshDraft);
     const navCmd = AppNavigation.PublishNew.push({
-      params: { workspace: workspace.slug },
+      params: { workspace: workspaceAddressOf($.model.snapshot, workspace) },
     }).pipe(Command.asNoop);
 
     const nextState = $.evolve({
@@ -1136,7 +1198,7 @@ export const publishHandlers = {
     };
     const tiktokLoad = prepareTikTokCreatorInfoForDraft($.model, workspace, nextDraft);
     const navCmd = AppNavigation.PublishNew.push({
-      params: { workspace: workspace.slug },
+      params: { workspace: workspaceAddressOf($.model.snapshot, workspace) },
     }).pipe(Command.asNoop);
 
     const nextState = $.evolve({
@@ -1168,7 +1230,7 @@ export const publishHandlers = {
     });
 
     const navCmd = AppNavigation.PublishPost.push({
-      params: { postId: found.id, workspace: workspace.slug },
+      params: { postId: found.id, workspace: workspaceAddressOf($.model.snapshot, workspace) },
     }).pipe(Command.asNoop);
 
     const nextState = $.evolve({
@@ -1379,7 +1441,7 @@ export const publishHandlers = {
               pendingPostId: null,
             },
             composerDraft: {
-              ...withoutApproval($.model.composerDraft),
+              ...withoutApproval(continueFromSaved($.model.composerDraft, draft)),
               editingPostId: postId,
               pendingPostId: null,
             },
@@ -1402,7 +1464,7 @@ export const publishHandlers = {
     ) {
       cmds.push(
         AppNavigation.PublishPost.replace({
-          params: { postId, workspace: targetWorkspace.slug },
+          params: { postId, workspace: workspaceAddressOf($.model.snapshot, targetWorkspace) },
         }).pipe(Command.asNoop),
       );
     }
@@ -1625,7 +1687,7 @@ export const publishHandlers = {
 
       return next.run(
         AppNavigation.Publish.replace({
-          params: { workspace: workspace.slug },
+          params: { workspace: workspaceAddressOf($.model.snapshot, workspace) },
           search: { view: "list" },
         }).pipe(Command.asNoop),
       );
@@ -1843,10 +1905,11 @@ export const publishHandlers = {
       const editingPost = workspace.posts.find(
         (item) => item.id === draftWithPendingId.editingPostId,
       );
+      const draftToSave = resolveDraftToSave(draftWithPendingId, workspace, editingPost);
       const altTextByMediaId = collectPostAltTextByMediaId(
-        draftWithPendingId.mediaIds,
+        draftToSave.mediaIds,
         workspace.mediaAssets,
-        editingPost?.altTextByMediaId,
+        draftToSave.altTextByMediaId,
       );
       const title = resolveSaveCommandTitle(draftWithPendingId, editingPost);
 
@@ -1869,7 +1932,7 @@ export const publishHandlers = {
                 : undefined,
             connections: activeConnections(workspace),
             editingPostId: draftWithPendingId.editingPostId,
-            existingTargetIdByKey: editingPost?.targetIdByKey,
+            existingTargetIdByKey: openedTargetIds(draftWithPendingId, editingPost),
             firstComment: draftWithPendingId.firstComment,
             instagramFormat: draftWithPendingId.instagramFormat,
             loadedSettings: draftWithPendingId.loadedSettings,
@@ -1894,7 +1957,7 @@ export const publishHandlers = {
         ).pipe(
           Command.map((res) =>
             AppMessage.PostSavedRemote({
-              draft: draftWithPendingId,
+              draft: draftToSave,
               error: res.ok ? null : res.error,
               ok: res.ok,
               postId: res.ok ? res.data.postId : "",
@@ -1912,6 +1975,7 @@ export const publishHandlers = {
     const nextAltTextByMediaId = collectPostAltTextByMediaId(
       normalizedDraft.mediaIds,
       workspace.mediaAssets,
+      normalizedDraft.altTextByMediaId,
       existingPost?.altTextByMediaId,
     );
     const nextScheduledAt =
@@ -2006,7 +2070,7 @@ export const publishHandlers = {
     return $.model.route._tag === "PublishNew"
       ? nextState.run(
           AppNavigation.PublishPost.replace({
-            params: { postId, workspace: workspace.slug },
+            params: { postId, workspace: workspaceAddressOf($.model.snapshot, workspace) },
           }).pipe(Command.asNoop),
         )
       : nextState;
@@ -2030,7 +2094,10 @@ export const publishHandlers = {
       : [...current, mediaId];
 
     return $.evolve({
-      composerDraft: { ...$.model.composerDraft, mediaIds: nextMediaIds },
+      composerDraft: {
+        ...withLibraryAltText($.model.composerDraft, mediaId),
+        mediaIds: nextMediaIds,
+      },
       composerSavedNotice: null,
     });
   },

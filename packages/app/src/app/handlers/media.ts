@@ -7,6 +7,7 @@ import {
   toggleDisplayProp,
   updateActiveWorkspace,
   updateWorkspaceById,
+  withLibraryAltText,
 } from "../AppHelpers.ts";
 import { formatDurationLabel, formatMediaDimensions } from "../MediaProbe.ts";
 import type { AppMsg, AppUpdate } from "./shared.ts";
@@ -344,6 +345,7 @@ export const mediaHandlers = {
     }
 
     return $.evolve({
+      composerDraft: withLibraryAltText($.model.composerDraft, assetId),
       snapshot: nextSnap,
     });
   },

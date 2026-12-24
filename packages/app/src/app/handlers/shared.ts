@@ -2011,6 +2011,11 @@ const targetFirstCommentsEqual = (
   );
 };
 
+const altTextsEqual = (current: ComposerDraft, baseline: ComposerDraft): boolean =>
+  current.mediaIds.every(
+    (id) => current.altTextByMediaId?.[id] === baseline.altTextByMediaId?.[id],
+  );
+
 const isComposerPlatformOptionsDirty = (current: ComposerDraft, baseline: ComposerDraft): boolean =>
   // Confirming a setting can give it to an account that had none, with the same value on screen.
   JSON.stringify(current.loadedSettings ?? null) !==
@@ -2033,6 +2038,7 @@ export const isComposerContentDirty = (current: ComposerDraft, baseline: Compose
   (current.xThreadFollowUpOverride ?? null) !== (baseline.xThreadFollowUpOverride ?? null) ||
   isComposerPlatformOptionsDirty(current, baseline) ||
   !arraysEqual(current.mediaIds, baseline.mediaIds) ||
+  !altTextsEqual(current, baseline) ||
   !arraysEqual(current.platforms, baseline.platforms);
 
 export const isComposerDraftDirty = (current: ComposerDraft, baseline: ComposerDraft): boolean =>
