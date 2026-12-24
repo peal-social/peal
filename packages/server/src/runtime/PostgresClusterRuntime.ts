@@ -645,6 +645,27 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
           }
         });
 
+      /** What an overlay changes. Log rows are not cached, so deleting one is always written. */
+      const changedRows = (
+        overlay: ReadonlyMap<string, string | null>,
+        currentCache: ReadonlyMap<string, string>,
+      ) => {
+        const puts: Array<readonly [string, string]> = [];
+        const deletes: string[] = [];
+
+        for (const [key, val] of overlay) {
+          if (val === null) {
+            if (isLogKey(key) || currentCache.has(key)) {
+              deletes.push(key);
+            }
+          } else if (currentCache.get(key) !== val) {
+            puts.push([key, val]);
+          }
+        }
+
+        return { deletes, puts };
+      };
+
       const flushStorageOverlay = (
         object: string,
         overlay: ReadonlyMap<string, string | null>,
@@ -656,19 +677,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
             return;
           }
 
-          const puts: Array<readonly [string, string]> = [];
-          const deletes: string[] = [];
-
-          for (const [key, val] of overlay) {
-            if (val === null) {
-              if (isLogKey(key) || currentCache.has(key)) {
-                deletes.push(key);
-              }
-            } else if (currentCache.get(key) !== val) {
-              puts.push([key, val]);
-            }
-          }
-
+          const { deletes, puts } = changedRows(overlay, currentCache);
           if (puts.length === 0 && deletes.length === 0) {
             return;
           }
