@@ -32,7 +32,7 @@ const ownerApproval = {
  *
  * Every token below reaches the account that also holds production Workers and the shared Alchemy
  * state, so each environment waits for the owner's approval. `stacks-drift` runs on a schedule and
- * is limited to `main` instead, which only takes changes the owner approved.
+ * is limited to `main` instead, which only takes changes that passed `ci` and the merge queue.
  */
 export const globalStackProgram = Effect.gen(function* () {
   const typescriptSdkRepo = yield* GitHub.Repository("PealTypeScriptSdkRepo", {
@@ -106,14 +106,8 @@ export const globalStackProgram = Effect.gen(function* () {
     },
     name: "main: CI must pass",
     owner: githubOwner,
-    // Jobs on `main` hold credentials without asking for approval, and a pull request defines
-    // its own `ci` check. CODEOWNERS names the owner, who merges their own work with the bypass.
-    pullRequest: {
-      dismissStaleReviewsOnPush: true,
-      requireCodeOwnerReview: true,
-      requireLastPushApproval: true,
-      requiredApprovingReviewCount: 1,
-    },
+    // No review is required: the owner opens most pull requests and can't approve their own, and
+    // the admin bypass would skip `ci` and the merge queue as well.
     repository: mainRepository,
     requiredStatusChecks: {
       checks: [{ context: "ci", integrationId: 15368 }],
