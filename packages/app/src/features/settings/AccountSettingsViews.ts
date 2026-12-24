@@ -13,6 +13,7 @@ import {
 } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
 import type { OAuthGrantRemote } from "../../api/PealBackendClient.ts";
+import { findWorkspaceByAddress, workspaceAddressOf } from "../../state/WorkspaceAddress.ts";
 import type {
   SampleAccountProfile,
   SampleNotificationPrefs,
@@ -195,6 +196,10 @@ export const AccountGeneralSettingsView = <M>(
   const avatarDirty = options.avatarDraft !== account.avatarInitials;
   const identityDirty = nameDirty || emailDirty || avatarDirty;
   const defaultWsDirty = options.defaultWorkspaceDraft !== account.defaultWorkspaceSlug;
+  const defaultWorkspace = findWorkspaceByAddress(
+    options.workspaces,
+    options.defaultWorkspaceDraft,
+  );
   const avatarPresets = deriveAvatarPresets(
     options.nameDraft || account.name,
     options.emailDraft || account.email,
@@ -275,10 +280,13 @@ export const AccountGeneralSettingsView = <M>(
           label: "Default workspace",
           onChange: options.onChangeDefaultWorkspaceDraft,
           options: options.workspaces.map((ws) => ({
-            label: `${ws.name} (/${ws.slug})`,
-            value: ws.slug,
+            label: `${ws.name} (/${workspaceAddressOf(options, ws)})`,
+            value: workspaceAddressOf(options, ws),
           })),
-          value: options.defaultWorkspaceDraft,
+          value:
+            defaultWorkspace !== undefined
+              ? workspaceAddressOf(options, defaultWorkspace)
+              : options.defaultWorkspaceDraft,
         }),
       ],
       description: "Choose the workspace to show by default when you sign in.",

@@ -60,6 +60,11 @@ import {
 } from "../review/PostVersions.ts";
 
 export const ComposerDraft = Schema.Struct({
+  /**
+   * The alt text of the files the post was saved with, empty for none, so saving leaves it as it
+   * is. A file that isn't in here takes its alt text from the media library.
+   */
+  altTextByMediaId: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   /** Set while the post is approved: scheduling it without a change publishes this revision. */
   approvedRevision: Schema.optional(Schema.Int),
   dayOfWeek: Schema.Literals(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]),
@@ -1356,7 +1361,7 @@ export const evaluateComposerDraft = (
   context?: ComposerEvaluationContext,
 ) => {
   const selectedMedia = resolveSelectedMedia(draft.mediaIds, mediaAssets);
-  const selectedMediaInputs = toMediaValidationInputs(selectedMedia);
+  const selectedMediaInputs = toMediaValidationInputs(selectedMedia, draft.altTextByMediaId);
   const hasSelectedVideo = hasVideoAsset(selectedMedia);
   const xSelected = draft.platforms.includes("x");
   const xSummary = xSelected ? platformSummaryOf(draft, "x", connections) : null;

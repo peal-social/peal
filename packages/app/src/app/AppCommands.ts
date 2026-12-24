@@ -1326,15 +1326,15 @@ export const StartBillingCheckoutCommand = Command.make(
   {
     args: Schema.Struct({
       tier: Schema.Literals(["pro", "agency", "scale"]),
+      workspaceAddress: Schema.String,
       workspaceId: Schema.String,
-      workspaceSlug: Schema.String,
     }),
   },
-  ({ tier, workspaceId, workspaceSlug }) =>
+  ({ tier, workspaceAddress, workspaceId }) =>
     Effect.promise(async () => {
       const res = await startBillingCheckoutRemote(workspaceId, {
-        cancelUrl: appUrl(`/${workspaceSlug}/settings/billing?checkout=cancelled`),
-        successUrl: appUrl(`/${workspaceSlug}/settings/billing?checkout=success`),
+        cancelUrl: appUrl(`/${workspaceAddress}/settings/billing?checkout=cancelled`),
+        successUrl: appUrl(`/${workspaceAddress}/settings/billing?checkout=success`),
         tier,
       });
 
@@ -1354,15 +1354,15 @@ export const OpenBillingPortalCommand = Command.make(
   "OpenBillingPortal",
   {
     args: Schema.Struct({
+      workspaceAddress: Schema.String,
       workspaceId: Schema.String,
-      workspaceSlug: Schema.String,
     }),
   },
-  ({ workspaceId, workspaceSlug }) =>
+  ({ workspaceAddress, workspaceId }) =>
     Effect.promise(async () => {
       const res = await openBillingPortalRemote(
         workspaceId,
-        appUrl(`/${workspaceSlug}/settings/billing`),
+        appUrl(`/${workspaceAddress}/settings/billing`),
       );
 
       if (!res.ok) {

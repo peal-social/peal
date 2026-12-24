@@ -14,17 +14,21 @@ import {
   LoadTikTokCreatorInfoCommand,
   SavePostCommand,
 } from "../src/app/AppCommands.ts";
-import { AppNavigation, postToDraft } from "../src/app/AppHelpers.ts";
+import { AppNavigation, postToDraft, withEditedAltText } from "../src/app/AppHelpers.ts";
 import {
   isComposerContentDirty,
   resolveActiveTikTokCreatorInfo,
 } from "../src/app/handlers/shared.ts";
 import type { ComposerDraft } from "../src/features/composer/ComposerView.ts";
 import { ComposerView } from "../src/features/composer/ComposerView.ts";
-import { makeAppPersistenceLayer } from "../src/persistence/AppPersistence.ts";
+import {
+  makeAppPersistenceLayer,
+  readWorkspaceLocalMeta,
+} from "../src/persistence/AppPersistence.ts";
 import { AppRoute } from "../src/routes.ts";
+import { withSavedAccounts } from "../src/state/TargetAccounts.ts";
 import { targetOptionsToSave } from "../src/state/TargetSettings.ts";
-import type { SampleConnection, SamplePost } from "../src/state/WorkspaceData.ts";
+import type { SampleConnection, SampleMediaAsset, SamplePost } from "../src/state/WorkspaceData.ts";
 import {
   makeEmptyWorkspaceRecord,
   makeInitialWorkspaceSnapshot,
@@ -92,11 +96,20 @@ const WireRequest = Schema.Struct({
 });
 const WireSave = Schema.Struct({
   input: Schema.Struct({
+    parts: Schema.optional(
+      Schema.Array(
+        Schema.Struct({
+          altTextByMediaId: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+        }),
+      ),
+    ),
     revision: Schema.optional(Schema.Finite),
     targets: Schema.optional(
       Schema.Array(
         Schema.Struct({
+          firstComment: Schema.optional(Schema.String),
           options: Schema.optional(Schema.Record(Schema.String, Schema.Json)),
+          overrideParts: Schema.optional(Schema.Array(Schema.Struct({ text: Schema.String }))),
           socialAccountId: Schema.String,
         }),
       ),
@@ -489,12 +502,17 @@ const creatorOf = (accountId: string) => ({
 });
 
 describe("scheduling from the composer", () => {
-  const openApproved = (settings: Settings, connections = connectionsOf(settings)) =>
+  const openApproved = (
+    settings: Settings,
+    connections = connectionsOf(settings),
+    post = loadPost(settings),
+    mediaAssets: readonly SampleMediaAsset[] = [],
+  ) =>
     Effect.gen(function* () {
-      const post = loadPost(settings);
       const live = {
         ...makeEmptyWorkspaceRecord({ id: "ws_live", name: "Northstar", slug: "northstar" }),
         connections: [...connections],
+        mediaAssets: [...mediaAssets],
         posts: [post],
       };
       const story = yield* Story.make(App, {
@@ -619,6 +637,314 @@ describe("scheduling from the composer", () => {
       story.resolve(expected(), { error: "Stop here.", ok: false, status: 500 });
     }).pipe(Effect.scoped),
   );
+
+  it.effect("saves the same for a replaced account however often the post is saved", () =>
+    Effect.gen(function* () {
+      const post = {
+        ...loadPost({ li_1: approved.li_1, li_2: { platform: "linkedin", visibility: "public" } }),
+        preservedParts: {
+          overridePartsByTargetKey: { "linkedin:li_1": [{ mediaIds: [], text: "Own version" }] },
+          tail: [],
+        },
+        targetFirstComments: [
+          { firstComment: "Own comment", platform: "linkedin" as const, socialAccountId: "li_1" },
+        ],
+      };
+      const replacement = [connection("li_9")];
+      const { expectedArgs, live, story } = yield* openApproved(linkedIn, replacement, post);
+      const save = (status: "draft" | "scheduled", edit?: () => void) =>
+        Effect.gen(function* () {
+          const { loadedSettings, preservedParts, targetFirstComments, targetIdByKey } =
+            story.model.composerDraft;
+          const args = expectedArgs({
+            existingTargetIdByKey: targetIdByKey,
+            loadedSettings,
+            preservedParts,
+            targetFirstComments,
+            ...(status === "draft" ? { mode: "draft" as const, scheduledAt: null } : {}),
+          });
+          story.send(AppMessage.SavedComposerPost({ status }));
+          edit?.();
+          story.resolve(SavePostCommand.make(args), { data: { postId: post.id }, ok: true });
+          story.resolve(HydrateWorkspaceCommand, {
+            error: null,
+            failedSections: [],
+            loadedSections: [],
+            workspace: story.model.snapshot.workspaces[0] ?? live,
+          });
+          const sent = yield* Effect.promise(() =>
+            sentBy(() => savePostRpc({ ...args, connections: args.connections ?? [] })),
+          );
+
+          return sent.find(({ tag }) => tag === "UpdatePost")?.input.targets;
+        });
+
+      const expected = [
+        {
+          firstComment: "Own comment",
+          options: approved.li_1,
+          overrideParts: [{ text: "Own version" }],
+          socialAccountId: "li_9",
+        },
+      ];
+      const firstSave = yield* save("draft");
+      assert.deepStrictEqual(firstSave, expected);
+      assert.isFalse(
+        isComposerContentDirty(story.model.composerDraft, story.model.composerBaselineDraft),
+      );
+      const typed = () => {
+        story.keepPending(SavePostCommand);
+        story.send(AppMessage.ChangedComposerText({ value: "Typed since" }));
+      };
+      const secondSave = yield* save("scheduled", typed);
+      assert.deepStrictEqual(secondSave, expected);
+      assert.strictEqual(story.model.composerDraft.text, "Typed since");
+      const thirdSave = yield* save("scheduled");
+      assert.deepStrictEqual(thirdSave, expected);
+      const saved = story.model.snapshot.workspaces[0]?.posts[0];
+      assert.deepStrictEqual(saved?.targetIdByKey, { "linkedin:li_9": "tgt_linkedin_li_9" });
+      assert.deepStrictEqual(saved?.targetOptionsByKey, { "linkedin:li_9": approved.li_1 });
+    }).pipe(Effect.scoped),
+  );
+
+  it("keeps the settings of the account that is replaced, not of one that left before", () => {
+    const post = loadPost({
+      li_1: { platform: "linkedin", visibility: "public" },
+      li_2: approved.li_1,
+    });
+    const draft = postToDraft(post);
+    const saved = withSavedAccounts(draft, draft.platforms, { "linkedin:li_2": "tgt_li_2" });
+    const replaced = withSavedAccounts(saved, draft.platforms, { "linkedin:li_9": "tgt_li_9" });
+
+    assert.deepStrictEqual(replaced.loadedSettings?.optionsByKey["linkedin:li_9"], approved.li_1);
+    assert.deepStrictEqual(replaced.targetIdByKey, { "linkedin:li_9": "tgt_li_9" });
+  });
+
+  describe("the alt text of a post", () => {
+    const file = {
+      altText: "Library text",
+      byteSize: 1,
+      contentType: "image/jpeg" as const,
+      dimensions: "",
+      durationLabel: null,
+      filename: "team.jpg",
+      publicUrl: "https://media.peal.example/team.jpg",
+      zeroRecompression: true,
+    };
+    const files = ["med_1", "med_2"].map((id) => ({ ...file, id }));
+    const [post] = mapDomainPostsViewToSamplePosts({
+      post_1: {
+        parts: [
+          { altTextByMediaId: { med_1: "Own text" }, mediaIds: ["med_1", "med_2"], text: "Hello" },
+        ],
+        previewText: "Hello",
+        scheduledAt: null,
+        status: "draft",
+        targets: [
+          {
+            options: approved.li_1,
+            platform: "linkedin",
+            socialAccountId: "li_1",
+            targetId: "tgt_li_1",
+          },
+        ],
+        title: "Launch",
+      },
+    });
+    assert.isDefined(post);
+
+    /** The post's content as the server has it, with this alt text on its first file. */
+    const contentWith = (own: string) => {
+      const content = post.reviewContent;
+      assert.isDefined(content);
+
+      return {
+        ...content,
+        parts: content.parts.map((part) => ({ ...part, altTextByMediaId: { med_1: own } })),
+      };
+    };
+
+    const saveAfter = (
+      edits: readonly AppMessage[],
+      altTextByMediaId: Readonly<Record<string, string>> | undefined,
+    ) =>
+      Effect.gen(function* () {
+        const { expected, live, story } = yield* openApproved(linkedIn, undefined, post, files);
+        const saves = (text: string) => {
+          story.send(AppMessage.ChangedComposerText({ value: text }));
+          story.send(AppMessage.SavedComposerPost({ status: "draft" }));
+          story.resolve(
+            expected({
+              ...(altTextByMediaId !== undefined ? { altTextByMediaId } : {}),
+              mediaIds: ["med_1", "med_2"],
+              mode: "draft",
+              scheduledAt: null,
+            }),
+            { data: { postId: "post_1" }, ok: true },
+          );
+          story.resolve(HydrateWorkspaceCommand, {
+            error: null,
+            failedSections: [],
+            loadedSections: [],
+            workspace: story.model.snapshot.workspaces[0] ?? live,
+          });
+        };
+        for (const edit of edits) {
+          story.send(edit);
+        }
+        saves("Hello!");
+        saves("Hello again!");
+      }).pipe(Effect.scoped);
+
+    it.effect("stays as saved, whatever the media library says", () =>
+      saveAfter([], { med_1: "Own text" }),
+    );
+
+    it.effect("comes from the media library for a file that is added again", () =>
+      saveAfter(
+        [
+          AppMessage.ToggledComposerMedia({ mediaId: "med_2" }),
+          AppMessage.ToggledComposerMedia({ mediaId: "med_2" }),
+        ],
+        { med_1: "Own text", med_2: "Library text" },
+      ),
+    );
+
+    const media = AppRoute.Media({ params: { workspace: "northstar" } });
+    const composer = AppRoute.PublishPost({
+      params: { postId: "post_1", workspace: "northstar" },
+    });
+    /** Leaves the open post for the media library, edits a file there, and comes back. */
+    const editInLibrary = (assetId: string, altText: string) => [
+      AppMessage.ChangedRoute({ route: media }),
+      AppMessage.UpdatedMediaAltText({ altText, assetId }),
+      AppMessage.ChangedRoute({ route: composer }),
+    ];
+
+    it.effect("takes what the person types in the media library, for a file that had none", () =>
+      saveAfter(editInLibrary("med_2", "Typed"), { med_1: "Own text", med_2: "Typed" }),
+    );
+
+    it.effect("takes a correction typed in the media library, and no other file's text", () =>
+      saveAfter(editInLibrary("med_1", "Corrected"), { med_1: "Corrected" }),
+    );
+
+    it.effect("goes when the person clears it in the media library", () =>
+      saveAfter(editInLibrary("med_1", ""), undefined),
+    );
+
+    for (const edited of ["Corrected", ""]) {
+      it.effect(`takes an edit in the library once, also after a reload: "${edited}"`, () =>
+        Effect.gen(function* () {
+          const { expected, live, story } = yield* openApproved(linkedIn, undefined, post, files);
+          const serverCopy = (own: string) => ({
+            loadedSections: ["posts" as const, "media" as const],
+            workspace: {
+              ...live,
+              mediaAssets: files,
+              mediaSynced: true,
+              posts: [{ ...post, reviewContent: contentWith(own) }],
+            },
+          });
+          const reopen = () => {
+            story.send(AppMessage.ChangedRoute({ route: media }));
+            story.send(AppMessage.ChangedRoute({ route: composer }));
+
+            return story.model.composerDraft.altTextByMediaId?.["med_1"];
+          };
+          for (const message of editInLibrary("med_1", edited)) {
+            story.send(message);
+          }
+
+          // The server's copy still has the old text, so the edit isn't lost.
+          story.send(
+            AppMessage.WorkspaceHydratedRemote({
+              ...serverCopy("Own text"),
+              hydrationSeq: story.model.workspaceHydrationSeq[live.id] ?? 0,
+              syncDrafts: false,
+            }),
+          );
+          assert.isTrue(story.model.snapshot.workspaces[0]?.mediaSynced);
+          assert.strictEqual(reopen(), edited);
+          const stored = readWorkspaceLocalMeta("user_1", live.id)?.mediaAssets;
+          assert.deepStrictEqual(stored?.find(({ id }) => id === "med_1")?.altTextReplaces, {
+            post_1: "Own text",
+          });
+
+          story.send(AppMessage.SavedComposerPost({ status: "draft" }));
+          story.resolve(
+            expected({
+              ...(edited === "" ? {} : { altTextByMediaId: { med_1: edited } }),
+              mediaIds: ["med_1", "med_2"],
+              mode: "draft",
+              scheduledAt: null,
+            }),
+            { data: { postId: "post_1" }, ok: true },
+          );
+          // Once a save took it, a text set through the API later stays.
+          story.resolve(HydrateWorkspaceCommand, {
+            ...serverCopy("Set through the API"),
+            error: null,
+            failedSections: [],
+          });
+          assert.strictEqual(reopen(), "Set through the API");
+        }).pipe(Effect.scoped),
+      );
+    }
+
+    it("needs a new approval once it was edited in the media library", () => {
+      const approvedPost = { ...post, status: "approved" as const };
+      const workspace = {
+        ...makeEmptyWorkspaceRecord({ id: "ws_live", name: "Northstar", slug: "northstar" }),
+        mediaAssets: files,
+        posts: [approvedPost],
+      };
+      const revisionAfter = (altText: string) =>
+        postToDraft(approvedPost, "UTC", withEditedAltText(workspace, "med_1", altText).mediaAssets)
+          .approvedRevision;
+
+      const { revision } = contentWith("Own text");
+      assert.strictEqual(postToDraft(approvedPost, "UTC", files).approvedRevision, revision);
+      assert.strictEqual(revisionAfter("Own text"), revision);
+      assert.isUndefined(revisionAfter("Corrected"));
+    });
+
+    const duplicateAfter = (
+      edits: readonly AppMessage[],
+      altTextByMediaId: Readonly<Record<string, string>>,
+    ) =>
+      Effect.gen(function* () {
+        const { expected, live, story } = yield* openApproved(linkedIn, undefined, post, files);
+        for (const edit of edits) {
+          story.send(edit);
+        }
+        story.send(AppMessage.DuplicatedPost({ postId: "post_1" }));
+        story.resolve(
+          expected({
+            altTextByMediaId,
+            editingPostId: null,
+            existingTargetIdByKey: { "linkedin:li_1": "tgt_linkedin_li_1" },
+            mediaIds: ["med_1", "med_2"],
+            mode: "draft",
+            scheduledAt: null,
+            title: "Launch (Copy)",
+          }),
+          { data: { postId: "post_2" }, ok: true },
+        );
+        story.resolve(HydrateWorkspaceCommand, {
+          error: null,
+          failedSections: [],
+          loadedSections: [],
+          workspace: live,
+        });
+      }).pipe(Effect.scoped);
+
+    it.effect("stays the same on a duplicate", () => duplicateAfter([], { med_1: "Own text" }));
+
+    it.effect("is the one typed in the media library on a duplicate", () =>
+      duplicateAfter(editInLibrary("med_1", "Corrected"), { med_1: "Corrected" }),
+    );
+  });
 
   it.effect("applies a setting picked here to an account that had none", () =>
     Effect.gen(function* () {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import { REPO_ROOT } from "../src/lib/repo.ts";
+import type { MutantOutcome, MutantStatus } from "../src/mutate-diff.ts";
 import {
   applyMutant,
   generateMutantsForFile,
@@ -9,6 +10,23 @@ import {
   resolveTestPlanForFile,
   summarizeMutations,
 } from "../src/mutate-diff.ts";
+
+const outcome = (status: MutantStatus): MutantOutcome => ({
+  durationMs: 100,
+  mutant: {
+    afterSnippet: "a !== b",
+    beforeSnippet: "a === b",
+    end: 10,
+    file: "a.ts",
+    id: "m1",
+    line: 1,
+    operator: "binary-equality",
+    replacement: "!==",
+    start: 7,
+  },
+  phase: 1,
+  status,
+});
 
 describe("diff-scoped AST mutation gate (packages/utils/src/mutate-diff.ts)", () => {
   it("parses unified diff hunk headers into exact changed post-image line sets", () => {
@@ -120,24 +138,12 @@ describe("diff-scoped AST mutation gate (packages/utils/src/mutate-diff.ts)", ()
   });
 
   it("computes mutation score and respects minScore and failOnSurvived thresholds", () => {
-    const dummyMutant = {
-      afterSnippet: "a !== b",
-      beforeSnippet: "a === b",
-      end: 10,
-      file: "a.ts",
-      id: "m1",
-      line: 1,
-      operator: "binary-equality" as const,
-      replacement: "!==",
-      start: 7,
-    };
-
     const summary = summarizeMutations(
       [
-        { durationMs: 100, mutant: dummyMutant, phase: 1, status: "killed" },
-        { durationMs: 100, mutant: dummyMutant, phase: 1, status: "killed" },
-        { durationMs: 100, mutant: dummyMutant, phase: 2, status: "timeout" },
-        { durationMs: 100, mutant: dummyMutant, phase: 2, status: "survived" },
+        outcome("killed"),
+        outcome("killed"),
+        outcome("killed"),
+        outcome("survived"),
       ],
       80,
       false
@@ -153,5 +159,38 @@ describe("diff-scoped AST mutation gate (packages/utils/src/mutate-diff.ts)", ()
     const strict = summarizeMutations(summary.outcomes, 75, true);
 
     expect(strict.passed).toBe(false);
+  });
+
+  it("scores only the mutants that the tests decided, so a timeout is no kill", () => {
+    const outcomes = [
+      outcome("killed"),
+      outcome("survived"),
+      outcome("undecided"),
+      outcome("undecided"),
+    ];
+
+    expect(summarizeMutations(outcomes, 60, false)).toMatchObject({
+      killed: 1,
+      passed: false,
+      score: 50,
+      survived: 1,
+      total: 4,
+      undecided: 2,
+    });
+    expect(summarizeMutations(outcomes, 50, false).passed).toBe(true);
+  });
+
+  it("fails when mutants ran and none was decided, whatever the threshold", () => {
+    for (const minScore of [0, 80]) {
+      for (const failOnSurvived of [false, true]) {
+        expect(
+          summarizeMutations([outcome("undecided")], minScore, failOnSurvived)
+        ).toMatchObject({ passed: false, score: 0 });
+
+        expect(summarizeMutations([], minScore, failOnSurvived).passed).toBe(
+          true
+        );
+      }
+    }
   });
 });

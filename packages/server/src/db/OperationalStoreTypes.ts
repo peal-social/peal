@@ -436,6 +436,7 @@ export interface OperationalStoreShape {
     workspaceId: string,
     userId: string,
   ) => Effect.Effect<WorkspaceMembershipRecord | null, OperationalStoreError>;
+  /** In the order the person joined them. The app keeps a shared slug with the first of them. */
   readonly listMembershipsForUser: (
     userId: string,
   ) => Effect.Effect<readonly WorkspaceMembershipRecord[], OperationalStoreError>;

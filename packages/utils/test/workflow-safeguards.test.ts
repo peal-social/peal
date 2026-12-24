@@ -623,6 +623,27 @@ PEAL_IMAGE=ghcr.io/peal-social/peal@${digestOf("a")}
     }
   );
 
+  it.skipIf(process.getuid?.() === 0)(
+    "updates a server whose .env is read-only, and keeps it that way",
+    () => {
+      for (const mode of [0o400, 0o440]) {
+        const updated = update({
+          mode,
+          signedBy: `${workflow}@refs/heads/main`,
+        });
+
+        expect(updated.exitCode).toBe(0);
+        expect(updated.mode).toBe(mode);
+        expect(updated.files).toStrictEqual([".env", "update.sh"]);
+        expect(updated.settings).toBe(`BETTER_AUTH_SECRET=synthetic
+PEAL_ENCRYPTION_KEY=synthetic
+PEAL_IMAGE=ghcr.io/peal-social/peal@${digestOf("a")}
+`);
+        expect(updated.commands).toContain("compose up -d");
+      }
+    }
+  );
+
   it("keeps the secrets when reading them fails half-way", () => {
     const refused = update({
       signedBy: `${workflow}@refs/heads/main`,

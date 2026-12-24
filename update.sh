@@ -35,9 +35,15 @@ fi
 # code 1 means that no other line is left. Anything higher is an error.
 rm -f .env.new
 cp -p .env .env.new
+read_only=
+if [ ! -w .env.new ]; then
+  read_only=yes
+  chmod u+w .env.new
+fi
 grep -v '^PEAL_IMAGE=' .env >.env.new || [ $? -eq 1 ]
 echo "PEAL_IMAGE=$image" >>.env.new
-mv .env.new .env
+[ -z "$read_only" ] || chmod u-w .env.new
+mv -f .env.new .env
 
 docker compose pull
 docker compose up -d

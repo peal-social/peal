@@ -7,13 +7,16 @@ import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Record from "effect/Record";
 import { Command, Router } from "effect/ui";
 import type { EnterpriseBackendState } from "../api/PealBackendClient.ts";
 import type { ComposerDraft } from "../features/composer/ComposerView.ts";
 import { hasDistinctOrSubsetTargetComments } from "../features/publish/FirstCommentDisplay.ts";
 import { defaultWebhookEvents } from "../features/settings/WebhookEventCatalog.ts";
 import { AppRoute } from "../routes.ts";
+import { findWorkspaceByAddress } from "../state/WorkspaceAddress.ts";
 import type {
+  SampleMediaAsset,
   SamplePost,
   SampleTeamMember,
   SampleWorkspace,
@@ -42,13 +45,7 @@ export const activeWorkspaceOf = (snapshot: WorkspaceSnapshot): SampleWorkspace 
   snapshot.workspaces[0] ??
   FALLBACK_EMPTY_WORKSPACE;
 
-export const findWorkspaceBySlug = (
-  snapshot: WorkspaceSnapshot,
-  slug: string,
-): SampleWorkspace | undefined =>
-  snapshot.workspaces.find((ws) => ws.slug === slug || ws.id === slug);
-
-export const workspaceSlugOfRoute = (route: AppRoute): string | null =>
+export const workspaceAddressOfRoute = (route: AppRoute): string | null =>
   AppRoute.match(route, {
     AccountSettings: () => null,
     AccountSettingsAppearance: () => null,
@@ -84,19 +81,19 @@ export const workspaceSlugOfRoute = (route: AppRoute): string | null =>
   });
 
 export const isDemoRoute = (route: AppRoute): boolean =>
-  route._tag === "Demo" || workspaceSlugOfRoute(route) === "demo";
+  route._tag === "Demo" || workspaceAddressOfRoute(route) === "demo";
 
 export const syncSnapshotWorkspace = (
   snapshot: WorkspaceSnapshot,
   route: AppRoute,
 ): WorkspaceSnapshot => {
-  const slug = workspaceSlugOfRoute(route);
+  const address = workspaceAddressOfRoute(route);
 
-  if (slug === null) {
+  if (address === null) {
     return snapshot;
   }
 
-  const matched = findWorkspaceBySlug(snapshot, slug);
+  const matched = findWorkspaceByAddress(snapshot.workspaces, address);
 
   if (matched === undefined || matched.id === snapshot.activeWorkspaceId) {
     return snapshot;
@@ -658,8 +655,8 @@ const sectionPusher: Readonly<
   settings: (slug) => AppNavigation.SettingsGeneral.push({ params: { workspace: slug } }),
 };
 
-export const pushWorkspaceSection = (section: PealNavId, workspaceSlug: string) =>
-  sectionPusher[section](workspaceSlug).pipe(Command.asNoop);
+export const pushWorkspaceSection = (section: PealNavId, workspaceAddress: string) =>
+  sectionPusher[section](workspaceAddress).pipe(Command.asNoop);
 
 const settingsPusher: Readonly<
   Record<PealSettingsNavId, (slug: string) => ReturnType<typeof AppNavigation.SettingsGeneral.push>>
@@ -680,8 +677,8 @@ const settingsPusher: Readonly<
   webhooks: (slug) => AppNavigation.SettingsWebhooks.push({ params: { workspace: slug } }),
 };
 
-export const pushSettingsPage = (page: PealSettingsNavId, workspaceSlug: string) =>
-  settingsPusher[page](workspaceSlug).pipe(Command.asNoop);
+export const pushSettingsPage = (page: PealSettingsNavId, workspaceAddress: string) =>
+  settingsPusher[page](workspaceAddress).pipe(Command.asNoop);
 
 export const planShortName: Readonly<Record<PlanTier, string>> = {
   agency: "Agency",
@@ -745,7 +742,75 @@ const perTargetFirstCommentsOf = (post: SamplePost): SamplePost["targetFirstComm
   return isPerTarget ? [...targetFirstComments] : undefined;
 };
 
-export const postToDraft = (post: SamplePost, timeZone = "UTC"): ComposerDraft => {
+/** The alt text of each file in the part the composer edits, empty when it is known to have none. */
+const savedAltTextOf = (post: SamplePost): Readonly<Record<string, string>> => {
+  const part = post.reviewContent?.parts[0];
+  const saved = part !== undefined ? part.altTextByMediaId : post.altTextByMediaId;
+
+  return Object.fromEntries(
+    post.mediaIds.flatMap((id) => {
+      const altText = saved?.[id]?.trim() ?? "";
+
+      return part !== undefined || altText.length > 0 ? [[id, altText]] : [];
+    }),
+  );
+};
+
+/** The workspace after a person edits a file's alt text in the media library. */
+export const withEditedAltText = (
+  workspace: SampleWorkspace,
+  assetId: string,
+  altText: string,
+): SampleWorkspace => {
+  const altTextReplaces = Object.fromEntries(
+    workspace.posts
+      .filter((post) => post.mediaIds.includes(assetId))
+      .map((post) => [post.id, savedAltTextOf(post)[assetId] ?? ""]),
+  );
+
+  return {
+    ...workspace,
+    mediaAssets: workspace.mediaAssets.map((asset) =>
+      asset.id === assetId ? { ...asset, altText, altTextReplaces } : asset,
+    ),
+  };
+};
+
+/**
+ * The alt text a person gave the files of a post in the media library, while the post still holds
+ * what it had before. Any other text of the library can come from another post, so it isn't here.
+ */
+export const editedAltTextOf = (
+  post: SamplePost,
+  mediaAssets: readonly SampleMediaAsset[],
+): Readonly<Record<string, string>> => {
+  const saved = savedAltTextOf(post);
+
+  return Object.fromEntries(
+    mediaAssets.flatMap((asset) => {
+      const altText = asset.altText.trim();
+
+      return post.mediaIds.includes(asset.id) &&
+        asset.altTextReplaces?.[post.id] === (saved[asset.id] ?? "") &&
+        altText !== asset.filename.trim() &&
+        altText !== (saved[asset.id] ?? "")
+        ? [[asset.id, altText]]
+        : [];
+    }),
+  );
+};
+
+/** The draft once a file takes its alt text from the media library again. */
+export const withLibraryAltText = (draft: ComposerDraft, mediaId: string): ComposerDraft =>
+  draft.altTextByMediaId?.[mediaId] === undefined
+    ? draft
+    : { ...draft, altTextByMediaId: Record.remove(draft.altTextByMediaId, mediaId) };
+
+export const postToDraft = (
+  post: SamplePost,
+  timeZone = "UTC",
+  mediaAssets: readonly SampleMediaAsset[] = [],
+): ComposerDraft => {
   const parsedScheduled = parseUtcDateTime(post.scheduledAt);
   const draftTitle = post.titleDerived === true ? "" : post.title;
   const scheduleFields =
@@ -758,10 +823,16 @@ export const postToDraft = (post: SamplePost, timeZone = "UTC"): ComposerDraft =
         }
       : defaultFutureScheduleInZone(timeZone);
   const targetFirstComments = perTargetFirstCommentsOf(post);
+  const editedAltText = editedAltTextOf(post, mediaAssets);
+  const altTextByMediaId = { ...savedAltTextOf(post), ...editedAltText };
 
   return {
     ...scheduleFields,
-    ...(post.status === "approved" && post.reviewContent !== undefined
+    ...(Object.keys(altTextByMediaId).length > 0 ? { altTextByMediaId } : {}),
+    // An approval doesn't cover alt text that was edited since.
+    ...(post.status === "approved" &&
+    post.reviewContent !== undefined &&
+    Object.keys(editedAltText).length === 0
       ? { approvedRevision: post.reviewContent.revision }
       : {}),
     editingPostId: post.id,

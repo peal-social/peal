@@ -2,6 +2,8 @@
 // Mutates only changed lines in high-risk Peal source files (authorization, aggregates, policies,
 // auth, DomainSync, HTTP security middleware, outbound SSRF, workers, shared guardrails),
 // runs 2-phase fast-kill package tests, always restores original files safely, and gates on kill rate.
+// A mutant whose tests run out of time is undecided: it says nothing about the tests, so it counts
+// neither as killed nor as survived. When no mutant was decided, the gate fails.
 import {
   existsSync,
   mkdtempSync,
@@ -48,7 +50,7 @@ export interface GeneratedMutant {
   readonly start: number;
 }
 
-export type MutantStatus = "killed" | "survived" | "timeout";
+export type MutantStatus = "killed" | "survived" | "undecided";
 
 export interface MutantOutcome {
   readonly durationMs: number;
@@ -64,8 +66,8 @@ export interface MutationSummary {
   readonly passed: boolean;
   readonly score: number;
   readonly survived: number;
-  readonly timeout: number;
   readonly total: number;
+  readonly undecided: number;
 }
 
 export const HIGH_RISK_PATTERNS: readonly string[] = [
@@ -714,13 +716,18 @@ export const summarizeMutations = (
   failOnSurvived: boolean
 ): MutationSummary => {
   const killed = outcomes.filter((item) => item.status === "killed").length;
-  const timeout = outcomes.filter((item) => item.status === "timeout").length;
   const survived = outcomes.filter((item) => item.status === "survived").length;
   const total = outcomes.length;
-  const detected = killed + timeout;
-  const score = total === 0 ? 100 : Math.round((detected / total) * 1000) / 10;
+  const decided = killed + survived;
+  let score = total === 0 ? 100 : 0;
 
-  const passed = failOnSurvived ? survived === 0 : score >= minScore;
+  if (decided > 0) {
+    score = Math.round((killed / decided) * 1000) / 10;
+  }
+
+  const passed =
+    total === 0 ||
+    (decided > 0 && (failOnSurvived ? survived === 0 : score >= minScore));
 
   return {
     killed,
@@ -729,8 +736,8 @@ export const summarizeMutations = (
     passed,
     score,
     survived,
-    timeout,
     total,
+    undecided: total - decided,
   };
 };
 
@@ -771,7 +778,7 @@ const evaluateSingleMutant = async (input: {
     );
 
     if (fastResult !== "passed") {
-      status = fastResult === "timeout" ? "timeout" : "killed";
+      status = fastResult === "timeout" ? "undecided" : "killed";
       phase = 1;
     }
   }
@@ -785,7 +792,7 @@ const evaluateSingleMutant = async (input: {
     );
 
     if (fullResult !== "passed") {
-      status = fullResult === "timeout" ? "timeout" : "killed";
+      status = fullResult === "timeout" ? "undecided" : "killed";
       phase = 2;
     }
   }
@@ -1004,19 +1011,23 @@ const printSummary = (summary: MutationSummary, jsonOutput: boolean): void => {
   }
 
   process.stdout.write(
-    `[mutate:diff] score=${String(summary.score)}% (killed=${String(summary.killed)}, timeout=${String(summary.timeout)}, survived=${String(summary.survived)}, total=${String(summary.total)}, minScore=${String(summary.minScore)}%)\n`
+    `[mutate:diff] score=${String(summary.score)}% (killed=${String(summary.killed)}, survived=${String(summary.survived)}, undecided=${String(summary.undecided)}, total=${String(summary.total)}, minScore=${String(summary.minScore)}%)\n`
   );
 
-  const survived = summary.outcomes.filter(
-    (item) => item.status === "survived"
-  );
+  if (summary.total > 0 && summary.undecided === summary.total) {
+    process.stderr.write(
+      "[mutate:diff] no mutant was decided: the tests ran out of time on every one.\n"
+    );
+  }
 
-  if (survived.length > 0) {
-    process.stderr.write("[mutate:diff] survived mutants:\n");
+  const notKilled = summary.outcomes.filter((item) => item.status !== "killed");
 
-    for (const item of survived) {
+  if (notKilled.length > 0) {
+    process.stderr.write("[mutate:diff] mutants that were not killed:\n");
+
+    for (const item of notKilled) {
       process.stderr.write(
-        `  SURVIVED ${item.mutant.file}:${String(item.mutant.line)} [${item.mutant.operator}] ${item.mutant.beforeSnippet} -> ${item.mutant.afterSnippet}\n`
+        `  ${item.status.toUpperCase()} ${item.mutant.file}:${String(item.mutant.line)} [${item.mutant.operator}] ${item.mutant.beforeSnippet} -> ${item.mutant.afterSnippet}\n`
       );
     }
   }

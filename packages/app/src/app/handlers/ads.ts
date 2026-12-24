@@ -3,6 +3,7 @@ import { formatMinorCurrency } from "@peal/ui/app";
 import { Command } from "effect/ui";
 import { adChangeAddsSpend } from "../../features/ads/AdsView.ts";
 import { buildOrganicCsv } from "../../features/analytics/AnalyticsView.ts";
+import { workspaceAddressOf } from "../../state/WorkspaceAddress.ts";
 import type { SampleChangeProposal, SampleWorkspace } from "../../state/WorkspaceData.ts";
 import { captureAppEvent } from "../../telemetry/PostHogClient.ts";
 import {
@@ -420,7 +421,11 @@ export const adsHandlers = {
       boostPostId: postId,
       commandPaletteOpen: false,
       openRowMenuId: null,
-    }).run(AppNavigation.Ads.push({ params: { workspace: workspace.slug } }).pipe(Command.asNoop));
+    }).run(
+      AppNavigation.Ads.push({
+        params: { workspace: workspaceAddressOf($.model.snapshot, workspace) },
+      }).pipe(Command.asNoop),
+    );
   },
 
   RejectedAdProposal: (

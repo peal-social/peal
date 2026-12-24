@@ -45,8 +45,13 @@ bun run check       # strict effect-tsgo patch check + oxfmt --check + effect-ts
 bun run typecheck   # root tsrs --noEmit --fast + cached workspace typecheck via Vite+ (`vp run`)
 bun run test        # repo-wide utils tests (invariants + Dependabot + docs) + cached workspace tests via Vite+
 bun run test:tear   # concurrent Effect model tests (*.tear.ts) via @anomaly/tear
+bun run mutate:diff # changes the high-risk lines you touched, one at a time, and checks that a test fails
 bun run build       # cached workspace build via Vite+ (`vp run`)
 ```
+
+`mutate:diff` scores the mutants that the tests decided. One whose tests run out of
+time is reported as undecided and counts neither way. The gate fails when mutants
+ran and none was decided.
 
 `bun install` runs [`packages/utils/src/patch-typescript.ts`](../packages/utils/src/patch-typescript.ts)
 to patch `typescript`, `tsrs`, `oxlint`, and `oxlint-tsgolint` with
