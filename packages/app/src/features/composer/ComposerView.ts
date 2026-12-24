@@ -39,6 +39,8 @@ import {
 } from "../../app/ScheduleTime.ts";
 import type { PreservedPostPart } from "../../state/PreservedPostParts.ts";
 import { platformVersionSummary, PreservedPostParts } from "../../state/PreservedPostParts.ts";
+import { toReviewTarget } from "../../state/ReviewContent.ts";
+import { firstLoadedOptions, keptOptions, LoadedSettings } from "../../state/TargetSettings.ts";
 import type { SampleConnection, SampleMediaAsset } from "../../state/WorkspaceData.ts";
 import {
   ComposerTikTokOptions,
@@ -57,10 +59,13 @@ import {
 } from "../review/PostVersions.ts";
 
 export const ComposerDraft = Schema.Struct({
+  /** Set while the post is approved: scheduling it without a change publishes this revision. */
+  approvedRevision: Schema.optional(Schema.Int),
   dayOfWeek: Schema.Literals(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]),
   editingPostId: Schema.NullOr(Schema.String),
   firstComment: Schema.String,
   instagramFormat: Schema.Literals(["feed", "reel", "story"]),
+  loadedSettings: Schema.optional(LoadedSettings),
   mediaIds: Schema.Array(Schema.String),
   pendingPostId: Schema.optional(Schema.NullOr(Schema.String)),
   platforms: Schema.Array(
@@ -408,6 +413,37 @@ const formatOwnVersionNotice = (
       : "They were set through the API or MCP. Changes to the text or media here do not apply to them.",
     title: `${joined} have their own versions`,
   };
+};
+
+/** Names the settings a person can't change here, so nothing goes out unseen. */
+const formatKeptSettingsNotice = (
+  draft: ComposerDraft,
+  connections: readonly SampleConnection[],
+): { readonly body: string; readonly title: string } | null => {
+  const loaded = draft.loadedSettings;
+  if (loaded === undefined) {
+    return null;
+  }
+
+  const lines = Object.entries(loaded.optionsByKey).flatMap(([key, { platform }]) => {
+    const { settings } = toReviewTarget({ options: keptOptions(key, loaded), platform });
+    const account = connections.find((item) => `${platform}:${item.id}` === key);
+
+    return draft.platforms.includes(platform) && settings.length > 0
+      ? [
+          `${socialPlatformMeta[platform].label}${account !== undefined ? ` (${account.name})` : ""}: ${settings
+            .map(({ label, value }) => `${label} ${value}`)
+            .join(", ")}.`,
+        ]
+      : [];
+  });
+
+  return lines.length === 0
+    ? null
+    : {
+        body: `${lines.join(" ")} They were set through the API or MCP. Changes here do not apply to them.`,
+        title: "Some network settings are kept",
+      };
 };
 
 interface PlatformValidationVariant {
@@ -800,7 +836,9 @@ const buildDraftValidationTargetOptions = (
     return buildYouTubeValidationTargetOptions(draft);
   }
 
-  return undefined;
+  return draft.loadedSettings !== undefined
+    ? firstLoadedOptions(platform, draft.loadedSettings)
+    : undefined;
 };
 
 const findSelectedVideoDurationMs = (
@@ -1573,6 +1611,7 @@ export const ComposerView = <M>(
   const selfReplyLabel = `Self-reply (2/${String(2 + sharedTrailingCount)})`;
   const preservedPartsNotice = formatPreservedPartsNotice(draft.preservedParts);
   const ownVersionNotice = formatOwnVersionNotice(draft, options.connections);
+  const keptSettingsNotice = formatKeptSettingsNotice(draft, options.connections);
   const {
     firstCommentLines,
     hasPerTargetFirstComments,
@@ -1799,6 +1838,13 @@ export const ComposerView = <M>(
               body: ownVersionNotice.body,
               key: "composer-own-version",
               title: ownVersionNotice.title,
+              tone: "info",
+            }),
+          keptSettingsNotice !== null &&
+            PealCallout(h, {
+              body: keptSettingsNotice.body,
+              key: "composer-kept-settings",
+              title: keptSettingsNotice.title,
               tone: "info",
             }),
         ),

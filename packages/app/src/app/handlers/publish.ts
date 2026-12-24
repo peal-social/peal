@@ -15,6 +15,7 @@ import {
   compareScheduledOrder,
   defaultPublishDisplayProps,
 } from "../../features/publish/PublishView.ts";
+import { targetOptionsToSave } from "../../state/TargetSettings.ts";
 import type {
   SampleMediaAsset,
   SamplePost,
@@ -64,6 +65,7 @@ import {
   allocateWorkspaceHydration,
   AppMessage,
   hasWorkspaceId,
+  isComposerContentDirty,
   isComposerDraftDirty,
   isLiveMutating,
   isTargetWorkspaceActive,
@@ -216,6 +218,61 @@ const collectTargetIdByKeyForSavedPost = (
   return Object.keys(result).length > 0 ? result : existing;
 };
 
+/** The settings each account was saved with, for a post that opens before the server's copy is back. */
+const collectTargetOptionsForSavedPost = (
+  draft: ComposerDraft,
+  connections: readonly SampleWorkspace["connections"][number][],
+  existing: SamplePost | undefined,
+): Pick<SamplePost, "targetOptionsByKey"> => {
+  const loaded = draft.loadedSettings;
+  if (loaded === undefined) {
+    return {};
+  }
+
+  return {
+    targetOptionsByKey: Object.fromEntries(
+      draft.platforms.flatMap((platform) => {
+        const { accountIds, usedFallbackConnection } = resolveTargetAccountsForPlatform(
+          platform,
+          connections,
+          existing?.targetIdByKey,
+          draft.targetFirstComments,
+        );
+
+        return accountIds.map((accountId) => [
+          `${platform}:${accountId}`,
+          targetOptionsToSave({
+            accountId,
+            loaded,
+            platform,
+            settings: draft,
+            usedFallbackConnection,
+          }) ?? { platform },
+        ]);
+      }),
+    ),
+  };
+};
+
+/**
+ * The revision to schedule when nothing changed since it was approved. The composer can't show
+ * everything a post may hold, so its copy is saved only when there is something new in it.
+ */
+const unchangedApprovedRevision = (
+  draft: ComposerDraft,
+  baseline: ComposerDraft,
+  connections: readonly SampleWorkspace["connections"][number][],
+): number | undefined => {
+  const live = new Set(connections.map((item) => `${item.platform}:${item.id}`));
+
+  return !isComposerContentDirty(draft, baseline) &&
+    Object.keys(draft.targetIdByKey ?? {}).every((key) => live.has(key))
+    ? draft.approvedRevision
+    : undefined;
+};
+
+const withoutApproval = ({ approvedRevision: _approvedRevision, ...draft }: ComposerDraft) => draft;
+
 const collectPostAltTextByMediaId = (
   mediaIds: readonly string[],
   mediaAssets: readonly SampleMediaAsset[],
@@ -250,11 +307,13 @@ const hasOtherThreadPlatform = (draft: ComposerDraft): boolean =>
 
 const buildSavePostCommandArgs = (input: {
   readonly altTextByMediaId?: Readonly<Record<string, string>> | undefined;
+  readonly approvedRevision?: number | undefined;
   readonly connections: readonly SampleWorkspace["connections"][number][];
   readonly editingPostId: string | null;
   readonly existingTargetIdByKey?: Readonly<Record<string, string>> | undefined;
   readonly firstComment: string;
   readonly instagramFormat: "feed" | "reel" | "story";
+  readonly loadedSettings?: ComposerDraft["loadedSettings"];
   readonly mediaIds: readonly string[];
   readonly mode: "draft" | "review" | "schedule";
   readonly pendingPostId?: string | null | undefined;
@@ -281,6 +340,7 @@ const buildSavePostCommandArgs = (input: {
 
   return {
     ...(input.altTextByMediaId !== undefined ? { altTextByMediaId: input.altTextByMediaId } : {}),
+    ...(input.approvedRevision !== undefined ? { approvedRevision: input.approvedRevision } : {}),
     connections: [...input.connections],
     editingPostId: input.editingPostId,
     ...(input.existingTargetIdByKey !== undefined
@@ -288,6 +348,7 @@ const buildSavePostCommandArgs = (input: {
       : {}),
     ...(trimmedFirstComment.length > 0 ? { firstComment: trimmedFirstComment } : {}),
     instagramFormat: input.instagramFormat,
+    ...(input.loadedSettings !== undefined ? { loadedSettings: input.loadedSettings } : {}),
     mediaIds: [...input.mediaIds],
     mode: input.mode,
     ...(input.pendingPostId !== undefined && input.pendingPostId !== null
@@ -496,6 +557,11 @@ const buildSavedPostRecord = (input: {
     mediaIds: [...draft.mediaIds],
     platforms: [...draft.platforms],
     ...(draft.preservedParts !== undefined ? { preservedParts: draft.preservedParts } : {}),
+    ...collectTargetOptionsForSavedPost(
+      draft,
+      targetWorkspace === undefined ? [] : activeConnections(targetWorkspace),
+      existingPost,
+    ),
     status,
     text: draft.text,
     threadFollowUp: draft.threadFollowUp,
@@ -955,6 +1021,7 @@ export const publishHandlers = {
             editingPostId: null,
             firstComment: copy.firstComment,
             instagramFormat: copy.instagramFormat,
+            loadedSettings: postToDraft(source).loadedSettings,
             mediaIds: copy.mediaIds,
             mode: "draft",
             platforms: copy.platforms,
@@ -964,11 +1031,13 @@ export const publishHandlers = {
             text: copy.text,
             threadFollowUp: copy.threadFollowUp,
             tiktokMode: copy.tiktokMode,
+            tiktokOptions: copy.tiktokOptions,
             timeZone: workspace.timezone,
             title: copy.title,
             workspaceId: workspace.id,
             xOverrideText: copy.xOverrideText,
             xThreadFollowUpOverride: copy.xThreadFollowUpOverride ?? null,
+            youtubeOptions: copy.youtubeOptions,
           }),
         ).pipe(
           Command.map((res) =>
@@ -1277,8 +1346,16 @@ export const publishHandlers = {
       ...clearSaving,
       ...(matchesCurrentDraft
         ? {
-            composerBaselineDraft: { ...draft, editingPostId: postId, pendingPostId: null },
-            composerDraft: { ...$.model.composerDraft, editingPostId: postId, pendingPostId: null },
+            composerBaselineDraft: {
+              ...withoutApproval(draft),
+              editingPostId: postId,
+              pendingPostId: null,
+            },
+            composerDraft: {
+              ...withoutApproval($.model.composerDraft),
+              editingPostId: postId,
+              pendingPostId: null,
+            },
             composerSavedNotice: `${statusPhrase}: "${nextPost.title}".`,
           }
         : {}),
@@ -1755,11 +1832,20 @@ export const publishHandlers = {
         SavePostCommand.make(
           buildSavePostCommandArgs({
             altTextByMediaId,
+            approvedRevision:
+              rpcMode === "schedule"
+                ? unchangedApprovedRevision(
+                    draftWithPendingId,
+                    $.model.composerBaselineDraft,
+                    activeConnections(workspace),
+                  )
+                : undefined,
             connections: activeConnections(workspace),
             editingPostId: draftWithPendingId.editingPostId,
             existingTargetIdByKey: editingPost?.targetIdByKey,
             firstComment: draftWithPendingId.firstComment,
             instagramFormat: draftWithPendingId.instagramFormat,
+            loadedSettings: draftWithPendingId.loadedSettings,
             mediaIds: draftWithPendingId.mediaIds,
             mode: rpcMode,
             pendingPostId,

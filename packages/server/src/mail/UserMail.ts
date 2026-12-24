@@ -72,11 +72,25 @@ export const takeUserMail = (input: {
     return allowed;
   });
 
-/** Takes one of the verification mails an address can receive in a UTC day. */
+/**
+ * Takes one of the verification mails an address can receive: one an hour, and nine more a day.
+ *
+ * Anyone can ask for this mail with someone else's address, so a daily limit alone would let them
+ * keep the owner out for the rest of the day. A link works for at least an hour. When the mail of
+ * this hour is taken, the link in it still works, and it does until the next one can be sent.
+ */
 export const takeVerificationMail = (
   store: OperationalStoreShape,
   to: string,
 ): Effect.Effect<boolean> =>
-  takeAllowances(store, [
-    { limit: recipientDailyMailLimit, name: "verify-recipient", of: to.toLowerCase() },
-  ]);
+  Effect.gen(function* () {
+    const hour = Math.floor((yield* Clock.currentTimeMillis) / 3_600_000);
+    const of = to.toLowerCase();
+
+    return (
+      (yield* takeAllowances(store, [{ limit: 1, name: `verify-hour-${String(hour)}`, of }])) ||
+      (yield* takeAllowances(store, [
+        { limit: recipientDailyMailLimit - 1, name: "verify-recipient", of },
+      ]))
+    );
+  });

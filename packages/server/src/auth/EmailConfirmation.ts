@@ -231,9 +231,13 @@ export const confirmWithPassword = async (ctx: GenericEndpointContext) => {
   clearCookie(ctx, OPENED_LINK_COOKIE_NAME);
 };
 
-/** Tells someone whose sign-in was refused that a new link is on its way. */
+/**
+ * Tells someone whose sign-in was refused where their link is. It may be an earlier one, because an
+ * address only gets so much mail (see `takeVerificationMail`).
+ */
 export const confirmationLinkSent = () =>
   new APIError("FORBIDDEN", {
     code: "EMAIL_NOT_VERIFIED",
-    message: "Confirm your email address first. We've sent you a new link.",
+    message:
+      "Confirm your email address first, with the newest link we mailed you. After an hour, sign in again for a new one.",
   });

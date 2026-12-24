@@ -60,6 +60,7 @@ import { platformRules } from "@peal/shared/PostText";
 import type { XBillingMode } from "@peal/shared/Pricing";
 import { effectiveMonthlyXUsage } from "@peal/shared/Pricing";
 import type { WorkspaceRole } from "@peal/shared/Roles";
+import type { TargetOptions } from "@peal/shared/TargetOptions";
 import { TimeZone } from "@peal/shared/TimeZone";
 import { LocalTime } from "@peal/shared/WallClock";
 import type { SubscribableEventType } from "@peal/shared/WebhookEvents";
@@ -95,6 +96,8 @@ import {
 } from "../state/PreservedPostParts.ts";
 import type { ReviewContent } from "../state/ReviewContent.ts";
 import { reviewMediaIds, toReviewPart, toReviewTarget } from "../state/ReviewContent.ts";
+import type { LoadedSettings, TargetOptionsByKey } from "../state/TargetSettings.ts";
+import { targetOptionsToSave } from "../state/TargetSettings.ts";
 import type {
   ComposerTikTokOptions,
   ComposerYouTubeOptions,
@@ -443,21 +446,7 @@ type DomainPostSummaryEntry = {
   readonly status: string;
   readonly targets?: ReadonlyArray<{
     readonly firstComment?: string;
-    readonly options?: {
-      readonly brandContent?: boolean;
-      readonly brandOrganic?: boolean;
-      readonly commercialContent?: boolean;
-      readonly deliveryMode?: string;
-      readonly disableComment?: boolean;
-      readonly disableDuet?: boolean;
-      readonly disableStitch?: boolean;
-      readonly format?: string;
-      readonly madeForKids?: boolean;
-      readonly platform: string;
-      readonly privacy?: string;
-      readonly privacyLevel?: string;
-      readonly title?: string;
-    } & object;
+    readonly options?: TargetOptions;
     readonly overrideParts?: ReadonlyArray<{
       readonly altTextByMediaId?: Readonly<Record<string, string>> | undefined;
       readonly mediaIds: readonly string[];
@@ -684,6 +673,24 @@ const collectTargetIdByKey = (
   return Object.keys(mapped).length > 0 ? mapped : undefined;
 };
 
+const collectTargetOptionsByKey = (
+  summaryTargets: DomainPostSummaryEntry["targets"],
+  existing: SamplePost | undefined,
+): TargetOptionsByKey | undefined => {
+  if (summaryTargets === undefined) {
+    return existing?.targetOptionsByKey;
+  }
+
+  return summaryTargets.some((target) => target.options !== undefined)
+    ? Object.fromEntries(
+        summaryTargets.map((target) => [
+          `${target.platform}:${target.socialAccountId?.trim() ?? ""}`,
+          target.options ?? { platform: target.platform },
+        ]),
+      )
+    : undefined;
+};
+
 const collectAltTextMapFromParts = (
   parts:
     | ReadonlyArray<{ readonly altTextByMediaId?: Readonly<Record<string, string>> | undefined }>
@@ -784,10 +791,12 @@ const mapDomainPostEntry = (
       ? collectPreservedPostParts({ parts: summary.parts, targets })
       : existing?.preservedParts;
   const reviewContent = reviewContentOf(summary);
+  const targetOptionsByKey = collectTargetOptionsByKey(summary.targets, existing);
 
   return {
     ...(reviewContent !== undefined ? { reviewContent } : {}),
     ...(preservedParts !== undefined ? { preservedParts } : {}),
+    ...(targetOptionsByKey !== undefined ? { targetOptionsByKey } : {}),
     ...optionalPostSyncFlags(
       summary,
       targets,
@@ -1611,80 +1620,6 @@ const buildAttachedAltTextField = (
   return Object.keys(normalized).length > 0 ? { altTextByMediaId: normalized } : {};
 };
 
-const buildTikTokTargetOptions = (
-  tiktokMode: "directPost" | "draftInbox",
-  tiktokOptions?: ComposerTikTokOptions,
-) => {
-  if (tiktokMode === "draftInbox") {
-    return {
-      deliveryMode: "draftInbox" as const,
-      platform: "tiktok" as const,
-    };
-  }
-
-  const privacyLevel =
-    tiktokOptions?.privacyLevel !== undefined && tiktokOptions.privacyLevel !== ""
-      ? tiktokOptions.privacyLevel
-      : undefined;
-
-  return {
-    ...(tiktokOptions?.brandContent !== undefined
-      ? { brandContent: tiktokOptions.brandContent }
-      : {}),
-    ...(tiktokOptions?.brandOrganic !== undefined
-      ? { brandOrganic: tiktokOptions.brandOrganic }
-      : {}),
-    ...(tiktokOptions?.commercialContent !== undefined
-      ? { commercialContent: tiktokOptions.commercialContent }
-      : {}),
-    deliveryMode: "directPost" as const,
-    disableComment: tiktokOptions?.allowComment !== true,
-    disableDuet: tiktokOptions?.allowDuet !== true,
-    disableStitch: tiktokOptions?.allowStitch !== true,
-    platform: "tiktok" as const,
-    ...(privacyLevel !== undefined ? { privacyLevel } : {}),
-  };
-};
-
-const buildYouTubeTargetOptions = (youtubeOptions?: ComposerYouTubeOptions, title?: string) => {
-  const trimmedTitle = title?.trim() ?? "";
-
-  return {
-    ...(youtubeOptions?.madeForKids !== undefined
-      ? { madeForKids: youtubeOptions.madeForKids }
-      : {}),
-    platform: "youtube" as const,
-    ...(youtubeOptions?.privacy !== undefined ? { privacy: youtubeOptions.privacy } : {}),
-    ...(trimmedTitle.length > 0 ? { title: trimmedTitle } : {}),
-  };
-};
-
-const buildTargetPlatformOptions = (
-  platform: SocialPlatform,
-  instagramFormat: "feed" | "reel" | "story",
-  tiktokMode: "directPost" | "draftInbox",
-  tiktokOptions?: ComposerTikTokOptions,
-  youtubeOptions?: ComposerYouTubeOptions,
-  title?: string,
-) => {
-  if (platform === "instagram") {
-    return {
-      format: instagramFormat === "story" ? ("story" as const) : ("feed" as const),
-      platform: "instagram" as const,
-    };
-  }
-
-  if (platform === "tiktok") {
-    return buildTikTokTargetOptions(tiktokMode, tiktokOptions);
-  }
-
-  if (platform === "youtube") {
-    return buildYouTubeTargetOptions(youtubeOptions, title);
-  }
-
-  return undefined;
-};
-
 const toWirePart = (part: PreservedPostPart) => ({
   ...(part.altTextByMediaId !== undefined ? { altTextByMediaId: part.altTextByMediaId } : {}),
   mediaIds: part.mediaIds.map((id) => MediaAssetId.make(id)),
@@ -1871,6 +1806,7 @@ const buildPostPartsAndTargets = (input: {
   readonly existingTargetIdByKey?: Readonly<Record<string, string>> | undefined;
   readonly firstComment?: string | undefined;
   readonly instagramFormat: "feed" | "reel" | "story";
+  readonly loadedSettings?: LoadedSettings | undefined;
   readonly mediaIds: readonly string[];
   readonly platforms: readonly SocialPlatform[];
   readonly preservedParts?: PreservedPostParts | undefined;
@@ -1907,14 +1843,13 @@ const buildPostPartsAndTargets = (input: {
     );
 
     return accountIds.map((accountId) => {
-      const options = buildTargetPlatformOptions(
+      const options = targetOptionsToSave({
+        accountId,
+        loaded: input.loadedSettings,
         platform,
-        input.instagramFormat,
-        input.tiktokMode,
-        input.tiktokOptions,
-        input.youtubeOptions,
-        input.title,
-      );
+        settings: input,
+        usedFallbackConnection,
+      });
       const targetFirstComment = resolveTargetFirstComment(
         platform,
         accountId,
@@ -1951,11 +1886,14 @@ const buildPostPartsAndTargets = (input: {
 
 export const savePostRpc = (input: {
   readonly altTextByMediaId?: Readonly<Record<string, string>> | undefined;
+  /** The approved revision to schedule as it is, without saving the composer's copy over it. */
+  readonly approvedRevision?: number | undefined;
   readonly connections: readonly SampleConnection[];
   readonly editingPostId: string | null;
   readonly existingTargetIdByKey?: Readonly<Record<string, string>> | undefined;
   readonly firstComment?: string | undefined;
   readonly instagramFormat: "feed" | "reel" | "story";
+  readonly loadedSettings?: LoadedSettings | undefined;
   readonly mediaIds: readonly string[];
   readonly mode: "draft" | "review" | "schedule";
   readonly nowMs?: number;
@@ -2053,7 +1991,10 @@ export const savePostRpc = (input: {
             Effect.catchIf(isPostAlreadyExists, () => updatePost),
           );
       } else {
-        revision = yield* updatePost;
+        revision =
+          input.mode === "schedule" && input.approvedRevision !== undefined
+            ? input.approvedRevision
+            : yield* updatePost;
       }
 
       if (input.mode === "review") {

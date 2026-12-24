@@ -109,6 +109,7 @@ import {
 } from "../api/PealBackendClient.ts";
 import { saveAnalyticsConsentRecord } from "../persistence/AppPersistence.ts";
 import { PreservedPostParts } from "../state/PreservedPostParts.ts";
+import { LoadedSettings } from "../state/TargetSettings.ts";
 import type {
   SampleUserSession,
   SampleWorkspace,
@@ -1457,11 +1458,13 @@ export const SavePostCommand = Command.make(
   {
     args: Schema.Struct({
       altTextByMediaId: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+      approvedRevision: Schema.optional(Schema.Int),
       connections: Schema.Array(SampleConnection),
       editingPostId: Schema.NullOr(Schema.String),
       existingTargetIdByKey: Schema.optional(Schema.Record(Schema.String, Schema.String)),
       firstComment: Schema.optional(Schema.String),
       instagramFormat: Schema.Literals(["feed", "reel", "story"]),
+      loadedSettings: Schema.optional(LoadedSettings),
       mediaIds: Schema.Array(Schema.String),
       mode: Schema.Literals(["draft", "review", "schedule"]),
       pendingPostId: Schema.optional(Schema.NullOr(Schema.String)),

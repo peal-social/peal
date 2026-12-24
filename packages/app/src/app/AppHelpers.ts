@@ -756,9 +756,15 @@ export const postToDraft = (post: SamplePost, timeZone = "UTC"): ComposerDraft =
 
   return {
     ...scheduleFields,
+    ...(post.status === "approved" && post.reviewContent !== undefined
+      ? { approvedRevision: post.reviewContent.revision }
+      : {}),
     editingPostId: post.id,
     firstComment: preservePerTargetMode ? "" : post.firstComment,
     instagramFormat: post.instagramFormat,
+    ...(post.targetOptionsByKey !== undefined
+      ? { loadedSettings: { optionsByKey: post.targetOptionsByKey, title: draftTitle } }
+      : {}),
     mediaIds: [...post.mediaIds],
     pendingPostId: null,
     platforms: [...post.platforms],

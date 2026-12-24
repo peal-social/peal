@@ -172,6 +172,41 @@ const allowanceSuite = <E>(
       ),
     );
 
+    it.live("always lets a new verification mail through in the next hour", () =>
+      run(
+        Effect.gen(function* () {
+          const store = yield* OperationalStore;
+          const to = `target_${randomTokenHex(6)}@client.example`;
+          const clock = yield* Clock.Clock;
+          const takeAt = (minutes: number, address = to) => {
+            const nowMs = Date.UTC(2026, 11, 23, 9, minutes);
+
+            return takeVerificationMail(store, address).pipe(
+              Effect.provideService(Clock.Clock, {
+                currentTimeMillis: Effect.succeed(nowMs),
+                currentTimeMillisUnsafe: () => nowMs,
+                currentTimeNanos: clock.currentTimeNanos,
+                currentTimeNanosUnsafe: () => clock.currentTimeNanosUnsafe(),
+                monotonicTimeNanos: clock.monotonicTimeNanos,
+                monotonicTimeNanosUnsafe: () => clock.monotonicTimeNanosUnsafe(),
+                sleep: (duration) => clock.sleep(duration),
+              }),
+            );
+          };
+          // Someone who doesn't own the address asks until nothing is sent any more.
+          for (let index = 0; index < recipientDailyMailLimit; index += 1) {
+            yield* expectValue(takeAt(59), true);
+          }
+          yield* expectValue(takeAt(59), false);
+
+          for (const minutes of [60, 120, 180]) {
+            yield* expectValue(takeAt(minutes, to.toUpperCase()), true);
+            yield* expectValue(takeAt(minutes + 59), false);
+          }
+        }),
+      ),
+    );
+
     it.live("forgets counters of past days", () =>
       run(
         Effect.gen(function* () {

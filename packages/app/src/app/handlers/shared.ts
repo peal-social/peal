@@ -1275,7 +1275,10 @@ const signInErrorMessages = new Map([
     "email_changed_in_directory",
     "Your address changed in your company's directory. Sign in with your earlier address.",
   ],
-  ["email_not_verified", "Confirm your email address first. We've sent you a new link."],
+  [
+    "email_not_verified",
+    "Confirm your email address first, with the newest link we mailed you. After an hour, sign in again for a new one.",
+  ],
   [
     "email_outside_saml_domain",
     "Your email address isn't on the domain your company verified for SAML sign-in.",
@@ -1992,7 +1995,8 @@ const isComposerPlatformOptionsDirty = (current: ComposerDraft, baseline: Compos
   JSON.stringify(current.youtubeOptions ?? null) !==
     JSON.stringify(baseline.youtubeOptions ?? null);
 
-export const isComposerDraftDirty = (current: ComposerDraft, baseline: ComposerDraft): boolean =>
+/** True when something that gets published differs, whatever the date and time. */
+export const isComposerContentDirty = (current: ComposerDraft, baseline: ComposerDraft): boolean =>
   current.text !== baseline.text ||
   current.title !== baseline.title ||
   current.firstComment !== baseline.firstComment ||
@@ -2001,10 +2005,13 @@ export const isComposerDraftDirty = (current: ComposerDraft, baseline: ComposerD
   current.xOverrideText !== baseline.xOverrideText ||
   (current.xThreadFollowUpOverride ?? null) !== (baseline.xThreadFollowUpOverride ?? null) ||
   isComposerPlatformOptionsDirty(current, baseline) ||
-  (current.scheduledAt ?? null) !== (baseline.scheduledAt ?? null) ||
-  (current.scheduledAtLocal ?? "") !== (baseline.scheduledAtLocal ?? "") ||
   !arraysEqual(current.mediaIds, baseline.mediaIds) ||
   !arraysEqual(current.platforms, baseline.platforms);
+
+export const isComposerDraftDirty = (current: ComposerDraft, baseline: ComposerDraft): boolean =>
+  isComposerContentDirty(current, baseline) ||
+  (current.scheduledAt ?? null) !== (baseline.scheduledAt ?? null) ||
+  (current.scheduledAtLocal ?? "") !== (baseline.scheduledAtLocal ?? "");
 
 export const makeHydrateWorkspaceCmd = (
   model: { readonly serverBillingEnabled: boolean | null; readonly snapshot: WorkspaceSnapshot },

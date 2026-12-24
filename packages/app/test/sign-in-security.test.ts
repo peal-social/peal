@@ -182,7 +182,7 @@ describe("Coming back to the sign-in page", () => {
     ["/?error=TOKEN_EXPIRED", "This confirmation link has expired. Create the account again"],
     ["/?error=INVALID_TOKEN", "This confirmation link isn't valid. Create the account again"],
     ["/login?error=account_not_linked", "If you need a new confirmation link"],
-    ["/login?error=email_not_verified", "We've sent you a new link."],
+    ["/login?error=email_not_verified", "with the newest link we mailed you."],
     ["/login?error=email_changed_in_directory", "Sign in with your earlier address."],
   ] as const;
   for (const [path, message] of cases) {

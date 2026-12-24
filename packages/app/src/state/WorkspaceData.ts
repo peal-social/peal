@@ -15,6 +15,7 @@ import * as Schema from "effect/Schema";
 import { Query } from "effect/ui";
 import { PreservedPostParts } from "./PreservedPostParts.ts";
 import { ReviewContent } from "./ReviewContent.ts";
+import { TargetOptionsByKey } from "./TargetSettings.ts";
 
 export const ConnectionHealth = Schema.Literals(["connected", "expiringSoon", "reconnectRequired"]);
 export type ConnectionHealth = typeof ConnectionHealth.Type;
@@ -92,6 +93,8 @@ export const SamplePost = Schema.Struct({
   status: PostStatus,
   targetFirstComments: Schema.optional(Schema.Array(TargetFirstComment)),
   targetIdByKey: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  /** Every network setting of each account, as saved. The composer shows only some of them. */
+  targetOptionsByKey: Schema.optional(TargetOptionsByKey),
   text: Schema.String,
   threadFollowUp: Schema.String,
   tiktokMode: Schema.Literals(["directPost", "draftInbox"]),

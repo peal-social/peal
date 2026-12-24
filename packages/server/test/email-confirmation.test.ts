@@ -149,13 +149,42 @@ const suite = (postgres: string | undefined) => {
         expect(refused.status).toBe(403);
         expect(await readJson(refused, Refusal)).toEqual({
           code: "EMAIL_NOT_VERIFIED",
-          message: "Confirm your email address first. We've sent you a new link.",
+          message:
+            "Confirm your email address first, with the newest link we mailed you. After an hour, sign in again for a new one.",
         });
         expect(await mailCount()).toBe(2);
         const opened = await openMail(later);
         // The API runs on another host and has no page to show.
         expect(opened.headers.get("location")).toBe(`${APP_URL}/`);
         expect((await later.session()).user?.emailVerified).toBe(true);
+      });
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("leaves a working link in the inbox when someone else used up its mail", () =>
+    Effect.gen(function* () {
+      const { app, email, mailCount, openMail, signIn, signUp } = yield* confirmationApp(postgres);
+      const stranger = app.newBrowser();
+      yield* Effect.promise(() => signUp(stranger, OTHER_PASSWORD));
+      yield* Effect.forEach(
+        Array.from({ length: 12 }),
+        () =>
+          Effect.promise(() =>
+            stranger.send("/api/auth/send-verification-email", { body: { email } }),
+          ),
+        { concurrency: 4 },
+      );
+      yield* Effect.promise(async () => {
+        const sent = await mailCount();
+        expect(sent).toBe(10);
+
+        const inbox = app.newBrowser();
+        await signUp(inbox, OWN_PASSWORD);
+        expect(await mailCount()).toBe(sent);
+        await openMail(inbox);
+        expect((await inbox.session()).user).toMatchObject({ email, emailVerified: true });
+        expect((await signIn(app.newBrowser(), OWN_PASSWORD)).status).toBe(200);
+        expect((await signIn(stranger, OTHER_PASSWORD)).status).toBe(401);
       });
     }).pipe(Effect.scoped),
   );

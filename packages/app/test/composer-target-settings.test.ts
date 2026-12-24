@@ -1,0 +1,513 @@
+import { assert, describe, it } from "@effect/vitest";
+import type { TargetOptions } from "@peal/shared/TargetOptions";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { Router, UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
+import { HtmlScene } from "effect/ui/html/testing";
+import { Locator, Story } from "effect/ui/testing";
+import { mapDomainPostsViewToSamplePosts, savePostRpc } from "../src/api/DomainRpcClient.ts";
+import { resetRuntimeConfig } from "../src/api/PealBackendClient.ts";
+import { App, AppMessage } from "../src/App.ts";
+import { HydrateWorkspaceCommand, SavePostCommand } from "../src/app/AppCommands.ts";
+import { AppNavigation, postToDraft } from "../src/app/AppHelpers.ts";
+import type { ComposerDraft } from "../src/features/composer/ComposerView.ts";
+import { ComposerView } from "../src/features/composer/ComposerView.ts";
+import { makeAppPersistenceLayer } from "../src/persistence/AppPersistence.ts";
+import { AppRoute } from "../src/routes.ts";
+import type { SampleConnection, SamplePost } from "../src/state/WorkspaceData.ts";
+import {
+  makeEmptyWorkspaceRecord,
+  makeInitialWorkspaceSnapshot,
+  WorkspaceSnapshotQuery,
+} from "../src/state/WorkspaceData.ts";
+import { liveBrowser } from "./live-browser.ts";
+
+type Settings = Readonly<Record<string, TargetOptions | undefined>>;
+
+const platformOf = (accountId: string): TargetOptions["platform"] => {
+  const platform = (
+    [
+      ["fb_", "facebook"],
+      ["ig_", "instagram"],
+      ["li_", "linkedin"],
+      ["tt_", "tiktok"],
+      ["x_", "x"],
+      ["yt_", "youtube"],
+    ] as const
+  ).find(([prefix]) => accountId.startsWith(prefix))?.[1];
+  assert.isDefined(platform);
+
+  return platform;
+};
+
+const connection = (id: string): SampleConnection => ({
+  expiresInDays: null,
+  handle: `@${id}`,
+  health: "connected",
+  id,
+  name: `Account ${id}`,
+  platform: platformOf(id),
+  xAnalyticsOptIn: false,
+});
+
+const connectionsOf = (settings: Settings) => Object.keys(settings).map(connection);
+
+const loadPost = (settings: Settings, status = "approved"): SamplePost => {
+  const [post] = mapDomainPostsViewToSamplePosts({
+    post_1: {
+      parts: [{ mediaIds: [], text: "Launch day" }],
+      previewText: "Launch day",
+      revision: 3,
+      scheduledAt: null,
+      status,
+      targets: Object.entries(settings).map(([accountId, options]) => ({
+        ...(options !== undefined ? { options } : {}),
+        platform: platformOf(accountId),
+        socialAccountId: accountId,
+        targetId: `tgt_${accountId}`,
+      })),
+      title: "Launch",
+    },
+  });
+  assert.isDefined(post);
+
+  return post;
+};
+
+const WireRequest = Schema.Struct({
+  _tag: Schema.String,
+  id: Schema.Union([Schema.String, Schema.Finite]),
+  payload: Schema.Unknown,
+  tag: Schema.String,
+});
+const WireSave = Schema.Struct({
+  input: Schema.Struct({
+    revision: Schema.optional(Schema.Finite),
+    targets: Schema.optional(
+      Schema.Array(
+        Schema.Struct({
+          options: Schema.optional(Schema.Record(Schema.String, Schema.Json)),
+          socialAccountId: Schema.String,
+        }),
+      ),
+    ),
+  }),
+});
+
+/** Runs a save against a server that accepts everything, and returns the commands it received. */
+const sentBy = async (
+  save: () => ReturnType<typeof savePostRpc>,
+): Promise<ReadonlyArray<{ readonly input: (typeof WireSave.Type)["input"]; tag: string }>> => {
+  const sent: Array<{ input: (typeof WireSave.Type)["input"]; tag: string }> = [];
+  const originalFetch = globalThis.fetch;
+  const handler = async (_input: string | URL | Request, init?: RequestInit) => {
+    const body = await new Response(init?.body).text();
+    const replies = body
+      .split("\n")
+      .filter((line) => line.trim().length > 0)
+      .flatMap((line): unknown[] => {
+        const parsed: unknown = JSON.parse(line);
+
+        return Array.isArray(parsed) ? parsed : [parsed];
+      })
+      .flatMap((item) => {
+        const request = Schema.decodeUnknownOption(WireRequest)(item);
+        if (request._tag === "None" || request.value._tag !== "Request") {
+          return [];
+        }
+        const { id, payload, tag } = request.value;
+        const wrapped = Schema.decodeUnknownOption(WireSave)(payload);
+        const { input } =
+          wrapped._tag === "Some"
+            ? wrapped.value
+            : Schema.decodeUnknownSync(WireSave)({ input: payload });
+        sent.push({ input, tag: tag.split(".").at(-1) ?? tag });
+
+        return [
+          JSON.stringify({
+            _tag: "Exit",
+            exit: {
+              _tag: "Success",
+              value: {
+                commandId: "cmd_ok",
+                commits: [{ stream: "post", version: 2 }],
+                reply: tag.includes("UpdatePost") ? { revision: 4 } : null,
+                stream: "post",
+                version: 2,
+              },
+            },
+            requestId: id,
+          }),
+        ];
+      });
+
+    return new Response(`${replies.join("\n")}\n`, {
+      headers: { "content-type": "application/ndjson" },
+    });
+  };
+  globalThis.fetch = Object.assign(handler, { preconnect: () => undefined });
+  resetRuntimeConfig();
+  try {
+    const result = await Effect.runPromise(
+      liveBrowser("/northstar/publish").pipe(Effect.andThen(Effect.promise(save)), Effect.scoped),
+    );
+    assert.isTrue(result.ok);
+  } finally {
+    globalThis.fetch = originalFetch;
+    resetRuntimeConfig();
+  }
+
+  return sent;
+};
+
+const saveInput = (
+  post: SamplePost,
+  connections: readonly SampleConnection[],
+  edit: Partial<ComposerDraft> = {},
+) => {
+  const draft = { ...postToDraft(post, "UTC"), ...edit };
+
+  return {
+    ...draft,
+    connections,
+    existingTargetIdByKey: post.targetIdByKey,
+    mode: "draft" as const,
+    scheduledAt: null,
+    timeZone: "UTC",
+    workspaceId: "ws_northstar",
+    xThreadFollowUpOverride: draft.xThreadFollowUpOverride ?? null,
+  };
+};
+
+/** The options each account is saved with after `edit` in the composer. */
+const savedOptions = async (
+  settings: Settings,
+  edit: Partial<ComposerDraft> = {},
+  connections = connectionsOf(settings),
+) => {
+  const sent = await sentBy(() => savePostRpc(saveInput(loadPost(settings), connections, edit)));
+  const update = sent.find(({ tag }) => tag === "UpdatePost");
+  assert.isDefined(update);
+
+  return Object.fromEntries(
+    (update.input.targets ?? []).map((target) => [target.socialAccountId, target.options]),
+  );
+};
+
+const approved = {
+  fb_1: { format: "story", platform: "facebook" },
+  ig_1: { collaborators: ["partner"], platform: "instagram" },
+  li_1: { platform: "linkedin", visibility: "connections" },
+  tt_1: { aiGenerated: true, platform: "tiktok", privacyLevel: "PUBLIC_TO_EVERYONE" },
+  tt_2: { disableComment: false, platform: "tiktok", privacyLevel: "SELF_ONLY" },
+  x_1: { madeWithAi: true, paidPartnership: true, platform: "x", replySettings: "following" },
+  yt_1: { platform: "youtube", privacy: "public", title: "Channel one" },
+  yt_2: {
+    containsSyntheticMedia: true,
+    platform: "youtube",
+    privacy: "private",
+    tags: ["launch"],
+    title: "Channel two",
+  },
+} satisfies Settings;
+
+const ProbeMessage = UiSchema.TaggedEnum({ Noop: {} });
+const noop = () => ProbeMessage.Noop();
+
+const composerOf = (post: SamplePost, connections: readonly SampleConnection[]) =>
+  Html.component({
+    message: ProbeMessage,
+    model: Schema.Null,
+    name: "ComposerSettingsProbe",
+  }).make({
+    init: ($) => $.set(null),
+    update: { Noop: ($) => $.model },
+    view: (h) =>
+      ComposerView(h, {
+        connections,
+        draft: postToDraft(post, "UTC"),
+        mediaAssets: [],
+        onChangeFirstComment: noop,
+        onChangeInstagramFormat: noop,
+        onChangeScheduledAt: noop,
+        onChangeText: noop,
+        onChangeThreadFollowUp: noop,
+        onChangeTiktokMode: noop,
+        onChangeTitle: noop,
+        onChangeXOverride: noop,
+        onMoveXLinkToReply: noop(),
+        onRemoveXLinksForCloud: noop(),
+        onSaveDraft: noop(),
+        onSchedulePost: noop(),
+        onSelectPreviewPlatform: noop,
+        onSubmitForReview: noop(),
+        onToggleMedia: noop,
+        onTogglePlatform: noop,
+        onToggleXLinkCapConfirmed: noop,
+        previewPlatform: null,
+        savedNotice: null,
+        timeZone: "UTC",
+        xLinkPostsBlockedOnCloud: false,
+      }),
+  });
+
+describe("network settings of a saved post", () => {
+  it("stay as they were for every account when only the text changes", async () => {
+    assert.deepStrictEqual(await savedOptions(approved, { text: "Launch day!" }), { ...approved });
+  });
+
+  it("change only for the accounts that had the value the composer showed", async () => {
+    const saved = await savedOptions(approved, {
+      tiktokOptions: { privacyLevel: "MUTUAL_FOLLOW_FRIENDS" },
+      youtubeOptions: { madeForKids: true, privacy: "unlisted" },
+    });
+
+    assert.deepStrictEqual(saved, {
+      ...approved,
+      tt_1: { ...approved.tt_1, privacyLevel: "MUTUAL_FOLLOW_FRIENDS" },
+      yt_1: { ...approved.yt_1, madeForKids: true, privacy: "unlisted" },
+      yt_2: { ...approved.yt_2, madeForKids: true },
+    });
+  });
+
+  it("follow the composer for an account that had no settings, and never another account's", async () => {
+    const settings = {
+      yt_1: { platform: "youtube", privacy: "private" },
+      yt_2: undefined,
+    } satisfies Settings;
+
+    assert.deepStrictEqual(await savedOptions(settings, { text: "Edited" }), {
+      yt_1: { platform: "youtube", privacy: "private" },
+      yt_2: undefined,
+    });
+    assert.deepStrictEqual(await savedOptions(settings, { title: "New title" }), {
+      yt_1: { platform: "youtube", privacy: "private", title: "New title" },
+      yt_2: { platform: "youtube", title: "New title" },
+    });
+    // A public default and an explicit `public` are the same setting.
+    assert.deepStrictEqual(
+      await savedOptions(
+        { yt_1: undefined, yt_2: { platform: "youtube", privacy: "public" } },
+        { youtubeOptions: { privacy: "private" } },
+      ),
+      {
+        yt_1: { platform: "youtube", privacy: "private" },
+        yt_2: { platform: "youtube", privacy: "private" },
+      },
+    );
+  });
+
+  it("can be cleared or switched in the composer", async () => {
+    const settings = {
+      ig_1: { audioName: "Launch", format: "story", platform: "instagram" },
+      tt_1: approved.tt_1,
+      yt_1: { platform: "youtube", privacy: "private", title: "Launch" },
+    } satisfies Settings;
+
+    assert.deepStrictEqual(
+      await savedOptions(settings, {
+        instagramFormat: "feed",
+        tiktokMode: "draftInbox",
+        title: "",
+      }),
+      {
+        ig_1: { audioName: "Launch", format: "feed", platform: "instagram" },
+        tt_1: { aiGenerated: true, deliveryMode: "draftInbox", platform: "tiktok" },
+        yt_1: { platform: "youtube", privacy: "private" },
+      },
+    );
+  });
+
+  it("move to the account that replaces a disconnected one", async () => {
+    assert.deepStrictEqual(
+      await savedOptions({ li_1: approved.li_1, yt_2: approved.yt_2 }, {}, [
+        connection("li_9"),
+        connection("yt_9"),
+      ]),
+      { li_9: approved.li_1, yt_9: approved.yt_2 },
+    );
+  });
+
+  it("schedules an approved revision without saving over it", async () => {
+    const input = saveInput(loadPost(approved), connectionsOf(approved));
+    const sent = await sentBy(() =>
+      savePostRpc({ ...input, mode: "schedule", scheduledAt: "2099-01-01T10:00:00.000Z" }),
+    );
+
+    assert.deepStrictEqual(
+      sent.map(({ input: { revision }, tag }) => [tag, revision]),
+      [["SchedulePost", 3]],
+    );
+  });
+
+  it.effect("are named in the composer when it can't change them", () =>
+    Effect.gen(function* () {
+      const settings = { ...approved, li_2: undefined };
+      const scene = yield* HtmlScene.make(
+        composerOf(loadPost(settings), connectionsOf(settings)),
+        {},
+      );
+
+      scene.expect(Locator.text("Some network settings are kept")).toExist();
+      const notice = Locator.text("They were set through the API or MCP.");
+      scene.expect(notice).toHaveText(/LinkedIn \(Account li_1\): Visibility connections\. /u);
+      scene.expect(notice).toHaveText(/YouTube \(Account yt_2\): [^.]*Privacy private/u);
+      // The composer shows the first channel's settings itself, and `li_2` has none.
+      scene.expect(notice).toHaveText(/^(?!.*(?:Privacy public|Account li_2))/u);
+
+      const plainScene = yield* HtmlScene.make(
+        composerOf(
+          loadPost({ yt_1: { platform: "youtube", privacy: "private" } }),
+          connectionsOf({ yt_1: undefined }),
+        ),
+        {},
+      );
+      plainScene.expect(Locator.text("Some network settings are kept")).toBeAbsent();
+    }).pipe(Effect.scoped),
+  );
+});
+
+describe("scheduling from the composer", () => {
+  const openApproved = (settings: Settings, connections = connectionsOf(settings)) =>
+    Effect.gen(function* () {
+      const post = loadPost(settings);
+      const live = {
+        ...makeEmptyWorkspaceRecord({ id: "ws_live", name: "Northstar", slug: "northstar" }),
+        connections: [...connections],
+        posts: [post],
+      };
+      const story = yield* Story.make(App, {
+        route: AppRoute.PublishPost({ params: { postId: post.id, workspace: "northstar" } }),
+      }).pipe(
+        Effect.provide([
+          Router.memory({ routes: AppRoute, url: `/northstar/publish/${post.id}` }),
+          WorkspaceSnapshotQuery.layerSample,
+          makeAppPersistenceLayer("user_1", "ws_live"),
+        ]),
+      );
+      story.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+      yield* liveBrowser("/northstar/publish");
+      story.send(
+        AppMessage.BrowserSessionHydrated({
+          authenticated: true,
+          billingEnabled: false,
+          email: "maya@northstar.example",
+          githubEnabled: false,
+          googleEnabled: false,
+          name: "Maya",
+          oauthProviders: null,
+          sessionEpoch: story.model.sessionEpoch,
+          sessions: [],
+          twoFactorEnabled: false,
+          userId: "user_1",
+          workspaces: [live],
+        }),
+      );
+      story.loaded("persistedWorkspace", story.model.snapshot);
+      story.send(AppMessage.OpenedPostInComposer({ postId: post.id }));
+      story.resolve(
+        AppNavigation.PublishPost.push({ params: { postId: post.id, workspace: "northstar" } }),
+        "navigated",
+      );
+      story.send(AppMessage.ChangedComposerScheduledAt({ value: "2099-01-01T10:00" }));
+
+      const expected = (over: Partial<Parameters<typeof SavePostCommand.make>[0]> = {}) => {
+        const input = saveInput(post, connections);
+
+        return SavePostCommand.make({
+          connections: [...connections],
+          editingPostId: post.id,
+          ...(over.editingPostId === null ? {} : { existingTargetIdByKey: post.targetIdByKey }),
+          instagramFormat: "feed",
+          loadedSettings: input.loadedSettings,
+          mediaIds: [],
+          mode: "schedule",
+          platforms: input.platforms,
+          scheduledAt: story.model.composerDraft.scheduledAt ?? null,
+          text: story.model.composerDraft.text,
+          threadFollowUp: "",
+          tiktokMode: "directPost",
+          timeZone: live.timezone,
+          title: "Launch",
+          workspaceId: live.id,
+          xOverrideText: "",
+          xThreadFollowUpOverride: null,
+          ...over,
+        });
+      };
+
+      return { expected, live, post, story };
+    });
+
+  const linkedIn = { li_1: approved.li_1 } satisfies Settings;
+
+  it.effect("keeps the approval only while nothing but the time changed", () =>
+    Effect.gen(function* () {
+      const { expected, live, post, story } = yield* openApproved(linkedIn);
+      story.send(AppMessage.SavedComposerPost({ status: "scheduled" }));
+      story.resolve(expected({ approvedRevision: 3 }), { data: { postId: post.id }, ok: true });
+      story.resolve(HydrateWorkspaceCommand, {
+        error: null,
+        failedSections: [],
+        loadedSections: [],
+        workspace: story.model.snapshot.workspaces[0] ?? live,
+      });
+
+      const saved = story.model.snapshot.workspaces[0]?.posts[0];
+      assert.deepStrictEqual(saved?.targetOptionsByKey, { "linkedin:li_1": approved.li_1 });
+
+      // The approval was for the opened version, so later saves go through the server again.
+      story.send(AppMessage.SavedComposerPost({ status: "scheduled" }));
+      story.resolve(expected(), { data: { postId: post.id }, ok: true });
+      story.resolve(HydrateWorkspaceCommand, {
+        error: null,
+        failedSections: [],
+        loadedSections: [],
+        workspace: live,
+      });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("saves an edited post before scheduling it", () =>
+    Effect.gen(function* () {
+      const { expected, story } = yield* openApproved(linkedIn);
+      story.send(AppMessage.ChangedComposerText({ value: "Launch day!" }));
+      story.send(AppMessage.SavedComposerPost({ status: "scheduled" }));
+      story.resolve(expected(), { error: "Stop here.", ok: false, status: 500 });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("saves the replacement of a disconnected account before scheduling it", () =>
+    Effect.gen(function* () {
+      const { expected, story } = yield* openApproved(linkedIn, [connection("li_9")]);
+      story.send(AppMessage.SavedComposerPost({ status: "scheduled" }));
+      story.resolve(expected(), { error: "Stop here.", ok: false, status: 500 });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("copies the settings of a duplicated post", () =>
+    Effect.gen(function* () {
+      const { expected, live, post, story } = yield* openApproved({
+        yt_1: { platform: "youtube", privacy: "private", tags: ["launch"] },
+      });
+      story.send(AppMessage.DuplicatedPost({ postId: post.id }));
+      story.resolve(
+        expected({
+          editingPostId: null,
+          mode: "draft",
+          scheduledAt: null,
+          title: "Launch (Copy)",
+          youtubeOptions: { privacy: "private" },
+        }),
+        { data: { postId: "post_2" }, ok: true },
+      );
+      story.resolve(HydrateWorkspaceCommand, {
+        error: null,
+        failedSections: [],
+        loadedSections: [],
+        workspace: live,
+      });
+    }).pipe(Effect.scoped),
+  );
+});
