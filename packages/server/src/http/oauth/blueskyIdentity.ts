@@ -2,12 +2,11 @@ import * as Effect from "effect/Effect";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Schema from "effect/Schema";
 import type { PublicHttpShape } from "../../outbound/PublicHttp.ts";
+import { BLUESKY_ENTRYWAY_ORIGIN, BLUESKY_HOSTED_PDS_SUFFIX } from "../../shared/BlueskyServers.ts";
 import { decodeJsonResponse } from "./descriptors.ts";
 
 const PLC_DID_RE = /^did:plc:[a-z0-9]{1,64}$/u;
 const WEB_DID_RE = /^did:web:([a-z0-9-]+(?:\.[a-z0-9-]+)+)$/u;
-const BLUESKY_ENTRYWAY_ORIGIN = "https://bsky.social";
-const BLUESKY_HOSTED_PDS_SUFFIX = ".host.bsky.network";
 const RESOLVE_HANDLE_URL =
   "https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=";
 
@@ -95,7 +94,6 @@ const pdsUrlOf = (document: typeof DidDocumentSchema.Type): URL | null => {
   return Schema.is(Schema.String)(endpoint) && URL.canParse(endpoint) ? new URL(endpoint) : null;
 };
 
-/** bsky.social signs in for every account on a server Bluesky runs. */
 const servesAccountsOf = (origin: string, pds: URL): boolean =>
   origin === pds.origin ||
   (origin === BLUESKY_ENTRYWAY_ORIGIN &&

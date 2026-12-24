@@ -8,6 +8,7 @@ import { SqlClient } from "effect/sql/SqlClient";
 import * as SqlError from "effect/sql/SqlError";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import type { Fragment } from "effect/sql/Statement";
+import { BLUESKY_ENTRYWAY_ORIGIN, BLUESKY_HOSTED_PDS_SUFFIX } from "../shared/BlueskyServers.ts";
 import {
   isPlanTier,
   isWorkspaceRole,
@@ -44,6 +45,7 @@ import {
   DEFAULT_JOB_LEASE_MS,
   ERASURE_ROUND_DELAY_MS,
   FINAL_ATTEMPT_LEASE_EXPIRED_ERROR,
+  UNLIMITED_JOB_SHARE,
   foreignJobIdError,
   OperationalStore,
   OperationalStoreError,
@@ -659,29 +661,88 @@ export const OperationalStorePostgres: Layer.Layer<
         `,
     });
 
+    const isDueJob = sql`
+      (
+        (job.status = 'pending' AND job.run_at <= now())
+        OR (
+          job.status = 'running'
+          AND job.lease_expires_at IS NOT NULL
+          AND job.lease_expires_at <= now()
+          AND job.attempts < job.max_attempts
+        )
+      )
+    `;
+
     const claimDueJobsQuery = SqlSchema.findAll({
-      Request: Schema.Struct({ kind: Schema.String, leaseMs: Schema.Finite, limit: Schema.Finite }),
+      Request: Schema.Struct({
+        independentServers: Schema.Int,
+        kind: Schema.String,
+        leaseMs: Schema.Finite,
+        limit: Schema.Finite,
+        perWorkspace: Schema.Int,
+      }),
       Result: ScheduledJobRowSchema,
       execute: (req) =>
         sql`
-          UPDATE peal_scheduled_jobs
+          WITH running AS (
+            SELECT workspace_id, COUNT(*)::int AS jobs
+            FROM peal_scheduled_jobs
+            WHERE kind = ${req.kind} AND status = 'running' AND lease_expires_at > now()
+            GROUP BY workspace_id
+          ),
+          independent AS (
+            SELECT DISTINCT workspace_id
+            FROM peal_oauth_tokens
+            WHERE service_url <> ${BLUESKY_ENTRYWAY_ORIGIN}
+              AND service_url NOT LIKE ${`https://%${BLUESKY_HOSTED_PDS_SUFFIX}`}
+          ),
+          turns AS (
+            SELECT
+              job.id,
+              job.run_at,
+              independent.workspace_id IS NOT NULL AS is_independent,
+              COALESCE(running.jobs, 0)
+                + ROW_NUMBER() OVER (PARTITION BY job.workspace_id ORDER BY job.run_at, job.id) AS turn
+            FROM peal_scheduled_jobs job
+            LEFT JOIN running ON running.workspace_id = job.workspace_id
+            LEFT JOIN independent ON independent.workspace_id = job.workspace_id
+            WHERE job.kind = ${req.kind} AND ${isDueJob}
+          ),
+          shared AS (
+            SELECT
+              id,
+              turn,
+              is_independent,
+              ROW_NUMBER() OVER (PARTITION BY is_independent ORDER BY turn, run_at, id) AS place
+            FROM turns
+            WHERE turn <= ${req.perWorkspace}
+          ),
+          picked AS (
+            SELECT job.id
+            FROM peal_scheduled_jobs job
+            JOIN shared ON shared.id = job.id
+            WHERE ${isDueJob}
+              AND (
+                NOT shared.is_independent
+                OR shared.place + (
+                  SELECT COALESCE(SUM(running.jobs), 0)
+                  FROM running
+                  JOIN independent ON independent.workspace_id = running.workspace_id
+                ) <= ${req.independentServers}
+              )
+            ORDER BY shared.turn, job.run_at, job.id
+            LIMIT ${req.limit}
+            FOR UPDATE OF job SKIP LOCKED
+          )
+          UPDATE peal_scheduled_jobs job
           SET
             status = 'running',
             attempts = attempts + 1,
             lease_expires_at = now() + (${req.leaseMs} * interval '1 millisecond'),
             updated_at = now()
-          WHERE id IN (
-            SELECT id FROM peal_scheduled_jobs
-            WHERE kind = ${req.kind}
-              AND (
-                (status = 'pending' AND run_at <= now())
-                OR (status = 'running' AND lease_expires_at IS NOT NULL AND lease_expires_at <= now() AND attempts < max_attempts)
-              )
-            ORDER BY run_at ASC
-            LIMIT ${req.limit}
-            FOR UPDATE SKIP LOCKED
-          )
-          RETURNING *
+          FROM picked
+          WHERE job.id = picked.id
+          RETURNING job.*
         `,
     });
 
@@ -1739,7 +1800,12 @@ export const OperationalStorePostgres: Layer.Layer<
           return mapAndSortScheduledJobRows(rows, fallbackNowMs, kind);
         }).pipe(Effect.mapError(mapSqlError)),
 
-      claimDueJobs: (kind, limit = 20, leaseMs = DEFAULT_JOB_LEASE_MS) =>
+      claimDueJobs: (
+        kind,
+        limit = 20,
+        leaseMs = DEFAULT_JOB_LEASE_MS,
+        { independentServers, perWorkspace } = UNLIMITED_JOB_SHARE,
+      ) =>
         Effect.gen(function* () {
           const fallbackNowMs = yield* Clock.currentTimeMillis;
 
@@ -1762,12 +1828,30 @@ export const OperationalStorePostgres: Layer.Layer<
                 `;
               }
 
-              const rows = yield* claimDueJobsQuery({ kind, leaseMs, limit });
+              const rows = yield* claimDueJobsQuery({
+                independentServers,
+                kind,
+                leaseMs,
+                limit,
+                perWorkspace,
+              });
 
               return mapAndSortScheduledJobRows(rows, fallbackNowMs, kind);
             }),
           );
         }).pipe(Effect.mapError(mapSqlError)),
+
+      renewJobLease: (workspaceId, jobId, expectedAttempts, leaseMs = DEFAULT_JOB_LEASE_MS) =>
+        sql`
+          UPDATE peal_scheduled_jobs
+          SET
+            lease_expires_at = now() + (${leaseMs} * interval '1 millisecond'),
+            updated_at = now()
+          WHERE id = ${jobId}
+            AND workspace_id = ${workspaceId}
+            AND status = 'running'
+            AND attempts = ${expectedAttempts}
+        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
 
       completeJob: (workspaceId, jobId, expectedAttempts) =>
         (expectedAttempts !== undefined

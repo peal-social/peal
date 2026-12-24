@@ -971,7 +971,10 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
           fakeHttpLayer: PublicHttpFake((req) => {
             if (req.url.includes("com.atproto.repo.createRecord")) {
               return {
-                body: JSON.stringify({ cid: "cid_sibling", uri: "at://did:plc:sib/post/1" }),
+                body: JSON.stringify({
+                  cid: "cid_sibling",
+                  uri: "at://did:plc:def_b/app.bsky.feed.post/1",
+                }),
                 status: 200,
               };
             }
@@ -1047,7 +1050,10 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
             if (req.url.includes("com.atproto.repo.createRecord")) {
               publishHits += 1;
               return {
-                body: JSON.stringify({ cid: "cid_d8", uri: "at://did:plc:d8/post/1" }),
+                body: JSON.stringify({
+                  cid: "cid_d8",
+                  uri: "at://did:plc:d8_a/app.bsky.feed.post/1",
+                }),
                 status: 200,
               };
             }
@@ -1185,7 +1191,10 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
           fakeHttpLayer: PublicHttpFake((req) => {
             if (req.url.includes("com.atproto.repo.createRecord")) {
               return {
-                body: JSON.stringify({ cid: "cid_d9", uri: "at://did:plc:d9/post/1" }),
+                body: JSON.stringify({
+                  cid: "cid_d9",
+                  uri: "at://did:plc:d9/app.bsky.feed.post/1",
+                }),
                 status: 200,
               };
             }
@@ -1311,7 +1320,7 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
               return {
                 body: JSON.stringify({
                   cid: `cid_th_${String(createCount)}`,
-                  uri: `at://did:plc:th/post/${String(createCount)}`,
+                  uri: `at://did:plc:th/app.bsky.feed.post/${String(createCount)}`,
                 }),
                 status: 200,
               };

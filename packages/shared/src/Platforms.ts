@@ -27,6 +27,9 @@ export const allSocialPlatforms: readonly SocialPlatform[] = [
   "bluesky",
 ];
 
+/** Longest ID or link of a published post Peal keeps, in UTF-16 code units. */
+export const maxPlatformPostIdLength = 1024;
+
 /** Sign-in variant when a platform has distinct publishing/comment permissions by OAuth flow. */
 export const SocialLoginKind = Schema.Literals([
   "instagramLogin",

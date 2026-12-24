@@ -294,11 +294,14 @@ const JwtPayloadExpirySchema = Schema.Struct({
   exp: Schema.Finite,
 });
 
+/** Tokens are a few hundred characters. Anyone can run the server that returns them. */
+const maxBlueskyTokenLength = 8192;
+
 export const BlueskySessionResponseSchema = Schema.Struct({
-  accessJwt: Schema.NonEmptyString,
+  accessJwt: Schema.NonEmptyString.check(Schema.isMaxLength(maxBlueskyTokenLength)),
   did: Schema.NonEmptyString,
   handle: Schema.NonEmptyString,
-  refreshJwt: Schema.optional(Schema.String),
+  refreshJwt: Schema.optional(Schema.String.check(Schema.isMaxLength(maxBlueskyTokenLength))),
 });
 
 export const BlueskySessionRequestJson = Schema.fromJsonString(

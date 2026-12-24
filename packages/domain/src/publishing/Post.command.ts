@@ -1,6 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import { MediaAssetId, PostId, PostTargetId, SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
-import { SocialPlatform } from "@peal/shared/Platforms";
+import { SocialPlatform, maxPlatformPostIdLength } from "@peal/shared/Platforms";
 import {
   maxAltTextLength,
   maxMediaPerPost,
@@ -305,13 +305,16 @@ export class StartPostPublishing extends Domain.Command("StartPostPublishing", {
   rejects: [Forbidden, HumanSessionRequired, PostNotFound, PostCannotSchedule],
 }) {}
 
+/** Some posts live on servers anyone can run, and every outcome stays in the post's history. */
+const PlatformPostRefInput = Schema.String.check(Schema.isMaxLength(maxPlatformPostIdLength));
+
 export class RecordTargetOutcome extends Domain.Command("RecordTargetOutcome", {
   events: [TargetOutcomeRecorded],
   input: {
     failureReason: Schema.NullOr(Schema.String),
     liveVerification: LiveVerificationState,
-    permalink: Schema.NullOr(Schema.String),
-    platformPostId: Schema.NullOr(Schema.String),
+    permalink: Schema.NullOr(PlatformPostRefInput),
+    platformPostId: Schema.NullOr(PlatformPostRefInput),
     postId: PostId,
     status: TargetOutcomeStatus,
     targetId: PostTargetId,

@@ -28,6 +28,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import type { SocialAdapterErrorKind } from "../adapters/social/SocialAdapter.ts";
@@ -36,15 +37,18 @@ import { AuthService } from "../auth/AuthService.ts";
 import type { StoredByoXAppCredentials } from "../auth/TokenVault.ts";
 import { TokenVault, isPermanentVaultCredentialError } from "../auth/TokenVault.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
-import type { MediaAssetRecord } from "../db/OperationalStore.ts";
+import type { MediaAssetRecord, ScheduledJobRecord } from "../db/OperationalStore.ts";
 import {
   FINAL_ATTEMPT_LEASE_EXPIRED_ERROR,
   OperationalStore,
   sha256Hex,
 } from "../db/OperationalStore.ts";
+import type { JobShare } from "../db/OperationalStoreTypes.ts";
+import { DEFAULT_JOB_LEASE_MS } from "../db/OperationalStoreTypes.ts";
 import { canPostFirstComment, isXTokenBilledToServer } from "../http/oauth/descriptors.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { MediaStorage, resolveMediaDeliveryUrl } from "../media/MediaStorage.ts";
+import { isIndependentBlueskyServer } from "../shared/BlueskyServers.ts";
 import { compositeKey } from "../shared/CompositeKey.ts";
 import type { JobId } from "./JobIds.ts";
 import {
@@ -1329,13 +1333,70 @@ export interface PostDispatchRunSummary {
   readonly retriedJobs: number;
 }
 
+/** How many scheduled posts go out at the same time. */
+const PUBLISH_SLOTS = 4;
+
+/**
+ * No workspace takes every slot, and neither do the accounts on servers that anyone can run, whose
+ * answers can be made to take as long as Peal waits for them.
+ */
+const PUBLISH_JOB_SHARE: JobShare = { independentServers: 2, perWorkspace: 2 };
+
+/** How often free slots look for posts that became due while others are still running. */
+const REFILL_INTERVAL = "15 seconds";
+
+/** After this long, a post no longer starts on accounts whose server Bluesky doesn't run. */
+const INDEPENDENT_SERVER_POST_BUDGET_MS = 10 * 60 * 1000;
+const SLOW_SERVER_REASON =
+  "The server that hosts this Bluesky account was too slow, so Peal didn't send the post to it.";
+
+/**
+ * Runs jobs until none is due and none is running, and gives a slot to the next job once free.
+ * A job stays leased while it runs, because a post to many accounts can outlast one lease.
+ */
+const runInSlots = <R>(input: {
+  readonly claim: (limit: number) => Effect.Effect<readonly ScheduledJobRecord[], never, R>;
+  readonly renewLease: (job: ScheduledJobRecord) => Effect.Effect<void>;
+  readonly run: (job: ScheduledJobRecord) => Effect.Effect<void, never, R>;
+}): Effect.Effect<void, never, R> =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const finished = yield* Queue.unbounded<true>();
+      let running = 0;
+
+      while (true) {
+        const free = PUBLISH_SLOTS - running;
+        const jobs = free > 0 ? yield* input.claim(free) : [];
+        for (const job of jobs) {
+          running += 1;
+          const keepLease = input
+            .renewLease(job)
+            .pipe(Effect.delay(DEFAULT_JOB_LEASE_MS / 5), Effect.forever);
+          yield* Effect.raceFirst(input.run(job), keepLease).pipe(
+            Effect.ensuring(Queue.offer(finished, true)),
+            Effect.forkScoped,
+          );
+        }
+        if (running === 0) {
+          return;
+        }
+
+        const done = yield* Queue.take(finished).pipe(Effect.timeoutOption(REFILL_INTERVAL));
+        running -= Option.isSome(done) ? 1 : 0;
+      }
+    }),
+  );
+
 /**
  * Claims due `publishPost` jobs from `OperationalStore`, verifies authoritative post status,
  * enforces 23-hour duplicate fingerprinting, dispatches targets concurrently via `@distilled.cloud/*`
  * adapters with preserved per-target options, records X post usage, and alerts owners on failures.
+ *
+ * Ends when nothing is due and nothing is running. Until then, a free slot takes the next due job,
+ * so one slow post doesn't hold back the others.
  */
 export const runPostDispatchOnce = (
-  limit = 10,
+  expiredLimit = 10,
 ): Effect.Effect<
   PostDispatchRunSummary,
   never,
@@ -1354,45 +1415,54 @@ export const runPostDispatchOnce = (
     const maybeConfig = yield* Effect.serviceOption(ServerConfig);
     const maybeMediaStorage = yield* Effect.serviceOption(MediaStorage);
 
-    const [expiredFinalJobs, headers] = yield* Effect.all(
-      [
-        store.reapExpiredFinalAttemptJobs("publishPost", limit).pipe(
+    const headers = yield* auth.internalSystemHeaders("post-dispatch-worker");
+
+    let completedJobs = 0;
+    let retriedJobs = 0;
+    let publishedTargets = 0;
+    let failedTargets = 0;
+    let deduplicatedTargets = 0;
+
+    const settleExpired = Effect.gen(function* () {
+      const expiredJobs = yield* store
+        .reapExpiredFinalAttemptJobs("publishPost", expiredLimit)
+        .pipe(
           orElseWarnWorkerFailure({
             fallback: () => [],
             message: "Failed to reap expired final-attempt publishPost jobs",
             operation: "reap_expired_final_attempt_jobs",
             worker: "post-dispatch",
           }),
-        ),
-        auth.internalSystemHeaders("post-dispatch-worker"),
-      ],
-      { concurrency: 2 },
-    );
-
-    const jobs = yield* store.claimDueJobs("publishPost", limit).pipe(
-      orElseWarnWorkerFailure({
-        fallback: () => [],
-        message: "Failed to claim due publishPost jobs",
-        operation: "claim_due_jobs",
-        worker: "post-dispatch",
-      }),
-    );
-
-    let completedJobs = 0;
-    let retriedJobs = 0;
-    let publishedTargets = 0;
-    let failedTargets = yield* settleExpiredFinalAttemptJobs({
-      expiredJobs: expiredFinalJobs,
-      headers,
-      peal,
-      store,
+        );
+      const settled = yield* settleExpiredFinalAttemptJobs({ expiredJobs, headers, peal, store });
+      failedTargets += settled;
     });
-    let deduplicatedTargets = 0;
 
-    yield* Effect.forEach(
-      jobs,
-      (job) =>
+    const claimJobs = (limit: number) =>
+      store.claimDueJobs("publishPost", limit, DEFAULT_JOB_LEASE_MS, PUBLISH_JOB_SHARE).pipe(
+        orElseWarnWorkerFailure({
+          fallback: () => [],
+          message: "Failed to claim due publishPost jobs",
+          operation: "claim_due_jobs",
+          worker: "post-dispatch",
+        }),
+      );
+
+    yield* runInSlots({
+      claim: (limit) => Effect.andThen(settleExpired, claimJobs(limit)),
+      renewLease: (job) =>
+        store.renewJobLease(job.workspaceId, job.id, job.attempts).pipe(
+          catchAndWarnWorkerFailure({
+            entityId: job.id,
+            message: "Failed to renew the lease of a running publishPost job",
+            operation: "renew_job_lease",
+            worker: "post-dispatch",
+            workspaceId: job.workspaceId,
+          }),
+        ),
+      run: (job) =>
         Effect.gen(function* () {
+          const startedMs = yield* Clock.currentTimeMillis;
           const parsed = yield* Schema.decodeEffect(PublishJobPayloadSchema)(job.payloadJson).pipe(
             orElseWarnWorkerFailure({
               entityId: job.id,
@@ -2307,6 +2377,27 @@ export const runPostDispatchOnce = (
                   }
                 }
 
+                const elapsedMs = (yield* Clock.currentTimeMillis) - startedMs;
+                if (
+                  elapsedMs > INDEPENDENT_SERVER_POST_BUDGET_MS &&
+                  isIndependentBlueskyServer(storedCred.credentials.serviceUrl)
+                ) {
+                  yield* releasePublishLocks(
+                    "Failed to release publish fingerprint after a slow account server",
+                  );
+                  deferredFailures.push({
+                    countInSummary: true,
+                    failureReason: SLOW_SERVER_REASON,
+                    platform: target.platform,
+                    postPreview: target.text,
+                    status: "failed",
+                    targetId,
+                    targetIdRaw: target.targetId,
+                    unconfirmed: false,
+                  });
+                  return;
+                }
+
                 const adapter = registry.get(target.platform);
                 const targetOptions =
                   target.targetOptions !== undefined &&
@@ -2736,8 +2827,7 @@ export const runPostDispatchOnce = (
             workspaceId: job.workspaceId,
           }),
         ),
-      { concurrency: 4, discard: true },
-    );
+    });
 
     return {
       completedJobs,

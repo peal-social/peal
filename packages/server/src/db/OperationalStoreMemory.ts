@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as Semaphore from "effect/Semaphore";
+import { isIndependentBlueskyServer } from "../shared/BlueskyServers.ts";
 import { redactDeveloperLogUrls } from "./DeveloperLogRedaction.ts";
 import type {
   ApiKeyAuthContextRecord,
@@ -16,6 +17,7 @@ import type {
   EnterpriseOAuthAppRecord,
   EnterpriseSamlRecord,
   EnterpriseScimRecord,
+  JobShare,
   MediaAssetRecord,
   MemberAuthContextRecord,
   OAuthConnectStateRecord,
@@ -33,6 +35,7 @@ import {
   DEFAULT_JOB_LEASE_MS,
   ERASURE_ROUND_DELAY_MS,
   FINAL_ATTEMPT_LEASE_EXPIRED_ERROR,
+  UNLIMITED_JOB_SHARE,
   foreignJobIdError,
   OperationalStore,
   OperationalStoreError,
@@ -311,6 +314,50 @@ const compareDueJobsAsc = (left: MemoryJobEntry, right: MemoryJobEntry): number 
   return 0;
 };
 
+/** Orders due jobs so workspaces take turns, and leaves out those over the caller's limits. */
+const shareDueJobs = (input: {
+  readonly due: readonly MemoryJobEntry[];
+  readonly kind: ScheduledJobRecord["kind"];
+  readonly now: number;
+  readonly share: JobShare;
+  readonly state: MemoryStoreState;
+}): readonly MemoryJobEntry[] => {
+  const { due, kind, now, share, state } = input;
+  const independent = new Set(
+    Array.from(state.tokens.values()).flatMap((token) =>
+      isIndependentBlueskyServer(token.serviceUrl) ? [token.workspaceId] : [],
+    ),
+  );
+  const turns = new Map<string, number>();
+  let independentJobs = 0;
+  for (const { job, leaseExpiresAtMs } of state.jobs.values()) {
+    if (job.kind === kind && job.status === "running" && (leaseExpiresAtMs ?? 0) > now) {
+      turns.set(job.workspaceId, (turns.get(job.workspaceId) ?? 0) + 1);
+      independentJobs += independent.has(job.workspaceId) ? 1 : 0;
+    }
+  }
+
+  return due
+    .toSorted(compareDueJobsAsc)
+    .map((entry) => {
+      const turn = (turns.get(entry.job.workspaceId) ?? 0) + 1;
+      turns.set(entry.job.workspaceId, turn);
+
+      return { entry, turn };
+    })
+    .filter(({ turn }) => turn <= share.perWorkspace)
+    .toSorted((left, right) => left.turn - right.turn)
+    .filter(({ entry }) => {
+      if (!independent.has(entry.job.workspaceId)) {
+        return true;
+      }
+      independentJobs += 1;
+
+      return independentJobs <= share.independentServers;
+    })
+    .map(({ entry }) => entry);
+};
+
 /** The membership someone gets without naming a workspace: the one whose id sorts first. */
 const firstMembershipOf = (
   state: MemoryStoreState,
@@ -527,7 +574,12 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           Effect.map((state) => evaluateMemoryUserDeletionSafety(state, userId)),
         ),
 
-      claimDueJobs: (kind, limit = 20, leaseMs = DEFAULT_JOB_LEASE_MS) =>
+      claimDueJobs: (
+        kind,
+        limit = 20,
+        leaseMs = DEFAULT_JOB_LEASE_MS,
+        share = UNLIMITED_JOB_SHARE,
+      ) =>
         Effect.gen(function* () {
           const now = yield* Clock.currentTimeMillis;
 
@@ -561,17 +613,11 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
               }
             }
 
-            eligible.sort(compareDueJobsAsc);
-
             const claimed: ScheduledJobRecord[] = [];
-            const takeCount = Math.max(0, Math.min(limit, eligible.length));
-
-            for (let idx = 0; idx < takeCount; idx += 1) {
-              const entry = eligible[idx];
-              if (entry === undefined) {
-                continue;
-              }
-
+            const taken = shareDueJobs({ due: eligible, kind, now, share, state })
+              .slice(0, Math.max(0, limit))
+              .toSorted(compareDueJobsAsc);
+            for (const entry of taken) {
               const updated: ScheduledJobRecord = {
                 ...entry.job,
                 attempts: entry.job.attempts + 1,
@@ -586,6 +632,22 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
             }
 
             return [claimed, { ...state, jobs: next }] as const;
+          });
+        }),
+
+      renewJobLease: (workspaceId, jobId, expectedAttempts, leaseMs = DEFAULT_JOB_LEASE_MS) =>
+        Effect.gen(function* () {
+          const now = yield* Clock.currentTimeMillis;
+
+          yield* Ref.update(stateRef, (state) => {
+            const entry = findWorkspaceJob(state, workspaceId, jobId);
+            if (entry?.job.status !== "running" || entry.job.attempts !== expectedAttempts) {
+              return state;
+            }
+            const next = new Map(state.jobs);
+            next.set(jobId, { ...entry, leaseExpiresAtMs: now + leaseMs, updatedAtMs: now });
+
+            return { ...state, jobs: next };
           });
         }),
 

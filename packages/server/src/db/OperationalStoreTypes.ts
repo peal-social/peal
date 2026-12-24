@@ -268,6 +268,18 @@ export class OperationalStoreError extends Schema.TaggedError<
   reason: Schema.String,
 }) {}
 
+/** Limits on how many jobs of one kind run at the same time. */
+export interface JobShare {
+  /** For all workspaces with a Bluesky account on a server Bluesky does not run, together. */
+  readonly independentServers: number;
+  readonly perWorkspace: number;
+}
+
+export const UNLIMITED_JOB_SHARE: JobShare = {
+  independentServers: 2 ** 31 - 1,
+  perWorkspace: 2 ** 31 - 1,
+};
+
 export const DEFAULT_JOB_LEASE_MS = 5 * 60 * 1000;
 export const foreignJobIdError = (jobId: string): OperationalStoreError =>
   new OperationalStoreError({ reason: `Job "${jobId}" belongs to another workspace` });
@@ -566,11 +578,23 @@ export interface OperationalStoreShape {
     accountRefId: string,
     fingerprint: string,
   ) => Effect.Effect<void, OperationalStoreError>;
+  /**
+   * Leases due jobs to the caller. Workspaces take turns: each one's oldest job comes before
+   * anyone's second, and jobs that are already running count as turns taken.
+   */
   readonly claimDueJobs: (
     kind: ScheduledJobKind,
     limit?: number,
     leaseMs?: number,
+    share?: JobShare,
   ) => Effect.Effect<readonly ScheduledJobRecord[], OperationalStoreError>;
+  /** Keeps a job that is still running with the worker that claimed it. */
+  readonly renewJobLease: (
+    workspaceId: string,
+    jobId: string,
+    expectedAttempts: number,
+    leaseMs?: number,
+  ) => Effect.Effect<void, OperationalStoreError>;
   readonly completeJob: (
     workspaceId: string,
     jobId: string,

@@ -46,3 +46,12 @@ Links and hashtags become clickable automatically. You don't need to add any mar
 
 - Bluesky doesn't report views, so that number stays blank in [Analytics](/docs/guides/analytics).
 - If your account lives on another server, pass its address as `serviceUrl` when you [connect through the API](/docs/api-reference/connections/connect-bluesky-app-password). It has to be the server that hosts the account: Peal checks this, and the handle, in the account's public Bluesky records before it connects.
+
+## If the server is slow
+
+Peal gives the images or video of a post five minutes to upload. If the server needs longer, Peal tries the post again later. A thread stops when 90 seconds have passed since its first post, and the parts already published stay up.
+
+Two more limits apply to accounts on a server Bluesky doesn't run:
+
+- If a post is still going out after 10 minutes, it fails for the accounts that haven't started. Retry those from Peal.
+- Workspaces with such an account share two publishing slots. When many of their posts are due at once, some go out later.

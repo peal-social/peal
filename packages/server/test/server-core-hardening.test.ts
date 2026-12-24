@@ -1920,7 +1920,10 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
                 return { body: JSON.stringify({ error: "ServiceUnavailable" }), status: 503 };
               }
               return {
-                body: JSON.stringify({ cid: "cid_a", uri: "at://did:plc:mt_a/post/1" }),
+                body: JSON.stringify({
+                  cid: "cid_a",
+                  uri: "at://did:plc:mt_a/app.bsky.feed.post/1",
+                }),
                 status: 200,
               };
             }
@@ -1929,7 +1932,7 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
               return { body: JSON.stringify({ error: "RateLimitExceeded" }), status: 429 };
             }
             return {
-              body: JSON.stringify({ cid: "cid_b", uri: "at://did:plc:mt_b/post/1" }),
+              body: JSON.stringify({ cid: "cid_b", uri: "at://did:plc:mt_b/app.bsky.feed.post/1" }),
               status: 200,
             };
           }

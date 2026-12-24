@@ -123,6 +123,8 @@ Send several `parts`. On X, Bluesky, and Threads they become a thread. On Linked
 
 Call [`posts.schedule`](/docs/api-reference/posts/schedule) with a UTC time. To publish as soon as possible, use the current time.
 
+Peal publishes up to two of a workspace's posts at the same time, and starts the next one when one ends. If you schedule many for the same minute, the last ones go out later.
+
 Editing a scheduled post with [`posts.update`](/docs/api-reference/posts/update) turns it back into a draft, so schedule it again afterward.
 
 ## Follow what happens

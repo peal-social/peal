@@ -1,7 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import { AdPerformanceRow } from "@peal/shared/Ads";
 import { PostId, SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
-import { SocialPlatform } from "@peal/shared/Platforms";
+import { SocialPlatform, maxPlatformPostIdLength } from "@peal/shared/Platforms";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -59,7 +59,7 @@ export class RecordOrganicPostMetrics extends Domain.Command("RecordOrganicPostM
   input: {
     clicks: NonNegativeInt,
     comments: NonNegativeInt,
-    externalPostId: Schema.NonEmptyString,
+    externalPostId: Schema.NonEmptyString.check(Schema.isMaxLength(maxPlatformPostIdLength)),
     impressions: NonNegativeInt,
     likes: NonNegativeInt,
     metricKey: PostMetricKey,
