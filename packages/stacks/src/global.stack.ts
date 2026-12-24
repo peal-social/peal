@@ -227,6 +227,9 @@ export const globalStackProgram = Effect.gen(function* () {
     readonly zonePermissionGroups: Cloudflare.ApiToken.PermissionGroupRef[];
   }) =>
     Effect.gen(function* () {
+      // Pass the name, never the environment itself. When the environment changes, the plan sees
+      // it without its name, takes the secret for a moved one, and deletes it after replacing it.
+      const environmentName = config.environment.name;
       const token = yield* Cloudflare.ApiToken.AccountApiToken(config.tokenLogicalId, {
         name: config.tokenName,
         policies: [
@@ -252,7 +255,7 @@ export const globalStackProgram = Effect.gen(function* () {
       });
 
       yield* GitHub.Secret(config.apiTokenSecretLogicalId, {
-        environment: config.environment,
+        environment: environmentName,
         name: "CLOUDFLARE_API_TOKEN",
         owner: githubOwner,
         repository: mainRepository,
@@ -260,7 +263,7 @@ export const globalStackProgram = Effect.gen(function* () {
       });
 
       yield* GitHub.Secret(config.accountIdSecretLogicalId, {
-        environment: config.environment,
+        environment: environmentName,
         name: "CLOUDFLARE_ACCOUNT_ID",
         owner: githubOwner,
         repository: mainRepository,

@@ -4,9 +4,8 @@ import { assert, describe, it } from "@effect/vitest";
 import * as Alchemy from "alchemy";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Predicate from "effect/Predicate";
 import { globalStackProgram } from "../src/global.stack.ts";
-import { makeTestHarness, readProp } from "./support/harness.ts";
+import { makeTestHarness, readProp, upstreamResourceIds } from "./support/harness.ts";
 
 const compileGlobalStack = Alchemy.Stack(
   "PealGlobal",
@@ -33,11 +32,11 @@ describe("GitHub approvals", () => {
           continue;
         }
 
-        const environment = readProp(resources, logicalId, "environment");
-        assert.isTrue(Predicate.isObject(environment), `${logicalId} must name an environment`);
+        const environmentIds = upstreamResourceIds(readProp(resources, logicalId, "environment"));
+        assert.equal(environmentIds.length, 1, `${logicalId} must name an environment`);
 
-        if (Predicate.isObject(environment)) {
-          environmentsWithCredentials.add(String(environment["LogicalId"]));
+        for (const environmentId of environmentIds) {
+          environmentsWithCredentials.add(environmentId);
         }
       }
 
