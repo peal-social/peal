@@ -63,13 +63,13 @@ jobs:
             zizmor_sha="$ZIZMOR_SHA256_X64"
           fi
           if [ ! -x "$HOME/.cache/ci-tools/actionlint" ]; then
-            curl --fail --silent --show-error --location --output "$RUNNER_TEMP/$actionlint" \
+            curl --fail --silent --show-error --retry 4 --retry-all-errors --location --output "$RUNNER_TEMP/$actionlint" \
               "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$actionlint"
             echo "$actionlint_sha  $RUNNER_TEMP/$actionlint" | sha256sum --check --strict
             tar --extract --gzip --file "$RUNNER_TEMP/$actionlint" --directory "$HOME/.cache/ci-tools" actionlint
           fi
           if [ ! -x "$HOME/.cache/ci-tools/zizmor" ]; then
-            curl --fail --silent --show-error --location --output "$RUNNER_TEMP/$zizmor" \
+            curl --fail --silent --show-error --retry 4 --retry-all-errors --location --output "$RUNNER_TEMP/$zizmor" \
               "https://github.com/zizmorcore/zizmor/releases/download/v${ZIZMOR_VERSION}/$zizmor"
             echo "$zizmor_sha  $RUNNER_TEMP/$zizmor" | sha256sum --check --strict
             tar --extract --gzip --file "$RUNNER_TEMP/$zizmor" --directory "$HOME/.cache/ci-tools" zizmor
@@ -194,7 +194,7 @@ jobs:
             archive="oasdiff_${OASDIFF_VERSION}_linux_amd64.tar.gz"
             expected_sha="$OASDIFF_SHA256_X64"
           fi
-          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/$archive" \
+          curl --fail --silent --show-error --retry 4 --retry-all-errors --location --output "$RUNNER_TEMP/$archive" \
             "https://github.com/oasdiff/oasdiff/releases/download/v${OASDIFF_VERSION}/${archive}"
           echo "${expected_sha}  ${RUNNER_TEMP}/${archive}" | sha256sum --check --strict
           tar --extract --gzip --file "$RUNNER_TEMP/$archive" --directory "$RUNNER_TEMP/oasdiff" oasdiff
@@ -489,7 +489,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends curl ca-certificates gnupg
           sudo install -d /usr/share/postgresql-common/pgdg
-          curl --fail --silent --show-error https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+          curl --fail --silent --show-error --retry 4 --retry-all-errors https://www.postgresql.org/media/keys/ACCC4CF8.asc \
             | sudo tee /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc >/dev/null
           . /etc/os-release
           echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" \

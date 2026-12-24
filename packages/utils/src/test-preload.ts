@@ -1,6 +1,6 @@
 // Preload for `bun test` (bunfig.toml): keeps every test file's `vitest` and
-// `@effect/vitest` imports intact under Bun's native test runner, resets
-// per-file storage state after every file, and bridges the three small runtime
+// `@effect/vitest` imports intact under Bun's native test runner, provides Web
+// Storage, and bridges the three small runtime
 // gaps between `@effect/vitest@4.2.0` and Bun 1.4.5-canary.20261203.1's
 // built-in `vitest` module (`assert` export, `it.each` proxy binding, and
 // `beforeAll` / anonymous `layer()` wrappers).
@@ -437,8 +437,9 @@ Object.defineProperty(globalThis, "__pealBunAssert", {
   writable: true,
 });
 
-// Provide Web Storage `sessionStorage` for browser-helper unit tests and reset
-// it after every file so isolated test files can never leak storage state.
+// Provide Web Storage `sessionStorage` for browser-helper unit tests. Bun runs this file, and its
+// `afterAll`, once per process, so files only get their own storage and globals with `--isolate`,
+// which `packages/app` uses because its tests replace `window` and `document`.
 const storageEntries = new Map<string, string>();
 
 if (globalThis.sessionStorage === undefined) {

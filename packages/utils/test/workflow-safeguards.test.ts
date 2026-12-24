@@ -468,6 +468,92 @@ done`,
   });
 });
 
+const countCall = `printf 'x' >> "$RUNNER_TEMP/calls"`;
+
+const callsIn = (temp: string): number =>
+  readFileSync(path.join(temp, "calls"), "utf-8").length;
+
+const installWorkspace = (temp: string, timeoutStub: string) => {
+  const script = decodeAction(
+    Bun.YAML.parse(readRepoFile(".github/actions/setup-peal/action.yml"))
+  ).runs.steps.find(
+    ({ name }) => name?.startsWith("Install workspace") === true
+  )?.run;
+
+  return runStep({
+    cwd: temp,
+    env: { INSTALL_ARGS: "--frozen-lockfile --filter 'a b'" },
+    script: script ?? "exit 0",
+    stubs: {
+      bun: `printf '%s\\n' "$@"`,
+      timeout: `${countCall}\n${timeoutStub}`,
+    },
+    temp,
+  });
+};
+
+const destroyPreview = (temp: string, alchemy: string) => {
+  const bin = path.join(temp, "packages/stacks/node_modules/.bin");
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(
+    path.join(bin, "alchemy"),
+    `#!/bin/bash\n${countCall}\n${alchemy}\n`
+  );
+  chmodSync(path.join(bin, "alchemy"), 0o755);
+
+  return runStep({
+    cwd: temp,
+    env: { PR_NUMBER: "7" },
+    script: scriptOf("site-preview.yml", "cleanup", "Destroy ephemeral"),
+    stubs: { sleep: "exit 0" },
+    temp,
+  });
+};
+
+describe("steps that depend on a service outside GitHub", () => {
+  it("starts bun install once more when it hangs", () => {
+    withTempDir((temp) => {
+      const { exitCode, log } = installWorkspace(
+        temp,
+        `[ "$(cat "$RUNNER_TEMP/calls")" = x ] && exit 124\nshift 2\nexec "$@"`
+      );
+
+      expect(exitCode).toBe(0);
+      expect(callsIn(temp)).toBe(2);
+      expect(log).toContain("::warning title=bun install hung");
+      expect(log).toContain("install\n--frozen-lockfile\n--filter\na b\n");
+    });
+  });
+
+  it("never repeats a bun install that fails", () => {
+    withTempDir((temp) => {
+      expect(installWorkspace(temp, "exit 1").exitCode).toBe(1);
+      expect(callsIn(temp)).toBe(1);
+    });
+  });
+
+  it("destroys the preview of a closed pull request after an error of Cloudflare's API", () => {
+    withTempDir((temp) => {
+      const { exitCode } = destroyPreview(
+        temp,
+        `[ "$(cat "$RUNNER_TEMP/calls")" != x ]`
+      );
+
+      expect(exitCode).toBe(0);
+      expect(callsIn(temp)).toBe(2);
+    });
+  });
+
+  it("fails when a preview stays online", () => {
+    withTempDir((temp) => {
+      const { exitCode, log } = destroyPreview(temp, "exit 1");
+
+      expect(exitCode).toBe(1);
+      expect(log).toContain("Re-run this job to destroy pr-7");
+    });
+  });
+});
+
 describe("credentials", () => {
   const jobs = [
     ...new Glob(".github/workflows/*.yml").scanSync({

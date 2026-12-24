@@ -284,7 +284,7 @@ jobs:
             archive="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
             expected_sha="$TRIVY_SHA256_X64"
           fi
-          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/$archive" \
+          curl --fail --silent --show-error --retry 4 --retry-all-errors --location --output "$RUNNER_TEMP/$archive" \
             "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/${archive}"
           echo "${expected_sha}  ${RUNNER_TEMP}/${archive}" | sha256sum --check --strict
           tar --extract --gzip --file "$RUNNER_TEMP/$archive" --directory "$RUNNER_TEMP/trivy" trivy

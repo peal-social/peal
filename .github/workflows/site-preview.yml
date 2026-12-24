@@ -92,17 +92,8 @@ jobs:
         env:
           PREVIEW_URL: ${{ steps.deploy.outputs.preview_url }}
         run: |
-          attempt=1
-          max_attempts=6
-          until bun run site:smoke -- --base-url "$PREVIEW_URL"; do
-            if [ "$attempt" -ge "$max_attempts" ]; then
-              echo "Site preview smoke test failed after ${max_attempts} attempts for ${PREVIEW_URL}" >&2
-              exit 1
-            fi
-            echo "Smoke test attempt ${attempt}/${max_attempts} failed; waiting 10s for Cloudflare edge propagation..."
-            attempt=$((attempt + 1))
-            sleep 10
-          done
+          # A new hostname takes a while to resolve and to be served by every machine of the edge.
+          bun run site:smoke -- --base-url "$PREVIEW_URL" --wait-seconds 240
 
       - name: Upsert sticky PR preview comment
         if: steps.creds.outputs.configured == 'true'
@@ -185,4 +176,15 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           stage="pr-${PR_NUMBER}"
-          (cd packages/stacks && ./node_modules/.bin/alchemy destroy --config src/site.stack.ts --stage "$stage" --yes --no-input)
+          cd packages/stacks
+          # Nothing runs again for a closed pull request, so one error of Cloudflare's API here would
+          # leave the preview online for good. Destroying what is already gone changes nothing.
+          for attempt in 1 2 3; do
+            if ./node_modules/.bin/alchemy destroy --config src/site.stack.ts --stage "$stage" --yes --no-input; then
+              exit 0
+            fi
+            echo "::warning title=Site preview not destroyed::Attempt ${attempt}/3 for ${stage} failed."
+            sleep "$((attempt * 20))"
+          done
+          echo "::error title=Site preview still online::Re-run this job to destroy ${stage}."
+          exit 1
