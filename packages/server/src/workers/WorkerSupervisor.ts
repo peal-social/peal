@@ -20,6 +20,7 @@ import { PlatformStore } from "../db/PlatformStore.ts";
 import type { Mailer } from "../mail/Mailer.ts";
 import type { MediaStorage } from "../media/MediaStorage.ts";
 import type { PublicHttp } from "../outbound/PublicHttp.ts";
+import type { CommittedDomain } from "../runtime/CommittedDomain.ts";
 import { prunePostgresDomainRetentionOnce } from "../runtime/PostgresClusterRuntime.ts";
 import type { PostHogService } from "../telemetry/PostHogService.ts";
 import { runAccountBillingOnce } from "./AccountBillingWorker.ts";
@@ -27,6 +28,7 @@ import { runAccountLimitsOnce } from "./AccountLimitsWorker.ts";
 import { pruneDomainOrganicMetricsOnce } from "./DomainAnalyticsRetention.ts";
 import { pruneDomainPaidDataOnce } from "./DomainPaidRetention.ts";
 import { resumeLostErasures, runErasureOnce, runUserCleanupOnce } from "./ErasureWorker.ts";
+import { removeHiddenLoginsOnce } from "./HiddenLogins.ts";
 import { runLiveVerificationOnce } from "./LiveVerificationWorker.ts";
 import { resumeUnfollowedMediaDeletions, runMediaDeletionOnce } from "./MediaDeletionWorker.ts";
 import type { MetricsSyncPart } from "./MetricsSyncWorker.ts";
@@ -398,6 +400,7 @@ const METRICS_SYNC_LOOPS: ReadonlyArray<readonly [PealWorkerName, MetricsSyncPar
  * - Post-publish live visibility verifier (60s) for TikTok & YouTube 5-min checks
  * - Standard Webhooks delivery engine (15s) with SSRF guard & Developer Logs persistence
  * - Proactive OAuth token health scanner (15m) with automatic refresh rotation & deduplicated 7d/3d/expired owner alerts
+ * - Removal of logins whose account was never connected, or no longer is, before each token health scan
  * - Organic metrics syncer and Paid Ads metrics + MTD spend ceiling syncer (30m each) across all workspaces
  * - Separate token health and organic metrics loops for accounts on independent Bluesky servers
  * - GDPR operational cascade erasure worker (60s) and isolated user-cleanup worker (60s)
@@ -414,6 +417,7 @@ export const makePealWorkersLive = (
   | SocialAdapterRegistry
   | AdAdapterRegistry
   | AuthService
+  | CommittedDomain
   | typeof PealApi.Client.Identifier
   | Mailer
   | MediaStorage
@@ -504,7 +508,10 @@ export const makePealWorkersLive = (
           yield* register(
             name,
             intervals.tokenHealthInterval ?? "15 minutes",
-            runTokenHealthOnce({ servers }),
+            // First, because renewing a login makes it look like one that is being connected.
+            servers === "platforms"
+              ? Effect.andThen(removeHiddenLoginsOnce, runTokenHealthOnce({ servers }))
+              : runTokenHealthOnce({ servers }),
             (summary) => ({
               annotations: {
                 adAccountsAlerted: summary.adAccountsAlerted,

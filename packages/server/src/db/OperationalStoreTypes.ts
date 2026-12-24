@@ -90,6 +90,11 @@ export interface ScheduledJobRecord {
   readonly workspaceId: string;
 }
 
+/** What is recorded when a person removes Peal at Meta: the only link left to their accounts. */
+export type DeauthorizationAuditAction =
+  | "compliance.meta.deauthorized"
+  | "compliance.threads.deauthorized";
+
 export interface AuditEventRecord {
   readonly action: string;
   readonly actorId: string;
@@ -673,6 +678,11 @@ export interface OperationalStoreShape {
   readonly listAuditEvents: (
     workspaceId: string,
     limit?: number,
+  ) => Effect.Effect<readonly AuditEventRecord[], OperationalStoreError>;
+  /** Every audit event of `action`, in any workspace, about the person behind `asidHash`. */
+  readonly listDeauthorizations: (
+    action: DeauthorizationAuditAction,
+    asidHash: string,
   ) => Effect.Effect<readonly AuditEventRecord[], OperationalStoreError>;
   readonly listDeveloperLogs: (
     workspaceId: string,

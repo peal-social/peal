@@ -20,8 +20,13 @@ import * as Schema from "effect/Schema";
 import { AuthService } from "../auth/AuthService.ts";
 import { TokenVault } from "../auth/TokenVault.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
-import type { EncryptedOAuthTokenRecord } from "../db/OperationalStore.ts";
+import type {
+  AuditEventRecord,
+  EncryptedOAuthTokenRecord,
+  OperationalStoreError,
+} from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
+import { formatTaggedError } from "../workers/WorkerMetrics.ts";
 import { readBoundedRequestText } from "./HttpHelpers.ts";
 
 export type MetaComplianceProvider = "facebook" | "threads";
@@ -408,6 +413,13 @@ const tokenMatchesMetaUser = (
   return false;
 };
 
+interface ComplianceAccount {
+  readonly accountKind: "ad" | "social";
+  readonly accountRefId: string;
+  readonly platform: string;
+  readonly workspaceId: string;
+}
+
 const resolveProviderSecret = (
   config: ServerConfig["Service"],
   provider: MetaComplianceProvider,
@@ -510,12 +522,11 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
       });
 
     const matchDeauthorizedAuditEvent = (
-      event: { readonly metadataJson: string; readonly targetId: string | null },
-      workspaceId: string,
+      event: AuditEventRecord,
       provider: MetaComplianceProvider,
       asidHash: string,
-    ) => {
-      if (event.targetId === null || event.targetId.length === 0) {
+    ): ComplianceAccount | null => {
+      if (event.targetId.length === 0) {
         return null;
       }
       const parsed = Schema.decodeOption(MetaComplianceAuditMetadataJson)(event.metadataJson);
@@ -535,7 +546,7 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
         accountKind: meta.accountKind ?? ("social" as const),
         accountRefId: event.targetId,
         platform: meta.platform,
-        workspaceId,
+        workspaceId: event.workspaceId,
       };
     };
 
@@ -543,43 +554,46 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
       readonly alreadyHandledKeys: ReadonlySet<string>;
       readonly asidHash: string;
       readonly provider: MetaComplianceProvider;
-    }): Effect.Effect<
-      readonly {
-        readonly accountKind: "ad" | "social";
-        readonly accountRefId: string;
-        readonly platform: string;
-        readonly workspaceId: string;
-      }[],
-      HttpServerResponse.HttpServerResponse
-    > =>
+    }): Effect.Effect<readonly ComplianceAccount[], HttpServerResponse.HttpServerResponse> =>
       Effect.gen(function* () {
-        const workspaceIds = yield* store.listDistinctWorkspaces.pipe(
-          Effect.orElseSucceed(() => [] as readonly string[]),
-        );
-        const found: {
-          readonly accountKind: "ad" | "social";
-          readonly accountRefId: string;
-          readonly platform: string;
-          readonly workspaceId: string;
-        }[] = [];
+        const lookupFailed = (err: OperationalStoreError) =>
+          Effect.logWarning(
+            `Failed looking up earlier ${input.provider} deauthorizations: ${err.reason}`,
+          ).pipe(
+            Effect.andThen(
+              Effect.fail(
+                HttpServerResponse.jsonUnsafe(
+                  { error: "Unable to look up deauthorized accounts for compliance revocation" },
+                  { status: 503 },
+                ),
+              ),
+            ),
+          );
+        const events = yield* store
+          .listDeauthorizations(
+            input.provider === "threads"
+              ? "compliance.threads.deauthorized"
+              : "compliance.meta.deauthorized",
+            input.asidHash,
+          )
+          .pipe(Effect.catch(lookupFailed));
+        const found: ComplianceAccount[] = [];
         const seen = new Set(input.alreadyHandledKeys);
 
-        for (const workspaceId of workspaceIds) {
-          const events = yield* store
-            .listAuditEvents(workspaceId, 500)
-            .pipe(Effect.orElseSucceed(() => []));
-          for (const event of events) {
-            const matched = matchDeauthorizedAuditEvent(
-              event,
-              workspaceId,
-              input.provider,
-              input.asidHash,
-            );
-            const dedupeKey = matched !== null ? `${workspaceId}:${matched.accountRefId}` : null;
-            if (matched !== null && dedupeKey !== null && !seen.has(dedupeKey)) {
-              seen.add(dedupeKey);
-              found.push(matched);
-            }
+        for (const event of events) {
+          const matched = matchDeauthorizedAuditEvent(event, input.provider, input.asidHash);
+          const dedupeKey = `${event.workspaceId}:${event.targetId}`;
+          if (matched === null || seen.has(dedupeKey)) {
+            continue;
+          }
+          seen.add(dedupeKey);
+
+          // A login that isn't this person's means someone else connected the account since.
+          const login = yield* store
+            .getEncryptedToken(matched.accountRefId)
+            .pipe(Effect.catch(lookupFailed));
+          if (login === null) {
+            found.push(matched);
           }
         }
 
@@ -628,12 +642,7 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
             ? "Revoked via Threads deauthorize callback"
             : "Revoked via Meta deauthorize callback";
 
-        const recordComplianceAudit = (entry: {
-          readonly accountKind: "ad" | "social";
-          readonly accountRefId: string;
-          readonly platform: string;
-          readonly workspaceId: string;
-        }) =>
+        const recordComplianceAudit = (entry: ComplianceAccount) =>
           Effect.gen(function* () {
             const metadataJson = yield* Schema.encodeEffect(MetaComplianceAuditMetadataJson)({
               accountKind: entry.accountKind,
@@ -652,108 +661,87 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
               Effect.orDie,
             );
 
-            yield* store
-              .recordAuditEvent({
-                action: auditAction,
-                actorId: `system:${input.provider}-compliance`,
-                actorKind: "system",
-                actorLabel:
-                  input.provider === "threads"
-                    ? "Threads Compliance Callback"
-                    : "Meta Compliance Callback",
-                category: "connections",
-                createdAtIso,
-                id: `aud_meta_${bytesToHex(randomBytes)}`,
-                ipAddress: `${input.provider}-callback`,
-                metadataJson,
-                targetId: entry.accountRefId,
-                workspaceId: entry.workspaceId,
-              })
-              .pipe(Effect.ignore);
+            yield* store.recordAuditEvent({
+              action: auditAction,
+              actorId: `system:${input.provider}-compliance`,
+              actorKind: "system",
+              actorLabel:
+                input.provider === "threads"
+                  ? "Threads Compliance Callback"
+                  : "Meta Compliance Callback",
+              category: "connections",
+              createdAtIso,
+              id: `aud_meta_${bytesToHex(randomBytes)}`,
+              ipAddress: `${input.provider}-callback`,
+              metadataJson,
+              targetId: entry.accountRefId,
+              workspaceId: entry.workspaceId,
+            });
           });
 
-        let deletionFailures = 0;
+        /** Takes the account out of use. One the workspace doesn't have is out of use already. */
+        const detachAccount = (entry: ComplianceAccount) => {
+          const workspaceId = WorkspaceId.make(entry.workspaceId);
+          const options = { headers: sysHeaders };
 
-        for (const token of matched) {
-          const deleted = yield* vault.deleteCredential(token.workspaceId, token.accountRefId).pipe(
-            Effect.as(true),
-            Effect.catch((err) =>
-              Effect.logWarning(
-                `Failed deleting credential ${token.accountRefId} in workspace ${token.workspaceId} during ${input.provider} ${input.action}: ${err.reason}`,
-              ).pipe(Effect.as(false)),
-            ),
+          if (entry.accountKind === "ad") {
+            const adAccountId = AdAccountId.make(entry.accountRefId);
+
+            return peal
+              .DisconnectAdAccount(new DisconnectAdAccount({ adAccountId, workspaceId }), options)
+              .pipe(Effect.catchTag("AdAccountNotFound", () => Effect.void));
+          }
+
+          const socialAccountId = SocialAccountId.make(entry.accountRefId);
+
+          return input.action === "data_deletion"
+            ? peal
+                .DisconnectSocialAccount(
+                  new DisconnectSocialAccount({ socialAccountId, workspaceId }),
+                  options,
+                )
+                .pipe(Effect.catchTag("ConnectionNotFound", () => Effect.void))
+            : peal
+                .MarkNeedsReconnect(
+                  new MarkNeedsReconnect({ reason: reconnectReason, socialAccountId, workspaceId }),
+                  options,
+                )
+                .pipe(
+                  Effect.catchTag(
+                    ["ConnectionDisconnected", "ConnectionNotFound"],
+                    () => Effect.void,
+                  ),
+                );
+        };
+
+        // The login goes last: until then, a repeated callback finds the account by it. After a
+        // deauthorization only the audit event leads there, so that is written first.
+        const revokeAccount = (entry: ComplianceAccount) =>
+          Effect.gen(function* () {
+            if (input.action === "deauthorize") {
+              yield* recordComplianceAudit(entry);
+            }
+            yield* detachAccount(entry);
+            yield* vault.deleteCredential(entry.workspaceId, entry.accountRefId);
+            if (input.action === "data_deletion") {
+              yield* recordComplianceAudit(entry).pipe(Effect.ignore);
+            }
+          });
+
+        let unfinished = 0;
+        for (const entry of [...matched, ...priorDeauthorized]) {
+          yield* revokeAccount(entry).pipe(
+            Effect.catch((err) => {
+              unfinished += 1;
+
+              return Effect.logWarning(
+                `Failed ${input.provider} ${input.action} for account ${entry.accountRefId} in workspace ${entry.workspaceId}: ${formatTaggedError(err).reason}`,
+              );
+            }),
           );
-          if (!deleted) {
-            deletionFailures += 1;
-            continue;
-          }
-
-          if (token.accountKind === "social") {
-            const command =
-              input.action === "data_deletion"
-                ? peal.DisconnectSocialAccount(
-                    new DisconnectSocialAccount({
-                      socialAccountId: SocialAccountId.make(token.accountRefId),
-                      workspaceId: WorkspaceId.make(token.workspaceId),
-                    }),
-                    { headers: sysHeaders },
-                  )
-                : peal.MarkNeedsReconnect(
-                    new MarkNeedsReconnect({
-                      reason: reconnectReason,
-                      socialAccountId: SocialAccountId.make(token.accountRefId),
-                      workspaceId: WorkspaceId.make(token.workspaceId),
-                    }),
-                    { headers: sysHeaders },
-                  );
-            yield* command.pipe(Effect.ignore);
-          } else {
-            yield* peal
-              .DisconnectAdAccount(
-                new DisconnectAdAccount({
-                  adAccountId: AdAccountId.make(token.accountRefId),
-                  workspaceId: WorkspaceId.make(token.workspaceId),
-                }),
-                { headers: sysHeaders },
-              )
-              .pipe(Effect.ignore);
-          }
-
-          yield* recordComplianceAudit({
-            accountKind: token.accountKind,
-            accountRefId: token.accountRefId,
-            platform: token.platform,
-            workspaceId: token.workspaceId,
-          });
         }
 
-        for (const prior of priorDeauthorized) {
-          if (prior.accountKind === "social") {
-            yield* peal
-              .DisconnectSocialAccount(
-                new DisconnectSocialAccount({
-                  socialAccountId: SocialAccountId.make(prior.accountRefId),
-                  workspaceId: WorkspaceId.make(prior.workspaceId),
-                }),
-                { headers: sysHeaders },
-              )
-              .pipe(Effect.ignore);
-          } else {
-            yield* peal
-              .DisconnectAdAccount(
-                new DisconnectAdAccount({
-                  adAccountId: AdAccountId.make(prior.accountRefId),
-                  workspaceId: WorkspaceId.make(prior.workspaceId),
-                }),
-                { headers: sysHeaders },
-              )
-              .pipe(Effect.ignore);
-          }
-
-          yield* recordComplianceAudit(prior);
-        }
-
-        if (deletionFailures > 0) {
+        if (unfinished > 0) {
           return yield* Effect.fail(
             HttpServerResponse.jsonUnsafe(
               { error: "Failed to delete one or more matched credentials; please retry" },

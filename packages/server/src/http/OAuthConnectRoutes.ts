@@ -933,65 +933,71 @@ export const connectBlueskyAppPasswordAccount = (input: {
     const displayName = session.handle.replace(/^@/u, "");
     const blueskyExpiresAtMs = decodeJwtExpiryMs(session.accessJwt);
 
-    const connected = yield* vault
-      .connectSocialCredential(
-        {
-          accountRefId: `soc_bluesky_${randomTokenHex(6)}`,
-          credentials: {
-            accessToken: Redacted.make(session.accessJwt),
+    // A request cut short here must not leave a login without its account.
+    const { reconnected, socialAccountId } = yield* Effect.gen(function* () {
+      const connected = yield* vault
+        .connectSocialCredential(
+          {
+            accountRefId: `soc_bluesky_${randomTokenHex(6)}`,
+            credentials: {
+              accessToken: Redacted.make(session.accessJwt),
+              externalAccountId: session.did,
+              handle,
+              serviceUrl: origin,
+            },
+            expiresAtMs: blueskyExpiresAtMs,
+            platform: "bluesky",
+            refreshToken:
+              session.refreshJwt !== undefined ? Redacted.make(session.refreshJwt) : null,
+            scopes: "atproto.app-password",
+            workspaceId: input.workspaceId,
+            xAnalyticsOptIn: false,
+          },
+          maxSocialAccounts,
+        )
+        .pipe(
+          Effect.mapError((err): BlueskyConnectFlowError => ({
+            kind: "vault_error",
+            reason: err.reason,
+          })),
+        );
+      if (connected._tag === "LimitReached") {
+        return yield* Effect.fail<BlueskyConnectFlowError>({
+          kind: "plan_limit_reached",
+          maxSocialAccounts: maxSocialAccounts ?? 0,
+        });
+      }
+      const socialAccountId = SocialAccountId.make(connected.record.accountRefId);
+      const reconnected = connected.previous !== null;
+
+      const sysHeaders = yield* auth.internalSystemHeaders("bluesky-connect");
+      const connectOutcome = yield* peal
+        .ConnectSocialAccount(
+          new ConnectSocialAccount({
+            displayName,
             externalAccountId: session.did,
             handle,
-            serviceUrl: origin,
-          },
-          expiresAtMs: blueskyExpiresAtMs,
-          platform: "bluesky",
-          refreshToken: session.refreshJwt !== undefined ? Redacted.make(session.refreshJwt) : null,
-          scopes: "atproto.app-password",
-          workspaceId: input.workspaceId,
-          xAnalyticsOptIn: false,
-        },
-        maxSocialAccounts,
-      )
-      .pipe(
-        Effect.mapError((err): BlueskyConnectFlowError => ({
-          kind: "vault_error",
-          reason: err.reason,
-        })),
-      );
-    if (connected._tag === "LimitReached") {
-      return yield* Effect.fail<BlueskyConnectFlowError>({
-        kind: "plan_limit_reached",
-        maxSocialAccounts: maxSocialAccounts ?? 0,
-      });
-    }
-    const socialAccountId = SocialAccountId.make(connected.record.accountRefId);
-    const reconnected = connected.previous !== null;
+            loginKind: null,
+            platform: "bluesky",
+            ...(input.profileId !== undefined ? { profileId: input.profileId } : {}),
+            socialAccountId,
+            tokenExpiresAt:
+              blueskyExpiresAtMs !== null ? DateTime.makeUnsafe(blueskyExpiresAtMs) : null,
+            vaultRef: `vault:${input.workspaceId}:${socialAccountId}`,
+            workspaceId: WorkspaceId.make(input.workspaceId),
+          }),
+          { headers: sysHeaders },
+        )
+        .pipe(Effect.result);
 
-    const sysHeaders = yield* auth.internalSystemHeaders("bluesky-connect");
-    const connectOutcome = yield* peal
-      .ConnectSocialAccount(
-        new ConnectSocialAccount({
-          displayName,
-          externalAccountId: session.did,
-          handle,
-          loginKind: null,
-          platform: "bluesky",
-          ...(input.profileId !== undefined ? { profileId: input.profileId } : {}),
-          socialAccountId,
-          tokenExpiresAt:
-            blueskyExpiresAtMs !== null ? DateTime.makeUnsafe(blueskyExpiresAtMs) : null,
-          vaultRef: `vault:${input.workspaceId}:${socialAccountId}`,
-          workspaceId: WorkspaceId.make(input.workspaceId),
-        }),
-        { headers: sysHeaders },
-      )
-      .pipe(Effect.result);
+      if (Result.isFailure(connectOutcome)) {
+        yield* rollbackCredentialOnConnectFailure({ connected, store });
 
-    if (Result.isFailure(connectOutcome)) {
-      yield* rollbackCredentialOnConnectFailure({ connected, store });
+        return yield* Effect.fail<BlueskyConnectFlowError>({ kind: "connect_failed" });
+      }
 
-      return yield* Effect.fail<BlueskyConnectFlowError>({ kind: "connect_failed" });
-    }
+      return { reconnected, socialAccountId };
+    }).pipe(Effect.uninterruptible);
 
     yield* recordBlueskyConnectTelemetry({
       did: session.did,
