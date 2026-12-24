@@ -565,15 +565,6 @@ export const settlesOnAnotherBudget = (
   );
 };
 
-/** Whether a month passes the owner's ceiling when an account spends this much on each day left. */
-export const passesMonthlyCeiling = (month: {
-  readonly dailyBudgetCents: number;
-  readonly monthlySpendCeilingCents: number;
-  readonly remainingDays: number;
-  readonly spentCents: number;
-}): boolean =>
-  month.spentCents + month.dailyBudgetCents * month.remainingDays > month.monthlySpendCeilingCents;
-
 /** Whether several of the campaigns the last sync saw running spend from this budget. */
 export const isSharedBudget = (account: CommittedBudgets, budgetRef: string): boolean =>
   account.runningBudgets.some((entry) => entry.targetRef === budgetRef);

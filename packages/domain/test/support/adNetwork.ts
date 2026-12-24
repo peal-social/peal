@@ -48,14 +48,18 @@ const paidPlan: MemberEntitlements = {
 };
 const freePlan: MemberEntitlements = { ...paidPlan, adsWriteApprovalEnabled: false };
 
-/** Ten days are left in the month for every owner decision in these tests. */
+/** A whole month is left for an owner's decision, unless a test says otherwise. */
 export const owner = humanMember(workspaceId, ownerId, "owner", true, {
   entitlements: paidPlan,
-  remainingDaysInMonth: 10,
+  remainingDaysInMonth: 31,
 });
 export const ownerOnFreePlan = humanMember(workspaceId, ownerId, "owner", true, {
   entitlements: freePlan,
-  remainingDaysInMonth: 10,
+  remainingDaysInMonth: 31,
+});
+export const ownerOnLastDayOfMonth = humanMember(workspaceId, ownerId, "owner", true, {
+  entitlements: paidPlan,
+  remainingDaysInMonth: 1,
 });
 export const agent = apiKeyMember(workspaceId, ownerId, "owner", agentKeyId, [
   "ads:read",
@@ -469,10 +473,11 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
     });
 
   /** Proposes, approves with the proposed amount, and runs a change that must succeed. */
-  const change = (input: Parameters<typeof propose>[0]) =>
+  const change = (input: Parameters<typeof propose>[0], approver: Actor = owner) =>
     Effect.gen(function* () {
       const proposalId = yield* propose(input);
       const rejected = yield* approve(proposalId, {
+        actor: approver,
         seenDailyBudgetCents: input.dailyBudgetCents,
       });
       yield* settle;

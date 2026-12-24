@@ -214,7 +214,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
       const approvedCeiling = {
         currency: "USD" as const,
         dailyBudgetCapCents: 10_000,
-        monthlySpendCeilingCents: 200_000,
+        monthlySpendCeilingCents: 250_000,
       };
 
       return adsStory(
@@ -377,7 +377,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
             adAccountId,
             dailyBudgetCapCents: 10_000,
             enableWrites: true,
-            monthlySpendCeilingCents: 200_000,
+            monthlySpendCeilingCents: 250_000,
             workspaceId: wsId,
           }),
         ),
@@ -406,7 +406,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
             approvedBy: ownerId,
             approvedWithinCeiling: true,
             ceilingDailyBudgetCapCents: 10_000,
-            ceilingMonthlySpendCents: 200_000,
+            ceilingMonthlySpendCents: 250_000,
             commitmentRef: "campaign:camp_1",
             currentDailyBudgetCents: 7500,
             field: "dailyBudgetCents",
@@ -1510,17 +1510,17 @@ describe("Ads Change Sheet & Analytics separation", () => {
       ),
       Story.replied({ adAccountId }),
       ...expectFirstSync(adAccountId, wsId),
-      // 10 days left in month, $100/day cap, $900/mo ceiling
+      // A whole month left, $100/day cap, $2,790/mo ceiling
       Story.provide(
         CurrentActor,
-        humanMember(wsId, ownerId, "owner", false, { remainingDaysInMonth: 10 }),
+        humanMember(wsId, ownerId, "owner", false, { remainingDaysInMonth: 31 }),
       ),
       Story.when(
         new ConfigureAdAccountWrites({
           adAccountId,
           dailyBudgetCapCents: 10_000,
           enableWrites: true,
-          monthlySpendCeilingCents: 90_000,
+          monthlySpendCeilingCents: 279_000,
           workspaceId: wsId,
         }),
       ),
@@ -1531,13 +1531,13 @@ describe("Ads Change Sheet & Analytics separation", () => {
           ceiling: {
             currency: "USD",
             dailyBudgetCapCents: 10_000,
-            monthlySpendCeilingCents: 90_000,
+            monthlySpendCeilingCents: 279_000,
           },
           status: "writesApproved",
           workspaceId: wsId,
         }),
       ),
-      // 1. Set camp_1 to $50/day ($500 projected <= $900)
+      // 1. Set camp_1 to $50/day ($1,550 projected <= $2,790)
       Story.when(
         new ProposeAdChange({
           adAccountId,
@@ -1595,7 +1595,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
           approvedBy: ownerId,
           approvedWithinCeiling: true,
           ceilingDailyBudgetCapCents: 10_000,
-          ceilingMonthlySpendCents: 90_000,
+          ceilingMonthlySpendCents: 279_000,
           commitmentRef: "campaign:camp_1",
           currentDailyBudgetCents: 5000,
           field: "dailyBudgetCents",
@@ -1663,8 +1663,8 @@ describe("Ads Change Sheet & Analytics separation", () => {
         }),
       ),
       ...expectAdWebhooks(propInitial, 4, wsId),
-      // 2. Update SAME camp_1 to $60/day: replaces $50 -> $60 ($600 projected <= $900).
-      // Previously double-counted ($50 + $60 = $110 -> $1100 > $900) and falsely rejected!
+      // 2. Update SAME camp_1 to $60/day: replaces $50 -> $60 ($1,860 projected <= $2,790).
+      // Previously double-counted ($50 + $60 = $110 -> $3,410 > $2,790) and falsely rejected!
       Story.when(
         new ProposeAdChange({
           adAccountId,
@@ -1722,7 +1722,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
           approvedBy: ownerId,
           approvedWithinCeiling: true,
           ceilingDailyBudgetCapCents: 10_000,
-          ceilingMonthlySpendCents: 90_000,
+          ceilingMonthlySpendCents: 279_000,
           commitmentRef: "campaign:camp_1",
           currentDailyBudgetCents: 6000,
           field: "dailyBudgetCents",
@@ -2058,7 +2058,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
             adAccountId,
             dailyBudgetCapCents: 10_000,
             enableWrites: true,
-            monthlySpendCeilingCents: 200_000,
+            monthlySpendCeilingCents: 500_000,
             workspaceId: ws,
           }),
         ),
@@ -2069,7 +2069,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
             ceiling: {
               currency: "USD",
               dailyBudgetCapCents: 10_000,
-              monthlySpendCeilingCents: 200_000,
+              monthlySpendCeilingCents: 500_000,
             },
             status: "writesApproved",
             workspaceId: ws,
@@ -2133,7 +2133,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
             approvedBy: owner,
             approvedWithinCeiling: true,
             ceilingDailyBudgetCapCents: 10_000,
-            ceilingMonthlySpendCents: 200_000,
+            ceilingMonthlySpendCents: 500_000,
             commitmentRef: "campaign:camp_a",
             currentDailyBudgetCents: 5000,
             field: "dailyBudgetCents",
@@ -2258,7 +2258,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
             approvedBy: owner,
             approvedWithinCeiling: true,
             ceilingDailyBudgetCapCents: 10_000,
-            ceilingMonthlySpendCents: 200_000,
+            ceilingMonthlySpendCents: 500_000,
             commitmentRef: "campaign:camp_b",
             currentDailyBudgetCents: 5000,
             field: "dailyBudgetCents",
@@ -2408,7 +2408,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
             approvedBy: owner,
             approvedWithinCeiling: true,
             ceilingDailyBudgetCapCents: 10_000,
-            ceilingMonthlySpendCents: 200_000,
+            ceilingMonthlySpendCents: 500_000,
             commitmentRef: "campaign:camp_c",
             currentDailyBudgetCents: 4000,
             field: "dailyBudgetCents",
@@ -2888,7 +2888,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
             adAccountId,
             dailyBudgetCapCents: 5000,
             enableWrites: true,
-            monthlySpendCeilingCents: 100_000,
+            monthlySpendCeilingCents: 155_000,
             workspaceId: ws,
           }),
         ),
@@ -2925,7 +2925,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
             adAccountId,
             dailyBudgetCapCents: 5000,
             enableWrites: true,
-            monthlySpendCeilingCents: 100_000,
+            monthlySpendCeilingCents: 155_000,
             workspaceId: ws,
           }),
         ),
@@ -2936,7 +2936,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
             ceiling: {
               currency: "JPY",
               dailyBudgetCapCents: 5000,
-              monthlySpendCeilingCents: 100_000,
+              monthlySpendCeilingCents: 155_000,
             },
             status: "writesApproved",
             workspaceId: ws,
@@ -2999,7 +2999,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
             approvedBy: owner,
             approvedWithinCeiling: true,
             ceilingDailyBudgetCapCents: 5000,
-            ceilingMonthlySpendCents: 100_000,
+            ceilingMonthlySpendCents: 155_000,
             commitmentRef: "camp_tokyo_1",
             currentDailyBudgetCents: 5000,
             field: "dailyBudgetCents",

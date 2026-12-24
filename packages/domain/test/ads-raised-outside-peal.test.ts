@@ -5,8 +5,8 @@ import { system } from "../src/shared/Actor.ts";
 import { CurrentActor } from "../src/shared/CurrentActor.context.ts";
 import { adAccountId, makeAdsWorld, workspaceId } from "./support/adNetwork.ts";
 
-/** Ten days are left in the month, so this allows 100,000 a day over all campaigns. */
-const CEILING = { monthlySpendCeilingCents: 1_000_000 };
+/** A whole month is left, so this allows 100,000 a day over all campaigns. */
+const CEILING = { monthlySpendCeilingCents: 3_100_000 };
 
 type World = ReturnType<typeof makeAdsWorld>;
 

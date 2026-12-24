@@ -177,8 +177,8 @@ describe("a change that is delivered again after it ran", () => {
 
     return Effect.gen(function* () {
       yield* world.connect;
-      // Ten days left: this allows 100,000 a day in total.
-      yield* world.configure({ monthlySpendCeilingCents: 1_000_000 });
+      // A whole month left: this allows 100,000 a day in total.
+      yield* world.configure({ monthlySpendCeilingCents: 3_100_000 });
       yield* world.sync();
       world.hooks.interruptCommand = "MarkAdChangeVerified";
       const resumed = yield* world.change({
@@ -202,7 +202,7 @@ describe("a change that is delivered again after it ran", () => {
 
     return Effect.gen(function* () {
       yield* world.connect;
-      yield* world.configure({ monthlySpendCeilingCents: 1_000_000 });
+      yield* world.configure({ monthlySpendCeilingCents: 3_100_000 });
       yield* world.sync();
       const paused = yield* world.change({
         dailyBudgetCents: 0,
@@ -263,8 +263,8 @@ describe("a change that failed without a clear answer", () => {
 
     return Effect.gen(function* () {
       yield* world.connect;
-      // Ten days left: this allows 100,000 a day in total.
-      yield* world.configure({ monthlySpendCeilingCents: 1_000_000 });
+      // A whole month left: this allows 100,000 a day in total.
+      yield* world.configure({ monthlySpendCeilingCents: 3_100_000 });
       yield* world.sync();
       world.hooks.failAfterWrite = true;
       yield* world.change({

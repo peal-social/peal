@@ -280,7 +280,7 @@ const resolveProposalBlocker = (
 
   if (breachesCap) {
     return {
-      body: `Proposed daily budget (${formatMinorCurrency(proposal.proposedDailyBudgetCents, account.currency)}/day) exceeds this account's hard spend ceiling (${String(remainingDays)} days left this month).`,
+      body: `Proposed daily budget (${formatMinorCurrency(proposal.proposedDailyBudgetCents, account.currency)}/day) goes past this account's daily cap or monthly ceiling. It keeps running after this month, so it has to fit a whole month too.`,
       title: "Exceeds spend ceiling",
     };
   }

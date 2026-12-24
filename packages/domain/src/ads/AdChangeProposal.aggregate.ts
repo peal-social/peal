@@ -1,5 +1,11 @@
 import * as Domain from "@alchemy.run/domain";
-import { AdChangeKind, AdChangeStatus, AdNetwork, AdProposalActorKind } from "@peal/shared/Ads";
+import {
+  AdChangeKind,
+  AdChangeStatus,
+  AdNetwork,
+  AdProposalActorKind,
+  passesMonthlyCeiling,
+} from "@peal/shared/Ads";
 import {
   AdAccountId,
   AdCampaignId,
@@ -36,7 +42,6 @@ import {
   exceeds24hBudgetChange,
   higherDailyBudget,
   isSharedBudget,
-  passesMonthlyCeiling,
   reachedCampaignCreationLimit,
   spendsSharedBudget,
   totalDailyBudgetWhile,

@@ -654,6 +654,23 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
     return normalizeAdCurrency(account.currency) ?? null;
   }, Effect.tapError(recordAdAdapterErrorMetric)),
 
+  fetchMonthSpend: Effect.fn(function* (credentials) {
+    const currency = yield* requireAdCurrency("meta", credentials.currency);
+    // Meta leaves archived and deleted campaigns out of a list it breaks down by `level`, and
+    // counts them in the account's own total.
+    const rows = yield* collectMetaInsightRows(
+      httpClient,
+      MetaCredentials.fromAccessToken({ accessToken: credentials.accessToken }),
+      {
+        ad_account_id: credentials.externalAccountId,
+        date_preset: "this_month",
+        fields: ["spend"],
+      },
+    );
+
+    return rows.reduce((total, row) => total + toMetaMinorUnits(row.spend, currency), 0);
+  }, Effect.tapError(recordAdAdapterErrorMetric)),
+
   fetchCampaignSnapshots: Effect.fn(function* ({
     attributionWindow,
     conversionAction,
@@ -664,8 +681,7 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
       accessToken: credentials.accessToken,
     });
 
-    // Use `this_month` and paginate through all Graph pages so `currentMonthSpendCents`
-    // reflects complete month-to-date spend across every campaign.
+    // Archived and deleted campaigns are never in this list: `fetchMonthSpend` counts them.
     const rows = yield* collectMetaInsightRows(httpClient, creds, {
       action_attribution_windows: toMetaAttributionWindows(attributionWindow),
       ad_account_id: credentials.externalAccountId,

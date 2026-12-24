@@ -413,6 +413,24 @@ export const AdPerformanceRow = Schema.Struct({
 });
 export type AdPerformanceRow = typeof AdPerformanceRow.Type;
 
+const LONGEST_MONTH_DAYS = 31;
+
+/**
+ * Whether spending this much a day passes the owner's monthly ceiling, in this month or in a later
+ * one. Daily budgets keep running when the month ends, so the ceiling has to hold for a whole month
+ * of them too, however few days this one has left.
+ */
+export const passesMonthlyCeiling = (month: {
+  readonly dailyBudgetCents: number;
+  readonly monthlySpendCeilingCents: number;
+  readonly remainingDays: number;
+  readonly spentCents: number;
+}): boolean =>
+  Math.max(
+    month.spentCents + month.dailyBudgetCents * month.remainingDays,
+    month.dailyBudgetCents * LONGEST_MONTH_DAYS,
+  ) > month.monthlySpendCeilingCents;
+
 /**
  * Pure guardrail check verifying that a proposed daily budget and cumulative projected
  * monthly spend stay strictly within the owner's configured spend ceilings.
@@ -445,11 +463,12 @@ export const exceedsSpendCeiling = (
     return true;
   }
 
-  const projectedMonthSpendCents =
-    currentMonthSpendCents +
-    (committedDailyBudgetCents + proposedDailyBudgetCents) * remainingDaysInMonth;
-
-  return projectedMonthSpendCents > ceiling.monthlySpendCeilingCents;
+  return passesMonthlyCeiling({
+    dailyBudgetCents: committedDailyBudgetCents + proposedDailyBudgetCents,
+    monthlySpendCeilingCents: ceiling.monthlySpendCeilingCents,
+    remainingDays: remainingDaysInMonth,
+    spentCents: currentMonthSpendCents,
+  });
 };
 
 /**

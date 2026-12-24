@@ -805,6 +805,69 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
     expect(Result.isFailure(xStatsErr)).toBe(true);
   });
 
+  test("X Ads counts what a deleted campaign spent this month, and leaves out deleted ones that spent nothing", async () => {
+    const campaigns = [
+      { deleted: false, id: "xc_live", name: "Live" },
+      { deleted: true, id: "xc_deleted", name: "Deleted" },
+      { deleted: true, id: "xc_deleted_last_year", name: "Old" },
+    ];
+    const client = makeStubHttpClient((url) => {
+      const { pathname, searchParams } = new URL(url);
+      if (pathname.endsWith("/campaigns")) {
+        const withDeleted = searchParams.get("with_deleted") === "true";
+
+        return {
+          body: {
+            data: campaigns.filter((camp) => withDeleted || !camp.deleted),
+            next_cursor: null,
+          },
+        };
+      }
+
+      return {
+        body: {
+          data: (searchParams.get("entity_ids") ?? "").split(",").map((id) => ({
+            id,
+            id_data: [
+              {
+                metrics: {
+                  billing: {
+                    billed_charge_local_micro: id === "xc_deleted_last_year" ? null : [7_000_000],
+                  },
+                  engagement: { clicks: null, impressions: null },
+                },
+              },
+            ],
+          })),
+        },
+      };
+    });
+    const rows = await Effect.runPromise(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(Date.UTC(2026, 11, 3, 12));
+
+        return yield* makeXAdsAdapter(client, {
+          consumerKey: "ck_x",
+          consumerSecret: "cs_x",
+          enabled: true,
+        }).fetchCampaignSnapshots({
+          attributionWindow: "7d_click",
+          conversionAction: "purchase",
+          credentials: {
+            accessToken: Redacted.make("tok_x:sec_x"),
+            currency: "USD",
+            externalAccountId: "18ce54d4x5t",
+          },
+        });
+      }).pipe(Effect.provide(TestClock.layer())),
+    );
+
+    expect(rows.map((row) => [row.externalCampaignId, row.spendUsdCents])).toEqual([
+      ["xc_live", 700],
+      ["xc_deleted", 700],
+    ]);
+  });
+
   test("D14: TikTok Ads and X Ads refuse resuming a paused campaign whose live daily budget exceeds the approved cap", async () => {
     // 1. TikTok Ads resume guard
     let ttStatusUpdateCalls = 0;

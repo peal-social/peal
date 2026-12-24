@@ -40,6 +40,7 @@ const running = (
 const makeWorld = () => {
   const network = {
     campaigns: Effect.succeed([]) as ReturnType<AdNetworkAdapter["fetchCampaignSnapshots"]>,
+    monthSpend: Effect.succeed(0) as Effect.Effect<number, AdAdapterError>,
     runningBudgets: running(80_000),
   };
   const runtime = makePealRuntimeInMemory({ manual: true });
@@ -64,6 +65,7 @@ const makeWorld = () => {
     applyAndVerify: () => unused,
     fetchRunningBudgets: () => Effect.suspend(() => network.runningBudgets),
     fetchCampaignSnapshots: () => Effect.suspend(() => network.campaigns),
+    fetchMonthSpend: () => Effect.suspend(() => network.monthSpend),
     network: "meta",
     readCampaignBudget: () => unused,
     rollbackChange: () => unused,
@@ -144,6 +146,20 @@ describe("metrics sync of ad accounts", () => {
 
         world.network.runningBudgets = running(30_000);
         expect((yield* world.syncAndRead)?.committedDailyBudgetCents).toBe(30_000);
+      }).pipe(Effect.provide(world.layer)),
+    );
+  });
+
+  test("counts all the account spent this month, not only what the listed campaigns did", async () => {
+    const world = makeWorld();
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        yield* world.connect;
+        world.network.monthSpend = Effect.succeed(500_000);
+        expect((yield* world.syncAndRead)?.currentMonthSpendCents).toBe(500_000);
+
+        world.network.monthSpend = unused;
+        expect((yield* world.syncAndRead)?.currentMonthSpendCents).toBe(500_000);
       }).pipe(Effect.provide(world.layer)),
     );
   });

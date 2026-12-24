@@ -592,11 +592,11 @@ describe("Formal verification hardening regressions (TLA-ts / Z3 / Tear)", () =>
     const ceiling = {
       currency: "USD",
       dailyBudgetCapCents: 100,
-      monthlySpendCeilingCents: 500,
+      monthlySpendCeilingCents: 3100,
     };
-    expect(exceedsSpendCeiling(ceiling, 100, 450, 0)).toBe(true);
+    expect(exceedsSpendCeiling(ceiling, 100, 3050, 0)).toBe(true);
     expect(exceedsSpendCeiling(ceiling, 100, -100, 6)).toBe(true);
-    expect(exceedsSpendCeiling(ceiling, 100, 400, 1)).toBe(false);
+    expect(exceedsSpendCeiling(ceiling, 100, 3000, 1)).toBe(false);
   });
 
   test("Ad connect sessions persist visitor tokens, disconnect revokes credentials, ingestMediaFromUrl persists + replays idempotently, and usage counts real published posts", async () => {

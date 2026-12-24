@@ -32,6 +32,8 @@ describe("Ads spend-ceiling property-based invariants (@anomaly/tear)", () => {
           expect(proposedDailyBudgetCents).toBeGreaterThanOrEqual(0);
           expect(proposedDailyBudgetCents).toBeLessThanOrEqual(dailyBudgetCapCents);
           expect(projected).toBeLessThanOrEqual(monthlySpendCeilingCents);
+          // The budget keeps running after this month.
+          expect(proposedDailyBudgetCents * 31).toBeLessThanOrEqual(monthlySpendCeilingCents);
         }
       },
     );

@@ -4,8 +4,8 @@ import type { AdChangeProposalId } from "@peal/shared/Ids";
 import * as Effect from "effect/Effect";
 import { adAccountId, HOUR_MS, makeAdsWorld } from "./support/adNetwork.ts";
 
-const DAYS_LEFT = 10;
-const MONTHLY_CEILING = 300_000;
+const DAYS_LEFT = 31;
+const MONTHLY_CEILING = 930_000;
 const MAX_DELTA_PCT = 25;
 /** The last one only exists once Peal created it. */
 const CAMPAIGNS = ["camp_1", "camp_2", "created_1"] as const;

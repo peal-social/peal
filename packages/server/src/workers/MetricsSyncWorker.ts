@@ -183,6 +183,26 @@ const resolveAdAccountSyncCurrency = (input: {
     return { currency: resolvedCurrency, kind: "resolved" as const };
   });
 
+/** This month's results per campaign, and everything the account spent, deleted campaigns included. */
+const fetchMonthResults = Effect.fnUntraced(function* (
+  adapter: AdNetworkAdapter,
+  input: Parameters<AdNetworkAdapter["fetchCampaignSnapshots"]>[0],
+) {
+  const rows = yield* adapter.fetchCampaignSnapshots(input);
+  if (adapter.fetchMonthSpend === undefined) {
+    const monthSpendCents = rows.reduce(
+      (total, row) => total + clampNonNegInt(row.spendUsdCents),
+      0,
+    );
+
+    return { monthSpendCents, rows };
+  }
+
+  const monthSpend = yield* adapter.fetchMonthSpend(input.credentials);
+
+  return { monthSpendCents: clampNonNegInt(monthSpend), rows };
+});
+
 const recordDomainPaidCampaignSnapshots = (input: {
   readonly accountRefId: string;
   readonly adAccountId: AdAccountId;
@@ -1582,20 +1602,18 @@ export const syncWorkspaceMetricsUnserialized = (
             currency: resolvedCurrency,
           };
 
-          const rowsResult = yield* adapter
-            .fetchCampaignSnapshots({
-              attributionWindow,
-              conversionAction,
-              credentials: credentialsWithCurrency,
-            })
-            .pipe(Effect.result);
+          const monthResult = yield* fetchMonthResults(adapter, {
+            attributionWindow,
+            conversionAction,
+            credentials: credentialsWithCurrency,
+          }).pipe(Effect.result);
 
           // Never wipe authoritative monthly spend to $0 when the ad network API fails or rate-limits,
           // otherwise monthly spend cap guardrails would be bypassed on subsequent change sheets.
-          if (Result.isFailure(rowsResult)) {
+          if (Result.isFailure(monthResult)) {
             yield* handleAdFetchFailure({
               credentials: credentialsWithCurrency,
-              error: rowsResult.failure,
+              error: monthResult.failure,
               message: `Failed to fetch ${storedAd.network} ad campaign snapshots; keeping prior MTD spend`,
               operation: "fetch_campaign_snapshots",
               secondOpinion: adapter.fetchAccountCurrency,
@@ -1605,13 +1623,8 @@ export const syncWorkspaceMetricsUnserialized = (
             return;
           }
 
-          const rows = rowsResult.success;
-          let monthSpendCents = 0;
+          const { monthSpendCents, rows } = monthResult.success;
           const adAccountId = AdAccountId.make(storedAd.accountRefId);
-
-          for (const row of rows) {
-            monthSpendCents += clampNonNegInt(row.spendUsdCents);
-          }
 
           // Campaigns that already run spend toward the monthly ceiling too. Keep the last known
           // total when it can't be read, rather than making room that isn't there.

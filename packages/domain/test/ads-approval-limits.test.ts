@@ -12,6 +12,7 @@ import {
   owner,
   ownerId,
   ownerOnFreePlan,
+  ownerOnLastDayOfMonth,
   workspaceId,
 } from "./support/adNetwork.ts";
 
@@ -263,8 +264,8 @@ describe("new campaigns", () => {
 
     return Effect.gen(function* () {
       yield* world.connect;
-      // Ten days left: 1,000,000 allows 100,000 a day in total.
-      yield* world.configure({ monthlySpendCeilingCents: 1_000_000 });
+      // A whole month left: 3,100,000 allows 100,000 a day in total.
+      yield* world.configure({ monthlySpendCeilingCents: 3_100_000 });
       const raise = yield* world.change({
         dailyBudgetCents: 60_000,
         id: "prop_running",
@@ -301,7 +302,7 @@ describe("campaigns that already run", () => {
 
     return Effect.gen(function* () {
       yield* world.connect;
-      yield* world.configure({ monthlySpendCeilingCents: 1_000_000 });
+      yield* world.configure({ monthlySpendCeilingCents: 3_100_000 });
       yield* world.sync();
 
       const resume = yield* world.change({
@@ -314,6 +315,62 @@ describe("campaigns that already run", () => {
     }).pipe(Effect.provide(world.layer));
   });
 
+  it.effect("can't pass the ceiling next month because this one is almost over", () => {
+    const world = makeAdsWorld({
+      camp_new: { active: false, dailyBudgetCents: 30_000 },
+      camp_old: { active: true, dailyBudgetCents: 80_000 },
+    });
+
+    return Effect.gen(function* () {
+      yield* world.connect;
+      yield* world.configure({ monthlySpendCeilingCents: 3_100_000 });
+      yield* world.sync();
+
+      const tooMuch = yield* world.change(
+        {
+          dailyBudgetCents: 30_000,
+          id: "prop_too_much",
+          kind: "resumeCampaign",
+          targetRef: "camp_new",
+        },
+        ownerOnLastDayOfMonth,
+      );
+      const fits = yield* world.change(
+        {
+          dailyBudgetCents: 100_000,
+          id: "prop_fits",
+          kind: "updateBudget",
+          targetRef: "camp_old",
+        },
+        ownerOnLastDayOfMonth,
+      );
+      expect(tooMuch.rejected).toBe("AdSpendCeilingExceeded");
+      expect(fits.rejected).toBeNull();
+      expect((yield* world.view).accounts[adAccountId]?.committedDailyBudgetCents).toBe(100_000);
+    }).pipe(Effect.provide(world.layer));
+  });
+
+  it.effect("leave room only for what this month hasn't spent yet, even on its last day", () => {
+    const world = makeAdsWorld({ camp_new: { active: false, dailyBudgetCents: 30_000 } });
+
+    return Effect.gen(function* () {
+      yield* world.connect;
+      yield* world.configure({ monthlySpendCeilingCents: 1_000_000 });
+      yield* world.sync({ currentMonthSpendCents: 980_000 });
+
+      const overThisMonth = yield* world.change(
+        {
+          dailyBudgetCents: 30_000,
+          id: "prop_over_this_month",
+          kind: "resumeCampaign",
+          targetRef: "camp_new",
+        },
+        ownerOnLastDayOfMonth,
+      );
+      expect(overThisMonth.rejected).toBe("AdSpendCeilingExceeded");
+    }).pipe(Effect.provide(world.layer));
+  });
+
   it.effect("are replaced, not added twice, when their own budget changes", () => {
     const world = makeAdsWorld({
       camp_old: { active: true, dailyBudgetCents: 60_000 },
@@ -322,7 +379,7 @@ describe("campaigns that already run", () => {
 
     return Effect.gen(function* () {
       yield* world.connect;
-      yield* world.configure({ monthlySpendCeilingCents: 1_000_000 });
+      yield* world.configure({ monthlySpendCeilingCents: 3_100_000 });
       yield* world.sync();
 
       const over = yield* world.change({

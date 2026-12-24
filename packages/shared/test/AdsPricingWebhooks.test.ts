@@ -33,17 +33,22 @@ describe("Ads safety guardrails and schemas", () => {
   const ceiling: AdSpendCeiling = {
     currency: "USD",
     dailyBudgetCapCents: 10_000,
-    monthlySpendCeilingCents: 200_000,
+    monthlySpendCeilingCents: 400_000,
   };
 
   it("blocks daily budgets exceeding the daily cap or projected monthly ceiling", () => {
-    expect(exceedsSpendCeiling(ceiling, 10_000, 100_000, 10)).toBe(false);
+    expect(exceedsSpendCeiling(ceiling, 10_000, 300_000, 10)).toBe(false);
     expect(exceedsSpendCeiling(ceiling, 10_001, 0, 1)).toBe(true);
-    expect(exceedsSpendCeiling(ceiling, 10_000, 100_001, 10)).toBe(true);
+    expect(exceedsSpendCeiling(ceiling, 10_000, 300_001, 10)).toBe(true);
     expect(exceedsSpendCeiling(ceiling, -100, 0, 10)).toBe(true);
     // Cumulative committed daily budget cannot bypass monthly ceiling
-    expect(exceedsSpendCeiling(ceiling, 6_000, 100_000, 10, 5_000)).toBe(true);
-    expect(exceedsSpendCeiling(ceiling, 5_000, 100_000, 10, 5_000)).toBe(false);
+    expect(exceedsSpendCeiling(ceiling, 6_000, 300_000, 10, 5_000)).toBe(true);
+    expect(exceedsSpendCeiling(ceiling, 5_000, 300_000, 10, 5_000)).toBe(false);
+  });
+
+  it("blocks daily budgets that pass the ceiling over a whole month, however few days are left", () => {
+    expect(exceedsSpendCeiling(ceiling, 6_000, 0, 1, 6_903)).toBe(false);
+    expect(exceedsSpendCeiling(ceiling, 6_000, 0, 1, 6_904)).toBe(true);
   });
 
   it("rejects path traversal and delimiter injection in branded IDs", () => {

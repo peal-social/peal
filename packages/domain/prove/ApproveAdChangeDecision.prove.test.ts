@@ -1,6 +1,7 @@
 import * as Prove from "@alchemy.run/domain/Prove";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
+import { passesMonthlyCeiling } from "@peal/shared/Ads";
 import * as Effect from "effect/Effect";
 import {
   budgetBaselineOver24h,
@@ -10,7 +11,6 @@ import {
   isConfirmedBudget,
   isOverlapping,
   isSharedBudget,
-  passesMonthlyCeiling,
   reachedCampaignCreationLimit,
   rememberBudgetChange,
   rememberCampaignCreated,

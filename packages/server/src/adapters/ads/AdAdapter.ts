@@ -609,6 +609,11 @@ export interface AdNetworkAdapter {
   readonly fetchAccountCurrency?: (
     credentials: AdCredentials,
   ) => Effect.Effect<Iso4217Currency | null, AdAdapterError>;
+  /**
+   * What the account spent this month, in minor units, where the campaign snapshots leave out what
+   * deleted or archived campaigns spent. Without it, the snapshots add up to the month's spend.
+   */
+  readonly fetchMonthSpend?: (credentials: AdCredentials) => Effect.Effect<number, AdAdapterError>;
   /** Every daily budget that runs now, in minor units, with the campaigns that spend from it. */
   readonly fetchRunningBudgets?: (
     credentials: AdCredentials,

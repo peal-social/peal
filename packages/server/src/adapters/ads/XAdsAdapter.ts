@@ -626,6 +626,8 @@ export const makeXAdsAdapter = (
         .pages({
           account_id: accountId,
           count: 1000,
+          // What a campaign spent before it was deleted still counts for this month.
+          with_deleted: true,
         })
         .pipe(
           Stream.runCollect,
@@ -685,8 +687,11 @@ export const makeXAdsAdapter = (
         }
       }
 
-      return campaigns.map((camp) => {
+      return campaigns.flatMap((camp) => {
         const totals = rawTotalsByCampaignId.get(camp.id);
+        if (camp.deleted === true && (totals?.billedMicros ?? 0) === 0) {
+          return [];
+        }
 
         return {
           attributionWindow,
