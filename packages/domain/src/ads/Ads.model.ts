@@ -9,6 +9,8 @@ import {
   AdSpendCeiling,
   describeAdChange,
   Iso4217Currency,
+  MetaAdComplianceFields,
+  pickMetaAdCompliance,
 } from "@peal/shared/Ads";
 import { AdAccountId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import * as Clock from "effect/Clock";
@@ -363,6 +365,7 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
                   field: approved.field,
                   kind: approved.kind,
                   ...(isFirstRun ? {} : { mayHaveRunBefore: true as const }),
+                  ...pickMetaAdCompliance(proposal),
                   network: approved.network,
                   proposalId: approved.proposalId,
                   proposedDailyBudgetCents: approved.proposedDailyBudgetCents,
@@ -714,6 +717,7 @@ const ChangeSheetRow = Schema.Struct({
   field: Schema.String,
   kind: AdChangeKind,
   liveVerifiedValue: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  ...MetaAdComplianceFields,
   network: AdNetwork,
   previousValueSnapshot: Schema.optionalKey(Schema.NullOr(Schema.String)),
   /** The API key or MCP client that proposed it. Absent for a signed-in person. */
@@ -944,6 +948,7 @@ export class WorkspaceAds extends Domain.View("WorkspaceAds", {
         field: event.field,
         kind: event.kind,
         liveVerifiedValue: null,
+        ...pickMetaAdCompliance(event),
         network: event.network,
         previousValueSnapshot: null,
         ...(event.proposedByCredentialId !== undefined

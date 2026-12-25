@@ -1,4 +1,10 @@
-import { AdChangeKind, AdChangeStatus, AdNetwork, Iso4217Currency } from "@peal/shared/Ads";
+import {
+  AdChangeKind,
+  AdChangeStatus,
+  AdNetwork,
+  Iso4217Currency,
+  MetaAdComplianceFields,
+} from "@peal/shared/Ads";
 import {
   AnalyticsDeltaPage,
   OrganicAccountMetricSnapshot,
@@ -601,6 +607,7 @@ export const ProposeChangeSheetPayload = Schema.Struct({
   currentValue: AdChangeTextInput,
   field: AdChangeTextInput.check(Schema.isMinLength(1)),
   kind: AdChangeKind,
+  ...MetaAdComplianceFields,
   network: AdNetwork,
   proposedDailyBudgetMinorUnits: Schema.optionalKey(
     Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
@@ -627,6 +634,7 @@ export const AdChangeSheetDto = Schema.Struct({
   id: Schema.NonEmptyString,
   kind: AdChangeKind,
   learningPhaseWarning: Schema.Boolean,
+  ...MetaAdComplianceFields,
   network: AdNetwork,
   proposedBy: Schema.NonEmptyString,
   /** The API key or MCP client that sent the proposal. `null` for a signed-in person. */

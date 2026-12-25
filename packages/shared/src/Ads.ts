@@ -53,6 +53,297 @@ export const Iso4217Currency = Schema.String.check(
 });
 export type Iso4217Currency = typeof Iso4217Currency.Type;
 
+const ISO_ALPHA2_RE = /^[A-Z]{2}$/u;
+
+/** Uppercase ISO 3166-1 alpha-2 country code (e.g. `US`, `FR`, `DE`). */
+export const Iso3166Alpha2Country = Schema.String.check(
+  Schema.isPattern(/^[A-Z]{2}$/, {
+    description: "Two-letter uppercase ISO 3166-1 alpha-2 country code",
+  }),
+).annotate({
+  description: "Two-letter uppercase ISO 3166-1 alpha-2 country code.",
+  identifier: "Iso3166Alpha2Country",
+});
+export type Iso3166Alpha2Country = typeof Iso3166Alpha2Country.Type;
+
+/**
+ * Valid Meta Graph API v27+ Special Ad Categories (`FINANCIAL_PRODUCTS_SERVICES` replaced legacy `CREDIT`).
+ */
+export const META_SPECIAL_AD_CATEGORIES = [
+  "HOUSING",
+  "EMPLOYMENT",
+  "FINANCIAL_PRODUCTS_SERVICES",
+  "ISSUES_ELECTIONS_POLITICS",
+] as const;
+
+const META_SPECIAL_AD_CATEGORY_SET: ReadonlySet<string> = new Set(META_SPECIAL_AD_CATEGORIES);
+
+/** Normalizes a Meta Special Ad Category string (mapping legacy `CREDIT` to `FINANCIAL_PRODUCTS_SERVICES`). */
+export const normalizeMetaSpecialAdCategory = (category: string): string =>
+  category.trim().toUpperCase() === "CREDIT"
+    ? "FINANCIAL_PRODUCTS_SERVICES"
+    : category.trim().toUpperCase();
+
+/** Meta Ads Special Ad Category declaration (`NONE` maps to `[]` when sent to Meta Graph API). */
+export const MetaSpecialAdCategory = Schema.Literals([
+  "HOUSING",
+  "EMPLOYMENT",
+  "FINANCIAL_PRODUCTS_SERVICES",
+  "ISSUES_ELECTIONS_POLITICS",
+  "NONE",
+]).annotate({
+  description:
+    "Meta Ads Special Ad Category (`HOUSING`, `EMPLOYMENT`, `FINANCIAL_PRODUCTS_SERVICES`, `ISSUES_ELECTIONS_POLITICS`, or `NONE`).",
+  identifier: "MetaSpecialAdCategory",
+});
+export type MetaSpecialAdCategory = typeof MetaSpecialAdCategory.Type;
+
+/** Trimmed non-empty legal name used for Meta EU Digital Services Act (DSA) beneficiary or payor declarations. */
+export const MetaDsaPartyName = Schema.String.check(
+  Schema.isTrimmed(),
+  Schema.isMinLength(1),
+  Schema.isMaxLength(300),
+).annotate({
+  description:
+    "Trimmed non-empty EU Digital Services Act (DSA) beneficiary or payor name (1-300 characters).",
+  identifier: "MetaDsaPartyName",
+});
+export type MetaDsaPartyName = typeof MetaDsaPartyName.Type;
+
+/**
+ * EU member states, EEA states, and EU/associated territories subject to Meta Marketing API's
+ * EU Digital Services Act (Regulation (EU) 2022/2065, Art. 26) `dsa_beneficiary` and `dsa_payor` requirements.
+ */
+export const META_EU_DSA_COUNTRY_CODES = [
+  // 27 EU member states
+  "AT",
+  "BE",
+  "BG",
+  "HR",
+  "CY",
+  "CZ",
+  "DK",
+  "EE",
+  "FI",
+  "FR",
+  "DE",
+  "GR",
+  "HU",
+  "IE",
+  "IT",
+  "LV",
+  "LT",
+  "LU",
+  "MT",
+  "NL",
+  "PL",
+  "PT",
+  "RO",
+  "SK",
+  "SI",
+  "ES",
+  "SE",
+  // 3 EEA EFTA states
+  "IS",
+  "LI",
+  "NO",
+  // EU outermost regions and associated territories covered by Meta's EU DSA validation
+  "AD",
+  "AW",
+  "AX",
+  "BL",
+  "BQ",
+  "CW",
+  "FO",
+  "GF",
+  "GL",
+  "GP",
+  "MC",
+  "MF",
+  "MQ",
+  "NC",
+  "PF",
+  "PM",
+  "RE",
+  "SM",
+  "SX",
+  "VA",
+  "WF",
+  "YT",
+] as const;
+
+export const META_EU_DSA_COUNTRIES: ReadonlySet<string> = new Set(META_EU_DSA_COUNTRY_CODES);
+
+/** Returns `true` when any targeted ISO country code falls under Meta's EU DSA disclosure requirement. */
+export const requiresMetaEuDsa = (targetCountries: readonly string[] | undefined): boolean =>
+  (targetCountries ?? []).some((code) => META_EU_DSA_COUNTRIES.has(code.trim().toUpperCase()));
+
+/** Strictly optional Meta Special Ad Category and EU DSA compliance fields shared across schemas. */
+export const MetaAdComplianceFields = {
+  /** EU DSA beneficiary name (required when targeting EU/EEA territories on Meta Ads). */
+  dsaBeneficiary: Schema.optionalKey(MetaDsaPartyName),
+  /** EU DSA payor name (required when targeting EU/EEA territories on Meta Ads). */
+  dsaPayor: Schema.optionalKey(MetaDsaPartyName),
+  /** Meta Special Ad Categories declared for campaign creation or post boost (`[]` when omitted). */
+  specialAdCategories: Schema.optionalKey(
+    Schema.Array(MetaSpecialAdCategory).check(Schema.isMaxLength(4)),
+  ),
+  /** Two-letter uppercase ISO 3166-1 alpha-2 country codes for Meta ad-set targeting (defaults to `["US"]`). */
+  targetCountries: Schema.optionalKey(
+    Schema.Array(Iso3166Alpha2Country).check(Schema.isMinLength(1), Schema.isMaxLength(250)),
+  ),
+};
+
+export interface MetaAdComplianceInput {
+  readonly dsaBeneficiary?: string | undefined;
+  readonly dsaPayor?: string | undefined;
+  readonly specialAdCategories?: readonly MetaSpecialAdCategory[] | undefined;
+  readonly targetCountries?: readonly Iso3166Alpha2Country[] | undefined;
+}
+
+export interface MetaAdComplianceSelection {
+  readonly dsaBeneficiary?: string;
+  readonly dsaPayor?: string;
+  readonly specialAdCategories?: readonly MetaSpecialAdCategory[];
+  readonly targetCountries?: readonly Iso3166Alpha2Country[];
+}
+
+/** Copies only defined Meta Special Ad Category and EU DSA fields so omitted keys stay absent. */
+export const pickMetaAdCompliance = (input: MetaAdComplianceInput): MetaAdComplianceSelection => ({
+  ...(input.dsaBeneficiary !== undefined ? { dsaBeneficiary: input.dsaBeneficiary } : {}),
+  ...(input.dsaPayor !== undefined ? { dsaPayor: input.dsaPayor } : {}),
+  ...(input.specialAdCategories !== undefined
+    ? { specialAdCategories: input.specialAdCategories }
+    : {}),
+  ...(input.targetCountries !== undefined ? { targetCountries: input.targetCountries } : {}),
+});
+
+/** Returns `true` when `NONE` is combined with another Meta Special Ad Category or an invalid category is given. */
+export const hasInvalidMetaSpecialAdCategories = (input: {
+  readonly network: AdNetwork;
+  readonly specialAdCategories?: readonly string[] | undefined;
+}): boolean => {
+  if (input.network !== "meta" || input.specialAdCategories === undefined) {
+    return false;
+  }
+
+  const normalized = input.specialAdCategories.map(normalizeMetaSpecialAdCategory);
+  if (
+    normalized.some(
+      (category) => category !== "NONE" && !META_SPECIAL_AD_CATEGORY_SET.has(category),
+    )
+  ) {
+    return true;
+  }
+
+  const unique = [...new Set(normalized)];
+
+  return unique.includes("NONE") && unique.length > 1;
+};
+
+/** Returns `true` when a Meta proposal targets EU/EEA territories without both EU DSA party names. */
+export const missingMetaEuDsaDisclosure = (input: {
+  readonly dsaBeneficiary?: string | undefined;
+  readonly dsaPayor?: string | undefined;
+  readonly network: AdNetwork;
+  readonly targetCountries?: readonly string[] | undefined;
+}): boolean => {
+  if (input.network !== "meta" || !requiresMetaEuDsa(input.targetCountries)) {
+    return false;
+  }
+
+  const hasBeneficiary =
+    input.dsaBeneficiary !== undefined && input.dsaBeneficiary.trim().length > 0;
+  const hasPayor = input.dsaPayor !== undefined && input.dsaPayor.trim().length > 0;
+
+  return !hasBeneficiary || !hasPayor;
+};
+
+const validateMetaSpecialAdCategories = (
+  specialAdCategories: readonly string[] | undefined,
+): string | null => {
+  if (specialAdCategories === undefined) {
+    return null;
+  }
+
+  const normalized = specialAdCategories.map(normalizeMetaSpecialAdCategory);
+  const invalid = normalized.find(
+    (category) => category !== "NONE" && !META_SPECIAL_AD_CATEGORY_SET.has(category),
+  );
+  if (invalid !== undefined) {
+    return `Unsupported Meta Special Ad Category "${invalid}". Allowed values: ${META_SPECIAL_AD_CATEGORIES.join(", ")}, NONE.`;
+  }
+
+  const unique = [...new Set(normalized)];
+
+  return unique.includes("NONE") && unique.length > 1
+    ? 'Meta Special Ad Category "NONE" cannot be combined with other special ad categories.'
+    : null;
+};
+
+const validateMetaTargetCountries = (
+  targetCountries: readonly string[] | undefined,
+): string | null => {
+  if (targetCountries === undefined) {
+    return null;
+  }
+
+  if (targetCountries.length === 0) {
+    return "targetCountries must contain at least one two-letter uppercase ISO 3166-1 alpha-2 country code.";
+  }
+
+  const invalidCountry = targetCountries.find((code) => !ISO_ALPHA2_RE.test(code));
+
+  return invalidCountry !== undefined
+    ? `Invalid ISO 3166-1 alpha-2 country code "${invalidCountry}" in targetCountries (expected two uppercase letters such as "US" or "FR").`
+    : null;
+};
+
+const validateMetaEuDsaParties = (input: {
+  readonly dsaBeneficiary?: string | undefined;
+  readonly dsaPayor?: string | undefined;
+  readonly targetCountries?: readonly string[] | undefined;
+}): string | null => {
+  if (input.dsaBeneficiary !== undefined && input.dsaBeneficiary.trim().length === 0) {
+    return "dsaBeneficiary must be a non-empty string when provided.";
+  }
+
+  if (input.dsaPayor !== undefined && input.dsaPayor.trim().length === 0) {
+    return "dsaPayor must be a non-empty string when provided.";
+  }
+
+  if (
+    requiresMetaEuDsa(input.targetCountries) &&
+    (input.dsaBeneficiary === undefined || input.dsaPayor === undefined)
+  ) {
+    return "Meta ads targeting EU/EEA territories require both dsaBeneficiary and dsaPayor under the EU Digital Services Act (DSA).";
+  }
+
+  return null;
+};
+
+/**
+ * Validates Meta Ads Special Ad Categories and EU Digital Services Act (DSA) beneficiary/payor
+ * disclosures. Returns an actionable error message when invalid, or `null` when compliant.
+ */
+export const validateMetaAdCompliance = (input: {
+  readonly dsaBeneficiary?: string | undefined;
+  readonly dsaPayor?: string | undefined;
+  readonly network: AdNetwork;
+  readonly specialAdCategories?: readonly string[] | undefined;
+  readonly targetCountries?: readonly string[] | undefined;
+}): string | null => {
+  if (input.network !== "meta") {
+    return null;
+  }
+
+  return (
+    validateMetaSpecialAdCategories(input.specialAdCategories) ??
+    validateMetaTargetCountries(input.targetCountries) ??
+    validateMetaEuDsaParties(input)
+  );
+};
+
 const ZERO_DECIMAL_ISO_CURRENCIES = new Set([
   "BIF",
   "CLP",
@@ -380,6 +671,7 @@ export const AdChangeProposalSummary = Schema.Struct({
   id: AdChangeProposalId,
   kind: AdChangeKind,
   linkedPostId: Schema.NullOr(PostId),
+  ...MetaAdComplianceFields,
   network: AdNetwork,
   proposedByKind: AdProposalActorKind,
   proposedDailyBudgetCents: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),

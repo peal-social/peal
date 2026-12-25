@@ -14,8 +14,11 @@ import {
 import * as MetaRetry from "@distilled.cloud/meta-business/Retry";
 import {
   majorDecimalToMinorUnits,
+  META_SPECIAL_AD_CATEGORIES,
   metaAmountToMinorUnits,
   minorUnitsToMetaAmount,
+  normalizeMetaSpecialAdCategory,
+  validateMetaAdCompliance,
 } from "@peal/shared/Ads";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
@@ -39,20 +42,66 @@ import {
   runningBudgetsOf,
 } from "./AdAdapter.ts";
 
-/**
- * Valid Meta Graph API v27+ Special Ad Categories (`FINANCIAL_PRODUCTS_SERVICES` replaced legacy `CREDIT`).
- */
-export const META_SPECIAL_AD_CATEGORIES = [
-  "HOUSING",
-  "EMPLOYMENT",
-  "FINANCIAL_PRODUCTS_SERVICES",
-  "ISSUES_ELECTIONS_POLITICS",
-] as const;
+export { META_SPECIAL_AD_CATEGORIES, normalizeMetaSpecialAdCategory };
 
-export const normalizeMetaSpecialAdCategory = (category: string): string =>
-  category.trim().toUpperCase() === "CREDIT"
-    ? "FINANCIAL_PRODUCTS_SERVICES"
-    : category.trim().toUpperCase();
+interface ResolvedMetaCompliance {
+  readonly adSetFields: {
+    readonly dsa_beneficiary?: string;
+    readonly dsa_payor?: string;
+    readonly targeting: { readonly geo_locations: { readonly countries: string[] } };
+  };
+  readonly campaignFields: {
+    readonly special_ad_categories: string[];
+    readonly special_ad_category_country?: string[];
+  };
+}
+
+/**
+ * Normalizes and validates Meta Special Ad Categories, target countries, and EU DSA
+ * beneficiary/payor disclosures before writing any Meta campaign or ad set.
+ */
+const resolveMetaCompliancePayload = (
+  input: Parameters<AdNetworkAdapter["applyAndVerify"]>[0],
+): Effect.Effect<ResolvedMetaCompliance, AdAdapterError> => {
+  const validationError = validateMetaAdCompliance({
+    dsaBeneficiary: input.dsaBeneficiary,
+    dsaPayor: input.dsaPayor,
+    network: "meta",
+    specialAdCategories: input.specialAdCategories,
+    targetCountries: input.targetCountries,
+  });
+
+  if (validationError !== null) {
+    return Effect.fail(
+      new AdAdapterError({
+        kind: "invalid_request",
+        network: "meta",
+        nothingWritten: true,
+        reason: validationError,
+      }),
+    );
+  }
+
+  const specialAdCategories = [
+    ...new Set((input.specialAdCategories ?? []).map(normalizeMetaSpecialAdCategory)),
+  ].filter((category) => category !== "NONE");
+  const targetCountries =
+    input.targetCountries !== undefined ? [...new Set(input.targetCountries)] : ["US"];
+  const dsaBeneficiary = input.dsaBeneficiary?.trim();
+  const dsaPayor = input.dsaPayor?.trim();
+
+  return Effect.succeed({
+    adSetFields: {
+      ...(dsaBeneficiary !== undefined ? { dsa_beneficiary: dsaBeneficiary } : {}),
+      ...(dsaPayor !== undefined ? { dsa_payor: dsaPayor } : {}),
+      targeting: { geo_locations: { countries: targetCountries } },
+    },
+    campaignFields: {
+      special_ad_categories: specialAdCategories,
+      ...(specialAdCategories.length > 0 ? { special_ad_category_country: targetCountries } : {}),
+    },
+  });
+};
 
 const MetaBucuEntrySchema = Schema.Struct({
   call_count: Schema.optionalKey(Schema.Finite),
@@ -273,6 +322,7 @@ const attachMetaBoostEntities = (
   campaignId: string,
   boostDailyBudgetCents: number,
   currency: string,
+  compliance: ResolvedMetaCompliance,
   cleanupCampaign: () => Effect.Effect<void>,
 ) =>
   Effect.gen(function* () {
@@ -288,9 +338,7 @@ const attachMetaBoostEntities = (
         name: `${input.proposedValue} — Ad Set`,
         optimization_goal: "POST_ENGAGEMENT",
         status: "PAUSED",
-        targeting: {
-          geo_locations: { countries: ["US"] },
-        },
+        ...compliance.adSetFields,
       }).pipe(MetaRetry.none),
     ).pipe(Effect.tapError(cleanupCampaign));
 
@@ -348,7 +396,9 @@ const createPausedMetaCampaign = (
   input: Parameters<AdNetworkAdapter["applyAndVerify"]>[0],
 ) =>
   Effect.gen(function* () {
-    // Require native currency and validate daily budget BEFORE creating any Meta entities.
+    // Validate Special Ad Categories, target countries, EU DSA disclosures, native currency,
+    // and daily budget BEFORE creating any Meta entities.
+    const compliance = yield* resolveMetaCompliancePayload(input);
     const setsCampaignBudget =
       input.kind === "createPausedCampaign" && (input.proposedDailyBudgetCents ?? 0) > 0;
     const currency =
@@ -376,7 +426,7 @@ const createPausedMetaCampaign = (
           : {}),
         name: input.proposedValue,
         objective: "OUTCOME_ENGAGEMENT",
-        special_ad_categories: [],
+        ...compliance.campaignFields,
         status: "PAUSED",
       }).pipe(MetaRetry.none),
     );
@@ -410,6 +460,7 @@ const createPausedMetaCampaign = (
         newId,
         boostDailyBudgetCents,
         currency,
+        compliance,
         cleanupCampaign,
       );
     }

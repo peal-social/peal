@@ -475,10 +475,18 @@ export interface ApplyAdChangeInput {
   readonly credentials: AdCredentials;
   /** The live daily budget the owner approved the change from. */
   readonly currentDailyBudgetCents?: number;
+  /** Optional EU DSA beneficiary declared on Meta campaign/boost proposals. */
+  readonly dsaBeneficiary?: string;
+  /** Optional EU DSA payor declared on Meta campaign/boost proposals. */
+  readonly dsaPayor?: string;
   readonly field: string;
   readonly kind: AdChangeKind;
   readonly proposedDailyBudgetCents?: number;
   readonly proposedValue: string;
+  /** Optional Meta Special Ad Categories declared on Meta campaign/boost proposals. */
+  readonly specialAdCategories?: readonly string[];
+  /** Optional ISO 3166-1 alpha-2 country codes for Meta ad-set targeting (defaults to `["US"]`). */
+  readonly targetCountries?: readonly string[];
   readonly targetRef: string;
 }
 

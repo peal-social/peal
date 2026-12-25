@@ -1,5 +1,6 @@
 import { AdExecutionError, AdExecutor, PublishDispatchFailed } from "@peal/domain";
 import type { AdNetwork } from "@peal/shared/Ads";
+import { pickMetaAdCompliance } from "@peal/shared/Ads";
 import type { SocialPlatform } from "@peal/shared/Platforms";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -193,6 +194,7 @@ export const AdExecutorLive = AdExecutor.toLayer(
             : {}),
           field: args.field,
           kind: args.kind,
+          ...pickMetaAdCompliance(args),
           proposedDailyBudgetCents: args.proposedDailyBudgetCents,
           proposedValue: args.proposedValue,
           targetRef: args.targetRef,

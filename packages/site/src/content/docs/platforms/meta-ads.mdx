@@ -24,6 +24,16 @@ Each of these goes through a [Change Sheet](/docs/guides/ads#propose-a-change) t
 
 In **Publish**, open a published post's menu and select **Boost as Meta Ad**. Peal prepares the proposal with a daily budget. Once an owner approves it, Peal creates the campaign paused, so it spends nothing until you start it in Meta Ads Manager.
 
+## Special Ad Categories and EU DSA
+
+When you propose a Meta campaign or post boost through the API or MCP, you can declare:
+
+- `specialAdCategories`: any applicable Meta Special Ad Categories (`HOUSING`, `EMPLOYMENT`, `FINANCIAL_PRODUCTS_SERVICES`, `ISSUES_ELECTIONS_POLITICS`, or `NONE`). Omit the field (or pass `NONE`) when none apply.
+- `targetCountries`: two-letter uppercase ISO country codes for ad-set targeting. When omitted, boosts default to `["US"]`.
+- `dsaBeneficiary` and `dsaPayor`: the beneficiary and payor names required under the EU Digital Services Act (DSA).
+
+If `targetCountries` includes any EU, EEA, or associated territory covered by Meta's EU DSA rules, Peal refuses the proposal unless both `dsaBeneficiary` and `dsaPayor` are set.
+
 ## Watch out for the learning phase
 
 Meta adjusts to a new budget for a while after a big change, and results can swing. Peal warns you when a change is larger than 20%. Several small steps are usually safer than one big one.

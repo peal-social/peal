@@ -1,5 +1,5 @@
 import * as Domain from "@alchemy.run/domain";
-import { AdChangeKind, AdNetwork } from "@peal/shared/Ads";
+import { AdChangeKind, AdNetwork, MetaAdComplianceFields } from "@peal/shared/Ads";
 import { AdAccountId, AdChangeProposalId, WorkspaceId } from "@peal/shared/Ids";
 import * as Schema from "effect/Schema";
 
@@ -23,6 +23,7 @@ export class AdExecutor extends Domain.ExternalSystem("AdExecutor", {
       kind: AdChangeKind,
       /** Set when an earlier run may have made this change already, so the live state may be its own. */
       mayHaveRunBefore: Schema.optionalKey(Schema.Literal(true)),
+      ...MetaAdComplianceFields,
       network: AdNetwork,
       proposalId: AdChangeProposalId,
       proposedDailyBudgetCents: Schema.Int,

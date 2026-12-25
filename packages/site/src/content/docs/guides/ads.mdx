@@ -57,6 +57,8 @@ An editor, an owner, or an agent can propose to:
 - add a negative keyword on Google Ads
 - boost a published post on Meta, with **Boost as Meta Ad** in **Publish**
 
+For Meta campaign and post-boost proposals sent through the API or MCP, you can also include `specialAdCategories`, `targetCountries`, `dsaBeneficiary`, and `dsaPayor`. Proposals targeting EU or EEA countries require both `dsaBeneficiary` and `dsaPayor`. See [Meta Ads](/docs/platforms/meta-ads#special-ad-categories-and-eu-dsa).
+
 Each proposal is a **Change Sheet**. It shows:
 
 - the daily budget now, which Peal reads from the ad network

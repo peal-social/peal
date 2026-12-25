@@ -4,6 +4,9 @@ import {
   AdChangeStatus,
   AdNetwork,
   AdProposalActorKind,
+  hasInvalidMetaSpecialAdCategories,
+  MetaAdComplianceFields,
+  missingMetaEuDsaDisclosure,
   passesMonthlyCeiling,
 } from "@peal/shared/Ads";
 import {
@@ -72,6 +75,10 @@ export class AdCampaignCreationLimitReached extends Domain.Rejection(
   "AdCampaignCreationLimitReached",
   { maxCampaignsCreatedPer24h: Schema.Int },
 ) {}
+/** The proposal omits required Meta EU DSA disclosures or combines invalid Special Ad Categories. */
+export class InvalidAdCompliance extends Domain.Rejection("InvalidAdCompliance", {
+  reason: Schema.NonEmptyString,
+}) {}
 
 const ProposerIdentity = {
   /** The API key or MCP client that sent the proposal. Absent for a signed-in person. */
@@ -87,6 +94,7 @@ export class AdChangeProposed extends Domain.Event("AdChangeProposed", {
   field: Schema.NonEmptyString,
   kind: AdChangeKind,
   linkedPostId: NullablePostId,
+  ...MetaAdComplianceFields,
   network: AdNetwork,
   proposalId: AdChangeProposalId,
   ...ProposerIdentity,
@@ -219,6 +227,7 @@ export class ProposeAdChange extends Domain.Command("ProposeAdChange", {
     field: AdChangeTextInput.check(Schema.isMinLength(1)),
     kind: AdChangeKind,
     linkedPostId: NullablePostId,
+    ...MetaAdComplianceFields,
     network: AdNetwork,
     proposalId: AdChangeProposalId,
     proposedDailyBudgetCents: AdCents,
@@ -228,7 +237,7 @@ export class ProposeAdChange extends Domain.Command("ProposeAdChange", {
     workspaceId: WorkspaceId,
   },
   middleware: [Session],
-  rejects: [Forbidden, ProposalAlreadyExists, WorkspaceListFull],
+  rejects: [Forbidden, ProposalAlreadyExists, WorkspaceListFull, InvalidAdCompliance],
   reply: { proposalId: AdChangeProposalId },
 }) {}
 
@@ -383,6 +392,7 @@ export const AdChangeProposalState = Schema.Union([
     linkedPostId: NullablePostId,
     liveBudget: LiveBudget.pipe(Schema.withDecodingDefaultKey(Effect.succeed(UNREAD_BUDGET))),
     liveVerifiedValue: Schema.NullOr(Schema.String),
+    ...MetaAdComplianceFields,
     network: AdNetwork,
     previousTargetDailyBudgetCents: Schema.optional(AdCents),
     previousValueSnapshot: Schema.NullOr(Schema.String),
@@ -584,6 +594,20 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
 
       if (state._tag !== "Absent") {
         return yield* new ProposalAlreadyExists();
+      }
+
+      if (hasInvalidMetaSpecialAdCategories(cmd)) {
+        return yield* new InvalidAdCompliance({
+          reason:
+            'Meta Special Ad Category "NONE" cannot be combined with other special ad categories.',
+        });
+      }
+
+      if (missingMetaEuDsaDisclosure(cmd)) {
+        return yield* new InvalidAdCompliance({
+          reason:
+            "Meta ads targeting EU/EEA territories require both dsaBeneficiary and dsaPayor under the EU Digital Services Act (DSA).",
+        });
       }
 
       const cmdFields: { readonly [K in keyof ProposeAdChange]: ProposeAdChange[K] } = cmd;
