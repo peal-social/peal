@@ -489,6 +489,14 @@ describe("@peal/site documentation and marketing invariants", () => {
       "utf-8"
     );
 
+    expect(headersFile).toContain("X-Frame-Options: DENY");
+    expect(headersFile).toContain("X-Content-Type-Options: nosniff");
+    expect(headersFile).toContain(
+      "Referrer-Policy: strict-origin-when-cross-origin"
+    );
+    expect(headersFile).toContain(
+      "Permissions-Policy: camera=(), microphone=(), geolocation=(), interest-cohort=()"
+    );
     expect(headersFile).toContain("Content-Type: text/markdown; charset=utf-8");
     expect(headersFile).toContain("X-Robots-Tag: noindex");
 
@@ -570,6 +578,9 @@ describe("@peal/site documentation and marketing invariants", () => {
     expect(
       existsSync(path.join(siteRoot, "dist/legal/terms-of-service/index.html"))
     ).toBe(true);
+    expect(existsSync(path.join(siteRoot, "dist/legal/dpa/index.html"))).toBe(
+      true
+    );
     expect(
       existsSync(path.join(siteRoot, "dist/legal/data-deletion/index.html"))
     ).toBe(true);
@@ -598,6 +609,9 @@ describe("@peal/site documentation and marketing invariants", () => {
     );
     expect(builtRedirects).toContain("/legal-notice /legal/legal-notice/ 301");
     expect(builtRedirects).toContain("/legal-notice/ /legal/legal-notice/ 301");
+    expect(builtRedirects).toContain("/dpa /legal/dpa/ 301");
+    expect(builtRedirects).toContain("/dpa/ /legal/dpa/ 301");
+    expect(existsSync(path.join(siteRoot, "dist/dpa/index.html"))).toBe(false);
     expect(existsSync(path.join(siteRoot, "dist/privacy/index.html"))).toBe(
       false
     );
@@ -731,6 +745,7 @@ describe("@peal/site documentation and marketing invariants", () => {
       "dist/docs/platforms/index.html",
       "dist/docs/sdk-and-api/index.html",
       "dist/legal/cookie-policy/index.html",
+      "dist/legal/dpa/index.html",
     ]) {
       const html = readFileSync(path.join(siteRoot, relHtml), "utf-8");
       const tables = html.match(/<table\b/gu)?.length ?? 0;

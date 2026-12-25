@@ -185,6 +185,12 @@ export const legalHubItems: readonly LegalHubItem[] = [
     title: "Terms of service",
   },
   {
+    href: "/legal/dpa",
+    icon: "scrollText",
+    meta: "GDPR Article 28 processor terms",
+    title: "Data processing agreement",
+  },
+  {
     href: "/legal/data-deletion",
     icon: "shield",
     meta: "Remove your account and platform data",

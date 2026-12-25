@@ -76,6 +76,11 @@ const createCompleteDistFixture = (root: string): void => {
   );
   writeFile(
     root,
+    "legal/dpa/index.html",
+    htmlPage("Data Processing Agreement", "/legal/dpa")
+  );
+  writeFile(
+    root,
     "legal/data-deletion/index.html",
     htmlPage("User Data Deletion Instructions", "/legal/data-deletion")
   );
@@ -236,6 +241,8 @@ describe("smoke-test-site", () => {
     );
 
     for (const route of [
+      "/",
+      "/legal/dpa",
       "/docs/mcp.md",
       "/blog/introducing-peal.md",
       "/changelog/v2.md",
@@ -249,8 +256,21 @@ describe("smoke-test-site", () => {
         findDuplicatedHeaderValues(route, headers, [
           "content-type",
           "x-robots-tag",
+          "x-frame-options",
+          "x-content-type-options",
+          "referrer-policy",
+          "permissions-policy",
         ])
       ).toStrictEqual([]);
+
+      expect(headers.get("x-frame-options")).toBe("DENY");
+      expect(headers.get("x-content-type-options")).toBe("nosniff");
+      expect(headers.get("referrer-policy")).toBe(
+        "strict-origin-when-cross-origin"
+      );
+      expect(headers.get("permissions-policy")).toBe(
+        "camera=(), microphone=(), geolocation=(), interest-cohort=()"
+      );
 
       if (route.endsWith(".md")) {
         expect(headers.get("x-robots-tag")).toBe("noindex");

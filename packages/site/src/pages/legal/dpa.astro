@@ -1,0 +1,516 @@
+---
+import type { LegalTocItem } from "../../components/blocks/legal-doc-layout.astro";
+import LegalDocLayout from "../../components/blocks/legal-doc-layout.astro";
+import LegalTable from "../../components/blocks/legal-table.astro";
+import OperatorIdentity from "../../components/blocks/operator-identity.astro";
+import { legalEntity } from "../../lib/legal-entity.ts";
+
+const sections: readonly LegalTocItem[] = [
+  { id: "scope", label: "Scope and Application" },
+  { id: "processor", label: "Processor Identity" },
+  { id: "instructions", label: "Documented Instructions" },
+  { id: "confidentiality", label: "Confidentiality" },
+  { id: "security", label: "Security of Processing" },
+  { id: "sub-processors", label: "Sub-Processors" },
+  { id: "assistance", label: "Data Subject Requests & Assistance" },
+  { id: "breach-notification", label: "Personal Data Breaches" },
+  { id: "deletion-and-return", label: "Return and Deletion" },
+  { id: "audits", label: "Audits and Inspections" },
+  { id: "international-transfers", label: "International Transfers" },
+  { id: "governing-law", label: "Precedence & Governing Law" },
+  { id: "annex-1", label: "Annex I: Processing Details" },
+  { id: "annex-2", label: "Annex II: Security Measures" },
+  { id: "annex-3", label: "Annex III: Sub-Processors" },
+];
+---
+
+<LegalDocLayout
+  title="Data Processing Agreement"
+  description="GDPR Article 28 Data Processing Agreement governing Peal Cloud business workspaces, sub-processors, international transfers, and technical and organizational security measures."
+  effectiveDate="December 25, 2026"
+  lastUpdated="December 25, 2026"
+  sections={sections}
+>
+  <h2 id="scope">1. Scope and Application</h2>
+  <p>
+    This Data Processing Agreement (&ldquo;DPA&rdquo;) forms part of the{" "}
+    <a href="/legal/terms-of-service">Terms of Service</a> between{" "}
+    {legalEntity.name} (&ldquo;Peal,&rdquo; &ldquo;Processor,&rdquo;
+    &ldquo;we,&rdquo; or &ldquo;us&rdquo;) and the business, agency, or
+    organization customer (&ldquo;Controller&rdquo; or &ldquo;Customer&rdquo;)
+    that uses a workspace on Peal Cloud (<code>app.peal.social</code> and{" "}
+    <code>api.peal.social</code>). It governs Peal&apos;s processing of personal
+    data uploaded to or generated within the Controller&apos;s workspace
+    (&ldquo;Customer Personal Data&rdquo;) in accordance with Article 28 of
+    Regulation (EU) 2016/679 (&ldquo;GDPR&rdquo;) and French Law No. 78-17 of
+    6 January 1978 as amended.
+  </p>
+  <p>
+    This DPA applies automatically to every business or organization workspace
+    on Peal Cloud, including Pro, Agency, Scale, and Free business workspaces,
+    from the date the workspace is created. Customers who need a countersigned
+    PDF copy for their procurement or compliance files may request one by
+    emailing <a href="mailto:legal@peal.social">legal@peal.social</a>.
+  </p>
+  <p>
+    Peal acts as a processor only for Customer Personal Data processed on Peal
+    Cloud. When you self-host Peal on your own servers under{" "}
+    <code>AGPL-3.0-only</code>, all workspace data stays on your infrastructure
+    and Peal receives none of it. For website visits on{" "}
+    <code>peal.social</code>, account billing records, fraud prevention, and
+    Peal&apos;s own statutory obligations, Peal acts as an independent
+    controller as described in the{" "}
+    <a href="/legal/privacy-policy">Privacy Policy</a>.
+  </p>
+
+  <h2 id="processor">2. Processor Identity</h2>
+  <p>
+    The processor under this DPA is {legalEntity.name}:
+  </p>
+  <OperatorIdentity variant="full" />
+  <p>
+    Data protection inquiries and DPA execution requests:{" "}
+    <a href="mailto:legal@peal.social">legal@peal.social</a> or{" "}
+    <a href={`mailto:${legalEntity.privacyEmail}`}>{legalEntity.privacyEmail}</a>.
+    Security incident reports:{" "}
+    <a href="mailto:security@peal.social">security@peal.social</a>.
+  </p>
+
+  <h2 id="instructions">3. Documented Instructions (Article 28(3)(a))</h2>
+  <p>
+    Peal processes Customer Personal Data solely on documented instructions from
+    the Controller. The Controller&apos;s initial and ongoing instructions
+    consist of the <a href="/legal/terms-of-service">Terms of Service</a>, this
+    DPA, and the actions taken by authorized workspace members, SCIM 2.0
+    directories, API keys, OAuth 2.1 grants, webhooks, and Remote MCP clients
+    within Peal Cloud.
+  </p>
+  <p>
+    If European Union or French law requires Peal to process Customer Personal
+    Data outside the Controller&apos;s instructions, Peal will inform the
+    Controller of that legal requirement before processing, unless the law
+    prohibits such notice on important grounds of public interest. Peal will
+    also inform the Controller promptly if, in Peal&apos;s view, an instruction
+    infringes the GDPR or other applicable Union or Member State data protection
+    law.
+  </p>
+  <p>
+    Peal does not sell Customer Personal Data, does not pool or benchmark
+    connected social or advertising data across independent workspaces, and does
+    not use Customer Personal Data to train or fine-tune artificial intelligence
+    or machine learning models.
+  </p>
+
+  <h2 id="confidentiality">4. Confidentiality (Article 28(3)(b))</h2>
+  <p>
+    Peal ensures that employees, corporate officers, and contractors authorized
+    to process Customer Personal Data have signed binding confidentiality
+    commitments or are bound by an appropriate statutory duty of
+    confidentiality. Access to production systems is restricted to personnel who
+    need it to operate, secure, or support Peal Cloud.
+  </p>
+
+  <h2 id="security">5. Security of Processing (Article 28(3)(c) &amp; Article 32)</h2>
+  <p>
+    Taking into account the state of the art, the costs of implementation, and
+    the nature, scope, context, and purposes of processing, Peal maintains the
+    technical and organizational security measures set out in{" "}
+    <a href="#annex-2">Annex II</a>. Peal may update these measures over time,
+    provided the overall level of protection for Customer Personal Data is not
+    materially reduced.
+  </p>
+  <p>
+    The Controller remains responsible for configuring workspace roles,
+    safeguarding credentials and API keys, enabling two-factor authentication or
+    SAML 2.0 SSO where appropriate, managing access to{" "}
+    <code>/review/:token</code> and <code>/connect/:token</code> links, and
+    deciding what personal data to place in scheduled posts or uploaded media.
+  </p>
+
+  <h2 id="sub-processors">6. Sub-Processors (Article 28(2), 28(3)(d) &amp; 28(4))</h2>
+  <p>
+    The Controller grants Peal general written authorization to engage the
+    sub-processors listed in <a href="#annex-3">Annex III</a> to operate Peal
+    Cloud.
+  </p>
+  <p>
+    Before engaging a new sub-processor or replacing an existing one that
+    processes Customer Personal Data, Peal will notify workspace owners in
+    writing by email and update <a href="#annex-3">Annex III</a> at least 30
+    days in advance. The Controller may object on reasonable data protection
+    grounds within that 30-day period by writing to{" "}
+    <a href="mailto:legal@peal.social">legal@peal.social</a>.
+  </p>
+  <p>
+    If the Controller submits a timely objection, Peal will work in good faith
+    with the Controller to address the concern, for example by offering a
+    configuration option that avoids the new sub-processor. If no reasonable
+    solution is available before the change takes effect, the Controller may
+    terminate the affected Peal Cloud subscription without penalty by written
+    notice to <a href="mailto:legal@peal.social">legal@peal.social</a> and
+    receive a pro-rata refund of any prepaid, unused subscription fees covering
+    the period after termination.
+  </p>
+  <p>
+    Under GDPR Article 28(4), Peal enters into a written agreement with each
+    sub-processor imposing data protection obligations substantially equivalent
+    to those in this DPA. Peal remains fully liable to the Controller for the
+    performance of each sub-processor&apos;s data protection obligations.
+  </p>
+
+  <h2 id="assistance">
+    7. Data Subject Requests &amp; Compliance Assistance (Article 28(3)(e)&ndash;(f))
+  </h2>
+  <p>
+    Taking into account the nature of the processing, Peal provides self-service
+    controls inside Peal Cloud (including member removal, account disconnection,
+    post and media deletion, audit logs, and workspace deletion) and reasonable
+    technical assistance so the Controller can respond to data subject requests
+    under GDPR Articles 15 to 22 (access, rectification, erasure, restriction,
+    data portability, and objection).
+  </p>
+  <p>
+    If a data subject contacts Peal directly regarding Customer Personal Data
+    held in a Controller&apos;s workspace, Peal will promptly direct the data
+    subject to the Controller (or forward the request where the workspace can be
+    identified) and will not answer substantively without the Controller&apos;s
+    prior authorization, unless legally required to do so.
+  </p>
+  <p>
+    Where Peal Cloud processing requires a Data Protection Impact Assessment
+    (GDPR Article 35) or prior consultation with a supervisory authority (GDPR
+    Article 36), Peal will provide reasonable assistance based on the
+    information available to it.
+  </p>
+
+  <h2 id="breach-notification">
+    8. Personal Data Breach Notification (Article 28(3)(f) &amp; Articles 33&ndash;34)
+  </h2>
+  <p>
+    Peal will notify workspace owners without undue delay, and no later than 48
+    hours after becoming aware of a personal data breach affecting Customer
+    Personal Data. This gives the Controller time to assess the incident and,
+    where required, notify the competent supervisory authority (in France, the
+    CNIL) within the 72-hour period set by GDPR Article 33.
+  </p>
+  <p>
+    As information becomes available, the notice will describe the nature of the
+    breach, the categories and approximate number of affected data subjects and
+    records, the Peal contact point (
+    <a href="mailto:security@peal.social">security@peal.social</a>), the likely
+    consequences of the breach, and the measures Peal has taken or proposes to
+    take to contain and mitigate it. Peal will provide follow-up updates as the
+    investigation progresses.
+  </p>
+  <p>
+    Notification of a breach under this section does not constitute an admission
+    of fault or liability by Peal.
+  </p>
+
+  <h2 id="deletion-and-return">
+    9. Return and Deletion of Data (Article 28(3)(g))
+  </h2>
+  <p>
+    At the Controller&apos;s choice prior to workspace termination, the
+    Controller may export workspace posts, schedules, audit trails, and
+    connected records through the Peal interface or API. Upon termination of
+    Peal Cloud services or workspace deletion, Peal queues an erasure job that
+    cancels any active subscription and deletes Customer Personal Data
+    (including OAuth tokens, posts, media files, synced analytics, developer
+    logs, and audit records) from live production systems within 30 days.
+  </p>
+  <p>
+    Automated PostgreSQL backups stored in Cloudflare R2 (<code>weur</code>) are
+    encrypted client-side with <code>age</code> and expire automatically on a
+    5-day lifecycle, with a 4-day immutable object lock. Customer Personal Data
+    present only in those encrypted backup snapshots remains isolated from live
+    processing until automatic expiry. If a disaster-recovery restore is
+    required before expiry, pending workspace deletions are re-applied.
+  </p>
+  <p>
+    Peal retains a single non-personal workspace tombstone identifier so a
+    deleted workspace ID cannot be recreated accidentally. Peal may retain other
+    records only where Union or French law requires retention (such as statutory
+    accounting obligations), strictly for that purpose and duration. Upon
+    written request to{" "}
+    <a href={`mailto:${legalEntity.privacyEmail}`}>{legalEntity.privacyEmail}</a>
+    , Peal will confirm deletion in writing.
+  </p>
+
+  <h2 id="audits">10. Audits and Inspections (Article 28(3)(h))</h2>
+  <p>
+    Peal makes available to the Controller the information reasonably needed to
+    demonstrate compliance with GDPR Article 28, including architecture
+    documentation, current sub-processor disclosures, and written answers to
+    reasonable security questionnaires. Because the Peal application and server
+    source code are publicly available on GitHub under{" "}
+    <code>AGPL-3.0-only</code>, the Controller may inspect the codebase directly
+    at any time.
+  </p>
+  <p>
+    If written documentation and source code review do not resolve a specific
+    compliance concern, or following a confirmed personal data breach or an
+    order from a supervisory authority, the Controller (or an independent,
+    confidentiality-bound auditor who is not a competitor of Peal) may conduct a
+    reasonable inspection once every 12 months. The Controller must give at
+    least 30 days&apos; prior written notice to{" "}
+    <a href="mailto:legal@peal.social">legal@peal.social</a>. Inspections take
+    place during regular business hours in France, are scoped so they do not
+    disrupt Peal Cloud or expose other customers&apos; data, and are conducted
+    at the Controller&apos;s expense unless the audit establishes a material
+    breach of this DPA by Peal.
+  </p>
+
+  <h2 id="international-transfers">
+    11. International Data Transfers (GDPR Chapter V)
+  </h2>
+  <p>
+    Primary Peal Cloud compute and PostgreSQL storage (Scaleway France), R2
+    media and backup storage (Cloudflare EU <code>weur</code>), operational
+    logs (Axiom EU <code>cloud.eu-central-1.aws</code>), and optional in-app
+    product analytics (PostHog EU) are hosted inside the European Economic Area.
+  </p>
+  <p>
+    Where an authorized sub-processor processes Customer Personal Data outside
+    the EEA (for example, Resend for transactional email via United States APIs,
+    or Cloudflare edge network routing), Peal ensures that the transfer is
+    governed by a valid safeguard under GDPR Chapter V: an adequacy decision
+    under Article 45 (including the EU&ndash;U.S. Data Privacy Framework for
+    certified recipients) or the European Commission&apos;s Standard Contractual
+    Clauses (Implementing Decision (EU) 2021/914, Module Three
+    Processor-to-Processor, or Module Two where applicable), supplemented by TLS
+    encryption in transit, credential encryption at rest, and data minimization.
+  </p>
+
+  <h2 id="governing-law">12. Precedence, Liability &amp; Governing Law</h2>
+  <p>
+    If any term of this DPA conflicts with the{" "}
+    <a href="/legal/terms-of-service">Terms of Service</a> on data protection
+    matters, this DPA prevails. Each party&apos;s liability arising out of or
+    related to this DPA is subject to the liability terms of the Terms of
+    Service to the extent permitted by law, without limiting any data
+    subject&apos;s statutory rights under GDPR Article 82.
+  </p>
+  <p>
+    This DPA is governed by French law. Any dispute between Peal and a business
+    Controller that cannot be settled amicably falls within the jurisdiction of
+    the competent courts for Peal&apos;s registered office in France.
+  </p>
+
+  <h2 id="annex-1">Annex I: Details of Processing</h2>
+  <LegalTable columns={["Element", "Description"]}>
+    <tr>
+      <td>Subject matter</td>
+      <td>
+        Provision of the Peal Cloud workspace platform for social media
+        scheduling, paid advertising control plane (Meta Ads, Google Ads, TikTok
+        Ads, X Ads), analytics reporting, client review and account-connection
+        workflows, and enterprise identity integrations (SAML 2.0 SSO, SCIM 2.0,
+        API, webhooks, Remote MCP).
+      </td>
+    </tr>
+    <tr>
+      <td>Duration</td>
+      <td>
+        For the active duration of the Controller&apos;s Peal Cloud workspace,
+        plus up to 30 days for live deletion after workspace termination and up
+        to 5 days for automatic expiry of encrypted backup archives.
+      </td>
+    </tr>
+    <tr>
+      <td>Nature and purpose</td>
+      <td>
+        Hosting, storage, encryption of platform OAuth and webhook credentials,
+        pre-flight validation, scheduled publishing to Controller-authorized
+        networks, read-only reporting and human-approved Ads Change Sheet
+        execution, client review and onboarding link processing, identity
+        provisioning, and security audit logging.
+      </td>
+    </tr>
+    <tr>
+      <td>Categories of data subjects</td>
+      <td>
+        Controller&apos;s employees, workspace owners, editors, viewers, and
+        contractors; external clients and reviewers interacting with{" "}
+        <code>/review/:token</code> or <code>/connect/:token</code> links; and
+        individuals named, tagged, or depicted in posts or media uploaded by the
+        Controller.
+      </td>
+    </tr>
+    <tr>
+      <td>Categories of personal data</td>
+      <td>
+        Identity and workspace account data (names, business email addresses,
+        workspace roles, SAML/SCIM attributes, IP addresses and user-agent
+        strings in session and audit logs); connected social and ad account
+        identifiers and OAuth tokens; draft and scheduled post text, media
+        files, and client review comments; and campaign performance and approval
+        records.
+      </td>
+    </tr>
+    <tr>
+      <td>Special category data (GDPR Art. 9)</td>
+      <td>
+        Peal Cloud is not designed to collect or process special categories of
+        personal data under GDPR Article 9. The Controller must not upload
+        sensitive personal data unless it has a lawful basis and has assessed
+        the security measures in Annex II as suitable.
+      </td>
+    </tr>
+  </LegalTable>
+
+  <h2 id="annex-2">
+    Annex II: Technical and Organizational Security Measures (Article 32)
+  </h2>
+  <ul>
+    <li>
+      <strong>Encryption in transit:</strong> All traffic to{" "}
+      <code>peal.social</code>, <code>app.peal.social</code>, and{" "}
+      <code>api.peal.social</code>, as well as outbound calls to connected
+      social and advertising APIs, is encrypted over TLS.
+    </li>
+    <li>
+      <strong>Encryption of stored credentials:</strong> Connected social and ad
+      account access tokens, refresh tokens, BYO X app secrets, and webhook
+      signing secrets are encrypted with AES-256-GCM (using a fresh random
+      96-bit nonce per secret) before writing to PostgreSQL. The encryption key
+      is derived via SHA-256 from <code>PEAL_ENCRYPTION_KEY</code>, stored
+      outside the database. One deployment key protects all Peal Cloud
+      workspaces; post copy, review comments, and synced analytics are not
+      individually field-encrypted.
+    </li>
+    <li>
+      <strong>Tenant isolation and access control:</strong> Every API, RPC, and
+      Remote MCP call verifies workspace membership, role (owner, editor,
+      viewer), and token scope so one workspace cannot read or modify
+      another&apos;s records. Enterprise workspaces support SAML 2.0 SSO,
+      SCIM 2.0 provisioning, scoped API keys, and two-factor authentication.
+    </li>
+    <li>
+      <strong>Human-session approval gates:</strong> Sensitive operations,
+      including live paid ad mutations, YouTube uploads and scheduled
+      publications, billing changes, member administration, and workspace
+      erasure, enforce a <code>HumanSessionRequired</code> check and are
+      structurally unavailable to API keys and Remote MCP agents.
+    </li>
+    <li>
+      <strong>Encrypted backups and immutability:</strong> Automated PostgreSQL
+      18 backups run every 6 hours, are encrypted client-side with{" "}
+      <code>age</code> using a dedicated backup key separate from all
+      application secrets, and are stored in Cloudflare R2 in the EU (
+      <code>weur</code>) with a 5-day lifecycle expiry and a 4-day immutable
+      object lock. Synced third-party platform analytics are excluded from
+      backups.
+    </li>
+    <li>
+      <strong>Observability and log redaction:</strong> Operational logs,
+      traces, and metrics are stored in Axiom EU (
+      <code>cloud.eu-central-1.aws</code>) for 30 days with automatic secret and
+      exception redaction before ingestion.
+    </li>
+    <li>
+      <strong>Media URLs (Controller notice):</strong> Media files uploaded to
+      Peal Cloud are stored in Cloudflare R2 (<code>weur</code>) and served
+      through <code>media.peal.social</code> so connected social networks can
+      fetch them when publishing. Each file uses an unauthenticated URL
+      containing a random 80-bit capability identifier and bucket listing is
+      disabled, but anyone who obtains the exact URL can fetch the file until it
+      is deleted (and for a short period afterward while edge caches expire).
+      Controllers should treat uploaded media as unauthenticated capability URLs
+      and avoid storing confidential personal data inside media uploads.
+    </li>
+    <li>
+      <strong>HTTP headers and outbound request restrictions:</strong> Live HTTP
+      surfaces send <code>X-Frame-Options: DENY</code>,{" "}
+      <code>X-Content-Type-Options: nosniff</code>,{" "}
+      <code>Referrer-Policy: strict-origin-when-cross-origin</code>, and{" "}
+      <code>Permissions-Policy</code> restrictions; outbound webhook and SAML
+      metadata fetches block loopback, private network, and cloud metadata
+      addresses.
+    </li>
+    <li>
+      <strong>Vulnerability reporting:</strong> Security issues can be reported
+      privately to{" "}
+      <a href="mailto:security@peal.social">security@peal.social</a>.
+    </li>
+  </ul>
+
+  <h2 id="annex-3">Annex III: Authorized Sub-Processors (Peal Cloud)</h2>
+  <p>
+    Peal engages the sub-processors listed below to operate Peal Cloud. Self-hosted
+    deployments do not send data to any of these providers unless configured by
+    the self-hosting operator.
+  </p>
+  <LegalTable columns={["Sub-processor", "Location", "Role", "Transfer safeguard"]}>
+    <tr>
+      <td><strong>Scaleway SAS</strong></td>
+      <td>France (EU, Paris)</td>
+      <td>
+        Primary cloud compute (<code>Start-2-L</code>), Peal Cloud API server,
+        background workers, and PostgreSQL 18 database hosting
+      </td>
+      <td>EEA hosting (no transfer outside EEA)</td>
+    </tr>
+    <tr>
+      <td><strong>Cloudflare, Inc.</strong></td>
+      <td>United States (EU R2 <code>weur</code> storage)</td>
+      <td>
+        DNS, TLS termination, edge routing/CDN, EU R2 media storage (
+        <code>weur</code>), and EU R2 <code>age</code>-encrypted PostgreSQL
+        backups (<code>weur</code>, 5-day retention / 4-day lock)
+      </td>
+      <td>EU R2 jurisdiction; EU SCCs and EU&ndash;U.S. Data Privacy Framework</td>
+    </tr>
+    <tr>
+      <td><strong>Axiom, Inc. (Axiom EU)</strong></td>
+      <td>Germany (EU, <code>cloud.eu-central-1.aws</code>)</td>
+      <td>
+        Operational logs, traces, and metrics with pre-ingestion secret
+        redaction (30-day retention)
+      </td>
+      <td>EU hosting; EU SCCs where applicable</td>
+    </tr>
+    <tr>
+      <td><strong>Resend, Inc.</strong></td>
+      <td>United States</td>
+      <td>
+        Transactional email delivery (authentication emails, workspace
+        invitations, review-batch notifications, reconnect alerts)
+      </td>
+      <td>EU SCCs and EU&ndash;U.S. Data Privacy Framework</td>
+    </tr>
+    <tr>
+      <td><strong>PostHog, Inc. (PostHog EU)</strong></td>
+      <td>Germany (EU, <code>eu.i.posthog.com</code>)</td>
+      <td>
+        Optional in-app product analytics only where a signed-in user opts in
+        (disabled on <code>/review/:token</code>, <code>/connect/:token</code>,
+        and invitation links; all on-screen text and typed input masked, images
+        and videos blocked) plus server-side workspace lifecycle events
+      </td>
+      <td>EU hosting; EU SCCs and EU&ndash;U.S. Data Privacy Framework</td>
+    </tr>
+    <tr>
+      <td><strong>Hetzner Online GmbH</strong></td>
+      <td>Germany (EU)</td>
+      <td>
+        Public operational status page (<code>status.peal.social</code>). Does
+        not receive or process Customer Personal Data or workspace content
+        (listed for infrastructure completeness)
+      </td>
+      <td>EEA hosting (no Customer Personal Data)</td>
+    </tr>
+  </LegalTable>
+  <p>
+    <strong>Independent controllers and connected platforms:</strong> Paid
+    subscriptions are billed through <strong>Stripe</strong> and its affiliate{" "}
+    <strong>Sold through Link, LLC</strong> as merchant of record and
+    independent controller for payment processing, sales tax and VAT, invoicing,
+    receipts, refunds, and disputes under Link&apos;s own privacy policy; they
+    do not process customer workspace content on Peal&apos;s behalf. External
+    social and advertising platforms that the Controller connects to Peal
+    (LinkedIn, X, Meta / Facebook / Instagram / Threads, TikTok, YouTube /
+    Google, and Bluesky) process data under the Controller&apos;s own agreements
+    with those platforms, not as Peal sub-processors.
+  </p>
+</LegalDocLayout>

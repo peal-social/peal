@@ -847,8 +847,8 @@ export const buildStatusConfig = (
 
 /**
  * Builds the Caddyfile fronting `peal-uptime-status` on TCP port 443 via TLS-ALPN
- * (keeping port 80 closed, locking dark theme cookie, serving Peal's SVG mark, and
- * allowing read-only status API CORS from `peal.social` and `staging.peal.social`).
+ * (keeping port 80 closed, serving Peal's SVG mark, and allowing read-only status API
+ * CORS from `peal.social` and `staging.peal.social`).
  */
 export const buildUptimeCaddyfile =
   (): string => `# Peal V2 Uptime Caddy (packages/stacks/src/uptime.stack.ts)
@@ -909,7 +909,6 @@ ${UPTIME_STATUS_HOST} {
 
 	@read method GET HEAD
 	handle @read {
-		header Set-Cookie "theme=dark; Path=/; Max-Age=31536000; SameSite=Strict; Secure"
 		reverse_proxy status:8080
 	}
 

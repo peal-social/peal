@@ -1668,7 +1668,8 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
     const caddy = buildUptimeCaddyfile();
     assert.isTrue(caddy.includes("protocols tls1.3"));
     assert.isTrue(caddy.includes("disable_http_challenge"));
-    assert.isTrue(caddy.includes("theme=dark"));
+    assert.isFalse(caddy.includes("Set-Cookie"));
+    assert.isFalse(caddy.includes("theme=dark"));
     assert.isTrue(caddy.includes("Strict-Transport-Security"));
     assert.isTrue(caddy.includes('X-Content-Type-Options "nosniff"'));
     assert.isTrue(caddy.includes('Referrer-Policy "strict-origin-when-cross-origin"'));
