@@ -45,7 +45,7 @@ import { Mailer } from "../mail/Mailer.ts";
 import { MediaLibraryLive } from "../media/MediaLibraryLive.ts";
 import { StoredMediaLive } from "../media/StoredMediaLive.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
-import { AfterCommit } from "../runtime/CommandGuard.ts";
+import { AfterCommit, WebhookSecretEncryptionKey } from "../runtime/CommandGuard.ts";
 import { isApiScope, timingSafeEqualString } from "../shared/ServerHelpers.ts";
 import type {
   ApiKeyRecord,
@@ -698,6 +698,7 @@ export const SessionLive: Layer.Layer<
         }
 
         return yield* Effect.provideService(effect, CurrentActor, actor).pipe(
+          Effect.provideService(WebhookSecretEncryptionKey, config?.encryptionKey),
           Effect.provideService(AfterCommit, (receipt) =>
             runSessionDomainSync({
               actor,

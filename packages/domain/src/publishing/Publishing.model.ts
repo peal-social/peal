@@ -30,7 +30,11 @@ import {
   TargetOutcomeStatus,
 } from "./Post.command.ts";
 import { PublishDispatcher } from "./PublishDispatcher.external.ts";
-import { Queue, WebhookEndpoint } from "./QueueAndWebhooks.aggregate.ts";
+import {
+  Queue,
+  ScrubWebhookEndpointSecret,
+  WebhookEndpoint,
+} from "./QueueAndWebhooks.aggregate.ts";
 import { fitWorkspacePosts } from "./WorkspacePostsLimit.ts";
 import { WorkspaceQueueSlots, WorkspaceQueueSlotsLive } from "./WorkspaceQueueSlots.view.ts";
 import { WorkspaceWebhooks, WorkspaceWebhooksLive } from "./WorkspaceWebhooks.view.ts";
@@ -475,6 +479,7 @@ export const WorkspacePostsLive = WorkspacePosts.toLayer(
 export class Publishing extends Domain.Model("Publishing", {
   aggregates: [MediaAsset, Post, Queue, WebhookEndpoint],
   policies: [PublishNotifications, MediaWebhooks],
+  rewrites: [ScrubWebhookEndpointSecret],
   views: [WorkspacePosts, WorkspaceQueueSlots, WorkspaceWebhooks],
 }) {}
 

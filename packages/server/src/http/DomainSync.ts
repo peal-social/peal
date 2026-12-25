@@ -952,7 +952,33 @@ const syncCommandCore = (input: {
         }),
       );
 
-    const syncWebhookEndpoint = (endpointId: WebhookEndpointId) =>
+    const syncRevokedWebhookEndpoint = (endpointId: WebhookEndpointId) =>
+      withStore((store) =>
+        Effect.gen(function* () {
+          const state = yield* committed.webhookEndpoint(endpointId);
+          if (state._tag !== "Revoked") {
+            return;
+          }
+
+          yield* follow(
+            store,
+            {
+              allowSameVersion: true,
+              key: `WebhookEndpoint/${endpointId}`,
+              version,
+              workspaceId: state.workspaceId,
+            },
+            store
+              .revokeWebhookEndpoint(state.workspaceId, endpointId)
+              .pipe(step("revokeWebhookEndpoint")),
+          );
+        }),
+      );
+
+    const syncRegisteredWebhookEndpoint = (
+      endpointId: WebhookEndpointId,
+      plaintextSecret: Redacted.Redacted<string>,
+    ) =>
       withStore((store) =>
         Effect.gen(function* () {
           const state = yield* committed.webhookEndpoint(endpointId);
@@ -980,7 +1006,7 @@ const syncCommandCore = (input: {
 
           const secretCiphertext = yield* encryptSecret(
             Redacted.value(config.encryptionKey),
-            Redacted.value(state.secret),
+            Redacted.value(plaintextSecret),
           ).pipe(step("encryptSecret"));
           yield* follow(
             store,
@@ -1265,15 +1291,15 @@ const syncCommandCore = (input: {
       [
         "RegisterWebhookEndpoint",
         () =>
-          Effect.flatMap(decoded(RegisterWebhookEndpointSchemas), ({ endpointId }) =>
-            syncWebhookEndpoint(endpointId),
+          Effect.flatMap(decoded(RegisterWebhookEndpointSchemas), ({ endpointId, secret }) =>
+            syncRegisteredWebhookEndpoint(endpointId, secret),
           ),
       ],
       [
         "RevokeWebhookEndpoint",
         () =>
           Effect.flatMap(decoded(RevokeWebhookEndpointSchemas), ({ endpointId }) =>
-            syncWebhookEndpoint(endpointId),
+            syncRevokedWebhookEndpoint(endpointId),
           ),
       ],
       [

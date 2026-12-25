@@ -22,7 +22,9 @@ import {
   PostOptionNotSent,
   PostState,
   PostStatus,
+  REDACTED_WEBHOOK_SECRET_PREFIX,
   RecordReviewDecision,
+  RegisterWebhookEndpoint,
   requireInteractiveHumanOwner,
   requireReviewAccess,
   requireWorkspaceAccess,
@@ -42,8 +44,11 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import { ServerConfig } from "../config/ServerConfig.ts";
 import { sha256Hex } from "../db/OperationalStore.ts";
+import { compositeKey } from "../shared/CompositeKey.ts";
 import { UnsentOptions } from "./UnsentOptions.ts";
 import type { ReadView } from "./WorkspaceLists.ts";
 import { requireRoomInList } from "./WorkspaceLists.ts";
@@ -69,7 +74,71 @@ const isRecordReviewDecision = Schema.is(RecordReviewDecision);
 const isReviewBatchState = Schema.is(ReviewBatchState);
 const isCreatePost = Schema.is(CreatePost);
 const isUpdatePost = Schema.is(UpdatePost);
+const isRegisterWebhookEndpoint = Schema.is(RegisterWebhookEndpoint);
 const isPostState = Schema.is(PostState);
+const utf8Encoder = new TextEncoder();
+
+/**
+ * Encryption key supplied by `SessionLive` so `CommandGuard` computes a keyed one-way digest
+ * for `RegisterWebhookEndpoint` before writing anything to domain storage.
+ */
+export const WebhookSecretEncryptionKey = Context.Reference<Redacted.Redacted<string> | undefined>(
+  "Peal/WebhookSecretEncryptionKey",
+  { defaultValue: () => undefined },
+);
+
+const hmacSha256Hex = (masterSecret: string, message: string): Effect.Effect<string> =>
+  Effect.promise(async () => {
+    const key = await globalThis.crypto.subtle.importKey(
+      "raw",
+      utf8Encoder.encode(masterSecret),
+      { hash: "SHA-256", name: "HMAC" },
+      false,
+      ["sign"],
+    );
+    const mac = await globalThis.crypto.subtle.sign("HMAC", key, utf8Encoder.encode(message));
+
+    return Array.from(new Uint8Array(mac), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  });
+
+/**
+ * Replaces a webhook endpoint's plaintext signing secret with a deterministic keyed digest before
+ * the command enters domain storage (`alchemy_domain_objects`). `DomainSync` encrypts the original
+ * plaintext secret with AES-256-GCM into `peal_webhook_endpoints.secret_ciphertext`.
+ */
+const redactWebhookRegistration = (command: Command): Effect.Effect<Command> => {
+  if (!isRegisterWebhookEndpoint(command)) {
+    return Effect.succeed(command);
+  }
+
+  return Effect.gen(function* () {
+    const boundKey = yield* WebhookSecretEncryptionKey;
+    const maybeConfig = yield* Effect.serviceOption(ServerConfig);
+    let masterSecret: string | null = null;
+    if (boundKey !== undefined) {
+      masterSecret = Redacted.value(boundKey);
+    } else if (Option.isSome(maybeConfig)) {
+      masterSecret = Redacted.value(maybeConfig.value.encryptionKey);
+    }
+    const message = compositeKey(
+      command.workspaceId,
+      command.endpointId,
+      Redacted.value(command.secret),
+    );
+    const digest =
+      masterSecret !== null
+        ? yield* hmacSha256Hex(masterSecret, message)
+        : yield* sha256Hex(message);
+
+    return new RegisterWebhookEndpoint({
+      endpointId: command.endpointId,
+      events: command.events,
+      secret: Redacted.make(`${REDACTED_WEBHOOK_SECRET_PREFIX}${digest}`),
+      url: command.url,
+      workspaceId: command.workspaceId,
+    });
+  });
+};
 const isStoredPostList = Schema.is(
   Schema.Struct({ posts: Schema.Record(Schema.String, Schema.Struct({ status: PostStatus })) }),
 );
@@ -391,7 +460,10 @@ const guardClient = (
   send: (command, options) =>
     requirePublishablePost(unsentByPlatform, readView, client, command).pipe(
       Effect.andThen(requireRoomInList(readView, command)),
-      Effect.andThen(sendGuarded(readReviewBatch, client, command, options)),
+      Effect.andThen(redactWebhookRegistration(command)),
+      Effect.flatMap((guardedCommand) =>
+        sendGuarded(readReviewBatch, client, guardedCommand, options),
+      ),
       Effect.tap((receipt) => Effect.flatMap(AfterCommit, (afterCommit) => afterCommit(receipt))),
     ),
 });

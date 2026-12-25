@@ -67,6 +67,7 @@ export * from "./telemetry/PostHogService.ts";
 export * from "./workers/DomainAnalyticsRetention.ts";
 export * from "./workers/DomainPaidRetention.ts";
 export * from "./workers/DomainSocialRetention.ts";
+export * from "./workers/DomainWebhookRetention.ts";
 export * from "./workers/ErasureWorker.ts";
 export * from "./workers/LiveVerificationWorker.ts";
 export * from "./workers/MetricsSyncWorker.ts";

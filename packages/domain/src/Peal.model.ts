@@ -47,7 +47,11 @@ import {
   PublishNotifications,
   WorkspacePosts,
 } from "./publishing/Publishing.model.ts";
-import { Queue, WebhookEndpoint } from "./publishing/QueueAndWebhooks.aggregate.ts";
+import {
+  Queue,
+  ScrubWebhookEndpointSecret,
+  WebhookEndpoint,
+} from "./publishing/QueueAndWebhooks.aggregate.ts";
 import { WorkspaceQueueSlots } from "./publishing/WorkspaceQueueSlots.view.ts";
 import { WorkspaceWebhooks } from "./publishing/WorkspaceWebhooks.view.ts";
 import {
@@ -102,6 +106,7 @@ export class Peal extends Domain.Model("Peal", {
     PurgeAdCampaignSnapshot,
     ScrubDisconnectedAdAccount,
     ScrubDisconnectedSocialAccount,
+    ScrubWebhookEndpointSecret,
   ],
   views: [
     WorkspaceMembers,

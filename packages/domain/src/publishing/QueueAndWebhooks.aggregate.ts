@@ -4,6 +4,7 @@ import { TimeZone } from "@peal/shared/TimeZone";
 import { LocalTime } from "@peal/shared/WallClock";
 import { SubscribableEventType } from "@peal/shared/WebhookEvents";
 import * as Effect from "effect/Effect";
+import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { requireHumanOwner, requireWorkspaceAccess } from "../shared/Authorization.ts";
 import { Forbidden, HumanSessionRequired } from "../shared/Rejections.ts";
@@ -249,4 +250,37 @@ export class WebhookEndpoint extends Domain.Aggregate("WebhookEndpoint", {
     RevokedWebhookStaysRevoked: ({ after, before }) =>
       before._tag !== "Revoked" || after._tag === "Revoked",
   },
+}) {}
+
+/** Prefix stored in domain events instead of plaintext webhook signing secrets. */
+export const REDACTED_WEBHOOK_SECRET_PREFIX = "redacted:";
+
+/** Placeholder written by `ScrubWebhookEndpointSecret` when scrubbing legacy plaintext secrets. */
+export const LEGACY_REDACTED_WEBHOOK_SECRET = `${REDACTED_WEBHOOK_SECRET_PREFIX}legacy`;
+
+const redactedWebhookSecretPattern = /^redacted:(?:legacy|[0-9a-f]{64})$/u;
+
+/** Whether a domain-stored webhook secret is already an opaque redacted placeholder. */
+export const isRedactedWebhookSecret = (value: string): boolean =>
+  redactedWebhookSecretPattern.test(value);
+
+/**
+ * Replaces any legacy plaintext webhook signing secret stored in `WebhookEndpointRegistered`
+ * events (and derived `WorkspaceWebhooks` input logs) with an opaque redacted placeholder.
+ * Active signing secrets are stored encrypted with AES-256-GCM in `peal_webhook_endpoints`.
+ */
+export class ScrubWebhookEndpointSecret extends Domain.Rewrite("ScrubWebhookEndpointSecret", {
+  events: {
+    WebhookEndpointRegistered: (event) =>
+      isRedactedWebhookSecret(Redacted.value(event.secret))
+        ? event
+        : new WebhookEndpointRegistered({
+            endpointId: event.endpointId,
+            events: event.events,
+            secret: Redacted.make(LEGACY_REDACTED_WEBHOOK_SECRET),
+            url: event.url,
+            workspaceId: event.workspaceId,
+          }),
+  },
+  of: WebhookEndpoint,
 }) {}

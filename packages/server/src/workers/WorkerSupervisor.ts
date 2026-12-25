@@ -32,6 +32,7 @@ import { runAccountLimitsOnce } from "./AccountLimitsWorker.ts";
 import { pruneDomainOrganicMetricsOnce } from "./DomainAnalyticsRetention.ts";
 import { pruneDomainPaidDataOnce } from "./DomainPaidRetention.ts";
 import { pruneDomainSocialDataOnce } from "./DomainSocialRetention.ts";
+import { scrubLegacyWebhookSecretsOnce } from "./DomainWebhookRetention.ts";
 import { resumeLostErasures, runErasureOnce, runUserCleanupOnce } from "./ErasureWorker.ts";
 import { removeHiddenLoginsOnce } from "./HiddenLogins.ts";
 import { runLiveVerificationOnce } from "./LiveVerificationWorker.ts";
@@ -217,6 +218,7 @@ export interface ScheduledJobRetentionSummary {
   readonly domainPaidCampaignsPurged: number;
   readonly idempotencyKeysPruned: number;
   readonly leftoverAdTokensDeleted: number;
+  readonly legacyWebhookSecretsScrubbed: number;
   readonly lostErasuresResumed: number;
   readonly mediaDeletionsResumed: number;
   readonly oauthStatesPruned: number;
@@ -407,6 +409,7 @@ export const runScheduledJobRetentionOnce = (
     const domainOrganicRetention = yield* pruneDomainOrganicMetricsOnce(nowMs);
     const domainOrganicMetricsForgotten = domainOrganicRetention.forgotten;
     const domainOrganicEventsTrimmed = domainOrganicRetention.eventsTrimmed;
+    const legacyWebhookSecretsScrubbed = yield* scrubLegacyWebhookSecretsOnce();
 
     const domainSocialRetention = yield* pruneDomainSocialDataOnce;
     const disconnectedSocialAccountsScrubbed =
@@ -430,6 +433,7 @@ export const runScheduledJobRetentionOnce = (
       domainPaidCampaignsPurged,
       idempotencyKeysPruned,
       leftoverAdTokensDeleted,
+      legacyWebhookSecretsScrubbed,
       lostErasuresResumed,
       mediaDeletionsResumed,
       oauthStatesPruned,
@@ -792,6 +796,7 @@ export const makePealWorkersLive = (
               domainPaidCampaignsPurged: summary.domainPaidCampaignsPurged,
               idempotencyKeysPruned: summary.idempotencyKeysPruned,
               leftoverAdTokensDeleted: summary.leftoverAdTokensDeleted,
+              legacyWebhookSecretsScrubbed: summary.legacyWebhookSecretsScrubbed,
               lostErasuresResumed: summary.lostErasuresResumed,
               mediaDeletionsResumed: summary.mediaDeletionsResumed,
               oauthStatesPruned: summary.oauthStatesPruned,
@@ -817,6 +822,7 @@ export const makePealWorkersLive = (
               summary.disconnectedAdAccountsScrubbed +
               summary.disconnectedSocialAccountsScrubbed +
               summary.leftoverAdTokensDeleted +
+              summary.legacyWebhookSecretsScrubbed +
               summary.lostErasuresResumed +
               summary.mediaDeletionsResumed,
             retried: 0,
