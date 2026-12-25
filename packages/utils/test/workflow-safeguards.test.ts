@@ -833,31 +833,32 @@ describe("container image", () => {
   });
 });
 
+const CI_AGGREGATOR_JOBS = [
+  "dependency-review",
+  "docker-build",
+  "fallow-audit",
+  "mutate-diff",
+  "postgres-persistence",
+  "prove",
+  "tear-browser",
+  "unit-and-tear",
+  "verify",
+  "workflows",
+] as const;
+
+const makeNeedsJson = (
+  overrides: Readonly<Record<string, string>> = {}
+): string => {
+  const entries = CI_AGGREGATOR_JOBS.map((job) => [
+    job,
+    { result: overrides[job] ?? "success" },
+  ]);
+
+  return JSON.stringify(Object.fromEntries(entries));
+};
+
 describe("CI aggregator fail-closed main push gating", () => {
   const script = scriptOf("ci.yml", "ci", "Verify all CI jobs passed");
-
-  const makeNeedsJson = (
-    overrides: Readonly<Record<string, string>> = {}
-  ): string => {
-    const base: Record<string, { result: string }> = {
-      "dependency-review": { result: "success" },
-      "docker-build": { result: "success" },
-      "fallow-audit": { result: "success" },
-      "mutate-diff": { result: "success" },
-      "postgres-persistence": { result: "success" },
-      prove: { result: "success" },
-      "tear-browser": { result: "success" },
-      "unit-and-tear": { result: "success" },
-      verify: { result: "success" },
-      workflows: { result: "success" },
-    };
-
-    for (const [key, result] of Object.entries(overrides)) {
-      base[key] = { result };
-    }
-
-    return JSON.stringify(base);
-  };
 
   const evaluateAggregator = (
     eventName: string,
