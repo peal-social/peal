@@ -37,10 +37,17 @@ Links and hashtags become clickable automatically. You don't need to add any mar
 
 ## Options
 
-| Option         | What it does                                                                  |
-| -------------- | ----------------------------------------------------------------------------- |
-| `languages`    | Up to three language codes for the post, such as `en`                         |
-| `contentLabel` | Self-applied content warning (`sexual`, `nudity`, `porn`, or `graphic-media`) |
+| Option           | What it does                                                                          |
+| ---------------- | ------------------------------------------------------------------------------------- |
+| `languages`      | Up to three language codes for the post, such as `en`                                 |
+| `contentLabel`   | Self-applied content warning (`sexual`, `nudity`, `porn`, or `graphic-media`)         |
+| `replies`        | Who can reply to the thread: `everyone` (default), `nobody`, or `limited`             |
+| `replyFollowers` | With `limited`: people who follow you                                                 |
+| `replyFollowing` | With `limited`: people you follow                                                     |
+| `replyMentioned` | With `limited`: people the first post mentions by handle, such as `@name.example.com` |
+| `disableQuotes`  | Stops people from quoting the post, and every other post of its thread                |
+
+`limited` needs at least one of the three groups. Peal publishes these limits together with the post, so it is never open to everyone in between.
 
 ## Good to know
 

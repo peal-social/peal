@@ -350,7 +350,7 @@ export type UnsentTargetOptions = {
  * it. `target-options-coverage.test.ts` in `@peal/server` keeps this list and the adapters in step.
  */
 export const unsentTargetOptions: UnsentTargetOptions = {
-  bluesky: ["disableQuotes", "replies", "replyFollowers", "replyFollowing", "replyMentioned"],
+  bluesky: [],
   facebook: [],
   instagram: [],
   linkedin: ["linkDescription", "linkTitle", "linkUrl", "mentions"],

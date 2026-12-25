@@ -5,6 +5,7 @@ import { CalendarDay } from "./CalendarDay.ts";
 import type { MediaType, SocialPlatform } from "./Platforms.ts";
 import { mediaKindOf } from "./Platforms.ts";
 import type {
+  BlueskyOptions,
   InstagramOptions,
   TargetOptions,
   ThreadsOptions,
@@ -1023,6 +1024,11 @@ const trimTrailingUrlPunct = (raw: string): string => {
   return end === raw.length ? raw : raw.slice(0, end);
 };
 
+/** The handles a text mentions, in lower case and once each. */
+export const blueskyHandlesIn = (text: string): readonly string[] => [
+  ...new Set([...text.matchAll(BSKY_MENTION_RE)].flatMap((match) => match[1]?.toLowerCase() ?? [])),
+];
+
 const appendFacetMatches = (
   text: string,
   pattern: RegExp,
@@ -1289,10 +1295,54 @@ const validateThreadsOptions = (
   ];
 };
 
+const replyGroups = ["replyFollowers", "replyFollowing", "replyMentioned"] as const;
+
+const validateBlueskyOptions = (
+  options: BlueskyOptions,
+  { text }: PostShape,
+): readonly TargetOptionIssue[] => {
+  const groups = replyGroups.filter((name) => options[name] === true);
+
+  if (options.replies === "limited") {
+    if (
+      options.replyMentioned === true &&
+      text !== undefined &&
+      blueskyHandlesIn(text).length === 0
+    ) {
+      return [
+        {
+          code: "bluesky_reply_mentioned_needs_a_handle",
+          message:
+            "Bluesky replyMentioned lets the people in the first post reply, so mention one by handle, such as @name.example.com.",
+        },
+      ];
+    }
+
+    return groups.length === 0
+      ? [
+          {
+            code: "bluesky_limited_replies_need_a_group",
+            message: `Bluesky replies="limited" needs at least one of ${replyGroups.join(", ")}.`,
+          },
+        ]
+      : [];
+  }
+
+  return groups.length > 0
+    ? [
+        {
+          code: "bluesky_reply_group_needs_limited_replies",
+          message: `Bluesky ${groups.join(", ")} works with replies="limited" only.`,
+        },
+      ]
+    : [];
+};
+
 /** What is known of the post an option goes with. A caller leaves out what it doesn't know. */
 export interface PostShape {
   readonly mediaTypes?: readonly string[] | undefined;
   readonly partCount?: number | undefined;
+  readonly text?: string | undefined;
 }
 
 /** Settings of one account that its network can't take together, or not with this post. */
@@ -1300,6 +1350,9 @@ export const validateTargetOptions = (
   options: TargetOptions | undefined,
   post: PostShape = {},
 ): readonly TargetOptionIssue[] => {
+  if (options?.platform === "bluesky") {
+    return validateBlueskyOptions(options, post);
+  }
   if (options?.platform === "instagram") {
     return validateInstagramOptions(options, post.mediaTypes);
   }

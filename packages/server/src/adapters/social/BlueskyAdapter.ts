@@ -1,20 +1,28 @@
-import { createRecord, getRecord, uploadBlob } from "@distilled.cloud/bluesky/atproto-repo";
+import { resolveHandle } from "@distilled.cloud/bluesky/atproto-identity";
+import {
+  applyWrites,
+  createRecord,
+  getRecord,
+  uploadBlob,
+} from "@distilled.cloud/bluesky/atproto-repo";
 import { getAuthorFeed } from "@distilled.cloud/bluesky/bsky-feed";
 import { getJobStatus, uploadVideo } from "@distilled.cloud/bluesky/bsky-video";
 import * as BlueskyCredentials from "@distilled.cloud/bluesky/Credentials";
 import * as BlueskyRetry from "@distilled.cloud/bluesky/Retry";
-import { extractBlueskyFacets } from "@peal/shared/PostText";
+import { blueskyHandlesIn, extractBlueskyFacets } from "@peal/shared/PostText";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import type * as HttpClient from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
+import * as Random from "effect/Random";
 import type * as Redacted from "effect/Redacted";
 import { fetchMediaBytes } from "./MediaFetch.ts";
 import type { PollStepResult, PublishPostInput, SocialPlatformAdapter } from "./SocialAdapter.ts";
 import {
   SocialAdapterError,
   pollUntilReady,
+  requireValidOptions,
   runDistilled,
   runPrePublishDistilled,
 } from "./SocialAdapter.ts";
@@ -117,6 +125,197 @@ const buildBlueskySelfLabelsField = (targetOptions: PublishPostInput["targetOpti
   };
 };
 
+/** How long the lookup of everyone a thread mentions may take. */
+const MENTIONS_BUDGET = "20 seconds";
+
+/**
+ * Finds the accounts behind the handles of a post, so its mentions link to them and tell them. A
+ * handle nobody has stays plain text. So does one the server can't look up right now, unless the
+ * people mentioned are the ones who may reply: then the post waits.
+ */
+const resolveMentions = (input: {
+  readonly creds: ReturnType<typeof makeBlueskySessionLayer>;
+  readonly httpClient: HttpClient.HttpClient;
+  readonly isNeeded: boolean;
+  readonly texts: readonly string[];
+}): Effect.Effect<Readonly<Record<string, string>>, SocialAdapterError> => {
+  const { creds, httpClient, isNeeded, texts } = input;
+
+  return Effect.forEach(
+    blueskyHandlesIn(texts.join("\n")),
+    (handle) =>
+      runPrePublishDistilled(
+        "bluesky",
+        creds,
+        httpClient,
+        resolveHandle({ handle }).pipe(BlueskyRetry.none),
+      ).pipe(
+        Effect.map(({ did }) => [[handle, did]] as const),
+        Effect.catchIf(
+          (err) => err.kind === "content_rejected" || !isNeeded,
+          () => Effect.succeed([]),
+        ),
+      ),
+    { concurrency: 4 },
+  ).pipe(
+    Effect.map((found) => Object.fromEntries(found.flat())),
+    Effect.timeoutOrElse({
+      duration: MENTIONS_BUDGET,
+      orElse: () =>
+        isNeeded
+          ? Effect.fail(
+              new SocialAdapterError({
+                kind: "pre_publish_error",
+                platform: "bluesky",
+                reason: "The Bluesky server was too slow to look up the people this post mentions",
+              }),
+            )
+          : Effect.succeed({}),
+    }),
+  );
+};
+
+/** Everyone a thread mentions, once it is sure that the people who may reply are among them. */
+const mentionsOf = (
+  { targetOptions, text, threadParts = [] }: PublishPostInput,
+  creds: ReturnType<typeof makeBlueskySessionLayer>,
+  httpClient: HttpClient.HttpClient,
+) =>
+  Effect.gen(function* () {
+    const isNeeded =
+      targetOptions.platform === "bluesky" &&
+      targetOptions.replies === "limited" &&
+      targetOptions.replyMentioned === true;
+    const mentions = yield* resolveMentions({
+      creds,
+      httpClient,
+      isNeeded,
+      texts: [text, ...threadParts],
+    });
+    if (isNeeded && !blueskyHandlesIn(text).some((handle) => handle in mentions)) {
+      return yield* new SocialAdapterError({
+        kind: "content_rejected",
+        platform: "bluesky",
+        reason: "Only people this post mentions may reply, and Bluesky knows none of their handles",
+      });
+    }
+
+    return mentions;
+  });
+
+const THREADGATE = "app.bsky.feed.threadgate";
+const POSTGATE = "app.bsky.feed.postgate";
+const TID_DIGITS = "234567abcdefghijklmnopqrstuvwxyz";
+
+/** Who may reply, as Bluesky's own rules. An empty list is nobody, and no list is everyone. */
+const replyRulesOf = (targetOptions: PublishPostInput["targetOptions"]) => {
+  if (
+    targetOptions.platform !== "bluesky" ||
+    (targetOptions.replies ?? "everyone") === "everyone"
+  ) {
+    return undefined;
+  }
+  if (targetOptions.replies === "nobody") {
+    return [];
+  }
+
+  return [
+    ...(targetOptions.replyFollowers === true ? [{ $type: `${THREADGATE}#followerRule` }] : []),
+    ...(targetOptions.replyFollowing === true ? [{ $type: `${THREADGATE}#followingRule` }] : []),
+    ...(targetOptions.replyMentioned === true ? [{ $type: `${THREADGATE}#mentionRule` }] : []),
+  ];
+};
+
+/** A record key in the protocol's own format: the time in microseconds and a random clock id. */
+const makeRecordKey = Effect.gen(function* () {
+  const nowMs = yield* Clock.currentTimeMillis;
+  const clockId = yield* Random.nextIntBetween(0, 1024);
+  let rest = BigInt(nowMs) * 1000n * 1024n + BigInt(clockId);
+  let key = "";
+  for (let digit = 0; digit < 13; digit += 1) {
+    key = `${TID_DIGITS[Number(rest % 32n)] ?? ""}${key}`;
+    rest /= 32n;
+  }
+
+  return key;
+});
+
+/** A post, or a record that limits one. */
+interface PostRecord {
+  readonly $type: string;
+  readonly allow?: ReadonlyArray<{ readonly $type: string }>;
+  readonly createdAt: string;
+  readonly embeddingRules?: ReadonlyArray<{ readonly $type: string }>;
+  readonly post?: string;
+}
+
+/**
+ * Creates one post, together with the records that limit who may reply to it or quote it. They go
+ * in one write, so the post is never out without its limits: the server takes all of it or nothing.
+ */
+const createPost = (input: {
+  readonly creds: ReturnType<typeof makeBlueskySessionLayer>;
+  readonly did: string;
+  readonly disableQuotes: boolean;
+  readonly httpClient: HttpClient.HttpClient;
+  readonly record: PostRecord;
+  readonly replyRules: ReturnType<typeof replyRulesOf>;
+}): Effect.Effect<CreatedPost, SocialAdapterError> =>
+  Effect.gen(function* () {
+    const { creds, did, disableQuotes, httpClient, record, replyRules } = input;
+    if (replyRules === undefined && !disableQuotes) {
+      const reply = yield* runDistilled(
+        "bluesky",
+        creds,
+        httpClient,
+        createRecord({ collection: POST_COLLECTION, record, repo: did }).pipe(BlueskyRetry.none),
+      );
+
+      return yield* readCreatedPost(reply, did);
+    }
+
+    const rkey = yield* makeRecordKey;
+    const create = (value: PostRecord) => ({
+      $type: "com.atproto.repo.applyWrites#create" as const,
+      collection: value.$type,
+      rkey,
+      value,
+    });
+    const limits = {
+      createdAt: record.createdAt,
+      post: `at://${did}/${POST_COLLECTION}/${rkey}`,
+    };
+    const { results } = yield* runDistilled(
+      "bluesky",
+      creds,
+      httpClient,
+      applyWrites({
+        repo: did,
+        writes: [
+          create(record),
+          ...(replyRules !== undefined
+            ? [create({ $type: THREADGATE, ...limits, allow: replyRules })]
+            : []),
+          ...(disableQuotes
+            ? [
+                create({
+                  $type: POSTGATE,
+                  ...limits,
+                  embeddingRules: [{ $type: `${POSTGATE}#disableRule` }],
+                }),
+              ]
+            : []),
+        ],
+      }).pipe(BlueskyRetry.none),
+    );
+    const created = results?.[0];
+
+    return yield* readCreatedPost(
+      created !== undefined && "uri" in created ? created : { cid: "", uri: "" },
+      did,
+    );
+  });
+
 /**
  * Bluesky adapter powered by `@distilled.cloud/bluesky` (`atproto-repo`, `bsky-feed`, `bsky-video`):
  * - Creates `app.bsky.feed.post` records with binary image blobs (`uploadBlob`), binary video (`uploadVideo` + `getJobStatus`), or external link cards + thread reply refs
@@ -177,12 +376,14 @@ export const makeBlueskyAdapter = ({
   platform: "bluesky",
 
   publish: Effect.fn(function* (input) {
+    yield* requireValidOptions(input);
     const creds = makeBlueskySessionLayer(
       input.credentials.accessToken,
       input.credentials.externalAccountId,
       input.credentials.serviceUrl,
     );
 
+    const mentions = yield* mentionsOf(input, creds, apiClient);
     const nowMs = yield* Clock.currentTimeMillis;
     const createdAt = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
     const linkCard = input.linkCard;
@@ -359,27 +560,28 @@ export const makeBlueskyAdapter = ({
         ? [...input.targetOptions.languages]
         : ["en"];
 
-    const rootFacets = extractBlueskyFacets(input.text);
+    const rootFacets = extractBlueskyFacets(input.text, mentions);
 
     const did = input.credentials.externalAccountId;
-    const root = yield* runDistilled(
-      "bluesky",
+    const disableQuotes =
+      input.targetOptions.platform === "bluesky" && input.targetOptions.disableQuotes === true;
+    const rootRecord = {
+      $type: POST_COLLECTION,
+      createdAt,
+      ...(embed !== undefined ? { embed } : {}),
+      ...(rootFacets.length > 0 ? { facets: rootFacets } : {}),
+      ...buildBlueskySelfLabelsField(input.targetOptions),
+      langs,
+      text: input.text,
+    };
+    const root = yield* createPost({
       creds,
-      apiClient,
-      createRecord({
-        collection: POST_COLLECTION,
-        record: {
-          $type: POST_COLLECTION,
-          createdAt,
-          ...(embed !== undefined ? { embed } : {}),
-          ...(rootFacets.length > 0 ? { facets: rootFacets } : {}),
-          ...buildBlueskySelfLabelsField(input.targetOptions),
-          langs,
-          text: input.text,
-        },
-        repo: did,
-      }).pipe(BlueskyRetry.none),
-    ).pipe(Effect.flatMap((reply) => readCreatedPost(reply, did)));
+      did,
+      disableQuotes,
+      httpClient: apiClient,
+      record: rootRecord,
+      replyRules: replyRulesOf(input.targetOptions),
+    });
 
     const threadIds: string[] = [root.ref.uri];
     const warnings: string[] = [];
@@ -395,31 +597,25 @@ export const makeBlueskyAdapter = ({
         break;
       }
 
-      const partFacets = extractBlueskyFacets(part);
+      const partFacets = extractBlueskyFacets(part, mentions);
 
-      const replyExit = yield* runDistilled(
-        "bluesky",
+      const partRecord = {
+        $type: POST_COLLECTION,
+        createdAt,
+        ...(partFacets.length > 0 ? { facets: partFacets } : {}),
+        langs,
+        reply: { parent: parentRef, root: root.ref },
+        text: part,
+      };
+      // The first post decides who may reply to the whole thread. Quotes are up to each post.
+      const replyExit = yield* createPost({
         creds,
-        apiClient,
-        createRecord({
-          collection: POST_COLLECTION,
-          record: {
-            $type: POST_COLLECTION,
-            createdAt,
-            ...(partFacets.length > 0 ? { facets: partFacets } : {}),
-            langs,
-            reply: {
-              parent: parentRef,
-              root: root.ref,
-            },
-            text: part,
-          },
-          repo: did,
-        }).pipe(BlueskyRetry.none),
-      ).pipe(
-        Effect.flatMap((reply) => readCreatedPost(reply, did)),
-        Effect.result,
-      );
+        did,
+        disableQuotes,
+        httpClient: apiClient,
+        record: partRecord,
+        replyRules: undefined,
+      }).pipe(Effect.result);
 
       if (replyExit._tag === "Failure") {
         // Mid-thread retry safety: preserve root post success instead of double-posting root on retry.
