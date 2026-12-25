@@ -8,6 +8,7 @@
     "packages/utils/src/verify.ts",
     "packages/utils/src/mutate-diff.ts",
     "packages/utils/src/mutant-preload.ts",
+    "packages/utils/src/run-fern-check.ts",
     "packages/utils/src/run-tla.ts",
     "packages/server/src/backup/main.ts",
     "packages/server/test/*.tear.ts",
