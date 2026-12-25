@@ -108,6 +108,10 @@ const DeletedDomainRowSchema = Schema.Struct({ key: Schema.String, object: Schem
 const StorageRowSchema = Schema.Struct({ key: Schema.String, value: Schema.String });
 const IndexReadyRowSchema = Schema.Struct({ ready: Schema.Boolean });
 const WorkspaceAnalyticsIdRowSchema = Schema.Struct({ workspace_id: Schema.String });
+const AgedPostMetricKeyRowSchema = Schema.Struct({ metric_key: Schema.String });
+const POST_METRIC_SNAPSHOT_OBJECT_PREFIX = "Peal.PostMetricSnapshotAggregate/";
+const ISO_TIMESTAMP_PATTERN =
+  "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$";
 const JsonUnknownSchema = Schema.fromJsonString(Schema.Unknown);
 const encodeJsonUnknown = Schema.encodeEffect(JsonUnknownSchema);
 const decodeJsonUnknown = Schema.decodeEffect(JsonUnknownSchema);
@@ -367,6 +371,84 @@ export const listPostgresWorkspaceAnalyticsIds = (
   return query(undefined).pipe(
     Effect.map((rows) => rows.map((row) => row.workspace_id).filter((id) => id.length > 0)),
   );
+};
+
+export interface PostMetricRetentionCandidate {
+  readonly cutoffIso: string;
+  readonly metricKey: string;
+}
+
+/**
+ * Returns the subset of active `PostMetricSnapshot` keys that actually hold at least one
+ * `OrganicPostMetricsRecorded` event older than their platform cutoff (`event.syncedAt < cutoff`).
+ * Inspects the stored event's `syncedAt` rather than row `at` so backdated, migrated, or
+ * rewritten events are never missed, while letting hourly retention skip no-op rewrites.
+ */
+export const listPostgresAgedPostMetricKeys = (
+  sql: SqlClient,
+  candidates: readonly PostMetricRetentionCandidate[],
+): Effect.Effect<ReadonlySet<string>, SqlError.SqlError | Schema.SchemaError> => {
+  if (candidates.length === 0) {
+    return Effect.succeed(new Set<string>());
+  }
+
+  const query = SqlSchema.findAll({
+    Request: Schema.String,
+    Result: AgedPostMetricKeyRowSchema,
+    execute: (payload) => sql`
+      SELECT req.metric_key
+      FROM jsonb_to_recordset((${payload}::text)::jsonb) AS req(
+        metric_key text,
+        object text,
+        cutoff_iso text
+      )
+      WHERE EXISTS (
+        SELECT 1
+        FROM alchemy_domain_objects AS o
+        CROSS JOIN LATERAL (
+          SELECT CASE
+            WHEN o.value LIKE '%OrganicPostMetricsRecorded%' THEN (
+              CASE
+                WHEN strpos(o.value, '\\') = 0 THEN o.value::jsonb
+                ELSE regexp_replace(o.value, '\\\\(u[0-9a-fA-F]{4}|.)', '?', 'g')::jsonb
+              END
+            ) -> 'event'
+          END AS ev
+          OFFSET 0
+        ) AS parsed
+        WHERE o.object = req.object COLLATE "C"
+          AND o.key >= 'event:' AND o.key < 'event;'
+          AND parsed.ev ->> '_tag' = 'OrganicPostMetricsRecorded'
+          AND (
+            CASE
+              WHEN (parsed.ev ->> 'syncedAt') ~ ${ISO_TIMESTAMP_PATTERN}
+                THEN (parsed.ev ->> 'syncedAt')::timestamptz < req.cutoff_iso::timestamptz
+              ELSE TRUE
+            END
+          )
+      )
+    `,
+  });
+
+  return Effect.gen(function* () {
+    const agedKeys = new Set<string>();
+    for (let offset = 0; offset < candidates.length; offset += SQL_BATCH_CHUNK_SIZE) {
+      const slice = candidates.slice(offset, offset + SQL_BATCH_CHUNK_SIZE);
+      const payload = yield* encodeJsonUnknown(
+        slice.map((candidate) => ({
+          cutoff_iso: candidate.cutoffIso,
+          metric_key: candidate.metricKey,
+          object: `${POST_METRIC_SNAPSHOT_OBJECT_PREFIX}${candidate.metricKey}`,
+        })),
+      );
+      const rows = yield* query(payload);
+      for (const row of rows) {
+        agedKeys.add(row.metric_key);
+      }
+    }
+
+    return agedKeys;
+  });
 };
 
 /**

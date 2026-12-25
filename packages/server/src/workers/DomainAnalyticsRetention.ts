@@ -20,7 +20,10 @@ import { AuthService } from "../auth/AuthService.ts";
 import type { EncryptedOAuthTokenRecord } from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { ANALYTICS_RETENTION_DAYS, SHORT_ANALYTICS_RETENTION_DAYS } from "../db/PlatformStore.ts";
-import { listPostgresWorkspaceAnalyticsIds } from "../runtime/PostgresClusterRuntime.ts";
+import {
+  listPostgresAgedPostMetricKeys,
+  listPostgresWorkspaceAnalyticsIds,
+} from "../runtime/PostgresClusterRuntime.ts";
 import type { PealWorkerName } from "./WorkerMetrics.ts";
 import {
   catchAndWarnWorkerFailure,
@@ -495,10 +498,61 @@ const EMPTY_RETENTION_SUMMARY: DomainOrganicRetentionSummary = {
   forgotten: 0,
 };
 
+interface ActiveOrganicEntry {
+  readonly cutoffMs: number;
+  readonly metricKey: PostMetricKey;
+  readonly platform: string;
+}
+
+const trimAgedActiveOrganicPosts = (input: {
+  readonly activeEntries: readonly ActiveOrganicEntry[];
+  readonly maybeSnapshots: Option.Option<(typeof PostMetricSnapshot)["Service"]>;
+  readonly maybeSql: Option.Option<SqlClient>;
+  readonly workspaceId: WorkspaceId;
+}): Effect.Effect<number> =>
+  Effect.gen(function* () {
+    const agedMetricKeys = Option.isSome(input.maybeSql)
+      ? yield* listPostgresAgedPostMetricKeys(
+          input.maybeSql.value,
+          input.activeEntries.map((entry) => ({
+            cutoffIso: DateTime.formatIso(DateTime.makeUnsafe(entry.cutoffMs)),
+            metricKey: entry.metricKey,
+          })),
+        ).pipe(
+          Effect.asSome,
+          orElseWarnWorkerFailure({
+            fallback: () => Option.none<ReadonlySet<string>>(),
+            message:
+              "Failed to pre-filter aged PostMetricSnapshot events in Postgres; falling back to per-post trim",
+            operation: "list_postgres_aged_post_metric_keys",
+            worker: "scheduled-job-prune",
+            workspaceId: input.workspaceId,
+          }),
+        )
+      : Option.none<ReadonlySet<string>>();
+
+    let eventsTrimmed = 0;
+    for (const active of input.activeEntries) {
+      if (Option.isSome(agedMetricKeys) && !agedMetricKeys.value.has(active.metricKey)) {
+        continue;
+      }
+      eventsTrimmed += yield* pruneAgedActiveOrganicPostEvents({
+        cutoffMs: active.cutoffMs,
+        maybeSnapshots: input.maybeSnapshots,
+        metricKey: active.metricKey,
+        platform: active.platform,
+        workspaceId: input.workspaceId,
+      });
+    }
+
+    return eventsTrimmed;
+  });
+
 const pruneWorkspaceDomainOrganicMetrics = (input: {
   readonly defaultCutoffMs: number;
   readonly headers: Headers.Headers;
   readonly maybeSnapshots: Option.Option<(typeof PostMetricSnapshot)["Service"]>;
+  readonly maybeSql: Option.Option<SqlClient>;
   readonly peal: (typeof PealApi.Client)["Service"];
   readonly rawWorkspaceId: string;
   readonly shortCutoffMs: number;
@@ -522,8 +576,8 @@ const pruneWorkspaceDomainOrganicMetrics = (input: {
     }
 
     let forgotten = 0;
-    let eventsTrimmed = 0;
     const overLimit = metricKeysOverLimit(context.entries);
+    const activeEntries: ActiveOrganicEntry[] = [];
 
     for (const [rawMetricKey, entry] of context.entries) {
       const decodedKey = decodePostMetricKeyOption(rawMetricKey);
@@ -567,16 +621,21 @@ const pruneWorkspaceDomainOrganicMetrics = (input: {
           workspaceId,
         });
         forgotten += purged ? 1 : 0;
-      } else {
-        eventsTrimmed += yield* pruneAgedActiveOrganicPostEvents({
+      } else if (Option.isSome(input.maybeSnapshots)) {
+        activeEntries.push({
           cutoffMs: retentionCutoffMs,
-          maybeSnapshots: input.maybeSnapshots,
           metricKey,
           platform: entry.platform,
-          workspaceId,
         });
       }
     }
+
+    const eventsTrimmed = yield* trimAgedActiveOrganicPosts({
+      activeEntries,
+      maybeSnapshots: input.maybeSnapshots,
+      maybeSql: input.maybeSql,
+      workspaceId,
+    });
 
     return { eventsTrimmed, forgotten };
   }).pipe(
@@ -630,6 +689,7 @@ export const pruneDomainOrganicMetricsOnce = (
           defaultCutoffMs,
           headers,
           maybeSnapshots,
+          maybeSql,
           peal: maybePeal.value,
           rawWorkspaceId,
           shortCutoffMs,
