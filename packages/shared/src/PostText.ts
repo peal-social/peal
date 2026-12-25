@@ -1,4 +1,7 @@
+import * as DateTime from "effect/DateTime";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { CalendarDay } from "./CalendarDay.ts";
 import type { MediaType, SocialPlatform } from "./Platforms.ts";
 import { mediaKindOf } from "./Platforms.ts";
 import type { TargetOptions, TikTokOptions, XOptions } from "./TargetOptions.ts";
@@ -1114,6 +1117,14 @@ export const extractBlueskyFacets = (
     : facets;
 };
 
+const isCalendarDay = Schema.is(CalendarDay);
+
+/** A recording date as the time YouTube stores. A plain date is midnight UTC. */
+export const youTubeRecordingTime = (recordingDate: string): string | undefined =>
+  isCalendarDay(recordingDate.slice(0, 10))
+    ? Option.getOrUndefined(Option.map(DateTime.make(recordingDate), DateTime.formatIso))
+    : undefined;
+
 export interface TargetOptionIssue {
   readonly code: string;
   readonly message: string;
@@ -1147,6 +1158,19 @@ export const validateTargetOptions = (
 ): readonly TargetOptionIssue[] => {
   if (options?.platform === "tiktok") {
     return validateTikTokDisclosures(options);
+  }
+
+  if (
+    options?.platform === "youtube" &&
+    options.recordingDate !== undefined &&
+    youTubeRecordingTime(options.recordingDate) === undefined
+  ) {
+    return [
+      {
+        code: "youtube_recording_date_invalid",
+        message: "YouTube recordingDate must be a date such as 2026-12-01, or an ISO 8601 time.",
+      },
+    ];
   }
 
   return options?.platform === "x" ? validateXOptions(options) : [];

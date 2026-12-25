@@ -6,14 +6,17 @@ import {
   listChannels,
   listPlaylistItems,
   listVideos,
+  setThumbnails,
 } from "@distilled.cloud/gcp/youtube_v3";
+import { youTubeRecordingTime } from "@peal/shared/PostText";
+import { maxYouTubeThumbnailByteSize, youTubeThumbnailTypes } from "@peal/shared/TargetOptions";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import type * as HttpClient from "effect/http/HttpClient";
 import { fetchMediaBytes } from "./MediaFetch.ts";
-import type { SocialPlatformAdapter } from "./SocialAdapter.ts";
-import { SocialAdapterError, runDistilled } from "./SocialAdapter.ts";
+import type { PublishPostInput, SocialPlatformAdapter } from "./SocialAdapter.ts";
+import { requireValidOptions, SocialAdapterError, runDistilled } from "./SocialAdapter.ts";
 
 const publishYouTubeFirstComment = (input: {
   readonly creds: ReturnType<typeof GcpCredentials.fromAccessToken>;
@@ -71,6 +74,93 @@ const publishYouTubeFirstComment = (input: {
       ],
     };
   });
+
+/** The request fields of a video's YouTube options, apart from title, tags and audience. */
+const youTubeVideoFields = (targetOptions: PublishPostInput["targetOptions"]) => {
+  if (targetOptions.platform !== "youtube") {
+    return { query: {}, recordingDate: undefined, snippet: {}, status: {} };
+  }
+
+  return {
+    query:
+      targetOptions.notifySubscribers !== undefined
+        ? { notifySubscribers: targetOptions.notifySubscribers }
+        : {},
+    recordingDate:
+      targetOptions.recordingDate !== undefined
+        ? youTubeRecordingTime(targetOptions.recordingDate)
+        : undefined,
+    snippet: {
+      ...(targetOptions.categoryId !== undefined ? { categoryId: targetOptions.categoryId } : {}),
+      ...(targetOptions.defaultLanguage !== undefined
+        ? { defaultLanguage: targetOptions.defaultLanguage }
+        : {}),
+    },
+    status: {
+      ...(targetOptions.containsSyntheticMedia !== undefined
+        ? { containsSyntheticMedia: targetOptions.containsSyntheticMedia }
+        : {}),
+      ...(targetOptions.embeddable !== undefined ? { embeddable: targetOptions.embeddable } : {}),
+      ...(targetOptions.license !== undefined ? { license: targetOptions.license } : {}),
+      ...(targetOptions.publicStatsViewable !== undefined
+        ? { publicStatsViewable: targetOptions.publicStatsViewable }
+        : {}),
+    },
+  };
+};
+
+const thumbnailTypes: readonly string[] = youTubeThumbnailTypes;
+
+/** Downloads the thumbnail before the video goes up, so a bad file stops the post while it can. */
+const loadThumbnail = (
+  httpClient: HttpClient.HttpClient,
+  { coverMedia, workspaceId }: PublishPostInput,
+) =>
+  Effect.gen(function* () {
+    if (coverMedia === undefined) {
+      return undefined;
+    }
+    if (!thumbnailTypes.includes(coverMedia.mimeType)) {
+      return yield* new SocialAdapterError({
+        kind: "media_rejected",
+        platform: "youtube",
+        reason: "A YouTube thumbnail must be a JPEG or PNG image",
+      });
+    }
+    const bytes = yield* fetchMediaBytes(httpClient, "youtube", coverMedia.url, {
+      ...(workspaceId !== undefined ? { expectedWorkspaceId: workspaceId } : {}),
+      maxBytes: maxYouTubeThumbnailByteSize,
+    });
+
+    return { bytes, mimeType: coverMedia.mimeType };
+  });
+
+/** Sets the thumbnail of an uploaded video. The video is out by then, so a failure is a warning. */
+const setYouTubeThumbnail = (input: {
+  readonly creds: ReturnType<typeof GcpCredentials.fromAccessToken>;
+  readonly httpClient: HttpClient.HttpClient;
+  readonly thumbnail: { readonly bytes: Uint8Array; readonly mimeType: string } | undefined;
+  readonly videoId: string;
+}): Effect.Effect<readonly string[]> =>
+  input.thumbnail === undefined
+    ? Effect.succeed([])
+    : runDistilled(
+        "youtube",
+        input.creds,
+        input.httpClient,
+        setThumbnails({
+          media: input.thumbnail.bytes,
+          mediaContentType: input.thumbnail.mimeType,
+          videoId: input.videoId,
+        }),
+      ).pipe(
+        Effect.match({
+          onFailure: ({ reason }) => [
+            `Video published to YouTube, but its thumbnail could not be set: ${reason}`,
+          ],
+          onSuccess: () => [],
+        }),
+      );
 
 /**
  * YouTube adapter powered by `@distilled.cloud/gcp/youtube_v3`:
@@ -176,6 +266,7 @@ export const makeYouTubeAdapter = (httpClient: HttpClient.HttpClient): SocialPla
   platform: "youtube",
 
   publish: Effect.fn(function* (input) {
+    yield* requireValidOptions(input.targetOptions);
     const firstVideo = input.media.find((item) => item.mimeType.startsWith("video/"));
     if (firstVideo === undefined) {
       return yield* new SocialAdapterError({
@@ -216,6 +307,8 @@ export const makeYouTubeAdapter = (httpClient: HttpClient.HttpClient): SocialPla
         ? `${input.text}\n\n#Shorts`
         : input.text;
 
+    const fields = youTubeVideoFields(input.targetOptions);
+    const thumbnail = yield* loadThumbnail(httpClient, input);
     const videoBytes = yield* fetchMediaBytes(
       httpClient,
       "youtube",
@@ -230,13 +323,23 @@ export const makeYouTubeAdapter = (httpClient: HttpClient.HttpClient): SocialPla
       insertVideos({
         media: videoBytes,
         mediaContentType: firstVideo.mimeType,
-        part: ["snippet", "status"],
+        ...fields.query,
+        part: [
+          "snippet",
+          "status",
+          ...(fields.recordingDate !== undefined ? ["recordingDetails"] : []),
+        ],
+        ...(fields.recordingDate !== undefined
+          ? { recordingDetails: { recordingDate: fields.recordingDate } }
+          : {}),
         snippet: {
+          ...fields.snippet,
           description,
           ...(tags.length > 0 ? { tags: [...tags] } : {}),
           title,
         },
         status: {
+          ...fields.status,
           privacyStatus,
           selfDeclaredMadeForKids: madeForKids,
         },
@@ -252,6 +355,12 @@ export const makeYouTubeAdapter = (httpClient: HttpClient.HttpClient): SocialPla
       });
     }
 
+    const thumbnailWarnings = yield* setYouTubeThumbnail({
+      creds,
+      httpClient,
+      thumbnail,
+      videoId,
+    });
     const { firstCommentId, warnings } = yield* publishYouTubeFirstComment({
       creds,
       firstComment: input.firstComment,
@@ -271,7 +380,7 @@ export const makeYouTubeAdapter = (httpClient: HttpClient.HttpClient): SocialPla
         : `https://www.youtube.com/watch?v=${videoId}`,
       platform: "youtube" as const,
       threadIds: [videoId],
-      warnings,
+      warnings: [...thumbnailWarnings, ...warnings],
     };
   }),
 

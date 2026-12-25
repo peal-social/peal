@@ -21,16 +21,26 @@ const FILE_UPLOAD_PLATFORMS: ReadonlySet<SocialPlatform> = new Set([
   "youtube",
 ]);
 
+interface MediaFile {
+  readonly byteSize?: number;
+  readonly url: string;
+}
+
 interface MediaTarget {
-  readonly media: ReadonlyArray<{ readonly byteSize?: number; readonly url: string }>;
+  readonly coverMedia?: MediaFile;
+  readonly media: readonly MediaFile[];
   readonly platform: SocialPlatform;
 }
+
+/** Every file of a target that Peal may have to hold: what it publishes, and the cover image. */
+const filesOf = ({ coverMedia, media }: MediaTarget): readonly MediaFile[] =>
+  coverMedia === undefined ? media : [...media, coverMedia];
 
 /** How much memory each file of a target gets while it goes out. One of unknown size gets the most. */
 export const reservedMediaBytesOf = (target: MediaTarget): ReadonlyMap<string, number> =>
   new Map(
     FILE_UPLOAD_PLATFORMS.has(target.platform)
-      ? target.media.map(
+      ? filesOf(target).map(
           ({ byteSize = 0, url }) =>
             [url, byteSize > 0 ? byteSize : MAX_SOCIAL_MEDIA_BYTES] as const,
         )
@@ -90,7 +100,7 @@ export const startPublishTurn = (input: {
             return end;
           }
 
-          const mediaBytes = target.media.reduce(
+          const mediaBytes = filesOf(target).reduce(
             (sum, { url }) => sum + (reservedMediaBytes.get(url) ?? 0),
             0,
           );

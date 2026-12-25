@@ -58,6 +58,8 @@ export interface SocialLinkCard {
 export interface PublishPostInput {
   /** Hard-blocks X posts/replies containing outbound links ($0.20/link post) on Peal Cloud. */
   readonly blockXLinkPosts?: boolean;
+  /** Image to show as the cover of the video (YouTube thumbnail, Instagram Reel cover). */
+  readonly coverMedia?: SocialMediaAttachment;
   readonly credentials: SocialCredentials;
   readonly firstComment?: string;
   readonly linkCard?: SocialLinkCard;

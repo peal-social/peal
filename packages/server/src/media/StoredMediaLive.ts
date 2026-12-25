@@ -8,6 +8,7 @@ import {
   StoredMedia,
 } from "@peal/domain";
 import type { MediaAssetId, WorkspaceId } from "@peal/shared/Ids";
+import { coverMediaIdOf } from "@peal/shared/TargetOptions";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -30,11 +31,12 @@ const PostContentRequest = Schema.Struct({
 const decodePostContentRequest = Schema.decodeUnknownOption(PostContentRequest);
 
 const mediaIdsOf = (input: typeof PostContentRequest.Type.input): ReadonlySet<MediaAssetId> =>
-  new Set(
-    [...input.parts, ...input.targets.flatMap((target) => target.overrideParts ?? [])].flatMap(
+  new Set([
+    ...[...input.parts, ...input.targets.flatMap((target) => target.overrideParts ?? [])].flatMap(
       (part) => part.mediaIds,
     ),
-  );
+    ...input.targets.flatMap(({ options }) => coverMediaIdOf(options) ?? []),
+  ]);
 
 /** The check tells whether a file exists, so only someone who may write the post gets an answer. */
 const mayWritePosts = (actor: Actor, workspaceId: WorkspaceId): Effect.Effect<boolean> =>
