@@ -395,6 +395,10 @@ const ReadyRoute = HttpRouter.use(
           sql: Option.getOrUndefined(maybeSql),
         });
 
+        if (readiness.ok) {
+          yield* HttpMiddleware.withLoggerDisabled(Effect.void);
+        }
+
         return HttpServerResponse.jsonUnsafe(readiness, {
           status: readiness.ok ? 200 : 503,
         }).pipe(HttpServerResponse.setHeader("cache-control", "no-store"));
