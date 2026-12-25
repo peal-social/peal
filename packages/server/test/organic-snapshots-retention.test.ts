@@ -2242,7 +2242,8 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
           expect(rewriteCalls).toBe(1);
 
           // pruneAgedActiveOrganicPostEvents returns 0 when PostMetricSnapshot is None or rewrite fails,
-          // and keys rewriteId by platform + UTC cutoff hour so same-day cutoff crossings trim on the next hour.
+          // falls back to hourly rewrite IDs when syncedAtMs is missing or < dayCutoff, and uses a
+          // daily rewrite ID once per UTC day when syncedAtMs >= dayCutoff.
           const trimmedNone = yield* pruneAgedActiveOrganicPostEvents({
             cutoffMs: nowMs - SHORT_ANALYTICS_RETENTION_DAYS * DAY_MS,
             maybeSnapshots: Option.none(),
@@ -2277,6 +2278,8 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
 
           const hour1CutoffMs = Date.UTC(2026, 10, 23, 10, 15, 0);
           const hour2CutoffMs = Date.UTC(2026, 10, 23, 12, 15, 0);
+          const dayCutoffMs = Date.UTC(2026, 10, 24, 0, 0, 0);
+          // Without syncedAtMs (legacy / unknown): falls back to hourly rewrite IDs
           yield* pruneAgedActiveOrganicPostEvents({
             cutoffMs: hour1CutoffMs,
             maybeSnapshots: Option.some(hourSpySnapshots),
@@ -2291,10 +2294,50 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
             platform: "youtube",
             workspaceId: ws,
           });
+          // With syncedAtMs >= dayCutoff: runs once for the UTC day with a day-scoped rewrite ID
+          const dailyKey = PostMetricKey.make(`${ytAccount}:daily_id_check`);
+          yield* pruneAgedActiveOrganicPostEvents({
+            cutoffMs: hour1CutoffMs,
+            maybeSnapshots: Option.some(hourSpySnapshots),
+            metricKey: dailyKey,
+            platform: "youtube",
+            syncedAtMs: dayCutoffMs,
+            workspaceId: ws,
+          });
+          yield* pruneAgedActiveOrganicPostEvents({
+            cutoffMs: hour2CutoffMs,
+            maybeSnapshots: Option.some(hourSpySnapshots),
+            metricKey: dailyKey,
+            platform: "youtube",
+            syncedAtMs: dayCutoffMs,
+            workspaceId: ws,
+          });
           expect(seenRewriteIds).toEqual([
             "prune_aged:youtube:2026-11-23T10",
             "prune_aged:youtube:2026-11-23T12",
+            "prune_aged:youtube:2026-11-23",
           ]);
+
+          // Purging clears the cached daily trim key so a subsequent trim on the same day is not skipped
+          const purgedDaily = yield* forgetAndPurgeOrganicPostMetric({
+            headers: sysHeaders,
+            maybeSnapshots: Option.some(hourSpySnapshots),
+            metricKey: dailyKey,
+            peal: harness.peal,
+            worker: "scheduled-job-prune",
+            workspaceId: ws,
+          });
+          expect(purgedDaily).toBe(true);
+          seenRewriteIds.length = 0;
+          yield* pruneAgedActiveOrganicPostEvents({
+            cutoffMs: hour2CutoffMs,
+            maybeSnapshots: Option.some(hourSpySnapshots),
+            metricKey: dailyKey,
+            platform: "youtube",
+            syncedAtMs: dayCutoffMs,
+            workspaceId: ws,
+          });
+          expect(seenRewriteIds).toEqual(["prune_aged:youtube:2026-11-23"]);
 
           // 2. cleanupStaleXDomainMetrics skips non-X platforms without reading WorkspaceAnalytics,
           //    returns 0 when WorkspaceAnalytics is null, and handles legacy X entries without socialAccountId.
@@ -2574,6 +2617,369 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
           );
           expect(noSnapResult).toEqual({ eventsTrimmed: 0, forgotten: 0 });
           expect(noSnapshotForgotten).toEqual([]);
+        }),
+      ),
+  );
+
+  it.effect(
+    "trims recently-synced posts once per UTC day instead of hourly while never exceeding 29d + 1 sweep",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const harness = yield* makeHarness({
+            fetchNativePosts: () => Effect.succeed([]),
+          });
+          const sysHeaders = yield* harness.auth.internalSystemHeaders("pr-w3-daily-trim");
+          const ws = harness.workspaceId;
+          const ytAccount = SocialAccountId.make("soc_w3_yt_count");
+          const HOUR_MS = 60 * 60 * 1000;
+          const day0Ms = Date.UTC(2026, 11, 22, 0, 0, 0);
+          const publishedAt = DateTime.makeUnsafe(day0Ms - 40 * DAY_MS);
+
+          yield* harness.peal.ConnectSocialAccount(
+            new ConnectSocialAccount({
+              displayName: "Daily Trim YT",
+              externalAccountId: "yt_ext_w3_count",
+              handle: "@w3_yt_count",
+              loginKind: null,
+              platform: "youtube",
+              socialAccountId: ytAccount,
+              tokenExpiresAt: null,
+              vaultRef: "vault/w3_yt_count",
+              workspaceId: ws,
+            }),
+            { headers: harness.ownerHeaders },
+          );
+          yield* harness.vault.storeSocialCredential({
+            accountRefId: ytAccount,
+            credentials: {
+              accessToken: Redacted.make("yt_tok_w3_count"),
+              externalAccountId: "yt_ext_w3_count",
+              handle: "@w3_yt_count",
+            },
+            expiresAtMs: null,
+            platform: "youtube",
+            refreshToken: null,
+            scopes: "youtube.readonly",
+            workspaceId: ws,
+            xAnalyticsOptIn: false,
+          });
+
+          const recordYt = (postId: string, syncedAtMs: number, views: number) =>
+            harness.peal.RecordOrganicPostMetrics(
+              new RecordOrganicPostMetrics({
+                clicks: 0,
+                comments: 1,
+                externalPostId: postId,
+                impressions: views,
+                likes: 2,
+                metricKey: PostMetricKey.make(`${ytAccount}:${postId}`),
+                platform: "youtube",
+                postId: null,
+                publishedAt,
+                saves: 0,
+                shares: 0,
+                socialAccountId: ytAccount,
+                source: "native",
+                syncedAt: DateTime.makeUnsafe(syncedAtMs),
+                views,
+                workspaceId: ws,
+              }),
+              { headers: sysHeaders },
+            );
+
+          // Events across 2026-11-23 (00:00:00.000Z, 11:30:00Z, 23:59:59.999Z), plus 2026-11-24T00:00:00.000Z,
+          // plus a recent snapshot at 2026-12-21T23:00:00Z.
+          const recentKey = PostMetricKey.make(`${ytAccount}:recent_daily`);
+          yield* recordYt("recent_daily", Date.UTC(2026, 10, 23, 0, 0, 0), 10);
+          yield* recordYt("recent_daily", Date.UTC(2026, 10, 23, 11, 30, 0), 20);
+          yield* recordYt("recent_daily", Date.UTC(2026, 10, 23, 23, 59, 59, 999), 30);
+          yield* recordYt("recent_daily", Date.UTC(2026, 10, 24, 0, 0, 0), 40);
+          yield* recordYt("recent_daily", day0Ms - HOUR_MS, 500);
+          yield* harness.drain;
+
+          const realSnapshots = yield* PostMetricSnapshot.pipe(Effect.provide(harness.sharedLayer));
+          const recentRewriteCalls: Array<{ readonly rewriteId: string | undefined }> = [];
+          const countingSnapshotsLayer = Layer.succeed(PostMetricSnapshot, {
+            ...realSnapshots,
+            rewrite: (target, rewrite, opts) => {
+              const id = Schema.is(Schema.String)(target) ? target : target.id;
+              if (id === recentKey && rewrite._tag === "PruneExpiredOrganicPostMetrics") {
+                recentRewriteCalls.push({ rewriteId: opts?.rewriteId });
+              }
+              return realSnapshots.rewrite(target, rewrite, opts);
+            },
+          });
+
+          // Run 24 hourly sweeps across UTC day 2026-12-22 (cutoff day 2026-11-23)
+          let day0TrimmedTotal = 0;
+          for (let hour = 0; hour < 24; hour += 1) {
+            const res = yield* pruneDomainOrganicMetricsOnce(day0Ms + hour * HOUR_MS).pipe(
+              Effect.provide([harness.sharedLayer, countingSnapshotsLayer]),
+            );
+            day0TrimmedTotal += res.eventsTrimmed;
+            expect(res.forgotten).toBe(0);
+          }
+
+          // Exactly 1 rewrite over all 24 hourly sweeps (was 24 before), trimming all 3 events from 2026-11-23
+          // and reporting 3 trimmed total (no inflated cached counts on hours 1..23).
+          expect(recentRewriteCalls).toEqual([{ rewriteId: "prune_aged:youtube:2026-11-23" }]);
+          expect(day0TrimmedTotal).toBe(3);
+
+          const recentStateAfterDay0 = yield* realSnapshots.get(recentKey);
+          expect(recentStateAfterDay0._tag).toBe("Recorded");
+          if (recentStateAfterDay0._tag === "Recorded") {
+            expect(recentStateAfterDay0.views).toBe(500);
+          }
+
+          // Hour 24 (2026-12-23T00:00:00.000Z): exact 29d age for the 2026-11-24T00:00:00.000Z event ->
+          // trimmed immediately on the first sweep of the next UTC day (never outlives 29d + 1 sweep).
+          const day1Res = yield* pruneDomainOrganicMetricsOnce(day0Ms + 24 * HOUR_MS).pipe(
+            Effect.provide([harness.sharedLayer, countingSnapshotsLayer]),
+          );
+          expect(day1Res.eventsTrimmed).toBe(1);
+          expect(recentRewriteCalls).toEqual([
+            { rewriteId: "prune_aged:youtube:2026-11-23" },
+            { rewriteId: "prune_aged:youtube:2026-11-24" },
+          ]);
+        }),
+      ),
+  );
+
+  it.effect(
+    "falls back to hourly cutoff when syncedAt is inside the cutoff day so a listed post's last event is never trimmed",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const harness = yield* makeHarness({
+            fetchNativePosts: () => Effect.succeed([]),
+          });
+          const sysHeaders = yield* harness.auth.internalSystemHeaders("pr-w3-quiet");
+          const ws = harness.workspaceId;
+          const ytAccount = SocialAccountId.make("soc_w3_yt_quiet");
+          const HOUR_MS = 60 * 60 * 1000;
+          const day0Ms = Date.UTC(2026, 11, 22, 0, 0, 0);
+          const publishedAt = DateTime.makeUnsafe(day0Ms - 40 * DAY_MS);
+
+          yield* harness.peal.ConnectSocialAccount(
+            new ConnectSocialAccount({
+              displayName: "Quiet YT",
+              externalAccountId: "yt_ext_w3_quiet",
+              handle: "@w3_yt_quiet",
+              loginKind: null,
+              platform: "youtube",
+              socialAccountId: ytAccount,
+              tokenExpiresAt: null,
+              vaultRef: "vault/w3_yt_quiet",
+              workspaceId: ws,
+            }),
+            { headers: harness.ownerHeaders },
+          );
+          yield* harness.vault.storeSocialCredential({
+            accountRefId: ytAccount,
+            credentials: {
+              accessToken: Redacted.make("yt_tok_w3_quiet"),
+              externalAccountId: "yt_ext_w3_quiet",
+              handle: "@w3_yt_quiet",
+            },
+            expiresAtMs: null,
+            platform: "youtube",
+            refreshToken: null,
+            scopes: "youtube.readonly",
+            workspaceId: ws,
+            xAnalyticsOptIn: false,
+          });
+
+          const recordYt = (postId: string, syncedAtMs: number, views: number) =>
+            harness.peal.RecordOrganicPostMetrics(
+              new RecordOrganicPostMetrics({
+                clicks: 0,
+                comments: 1,
+                externalPostId: postId,
+                impressions: views,
+                likes: 2,
+                metricKey: PostMetricKey.make(`${ytAccount}:${postId}`),
+                platform: "youtube",
+                postId: null,
+                publishedAt,
+                saves: 0,
+                shares: 0,
+                socialAccountId: ytAccount,
+                source: "native",
+                syncedAt: DateTime.makeUnsafe(syncedAtMs),
+                views,
+                workspaceId: ws,
+              }),
+              { headers: sysHeaders },
+            );
+
+          const quietOnlyKey = PostMetricKey.make(`${ytAccount}:quiet_only_event`);
+          const quietMultiKey = PostMetricKey.make(`${ytAccount}:quiet_multi_event`);
+          const quietLastMs = Date.UTC(2026, 10, 23, 15, 0, 0);
+          yield* recordYt("quiet_only_event", quietLastMs, 654);
+          yield* recordYt("quiet_multi_event", Date.UTC(2026, 10, 23, 8, 0, 0), 111);
+          yield* recordYt("quiet_multi_event", quietLastMs, 321);
+          yield* harness.drain;
+
+          const realSnapshots = yield* PostMetricSnapshot.pipe(Effect.provide(harness.sharedLayer));
+          const quietRewriteIds: Array<string | undefined> = [];
+          const quietSpyLayer = Layer.succeed(PostMetricSnapshot, {
+            ...realSnapshots,
+            rewrite: (target, rewrite, opts) => {
+              const id = Schema.is(Schema.String)(target) ? target : target.id;
+              if (id === quietOnlyKey && rewrite._tag === "PruneExpiredOrganicPostMetrics") {
+                quietRewriteIds.push(opts?.rewriteId);
+              }
+              return realSnapshots.rewrite(target, rewrite, opts);
+            },
+          });
+
+          // At 2026-12-22T10:00Z (cutoff 2026-11-23T10:00Z < 15:00Z < dayCutoff 2026-11-24T00:00Z):
+          // quiet_multi_event trims its 08:00Z event, while BOTH quiet posts keep their 15:00Z event intact.
+          const quiet10 = yield* pruneDomainOrganicMetricsOnce(day0Ms + 10 * HOUR_MS).pipe(
+            Effect.provide([harness.sharedLayer, quietSpyLayer]),
+          );
+          expect(quiet10.forgotten).toBe(0);
+          expect(quiet10.eventsTrimmed).toBe(1);
+          expect(quietRewriteIds).toEqual(["prune_aged:youtube:2026-11-23T10"]);
+
+          const quietOnlyState = yield* realSnapshots.get(quietOnlyKey);
+          const quietMultiState = yield* realSnapshots.get(quietMultiKey);
+          expect(quietOnlyState._tag).toBe("Recorded");
+          expect(quietMultiState._tag).toBe("Recorded");
+          if (quietOnlyState._tag === "Recorded" && quietMultiState._tag === "Recorded") {
+            expect(quietOnlyState.views).toBe(654);
+            expect(quietMultiState.views).toBe(321);
+          }
+
+          // At 2026-12-22T15:00Z (cutoff === syncedAt): still kept (strictly `<` cutoff).
+          const quiet15 = yield* pruneDomainOrganicMetricsOnce(day0Ms + 15 * HOUR_MS).pipe(
+            Effect.provide([harness.sharedLayer, quietSpyLayer]),
+          );
+          expect(quiet15.forgotten).toBe(0);
+          expect((yield* realSnapshots.get(quietOnlyKey))._tag).toBe("Recorded");
+
+          // At 2026-12-22T16:00Z (29d 01h old): both quiet posts are cleanly purged (never outlive 29d + 1 sweep).
+          const quiet16 = yield* pruneDomainOrganicMetricsOnce(day0Ms + 16 * HOUR_MS).pipe(
+            Effect.provide([harness.sharedLayer, quietSpyLayer]),
+          );
+          yield* harness.drain;
+          expect(quiet16.forgotten).toBe(2);
+          expect((yield* realSnapshots.get(quietOnlyKey))._tag).toBe("Absent");
+          expect((yield* realSnapshots.get(quietMultiKey))._tag).toBe("Absent");
+        }),
+      ),
+  );
+
+  it.effect(
+    "retries a failed daily trim on the next hourly sweep without inflating later sweeps",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const harness = yield* makeHarness({
+            fetchNativePosts: () => Effect.succeed([]),
+          });
+          const capture = makeLogCapture();
+          const sysHeaders = yield* harness.auth.internalSystemHeaders("pr-w3-retry");
+          const ws = harness.workspaceId;
+          const ytAccount = SocialAccountId.make("soc_w3_yt_retry");
+          const HOUR_MS = 60 * 60 * 1000;
+          const day0Ms = Date.UTC(2026, 11, 22, 0, 0, 0);
+          const publishedAt = DateTime.makeUnsafe(day0Ms - 40 * DAY_MS);
+
+          yield* harness.peal.ConnectSocialAccount(
+            new ConnectSocialAccount({
+              displayName: "Retry YT",
+              externalAccountId: "yt_ext_w3_retry",
+              handle: "@w3_yt_retry",
+              loginKind: null,
+              platform: "youtube",
+              socialAccountId: ytAccount,
+              tokenExpiresAt: null,
+              vaultRef: "vault/w3_yt_retry",
+              workspaceId: ws,
+            }),
+            { headers: harness.ownerHeaders },
+          );
+          yield* harness.vault.storeSocialCredential({
+            accountRefId: ytAccount,
+            credentials: {
+              accessToken: Redacted.make("yt_tok_w3_retry"),
+              externalAccountId: "yt_ext_w3_retry",
+              handle: "@w3_yt_retry",
+            },
+            expiresAtMs: null,
+            platform: "youtube",
+            refreshToken: null,
+            scopes: "youtube.readonly",
+            workspaceId: ws,
+            xAnalyticsOptIn: false,
+          });
+
+          const retryKey = PostMetricKey.make(`${ytAccount}:retry_daily`);
+          const recordYt = (syncedAtMs: number, views: number) =>
+            harness.peal.RecordOrganicPostMetrics(
+              new RecordOrganicPostMetrics({
+                clicks: 0,
+                comments: 1,
+                externalPostId: "retry_daily",
+                impressions: views,
+                likes: 2,
+                metricKey: retryKey,
+                platform: "youtube",
+                postId: null,
+                publishedAt,
+                saves: 0,
+                shares: 0,
+                socialAccountId: ytAccount,
+                source: "native",
+                syncedAt: DateTime.makeUnsafe(syncedAtMs),
+                views,
+                workspaceId: ws,
+              }),
+              { headers: sysHeaders },
+            );
+
+          yield* recordYt(Date.UTC(2026, 10, 23, 12, 0, 0), 77);
+          yield* recordYt(day0Ms - HOUR_MS, 777);
+          yield* harness.drain;
+
+          const realSnapshots = yield* PostMetricSnapshot.pipe(Effect.provide(harness.sharedLayer));
+          let retryAttempts = 0;
+          const flakySnapshotsLayer = Layer.succeed(PostMetricSnapshot, {
+            ...realSnapshots,
+            rewrite: (target, rewrite, opts) => {
+              const id = Schema.is(Schema.String)(target) ? target : target.id;
+              if (id === retryKey && rewrite._tag === "PruneExpiredOrganicPostMetrics") {
+                retryAttempts += 1;
+                if (retryAttempts === 1) {
+                  return Effect.die(new Error("Simulated transient failure during daily trim"));
+                }
+              }
+              return realSnapshots.rewrite(target, rewrite, opts);
+            },
+          });
+
+          // Hour 0 fails -> returns 0 trimmed, does NOT mark daily rewrite as completed
+          const retryFail = yield* pruneDomainOrganicMetricsOnce(day0Ms).pipe(
+            Effect.provide([harness.sharedLayer, flakySnapshotsLayer, capture.layer]),
+          );
+          expect(retryFail.eventsTrimmed).toBe(0);
+          expect(retryAttempts).toBe(1);
+
+          // Hour 1 retries the same UTC day -> succeeds and trims the aged event
+          const retryOk = yield* pruneDomainOrganicMetricsOnce(day0Ms + HOUR_MS).pipe(
+            Effect.provide([harness.sharedLayer, flakySnapshotsLayer, capture.layer]),
+          );
+          expect(retryOk.eventsTrimmed).toBe(1);
+          expect(retryAttempts).toBe(2);
+
+          // Hour 2 sees completed daily trim -> skips without calling rewrite again or inflating counts
+          const retrySkip = yield* pruneDomainOrganicMetricsOnce(day0Ms + 2 * HOUR_MS).pipe(
+            Effect.provide([harness.sharedLayer, flakySnapshotsLayer, capture.layer]),
+          );
+          expect(retrySkip.eventsTrimmed).toBe(0);
+          expect(retryAttempts).toBe(2);
         }),
       ),
   );

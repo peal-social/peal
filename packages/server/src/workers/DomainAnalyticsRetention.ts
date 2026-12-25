@@ -33,6 +33,37 @@ import {
 const ANALYTICS_DAY_MS = 24 * 60 * 60 * 1000;
 const SHORT_RETENTION_PLATFORMS = new Set(["youtube", "x"]);
 
+const completedTrimRewriteIds = new WeakMap<
+  (typeof PostMetricSnapshot)["Service"],
+  Map<string, string>
+>();
+
+const hasCompletedTrim = (
+  snapshots: (typeof PostMetricSnapshot)["Service"],
+  metricKey: PostMetricKey,
+  rewriteId: string,
+): boolean => completedTrimRewriteIds.get(snapshots)?.get(metricKey) === rewriteId;
+
+const rememberCompletedTrim = (
+  snapshots: (typeof PostMetricSnapshot)["Service"],
+  metricKey: PostMetricKey,
+  rewriteId: string,
+): void => {
+  let map = completedTrimRewriteIds.get(snapshots);
+  if (map === undefined) {
+    map = new Map<string, string>();
+    completedTrimRewriteIds.set(snapshots, map);
+  }
+  map.set(metricKey, rewriteId);
+};
+
+const forgetCompletedTrim = (
+  snapshots: (typeof PostMetricSnapshot)["Service"],
+  metricKey: PostMetricKey,
+): void => {
+  completedTrimRewriteIds.get(snapshots)?.delete(metricKey);
+};
+
 const decodeWorkspaceIdOption = Schema.decodeOption(WorkspaceId);
 const decodePostMetricKeyOption = Schema.decodeOption(PostMetricKey);
 
@@ -135,6 +166,7 @@ export const forgetAndPurgeOrganicPostMetric = (input: {
     }
 
     if (Option.isSome(input.maybeSnapshots)) {
+      forgetCompletedTrim(input.maybeSnapshots.value, metricKey);
       yield* input.maybeSnapshots.value.compact(metricKey, CompactPostMetricSnapshot).pipe(
         catchAndWarnWorkerFailure({
           entityId: metricKey,
@@ -161,26 +193,47 @@ export const forgetAndPurgeOrganicPostMetric = (input: {
 /**
  * Trims historical `OrganicPostMetricsRecorded` events older than `cutoffMs` on an active
  * `PostMetricSnapshot` while keeping newer events and current counts intact.
+ *
+ * When the post's latest `syncedAtMs` is at or after the end of `cutoffMs`'s UTC day
+ * (`dayCutoffMs`), trims once per UTC day using `dayCutoffMs` and a day-scoped rewrite ID:
+ * aged events are dropped up to 24h early (never late), and the latest event is guaranteed
+ * to survive. Otherwise (when `syncedAtMs` is missing or falls inside the cutoff day), falls
+ * back to an hourly rewrite ID and exact `cutoffMs` so a listed post's last event is never
+ * trimmed while waiting for full expiry.
  */
 export const pruneAgedActiveOrganicPostEvents = (input: {
   readonly cutoffMs: number;
   readonly maybeSnapshots: Option.Option<(typeof PostMetricSnapshot)["Service"]>;
   readonly metricKey: PostMetricKey;
   readonly platform: string;
+  readonly syncedAtMs?: number | undefined;
   readonly workspaceId: WorkspaceId;
 }): Effect.Effect<number> => {
   if (Option.isNone(input.maybeSnapshots)) {
     return Effect.succeed(0);
   }
 
-  const cutoff = DateTime.makeUnsafe(input.cutoffMs);
-  const cutoffHour = DateTime.formatIso(cutoff).slice(0, 13);
-  const rewriteId = `prune_aged:${input.platform}:${cutoffHour}`;
+  const snapshots = input.maybeSnapshots.value;
+  const dayStartMs = Math.floor(input.cutoffMs / ANALYTICS_DAY_MS) * ANALYTICS_DAY_MS;
+  const dayCutoffMs = dayStartMs + ANALYTICS_DAY_MS;
+  const useDailyCutoff = input.syncedAtMs !== undefined && input.syncedAtMs >= dayCutoffMs;
+  const effectiveCutoff = DateTime.makeUnsafe(useDailyCutoff ? dayCutoffMs : input.cutoffMs);
+  const cutoffIso = DateTime.formatIso(DateTime.makeUnsafe(input.cutoffMs));
+  const rewriteId = `prune_aged:${input.platform}:${useDailyCutoff ? cutoffIso.slice(0, 10) : cutoffIso.slice(0, 13)}`;
 
-  return input.maybeSnapshots.value
-    .rewrite(input.metricKey, new PruneExpiredOrganicPostMetrics({ cutoff }), { rewriteId })
+  if (hasCompletedTrim(snapshots, input.metricKey, rewriteId)) {
+    return Effect.succeed(0);
+  }
+
+  return snapshots
+    .rewrite(input.metricKey, new PruneExpiredOrganicPostMetrics({ cutoff: effectiveCutoff }), {
+      rewriteId,
+    })
     .pipe(
-      Effect.map((receipt) => receipt.changed),
+      Effect.map((receipt) => {
+        rememberCompletedTrim(snapshots, input.metricKey, rewriteId);
+        return receipt.changed;
+      }),
       orElseWarnWorkerFailure({
         entityId: input.metricKey,
         fallback: () => 0,
@@ -573,6 +626,7 @@ const pruneWorkspaceDomainOrganicMetrics = (input: {
           maybeSnapshots: input.maybeSnapshots,
           metricKey,
           platform: entry.platform,
+          syncedAtMs: meta.syncedAtMs,
           workspaceId,
         });
       }

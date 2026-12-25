@@ -2953,7 +2953,7 @@ describePostgres(
     );
 
     it.live(
-      "PR H (live Postgres 18): trims same-day 29d cutoff crossing on next hourly sweep and prunes expired completed rw:/revised: rows while preserving in-progress guards",
+      "PR H (live Postgres 18): trims recently-synced posts once per UTC day without trimming a quiet post's last event and prunes expired completed rw:/revised: rows while preserving in-progress guards",
       () =>
         Effect.gen(function* runSameDayCutoffAndRewriteCleanupTest() {
           const databaseUrl = postgresUrl;
@@ -2966,7 +2966,9 @@ describePostgres(
           const wsCross = WorkspaceId.make(`ws_hr_${suffix}`);
           const ytAcct = SocialAccountId.make(`sa_hr_${suffix}`);
           const extId = `yt_hr_${suffix}`;
+          const quietExtId = `yt_quiet_${suffix}`;
           const crossKey = PostMetricKey.make(`${ytAcct}:${extId}`);
+          const quietKey = PostMetricKey.make(`${ytAcct}:${quietExtId}`);
           const stackLayer = buildPostgresStackLayer(databaseUrl);
 
           yield* Effect.scoped(
@@ -3002,7 +3004,7 @@ describePostgres(
                 xAnalyticsOptIn: false,
               });
 
-              // Event 1: 28d 23h old at sweep1Ms (not yet expired), 29d 01h old at sweep2Ms (same UTC day!)
+              // Event 1: 28d 23h old at sweep1Ms (inside cutoff's UTC day 2026-11-23), 29d 01h old at sweep2Ms
               yield* peal.RecordOrganicPostMetrics(
                 new RecordOrganicPostMetrics({
                   clicks: 1,
@@ -3027,7 +3029,7 @@ describePostgres(
                 { consistency: "strong", headers: sysHeaders }
               );
 
-              // Event 2: current synced snapshot (static post; syncedAt does NOT change between sweeps)
+              // Event 2: current synced snapshot (syncedAt >= dayCutoff -> qualifies for daily trim)
               yield* peal.RecordOrganicPostMetrics(
                 new RecordOrganicPostMetrics({
                   clicks: 2,
@@ -3050,29 +3052,46 @@ describePostgres(
                 { consistency: "strong", headers: sysHeaders }
               );
 
+              // Quiet post whose ONLY event is 28d 23h old at sweep1Ms (between cutoff and dayCutoff):
+              // must fall back to hourly cutoff on sweep1 so its last event survives, then purge on sweep2!
+              yield* peal.RecordOrganicPostMetrics(
+                new RecordOrganicPostMetrics({
+                  clicks: 0,
+                  comments: 1,
+                  externalPostId: quietExtId,
+                  impressions: 789,
+                  likes: 5,
+                  metricKey: quietKey,
+                  platform: "youtube",
+                  postId: null,
+                  publishedAt,
+                  saves: 0,
+                  shares: 0,
+                  socialAccountId: ytAcct,
+                  source: "native",
+                  syncedAt: DateTime.makeUnsafe(
+                    sweep1Ms - (28 * dayMs + 23 * hourMs)
+                  ),
+                  views: 789,
+                  workspaceId: wsCross,
+                }),
+                { consistency: "strong", headers: sysHeaders }
+              );
+
               yield* waitForWorkspaceAnalytics(
                 peal,
                 wsCross,
                 sysHeaders,
-                (posts) => posts[crossKey]?.views === 456
+                (posts) =>
+                  posts[crossKey]?.views === 456 &&
+                  posts[quietKey]?.views === 789
               );
 
-              // Sweep 1 (10:00Z): event 1 is 28d 23h old -> kept!
+              // Sweep 1 (10:00Z): crossKey uses daily dayCutoff (2026-11-24T00:00Z) and trims Event 1 immediately,
+              // while quietKey falls back to hourly cutoff (2026-11-23T10:00Z) and keeps its only event intact!
               const res1 = yield* pruneDomainOrganicMetricsOnce(sweep1Ms);
-              expect(res1.eventsTrimmed).toBe(0);
-
-              const aggBeforeSweep2 = yield* sql<{ readonly cnt: number }>`
-                SELECT count(*)::int AS cnt FROM alchemy_domain_objects
-                WHERE object = ${`Peal.PostMetricSnapshotAggregate/${crossKey}`}
-                  AND starts_with(key, 'event:')
-                  AND value LIKE '%"views":123%'
-              `;
-
-              expect(aggBeforeSweep2[0]?.cnt).toBe(1);
-
-              // Sweep 2 (12:00Z, same UTC day): event 1 is 29d 01h old -> trimmed immediately!
-              const res2 = yield* pruneDomainOrganicMetricsOnce(sweep2Ms);
-              expect(res2.eventsTrimmed).toBe(1);
+              expect(res1.eventsTrimmed).toBe(1);
+              expect(res1.forgotten).toBe(0);
 
               const agedDropped = yield* waitForSqlCondition(
                 Effect.map(
@@ -3091,22 +3110,50 @@ describePostgres(
 
               expect(agedDropped).toBe(true);
 
-              const viewAfterTrim = yield* peal.WorkspaceAnalytics.get(
+              const viewAfterSweep1 = yield* peal.WorkspaceAnalytics.get(
                 wsCross,
                 { headers: sysHeaders }
               );
 
-              expect(viewAfterTrim?.organicPosts[crossKey]?.views).toBe(456);
+              expect(viewAfterSweep1?.organicPosts[crossKey]?.views).toBe(456);
+              expect(viewAfterSweep1?.organicPosts[quietKey]?.views).toBe(789);
 
-              // Sweep 3 (13:00Z, next hour): nothing newly expired -> reports 0 (no inflated cached count!)
+              // Sweep 2 (12:00Z, same UTC day): crossKey already trimmed for this UTC day -> 0 eventsTrimmed;
+              // quietKey is now 29d 01h old -> cleanly forgotten & purged!
+              const res2 = yield* pruneDomainOrganicMetricsOnce(sweep2Ms);
+              expect(res2.eventsTrimmed).toBe(0);
+              expect(res2.forgotten).toBe(1);
+
+              const quietCleared = yield* waitForSqlCondition(
+                Effect.map(
+                  Effect.all([
+                    countDomainRowsContaining(
+                      sql,
+                      `Peal.PostMetricSnapshotAggregate/${quietKey}`,
+                      `%${escapeLike(quietExtId)}%`
+                    ),
+                    countDomainRowsContaining(
+                      sql,
+                      `Peal.WorkspaceAnalyticsViewV1/${wsCross}`,
+                      `%${escapeLike(quietExtId)}%`
+                    ),
+                  ]),
+                  ([aggCnt, viewCnt]) => aggCnt === 0 && viewCnt === 0
+                )
+              );
+
+              expect(quietCleared).toBe(true);
+
+              // Sweep 3 (13:00Z, same UTC day): nothing newly expired -> reports 0 (no inflated cached count!)
               const res3 = yield* pruneDomainOrganicMetricsOnce(sweep3Ms);
               expect(res3.eventsTrimmed).toBe(0);
 
-              // Verify real rw: and revised: rows were created by the sweeps above
-              const rwBeforePrune = yield* sql<{ readonly cnt: number }>`
-                SELECT count(*)::int AS cnt FROM alchemy_domain_objects
+              // Verify crossKey wrote ONLY 1 daily rw: marker across all 3 same-day sweeps (was 3 before!)
+              const rwBeforePrune = yield* sql<{ readonly key: string }>`
+                SELECT key FROM alchemy_domain_objects
                 WHERE object = ${`Peal.PostMetricSnapshotAggregate/${crossKey}`}
                   AND starts_with(key, 'rw:')
+                ORDER BY key
               `;
 
               // The view hears of the rewrite by itself, a moment later.
@@ -3121,7 +3168,9 @@ describePostgres(
                 )
               );
 
-              expect(rwBeforePrune[0]?.cnt ?? 0).toBeGreaterThanOrEqual(3);
+              expect(rwBeforePrune.map((r) => r.key)).toEqual([
+                "rw:prune_aged:youtube:2026-11-23",
+              ]);
               expect(revisedBeforePrune).toBe(true);
 
               // Backdate completed rw: and settled revised: rows past DOMAIN_REWRITE_RETENTION_MS
@@ -3156,7 +3205,7 @@ describePostgres(
               `;
 
               const retention = yield* prunePostgresDomainRetentionOnce(sql);
-              expect(retention.rewritesPruned).toBeGreaterThanOrEqual(4);
+              expect(retention.rewritesPruned).toBeGreaterThanOrEqual(2);
 
               const rwAfterPrune = yield* sql<{ readonly cnt: number }>`
                 SELECT count(*)::int AS cnt FROM alchemy_domain_objects
