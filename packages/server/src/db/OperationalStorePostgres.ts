@@ -15,6 +15,7 @@ import {
   mapWorkspaceBillingSnapshot,
   toMs,
 } from "../shared/ServerHelpers.ts";
+import { makeJobWake } from "../workers/JobWake.ts";
 import { redactDeveloperLogUrls } from "./DeveloperLogRedaction.ts";
 import { ensureOperationalTables } from "./OperationalStoreDdl.ts";
 import type {
@@ -572,6 +573,7 @@ export const OperationalStorePostgres: Layer.Layer<
   OperationalStore,
   Effect.gen(function* () {
     const sql = yield* SqlClient;
+    const jobWake = makeJobWake<ScheduledJobKind>();
 
     yield* ensureOperationalTables(sql);
     yield* ensurePlatformTables(sql).pipe(Effect.mapError(mapSqlError));
@@ -1884,6 +1886,7 @@ export const OperationalStorePostgres: Layer.Layer<
     });
 
     return {
+      jobWake,
       // The mark's row lock orders concurrent syncs of one record; the transaction keeps the
       // mark and the writes together, so a failed write leaves nothing behind and can be retried.
       applyAtVersion: (mark, apply) =>
@@ -2384,6 +2387,7 @@ export const OperationalStorePostgres: Layer.Layer<
           RETURNING id
         `.pipe(Effect.mapError(mapSqlError));
           if (written.length > 0) {
+            yield* jobWake.notify(job.kind, job.runAtMs);
             return;
           }
           // Nothing was written: the row stands as this workspace's job, or it isn't its own.

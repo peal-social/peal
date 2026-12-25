@@ -124,7 +124,7 @@ Send several `parts`. On X, Bluesky, and Threads they become a thread. On Linked
 
 Call [`posts.schedule`](/docs/api-reference/posts/schedule) with a UTC time. To publish as soon as possible, use the current time.
 
-Peal publishes up to two of a workspace's posts at the same time, and starts the next one when one ends. The Free workspaces one person created count as one workspace here. If you schedule many for the same minute, the last ones go out later.
+Peal publishes up to eight of a workspace's posts at the same time, and starts the next one when one ends. The Free workspaces one person created count as one workspace here. If you schedule many for the same minute, the last ones go out later.
 
 Large files go out one after the other. A post with a 100 MB video for several accounts reaches the first one right away and the others a little later. After two minutes, a post that still has accounts left waits for its next turn, so posts that are due meanwhile go out in between.
 

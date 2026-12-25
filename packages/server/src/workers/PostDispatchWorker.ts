@@ -1728,13 +1728,13 @@ const startPublishing = (input: {
   });
 
 /** How many scheduled posts go out at the same time. */
-const PUBLISH_SLOTS = 4;
+const PUBLISH_SLOTS = 64;
 
 /**
  * No workspace takes every slot, and neither do the accounts on servers that anyone can run, whose
  * answers can be made to take as long as Peal waits for them.
  */
-const PUBLISH_JOB_SHARE: JobShare = { independentServers: 2, perWorkspace: 2 };
+const PUBLISH_JOB_SHARE: JobShare = { independentServers: 2, perWorkspace: 8 };
 
 const EARLIER_FAILURE_REASON = "The post couldn't be published to some of its accounts";
 
@@ -3061,6 +3061,7 @@ export const runPostDispatchOnce = (
             workspaceId: job.workspaceId,
           }),
         ),
+      kind: "publishPost",
       slots: PUBLISH_SLOTS,
       worker: "post-dispatch",
     });

@@ -5,6 +5,7 @@ import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as Semaphore from "effect/Semaphore";
 import { isIndependentBlueskyServer } from "../shared/BlueskyServers.ts";
+import { makeJobWake } from "../workers/JobWake.ts";
 import { redactDeveloperLogUrls } from "./DeveloperLogRedaction.ts";
 import type {
   ApiKeyAuthContextRecord,
@@ -23,6 +24,7 @@ import type {
   MetaDeletionRequestRecord,
   OAuthConnectStateRecord,
   PersistedApiKeyRecord,
+  ScheduledJobKind,
   ScheduledJobRecord,
   SocialServerScope,
   UserDeletionSafetyResult,
@@ -485,6 +487,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
   OperationalStore,
   Effect.gen(function* () {
     const stateRef = yield* Ref.make<MemoryStoreState>(emptyMemoryState);
+    const jobWake = makeJobWake<ScheduledJobKind>();
     let claimCount = 0;
     const syncMarks = new Map<string, DomainSyncMark>();
     const syncMarkLock = Semaphore.makeUnsafe(1);
@@ -499,6 +502,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
     };
 
     return {
+      jobWake,
       applyAtVersion: (mark, apply) =>
         syncMarkLock.withPermits(1)(
           Effect.suspend(() =>
@@ -1104,16 +1108,16 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
         Effect.gen(function* () {
           const now = yield* Clock.currentTimeMillis;
 
-          const stored = yield* Ref.modify(stateRef, (state) => {
+          const outcome = yield* Ref.modify(stateRef, (state) => {
             const existing = state.jobs.get(job.id);
             if (existing !== undefined && existing.job.workspaceId !== job.workspaceId) {
-              return [false, state] as const;
+              return ["foreign", state] as const;
             }
             const isRunning = existing?.job.status === "running";
             const isRepeated =
               job.fingerprint === null ? isRunning : existing?.job.fingerprint === job.fingerprint;
             if (existing?.job.status === "completed" || isRepeated) {
-              return [true, state] as const;
+              return ["unchanged", state] as const;
             }
 
             const next = new Map(state.jobs);
@@ -1125,7 +1129,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
                 updatedAtMs: now,
               });
 
-              return [true, { ...state, jobs: next }] as const;
+              return ["queuedNext", { ...state, jobs: next }] as const;
             }
             next.set(job.id, {
               createdAtMs: existing?.createdAtMs ?? now,
@@ -1139,10 +1143,13 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
               updatedAtMs: now,
             });
 
-            return [true, { ...state, jobs: next }] as const;
+            return ["written", { ...state, jobs: next }] as const;
           });
-          if (!stored) {
+          if (outcome === "foreign") {
             return yield* foreignJobIdError(job.id);
+          }
+          if (outcome === "written") {
+            yield* jobWake.notify(job.kind, job.runAtMs);
           }
         }),
 
