@@ -1006,12 +1006,64 @@ const recordDomainOrganicPosts = (input: {
   readonly workspaceId: WorkspaceId;
 }): Effect.Effect<number> =>
   Effect.gen(function* () {
+    const existingOrganicView = yield* Effect.suspend(() =>
+      input.peal.WorkspaceOrganicAnalytics.get(input.workspaceId, { headers: input.headers }),
+    ).pipe(
+      orElseWarnWorkerFailure({
+        entityId: input.accountRefId,
+        fallback: () => null,
+        message: "Failed to load workspace organic analytics view during metrics sync",
+        operation: "workspace_organic_analytics_get",
+        worker: "metrics-sync",
+        workspaceId: input.workspaceId,
+      }),
+      isolateWorkerItemDefect({
+        entityId: input.accountRefId,
+        fallback: () => null,
+        message:
+          "Unexpected defect while loading workspace organic analytics view during metrics sync",
+        operation: "workspace_organic_analytics_get",
+        worker: "metrics-sync",
+        workspaceId: input.workspaceId,
+      }),
+    );
+    const socialAccountId = SocialAccountId.make(input.accountRefId);
     let syncedCount = 0;
 
     yield* Effect.forEach(
       input.posts,
       (post) =>
         Effect.gen(function* () {
+          const metricKey = PostMetricKey.make(`${input.accountRefId}:${post.externalPostId}`);
+          const comments = toDomainCount(post.comments);
+          const impressions = toDomainCount(post.impressions);
+          const likes = toDomainCount(post.likes);
+          const saves = toDomainCount(post.saves);
+          const shares = toDomainCount(post.shares);
+          const views = toDomainCount(post.views);
+
+          // `WorkspaceOrganicAnalytics` omits `clicks` (sent by LinkedIn), so only skip when
+          // `post.clicks === null` and every projected field already matches.
+          const existing = existingOrganicView?.organicPosts[metricKey];
+          if (
+            existing !== undefined &&
+            post.clicks === null &&
+            existing.comments === comments &&
+            existing.impressions === impressions &&
+            existing.likes === likes &&
+            existing.saves === saves &&
+            existing.shares === shares &&
+            existing.views === views &&
+            existing.platform === post.platform &&
+            existing.source === post.source &&
+            existing.socialAccountId === socialAccountId &&
+            existing.postId === null
+          ) {
+            syncedCount += 1;
+
+            return;
+          }
+
           const parsedPublished = DateTime.make(post.publishedAtIso);
           const resolvedPublishedAt =
             parsedPublished._tag === "Some"
@@ -1021,20 +1073,20 @@ const recordDomainOrganicPosts = (input: {
             .RecordOrganicPostMetrics(
               new RecordOrganicPostMetrics({
                 clicks: toDomainCount(post.clicks),
-                comments: toDomainCount(post.comments),
+                comments,
                 externalPostId: post.externalPostId,
-                impressions: toDomainCount(post.impressions),
-                likes: toDomainCount(post.likes),
-                metricKey: PostMetricKey.make(`${input.accountRefId}:${post.externalPostId}`),
+                impressions,
+                likes,
+                metricKey,
                 platform: post.platform,
                 postId: null,
                 publishedAt: resolvedPublishedAt,
-                saves: toDomainCount(post.saves),
-                shares: toDomainCount(post.shares),
-                socialAccountId: SocialAccountId.make(input.accountRefId),
+                saves,
+                shares,
+                socialAccountId,
                 source: post.source,
                 syncedAt: input.syncedAt,
-                views: toDomainCount(post.views),
+                views,
                 workspaceId: input.workspaceId,
               }),
               { headers: input.headers },
