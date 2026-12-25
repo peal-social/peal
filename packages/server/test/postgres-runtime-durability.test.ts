@@ -238,6 +238,21 @@ const makeDomainSqlLayer = (
         return [];
       }
 
+      if (
+        upper.startsWith("SELECT 1 FROM ALCHEMY_DOMAIN_OBJECTS") &&
+        upper.includes("WHERE AT IS NULL")
+      ) {
+        for (const kv of rows.values()) {
+          for (const row of kv.values()) {
+            if (row.at === null) {
+              return [{ "?column?": 1 }];
+            }
+          }
+        }
+
+        return [];
+      }
+
       if (upper.startsWith("UPDATE ALCHEMY_DOMAIN_OBJECTS SET AT =")) {
         const now = readParamNumber(params, 0);
         const prefix = readParamString(params, 1);
@@ -1071,6 +1086,60 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
         expect(viewObj.has("revised:root_busy|src_busy")).toBe(true);
         // NULL-timestamp row was stamped with `now` rather than deleted prematurely.
         expect(postObj.get("receipt:cmd_null_at")?.at).toBe(now);
+        const probeCount = sqlFake.executedSql.filter((query) =>
+          /^SELECT 1 FROM alchemy_domain_objects WHERE at IS NULL LIMIT 1$/iu.test(query),
+        ).length;
+        const updateCount = sqlFake.executedSql.filter((query) =>
+          query.toUpperCase().startsWith("UPDATE ALCHEMY_DOMAIN_OBJECTS SET AT ="),
+        ).length;
+        expect(probeCount).toBe(1);
+        expect(updateCount).toBe(9);
+      }),
+  );
+
+  it.effect(
+    "D7b: prunePostgresDomainRetentionOnce skips all 9 backfill UPDATEs when no row has at IS NULL",
+    () =>
+      Effect.gen(function* () {
+        const rows: DomainRowStore = new Map();
+        const now = yield* Clock.currentTimeMillis;
+        const postObj = ensureObjectRows(rows, "Peal.PostAggregate/post_non_null");
+
+        postObj.set("receipt:cmd_old", {
+          at: now - DOMAIN_RECEIPT_RETENTION_MS - 1_000,
+          value: '{"ok":true}',
+        });
+        postObj.set("receipt:cmd_recent", {
+          at: now - DOMAIN_RECEIPT_RETENTION_MS + 60_000,
+          value: '{"ok":true}',
+        });
+
+        const sqlFake = makeDomainSqlLayer(rows);
+        const summary = yield* Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+
+          return yield* prunePostgresDomainRetentionOnce(sql);
+        }).pipe(Effect.provide(sqlFake.layer));
+
+        expect(summary.receiptsPruned).toBe(1);
+        expect(summary.totalPruned).toBe(1);
+        expect(postObj.has("receipt:cmd_old")).toBe(false);
+        expect(postObj.has("receipt:cmd_recent")).toBe(true);
+
+        const nullProbeQueries = sqlFake.executedSql.filter((query) =>
+          /^SELECT 1 FROM alchemy_domain_objects WHERE at IS NULL LIMIT 1$/iu.test(query),
+        );
+        const backfillUpdateQueries = sqlFake.executedSql.filter((query) =>
+          query.toUpperCase().startsWith("UPDATE ALCHEMY_DOMAIN_OBJECTS SET AT ="),
+        );
+
+        const deleteQueries = sqlFake.executedSql.filter((query) =>
+          query.toUpperCase().startsWith("DELETE FROM ALCHEMY_DOMAIN_OBJECTS"),
+        );
+
+        expect(backfillUpdateQueries).toHaveLength(0);
+        expect(nullProbeQueries).toHaveLength(1);
+        expect(deleteQueries).toHaveLength(9);
       }),
   );
 

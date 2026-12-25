@@ -319,9 +319,12 @@ const sweepDomainRetentionKind = (
   }) => Effect.Effect<readonly DeletedDomainRow[], SqlError.SqlError | Schema.SchemaError>,
   now: number,
   kind: DomainRetentionKind,
+  needsBackfill: boolean,
 ) =>
   Effect.gen(function* () {
-    yield* backfillMissingDomainTimestamps(sql, now, kind);
+    if (needsBackfill) {
+      yield* backfillMissingDomainTimestamps(sql, now, kind);
+    }
     const cutoff = now - kind.windowMs;
     let deletedCount = 0;
 
@@ -505,9 +508,23 @@ export const prunePostgresDomainRetentionOnce = (
       { bucket: "viewEntries", mode: "unkept_input", prefix: "rev:", windowMs: 0 },
     ];
 
+    // Normal writes always set `at`; probe once before running the 9 per-kind backfill UPDATEs.
+    const missingAt = yield* sql`
+      SELECT 1 FROM alchemy_domain_objects
+      WHERE at IS NULL
+      LIMIT 1
+    `;
+    const needsBackfill = missingAt.length > 0;
+
     const counts = { cancelled: 0, deliveries: 0, receipts: 0, rewrites: 0, viewEntries: 0 };
     for (const kind of kinds) {
-      counts[kind.bucket] += yield* sweepDomainRetentionKind(sql, deleteBatchQuery, now, kind);
+      counts[kind.bucket] += yield* sweepDomainRetentionKind(
+        sql,
+        deleteBatchQuery,
+        now,
+        kind,
+        needsBackfill,
+      );
     }
 
     return {
