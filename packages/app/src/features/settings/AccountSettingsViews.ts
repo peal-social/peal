@@ -370,7 +370,21 @@ interface AccountSecurityViewOptions<M> {
   readonly onRevokeSession: (sessionId: string) => M;
   readonly onToggleMfa: (enabled: boolean) => M;
   readonly onToggleOAuthProvider: (provider: "google" | "github") => M;
+  readonly sessionsStatus?: "idle" | "loading" | "loaded" | "error";
 }
+
+const emptySessionsMessageOf = (
+  status: AccountSecurityViewOptions<unknown>["sessionsStatus"],
+): string => {
+  if (status === "loading") {
+    return "Loading active sessions…";
+  }
+  if (status === "error") {
+    return "Could not load active sessions.";
+  }
+
+  return "No active sessions found for this account.";
+};
 
 /** `/account/settings/security` — Passwordless OAuth sign-in methods, MFA with inline pill, and Active Sessions. */
 export const AccountSecuritySettingsView = <M>(
@@ -536,7 +550,7 @@ export const AccountSecuritySettingsView = <M>(
         account.sessions.length === 0
           ? h.p
               .class("text-xs text-muted-foreground")
-              .children("No active sessions found for this account.")
+              .children(emptySessionsMessageOf(options.sessionsStatus))
           : PealSettingsListCard(h, {
               children: account.sessions.map((session) =>
                 h.div

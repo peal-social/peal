@@ -1,6 +1,12 @@
 import { initialsOf } from "@peal/ui/app";
-import { Command } from "effect/ui";
-import { isLiveBrowserSession, setActiveBackendWorkspaceId } from "../../api/PealBackendClient.ts";
+import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
+import { Command, Subscription } from "effect/ui";
+import {
+  isLiveBrowserSession,
+  listAccountSessionsRemote,
+  setActiveBackendWorkspaceId,
+} from "../../api/PealBackendClient.ts";
 import { makeDefaultComposerDraft } from "../../features/composer/ComposerView.ts";
 import { clearAnalyticsConsentRecord } from "../../persistence/AppPersistence.ts";
 import {
@@ -22,11 +28,13 @@ import {
   identifyAppUser,
   resetPostHogOnSignOut,
 } from "../../telemetry/PostHogClient.ts";
+import type { hydrateAuthenticatedBundle } from "../AppCommands.ts";
 import {
   AcceptInvitationCommand,
   ConfirmTwoFactorSetupCommand,
   ContinueOAuthAuthorizeCommand,
   DeleteUserAccountCommand,
+  mapBetterAuthSessions,
   RegenerateBackupCodesCommand,
   RevokeAccountSessionCommand,
   RevokeOtherAccountSessionsCommand,
@@ -48,7 +56,7 @@ import {
   workspaceAddressOfRoute,
 } from "../AppHelpers.ts";
 import { consentQueryOf } from "./oauthGrants.ts";
-import type { AppMsg, AppUpdate } from "./shared.ts";
+import type { AppModel, AppMsg, AppUpdate } from "./shared.ts";
 import {
   allocateWorkspaceHydration,
   AppMessage,
@@ -65,6 +73,7 @@ import {
   prepareTikTokCreatorInfoForDraft,
   resetSessionStatePatch,
   resetTikTokCreatorInfoPatch,
+  sessionIdentityOf,
   syncDraftsForWorkspace,
 } from "./shared.ts";
 
@@ -143,6 +152,8 @@ const completeEmailAuthWithoutWorkspace = (
   input: {
     readonly billingEnabled: boolean | null;
     readonly consentSwitchPatch: ReturnType<typeof analyticsConsentSwitchPatch>;
+    readonly currentSessionId: string | null;
+    readonly currentSessionToken: string | null;
     readonly githubEnabled: boolean;
     readonly googleEnabled: boolean;
     readonly nextAvatar: string;
@@ -173,6 +184,7 @@ const completeEmailAuthWithoutWorkspace = (
 
   const evolvedNoWs = $.evolve({
     ...input.consentSwitchPatch,
+    accountSessionsStatus: input.sessions.length > 0 ? ("loaded" as const) : ("idle" as const),
     acctAvatarDraft: input.nextAvatar,
     acctDefaultWorkspaceDraft: "",
     acctEmailDraft: input.resolvedEmail,
@@ -184,6 +196,8 @@ const completeEmailAuthWithoutWorkspace = (
     authSubmitting: false,
     authTwoFactorCode: "",
     authTwoFactorRequired: false,
+    currentSessionId: input.currentSessionId,
+    currentSessionToken: input.currentSessionToken,
     githubAuthEnabled: input.githubEnabled,
     googleAuthEnabled: input.googleEnabled,
     isDemoMode: false,
@@ -259,7 +273,151 @@ const selectInitialSignedInWorkspace = (
   return { firstWs, shouldHydrateFirst, validSavedDefault };
 };
 
+const nextAccountSessionsStatusOf = (
+  model: AppModel,
+  hydratedSessionCount: number,
+): AppModel["accountSessionsStatus"] => {
+  if (hydratedSessionCount > 0) {
+    return "loaded";
+  }
+  if (isLiveMutating(model) && model.route._tag === "AccountSettingsSecurity") {
+    return "loading";
+  }
+
+  return "idle";
+};
+
+const emailAuthUserFieldsOf = (
+  user:
+    | {
+        readonly email: string;
+        readonly id: string;
+        readonly name: string;
+        readonly twoFactorEnabled: boolean;
+      }
+    | null
+    | undefined,
+) =>
+  user === null || user === undefined
+    ? { email: null, name: null, twoFactorEnabled: false, userId: null }
+    : {
+        email: user.email,
+        name: user.name,
+        twoFactorEnabled: user.twoFactorEnabled,
+        userId: user.id,
+      };
+
+const mapEmailAuthBundleResult = (res: {
+  readonly bundle: Awaited<ReturnType<typeof hydrateAuthenticatedBundle>> | null;
+  readonly error: string | null;
+  readonly ok: boolean;
+  readonly redirected: boolean;
+  readonly requiresEmailVerification?: boolean | undefined;
+  readonly twoFactorRequired?: boolean | undefined;
+}) => {
+  const bundle = res.bundle;
+  if (bundle === null) {
+    return AppMessage.EmailAuthCompleted({
+      authenticated: false,
+      billingEnabled: null,
+      currentSessionId: null,
+      currentSessionToken: null,
+      email: null,
+      error: res.error,
+      githubEnabled: false,
+      googleEnabled: false,
+      name: null,
+      oauthProviders: null,
+      ok: res.ok,
+      redirected: res.redirected,
+      requiresEmailVerification: res.requiresEmailVerification === true,
+      sessions: [],
+      twoFactorEnabled: false,
+      twoFactorRequired: res.twoFactorRequired === true,
+      userId: null,
+      workspaces: [],
+    });
+  }
+
+  const session = bundle.session;
+  const providers = bundle.runtimeConfig?.providers;
+
+  return AppMessage.EmailAuthCompleted({
+    authenticated: session?.authenticated === true,
+    billingEnabled: bundle.billingEnabled,
+    ...sessionIdentityOf(session),
+    ...emailAuthUserFieldsOf(session?.user),
+    error: res.error,
+    githubEnabled: providers?.github === true,
+    googleEnabled: providers?.google === true,
+    oauthProviders: bundle.oauthProviders,
+    ok: res.ok,
+    redirected: res.redirected,
+    requiresEmailVerification: res.requiresEmailVerification === true,
+    sessions: [...bundle.sessions],
+    twoFactorRequired: res.twoFactorRequired === true,
+    workspaces: [...bundle.workspaces],
+  });
+};
+
+export const accountSessionsSubscription = (model: AppModel) => {
+  const sessionEpoch = model.sessionEpoch;
+
+  return (
+    isLiveMutating(model) &&
+    model.authStatus === "authenticated" &&
+    model.route._tag === "AccountSettingsSecurity" &&
+    Subscription.make(
+      "accountSessions",
+      `${String(sessionEpoch)}:${model.snapshot.account.id ?? ""}`,
+      () =>
+        Stream.fromEffect(
+          Effect.promise(() => listAccountSessionsRemote()).pipe(
+            Effect.map((items) =>
+              AppMessage.AccountSessionsLoaded({
+                items: items === null ? null : [...items],
+                sessionEpoch,
+              }),
+            ),
+          ),
+        ),
+    )
+  );
+};
+
 export const authHandlers = {
+  AccountSessionsLoaded: (
+    $: AppUpdate<"AccountSessionsLoaded">,
+    { items, sessionEpoch }: AppMsg<"AccountSessionsLoaded">,
+  ) => {
+    if (
+      sessionEpoch !== $.model.sessionEpoch ||
+      $.model.isDemoMode ||
+      $.model.authStatus !== "authenticated"
+    ) {
+      return $.model;
+    }
+
+    if (items === null) {
+      return $.evolve({
+        accountSessionsStatus: "error" as const,
+      });
+    }
+
+    return $.evolve({
+      accountSessionsStatus: "loaded" as const,
+      snapshot: {
+        ...$.model.snapshot,
+        account: {
+          ...$.model.snapshot.account,
+          sessions: [
+            ...mapBetterAuthSessions(items, $.model.currentSessionId, $.model.currentSessionToken),
+          ],
+        },
+      },
+    });
+  },
+
   AcceptedInvitation: ($: AppUpdate<"AcceptedInvitation">) => {
     if ($.model.route._tag !== "Invite") {
       return $.model;
@@ -339,6 +497,8 @@ export const authHandlers = {
     {
       authenticated,
       billingEnabled,
+      currentSessionId,
+      currentSessionToken,
       email,
       githubEnabled,
       googleEnabled,
@@ -503,6 +663,9 @@ export const authHandlers = {
         ? $.model.route.search.redirect
         : undefined;
 
+    const sessionIdentity = sessionIdentityOf({ currentSessionId, currentSessionToken });
+    const nextAccountSessionsStatus = nextAccountSessionsStatusOf($.model, sessions.length);
+
     if (
       ($.model.route._tag === "Login" || $.model.route._tag === "Signup") &&
       $.model.pendingOAuthQuery.length > 0
@@ -510,10 +673,12 @@ export const authHandlers = {
       return $.evolve({
         ...consentSwitchPatch,
         ...signInReplyPatch,
+        accountSessionsStatus: "idle" as const,
         acctAvatarDraft: nextAvatar,
         acctEmailDraft: resolvedEmail,
         acctNameDraft: resolvedName,
         authStatus: "authenticated" as const,
+        ...sessionIdentity,
         githubAuthEnabled: githubEnabled,
         googleAuthEnabled: googleEnabled,
         oauthProviders,
@@ -561,11 +726,13 @@ export const authHandlers = {
       const state = $.evolve({
         ...consentSwitchPatch,
         ...signInReplyPatch,
+        accountSessionsStatus: nextAccountSessionsStatus,
         acctAvatarDraft: nextAvatar,
         acctDefaultWorkspaceDraft: "",
         acctEmailDraft: resolvedEmail,
         acctNameDraft: resolvedName,
         authStatus: "authenticated" as const,
+        ...sessionIdentity,
         githubAuthEnabled: githubEnabled,
         googleAuthEnabled: googleEnabled,
         oauthProviders,
@@ -666,6 +833,7 @@ export const authHandlers = {
     const nextState = $.evolve({
       ...consentSwitchPatch,
       ...signInReplyPatch,
+      accountSessionsStatus: nextAccountSessionsStatus,
       acctAvatarDraft: nextAvatar,
       acctDefaultWorkspaceDraft: resolvedDefaultSlug,
       acctEmailDraft: resolvedEmail,
@@ -673,6 +841,7 @@ export const authHandlers = {
       authStatus: "authenticated" as const,
       composerBaselineDraft: hydratedComposerDraft,
       composerDraft: hydratedComposerDraft,
+      ...sessionIdentity,
       ...tiktokSessionLoad.patch,
       githubAuthEnabled: githubEnabled,
       googleAuthEnabled: googleEnabled,
@@ -854,6 +1023,8 @@ export const authHandlers = {
     {
       authenticated,
       billingEnabled,
+      currentSessionId,
+      currentSessionToken,
       email,
       error,
       githubEnabled,
@@ -946,10 +1117,15 @@ export const authHandlers = {
 
     const { planParam, redirectTarget } = resolveAuthRouteSearchParams($.model.route);
 
+    const sessionIdentity = sessionIdentityOf({ currentSessionId, currentSessionToken });
+    const emailSessionsStatus: AppModel["accountSessionsStatus"] =
+      sessions.length > 0 ? "loaded" : "idle";
+
     if (firstWs === undefined) {
       return completeEmailAuthWithoutWorkspace($, {
         billingEnabled,
         consentSwitchPatch: emailConsentSwitchPatch,
+        ...sessionIdentity,
         githubEnabled,
         googleEnabled,
         nextAvatar,
@@ -993,6 +1169,7 @@ export const authHandlers = {
     const initialSignedInDraft = makeDefaultComposerDraft(firstWs.connections, firstWs.timezone);
     const evolvedSignedIn = $.evolve({
       ...emailConsentSwitchPatch,
+      accountSessionsStatus: emailSessionsStatus,
       acctAvatarDraft: nextAvatar,
       acctDefaultWorkspaceDraft: resolvedDefaultSlug,
       acctEmailDraft: resolvedEmail,
@@ -1006,6 +1183,7 @@ export const authHandlers = {
       authTwoFactorRequired: false,
       composerBaselineDraft: initialSignedInDraft,
       composerDraft: initialSignedInDraft,
+      ...sessionIdentity,
       githubAuthEnabled: githubEnabled,
       googleAuthEnabled: googleEnabled,
       isDemoMode: false,
@@ -1643,28 +1821,7 @@ export const authHandlers = {
         ...($.model.pendingOAuthQuery.length > 0
           ? { pendingOAuthQuery: $.model.pendingOAuthQuery }
           : {}),
-      }).pipe(
-        Command.map((res) =>
-          AppMessage.EmailAuthCompleted({
-            authenticated: res.bundle?.session?.authenticated === true,
-            billingEnabled: res.bundle?.billingEnabled ?? null,
-            email: res.bundle?.session?.user?.email ?? null,
-            error: res.error,
-            githubEnabled: res.bundle?.runtimeConfig?.providers.github === true,
-            googleEnabled: res.bundle?.runtimeConfig?.providers.google === true,
-            name: res.bundle?.session?.user?.name ?? null,
-            oauthProviders: res.bundle?.oauthProviders ?? null,
-            ok: res.ok,
-            redirected: res.redirected,
-            requiresEmailVerification: res.requiresEmailVerification,
-            sessions: [...(res.bundle?.sessions ?? [])],
-            twoFactorEnabled: res.bundle?.session?.user?.twoFactorEnabled === true,
-            twoFactorRequired: res.twoFactorRequired,
-            userId: res.bundle?.session?.user?.id ?? null,
-            workspaces: [...(res.bundle?.workspaces ?? [])],
-          }),
-        ),
-      ),
+      }).pipe(Command.map(mapEmailAuthBundleResult)),
     );
   },
 
@@ -1720,28 +1877,7 @@ export const authHandlers = {
           : {}),
         trustDevice: $.model.authTwoFactorTrustDevice,
         useBackupCode: $.model.authTwoFactorUseBackup,
-      }).pipe(
-        Command.map((res) =>
-          AppMessage.EmailAuthCompleted({
-            authenticated: res.bundle?.session?.authenticated === true,
-            billingEnabled: res.bundle?.billingEnabled ?? null,
-            email: res.bundle?.session?.user?.email ?? null,
-            error: res.error,
-            githubEnabled: res.bundle?.runtimeConfig?.providers.github === true,
-            googleEnabled: res.bundle?.runtimeConfig?.providers.google === true,
-            name: res.bundle?.session?.user?.name ?? null,
-            oauthProviders: res.bundle?.oauthProviders ?? null,
-            ok: res.ok,
-            redirected: res.redirected,
-            requiresEmailVerification: false,
-            sessions: [...(res.bundle?.sessions ?? [])],
-            twoFactorEnabled: res.bundle?.session?.user?.twoFactorEnabled === true,
-            twoFactorRequired: false,
-            userId: res.bundle?.session?.user?.id ?? null,
-            workspaces: [...(res.bundle?.workspaces ?? [])],
-          }),
-        ),
-      ),
+      }).pipe(Command.map(mapEmailAuthBundleResult)),
     );
   },
 

@@ -77,7 +77,6 @@ import {
   initiateSocialSignInRemote,
   isLiveBrowserSession,
   LinkedInLoginKind,
-  listAccountSessionsRemote,
   openBillingPortalRemote,
   presignAndUploadMediaFile,
   registerOAuthAppRemote,
@@ -246,33 +245,29 @@ export const hydrateAuthenticatedBundle = async (): Promise<AuthenticatedBundleR
     };
   }
 
-  const [hydratedWorkspaces, rawSessions] = await Promise.all([
-    Promise.all(
-      session.workspaces.map(async (membership, idx) => {
-        const empty = makeEmptyWorkspaceRecord({
-          billingEnabled: runtimeConfig?.billingEnabled ?? true,
-          id: membership.id,
-          name: membership.id,
-          slug: membership.id,
-        });
+  const hydratedWorkspaces = await Promise.all(
+    session.workspaces.map(async (membership, idx) => {
+      const empty = makeEmptyWorkspaceRecord({
+        billingEnabled: runtimeConfig?.billingEnabled ?? true,
+        id: membership.id,
+        name: membership.id,
+        slug: membership.id,
+      });
 
-        if (idx === 0) {
-          const result = await hydrateLiveWorkspaceDetailed(membership.id, empty, session.user);
-          const hasCoreBootFailure =
-            result.loadedSections.length === 0 ||
-            result.failedSections.some(
-              (section) =>
-                section === "members" || section === "posts" || section === "connections",
-            );
+      if (idx === 0) {
+        const result = await hydrateLiveWorkspaceDetailed(membership.id, empty, session.user);
+        const hasCoreBootFailure =
+          result.loadedSections.length === 0 ||
+          result.failedSections.some(
+            (section) => section === "members" || section === "posts" || section === "connections",
+          );
 
-          return hasCoreBootFailure ? { ...result.workspace, summaryOnly: true } : result.workspace;
-        }
+        return hasCoreBootFailure ? { ...result.workspace, summaryOnly: true } : result.workspace;
+      }
 
-        return hydrateLiveWorkspaceSummary(membership.id, empty);
-      }),
-    ),
-    listAccountSessionsRemote(),
-  ]);
+      return hydrateLiveWorkspaceSummary(membership.id, empty);
+    }),
+  );
 
   return {
     billingEnabled: runtimeConfig?.billingEnabled ?? null,
@@ -280,11 +275,7 @@ export const hydrateAuthenticatedBundle = async (): Promise<AuthenticatedBundleR
     runtimeConfig,
     session,
     sessionError: null,
-    sessions: mapBetterAuthSessions(
-      rawSessions,
-      session.currentSessionId ?? null,
-      session.currentSessionToken ?? null,
-    ),
+    sessions: [] as readonly SampleUserSession[],
     workspaces: hydratedWorkspaces,
   };
 };

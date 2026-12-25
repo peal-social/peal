@@ -443,7 +443,7 @@ const PublicConnectLinkResponseSchema = Schema.Struct({
 
 export type PublicConnectLinkPayload = typeof PublicConnectLinkResponseSchema.Type;
 
-const BetterAuthSessionItemSchema = Schema.Struct({
+export const BetterAuthSessionItemSchema = Schema.Struct({
   createdAt: Schema.optional(Schema.String),
   expiresAt: Schema.optional(Schema.String),
   id: Schema.optional(Schema.String),

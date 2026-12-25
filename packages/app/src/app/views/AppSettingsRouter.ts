@@ -132,6 +132,7 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
         onRevokeSession: (sessionId) => AppMessage.RevokedSession({ sessionId }),
         onToggleMfa: (enabled) => AppMessage.ToggledAccountMfa({ enabled }),
         onToggleOAuthProvider: (provider) => AppMessage.ToggledAccountOAuthProvider({ provider }),
+        sessionsStatus: isLiveMutating(model) ? model.accountSessionsStatus : "loaded",
       }),
     Ads: () => null,
     Analytics: () => null,

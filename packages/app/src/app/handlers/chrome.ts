@@ -79,6 +79,37 @@ const maybeHydrateAfterRemoteAction = (
   }).run(makeHydrateWorkspaceCmd($.model, workspace, hydration.hydrationSeq, false, isRollback));
 };
 
+const accountSessionsRoutePatch = (
+  model: {
+    readonly authStatus: string;
+    readonly isDemoMode: boolean;
+    readonly route: { readonly _tag: string };
+  },
+  nextRouteTag: string,
+  liveBrowser: boolean,
+  enteringDemo: boolean,
+  nextIsDemo: boolean,
+) => {
+  if (enteringDemo && !model.isDemoMode) {
+    return {
+      accountSessionsStatus: "idle" as const,
+      currentSessionId: null,
+      currentSessionToken: null,
+    };
+  }
+  if (
+    liveBrowser &&
+    !nextIsDemo &&
+    model.authStatus === "authenticated" &&
+    nextRouteTag === "AccountSettingsSecurity" &&
+    model.route._tag !== "AccountSettingsSecurity"
+  ) {
+    return { accountSessionsStatus: "loading" as const };
+  }
+
+  return {};
+};
+
 export const chromeHandlers = {
   BackedFilterCategory: ($: AppUpdate<"BackedFilterCategory">) =>
     $.evolve({ activeFilterCategory: null, filterPopoverQuery: "" }),
@@ -350,6 +381,7 @@ export const chromeHandlers = {
             pendingOAuthQuery: $.model.pendingOAuthQuery,
           }
         : {}),
+      ...accountSessionsRoutePatch($.model, route._tag, liveBrowser, enteringDemo, nextIsDemo),
       acctAvatarDraft: account.avatarInitials,
       acctDefaultWorkspaceDraft: account.defaultWorkspaceSlug,
       acctEmailDraft: account.email,
@@ -518,10 +550,13 @@ export const chromeHandlers = {
     setActiveBackendWorkspaceId("");
 
     return $.evolve({
+      accountSessionsStatus: "idle" as const,
       authError: null,
       authStatus: "authenticated" as const,
       composerBaselineDraft: demoDraft,
       composerDraft: demoDraft,
+      currentSessionId: null,
+      currentSessionToken: null,
       isDemoMode: true,
       snapshot: demoSnapshot,
       staleWorkspaceIds: [],

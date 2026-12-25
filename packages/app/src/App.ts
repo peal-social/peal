@@ -28,7 +28,7 @@ import {
   syncSnapshotWorkspace,
 } from "./app/AppHelpers.ts";
 import { adsHandlers } from "./app/handlers/ads.ts";
-import { authHandlers } from "./app/handlers/auth.ts";
+import { accountSessionsSubscription, authHandlers } from "./app/handlers/auth.ts";
 import { chromeHandlers } from "./app/handlers/chrome.ts";
 import { connectionsHandlers } from "./app/handlers/connections.ts";
 import { enterpriseHandlers } from "./app/handlers/enterprise.ts";
@@ -234,6 +234,7 @@ export const App = Html.component({
 
     const initialModel: AppModel = {
       accountDeleted: false,
+      accountSessionsStatus: "idle",
       acctAvatarDraft: account.avatarInitials,
       acctDefaultWorkspaceDraft: account.defaultWorkspaceSlug,
       acctEmailDraft: account.email,
@@ -299,6 +300,8 @@ export const App = Html.component({
       connectionsSearch: "",
       connectionsSort: "name",
       copiedFieldId: null,
+      currentSessionId: null,
+      currentSessionToken: null,
       deleteAccountConfirm: "",
       deleteAccountPassword: "",
       deleteWorkspacePhrase: "",
@@ -513,6 +516,7 @@ export const App = Html.component({
         model.analyticsConsentUserId === analyticsUserId &&
         Subscription.make("postHog", analyticsUserId, () => postHogWhileGranted),
       keyboardSubscriptionFor(model),
+      accountSessionsSubscription(model),
       ...oauthSubscriptions(model),
     ];
   },

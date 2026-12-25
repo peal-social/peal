@@ -13,6 +13,7 @@ import type {
   PublicReviewBatchPayload,
 } from "../../api/PealBackendClient.ts";
 import {
+  BetterAuthSessionItemSchema,
   isLiveBrowserSession,
   LinkedInLoginKind,
   OAuthConsentDetailsSchema,
@@ -192,6 +193,10 @@ export const AppMessage = UiSchema.TaggedEnum({
     previousEmail: Schema.String,
     previousName: Schema.String,
   },
+  AccountSessionsLoaded: {
+    items: Schema.NullOr(Schema.Array(BetterAuthSessionItemSchema)),
+    sessionEpoch: Schema.Int,
+  },
   AccountSessionsRevokeCompleted: {
     error: Schema.NullOr(Schema.String),
     ok: Schema.Boolean,
@@ -216,6 +221,8 @@ export const AppMessage = UiSchema.TaggedEnum({
   BrowserSessionHydrated: {
     authenticated: Schema.Boolean,
     billingEnabled: Schema.NullOr(Schema.Boolean),
+    currentSessionId: Schema.optional(Schema.NullOr(Schema.String)),
+    currentSessionToken: Schema.optional(Schema.NullOr(Schema.String)),
     email: Schema.NullOr(Schema.String),
     githubEnabled: Schema.Boolean,
     googleEnabled: Schema.Boolean,
@@ -419,6 +426,8 @@ export const AppMessage = UiSchema.TaggedEnum({
   EmailAuthCompleted: {
     authenticated: Schema.Boolean,
     billingEnabled: Schema.NullOr(Schema.Boolean),
+    currentSessionId: Schema.optional(Schema.NullOr(Schema.String)),
+    currentSessionToken: Schema.optional(Schema.NullOr(Schema.String)),
     email: Schema.NullOr(Schema.String),
     error: Schema.NullOr(Schema.String),
     githubEnabled: Schema.Boolean,
@@ -776,6 +785,7 @@ export type AppMessage = typeof AppMessage.Type;
 
 export const AppModel = Schema.Struct({
   accountDeleted: Schema.Boolean,
+  accountSessionsStatus: Schema.Literals(["idle", "loading", "loaded", "error"]),
   acctAvatarDraft: Schema.String,
   acctDefaultWorkspaceDraft: Schema.String,
   acctEmailDraft: Schema.String,
@@ -847,6 +857,8 @@ export const AppModel = Schema.Struct({
   connectionsSearch: Schema.String,
   connectionsSort: Schema.Literals(["name", "expiry", "platform"]),
   copiedFieldId: Schema.NullOr(Schema.String),
+  currentSessionId: Schema.NullOr(Schema.String),
+  currentSessionToken: Schema.NullOr(Schema.String),
   deleteAccountConfirm: Schema.String,
   deleteAccountPassword: Schema.String,
   deleteWorkspacePhrase: Schema.String,
@@ -1914,6 +1926,7 @@ export const resetSessionStatePatch = (model: AppModel) => ({
   ...modalClosePatch,
   ...overlayClosePatch,
   accountDeleted: false,
+  accountSessionsStatus: "idle" as const,
   acctAvatarDraft: "",
   acctDefaultWorkspaceDraft: "",
   acctEmailDraft: "",
@@ -1953,6 +1966,8 @@ export const resetSessionStatePatch = (model: AppModel) => ({
   composerTikTokCreatorInfoError: null,
   composerTikTokCreatorInfoStatus: "idle" as const,
   copiedFieldId: null,
+  currentSessionId: null,
+  currentSessionToken: null,
   deleteAccountPassword: "",
   erasureCompleted: false,
   inviteEmail: "",
@@ -2031,12 +2046,26 @@ export const allocateWorkspaceHydration = (model: AppModel, workspaceId: string)
   };
 };
 
+export const sessionIdentityOf = (
+  session:
+    | {
+        readonly currentSessionId?: string | null | undefined;
+        readonly currentSessionToken?: string | null | undefined;
+      }
+    | null
+    | undefined,
+) => ({
+  currentSessionId: session?.currentSessionId ?? null,
+  currentSessionToken: session?.currentSessionToken ?? null,
+});
+
 export const makeSessionHydrateCommand = (sessionEpoch: number) =>
   LoadBrowserSessionCommand.make({}).pipe(
     Command.map((bundle) =>
       AppMessage.BrowserSessionHydrated({
         authenticated: bundle.session?.authenticated === true,
         billingEnabled: bundle.billingEnabled,
+        ...sessionIdentityOf(bundle.session),
         email: bundle.session?.user?.email ?? null,
         githubEnabled: bundle.runtimeConfig?.providers.github === true,
         googleEnabled: bundle.runtimeConfig?.providers.google === true,
