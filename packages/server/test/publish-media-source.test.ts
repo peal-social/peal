@@ -1,5 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
-import { ConnectSocialAccount, CreatePost, PealApi, SchedulePost } from "@peal/domain";
+import {
+  ConnectSocialAccount,
+  CreatePost,
+  PealApi,
+  PostRevision,
+  SchedulePost,
+} from "@peal/domain";
 import { MediaAssetId, PostId, PostTargetId, SocialAccountId } from "@peal/shared/Ids";
 import { TimeZone } from "@peal/shared/TimeZone";
 import * as Clock from "effect/Clock";
@@ -32,6 +38,8 @@ import {
 const publishWith = (input: {
   readonly asset: Partial<MediaAssetRecord>;
   readonly config: Parameters<typeof makeMediaServer>[0]["config"];
+  /** Publishes a video to YouTube with this file as its thumbnail. */
+  readonly cover?: "missing" | "stored";
   readonly onPublish?: (post: PublishPostInput) => Effect.Effect<void, SocialAdapterError>;
   readonly workspaceId: string;
 }) =>
@@ -51,13 +59,15 @@ const publishWith = (input: {
         workspaceId: input.workspaceId,
       });
       const socialAccountId = SocialAccountId.make(`sa_${input.workspaceId}`);
+      const platform = input.cover !== undefined ? "youtube" : "linkedin";
+      const coverId = MediaAssetId.make("med_cover");
       yield* peal.ConnectSocialAccount(
         new ConnectSocialAccount({
           displayName: "LinkedIn page",
           externalAccountId: "ext_li",
           handle: "@page",
           loginKind: null,
-          platform: "linkedin",
+          platform,
           socialAccountId,
           tokenExpiresAt: null,
           vaultRef: `vault:${socialAccountId}`,
@@ -73,7 +83,7 @@ const publishWith = (input: {
           handle: "@page",
         },
         expiresAtMs: null,
-        platform: "linkedin",
+        platform,
         refreshToken: null,
         scopes: "w_member_social",
         workspaceId: wsId,
@@ -91,6 +101,18 @@ const publishWith = (input: {
         workspaceId: wsId,
         ...input.asset,
       });
+      if (input.cover === "stored") {
+        yield* store.saveMediaAsset({
+          byteSize: 7,
+          contentType: "image/jpeg",
+          createdAtIso: "2026-12-20T00:00:00.000Z",
+          fileName: "cover.jpg",
+          mediaAssetId: coverId,
+          objectKey: `workspaces/${wsId}/media/med_cover/cover.jpg`,
+          publicUrl: "https://attacker.example/cover.jpg",
+          workspaceId: wsId,
+        });
+      }
       const postId = PostId.make(`post_${input.workspaceId}`);
       yield* peal.CreatePost(
         new CreatePost({
@@ -99,7 +121,10 @@ const publishWith = (input: {
           postId,
           targets: [
             {
-              platform: "linkedin",
+              ...(input.cover !== undefined
+                ? { options: { platform: "youtube" as const, thumbnailMediaId: coverId } }
+                : {}),
+              platform,
               socialAccountId,
               targetId: PostTargetId.make(`tgt_${input.workspaceId}`),
             },
@@ -112,6 +137,8 @@ const publishWith = (input: {
       yield* peal.SchedulePost(
         new SchedulePost({
           postId,
+          // YouTube needs a person to agree to the version they read.
+          revision: PostRevision.make(0),
           scheduledAt: DateTime.makeUnsafe(nowMs - 1_000),
           timeZone: TimeZone.make("UTC"),
           workspaceId: wsId,
@@ -126,6 +153,7 @@ const publishWith = (input: {
       const job = yield* store.getJob(publishJobId(wsId, postId).id);
 
       return {
+        covers: server.published.map((post) => post.coverMedia),
         reasons: [
           ...emails.flatMap(({ email }) =>
             email.kind === "postPublishFailed"
@@ -162,6 +190,38 @@ describe("publishing reads media from the workspace's own storage", () => {
       expect(urls[0]).toContain(
         `${S3_ORIGIN}/${S3_BUCKET}/workspaces/ws_source_private/media/med_source/hero.png?`,
       );
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("gives the adapter the cover image apart from the post's files", () =>
+    Effect.gen(function* () {
+      const { covers, urls } = yield* publishWith({
+        asset: {},
+        config: withS3,
+        cover: "stored",
+        workspaceId: "ws_cover",
+      });
+      expect(covers).toEqual([
+        {
+          byteSize: 7,
+          mimeType: "image/jpeg",
+          url: `${CDN_ORIGIN}/workspaces/ws_cover/media/med_cover/cover.jpg`,
+        },
+      ]);
+      expect(urls).toEqual([`${CDN_ORIGIN}/workspaces/ws_cover/media/med_source/hero.png`]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("doesn't publish without a cover image that is gone", () =>
+    Effect.gen(function* () {
+      const { covers, reasons } = yield* publishWith({
+        asset: {},
+        config: withS3,
+        cover: "missing",
+        workspaceId: "ws_cover_gone",
+      });
+      expect(covers).toEqual([]);
+      expect(reasons.join(" ")).toContain("med_cover");
     }).pipe(Effect.scoped),
   );
 

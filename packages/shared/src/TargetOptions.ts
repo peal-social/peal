@@ -324,6 +324,15 @@ export const TargetOptionsSchema = Schema.Union([
 });
 export type TargetOptions = typeof TargetOptionsSchema.Type;
 
+/** The image a network shows as the cover of a video, chosen in the target's options. */
+export const coverMediaIdOf = (options: TargetOptions | undefined): MediaAssetId | undefined => {
+  if (options?.platform === "instagram") {
+    return options.coverMediaId;
+  }
+
+  return options?.platform === "youtube" ? options.thumbnailMediaId : undefined;
+};
+
 // --- Options Peal doesn't send yet ---
 
 type OptionName<Platform extends TargetOptions["platform"]> = Exclude<
@@ -355,17 +364,7 @@ export const unsentTargetOptions: UnsentTargetOptions = {
   ],
   tiktok: ["autoAddMusic", "photoCoverIndex", "photoTitle"],
   x: [],
-  youtube: [
-    "categoryId",
-    "containsSyntheticMedia",
-    "defaultLanguage",
-    "embeddable",
-    "license",
-    "notifySubscribers",
-    "publicStatsViewable",
-    "recordingDate",
-    "thumbnailMediaId",
-  ],
+  youtube: [],
 };
 
 export interface UnsentOption {

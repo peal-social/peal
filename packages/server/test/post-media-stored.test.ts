@@ -45,7 +45,11 @@ const start = (input: {
       command: "CreatePost" | "UpdatePost",
       postId: string,
       mediaIds: readonly string[],
-      options?: { readonly key?: string; readonly onlyOverride?: boolean },
+      options?: {
+        readonly key?: string;
+        readonly onlyOverride?: boolean;
+        readonly thumbnail?: string;
+      },
     ) =>
       server
         .request("POST", `/v1/${command}`, options?.key ?? apiKey, {
@@ -59,6 +63,16 @@ const start = (input: {
               options?.onlyOverride === true
                 ? { ...target, overrideParts: [{ mediaIds, text: "Hello" }] }
                 : target,
+              ...(options?.thumbnail !== undefined
+                ? [
+                    {
+                      options: { platform: "youtube", thumbnailMediaId: options.thumbnail },
+                      platform: "youtube",
+                      socialAccountId: "sa_yt",
+                      targetId: "tgt_yt",
+                    },
+                  ]
+                : []),
             ],
             workspaceId: wsId,
           },
@@ -112,6 +126,23 @@ describe("a post names only files that are already uploaded", () => {
       expect((yield* sendPost("UpdatePost", "post_a", both)).status).toBe(422);
       putInStorage(second.objectKey);
       expect((yield* sendPost("UpdatePost", "post_a", both)).status).toBe(200);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("checks the cover image of a video too", () =>
+    Effect.gen(function* () {
+      const { presign, putInStorage, sendPost } = yield* start({
+        config: withS3,
+        workspaceId: "ws_stored_cover",
+      });
+      const upload = yield* presign;
+      const create = sendPost("CreatePost", "post_cover", [], { thumbnail: upload.mediaAssetId });
+      const refused = yield* create;
+      expect(refused.status).toBe(422);
+      expect(refused.body).toContain(upload.mediaAssetId);
+
+      putInStorage(upload.objectKey);
+      expect((yield* create).status).toBe(200);
     }).pipe(Effect.scoped),
   );
 

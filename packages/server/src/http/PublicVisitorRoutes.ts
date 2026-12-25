@@ -14,6 +14,7 @@ import { SingleEmailAddress } from "@peal/shared/EmailAddress";
 import { ConnectLinkId, PostId, ReviewBatchId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import { SocialLoginKind, SocialPlatform } from "@peal/shared/Platforms";
 import type { TargetOptions } from "@peal/shared/TargetOptions";
+import { coverMediaIdOf } from "@peal/shared/TargetOptions";
 import { TimeZone } from "@peal/shared/TimeZone";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -256,15 +257,6 @@ const setFirstNonEmptyAlt = (
   if (alt.length > 0 && !map.has(id)) {
     map.set(id, alt);
   }
-};
-
-/** Image a network shows as the cover of a video, chosen in the target's settings. */
-const coverMediaIdOf = (options: TargetOptions | undefined): string | undefined => {
-  if (options?.platform === "instagram") {
-    return options.coverMediaId;
-  }
-
-  return options?.platform === "youtube" ? options.thumbnailMediaId : undefined;
 };
 
 /**

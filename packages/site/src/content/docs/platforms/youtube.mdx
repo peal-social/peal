@@ -37,12 +37,25 @@ Trying to schedule before that returns `HumanSessionRequired`. If the post is ed
 
 ## Options
 
-| Option        | What it does                                               |
-| ------------- | ---------------------------------------------------------- |
-| `title`       | The video's title, up to 100 characters                    |
-| `privacy`     | `public` (default), `unlisted`, or `private`               |
-| `tags`        | A list of tags                                             |
-| `madeForKids` | Tells YouTube the video is made for children (default: no) |
+| Option                   | What it does                                                             |
+| ------------------------ | ------------------------------------------------------------------------ |
+| `title`                  | The video's title, up to 100 characters                                  |
+| `privacy`                | `public` (default), `unlisted`, or `private`                             |
+| `tags`                   | A list of tags                                                           |
+| `madeForKids`            | Tells YouTube the video is made for children (default: no)               |
+| `containsSyntheticMedia` | Tells YouTube the video has realistic altered or AI-made content         |
+| `notifySubscribers`      | `false` publishes without notifying your subscribers (default: yes)      |
+| `thumbnailMediaId`       | The `mediaId` of a JPEG or PNG image for the thumbnail, up to 50 MB      |
+| `categoryId`             | The ID of a YouTube category, such as `22` for People & Blogs            |
+| `license`                | `youtube` (default) or `creativeCommon`                                  |
+| `embeddable`             | `false` stops other websites from embedding the video (default: yes)     |
+| `publicStatsViewable`    | `false` hides the extended statistics on the video's page (default: yes) |
+| `defaultLanguage`        | The language of the title and description, such as `en`                  |
+| `recordingDate`          | When the video was recorded: `2026-12-01`, or a full ISO 8601 time       |
+
+### Thumbnail
+
+Peal sets the thumbnail right after the video is uploaded. If YouTube refuses it, the video stays up with a thumbnail YouTube picks. YouTube asks for a verified phone number before a channel can use its own thumbnails, and it may not apply one to a Short that is still processing.
 
 ## First comment
 

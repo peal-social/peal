@@ -16,6 +16,9 @@ const adapterFiles = {
 /** What the caller states about the post for Peal's own checks. The network has no field for it. */
 const forPealOnly = new Set(["tiktok.commercialContent", "tiktok.creatorInfoPreflightChecked"]);
 
+/** Files the worker loads first. The adapter gets the file itself, not the option. */
+const loadedByWorker = new Set(["instagram.coverMediaId", "youtube.thumbnailMediaId"]);
+
 const optionsByPlatform = TargetOptionsSchema.members.map((member) => {
   const { platform, ...options } = member.fields;
 
@@ -32,10 +35,12 @@ describe("post options and the adapters", () => {
         new URL(`../src/adapters/social/${adapterFiles[platform]}`, import.meta.url),
         "utf-8",
       );
+      const isRead = (option: string) =>
+        loadedByWorker.has(`${platform}.${option}`)
+          ? /\bcoverMedia\b/u.test(source)
+          : new RegExp(String.raw`[oO]ptions\??\.${option}\b`, "u").test(source);
       const unread = options.filter(
-        (option) =>
-          !new RegExp(String.raw`[oO]ptions\??\.${option}\b`, "u").test(source) &&
-          !forPealOnly.has(`${platform}.${option}`),
+        (option) => !forPealOnly.has(`${platform}.${option}`) && !isRead(option),
       );
 
       expect(new Set(unread)).toEqual(new Set(unsentTargetOptions[platform]));

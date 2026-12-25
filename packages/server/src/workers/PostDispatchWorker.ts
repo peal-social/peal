@@ -20,7 +20,7 @@ import {
   utcYearMonth,
 } from "@peal/shared/Pricing";
 import type { TargetOptions } from "@peal/shared/TargetOptions";
-import { TargetOptionsSchema } from "@peal/shared/TargetOptions";
+import { coverMediaIdOf, TargetOptionsSchema } from "@peal/shared/TargetOptions";
 import { xLinksIn } from "@peal/shared/XLinks";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -32,7 +32,10 @@ import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { ReservedMediaBytes } from "../adapters/social/MediaFetch.ts";
-import type { SocialAdapterErrorKind } from "../adapters/social/SocialAdapter.ts";
+import type {
+  SocialAdapterErrorKind,
+  SocialMediaAttachment,
+} from "../adapters/social/SocialAdapter.ts";
 import { SocialAdapterRegistry } from "../adapters/social/SocialAdapter.ts";
 import { AuthService } from "../auth/AuthService.ts";
 import type { StoredByoXAppCredentials } from "../auth/TokenVault.ts";
@@ -136,7 +139,16 @@ type MediaLookupOutcome =
   | { readonly kind: "transient_error"; readonly reason: string }
   | { readonly kind: "validation_error"; readonly reason: string };
 
+const toAttachment = (file: ResolvedPublishMedia): SocialMediaAttachment => ({
+  ...(file.altText !== undefined ? { altText: file.altText } : {}),
+  byteSize: file.byteSize ?? 1,
+  ...(file.durationMs !== undefined ? { durationMs: file.durationMs } : {}),
+  mimeType: file.mimeType,
+  url: file.url,
+});
+
 interface TargetMediaResolution {
+  readonly coverMedia?: ResolvedPublishMedia;
   readonly media: readonly ResolvedPublishMedia[];
   readonly mediaLoadError?: string;
   readonly mediaValidationError?: string;
@@ -176,6 +188,7 @@ const resolvePrimaryPartAttachment = (
 
 const resolveTargetMediaAttachments = (
   effectiveParts: readonly TargetPartSpec[],
+  coverMediaId: string | undefined,
   mediaOutcomesById: ReadonlyMap<string, MediaLookupOutcome>,
   skipMediaCheck: boolean,
 ): TargetMediaResolution => {
@@ -189,9 +202,14 @@ const resolveTargetMediaAttachments = (
     : undefined;
   const media: ResolvedPublishMedia[] = [];
   const missingMediaIds: string[] = [];
+  let coverMedia: ResolvedPublishMedia | undefined;
   let mediaLoadError: string | undefined;
 
-  for (const mediaId of primaryPart.mediaIds) {
+  const files = [
+    ...primaryPart.mediaIds.map((mediaId) => ({ isCover: false, mediaId })),
+    ...(coverMediaId !== undefined ? [{ isCover: true, mediaId: coverMediaId }] : []),
+  ];
+  for (const { isCover, mediaId } of files) {
     const item = resolvePrimaryPartAttachment(
       mediaId,
       mediaOutcomesById.get(mediaId),
@@ -203,12 +221,15 @@ const resolveTargetMediaAttachments = (
       mediaLoadError ??= item.reason;
     } else if (item.kind === "validation_error") {
       mediaValidationError ??= item.reason;
+    } else if (isCover) {
+      coverMedia = item.media;
     } else {
       media.push(item.media);
     }
   }
 
   return {
+    ...(coverMedia !== undefined ? { coverMedia } : {}),
     media,
     ...(mediaLoadError !== undefined ? { mediaLoadError } : {}),
     ...(mediaValidationError !== undefined ? { mediaValidationError } : {}),
@@ -275,6 +296,7 @@ interface ResolvedPublishMedia {
 }
 
 interface ResolvedPublishTarget {
+  readonly coverMedia?: ResolvedPublishMedia;
   readonly firstComment?: string;
   readonly media: readonly ResolvedPublishMedia[];
   readonly mediaLoadError?: string;
@@ -605,6 +627,7 @@ interface TargetPartSpec {
 }
 
 interface TargetSpecLike {
+  readonly options?: TargetOptions | undefined;
   readonly overrideParts?: readonly TargetPartSpec[] | undefined;
 }
 
@@ -624,6 +647,10 @@ const collectUniqueTargetMediaIds = (
   for (const spec of targetSpecs) {
     for (const mediaId of resolveEffectiveParts(spec, fallbackParts)[0]?.mediaIds ?? []) {
       uniqueMediaIds.add(mediaId);
+    }
+    const coverMediaId = coverMediaIdOf(spec.options);
+    if (coverMediaId !== undefined) {
+      uniqueMediaIds.add(coverMediaId);
     }
   }
   return [...uniqueMediaIds];
@@ -1474,6 +1501,7 @@ const resolvePostTargets = (input: {
       const skipMediaCheck = isDone(spec.targetId);
       const attachmentResolution = resolveTargetMediaAttachments(
         effectiveParts,
+        coverMediaIdOf(spec.options),
         mediaOutcomesById,
         skipMediaCheck,
       );
@@ -2621,13 +2649,10 @@ export const runPostDispatchOnce = (
                       ...(effectiveFirstComment !== undefined
                         ? { firstComment: effectiveFirstComment }
                         : {}),
-                      media: target.media.map((m) => ({
-                        ...(m.altText !== undefined ? { altText: m.altText } : {}),
-                        byteSize: m.byteSize ?? 1,
-                        ...(m.durationMs !== undefined ? { durationMs: m.durationMs } : {}),
-                        mimeType: m.mimeType,
-                        url: m.url,
-                      })),
+                      ...(target.coverMedia !== undefined
+                        ? { coverMedia: toAttachment(target.coverMedia) }
+                        : {}),
+                      media: target.media.map(toAttachment),
                       targetOptions,
                       text: target.text,
                       ...(target.threadParts !== undefined
