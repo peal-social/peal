@@ -588,35 +588,111 @@ jobs:
           node: "false"
           install-args: "--frozen-lockfile --filter @peal/e2e --filter @peal/server --ignore-scripts"
 
+      - id: pg18-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pg18-debs
+          key: pg18-client-${{ runner.os }}-${{ runner.arch }}-18-v1
+
       - name: Install PostgreSQL 18 client tools (pg_dump, pg_restore, psql)
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends curl ca-certificates gnupg
-          sudo install -d /usr/share/postgresql-common/pgdg
-          curl --fail --silent --show-error --retry 4 --retry-all-errors https://www.postgresql.org/media/keys/ACCC4CF8.asc \
-            | sudo tee /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc >/dev/null
-          . /etc/os-release
-          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" \
-            | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends postgresql-client-18
+          cache_dir="$HOME/.cache/pg18-debs"
+          mkdir -p "$cache_dir"
+          if compgen -G "$cache_dir/*.deb" >/dev/null && sudo dpkg -i "$cache_dir"/*.deb; then
+            echo "Installed PostgreSQL 18 client tools from cached .deb archive."
+          else
+            if ! command -v curl >/dev/null 2>&1 || ! command -v gpg >/dev/null 2>&1; then
+              sudo apt-get update -qq
+              sudo apt-get install -y --no-install-recommends curl ca-certificates gnupg
+            fi
+            sudo install -d /usr/share/postgresql-common/pgdg
+            curl --fail --silent --show-error --retry 4 --retry-all-errors https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+              | sudo tee /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc >/dev/null
+            . /etc/os-release
+            echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" \
+              | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+            rm -rf "${cache_dir:?}"/*
+            mkdir -p "$cache_dir/partial"
+            # Refresh only the PGDG index first (~2s vs ~20s for every Ubuntu archive).
+            if sudo apt-get update -qq \
+              -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/pgdg.list \
+              -o Dir::Etc::sourceparts=- \
+              -o APT::Get::List-Cleanup=0 \
+              && sudo apt-get install -y --no-install-recommends \
+                -o Dir::Cache::archives="$cache_dir" \
+                postgresql-client-18; then
+              :
+            else
+              sudo apt-get update -qq
+              sudo apt-get install -y --no-install-recommends \
+                -o Dir::Cache::archives="$cache_dir" \
+                postgresql-client-18
+            fi
+            rm -rf "$cache_dir/lock" "$cache_dir/partial"
+          fi
           echo "/usr/lib/postgresql/18/bin" >> "$GITHUB_PATH"
           /usr/lib/postgresql/18/bin/pg_dump --version | grep -q "18\."
 
+      - if: github.ref == 'refs/heads/main' && steps.pg18-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pg18-debs
+          key: pg18-client-${{ runner.os }}-${{ runner.arch }}-18-v1
+
       - name: Run PostgreSQL 18 persistence & server integration suites
-        env:
-          PEAL_TEST_POSTGRES_URL: postgres://peal:peal@127.0.0.1:5432/peal
-        run: >-
-          bun test --preload ./packages/utils/src/test-preload.ts
-          packages/e2e/test/postgres-persistence.test.ts
-          packages/e2e/test/postgres-backup-restore.test.ts
-          packages/server/test/emptied-logs.test.ts
-          packages/server/test/emptied-logs-postgres.test.ts
-          packages/server/test/postgres-platform-store.test.ts
-          packages/server/test/auth-2fa-and-delete-user.test.ts
-          packages/server/test/readiness.test.ts
-          packages/server/test/restore-runbook-access.test.ts
-          packages/server/test/restore-runbook-posts.test.ts
+        run: |
+          PGPASSWORD=peal psql -h 127.0.0.1 -U peal -d peal -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE DATABASE peal_s1;
+          CREATE DATABASE peal_s2;
+          CREATE DATABASE peal_s3;
+          CREATE DATABASE peal_s4;
+          SQL
+
+          log_dir="$RUNNER_TEMP/pg-shards"
+          mkdir -p "$log_dir"
+
+          run_shard() {
+            local db="$1"
+            local log="$2"
+            shift 2
+            PEAL_TEST_POSTGRES_URL="postgres://peal:peal@127.0.0.1:5432/${db}" \
+              bun test --preload ./packages/utils/src/test-preload.ts "$@" >"$log" 2>&1
+          }
+
+          pids=()
+          run_shard peal_s1 "$log_dir/1.log" \
+            packages/server/test/emptied-logs-postgres.test.ts &
+          pids+=("$!")
+
+          run_shard peal_s2 "$log_dir/2.log" \
+            packages/e2e/test/postgres-persistence.test.ts \
+            packages/server/test/readiness.test.ts &
+          pids+=("$!")
+
+          run_shard peal_s3 "$log_dir/3.log" \
+            packages/e2e/test/postgres-backup-restore.test.ts \
+            packages/server/test/auth-2fa-and-delete-user.test.ts &
+          pids+=("$!")
+
+          run_shard peal_s4 "$log_dir/4.log" \
+            packages/server/test/emptied-logs.test.ts \
+            packages/server/test/restore-runbook-posts.test.ts \
+            packages/server/test/postgres-platform-store.test.ts \
+            packages/server/test/restore-runbook-access.test.ts &
+          pids+=("$!")
+
+          status=0
+          for idx in "${!pids[@]}"; do
+            shard=$((idx + 1))
+            shard_rc=0
+            wait "${pids[$idx]}" || shard_rc=$?
+            echo "=== PostgreSQL E2E shard ${shard} (exit ${shard_rc}) ==="
+            cat "$log_dir/${shard}.log"
+            if [ "$shard_rc" -ne 0 ]; then
+              status=$shard_rc
+            fi
+          done
+          exit "$status"
 
   docker-build:
     name: Docker Image Build & 2-Container Compose Smoke
