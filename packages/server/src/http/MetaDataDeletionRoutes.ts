@@ -23,6 +23,7 @@ import { ServerConfig } from "../config/ServerConfig.ts";
 import type {
   AuditEventRecord,
   EncryptedOAuthTokenRecord,
+  MetaDeletionStatus,
   OperationalStoreError,
 } from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
@@ -445,14 +446,53 @@ const generateConfirmationCode = (provider: MetaComplianceProvider): Effect.Effe
     return `${prefix}${bytesToHex(bytes)}`;
   }).pipe(Effect.provide(SecureRandom.layerWebCrypto), Effect.orDie);
 
+interface DeletionReadyResponse {
+  readonly ok: true;
+  readonly provider: MetaComplianceProvider;
+  readonly status: "ready";
+  readonly url: string;
+}
+
+interface DeletionStatusRecordResponse {
+  readonly accounts_disconnected: number;
+  readonly completed_at: string | null;
+  readonly confirmation_code: string;
+  readonly ok: true;
+  readonly provider: MetaComplianceProvider;
+  readonly received_at: string;
+  readonly status: MetaDeletionStatus;
+  readonly url: string;
+}
+
+interface DeletionNotFoundResponse {
+  readonly confirmation_code: string;
+  readonly ok: false;
+  readonly provider?: MetaComplianceProvider;
+  readonly status: "not_found";
+}
+
+interface DeletionErrorResponse {
+  readonly error: string;
+  readonly ok: false;
+}
+
+type DeletionStatusResponseBody =
+  | DeletionReadyResponse
+  | DeletionStatusRecordResponse
+  | DeletionNotFoundResponse
+  | DeletionErrorResponse;
+
 /**
  * Meta (Facebook, Instagram, Meta Ads) and Threads Data Deletion & Deauthorize Callbacks:
  * - `POST /api/data-deletion/facebook` — verifies `signed_request` with `META_APP_SECRET`,
  *   revokes matching Facebook/Instagram/Meta Ads credentials, returns `{ url, confirmation_code }`.
  * - `POST /api/data-deletion/facebook/deauthorize` — verifies `signed_request`, marks matching
  *   credentials `needsReconnect` (social) / disconnected (ads) and purges stored tokens, returns `{ ok: true }`.
- * - `POST /api/data-deletion/threads` and `/deauthorize` — same using `THREADS_APP_SECRET ?? META_APP_SECRET`.
- * - `GET` endpoints return HTTP 200 JSON status for Meta URL validators and human reviewers.
+ * - `POST /api/data-deletion/threads` and `/deauthorize` — same using `THREADS_APP_SECRET`.
+ * - `GET /api/data-deletion/status?code=...` and `GET /api/data-deletion/{facebook,threads}?code=...`
+ *   look up persisted non-PII confirmation status (`pending_purge` | `completed`), returning HTTP 404
+ *   for unknown codes. `GET /api/data-deletion/{facebook,threads}` without `code` returns HTTP 200
+ *   `status: "ready"` for Meta URL validators.
  */
 export const MetaDataDeletionRoutes = HttpRouter.use(
   Effect.fn(function* (router) {
@@ -803,8 +843,39 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
           provider,
           userId: verified.userId,
         });
+        const recordedAtMs = yield* Clock.currentTimeMillis;
+        const createdAtIso = DateTime.formatIso(DateTime.makeUnsafe(recordedAtMs));
+        const deletionStatus: MetaDeletionStatus =
+          affectedCount === 0 ? "completed" : "pending_purge";
+        const completedAtIso = affectedCount === 0 ? createdAtIso : null;
+
+        yield* store
+          .recordMetaDeletionRequest({
+            accountsDisconnected: affectedCount,
+            completedAtIso,
+            confirmationCode,
+            createdAtIso,
+            provider,
+            status: deletionStatus,
+          })
+          .pipe(
+            Effect.catch((err) =>
+              Effect.logWarning(
+                `Failed recording ${provider} data deletion status for ${confirmationCode}: ${err.reason}`,
+              ).pipe(
+                Effect.andThen(
+                  Effect.fail(
+                    HttpServerResponse.jsonUnsafe(
+                      { error: "Unable to record data deletion confirmation; please retry" },
+                      { status: 503 },
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
         yield* Effect.logInfo(
-          `Processed ${provider} data deletion callback (code=${confirmationCode}, revoked=${String(affectedCount)})`,
+          `Processed ${provider} data deletion callback (code=${confirmationCode}, revoked=${String(affectedCount)}, status=${deletionStatus})`,
         );
 
         const statusUrl = `${siteOrigin}/legal/data-deletion?code=${encodeURIComponent(confirmationCode)}`;
@@ -818,28 +889,86 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
         withServices,
       );
 
+    const noStoreJson = (body: DeletionStatusResponseBody, status = 200) =>
+      HttpServerResponse.jsonUnsafe(body, { status }).pipe(
+        HttpServerResponse.setHeader("cache-control", "no-store"),
+      );
+
+    const notFoundStatusResponse = (
+      confirmationCode: string,
+      provider: MetaComplianceProvider | null,
+    ) =>
+      noStoreJson(
+        {
+          confirmation_code: confirmationCode,
+          ok: false,
+          ...(provider !== null ? { provider } : {}),
+          status: "not_found",
+        },
+        404,
+      );
+
+    const lookupStatusResponse = (rawCode: string, provider: MetaComplianceProvider | null) =>
+      store.getMetaDeletionRequest(rawCode).pipe(
+        Effect.map((record) => {
+          if (record === null || (provider !== null && record.provider !== provider)) {
+            return notFoundStatusResponse(rawCode, provider);
+          }
+
+          return noStoreJson({
+            accounts_disconnected: record.accountsDisconnected,
+            completed_at: record.completedAtIso,
+            confirmation_code: record.confirmationCode,
+            ok: true,
+            provider: record.provider,
+            received_at: record.createdAtIso,
+            status: record.status,
+            url: `${siteOrigin}/legal/data-deletion?code=${encodeURIComponent(record.confirmationCode)}`,
+          });
+        }),
+        Effect.catch((err) =>
+          Effect.logWarning(
+            `Failed looking up data deletion status for ${rawCode}: ${err.reason}`,
+          ).pipe(
+            Effect.as(
+              noStoreJson({ error: "Unable to look up data deletion status", ok: false }, 503),
+            ),
+          ),
+        ),
+      );
+
     const handleStatusGet = (
-      provider: MetaComplianceProvider,
+      provider: MetaComplianceProvider | null,
       request: HttpServerRequest.HttpServerRequest,
     ) => {
       const parsedUrl = new URL(request.url, config.apiUrl);
-      const rawCode = parsedUrl.searchParams.get("code")?.trim();
-      const validCode = rawCode !== undefined && SAFE_CODE_RE.test(rawCode) ? rawCode : null;
-      const instructionsUrl =
-        validCode !== null
-          ? `${siteOrigin}/legal/data-deletion?code=${encodeURIComponent(validCode)}`
-          : `${siteOrigin}/legal/data-deletion`;
 
-      return Effect.succeed(
-        HttpServerResponse.jsonUnsafe({
-          ...(validCode !== null ? { confirmation_code: validCode } : {}),
-          ok: true,
-          provider,
-          status: validCode !== null ? "received" : "ready",
-          url: instructionsUrl,
-        }),
-      );
+      if (!parsedUrl.searchParams.has("code")) {
+        return Effect.succeed(
+          provider === null
+            ? noStoreJson({ error: "Missing confirmation code", ok: false }, 400)
+            : noStoreJson({
+                ok: true,
+                provider,
+                status: "ready",
+                url: `${siteOrigin}/legal/data-deletion`,
+              }),
+        );
+      }
+
+      const rawCode = parsedUrl.searchParams.get("code")?.trim() ?? "";
+
+      if (!SAFE_CODE_RE.test(rawCode)) {
+        return Effect.succeed(notFoundStatusResponse(rawCode.slice(0, 96), provider));
+      }
+
+      return lookupStatusResponse(rawCode, provider);
     };
+
+    // Provider-agnostic public status lookup used by the `/legal/data-deletion?code=...` page
+    yield* router.add("GET", "/api/data-deletion/status", (request) =>
+      handleStatusGet(null, request),
+    );
 
     // Facebook / Instagram / Meta Ads Data Deletion & Deauthorize callbacks
     yield* router.add("POST", "/api/data-deletion/facebook", (request) =>

@@ -253,6 +253,16 @@ export const pealAnalyticsOptOuts = pgTable("peal_analytics_opt_outs", {
   subjectId: text("subject_id").primaryKey(),
 });
 
+/** Non-PII confirmation status log for verified Meta & Threads data deletion callbacks. */
+export const pealMetaDeletionRequests = pgTable("peal_meta_deletion_requests", {
+  accountsDisconnected: integer("accounts_disconnected").default(0).notNull(),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+  confirmationCode: text("confirmation_code").primaryKey(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  provider: text("provider").notNull(), // "facebook" | "threads"
+  status: text("status").notNull(), // "pending_purge" | "completed"
+});
+
 /** The Stripe webhook events that were processed to their end, so a repeated one is skipped. */
 export const pealStripeEvents = pgTable("peal_stripe_events", {
   eventId: text("event_id").primaryKey(),
@@ -507,6 +517,7 @@ export const pealSchema = {
   pealIdempotencyKeys,
   pealMailAllowances,
   pealMediaAssets,
+  pealMetaDeletionRequests,
   pealOAuthApps,
   pealOAuthStates,
   pealOAuthTokens,

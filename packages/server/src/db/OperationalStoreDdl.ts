@@ -33,6 +33,7 @@ export const REQUIRED_OPERATIONAL_RELATIONS: readonly string[] = [
   "peal_mail_allowances",
   "peal_job_turns",
   "peal_analytics_opt_outs",
+  "peal_meta_deletion_requests",
   "idx_peal_enterprise_scim_token",
   "idx_peal_scheduled_jobs_running_lease",
 ];
@@ -54,6 +55,8 @@ export const ensureOperationalTables = (
           AND to_regclass('peal_mail_allowances') IS NOT NULL
           AND to_regclass('peal_job_turns') IS NOT NULL
           AND to_regclass('peal_analytics_opt_outs') IS NOT NULL
+          AND to_regclass('peal_meta_deletion_requests') IS NOT NULL
+          AND to_regclass('idx_peal_meta_deletion_requests_pending') IS NOT NULL
           AND to_regclass('idx_peal_scheduled_jobs_running_lease') IS NOT NULL
           AND to_regclass('idx_peal_enterprise_scim_token') IS NOT NULL
           AND to_regclass('idx_peal_audit_events_deauthorized') IS NOT NULL
@@ -541,6 +544,17 @@ export const ensureOperationalTables = (
       )
     `;
 
+    yield* sql`
+      CREATE TABLE IF NOT EXISTS peal_meta_deletion_requests (
+        confirmation_code TEXT PRIMARY KEY,
+        provider TEXT NOT NULL,
+        status TEXT NOT NULL,
+        accounts_disconnected INTEGER NOT NULL DEFAULT 0,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        completed_at TIMESTAMPTZ
+      )
+    `;
+
     // Secondary indexes for high-frequency worker, auth, and audit queries.
     // Partial indexes replace redundant full indexes on peal_scheduled_jobs.
     yield* sql`DROP INDEX IF EXISTS idx_peal_scheduled_jobs_due`;
@@ -575,4 +589,5 @@ export const ensureOperationalTables = (
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_token_health_alerts_ws ON peal_token_health_alerts (workspace_id)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_scheduled_jobs_pending ON peal_scheduled_jobs (kind, run_at) WHERE status = 'pending'`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_scheduled_jobs_running_lease ON peal_scheduled_jobs (kind, lease_expires_at) WHERE status = 'running'`;
+    yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_meta_deletion_requests_pending ON peal_meta_deletion_requests (created_at) WHERE status = 'pending_purge'`;
   }).pipe(Effect.mapError((err) => new OperationalStoreError({ reason: String(err) })));

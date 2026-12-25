@@ -221,6 +221,7 @@ export interface ScheduledJobRetentionSummary {
   readonly legacyWebhookSecretsScrubbed: number;
   readonly lostErasuresResumed: number;
   readonly mediaDeletionsResumed: number;
+  readonly metaDeletionRequestsCompleted: number;
   readonly oauthStatesPruned: number;
   readonly prunedCount: number;
   readonly publishFingerprintsPruned: number;
@@ -321,6 +322,7 @@ export const runScheduledJobRetentionOnce = (
     let idempotencyKeysPruned = 0;
     let connectSessionsPruned = 0;
     let analyticsSnapshotsPruned = 0;
+    let analyticsSnapshotsPurgeOk = true;
     if (Option.isSome(maybePlatformStore)) {
       idempotencyKeysPruned = yield* maybePlatformStore.value
         .pruneExpiredIdempotencyKeys(nowMs)
@@ -348,7 +350,11 @@ export const runScheduledJobRetentionOnce = (
         .pruneAnalyticsSnapshots(nowMs)
         .pipe(
           orElseWarnWorkerFailure({
-            fallback: () => 0,
+            fallback: () => {
+              analyticsSnapshotsPurgeOk = false;
+
+              return 0;
+            },
             message: "Failed to prune expired analytics snapshot rows",
             operation: "prune_analytics_snapshots",
             worker: "scheduled-job-prune",
@@ -415,6 +421,27 @@ export const runScheduledJobRetentionOnce = (
     const disconnectedSocialAccountsScrubbed =
       domainSocialRetention.disconnectedSocialAccountsScrubbed;
 
+    let metaDeletionRequestsCompleted = 0;
+    if (
+      analyticsSnapshotsPurgeOk &&
+      domainPaidRetention.ok &&
+      domainOrganicRetention.ok &&
+      domainSocialRetention.ok
+    ) {
+      const finishedAtMs = yield* Clock.currentTimeMillis;
+      const completedAtMs = Math.max(nowMs, finishedAtMs);
+      metaDeletionRequestsCompleted = yield* store
+        .completePendingMetaDeletionRequests(nowMs, completedAtMs)
+        .pipe(
+          orElseWarnWorkerFailure({
+            fallback: () => 0,
+            message: "Failed to mark pending Meta data deletion requests as completed",
+            operation: "complete_pending_meta_deletion_requests",
+            worker: "scheduled-job-prune",
+          }),
+        );
+    }
+
     if (prunedCount > 0) {
       yield* Metric.update(scheduledJobsPrunedTotal, prunedCount);
     }
@@ -436,6 +463,7 @@ export const runScheduledJobRetentionOnce = (
       legacyWebhookSecretsScrubbed,
       lostErasuresResumed,
       mediaDeletionsResumed,
+      metaDeletionRequestsCompleted,
       oauthStatesPruned,
       prunedCount,
       publishFingerprintsPruned,
@@ -799,6 +827,7 @@ export const makePealWorkersLive = (
               legacyWebhookSecretsScrubbed: summary.legacyWebhookSecretsScrubbed,
               lostErasuresResumed: summary.lostErasuresResumed,
               mediaDeletionsResumed: summary.mediaDeletionsResumed,
+              metaDeletionRequestsCompleted: summary.metaDeletionRequestsCompleted,
               oauthStatesPruned: summary.oauthStatesPruned,
               prunedCount: summary.prunedCount,
               publishFingerprintsPruned: summary.publishFingerprintsPruned,
@@ -824,7 +853,8 @@ export const makePealWorkersLive = (
               summary.leftoverAdTokensDeleted +
               summary.legacyWebhookSecretsScrubbed +
               summary.lostErasuresResumed +
-              summary.mediaDeletionsResumed,
+              summary.mediaDeletionsResumed +
+              summary.metaDeletionRequestsCompleted,
             retried: 0,
           }),
         );
