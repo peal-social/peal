@@ -1345,6 +1345,166 @@ export interface OAuthIntrospectionOutcome {
   readonly workspaceId?: string;
 }
 
+const INACTIVE_OAUTH_OUTCOME: OAuthIntrospectionOutcome = { active: false, scopes: [] };
+
+const OAuthGrantResolutionRowSchema = Schema.Struct({
+  app_status: Schema.NullOr(Schema.String),
+  app_workspace_id: Schema.NullOr(Schema.String),
+  client_disabled: Schema.NullOr(Schema.Boolean),
+  consent_created_at: Schema.NullOr(Schema.Union([Schema.Date, Schema.String])),
+  consent_scopes: Schema.NullOr(Schema.Union([Schema.Array(Schema.String), Schema.String])),
+  consent_workspace_id: Schema.NullOr(Schema.String),
+  session_expires_at: Schema.NullOr(Schema.Union([Schema.Date, Schema.String])),
+  session_found: Schema.NullOr(Schema.Boolean),
+});
+
+const decodeOAuthGrantResolutionRow = Schema.decodeUnknownEffect(OAuthGrantResolutionRowSchema);
+
+const isResolvedSessionActive = (
+  sessionId: string | null,
+  row: typeof OAuthGrantResolutionRowSchema.Type,
+  nowMs: number,
+): boolean => {
+  if (sessionId === null) {
+    return true;
+  }
+  if (row.session_found !== true) {
+    return false;
+  }
+  const expiresAtMs = toMs(row.session_expires_at);
+
+  return expiresAtMs === null || expiresAtMs > nowMs;
+};
+
+const evaluateOAuthGrantRow = (
+  row: typeof OAuthGrantResolutionRowSchema.Type,
+  input: {
+    readonly clientId: string;
+    readonly issuedAtMs: number;
+    readonly nowMs: number;
+    readonly sessionId: string | null;
+    readonly tokenScopes: readonly string[];
+    readonly userId: string;
+  },
+): OAuthIntrospectionOutcome => {
+  if (
+    !isResolvedSessionActive(input.sessionId, row, input.nowMs) ||
+    row.app_status === "revoked" ||
+    row.client_disabled === true ||
+    row.consent_workspace_id === null ||
+    row.consent_scopes === null ||
+    (row.app_workspace_id !== null && row.app_workspace_id !== row.consent_workspace_id)
+  ) {
+    return INACTIVE_OAUTH_OUTCOME;
+  }
+
+  const grantedAtMs = toMs(row.consent_created_at);
+  if (grantedAtMs === null || input.issuedAtMs < grantedAtMs) {
+    return INACTIVE_OAUTH_OUTCOME;
+  }
+
+  const grantScopes = splitScopes(row.consent_scopes);
+
+  return {
+    active: true,
+    clientId: input.clientId,
+    scopes: input.tokenScopes.filter((scope) => grantScopes.includes(scope)),
+    userId: input.userId,
+    workspaceId: row.consent_workspace_id,
+  };
+};
+
+/**
+ * Resolves session, workspace OAuth app, OAuth client, and consent grant state in one
+ * parameterized PostgreSQL query. Uses `LIMIT 1` lateral subqueries so duplicate `"oauthConsent"`
+ * rows cannot multiply results, and skips `"session"` when no `sid` is present.
+ */
+export const resolveGrantedTokenPostgres = (
+  sql: SqlClient,
+  key: {
+    readonly clientId: string;
+    readonly issuedAtMs: number;
+    readonly userId: string;
+    readonly workspaceId: string;
+  },
+  token: { readonly scopes: readonly string[]; readonly sessionId: string | null | undefined },
+  nowMs: number,
+): Effect.Effect<OAuthIntrospectionOutcome> => {
+  const sessionId =
+    token.sessionId !== null && token.sessionId !== undefined && token.sessionId.length > 0
+      ? token.sessionId
+      : null;
+  const sessionJoin =
+    sessionId !== null
+      ? sql`LEFT JOIN LATERAL (
+          SELECT TRUE AS found, "expiresAt" AS expires_at
+          FROM "session"
+          WHERE "id" = ${sessionId}
+          LIMIT 1
+        ) AS s ON TRUE`
+      : sql`LEFT JOIN (
+          SELECT NULL::boolean AS found, NULL::timestamptz AS expires_at
+        ) AS s ON TRUE`;
+
+  return sql`
+    SELECT
+      s.found AS session_found,
+      s.expires_at AS session_expires_at,
+      app.status AS app_status,
+      app.workspace_id AS app_workspace_id,
+      client.disabled AS client_disabled,
+      consent.reference_id AS consent_workspace_id,
+      consent.created_at AS consent_created_at,
+      consent.scopes AS consent_scopes
+    FROM (SELECT 1) AS _probe
+    ${sessionJoin}
+    LEFT JOIN LATERAL (
+      SELECT status, workspace_id
+      FROM peal_oauth_apps
+      WHERE client_id = ${key.clientId}
+      LIMIT 1
+    ) AS app ON TRUE
+    LEFT JOIN LATERAL (
+      SELECT "disabled" AS disabled
+      FROM "oauthClient"
+      WHERE "clientId" = ${key.clientId}
+      LIMIT 1
+    ) AS client ON TRUE
+    LEFT JOIN LATERAL (
+      SELECT
+        "referenceId" AS reference_id,
+        "createdAt" AS created_at,
+        "scopes" AS scopes
+      FROM "oauthConsent"
+      WHERE "clientId" = ${key.clientId}
+        AND "userId" = ${key.userId}
+        AND "referenceId" = ${key.workspaceId}
+      LIMIT 1
+    ) AS consent ON TRUE
+  `.pipe(
+    Effect.flatMap((rows) => {
+      const first = rows[0];
+      if (first === undefined) {
+        return Effect.succeed(INACTIVE_OAUTH_OUTCOME);
+      }
+
+      return decodeOAuthGrantResolutionRow(first).pipe(
+        Effect.map((row) =>
+          evaluateOAuthGrantRow(row, {
+            clientId: key.clientId,
+            issuedAtMs: key.issuedAtMs,
+            nowMs,
+            sessionId,
+            tokenScopes: token.scopes,
+            userId: key.userId,
+          }),
+        ),
+      );
+    }),
+    Effect.orElseSucceed(() => INACTIVE_OAUTH_OUTCOME),
+  );
+};
+
 export interface PealBetterAuthShape {
   readonly auth: PealBetterAuthInstance;
   readonly authServerMetadata: (request: Request) => Promise<Response>;
@@ -2077,8 +2237,26 @@ export const PealBetterAuthLive: Layer.Layer<
       key: OAuthGrantKey,
       token: { readonly scopes: readonly string[]; readonly sessionId: string | null | undefined },
       nowMs: number,
-    ): Effect.Effect<OAuthIntrospectionOutcome> =>
-      Effect.gen(function* () {
+    ): Effect.Effect<OAuthIntrospectionOutcome> => {
+      if (key.workspaceId === null || key.workspaceId === undefined || key.issuedAtMs === null) {
+        return Effect.succeed(INACTIVE_OAUTH_OUTCOME);
+      }
+
+      if (Option.isSome(maybeSql)) {
+        return resolveGrantedTokenPostgres(
+          maybeSql.value,
+          {
+            clientId: key.clientId,
+            issuedAtMs: key.issuedAtMs,
+            userId: key.userId,
+            workspaceId: key.workspaceId,
+          },
+          token,
+          nowMs,
+        );
+      }
+
+      return Effect.gen(function* () {
         const [sessionOk, clientCheck, grant] = yield* Effect.all(
           [
             verifySessionNotExpired(token.sessionId, nowMs),
@@ -2096,7 +2274,7 @@ export const PealBetterAuthLive: Layer.Layer<
           grant === null ||
           (clientCheck.workspaceId !== undefined && clientCheck.workspaceId !== grant.workspaceId)
         ) {
-          return { active: false, scopes: [] };
+          return INACTIVE_OAUTH_OUTCOME;
         }
 
         return {
@@ -2107,6 +2285,7 @@ export const PealBetterAuthLive: Layer.Layer<
           workspaceId: grant.workspaceId,
         };
       });
+    };
 
     const verifyOAuthBearer: PealBetterAuthShape["verifyOAuthBearer"] = (token) =>
       Effect.gen(function* () {
