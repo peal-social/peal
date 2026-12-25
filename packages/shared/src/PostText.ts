@@ -7,6 +7,8 @@ import { mediaKindOf } from "./Platforms.ts";
 import type {
   BlueskyOptions,
   InstagramOptions,
+  LinkedInMention,
+  LinkedInOptions,
   TargetOptions,
   ThreadsOptions,
   TikTokOptions,
@@ -14,6 +16,9 @@ import type {
 } from "./TargetOptions.ts";
 import {
   maxInstagramAudioNameLength,
+  maxLinkedInLinkDescriptionLength,
+  maxLinkedInLinkTitleLength,
+  maxLinkedInLinkUrlLength,
   maxThreadsLinkLength,
   maxThreadsTopicTagLength,
   maxTikTokPhotoTitleLength,
@@ -1213,8 +1218,8 @@ const validateInstagramOptions = (
 /** A topic as Threads takes it: without the `#` people often write in front. */
 export const threadsTopicTag = (topicTag: string): string => topicTag.trim().replace(/^#/u, "");
 
-const isWebAddress = (text: string): boolean =>
-  text.length <= maxThreadsLinkLength && /^https?:\/\//iu.test(text) && URL.canParse(text);
+const isWebAddress = (text: string, maxLength: number): boolean =>
+  text.length <= maxLength && /^https?:\/\//iu.test(text) && URL.canParse(text);
 
 /** What Threads refuses next to `isGhostPost`: such a post is plain text on its own. */
 const notOnGhostPosts = ["isSpoilerMedia", "linkAttachment", "replyControl", "topicTag"] as const;
@@ -1248,7 +1253,7 @@ const threadsLinkIssues = (
   link: string,
   { mediaTypes = [] }: PostShape,
 ): readonly TargetOptionIssue[] => {
-  if (!isWebAddress(link)) {
+  if (!isWebAddress(link, maxThreadsLinkLength)) {
     return [
       {
         code: "threads_link_attachment_invalid",
@@ -1338,6 +1343,99 @@ const validateBlueskyOptions = (
     : [];
 };
 
+const linkedInOrganization = /^urn:li:organization(?:Brand)?:\d+$/u;
+
+/**
+ * Cuts a text at each `@name` of a mentioned page. The longest name wins, so `@Northstar Cafe` is
+ * never read as `@Northstar`.
+ */
+export const splitLinkedInMentions = (
+  text: string,
+  mentioned: readonly LinkedInMention[],
+): ReadonlyArray<LinkedInMention | string> => {
+  const byName = new Map(mentioned.map((mention) => [mention.name, mention]));
+  const names = [...byName.keys()]
+    .filter((name) => name.length > 0)
+    .toSorted((a, b) => b.length - a.length)
+    .map((name) => name.replaceAll(/[$()*+.?[\\\]^{|}]/gu, String.raw`\$&`));
+  if (names.length === 0) {
+    return [text];
+  }
+
+  return text
+    .split(new RegExp(String.raw`(?<![\p{L}\p{N}_])@(${names.join("|")})(?![\p{L}\p{N}_])`, "u"))
+    .map((piece, index) => (index % 2 === 1 ? (byName.get(piece) ?? piece) : piece));
+};
+
+const linkedInMentionIssues = (
+  mentioned: readonly LinkedInMention[],
+  text: string | undefined,
+): readonly TargetOptionIssue[] => {
+  const written = new Set(text === undefined ? mentioned : splitLinkedInMentions(text, mentioned));
+
+  return mentioned.flatMap((mention) => {
+    if (!linkedInOrganization.test(mention.urn)) {
+      return [
+        {
+          code: "linkedin_mention_urn_invalid",
+          message: `LinkedIn mentions "${mention.name}" with an invalid urn. Use urn:li:organization:<number>.`,
+        },
+      ];
+    }
+
+    return written.has(mention)
+      ? []
+      : [
+          {
+            code: "linkedin_mention_not_in_text",
+            message: `LinkedIn mentions "${mention.name}", but the post's text has no "@${mention.name}".`,
+          },
+        ];
+  });
+};
+
+const linkedInCardIssues = (
+  { linkDescription = "", linkTitle = "", linkUrl }: LinkedInOptions,
+  { mediaTypes = [] }: PostShape,
+): readonly TargetOptionIssue[] => {
+  if (linkUrl === undefined) {
+    return linkTitle.length > 0 || linkDescription.length > 0
+      ? [
+          {
+            code: "linkedin_link_url_required",
+            message: "LinkedIn linkTitle and linkDescription need a linkUrl.",
+          },
+        ]
+      : [];
+  }
+  if (!isWebAddress(linkUrl, maxLinkedInLinkUrlLength)) {
+    return [
+      {
+        code: "linkedin_link_url_invalid",
+        message: `LinkedIn linkUrl must be a web address of at most ${String(maxLinkedInLinkUrlLength)} characters.`,
+      },
+    ];
+  }
+  if (mediaTypes.length > 0) {
+    return [
+      {
+        code: "linkedin_link_card_has_no_media",
+        message: "LinkedIn shows either a link card or the post's files, so remove one of them.",
+      },
+    ];
+  }
+
+  return linkTitle.length > maxLinkedInLinkTitleLength ||
+    linkDescription.length > maxLinkedInLinkDescriptionLength
+    ? [
+        {
+          code: "linkedin_link_card_too_long",
+          message: `A LinkedIn link card has at most ${String(maxLinkedInLinkTitleLength)} characters of title and ${String(maxLinkedInLinkDescriptionLength)} of description.`,
+        },
+      ]
+    : [];
+};
+
 /** What is known of the post an option goes with. A caller leaves out what it doesn't know. */
 export interface PostShape {
   readonly mediaTypes?: readonly string[] | undefined;
@@ -1355,6 +1453,12 @@ export const validateTargetOptions = (
   }
   if (options?.platform === "instagram") {
     return validateInstagramOptions(options, post.mediaTypes);
+  }
+  if (options?.platform === "linkedin") {
+    return [
+      ...linkedInMentionIssues(options.mentions ?? [], post.text),
+      ...linkedInCardIssues(options, post),
+    ];
   }
   if (options?.platform === "threads") {
     return validateThreadsOptions(options, post);

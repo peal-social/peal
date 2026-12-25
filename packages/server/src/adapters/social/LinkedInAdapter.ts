@@ -12,14 +12,25 @@ import {
   initializeUploadVideo,
 } from "@distilled.cloud/linkedin/linkedin";
 import * as LinkedInRetry from "@distilled.cloud/linkedin/Retry";
+import { splitLinkedInMentions } from "@peal/shared/PostText";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import { fetchMediaBytes, uploadBinaryPut } from "./MediaFetch.ts";
-import type { SocialMediaAttachment, SocialPlatformAdapter } from "./SocialAdapter.ts";
-import { SocialAdapterError, runDistilled, runPrePublishDistilled } from "./SocialAdapter.ts";
+import type {
+  PublishPostInput,
+  SocialMediaAttachment,
+  SocialPlatformAdapter,
+} from "./SocialAdapter.ts";
+import {
+  requireValidOptions,
+  SocialAdapterError,
+  runDistilled,
+  runPrePublishDistilled,
+} from "./SocialAdapter.ts";
 
 const LINKEDIN_LITTLE_TEXT_RESERVED_RE = /[|{}@[\]()<>\\*_~]/gu;
 
@@ -29,6 +40,38 @@ const LINKEDIN_LITTLE_TEXT_RESERVED_RE = /[|{}@[\]()<>\\*_~]/gu;
  */
 export const escapeLinkedInCommentary = (text: string): string =>
   text.replace(LINKEDIN_LITTLE_TEXT_RESERVED_RE, "\\$&");
+
+/** The post's text as LinkedIn reads it, with each `@name` of a mentioned page linked to it. */
+const linkedInCommentary = ({ targetOptions, text }: PublishPostInput): string =>
+  splitLinkedInMentions(
+    text,
+    targetOptions.platform === "linkedin" ? (targetOptions.mentions ?? []) : [],
+  )
+    .map((piece) =>
+      Predicate.isString(piece)
+        ? escapeLinkedInCommentary(piece)
+        : `@[${escapeLinkedInCommentary(piece.name)}](${piece.urn})`,
+    )
+    .join("");
+
+/** The link card. LinkedIn doesn't read the page itself and needs a title, so the host stands in. */
+const linkedInArticle = ({
+  targetOptions,
+}: PublishPostInput): CreatePostRequestContent | undefined => {
+  if (targetOptions.platform !== "linkedin" || targetOptions.linkUrl === undefined) {
+    return undefined;
+  }
+  const title = targetOptions.linkTitle?.trim() ?? "";
+  const description = targetOptions.linkDescription?.trim() ?? "";
+
+  return {
+    article: {
+      ...(description.length > 0 ? { description } : {}),
+      source: targetOptions.linkUrl,
+      title: title.length > 0 ? title : new URL(targetOptions.linkUrl).hostname,
+    },
+  };
+};
 
 interface LinkedInShareStats {
   readonly clicks: number | null;
@@ -167,6 +210,7 @@ export const makeLinkedInAdapter = (
     platform: "linkedin",
 
     publish: Effect.fn(function* (input) {
+      yield* requireValidOptions(input);
       const creds = makeLinkedInCreds(input.credentials.accessToken, apiVersion);
       const authHeader = `Bearer ${Redacted.value(input.credentials.accessToken)}`;
       const ownerUrn = input.credentials.externalAccountId;
@@ -344,7 +388,7 @@ export const makeLinkedInAdapter = (
           };
         });
 
-      let content: CreatePostRequestContent | undefined;
+      let content = linkedInArticle(input);
       const pdfAsset = input.media.find((item) => item.mimeType === "application/pdf");
       const videoAsset = input.media.find((item) => item.mimeType.startsWith("video/"));
       const imageAssets = input.media.filter((item) => item.mimeType.startsWith("image/"));
@@ -391,7 +435,7 @@ export const makeLinkedInAdapter = (
         httpClient,
         createPost({
           author: ownerUrn,
-          commentary: escapeLinkedInCommentary(input.text),
+          commentary: linkedInCommentary(input),
           ...(content !== undefined ? { content } : {}),
           distribution: {
             feedDistribution: "MAIN_FEED",

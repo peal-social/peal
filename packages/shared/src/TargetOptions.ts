@@ -353,7 +353,7 @@ export const unsentTargetOptions: UnsentTargetOptions = {
   bluesky: [],
   facebook: [],
   instagram: [],
-  linkedin: ["linkDescription", "linkTitle", "linkUrl", "mentions"],
+  linkedin: [],
   // Tagging a place, and finding its id, needs a permission Peal's app doesn't have.
   threads: ["locationId"],
   tiktok: ["autoAddMusic", "photoCoverIndex", "photoTitle"],
