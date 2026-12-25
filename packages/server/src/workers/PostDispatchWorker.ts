@@ -66,6 +66,7 @@ import {
 } from "./JobIds.ts";
 import { runInSlots } from "./JobSlots.ts";
 import { reservedMediaBytesOf, startPublishTurn } from "./PublishTurn.ts";
+import { markSocialAccountPublished } from "./SocialAccountPollingCadence.ts";
 import { renewSocialLogin } from "./TokenHealthWorker.ts";
 import { WEBHOOK_MAX_ATTEMPTS, WebhookDeliveryPayloadSchema } from "./WebhookDeliveryWorker.ts";
 import { enqueueWorkspaceWebhookEvent } from "./WebhookEmitter.ts";
@@ -2678,6 +2679,13 @@ export const runPostDispatchOnce = (
 
                   if (Result.isSuccess(publishResult)) {
                     targetPublishPhase = "succeeded";
+                    const publishedAtMs = yield* Clock.currentTimeMillis;
+                    markSocialAccountPublished(
+                      vault,
+                      parsed.workspaceId,
+                      target.socialAccountId,
+                      publishedAtMs,
+                    );
                     const outcome = publishResult.success;
                     publishedTargets += 1;
                     if (outcome.warnings.length > 0) {

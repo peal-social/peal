@@ -532,7 +532,7 @@ export const makePealWorkersLive = (
           yield* register(
             name,
             intervals.metricsSyncInterval ?? "30 minutes",
-            runMetricsSyncAllWorkspacesOnce([part]),
+            runMetricsSyncAllWorkspacesOnce([part], { respectPollingCadence: true }),
             (summary) => ({
               annotations: {
                 adAccountsSpendSynced: summary.adAccountsSpendSynced,

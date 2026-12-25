@@ -45,6 +45,13 @@ import { randomTokenHex } from "../http/HttpHelpers.ts";
 import { isXTokenBilledToServer } from "../http/oauth/descriptors.ts";
 import { isIndependentBlueskyServer } from "../shared/BlueskyServers.ts";
 import { cleanupStaleXDomainMetrics } from "./DomainAnalyticsRetention.ts";
+import {
+  forgetSocialAccountPollingState,
+  newestPostAtFromPosts,
+  pruneAbsentWorkspacePollingStates,
+  recordSocialAccountSyncSuccess,
+  shouldSyncSocialAccountNow,
+} from "./SocialAccountPollingCadence.ts";
 import { enqueueWorkspaceWebhookEvent } from "./WebhookEmitter.ts";
 import {
   catchAndWarnWorkerFailure,
@@ -1249,6 +1256,8 @@ export interface WorkspaceMetricsSyncInput {
   readonly conversionAction?: string;
   /** Everything when left out. */
   readonly parts?: readonly MetricsSyncPart[];
+  /** When true (scheduled supervisor sweeps), quiet accounts wait 2 hours between fetches. */
+  readonly respectPollingCadence?: boolean;
   readonly workspaceId: string;
 }
 
@@ -1352,10 +1361,16 @@ export const syncWorkspaceMetricsUnserialized = (
     let organicLatestSeq: number | null = null;
     let paidSweepWrite: PaidSweepWriteState | null = null;
 
+    let socialCredsLoaded = false;
     const [storedSocial, adCreds] = yield* Effect.all(
       [
         parts.has("independentServers") || parts.has("platforms")
           ? vault.listWorkspaceSocialCredentials(input.workspaceId).pipe(
+              Effect.tap(() =>
+                Effect.sync(() => {
+                  socialCredsLoaded = true;
+                }),
+              ),
               orElseWarnWorkerFailure({
                 fallback: () => [],
                 message: "Failed to list workspace social credentials during metrics sync",
@@ -1379,6 +1394,9 @@ export const syncWorkspaceMetricsUnserialized = (
       ],
       { concurrency: 2 },
     );
+    if (socialCredsLoaded) {
+      pruneAbsentWorkspacePollingStates(vault, input.workspaceId, storedSocial);
+    }
     const socialCreds = storedSocial.filter((stored) =>
       parts.has(
         isIndependentBlueskyServer(stored.credentials.serviceUrl)
@@ -1424,6 +1442,7 @@ export const syncWorkspaceMetricsUnserialized = (
             stored.paused === true ||
             (connectionsView !== null && domainConnection === undefined)
           ) {
+            forgetSocialAccountPollingState(vault, input.workspaceId, stored.accountRefId);
             return;
           }
 
@@ -1433,6 +1452,7 @@ export const syncWorkspaceMetricsUnserialized = (
               : stored.xAnalyticsOptIn;
 
           if (stored.platform === "x" && !effectiveXOptIn) {
+            forgetSocialAccountPollingState(vault, input.workspaceId, stored.accountRefId);
             xAccountsSkippedOptOut += 1;
             return;
           }
@@ -1443,6 +1463,17 @@ export const syncWorkspaceMetricsUnserialized = (
               oauthClientId: stored.oauthClientId,
               workspaceId,
             }))
+          ) {
+            return;
+          }
+          if (
+            !shouldSyncSocialAccountNow(
+              vault,
+              input.workspaceId,
+              stored.accountRefId,
+              nowMs,
+              input.respectPollingCadence,
+            )
           ) {
             return;
           }
@@ -1503,8 +1534,17 @@ export const syncWorkspaceMetricsUnserialized = (
             workspaceId,
           });
           if (!verification.active) {
+            forgetSocialAccountPollingState(vault, input.workspaceId, stored.accountRefId);
             return;
           }
+
+          recordSocialAccountSyncSuccess(
+            vault,
+            input.workspaceId,
+            stored.accountRefId,
+            nowMs,
+            newestPostAtFromPosts(posts),
+          );
 
           if (posts.length > 0) {
             organicPostsSynced += yield* recordDomainOrganicPosts({
@@ -1824,6 +1864,7 @@ export const syncWorkspaceMetricsOnce = (
  */
 export const runMetricsSyncAllWorkspacesOnce = (
   parts: readonly MetricsSyncPart[] = ALL_METRICS_SYNC_PARTS,
+  options?: { readonly respectPollingCadence?: boolean },
 ): Effect.Effect<
   AllWorkspacesMetricsSyncSummary,
   never,
@@ -1848,7 +1889,11 @@ export const runMetricsSyncAllWorkspacesOnce = (
     const summaries = yield* Effect.forEach(
       workspaceIds,
       (workspaceId) =>
-        syncWorkspaceMetricsOnce({ parts, workspaceId }).pipe(
+        syncWorkspaceMetricsOnce({
+          parts,
+          ...(options?.respectPollingCadence === true ? { respectPollingCadence: true } : {}),
+          workspaceId,
+        }).pipe(
           isolateWorkerItemDefect({
             fallback: () => EMPTY_METRICS_SYNC_SUMMARY,
             message: "Unexpected defect while syncing workspace metrics",
