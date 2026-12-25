@@ -654,6 +654,16 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
     },
   ],
   [
+    "TIKTOK_REDIRECT_URI",
+    {
+      defaultDisplay: "—",
+      purpose:
+        "The redirect URI TikTok approved your app with, when it isn't `/api/oauth/social/tiktok/callback` on `PEAL_API_URL`. Peal also answers at `/connect/tiktok/callback`.",
+      requiredDisplay: "No",
+      section: "socialAndAds",
+    },
+  ],
+  [
     "X_ADS_CONSUMER_KEY",
     {
       defaultDisplay: "—",

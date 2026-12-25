@@ -475,6 +475,73 @@ describe("OAuth production readiness: scopes, LinkedIn split, API versions, and 
       ),
   );
 
+  it.effect("signs in to TikTok through the address its app was approved with", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const approved = "https://app.peal.social/connect/tiktok/callback";
+        const exchanged: string[] = [];
+        const harness = yield* makeHarness({
+          config: {
+            tiktokClientKey: Option.some("tt_key"),
+            tiktokClientSecret: Option.some(Redacted.make("tt_secret")),
+            tiktokRedirectUri: Option.some(approved),
+          },
+          onOutbound: (request) => {
+            if (request.url.endsWith("/v2/oauth/token/")) {
+              const form = new URLSearchParams(decodeRequestBody(request));
+              exchanged.push(form.get("redirect_uri") ?? "");
+              return {
+                body: JSON.stringify({
+                  access_token: "tt_token",
+                  expires_in: 86_400,
+                  open_id: "o1",
+                }),
+                status: 200,
+              };
+            }
+            return {
+              body: JSON.stringify({
+                data: { user: { display_name: "Northstar", open_id: "o1", username: "northstar" } },
+              }),
+              status: 200,
+            };
+          },
+        });
+
+        yield* Effect.gen(function* () {
+          const workspaceId = WorkspaceId.make("ws_tt_approved");
+          yield* seedOwnerWorkspace(workspaceId, UserId.make("usr_tt_approved"), "ttapproved");
+          yield* harness.runtime.control.drain;
+          const started = yield* harness.req(`/api/oauth/${workspaceId}/social/tiktok/start`, {
+            body: "{}",
+            headers: {
+              authorization: "Bearer ttapproved_owner",
+              "content-type": "application/json",
+            },
+            method: "POST",
+          });
+          const { authorizationUrl, state } = yield* readJsonAs(started, StartRespSchema);
+          expect(new URL(authorizationUrl).searchParams.get("redirect_uri")).toBe(approved);
+
+          // TikTok returns to the approved address, which passes everything on to the usual one.
+          const query = `?code=tt_code&state=${encodeURIComponent(state)}`;
+          const returned = yield* harness.req(`/connect/tiktok/callback${query}`);
+          expect(returned.status).toBe(302);
+          expect(returned.headers.get("location")).toBe(
+            `https://api.peal.social/api/oauth/social/tiktok/callback${query}`,
+          );
+
+          const cookie = (started.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+          const finished = yield* harness.req(`/api/oauth/social/tiktok/callback${query}`, {
+            headers: { cookie },
+          });
+          expect(finished.headers.get("location")).toContain("connected=tiktok");
+          expect(exchanged).toEqual([approved]);
+        }).pipe(Effect.provide(harness.sharedLayer));
+      }),
+    ),
+  );
+
   it("checks canPostFirstComment whole-token scopes across platforms and separators", () => {
     // Facebook requires exact pages_manage_engagement token
     expect(

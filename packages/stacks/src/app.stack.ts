@@ -774,6 +774,8 @@ export const appStackProgram = Effect.gen(function* () {
     STRIPE_PRICE_PRO: proPrice.id,
     STRIPE_PRICE_SCALE: scalePrice.id,
     STRIPE_WEBHOOK_SECRET: stripeWebhookSecret,
+    // The address TikTok approved Peal's app with. Another one needs a new review.
+    ...(isProd ? { TIKTOK_REDIRECT_URI: `${appUrl}/connect/tiktok/callback` } : {}),
     ...(Option.isSome(stripeApiKey) ? { STRIPE_API_KEY: stripeApiKey.value } : {}),
     ...(Option.isSome(resendApiKey) ? { RESEND_API_KEY: resendApiKey.value } : {}),
     ...(Option.isSome(resendWebhookSecret)

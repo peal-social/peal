@@ -90,6 +90,7 @@ export interface ServerConfigValues {
   readonly tiktokAdsAppSecret: Option.Option<Redacted.Redacted<string>>;
   readonly tiktokClientKey: Option.Option<string>;
   readonly tiktokClientSecret: Option.Option<Redacted.Redacted<string>>;
+  readonly tiktokRedirectUri: Option.Option<string>;
   readonly xAdsConsumerKey: Option.Option<string>;
   readonly xAdsConsumerSecret: Option.Option<Redacted.Redacted<string>>;
   readonly xAdsEnabled: boolean;
@@ -290,6 +291,7 @@ export const ServerConfigSchema: Config.Config<ServerConfigValues> = Config.all(
   tiktokAdsAppSecret: optionalNonEmptyRedacted("TIKTOK_ADS_APP_SECRET"),
   tiktokClientKey: optionalNonEmptyString("TIKTOK_CLIENT_KEY"),
   tiktokClientSecret: optionalNonEmptyRedacted("TIKTOK_CLIENT_SECRET"),
+  tiktokRedirectUri: optionalNonEmptyString("TIKTOK_REDIRECT_URI"),
   xAdsConsumerKey: optionalNonEmptyString("X_ADS_CONSUMER_KEY"),
   xAdsConsumerSecret: optionalNonEmptyRedacted("X_ADS_CONSUMER_SECRET"),
   xAdsEnabled: Config.Boolean("X_ADS_ENABLED").pipe(Config.withDefault(true)),
@@ -477,6 +479,7 @@ export const makeTestServerConfig = (
   tiktokAdsAppSecret: Option.none(),
   tiktokClientKey: Option.none(),
   tiktokClientSecret: Option.none(),
+  tiktokRedirectUri: Option.none(),
   xAdsConsumerKey: Option.none(),
   xAdsConsumerSecret: Option.none(),
   xAdsEnabled: true,
