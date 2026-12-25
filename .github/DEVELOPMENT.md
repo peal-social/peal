@@ -51,7 +51,11 @@ bun run build       # cached workspace build via Vite+ (`vp run`)
 
 `mutate:diff` scores the mutants that the tests decided. One whose tests run out of
 time is reported as undecided and counts neither way. The gate fails when mutants
-ran and none was decided.
+ran and none was decided. Each mutant gets 2.5 times what the package's tests take
+without it, unless you set `--timeout-ms`.
+
+CI splits the mutants over up to 10 machines (`--plan`, then `--shard 1/4 --report
+<file>` on each) and scores all of them at once (`--summarize <folder>`).
 
 `bun install` runs [`packages/utils/src/patch-typescript.ts`](../packages/utils/src/patch-typescript.ts)
 to patch `typescript`, `tsrs`, `oxlint`, and `oxlint-tsgolint` with

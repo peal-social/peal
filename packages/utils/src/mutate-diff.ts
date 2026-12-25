@@ -1,9 +1,12 @@
 // AST-based, diff-scoped mutation testing gate powered by `oxc-parser` and `bun test`.
 // Mutates only changed lines in high-risk Peal source files (authorization, aggregates, policies,
 // auth, DomainSync, HTTP security middleware, outbound SSRF, workers, shared guardrails),
-// runs 2-phase fast-kill package tests, always restores original files safely, and gates on kill rate.
+// runs 2-phase fast-kill package tests, never writes to the working tree, and gates on kill rate.
 // A mutant whose tests run out of time is undecided: it says nothing about the tests, so it counts
 // neither as killed nor as survived. When no mutant was decided, the gate fails.
+//
+// CI spreads the mutants over several machines: `--plan` prints one shard per few mutants, each
+// machine runs `--shard <i>/<n> --report <file>`, and `--summarize <dir>` scores all of them at once.
 import {
   existsSync,
   mkdtempSync,
@@ -14,8 +17,10 @@ import {
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { Glob } from "bun";
+import * as Schema from "effect/Schema";
 import { parseSync, Visitor } from "oxc-parser";
 
 import { runBounded } from "./lib/async.ts";
@@ -105,7 +110,20 @@ const PACKAGES_WITH_PRELOAD: ReadonlySet<string> = new Set([
 ]);
 
 /** Long enough for the slowest package suite. It runs once, and a failing suite ends sooner. */
-const BASELINE_TIMEOUT_MS = 180_000;
+const BASELINE_TIMEOUT_MS = 300_000;
+
+/**
+ * How long a mutant's tests get, as a multiple of what they take without a mutant. Several mutants
+ * share the machine, so each runs slower than it would alone.
+ */
+const BASELINE_TIMEOUT_FACTOR = 2.5;
+
+/** A quick suite still needs time to start on a busy machine. */
+const MIN_TIMEOUT_MS = 25_000;
+
+/** As many as run at once on one CI machine, so a shard takes about as long as its slowest mutant. */
+const MUTANTS_PER_SHARD = 4;
+const MAX_SHARDS = 10;
 
 const highRiskGlobs = HIGH_RISK_PATTERNS.map((pattern) => new Glob(pattern));
 
@@ -680,12 +698,15 @@ export const resolveTestPlanForFile = (
   };
 };
 
+/** `timeoutMs` may still be unknown when the tests start. The time they took by then counts. */
 const runTestCommand = async (
   rootDir: string,
   cmd: readonly string[],
-  timeoutMs: number,
+  timeoutMs: Promise<number>,
   extraEnv?: Readonly<Record<string, string>>
 ): Promise<"failed" | "passed" | "timeout"> => {
+  const startedAt = performance.now();
+
   const proc = Bun.spawn([...cmd], {
     cwd: rootDir,
     env: extraEnv === undefined ? process.env : { ...process.env, ...extraEnv },
@@ -693,21 +714,30 @@ const runTestCommand = async (
     stdout: "ignore",
   });
 
-  let timedOut = false;
+  const finished = new AbortController();
 
-  const timer = setTimeout(() => {
-    timedOut = true;
-    proc.kill();
-  }, timeoutMs);
+  const timedOut = async (): Promise<"timeout"> => {
+    const limit = await timeoutMs;
 
-  const exitCode = await proc.exited;
-  clearTimeout(timer);
+    await sleep(Math.max(0, limit - (performance.now() - startedAt)), null, {
+      signal: finished.signal,
+    });
 
-  if (timedOut) {
     return "timeout";
-  }
+  };
 
-  return exitCode === 0 ? "passed" : "failed";
+  try {
+    const result = await Promise.race([proc.exited, timedOut()]);
+
+    if (result === "timeout") {
+      return result;
+    }
+
+    return result === 0 ? "passed" : "failed";
+  } finally {
+    finished.abort();
+    proc.kill();
+  }
 };
 
 export const summarizeMutations = (
@@ -742,17 +772,16 @@ export const summarizeMutations = (
 };
 
 const evaluateSingleMutant = async (input: {
-  readonly fullPath: string;
   readonly index: number;
   readonly mutant: GeneratedMutant;
-  readonly original: string;
   readonly plan: PackageTestPlan;
   readonly rootDir: string;
   readonly tempDir: string;
-  readonly timeoutMs: number;
+  readonly timeoutMs: Promise<number>;
 }): Promise<MutantOutcome> => {
   const startedAt = performance.now();
-  const mutated = applyMutant(input.original, input.mutant);
+  const fullPath = path.join(input.rootDir, input.mutant.file);
+  const mutated = applyMutant(readFileSync(fullPath, "utf-8"), input.mutant);
 
   const contentFile = path.join(
     input.tempDir,
@@ -763,7 +792,7 @@ const evaluateSingleMutant = async (input: {
 
   const env = {
     PEAL_MUTANT_CONTENT_FILE: contentFile,
-    PEAL_MUTANT_FILE: input.fullPath,
+    PEAL_MUTANT_FILE: fullPath,
   };
 
   let status: MutantStatus = "survived";
@@ -805,59 +834,181 @@ const evaluateSingleMutant = async (input: {
   };
 };
 
-const runMutantsForFile = async (input: {
+/** Runs a package's own tests, and gives the time each of its mutants gets. */
+const measureTimeout = async (
+  rootDir: string,
+  plan: PackageTestPlan
+): Promise<number> => {
+  const startedAt = performance.now();
+
+  const baseline = await runTestCommand(
+    rootDir,
+    plan.fullCmd,
+    Promise.resolve(BASELINE_TIMEOUT_MS)
+  );
+
+  if (baseline !== "passed") {
+    throw new Error(
+      `Baseline tests for packages/${plan.packageDir} failed without a mutant; fix failing tests first.`
+    );
+  }
+
+  return Math.max(
+    MIN_TIMEOUT_MS,
+    (performance.now() - startedAt) * BASELINE_TIMEOUT_FACTOR
+  );
+};
+
+/**
+ * Tries every mutant. The unchanged tests of each package run next to its mutants, and nothing
+ * counts when they fail.
+ */
+const runMutants = async (input: {
   readonly concurrency: number;
-  readonly file: string;
   readonly mutants: readonly GeneratedMutant[];
   readonly rootDir: string;
-  readonly timeoutMs: number;
-  readonly verifiedPackages: Set<string>;
+  /** The time each mutant gets, when it isn't measured. */
+  readonly timeoutMs: number | undefined;
 }): Promise<readonly MutantOutcome[]> => {
-  const plan = resolveTestPlanForFile(input.rootDir, input.file);
-
-  if (plan === undefined) {
-    return [];
-  }
-
-  if (!input.verifiedPackages.has(plan.packageDir)) {
-    const baseline = await runTestCommand(
-      input.rootDir,
-      plan.fullCmd,
-      Math.max(input.timeoutMs * 2, BASELINE_TIMEOUT_MS)
-    );
-
-    if (baseline !== "passed") {
-      throw new Error(
-        `Baseline tests for packages/${plan.packageDir} failed before mutation; fix failing tests first.`
-      );
-    }
-
-    input.verifiedPackages.add(plan.packageDir);
-  }
-
-  const fullPath = path.join(input.rootDir, input.file);
-  const original = readFileSync(fullPath, "utf-8");
+  const { concurrency, mutants, rootDir, timeoutMs } = input;
+  const baselines = new Map<string, Promise<number>>();
   const tempDir = mkdtempSync(path.join(os.tmpdir(), "peal-mutate-"));
 
   try {
-    return await runBounded(
-      input.mutants,
-      input.concurrency,
-      async (mutant, index) =>
-        await evaluateSingleMutant({
-          fullPath,
-          index,
-          mutant,
-          original,
-          plan,
-          rootDir: input.rootDir,
-          tempDir,
-          timeoutMs: input.timeoutMs,
-        })
-    );
+    const outcomes = runBounded(mutants, concurrency, async (mutant, index) => {
+      const plan = resolveTestPlanForFile(rootDir, mutant.file);
+
+      if (plan === undefined) {
+        throw new Error(`No tests found for ${mutant.file}`);
+      }
+
+      const baseline =
+        baselines.get(plan.packageDir) ?? measureTimeout(rootDir, plan);
+
+      baselines.set(plan.packageDir, baseline);
+
+      return await evaluateSingleMutant({
+        index,
+        mutant,
+        plan,
+        rootDir,
+        tempDir,
+        timeoutMs:
+          timeoutMs === undefined ? baseline : Promise.resolve(timeoutMs),
+      });
+    });
+
+    const settled = await outcomes;
+    await Promise.all(baselines.values());
+
+    return settled;
   } finally {
     rmSync(tempDir, { force: true, recursive: true });
   }
+};
+
+export interface Shard {
+  readonly count: number;
+  readonly index: number;
+}
+
+export const parseShard = (raw: string): Shard => {
+  const match = /^(?<index>[1-9]\d*)\/(?<count>[1-9]\d*)$/u.exec(raw);
+  const index = Number(match?.groups?.["index"]);
+  const count = Number(match?.groups?.["count"]);
+
+  if (match === null || index > count) {
+    throw new Error(`Invalid --shard "${raw}". Use <i>/<n>, such as 1/4.`);
+  }
+
+  return { count, index };
+};
+
+/** Deals the mutants out in turn, so the slow ones of one file don't end up on one machine. */
+export const mutantsOfShard = <Mutant>(
+  mutants: readonly Mutant[],
+  { count, index }: Shard
+): readonly Mutant[] =>
+  mutants.filter((_mutant, position) => position % count === index - 1);
+
+/** The shards CI starts for this many mutants, as `--shard` takes them. */
+export const planShards = (total: number): readonly string[] => {
+  const count = Math.min(MAX_SHARDS, Math.ceil(total / MUTANTS_PER_SHARD));
+
+  return Array.from(
+    { length: count },
+    (_shard, position) => `${String(position + 1)}/${String(count)}`
+  );
+};
+
+const MutantOutcomeSchema = Schema.Struct({
+  durationMs: Schema.Finite,
+  mutant: Schema.Struct({
+    afterSnippet: Schema.String,
+    beforeSnippet: Schema.String,
+    end: Schema.Finite,
+    file: Schema.String,
+    id: Schema.String,
+    line: Schema.Finite,
+    operator: Schema.Literals([
+      "binary-equality",
+      "binary-relational",
+      "if-test-false",
+      "if-test-true",
+      "logical-nullish",
+      "logical-operator",
+      "return-boolean",
+      "unary-negation",
+    ]),
+    replacement: Schema.String,
+    start: Schema.Finite,
+  }),
+  phase: Schema.Literals([1, 2]),
+  status: Schema.Literals(["killed", "survived", "undecided"]),
+});
+
+const ShardReportSchema = Schema.Struct({
+  outcomes: Schema.Array(MutantOutcomeSchema),
+  shard: Schema.String,
+  /** The mutants of all shards together. */
+  total: Schema.Int,
+});
+
+export type ShardReport = typeof ShardReportSchema.Type;
+
+const ShardReportJson = Schema.fromJsonString(ShardReportSchema);
+
+/**
+ * The outcomes of every shard. A missing report, or one about other mutants, is an error: the score
+ * would leave mutants out without saying so.
+ */
+export const mergeShardReports = (
+  reports: readonly ShardReport[],
+  shards: readonly string[]
+): readonly MutantOutcome[] => {
+  const byShard = new Map(reports.map((report) => [report.shard, report]));
+  const missing = shards.filter((shard) => !byShard.has(shard));
+
+  if (missing.length > 0) {
+    throw new Error(`No report from shard ${missing.join(", ")}.`);
+  }
+
+  const outcomes = shards.flatMap(
+    (shard) => byShard.get(shard)?.outcomes ?? []
+  );
+
+  const ids = new Set(
+    outcomes.map(({ mutant }) => `${mutant.id}:${mutant.replacement}`)
+  );
+
+  if (
+    ids.size !== outcomes.length ||
+    reports.some((report) => report.total !== outcomes.length)
+  ) {
+    throw new Error("The shards did not run the same list of mutants.");
+  }
+
+  return outcomes;
 };
 
 const parseNumericFlag = (
@@ -893,7 +1044,10 @@ const buildFileMutantPool = (
   for (const file of candidateFiles) {
     const fullPath = path.join(rootDir, file);
 
-    if (!existsSync(fullPath)) {
+    if (
+      !existsSync(fullPath) ||
+      resolveTestPlanForFile(rootDir, file) === undefined
+    ) {
       continue;
     }
 
@@ -1033,6 +1187,47 @@ const printSummary = (summary: MutationSummary, jsonOutput: boolean): void => {
   }
 };
 
+const readShardReports = (reportsDir: string): readonly ShardReport[] =>
+  readdirSync(reportsDir, { recursive: true })
+    .map(String)
+    .filter((name) => name.endsWith(".json"))
+    .map((name) =>
+      Schema.decodeSync(ShardReportJson)(
+        readFileSync(path.join(reportsDir, name), "utf-8")
+      )
+    );
+
+/** What became of the mutants: read from the shards' reports, or tried here. */
+const collectOutcomes = async (input: {
+  readonly concurrency: number;
+  readonly mutants: readonly GeneratedMutant[];
+  readonly reportsDir: string | undefined;
+  readonly shardArg: string | undefined;
+  readonly timeoutArg: string | undefined;
+}): Promise<readonly MutantOutcome[]> => {
+  const { concurrency, mutants, reportsDir, shardArg, timeoutArg } = input;
+
+  if (reportsDir !== undefined) {
+    return mergeShardReports(
+      readShardReports(reportsDir),
+      planShards(mutants.length)
+    );
+  }
+
+  return await runMutants({
+    concurrency,
+    mutants:
+      shardArg === undefined
+        ? mutants
+        : mutantsOfShard(mutants, parseShard(shardArg)),
+    rootDir: REPO_ROOT,
+    timeoutMs:
+      timeoutArg === undefined
+        ? undefined
+        : parseNumericFlag(timeoutArg, 0, "--timeout-ms"),
+  });
+};
+
 const main = async (): Promise<void> => {
   const flags = parseStrictFlags(process.argv.slice(2), {
     "all-files": { default: false, type: "boolean" },
@@ -1044,6 +1239,10 @@ const main = async (): Promise<void> => {
     json: { default: false, type: "boolean" },
     "max-mutants": { type: "string" },
     "min-score": { type: "string" },
+    plan: { default: false, type: "boolean" },
+    report: { type: "string" },
+    shard: { type: "string" },
+    summarize: { type: "string" },
     "timeout-ms": { type: "string" },
   });
 
@@ -1080,11 +1279,8 @@ const main = async (): Promise<void> => {
     "--min-score"
   );
 
-  const timeoutMs = parseNumericFlag(
-    readStringFlag(flags, "timeout-ms"),
-    25_000,
-    "--timeout-ms"
-  );
+  const shardArg = readStringFlag(flags, "shard");
+  const reportPath = readStringFlag(flags, "report");
 
   const mutantsByFile = selectMutantsByFile({
     allFiles,
@@ -1095,6 +1291,12 @@ const main = async (): Promise<void> => {
   });
 
   const allMutants = [...mutantsByFile.values()].flat();
+
+  if (readBooleanFlag(flags, "plan")) {
+    process.stdout.write(`${JSON.stringify(planShards(allMutants.length))}\n`);
+
+    return;
+  }
 
   if (allMutants.length === 0) {
     if (jsonOutput) {
@@ -1120,31 +1322,31 @@ const main = async (): Promise<void> => {
     return;
   }
 
-  const verifiedPackages = new Set<string>();
+  const outcomes = await collectOutcomes({
+    concurrency,
+    mutants: allMutants,
+    reportsDir: readStringFlag(flags, "summarize"),
+    shardArg,
+    timeoutArg: readStringFlag(flags, "timeout-ms"),
+  });
 
-  const perFileOutcomes = await runBounded(
-    [...mutantsByFile.entries()],
-    1,
-    async ([file, mutants]) =>
-      await runMutantsForFile({
-        concurrency,
-        file,
-        mutants,
-        rootDir: REPO_ROOT,
-        timeoutMs,
-        verifiedPackages,
+  if (reportPath !== undefined) {
+    writeFileSync(
+      reportPath,
+      Schema.encodeSync(ShardReportJson)({
+        outcomes,
+        shard: shardArg ?? "1/1",
+        total: allMutants.length,
       })
-  );
+    );
+  }
 
-  const summary = summarizeMutations(
-    perFileOutcomes.flat(),
-    minScore,
-    failOnSurvived
-  );
+  const summary = summarizeMutations(outcomes, minScore, failOnSurvived);
 
   printSummary(summary, jsonOutput);
 
-  if (!summary.passed) {
+  // One shard sees a few mutants only, so the gate is the summary of all of them.
+  if (!summary.passed && shardArg === undefined) {
     process.exitCode = 1;
   }
 };
