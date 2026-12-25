@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import type { PealEmail } from "../src/templates.ts";
-import { renderEmail } from "../src/templates.ts";
+import { PEAL_CLOUD_OPERATOR_FOOTER, renderEmail } from "../src/templates.ts";
 
 const alertFor = (
   failures: Extract<
@@ -301,5 +301,104 @@ describe("Peal transactional emails", () => {
 
     expect(hostile.html).not.toContain("<script>");
     expect(`${hostile.text}${hostile.html}`).not.toContain("evil.example");
+  });
+
+  it("gates Peal SASU corporate mentions and legal links on Peal Cloud operatorFooter", () => {
+    const email: PealEmail = {
+      kind: "verifyEmail",
+      recipientName: "Alex Rivera",
+      verifyUrl: "https://api.peal.social/api/auth/verify-email?token=tok_1",
+    };
+
+    const selfHosted = renderEmail(email);
+
+    expect(selfHosted.html).not.toContain("133 102 822");
+    expect(selfHosted.text).not.toContain("133 102 822");
+    expect(selfHosted.html).not.toContain("La Garnache");
+    expect(selfHosted.html).not.toContain("privacy-policy");
+
+    const cloud = renderEmail(email, {
+      operatorFooter: PEAL_CLOUD_OPERATOR_FOOTER,
+    });
+
+    for (const mandatory of [
+      "SASU",
+      "€1,000",
+      "15 rue Paul Verlaine, 85710 La Garnache, France",
+      "RCS La Roche-sur-Yon",
+      "SIREN 133 102 822",
+      "https://peal.social/legal/privacy-policy",
+      "https://peal.social/legal/legal-notice",
+    ]) {
+      expect(cloud.html).toContain(mandatory);
+      expect(cloud.text).toContain(mandatory);
+    }
+
+    expect(cloud.html).not.toMatch(/Peal SAS(?:\s|$)/iu);
+  });
+
+  it("includes GDPR Art. 14 source-of-data disclosure on third-party invitation and review emails", () => {
+    const inviteCloud = renderEmail(
+      {
+        inviterName: "dana@northstar.example",
+        inviteUrl: "https://app.peal.social/invite/inv_1",
+        kind: "workspaceInvitation",
+        role: "editor",
+        workspaceName: "Northstar Studio",
+      },
+      { operatorFooter: PEAL_CLOUD_OPERATOR_FOOTER }
+    );
+
+    expect(inviteCloud.html).toContain(
+      "entered your email address to invite you to Northstar Studio on Peal"
+    );
+    expect(inviteCloud.text).toContain("privacy@peal.social");
+    expect(inviteCloud.html).toContain(
+      "https://peal.social/legal/privacy-policy"
+    );
+
+    const inviteSelfHosted = renderEmail({
+      inviterName: "dana@northstar.example",
+      inviteUrl: "https://peal.internal.example/invite/inv_1",
+      kind: "workspaceInvitation",
+      role: "editor",
+      workspaceName: "Northstar Studio",
+    });
+
+    expect(inviteSelfHosted.text).toContain(
+      "entered your email address to invite you to Northstar Studio on this Peal instance"
+    );
+    expect(inviteSelfHosted.text).not.toContain("privacy@peal.social");
+    expect(inviteSelfHosted.html).not.toContain("133 102 822");
+
+    const reviewCloud = renderEmail(
+      {
+        batchTitle: "Week 52",
+        kind: "reviewBatchReady",
+        postCount: 3,
+        reviewUrl: "https://app.peal.social/review/tok_1",
+        workspaceName: "Northstar Studio",
+      },
+      { operatorFooter: PEAL_CLOUD_OPERATOR_FOOTER }
+    );
+
+    expect(reviewCloud.html).toContain(
+      "a member of Northstar Studio entered your email address to share posts for review on Peal"
+    );
+    expect(reviewCloud.text).toContain("privacy@peal.social");
+
+    const reviewSelfHosted = renderEmail({
+      batchTitle: "Week 52",
+      kind: "reviewBatchReady",
+      postCount: 3,
+      reviewUrl: "https://peal.internal.example/review/tok_1",
+      workspaceName: "Northstar Studio",
+    });
+
+    expect(reviewSelfHosted.text).toContain(
+      "a member of Northstar Studio entered your email address to share posts for review on this Peal instance"
+    );
+    expect(reviewSelfHosted.text).not.toContain("privacy@peal.social");
+    expect(reviewSelfHosted.html).not.toContain("133 102 822");
   });
 });

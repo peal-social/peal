@@ -650,6 +650,7 @@ interface InviteAcceptViewOptions<M> {
   readonly invitationSlug: string;
   readonly onAccept: M;
   readonly onGoToLogin: M;
+  readonly showLegalLinks?: boolean;
   readonly submitting: boolean;
   readonly userEmail: string;
   readonly workspaceLabel: string;
@@ -712,5 +713,49 @@ export const InviteAcceptView = <M>(h: Html.H<M>, options: InviteAcceptViewOptio
             ),
           ],
         }),
+        h.footer
+          .class("text-center text-xs leading-relaxed text-gray-500 dark:text-obsidian-400")
+          .children(
+            h.p.children(
+              `You were invited to join ${options.workspaceLabel} because a workspace member entered your email address. If you do not wish to join, you can close this page.`,
+            ),
+            options.showLegalLinks === true &&
+              h.p.class("mt-1.5").children(
+                "See Peal's ",
+                h.a
+                  .attrs({
+                    href: "https://peal.social/legal/terms-of-service",
+                    rel: "noopener noreferrer",
+                    target: "_blank",
+                  })
+                  .class(
+                    "text-gray-700 underline underline-offset-4 transition-colors hover:text-gray-950 dark:text-obsidian-300 dark:hover:text-white",
+                  )
+                  .children("Terms of Service"),
+                ", ",
+                h.a
+                  .attrs({
+                    href: "https://peal.social/legal/privacy-policy",
+                    rel: "noopener noreferrer",
+                    target: "_blank",
+                  })
+                  .class(
+                    "text-gray-700 underline underline-offset-4 transition-colors hover:text-gray-950 dark:text-obsidian-300 dark:hover:text-white",
+                  )
+                  .children("Privacy Policy"),
+                ", and ",
+                h.a
+                  .attrs({
+                    href: "https://peal.social/legal/data-deletion",
+                    rel: "noopener noreferrer",
+                    target: "_blank",
+                  })
+                  .class(
+                    "text-gray-700 underline underline-offset-4 transition-colors hover:text-gray-950 dark:text-obsidian-300 dark:hover:text-white",
+                  )
+                  .children("User Data Deletion"),
+                " instructions.",
+              ),
+          ),
       ),
     );

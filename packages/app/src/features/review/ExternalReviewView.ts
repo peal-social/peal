@@ -35,6 +35,7 @@ interface ExternalReviewViewOptions<M> {
   readonly postXPartsById?: Readonly<Record<string, readonly ReviewPart[]>>;
   readonly posts: readonly SamplePost[];
   readonly reviewerName: string;
+  readonly showLegalLinks?: boolean;
   readonly submittingPostId?: string | null;
   readonly token: string;
   /** Posts whose content the server could not return: nobody can decide on them. */
@@ -334,6 +335,37 @@ export const ExternalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewO
                     renderReviewPost(h, { nameValid, options, post, workspaceMediaById }),
                   ),
                 ),
+            h.footer
+              .class(
+                "space-y-1.5 rounded-xl border border-gray-200/80 bg-white/80 px-4 py-3 text-[11px] leading-relaxed text-gray-500 dark:border-obsidian-800 dark:bg-obsidian-900/70 dark:text-obsidian-400",
+              )
+              .children(
+                h.p.children(
+                  "Your reviewer name, decisions, and comments are stored in this workspace so the team can review your feedback. No account is required.",
+                ),
+                options.showLegalLinks === true &&
+                  h.p.children(
+                    "See Peal's ",
+                    h.a
+                      .attrs({
+                        href: "https://peal.social/legal/privacy-policy",
+                        rel: "noopener noreferrer",
+                        target: "_blank",
+                      })
+                      .class("underline hover:text-gray-900 dark:hover:text-white")
+                      .children("Privacy Policy"),
+                    " and ",
+                    h.a
+                      .attrs({
+                        href: "https://peal.social/legal/data-deletion",
+                        rel: "noopener noreferrer",
+                        target: "_blank",
+                      })
+                      .class("underline hover:text-gray-900 dark:hover:text-white")
+                      .children("User Data Deletion"),
+                    " instructions for how Peal Cloud handles review data and how to exercise your rights.",
+                  ),
+              ),
           ),
       ),
     );

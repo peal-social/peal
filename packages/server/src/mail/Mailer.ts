@@ -2,7 +2,7 @@ import * as ResendCredentials from "@distilled.cloud/resend/Credentials";
 import { createEmail } from "@distilled.cloud/resend/resend";
 import { ReconnectAlertFailed, ReconnectAlerts } from "@peal/domain";
 import type { PealEmail, RenderedEmail } from "@peal/emails";
-import { renderEmail } from "@peal/emails";
+import { PEAL_CLOUD_OPERATOR_FOOTER, renderEmail } from "@peal/emails";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -108,8 +108,12 @@ export const MailerLive: Layer.Layer<Mailer, never, ServerConfig | HttpClient.Ht
         );
       }
 
+      const renderOptions = config.billingEnabled
+        ? { operatorFooter: PEAL_CLOUD_OPERATOR_FOOTER }
+        : undefined;
+
       const send: MailerShape["send"] = Effect.fn(function* ({ email, idempotencyKey, to }) {
-        const rendered = renderEmail(email);
+        const rendered = renderEmail(email, renderOptions);
 
         if (resendCredsLayer === null) {
           if (isProduction) {

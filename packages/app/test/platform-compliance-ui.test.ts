@@ -14,7 +14,7 @@ import {
 } from "../src/app/AppCommands.ts";
 import { AppNavigation } from "../src/app/AppHelpers.ts";
 import { AnalyticsView } from "../src/features/analytics/AnalyticsView.ts";
-import { AuthScreenView } from "../src/features/auth/AuthViews.ts";
+import { AuthScreenView, InviteAcceptView } from "../src/features/auth/AuthViews.ts";
 import {
   ComposerView,
   evaluateComposerDraft,
@@ -22,6 +22,7 @@ import {
 } from "../src/features/composer/ComposerView.ts";
 import { AppModals } from "../src/features/modals/AppModals.ts";
 import { ClientConnectView } from "../src/features/review/ClientConnectView.ts";
+import { ExternalReviewView } from "../src/features/review/ExternalReviewView.ts";
 import { WorkspaceBillingSettingsView } from "../src/features/settings/WorkspaceSettingsViews.ts";
 import { makeAppPersistenceLayer } from "../src/persistence/AppPersistence.ts";
 import { AppRoute } from "../src/routes.ts";
@@ -1197,6 +1198,84 @@ describe("Platform compliance UI and branding invariants", () => {
             });
           }
         }
+      }),
+  );
+
+  it.effect(
+    "renders GDPR privacy notices on ExternalReviewView and InviteAcceptView and gates Peal Cloud legal links on showLegalLinks",
+    () =>
+      Effect.gen(function* () {
+        const makeReviewProbe = (showLegalLinks: boolean) =>
+          Html.component({
+            message: ProbeMessage,
+            model: Schema.Null,
+            name: `ComplianceReviewProbe_${String(showLegalLinks)}`,
+          }).make({
+            init: ($) => $.set(null),
+            update: { Noop: ($) => $.model },
+            view: (h) =>
+              ExternalReviewView(h, {
+                commentDrafts: {},
+                decisions: [],
+                onChangeComment: () => ProbeMessage.Noop(),
+                onChangeReviewerName: () => ProbeMessage.Noop(),
+                onRecordDecision: () => ProbeMessage.Noop(),
+                posts: [],
+                reviewerName: "",
+                showLegalLinks,
+                token: "tok_review_1",
+                workspaceName: "Northstar Studio",
+              }),
+          });
+
+        const cloudReview = yield* HtmlServer.renderToHtml(makeReviewProbe(true), {});
+        assert.include(cloudReview.html, "Your reviewer name, decisions, and comments are stored");
+        assert.include(cloudReview.html, "https://peal.social/legal/privacy-policy");
+        assert.include(cloudReview.html, "https://peal.social/legal/data-deletion");
+
+        const selfHostedReview = yield* HtmlServer.renderToHtml(makeReviewProbe(false), {});
+        assert.include(
+          selfHostedReview.html,
+          "Your reviewer name, decisions, and comments are stored",
+        );
+        assert.notInclude(selfHostedReview.html, "https://peal.social/legal/privacy-policy");
+        assert.notInclude(selfHostedReview.html, "https://peal.social/legal/data-deletion");
+
+        const makeInviteProbe = (showLegalLinks: boolean) =>
+          Html.component({
+            message: ProbeMessage,
+            model: Schema.Null,
+            name: `ComplianceInviteProbe_${String(showLegalLinks)}`,
+          }).make({
+            init: ($) => $.set(null),
+            update: { Noop: ($) => $.model },
+            view: (h) =>
+              InviteAcceptView(h, {
+                authenticated: false,
+                error: null,
+                invitationSlug: "inv_northstar",
+                onAccept: ProbeMessage.Noop(),
+                onGoToLogin: ProbeMessage.Noop(),
+                showLegalLinks,
+                submitting: false,
+                userEmail: "",
+                workspaceLabel: "Northstar Studio",
+              }),
+          });
+
+        const cloudInvite = yield* HtmlServer.renderToHtml(makeInviteProbe(true), {});
+        assert.include(cloudInvite.html, "because a workspace member entered your email address");
+        assert.include(cloudInvite.html, "https://peal.social/legal/terms-of-service");
+        assert.include(cloudInvite.html, "https://peal.social/legal/privacy-policy");
+        assert.include(cloudInvite.html, "https://peal.social/legal/data-deletion");
+
+        const selfHostedInvite = yield* HtmlServer.renderToHtml(makeInviteProbe(false), {});
+        assert.include(
+          selfHostedInvite.html,
+          "because a workspace member entered your email address",
+        );
+        assert.notInclude(selfHostedInvite.html, "https://peal.social/legal/privacy-policy");
+        assert.notInclude(selfHostedInvite.html, "https://peal.social/legal/terms-of-service");
       }),
   );
 });

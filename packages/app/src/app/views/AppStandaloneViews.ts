@@ -199,6 +199,7 @@ const renderReviewView = (
     ...publicReviewExtras,
     posts: reviewPosts,
     reviewerName: model.reviewerName,
+    showLegalLinks: model.serverBillingEnabled === true,
     token,
     workspaceName: publicRev !== null ? publicRev.title : workspace.name,
   });
@@ -342,6 +343,7 @@ export const renderStandaloneView = (
         invitationSlug: route.params.slug,
         onAccept: AppMessage.AcceptedInvitation(),
         onGoToLogin: AppMessage.NavigatedToLogin(),
+        showLegalLinks: model.serverBillingEnabled === true,
         submitting: model.authSubmitting,
         userEmail: account.email,
         workspaceLabel: route.search.workspace ?? route.params.slug,
