@@ -103,6 +103,20 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
     );
   });
   let nowMs = Date.UTC(2026, 11, 21, 9);
+  /**
+   * Monotonic clock for Effect's `Clock.Clock` (`commandIdOfRun` in `Ads.model.ts`). Kept separate
+   * from the business clock `nowMs` so every command id gets a strictly increasing millisecond even
+   * across immediate redeliveries, repeated rollbacks, or interleaved `hooks.before` runs without
+   * shifting `nowMs` (`sync`, `advance`, `readRunning`) off its exact window boundaries.
+   */
+  let clockMs = nowMs;
+
+  const nextClockMs = (): number => {
+    clockMs = Math.max(clockMs + 1, nowMs);
+
+    return clockMs;
+  };
+
   let created = 0;
   let rollbackAttempts = 0;
 
@@ -305,10 +319,10 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
   const clock = Layer.effect(
     Clock.Clock,
     Effect.map(Clock.Clock, (live): Clock.Clock => ({
-      currentTimeMillis: Effect.sync(() => nowMs),
-      currentTimeMillisUnsafe: () => nowMs,
-      currentTimeNanos: Effect.sync(() => BigInt(nowMs) * 1_000_000n),
-      currentTimeNanosUnsafe: () => BigInt(nowMs) * 1_000_000n,
+      currentTimeMillis: Effect.sync(nextClockMs),
+      currentTimeMillisUnsafe: nextClockMs,
+      currentTimeNanos: Effect.sync(() => BigInt(nextClockMs()) * 1_000_000n),
+      currentTimeNanosUnsafe: () => BigInt(nextClockMs()) * 1_000_000n,
       monotonicTimeNanos: live.monotonicTimeNanos,
       monotonicTimeNanosUnsafe: () => live.monotonicTimeNanosUnsafe(),
       sleep: (duration) => live.sleep(duration),
@@ -316,7 +330,7 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
   );
 
   const layer = Ads.layer(AdsHandlers).pipe(
-    Layer.provide(Layer.mergeAll(executor, dispatcher, remembering, clock)),
+    Layer.provide(Layer.mergeAll(executor, dispatcher, remembering)),
     Layer.provideMerge(clock),
   );
 
@@ -334,7 +348,6 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
       if (last === undefined) {
         return yield* Effect.die(`Nothing was delivered for ${proposalId}`);
       }
-      nowMs += 1;
       yield* last.to.receive(last.delivery);
       yield* settle;
     });
