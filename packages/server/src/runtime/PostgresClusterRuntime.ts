@@ -116,7 +116,8 @@ const isFiniteNumber = Schema.is(Schema.Finite);
 /**
  * The logs of an object: one row for each event it recorded, took in or sent on, for good. They are
  * read from PostgreSQL when a range is asked for, never kept in memory: a log can hold far more
- * than the state it leads to.
+ * than the state it leads to. Kept in ascending `C` order because `RANGES_AROUND_LOGS` splits the
+ * key space around them.
  */
 const LOG_PREFIXES = ["entry:", "event:", "in:"] as const;
 const isLogKey = (key: string): boolean => LOG_PREFIXES.some((prefix) => key.startsWith(prefix));
@@ -134,6 +135,45 @@ const EPHEMERAL_STORAGE_KEYS: ReadonlySet<string> = new Set([
 const isEphemeralKey = (key: string): boolean => EPHEMERAL_STORAGE_KEYS.has(key);
 /** Where a prefix ends, in the `C` order the keys are stored in. */
 const endOfPrefix = (prefix: string): string => `${prefix.slice(0, -1)};`;
+/** SQL string literal for a compile-time `LOG_PREFIXES` boundary. */
+const keyLiteral = (bound: string): string => `'${bound.replaceAll("'", "''")}'`;
+
+interface KeyRange {
+  readonly from: string | undefined;
+  readonly to: string | undefined;
+}
+
+/**
+ * Every key outside the logs falls in exactly one of these half-open `C`-order ranges:
+ * `(-inf, "entry:")`, `["entry;", "event:")`, `["event;", "in:")`, `["in;", +inf)`.
+ */
+const RANGES_AROUND_LOGS: readonly KeyRange[] = [undefined, ...LOG_PREFIXES.map(endOfPrefix)].map(
+  (from, index) => ({
+    from,
+    to: LOG_PREFIXES[index],
+  }),
+);
+
+/**
+ * The rows of an object that are kept in memory: all but its logs. Each range is looked up in the
+ * primary key with constant bounds so PostgreSQL uses the `(object, key)` index even on a generic
+ * prepared plan or single-object table. Asked for what is `NOT` in a log instead, PostgreSQL reads
+ * the log's rows as well, only to drop them, and a view's log has one for each event of its
+ * workspace.
+ */
+export const selectRowsAroundLogs = (sql: SqlClient, object: string) => {
+  const ranges = RANGES_AROUND_LOGS.map(({ from, to }) => {
+    const lower = from === undefined ? "" : ` AND key >= ${keyLiteral(from)}`;
+    const upper = to === undefined ? "" : ` AND key < ${keyLiteral(to)}`;
+
+    return sql`
+      SELECT key, value FROM alchemy_domain_objects
+      WHERE object = ${object}${sql.literal(`${lower}${upper}`)}
+    `;
+  });
+
+  return sql`${sql.join(" UNION ALL ", false)(ranges)} ORDER BY key`;
+};
 
 const logsIn = ({ prefix }: ListOptions): readonly string[] =>
   prefix === undefined || prefix.length === 0
@@ -607,11 +647,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
       const loadObjectRowsQuery = SqlSchema.findAll({
         Request: Schema.String,
         Result: StorageRowSchema,
-        execute: (object) => sql`
-          SELECT key, value FROM alchemy_domain_objects
-          WHERE object = ${object} AND NOT ${sql.or(LOG_PREFIXES.map(keysOfLog))}
-          ORDER BY key
-        `,
+        execute: (object) => selectRowsAroundLogs(sql, object),
       });
 
       const loadFirstEventQuery = SqlSchema.findOneOption({
