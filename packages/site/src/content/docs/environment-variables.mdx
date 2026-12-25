@@ -63,6 +63,7 @@ Set only the networks you use. [How to get these keys](/docs/self-hosting/platfo
 | `TIKTOK_ADS_APP_SECRET` | No | — | TikTok Marketing API v1.3 app secret (redacted). |
 | `TIKTOK_CLIENT_KEY` | No | — | TikTok Login Kit / Content Posting API client key. |
 | `TIKTOK_CLIENT_SECRET` | No | — | TikTok Login Kit / Content Posting API client secret (redacted). |
+| `TIKTOK_REDIRECT_URI` | No | — | The redirect URI TikTok approved your app with, when it isn't `/api/oauth/social/tiktok/callback` on `PEAL_API_URL`. Peal also answers at `/connect/tiktok/callback`. |
 | `X_ADS_CONSUMER_KEY` | No | — | BYO approved X Ads OAuth 1.0a Consumer Key (active unless `X_ADS_ENABLED=false`; note OAuth 1.0a retires `2027-03-31`). |
 | `X_ADS_CONSUMER_SECRET` | No | — | BYO approved X Ads OAuth 1.0a Consumer Secret (redacted; active unless `X_ADS_ENABLED=false`). |
 | `X_ADS_ENABLED` | No | `true` | Feature gate for X Ads REST v12 integration (enabled by default; requires `X_ADS_CONSUMER_KEY` and `X_ADS_CONSUMER_SECRET`; set `false` to disable). |

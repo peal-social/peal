@@ -35,6 +35,8 @@ The callback address has to match `PEAL_API_URL` exactly, including `https://`.
 
 LinkedIn requires **two separate developer apps**: one for personal profiles (`LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`) with OpenID Connect and Share on LinkedIn, and a separate app containing only the Community Management API for company pages (`LINKEDIN_PAGES_CLIENT_ID`, `LINKEDIN_PAGES_CLIENT_SECRET`).
 
+If TikTok approved your app with another redirect URI, set it as `TIKTOK_REDIRECT_URI`. A new URI needs a new review. Peal also answers at `/connect/tiktok/callback`.
+
 Threads also uses its own Threads App ID and Threads App Secret (`THREADS_APP_ID`, `THREADS_APP_SECRET`) from the **Access the Threads API** use case in Meta's developer portal — do not reuse `META_APP_ID`.
 
 ## Compliance callback URLs (Meta & Threads)

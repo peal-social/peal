@@ -79,6 +79,8 @@ import {
   resolveAdAppCredentials,
   resolveSocialAppCredentials,
   resolveSocialOAuthScopes,
+  socialCallbackUrl,
+  TIKTOK_SHORT_CALLBACK_PATH,
 } from "./oauth/descriptors.ts";
 import {
   OAuthProfileLookupError,
@@ -1217,8 +1219,7 @@ export const startSocialOAuthFlow = (input: {
       workspaceId: input.workspaceId,
     });
 
-    const apiBase = stripTrailingSlashes(config.apiUrl);
-    const callbackUrl = `${apiBase}/api/oauth/social/${input.platform}/callback`;
+    const callbackUrl = socialCallbackUrl(config, input.platform);
     const desc = SOCIAL_OAUTH_DESCRIPTORS[input.platform];
     const scopes = resolveSocialOAuthScopes(input.platform, effectiveLoginKind, config);
     const url = new URL(desc.authUrl);
@@ -1952,6 +1953,15 @@ export const OAuthConnectRoutes = HttpRouter.use(
       ),
     );
 
+    // The state cookie belongs to the API's address, so the sign-in ends there.
+    yield* router.add("GET", TIKTOK_SHORT_CALLBACK_PATH, (request) =>
+      Effect.succeed(
+        HttpServerResponse.redirect(
+          `${stripTrailingSlashes(config.apiUrl)}/api/oauth/social/tiktok/callback${new URL(request.url, config.apiUrl).search}`,
+        ),
+      ),
+    );
+
     // 3. Social OAuth callback (all 8 platforms)
     yield* router.add("GET", "/api/oauth/social/:platform/callback", (request) =>
       Effect.gen(function* () {
@@ -2070,8 +2080,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
           );
         }
 
-        const apiBase = stripTrailingSlashes(config.apiUrl);
-        const callbackUrl = `${apiBase}/api/oauth/social/${platform}/callback`;
+        const callbackUrl = socialCallbackUrl(config, platform);
         const desc = SOCIAL_OAUTH_DESCRIPTORS[platform];
 
         const form = new URLSearchParams();

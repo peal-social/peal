@@ -882,6 +882,10 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
 
         if (Predicate.isObject(srvEnv)) {
           assert.equal(srvEnv["S3_PUBLIC_BASE_URL"], "https://media.peal.social");
+          assert.equal(
+            srvEnv["TIKTOK_REDIRECT_URI"],
+            "https://app.peal.social/connect/tiktok/callback",
+          );
           assert.isDefined(srvEnv["S3_ENDPOINT"]);
           assert.isDefined(srvEnv["S3_ACCESS_KEY_ID"]);
           assert.isDefined(srvEnv["S3_SECRET_ACCESS_KEY"]);

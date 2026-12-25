@@ -7,7 +7,8 @@ import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import type { ServerConfig } from "../../config/ServerConfig.ts";
+import type { ServerConfig, ServerConfigValues } from "../../config/ServerConfig.ts";
+import { stripTrailingSlashes } from "../../shared/ServerHelpers.ts";
 
 export { LINKEDIN_API_VERSION, META_GRAPH_API_VERSION };
 
@@ -116,6 +117,21 @@ export const AD_OAUTH_DESCRIPTORS: Readonly<
     tokenUrl: "https://api.x.com/oauth/access_token",
   },
 };
+
+/** An address TikTok may return to instead. Peal passes what arrives here on to the usual callback. */
+export const TIKTOK_SHORT_CALLBACK_PATH = "/connect/tiktok/callback";
+
+/**
+ * Where a network sends people back to. TikTok reviews an app together with its address, and a new
+ * one takes a new review, so an app approved with another address keeps it.
+ */
+export const socialCallbackUrl = (
+  config: Pick<ServerConfigValues, "apiUrl" | "tiktokRedirectUri">,
+  platform: SocialPlatform,
+): string =>
+  platform === "tiktok" && Option.isSome(config.tiktokRedirectUri)
+    ? config.tiktokRedirectUri.value
+    : `${stripTrailingSlashes(config.apiUrl)}/api/oauth/social/${platform}/callback`;
 
 export const resolveSocialOAuthScopes = (
   platform: SocialPlatform,
