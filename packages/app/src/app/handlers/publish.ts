@@ -693,6 +693,7 @@ export const dismissComposerOrWarn = (
   return $.evolve({
     composerBaselineDraft: freshDraft,
     composerDraft: freshDraft,
+    composerMediaVisibleCount: COMPOSER_MEDIA_PAGE_SIZE,
     composerPreviewPlatform: null,
     composerSavedNotice: null,
   }).run(
@@ -794,6 +795,7 @@ export const publishHandlers = {
     const nextState = $.evolve({
       ...(startingFresh ? { composerBaselineDraft: baseDraft } : {}),
       composerDraft: nextDraft,
+      composerMediaVisibleCount: COMPOSER_MEDIA_PAGE_SIZE,
       composerSavedNotice: null,
       ...tiktokLoad.patch,
     });

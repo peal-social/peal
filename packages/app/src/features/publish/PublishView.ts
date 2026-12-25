@@ -124,11 +124,47 @@ const MONTH_SHORT_NAMES = [
   "Dec",
 ] as const;
 
-const computeWeekModel = (offsetWeeks: number, useCurrentDate: boolean, timezone: string) => {
+const resolveCalendarTodayKey = (useCurrentDate: boolean, timezone: string): string => {
   const anchorMs = useCurrentDate
     ? Effect.runSync(Clock.currentTimeMillis)
     : DateTime.toEpochMillis(DateTime.makeUnsafe("2026-12-16T12:00:00Z"));
   const todayParts = zonedPartsOfEpochMs(anchorMs, timezone);
+
+  return formatDateKey(todayParts.year, todayParts.month, todayParts.day);
+};
+
+const parseCalendarTodayParts = (todayDateKey: string) => {
+  const [yearPart, monthPart, dayPart] = todayDateKey.split("-");
+  const year = Number(yearPart);
+  const month = Number(monthPart);
+  const day = Number(dayPart);
+  const valid =
+    Number.isInteger(year) &&
+    Number.isInteger(month) &&
+    Number.isInteger(day) &&
+    month >= 1 &&
+    month <= 12 &&
+    day >= 1 &&
+    day <= 31;
+  const resolvedYear = valid ? year : 2026;
+  const resolvedMonth = valid ? month : 12;
+  const resolvedDay = valid ? day : 16;
+  const { weekDay } = DateTime.toPartsUtc(
+    DateTime.makeUnsafe({
+      day: resolvedDay,
+      hour: 12,
+      minute: 0,
+      month: resolvedMonth,
+      second: 0,
+      year: resolvedYear,
+    }),
+  );
+
+  return { day: resolvedDay, month: resolvedMonth, weekDay, year: resolvedYear };
+};
+
+const computeWeekModel = (offsetWeeks: number, todayDateKey: string) => {
+  const todayParts = parseCalendarTodayParts(todayDateKey);
   const monday = addCalendarDays(
     todayParts.year,
     todayParts.month,
@@ -168,11 +204,8 @@ const computeWeekModel = (offsetWeeks: number, useCurrentDate: boolean, timezone
   return { days, rangeLabel };
 };
 
-const computeMonthModel = (offsetMonths: number, useCurrentDate: boolean, timezone: string) => {
-  const anchorMs = useCurrentDate
-    ? Effect.runSync(Clock.currentTimeMillis)
-    : DateTime.toEpochMillis(DateTime.makeUnsafe("2026-12-16T12:00:00Z"));
-  const todayParts = zonedPartsOfEpochMs(anchorMs, timezone);
+const computeMonthModel = (offsetMonths: number, todayDateKey: string) => {
+  const todayParts = parseCalendarTodayParts(todayDateKey);
   const totalMonths = todayParts.year * 12 + (todayParts.month - 1) + offsetMonths;
   const year = Math.floor(totalMonths / 12);
   const month = (((totalMonths % 12) + 12) % 12) + 1;
@@ -1133,7 +1166,7 @@ const renderLazyCalendarWeek = <M>(
   _cacheKey: string,
   sorted: readonly SamplePost[],
   calendarPeriodOffset: number,
-  useCurrentDate: boolean,
+  todayDateKey: string,
   timezone: string,
   showSchedule: boolean,
   showPlatforms: boolean,
@@ -1141,7 +1174,7 @@ const renderLazyCalendarWeek = <M>(
   onCreateForDate: (dateIso: string) => M,
   onOpenPost: (postId: string) => M,
 ) => {
-  const weekModel = computeWeekModel(calendarPeriodOffset, useCurrentDate, timezone);
+  const weekModel = computeWeekModel(calendarPeriodOffset, todayDateKey);
   const postsByDate = groupPostsByLocalDateMemo(sorted, timezone);
 
   return h.div.class("space-y-2").children(
@@ -1163,6 +1196,7 @@ const renderLazyCalendarWeek = <M>(
 
           return h.section
             .key(dateKey)
+            .attrs(isToday ? { "aria-current": "date" } : {})
             .class(
               cx(
                 "group/day flex min-w-0 flex-col p-2.5",
@@ -1273,13 +1307,13 @@ const renderLazyCalendarMonth = <M>(
   sorted: readonly SamplePost[],
   totalPosts: number,
   calendarPeriodOffset: number,
-  useCurrentDate: boolean,
+  todayDateKey: string,
   timezone: string,
   onCalendarStep: ((delta: -1 | 0 | 1) => M) | undefined,
   onCreateForDate: (dateIso: string) => M,
   onOpenPost: (postId: string) => M,
 ) => {
-  const monthModel = computeMonthModel(calendarPeriodOffset, useCurrentDate, timezone);
+  const monthModel = computeMonthModel(calendarPeriodOffset, todayDateKey);
   const postsByDate = groupPostsByLocalDateMemo(sorted, timezone);
 
   return h.div.class("space-y-2").children(
@@ -1311,6 +1345,7 @@ const renderLazyCalendarMonth = <M>(
 
           return h.div
             .key(cell.key)
+            .attrs(cell.isToday ? { "aria-current": "date" } : {})
             .class(
               cx(
                 "group/cell flex min-h-28 min-w-0 flex-col gap-1 bg-card p-2",
@@ -1657,7 +1692,7 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
         "publish-calendar-week",
         sorted,
         options.calendarPeriodOffset ?? 0,
-        options.useCurrentDate === true,
+        resolveCalendarTodayKey(options.useCurrentDate === true, options.timezone),
         options.timezone,
         showSchedule,
         showPlatforms,
@@ -1675,7 +1710,7 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
         sorted,
         options.posts.length,
         options.calendarPeriodOffset ?? 0,
-        options.useCurrentDate === true,
+        resolveCalendarTodayKey(options.useCurrentDate === true, options.timezone),
         options.timezone,
         options.onCalendarStep,
         options.onCreateForDate,

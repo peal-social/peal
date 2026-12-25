@@ -1,7 +1,10 @@
 import type { PealThemeMode } from "@peal/ui/app";
 import { Command } from "effect/ui";
 import { isLiveBrowserSession, setActiveBackendWorkspaceId } from "../../api/PealBackendClient.ts";
-import { makeDefaultComposerDraft } from "../../features/composer/ComposerView.ts";
+import {
+  COMPOSER_MEDIA_PAGE_SIZE,
+  makeDefaultComposerDraft,
+} from "../../features/composer/ComposerView.ts";
 import { saveThemePreference, syncDocumentThemeClass } from "../../persistence/AppPersistence.ts";
 import { AppRoute } from "../../routes.ts";
 import { workspaceAddressOf } from "../../state/WorkspaceAddress.ts";
@@ -295,6 +298,7 @@ export const chromeHandlers = {
         return {
           composerBaselineDraft: nextDraft,
           composerDraft: nextDraft,
+          composerMediaVisibleCount: COMPOSER_MEDIA_PAGE_SIZE,
           composerPreviewPlatform: matchedPost.platforms[0] ?? null,
           composerSavedNotice: null,
         };
@@ -309,6 +313,7 @@ export const chromeHandlers = {
         return {
           composerBaselineDraft: freshDraft,
           composerDraft: freshDraft,
+          composerMediaVisibleCount: COMPOSER_MEDIA_PAGE_SIZE,
           composerPreviewPlatform: null,
           composerSavedNotice: null,
         };

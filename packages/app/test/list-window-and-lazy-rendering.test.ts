@@ -2,15 +2,16 @@ import { describe, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { Router } from "effect/ui";
+import * as Schema from "effect/Schema";
+import { Router, UiSchema } from "effect/ui";
+import { Html } from "effect/ui/html";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Menu, MenuEvents } from "effect/ui/kit";
 import { Locator } from "effect/ui/testing";
-
-const firstOf = (locator: Locator.Locator): Locator.Locator =>
-  Locator.make(`first(${locator.description})`, (root) => Locator.all(root, locator).slice(0, 1));
 import { App } from "../src/App.ts";
 import { postToDraft } from "../src/app/AppHelpers.ts";
+import { makeDefaultComposerDraft } from "../src/features/composer/ComposerView.ts";
+import { defaultPublishDisplayProps, PublishView } from "../src/features/publish/PublishView.ts";
 import { makeAppPersistenceLayer } from "../src/persistence/AppPersistence.ts";
 import { AppRoute } from "../src/routes.ts";
 import type {
@@ -23,6 +24,9 @@ import {
   makeInitialWorkspaceSnapshot,
   WorkspaceSnapshotQuery,
 } from "../src/state/WorkspaceData.ts";
+
+const firstOf = (locator: Locator.Locator): Locator.Locator =>
+  Locator.make(`first(${locator.description})`, (root) => Locator.all(root, locator).slice(0, 1));
 
 const appNav = Router.navigable(AppRoute);
 
@@ -415,5 +419,201 @@ describe("Bounded list windows and h.lazy rendering correctness", () => {
       scene.expect(Locator.text("Analytics Row 075")).toExist();
       scene.expect(HtmlLocator.role("button", { name: /^Show more/u })).toBeAbsent();
     }),
+  );
+
+  it.effect(
+    "refreshes lazy Calendar Week and Month today highlight after crossing midnight",
+    () => {
+      const CalendarProbeMsg = UiSchema.TaggedEnum({
+        ChangedRange: { range: Schema.Literals(["week", "month"]) },
+        Noop: {},
+        Stepped: { delta: Schema.Literals([-1, 0, 1]) },
+      });
+
+      const CalendarProbeModel = Schema.Struct({
+        offset: Schema.Int,
+        range: Schema.Literals(["week", "month"]),
+        tick: Schema.Int,
+      });
+
+      const snapshot = makeInitialWorkspaceSnapshot();
+      const workspace = snapshot.workspaces[0];
+      if (workspace === undefined) {
+        throw new Error("Expected initial sample workspace");
+      }
+      const noop = CalendarProbeMsg.Noop();
+      const noopFn = () => noop;
+      const onCalendarStep = (delta: -1 | 0 | 1) => CalendarProbeMsg.Stepped({ delta });
+      const onSelectCalendarRange = (range: "week" | "month") =>
+        CalendarProbeMsg.ChangedRange({ range });
+      const defaultDraft = makeDefaultComposerDraft(workspace.connections, "UTC");
+
+      const CalendarProbe = Html.component({
+        message: CalendarProbeMsg,
+        model: CalendarProbeModel,
+        name: "CalendarMidnightProbe",
+      }).make({
+        init: ($) => $.set({ offset: 0, range: "week", tick: 0 }),
+        update: {
+          ChangedRange: ($, { range }) => $.evolve({ offset: 0, range }),
+
+          Noop: ($) => $.model,
+
+          Stepped: ($, { delta }) =>
+            $.evolve({
+              offset: delta === 0 ? 0 : $.model.offset + delta,
+              tick: $.model.tick + 1,
+            }),
+        },
+        view: (h, model) =>
+          PublishView(h, {
+            activeFilterCategory: null,
+            calendarPeriodOffset: model.offset,
+            calendarRange: model.range,
+            composer: {
+              connections: workspace.connections,
+              draft: defaultDraft,
+              mediaAssets: workspace.mediaAssets,
+              onChangeFirstComment: noopFn,
+              onChangeInstagramFormat: noopFn,
+              onChangeScheduledAt: noopFn,
+              onChangeText: noopFn,
+              onChangeThreadFollowUp: noopFn,
+              onChangeTiktokMode: noopFn,
+              onChangeTitle: noopFn,
+              onChangeXOverride: noopFn,
+              onMoveXLinkToReply: noop,
+              onRemoveXLinksForCloud: noop,
+              onSaveDraft: noop,
+              onSchedulePost: noop,
+              onSelectPreviewPlatform: noopFn,
+              onSubmitForReview: noop,
+              onToggleMedia: noopFn,
+              onTogglePlatform: noopFn,
+              onToggleXLinkCapConfirmed: noopFn,
+              previewPlatform: null,
+              savedNotice: null,
+              timeZone: "UTC",
+              xLinkPostsBlockedOnCloud: false,
+            },
+            composerOpen: false,
+            density: "cards",
+            displayProps: defaultPublishDisplayProps,
+            filterQuery: "",
+            onBackFilterCategory: noop,
+            onBoostPost: noopFn,
+            onCalendarStep,
+            onChangeDensity: noopFn,
+            onChangeFilterQuery: noopFn,
+            onChangePlatformFilter: noopFn,
+            onChangeSearchQuery: noopFn,
+            onChangeSort: noopFn,
+            onChangeStatusFilter: noopFn,
+            onClearFilters: noop,
+            onCloseComposer: noop,
+            onCloseMenus: noop,
+            onCreateForDate: noopFn,
+            onCreatePost: noop,
+            onDeletePost: noopFn,
+            onDuplicatePost: noopFn,
+            onOpenFilterCategory: noopFn,
+            onOpenPost: noopFn,
+            onResetDisplay: noop,
+            onRetryFailedPost: noopFn,
+            onSelectCalendarRange,
+            onSelectViewMode: noopFn,
+            onToggleDisplayProp: noopFn,
+            onToggleFilterBarMenu: noopFn,
+            onToggleRowMenu: noopFn,
+            onToggleShowPublished: noopFn,
+            openFilterBarMenu: null,
+            openRowMenuId: null,
+            platformFilter: "all",
+            posts: workspace.posts,
+            searchQuery: "",
+            showPublished: true,
+            sort: "soonest",
+            statusFilter: "all",
+            timezone: "UTC",
+            useCurrentDate: true,
+            viewMode: "calendar",
+          }),
+      });
+
+      const originalDateNow = Date.now;
+      let fakeNowMs = DateTime.toEpochMillis(DateTime.makeUnsafe("2026-12-20T23:55:00Z"));
+      const setClock = (iso: string) => {
+        fakeNowMs = DateTime.toEpochMillis(DateTime.makeUnsafe(iso));
+      };
+
+      return Effect.gen(function* () {
+        Date.now = () => fakeNowMs;
+        setClock("2026-12-20T23:55:00Z");
+        const scene = yield* HtmlScene.make(CalendarProbe, {});
+
+        // Sunday night before midnight: Week of Dec 14-20, today highlight on 2026-12-20.
+        scene.expect(Locator.text("Week of Dec 14–20, 2026")).toExist();
+        scene
+          .expect(
+            Locator.inside(
+              Locator.attr("aria-current", "date"),
+              HtmlLocator.role("button", { name: "Schedule post on 2026-12-20" }),
+            ),
+          )
+          .toExist();
+        scene.expectLazyReused();
+
+        // Advance past midnight into Monday 2026-12-21 and click "Today" at offset 0.
+        setClock("2026-12-21T00:05:00Z");
+        scene.click(HtmlLocator.role("button", { name: "Today" }));
+        scene.expect(Locator.text("Week of Dec 21–27, 2026")).toExist();
+        scene
+          .expect(
+            Locator.inside(
+              Locator.attr("aria-current", "date"),
+              HtmlLocator.role("button", { name: "Schedule post on 2026-12-21" }),
+            ),
+          )
+          .toExist();
+        scene.expectLazyReused();
+
+        // Switch to Month view and advance past midnight from Dec 21 to Dec 22.
+        scene.click(HtmlLocator.role("tab", { name: "Month" }));
+        scene
+          .expect(
+            Locator.inside(
+              Locator.attr("aria-current", "date"),
+              HtmlLocator.role("button", { name: "Add post on December 2026 21" }),
+            ),
+          )
+          .toExist();
+        scene.expectLazyReused();
+
+        setClock("2026-12-22T00:05:00Z");
+        scene.click(HtmlLocator.role("button", { name: "Today" }));
+        scene
+          .expect(
+            Locator.inside(
+              Locator.attr("aria-current", "date"),
+              HtmlLocator.role("button", { name: "Add post on December 2026 22" }),
+            ),
+          )
+          .toExist();
+        scene
+          .expect(
+            Locator.inside(
+              Locator.attr("aria-current", "date"),
+              HtmlLocator.role("button", { name: "Add post on December 2026 21" }),
+            ),
+          )
+          .toBeAbsent();
+      }).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            Date.now = originalDateNow;
+          }),
+        ),
+      );
+    },
   );
 });

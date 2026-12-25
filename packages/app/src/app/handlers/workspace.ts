@@ -795,6 +795,7 @@ export const workspaceHandlers = {
     const workspaces = [...$.model.snapshot.workspaces, newWorkspace];
 
     return $.evolve({
+      ...resetListWindowsPatch,
       activeModal: "none" as const,
       newWorkspaceName: "",
       newWorkspaceSlug: "",
@@ -985,6 +986,7 @@ export const workspaceHandlers = {
     const createdDraft = makeDefaultComposerDraft(workspace.connections, workspace.timezone);
 
     return $.evolve({
+      ...resetListWindowsPatch,
       acctDefaultWorkspaceDraft: address,
       activeModal: "none" as const,
       composerBaselineDraft: createdDraft,
@@ -1320,6 +1322,7 @@ export const workspaceHandlers = {
     saveDefaultWorkspaceSlug(targetAddress);
 
     return $.evolve({
+      ...resetListWindowsPatch,
       acctDefaultWorkspaceDraft: targetAddress,
       onboardingRole: role,
       snapshot: {
