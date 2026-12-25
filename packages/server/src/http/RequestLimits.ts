@@ -240,7 +240,10 @@ const makeUsage = (limits: RequestLimitValues) => {
   };
 
   /** Takes `calls`, waiting for running ones to finish when they are all in use. */
-  const takeCalls = (caller: RequestCaller, calls: number): Effect.Effect<Refusal | null> =>
+  const takeCalls = (
+    caller: RequestCaller,
+    calls: number,
+  ): Effect.Effect<{ readonly refusal: Refusal | null; readonly waited: boolean }> =>
     Effect.suspend(() => {
       const waiter: Waiter = {
         calls,
@@ -251,16 +254,17 @@ const makeUsage = (limits: RequestLimitValues) => {
       waiting.add(waiter);
       startWaiting();
       if (!waiting.has(waiter)) {
-        return Effect.succeed(null);
+        return Effect.succeed({ refusal: null, waited: false });
       }
 
       return Deferred.await(waiter.started).pipe(
         Effect.timeoutOption(limits.longestWait),
         Effect.interruptible,
         // It can start in the moment the wait ends.
-        Effect.map((started) =>
-          Option.isSome(started) || !stopWaiting(waiter) ? null : waiter.refusal,
-        ),
+        Effect.map((started) => ({
+          refusal: Option.isSome(started) || !stopWaiting(waiter) ? null : waiter.refusal,
+          waited: true,
+        })),
         Effect.onInterrupt(() =>
           Effect.sync(() => {
             if (!stopWaiting(waiter)) {
@@ -483,16 +487,15 @@ export const makeRequestLimiter = Effect.gen(function* () {
   const scope = yield* Effect.scope;
   const usage = makeUsage(limits);
 
-  /** Answers with `app` while the caller holds what `acquire` takes, or says why they can't. */
+  /** Answers with `app` while the caller holds `resource`, or says why they can't. */
   const holding = <E, R>(
     caller: RequestCaller,
     resource: Resource,
     amount: number,
     app: App<E, R>,
-    acquire = Effect.sync(() => usage.take(caller, resource, amount)),
   ): App<E, R> =>
     Effect.acquireUseRelease(
-      acquire,
+      Effect.sync(() => usage.take(caller, resource, amount)),
       (refusal) => (refusal === null ? app : Effect.succeed(refusalResponse(refusal))),
       (refusal) =>
         Effect.sync(() => {
@@ -639,8 +642,9 @@ export const makeRequestLimiter = Effect.gen(function* () {
       : 1;
 
   /**
-   * Runs `app` with nothing remembered about who is asking. The caller was looked up to count the
-   * request, up to a minute ago, and a key revoked since then must not work any more.
+   * Runs `app` with nothing remembered about who is asking. When a request read a body or waited
+   * for its turn, the caller was looked up earlier (up to a minute ago), and a key revoked since
+   * then must not work any more.
    */
   const askingAnew = <E, R>(app: App<E, R>): App<E, R> =>
     Effect.gen(function* () {
@@ -654,21 +658,32 @@ export const makeRequestLimiter = Effect.gen(function* () {
   const answerInTurn = <E, R>(
     { caller, path }: LimitedRequestState,
     calls: number,
+    hasBody: boolean,
     app: App<E, R>,
   ): App<E, R> => {
-    const authorized = askingAnew(app);
     if (caller === null) {
-      return authorized;
+      return hasBody ? askingAnew(app) : app;
     }
 
-    return holding(
-      caller,
-      "calls",
-      calls,
-      path === "live"
-        ? openLiveRead(caller, authorized)
-        : authorized.pipe(Effect.flatMap((response) => sendWhole(caller, response))),
+    return Effect.acquireUseRelease(
       usage.takeCalls(caller, calls),
+      ({ refusal, waited }) => {
+        if (refusal !== null) {
+          return Effect.succeed(refusalResponse(refusal));
+        }
+
+        const authorized = hasBody || waited ? askingAnew(app) : app;
+
+        return path === "live"
+          ? openLiveRead(caller, authorized)
+          : authorized.pipe(Effect.flatMap((response) => sendWhole(caller, response)));
+      },
+      ({ refusal }) =>
+        Effect.sync(() => {
+          if (refusal === null) {
+            usage.give(caller, "calls", calls);
+          }
+        }),
     );
   };
 
@@ -701,7 +716,7 @@ export const makeRequestLimiter = Effect.gen(function* () {
       Effect.matchEffect({
         onFailure: Effect.succeed,
         onSuccess: (body) =>
-          answerInTurn(admitted, callsIn(admitted.path, body), app).pipe(
+          answerInTurn(admitted, callsIn(admitted.path, body), true, app).pipe(
             Effect.provideService(HttpServerRequest.HttpServerRequest, withBody(request, body)),
           ),
       }),
@@ -737,7 +752,7 @@ export const makeRequestLimiter = Effect.gen(function* () {
 
         return yield* METHODS_WITH_BODY.has(request.method)
           ? receive(admitted, request, maxBodyBytes, app)
-          : answerInTurn(admitted, 1, app);
+          : answerInTurn(admitted, 1, false, app);
       }),
   };
 });

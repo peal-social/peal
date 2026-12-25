@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { maxRpcCallsPerRequest } from "@peal/domain";
+import { maxRpcCallsPerRequest, NotSignedIn } from "@peal/domain";
 import { ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -9,8 +9,11 @@ import * as Fiber from "effect/Fiber";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
+import { RequestAuthMemo, resolveOncePerTurn } from "../src/auth/AuthContext.ts";
+import { AuthService, AuthServiceMemory } from "../src/auth/AuthService.ts";
 import { OperationalStore, OperationalStoreMemory } from "../src/db/OperationalStore.ts";
 import { networkOf } from "../src/http/RequestCallers.ts";
 import type { RequestLimitValues } from "../src/http/RequestLimits.ts";
@@ -466,6 +469,8 @@ describe("a key that is revoked before its request runs", () => {
       ...server,
       /** Lets go of the request that holds the only turn. */
       clearTheWay: Deferred.succeed(inTheWay, undefined),
+      /** Sends a bodyless GET with the leaked API key. */
+      get: (path: string) => server.send(path, "leaked"),
       /** Takes the only turn, and keeps it. */
       getInTheWay: Effect.gen(function* () {
         yield* Effect.forkScoped(
@@ -542,6 +547,27 @@ describe("a key that is revoked before its request runs", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.live("does nothing on a queued bodyless GET once its turn comes", () =>
+    Effect.gen(function* () {
+      const server = yield* startWithKey;
+      yield* server.getInTheWay;
+      const waiting = yield* Effect.forkScoped(
+        Effect.flatMap(server.get(`/v1/WorkspacePosts/${ws}`), (response) =>
+          Effect.map(textOf(response), (text) => ({ status: response.status, text })),
+        ),
+        { startImmediately: true },
+      );
+      yield* Effect.sleep("50 millis");
+      expect(waiting.pollUnsafe()).toBeUndefined();
+      yield* server.revoke;
+      yield* server.clearTheWay;
+      const result = yield* Fiber.join(waiting);
+      expect(result.status).toBe(401);
+      expect(result.text).toContain("NotSignedIn");
+      expect(result.text).not.toContain(`${ws}_post_0`);
+    }).pipe(Effect.scoped),
+  );
+
   it.live("works until then, over every way in", () =>
     Effect.gen(function* () {
       const server = yield* startWithKey;
@@ -552,6 +578,120 @@ describe("a key that is revoked before its request runs", () => {
       const posts = yield* server.listed;
       expect(server.requests.filter(({ postId }) => !posts.includes(postId))).toEqual([]);
     }).pipe(Effect.scoped),
+  );
+
+  it.live(
+    "reuses the request auth memo for zero-wait bodyless GETs, and clears it after body reads or queue waits",
+    () =>
+      Effect.gen(function* () {
+        let authLookups = 0;
+        const authLayer = Layer.effect(
+          AuthService,
+          Effect.map(AuthService, (inner) => ({
+            ...inner,
+            resolveHeaders: resolveOncePerTurn((headers) =>
+              Effect.suspend(() => {
+                if (headers["authorization"] === `Bearer ${ws}`) {
+                  authLookups += 1;
+                }
+
+                return inner.resolveHeaders(headers);
+              }),
+            ),
+          })),
+        ).pipe(Layer.provide(AuthServiceMemory));
+
+        const lookedUp = yield* Deferred.make<void>();
+        const inTheWay = yield* Deferred.make<void>();
+        const server = yield* startServer({
+          authLayer,
+          limits: { everyone: { ...lots, calls: 1 } },
+          storeLayer: Layer.effect(
+            OperationalStore,
+            Effect.map(OperationalStore, (inner) => ({
+              ...inner,
+              getMediaAsset: () =>
+                Deferred.succeed(lookedUp, undefined).pipe(
+                  Effect.andThen(Deferred.await(inTheWay)),
+                  Effect.as(null),
+                ),
+            })),
+          ).pipe(Layer.provide(OperationalStoreMemory)),
+        });
+
+        // 1. Zero-wait bodyless GET reuses the admit auth lookup (1 lookup, not 2).
+        authLookups = 0;
+        const immediateGet = yield* server.list(ws);
+        expect(immediateGet.status).toBe(200);
+        yield* textOf(immediateGet);
+        expect(authLookups).toBe(1);
+
+        // 2. Body-bearing POST still clears the memo after reading its body (2 lookups).
+        authLookups = 0;
+        const postRes = yield* server.createPost(ws, "after_body");
+        expect(postRes.status).toBe(200);
+        expect(authLookups).toBe(2);
+
+        // 3. Queued bodyless GET clears the memo after waiting for its turn (2 lookups).
+        const blocker = yield* Effect.forkScoped(
+          server.command(ws, "CreatePost", {
+            idempotencyKey: "block_get_turn",
+            parts: [{ mediaIds: ["med_missing"], text: "Blocking" }],
+            postId: "block_get_turn",
+            targets: [
+              { platform: "linkedin", socialAccountId: "soc_1", targetId: "tgt_block_get_turn" },
+            ],
+            workspaceId: ws,
+          }),
+          { startImmediately: true },
+        );
+        yield* Deferred.await(lookedUp);
+
+        authLookups = 0;
+        const queuedGet = yield* Effect.forkScoped(
+          Effect.flatMap(server.list(ws), (response) =>
+            Effect.map(textOf(response), () => response.status),
+          ),
+          { startImmediately: true },
+        );
+        yield* Effect.sleep("50 millis");
+        expect(queuedGet.pollUnsafe()).toBeUndefined();
+        expect(authLookups).toBe(1);
+
+        yield* Deferred.succeed(inTheWay, undefined);
+        const queuedStatus = yield* Fiber.join(queuedGet);
+        expect(queuedStatus).toBe(200);
+        yield* Fiber.join(blocker);
+        expect(authLookups).toBe(2);
+
+        // 4. Uncounted internal requests (`caller: null`) keep the memo on GET and clear it on POST.
+        const limiter = yield* makeRequestLimiter;
+        const memoSizes = yield* Effect.forEach(
+          [new Request(API, { method: "GET" }), new Request(API, { body: "{}", method: "POST" })],
+          (request) => {
+            const memo = new Map([["entry", Result.fail(new NotSignedIn())]]);
+
+            return limiter
+              .admit(
+                { caller: null, path: "rest" },
+                limiter.run(
+                  MAX_BODY,
+                  Effect.sync(() => HttpServerResponse.text("ok")),
+                ),
+              )
+              .pipe(
+                Effect.provideService(
+                  HttpServerRequest.HttpServerRequest,
+                  HttpServerRequest.fromWeb(request),
+                ),
+                Effect.provideService(RequestAuthMemo, memo),
+                Effect.map(() => memo.size),
+              );
+          },
+          { concurrency: 1 },
+        );
+        expect(memoSizes).toEqual([1, 0]);
+      }).pipe(Effect.scoped),
   );
 });
 
