@@ -617,6 +617,8 @@ jobs:
           packages/server/test/readiness.test.ts
           packages/server/test/restore-runbook-access.test.ts
           packages/server/test/restore-runbook-posts.test.ts
+          packages/server/test/workspace-posts-budget.test.ts
+          packages/server/test/workspace-posts-size-postgres.test.ts
 
   docker-build:
     name: Docker Image Build & 2-Container Compose Smoke

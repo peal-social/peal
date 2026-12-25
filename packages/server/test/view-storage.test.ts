@@ -1,10 +1,81 @@
 import { describe, expect, it } from "@effect/vitest";
-import type * as Schema from "effect/Schema";
+import * as Option from "effect/Option";
+import * as Record from "effect/Record";
+import * as Schema from "effect/Schema";
 import {
   isUnkeptInput,
   maxUnlistedSources,
   withRecentSources,
 } from "../src/runtime/ViewStorage.ts";
+
+const RefPerSource = Schema.Record(Schema.String, Schema.Unknown);
+const RefViewSnapshot = Schema.Struct({
+  checkpoints: RefPerSource,
+  emitted: Schema.optionalKey(RefPerSource),
+  folded: Schema.optionalKey(RefPerSource),
+  last: Schema.optionalKey(Schema.Struct({ stream: Schema.String })),
+  state: Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)),
+});
+const decodeRefViewSnapshot = Schema.decodeUnknownOption(RefViewSnapshot);
+const isRefList = Schema.is(RefPerSource);
+const hasRefRevisions = Schema.is(Schema.Struct({ taken: RefPerSource }));
+const refViewObject = /^Peal\.\w+View(V\d+)?\//u;
+
+const refIsListed = (lists: readonly (typeof RefPerSource.Type)[], source: string): boolean => {
+  const id = source.slice(source.indexOf("/") + 1);
+  const withoutWorkspace = id.slice(id.indexOf(":") + 1);
+
+  return lists.some((list) => Object.hasOwn(list, id) || Object.hasOwn(list, withoutWorkspace));
+};
+
+/** Exact original Schema-based reference implementation for byte-for-byte parity tests. */
+const referenceWithRecentSources = <Value>(object: string, key: string, value: Value): Value => {
+  if ((key !== "snapshot" && key !== "revs") || !refViewObject.test(object)) {
+    return value;
+  }
+  if (key === "revs") {
+    if (!hasRefRevisions(value)) {
+      return value;
+    }
+    const { taken } = value;
+    const recent = new Set(Object.keys(taken).slice(-maxUnlistedSources));
+
+    return recent.size < maxUnlistedSources
+      ? value
+      : { ...value, taken: Record.filter(taken, (_, source) => recent.has(source)) };
+  }
+
+  const snapshot = Option.getOrUndefined(decodeRefViewSnapshot(value));
+  if (snapshot === undefined) {
+    return value;
+  }
+
+  const { checkpoints, emitted, folded, last, state } = snapshot;
+  const sources = Object.keys(checkpoints);
+  const lists = Object.values(state ?? {}).filter(isRefList);
+  const leaving = new Set(
+    sources.length <= maxUnlistedSources
+      ? []
+      : sources
+          .filter((source) => source !== last?.stream && !refIsListed(lists, source))
+          .slice(0, -maxUnlistedSources),
+  );
+  const recent = (perSource: typeof RefPerSource.Type): typeof RefPerSource.Type => {
+    const kept = Record.filter(perSource, (_, source) => !leaving.has(source));
+    const latest = last === undefined ? undefined : kept[last.stream];
+
+    return last === undefined || latest === undefined
+      ? kept
+      : { ...Record.remove(kept, last.stream), [last.stream]: latest };
+  };
+
+  return {
+    ...value,
+    checkpoints: recent(checkpoints),
+    ...(emitted === undefined ? {} : { emitted: recent(emitted) }),
+    ...(folded === undefined ? {} : { folded: recent(folded) }),
+  };
+};
 
 const ADS = "Peal.WorkspaceAdsView/ws_1";
 const POSTS = "Peal.WorkspacePostsView/ws_1";
@@ -85,6 +156,198 @@ describe("what a view remembers of the objects it heard from", () => {
     expect(withRecentSources("Peal.PostAggregate/post_1", "snapshot", snapshot)).toBe(snapshot);
     expect(withRecentSources(POSTS, "routed", snapshot)).toBe(snapshot);
     expect(withRecentSources(POSTS, "snapshot", { state: null })).toEqual({ state: null });
+  });
+
+  it("matches the reference implementation byte-for-byte and in key order across all shapes", () => {
+    const postSources = (count: number) =>
+      Array.from({ length: count }, (_, index) => `Post/post_${String(index)}`);
+    const makePostSnap = (
+      sources: readonly string[],
+      listedCount: number,
+      options?: {
+        readonly includeEmitted?: boolean;
+        readonly includeFolded?: boolean;
+        readonly lastStream?: string | null;
+        readonly nullState?: boolean;
+      },
+    ) => {
+      const posts = Object.fromEntries(
+        Array.from({ length: listedCount }, (_, index) => [
+          `post_${String(index)}`,
+          { status: "draft" },
+        ]),
+      );
+      const checkpoints = Object.fromEntries(sources.map((source, index) => [source, index + 1]));
+
+      return {
+        checkpoints,
+        ...(options?.includeEmitted !== false
+          ? {
+              emitted: Object.fromEntries(
+                sources.map((source, index) => [source, { sourceSeq: index + 1 }]),
+              ),
+            }
+          : {}),
+        ...(options?.includeFolded === true
+          ? { folded: Object.fromEntries(sources.map((source, index) => [source, index + 1])) }
+          : {}),
+        ...(options?.lastStream !== null
+          ? { last: { seq: 1, stream: options?.lastStream ?? sources.at(-1) ?? "" } }
+          : {}),
+        seq: sources.length,
+        state: options?.nullState === true ? null : { posts },
+        version: sources.length,
+      };
+    };
+
+    const cases: ReadonlyArray<readonly [string, string, string, Schema.Json]> = [
+      ["empty snapshot", POSTS, "snapshot", makePostSnap([], 0, { lastStream: null })],
+      ["<=1000 last already at end", POSTS, "snapshot", makePostSnap(postSources(50), 50)],
+      [
+        "<=1000 last in middle",
+        POSTS,
+        "snapshot",
+        makePostSnap(postSources(50), 50, { lastStream: "Post/post_10", includeFolded: true }),
+      ],
+      [
+        "<=1000 last missing from checkpoints",
+        POSTS,
+        "snapshot",
+        makePostSnap(postSources(50), 50, { lastStream: "Post/post_missing" }),
+      ],
+      [
+        "<=1000 without last or emitted",
+        POSTS,
+        "snapshot",
+        makePostSnap(postSources(50), 20, { includeEmitted: false, lastStream: null }),
+      ],
+      [
+        "exact 1000 boundary",
+        POSTS,
+        "snapshot",
+        makePostSnap(postSources(maxUnlistedSources), 0, { includeFolded: true }),
+      ],
+      [
+        "exact 1000 last moved to end",
+        POSTS,
+        "snapshot",
+        makePostSnap(postSources(maxUnlistedSources), 0, {
+          lastStream: "Post/post_0",
+          includeFolded: true,
+        }),
+      ],
+      [
+        ">1000 all listed, last already at end",
+        POSTS,
+        "snapshot",
+        makePostSnap(postSources(maxUnlistedSources + 250), maxUnlistedSources + 250, {
+          includeFolded: true,
+        }),
+      ],
+      [
+        ">1000 all listed, last moved to end",
+        POSTS,
+        "snapshot",
+        makePostSnap(postSources(maxUnlistedSources + 250), maxUnlistedSources + 250, {
+          lastStream: "Post/post_5",
+          includeFolded: true,
+        }),
+      ],
+      [
+        ">1000 mixed listed and unlisted with eviction",
+        POSTS,
+        "snapshot",
+        makePostSnap(postSources(maxUnlistedSources + 120), 25, {
+          lastStream: "Post/post_30",
+          includeFolded: true,
+        }),
+      ],
+      [
+        ">1000 null state with eviction",
+        POSTS,
+        "snapshot",
+        makePostSnap(postSources(maxUnlistedSources + 15), 0, {
+          nullState: true,
+          lastStream: "Post/post_0",
+        }),
+      ],
+      [
+        "emitted with subset of keys and different order",
+        POSTS,
+        "snapshot",
+        {
+          checkpoints: { "Post/a": 1, "Post/b": 2, "Post/c": 3 },
+          emitted: { "Post/c": { sourceSeq: 3 }, "Post/a": { sourceSeq: 1 } },
+          last: { seq: 1, stream: "Post/a" },
+          state: { posts: {} },
+        },
+      ],
+      [
+        "malformed emitted: null",
+        POSTS,
+        "snapshot",
+        {
+          checkpoints: { "Post/a": 1 },
+          emitted: null,
+          state: { posts: {} },
+        },
+      ],
+      [
+        "malformed last missing stream",
+        POSTS,
+        "snapshot",
+        {
+          checkpoints: { "Post/a": 1 },
+          last: { seq: 1 },
+          state: { posts: {} },
+        },
+      ],
+      [
+        "revs below limit",
+        ADS,
+        "revs",
+        {
+          n: 2,
+          taken: Object.fromEntries(sourcesOf(10).map((source, index) => [source, index])),
+        },
+      ],
+      [
+        "revs at exact limit",
+        ADS,
+        "revs",
+        {
+          n: 2,
+          taken: Object.fromEntries(
+            sourcesOf(maxUnlistedSources).map((source, index) => [source, index]),
+          ),
+        },
+      ],
+      [
+        "revs above limit",
+        ADS,
+        "revs",
+        {
+          n: 2,
+          taken: Object.fromEntries(
+            sourcesOf(maxUnlistedSources + 25).map((source, index) => [source, index]),
+          ),
+        },
+      ],
+    ];
+
+    for (const [label, object, key, input] of cases) {
+      const actual = withRecentSources(object, key, input);
+      const expected = referenceWithRecentSources(object, key, input);
+      expect(actual, label).toEqual(expected);
+      expect(JSON.stringify(actual), `${label} byte-for-byte JSON`).toBe(JSON.stringify(expected));
+    }
+
+    // Fast path returns the original snapshot reference untouched when nothing is evicted
+    // and `last.stream` is already at the end of every per-source map.
+    const unchanged = makePostSnap(postSources(maxUnlistedSources + 50), maxUnlistedSources + 50, {
+      includeFolded: true,
+    });
+    expect(withRecentSources(POSTS, "snapshot", unchanged)).toBe(unchanged);
   });
 });
 

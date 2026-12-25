@@ -9,8 +9,11 @@ import {
   PostPublishingStarted,
   PostUpdated,
 } from "../src/publishing/Post.command.ts";
+import { PostStatus } from "../src/publishing/Post.command.ts";
 import { WorkspacePosts } from "../src/publishing/Publishing.model.ts";
 import {
+  isFinishedPost,
+  lengthOf as entryLengthOf,
   maxOpenPostsLength,
   maxWorkspacePostsLength,
   openPostsLength,
@@ -159,5 +162,36 @@ describe("how large a workspace's lists get", () => {
     expect(open).toBeLessThan(2 * mebibyte + 2000);
     expect(openPostsLength(publishing.posts, "post_a")).toBeLessThan(mebibyte + 1000);
     expect(maxOpenPostsLength).toBeLessThan(maxWorkspacePostsLength);
+  });
+
+  it("measures every PostStatus consistently and matches exact JSON length with or without cache", () => {
+    const posts: Record<string, { readonly status: PostStatus; readonly text: string }> = {};
+    let expectedTotalOpen = 0;
+
+    for (const status of PostStatus.literals) {
+      const entry = { status, text: `Synthetic copy for ${status}` };
+      posts[`post_${status}`] = entry;
+      const expectedEntryLength = JSON.stringify(entry).length;
+      expect(entryLengthOf(entry)).toBe(expectedEntryLength);
+      // Repeated call hits WeakMap cache and returns the exact same length.
+      expect(entryLengthOf(entry)).toBe(expectedEntryLength);
+      // Freshly cloned object misses WeakMap cache and returns the exact same length.
+      expect(entryLengthOf({ ...entry })).toBe(expectedEntryLength);
+
+      const finished = status === "published" || status === "cancelled";
+      expect(isFinishedPost(entry)).toBe(finished);
+      if (!finished) {
+        expectedTotalOpen += expectedEntryLength;
+      }
+    }
+
+    expect(openPostsLength(posts, "post_absent")).toBe(expectedTotalOpen);
+    for (const status of PostStatus.literals) {
+      const id = `post_${status}`;
+      const entry = posts[id];
+      const subtracted =
+        entry !== undefined && !isFinishedPost(entry) ? JSON.stringify(entry).length : 0;
+      expect(openPostsLength(posts, id)).toBe(expectedTotalOpen - subtracted);
+    }
   });
 });

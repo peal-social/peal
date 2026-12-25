@@ -1,6 +1,3 @@
-import * as Option from "effect/Option";
-import * as Record from "effect/Record";
-import * as Schema from "effect/Schema";
 import type { PostStatus } from "./Post.command.ts";
 
 /**
@@ -15,7 +12,14 @@ interface ListedPost {
   readonly status: PostStatus;
 }
 
-const encodeEntry = Schema.encodeOption(Schema.fromJsonString(Schema.Unknown));
+const jsonLengthOf = (entry: WeakKey): number => {
+  try {
+    const encoded = JSON.stringify(entry);
+    return encoded === undefined ? 0 : encoded.length;
+  } catch {
+    return 0;
+  }
+};
 
 // A batch of events measures the same entries again and again.
 const measured = new WeakMap<WeakKey, number>();
@@ -27,25 +31,47 @@ export const lengthOf = <Entry extends WeakKey>(entry: Entry): number => {
     return known;
   }
 
-  const length = Option.getOrElse(encodeEntry(entry), () => "").length;
+  const length = jsonLengthOf(entry);
   measured.set(entry, length);
 
   return length;
 };
 
-const lengthOfAll = (posts: Readonly<Record<string, ListedPost>>): number =>
-  Object.values(posts).reduce((length, post) => length + lengthOf(post), 0);
+const lengthOfAll = (posts: Readonly<Record<string, ListedPost>>): number => {
+  let length = 0;
+  for (const id in posts) {
+    if (Object.hasOwn(posts, id)) {
+      const post = posts[id];
+      if (post !== undefined) {
+        length += lengthOf(post);
+      }
+    }
+  }
+
+  return length;
+};
 
 /** Nothing happens to these any more. A failed post can still be sent again. */
-const isFinished = (post: ListedPost): boolean =>
+export const isFinishedPost = (post: ListedPost): boolean =>
   post.status === "published" || post.status === "cancelled";
 
 /** How long the posts of `posts` that are not finished are together, `exceptPostId` left out. */
 export const openPostsLength = (
   posts: Readonly<Record<string, ListedPost>>,
   exceptPostId: string,
-): number =>
-  lengthOfAll(Record.filter(posts, (post, id) => id !== exceptPostId && !isFinished(post)));
+): number => {
+  let length = 0;
+  for (const id in posts) {
+    if (id !== exceptPostId && Object.hasOwn(posts, id)) {
+      const post = posts[id];
+      if (post !== undefined && !isFinishedPost(post)) {
+        length += lengthOf(post);
+      }
+    }
+  }
+
+  return length;
+};
 
 /**
  * Makes room in a list of posts that is longer than `maxWorkspacePostsLength`, once `changedPostId`
@@ -85,7 +111,7 @@ export const fitWorkspacePosts = <Post extends ListedPost>(options: {
   const finished = Object.keys(posts).filter((id) => {
     const post = posts[id];
 
-    return id !== changedPostId && post !== undefined && isFinished(post);
+    return id !== changedPostId && post !== undefined && isFinishedPost(post);
   });
   for (const id of finished) {
     replace(id, shorten);

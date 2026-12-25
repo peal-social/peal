@@ -1,5 +1,4 @@
-import * as Option from "effect/Option";
-import * as Record from "effect/Record";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 /**
@@ -22,23 +21,206 @@ export const isUnkeptInput = (object: string, key: string): boolean =>
 export const maxUnlistedSources = 1000;
 
 const PerSource = Schema.Record(Schema.String, Schema.Unknown);
-const ViewSnapshot = Schema.Struct({
-  checkpoints: PerSource,
-  emitted: Schema.optionalKey(PerSource),
-  folded: Schema.optionalKey(PerSource),
-  last: Schema.optionalKey(Schema.Struct({ stream: Schema.String })),
-  state: Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)),
-});
-const decodeViewSnapshot = Schema.decodeUnknownOption(ViewSnapshot);
-const isList = Schema.is(PerSource);
-const hasRevisions = Schema.is(Schema.Struct({ taken: PerSource }));
+type PerSourceMap = typeof PerSource.Type;
+type PerSourceValue = PerSourceMap[string];
+
+const isPerSource = <Value>(value: Value): value is Value & PerSourceMap =>
+  Predicate.isReadonlyObject(value);
+
+interface ParsedSnapshot {
+  readonly checkpoints: PerSourceMap;
+  readonly emitted: PerSourceMap | undefined;
+  readonly folded: PerSourceMap | undefined;
+  readonly lastStream: string | undefined;
+  readonly state: PerSourceMap | null;
+}
+
+const readOptionalRecord = (
+  record: PerSourceMap,
+  field: string,
+): { readonly ok: true; readonly value: PerSourceMap | undefined } | { readonly ok: false } => {
+  if (!Object.hasOwn(record, field)) {
+    return { ok: true, value: undefined };
+  }
+  const raw = record[field];
+  return isPerSource(raw) ? { ok: true, value: raw } : { ok: false };
+};
+
+const readOptionalLastStream = (
+  record: PerSourceMap,
+): { readonly ok: true; readonly value: string | undefined } | { readonly ok: false } => {
+  if (!Object.hasOwn(record, "last")) {
+    return { ok: true, value: undefined };
+  }
+  const rawLast = record["last"];
+  if (!isPerSource(rawLast) || !Object.hasOwn(rawLast, "stream")) {
+    return { ok: false };
+  }
+  const stream = rawLast["stream"];
+  return Predicate.isString(stream) ? { ok: true, value: stream } : { ok: false };
+};
+
+const parseSnapshot = <Value>(value: Value): ParsedSnapshot | undefined => {
+  if (
+    !isPerSource(value) ||
+    !Object.hasOwn(value, "checkpoints") ||
+    !Object.hasOwn(value, "state")
+  ) {
+    return undefined;
+  }
+  const checkpoints = value["checkpoints"];
+  const rawState = value["state"];
+  if (!isPerSource(checkpoints) || (rawState !== null && !isPerSource(rawState))) {
+    return undefined;
+  }
+
+  const emitted = readOptionalRecord(value, "emitted");
+  const folded = readOptionalRecord(value, "folded");
+  const lastStream = readOptionalLastStream(value);
+  if (!emitted.ok || !folded.ok || !lastStream.ok) {
+    return undefined;
+  }
+
+  return {
+    checkpoints,
+    emitted: emitted.value,
+    folded: folded.value,
+    lastStream: lastStream.value,
+    state: rawState,
+  };
+};
+
+const hasOwnInAny = (lists: readonly PerSourceMap[], key: string): boolean => {
+  for (const list of lists) {
+    if (Object.hasOwn(list, key)) {
+      return true;
+    }
+  }
+  return false;
+};
 
 /** Whether a list of the view has an entry for the object. A campaign's id starts with its workspace. */
-const isListed = (lists: readonly (typeof PerSource.Type)[], source: string): boolean => {
-  const id = source.slice(source.indexOf("/") + 1);
-  const withoutWorkspace = id.slice(id.indexOf(":") + 1);
+const isListed = (lists: readonly PerSourceMap[], source: string): boolean => {
+  const slash = source.indexOf("/");
+  const id = slash === -1 ? source : source.slice(slash + 1);
+  if (hasOwnInAny(lists, id)) {
+    return true;
+  }
+  const colon = id.indexOf(":");
+  return colon !== -1 && hasOwnInAny(lists, id.slice(colon + 1));
+};
 
-  return lists.some((list) => Object.hasOwn(list, id) || Object.hasOwn(list, withoutWorkspace));
+const extractStateLists = (state: PerSourceMap | null): readonly PerSourceMap[] => {
+  if (state === null) {
+    return [];
+  }
+  const lists: PerSourceMap[] = [];
+  for (const entry of Object.values(state)) {
+    if (isPerSource(entry)) {
+      lists.push(entry);
+    }
+  }
+  return lists;
+};
+
+const collectLeavingSources = (
+  sources: readonly string[],
+  state: PerSourceMap | null,
+  lastStream: string | undefined,
+): ReadonlySet<string> | undefined => {
+  if (sources.length <= maxUnlistedSources) {
+    return undefined;
+  }
+
+  const lists = extractStateLists(state);
+  const unlisted: string[] = [];
+  for (const source of sources) {
+    if (source !== lastStream && !isListed(lists, source)) {
+      unlisted.push(source);
+    }
+  }
+
+  return unlisted.length > maxUnlistedSources
+    ? new Set(unlisted.slice(0, unlisted.length - maxUnlistedSources))
+    : undefined;
+};
+
+const isLastOwnKey = (
+  record: PerSourceMap,
+  target: string,
+  knownKeys?: readonly string[],
+): boolean => {
+  if (knownKeys !== undefined) {
+    return knownKeys.at(-1) === target;
+  }
+
+  let lastKey: string | undefined;
+  for (const key in record) {
+    if (Object.hasOwn(record, key)) {
+      lastKey = key;
+    }
+  }
+  return lastKey === target;
+};
+
+const moveKeyToEnd = (perSource: PerSourceMap, lastStream: string): PerSourceMap => {
+  const entries: Array<readonly [string, PerSourceValue]> = [];
+  for (const source in perSource) {
+    if (Object.hasOwn(perSource, source) && source !== lastStream) {
+      entries.push([source, perSource[source]]);
+    }
+  }
+  entries.push([lastStream, perSource[lastStream]]);
+  return Object.fromEntries(entries);
+};
+
+const filterAndMove = (
+  perSource: PerSourceMap,
+  leaving: ReadonlySet<string>,
+  lastStream: string | undefined,
+  hasLatest: boolean,
+): PerSourceMap => {
+  const entries: Array<readonly [string, PerSourceValue]> = [];
+  let removed = false;
+  for (const source in perSource) {
+    if (!Object.hasOwn(perSource, source)) {
+      continue;
+    }
+    if (leaving.has(source)) {
+      removed = true;
+      continue;
+    }
+    if (hasLatest && source === lastStream) {
+      continue;
+    }
+    entries.push([source, perSource[source]]);
+  }
+  if (hasLatest && lastStream !== undefined) {
+    entries.push([lastStream, perSource[lastStream]]);
+  }
+
+  return removed || hasLatest ? Object.fromEntries(entries) : perSource;
+};
+
+const prunePerSource = (
+  perSource: PerSourceMap,
+  leaving: ReadonlySet<string> | undefined,
+  lastStream: string | undefined,
+  knownKeys?: readonly string[],
+): PerSourceMap => {
+  const hasLatest =
+    lastStream !== undefined &&
+    leaving?.has(lastStream) !== true &&
+    Object.hasOwn(perSource, lastStream) &&
+    perSource[lastStream] !== undefined;
+
+  if (leaving === undefined) {
+    return !hasLatest || isLastOwnKey(perSource, lastStream, knownKeys)
+      ? perSource
+      : moveKeyToEnd(perSource, lastStream);
+  }
+
+  return filterAndMove(perSource, leaving, lastStream, hasLatest);
 };
 
 /**
@@ -48,15 +230,28 @@ const isListed = (lists: readonly (typeof PerSource.Type)[], source: string): bo
  * delivered twice, and taking one again changes nothing: the event is already gone or replaced.
  */
 const withRecentRevisions = <Value>(value: Value): Value => {
-  if (!hasRevisions(value)) {
+  if (!isPerSource(value) || !Object.hasOwn(value, "taken")) {
     return value;
   }
-  const { taken } = value;
-  const recent = new Set(Object.keys(taken).slice(-maxUnlistedSources));
+  const taken = value["taken"];
+  if (!isPerSource(taken)) {
+    return value;
+  }
 
-  return recent.size < maxUnlistedSources
-    ? value
-    : { ...value, taken: Record.filter(taken, (_, source) => recent.has(source)) };
+  const keys = Object.keys(taken);
+  if (keys.length <= maxUnlistedSources) {
+    return value;
+  }
+
+  const entries: Array<readonly [string, PerSourceValue]> = [];
+  for (let index = keys.length - maxUnlistedSources; index < keys.length; index += 1) {
+    const source = keys[index];
+    if (source !== undefined) {
+      entries.push([source, taken[source]]);
+    }
+  }
+
+  return { ...value, taken: Object.fromEntries(entries) };
 };
 
 /**
@@ -73,35 +268,28 @@ export const withRecentSources = <Value>(object: string, key: string, value: Val
   if (key === "revs") {
     return withRecentRevisions(value);
   }
-  const snapshot = Option.getOrUndefined(decodeViewSnapshot(value));
+
+  const snapshot = parseSnapshot(value);
   if (snapshot === undefined) {
     return value;
   }
 
-  const { checkpoints, emitted, folded, last, state } = snapshot;
+  const { checkpoints, emitted, folded, lastStream, state } = snapshot;
   const sources = Object.keys(checkpoints);
-  const lists = Object.values(state ?? {}).filter(isList);
-  const leaving = new Set(
-    sources.length <= maxUnlistedSources
-      ? []
-      : sources
-          .filter((source) => source !== last?.stream && !isListed(lists, source))
-          .slice(0, -maxUnlistedSources),
-  );
-  const recent = (perSource: typeof PerSource.Type): typeof PerSource.Type => {
-    const kept = Record.filter(perSource, (_, source) => !leaving.has(source));
-    // The one heard from last goes to the end: the order says which ones leave first.
-    const latest = last === undefined ? undefined : kept[last.stream];
+  const leaving = collectLeavingSources(sources, state, lastStream);
+  const nextCheckpoints = prunePerSource(checkpoints, leaving, lastStream, sources);
+  const nextEmitted =
+    emitted === undefined ? undefined : prunePerSource(emitted, leaving, lastStream);
+  const nextFolded = folded === undefined ? undefined : prunePerSource(folded, leaving, lastStream);
 
-    return last === undefined || latest === undefined
-      ? kept
-      : { ...Record.remove(kept, last.stream), [last.stream]: latest };
-  };
+  if (nextCheckpoints === checkpoints && nextEmitted === emitted && nextFolded === folded) {
+    return value;
+  }
 
   return {
     ...value,
-    checkpoints: recent(checkpoints),
-    ...(emitted === undefined ? {} : { emitted: recent(emitted) }),
-    ...(folded === undefined ? {} : { folded: recent(folded) }),
+    checkpoints: nextCheckpoints,
+    ...(nextEmitted === undefined ? {} : { emitted: nextEmitted }),
+    ...(nextFolded === undefined ? {} : { folded: nextFolded }),
   };
 };

@@ -3,6 +3,7 @@ import * as DomainCluster from "@alchemy.run/domain/EffectCluster";
 import type { Platform } from "@alchemy.run/domain/Platform";
 import * as ObjectHost from "@alchemy.run/effect-cluster/ObjectHost";
 import { PgClient } from "@effect/sql-pg";
+import type { PostStatus } from "@peal/domain";
 import { RuntimeContext } from "alchemy/RuntimeContext";
 import type { InputGateShape } from "alchemy/Workers/InputGate";
 import { makeInputGate } from "alchemy/Workers/InputGate";
@@ -46,6 +47,19 @@ import {
   needsEventForOwner,
 } from "./DomainObjectOwnership.ts";
 import { isUnkeptInput, UNLOGGED_VIEW_OBJECTS, withRecentSources } from "./ViewStorage.ts";
+import type {
+  PostRoomReservation,
+  WorkspacePostsBudgetShape,
+  WorkspacePostsTxDelta,
+} from "./WorkspacePostsBudget.ts";
+import {
+  makeWorkspacePostsTracker,
+  makeWorkspacePostsTxDelta,
+  mergeWorkspacePostsTxDelta,
+  noopPostRoomReservation,
+  WORKSPACE_POSTS_VIEW_PREFIX,
+  WorkspacePostsBudget,
+} from "./WorkspacePostsBudget.ts";
 
 const MAX_CACHED_INSTANCES = 4096;
 /** Characters of stored text the cached objects keep in memory together: 256 MiB at two bytes each. */
@@ -185,17 +199,26 @@ interface BackgroundTaskItem {
   readonly onForked?: (fiber: Fiber.Fiber<void, never>) => Effect.Effect<void>;
 }
 
-interface RunningObjectInstance {
+interface CachedObjectControl {
   readonly cachedLength: () => number;
-  readonly call: (method: string, args: readonly unknown[]) => Effect.Effect<unknown>;
-  readonly dispose: () => Effect.Effect<void>;
-  readonly isActive: () => boolean;
   readonly isDisposed: () => boolean;
   readonly isInvalidated: () => boolean;
   readonly markDisposed: () => void;
   readonly markInvalidated: () => void;
   readonly matchesWorkspace: (workspaceId: string) => boolean;
+  readonly openPostsLength: (exceptPostId: string) => Option.Option<number>;
+  readonly pendingPostBytes: (
+    storedPosts: Readonly<Record<string, { readonly status: PostStatus }>>,
+    exceptPostId: string,
+  ) => number;
   readonly pruneCachedKey: (key: string) => void;
+  readonly reservePost: (postId: string, bytes: number) => PostRoomReservation;
+}
+
+interface RunningObjectInstance extends CachedObjectControl {
+  readonly call: (method: string, args: readonly unknown[]) => Effect.Effect<unknown>;
+  readonly dispose: () => Effect.Effect<void>;
+  readonly isActive: () => boolean;
   readonly release: () => void;
   readonly retain: () => void;
 }
@@ -203,6 +226,7 @@ interface RunningObjectInstance {
 interface TxOverlay {
   /** By log, the last of the rows at its start that this transaction deleted. */
   readonly goneThrough: Map<string, string>;
+  readonly postsDelta?: WorkspacePostsTxDelta;
   readonly staged: Map<string, string | null>;
 }
 
@@ -227,14 +251,7 @@ const countLive = (
   return live;
 };
 
-interface CachedStorageHandle {
-  readonly isDisposed: () => boolean;
-  readonly isInvalidated: () => boolean;
-  readonly markDisposed: () => void;
-  readonly markInvalidated: () => void;
-  readonly matchesWorkspace: (workspaceId: string) => boolean;
-  readonly pruneCachedKey: (key: string) => void;
-  readonly cachedLength: () => number;
+interface CachedStorageHandle extends CachedObjectControl {
   readonly storage: ObjectStorage;
 }
 
@@ -532,7 +549,7 @@ export const prunePostgresDomainRetentionOnce = (
  *   and idle 10-second `cluster_messages` polling while `Peal` defines zero sagas.
  */
 export const PostgresDomainPlatformLayer: Layer.Layer<
-  Platform | WorkflowEngine.WorkflowEngine | SecureRandom.SecureRandom,
+  Platform | WorkflowEngine.WorkflowEngine | SecureRandom.SecureRandom | WorkspacePostsBudget,
   never,
   SqlClient
 > = Layer.mergeAll(
@@ -778,28 +795,92 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
         let activeTx: TxOverlay | undefined;
         const cache = new Map<string, string>();
         let cachedLength = 0;
+        const postsTracker = fullId.startsWith(WORKSPACE_POSTS_VIEW_PREFIX)
+          ? makeWorkspacePostsTracker()
+          : undefined;
 
         const resize = (change: number): void => {
           cachedLength += change;
           cachedLengthOfAll += change;
         };
         const forget = (key: string): void => {
+          if (key === "snapshot") {
+            postsTracker?.clear();
+          }
           const value = cache.get(key);
           if (value !== undefined && cache.delete(key)) {
             resize(-key.length - value.length);
           }
         };
-        const remember = (key: string, value: string): void => {
-          forget(key);
-          // An object that was given up keeps nothing: nobody would take it out of the count again.
+        const replaceCachedValue = (key: string, value: string): void => {
+          const previous = cache.get(key);
+          if (previous !== undefined && cache.delete(key)) {
+            resize(-key.length - previous.length);
+          }
           if (!disposed) {
             cache.set(key, value);
             resize(key.length + value.length);
           }
         };
+        const remember = (key: string, value: string): void => {
+          if (key === "snapshot") {
+            postsTracker?.clear();
+          }
+          // An object that was given up keeps nothing: nobody would take it out of the count again.
+          replaceCachedValue(key, value);
+        };
         const forgetAll = (): void => {
+          postsTracker?.clear();
           cache.clear();
           resize(-cachedLength);
+        };
+
+        const syncCommittedEntry = (key: string, val: string | null): void => {
+          if (isLogKey(key)) {
+            if (val !== null && key.startsWith("event:") && !cache.has(OWNER_EVENT_KEY)) {
+              rememberOwner(val);
+            }
+            return;
+          }
+          if (val === null) {
+            forget(key);
+            return;
+          }
+          if (key === "snapshot" && postsTracker !== undefined) {
+            replaceCachedValue(key, val);
+            return;
+          }
+          remember(key, val);
+        };
+
+        const syncCommittedSnapshot = (
+          prevSnapshot: string | undefined,
+          overlay: ReadonlyMap<string, string | null>,
+          postsDelta?: WorkspacePostsTxDelta,
+        ): void => {
+          if (postsTracker === undefined || !overlay.has("snapshot")) {
+            return;
+          }
+          const committedSnapshot = overlay.get("snapshot");
+          if (committedSnapshot === null || committedSnapshot === undefined) {
+            postsTracker.clear();
+            return;
+          }
+          postsTracker.commitSnapshot(prevSnapshot, committedSnapshot, postsDelta);
+        };
+
+        const applyCommittedOverlay = (
+          overlay: ReadonlyMap<string, string | null>,
+          postsDelta?: WorkspacePostsTxDelta,
+        ): void => {
+          if (isInvalidated()) {
+            return;
+          }
+          const prevSnapshot = postsTracker !== undefined ? cache.get("snapshot") : undefined;
+          for (const [key, val] of overlay) {
+            syncCommittedEntry(key, val);
+          }
+          syncCommittedSnapshot(prevSnapshot, overlay, postsDelta);
         };
 
         const isDisposed = (): boolean => disposed;
@@ -838,27 +919,13 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
           }
         };
 
-        const commitOverlay = (overlay: ReadonlyMap<string, string | null>): Effect.Effect<void> =>
+        const commitOverlay = (
+          overlay: ReadonlyMap<string, string | null>,
+          postsDelta?: WorkspacePostsTxDelta,
+        ): Effect.Effect<void> =>
           Effect.uninterruptible(
             flushStorageOverlay(fullId, overlay, cache, isInvalidated).pipe(
-              Effect.tap(() =>
-                Effect.sync(() => {
-                  if (isInvalidated()) {
-                    return;
-                  }
-                  for (const [key, val] of overlay) {
-                    if (isLogKey(key)) {
-                      if (val !== null && key.startsWith("event:") && !cache.has(OWNER_EVENT_KEY)) {
-                        rememberOwner(val);
-                      }
-                    } else if (val === null) {
-                      forget(key);
-                    } else {
-                      remember(key, val);
-                    }
-                  }
-                }),
-              ),
+              Effect.tap(() => Effect.sync(() => applyCommittedOverlay(overlay, postsDelta))),
               Effect.onError(() =>
                 Effect.sync(() => {
                   // Commit outcome in PostgreSQL is unknown when a flush fails: drop the
@@ -936,6 +1003,20 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
             return [...present, ...stored.map((row) => row.key)];
           });
 
+        const stageTrackedPut = <Value>(key: string, encoded: string, value: Value): void => {
+          const postsDelta = activeTx?.postsDelta;
+          if (postsTracker !== undefined && postsDelta !== undefined) {
+            postsTracker.stagePut(postsDelta, key, encoded, value);
+          }
+        };
+
+        const stageTrackedDelete = (key: string): void => {
+          const postsDelta = activeTx?.postsDelta;
+          if (postsTracker !== undefined && postsDelta !== undefined) {
+            postsTracker.stageDelete(postsDelta, key);
+          }
+        };
+
         const get = <T>(key: string): Effect.Effect<T | undefined> =>
           run(
             Effect.gen(function* () {
@@ -967,7 +1048,9 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
               for (const [entryKey, entryValue] of entries) {
                 if (!isUnkeptInput(fullId, entryKey)) {
                   const kept = withRecentSources(fullId, entryKey, entryValue ?? null);
-                  encodedEntries.push([entryKey, yield* encodeJsonUnknown(kept)]);
+                  const encoded = yield* encodeJsonUnknown(kept);
+                  encodedEntries.push([entryKey, encoded]);
+                  stageTrackedPut(entryKey, encoded, kept);
                 }
               }
 
@@ -1005,6 +1088,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
               if (activeTx !== undefined) {
                 for (const key of keys) {
                   activeTx.staged.set(key, null);
+                  stageTrackedDelete(key);
                 }
                 return isSingle ? existingKeys.length > 0 : existingKeys.length;
               }
@@ -1116,7 +1200,15 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
             Effect.suspend(() => {
               const parentTx = activeTx;
               const overlay = new Map<string, string | null>(parentTx?.staged);
-              activeTx = { goneThrough: new Map(), staged: overlay };
+              const postsDelta =
+                postsTracker !== undefined
+                  ? makeWorkspacePostsTxDelta(parentTx?.postsDelta)
+                  : undefined;
+              activeTx = {
+                goneThrough: new Map(),
+                ...(postsDelta !== undefined ? { postsDelta } : {}),
+                staged: overlay,
+              };
 
               return Effect.gen(function* () {
                 yield* ensureLoaded;
@@ -1127,11 +1219,14 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
                   for (const [key, val] of overlay) {
                     parentTx.staged.set(key, val);
                   }
+                  if (parentTx.postsDelta !== undefined && postsDelta !== undefined) {
+                    mergeWorkspacePostsTxDelta(parentTx.postsDelta, postsDelta);
+                  }
                   return result;
                 }
 
                 if (!isInvalidated() && overlay.size > 0) {
-                  yield* commitOverlay(overlay);
+                  yield* commitOverlay(overlay, postsDelta);
                 }
 
                 return result;
@@ -1148,6 +1243,27 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
         const matchesWorkspace = (workspaceId: string): boolean =>
           domainObjectBelongsToWorkspace(fullId, cache, workspaceId);
 
+        const openPostsLength = (exceptPostId: string): Option.Option<number> => {
+          if (!loaded || isInvalidated() || postsTracker === undefined) {
+            return Option.none();
+          }
+
+          return postsTracker.openPostsLength(cache.get("snapshot"), exceptPostId);
+        };
+
+        const pendingPostBytes = (
+          storedPosts: Readonly<Record<string, { readonly status: PostStatus }>>,
+          exceptPostId: string,
+        ): number =>
+          !loaded || isInvalidated() || postsTracker === undefined
+            ? 0
+            : postsTracker.pendingBytesExcluding(storedPosts, exceptPostId);
+
+        const reservePost = (postId: string, bytes: number): PostRoomReservation =>
+          isInvalidated() || postsTracker === undefined
+            ? noopPostRoomReservation
+            : postsTracker.reserve(postId, bytes);
+
         return {
           cachedLength: () => cachedLength,
           isDisposed,
@@ -1155,7 +1271,10 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
           markDisposed,
           markInvalidated,
           matchesWorkspace,
+          openPostsLength,
+          pendingPostBytes,
           pruneCachedKey,
+          reservePost,
           storage: {
             delete: del,
             get,
@@ -1580,10 +1699,13 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
             markDisposed: cachedStorage.markDisposed,
             markInvalidated: cachedStorage.markInvalidated,
             matchesWorkspace: cachedStorage.matchesWorkspace,
+            openPostsLength: cachedStorage.openPostsLength,
+            pendingPostBytes: cachedStorage.pendingPostBytes,
             pruneCachedKey: cachedStorage.pruneCachedKey,
             release: () => {
               activeCalls = Math.max(0, activeCalls - 1);
             },
+            reservePost: cachedStorage.reservePost,
             retain: () => {
               activeCalls += 1;
             },
@@ -1782,8 +1904,27 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
           makeNamespaceFor(DomainDurableObjects.className(modelName, cls)),
       };
 
-      return DomainDurableObjects.makePlatform(host, { retention: false }).pipe(
-        Layer.provideMerge(SecureRandom.layerWebCrypto),
+      const activePostsInstance = (workspaceId: string): RunningObjectInstance | undefined => {
+        const instance = instances.get(`${WORKSPACE_POSTS_VIEW_PREFIX}${workspaceId}`);
+        return instance === undefined || instance.isInvalidated() ? undefined : instance;
+      };
+
+      const workspacePostsBudget: WorkspacePostsBudgetShape = {
+        openPostsLength: (workspaceId, exceptPostId) => {
+          const instance = activePostsInstance(workspaceId);
+          return instance === undefined ? Option.none() : instance.openPostsLength(exceptPostId);
+        },
+        pendingBytesExcluding: (workspaceId, storedPosts, exceptPostId) =>
+          activePostsInstance(workspaceId)?.pendingPostBytes(storedPosts, exceptPostId) ?? 0,
+        reserve: (workspaceId, postId, bytes) =>
+          activePostsInstance(workspaceId)?.reservePost(postId, bytes) ?? noopPostRoomReservation,
+      };
+
+      return Layer.mergeAll(
+        DomainDurableObjects.makePlatform(host, { retention: false }).pipe(
+          Layer.provideMerge(SecureRandom.layerWebCrypto),
+        ),
+        Layer.succeed(WorkspacePostsBudget, workspacePostsBudget),
       );
     }),
   ),

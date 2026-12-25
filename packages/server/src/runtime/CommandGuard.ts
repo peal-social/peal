@@ -39,6 +39,7 @@ import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
@@ -47,6 +48,8 @@ import { sha256Hex } from "../db/OperationalStore.ts";
 import { UnsentOptions } from "./UnsentOptions.ts";
 import type { ReadView } from "./WorkspaceLists.ts";
 import { requireRoomInList } from "./WorkspaceLists.ts";
+import type { PostRoomReservation, WorkspacePostsBudgetShape } from "./WorkspacePostsBudget.ts";
+import { noopPostRoomReservation, WorkspacePostsBudget } from "./WorkspacePostsBudget.ts";
 
 type Command = Parameters<ClientImpl["send"]>[0];
 
@@ -300,28 +303,71 @@ const mayWritePost = (command: CreatePost | UpdatePost): Effect.Effect<boolean> 
     return Option.isSome(access);
   });
 
+const reservePostRoom = (
+  budget: Option.Option<WorkspacePostsBudgetShape>,
+  command: CreatePost | UpdatePost,
+  bytes: number,
+): PostRoomReservation =>
+  Option.isSome(budget)
+    ? budget.value.reserve(command.workspaceId, command.postId, bytes)
+    : noopPostRoomReservation;
+
+const finalizePostRoom = (
+  reservation: PostRoomReservation,
+  exit: Exit.Exit<Receipt, Refusal>,
+): void => {
+  if (Exit.isSuccess(exit) && exit.value.events.length > 0) {
+    reservation.commit(exit.value.version);
+    return;
+  }
+  reservation.release();
+};
+
 /**
- * Refuses more post content than `WorkspacePosts` can list. The list is read as it is stored, so it
- * may miss the last changes; `fitWorkspacePosts` keeps it within its limit whatever gets through.
+ * Refuses more post content than `WorkspacePosts` can list. Uses the cached `WorkspacePostsBudget`
+ * (including in-flight accepted post reservations so sequential default-consistency writes cannot
+ * overshoot past the 8 MiB hard cap) for O(1) admission checks. Whenever the fast path would
+ * refuse, re-reads through `readView` (draining the view's `InputGate`) before returning
+ * `WorkspacePostsFull` so an in-flight cancel or publish cannot trigger a false refusal.
  */
 const requireRoomForPost = (
   readView: ReadView,
+  budget: Option.Option<WorkspacePostsBudgetShape>,
   command: CreatePost | UpdatePost,
-): Effect.Effect<void, WorkspacePostsFull> =>
+): Effect.Effect<PostRoomReservation, WorkspacePostsFull> =>
   Effect.gen(function* () {
-    const { state } = yield* readView(WorkspacePosts.viewName, command.workspaceId);
-    if (!isStoredPostList(state)) {
-      return;
-    }
-
     const { parts, targets, title } = command;
     const added = yield* encodePostContent({ parts, targets, title }).pipe(Effect.orDie);
-    if (openPostsLength(state.posts, command.postId) + added.length > maxOpenPostsLength) {
+
+    const fastOpenLength = Option.flatMap(budget, (service) =>
+      service.openPostsLength(command.workspaceId, command.postId),
+    );
+    if (
+      Option.isSome(fastOpenLength) &&
+      fastOpenLength.value + added.length <= maxOpenPostsLength
+    ) {
+      return reservePostRoom(budget, command, added.length);
+    }
+
+    const { state } = yield* readView(WorkspacePosts.viewName, command.workspaceId);
+    if (!isStoredPostList(state)) {
+      return reservePostRoom(budget, command, added.length);
+    }
+
+    const pendingBytes = Option.isSome(budget)
+      ? budget.value.pendingBytesExcluding(command.workspaceId, state.posts, command.postId)
+      : 0;
+    if (
+      openPostsLength(state.posts, command.postId) + pendingBytes + added.length >
+      maxOpenPostsLength
+    ) {
       return yield* new WorkspacePostsFull({
         reason:
           "The open posts of this workspace hold as much text as Peal can keep. Publish or cancel some of them, then try again.",
       });
     }
+
+    return reservePostRoom(budget, command, added.length);
   });
 
 /**
@@ -368,32 +414,58 @@ const requireSentOptions = (
     }
   });
 
-const requirePublishablePost = (
+const sendReservedPost = (
+  readView: ReadView,
+  budget: Option.Option<WorkspacePostsBudgetShape>,
+  command: CreatePost | UpdatePost,
+  execute: Effect.Effect<Receipt, Refusal>,
+): Effect.Effect<Receipt, Refusal> =>
+  Effect.uninterruptibleMask((restore) =>
+    Effect.gen(function* () {
+      const reservation = yield* restore(requireRoomForPost(readView, budget, command));
+
+      return yield* restore(execute).pipe(
+        Effect.onExit((exit) => Effect.sync(() => finalizePostRoom(reservation, exit))),
+      );
+    }),
+  );
+
+const sendPublishablePost = (
   unsentByPlatform: UnsentTargetOptions,
   readView: ReadView,
+  budget: Option.Option<WorkspacePostsBudgetShape>,
   client: ClientImpl,
-  command: Command,
-): Effect.Effect<void, PostOptionNotSent | WorkspacePostsFull> =>
+  command: CreatePost | UpdatePost,
+  execute: Effect.Effect<Receipt, Refusal>,
+): Effect.Effect<Receipt, Refusal> =>
   Effect.gen(function* () {
-    if ((isCreatePost(command) || isUpdatePost(command)) && (yield* mayWritePost(command))) {
-      yield* requireSentOptions(unsentByPlatform, client, command);
-      yield* requireRoomForPost(readView, command);
+    const allowed = yield* mayWritePost(command);
+    if (!allowed) {
+      return yield* execute;
     }
+    yield* requireSentOptions(unsentByPlatform, client, command);
+
+    return yield* sendReservedPost(readView, budget, command, execute);
   });
 
 const guardClient = (
   unsentByPlatform: UnsentTargetOptions,
   readReviewBatch: ReadReviewBatch,
   readView: ReadView,
+  budget: Option.Option<WorkspacePostsBudgetShape>,
   client: ClientImpl,
 ): ClientImpl => ({
   ...client,
-  send: (command, options) =>
-    requirePublishablePost(unsentByPlatform, readView, client, command).pipe(
-      Effect.andThen(requireRoomInList(readView, command)),
+  send: (command, options) => {
+    const execute = requireRoomInList(readView, command).pipe(
       Effect.andThen(sendGuarded(readReviewBatch, client, command, options)),
       Effect.tap((receipt) => Effect.flatMap(AfterCommit, (afterCommit) => afterCommit(receipt))),
-    ),
+    );
+
+    return isCreatePost(command) || isUpdatePost(command)
+      ? sendPublishablePost(unsentByPlatform, readView, budget, client, command, execute)
+      : execute;
+  },
 });
 
 /**
@@ -407,6 +479,7 @@ export const CommandGuardLive: Layer.Layer<Internals, never, Internals> = Layer.
   Effect.gen(function* () {
     const internals = yield* Internals;
     const unsentByPlatform = yield* UnsentOptions;
+    const budget = yield* Effect.serviceOption(WorkspacePostsBudget);
     const readReviewBatch: ReadReviewBatch = (id) =>
       internals.commands.get(CreateReviewBatch.tag)?.get(id) ??
       Effect.die("The model hosts no review batches");
@@ -418,7 +491,10 @@ export const CommandGuardLive: Layer.Layer<Internals, never, Internals> = Layer.
       commands: new Map(
         [...internals.commands].map(
           ([tag, client]) =>
-            [tag, guardClient(unsentByPlatform, readReviewBatch, readView, client)] as const,
+            [
+              tag,
+              guardClient(unsentByPlatform, readReviewBatch, readView, budget, client),
+            ] as const,
         ),
       ),
     };
