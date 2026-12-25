@@ -3,6 +3,7 @@ import type { TikTokOptions } from "@peal/shared/TargetOptions";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { jsonReply, publishRecorded } from "./adapter-requests.ts";
+import { withS3 } from "./media-harness.ts";
 
 const photo = (name: string) => ({
   byteSize: 5,
@@ -127,6 +128,29 @@ describe("TikTok photo posts", () => {
         expect(result).toMatchObject({ failure: { kind: "media_rejected" } });
         expect(steps).not.toContain("content/init/");
       }
+    }),
+  );
+
+  it.effect("asks TikTok to read the photos of a private bucket from Peal's own domain", () =>
+    Effect.gen(function* () {
+      const signedPhoto = {
+        ...photo("one"),
+        url: "https://api.peal.example/api/media/signed/ws_1/med_1/1798200000/ab12",
+      };
+      const { result, sent } = yield* publishRecorded(
+        {
+          media: [signedPhoto],
+          targetOptions: { deliveryMode: "draftInbox", platform: "tiktok" },
+        },
+        () =>
+          jsonReply({
+            data: { publish_id: "pub_1" },
+            error: { code: "ok", log_id: "log_1", message: "" },
+          }),
+        { ...withS3, apiUrl: "https://api.peal.example", s3PublicBaseUrl: Option.none() },
+      );
+      expect(sent[0]?.fields).toMatchObject({ source_info: { photo_images: [signedPhoto.url] } });
+      expect(result).toMatchObject({ success: { externalPostId: "pub_1" } });
     }),
   );
 

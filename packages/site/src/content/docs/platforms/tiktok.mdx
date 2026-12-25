@@ -60,4 +60,4 @@ Attach up to 35 JPEG or WebP photos and no video. Your text becomes the descript
 
 - Upload the clean version of your video. TikTok shows videos with another app's watermark to fewer people.
 - Direct Post requires selecting an audience returned by TikTok for your account and agreeing to TikTok's Music Usage Confirmation (and Branded Content Policy for paid partnerships). After publishing, it may take a few minutes for TikTok to process and show the post on your profile.
-- On a self-hosted server, photo posts need media storage with a public address (`S3_PUBLIC_BASE_URL`) on a domain you verified in your TikTok app. TikTok fetches photos itself and takes no uploads. Videos work without it.
+- On a self-hosted server, verify the domain your photos come from in your TikTok app. TikTok fetches photos itself, takes no uploads, and only reads from a verified domain. That domain is the one in `S3_PUBLIC_BASE_URL`. If you leave it empty, or it's your storage provider's own address, Peal serves the photos from `PEAL_API_URL` instead, through links that expire after two hours. That address needs HTTPS. Videos work without a verified domain.
