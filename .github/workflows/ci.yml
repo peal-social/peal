@@ -522,7 +522,9 @@ jobs:
 
   prove:
     name: Formal SMT Proofs (Z3 via Node Vitest)
-    runs-on: ubuntu-24.04-arm
+    # Single-threaded Z3 WASM proofs run ~20% faster on free x64 runners than on
+    # ARM Neoverse-N2 runners, avoiding the 75% slow-node tail.
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
