@@ -20,6 +20,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
+import * as Metric from "effect/Metric";
 import * as Redacted from "effect/Redacted";
 import * as TestClock from "effect/testing/TestClock";
 import { AdAdapterError, AdAdapterRegistry } from "../src/adapters/ads/AdAdapter.ts";
@@ -51,7 +52,7 @@ import {
   syncWorkspaceMetricsOnce,
 } from "../src/workers/MetricsSyncWorker.ts";
 import { PublishDispatcherLive, runPostDispatchOnce } from "../src/workers/PostDispatchWorker.ts";
-import { makePealWorkersLive } from "../src/workers/WorkerSupervisor.ts";
+import { makePealWorkersLive, workerCyclesTotal } from "../src/workers/WorkerSupervisor.ts";
 
 const MINUTE_MS = 60 * 1000;
 const THIRTY_MIN_MS = 30 * MINUTE_MS;
@@ -295,28 +296,107 @@ const connectSocial = (input: {
     return socialAccountId;
   });
 
-const settleYields = Effect.gen(function* () {
-  for (let i = 0; i < 6; i += 1) {
-    yield* Effect.promise(() => Bun.sleep(1));
-    yield* Effect.yieldNow;
-  }
-});
+const METRICS_SYNC_WORKERS = [
+  "metrics-sync",
+  "metrics-sync-ads",
+  "metrics-sync-independent",
+] as const;
+
+const waitUntil = (
+  label: string,
+  predicate: Effect.Effect<boolean>,
+  timeoutMs = 15_000,
+): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    const deadline = (yield* TestClock.withLive(Clock.currentTimeMillis)) + timeoutMs;
+    while ((yield* TestClock.withLive(Clock.currentTimeMillis)) < deadline) {
+      if (yield* predicate) {
+        return;
+      }
+      yield* TestClock.withLive(Effect.sleep("1 millis"));
+      yield* Effect.yieldNow;
+    }
+
+    if (yield* predicate) {
+      return;
+    }
+
+    return yield* Effect.die(
+      new Error(`Timed out after ${String(timeoutMs)}ms waiting for ${label}`),
+    );
+  });
 
 const startMetricsSupervisor = <A>(sharedLayer: Layer.Layer<A>) =>
-  Layer.build(
-    makePealWorkersLive({
-      accountBillingInterval: "100 hours",
-      accountLimitsInterval: "100 hours",
-      erasureInterval: "100 hours",
-      liveVerificationInterval: "100 hours",
-      mediaDeletionInterval: "100 hours",
-      metricsSyncInterval: "30 minutes",
-      postDispatchInterval: "100 hours",
-      scheduledJobPruneInterval: "100 hours",
-      tokenHealthInterval: "100 hours",
-      webhookDeliveryInterval: "100 hours",
-    }).pipe(Layer.provide(sharedLayer)),
-  );
+  Effect.gen(function* () {
+    const metricRegistry: Metric.MetricRegistry = new Map();
+    yield* Layer.build(
+      makePealWorkersLive({
+        accountBillingInterval: "100 hours",
+        accountLimitsInterval: "100 hours",
+        erasureInterval: "100 hours",
+        liveVerificationInterval: "100 hours",
+        mediaDeletionInterval: "100 hours",
+        metricsSyncInterval: "30 minutes",
+        postDispatchInterval: "100 hours",
+        scheduledJobPruneInterval: "100 hours",
+        tokenHealthInterval: "100 hours",
+        webhookDeliveryInterval: "100 hours",
+      }).pipe(Layer.provide(sharedLayer)),
+    ).pipe(Effect.provideService(Metric.MetricRegistry, metricRegistry));
+
+    const cycleCount = (worker: (typeof METRICS_SYNC_WORKERS)[number] | "post-dispatch") =>
+      Metric.value(Metric.withAttributes(workerCyclesTotal, { worker })).pipe(
+        Effect.provideService(Metric.MetricRegistry, metricRegistry),
+        Effect.map((state) => state.count),
+      );
+
+    let completedCycles = 0;
+
+    // Wait until every 30-minute metrics-sync loop has completed `targetCycle` AND parked on
+    // its next TestClock sleep so neither assertions nor TestClock.adjust can race an in-flight sweep.
+    const awaitCycleComplete = (targetCycle: number) =>
+      waitUntil(
+        `metrics-sync cycle ${String(targetCycle)} to complete and schedule next sleep`,
+        Effect.gen(function* () {
+          const counts = yield* Effect.all(
+            METRICS_SYNC_WORKERS.map((worker) => cycleCount(worker)),
+            { concurrency: 1 },
+          );
+          if (counts.some((count) => count < targetCycle)) {
+            return false;
+          }
+
+          const state = yield* TestClock.testClockWith((tc) => Effect.sync(() => tc.stateUnsafe()));
+          const nextDeadline = state.timestamp + THIRTY_MIN_MS;
+          const scheduledNext = state.sleeps.filter(
+            ([deadline]) => deadline === nextDeadline,
+          ).length;
+
+          return scheduledNext >= METRICS_SYNC_WORKERS.length;
+        }),
+      );
+
+    completedCycles = 1;
+    yield* awaitCycleComplete(completedCycles);
+    yield* waitUntil(
+      "initial post-dispatch cycle to settle before advancing TestClock",
+      Effect.map(cycleCount("post-dispatch"), (count) => count >= 1),
+    );
+
+    return {
+      advanceTick: Effect.gen(function* () {
+        yield* TestClock.adjust(THIRTY_MIN_MS);
+        completedCycles += 1;
+        yield* awaitCycleComplete(completedCycles);
+      }),
+      advanceTickWithoutWaiting: TestClock.adjust(THIRTY_MIN_MS),
+      awaitCurrentCycle: Effect.suspend(() => {
+        completedCycles += 1;
+
+        return awaitCycleComplete(completedCycles);
+      }),
+    };
+  });
 
 describe("quiet social account metrics polling", () => {
   it.effect(
@@ -362,12 +442,10 @@ describe("quiet social account metrics polling", () => {
           });
           yield* harness.drain;
 
-          yield* startMetricsSupervisor(harness.sharedLayer);
-          yield* settleYields;
+          const supervisor = yield* startMetricsSupervisor(harness.sharedLayer);
 
           for (let tick = 1; tick < 48; tick += 1) {
-            yield* TestClock.adjust(THIRTY_MIN_MS);
-            yield* settleYields;
+            yield* supervisor.advanceTick;
           }
 
           expect(fetchCounts.get("UC_soc_quiet")).toBe(12);
@@ -375,8 +453,7 @@ describe("quiet social account metrics polling", () => {
 
           // At t=24h00m (exact 24h age), soc_active becomes quiet: polled at t=24h (lastSyncedAt=23h30m? no,
           // at t=24h nowMs - BASE_MS === 24h so not < 24h and nowMs - 23h30m < 2h -> skipped).
-          yield* TestClock.adjust(THIRTY_MIN_MS);
-          yield* settleYields;
+          yield* supervisor.advanceTick;
           expect(fetchCounts.get("UC_soc_active")).toBe(48);
 
           // Direct manual call still sweeps the quiet account immediately.
@@ -396,6 +473,7 @@ describe("quiet social account metrics polling", () => {
       Effect.scoped(
         Effect.gen(function* () {
           const fetchTimes: number[] = [];
+          const firstFetchEntered = yield* Deferred.make<void>();
           const slowGate = yield* Deferred.make<void>();
           let holdFirstFetch = true;
 
@@ -406,6 +484,7 @@ describe("quiet social account metrics polling", () => {
                 fetchTimes.push(startedAt - BASE_MS);
                 if (holdFirstFetch) {
                   holdFirstFetch = false;
+                  yield* Deferred.succeed(firstFetchEntered, undefined);
                   yield* Deferred.await(slowGate);
                 }
 
@@ -429,7 +508,7 @@ describe("quiet social account metrics polling", () => {
               Effect.provide(harness.sharedLayer),
             ),
           );
-          yield* settleYields;
+          yield* Deferred.await(firstFetchEntered);
           expect(fetchTimes).toEqual([0]);
 
           yield* TestClock.adjust(MINUTE_MS);
@@ -459,6 +538,7 @@ describe("quiet social account metrics polling", () => {
     () =>
       Effect.scoped(
         Effect.gen(function* () {
+          const secondFetchEntered = yield* Deferred.make<void>();
           const publishRaceGate = yield* Deferred.make<void>();
           let calls = 0;
           const raceHarness = yield* makeHarness({
@@ -466,6 +546,7 @@ describe("quiet social account metrics polling", () => {
               Effect.gen(function* () {
                 calls += 1;
                 if (calls === 2) {
+                  yield* Deferred.succeed(secondFetchEntered, undefined);
                   yield* Deferred.await(publishRaceGate);
                 }
 
@@ -510,43 +591,37 @@ describe("quiet social account metrics polling", () => {
           );
           yield* raceHarness.drain;
 
-          yield* startMetricsSupervisor(raceHarness.sharedLayer);
-          yield* settleYields;
+          const supervisor = yield* startMetricsSupervisor(raceHarness.sharedLayer);
           expect(calls).toBe(1);
 
-          // Move to t=2h so sweep 2 starts and hangs on publishRaceGate.
-          for (let i = 0; i < 4; i += 1) {
-            yield* TestClock.adjust(THIRTY_MIN_MS);
-            yield* settleYields;
+          // Advance through quiet skips at t=30m, 1h, 1h30m, then trigger sweep 2 at t=2h which holds on publishRaceGate.
+          for (let i = 0; i < 3; i += 1) {
+            yield* supervisor.advanceTick;
           }
+          yield* supervisor.advanceTickWithoutWaiting;
+          yield* Deferred.await(secondFetchEntered);
           expect(calls).toBe(2);
 
           // Publish a post while sweep 2's fetch is still in flight (at t=2h).
-          const dispatchFiber = yield* Effect.forkDetach(
-            runPostDispatchOnce().pipe(Effect.provide(raceHarness.sharedLayer)),
-          );
-          yield* Fiber.join(dispatchFiber);
+          yield* runPostDispatchOnce().pipe(Effect.provide(raceHarness.sharedLayer));
           expect(raceHarness.publishedCount.value).toBe(1);
 
           // Now sweep 2 finishes returning only the old post.
           yield* Deferred.succeed(publishRaceGate, undefined);
-          yield* settleYields;
+          yield* supervisor.awaitCurrentCycle;
 
           // Next 30m sweep at t=2h30m must still run instead of waiting 2h.
-          yield* TestClock.adjust(THIRTY_MIN_MS);
-          yield* settleYields;
+          yield* supervisor.advanceTick;
           expect(calls).toBe(3);
 
           // Advance 23h30m more to t=26h (exact 24h since publish at t=2h):
           // ticks at 3h..25h30m all run (46 ticks -> calls = 49), then t=26h is quiet and skips.
           for (let i = 0; i < 46; i += 1) {
-            yield* TestClock.adjust(THIRTY_MIN_MS);
-            yield* settleYields;
+            yield* supervisor.advanceTick;
           }
           expect(calls).toBe(49);
 
-          yield* TestClock.adjust(THIRTY_MIN_MS);
-          yield* settleYields;
+          yield* supervisor.advanceTick;
           expect(calls).toBe(49);
         }),
       ),
@@ -585,33 +660,26 @@ describe("quiet social account metrics polling", () => {
           });
           yield* harness.drain;
 
-          yield* startMetricsSupervisor(harness.sharedLayer);
-          yield* settleYields;
+          const supervisor = yield* startMetricsSupervisor(harness.sharedLayer);
           // t=0: attempt 1 fails
           expect(attempts).toBe(1);
 
           // t=30m: retries immediately -> attempt 2 succeeds
-          yield* TestClock.adjust(THIRTY_MIN_MS);
-          yield* settleYields;
+          yield* supervisor.advanceTick;
           expect(attempts).toBe(2);
 
           // t=1h, 1h30m, 2h: quiet interval skipped until t=2h30m
-          yield* TestClock.adjust(THIRTY_MIN_MS);
-          yield* settleYields;
-          yield* TestClock.adjust(THIRTY_MIN_MS);
-          yield* settleYields;
-          yield* TestClock.adjust(THIRTY_MIN_MS);
-          yield* settleYields;
+          yield* supervisor.advanceTick;
+          yield* supervisor.advanceTick;
+          yield* supervisor.advanceTick;
           expect(attempts).toBe(2);
 
           // t=2h30m: attempt 3 fails
-          yield* TestClock.adjust(THIRTY_MIN_MS);
-          yield* settleYields;
+          yield* supervisor.advanceTick;
           expect(attempts).toBe(3);
 
           // t=3h: retries at the next 30m sweep -> attempt 4 succeeds
-          yield* TestClock.adjust(THIRTY_MIN_MS);
-          yield* settleYields;
+          yield* supervisor.advanceTick;
           expect(attempts).toBe(4);
         }),
       ),
@@ -621,9 +689,9 @@ describe("quiet social account metrics polling", () => {
   it.effect(
     "sweeps immediately on a fresh runtime",
     () =>
-      Effect.scoped(
-        Effect.gen(function* () {
-          const makeRun = (counts: { value: number }) =>
+      Effect.gen(function* () {
+        const makeRun = (counts: { value: number }) =>
+          Effect.scoped(
             Effect.gen(function* () {
               const harness = yield* makeHarness({
                 fetchNativePosts: ({ platform }) =>
@@ -645,18 +713,17 @@ describe("quiet social account metrics polling", () => {
               yield* harness.drain;
 
               yield* startMetricsSupervisor(harness.sharedLayer);
-              yield* settleYields;
-            });
+            }),
+          );
 
-          const firstRuntimeCalls = { value: 0 };
-          const secondRuntimeCalls = { value: 0 };
-          yield* makeRun(firstRuntimeCalls);
-          yield* makeRun(secondRuntimeCalls);
+        const firstRuntimeCalls = { value: 0 };
+        const secondRuntimeCalls = { value: 0 };
+        yield* makeRun(firstRuntimeCalls);
+        yield* makeRun(secondRuntimeCalls);
 
-          expect(firstRuntimeCalls.value).toBe(1);
-          expect(secondRuntimeCalls.value).toBe(1);
-        }),
-      ),
+        expect(firstRuntimeCalls.value).toBe(1);
+        expect(secondRuntimeCalls.value).toBe(1);
+      }),
     30_000,
   );
 
@@ -713,8 +780,7 @@ describe("quiet social account metrics polling", () => {
           });
           yield* harness.drain;
 
-          yield* startMetricsSupervisor(harness.sharedLayer);
-          yield* settleYields;
+          const supervisor = yield* startMetricsSupervisor(harness.sharedLayer);
           expect(calls.get("UC_soc_pause")).toBe(1);
           expect(calls.get("UC_soc_x_opt")).toBe(1);
           expect(calls.get("UC_soc_disc")).toBe(1);
@@ -741,8 +807,7 @@ describe("quiet social account metrics polling", () => {
           yield* harness.vault.deleteCredential(harness.workspaceId, discId);
 
           // t=30m sweep observes paused/opted-out/disconnected and drops their entries.
-          yield* TestClock.adjust(THIRTY_MIN_MS);
-          yield* settleYields;
+          yield* supervisor.advanceTick;
           expect(calls.get("UC_soc_pause")).toBe(1);
           expect(calls.get("UC_soc_x_opt")).toBe(1);
           expect(calls.get("UC_soc_disc")).toBe(1);
@@ -769,8 +834,7 @@ describe("quiet social account metrics polling", () => {
           yield* harness.drain;
 
           // t=1h sweep must poll all three immediately, while soc_steady stays on its 2h cadence.
-          yield* TestClock.adjust(THIRTY_MIN_MS);
-          yield* settleYields;
+          yield* supervisor.advanceTick;
           expect(calls.get("UC_soc_pause")).toBe(2);
           expect(calls.get("UC_soc_x_opt")).toBe(2);
           expect(calls.get("UC_soc_disc")).toBe(2);
@@ -804,8 +868,7 @@ describe("quiet social account metrics polling", () => {
           }).pipe(Effect.provide(harness.sharedLayer));
 
           // t=1h30m sweep polls steadyId immediately because DomainSync cleared its entry.
-          yield* TestClock.adjust(THIRTY_MIN_MS);
-          yield* settleYields;
+          yield* supervisor.advanceTick;
           expect(calls.get("UC_soc_steady")).toBe(2);
         }),
       ),
