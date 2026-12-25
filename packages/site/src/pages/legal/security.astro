@@ -50,6 +50,13 @@ const sections: readonly LegalTocItem[] = [
     With S3-compatible storage configured, media is uploaded directly to the
     bucket using short-lived signed URLs, without recompression.
   </p>
+  <p>
+    On Peal Cloud, each file has a web address on{" "}
+    <code>media.peal.social</code>, so that social networks can download it. The
+    address contains a random 80-bit ID and files can&apos;t be listed, but
+    anyone who has the address can open the file until it is deleted, and
+    for a few hours after that while cached copies expire.
+  </p>
 
   <h2 id="licensing">Dual Open-Source Boundary</h2>
   <ul>

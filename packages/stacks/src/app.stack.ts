@@ -58,7 +58,6 @@ const CONTAINER_LOG_OPTIONS = {
 const STEADY_BUILD_ENV = { BUILDX_NO_DEFAULT_ATTESTATIONS: "1" } as const;
 
 const OPTIONAL_STRING_ENV_VARS = [
-  "S3_PUBLIC_BASE_URL",
   "POSTHOG_PROJECT_ID",
   "POSTHOG_PUBLIC_KEY",
   "GITHUB_CLIENT_ID",
@@ -405,6 +404,7 @@ export const appStackProgram = Effect.gen(function* () {
 
   const apiHostname = isProd ? "api.peal.social" : `${stage}-api.peal.social`;
   const appHostname = isProd ? "app.peal.social" : `${stage}-app.peal.social`;
+  const mediaHostname = isProd ? "media.peal.social" : `${stage}-media.peal.social`;
   const apiUrl = `https://${apiHostname}`;
   const appUrl = `https://${appHostname}`;
 
@@ -481,6 +481,10 @@ export const appStackProgram = Effect.gen(function* () {
         maxAgeSeconds: 3600,
       },
     ],
+    // Social networks download a post's files from here. TikTok reads photos only from a domain
+    // verified for its app, and `peal.social` is. A file's address holds an id nobody can guess,
+    // and the bucket can't be listed through a custom domain.
+    domains: [{ minTLS: "1.2", name: mediaHostname }],
     jurisdiction: PEAL_EU_RESIDENCY.cloudflareJurisdiction,
     locationHint: PEAL_EU_RESIDENCY.cloudflareLocationHint,
     name: `peal-${stage}-media`,
@@ -759,6 +763,7 @@ export const appStackProgram = Effect.gen(function* () {
     S3_ACCESS_KEY_ID: s3AccessKeyId,
     S3_BUCKET: mediaBucket.bucketName,
     S3_ENDPOINT: s3Endpoint,
+    S3_PUBLIC_BASE_URL: `https://${mediaHostname}`,
     S3_REGION: "auto",
     S3_SECRET_ACCESS_KEY: s3SecretAccessKey,
     STRIPE_BILLING_PORTAL_CONFIGURATION: customerPortal.id,
