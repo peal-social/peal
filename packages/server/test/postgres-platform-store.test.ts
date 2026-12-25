@@ -8,6 +8,7 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import { SqlClient } from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
+import * as Tracer from "effect/Tracer";
 import { withAdvisoryLock } from "../src/auth/AdvisoryLock.ts";
 import {
   OperationalStore,
@@ -16,6 +17,7 @@ import {
 } from "../src/db/OperationalStore.ts";
 import { PlatformStore, PlatformStoreLive } from "../src/db/PlatformStore.ts";
 import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
+import { ownDatabase } from "./support/postgres-database.ts";
 
 const postgresUrl = process.env["PEAL_TEST_POSTGRES_URL"];
 
@@ -721,3 +723,110 @@ describe.skipIf(!postgresUrl)(
     });
   },
 );
+
+/** Runs `effect` and returns what it sent to the database, as telemetry records it. */
+const withSqlSpans = <A, E, R>(effect: Effect.Effect<A, E, R>) => {
+  const spans: Tracer.NativeSpan[] = [];
+  const tracer = Tracer.make({
+    span: (options) => {
+      const span = new Tracer.NativeSpan(options);
+      spans.push(span);
+
+      return span;
+    },
+  });
+
+  return effect.pipe(
+    Effect.withTracer(tracer),
+    Effect.map((result) => ({ result, spans: spans.map(({ name }) => name) })),
+  );
+};
+
+/** Runs a test against an empty queue that no other suite writes to. */
+const withOwnQueue = <A, E>(effect: Effect.Effect<A, E, OperationalStore | SqlClient>) =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const databaseUrl = yield* ownDatabase;
+      const sqlLayer = makePostgresSqlLayer(Redacted.make(databaseUrl), 4);
+      const layer = OperationalStorePostgres.pipe(Layer.provideMerge(sqlLayer));
+
+      return yield* effect.pipe(Effect.provide(layer));
+    }).pipe(Effect.scoped),
+  );
+
+const enqueueJob = (id: string, { maxAttempts = 3, runAtMs = 1000 } = {}) =>
+  Effect.gen(function* () {
+    const store = yield* OperationalStore;
+    yield* store.enqueueJob({
+      fingerprint: null,
+      id,
+      kind: "webhookDelivery",
+      maxAttempts,
+      payloadJson: "{}",
+      runAtMs,
+      targetRef: "endpoint",
+      workspaceId: "ws_queue",
+    });
+  });
+
+describe.skipIf(!postgresUrl)("claiming due jobs in PostgreSQL", () => {
+  test("asks one question, outside a transaction, when no job is due", () =>
+    withOwnQueue(
+      Effect.gen(function* () {
+        const store = yield* OperationalStore;
+        const nowMs = yield* Clock.currentTimeMillis;
+        yield* enqueueJob("running");
+        yield* store.claimDueJobs("webhookDelivery");
+        yield* enqueueJob("later", { runAtMs: nowMs + 3_600_000 });
+
+        const { result, spans } = yield* withSqlSpans(store.claimDueJobs("webhookDelivery"));
+
+        expect(result).toEqual([]);
+        expect(spans).toHaveLength(1);
+        expect(spans).not.toContain("sql.transaction");
+      }),
+    ));
+
+  test("settles an expired final attempt when nothing else is due", () =>
+    withOwnQueue(
+      Effect.gen(function* () {
+        const store = yield* OperationalStore;
+        yield* enqueueJob("last", { maxAttempts: 1 });
+        yield* store.claimDueJobs("webhookDelivery", 1, 0);
+
+        const claimed = yield* store.claimDueJobs("webhookDelivery");
+
+        expect(claimed).toEqual([]);
+        const job = yield* store.getJob("last");
+        expect(job).toMatchObject({ attempts: 1, status: "failed" });
+      }),
+    ));
+
+  test("takes back a job whose lease expired with attempts left", () =>
+    withOwnQueue(
+      Effect.gen(function* () {
+        const store = yield* OperationalStore;
+        yield* enqueueJob("retry");
+        yield* store.claimDueJobs("webhookDelivery", 1, 0);
+
+        const claimed = yield* store.claimDueJobs("webhookDelivery");
+
+        expect(claimed).toMatchObject([{ attempts: 2, id: "retry", status: "running" }]);
+      }),
+    ));
+
+  test("gives each due job to one of two concurrent claimers", () =>
+    withOwnQueue(
+      Effect.gen(function* () {
+        const store = yield* OperationalStore;
+        const ids = Array.from({ length: 20 }, (_, index) => `job_${String(index)}`);
+        yield* Effect.forEach(ids, (id) => enqueueJob(id), { concurrency: 1 });
+
+        const claim = store.claimDueJobs("webhookDelivery", 20);
+        const claims = yield* Effect.all([claim, claim], { concurrency: 2 });
+
+        const claimed = claims.flat().map(({ id }) => id);
+        expect(claimed.toSorted()).toEqual(ids.toSorted());
+      }),
+    ));
+});
