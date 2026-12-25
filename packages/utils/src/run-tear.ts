@@ -260,6 +260,7 @@ const resolvePackageSubpath = (
   }
 
   const expanded = expandWildcardTarget(wildcardTarget, subpath);
+
   const candidate = resolveCandidateFile(
     path.resolve(rootDir, "packages", info.dir, expanded)
   );
