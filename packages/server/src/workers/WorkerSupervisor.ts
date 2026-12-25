@@ -403,8 +403,8 @@ const METRICS_SYNC_LOOPS: ReadonlyArray<readonly [PealWorkerName, MetricsSyncPar
  * - Removal of logins whose account was never connected, or no longer is, before each token health scan
  * - Organic metrics syncer and Paid Ads metrics + MTD spend ceiling syncer (30m each) across all workspaces
  * - Separate token health and organic metrics loops for accounts on independent Bluesky servers
- * - GDPR operational cascade erasure worker (60s) and isolated user-cleanup worker (60s)
- * - Media deletion worker (15s) removing the files of deleted media and aborted uploads from storage
+ * - GDPR operational cascade erasure worker (5m) and isolated user-cleanup worker (5m)
+ * - Media deletion worker (60s) removing the files of deleted media and aborted uploads from storage
  * - Scheduled-job retention pruning loop (1h) deleting terminal rows older than 30 days
  */
 export const makePealWorkersLive = (
@@ -551,7 +551,7 @@ export const makePealWorkersLive = (
             }),
           );
         }
-        const erasureInterval = intervals.erasureInterval ?? "60 seconds";
+        const erasureInterval = intervals.erasureInterval ?? "5 minutes";
         yield* register("erasure", erasureInterval, runErasureOnce(), (erasure) => ({
           annotations: {
             erasedWorkspaces: erasure.erasedWorkspaces,
@@ -575,7 +575,7 @@ export const makePealWorkersLive = (
         }));
         yield* register(
           "media-deletion",
-          intervals.mediaDeletionInterval ?? "15 seconds",
+          intervals.mediaDeletionInterval ?? "60 seconds",
           runMediaDeletionOnce(),
           (summary) => ({
             annotations: {
