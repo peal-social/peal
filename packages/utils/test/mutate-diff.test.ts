@@ -6,7 +6,11 @@ import {
   applyMutant,
   generateMutantsForFile,
   isEligibleMutationFile,
+  mergeShardReports,
+  mutantsOfShard,
+  parseShard,
   parseUnifiedDiffLines,
+  planShards,
   resolveTestPlanForFile,
   summarizeMutations,
 } from "../src/mutate-diff.ts";
@@ -27,6 +31,15 @@ const outcome = (status: MutantStatus): MutantOutcome => ({
   phase: 1,
   status,
 });
+
+const outcomeAt = (line: number, status: MutantStatus): MutantOutcome => {
+  const base = outcome(status);
+
+  return {
+    ...base,
+    mutant: { ...base.mutant, id: `mutant-${String(line)}` },
+  };
+};
 
 describe("diff-scoped AST mutation gate (packages/utils/src/mutate-diff.ts)", () => {
   it("parses unified diff hunk headers into exact changed post-image line sets", () => {
@@ -192,5 +205,60 @@ describe("diff-scoped AST mutation gate (packages/utils/src/mutate-diff.ts)", ()
         );
       }
     }
+  });
+
+  it("deals every mutant to exactly one shard", () => {
+    for (const total of [1, 4, 5, 39, 40, 200]) {
+      const mutants = Array.from({ length: total }, (_, position) => position);
+      const shards = planShards(total);
+
+      const dealt = shards.flatMap((shard) => [
+        ...mutantsOfShard(mutants, parseShard(shard)),
+      ]);
+
+      expect(new Set(dealt)).toEqual(new Set(mutants));
+      expect(dealt).toHaveLength(total);
+    }
+
+    expect(planShards(0)).toEqual([]);
+    expect(planShards(5)).toEqual(["1/2", "2/2"]);
+    expect(planShards(200)).toHaveLength(10);
+  });
+
+  it("refuses a shard that doesn't exist", () => {
+    expect(parseShard("2/3")).toEqual({ count: 3, index: 2 });
+
+    for (const raw of ["0/3", "4/3", "3", "a/b", "1/0"]) {
+      expect(() => parseShard(raw)).toThrow("Invalid --shard");
+    }
+  });
+
+  it("scores the shards together, and only when none is missing", () => {
+    const reports = [
+      {
+        outcomes: [outcomeAt(1, "killed"), outcomeAt(3, "survived")],
+        shard: "1/2",
+        total: 3,
+      },
+      { outcomes: [outcomeAt(2, "killed")], shard: "2/2", total: 3 },
+    ];
+
+    const shards = ["1/2", "2/2"];
+    const merged = mergeShardReports(reports, shards);
+
+    expect(summarizeMutations(merged, 80, false)).toMatchObject({
+      killed: 2,
+      passed: false,
+      total: 3,
+    });
+    expect(() => mergeShardReports(reports.slice(0, 1), shards)).toThrow(
+      "No report from shard 2/2"
+    );
+    expect(() =>
+      mergeShardReports(
+        reports.map((report) => ({ ...report, total: 4 })),
+        shards
+      )
+    ).toThrow("same list of mutants");
   });
 });
