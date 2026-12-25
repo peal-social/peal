@@ -1,6 +1,7 @@
 // Content-hashed local cache and direct npx-binary resolver for `fern:check`.
 // Hashes every file under `packages/sdk/fern/**` plus the pinned `fern-api` version
-// so repeated local checks complete in ~50ms while CI and `--no-cache` always run Fern.
+// from `fern.config.json` so repeated local checks complete in ~50ms while CI and
+// `--no-cache` always run Fern.
 import { createHash } from "node:crypto";
 import {
   existsSync,
@@ -19,8 +20,6 @@ import { parseStrictFlags, readBooleanFlag } from "./lib/cli.ts";
 import { runGit } from "./lib/git.ts";
 import { REPO_ROOT } from "./lib/repo.ts";
 
-const FERN_VERSION = "5.258.0";
-
 const FernCacheSchema = Schema.Struct({
   hash: Schema.String,
   version: Schema.String,
@@ -37,6 +36,24 @@ const PackageVersionSchema = Schema.Struct({
 const decodePackageVersion = Schema.decodeUnknownOption(
   Schema.fromJsonString(PackageVersionSchema)
 );
+
+const FernConfigSchema = Schema.Struct({
+  version: Schema.String,
+});
+
+const decodeFernConfig = Schema.decodeUnknownSync(
+  Schema.fromJsonString(FernConfigSchema)
+);
+
+/**
+ * Reads the exact pinned Fern CLI version from `packages/sdk/fern/fern.config.json`.
+ */
+export const readPinnedFernVersion = (fernDir: string): string => {
+  const configPath = path.join(fernDir, "fern.config.json");
+  const config = decodeFernConfig(readFileSync(configPath, "utf-8"));
+
+  return config.version;
+};
 
 const collectFilesRecursive = (dir: string, out: string[]): void => {
   if (!existsSync(dir)) {
@@ -59,7 +76,7 @@ const collectFilesRecursive = (dir: string, out: string[]): void => {
  */
 export const computeFernInputHash = (
   fernDir: string,
-  version: string = FERN_VERSION
+  version: string
 ): string => {
   const files: string[] = [];
   collectFilesRecursive(fernDir, files);
@@ -79,18 +96,16 @@ export const computeFernInputHash = (
 };
 
 /**
- * Locates a previously downloaded `fern-api` binary matching `version` inside `~/.npm/_npx`,
+ * Locates a previously downloaded `fern-api` binary matching `version` inside npm's `_npx` cache,
  * avoiding redundant `npx` wrapper startup overhead on cache misses.
  */
 export const findCachedFernBinary = (
   npxCacheDir: string,
-  version: string = FERN_VERSION
+  version: string
 ): string | undefined => {
-  if (!existsSync(npxCacheDir)) {
+  if (process.platform === "win32" || !existsSync(npxCacheDir)) {
     return undefined;
   }
-
-  const binName = process.platform === "win32" ? "fern.cmd" : "fern";
 
   for (const entry of readdirSync(npxCacheDir, { withFileTypes: true })) {
     if (!entry.isDirectory()) {
@@ -99,7 +114,7 @@ export const findCachedFernBinary = (
 
     const baseDir = path.join(npxCacheDir, entry.name, "node_modules");
     const manifestPath = path.join(baseDir, "fern-api", "package.json");
-    const binPath = path.join(baseDir, ".bin", binName);
+    const binPath = path.join(baseDir, ".bin", "fern");
 
     if (!existsSync(manifestPath) || !existsSync(binPath)) {
       continue;
@@ -113,6 +128,17 @@ export const findCachedFernBinary = (
   }
 
   return undefined;
+};
+
+const resolveNpxCacheDir = (): string => {
+  const npmCache =
+    process.env["npm_config_cache"] ?? process.env["NPM_CONFIG_CACHE"];
+
+  if (npmCache !== undefined && npmCache.trim().length > 0) {
+    return path.join(npmCache.trim(), "_npx");
+  }
+
+  return path.join(os.homedir(), ".npm", "_npx");
 };
 
 const resolveCachePath = (rootDir: string): string => {
@@ -168,13 +194,14 @@ const main = (): void => {
   const isCi = Boolean(process.env["CI"]);
   const sdkDir = path.join(REPO_ROOT, "packages", "sdk");
   const fernDir = path.join(sdkDir, "fern");
+  const fernVersion = readPinnedFernVersion(fernDir);
   const cachePath = resolveCachePath(REPO_ROOT);
-  const inputHash = computeFernInputHash(fernDir, FERN_VERSION);
+  const inputHash = computeFernInputHash(fernDir, fernVersion);
 
   if (
     !isCi &&
     !noCache &&
-    hasMatchingCache(cachePath, inputHash, FERN_VERSION)
+    hasMatchingCache(cachePath, inputHash, fernVersion)
   ) {
     process.stdout.write(
       `[fern:check] cache hit (${inputHash.slice(0, 12)}) — packages/sdk/fern unchanged\n`
@@ -183,12 +210,11 @@ const main = (): void => {
     return;
   }
 
-  const npxCacheDir = path.join(os.homedir(), ".npm", "_npx");
-  const cachedBin = findCachedFernBinary(npxCacheDir, FERN_VERSION);
+  const cachedBin = findCachedFernBinary(resolveNpxCacheDir(), fernVersion);
 
   const cmd =
     cachedBin === undefined
-      ? ["npx", "--yes", `fern-api@${FERN_VERSION}`, "check"]
+      ? ["npx", "--yes", `fern-api@${fernVersion}`, "check"]
       : [cachedBin, "check"];
 
   const proc = Bun.spawnSync(cmd, {
@@ -197,14 +223,16 @@ const main = (): void => {
     stdout: "inherit",
   });
 
-  if (proc.exitCode !== 0) {
-    process.exitCode = proc.exitCode;
+  const exitCode = proc.exitCode ?? 1;
+
+  if (exitCode !== 0) {
+    process.exitCode = exitCode;
 
     return;
   }
 
   if (!isCi) {
-    writeCache(cachePath, inputHash, FERN_VERSION);
+    writeCache(cachePath, inputHash, fernVersion);
   }
 };
 
