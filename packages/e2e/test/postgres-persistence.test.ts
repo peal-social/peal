@@ -3144,9 +3144,20 @@ describePostgres(
 
               expect(quietCleared).toBe(true);
 
+              // Wait for UnlistPurgedPostMetrics to drop quietKey from the view before Sweep 3.
+              yield* waitForWorkspaceAnalytics(
+                peal,
+                wsCross,
+                sysHeaders,
+                (posts) =>
+                  posts[crossKey]?.views === 456 &&
+                  posts[quietKey] === undefined
+              );
+
               // Sweep 3 (13:00Z, same UTC day): nothing newly expired -> reports 0 (no inflated cached count!)
               const res3 = yield* pruneDomainOrganicMetricsOnce(sweep3Ms);
               expect(res3.eventsTrimmed).toBe(0);
+              expect(res3.forgotten).toBe(0);
 
               // Verify crossKey wrote ONLY 1 daily rw: marker across all 3 same-day sweeps (was 3 before!)
               const rwBeforePrune = yield* sql<{ readonly key: string }>`
@@ -3156,16 +3167,33 @@ describePostgres(
                 ORDER BY key
               `;
 
-              // The view hears of the rewrite by itself, a moment later.
+              // Both rewrites (crossKey's daily trim on sweep 1 and quietKey's purge on sweep 2)
+              // notify the view asynchronously; wait for both revised: markers to settle with no
+              // pending rev-wait: before backdating so quietKey's revision cannot land with a fresh
+              // `at` timestamp after the UPDATE.
               const revisedBeforePrune = yield* waitForSqlCondition(
                 Effect.map(
-                  sql<{ readonly cnt: number }>`
-                    SELECT count(*)::int AS cnt FROM alchemy_domain_objects
+                  sql<{ readonly key: string }>`
+                    SELECT key FROM alchemy_domain_objects
                     WHERE object = ${`Peal.WorkspaceAnalyticsViewV1/${wsCross}`}
-                      AND starts_with(key, 'revised:')
+                      AND (starts_with(key, 'revised:') OR starts_with(key, 'rev-wait:'))
                   `,
-                  (rows) => (rows[0]?.cnt ?? 0) >= 1
-                )
+                  (rows) =>
+                    rows.some(
+                      (row) =>
+                        row.key.startsWith("revised:") &&
+                        row.key.includes(
+                          `/${crossKey}#prune_aged:youtube:2026-11-23|`
+                        )
+                    ) &&
+                    rows.some(
+                      (row) =>
+                        row.key.startsWith("revised:") &&
+                        row.key.includes(`/${quietKey}#`)
+                    ) &&
+                    rows.every((row) => !row.key.startsWith("rev-wait:"))
+                ),
+                120
               );
 
               expect(rwBeforePrune.map((r) => r.key)).toEqual([
@@ -3205,7 +3233,7 @@ describePostgres(
               `;
 
               const retention = yield* prunePostgresDomainRetentionOnce(sql);
-              expect(retention.rewritesPruned).toBeGreaterThanOrEqual(2);
+              expect(retention.rewritesPruned).toBeGreaterThanOrEqual(3);
 
               const rwAfterPrune = yield* sql<{ readonly cnt: number }>`
                 SELECT count(*)::int AS cnt FROM alchemy_domain_objects
