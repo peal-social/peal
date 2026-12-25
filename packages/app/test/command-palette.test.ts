@@ -26,6 +26,18 @@ const postStatusFor = (index: number): SamplePost["status"] => {
   return index % 2 === 0 ? "scheduled" : "published";
 };
 
+const scheduledAtLabelFor = (index: number): string => {
+  if (index === 1950) {
+    return "Wed, Dec 16 · 09:30";
+  }
+
+  if (index === 1949) {
+    return "StaleLabelOnly";
+  }
+
+  return "Thu, Jan 1 · 19:00";
+};
+
 const makeManyPosts = (count: number): readonly SamplePost[] =>
   Array.from({ length: count }, (_, index) => ({
     dayOfWeek: "Wed",
@@ -43,7 +55,7 @@ const makeManyPosts = (count: number): readonly SamplePost[] =>
       index === 1950
         ? "2026-12-16T14:30:00.000Z"
         : new Date(Date.UTC(2026, 0, 1) + (index % 365) * 86_400_000).toISOString(),
-    scheduledAtLabel: index === 1950 ? "Wed, Dec 16 · 09:30" : "Thu, Jan 1 · 19:00",
+    scheduledAtLabel: scheduledAtLabelFor(index),
     sortOrder: index,
     status: postStatusFor(index),
     text: `Synthetic campaign copy for post ${String(index)}`,
@@ -186,6 +198,25 @@ describe("App Cmd+K Command Palette with large post counts", () => {
         yield* play.type(searchBox, "failed");
         yield* play.expect(post1950Opt).toExist();
         yield* play.expect(post1950Opt).toHaveAttribute("aria-selected", "true");
+
+        // Searching by formatted date label exercises the label verification branch
+        yield* play.type(searchBox, "dec 16");
+        yield* play.expect(HtmlLocator.role("option")).toHaveCount(1);
+        yield* play.expect(post1950Opt).toExist();
+        yield* play.expect(post1950Opt).toHaveAttribute("aria-selected", "true");
+
+        // Searching with cross-field multi-word queries exercises the combined haystack branch
+        yield* play.type(searchBox, "failed bluesky");
+        yield* play.expect(HtmlLocator.role("option")).toHaveCount(1);
+        yield* play.expect(post1950Opt).toExist();
+
+        yield* play.type(searchBox, "recap posts");
+        yield* play.expect(HtmlLocator.role("option")).toHaveCount(1);
+        yield* play.expect(post1950Opt).toExist();
+
+        // A stale scheduledAtLabel that differs from the workspace-timezone formatted meta is rejected
+        yield* play.type(searchBox, "stalelabelonly");
+        yield* play.expect(HtmlLocator.role("option")).toHaveCount(0);
 
         // Searching for a query matching all 2,000 posts stays capped at 25 post matches
         yield* play.type(searchBox, "campaign update");
