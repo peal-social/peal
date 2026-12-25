@@ -88,9 +88,18 @@ export type PealEmail =
       readonly kind: "contractWithdrawalAcknowledged";
       readonly planTier: string;
       readonly referenceId: string;
-      readonly refundedUsd: string;
+      readonly refundedAmount: string;
       readonly settingsUrl: string;
+      readonly subscriptionId: string;
       readonly withdrawnAtIso: string;
+      readonly workspaceName: string;
+    }
+  | {
+      readonly effectiveEndAtIso: string | null;
+      readonly kind: "subscriptionCancellationConfirmed";
+      readonly planTier: string;
+      readonly settingsUrl: string;
+      readonly subscriptionId: string;
       readonly workspaceName: string;
     };
 
@@ -102,6 +111,7 @@ export const emailTemplateNames = [
   "reviewBatchReady",
   "adChangePendingApproval",
   "contractWithdrawalAcknowledged",
+  "subscriptionCancellationConfirmed",
 ] as const;
 
 const AD_NETWORK_LABELS: Readonly<Record<AdNetwork, string>> = {
@@ -242,7 +252,39 @@ const renderPostFailure = (
   });
 };
 
-/** Renders any of the 6 core Peal V2 transactional emails into escaped HTML + plain text. */
+const renderSubscriptionCancellationConfirmed = (
+  email: Extract<
+    PealEmail,
+    { readonly kind: "subscriptionCancellationConfirmed" }
+  >
+): RenderedEmail => {
+  const workspaceName =
+    plainMailText(email.workspaceName, 80) || email.workspaceName;
+
+  const planLabel =
+    email.planTier.length > 0
+      ? `${email.planTier.charAt(0).toUpperCase()}${email.planTier.slice(1)}`
+      : "paid";
+
+  return renderFrame({
+    accentColor: "#415eee",
+    badgeText: "Cancellation Confirmed",
+    bodyParagraphs: [
+      `We confirm your request to cancel the Peal Cloud ${planLabel} subscription (${email.subscriptionId}) for ${workspaceName}.`,
+      email.effectiveEndAtIso === null
+        ? "Your paid plan remains active until the end of your current billing period, after which it will not renew and no further charges will be billed."
+        : `Your paid plan remains active until the end of your current billing period on ${email.effectiveEndAtIso}, after which it will not renew and no further charges will be billed.`,
+      `When the billing period ends, ${workspaceName} moves to the Free plan. Your posts, drafts, and analytics exports stay accessible, and any connected social accounts above the Free plan limit are paused (connected with their history kept, without publishing).`,
+      "Keep this email as durable confirmation of your cancellation.",
+    ],
+    ctaLabel: "Open billing settings",
+    ctaUrl: email.settingsUrl,
+    heading: `Your ${planLabel} plan cancellation is confirmed`,
+    subject: `Cancellation confirmed — ${workspaceName}`,
+  });
+};
+
+/** Renders any of the core Peal V2 transactional emails into escaped HTML + plain text. */
 export const renderEmail = (email: PealEmail): RenderedEmail => {
   switch (email.kind) {
     case "verifyEmail": {
@@ -362,20 +404,27 @@ export const renderEmail = (email: PealEmail): RenderedEmail => {
     }
 
     case "contractWithdrawalAcknowledged": {
+      const workspaceName =
+        plainMailText(email.workspaceName, 80) || email.workspaceName;
+
       return renderFrame({
         accentColor: "#415eee",
         badgeText: "Withdrawal Acknowledgment",
         bodyParagraphs: [
           `We confirm receipt of your 14-day right-of-withdrawal notice (French Consumer Code, Articles L221-18 and L221-21) submitted online on ${email.withdrawnAtIso}.`,
-          `Reference: ${email.referenceId} · Consumer: ${plainMailText(email.consumerName, 200)} (${email.consumerEmail}) · Workspace: ${email.workspaceName} · Plan: ${email.planTier}`,
-          `Your paid subscription has been ended immediately and your workspace moved to the Free plan (your posts and drafts remain intact). Total refund issued to your original payment method with no fee: ${email.refundedUsd}.`,
+          `Reference: ${email.referenceId} · Subscription: ${email.subscriptionId} · Consumer: ${plainMailText(email.consumerName, 200)} (${email.consumerEmail}) · Workspace: ${workspaceName} · Plan: ${email.planTier}`,
+          `Your paid subscription has been ended immediately and your workspace moved to the Free plan (your posts and drafts remain intact). Total refund issued to your original payment method with no fee: ${email.refundedAmount}.`,
           "Keep this email as durable proof of your withdrawal request.",
         ],
         ctaLabel: "Open billing settings",
         ctaUrl: email.settingsUrl,
         heading: "Your withdrawal request is confirmed",
-        subject: `Withdrawal confirmation (${email.referenceId}) — ${email.workspaceName}`,
+        subject: `Withdrawal confirmation (${email.referenceId}) — ${workspaceName}`,
       });
+    }
+
+    case "subscriptionCancellationConfirmed": {
+      return renderSubscriptionCancellationConfirmed(email);
     }
 
     default: {

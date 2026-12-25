@@ -406,6 +406,7 @@ export const SampleWorkspace = Schema.Struct({
   apiKeys: Schema.Array(SampleApiKey),
   auditLogs: Schema.Array(SampleAuditLog),
   billingCancelled: Schema.Boolean,
+  billingPeriodEnd: Schema.optional(Schema.NullOr(Schema.String)),
   byoXAppClientId: Schema.optional(Schema.NullOr(Schema.String)),
   byoXAppConfigured: Schema.optional(Schema.Boolean),
   byoXConnectionsOnOtherClient: Schema.optional(Schema.Finite),

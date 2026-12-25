@@ -286,6 +286,7 @@ const BillingWithdrawResponseSchema = Schema.Struct({
   emailDelivered: Schema.Boolean,
   planTier: Schema.String,
   referenceId: Schema.String,
+  refundedAmountFormatted: Schema.optional(Schema.String),
   refundedCents: Schema.Finite,
   refundIds: Schema.Array(Schema.String),
   subscriptionId: Schema.String,

@@ -822,6 +822,9 @@ export interface OperationalStoreShape {
   ) => Effect.Effect<void, OperationalStoreError>;
 
   // Processed Stripe webhook events & Workspace billing snapshot
+  readonly findWorkspaceBillingByCustomerId: (
+    stripeCustomerId: string,
+  ) => Effect.Effect<WorkspaceBillingSnapshot | null, OperationalStoreError>;
   readonly getWorkspaceBilling: (
     workspaceId: string,
   ) => Effect.Effect<WorkspaceBillingSnapshot | null, OperationalStoreError>;

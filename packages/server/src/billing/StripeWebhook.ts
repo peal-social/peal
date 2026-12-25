@@ -1,6 +1,6 @@
 import type { StripeOpContext } from "@distilled.cloud/stripe";
 import * as StripeCredentials from "@distilled.cloud/stripe/Credentials";
-import { GetSubscription } from "@distilled.cloud/stripe/stripe";
+import { GetCharge, GetSubscription } from "@distilled.cloud/stripe/stripe";
 import {
   ChangePlanTier,
   InitializeBilling,
@@ -12,23 +12,28 @@ import { WorkspaceId } from "@peal/shared/Ids";
 import type { PlanTier } from "@peal/shared/Pricing";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import type * as Headers from "effect/http/Headers";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Metric from "effect/Metric";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import { AuthService } from "../auth/AuthService.ts";
 import type { ServerConfigValues } from "../config/ServerConfig.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
+import { Mailer } from "../mail/Mailer.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
 import { timingSafeEqualHex } from "../shared/ServerHelpers.ts";
 import { PostHogService } from "../telemetry/PostHogService.ts";
 import { undoExtraStripeSubscription } from "./StripeRefund.ts";
 import {
+  idOf,
   isStripeAlreadyGoneError,
   isTerminalSubscriptionStatus,
   readStripeInvoiceStanding,
@@ -235,6 +240,7 @@ const StripeMetadataSchema = Schema.Struct({
 });
 
 const StripeSubscriptionItemSchema = Schema.Struct({
+  current_period_end: Schema.optional(Schema.NullOr(Schema.Finite)),
   id: Schema.optional(Schema.NullOr(Schema.String)),
   price: Schema.optional(
     Schema.NullOr(
@@ -250,18 +256,36 @@ const StripeSubscriptionDetailsSchema = Schema.Struct({
   subscription: Schema.optional(Schema.NullOr(Schema.String)),
 });
 
+const StripeCheckoutTaxIdSchema = Schema.Struct({
+  type: Schema.optional(Schema.NullOr(Schema.String)),
+  value: Schema.optional(Schema.NullOr(Schema.String)),
+});
+
+const StripeDisputeChargeObjectSchema = Schema.Struct({
+  customer: Schema.optional(Schema.NullOr(Schema.String)),
+  id: Schema.optional(Schema.NullOr(Schema.String)),
+  metadata: Schema.optional(Schema.NullOr(StripeMetadataSchema)),
+});
+
 const StripeWebhookObjectSchema = Schema.Struct({
   amount: Schema.optional(Schema.NullOr(Schema.Finite)),
   amount_due: Schema.optional(Schema.NullOr(Schema.Finite)),
   amount_refunded: Schema.optional(Schema.NullOr(Schema.Finite)),
   attempt_count: Schema.optional(Schema.NullOr(Schema.Finite)),
+  cancel_at: Schema.optional(Schema.NullOr(Schema.Finite)),
   cancel_at_period_end: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  charge: Schema.optional(
+    Schema.NullOr(Schema.Union([Schema.String, StripeDisputeChargeObjectSchema])),
+  ),
   client_reference_id: Schema.optional(Schema.NullOr(Schema.String)),
   currency: Schema.optional(Schema.NullOr(Schema.String)),
+  current_period_end: Schema.optional(Schema.NullOr(Schema.Finite)),
   customer: Schema.optional(Schema.NullOr(Schema.String)),
   customer_details: Schema.optional(
     Schema.NullOr(
-      Schema.Struct({ tax_ids: Schema.optional(Schema.NullOr(Schema.Array(Schema.Unknown))) }),
+      Schema.Struct({
+        tax_ids: Schema.optional(Schema.NullOr(Schema.Array(StripeCheckoutTaxIdSchema))),
+      }),
     ),
   ),
   id: Schema.optional(Schema.NullOr(Schema.String)),
@@ -289,11 +313,16 @@ const StripeWebhookObjectSchema = Schema.Struct({
 
 type StripeWebhookObject = typeof StripeWebhookObjectSchema.Type;
 
+const StripeWebhookPreviousAttributesSchema = Schema.Struct({
+  cancel_at_period_end: Schema.optional(Schema.NullOr(Schema.Boolean)),
+});
+
 const StripeWebhookEventSchema = Schema.fromJsonString(
   Schema.Struct({
     created: Schema.optional(Schema.Finite),
     data: Schema.Struct({
       object: StripeWebhookObjectSchema,
+      previous_attributes: Schema.optional(Schema.NullOr(StripeWebhookPreviousAttributesSchema)),
     }),
     id: Schema.String,
     type: Schema.String,
@@ -324,13 +353,17 @@ const resolvePlanTier = (raw: string | null, fallback: PlanTier = "pro"): PlanTi
   return fallback;
 };
 
+const extractWorkspaceIdFromMetadata = (
+  metadata: typeof StripeMetadataSchema.Type | null | undefined,
+): string | null => nonEmpty(metadata?.workspaceId) ?? nonEmpty(metadata?.workspace_id);
+
 const extractWorkspaceId = (obj: StripeWebhookObject): string | null =>
-  nonEmpty(obj.metadata?.workspaceId) ??
-  nonEmpty(obj.metadata?.workspace_id) ??
-  nonEmpty(obj.parent?.subscription_details?.metadata?.workspaceId) ??
-  nonEmpty(obj.parent?.subscription_details?.metadata?.workspace_id) ??
-  nonEmpty(obj.subscription_details?.metadata?.workspaceId) ??
-  nonEmpty(obj.subscription_details?.metadata?.workspace_id) ??
+  extractWorkspaceIdFromMetadata(obj.metadata) ??
+  extractWorkspaceIdFromMetadata(obj.parent?.subscription_details?.metadata) ??
+  extractWorkspaceIdFromMetadata(obj.subscription_details?.metadata) ??
+  (obj.charge !== null && obj.charge !== undefined && !Predicate.isString(obj.charge)
+    ? extractWorkspaceIdFromMetadata(obj.charge.metadata)
+    : null) ??
   nonEmpty(obj.client_reference_id);
 
 const extractPriceIdFromObject = (obj: StripeWebhookObject): string | null =>
@@ -392,17 +425,192 @@ const isInitialUnpaidStatus = (status: string | null): boolean =>
   status === "incomplete" || status === "incomplete_expired";
 
 /**
- * Whether the plan was bought as a business, or `undefined` when the event doesn't say. Only a tax ID
- * given at checkout counts: a wrong "yes" would hide a consumer's legal right to withdraw. The end of
- * a plan clears it, so it never carries over to the next purchase.
+ * Recognized business / VAT / GST / corporate tax ID types in Stripe's `TaxIdType` enum.
+ * Explicitly excludes personal/individual tax numbers (such as `it_cf` / `it_codice_fiscale`,
+ * `br_cpf`, `fr_spi`, `is_kt`, `pt_nif`, `hr_oib`, `unknown`, and ambiguous generic `*_tin`) so
+ * consumers who enter a personal tax ID at checkout never lose their statutory 14-day withdrawal
+ * button (French Consumer Code Art. L221-18).
+ */
+export const BUSINESS_TAX_ID_TYPES: ReadonlySet<string> = new Set([
+  "ad_nrt",
+  "ae_trn",
+  "au_abn",
+  "au_acn",
+  "au_arn",
+  "bd_bin",
+  "bg_uic",
+  "bh_vat",
+  "br_cnpj",
+  "bw_vat",
+  "ca_bn",
+  "ca_gst_hst",
+  "ca_pst_bc",
+  "ca_pst_mb",
+  "ca_pst_sk",
+  "ca_qst",
+  "ch_uid",
+  "ch_vat",
+  "ci_vat",
+  "cz_dic",
+  "de_stn",
+  "es_cif",
+  "eu_oss_vat",
+  "eu_vat",
+  "fo_vat",
+  "fr_siren",
+  "fr_siret",
+  "gb_vat",
+  "ge_vat",
+  "hk_br",
+  "il_vat",
+  "in_gst",
+  "is_vat",
+  "jp_cn",
+  "jp_rn",
+  "jp_trn",
+  "kr_brn",
+  "kz_bin",
+  "li_uid",
+  "li_vat",
+  "lk_vat",
+  "ma_vat",
+  "md_vat",
+  "me_pib",
+  "mk_vat",
+  "mu_vat",
+  "mx_rfc",
+  "my_frp",
+  "my_sst",
+  "no_vat",
+  "no_voec",
+  "nz_bn",
+  "nz_gst",
+  "om_vat",
+  "rs_pib",
+  "sa_vat",
+  "sg_gst",
+  "sg_uen",
+  "sm_coe",
+  "sn_ninea",
+  "th_vat",
+  "tt_vat",
+  "tw_vat",
+  "tz_vat",
+  "ua_vat",
+  "us_ein",
+  "uz_vat",
+  "za_vat",
+]);
+
+/**
+ * Whether the plan was bought as a business, or `undefined` when the event doesn't say. Only a
+ * recognized business tax ID given at checkout counts: a wrong "yes" would hide a consumer's legal
+ * right to withdraw. The end of a plan clears it, so it never carries over to the next purchase.
  */
 const boughtAsBusinessFrom = (type: string, obj: StripeWebhookObject): boolean | undefined => {
   if (type === "checkout.session.completed") {
-    return (obj.customer_details?.tax_ids?.length ?? 0) > 0;
+    const taxIds = obj.customer_details?.tax_ids ?? [];
+
+    return taxIds.some(
+      (taxId) =>
+        nonEmpty(taxId.type) !== null &&
+        BUSINESS_TAX_ID_TYPES.has(taxId.type ?? "") &&
+        nonEmpty(taxId.value) !== null,
+    );
   }
 
   return type === "customer.subscription.deleted" ? false : undefined;
 };
+
+const customerIdFromChargeField = (charge: StripeWebhookObject["charge"]): string | null =>
+  charge !== null && charge !== undefined && !Predicate.isString(charge)
+    ? nonEmpty(charge.customer)
+    : null;
+
+const resolveDisputeChargeContext = (
+  obj: StripeWebhookObject,
+  callStripe: (<A, E>(request: Effect.Effect<A, E, StripeOpContext>) => Effect.Effect<A, E>) | null,
+): Effect.Effect<{ readonly customerId: string | null; readonly workspaceId: string | null }> => {
+  if (!Predicate.isString(obj.charge) || obj.charge.length === 0 || callStripe === null) {
+    return Effect.succeed({ customerId: null, workspaceId: null });
+  }
+
+  return callStripe(GetCharge({ charge: obj.charge })).pipe(
+    Effect.map((fetchedCharge) => ({
+      customerId: idOf(fetchedCharge.customer),
+      workspaceId:
+        nonEmpty(fetchedCharge.metadata?.["workspaceId"]) ??
+        nonEmpty(fetchedCharge.metadata?.["workspace_id"]),
+    })),
+    Effect.orElseSucceed(() => ({ customerId: null, workspaceId: null })),
+  );
+};
+
+interface CancellationConfirmationPayload {
+  readonly effectiveEndAtIso: string | null;
+  readonly planTier: PlanTier;
+  readonly subscriptionId: string;
+}
+
+const sendCancellationConfirmationEmails = (input: {
+  readonly appUrl: string;
+  readonly confirmation: CancellationConfirmationPayload;
+  readonly headers: Headers.Headers;
+  readonly mailer: Mailer["Service"];
+  readonly peal: typeof PealApi.Client.Service;
+  readonly store: OperationalStore["Service"];
+  readonly workspaceId: WorkspaceId;
+}): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    const ownerEmails = yield* input.store
+      .listOwnerEmails(input.workspaceId)
+      .pipe(Effect.orElseSucceed(() => []));
+    const membersView = yield* input.peal.WorkspaceMembers.get(input.workspaceId, {
+      headers: input.headers,
+    }).pipe(Effect.orElseSucceed(() => null));
+    const workspaceName = nonEmpty(membersView?.name) ?? input.workspaceId;
+    const appOrigin = input.appUrl.replace(/\/+$/u, "");
+    const settingsUrl = `${appOrigin}/${encodeURIComponent(input.workspaceId)}/settings/billing`;
+    const uniqueOwners = Array.from(
+      new Set(ownerEmails.map((email) => email.trim()).filter((email) => email.length > 0)),
+    );
+
+    yield* Effect.forEach(
+      uniqueOwners,
+      (ownerEmail) =>
+        input.mailer
+          .send({
+            email: {
+              effectiveEndAtIso: input.confirmation.effectiveEndAtIso,
+              kind: "subscriptionCancellationConfirmed",
+              planTier: input.confirmation.planTier,
+              settingsUrl,
+              subscriptionId: input.confirmation.subscriptionId,
+              workspaceName,
+            },
+            idempotencyKey: `cancel-confirm:${input.workspaceId}:${input.confirmation.subscriptionId}:${input.confirmation.effectiveEndAtIso ?? "period-end"}:${ownerEmail.toLowerCase()}`,
+            to: ownerEmail,
+          })
+          .pipe(
+            Effect.retry({
+              schedule: Schedule.exponential(Duration.millis(100), 2),
+              times: 2,
+            }),
+            Effect.catch((err) =>
+              Effect.logWarning(
+                "Failed to deliver subscription cancellation confirmation email",
+              ).pipe(
+                Effect.annotateLogs({
+                  error: err.reason,
+                  subscriptionId: input.confirmation.subscriptionId,
+                  workspaceId: input.workspaceId,
+                }),
+              ),
+            ),
+          ),
+      { concurrency: 2, discard: true },
+    );
+  });
 
 export interface StripeWebhookOutcome {
   readonly deduplicated?: boolean;
@@ -431,6 +639,7 @@ export const processStripeWebhook = (input: {
     const store = yield* OperationalStore;
     const maybePostHog = yield* Effect.serviceOption(PostHogService);
     const maybePublicHttp = yield* Effect.serviceOption(PublicHttp);
+    const maybeMailer = yield* Effect.serviceOption(Mailer);
     const nowMs = yield* Clock.currentTimeMillis;
     const stripeApiKey = Option.getOrNull(config.stripeApiKey);
     const stripeHttp = Option.getOrNull(maybePublicHttp);
@@ -479,42 +688,48 @@ export const processStripeWebhook = (input: {
      * the work is cut off, even by the end of the process, Stripe sends the event again and the work
      * is done then. Run it under the workspace lock, so two deliveries of an event wait for each other.
      */
-    const processOnce = <E, R>(
-      process: Effect.Effect<StripeWebhookOutcome, E, R>,
-    ): Effect.Effect<StripeWebhookOutcome, E | StripeWebhookError, R> =>
-      Effect.gen(function* () {
-        const isProcessed = yield* store
-          .hasStripeEvent(event.id)
-          .pipe(
-            Effect.catch((err) =>
-              failStripeWebhook(500, "dedupe", `Failed to look up the Stripe event: ${err.reason}`),
-            ),
-          );
-        if (isProcessed) {
-          return {
-            deduplicated: true,
-            eventId: event.id,
-            eventType: event.type,
-            handled: false,
-            workspaceId: extractWorkspaceId(event.data.object),
-          };
-        }
-
-        const outcome = yield* process;
-        yield* store
-          .recordStripeEvent(event.id)
-          .pipe(
-            Effect.catch((err) =>
-              failStripeWebhook(
-                500,
-                "dedupe",
-                `Failed to record the processed Stripe event: ${err.reason}`,
+    const processOnce =
+      (resolvedWorkspaceId: string | null) =>
+      <E, R>(
+        process: Effect.Effect<StripeWebhookOutcome, E, R>,
+      ): Effect.Effect<StripeWebhookOutcome, E | StripeWebhookError, R> =>
+        Effect.gen(function* () {
+          const isProcessed = yield* store
+            .hasStripeEvent(event.id)
+            .pipe(
+              Effect.catch((err) =>
+                failStripeWebhook(
+                  500,
+                  "dedupe",
+                  `Failed to look up the Stripe event: ${err.reason}`,
+                ),
               ),
-            ),
-          );
+            );
+          if (isProcessed) {
+            return {
+              deduplicated: true,
+              eventId: event.id,
+              eventType: event.type,
+              handled: false,
+              workspaceId: resolvedWorkspaceId,
+            };
+          }
 
-        return outcome;
-      });
+          const outcome = yield* process;
+          yield* store
+            .recordStripeEvent(event.id)
+            .pipe(
+              Effect.catch((err) =>
+                failStripeWebhook(
+                  500,
+                  "dedupe",
+                  `Failed to record the processed Stripe event: ${err.reason}`,
+                ),
+              ),
+            );
+
+          return outcome;
+        });
 
     const isAlertEvent = STRIPE_ALERT_EVENT_TYPES.has(event.type);
 
@@ -543,12 +758,48 @@ export const processStripeWebhook = (input: {
         ),
       );
 
+    const resolveWorkspaceIdFromObject = (
+      obj: StripeWebhookObject,
+    ): Effect.Effect<string | null, StripeWebhookError> =>
+      Effect.gen(function* () {
+        const directWorkspaceId = extractWorkspaceId(obj);
+        if (directWorkspaceId !== null) {
+          return directWorkspaceId;
+        }
+
+        let customerId = nonEmpty(obj.customer) ?? customerIdFromChargeField(obj.charge);
+
+        // `charge.dispute.created` payloads carry a `charge` ID without a top-level `customer`.
+        if (customerId === null && event.type === "charge.dispute.created") {
+          const resolved = yield* resolveDisputeChargeContext(obj, callStripe);
+          if (resolved.workspaceId !== null) {
+            return resolved.workspaceId;
+          }
+          customerId = resolved.customerId;
+        }
+
+        if (customerId === null) {
+          return null;
+        }
+
+        return yield* store.findWorkspaceBillingByCustomerId(customerId).pipe(
+          Effect.map((billing) => billing?.workspaceId ?? null),
+          Effect.catch((err) =>
+            failStripeWebhook(
+              500,
+              "billing_store",
+              `Failed to look up workspace billing by Stripe customer ID: ${err.reason}`,
+            ),
+          ),
+        );
+      });
+
     const processEvent = Effect.gen(function* () {
       const obj = event.data.object;
-      const workspaceIdRaw = extractWorkspaceId(obj);
+      const workspaceIdRaw = yield* resolveWorkspaceIdFromObject(obj);
 
       if (workspaceIdRaw === null) {
-        return yield* processOnce(
+        return yield* processOnce(null)(
           (isAlertEvent ? recordAlertSignal(null, obj) : Effect.void).pipe(
             Effect.as({
               eventId: event.id,
@@ -757,6 +1008,11 @@ export const processStripeWebhook = (input: {
           let handled = false;
           let syncedTier: PlanTier | null = null;
           let emittedFunnelEvent: "plan_upgraded" | "plan_canceled" | null = null;
+          let cancellationConfirmation: {
+            readonly effectiveEndAtIso: string | null;
+            readonly planTier: PlanTier;
+            readonly subscriptionId: string;
+          } | null = null;
 
           if (
             event.type === "checkout.session.completed" ||
@@ -783,6 +1039,11 @@ export const processStripeWebhook = (input: {
 
             let status = nonEmpty(obj.status);
             let authoritativePriceId: string | null = null;
+            let effectivePeriodEndSec: number | null =
+              obj.cancel_at ??
+              obj.current_period_end ??
+              obj.items?.data?.[0]?.current_period_end ??
+              null;
 
             // Fetch authoritative subscription state from Stripe when API credentials and HTTP are
             // available so out-of-order / same-second webhook deliveries (e.g. updated(active)
@@ -802,6 +1063,10 @@ export const processStripeWebhook = (input: {
                 status = nonEmpty(liveSub.status) ?? status;
                 cancelAtPeriodEnd = liveSub.cancel_at_period_end === true;
                 authoritativePriceId = nonEmpty(liveSub.items?.data?.[0]?.price?.id);
+                effectivePeriodEndSec =
+                  liveSub.cancel_at ??
+                  liveSub.items?.data?.[0]?.current_period_end ??
+                  effectivePeriodEndSec;
                 const liveCustomerId = Predicate.isString(liveSub.customer)
                   ? nonEmpty(liveSub.customer)
                   : nonEmpty(liveSub.customer?.id);
@@ -909,6 +1174,27 @@ export const processStripeWebhook = (input: {
               return skipped;
             }
             syncedTier = config.billingEnabled ? tier : "selfHosted";
+            const previousCancelAtPeriodEnd =
+              event.data.previous_attributes?.cancel_at_period_end ?? undefined;
+            const cancelScheduledTransition =
+              event.type === "customer.subscription.updated" &&
+              cancelAtPeriodEnd &&
+              tier !== "free" &&
+              tier !== "selfHosted" &&
+              subscriptionIdRaw !== null &&
+              (previousCancelAtPeriodEnd === false ||
+                (previousCancelAtPeriodEnd === undefined &&
+                  currentEntitlements?.cancelAtPeriodEnd !== true));
+            if (cancelScheduledTransition) {
+              cancellationConfirmation = {
+                effectiveEndAtIso:
+                  effectivePeriodEndSec !== null && effectivePeriodEndSec > 0
+                    ? DateTime.formatIso(DateTime.makeUnsafe(effectivePeriodEndSec * 1000))
+                    : null,
+                planTier: tier,
+                subscriptionId: subscriptionIdRaw,
+              };
+            }
             if (tier !== "free" && existingBilling?.tier !== syncedTier) {
               emittedFunnelEvent = "plan_upgraded";
             } else if (
@@ -1191,6 +1477,18 @@ export const processStripeWebhook = (input: {
               })
               .pipe(Effect.ignore);
 
+            if (cancellationConfirmation !== null && Option.isSome(maybeMailer)) {
+              yield* sendCancellationConfirmationEmails({
+                appUrl: config.appUrl,
+                confirmation: cancellationConfirmation,
+                headers,
+                mailer: maybeMailer.value,
+                peal,
+                store,
+                workspaceId,
+              });
+            }
+
             if (emittedFunnelEvent !== null && Option.isSome(maybePostHog)) {
               yield* maybePostHog.value.capture({
                 distinctId: workspaceId,
@@ -1210,7 +1508,7 @@ export const processStripeWebhook = (input: {
             handled,
             workspaceId,
           };
-        }).pipe(processOnce),
+        }).pipe(processOnce(workspaceId)),
       );
     });
 

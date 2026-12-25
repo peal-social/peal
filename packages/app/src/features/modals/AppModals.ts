@@ -55,6 +55,7 @@ const isMediaTypeOption = (value: string): value is MediaType =>
   value === "application/pdf";
 
 interface AppModalsOptions<M> {
+  readonly accountEmail?: string;
   readonly activeModal: ActiveModalKind;
   readonly apiKeyName: string;
   readonly apiKeyPreset: ApiKeyScopePreset;
@@ -975,9 +976,17 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
     const phraseMatches =
       options.deleteWorkspacePhrase.trim().toLowerCase() === "confirm delete workspace";
     const canConfirm = slugMatches && phraseMatches;
+    const hasPaidPlan = workspace.planTier !== "free" && workspace.planTier !== "selfHosted";
+    const activePlanName = planDisplayName[workspace.planTier];
 
     return PealModal(h, {
       children: [
+        hasPaidPlan &&
+          PealCallout(h, {
+            body: `Deleting this workspace immediately cancels its ${activePlanName} subscription without waiting for the end of the billing period and without a refund for unused time. To withdraw within 14 days for a full refund, use Settings > Billing first.`,
+            key: "delete-workspace-paid-plan-warning",
+            title: `Active ${activePlanName} subscription ends immediately without refund`,
+          }),
         h.div
           .class("flex items-center gap-3 rounded-xl border border-border bg-card p-3")
           .children(
@@ -1116,9 +1125,40 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
   if (activeModal === "cancelPlan") {
     const freeAccounts = accountLimitOnPlan(workspace, "free") ?? 0;
     const pausedOnFree = workspace.connections.length - freeAccounts;
+    const planName = planDisplayName[workspace.planTier];
+    const upcomingInvoiceDate = workspace.invoices.find(
+      (invoice) => invoice.status === "upcoming",
+    )?.date;
+    const effectiveEndLabel =
+      workspace.billingPeriodEnd !== undefined &&
+      workspace.billingPeriodEnd !== null &&
+      workspace.billingPeriodEnd.length > 0
+        ? workspace.billingPeriodEnd
+        : (upcomingInvoiceDate ?? null);
+    const trimmedAccountEmail = options.accountEmail?.trim() ?? "";
+    const ownerEmail =
+      workspace.members.find((member) => member.role === "owner")?.email.trim() ?? "";
+    const resolvedEmail = trimmedAccountEmail || ownerEmail;
+    const confirmationEmail = resolvedEmail.length > 0 ? resolvedEmail : null;
 
     return PealModal(h, {
       children: [
+        h.div
+          .class(
+            "space-y-1.5 rounded-xl bg-gray-50 px-4 py-3 text-xs leading-relaxed text-muted-foreground dark:bg-obsidian-800",
+          )
+          .children(
+            h.p
+              .class("font-medium text-foreground")
+              .children(`Plan: ${workspace.name} — Peal Cloud ${planName} plan`),
+            h.p.children(
+              effectiveEndLabel !== null
+                ? `Effective termination: end of current billing period (${effectiveEndLabel}). No further renewals will be billed.`
+                : "Effective termination: end of the current billing period. No further renewals will be billed.",
+            ),
+            confirmationEmail !== null &&
+              h.p.children(`A cancellation confirmation will be emailed to ${confirmationEmail}.`),
+          ),
         pausedOnFree > 0 &&
           PealCallout(h, {
             ...(options.onChooseAccountsToKeep !== undefined && freeAccounts > 0

@@ -182,11 +182,36 @@ describe("Right of withdrawal", () => {
       for (const [subscription, details] of [
         ["sub_consumer", { tax_ids: [] }],
         ["sub_unknown", undefined],
+        // Personal / individual tax IDs must NEVER suppress a consumer's statutory withdrawal right.
+        ["sub_personal_it_cf", { tax_ids: [{ type: "it_cf", value: "RSSMRA85M01H501Z" }] }],
+        [
+          "sub_personal_it_long",
+          { tax_ids: [{ type: "it_codice_fiscale", value: "RSSMRA85M01H501Z" }] },
+        ],
+        ["sub_personal_br_cpf", { tax_ids: [{ type: "br_cpf", value: "123.456.789-00" }] }],
+        ["sub_personal_fr_spi", { tax_ids: [{ type: "fr_spi", value: "1234567890123" }] }],
+        ["sub_personal_pt_nif", { tax_ids: [{ type: "pt_nif", value: "123456789" }] }],
+        ["sub_personal_unknown", { tax_ids: [{ type: "unknown", value: "ABC123" }] }],
+        ["sub_empty_vat", { tax_ids: [{ type: "eu_vat", value: "" }] }],
       ] as const) {
         yield* buy(subscription, details);
+        expect((yield* store.getWorkspaceBilling(WORKSPACE))?.boughtAsBusiness).toBe(false);
         const accepted = yield* withdraw;
         expect(accepted.status).toBe(200);
         expect(ended).toContain(subscription);
+      }
+
+      // Recognized non-EU business tax IDs still mark the purchase as business.
+      for (const [subscription, taxId] of [
+        ["sub_us_ein", { type: "us_ein", value: "12-3456789" }],
+        ["sub_fr_siret", { type: "fr_siret", value: "12345678900012" }],
+        ["sub_br_cnpj", { type: "br_cnpj", value: "12.345.678/0001-95" }],
+      ] as const) {
+        yield* buy(subscription, { tax_ids: [taxId] });
+        expect((yield* store.getWorkspaceBilling(WORKSPACE))?.boughtAsBusiness).toBe(true);
+        const blocked = yield* withdraw;
+        expect(blocked.status).toBe(422);
+        yield* receive("customer.subscription.deleted", { id: subscription, status: "canceled" });
       }
       yield* Effect.promise(() => dispose());
     }).pipe(Effect.provide(layer), StripeRetry.none);

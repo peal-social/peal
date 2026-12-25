@@ -379,6 +379,28 @@ const mapScimRow = (row: typeof ScimRowSchema.Type): EnterpriseScimRecord => ({
   workspaceId: row.workspace_id,
 });
 
+const mapWorkspaceBillingOption = (
+  maybe: Option.Option<typeof WorkspaceBillingRowSchema.Type>,
+): WorkspaceBillingSnapshot | null => {
+  if (Option.isNone(maybe)) {
+    return null;
+  }
+
+  const row = maybe.value;
+
+  return mapWorkspaceBillingSnapshot({
+    billingEnabled: row.billing_enabled,
+    boughtAsBusiness: row.bought_as_business === true,
+    byoXAppConfigured: row.byo_x_app_configured,
+    freeAllowanceTaken: row.free_allowance_taken,
+    lastStripeEventCreated: row.last_stripe_event_created,
+    stripeCustomerId: row.stripe_customer_id,
+    stripeSubscriptionId: row.stripe_subscription_id,
+    tier: row.tier,
+    workspaceId: row.workspace_id,
+  });
+};
+
 const mapAuditEventRow = (row: typeof AuditEventRowSchema.Type): AuditEventRecord => ({
   action: row.action,
   actorId: row.actor_id,
@@ -1010,6 +1032,18 @@ export const OperationalStorePostgres: Layer.Layer<
             AND kind = ${req.kind}
             AND provider = ${req.provider}
           RETURNING *
+        `,
+    });
+
+    const findWorkspaceBillingByCustomerIdQuery = SqlSchema.findOneOption({
+      Request: Schema.String,
+      Result: WorkspaceBillingRowSchema,
+      execute: (stripeCustomerId) =>
+        sql`
+          SELECT b.*, ${freeAllowanceTaken(sql`b.workspace_id`)} AS free_allowance_taken
+          FROM peal_workspace_billing b
+          WHERE b.stripe_customer_id = ${stripeCustomerId}
+          LIMIT 1
         `,
     });
 
@@ -2558,29 +2592,19 @@ export const OperationalStorePostgres: Layer.Layer<
           }),
         ),
 
+      findWorkspaceBillingByCustomerId: (stripeCustomerId) =>
+        findWorkspaceBillingByCustomerIdQuery(stripeCustomerId).pipe(
+          Effect.mapBoth({
+            onFailure: mapSqlError,
+            onSuccess: mapWorkspaceBillingOption,
+          }),
+        ),
+
       getWorkspaceBilling: (workspaceId) =>
         getWorkspaceBillingQuery(workspaceId).pipe(
           Effect.mapBoth({
             onFailure: mapSqlError,
-            onSuccess: (maybe) => {
-              if (Option.isNone(maybe)) {
-                return null;
-              }
-
-              const row = maybe.value;
-
-              return mapWorkspaceBillingSnapshot({
-                billingEnabled: row.billing_enabled,
-                boughtAsBusiness: row.bought_as_business === true,
-                byoXAppConfigured: row.byo_x_app_configured,
-                freeAllowanceTaken: row.free_allowance_taken,
-                lastStripeEventCreated: row.last_stripe_event_created,
-                stripeCustomerId: row.stripe_customer_id,
-                stripeSubscriptionId: row.stripe_subscription_id,
-                tier: row.tier,
-                workspaceId: row.workspace_id,
-              });
-            },
+            onSuccess: mapWorkspaceBillingOption,
           }),
         ),
 

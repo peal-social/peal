@@ -465,6 +465,12 @@ export const ensureOperationalTables = (
     `;
 
     yield* sql`
+      CREATE INDEX IF NOT EXISTS peal_workspace_billing_stripe_customer_idx
+      ON peal_workspace_billing (stripe_customer_id)
+      WHERE stripe_customer_id IS NOT NULL
+    `;
+
+    yield* sql`
       CREATE TABLE IF NOT EXISTS peal_token_health_alerts (
         alert_key TEXT PRIMARY KEY,
         workspace_id TEXT NOT NULL,

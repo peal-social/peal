@@ -446,6 +446,7 @@ export const workspaceHandlers = {
             error: res.error,
             ok: res.ok,
             referenceId: res.referenceId,
+            refundedAmountFormatted: res.refundedAmountFormatted,
             refundedCents: res.refundedCents,
             workspaceId: workspace.id,
           }),
@@ -462,6 +463,7 @@ export const workspaceHandlers = {
       error,
       ok,
       referenceId,
+      refundedAmountFormatted,
       refundedCents,
       workspaceId,
     }: AppMsg<"ContractWithdrawnRemote">,
@@ -488,8 +490,13 @@ export const workspaceHandlers = {
 
     captureAppEvent("subscription_cancelled");
     const seq = $.model.nextSeq;
-    const refundSummary =
-      refundedCents > 0 ? ` · $${(refundedCents / 100).toFixed(2)} USD refunded` : "";
+    const formattedRefund =
+      refundedAmountFormatted !== undefined &&
+      refundedAmountFormatted !== null &&
+      refundedAmountFormatted.length > 0
+        ? refundedAmountFormatted
+        : `$${(refundedCents / 100).toFixed(2)} USD`;
+    const refundSummary = refundedCents > 0 ? ` · ${formattedRefund} refunded` : "";
     const refPart = referenceId !== null ? ` (${referenceId})` : "";
     let deliveryPart = "";
     if (acknowledgedEmail !== null) {

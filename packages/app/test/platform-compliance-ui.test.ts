@@ -593,6 +593,162 @@ describe("Platform compliance UI and branding invariants", () => {
         assert.include(withdrawModalHtml.html, "Confirm withdrawal");
         assert.include(withdrawModalHtml.html, "Articles L221-18 and L221-21");
 
+        // Art. L215-1-1 cancellation summary modal shows plan tier, termination date, and confirmation email
+        const CancelModalProbe = Html.component({
+          message: ProbeMessage,
+          model: Schema.Null,
+          name: "ComplianceCancelModalProbe",
+        }).make({
+          init: ($) => $.set(null),
+          update: { Noop: ($) => $.model },
+          view: (h) =>
+            h.div.children(
+              AppModals(h, {
+                accountEmail: "claire@example.com",
+                activeModal: "cancelPlan",
+                apiKeyName: "",
+                apiKeyPreset: "all",
+                apiKeyScopes: [],
+                copiedFieldId: null,
+                deleteAccountConfirm: "",
+                deleteWorkspacePhrase: "",
+                deleteWorkspaceSlugConfirm: "",
+                inviteEmail: "",
+                inviteRole: "editor",
+                newWorkspaceName: "",
+                newWorkspaceSlug: "",
+                oauthAppName: "",
+                oauthRedirectUri: "",
+                onChangeApiKeyName: () => ProbeMessage.Noop(),
+                onChangeDeleteAccountConfirm: () => ProbeMessage.Noop(),
+                onChangeDeleteWorkspacePhrase: () => ProbeMessage.Noop(),
+                onChangeDeleteWorkspaceSlug: () => ProbeMessage.Noop(),
+                onChangeInviteEmail: () => ProbeMessage.Noop(),
+                onChangeInviteRole: () => ProbeMessage.Noop(),
+                onChangeNewWorkspaceName: () => ProbeMessage.Noop(),
+                onChangeNewWorkspaceSlug: () => ProbeMessage.Noop(),
+                onChangeOAuthAppName: () => ProbeMessage.Noop(),
+                onChangeOAuthRedirectUri: () => ProbeMessage.Noop(),
+                onChangeUploadAltText: () => ProbeMessage.Noop(),
+                onChangeUploadFilename: () => ProbeMessage.Noop(),
+                onChangeUploadMediaType: () => ProbeMessage.Noop(),
+                onChangeWebhookUrl: () => ProbeMessage.Noop(),
+                onClose: ProbeMessage.Noop(),
+                onConfirmCancelPlan: ProbeMessage.Noop(),
+                onConfirmDeleteAccount: ProbeMessage.Noop(),
+                onConfirmDeleteWorkspace: ProbeMessage.Noop(),
+                onConnectPlatform: () => ProbeMessage.Noop(),
+                onCopyValue: () => ProbeMessage.Noop(),
+                onOpenClientConnectPreview: ProbeMessage.Noop(),
+                onResetClientConnectLink: ProbeMessage.Noop(),
+                onSelectApiKeyPreset: () => ProbeMessage.Noop(),
+                onSubmitCreateApiKey: ProbeMessage.Noop(),
+                onSubmitCreateWebhook: ProbeMessage.Noop(),
+                onSubmitCreateWorkspace: ProbeMessage.Noop(),
+                onSubmitInviteMember: ProbeMessage.Noop(),
+                onSubmitRegisterOAuthApp: ProbeMessage.Noop(),
+                onSubmitUploadMedia: ProbeMessage.Noop(),
+                onToggleApiKeyScope: () => ProbeMessage.Noop(),
+                onToggleWebhookEvent: () => ProbeMessage.Noop(),
+                recoveryCodes: [],
+                revealTokenLabel: "",
+                revealTokenValue: "",
+                uploadAltText: "",
+                uploadFilename: "",
+                uploadMediaType: "image/png",
+                webhookEvents: [],
+                webhookUrl: "",
+                workspace: { ...paidWorkspace, billingPeriodEnd: "2027-01-15" },
+              }),
+            ),
+        });
+        const cancelModalHtml = yield* HtmlServer.renderToHtml(CancelModalProbe, {});
+        assert.include(cancelModalHtml.html, "Confirm cancellation");
+        assert.include(cancelModalHtml.html, paidWorkspace.name);
+        assert.include(cancelModalHtml.html, "Peal Cloud Pro plan");
+        assert.include(cancelModalHtml.html, "2027-01-15");
+        assert.include(cancelModalHtml.html, "claire@example.com");
+
+        // Delete workspace modal warns when an active paid subscription will terminate immediately without refund
+        const makeDeleteWsProbe = (ws: typeof demoWorkspace) =>
+          Html.component({
+            message: ProbeMessage,
+            model: Schema.Null,
+            name: "ComplianceDeleteWsModalProbe",
+          }).make({
+            init: ($) => $.set(null),
+            update: { Noop: ($) => $.model },
+            view: (h) =>
+              h.div.children(
+                AppModals(h, {
+                  activeModal: "deleteWorkspace",
+                  apiKeyName: "",
+                  apiKeyPreset: "all",
+                  apiKeyScopes: [],
+                  copiedFieldId: null,
+                  deleteAccountConfirm: "",
+                  deleteWorkspacePhrase: "",
+                  deleteWorkspaceSlugConfirm: "",
+                  inviteEmail: "",
+                  inviteRole: "editor",
+                  newWorkspaceName: "",
+                  newWorkspaceSlug: "",
+                  oauthAppName: "",
+                  oauthRedirectUri: "",
+                  onChangeApiKeyName: () => ProbeMessage.Noop(),
+                  onChangeDeleteAccountConfirm: () => ProbeMessage.Noop(),
+                  onChangeDeleteWorkspacePhrase: () => ProbeMessage.Noop(),
+                  onChangeDeleteWorkspaceSlug: () => ProbeMessage.Noop(),
+                  onChangeInviteEmail: () => ProbeMessage.Noop(),
+                  onChangeInviteRole: () => ProbeMessage.Noop(),
+                  onChangeNewWorkspaceName: () => ProbeMessage.Noop(),
+                  onChangeNewWorkspaceSlug: () => ProbeMessage.Noop(),
+                  onChangeOAuthAppName: () => ProbeMessage.Noop(),
+                  onChangeOAuthRedirectUri: () => ProbeMessage.Noop(),
+                  onChangeUploadAltText: () => ProbeMessage.Noop(),
+                  onChangeUploadFilename: () => ProbeMessage.Noop(),
+                  onChangeUploadMediaType: () => ProbeMessage.Noop(),
+                  onChangeWebhookUrl: () => ProbeMessage.Noop(),
+                  onClose: ProbeMessage.Noop(),
+                  onConfirmCancelPlan: ProbeMessage.Noop(),
+                  onConfirmDeleteAccount: ProbeMessage.Noop(),
+                  onConfirmDeleteWorkspace: ProbeMessage.Noop(),
+                  onConnectPlatform: () => ProbeMessage.Noop(),
+                  onCopyValue: () => ProbeMessage.Noop(),
+                  onOpenClientConnectPreview: ProbeMessage.Noop(),
+                  onResetClientConnectLink: ProbeMessage.Noop(),
+                  onSelectApiKeyPreset: () => ProbeMessage.Noop(),
+                  onSubmitCreateApiKey: ProbeMessage.Noop(),
+                  onSubmitCreateWebhook: ProbeMessage.Noop(),
+                  onSubmitCreateWorkspace: ProbeMessage.Noop(),
+                  onSubmitInviteMember: ProbeMessage.Noop(),
+                  onSubmitRegisterOAuthApp: ProbeMessage.Noop(),
+                  onSubmitUploadMedia: ProbeMessage.Noop(),
+                  onToggleApiKeyScope: () => ProbeMessage.Noop(),
+                  onToggleWebhookEvent: () => ProbeMessage.Noop(),
+                  recoveryCodes: [],
+                  revealTokenLabel: "",
+                  revealTokenValue: "",
+                  uploadAltText: "",
+                  uploadFilename: "",
+                  uploadMediaType: "image/png",
+                  webhookEvents: [],
+                  webhookUrl: "",
+                  workspace: ws,
+                }),
+              ),
+          });
+        const deletePaidHtml = yield* HtmlServer.renderToHtml(makeDeleteWsProbe(paidWorkspace), {});
+        assert.include(
+          deletePaidHtml.html,
+          "Active Pro subscription ends immediately without refund",
+        );
+        const deleteFreeHtml = yield* HtmlServer.renderToHtml(
+          makeDeleteWsProbe({ ...paidWorkspace, planTier: "free" }),
+          {},
+        );
+        assert.notInclude(deleteFreeHtml.html, "ends immediately without refund");
+
         // TikTok creator_info error state renders explicit Retry button
         const TikTokErrorProbe = Html.component({
           message: ProbeMessage,
