@@ -323,3 +323,74 @@ export const TargetOptionsSchema = Schema.Union([
   identifier: "TargetOptions",
 });
 export type TargetOptions = typeof TargetOptionsSchema.Type;
+
+// --- Options Peal doesn't send yet ---
+
+type OptionName<Platform extends TargetOptions["platform"]> = Exclude<
+  keyof Extract<TargetOptions, { readonly platform: Platform }>,
+  "platform"
+>;
+
+export type UnsentTargetOptions = {
+  readonly [Platform in TargetOptions["platform"]]: ReadonlyArray<OptionName<Platform>>;
+};
+
+/**
+ * Options in the contract that no adapter sends to its network. New posts can't use them, so a post
+ * never goes out without something its author asked for. Remove a name here once its adapter sends
+ * it. `target-options-coverage.test.ts` in `@peal/server` keeps this list and the adapters in step.
+ */
+export const unsentTargetOptions: UnsentTargetOptions = {
+  bluesky: ["disableQuotes", "replies", "replyFollowers", "replyFollowing", "replyMentioned"],
+  facebook: ["format"],
+  instagram: ["audioName", "collaborators", "coverMediaId", "thumbOffsetMs", "trialReel"],
+  linkedin: ["linkDescription", "linkTitle", "linkUrl", "mentions"],
+  threads: [
+    "isGhostPost",
+    "isSpoilerMedia",
+    "linkAttachment",
+    "locationId",
+    "replyControl",
+    "topicTag",
+  ],
+  tiktok: ["autoAddMusic", "photoCoverIndex", "photoTitle"],
+  x: ["communityId", "madeWithAi", "paidPartnership", "replySettings", "shareWithFollowers"],
+  youtube: [
+    "categoryId",
+    "containsSyntheticMedia",
+    "defaultLanguage",
+    "embeddable",
+    "license",
+    "notifySubscribers",
+    "publicStatsViewable",
+    "recordingDate",
+    "thumbnailMediaId",
+  ],
+};
+
+export interface UnsentOption {
+  readonly message: string;
+  readonly option: string;
+}
+
+/** The options set here that would not reach the network, each with what to tell the caller. */
+export const unsentOptionsIn = (
+  options: TargetOptions | undefined,
+  unsentByPlatform: UnsentTargetOptions = unsentTargetOptions,
+): readonly UnsentOption[] => {
+  if (options === undefined) {
+    return [];
+  }
+  const unsent: readonly string[] = unsentByPlatform[options.platform];
+
+  return unsent.flatMap((option) =>
+    option in options
+      ? [
+          {
+            message: `Peal can't send the ${options.platform} option \`${option}\` yet. Remove it, or the post would go out without it.`,
+            option,
+          },
+        ]
+      : [],
+  );
+};

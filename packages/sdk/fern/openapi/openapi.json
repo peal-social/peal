@@ -2998,7 +2998,7 @@
             }
           },
           "422": {
-            "description": "PostAlreadyExists | EmptyPostParts | EmptyPostTargets | ConsistencyTimeout | CommandIdReused | MediaFileMissing",
+            "description": "PostAlreadyExists | EmptyPostParts | EmptyPostTargets | PostOptionNotSent | ConsistencyTimeout | CommandIdReused | MediaFileMissing",
             "content": {
               "application/json": {
                 "schema": {
@@ -3011,6 +3011,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/EmptyPostTargetsEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PostOptionNotSentEncoded"
                     },
                     {
                       "$ref": "#/components/schemas/ConsistencyTimeoutEncoded"
@@ -7012,7 +7015,7 @@
             }
           },
           "422": {
-            "description": "PostNotFound | PostNotEditable | EmptyPostParts | EmptyPostTargets | ConsistencyTimeout | CommandIdReused | MediaFileMissing",
+            "description": "PostNotFound | PostNotEditable | EmptyPostParts | EmptyPostTargets | PostOptionNotSent | ConsistencyTimeout | CommandIdReused | MediaFileMissing",
             "content": {
               "application/json": {
                 "schema": {
@@ -7028,6 +7031,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/EmptyPostTargetsEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PostOptionNotSentEncoded"
                     },
                     {
                       "$ref": "#/components/schemas/ConsistencyTimeoutEncoded"
@@ -14877,6 +14883,40 @@
           "_tag",
           "mediaId",
           "reason"
+        ],
+        "additionalProperties": false
+      },
+      "PostOptionNotSentEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "PostOptionNotSent"
+            ]
+          },
+          "option": {
+            "type": "string"
+          },
+          "platform": {
+            "$ref": "#/components/schemas/SocialPlatform"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "targetId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+          }
+        },
+        "required": [
+          "_tag",
+          "option",
+          "platform",
+          "reason",
+          "targetId"
         ],
         "additionalProperties": false
       },

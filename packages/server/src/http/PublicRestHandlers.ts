@@ -56,7 +56,8 @@ import {
 import { accountLimitReason, isXPostingUnavailableOnPlan } from "@peal/shared/Pricing";
 import type { ApiScope } from "@peal/shared/Roles";
 import { roleHasCapability } from "@peal/shared/Roles";
-import type { TargetOptions } from "@peal/shared/TargetOptions";
+import type { TargetOptions, UnsentTargetOptions } from "@peal/shared/TargetOptions";
+import { unsentOptionsIn } from "@peal/shared/TargetOptions";
 import { TimeZone } from "@peal/shared/TimeZone";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -89,6 +90,7 @@ import {
 } from "../media/MediaStorage.ts";
 import { PublicHttp, validateOutboundUrl } from "../outbound/PublicHttp.ts";
 import { CommittedDomain } from "../runtime/CommittedDomain.ts";
+import { UnsentOptions } from "../runtime/UnsentOptions.ts";
 import { buildCapabilitiesFromConfig, PostHogService } from "../telemetry/PostHogService.ts";
 import { scheduleMediaDeletion } from "../workers/JobIds.ts";
 import { WEBHOOK_MAX_ATTEMPTS } from "../workers/WebhookDeliveryWorker.ts";
@@ -901,6 +903,7 @@ const targetIssues = (
   { options, platform, targetId }: ValidatedTarget,
   context: {
     readonly duplicateXTargetIds: ReadonlySet<string>;
+    readonly unsentByPlatform: UnsentTargetOptions;
     readonly xTargetsUnavailable: boolean;
   },
 ): readonly Diagnostic[] => [
@@ -923,6 +926,10 @@ const targetIssues = (
       ]
     : []),
   ...(options?.platform === "tiktok" ? validateTikTokDisclosures(options) : []),
+  ...unsentOptionsIn(options, context.unsentByPlatform).map(({ message }) => ({
+    code: "OPTION_NOT_SENT",
+    message,
+  })),
 ];
 
 const YOUTUBE_NEEDS_A_PERSON: Diagnostic = {
@@ -945,6 +952,7 @@ const collectPostValidation = Effect.fn(function* (
   payload: typeof ValidatePostPayload.Type,
   xTargetsUnavailable: boolean,
 ) {
+  const unsentByPlatform = yield* UnsentOptions;
   const issues: PostValidationDiagnostic<SocialPlatform>[] = [];
   const warnings: PostValidationDiagnostic<SocialPlatform>[] = [];
   const validatedParts = new Map<string, readonly ValidatedPart[]>();
@@ -968,7 +976,11 @@ const collectPostValidation = Effect.fn(function* (
       }
     };
 
-    report(issues, 0, targetIssues(target, { duplicateXTargetIds, xTargetsUnavailable }));
+    report(
+      issues,
+      0,
+      targetIssues(target, { duplicateXTargetIds, unsentByPlatform, xTargetsUnavailable }),
+    );
     report(warnings, 0, platform === "youtube" ? [YOUTUBE_NEEDS_A_PERSON] : []);
 
     const rulesKey = `${platform}:${postFormatOf(platform, options) ?? ""}`;

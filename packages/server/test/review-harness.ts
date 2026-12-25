@@ -1,5 +1,7 @@
 import { CreateWorkspace, PealApi } from "@peal/domain";
 import { UserId, WorkspaceId } from "@peal/shared/Ids";
+import type { UnsentTargetOptions } from "@peal/shared/TargetOptions";
+import { unsentTargetOptions } from "@peal/shared/TargetOptions";
 import { TimeZone } from "@peal/shared/TimeZone";
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -32,6 +34,7 @@ import {
   PealRuntimePostgres,
 } from "../src/runtime/PealRuntime.ts";
 import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
+import { UnsentOptions } from "../src/runtime/UnsentOptions.ts";
 import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { PublishDispatcherLive } from "../src/workers/PostDispatchWorker.ts";
 import { SessionWithoutMediaCheck } from "./media-harness.ts";
@@ -52,6 +55,8 @@ export const makeReviewServer = (options?: {
   readonly storedJobs?: boolean;
   /** Lets posts name files that aren't uploaded, as posts saved before that check do. */
   readonly uncheckedMedia?: boolean;
+  /** The options no adapter sends, when a test needs a list of its own. */
+  readonly unsentOptions?: UnsentTargetOptions;
   readonly workspaceId?: WorkspaceId;
 }) =>
   Effect.gen(function* () {
@@ -97,10 +102,15 @@ export const makeReviewServer = (options?: {
       options?.storedJobs === true ? PublishDispatcherLive : dispatcher.layer,
       executor.layer,
     ).pipe(Layer.provide(infra));
+    const unsentOptions = Layer.succeed(
+      UnsentOptions,
+      options?.unsentOptions ?? unsentTargetOptions,
+    );
     const runtimeLayer = Layer.mergeAll(
       infra,
       externals,
-      domainRuntime.pipe(Layer.provide(externals)),
+      unsentOptions,
+      domainRuntime.pipe(Layer.provide(Layer.mergeAll(externals, unsentOptions))),
     );
 
     let auth: AuthServiceShape | undefined;
