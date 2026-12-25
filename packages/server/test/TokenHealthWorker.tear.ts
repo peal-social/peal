@@ -56,9 +56,14 @@ import { isAdNetwork, isSocialPlatform } from "../src/shared/ServerHelpers.ts";
 import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import type {
   AccountRefreshLockEntry,
+  RefusedRenewalEntry,
   TokenHealthRunSummary,
 } from "../src/workers/TokenHealthWorker.ts";
-import { AccountRefreshLockStore, runTokenHealthOnce } from "../src/workers/TokenHealthWorker.ts";
+import {
+  AccountRefreshLockStore,
+  RefusedRenewalBackoffStore,
+  runTokenHealthOnce,
+} from "../src/workers/TokenHealthWorker.ts";
 
 type AccountKey = "soc_x" | "soc_yt" | "ad_google";
 type ProviderMode = "ok" | "transient_429" | "transient_once_503" | "permanent_401";
@@ -1677,6 +1682,7 @@ const openApp = async (seed: bigint, plantPreFixBug: boolean): Promise<WorkerApp
     Logger.layer([]),
     Layer.succeed(Tracer.Tracer, seededTracer(seed)),
     Layer.succeed(AccountRefreshLockStore, new Map<string, AccountRefreshLockEntry>()),
+    Layer.succeed(RefusedRenewalBackoffStore, new Map<string, RefusedRenewalEntry>()),
     virtualClockLayer,
     configLayer,
     storeLayer,

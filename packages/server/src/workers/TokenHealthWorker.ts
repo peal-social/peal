@@ -47,6 +47,7 @@ import {
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
 const FORTY_FIVE_MINUTES_MS = 45 * 60 * 1000;
 const THIRTY_MINUTES_MS = 30 * 60 * 1000;
@@ -69,6 +70,62 @@ export const AccountRefreshLockStore = Context.Reference<Map<string, AccountRefr
     defaultValue: () => defaultAccountRefreshLocks,
   },
 );
+
+export interface RefusedRenewalEntry {
+  readonly accessTokenCiphertext: string;
+  readonly refusedAt: number;
+}
+
+const defaultRefusedRenewals = new Map<string, RefusedRenewalEntry>();
+
+/**
+ * Per-runtime map of permanently-refused token renewals, by account ID. Resets on restart so a
+ * deploy or credential fix retries every account once immediately.
+ */
+export const RefusedRenewalBackoffStore = Context.Reference<Map<string, RefusedRenewalEntry>>(
+  "Peal/TokenHealth/RefusedRenewalBackoffStore",
+  {
+    defaultValue: () => defaultRefusedRenewals,
+  },
+);
+
+const shouldSkipRefusedRenewal = (
+  refusedRenewals: ReadonlyMap<string, RefusedRenewalEntry>,
+  accountRefId: string,
+  accessTokenCiphertext: string,
+  tokenExpiresAtMs: number,
+  nowMs: number,
+): boolean => {
+  const entry = refusedRenewals.get(accountRefId);
+  if (entry === undefined) {
+    return false;
+  }
+
+  return (
+    nowMs - tokenExpiresAtMs > THREE_DAYS_MS &&
+    entry.accessTokenCiphertext === accessTokenCiphertext &&
+    nowMs - entry.refusedAt < ONE_DAY_MS
+  );
+};
+
+const updateRefusedRenewalBackoff = (
+  refusedRenewals: Map<string, RefusedRenewalEntry>,
+  beforeRow: EncryptedOAuthTokenRecord,
+  outcome: RefreshAttemptOutcome,
+  nowMs: number,
+): void => {
+  if (outcome.kind === "failed" && outcome.isTemporary !== true) {
+    refusedRenewals.set(beforeRow.accountRefId, {
+      accessTokenCiphertext: beforeRow.accessTokenCiphertext,
+      refusedAt: nowMs,
+    });
+    return;
+  }
+
+  if (outcome.kind === "refreshed") {
+    refusedRenewals.delete(beforeRow.accountRefId);
+  }
+};
 
 const withInProcessAccountLock = <A, E, R>(
   accountKey: string,
@@ -810,6 +867,7 @@ export const renewSocialLogin = (input: {
 > =>
   Effect.gen(function* () {
     const store = yield* OperationalStore;
+    const refusedRenewals = yield* RefusedRenewalBackoffStore;
     const maybeSql = yield* Effect.serviceOption(SqlClient);
     const outcome = yield* withSerializedAccountRefreshLock<
       RefreshAttemptOutcome | null,
@@ -836,6 +894,8 @@ export const renewSocialLogin = (input: {
       }),
     );
     if (outcome?.kind === "refreshed") {
+      refusedRenewals.delete(input.accountRefId);
+
       return "renewed";
     }
 
@@ -880,6 +940,7 @@ export const runTokenHealthOnce = ({
     const peal = yield* PealApi.Client;
     const mailer = yield* Mailer;
     const config = yield* ServerConfig;
+    const refusedRenewals = yield* RefusedRenewalBackoffStore;
     const maybeSql = yield* Effect.serviceOption(SqlClient);
 
     const appBase = config.appUrl.replace(/\/+$/u, "");
@@ -990,6 +1051,19 @@ export const runTokenHealthOnce = ({
             return;
           }
 
+          const scanNowMs = yield* Clock.currentTimeMillis;
+          if (
+            shouldSkipRefusedRenewal(
+              refusedRenewals,
+              token.accountRefId,
+              token.accessTokenCiphertext,
+              token.expiresAtMs,
+              scanNowMs,
+            )
+          ) {
+            return;
+          }
+
           if (token.accountKind === "ad") {
             if (!isAdNetwork(token.platform)) {
               return;
@@ -1026,6 +1100,7 @@ export const runTokenHealthOnce = ({
                   nowMs,
                   leadMs,
                 );
+                updateRefusedRenewalBackoff(refusedRenewals, beforeRow, refreshOutcome, nowMs);
                 if (
                   refreshOutcome.kind === "healthy_skip" ||
                   refreshOutcome.kind === "disconnected_purged"
@@ -1165,6 +1240,7 @@ export const runTokenHealthOnce = ({
                 leadMs,
                 headers,
               );
+              updateRefusedRenewalBackoff(refusedRenewals, beforeRow, refreshOutcome, nowMs);
               if (
                 refreshOutcome.kind === "healthy_skip" ||
                 refreshOutcome.kind === "disconnected_purged"
@@ -1388,6 +1464,13 @@ export const runTokenHealthOnce = ({
         ),
       { concurrency: 6, discard: true },
     );
+
+    const cleanupNowMs = yield* Clock.currentTimeMillis;
+    for (const [accountRefId, entry] of refusedRenewals) {
+      if (cleanupNowMs - entry.refusedAt >= ONE_DAY_MS) {
+        refusedRenewals.delete(accountRefId);
+      }
+    }
 
     return {
       adAccountsAlerted,
