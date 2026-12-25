@@ -61,6 +61,7 @@ const AuthWithMemo = Layer.effect(
 
 /** The whole server in memory: its HTTP routes, and the services behind them. */
 export const startMemoryServer = (options?: {
+  readonly authLayer?: Layer.Layer<AuthService>;
   readonly limits?: Partial<RequestLimitValues>;
   readonly mcpSessions?: Partial<Context.Service.Shape<typeof McpSessionLimits>>;
   readonly runtime?: Parameters<typeof makePealRuntimeInMemory>[0];
@@ -74,7 +75,7 @@ export const startMemoryServer = (options?: {
   Effect.gen(function* () {
     const runtime = makePealRuntimeInMemory(options?.runtime);
     const coreInfra = Layer.mergeAll(
-      AuthWithMemo,
+      options?.authLayer ?? AuthWithMemo,
       options?.storeLayer ?? OperationalStoreMemory,
       MailerMemory,
       MediaStorageMemory,

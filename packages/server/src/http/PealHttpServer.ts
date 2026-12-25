@@ -664,7 +664,7 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
 
     const securityMiddleware = HttpMiddleware.make((app) =>
       Effect.suspend(() => {
-        const requestAuthMemo = new Map<string, Result.Result<Actor, NotSignedIn>>();
+        const requestAuthMemo = new Map<string, Effect.Effect<Actor, NotSignedIn>>();
 
         return Effect.gen(function* () {
           const request = yield* HttpServerRequest.HttpServerRequest;

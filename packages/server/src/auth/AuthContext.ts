@@ -4,7 +4,6 @@ import type { ApiScope, WorkspaceRole } from "@peal/shared/Roles";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type * as Headers from "effect/http/Headers";
-import type * as Result from "effect/Result";
 import type { OperationalStoreError } from "../db/OperationalStore.ts";
 
 export interface SessionRecord {
@@ -73,7 +72,7 @@ export class AuthService extends Context.Service<AuthService, AuthServiceShape>(
  * (`RequestLimits.ts`) looks its caller up before it waits, and forgets the answer when its turn comes.
  */
 export const RequestAuthMemo = Context.Reference<
-  Map<string, Result.Result<Actor, NotSignedIn>> | undefined
+  Map<string, Effect.Effect<Actor, NotSignedIn>> | undefined
 >("Peal/RequestAuthMemo", {
   defaultValue: () => undefined,
 });
@@ -92,8 +91,8 @@ export const resolveOncePerTurn = (
     }
 
     const key = authMemoKey(headers);
-    const outcome = memo.get(key) ?? (yield* Effect.result(resolve(headers)));
-    memo.set(key, outcome);
+    const cached = memo.get(key) ?? (yield* Effect.cached(resolve(headers)));
+    memo.set(key, cached);
 
-    return yield* Effect.fromResult(outcome);
+    return yield* cached;
   });
