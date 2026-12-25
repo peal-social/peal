@@ -42,6 +42,7 @@ import type { WorkspaceBillingSnapshot } from "../db/OperationalStore.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
+import { scheduleWithdrawalEmailRetry } from "../workers/WithdrawalEmailWorker.ts";
 import {
   randomTokenHex,
   readBoundedJsonBody,
@@ -619,31 +620,68 @@ const sendWithdrawalAcknowledgmentEmail = (input: {
   readonly workspaceId: string;
   readonly workspaceName: string;
 }): Effect.Effect<boolean> => {
-  const recordEmailFailure = (error: string) =>
-    recordOwnerAudit({
-      action: "billing.contract_withdrawal_email_failed",
-      category: "workspace",
-      metadata: {
+  const appOrigin = input.config.appUrl.replace(/\/+$/u, "");
+  const idempotencyKey = `withdraw-ack:${input.workspaceId}:${input.subscriptionId}`;
+  const settingsUrl = `${appOrigin}/${encodeURIComponent(input.workspaceId)}/settings/billing`;
+
+  const enqueueRetryAndRecordFailure = (error: string): Effect.Effect<boolean> =>
+    Effect.gen(function* () {
+      const retryScheduled = yield* scheduleWithdrawalEmailRetry(input.store, {
         consumerEmail: input.consumerEmail,
         consumerName: input.consumerName,
-        error,
+        idempotencyKey,
+        planTier: input.currentPlanTier,
         referenceId: input.referenceId,
         refundedAmount: input.refundedAmountFormatted,
-        refundedCents: String(input.refundedCents),
+        settingsUrl,
         subscriptionId: input.subscriptionId,
+        userId: input.userId,
         withdrawnAtIso: input.withdrawnAtIso,
-      },
-      store: input.store,
-      targetId: input.workspaceId,
-      userId: input.userId,
-      workspaceId: input.workspaceId,
-    }).pipe(Effect.as(false));
+        workspaceId: input.workspaceId,
+        workspaceName: input.workspaceName,
+      }).pipe(
+        Effect.as(true),
+        Effect.catch((scheduleErr) =>
+          Effect.logWarning(
+            "Failed to enqueue durable retry for withdrawal acknowledgment email",
+          ).pipe(
+            Effect.annotateLogs({
+              error: scheduleErr.reason,
+              referenceId: input.referenceId,
+              workspaceId: input.workspaceId,
+            }),
+            Effect.as(false),
+          ),
+        ),
+      );
+
+      yield* recordOwnerAudit({
+        action: "billing.contract_withdrawal_email_failed",
+        category: "workspace",
+        metadata: {
+          consumerEmail: input.consumerEmail,
+          consumerName: input.consumerName,
+          error,
+          referenceId: input.referenceId,
+          refundedAmount: input.refundedAmountFormatted,
+          refundedCents: String(input.refundedCents),
+          retryScheduled: String(retryScheduled),
+          subscriptionId: input.subscriptionId,
+          withdrawnAtIso: input.withdrawnAtIso,
+        },
+        store: input.store,
+        targetId: input.workspaceId,
+        userId: input.userId,
+        workspaceId: input.workspaceId,
+      });
+
+      return false;
+    });
 
   if (Option.isNone(input.maybeMailer)) {
-    return recordEmailFailure("Mailer service unavailable");
+    return enqueueRetryAndRecordFailure("Mailer service unavailable");
   }
 
-  const appOrigin = input.config.appUrl.replace(/\/+$/u, "");
   const mailer = input.maybeMailer.value;
 
   return mailer
@@ -655,12 +693,12 @@ const sendWithdrawalAcknowledgmentEmail = (input: {
         planTier: input.currentPlanTier,
         referenceId: input.referenceId,
         refundedAmount: input.refundedAmountFormatted,
-        settingsUrl: `${appOrigin}/${encodeURIComponent(input.workspaceId)}/settings/billing`,
+        settingsUrl,
         subscriptionId: input.subscriptionId,
         withdrawnAtIso: input.withdrawnAtIso,
         workspaceName: input.workspaceName,
       },
-      idempotencyKey: `withdraw-ack:${input.workspaceId}:${input.subscriptionId}`,
+      idempotencyKey,
       to: input.consumerEmail,
     })
     .pipe(
@@ -676,7 +714,7 @@ const sendWithdrawalAcknowledgmentEmail = (input: {
             referenceId: input.referenceId,
             workspaceId: input.workspaceId,
           }),
-          Effect.andThen(recordEmailFailure(err.reason)),
+          Effect.andThen(enqueueRetryAndRecordFailure(err.reason)),
         ),
       ),
     );

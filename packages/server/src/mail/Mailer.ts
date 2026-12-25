@@ -33,6 +33,7 @@ export interface SentEmailRecord {
   readonly email: PealEmail;
   readonly from: string;
   readonly id: string;
+  readonly idempotencyKey?: string | undefined;
   readonly rendered: RenderedEmail;
   readonly to: string;
 }
@@ -59,13 +60,14 @@ export const MailerMemory: Layer.Layer<Mailer> = Layer.effect(
   Effect.gen(function* () {
     const sentRef = yield* Ref.make<readonly SentEmailRecord[]>([]);
 
-    const send: MailerShape["send"] = Effect.fn(function* ({ email, to }) {
+    const send: MailerShape["send"] = Effect.fn(function* ({ email, idempotencyKey, to }) {
       const rendered = renderEmail(email);
       const current = yield* Ref.get(sentRef);
       const record: SentEmailRecord = {
         email,
         from: "Peal <no-reply@peal.local>",
         id: `mail_mem_${String(current.length + 1)}`,
+        ...(idempotencyKey !== undefined ? { idempotencyKey } : {}),
         rendered,
         to,
       };
@@ -136,6 +138,7 @@ export const MailerLive: Layer.Layer<Mailer, never, ServerConfig | HttpClient.Ht
             email,
             from: config.emailFrom,
             id: `mail_local_${String(current.length + 1)}`,
+            ...(idempotencyKey !== undefined ? { idempotencyKey } : {}),
             rendered,
             to,
           };
@@ -185,6 +188,7 @@ export const MailerLive: Layer.Layer<Mailer, never, ServerConfig | HttpClient.Ht
           email,
           from: config.emailFrom,
           id: response.id,
+          ...(idempotencyKey !== undefined ? { idempotencyKey } : {}),
           rendered,
           to,
         };

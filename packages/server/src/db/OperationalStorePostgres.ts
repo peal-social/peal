@@ -83,7 +83,8 @@ const isScheduledJobKind = (value: string): value is ScheduledJobKind =>
   value === "webhookDelivery" ||
   value === "erasure" ||
   value === "userCleanup" ||
-  value === "mediaDeletion";
+  value === "mediaDeletion" ||
+  value === "withdrawalEmailRetry";
 
 const isScheduledJobStatus = (value: string): value is ScheduledJobStatus =>
   value === "pending" || value === "running" || value === "completed" || value === "failed";

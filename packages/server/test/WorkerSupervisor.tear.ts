@@ -56,6 +56,7 @@ import { runMetricsSyncAllWorkspacesOnce } from "../src/workers/MetricsSyncWorke
 import { runPostDispatchOnce } from "../src/workers/PostDispatchWorker.ts";
 import { runTokenHealthOnce } from "../src/workers/TokenHealthWorker.ts";
 import { runWebhookDeliveryOnce } from "../src/workers/WebhookDeliveryWorker.ts";
+import { runWithdrawalEmailRetryOnce } from "../src/workers/WithdrawalEmailWorker.ts";
 import type { WorkerIntervals } from "../src/workers/WorkerSupervisor.ts";
 import { makePealWorkersLive } from "../src/workers/WorkerSupervisor.ts";
 
@@ -71,6 +72,7 @@ const ALL_WORKERS = [
   "erasure",
   "user-cleanup",
   "media-deletion",
+  "withdrawal-email",
 ] as const;
 
 type WorkerId = (typeof ALL_WORKERS)[number];
@@ -88,6 +90,7 @@ const CANARY_WORKERS = [
   "token-health",
   "metrics-sync",
   "media-deletion",
+  "withdrawal-email",
 ] as const;
 
 const TARGET_WORKERS = ["post-dispatch", "webhook-delivery", "erasure", "user-cleanup"] as const;
@@ -104,6 +107,7 @@ const WORKER_INTERVALS: WorkerIntervals = {
   postDispatchInterval: Duration.millis(INTERVAL_MS),
   tokenHealthInterval: Duration.millis(INTERVAL_MS),
   webhookDeliveryInterval: Duration.millis(INTERVAL_MS),
+  withdrawalEmailInterval: Duration.millis(INTERVAL_MS),
 };
 
 type Act =
@@ -307,6 +311,7 @@ const WORKER_BY_JOB_KIND: Readonly<Record<ScheduledJobKind, WorkerId>> = {
   publishPost: "post-dispatch",
   userCleanup: "user-cleanup",
   webhookDelivery: "webhook-delivery",
+  withdrawalEmailRetry: "withdrawal-email",
 };
 
 const workerForJobKind = (kind: ScheduledJobKind): WorkerId => WORKER_BY_JOB_KIND[kind];
@@ -320,6 +325,7 @@ const makeWorkerRecord = <T>(getValue: (worker: WorkerId) => T): Record<WorkerId
   "token-health": getValue("token-health"),
   "user-cleanup": getValue("user-cleanup"),
   "webhook-delivery": getValue("webhook-delivery"),
+  "withdrawal-email": getValue("withdrawal-email"),
 });
 
 const totalStartedTicks = (app: SupervisorApp): number => {
@@ -585,6 +591,11 @@ const makePlantedBugWorkersLive = (intervals: WorkerIntervals) =>
         "media-deletion",
         intervals.mediaDeletionInterval ?? "15 seconds",
         runMediaDeletionOnce(),
+      );
+      yield* spawnPlantedBugLoop(
+        "withdrawal-email",
+        intervals.withdrawalEmailInterval ?? "60 seconds",
+        runWithdrawalEmailRetryOnce(),
       );
     }),
   );

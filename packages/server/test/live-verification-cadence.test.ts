@@ -183,6 +183,7 @@ const startLiveVerificationSupervisor = <A>(
         scheduledJobPruneInterval: "100 hours",
         tokenHealthInterval: "100 hours",
         webhookDeliveryInterval: "100 hours",
+        withdrawalEmailInterval: "100 hours",
       }).pipe(Layer.provide(sharedLayer)),
     ).pipe(Effect.provideService(Metric.MetricRegistry, metricRegistry));
 
