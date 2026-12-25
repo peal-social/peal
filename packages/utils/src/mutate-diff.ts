@@ -1264,7 +1264,7 @@ export const runMutants = async (
           runCmd
         );
 
-        started.catch(() => {});
+        started.catch(() => 0);
         fastBaselines.set(key, started);
 
         return await started;
@@ -1289,7 +1289,7 @@ export const runMutants = async (
           runCmd
         );
 
-        started.catch(() => {});
+        started.catch(() => 0);
         fullBaselines.set(plan.packageDir, started);
 
         return await started;
