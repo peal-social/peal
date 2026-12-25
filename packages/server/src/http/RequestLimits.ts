@@ -17,6 +17,7 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { RequestAuthMemo } from "../auth/AuthContext.ts";
+import { compressAnswer, mayCompress } from "./AnswerCompression.ts";
 import type { LimitedPath } from "./GuardedPaths.ts";
 import { readBoundedRequestBytes } from "./HttpHelpers.ts";
 import type { RequestCaller } from "./RequestCallers.ts";
@@ -462,6 +463,7 @@ export const AdmittedRequest = Context.Reference<LimitedRequestState | null>(
 );
 
 const METHODS_WITH_BODY = new Set(["DELETE", "PATCH", "POST", "PUT"]);
+const EMPTY_BYTES = new Uint8Array(0);
 
 /** `request` with a body that has arrived. */
 const withBody = (
@@ -525,17 +527,65 @@ export const makeRequestLimiter = Effect.gen(function* () {
       );
     });
 
+  const compressCollected = (
+    caller: RequestCaller,
+    response: HttpServerResponse.HttpServerResponse,
+    rawAnswer: Held,
+    compression: { readonly acceptEncoding: string | undefined; readonly enabled: boolean },
+  ): Effect.Effect<{
+    readonly answer: Held;
+    readonly response: HttpServerResponse.HttpServerResponse;
+  }> => {
+    if (!compression.enabled) {
+      return Effect.succeed({ answer: rawAnswer, response });
+    }
+
+    return compressAnswer(response, compression.acceptEncoding, rawAnswer.parts).pipe(
+      Effect.map((compressed) => {
+        if (compressed.body._tag !== "Uint8Array") {
+          return { answer: rawAnswer, response: compressed };
+        }
+
+        const compressedBytes = compressed.body.body;
+        const saved = rawAnswer.byteLength - compressedBytes.byteLength;
+        if (saved > 0) {
+          usage.give(caller, "bytes", saved);
+        }
+
+        return { answer: held([compressedBytes]), response: compressed };
+      }),
+    );
+  };
+
+  const singleBodyBytes = (parts: readonly Uint8Array[]): Uint8Array =>
+    parts.length === 1 && parts[0] !== undefined ? parts[0] : Bytes.concat(parts);
+
+  const responseContentType = (
+    response: HttpServerResponse.HttpServerResponse,
+  ): string | undefined => {
+    const bodyType =
+      response.body._tag === "Empty" || response.body._tag === "FormData"
+        ? undefined
+        : response.body.contentType;
+
+    return response.headers["content-type"] ?? bodyType;
+  };
+
   const sendWhole = (
     caller: RequestCaller,
     response: HttpServerResponse.HttpServerResponse,
+    compression: { readonly acceptEncoding: string | undefined; readonly enabled: boolean },
   ): App<never, never> =>
     Effect.gen(function* () {
       const { body } = response;
-      if (
-        body._tag !== "Stream" &&
-        (body._tag !== "Uint8Array" || body.contentLength <= PIECE_BYTES)
-      ) {
+      if (body._tag !== "Stream" && body._tag !== "Uint8Array") {
         return response;
+      }
+
+      if (body._tag === "Uint8Array" && body.contentLength <= PIECE_BYTES) {
+        return compression.enabled
+          ? yield* compressAnswer(response, compression.acceptEncoding)
+          : response;
       }
 
       const collected = yield* takeWhole(
@@ -554,14 +604,15 @@ export const makeRequestLimiter = Effect.gen(function* () {
       }
 
       // Nothing below may keep `response` or the answer itself: it can take minutes to be read.
-      const answer = collected.value;
-      const { byteLength } = answer;
+      const prepared = yield* compressCollected(caller, response, collected.value, compression);
+      const { byteLength } = prepared.answer;
+      const contentType = responseContentType(prepared.response);
       if (byteLength <= PIECE_BYTES) {
         usage.give(caller, "bytes", byteLength);
 
         return HttpServerResponse.setBody(
-          response,
-          HttpBody.uint8Array(Bytes.concat(answer.parts), body.contentType),
+          prepared.response,
+          HttpBody.uint8Array(singleBodyBytes(prepared.answer.parts), contentType),
         );
       }
 
@@ -570,13 +621,13 @@ export const makeRequestLimiter = Effect.gen(function* () {
         limits,
         onEnd: doNothing,
         scope,
-        source: { _tag: "Whole", answer },
+        source: { _tag: "Whole", answer: prepared.answer },
         usage,
       });
 
       return HttpServerResponse.setBody(
-        response,
-        HttpBody.stream(pieces, body.contentType, byteLength),
+        prepared.response,
+        HttpBody.stream(pieces, contentType, byteLength),
       );
     }).pipe(Effect.uninterruptible);
 
@@ -654,6 +705,8 @@ export const makeRequestLimiter = Effect.gen(function* () {
   const answerInTurn = <E, R>(
     { caller, path }: LimitedRequestState,
     calls: number,
+    request: HttpServerRequest.HttpServerRequest,
+    body: Uint8Array,
     app: App<E, R>,
   ): App<E, R> => {
     const authorized = askingAnew(app);
@@ -661,13 +714,18 @@ export const makeRequestLimiter = Effect.gen(function* () {
       return authorized;
     }
 
+    const compression = {
+      acceptEncoding: request.headers["accept-encoding"],
+      enabled: mayCompress(path, request, body),
+    };
+
     return holding(
       caller,
       "calls",
       calls,
       path === "live"
         ? openLiveRead(caller, authorized)
-        : authorized.pipe(Effect.flatMap((response) => sendWhole(caller, response))),
+        : authorized.pipe(Effect.flatMap((response) => sendWhole(caller, response, compression))),
       usage.takeCalls(caller, calls),
     );
   };
@@ -701,7 +759,7 @@ export const makeRequestLimiter = Effect.gen(function* () {
       Effect.matchEffect({
         onFailure: Effect.succeed,
         onSuccess: (body) =>
-          answerInTurn(admitted, callsIn(admitted.path, body), app).pipe(
+          answerInTurn(admitted, callsIn(admitted.path, body), request, body, app).pipe(
             Effect.provideService(HttpServerRequest.HttpServerRequest, withBody(request, body)),
           ),
       }),
@@ -737,7 +795,7 @@ export const makeRequestLimiter = Effect.gen(function* () {
 
         return yield* METHODS_WITH_BODY.has(request.method)
           ? receive(admitted, request, maxBodyBytes, app)
-          : answerInTurn(admitted, 1, app);
+          : answerInTurn(admitted, 1, request, EMPTY_BYTES, app);
       }),
   };
 });

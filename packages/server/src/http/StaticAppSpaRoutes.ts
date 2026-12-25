@@ -6,49 +6,31 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import { ServerConfig } from "../config/ServerConfig.ts";
+import type { CachedAsset } from "./AnswerCompression.ts";
+import { acceptedCoding, makeCachedAsset } from "./AnswerCompression.ts";
+
+const CONTENT_TYPES: ReadonlyMap<string, string> = new Map([
+  [".css", "text/css; charset=utf-8"],
+  [".html", "text/html; charset=utf-8"],
+  [".ico", "image/x-icon"],
+  [".js", "application/javascript; charset=utf-8"],
+  [".json", "application/json; charset=utf-8"],
+  [".mjs", "application/javascript; charset=utf-8"],
+  [".png", "image/png"],
+  [".svg", "image/svg+xml"],
+  [".txt", "text/plain; charset=utf-8"],
+  [".webmanifest", "application/json; charset=utf-8"],
+  [".webp", "image/webp"],
+  [".woff2", "font/woff2"],
+]);
 
 const contentTypeForPath = (filePath: string): string => {
-  if (filePath.endsWith(".js") || filePath.endsWith(".mjs")) {
-    return "application/javascript; charset=utf-8";
+  const dot = filePath.lastIndexOf(".");
+  if (dot < 0) {
+    return "application/octet-stream";
   }
 
-  if (filePath.endsWith(".css")) {
-    return "text/css; charset=utf-8";
-  }
-
-  if (filePath.endsWith(".svg")) {
-    return "image/svg+xml";
-  }
-
-  if (filePath.endsWith(".png")) {
-    return "image/png";
-  }
-
-  if (filePath.endsWith(".webp")) {
-    return "image/webp";
-  }
-
-  if (filePath.endsWith(".ico")) {
-    return "image/x-icon";
-  }
-
-  if (filePath.endsWith(".woff2")) {
-    return "font/woff2";
-  }
-
-  if (filePath.endsWith(".json") || filePath.endsWith(".webmanifest")) {
-    return "application/json; charset=utf-8";
-  }
-
-  if (filePath.endsWith(".txt")) {
-    return "text/plain; charset=utf-8";
-  }
-
-  if (filePath.endsWith(".html")) {
-    return "text/html; charset=utf-8";
-  }
-
-  return "application/octet-stream";
+  return CONTENT_TYPES.get(filePath.slice(dot)) ?? "application/octet-stream";
 };
 
 const safeDecodePathname = (rawPathname: string): string => {
@@ -65,69 +47,16 @@ const hasFileExtension = (relativePath: string, pathApi: Path.Path): boolean => 
   return pathApi.extname(lastSegment).length > 1;
 };
 
-const parseQualityWeight = (rawValue: string): number | null => {
-  if (!/^\d+(?:\.\d+)?$/u.test(rawValue)) {
-    return null;
-  }
+const MAX_STATIC_ASSET_CACHE = 256;
 
-  const quality = Number(rawValue);
+const BROTLI_ONLY = ["br"] as const;
 
-  return quality <= 1 ? quality : null;
-};
-
-const directiveAcceptsBrotli = (directive: string): boolean => {
-  const [rawCoding, ...params] = directive.split(";");
-  if (rawCoding?.trim().toLowerCase() !== "br") {
-    return false;
-  }
-
-  let quality = 1;
-
-  for (const param of params) {
-    const eqIndex = param.indexOf("=");
-    if (eqIndex === -1 || param.slice(0, eqIndex).trim().toLowerCase() !== "q") {
-      continue;
-    }
-
-    const parsed = parseQualityWeight(param.slice(eqIndex + 1).trim());
-    if (parsed === null) {
-      return false;
-    }
-    quality = parsed;
-  }
-
-  return quality > 0;
-};
-
-const acceptsBrotli = (acceptEncoding: string | undefined): boolean =>
-  acceptEncoding !== undefined && acceptEncoding.split(",").some(directiveAcceptsBrotli);
-
-const buildAssetResponse = (
-  bytes: Uint8Array,
-  contentType: string,
-  cacheControl: string,
-  encoding: "br" | "identity",
-): HttpServerResponse.HttpServerResponse => {
-  let response = HttpServerResponse.uint8Array(bytes, {
-    contentType,
-  }).pipe(
-    HttpServerResponse.setHeader("cache-control", cacheControl),
-    HttpServerResponse.setHeader("vary", "Accept-Encoding"),
-    HttpServerResponse.setHeader("x-content-type-options", "nosniff"),
-    HttpServerResponse.setHeader("referrer-policy", "strict-origin-when-cross-origin"),
-  );
-
-  if (encoding === "br") {
-    response = HttpServerResponse.setHeader(response, "content-encoding", "br");
-  }
-
-  if (contentType.startsWith("text/html")) {
-    response = HttpServerResponse.setHeader(response, "x-frame-options", "DENY");
-  }
-
-  return response;
-};
-
+/**
+ * Serves the built SPA (`PEAL_APP_DIST_DIR`) with:
+ * - Uncached 404 responses for missing `/assets/*` files with extensions (never caching misses).
+ * - Prebuilt `.br` sidecars seeded directly onto cached assets (zero in-process level-11 CPU).
+ * - Lazily cached `zstd`/`br`/`gzip` variants and `ETag` / `If-None-Match` (`304 Not Modified`).
+ */
 export const StaticAppSpaRoutes = HttpRouter.use(
   Effect.fn(function* (router) {
     const config = yield* ServerConfig;
@@ -146,27 +75,29 @@ export const StaticAppSpaRoutes = HttpRouter.use(
       return;
     }
 
-    const indexHtml = yield* fs.readFileString(indexPath).pipe(Effect.orElseSucceed(() => ""));
-    const indexResponse = HttpServerResponse.html(indexHtml).pipe(
-      HttpServerResponse.setHeader("cache-control", "no-cache"),
-      HttpServerResponse.setHeader("vary", "Accept-Encoding"),
-      HttpServerResponse.setHeader("x-content-type-options", "nosniff"),
-      HttpServerResponse.setHeader("x-frame-options", "DENY"),
-      HttpServerResponse.setHeader("referrer-policy", "strict-origin-when-cross-origin"),
-    );
+    const readExistingFile = (filePath: string): Effect.Effect<Uint8Array | null> =>
+      Effect.gen(function* () {
+        const exists = yield* fs.exists(filePath).pipe(Effect.orElseSucceed(() => false));
+        if (!exists) {
+          return null;
+        }
 
-    const indexBrPath = `${indexPath}.br`;
-    const hasIndexBr = yield* fs.exists(indexBrPath).pipe(Effect.orElseSucceed(() => false));
-    const indexBrBytes = hasIndexBr
-      ? yield* fs.readFile(indexBrPath).pipe(Effect.orElseSucceed(() => null))
-      : null;
-    const indexBrResponse =
-      indexBrBytes === null
-        ? null
-        : buildAssetResponse(indexBrBytes, "text/html; charset=utf-8", "no-cache", "br");
+        return yield* fs.readFile(filePath).pipe(Effect.orElseSucceed(() => null));
+      });
 
-    const getIndexResponse = (useBrotli: boolean): HttpServerResponse.HttpServerResponse =>
-      useBrotli && indexBrResponse !== null ? indexBrResponse : indexResponse;
+    const indexBytes =
+      (yield* fs.readFile(indexPath).pipe(Effect.orElseSucceed(() => null))) ?? new Uint8Array(0);
+    const indexBrBytes = yield* readExistingFile(`${indexPath}.br`);
+    const indexAsset = makeCachedAsset(indexBytes, {
+      contentType: "text/html; charset=utf-8",
+      headers: {
+        "cache-control": "no-cache",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+      },
+      ...(indexBrBytes !== null ? { precompressed: { br: indexBrBytes } } : {}),
+    });
 
     const missingAssetResponse = HttpServerResponse.empty({ status: 404 }).pipe(
       HttpServerResponse.setHeader("cache-control", "no-store"),
@@ -174,19 +105,17 @@ export const StaticAppSpaRoutes = HttpRouter.use(
       HttpServerResponse.setHeader("referrer-policy", "strict-origin-when-cross-origin"),
     );
 
-    const staticAssetCache = new Map<string, HttpServerResponse.HttpServerResponse>();
-    const MAX_STATIC_ASSET_CACHE = 256;
+    // Never store misses in staticAssetCache: 256+ probes for non-existent paths would fill the
+    // cache and evict or block real assets from caching until restart.
+    const staticAssetCache = new Map<string, CachedAsset>();
 
-    const loadCachedAsset = (
-      cacheKey: string,
-      filePath: string,
-      contentType: string,
-      cacheControl: string,
-      encoding: "br" | "identity",
+    const loadDiskAsset = (
+      cleanRelative: string,
+      candidate: string,
       isInsideDist: boolean,
-    ) =>
+    ): Effect.Effect<CachedAsset | null> =>
       Effect.gen(function* () {
-        const cached = staticAssetCache.get(cacheKey);
+        const cached = staticAssetCache.get(cleanRelative);
         if (cached !== undefined) {
           return cached;
         }
@@ -195,22 +124,54 @@ export const StaticAppSpaRoutes = HttpRouter.use(
           return null;
         }
 
-        const exists = yield* fs.exists(filePath).pipe(Effect.orElseSucceed(() => false));
-        if (!exists) {
-          return null;
-        }
-
-        const bytes = yield* fs.readFile(filePath).pipe(Effect.orElseSucceed(() => null));
+        const bytes = yield* readExistingFile(candidate);
         if (bytes === null) {
           return null;
         }
 
-        const response = buildAssetResponse(bytes, contentType, cacheControl, encoding);
+        const cacheControl = cleanRelative.startsWith("assets/")
+          ? "public, max-age=31536000, immutable"
+          : "public, max-age=3600";
+        const contentType = contentTypeForPath(candidate);
+        const asset = makeCachedAsset(bytes, {
+          contentType,
+          headers: {
+            "cache-control": cacheControl,
+            "referrer-policy": "strict-origin-when-cross-origin",
+            "x-content-type-options": "nosniff",
+            ...(contentType.startsWith("text/html") ? { "x-frame-options": "DENY" } : {}),
+          },
+        });
+
         if (staticAssetCache.size < MAX_STATIC_ASSET_CACHE) {
-          staticAssetCache.set(cacheKey, response);
+          staticAssetCache.set(cleanRelative, asset);
         }
 
-        return response;
+        return asset;
+      });
+
+    const maybeSeedBrotliSidecar = (
+      asset: CachedAsset,
+      cleanRelative: string,
+      candidate: string,
+      isInsideDist: boolean,
+      request: HttpServerRequest.HttpServerRequest,
+    ): Effect.Effect<void> =>
+      Effect.gen(function* () {
+        if (
+          !isInsideDist ||
+          cleanRelative.endsWith(".br") ||
+          asset.hasPrecompressed("br") ||
+          acceptedCoding(request.headers["accept-encoding"], BROTLI_ONLY) !== "br"
+        ) {
+          return;
+        }
+
+        // Do not cache missing .br sidecars; seed only when the prebuilt sidecar exists on disk.
+        const brBytes = yield* readExistingFile(`${candidate}.br`);
+        if (brBytes !== null) {
+          asset.seedPrecompressed("br", brBytes);
+        }
       });
 
     const serveAsset = (
@@ -220,52 +181,26 @@ export const StaticAppSpaRoutes = HttpRouter.use(
     ) =>
       Effect.gen(function* () {
         const cleanRelative = safeDecodePathname(pathname).replace(/^\/+/u, "");
-        const useBrotli = acceptsBrotli(request.headers["accept-encoding"]);
 
         if (cleanRelative === "" || cleanRelative === "index.html") {
-          return getIndexResponse(useBrotli);
+          return yield* indexAsset.respond(request);
         }
 
         const candidate = pathApi.resolve(distRoot, cleanRelative);
         const isInsideDist = candidate.startsWith(`${distRoot}${pathApi.sep}`);
-        const contentType = contentTypeForPath(candidate);
-        const cacheControl = cleanRelative.startsWith("assets/")
-          ? "public, max-age=31536000, immutable"
-          : "public, max-age=3600";
+        const asset = yield* loadDiskAsset(cleanRelative, candidate, isInsideDist);
 
-        if (useBrotli && !cleanRelative.endsWith(".br")) {
-          const brResponse = yield* loadCachedAsset(
-            `br:${cleanRelative}`,
-            `${candidate}.br`,
-            contentType,
-            cacheControl,
-            "br",
-            isInsideDist,
-          );
-          if (brResponse !== null) {
-            return brResponse;
-          }
+        if (asset !== null) {
+          yield* maybeSeedBrotliSidecar(asset, cleanRelative, candidate, isInsideDist, request);
+
+          return yield* asset.respond(request);
         }
 
-        const identityResponse = yield* loadCachedAsset(
-          `identity:${cleanRelative}`,
-          candidate,
-          contentType,
-          cacheControl,
-          "identity",
-          isInsideDist,
-        );
-        if (identityResponse !== null) {
-          return identityResponse;
-        }
-
-        // Do not cache misses: 256+ requests for non-existent paths would fill staticAssetCache
-        // and force real files to be read from disk on every request until restart.
         if (notFoundWhenMissingExtension && hasFileExtension(cleanRelative, pathApi)) {
           return missingAssetResponse;
         }
 
-        return getIndexResponse(useBrotli);
+        return yield* indexAsset.respond(request);
       });
 
     const serveIndex = (request: HttpServerRequest.HttpServerRequest) =>

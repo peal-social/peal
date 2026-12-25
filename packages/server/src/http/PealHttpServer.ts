@@ -50,6 +50,8 @@ import {
 import { PublicHttp } from "../outbound/PublicHttp.ts";
 import { handleHealthCheck, handleReadinessCheck } from "../runtime/PealRuntime.ts";
 import { stripTrailingSlashes } from "../shared/ServerHelpers.ts";
+import type { CachedAsset } from "./AnswerCompression.ts";
+import { makeCachedAsset } from "./AnswerCompression.ts";
 import { BillingRoutes } from "./BillingRoutes.ts";
 import type { DomainSyncError, DomainSyncErrorSlot } from "./DomainSync.ts";
 import {
@@ -407,31 +409,36 @@ const ReadyRoute = HttpRouter.use(
   }),
 );
 
-let cachedOpenApiResponse: HttpServerResponse.HttpServerResponse | undefined;
+let cachedOpenApiAsset: CachedAsset | undefined;
 
-const getCachedOpenApiResponse = (): HttpServerResponse.HttpServerResponse => {
-  if (cachedOpenApiResponse === undefined) {
-    cachedOpenApiResponse = HttpServerResponse.jsonUnsafe(buildPealOpenApiDocument()).pipe(
-      HttpServerResponse.setHeader("cache-control", "public, max-age=300"),
-    );
-  }
+const getCachedOpenApiAsset = (): CachedAsset => {
+  cachedOpenApiAsset ??= makeCachedAsset(
+    new TextEncoder().encode(JSON.stringify(buildPealOpenApiDocument())),
+    {
+      contentType: "application/json",
+      headers: { "cache-control": "public, max-age=300" },
+    },
+  );
 
-  return cachedOpenApiResponse;
+  return cachedOpenApiAsset;
 };
 
-const OpenApiRoute = HttpRouter.add("GET", "/openapi.json", () =>
-  Effect.succeed(getCachedOpenApiResponse()),
+const OpenApiRoute = HttpRouter.add("GET", "/openapi.json", (request) =>
+  getCachedOpenApiAsset().respond(request),
 );
 
 const LlmsTxtRoute = HttpRouter.use(
   Effect.fn(function* (router) {
     const config = yield* ServerConfig;
-    const response = HttpServerResponse.text(buildLlmsTxt(config.apiUrl, config.appUrl), {
-      contentType: "text/plain; charset=utf-8",
-      status: 200,
-    }).pipe(HttpServerResponse.setHeader("cache-control", "public, max-age=3600"));
+    const asset = makeCachedAsset(
+      new TextEncoder().encode(buildLlmsTxt(config.apiUrl, config.appUrl)),
+      {
+        contentType: "text/plain; charset=utf-8",
+        headers: { "cache-control": "public, max-age=3600" },
+      },
+    );
 
-    yield* router.add("GET", "/llms.txt", () => Effect.succeed(response));
+    yield* router.add("GET", "/llms.txt", (request) => asset.respond(request));
   }),
 );
 
