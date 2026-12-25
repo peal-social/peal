@@ -7,6 +7,7 @@ import { Schema } from "effect";
 import { REPO_ROOT } from "../src/lib/repo.ts";
 import {
   computeVerifyPlan,
+  computeVerifyStampKey,
   expandAffectedPackages,
   LIVE_POSTGRES_TEST_FILES,
   loadWorkspaceGraph,
@@ -234,5 +235,32 @@ describe("bun run verify planner (packages/utils/src/verify.ts)", () => {
         reason.includes("PEAL_TEST_POSTGRES_URL")
       )
     ).toBe(true);
+  });
+
+  it("changes the clean-tree verify cache key when tree, base, flags, or env change", () => {
+    const base = {
+      baseSha: "1111111",
+      fullSweep: false,
+      hasBrowser: false,
+      hasDocker: false,
+      hasPostgresUrl: false,
+      headTreeSha: "aaaaaaa",
+      skipMutate: false,
+      stepIds: ["check", "typecheck", "unit"] as const,
+    };
+
+    const key = computeVerifyStampKey(base);
+
+    expect(computeVerifyStampKey({ ...base })).toBe(key);
+    expect(computeVerifyStampKey({ ...base, headTreeSha: "bbbbbbb" })).not.toBe(
+      key
+    );
+    expect(computeVerifyStampKey({ ...base, baseSha: "2222222" })).not.toBe(
+      key
+    );
+    expect(computeVerifyStampKey({ ...base, skipMutate: true })).not.toBe(key);
+    expect(computeVerifyStampKey({ ...base, hasPostgresUrl: true })).not.toBe(
+      key
+    );
   });
 });

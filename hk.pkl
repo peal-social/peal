@@ -16,6 +16,7 @@ hooks {
         // One run for every file: Oxlint parallelizes inside, and each batch
         // would load the TypeScript program again.
         batch = false
+        glob = List("**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts", "**/*.js", "**/*.jsx", "**/*.mjs", "**/*.cjs")
         check = "./node_modules/.bin/effect-tsgo --tsrs-lint oxlint --deny-warnings --no-error-on-unmatched-pattern {{files}}"
         fix = "./node_modules/.bin/effect-tsgo --tsrs-lint oxlint --deny-warnings --no-error-on-unmatched-pattern --fix {{files}}"
         stage = "**/*"

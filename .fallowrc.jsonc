@@ -19,7 +19,7 @@
   // Provided transitively by `oxlint` for custom JS lint plugins in `packages/oxlint/`.
   "ignoreDependencies": ["@oxlint/plugins"],
   // System PostgreSQL 18 client binary used by backup/restore E2E tests and the backup sidecar.
-  "ignoreBinaries": ["pg_restore"],
+  "ignoreBinaries": ["pg_restore", "vm_stat"],
   // `export interface Props` is idiomatic Astro component typing across `.astro` files.
   "ignoreExports": [
     {

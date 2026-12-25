@@ -36,7 +36,7 @@
     "fallow:audit": "fallow audit",
     "check": "bun packages/utils/src/patch-typescript.ts --strict && bun --cwd packages/site astro sync && bun run fmt:check && bun run lint && bun run fallow:dead-code",
     "fix": "bun run fmt && effect-tsgo --tsrs-lint oxlint --fix",
-    "typecheck": "bun packages/utils/src/patch-typescript.ts --strict && bun --cwd packages/site astro sync && tsrs --noEmit --fast -p . && vp run --cache -F './packages/*' typecheck",
+    "typecheck": "bun packages/utils/src/patch-typescript.ts --strict && tsrs --noEmit --fast -p . && vp run --cache -F './packages/*' typecheck",
     "test:unit": "bun test ./packages/utils/test/ && vp run --no-cache -F './packages/*' test",
     "test:prove": "vp run --cache -F @peal/domain test:prove",
     "test": "bun run test:unit && bun run test:prove",
