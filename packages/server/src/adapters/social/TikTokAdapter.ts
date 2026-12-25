@@ -619,7 +619,7 @@ export const makeTikTokAdapter = (
 
     const tiktokOptions =
       input.targetOptions.platform === "tiktok" ? input.targetOptions : undefined;
-    yield* requireValidOptions(input.targetOptions);
+    yield* requireValidOptions(input);
 
     const mode = tiktokOptions?.deliveryMode === "draftInbox" ? "draftInbox" : "direct";
     const privacyLevel = tiktokOptions?.privacyLevel;

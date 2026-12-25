@@ -47,6 +47,7 @@ import {
   WorkspaceId,
 } from "@peal/shared/Ids";
 import type { SocialPlatform } from "@peal/shared/Platforms";
+import type { PostShape } from "@peal/shared/PostText";
 import {
   hasXLink,
   postFormatOf,
@@ -903,8 +904,7 @@ const targetIssues = (
   { options, platform, targetId }: ValidatedTarget,
   context: {
     readonly duplicateXTargetIds: ReadonlySet<string>;
-    /** The files of the first part, when the caller described them. */
-    readonly mediaTypes: readonly string[] | undefined;
+    readonly post: PostShape;
     readonly unsentByPlatform: UnsentTargetOptions;
     readonly xTargetsUnavailable: boolean;
   },
@@ -927,7 +927,7 @@ const targetIssues = (
         },
       ]
     : []),
-  ...validateTargetOptions(options, context.mediaTypes),
+  ...validateTargetOptions(options, context.post),
   ...unsentOptionsIn(options, context.unsentByPlatform).map(({ message }) => ({
     code: "OPTION_NOT_SENT",
     message,
@@ -958,7 +958,10 @@ const collectPostValidation = Effect.fn(function* (
   const issues: PostValidationDiagnostic<SocialPlatform>[] = [];
   const warnings: PostValidationDiagnostic<SocialPlatform>[] = [];
   const validatedParts = new Map<string, readonly ValidatedPart[]>();
-  const mediaTypes = payload.parts[0]?.media?.map(({ contentType }) => contentType);
+  const post: PostShape = {
+    mediaTypes: payload.parts[0]?.media?.map(({ contentType }) => contentType),
+    partCount: payload.parts.length,
+  };
 
   const xTextKey = payload.parts.map((part) => part.text.trim()).join("\n");
   const xTargetIds = payload.targets
@@ -984,7 +987,7 @@ const collectPostValidation = Effect.fn(function* (
       0,
       targetIssues(target, {
         duplicateXTargetIds,
-        mediaTypes,
+        post,
         unsentByPlatform,
         xTargetsUnavailable,
       }),

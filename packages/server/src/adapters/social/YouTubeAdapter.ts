@@ -266,7 +266,7 @@ export const makeYouTubeAdapter = (httpClient: HttpClient.HttpClient): SocialPla
   platform: "youtube",
 
   publish: Effect.fn(function* (input) {
-    yield* requireValidOptions(input.targetOptions);
+    yield* requireValidOptions(input);
     const firstVideo = input.media.find((item) => item.mimeType.startsWith("video/"));
     if (firstVideo === undefined) {
       return yield* new SocialAdapterError({

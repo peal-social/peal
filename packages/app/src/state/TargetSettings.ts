@@ -247,7 +247,7 @@ export const savedOptionIssues = (
           settings,
           usedFallbackConnection: false,
         }),
-        post.mediaTypes,
+        post,
       ),
     );
 

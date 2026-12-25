@@ -169,7 +169,7 @@ export const makeXAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformA
       });
     }
 
-    yield* requireValidOptions(input.targetOptions);
+    yield* requireValidOptions(input);
     const { conversation, disclosures } = xPostFields(input.targetOptions);
 
     const creds = XCredentials.fromBearerToken({

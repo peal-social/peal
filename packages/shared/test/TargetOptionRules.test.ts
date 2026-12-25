@@ -1,5 +1,10 @@
 import { describe, expect, it } from "bun:test";
-import { platformRules, validateTargetOptions, youTubeRecordingTime } from "../src/PostText.ts";
+import {
+  platformRules,
+  threadsTopicTag,
+  validateTargetOptions,
+  youTubeRecordingTime,
+} from "../src/PostText.ts";
 
 const codesOf = (...input: Parameters<typeof validateTargetOptions>) =>
   validateTargetOptions(...input).map(({ code }) => code);
@@ -36,13 +41,15 @@ describe("settings a network can't take together", () => {
   it("keeps Instagram's Reel options to a feed post with one video", () => {
     const code = "instagram_option_needs_reel";
     const options = { platform: "instagram", trialReel: "manual" } as const;
-    expect(codesOf(options, ["video/mp4"])).toEqual([]);
+    expect(codesOf(options, { mediaTypes: ["video/mp4"] })).toEqual([]);
     expect(codesOf(options)).toEqual([]);
-    expect(codesOf(options, [])).toEqual([code]);
-    expect(codesOf(options, ["image/jpeg"])).toEqual([code]);
-    expect(codesOf(options, ["video/mp4", "video/mp4"])).toEqual([code]);
-    expect(codesOf({ ...options, format: "story" }, ["video/mp4"])).toEqual([code]);
-    expect(codesOf({ platform: "instagram", shareToFeed: true }, ["image/jpeg"])).toEqual([]);
+    expect(codesOf(options, { mediaTypes: [] })).toEqual([code]);
+    expect(codesOf(options, { mediaTypes: ["image/jpeg"] })).toEqual([code]);
+    expect(codesOf(options, { mediaTypes: ["video/mp4", "video/mp4"] })).toEqual([code]);
+    expect(codesOf({ ...options, format: "story" }, { mediaTypes: ["video/mp4"] })).toEqual([code]);
+    expect(
+      codesOf({ platform: "instagram", shareToFeed: true }, { mediaTypes: ["image/jpeg"] }),
+    ).toEqual([]);
   });
 
   it("refuses collaborators on an Instagram story, and an audio name that is too long", () => {
@@ -50,12 +57,56 @@ describe("settings a network can't take together", () => {
     expect(codesOf({ collaborators, format: "story", platform: "instagram" })).toEqual([
       "instagram_story_has_no_collaborators",
     ]);
-    expect(codesOf({ collaborators, platform: "instagram" }, ["image/jpeg"])).toEqual([]);
+    expect(
+      codesOf({ collaborators, platform: "instagram" }, { mediaTypes: ["image/jpeg"] }),
+    ).toEqual([]);
     expect(codesOf({ collaborators: [], format: "story", platform: "instagram" })).toEqual([]);
     expect(codesOf({ audioName: "a".repeat(100), platform: "instagram" })).toEqual([]);
     expect(codesOf({ audioName: "a".repeat(101), platform: "instagram" })).toEqual([
       "instagram_audio_name_too_long",
     ]);
+  });
+
+  it("keeps a Threads ghost post to one plain text post", () => {
+    const code = "threads_ghost_post_is_text_only";
+    const ghost = { isGhostPost: true, platform: "threads" } as const;
+    expect(codesOf(ghost)).toEqual([]);
+    expect(codesOf(ghost, { mediaTypes: [], partCount: 1 })).toEqual([]);
+    expect(codesOf(ghost, { mediaTypes: ["image/png"] })).toEqual([code]);
+    expect(codesOf(ghost, { partCount: 2 })).toEqual([code]);
+    expect(codesOf({ ...ghost, replyControl: "followers_only" })).toEqual([code]);
+    expect(codesOf({ ...ghost, isSpoilerMedia: false, replyControl: "everyone" })).toEqual([]);
+    expect(codesOf({ ...ghost, isGhostPost: false }, { partCount: 2 })).toEqual([]);
+  });
+
+  it("takes a Threads spoiler with media only, and a link card without", () => {
+    const spoiler = { isSpoilerMedia: true, platform: "threads" } as const;
+    expect(codesOf(spoiler)).toEqual([]);
+    expect(codesOf(spoiler, { mediaTypes: ["image/png"] })).toEqual([]);
+    expect(codesOf(spoiler, { mediaTypes: [] })).toEqual(["threads_spoiler_needs_media"]);
+    expect(codesOf({ ...spoiler, isSpoilerMedia: false }, { mediaTypes: [] })).toEqual([]);
+
+    const link = { linkAttachment: "https://example.com/menu", platform: "threads" } as const;
+    expect(codesOf(link)).toEqual([]);
+    expect(codesOf(link, { mediaTypes: [] })).toEqual([]);
+    expect(codesOf(link, { mediaTypes: ["image/png"] })).toEqual([
+      "threads_link_attachment_needs_text_only",
+    ]);
+    const invalid = ["threads_link_attachment_invalid"];
+    expect(codesOf({ ...link, linkAttachment: "ftp://example.com" })).toEqual(invalid);
+    expect(codesOf({ ...link, linkAttachment: "https://" })).toEqual(invalid);
+    const atLimit = `https://example.com/${"a".repeat(2028)}`;
+    expect(codesOf({ ...link, linkAttachment: atLimit })).toEqual([]);
+    expect(codesOf({ ...link, linkAttachment: `${atLimit}a` })).toEqual(invalid);
+  });
+
+  it("checks a Threads topic without the # in front of it", () => {
+    const topic = (topicTag: string) => codesOf({ platform: "threads", topicTag });
+    expect(threadsTopicTag(" #Winter menu")).toBe("Winter menu");
+    expect(topic(`#${"a".repeat(50)}`)).toEqual([]);
+    for (const topicTag of ["", "#", "a".repeat(51), "v1.0", "food & drink"]) {
+      expect(topic(topicTag)).toEqual(["threads_topic_tag_invalid"]);
+    }
   });
 
   it("takes the number of an X community, not its address", () => {

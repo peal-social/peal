@@ -354,14 +354,8 @@ export const unsentTargetOptions: UnsentTargetOptions = {
   facebook: [],
   instagram: [],
   linkedin: ["linkDescription", "linkTitle", "linkUrl", "mentions"],
-  threads: [
-    "isGhostPost",
-    "isSpoilerMedia",
-    "linkAttachment",
-    "locationId",
-    "replyControl",
-    "topicTag",
-  ],
+  // Tagging a place, and finding its id, needs a permission Peal's app doesn't have.
+  threads: ["locationId"],
   tiktok: ["autoAddMusic", "photoCoverIndex", "photoTitle"],
   x: [],
   youtube: [],
