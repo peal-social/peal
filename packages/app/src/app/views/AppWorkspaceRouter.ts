@@ -14,7 +14,12 @@ import type { SampleWorkspace } from "../../state/WorkspaceData.ts";
 import { activeConnections } from "../../state/WorkspaceData.ts";
 import { isOverviewRoute } from "../AppHelpers.ts";
 import type { AppModel } from "../handlers/shared.ts";
-import { AppMessage, isLiveMutating, resolveActiveTikTokCreatorInfo } from "../handlers/shared.ts";
+import {
+  AppMessage,
+  isLiveMutating,
+  resolveActiveTikTokCreatorInfo,
+  threadsPlaceSearch,
+} from "../handlers/shared.ts";
 import { renderSettingsRoute } from "./AppSettingsRouter.ts";
 
 interface WorkspaceRenderContext {
@@ -172,6 +177,17 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
         isLiveMode: isLiveMutating(model),
         previewPlatform: model.composerPreviewPlatform,
         savedNotice: model.composerSavedNotice,
+        ...(model.oauthProviders?.social.threads.locationTaggingEnabled === true
+          ? {
+              threadsPlaces: {
+                chosen: model.composerDraft.threadsOptions,
+                onChoose: (options) => AppMessage.ChangedComposerThreadsOptions({ options }),
+                onQuery: (value) => AppMessage.ChangedThreadsPlaceQuery({ value }),
+                onSearch: AppMessage.SearchedThreadsPlaces(),
+                ...threadsPlaceSearch(model),
+              },
+            }
+          : {}),
         tiktokCreatorInfo: activeTikTok.creatorInfo,
         tiktokCreatorInfoError: activeTikTok.creatorInfoError,
         tiktokCreatorInfoStatus: activeTikTok.creatorInfoStatus,

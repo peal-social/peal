@@ -27,6 +27,7 @@ describe("Threads post options", () => {
       const { containers } = yield* publish(
         {
           linkAttachment: "https://example.com/menu",
+          locationId: "110843418940484",
           replyControl: "followers_only",
           topicTag: "#Coffee",
         },
@@ -36,6 +37,7 @@ describe("Threads post options", () => {
       expect(containers).toEqual([
         {
           link_attachment: "https://example.com/menu",
+          location_id: "110843418940484",
           media_type: "TEXT",
           reply_control: "followers_only",
           text: "Synthetic post",

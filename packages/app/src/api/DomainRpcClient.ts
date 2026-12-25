@@ -105,6 +105,7 @@ import {
 import type { LoadedSettings, TargetOptionsByKey } from "../state/TargetSettings.ts";
 import { targetOptionsToSave } from "../state/TargetSettings.ts";
 import type {
+  ComposerThreadsOptions,
   ComposerTikTokOptions,
   ComposerYouTubeOptions,
   ConnectionHealth,
@@ -556,14 +557,34 @@ const resolveYoutubeOptions = (
   return Object.keys(resolved).length > 0 ? resolved : undefined;
 };
 
+const resolveThreadsOptions = (
+  targets: NonNullable<DomainPostSummaryEntry["targets"]>,
+  existing: SamplePost | undefined,
+): ComposerThreadsOptions | undefined => {
+  const threadsTarget = targets.find((target) => target.platform === "threads");
+  if (threadsTarget === undefined) {
+    return existing?.threadsOptions;
+  }
+  const opts = threadsTarget.options;
+  if (opts?.platform !== "threads" || opts.locationId === undefined) {
+    return undefined;
+  }
+
+  return existing?.threadsOptions?.locationId === opts.locationId
+    ? existing.threadsOptions
+    : { locationId: opts.locationId };
+};
+
 const resolveOptionalPostPlatformOptions = (
   targets: NonNullable<DomainPostSummaryEntry["targets"]>,
   existing: SamplePost | undefined,
 ) => {
+  const threadsOptions = resolveThreadsOptions(targets, existing);
   const tiktokOptions = resolveTiktokOptions(targets, existing);
   const youtubeOptions = resolveYoutubeOptions(targets, existing);
 
   return {
+    ...(threadsOptions !== undefined ? { threadsOptions } : {}),
     ...(tiktokOptions !== undefined ? { tiktokOptions } : {}),
     ...(youtubeOptions !== undefined ? { youtubeOptions } : {}),
   };
@@ -1773,6 +1794,7 @@ const buildPostPartsAndTargets = (input: {
   readonly targetFirstComments?: readonly TargetFirstComment[] | undefined;
   readonly text: string;
   readonly threadFollowUp: string;
+  readonly threadsOptions?: ComposerThreadsOptions | undefined;
   readonly tiktokMode: "directPost" | "draftInbox";
   readonly tiktokOptions?: ComposerTikTokOptions | undefined;
   readonly title?: string | undefined;
@@ -1864,6 +1886,7 @@ export const savePostRpc = (input: {
   readonly targetFirstComments?: readonly TargetFirstComment[] | undefined;
   readonly text: string;
   readonly threadFollowUp: string;
+  readonly threadsOptions?: ComposerThreadsOptions | undefined;
   readonly tiktokMode: "directPost" | "draftInbox";
   readonly tiktokOptions?: ComposerTikTokOptions | undefined;
   readonly timeZone: string;

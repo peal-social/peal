@@ -3,6 +3,7 @@ title: Threads
 description: Publish text, images, video, and reply chains to Threads.
 sources:
   - packages/server/src/adapters/social/ThreadsAdapter.ts
+  - packages/server/src/adapters/social/ThreadsLocations.ts
   - packages/shared/src/TargetOptions.ts
 ---
 
@@ -38,8 +39,15 @@ Send several `parts` through the API and Peal posts them as a chain of replies. 
 | `isSpoilerMedia` | Hides all of the post's images and video until someone taps them                                                             |
 | `topicTag`       | Adds a topic, up to 50 characters, without periods or ampersands                                                             |
 | `linkAttachment` | Shows this web address as a link card. Only on a post without media                                                          |
+| `locationId`     | Tags a place, by its Threads id. Needs a server with places turned on, otherwise Peal refuses it                             |
 
 In a reply chain, the options apply to the first post.
+
+## Add a place
+
+When places are turned on, the composer shows **Place on Threads**. Type a name, press **Search**, and pick a result. Every Threads account of the post gets the same place. Accounts connected before places were turned on have to [reconnect](/docs/guides/connect-accounts) first, so that Threads can ask for the new permission.
+
+On your own server, set `THREADS_LOCATION_TAGGING_ENABLED=true` once Meta has given your app the `threads_location_tagging` permission.
 
 ## Good to know
 

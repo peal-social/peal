@@ -13,11 +13,13 @@ import {
   HydrateWorkspaceCommand,
   LoadTikTokCreatorInfoCommand,
   SavePostCommand,
+  SearchThreadsPlacesCommand,
 } from "../src/app/AppCommands.ts";
 import { AppNavigation, postToDraft, withEditedAltText } from "../src/app/AppHelpers.ts";
 import {
   isComposerContentDirty,
   resolveActiveTikTokCreatorInfo,
+  threadsPlaceSearch,
 } from "../src/app/handlers/shared.ts";
 import type { ComposerDraft } from "../src/features/composer/ComposerView.ts";
 import { ComposerView } from "../src/features/composer/ComposerView.ts";
@@ -44,6 +46,7 @@ const platformOf = (accountId: string): TargetOptions["platform"] => {
       ["fb_", "facebook"],
       ["ig_", "instagram"],
       ["li_", "linkedin"],
+      ["th_", "threads"],
       ["tt_", "tiktok"],
       ["x_", "x"],
       ["yt_", "youtube"],
@@ -292,6 +295,24 @@ describe("network settings of a saved post", () => {
       tt_1: { ...approved.tt_1, privacyLevel: "MUTUAL_FOLLOW_FRIENDS" },
       yt_1: { ...approved.yt_1, madeForKids: true, privacy: "unlisted" },
       yt_2: { ...approved.yt_2, madeForKids: true },
+    });
+  });
+
+  it("carry a place on Threads, and drop it when it is removed", async () => {
+    const settings = {
+      th_1: { locationId: "110", platform: "threads", topicTag: "Travel" },
+    } satisfies Settings;
+    const place = { locationId: "220", locationName: "Eiffel Tower" };
+
+    assert.deepStrictEqual(await savedOptions(settings, { text: "Edited" }), settings);
+    assert.deepStrictEqual(await savedOptions(settings, { threadsOptions: place }), {
+      th_1: { locationId: "220", platform: "threads", topicTag: "Travel" },
+    });
+    assert.deepStrictEqual(await savedOptions(settings, { threadsOptions: {} }), {
+      th_1: { platform: "threads", topicTag: "Travel" },
+    });
+    assert.deepStrictEqual(await savedOptions({ th_1: undefined }, { threadsOptions: place }), {
+      th_1: { locationId: "220", platform: "threads" },
     });
   });
 
@@ -609,6 +630,69 @@ describe("scheduling from the composer", () => {
     });
 
   const linkedIn = { li_1: approved.li_1 } satisfies Settings;
+
+  it.effect("finds a place on Threads and gives it to every account of the post", () =>
+    Effect.gen(function* () {
+      const { story } = yield* openApproved({
+        th_1: { platform: "threads", topicTag: "Travel" },
+        th_2: undefined,
+      });
+      const eiffelTower = { address: "Paris, FR", id: "220", name: "Eiffel Tower" };
+      const searchFor = (query: string) =>
+        SearchThreadsPlacesCommand.make({ query, socialAccountId: "th_1", workspaceId: "ws_live" });
+
+      story.send(AppMessage.SearchedThreadsPlaces());
+      assert.strictEqual(threadsPlaceSearch(story.model).status, "idle");
+      story.send(AppMessage.ChangedThreadsPlaceQuery({ value: " eiffel " }));
+      story.send(AppMessage.SearchedThreadsPlaces());
+      assert.strictEqual(threadsPlaceSearch(story.model).status, "loading");
+      story.resolve(searchFor("eiffel"), { error: "Reconnect it.", ok: false, status: 409 });
+      assert.deepInclude(threadsPlaceSearch(story.model), {
+        error: "Reconnect it.",
+        query: " eiffel ",
+        status: "error",
+      });
+
+      // An answer that comes after the text changed belongs to another search.
+      story.send(AppMessage.SearchedThreadsPlaces());
+      story.keepPending(SearchThreadsPlacesCommand);
+      story.send(AppMessage.ChangedThreadsPlaceQuery({ value: "eiffel tower" }));
+      story.resolve(searchFor("eiffel"), { data: { places: [eiffelTower] }, ok: true });
+      assert.deepInclude(threadsPlaceSearch(story.model), { places: [], status: "idle" });
+
+      story.send(AppMessage.SearchedThreadsPlaces());
+      story.resolve(searchFor("eiffel tower"), { data: { places: [eiffelTower] }, ok: true });
+      assert.deepInclude(threadsPlaceSearch(story.model), {
+        places: [eiffelTower],
+        status: "loaded",
+      });
+      const elsewhere = { ...story.model.composerDraft, editingPostId: "post_other" };
+      assert.deepInclude(threadsPlaceSearch({ ...story.model, composerDraft: elsewhere }), {
+        places: [],
+        query: "",
+      });
+
+      const place = { locationId: "220", locationName: "Eiffel Tower" };
+      story.send(AppMessage.ChangedComposerThreadsOptions({ options: place }));
+      assert.strictEqual(threadsPlaceSearch(story.model).query, "");
+      const { composerBaselineDraft, composerDraft } = story.model;
+      assert.isTrue(isComposerContentDirty(composerDraft, composerBaselineDraft));
+      const optionsFor = (accountId: string) =>
+        targetOptionsToSave({
+          accountId,
+          loaded: composerDraft.loadedSettings,
+          platform: "threads",
+          settings: composerDraft,
+          usedFallbackConnection: false,
+        });
+      assert.deepStrictEqual(optionsFor("th_1"), {
+        locationId: "220",
+        platform: "threads",
+        topicTag: "Travel",
+      });
+      assert.deepStrictEqual(optionsFor("th_2"), { locationId: "220", platform: "threads" });
+    }).pipe(Effect.scoped),
+  );
 
   it.effect("keeps the approval only while nothing but the time changed", () =>
     Effect.gen(function* () {

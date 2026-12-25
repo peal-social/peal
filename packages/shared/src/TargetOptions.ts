@@ -354,12 +354,20 @@ export const unsentTargetOptions: UnsentTargetOptions = {
   facebook: [],
   instagram: [],
   linkedin: [],
-  // Tagging a place, and finding its id, needs a permission Peal's app doesn't have.
-  threads: ["locationId"],
+  threads: [],
   tiktok: [],
   x: [],
   youtube: [],
 };
+
+/** The options a server refuses, given the permissions its apps have. */
+export const unsentOptionsWith = (granted: {
+  /** Tagging a place needs a permission Meta gives to each app on its own. */
+  readonly threadsLocationTagging: boolean;
+}): UnsentTargetOptions => ({
+  ...unsentTargetOptions,
+  threads: granted.threadsLocationTagging ? [] : ["locationId"],
+});
 
 export interface UnsentOption {
   readonly message: string;

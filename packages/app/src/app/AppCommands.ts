@@ -70,6 +70,7 @@ import {
   fetchOAuthProvidersRemote,
   fetchPublicConnectLinkRemote,
   fetchPublicReviewBatchRemote,
+  fetchThreadsPlacesRemote,
   fetchTikTokCreatorInfoRemote,
   generateBackupCodesRemote,
   initiateSamlSsoRemote,
@@ -116,6 +117,7 @@ import type {
   WorkspaceHydrationSection,
 } from "../state/WorkspaceData.ts";
 import {
+  ComposerThreadsOptions,
   ComposerTikTokOptions,
   ComposerYouTubeOptions,
   makeEmptyWorkspaceRecord,
@@ -1453,6 +1455,19 @@ export const LoadTikTokCreatorInfoCommand = Command.make(
     Effect.promise(() => fetchTikTokCreatorInfoRemote(workspaceId, socialAccountId)),
 );
 
+export const SearchThreadsPlacesCommand = Command.make(
+  "SearchThreadsPlaces",
+  {
+    args: Schema.Struct({
+      query: Schema.String,
+      socialAccountId: Schema.String,
+      workspaceId: Schema.String,
+    }),
+  },
+  ({ query, socialAccountId, workspaceId }) =>
+    Effect.promise(() => fetchThreadsPlacesRemote(workspaceId, socialAccountId, query)),
+);
+
 export const SavePostCommand = Command.make(
   "SavePost",
   {
@@ -1474,6 +1489,7 @@ export const SavePostCommand = Command.make(
       targetFirstComments: Schema.optional(Schema.Array(TargetFirstComment)),
       text: Schema.String,
       threadFollowUp: Schema.String,
+      threadsOptions: Schema.optional(ComposerThreadsOptions),
       tiktokMode: Schema.Literals(["directPost", "draftInbox"]),
       tiktokOptions: Schema.optional(ComposerTikTokOptions),
       timeZone: Schema.String,

@@ -49,6 +49,7 @@ import {
 } from "../../state/TargetSettings.ts";
 import type { SampleConnection, SampleMediaAsset } from "../../state/WorkspaceData.ts";
 import {
+  ComposerThreadsOptions,
   ComposerTikTokOptions,
   ComposerYouTubeOptions,
   TargetFirstComment,
@@ -63,6 +64,8 @@ import {
   renderOwnVersion,
   reviewTargetLabel,
 } from "../review/PostVersions.ts";
+import type { ThreadsPlacePickerOptions } from "./ThreadsPlacePicker.ts";
+import { ThreadsPlacePicker } from "./ThreadsPlacePicker.ts";
 
 export const ComposerDraft = Schema.Struct({
   /**
@@ -99,6 +102,7 @@ export const ComposerDraft = Schema.Struct({
   targetIdByKey: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   text: Schema.String,
   threadFollowUp: Schema.String,
+  threadsOptions: Schema.optional(ComposerThreadsOptions),
   tiktokMode: Schema.Literals(["directPost", "draftInbox"]),
   tiktokOptions: Schema.optional(ComposerTikTokOptions),
   title: Schema.String,
@@ -204,6 +208,8 @@ export interface ComposerViewOptions<M> {
   readonly isLiveMode?: boolean;
   readonly previewPlatform: SocialPlatform | null;
   readonly savedNotice: string | null;
+  /** Set on a server that can tag places on Threads. */
+  readonly threadsPlaces?: ThreadsPlacePickerOptions<M>;
   readonly tiktokCreatorInfo?: TikTokCreatorInfo | null;
   readonly tiktokCreatorInfoError?: string | null;
   readonly tiktokCreatorInfoStatus?: TikTokCreatorInfoStatus;
@@ -1654,6 +1660,7 @@ export const ComposerView = <M>(
 
   const youtubeFirstCommentEnabled = options.youtubeFirstCommentEnabled ?? false;
   const instagramSelected = draft.platforms.includes("instagram");
+  const threadsSelected = draft.platforms.includes("threads");
   const tiktokSelected = draft.platforms.includes("tiktok");
   const youtubeSelected = draft.platforms.includes("youtube");
   const tiktokOptions = draft.tiktokOptions ?? {};
@@ -1950,7 +1957,10 @@ export const ComposerView = <M>(
               tone: "info",
             }),
         ),
-      (instagramSelected || tiktokSelected || youtubeSelected) &&
+      (instagramSelected ||
+        tiktokSelected ||
+        youtubeSelected ||
+        (threadsSelected && options.threadsPlaces !== undefined)) &&
         PealCard(h, {
           children: [
             h.div.class("space-y-4").children(
@@ -1972,6 +1982,9 @@ export const ComposerView = <M>(
                     }),
                   ),
                 ),
+              threadsSelected &&
+                options.threadsPlaces !== undefined &&
+                ThreadsPlacePicker(h, options.threadsPlaces),
               tiktokSelected &&
                 h.div.class("space-y-4").children(
                   h.div.class("space-y-2").children(

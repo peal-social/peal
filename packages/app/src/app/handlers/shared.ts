@@ -19,6 +19,7 @@ import {
   OAuthGrantRemoteSchema,
   OAuthProvidersResponseSchema as OAuthProvidersModelSchema,
   setActiveBackendWorkspaceId,
+  ThreadsPlaceSchema,
   TikTokCreatorInfoSchema,
 } from "../../api/PealBackendClient.ts";
 import { ComposerDraft, makeDefaultComposerDraft } from "../../features/composer/ComposerView.ts";
@@ -43,6 +44,7 @@ import type {
 } from "../../state/WorkspaceData.ts";
 import {
   activeConnections,
+  ComposerThreadsOptions,
   ComposerTikTokOptions,
   ComposerYouTubeOptions,
   makeEmptyWorkspaceSnapshot,
@@ -270,6 +272,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   ChangedComposerScheduledAt: { value: Schema.String },
   ChangedComposerText: { value: Schema.String },
   ChangedComposerThreadFollowUp: { value: Schema.String },
+  ChangedComposerThreadsOptions: { options: ComposerThreadsOptions },
   ChangedComposerTiktokMode: { mode: Schema.Literals(["directPost", "draftInbox"]) },
   ChangedComposerTiktokOptions: { options: ComposerTikTokOptions },
   ChangedComposerTitle: { value: Schema.String },
@@ -621,7 +624,15 @@ export const AppMessage = UiSchema.TaggedEnum({
     decision: Schema.Literals(["approved", "changesRequested"]),
     postId: Schema.String,
   },
+  ChangedThreadsPlaceQuery: { value: Schema.String },
   RetriedTikTokCreatorInfo: {},
+  SearchedThreadsPlaces: {},
+  ThreadsPlacesLoaded: {
+    error: Schema.NullOr(Schema.String),
+    places: Schema.Array(ThreadsPlaceSchema),
+    query: Schema.String,
+    workspaceId: Schema.String,
+  },
   RevokedAllOtherSessions: {},
   RevokedApiKey: { keyId: Schema.String },
   RevokedConnectLink: { connectLinkId: Schema.String },
@@ -814,6 +825,12 @@ export const AppModel = Schema.Struct({
   composerDraft: ComposerDraft,
   composerPreviewPlatform: Schema.NullOr(SocialPlatform),
   composerSavedNotice: Schema.NullOr(Schema.String),
+  composerThreadsPlaceQuery: Schema.String,
+  composerThreadsPlaces: Schema.Array(ThreadsPlaceSchema),
+  /** The post the search was made for, `null` for a new one. */
+  composerThreadsPlacesFor: Schema.NullOr(Schema.String),
+  composerThreadsPlacesError: Schema.NullOr(Schema.String),
+  composerThreadsPlacesStatus: Schema.Literals(["idle", "loading", "loaded", "error"]),
   composerTikTokCreatorInfo: Schema.NullOr(TikTokCreatorInfoSchema),
   composerTikTokCreatorInfoAccountId: Schema.NullOr(Schema.String),
   composerTikTokCreatorInfoError: Schema.NullOr(Schema.String),
@@ -973,6 +990,14 @@ export type AppUpdate<Tag extends AppMessage["_tag"]> = Component.Update<
 
 export type AppMsg<Tag extends AppMessage["_tag"]> = Extract<AppMessage, { readonly _tag: Tag }>;
 
+export const resetThreadsPlacesPatch = {
+  composerThreadsPlaceQuery: "",
+  composerThreadsPlaces: [],
+  composerThreadsPlacesFor: null,
+  composerThreadsPlacesError: null,
+  composerThreadsPlacesStatus: "idle" as const,
+};
+
 export const resetTikTokCreatorInfoPatch = {
   composerTikTokCreatorInfo: null,
   composerTikTokCreatorInfoAccountId: null,
@@ -980,14 +1005,46 @@ export const resetTikTokCreatorInfoPatch = {
   composerTikTokCreatorInfoStatus: "idle" as const,
 };
 
-/** The TikTok account the draft goes to, the first one when there are several. */
-const draftTikTokAccountId = (workspace: SampleWorkspace, draft: ComposerDraft): string | null =>
+/** The place search as the open post sees it: one made for another post isn't shown. */
+export const threadsPlaceSearch = (
+  model: Pick<
+    AppModel,
+    | "composerDraft"
+    | "composerThreadsPlaceQuery"
+    | "composerThreadsPlaces"
+    | "composerThreadsPlacesError"
+    | "composerThreadsPlacesFor"
+    | "composerThreadsPlacesStatus"
+  >,
+) => {
+  const search =
+    model.composerThreadsPlacesFor === model.composerDraft.editingPostId
+      ? model
+      : resetThreadsPlacesPatch;
+
+  return {
+    error: search.composerThreadsPlacesError,
+    places: search.composerThreadsPlaces,
+    query: search.composerThreadsPlaceQuery,
+    status: search.composerThreadsPlacesStatus,
+  };
+};
+
+/** The account of a network the draft goes to, the first one when there are several. */
+export const draftAccountId = (
+  platform: ComposerDraft["platforms"][number],
+  workspace: SampleWorkspace,
+  draft: ComposerDraft,
+): string | null =>
   resolveTargetAccountsForPlatform(
-    "tiktok",
+    platform,
     activeConnections(workspace),
     draft.targetIdByKey,
     draft.targetFirstComments,
   ).accountIds[0] ?? null;
+
+const draftTikTokAccountId = (workspace: SampleWorkspace, draft: ComposerDraft): string | null =>
+  draftAccountId("tiktok", workspace, draft);
 
 /**
  * Resolves the active TikTok creator info strictly scoped to the TikTok account the draft goes to,
@@ -1886,6 +1943,11 @@ export const resetSessionStatePatch = (model: AppModel) => ({
   composerDraft: makeDefaultComposerDraft([]),
   composerPreviewPlatform: null,
   composerSavedNotice: null,
+  composerThreadsPlaceQuery: "",
+  composerThreadsPlaces: [],
+  composerThreadsPlacesFor: null,
+  composerThreadsPlacesError: null,
+  composerThreadsPlacesStatus: "idle" as const,
   composerTikTokCreatorInfo: null,
   composerTikTokCreatorInfoAccountId: null,
   composerTikTokCreatorInfoError: null,
@@ -2025,6 +2087,7 @@ const isComposerPlatformOptionsDirty = (current: ComposerDraft, baseline: Compos
     JSON.stringify(baseline.loadedSettings ?? null) ||
   current.instagramFormat !== baseline.instagramFormat ||
   current.tiktokMode !== baseline.tiktokMode ||
+  current.threadsOptions?.locationId !== baseline.threadsOptions?.locationId ||
   JSON.stringify(current.tiktokOptions ?? null) !==
     JSON.stringify(baseline.tiktokOptions ?? null) ||
   JSON.stringify(current.youtubeOptions ?? null) !==

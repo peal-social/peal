@@ -41,6 +41,7 @@ import {
   ReviewPostCommand,
   RevokeReviewBatchCommand,
   SavePostCommand,
+  SearchThreadsPlacesCommand,
   SubmitPublicReviewDecisionCommand,
 } from "../AppCommands.ts";
 import {
@@ -83,9 +84,12 @@ import {
   makeHydrateWorkspaceCmd,
   mapRemoteAction,
   persistTargetWorkspaceIfLive,
+  draftAccountId,
   prepareTikTokCreatorInfoForDraft,
+  resetThreadsPlacesPatch,
   resolveActiveTikTokCreatorInfo,
   resolveMatchingActiveTikTokAccountId,
+  threadsPlaceSearch,
 } from "./shared.ts";
 
 const buildPublicReviewDecisionCommand = (input: {
@@ -383,6 +387,15 @@ const withSettings = (
     : {}),
 });
 
+/** The options a draft has for single networks. One that isn't set is left out. */
+const networkOptionsOf = (
+  draft: Pick<ComposerDraft, "threadsOptions" | "tiktokOptions" | "youtubeOptions">,
+) => ({
+  ...(draft.threadsOptions !== undefined ? { threadsOptions: draft.threadsOptions } : {}),
+  ...(draft.tiktokOptions !== undefined ? { tiktokOptions: draft.tiktokOptions } : {}),
+  ...(draft.youtubeOptions !== undefined ? { youtubeOptions: draft.youtubeOptions } : {}),
+});
+
 const buildSavePostCommandArgs = (input: {
   readonly altTextByMediaId?: Readonly<Record<string, string>> | undefined;
   readonly approvedRevision?: number | undefined;
@@ -401,6 +414,7 @@ const buildSavePostCommandArgs = (input: {
   readonly targetFirstComments?: SamplePost["targetFirstComments"] | undefined;
   readonly text: string;
   readonly threadFollowUp: string;
+  readonly threadsOptions?: SamplePost["threadsOptions"] | undefined;
   readonly tiktokMode: "directPost" | "draftInbox";
   readonly tiktokOptions?: SamplePost["tiktokOptions"] | undefined;
   readonly timeZone: string;
@@ -441,13 +455,12 @@ const buildSavePostCommandArgs = (input: {
     text: input.text,
     threadFollowUp: input.threadFollowUp,
     tiktokMode: input.tiktokMode,
-    ...(input.tiktokOptions !== undefined ? { tiktokOptions: input.tiktokOptions } : {}),
+    ...networkOptionsOf(input),
     timeZone: input.timeZone,
     ...(input.title !== undefined ? { title: input.title } : {}),
     workspaceId: input.workspaceId,
     xOverrideText: input.xOverrideText,
     xThreadFollowUpOverride: input.xThreadFollowUpOverride,
-    ...(input.youtubeOptions !== undefined ? { youtubeOptions: input.youtubeOptions } : {}),
   };
 };
 
@@ -645,10 +658,9 @@ const buildSavedPostRecord = (input: {
     text: draft.text,
     threadFollowUp: draft.threadFollowUp,
     tiktokMode: draft.tiktokMode,
-    ...(draft.tiktokOptions !== undefined ? { tiktokOptions: draft.tiktokOptions } : {}),
+    ...networkOptionsOf(draft),
     ...resolveSavedPostTitleFields(draft, existingPost, true),
     xOverrideText: draft.xOverrideText,
-    ...(draft.youtubeOptions !== undefined ? { youtubeOptions: draft.youtubeOptions } : {}),
   };
 };
 
@@ -846,6 +858,70 @@ export const publishHandlers = {
       },
       composerSavedNotice: null,
     }),
+
+  ChangedComposerThreadsOptions: (
+    $: AppUpdate<"ChangedComposerThreadsOptions">,
+    { options }: AppMsg<"ChangedComposerThreadsOptions">,
+  ) =>
+    $.evolve({
+      ...resetThreadsPlacesPatch,
+      composerDraft: withSettings($.model.composerDraft, "threads", { threadsOptions: options }),
+      composerSavedNotice: null,
+    }),
+
+  ChangedThreadsPlaceQuery: (
+    $: AppUpdate<"ChangedThreadsPlaceQuery">,
+    { value }: AppMsg<"ChangedThreadsPlaceQuery">,
+  ) =>
+    $.evolve({
+      ...resetThreadsPlacesPatch,
+      composerThreadsPlaceQuery: value,
+      composerThreadsPlacesFor: $.model.composerDraft.editingPostId,
+    }),
+
+  SearchedThreadsPlaces: ($: AppUpdate<"SearchedThreadsPlaces">) => {
+    const workspace = activeWorkspaceOf($.model.snapshot);
+    const query = threadsPlaceSearch($.model).query.trim();
+    const socialAccountId = draftAccountId("threads", workspace, $.model.composerDraft);
+    if (query.length === 0 || socialAccountId === null || !isLiveMutating($.model)) {
+      return $.model;
+    }
+
+    return $.evolve({
+      composerThreadsPlaces: [],
+      composerThreadsPlacesError: null,
+      composerThreadsPlacesStatus: "loading" as const,
+    }).run(
+      SearchThreadsPlacesCommand.make({ query, socialAccountId, workspaceId: workspace.id }).pipe(
+        Command.map((res) =>
+          AppMessage.ThreadsPlacesLoaded({
+            error: res.ok ? null : res.error,
+            places: res.ok ? res.data.places : [],
+            query,
+            workspaceId: workspace.id,
+          }),
+        ),
+      ),
+    );
+  },
+
+  ThreadsPlacesLoaded: (
+    $: AppUpdate<"ThreadsPlacesLoaded">,
+    { error, places, query, workspaceId }: AppMsg<"ThreadsPlacesLoaded">,
+  ) => {
+    const search = threadsPlaceSearch($.model);
+
+    // An answer to an earlier search, or for the workspace left since, is dropped.
+    return search.status === "loading" &&
+      search.query.trim() === query &&
+      isTargetWorkspaceActive($.model, workspaceId)
+      ? $.evolve({
+          composerThreadsPlaces: places,
+          composerThreadsPlacesError: error,
+          composerThreadsPlacesStatus: error === null ? ("loaded" as const) : ("error" as const),
+        })
+      : $.model;
+  },
 
   ChangedComposerTiktokMode: (
     $: AppUpdate<"ChangedComposerTiktokMode">,
@@ -1128,6 +1204,7 @@ export const publishHandlers = {
             targetFirstComments: copy.targetFirstComments,
             text: copy.text,
             threadFollowUp: copy.threadFollowUp,
+            threadsOptions: copy.threadsOptions,
             tiktokMode: copy.tiktokMode,
             tiktokOptions: copy.tiktokOptions,
             timeZone: workspace.timezone,
@@ -1960,6 +2037,7 @@ export const publishHandlers = {
             targetFirstComments: draftWithPendingId.targetFirstComments,
             text: draftWithPendingId.text,
             threadFollowUp: draftWithPendingId.threadFollowUp,
+            threadsOptions: draftWithPendingId.threadsOptions,
             tiktokMode: draftWithPendingId.tiktokMode,
             tiktokOptions: draftWithPendingId.tiktokOptions,
             timeZone: workspace.timezone,
@@ -2035,17 +2113,12 @@ export const publishHandlers = {
       text: normalizedDraft.text,
       threadFollowUp: normalizedDraft.threadFollowUp,
       tiktokMode: normalizedDraft.tiktokMode,
-      ...(normalizedDraft.tiktokOptions !== undefined
-        ? { tiktokOptions: normalizedDraft.tiktokOptions }
-        : {}),
+      ...networkOptionsOf(normalizedDraft),
       ...resolveSavedPostTitleFields(normalizedDraft, existingPost, false),
       xOverrideText: normalizedDraft.xOverrideText,
       ...(normalizedDraft.xThreadFollowUpOverride !== undefined &&
       normalizedDraft.xThreadFollowUpOverride !== null
         ? { xThreadFollowUpOverride: normalizedDraft.xThreadFollowUpOverride }
-        : {}),
-      ...(normalizedDraft.youtubeOptions !== undefined
-        ? { youtubeOptions: normalizedDraft.youtubeOptions }
         : {}),
     };
 

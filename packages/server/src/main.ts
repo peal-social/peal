@@ -46,6 +46,7 @@ import { MediaStorageLive } from "./media/MediaStorage.ts";
 import { PublicHttpLive } from "./outbound/PublicHttp.ts";
 import { PealRuntimeMemory, PealRuntimePostgres } from "./runtime/PealRuntime.ts";
 import { makePostgresSqlLayer } from "./runtime/PostgresClusterRuntime.ts";
+import { UnsentOptionsLive } from "./runtime/UnsentOptions.ts";
 import { ObservabilityLive } from "./telemetry/Observability.ts";
 import { PostHogServiceLive } from "./telemetry/PostHogService.ts";
 import { ErasureCascadeLive } from "./workers/ErasureWorker.ts";
@@ -402,6 +403,7 @@ const buildServerLayer = () =>
         StripePaymentProviderLive,
         PublishDispatcherLive,
         AdExecutorLive,
+        UnsentOptionsLive,
       ).pipe(Layer.provide(fullInfra));
 
       const domainRuntime =
