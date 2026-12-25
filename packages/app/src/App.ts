@@ -424,6 +424,7 @@ export const App = Html.component({
       welcomeHelpOpen: false,
       welcomeSwitchNotice: false,
       workspaceHydrationSeq: {},
+      workspaceHydrationTracker: {},
       workspaceMenuOpen: false,
       wsLogoColorDraft: activeWorkspace.logoColor,
       wsNameDraft: activeWorkspace.name,

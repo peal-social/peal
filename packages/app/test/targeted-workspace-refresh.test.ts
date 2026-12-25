@@ -814,4 +814,452 @@ describe("targeted workspace refresh and localStorage persistence", () => {
         );
       }).pipe(Effect.scoped),
   );
+
+  it.effect(
+    "overlapping targeted rename during failed delete rollback escalates to full and restores post",
+    () =>
+      Effect.gen(function* () {
+        const snapshot = makeInitialWorkspaceSnapshot();
+        const ws = snapshot.workspaces[0];
+        assert.isDefined(ws);
+        const targetPost = ws.posts[0];
+        assert.isDefined(targetPost);
+
+        const s = yield* Story.make(App, {
+          route: AppRoute.Publish({ params: { workspace: ws.slug }, search: {} }),
+        }).pipe(Effect.provide(makeTestAppLayer(`/${ws.slug}/publish`)));
+        s.loaded("persistedWorkspace", snapshot);
+
+        withLiveBrowser(`/${ws.slug}/publish`, () => {
+          s.send(
+            AppMessage.BrowserSessionHydrated({
+              authenticated: true,
+              billingEnabled: false,
+              email: "maya@northstar.example",
+              githubEnabled: false,
+              googleEnabled: false,
+              name: "Maya Chen",
+              oauthProviders: null,
+              sessionEpoch: s.model.sessionEpoch,
+              sessions: [],
+              twoFactorEnabled: false,
+              userId: "usr_overlap_rollback",
+              workspaces: [{ ...ws, postsSynced: true }],
+            }),
+          );
+          s.loaded("persistedWorkspace", s.model.snapshot);
+
+          const fullHydrateArgs = {
+            billingEnabled: false,
+            userEmail: "maya@northstar.example",
+            userId: "usr_overlap_rollback",
+            userName: "Maya Chen",
+            userTwoFactorEnabled: false,
+            workspaceId: ws.id,
+            workspaceName: ws.name,
+            workspaceSlug: ws.slug,
+          };
+
+          // 1. Delete fails -> starts Full rollback hydration (seq 1) and marks workspace stale
+          s.send(AppMessage.DeletedPost({ postId: targetPost.id }));
+          assert.isUndefined(
+            s.model.snapshot.workspaces[0]?.posts.find((p) => p.id === targetPost.id),
+          );
+          s.resolve(CancelPostCommand, {
+            error: "Transient delete failure",
+            ok: false,
+            status: 500,
+          });
+          assert.include(s.model.staleWorkspaceIds, ws.id);
+          s.keepPending(HydrateWorkspaceCommand.make(fullHydrateArgs));
+
+          // 2. While rollback is in flight, user renames workspace -> MUST escalate to Full (seq 2)!
+          s.send(AppMessage.ChangedWorkspaceNameDraft({ name: "Northstar Renamed" }));
+          s.send(AppMessage.SavedWorkspaceIdentity());
+          s.resolve(RenameWorkspaceCommand, { data: undefined, ok: true });
+
+          const renamedFullHydrateArgs = {
+            ...fullHydrateArgs,
+            workspaceName: "Northstar Renamed",
+          };
+          s.resolve(HydrateWorkspaceCommand.make(renamedFullHydrateArgs), {
+            error: null,
+            failedSections: [],
+            loadedSections: ["members", "posts", "connections", "entitlements"],
+            workspace: {
+              ...ws,
+              name: "Northstar Renamed",
+              posts: [...ws.posts],
+              postsSynced: true,
+            },
+          });
+
+          // Post is restored, rename is applied, and stale marker is cleared
+          const updated = s.model.snapshot.workspaces[0];
+          assert.isDefined(updated?.posts.find((p) => p.id === targetPost.id));
+          assert.strictEqual(updated?.name, "Northstar Renamed");
+          assert.notInclude(s.model.staleWorkspaceIds, ws.id);
+
+          // Late arrival of the superseded seq 1 rollback MUST be ignored and not revert the rename
+          s.resolve(HydrateWorkspaceCommand.make(fullHydrateArgs), {
+            error: null,
+            failedSections: [],
+            loadedSections: ["members", "posts", "connections", "entitlements"],
+            workspace: { ...ws, name: ws.name, posts: [...ws.posts], postsSynced: true },
+          });
+          assert.strictEqual(s.model.snapshot.workspaces[0]?.name, "Northstar Renamed");
+        });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "overlapping post duplicates resolve out of order without stranding optimistic post_copy rows",
+    () =>
+      Effect.gen(function* () {
+        const snapshot = makeInitialWorkspaceSnapshot();
+        const ws = snapshot.workspaces[0];
+        assert.isDefined(ws);
+        const postA = ws.posts[0];
+        const postB = ws.posts[1];
+        assert.isDefined(postA);
+        assert.isDefined(postB);
+
+        const s = yield* Story.make(App, {
+          route: AppRoute.Publish({ params: { workspace: ws.slug }, search: {} }),
+        }).pipe(Effect.provide(makeTestAppLayer(`/${ws.slug}/publish`)));
+        s.loaded("persistedWorkspace", snapshot);
+
+        withLiveBrowser(`/${ws.slug}/publish`, () => {
+          s.send(
+            AppMessage.BrowserSessionHydrated({
+              authenticated: true,
+              billingEnabled: false,
+              email: "maya@northstar.example",
+              githubEnabled: false,
+              googleEnabled: false,
+              name: "Maya Chen",
+              oauthProviders: null,
+              sessionEpoch: s.model.sessionEpoch,
+              sessions: [],
+              twoFactorEnabled: false,
+              userId: "usr_overlap_dup",
+              workspaces: [{ ...ws, postsSynced: true }],
+            }),
+          );
+          s.loaded("persistedWorkspace", s.model.snapshot);
+
+          // Duplicate two posts back-to-back
+          s.send(AppMessage.DuplicatedPost({ postId: postA.id }));
+          s.keepPending(SavePostCommand);
+          const copyAId = s.model.snapshot.workspaces[0]?.posts.find((p) =>
+            p.id.startsWith("post_copy_"),
+          )?.id;
+          assert.isDefined(copyAId);
+
+          s.send(AppMessage.DuplicatedPost({ postId: postB.id }));
+          const copyBId = s.model.snapshot.workspaces[0]?.posts.find(
+            (p) => p.id.startsWith("post_copy_") && p.id !== copyAId,
+          )?.id;
+          assert.isDefined(copyBId);
+
+          const hydrateDup1 = HydrateWorkspaceCommand.make({
+            billingEnabled: false,
+            refresh: {
+              _tag: "Post",
+              postId: "post_real_dup_1",
+              replacePostId: copyAId,
+              timeZone: ws.timezone,
+            },
+            userEmail: "maya@northstar.example",
+            userId: "usr_overlap_dup",
+            userName: "Maya Chen",
+            userTwoFactorEnabled: false,
+            workspaceId: ws.id,
+            workspaceName: ws.name,
+            workspaceSlug: ws.slug,
+          });
+          const hydrateDup2 = HydrateWorkspaceCommand.make({
+            billingEnabled: false,
+            refresh: {
+              _tag: "Post",
+              postId: "post_real_dup_2",
+              replacePostId: copyBId,
+              timeZone: ws.timezone,
+            },
+            userEmail: "maya@northstar.example",
+            userId: "usr_overlap_dup",
+            userName: "Maya Chen",
+            userTwoFactorEnabled: false,
+            workspaceId: ws.id,
+            workspaceName: ws.name,
+            workspaceSlug: ws.slug,
+          });
+
+          // Both SavePostCommands succeed and start overlapping single-post hydrations
+          s.resolve(SavePostCommand, { data: { postId: "post_real_dup_1" }, ok: true });
+          s.keepPending(hydrateDup1);
+          s.resolve(SavePostCommand, { data: { postId: "post_real_dup_2" }, ok: true });
+
+          // Resolve second hydration FIRST, then first hydration SECOND (out-of-order!)
+          s.resolve(hydrateDup2, {
+            error: null,
+            failedSections: [],
+            hydratedPostId: "post_real_dup_2",
+            loadedSections: ["post", "entitlements"],
+            replacedPostId: copyBId,
+            workspace: {
+              ...makeEmptyWorkspaceRecord({ id: ws.id, name: ws.name, slug: ws.slug }),
+              posts: [{ ...postB, id: "post_real_dup_2", title: "Real Copy B" }],
+              xPostsUsedThisMonth: 9,
+            },
+          });
+          s.resolve(hydrateDup1, {
+            error: null,
+            failedSections: [],
+            hydratedPostId: "post_real_dup_1",
+            loadedSections: ["post", "entitlements"],
+            replacedPostId: copyAId,
+            workspace: {
+              ...makeEmptyWorkspaceRecord({ id: ws.id, name: ws.name, slug: ws.slug }),
+              posts: [{ ...postA, id: "post_real_dup_1", title: "Real Copy A" }],
+              xPostsUsedThisMonth: 4,
+            },
+          });
+
+          const posts = s.model.snapshot.workspaces[0]?.posts ?? [];
+          assert.isUndefined(posts.find((p) => p.id === copyAId));
+          assert.isUndefined(posts.find((p) => p.id === copyBId));
+          assert.strictEqual(posts.find((p) => p.id === "post_real_dup_1")?.title, "Real Copy A");
+          assert.strictEqual(posts.find((p) => p.id === "post_real_dup_2")?.title, "Real Copy B");
+          // Newer entitlements from dup2 (seq 2) must not be reverted by older dup1 (seq 1)
+          assert.strictEqual(s.model.snapshot.workspaces[0]?.xPostsUsedThisMonth, 9);
+        });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "partial refresh never clears summaryOnly or staleWorkspaceIds, and stale/summaryOnly escalate to full",
+    () =>
+      Effect.gen(function* () {
+        const snapshot = makeInitialWorkspaceSnapshot();
+        const ws = snapshot.workspaces[0];
+        assert.isDefined(ws);
+        const summaryWs: SampleWorkspace = {
+          ...makeEmptyWorkspaceRecord({ id: "ws_beta_summary", name: "Beta Studio", slug: "beta" }),
+          summaryOnly: true,
+        };
+        const fullBetaWs: SampleWorkspace = {
+          ...ws,
+          id: summaryWs.id,
+          name: "Full Loaded Name",
+          postsSynced: true,
+          slug: summaryWs.slug,
+          summaryOnly: false,
+        };
+
+        const s = yield* Story.make(App, {
+          route: AppRoute.SettingsGeneral({ params: { workspace: summaryWs.slug } }),
+        }).pipe(Effect.provide(makeTestAppLayer(`/${summaryWs.slug}/settings/general`)));
+        s.loaded("persistedWorkspace", snapshot);
+
+        withLiveBrowser(`/${summaryWs.slug}/settings/general`, () => {
+          // 1. Secondary/summaryOnly workspace starts initial Full load (seq 1)
+          s.send(
+            AppMessage.BrowserSessionHydrated({
+              authenticated: true,
+              billingEnabled: false,
+              email: "maya@northstar.example",
+              githubEnabled: false,
+              googleEnabled: false,
+              name: "Maya Chen",
+              oauthProviders: null,
+              sessionEpoch: s.model.sessionEpoch,
+              sessions: [],
+              twoFactorEnabled: false,
+              userId: "usr_summary_stale",
+              workspaces: [summaryWs],
+            }),
+          );
+
+          const fullArgs = {
+            billingEnabled: false,
+            userEmail: "maya@northstar.example",
+            userId: "usr_summary_stale",
+            userName: "Maya Chen",
+            userTwoFactorEnabled: false,
+            workspaceId: summaryWs.id,
+            workspaceName: summaryWs.name,
+            workspaceSlug: summaryWs.slug,
+          };
+          s.keepPending(HydrateWorkspaceCommand.make(fullArgs));
+          s.loaded("persistedWorkspace", s.model.snapshot);
+
+          // Direct partial refresh arriving while summaryOnly MUST NOT flip summaryOnly to false
+          s.send(
+            AppMessage.WorkspaceHydratedRemote({
+              error: null,
+              failedSections: [],
+              hydrationSeq: s.model.workspaceHydrationSeq[summaryWs.id] ?? 0,
+              loadedSections: ["members"],
+              refresh: { _tag: "Sections", sections: ["members"] },
+              syncDrafts: false,
+              workspace: { ...summaryWs, name: "Partial Name" },
+            }),
+          );
+          assert.strictEqual(s.model.snapshot.workspaces[0]?.summaryOnly, true);
+
+          // Targeted rename while summaryOnly & Full in-flight MUST escalate to Full (no `refresh` arg)
+          s.send(AppMessage.ChangedWorkspaceNameDraft({ name: "Full Loaded Name" }));
+          s.send(AppMessage.SavedWorkspaceIdentity());
+          s.resolve(RenameWorkspaceCommand, { data: undefined, ok: true });
+          s.resolve(
+            HydrateWorkspaceCommand.make({ ...fullArgs, workspaceName: "Full Loaded Name" }),
+            {
+              error: null,
+              failedSections: [],
+              loadedSections: ["members", "posts", "connections", "entitlements"],
+              workspace: fullBetaWs,
+            },
+          );
+          assert.strictEqual(s.model.snapshot.workspaces[0]?.summaryOnly, false);
+          assert.isAbove(s.model.snapshot.workspaces[0]?.posts.length ?? 0, 0);
+
+          // Settle the superseded initial Full load (seq 1) -> ignored cleanly
+          s.resolve(HydrateWorkspaceCommand.make(fullArgs), {
+            error: null,
+            failedSections: [],
+            loadedSections: ["members", "posts", "connections", "entitlements"],
+            workspace: { ...fullBetaWs, name: "Beta Studio" },
+          });
+          assert.strictEqual(s.model.snapshot.workspaces[0]?.name, "Full Loaded Name");
+
+          // 2. Mark workspace stale via failed delete + failed rollback
+          const postId = s.model.snapshot.workspaces[0]?.posts[0]?.id;
+          assert.isDefined(postId);
+          s.send(AppMessage.DeletedPost({ postId }));
+          s.resolve(CancelPostCommand, { error: "Delete rejected", ok: false, status: 500 });
+          s.resolve(
+            HydrateWorkspaceCommand.make({ ...fullArgs, workspaceName: "Full Loaded Name" }),
+            {
+              error: "Offline",
+              failedSections: ["posts", "members"],
+              loadedSections: [],
+              workspace: summaryWs,
+            },
+          );
+          assert.include(s.model.staleWorkspaceIds, summaryWs.id);
+
+          // A partial refresh MUST NOT clear staleWorkspaceIds!
+          s.send(
+            AppMessage.WorkspaceHydratedRemote({
+              error: null,
+              failedSections: [],
+              hydrationSeq: s.model.workspaceHydrationSeq[summaryWs.id] ?? 0,
+              loadedSections: ["members"],
+              refresh: { _tag: "Sections", sections: ["members"] },
+              syncDrafts: false,
+              workspace: { ...fullBetaWs, name: "Partial Stale Name" },
+            }),
+          );
+          assert.include(s.model.staleWorkspaceIds, summaryWs.id);
+
+          // Rename on a stale workspace escalates to Full, and Full clears staleWorkspaceIds
+          s.send(AppMessage.ChangedWorkspaceNameDraft({ name: "Recovered Name" }));
+          s.send(AppMessage.SavedWorkspaceIdentity());
+          s.resolve(RenameWorkspaceCommand, { data: undefined, ok: true });
+          s.resolve(
+            HydrateWorkspaceCommand.make({ ...fullArgs, workspaceName: "Recovered Name" }),
+            {
+              error: null,
+              failedSections: [],
+              loadedSections: ["members", "posts", "connections", "entitlements"],
+              workspace: { ...fullBetaWs, name: "Recovered Name" },
+            },
+          );
+          assert.notInclude(s.model.staleWorkspaceIds, summaryWs.id);
+        });
+      }).pipe(Effect.scoped),
+  );
+
+  it("targeted ads+analytics refresh preserves post titles from existing posts instead of raw post IDs", () => {
+    const base = makeInitialWorkspaceSnapshot().workspaces[0];
+    assert.isDefined(base);
+    const existingPost = base.posts[0];
+    assert.isDefined(existingPost);
+    const existing: SampleWorkspace = {
+      ...base,
+      posts: [
+        { ...existingPost, id: "post_launch_carousel", title: "Q4 Vision Latency Benchmarks" },
+        ...base.posts.slice(1),
+      ],
+    };
+
+    // Mirrors applyAnalyticsViewData when "posts" is omitted from ["ads", "analytics"]
+    const incomingAdsAnalytics: SampleWorkspace = {
+      ...makeEmptyWorkspaceRecord({ id: existing.id, name: existing.name, slug: existing.slug }),
+      organicMetrics: [
+        {
+          comments: 14,
+          impressions: 9420,
+          likes: 310,
+          origin: "peal",
+          platform: "x",
+          postId: "post_launch_carousel",
+          postTitle: "post_launch_carousel",
+          publishedDate: "Synced",
+          shares: 42,
+          views: 8100,
+        },
+      ],
+    };
+
+    const merged = mergeHydratedWorkspace("usr_ads", existing, incomingAdsAnalytics, [
+      "ads",
+      "analytics",
+    ]);
+    const metric = merged.organicMetrics.find((m) => m.postId === "post_launch_carousel");
+    assert.strictEqual(metric?.postTitle, "Q4 Vision Latency Benchmarks");
+    assert.strictEqual(metric?.impressions, 9420);
+  });
+
+  it("legacy :meta is never overwritten when QuotaExceededError blocks migrating :media or :posts", () => {
+    const mem = makeMemoryStorage();
+    const asset = makeInitialWorkspaceSnapshot().workspaces[0]?.mediaAssets[0];
+    assert.isDefined(asset);
+
+    const legacyKey = "peal:usr_quota:ws_quota:meta";
+    const originalPayload = JSON.stringify({
+      logoColor: "#111111",
+      mediaAssets: [asset],
+      postMetaById: {
+        p_keep: { firstComment: "Must survive quota error" },
+      },
+    });
+    mem.store.set(legacyKey, originalPayload);
+
+    const quotaStorage: Storage = {
+      clear: () => mem.storage.clear(),
+      getItem: (key) => mem.storage.getItem(key),
+      key: (index) => mem.storage.key(index),
+      get length() {
+        return mem.storage.length;
+      },
+      removeItem: (key) => mem.storage.removeItem(key),
+      setItem: (key, value) => {
+        if (key.endsWith(":media")) {
+          throw new DOMException("QuotaExceededError", "QuotaExceededError");
+        }
+        mem.storage.setItem(key, value);
+      },
+    };
+
+    saveWorkspaceLogoColorLocalMeta("usr_quota", "ws_quota", "#222222", quotaStorage);
+
+    // Legacy :meta must remain untouched because migrating :media failed!
+    assert.strictEqual(mem.store.get(legacyKey), originalPayload);
+    const read = readWorkspaceLocalMeta("usr_quota", "ws_quota", mem.storage);
+    assert.strictEqual(read?.logoColor, "#111111");
+    assert.strictEqual(read?.mediaAssets?.[0]?.id, asset.id);
+    assert.strictEqual(read?.postMetaById?.["p_keep"]?.firstComment, "Must survive quota error");
+  });
 });

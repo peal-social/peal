@@ -60,15 +60,18 @@ const safeGetItem = (storage: Storage | undefined, key: string): string | null =
   }
 };
 
-const safeSetItem = (storage: Storage | undefined, key: string, value: string): void => {
+const safeSetItem = (storage: Storage | undefined, key: string, value: string): boolean => {
   if (storage === undefined) {
-    return;
+    return false;
   }
 
   try {
     storage.setItem(key, value);
+
+    return true;
   } catch {
     // Ignore storage quota or private-browsing SecurityError.
+    return false;
   }
 };
 
@@ -692,11 +695,13 @@ const writeSeparateMediaMeta = (
   workspaceId: string,
   mediaAssets: readonly SampleMediaAsset[],
   target: Storage | undefined,
-): void => {
+): boolean => {
   const encoded = Schema.encodeOption(WorkspaceMediaMetaJson)([...mediaAssets]);
-  if (Option.isSome(encoded)) {
-    safeSetItem(target, workspaceMediaMetaKey(userId, workspaceId), encoded.value);
-  }
+
+  return (
+    Option.isSome(encoded) &&
+    safeSetItem(target, workspaceMediaMetaKey(userId, workspaceId), encoded.value)
+  );
 };
 
 const writeSeparatePostsMeta = (
@@ -704,35 +709,41 @@ const writeSeparatePostsMeta = (
   workspaceId: string,
   postMetaById: Readonly<Record<string, PostLocalMeta>>,
   target: Storage | undefined,
-): void => {
+): boolean => {
   const encoded = Schema.encodeOption(WorkspacePostsMetaJson)({ ...postMetaById });
-  if (Option.isSome(encoded)) {
-    safeSetItem(target, workspacePostsMetaKey(userId, workspaceId), encoded.value);
-  }
+
+  return (
+    Option.isSome(encoded) &&
+    safeSetItem(target, workspacePostsMetaKey(userId, workspaceId), encoded.value)
+  );
 };
 
 const migrateLegacyMetaToSeparateKeys = (
   userId: string,
   workspaceId: string,
   target: Storage | undefined,
-): void => {
+): boolean => {
   const legacy = readLegacyMetaEntry(userId, workspaceId, target);
   if (legacy === null) {
-    return;
+    return true;
   }
 
   if (
     legacy.mediaAssets !== undefined &&
-    readSeparateMediaMeta(userId, workspaceId, target) === null
+    readSeparateMediaMeta(userId, workspaceId, target) === null &&
+    !writeSeparateMediaMeta(userId, workspaceId, legacy.mediaAssets, target)
   ) {
-    writeSeparateMediaMeta(userId, workspaceId, legacy.mediaAssets, target);
+    return false;
   }
   if (
     legacy.postMetaById !== undefined &&
-    readSeparatePostsMeta(userId, workspaceId, target) === null
+    readSeparatePostsMeta(userId, workspaceId, target) === null &&
+    !writeSeparatePostsMeta(userId, workspaceId, legacy.postMetaById, target)
   ) {
-    writeSeparatePostsMeta(userId, workspaceId, legacy.postMetaById, target);
+    return false;
   }
+
+  return true;
 };
 
 const scrubLegacyPostMeta = (
@@ -747,9 +758,10 @@ const scrubLegacyPostMeta = (
 
   if (
     legacy.mediaAssets !== undefined &&
-    readSeparateMediaMeta(userId, workspaceId, target) === null
+    readSeparateMediaMeta(userId, workspaceId, target) === null &&
+    !writeSeparateMediaMeta(userId, workspaceId, legacy.mediaAssets, target)
   ) {
-    writeSeparateMediaMeta(userId, workspaceId, legacy.mediaAssets, target);
+    return;
   }
 
   const metaKey = workspaceMetaKey(userId, workspaceId);
@@ -777,7 +789,10 @@ export const saveWorkspaceLogoColorLocalMeta = (
   }
 
   const target = resolveLocalStorage(storage);
-  migrateLegacyMetaToSeparateKeys(userId, workspaceId, target);
+  if (!migrateLegacyMetaToSeparateKeys(userId, workspaceId, target)) {
+    return;
+  }
+
   const encoded = Schema.encodeOption(WorkspaceLocalMetaJson)({ logoColor });
   if (Option.isSome(encoded)) {
     safeSetItem(target, workspaceMetaKey(userId, workspaceId), encoded.value);

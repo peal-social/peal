@@ -779,6 +779,7 @@ export const AppMessage = UiSchema.TaggedEnum({
     hydrationSeq: Schema.Int,
     isRollback: Schema.optional(Schema.Boolean),
     loadedSections: Schema.optional(Schema.Array(WorkspaceHydrationSection)),
+    refresh: Schema.optional(WorkspaceHydrationRefresh),
     replacedPostId: Schema.optional(Schema.String),
     syncDrafts: Schema.Boolean,
     workspace: SampleWorkspaceSchema,
@@ -786,6 +787,15 @@ export const AppMessage = UiSchema.TaggedEnum({
 });
 
 export type AppMessage = typeof AppMessage.Type;
+
+const WorkspaceHydrationTrackerSchema = Schema.Struct({
+  fullInFlightSeq: Schema.Int,
+  latestFullSeq: Schema.Int,
+  postSeqs: Schema.Record(Schema.String, Schema.Int),
+  sectionSeqs: Schema.Record(Schema.String, Schema.Int),
+});
+
+type WorkspaceHydrationTracker = typeof WorkspaceHydrationTrackerSchema.Type;
 
 export const AppModel = Schema.Struct({
   accountDeleted: Schema.Boolean,
@@ -977,6 +987,7 @@ export const AppModel = Schema.Struct({
   welcomeHelpOpen: Schema.Boolean,
   welcomeSwitchNotice: Schema.Boolean,
   workspaceHydrationSeq: Schema.Record(Schema.String, Schema.Int),
+  workspaceHydrationTracker: Schema.Record(Schema.String, WorkspaceHydrationTrackerSchema),
   workspaceMenuOpen: Schema.Boolean,
   wsLogoColorDraft: Schema.String,
   wsNameDraft: Schema.String,
@@ -1911,6 +1922,66 @@ const firstNonEmptyString = (...values: readonly (string | undefined)[]): string
   return "";
 };
 
+const mergeHydratedOrganicMetrics = (
+  base: SampleWorkspace,
+  incoming: SampleWorkspace["organicMetrics"],
+): SampleWorkspace["organicMetrics"] => {
+  if (incoming.length === 0) {
+    return incoming;
+  }
+
+  const postTitleById = new Map<string, string>();
+  for (const post of base.posts) {
+    if (post.title.length > 0) {
+      postTitleById.set(post.id, post.title);
+    }
+  }
+  const existingTitleById = new Map(
+    base.organicMetrics.map((metric) => [metric.postId, metric.postTitle]),
+  );
+
+  return incoming.map((metric) => {
+    if (metric.postTitle.length > 0 && metric.postTitle !== metric.postId) {
+      return metric;
+    }
+
+    const resolvedTitle =
+      postTitleById.get(metric.postId) ?? existingTitleById.get(metric.postId) ?? metric.postTitle;
+
+    return resolvedTitle === metric.postTitle ? metric : { ...metric, postTitle: resolvedTitle };
+  });
+};
+
+const mergeHydratedChangeProposals = (
+  base: SampleWorkspace,
+  incoming: SampleWorkspace["changeProposals"],
+  hasActorDirectory: boolean,
+): SampleWorkspace["changeProposals"] => {
+  if (incoming.length === 0 || base.changeProposals.length === 0) {
+    return incoming;
+  }
+
+  const existingById = new Map(base.changeProposals.map((proposal) => [proposal.id, proposal]));
+
+  return incoming.map((proposal) => {
+    const prev = existingById.get(proposal.id);
+    if (prev === undefined) {
+      return proposal;
+    }
+
+    return {
+      ...proposal,
+      campaignId: proposal.campaignId ?? prev.campaignId,
+      linkedPostId: proposal.linkedPostId ?? prev.linkedPostId,
+      proposedByLabel:
+        !hasActorDirectory && prev.proposedByLabel.length > 0
+          ? prev.proposedByLabel
+          : proposal.proposedByLabel,
+      verificationNote: proposal.verificationNote ?? prev.verificationNote,
+    };
+  });
+};
+
 const applyLoadedBillingSections = (
   base: SampleWorkspace,
   incoming: SampleWorkspace,
@@ -1918,13 +1989,23 @@ const applyLoadedBillingSections = (
 ): SampleWorkspace => {
   let next = base;
   if (loaded.has("ads")) {
-    next = { ...next, adAccounts: incoming.adAccounts, changeProposals: incoming.changeProposals };
+    const hasActorDirectory =
+      loaded.has("members") || loaded.has("enterprise") || loaded.has("keys");
+    next = {
+      ...next,
+      adAccounts: incoming.adAccounts,
+      changeProposals: mergeHydratedChangeProposals(
+        base,
+        incoming.changeProposals,
+        hasActorDirectory,
+      ),
+    };
   }
   if (loaded.has("analytics")) {
     next = {
       ...next,
       ...(incoming.adCampaigns.length > 0 ? { adCampaigns: incoming.adCampaigns } : {}),
-      organicMetrics: incoming.organicMetrics,
+      organicMetrics: mergeHydratedOrganicMetrics(next, incoming.organicMetrics),
     };
   }
   if (loaded.has("entitlements")) {
@@ -1987,6 +2068,12 @@ const applyLoadedEnterpriseSections = (
   return next;
 };
 
+const shouldClearWorkspaceSummaryOnly = (
+  hasCoreLoaded: boolean,
+  isFullRefresh: boolean,
+  existing: SampleWorkspace | undefined,
+): boolean => hasCoreLoaded && (isFullRefresh || existing?.summaryOnly !== true);
+
 const mergeLoadedWorkspaceSections = (
   existing: SampleWorkspace | undefined,
   persisted: ReturnType<typeof readWorkspaceLocalMeta>,
@@ -1994,6 +2081,7 @@ const mergeLoadedWorkspaceSections = (
   loadedSections: readonly WorkspaceHydrationSection[],
   mergedLogoColor: string,
   postMerge?: SinglePostHydrationMerge,
+  isFullRefresh = true,
 ): SampleWorkspace => {
   if (loadedSections.length === 0) {
     return existing ?? incoming;
@@ -2012,7 +2100,9 @@ const mergeLoadedWorkspaceSections = (
     logoColor: mergedLogoColor,
     ...mergeHydratedQueueSlots(existing, incoming),
     reviewShareLink: firstNonEmptyString(incoming.reviewShareLink, base.reviewShareLink),
-    ...(hasCoreLoaded ? { summaryOnly: false } : {}),
+    ...(shouldClearWorkspaceSummaryOnly(hasCoreLoaded, isFullRefresh, existing)
+      ? { summaryOnly: false }
+      : {}),
     ...mergeHydratedWebhooks(existing, incoming),
   };
 };
@@ -2095,6 +2185,7 @@ export const mergeHydratedWorkspace = (
   incoming: SampleWorkspace,
   loadedSections?: readonly WorkspaceHydrationSection[],
   postMerge?: SinglePostHydrationMerge,
+  isFullRefresh = true,
 ): SampleWorkspace => {
   const persisted = readPersistedSectionsForMerge(userId, incoming.id, existing, loadedSections);
   const mergedLogoColor = existing?.logoColor || persisted?.logoColor || incoming.logoColor;
@@ -2107,6 +2198,7 @@ export const mergeHydratedWorkspace = (
       loadedSections,
       mergedLogoColor,
       postMerge,
+      isFullRefresh,
     );
   }
 
@@ -2246,6 +2338,7 @@ export const resetSessionStatePatch = (model: AppModel) => ({
   uploadAltText: "",
   uploadFilename: "",
   workspaceHydrationSeq: {},
+  workspaceHydrationTracker: {},
   wsLogoColorDraft: "",
   wsNameDraft: "",
   wsSlugDraft: "",
@@ -2270,8 +2363,98 @@ export const activateWorkspaceSideEffects = (
   groupAppWorkspace(workspace.id, { name: workspace.name, planTier: workspace.planTier });
 };
 
-export const allocateWorkspaceHydration = (model: AppModel, workspaceId: string) => {
+const EMPTY_HYDRATION_TRACKER: WorkspaceHydrationTracker = {
+  fullInFlightSeq: 0,
+  latestFullSeq: 0,
+  postSeqs: {},
+  sectionSeqs: {},
+};
+
+const makeFullHydrationTracker = (seq: number): WorkspaceHydrationTracker => ({
+  fullInFlightSeq: seq,
+  latestFullSeq: seq,
+  postSeqs: {},
+  sectionSeqs: {},
+});
+
+export const initialFullHydrationPatch = (shouldHydrate: boolean, workspaceId: string) =>
+  shouldHydrate
+    ? {
+        workspaceHydrationSeq: { [workspaceId]: 1 },
+        workspaceHydrationTracker: { [workspaceId]: makeFullHydrationTracker(1) },
+      }
+    : {
+        workspaceHydrationSeq: {},
+        workspaceHydrationTracker: {},
+      };
+
+export const hasStartedFullHydration = (
+  model: Pick<AppModel, "workspaceHydrationTracker">,
+  workspaceId: string,
+): boolean => (model.workspaceHydrationTracker[workspaceId]?.latestFullSeq ?? 0) > 0;
+
+const mustEscalateToFullRefresh = (
+  model: Pick<AppModel, "staleWorkspaceIds" | "workspaceHydrationTracker">,
+  workspace: SampleWorkspace,
+  isRollback: boolean,
+): boolean =>
+  isRollback ||
+  workspace.summaryOnly === true ||
+  model.staleWorkspaceIds.includes(workspace.id) ||
+  (model.workspaceHydrationTracker[workspace.id]?.fullInFlightSeq ?? 0) > 0;
+
+const resolveEffectiveWorkspaceRefresh = (
+  model: Pick<AppModel, "staleWorkspaceIds" | "workspaceHydrationTracker">,
+  workspace: SampleWorkspace,
+  isRollback: boolean,
+  refresh?: WorkspaceHydrationRefresh,
+): WorkspaceHydrationRefresh | undefined => {
+  if (refresh === undefined || refresh._tag === "Full") {
+    return undefined;
+  }
+
+  return mustEscalateToFullRefresh(model, workspace, isRollback) ? undefined : refresh;
+};
+
+const nextTrackerForRefresh = (
+  current: WorkspaceHydrationTracker,
+  hydrationSeq: number,
+  refresh?: WorkspaceHydrationRefresh,
+): WorkspaceHydrationTracker => {
+  if (refresh === undefined || refresh._tag === "Full") {
+    return {
+      ...current,
+      fullInFlightSeq: hydrationSeq,
+      latestFullSeq: hydrationSeq,
+    };
+  }
+
+  if (refresh._tag === "Post") {
+    return {
+      ...current,
+      postSeqs: { ...current.postSeqs, [refresh.postId]: hydrationSeq },
+      sectionSeqs: { ...current.sectionSeqs, entitlements: hydrationSeq },
+    };
+  }
+
+  const nextSectionSeqs = { ...current.sectionSeqs };
+  for (const section of refresh.sections) {
+    nextSectionSeqs[section] = hydrationSeq;
+  }
+
+  return {
+    ...current,
+    sectionSeqs: nextSectionSeqs,
+  };
+};
+
+export const allocateWorkspaceHydration = (
+  model: Pick<AppModel, "workspaceHydrationSeq" | "workspaceHydrationTracker">,
+  workspaceId: string,
+  refresh?: WorkspaceHydrationRefresh,
+) => {
   const hydrationSeq = (model.workspaceHydrationSeq[workspaceId] ?? 0) + 1;
+  const current = model.workspaceHydrationTracker[workspaceId] ?? EMPTY_HYDRATION_TRACKER;
 
   return {
     hydrationSeq,
@@ -2279,6 +2462,184 @@ export const allocateWorkspaceHydration = (model: AppModel, workspaceId: string)
       ...model.workspaceHydrationSeq,
       [workspaceId]: hydrationSeq,
     },
+    workspaceHydrationTracker: {
+      ...model.workspaceHydrationTracker,
+      [workspaceId]: nextTrackerForRefresh(current, hydrationSeq, refresh),
+    },
+  };
+};
+
+export const planWorkspaceHydration = (
+  model: Pick<
+    AppModel,
+    "staleWorkspaceIds" | "workspaceHydrationSeq" | "workspaceHydrationTracker"
+  >,
+  workspace: SampleWorkspace,
+  options?: {
+    readonly isRollback?: boolean | undefined;
+    readonly refresh?: WorkspaceHydrationRefresh | undefined;
+  },
+) => {
+  const effectiveRefresh = resolveEffectiveWorkspaceRefresh(
+    model,
+    workspace,
+    options?.isRollback === true,
+    options?.refresh,
+  );
+  const allocation = allocateWorkspaceHydration(model, workspace.id, effectiveRefresh);
+
+  return {
+    ...allocation,
+    effectiveRefresh,
+  };
+};
+
+const maxPostSeqOf = (postSeqs: Readonly<Record<string, number>>): number => {
+  let max = 0;
+  for (const seq of Object.values(postSeqs)) {
+    if (seq > max) {
+      max = seq;
+    }
+  }
+
+  return max;
+};
+
+const requiredSeqForSection = (
+  tracker: WorkspaceHydrationTracker,
+  section: WorkspaceHydrationSection,
+  hydratedPostId: string | undefined,
+): number => {
+  if (section === "post") {
+    const postSeq = hydratedPostId !== undefined ? (tracker.postSeqs[hydratedPostId] ?? 0) : 0;
+
+    return Math.max(tracker.latestFullSeq, tracker.sectionSeqs["posts"] ?? 0, postSeq);
+  }
+  if (section === "posts") {
+    return Math.max(
+      tracker.latestFullSeq,
+      tracker.sectionSeqs["posts"] ?? 0,
+      maxPostSeqOf(tracker.postSeqs),
+    );
+  }
+
+  return Math.max(tracker.latestFullSeq, tracker.sectionSeqs[section] ?? 0);
+};
+
+const isFullHydrationResponse = (
+  refresh: WorkspaceHydrationRefresh | undefined,
+  loadedSections: readonly WorkspaceHydrationSection[] | undefined,
+  failedSections: readonly WorkspaceHydrationSection[] | undefined,
+): boolean => {
+  if (refresh !== undefined) {
+    return refresh._tag === "Full";
+  }
+
+  return (
+    loadedSections === undefined ||
+    loadedSections.includes("posts") ||
+    (failedSections?.length ?? 0) > 0
+  );
+};
+
+const isEmptyLoadedRefreshCurrent = (
+  tracker: WorkspaceHydrationTracker,
+  hydrationSeq: number,
+  refresh: WorkspaceHydrationRefresh | undefined,
+): boolean => {
+  if (refresh === undefined || refresh._tag === "Full") {
+    return hydrationSeq >= tracker.latestFullSeq;
+  }
+  if (refresh._tag === "Post") {
+    return hydrationSeq >= Math.max(tracker.latestFullSeq, tracker.postSeqs[refresh.postId] ?? 0);
+  }
+
+  return refresh.sections.some(
+    (section) => hydrationSeq >= Math.max(tracker.latestFullSeq, tracker.sectionSeqs[section] ?? 0),
+  );
+};
+
+interface SectionAcceptanceDecision {
+  readonly accepted: boolean;
+  readonly sections: readonly WorkspaceHydrationSection[] | undefined;
+}
+
+const filterAcceptedHydrationSections = (
+  tracker: WorkspaceHydrationTracker,
+  input: {
+    readonly hydratedPostId: string | undefined;
+    readonly hydrationSeq: number;
+    readonly loadedSections: readonly WorkspaceHydrationSection[] | undefined;
+    readonly refresh: WorkspaceHydrationRefresh | undefined;
+  },
+): SectionAcceptanceDecision => {
+  if (input.loadedSections === undefined) {
+    return { accepted: true, sections: undefined };
+  }
+  if (input.loadedSections.length === 0) {
+    return {
+      accepted: isEmptyLoadedRefreshCurrent(tracker, input.hydrationSeq, input.refresh),
+      sections: [],
+    };
+  }
+
+  const filtered = input.loadedSections.filter(
+    (section) =>
+      input.hydrationSeq >= requiredSeqForSection(tracker, section, input.hydratedPostId),
+  );
+
+  return { accepted: filtered.length > 0, sections: filtered };
+};
+
+interface AcceptedWorkspaceHydration {
+  readonly acceptedSections: readonly WorkspaceHydrationSection[] | undefined;
+  readonly isFullRefresh: boolean;
+  readonly nextWorkspaceHydrationTracker: AppModel["workspaceHydrationTracker"];
+}
+
+export const resolveHydrationAcceptance = (
+  model: Pick<AppModel, "workspaceHydrationSeq" | "workspaceHydrationTracker">,
+  input: {
+    readonly failedSections: readonly WorkspaceHydrationSection[] | undefined;
+    readonly hydratedPostId: string | undefined;
+    readonly hydrationSeq: number;
+    readonly loadedSections: readonly WorkspaceHydrationSection[] | undefined;
+    readonly refresh: WorkspaceHydrationRefresh | undefined;
+    readonly workspaceId: string;
+  },
+): AcceptedWorkspaceHydration | null => {
+  const latestAllocatedSeq = model.workspaceHydrationSeq[input.workspaceId] ?? 0;
+  if (input.hydrationSeq < 0 || input.hydrationSeq > latestAllocatedSeq) {
+    return null;
+  }
+
+  const tracker = model.workspaceHydrationTracker[input.workspaceId] ?? EMPTY_HYDRATION_TRACKER;
+  const isFullRefresh = isFullHydrationResponse(
+    input.refresh,
+    input.loadedSections,
+    input.failedSections,
+  );
+  if (isFullRefresh && input.hydrationSeq < tracker.latestFullSeq) {
+    return null;
+  }
+
+  const sectionDecision = filterAcceptedHydrationSections(tracker, input);
+  if (!sectionDecision.accepted) {
+    return null;
+  }
+
+  const nextWorkspaceHydrationTracker =
+    isFullRefresh && tracker.fullInFlightSeq === input.hydrationSeq
+      ? {
+          ...model.workspaceHydrationTracker,
+          [input.workspaceId]: { ...tracker, fullInFlightSeq: 0 },
+        }
+      : model.workspaceHydrationTracker;
+
+  return {
+    acceptedSections: sectionDecision.sections,
+    isFullRefresh,
+    nextWorkspaceHydrationTracker,
   };
 };
 
@@ -2370,8 +2731,10 @@ export const makeHydrateWorkspaceCmd = (
   syncDrafts: boolean,
   isRollback = false,
   refresh?: WorkspaceHydrationRefresh,
-) =>
-  HydrateWorkspaceCommand.make({
+) => {
+  const resolvedRefresh: WorkspaceHydrationRefresh = refresh ?? { _tag: "Full" };
+
+  return HydrateWorkspaceCommand.make({
     billingEnabled: model.serverBillingEnabled ?? ws.planTier !== "selfHosted",
     ...(refresh !== undefined && refresh._tag !== "Full" ? { refresh } : {}),
     userEmail: model.snapshot.account.email,
@@ -2391,12 +2754,14 @@ export const makeHydrateWorkspaceCmd = (
           hydrationSeq,
           ...(isRollback ? { isRollback: true } : {}),
           ...(loadedSections !== undefined ? { loadedSections: [...loadedSections] } : {}),
+          refresh: resolvedRefresh,
           ...(replacedPostId !== undefined ? { replacedPostId } : {}),
           syncDrafts,
           workspace,
         }),
     ),
   );
+};
 
 interface MutableReviewMediaItem {
   altText?: string;

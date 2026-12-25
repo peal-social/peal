@@ -53,6 +53,7 @@ import {
   allocateWorkspaceHydration,
   AppMessage,
   assignRelativeRedirectIfSafe,
+  initialFullHydrationPatch,
   confirmWhileSignedInNotice,
   currentBrowserRelativePath,
   defaultNotifications,
@@ -200,6 +201,7 @@ const completeEmailAuthWithoutWorkspace = (
     snapshot: emptySnap,
     submittingModalWorkspaceId: null,
     workspaceHydrationSeq: {},
+    workspaceHydrationTracker: {},
   });
 
   if (assignRelativeRedirectIfSafe(input.redirectTarget)) {
@@ -677,7 +679,10 @@ export const authHandlers = {
       sessionError: null,
       snapshot: hydratedSnapshot,
       ...(hydration !== undefined
-        ? { workspaceHydrationSeq: hydration.workspaceHydrationSeq }
+        ? {
+            workspaceHydrationSeq: hydration.workspaceHydrationSeq,
+            workspaceHydrationTracker: hydration.workspaceHydrationTracker,
+          }
         : {}),
       ...syncDraftsForWorkspace(matchedWorkspace),
     });
@@ -984,7 +989,7 @@ export const authHandlers = {
     });
 
     const resolvedBillingEnabled = billingEnabled ?? $.model.serverBillingEnabled;
-    const nextHydrationSeq = shouldHydrateFirst ? { [firstWs.id]: 1 } : {};
+    const hydrationPatch = initialFullHydrationPatch(shouldHydrateFirst, firstWs.id);
 
     const initialSignedInDraft = makeDefaultComposerDraft(firstWs.connections, firstWs.timezone);
     const evolvedSignedIn = $.evolve({
@@ -1015,7 +1020,7 @@ export const authHandlers = {
       sessionError: null,
       snapshot: hydratedSnapshot,
       submittingModalWorkspaceId: null,
-      workspaceHydrationSeq: nextHydrationSeq,
+      ...hydrationPatch,
       ...syncDraftsForWorkspace(firstWs),
     });
 

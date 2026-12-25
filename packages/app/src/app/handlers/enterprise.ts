@@ -32,7 +32,6 @@ import {
 } from "../AppHelpers.ts";
 import type { AppMsg, AppUpdate } from "./shared.ts";
 import {
-  allocateWorkspaceHydration,
   AppMessage,
   clearModalSubmittingForWorkspace,
   clearSamlVerifyingForWorkspace,
@@ -41,6 +40,7 @@ import {
   isTargetWorkspaceActive,
   makeHydrateWorkspaceCmd,
   mapRemoteAction,
+  planWorkspaceHydration,
   refreshSections,
   toSubscribableWebhookEvents,
 } from "./shared.ts";
@@ -61,7 +61,9 @@ const applyWebhookSecretRevealWithHydration = (
   const updatedTarget = options.nextSnap.workspaces.find((ws) => ws.id === options.workspaceId);
   const hydration =
     updatedTarget !== undefined && updatedTarget.id.length > 0
-      ? allocateWorkspaceHydration($.model, updatedTarget.id)
+      ? planWorkspaceHydration($.model, updatedTarget, {
+          refresh: { _tag: "Sections", sections: ["webhooks"] },
+        })
       : undefined;
 
   const next = $.evolve({
@@ -78,15 +80,24 @@ const applyWebhookSecretRevealWithHydration = (
         }
       : {}),
     snapshot: options.nextSnap,
-    ...(hydration !== undefined ? { workspaceHydrationSeq: hydration.workspaceHydrationSeq } : {}),
+    ...(hydration !== undefined
+      ? {
+          workspaceHydrationSeq: hydration.workspaceHydrationSeq,
+          workspaceHydrationTracker: hydration.workspaceHydrationTracker,
+        }
+      : {}),
   });
 
   return updatedTarget !== undefined && hydration !== undefined
     ? next.run(
-        makeHydrateWorkspaceCmd($.model, updatedTarget, hydration.hydrationSeq, false, false, {
-          _tag: "Sections",
-          sections: ["webhooks"],
-        }),
+        makeHydrateWorkspaceCmd(
+          $.model,
+          updatedTarget,
+          hydration.hydrationSeq,
+          false,
+          false,
+          hydration.effectiveRefresh,
+        ),
       )
     : next;
 };

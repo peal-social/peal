@@ -66,6 +66,7 @@ import {
   persistWorkspaceLogoColorIfLive,
   refreshSections,
   resetTikTokCreatorInfoPatch,
+  resolveHydrationAcceptance,
   syncDraftsForWorkspace,
 } from "./shared.ts";
 
@@ -203,9 +204,10 @@ const nextStaleWorkspaceIdsAfterHydration = (
   workspaceId: string,
   hasFailure: boolean,
   wasRollback: boolean,
+  isFullRefresh: boolean,
 ): readonly string[] => {
   if (!hasFailure) {
-    return current.filter((id) => id !== workspaceId);
+    return isFullRefresh ? current.filter((id) => id !== workspaceId) : current;
   }
 
   if (wasRollback && !current.includes(workspaceId)) {
@@ -1353,7 +1355,10 @@ export const workspaceHandlers = {
       snapshot: { ...$.model.snapshot, activeWorkspaceId: target.id },
       submittingModalWorkspaceId: null,
       ...(hydration !== undefined
-        ? { workspaceHydrationSeq: hydration.workspaceHydrationSeq }
+        ? {
+            workspaceHydrationSeq: hydration.workspaceHydrationSeq,
+            workspaceHydrationTracker: hydration.workspaceHydrationTracker,
+          }
         : {}),
       workspaceMenuOpen: false,
       ...syncDraftsForWorkspace(target),
@@ -1525,7 +1530,10 @@ export const workspaceHandlers = {
       submittingModalWorkspaceId: null,
       toasts: appendToast($.model.toasts, seq, "Workspace erased", "warning"),
       ...(hydration !== undefined
-        ? { workspaceHydrationSeq: hydration.workspaceHydrationSeq }
+        ? {
+            workspaceHydrationSeq: hydration.workspaceHydrationSeq,
+            workspaceHydrationTracker: hydration.workspaceHydrationTracker,
+          }
         : {}),
       ...nextDrafts,
     });
@@ -1549,13 +1557,25 @@ export const workspaceHandlers = {
       hydrationSeq,
       isRollback,
       loadedSections,
+      refresh,
       replacedPostId,
       syncDrafts,
       workspace,
     }: AppMsg<"WorkspaceHydratedRemote">,
   ) => {
-    const expectedSeq = $.model.workspaceHydrationSeq[workspace.id] ?? 0;
-    if (hydrationSeq !== expectedSeq || !hasWorkspaceId($.model.snapshot, workspace.id)) {
+    if (!hasWorkspaceId($.model.snapshot, workspace.id)) {
+      return $.model;
+    }
+
+    const acceptance = resolveHydrationAcceptance($.model, {
+      failedSections,
+      hydratedPostId,
+      hydrationSeq,
+      loadedSections,
+      refresh,
+      workspaceId: workspace.id,
+    });
+    if (acceptance === null) {
       return $.model;
     }
 
@@ -1566,8 +1586,9 @@ export const workspaceHandlers = {
       $.model.snapshot.account.id ?? "",
       existing,
       workspace,
-      loadedSections,
+      acceptance.acceptedSections,
       { hydratedPostId, replacedPostId },
+      acceptance.isFullRefresh,
     );
     const hasFailure = hasCoreWorkspaceHydrationFailure(error, loadedSections, failedSections);
     const wasRollback = isRollback === true || $.model.staleWorkspaceIds.includes(workspace.id);
@@ -1576,6 +1597,7 @@ export const workspaceHandlers = {
       workspace.id,
       hasFailure,
       wasRollback,
+      acceptance.isFullRefresh,
     );
 
     const draftPatch = buildHydratedWorkspaceDraftPatch(
@@ -1583,7 +1605,7 @@ export const workspaceHandlers = {
       merged,
       syncDrafts,
       isTargetActive,
-      loadedSections,
+      acceptance.acceptedSections,
     );
     const warningPatch = buildHydrationFailureToastPatch(
       $.model,
@@ -1611,6 +1633,7 @@ export const workspaceHandlers = {
         workspaces: $.model.snapshot.workspaces.map((ws) => (ws.id === merged.id ? merged : ws)),
       },
       staleWorkspaceIds: nextStaleWorkspaceIds,
+      workspaceHydrationTracker: acceptance.nextWorkspaceHydrationTracker,
     });
 
     return tiktokHydratedLoad.cmd !== null ? nextState.run(tiktokHydratedLoad.cmd) : nextState;

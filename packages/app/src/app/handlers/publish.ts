@@ -73,7 +73,6 @@ import {
 } from "../ScheduleTime.ts";
 import type { AppMsg, AppUpdate } from "./shared.ts";
 import {
-  allocateWorkspaceHydration,
   AppMessage,
   flushPendingWorkspaceMediaLocalMeta,
   hasWorkspaceId,
@@ -85,6 +84,7 @@ import {
   makeHydrateWorkspaceCmd,
   mapRemoteAction,
   persistTargetPostIfLive,
+  planWorkspaceHydration,
   draftAccountId,
   prepareTikTokCreatorInfoForDraft,
   refreshPost,
@@ -1510,7 +1510,9 @@ export const publishHandlers = {
     const updatedTarget = nextSnapshot.workspaces.find((ws) => ws.id === workspaceId);
     const hydration =
       updatedTarget !== undefined && updatedTarget.id.length > 0
-        ? allocateWorkspaceHydration($.model, updatedTarget.id)
+        ? planWorkspaceHydration($.model, updatedTarget, {
+            refresh: refreshPost(postId, updatedTarget.timezone),
+          })
         : undefined;
     const matchesCurrentDraft = isCurrentComposerDraftForPost($.model, postId);
 
@@ -1541,7 +1543,10 @@ export const publishHandlers = {
       snapshot: nextSnapshot,
       toasts: appendToast($.model.toasts, seq, statusPhrase, "success", nextPost.title),
       ...(hydration !== undefined
-        ? { workspaceHydrationSeq: hydration.workspaceHydrationSeq }
+        ? {
+            workspaceHydrationSeq: hydration.workspaceHydrationSeq,
+            workspaceHydrationTracker: hydration.workspaceHydrationTracker,
+          }
         : {}),
     });
 
@@ -1565,7 +1570,7 @@ export const publishHandlers = {
           hydration.hydrationSeq,
           false,
           false,
-          refreshPost(postId, updatedTarget.timezone),
+          hydration.effectiveRefresh,
         ),
       );
     }

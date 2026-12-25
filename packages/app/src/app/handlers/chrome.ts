@@ -37,12 +37,14 @@ import {
   AppMessage,
   currentBrowserRelativePath,
   flushPendingWorkspaceMediaLocalMeta,
+  hasStartedFullHydration,
   isLiveMutating,
   isPublicUnauthRoute,
   makeHydrateWorkspaceCmd,
   makeSessionHydrateCommand,
   loadPublicReviewCmd,
   mapPublicConnectPayload,
+  planWorkspaceHydration,
   prepareTikTokCreatorInfoForDraft,
   resetSessionStatePatch,
   resetTikTokCreatorInfoPatch,
@@ -70,7 +72,7 @@ const maybeHydrateAfterRemoteAction = (
     return $.evolve(patch);
   }
 
-  const hydration = allocateWorkspaceHydration($.model, workspace.id);
+  const hydration = planWorkspaceHydration($.model, workspace, { isRollback, refresh });
   const nextStaleWorkspaceIds = isRollback
     ? addStaleWorkspaceId($.model.staleWorkspaceIds, workspace.id)
     : $.model.staleWorkspaceIds;
@@ -79,6 +81,7 @@ const maybeHydrateAfterRemoteAction = (
     ...patch,
     ...(isRollback ? { staleWorkspaceIds: nextStaleWorkspaceIds } : {}),
     workspaceHydrationSeq: hydration.workspaceHydrationSeq,
+    workspaceHydrationTracker: hydration.workspaceHydrationTracker,
   }).run(
     makeHydrateWorkspaceCmd(
       $.model,
@@ -86,7 +89,7 @@ const maybeHydrateAfterRemoteAction = (
       hydration.hydrationSeq,
       false,
       isRollback,
-      isRollback ? undefined : refresh,
+      hydration.effectiveRefresh,
     ),
   );
 };
@@ -119,6 +122,7 @@ export const chromeHandlers = {
     return $.evolve({
       browserOnline: online,
       workspaceHydrationSeq: hydration.workspaceHydrationSeq,
+      workspaceHydrationTracker: hydration.workspaceHydrationTracker,
     }).run(makeHydrateWorkspaceCmd($.model, workspace, hydration.hydrationSeq, false, true));
   },
 
@@ -247,7 +251,7 @@ export const chromeHandlers = {
       !nextIsDemo &&
       workspace.id.length > 0 &&
       workspace.summaryOnly === true &&
-      ($.model.workspaceHydrationSeq[workspace.id] ?? 0) === 0;
+      !hasStartedFullHydration($.model, workspace.id);
     const needsStaleReload =
       !nextIsDemo && workspace.id.length > 0 && $.model.staleWorkspaceIds.includes(workspace.id);
     const hydration =
@@ -418,7 +422,10 @@ export const chromeHandlers = {
       submittingModalWorkspaceId: null,
       userMenuOpen: false,
       ...(hydration !== undefined
-        ? { workspaceHydrationSeq: hydration.workspaceHydrationSeq }
+        ? {
+            workspaceHydrationSeq: hydration.workspaceHydrationSeq,
+            workspaceHydrationTracker: hydration.workspaceHydrationTracker,
+          }
         : {}),
       workspaceMenuOpen: false,
       ...syncDraftsForWorkspace(workspace),
@@ -538,6 +545,7 @@ export const chromeHandlers = {
       isDemoMode: true,
       snapshot: demoSnapshot,
       staleWorkspaceIds: [],
+      workspaceHydrationTracker: {},
       ...syncDraftsForWorkspace(demoWs),
     }).run(AppNavigation.Demo.push().pipe(Command.asNoop));
   },
