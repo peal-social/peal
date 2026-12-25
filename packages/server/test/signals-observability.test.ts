@@ -34,7 +34,11 @@ import { TokenVaultLive } from "../src/auth/TokenVault.ts";
 import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
 import { processStripeWebhook, signStripeWebhookPayload } from "../src/billing/StripeWebhook.ts";
 import { ServerConfigTest } from "../src/config/ServerConfig.ts";
-import { OperationalStore, OperationalStoreMemory } from "../src/db/OperationalStore.ts";
+import {
+  OperationalStore,
+  OperationalStoreError,
+  OperationalStoreMemory,
+} from "../src/db/OperationalStore.ts";
 import {
   formatOAuthStateSetCookie,
   OAuthConnectRoutes,
@@ -1327,6 +1331,150 @@ describe("Phase 0C operability signals", () => {
         );
         expect(Exit.isFailure(failOutcome.exit)).toBe(true);
         expect(failOutcome.erasures).toEqual([]);
+      }),
+  );
+
+  it.effect(
+    "suppresses server-side PostHog funnel events for GDPR Art. 21 opted-out users and workspaces and fails closed on store errors",
+    () =>
+      Effect.gen(function* () {
+        const sentPayloadsRef = yield* Ref.make<readonly string[]>([]);
+        const fakeHttp = PublicHttpFake((request) =>
+          Effect.gen(function* () {
+            const rawBody =
+              request.body._tag === "Uint8Array"
+                ? (request.body.text ?? new TextDecoder().decode(request.body.body))
+                : "";
+            yield* Ref.update(sentPayloadsRef, (items) => [...items, rawBody]);
+
+            return { body: '{"status":1}', status: 200 };
+          }),
+        );
+        const noopHttpClient = Layer.succeed(
+          HttpClient.HttpClient,
+          HttpClient.make((request) =>
+            Effect.succeed(
+              HttpClientResponse.fromWeb(request, new Response("{}", { status: 200 })),
+            ),
+          ),
+        );
+        const cfg = ServerConfigTest({
+          nodeEnv: "production",
+          posthogPublicKey: Option.some("phc_synthetic_optout_key"),
+        });
+
+        const baseDeps = Layer.mergeAll(cfg, fakeHttp, noopHttpClient, OperationalStoreMemory);
+        const fullLayer = Layer.mergeAll(
+          baseDeps,
+          PostHogServiceLive.pipe(Layer.provide(baseDeps)),
+        );
+
+        yield* Effect.gen(function* () {
+          const store = yield* OperationalStore;
+          const posthog = yield* PostHogService;
+
+          const optedOutUser = "usr_art21_opted_out";
+          const activeUser = "usr_art21_active";
+          const optedOutWorkspace = WorkspaceId.make("ws_art21_opted_out");
+          const activeWorkspace = WorkspaceId.make("ws_art21_active");
+
+          yield* store.recordAnalyticsOptOut(optedOutUser);
+          yield* store.recordAnalyticsOptOut(optedOutWorkspace);
+
+          // 1. User-level Art. 21 opt-out suppresses event
+          yield* posthog.capture({
+            distinctId: optedOutUser,
+            event: "user_signed_up",
+            workspaceId: activeWorkspace,
+          });
+          // 2. Workspace-level Art. 21 opt-out suppresses event even for another user
+          yield* posthog.capture({
+            distinctId: activeUser,
+            event: "first_post_scheduled",
+            workspaceId: optedOutWorkspace,
+          });
+          // 3. Non-opted-out user & workspace is captured normally
+          yield* posthog.capture({
+            distinctId: activeUser,
+            event: "connection_connected",
+            workspaceId: activeWorkspace,
+          });
+
+          const capturedAfterOptOut = yield* posthog.getCapturedEvents;
+          expect(capturedAfterOptOut.map((e) => `${e.distinctId}:${e.event}`)).toEqual([
+            `${activeUser}:connection_connected`,
+          ]);
+
+          // 4. Removing opt-out allows future events again
+          yield* store.removeAnalyticsOptOut(optedOutUser);
+          yield* posthog.capture({
+            distinctId: optedOutUser,
+            event: "plan_upgraded",
+            workspaceId: activeWorkspace,
+          });
+
+          const capturedAfterRestore = yield* posthog.getCapturedEvents;
+          expect(capturedAfterRestore.map((e) => `${e.distinctId}:${e.event}`)).toEqual([
+            `${activeUser}:connection_connected`,
+            `${optedOutUser}:plan_upgraded`,
+          ]);
+
+          // 5. Erasure removes opt-out records cleanly
+          yield* store.recordAnalyticsOptOut(optedOutUser);
+          const userOptedOutBefore = yield* store.isAnalyticsOptedOut([optedOutUser]);
+          expect(userOptedOutBefore).toBe(true);
+          yield* store.deleteUserData(optedOutUser);
+          const userOptedOutAfter = yield* store.isAnalyticsOptedOut([optedOutUser]);
+          expect(userOptedOutAfter).toBe(false);
+
+          const workspaceOptedOutBefore = yield* store.isAnalyticsOptedOut([optedOutWorkspace]);
+          expect(workspaceOptedOutBefore).toBe(true);
+          yield* store.deleteWorkspaceData(optedOutWorkspace);
+          const workspaceOptedOutAfter = yield* store.isAnalyticsOptedOut([optedOutWorkspace]);
+          expect(workspaceOptedOutAfter).toBe(false);
+        }).pipe(Effect.provide(fullLayer));
+
+        const sentPayloads = yield* Ref.get(sentPayloadsRef);
+        expect(sentPayloads).toHaveLength(2);
+        expect(sentPayloads[0]).toContain("connection_connected");
+        expect(sentPayloads[1]).toContain("plan_upgraded");
+        expect(sentPayloads.join("\n")).not.toContain("user_signed_up");
+        expect(sentPayloads.join("\n")).not.toContain("first_post_scheduled");
+
+        // 6. Fail-closed on store error: suppresses event instead of leaking analytics
+        const failClosedSentRef = yield* Ref.make<number>(0);
+        const failClosedHttp = PublicHttpFake(() =>
+          Ref.update(failClosedSentRef, (n) => n + 1).pipe(
+            Effect.as({ body: '{"status":1}', status: 200 }),
+          ),
+        );
+        const failingStoreLayer = Layer.effect(
+          OperationalStore,
+          Effect.map(OperationalStore, (inner) => ({
+            ...inner,
+            isAnalyticsOptedOut: () =>
+              Effect.fail(new OperationalStoreError({ reason: "transient db error" })),
+          })),
+        ).pipe(Layer.provide(OperationalStoreMemory));
+
+        const failClosedDeps = Layer.mergeAll(
+          cfg,
+          failClosedHttp,
+          noopHttpClient,
+          failingStoreLayer,
+        );
+        yield* Effect.gen(function* () {
+          const posthog = yield* PostHogService;
+          yield* posthog.capture({
+            distinctId: "usr_fail_closed",
+            event: "user_signed_up",
+          });
+          const failClosedCaptured = yield* posthog.getCapturedEvents;
+          expect(failClosedCaptured).toEqual([]);
+        }).pipe(Effect.provide(PostHogServiceLive.pipe(Layer.provide(failClosedDeps))));
+
+        const failClosedSentCount = yield* Ref.get(failClosedSentRef);
+        expect(failClosedSentCount).toBe(0);
       }),
   );
 });

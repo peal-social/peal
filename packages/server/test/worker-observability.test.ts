@@ -1,3 +1,4 @@
+import { PgClient } from "@effect/sql-pg";
 import { describe, expect, it } from "@effect/vitest";
 import { UserId, WorkspaceId } from "@peal/shared/Ids";
 import * as Clock from "effect/Clock";
@@ -8,8 +9,14 @@ import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as Metric from "effect/Metric";
 import * as Option from "effect/Option";
+import * as Reactivity from "effect/reactivity/Reactivity";
 import * as Redacted from "effect/Redacted";
 import * as References from "effect/References";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import type { Connection } from "effect/sql/SqlConnection";
+import * as SqlError from "effect/sql/SqlError";
+import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { AdAdapterError, AdAdapterRegistry } from "../src/adapters/ads/AdAdapter.ts";
 import type { SocialPlatformAdapter } from "../src/adapters/social/SocialAdapter.ts";
@@ -36,7 +43,9 @@ import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
 import { syncWorkspaceMetricsOnce } from "../src/workers/MetricsSyncWorker.ts";
 import {
+  AUTH_SESSION_EXPIRY_GRACE_MS,
   SCHEDULED_JOB_RETENTION_MS,
+  pruneExpiredAuthRowsOnce,
   redactWorkerReason,
   runScheduledJobRetentionOnce,
   runSupervisedCycle,
@@ -617,6 +626,243 @@ describe("Worker observability, retention pruning, and fail-closed Mailer", () =
                 !entry.message.includes("owner@northwind.example"),
             ),
           ).toBe(true);
+        }),
+      ),
+  );
+
+  it.effect(
+    "prunes expired Better Auth sessions (past 1-day grace) and verifications while preserving unexpired rows and degrading cleanly without auth tables",
+    () =>
+      withFreshMetrics(
+        Effect.gen(function* () {
+          const isString = Schema.is(Schema.String);
+          const isFiniteNumber = Schema.is(Schema.Finite);
+
+          const makeAuthFakeSql = (options: {
+            readonly hasSessionTable: boolean;
+            readonly hasVerificationTable: boolean;
+            readonly sessions: Map<
+              string,
+              { readonly expiresAtMs: number; readonly ipAddress: string }
+            >;
+            readonly verifications: Map<string, { readonly expiresAtMs: number }>;
+          }) => {
+            const counts = { sessionDeletes: 0, verificationDeletes: 0 };
+            const makeSqlErr = (message: string) =>
+              new SqlError.SqlError({
+                reason: new SqlError.ConnectionError({
+                  cause: new Error(message),
+                  message,
+                }),
+              });
+            const failUnsupported = Effect.fail(makeSqlErr("Unsupported fake SQL operation"));
+
+            const execute = (
+              query: string,
+              params?: readonly unknown[],
+            ): Effect.Effect<
+              readonly Readonly<Record<string, boolean | number | string | null>>[],
+              SqlError.SqlError
+            > => {
+              if (query.includes(`to_regclass('"session"')`)) {
+                return Effect.succeed([
+                  {
+                    has_session: options.hasSessionTable,
+                    has_verification: options.hasVerificationTable,
+                  },
+                ]);
+              }
+
+              if (query.includes(`DELETE FROM "session"`)) {
+                if (!options.hasSessionTable) {
+                  return Effect.fail(makeSqlErr('relation "session" does not exist'));
+                }
+                counts.sessionDeletes += 1;
+                const cutoffStr = isString(params?.[0]) ? params[0] : "";
+                const cutoffMs = Date.parse(cutoffStr);
+                const limit = isFiniteNumber(params?.[1]) ? params[1] : 1000;
+                const deleted: { readonly id: string }[] = [];
+                for (const [id, row] of options.sessions) {
+                  if (row.expiresAtMs < cutoffMs && deleted.length < limit) {
+                    options.sessions.delete(id);
+                    deleted.push({ id });
+                  }
+                }
+                return Effect.succeed(deleted);
+              }
+
+              if (query.includes(`DELETE FROM "verification"`)) {
+                if (!options.hasVerificationTable) {
+                  return Effect.fail(makeSqlErr('relation "verification" does not exist'));
+                }
+                counts.verificationDeletes += 1;
+                const cutoffStr = isString(params?.[0]) ? params[0] : "";
+                const cutoffMs = Date.parse(cutoffStr);
+                const limit = isFiniteNumber(params?.[1]) ? params[1] : 1000;
+                const deleted: { readonly id: string }[] = [];
+                for (const [id, row] of options.verifications) {
+                  if (row.expiresAtMs < cutoffMs && deleted.length < limit) {
+                    options.verifications.delete(id);
+                    deleted.push({ id });
+                  }
+                }
+                return Effect.succeed(deleted);
+              }
+
+              return Effect.succeed([]);
+            };
+
+            const connection: Connection = {
+              execute,
+              executeRaw: execute,
+              executeStream: () => Stream.fail(makeSqlErr("No streaming")),
+              executeUnprepared: execute,
+              executeValues: () => failUnsupported,
+              executeValuesUnprepared: () => failUnsupported,
+            };
+
+            return SqlClient.make({
+              acquirer: Effect.succeed(connection),
+              compiler: PgClient.makeCompiler(),
+              driver: "pg",
+              spanAttributes: [],
+            }).pipe(
+              Effect.provide(Reactivity.layer),
+              Effect.map((sql) => ({ counts, sql })),
+            );
+          };
+
+          const nowMs = Date.parse("2026-12-25T12:00:00.000Z");
+          yield* TestClock.setTime(nowMs);
+
+          const sessions = new Map<
+            string,
+            { readonly expiresAtMs: number; readonly ipAddress: string }
+          >([
+            // Expired 2 days ago -> past 1-day grace buffer -> MUST be pruned
+            [
+              "sess_expired_old",
+              { expiresAtMs: nowMs - 2 * AUTH_SESSION_EXPIRY_GRACE_MS, ipAddress: "203.0.113.10" },
+            ],
+            // Expired 12 hours ago -> inside 1-day grace buffer -> MUST survive
+            [
+              "sess_expired_grace",
+              { expiresAtMs: nowMs - AUTH_SESSION_EXPIRY_GRACE_MS / 2, ipAddress: "203.0.113.11" },
+            ],
+            // Still active -> MUST survive
+            ["sess_active", { expiresAtMs: nowMs + 60 * 60 * 1000, ipAddress: "203.0.113.12" }],
+          ]);
+          const verifications = new Map<string, { readonly expiresAtMs: number }>([
+            ["ver_expired", { expiresAtMs: nowMs - 60_000 }],
+            ["ver_active", { expiresAtMs: nowMs + 60_000 }],
+          ]);
+
+          const withTables = yield* makeAuthFakeSql({
+            hasSessionTable: true,
+            hasVerificationTable: true,
+            sessions,
+            verifications,
+          });
+
+          const summary = yield* runScheduledJobRetentionOnce().pipe(
+            Effect.provide([
+              OperationalStoreMemory,
+              Layer.succeed(SqlClient.SqlClient, withTables.sql),
+            ]),
+          );
+
+          expect(summary.authSessionsPruned).toBe(1);
+          expect(summary.authVerificationsPruned).toBe(1);
+          expect(withTables.counts).toEqual({ sessionDeletes: 1, verificationDeletes: 1 });
+          expect(Array.from(sessions.keys()).toSorted()).toEqual([
+            "sess_active",
+            "sess_expired_grace",
+          ]);
+          expect(Array.from(verifications.keys())).toEqual(["ver_active"]);
+
+          // Batching boundary: exact batchSize triggers a second check; partial stops early; maxBatches caps work.
+          const exactBatchSessions = new Map<
+            string,
+            { readonly expiresAtMs: number; readonly ipAddress: string }
+          >([
+            [
+              "s1",
+              { expiresAtMs: nowMs - 2 * AUTH_SESSION_EXPIRY_GRACE_MS, ipAddress: "203.0.113.1" },
+            ],
+            [
+              "s2",
+              { expiresAtMs: nowMs - 2 * AUTH_SESSION_EXPIRY_GRACE_MS, ipAddress: "203.0.113.2" },
+            ],
+          ]);
+          const exactBatchSql = yield* makeAuthFakeSql({
+            hasSessionTable: true,
+            hasVerificationTable: false,
+            sessions: exactBatchSessions,
+            verifications: new Map(),
+          });
+          const exactBatchSummary = yield* pruneExpiredAuthRowsOnce(exactBatchSql.sql, nowMs, {
+            batchSize: 2,
+            maxBatches: 3,
+          });
+          expect(exactBatchSummary).toEqual({ authSessionsPruned: 2, authVerificationsPruned: 0 });
+          expect(exactBatchSql.counts).toEqual({ sessionDeletes: 2, verificationDeletes: 0 });
+
+          const cappedSessions = new Map<
+            string,
+            { readonly expiresAtMs: number; readonly ipAddress: string }
+          >([
+            [
+              "c1",
+              { expiresAtMs: nowMs - 2 * AUTH_SESSION_EXPIRY_GRACE_MS, ipAddress: "203.0.113.1" },
+            ],
+            [
+              "c2",
+              { expiresAtMs: nowMs - 2 * AUTH_SESSION_EXPIRY_GRACE_MS, ipAddress: "203.0.113.2" },
+            ],
+            [
+              "c3",
+              { expiresAtMs: nowMs - 2 * AUTH_SESSION_EXPIRY_GRACE_MS, ipAddress: "203.0.113.3" },
+            ],
+            [
+              "c4",
+              { expiresAtMs: nowMs - 2 * AUTH_SESSION_EXPIRY_GRACE_MS, ipAddress: "203.0.113.4" },
+            ],
+            [
+              "c5",
+              { expiresAtMs: nowMs - 2 * AUTH_SESSION_EXPIRY_GRACE_MS, ipAddress: "203.0.113.5" },
+            ],
+          ]);
+          const cappedSql = yield* makeAuthFakeSql({
+            hasSessionTable: true,
+            hasVerificationTable: true,
+            sessions: cappedSessions,
+            verifications: new Map([
+              ["v1", { expiresAtMs: nowMs - 1000 }],
+              ["v2", { expiresAtMs: nowMs - 1000 }],
+              ["v3", { expiresAtMs: nowMs - 1000 }],
+            ]),
+          });
+          const cappedSummary = yield* pruneExpiredAuthRowsOnce(cappedSql.sql, nowMs, {
+            batchSize: 2,
+            maxBatches: 2,
+          });
+          expect(cappedSummary).toEqual({ authSessionsPruned: 4, authVerificationsPruned: 3 });
+          expect(cappedSql.counts).toEqual({ sessionDeletes: 2, verificationDeletes: 2 });
+          expect(cappedSessions.size).toBe(1);
+
+          // Graceful degradation when Better Auth tables do not exist in schema (never executes DELETE).
+          const withoutTables = yield* makeAuthFakeSql({
+            hasSessionTable: false,
+            hasVerificationTable: false,
+            sessions: new Map(),
+            verifications: new Map(),
+          });
+          const noTablesSummary = yield* pruneExpiredAuthRowsOnce(withoutTables.sql, nowMs);
+          expect(noTablesSummary).toEqual({
+            authSessionsPruned: 0,
+            authVerificationsPruned: 0,
+          });
+          expect(withoutTables.counts).toEqual({ sessionDeletes: 0, verificationDeletes: 0 });
         }),
       ),
   );

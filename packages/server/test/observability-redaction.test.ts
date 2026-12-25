@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Cause from "effect/Cause";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -13,6 +14,7 @@ import * as Redacted from "effect/Redacted";
 import * as Ref from "effect/Ref";
 import * as References from "effect/References";
 import * as Schema from "effect/Schema";
+import * as TestConsole from "effect/testing/TestConsole";
 import * as Tracer from "effect/Tracer";
 import { AuthServiceMemory, SessionLive } from "../src/auth/AuthService.ts";
 import { TokenVaultLive } from "../src/auth/TokenVault.ts";
@@ -34,12 +36,14 @@ import {
 } from "../src/runtime/PealRuntime.ts";
 import {
   ObservabilityLive,
+  RedactingConsoleLoggerLayer,
   makeObservabilityLayer,
   makeRedactingOtlpHttpClient,
   redactOtlpPayloadJson,
   redactTelemetryAttributes,
   redactTelemetryText,
   redactTelemetryValue,
+  redactingConsoleLogger,
   resolveServiceVersion,
 } from "../src/telemetry/Observability.ts";
 import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
@@ -790,6 +794,146 @@ describe("Axiom OTLP config and layer behavior", () => {
 
         const finalForwardedCount = yield* Ref.get(forwardedCount);
         expect(finalForwardedCount).toBe(0);
+      }),
+  );
+
+  it.effect(
+    "redacts secrets, PII, causes, and annotations written to stdout via redactingConsoleLogger and makeObservabilityLayer",
+    () =>
+      Effect.gen(function* () {
+        interface CircularLogPayload {
+          readonly nestedEmail: string;
+          readonly secretValue: string;
+          self?: CircularLogPayload;
+        }
+
+        const circular: CircularLogPayload = {
+          nestedEmail: SYNTHETIC_EMAIL,
+          secretValue: SYNTHETIC_PEAL_KEY,
+        };
+        circular.self = circular;
+
+        // 1. Direct redactingConsoleLogger scrubs messages, causes, span labels, and annotations.
+        const directCapture = yield* Effect.gen(function* () {
+          yield* Effect.logError(
+            `Stdout leak ${SYNTHETIC_PEAL_KEY} ${SYNTHETIC_EMAIL} ${SYNTHETIC_IPV4}`,
+            Cause.fail(
+              new TestTelemetryBoomError({
+                message: `Cause leak ${SYNTHETIC_STRIPE_SECRET} ${SYNTHETIC_JWT} ${SYNTHETIC_WHSEC}`,
+              }),
+            ),
+          ).pipe(
+            Effect.withLogSpan(`https://api.peal.example/oauth/cb?code=${SYNTHETIC_OAUTH_CODE}`),
+            Effect.annotateLogs({
+              authorization: `Bearer ${SYNTHETIC_STRIPE_RESTRICTED}`,
+              circular,
+              email: SYNTHETIC_EMAIL,
+              ipAddress: SYNTHETIC_IPV6,
+              redactedSecret: Redacted.make("super_secret_redacted_value"),
+              safeRoute: "/v1/posts",
+            }),
+          );
+
+          yield* Effect.logWarning(`Stderr leak ${SYNTHETIC_PEM}`).pipe(
+            Effect.provideService(Logger.LogToStderr, true),
+          );
+
+          const stdoutLines = yield* TestConsole.logLines;
+          const stderrLines = yield* TestConsole.errorLines;
+
+          return { stderrLines, stdoutLines };
+        }).pipe(
+          Effect.provide([
+            Logger.layer([redactingConsoleLogger], { mergeWithExisting: false }),
+            Layer.fresh(TestConsole.layer),
+          ]),
+        );
+
+        const combinedDirect = [...directCapture.stdoutLines, ...directCapture.stderrLines]
+          .map((line) => String(line))
+          .join("\n");
+        expect(directCapture.stdoutLines.length).toBeGreaterThanOrEqual(1);
+        expect(directCapture.stderrLines.length).toBeGreaterThanOrEqual(1);
+        for (const secret of [
+          SYNTHETIC_PEAL_KEY,
+          SYNTHETIC_STRIPE_SECRET,
+          SYNTHETIC_STRIPE_RESTRICTED,
+          SYNTHETIC_WHSEC,
+          SYNTHETIC_JWT,
+          SYNTHETIC_EMAIL,
+          SYNTHETIC_IPV4,
+          SYNTHETIC_IPV6,
+          SYNTHETIC_OAUTH_CODE,
+          "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQCsynthetic",
+          "super_secret_redacted_value",
+        ]) {
+          expect(combinedDirect).not.toContain(secret);
+        }
+        expect(combinedDirect).toContain("/v1/posts");
+        expect(combinedDirect).toContain("[REDACTED_EMAIL]");
+        expect(combinedDirect).toContain("[REDACTED_IP]");
+        expect(combinedDirect).toContain("[REDACTED_JWT]");
+        expect(combinedDirect).toContain("[REDACTED_PEM]");
+
+        // 2. makeObservabilityLayer (with Axiom enabled) replaces defaultLogger so neither
+        //    container stdout nor Axiom OTLP receives unredacted secrets or PII.
+        const otlpBodies: string[] = [];
+        const axiomConfig = makeTestServerConfig({
+          axiomApiToken: Option.some(Redacted.make("xaat-synthetic-token-1234567890")),
+          axiomOtlpEndpoint: Option.some("https://eu-central-1.aws.edge.axiom.co"),
+          nodeEnv: "production",
+        });
+        const fakeHttp = PublicHttpFake((request) => {
+          if (request.body._tag === "Uint8Array") {
+            otlpBodies.push(request.body.text ?? new TextDecoder().decode(request.body.body));
+          }
+          return { body: "{}", status: 200 };
+        });
+
+        const defaultPlusObsLayer = makeObservabilityLayer(axiomConfig).pipe(
+          Layer.provide(fakeHttp),
+          Layer.provide(
+            Logger.layer([Logger.defaultLogger, Logger.tracerLogger], {
+              mergeWithExisting: false,
+            }),
+          ),
+        );
+
+        const combinedStdout = yield* Effect.gen(function* () {
+          const flusher = yield* OtlpExporter.Flusher;
+          yield* Effect.logError(
+            `Combined leak ${SYNTHETIC_PEAL_KEY} for ${SYNTHETIC_EMAIL} from ${SYNTHETIC_IPV4}`,
+          );
+          yield* flusher.flush;
+
+          return yield* TestConsole.logLines;
+        }).pipe(Effect.provide([defaultPlusObsLayer, Layer.fresh(TestConsole.layer)]));
+
+        expect(combinedStdout.length).toBeGreaterThanOrEqual(1);
+        expect(otlpBodies.length).toBeGreaterThanOrEqual(1);
+        for (const output of [combinedStdout.map(String).join("\n"), otlpBodies.join("\n")]) {
+          expect(output).not.toContain(SYNTHETIC_PEAL_KEY);
+          expect(output).not.toContain(SYNTHETIC_EMAIL);
+          expect(output).not.toContain(SYNTHETIC_IPV4);
+        }
+
+        // 3. RedactingConsoleLoggerLayer is idempotent and leaves non-default loggers intact.
+        const selfHostedStdout = yield* Effect.gen(function* () {
+          yield* Effect.logInfo(`Self-hosted leak ${SYNTHETIC_EMAIL}`);
+
+          return yield* TestConsole.logLines;
+        }).pipe(
+          Effect.provide([
+            RedactingConsoleLoggerLayer.pipe(
+              Layer.provide(RedactingConsoleLoggerLayer),
+              Layer.provide(Logger.layer([Logger.defaultLogger], { mergeWithExisting: false })),
+            ),
+            Layer.fresh(TestConsole.layer),
+          ]),
+        );
+        expect(selfHostedStdout).toHaveLength(1);
+        expect(String(selfHostedStdout[0])).not.toContain(SYNTHETIC_EMAIL);
+        expect(String(selfHostedStdout[0])).toContain("[REDACTED_EMAIL]");
       }),
   );
 });

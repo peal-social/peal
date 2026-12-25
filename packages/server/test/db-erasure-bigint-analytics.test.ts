@@ -456,8 +456,13 @@ describe("DB regressions: complete workspace erasure, BIGINT ad money columns, a
           const inTxDeletes = txSlice
             .slice(beginIdx + 1, commitIdx)
             .filter((q) => q.sql.startsWith("DELETE FROM "));
-          // 27 tables of workspace data, and the bookkeeping of its sync and its turns.
-          expect(inTxDeletes).toHaveLength(29);
+          // 27 tables of workspace data, plus sync marks, job turns, and analytics opt-outs.
+          expect(inTxDeletes).toHaveLength(30);
+          expect(
+            inTxDeletes.some((q) =>
+              q.sql.startsWith("DELETE FROM peal_analytics_opt_outs WHERE subject_id ="),
+            ),
+          ).toBe(true);
 
           for (const table of PLATFORM_TABLES) {
             const match = inTxDeletes.find((q) =>

@@ -1,6 +1,7 @@
 import type { PealApi } from "@peal/domain";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -9,7 +10,10 @@ import * as Layer from "effect/Layer";
 import * as Metric from "effect/Metric";
 import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
+import * as Schema from "effect/Schema";
 import { SqlClient } from "effect/sql/SqlClient";
+import type * as SqlError from "effect/sql/SqlError";
+import * as SqlSchema from "effect/sql/SqlSchema";
 import type { AdAdapterRegistry } from "../adapters/ads/AdAdapter.ts";
 import type { SocialAdapterRegistry } from "../adapters/social/SocialAdapter.ts";
 import type { AuthService } from "../auth/AuthService.ts";
@@ -72,8 +76,136 @@ export const SCHEDULED_JOB_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 /** 30-day retention window for `peal_developer_logs` entries. */
 export const DEVELOPER_LOG_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
+/** 1-day grace buffer after expiry before pruning Better Auth `session` rows. */
+export const AUTH_SESSION_EXPIRY_GRACE_MS = 24 * 60 * 60 * 1000;
+
+const AUTH_RETENTION_BATCH_SIZE = 1000;
+const AUTH_RETENTION_MAX_BATCHES = 20;
+
+const AuthTablesPresentRowSchema = Schema.Struct({
+  has_session: Schema.Boolean,
+  has_verification: Schema.Boolean,
+});
+const AuthDeletedIdRowSchema = Schema.Struct({ id: Schema.String });
+
+export interface AuthRetentionSummary {
+  readonly authSessionsPruned: number;
+  readonly authVerificationsPruned: number;
+}
+
+export interface AuthRetentionOptions {
+  readonly batchSize?: number;
+  readonly maxBatches?: number;
+  readonly sessionGraceMs?: number;
+}
+
+const drainExpiredAuthBatches = (
+  deleteBatch: Effect.Effect<
+    readonly { readonly id: string }[],
+    SqlError.SqlError | Schema.SchemaError
+  >,
+  batchSize: number,
+  maxBatches: number,
+): Effect.Effect<number, SqlError.SqlError | Schema.SchemaError> =>
+  Effect.gen(function* () {
+    let total = 0;
+
+    for (let batch = 0; batch < maxBatches; batch += 1) {
+      const deleted = yield* deleteBatch;
+      total += deleted.length;
+      if (deleted.length < batchSize) {
+        break;
+      }
+    }
+
+    return total;
+  });
+
+/**
+ * Deletes expired Better Auth `session` rows (past a 1-day grace buffer so active refresh and
+ * audit checks are never raced) and expired `verification` rows in bounded batches.
+ * Degrades cleanly to zero when Better Auth tables have not been migrated in the current schema.
+ */
+export const pruneExpiredAuthRowsOnce = (
+  sql: SqlClient,
+  nowMs: number,
+  options: AuthRetentionOptions = {},
+): Effect.Effect<AuthRetentionSummary, SqlError.SqlError | Schema.SchemaError> =>
+  Effect.gen(function* () {
+    const batchSize = Math.max(1, options.batchSize ?? AUTH_RETENTION_BATCH_SIZE);
+    const maxBatches = Math.max(1, options.maxBatches ?? AUTH_RETENTION_MAX_BATCHES);
+    const sessionGraceMs = Math.max(0, options.sessionGraceMs ?? AUTH_SESSION_EXPIRY_GRACE_MS);
+
+    const checkTables = SqlSchema.findOneOption({
+      Request: Schema.Void,
+      Result: AuthTablesPresentRowSchema,
+      execute: () => sql`
+        SELECT
+          to_regclass('"session"') IS NOT NULL AS has_session,
+          to_regclass('"verification"') IS NOT NULL AS has_verification
+      `,
+    });
+
+    const tables = yield* checkTables(undefined);
+    if (Option.isNone(tables)) {
+      return { authSessionsPruned: 0, authVerificationsPruned: 0 };
+    }
+
+    let authSessionsPruned = 0;
+    if (tables.value.has_session) {
+      const sessionCutoffIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs - sessionGraceMs));
+      const deleteSessionBatch = SqlSchema.findAll({
+        Request: Schema.Void,
+        Result: AuthDeletedIdRowSchema,
+        execute: () => sql`
+          DELETE FROM "session"
+          WHERE id IN (
+            SELECT id FROM "session"
+            WHERE "expiresAt" < ${sessionCutoffIso}::timestamptz
+            LIMIT ${batchSize}
+          )
+          RETURNING id
+        `,
+      });
+
+      authSessionsPruned = yield* drainExpiredAuthBatches(
+        deleteSessionBatch(undefined),
+        batchSize,
+        maxBatches,
+      );
+    }
+
+    let authVerificationsPruned = 0;
+    if (tables.value.has_verification) {
+      const verificationCutoffIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
+      const deleteVerificationBatch = SqlSchema.findAll({
+        Request: Schema.Void,
+        Result: AuthDeletedIdRowSchema,
+        execute: () => sql`
+          DELETE FROM "verification"
+          WHERE id IN (
+            SELECT id FROM "verification"
+            WHERE "expiresAt" < ${verificationCutoffIso}::timestamptz
+            LIMIT ${batchSize}
+          )
+          RETURNING id
+        `,
+      });
+
+      authVerificationsPruned = yield* drainExpiredAuthBatches(
+        deleteVerificationBatch(undefined),
+        batchSize,
+        maxBatches,
+      );
+    }
+
+    return { authSessionsPruned, authVerificationsPruned };
+  });
+
 export interface ScheduledJobRetentionSummary {
   readonly analyticsSnapshotsPruned: number;
+  readonly authSessionsPruned: number;
+  readonly authVerificationsPruned: number;
   readonly connectSessionsPruned: number;
   readonly developerLogsPruned: number;
   readonly disconnectedAdAccountsScrubbed: number;
@@ -220,6 +352,8 @@ export const runScheduledJobRetentionOnce = (
         );
     }
 
+    let authSessionsPruned = 0;
+    let authVerificationsPruned = 0;
     let domainDedupeRowsPruned = 0;
     let lostErasuresResumed = 0;
     let mediaDeletionsResumed = 0;
@@ -240,6 +374,16 @@ export const runScheduledJobRetentionOnce = (
           worker: "scheduled-job-prune",
         }),
       );
+      const authSummary = yield* pruneExpiredAuthRowsOnce(maybeSql.value, nowMs).pipe(
+        orElseWarnWorkerFailure({
+          fallback: () => ({ authSessionsPruned: 0, authVerificationsPruned: 0 }),
+          message: "Failed to prune expired Better Auth session and verification rows",
+          operation: "prune_expired_auth_rows",
+          worker: "scheduled-job-prune",
+        }),
+      );
+      authSessionsPruned = authSummary.authSessionsPruned;
+      authVerificationsPruned = authSummary.authVerificationsPruned;
       const domainSummary = yield* prunePostgresDomainRetentionOnce(maybeSql.value).pipe(
         orElseWarnWorkerFailure({
           fallback: () => ({
@@ -268,6 +412,8 @@ export const runScheduledJobRetentionOnce = (
 
     return {
       analyticsSnapshotsPruned,
+      authSessionsPruned,
+      authVerificationsPruned,
       connectSessionsPruned,
       developerLogsPruned,
       disconnectedAdAccountsScrubbed,
@@ -627,6 +773,8 @@ export const makePealWorkersLive = (
           (summary) => ({
             annotations: {
               analyticsSnapshotsPruned: summary.analyticsSnapshotsPruned,
+              authSessionsPruned: summary.authSessionsPruned,
+              authVerificationsPruned: summary.authVerificationsPruned,
               connectSessionsPruned: summary.connectSessionsPruned,
               developerLogsPruned: summary.developerLogsPruned,
               disconnectedAdAccountsScrubbed: summary.disconnectedAdAccountsScrubbed,
@@ -652,6 +800,8 @@ export const makePealWorkersLive = (
               summary.idempotencyKeysPruned +
               summary.connectSessionsPruned +
               summary.analyticsSnapshotsPruned +
+              summary.authSessionsPruned +
+              summary.authVerificationsPruned +
               summary.domainDedupeRowsPruned +
               summary.domainOrganicMetricsForgotten +
               summary.domainOrganicEventsTrimmed +

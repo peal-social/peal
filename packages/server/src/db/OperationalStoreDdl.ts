@@ -32,6 +32,7 @@ export const REQUIRED_OPERATIONAL_RELATIONS: readonly string[] = [
   "peal_domain_sync_marks",
   "peal_mail_allowances",
   "peal_job_turns",
+  "peal_analytics_opt_outs",
   "idx_peal_enterprise_scim_token",
   "idx_peal_scheduled_jobs_running_lease",
 ];
@@ -52,6 +53,7 @@ export const ensureOperationalTables = (
           AND to_regclass('peal_domain_sync_marks') IS NOT NULL
           AND to_regclass('peal_mail_allowances') IS NOT NULL
           AND to_regclass('peal_job_turns') IS NOT NULL
+          AND to_regclass('peal_analytics_opt_outs') IS NOT NULL
           AND to_regclass('idx_peal_scheduled_jobs_running_lease') IS NOT NULL
           AND to_regclass('idx_peal_enterprise_scim_token') IS NOT NULL
           AND to_regclass('idx_peal_audit_events_deauthorized') IS NOT NULL
@@ -529,6 +531,13 @@ export const ensureOperationalTables = (
         workspace_id TEXT NOT NULL,
         served_at TIMESTAMPTZ NOT NULL,
         PRIMARY KEY (kind, workspace_id)
+      )
+    `;
+
+    yield* sql`
+      CREATE TABLE IF NOT EXISTS peal_analytics_opt_outs (
+        subject_id TEXT PRIMARY KEY,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
       )
     `;
 

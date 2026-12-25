@@ -46,7 +46,7 @@ import { PublicHttpLive } from "./outbound/PublicHttp.ts";
 import { PealRuntimeMemory, PealRuntimePostgres } from "./runtime/PealRuntime.ts";
 import { makePostgresSqlLayer } from "./runtime/PostgresClusterRuntime.ts";
 import { UnsentOptionsLive } from "./runtime/UnsentOptions.ts";
-import { ObservabilityLive } from "./telemetry/Observability.ts";
+import { ObservabilityLive, RedactingConsoleLoggerLayer } from "./telemetry/Observability.ts";
 import { PostHogServiceLive } from "./telemetry/PostHogService.ts";
 import { ErasureCascadeLive } from "./workers/ErasureWorker.ts";
 import { PublishDispatcherLive } from "./workers/PostDispatchWorker.ts";
@@ -217,7 +217,7 @@ const buildServerLayer = () =>
         baseInfra,
         MediaStorageLive.pipe(Layer.provide(baseInfra)),
         MailerLive.pipe(Layer.provide(baseInfra)),
-        PostHogServiceLive.pipe(Layer.provide(baseInfra)),
+        PostHogServiceLive.pipe(Layer.provide(Layer.mergeAll(baseInfra, persistenceLayer))),
         SocialAdapterRegistryLive.pipe(Layer.provide(baseInfra)),
         AdAdapterRegistryLive.pipe(Layer.provide(baseInfra)),
         persistenceLayer,
@@ -271,4 +271,6 @@ const buildServerLayer = () =>
     }),
   ).pipe(Layer.provide(ServerConfigLive));
 
-BunRuntime.runMain(Layer.launch(buildServerLayer()));
+BunRuntime.runMain(
+  Layer.launch(buildServerLayer()).pipe(Effect.provide(RedactingConsoleLoggerLayer)),
+);

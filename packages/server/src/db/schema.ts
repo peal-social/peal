@@ -247,6 +247,12 @@ export const pealJobTurns = pgTable(
   (table) => [primaryKey({ columns: [table.kind, table.workspaceId] })],
 );
 
+/** GDPR Art. 21 server-side product analytics opt-outs keyed by user or workspace subject ID. */
+export const pealAnalyticsOptOuts = pgTable("peal_analytics_opt_outs", {
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  subjectId: text("subject_id").primaryKey(),
+});
+
 /** The Stripe webhook events that were processed to their end, so a repeated one is skipped. */
 export const pealStripeEvents = pgTable("peal_stripe_events", {
   eventId: text("event_id").primaryKey(),
@@ -488,6 +494,7 @@ export const pealAdChangeSheets = pgTable("peal_ad_change_sheets", {
 export const pealSchema = {
   pealAdAccountSafety,
   pealAdChangeSheets,
+  pealAnalyticsOptOuts,
   pealAnalyticsSnapshots,
   pealApiKeys,
   pealAuditEvents,

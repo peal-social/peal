@@ -1,3 +1,4 @@
+import * as Console from "effect/Console";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as HttpBody from "effect/http/HttpBody";
@@ -5,6 +6,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
 import * as OtlpExporter from "effect/observability/OtlpExporter";
 import * as OtlpLogger from "effect/observability/OtlpLogger";
 import * as OtlpMetrics from "effect/observability/OtlpMetrics";
@@ -584,6 +586,69 @@ export const redactOtlpPayloadJson = (rawJson: string): Option.Option<string> =>
   return encodeJsonStringOption(redacted);
 };
 
+const redactStructuredLogJson = (rawJson: string): string => {
+  const decoded = decodeJsonStringOption(rawJson);
+
+  if (Option.isNone(decoded) || !isJsonObject(decoded.value)) {
+    return redactTelemetryText(rawJson);
+  }
+
+  const redactedRecord = updateJsonObject(decoded.value, (key, value) => {
+    if (key === "spans" && isJsonObject(value)) {
+      const nextSpans = new Map<string, Schema.Json>();
+
+      for (const [spanLabel, elapsed] of Object.entries(value)) {
+        nextSpans.set(redactTelemetryText(spanLabel), redactTelemetryValue(elapsed));
+      }
+
+      return Object.fromEntries(nextSpans);
+    }
+
+    return redactTelemetryValue(value, key);
+  });
+
+  return Option.getOrElse(encodeJsonStringOption(redactedRecord), () =>
+    redactTelemetryText(rawJson),
+  );
+};
+
+/**
+ * Redacting console logger that scrubs messages, formatted causes, log span labels, and
+ * structured log annotations with the same deterministic rules applied to Axiom OTLP batches,
+ * preventing raw secrets or PII from reaching container stdout logs on disk.
+ */
+export const redactingConsoleLogger: Logger.Logger<unknown, void> = Logger.make<unknown, void>(
+  (options) => {
+    const redactedLine = redactStructuredLogJson(Logger.formatJson.log(options));
+    const consoleService = options.fiber.getRef(Console.Console);
+
+    if (options.fiber.getRef(Logger.LogToStderr)) {
+      consoleService.error(redactedLine);
+    } else {
+      consoleService.log(redactedLine);
+    }
+  },
+);
+
+/**
+ * Replaces Effect's unredacted `Logger.defaultLogger` with `redactingConsoleLogger` while
+ * preserving `Logger.tracerLogger` and any non-default loggers (such as test capture loggers).
+ */
+export const RedactingConsoleLoggerLayer: Layer.Layer<never> = Layer.effect(
+  Logger.CurrentLoggers,
+  Effect.map(Effect.service(Logger.CurrentLoggers), (currentLoggers) => {
+    if (!currentLoggers.has(Logger.defaultLogger)) {
+      return currentLoggers;
+    }
+
+    const next = new Set(currentLoggers);
+    next.delete(Logger.defaultLogger);
+    next.add(redactingConsoleLogger);
+
+    return next;
+  }),
+);
+
 const utf8Decoder = new TextDecoder();
 
 const extractJsonBodyText = (body: HttpBody.HttpBody): Option.Option<string> => {
@@ -706,10 +771,12 @@ export const makeObservabilityLayer = (
         Effect.logWarning(
           `Observability telemetry disabled in production (${reason}); using no-op OTLP flusher.`,
         ),
-      ).pipe(Layer.provideMerge(OtlpExporter.layerFlusher));
+      ).pipe(
+        Layer.provideMerge(Layer.mergeAll(RedactingConsoleLoggerLayer, OtlpExporter.layerFlusher)),
+      );
     }
 
-    return OtlpExporter.layerFlusher;
+    return Layer.mergeAll(RedactingConsoleLoggerLayer, OtlpExporter.layerFlusher);
   }
 
   const axiom = resolved.value;
@@ -764,7 +831,11 @@ export const makeObservabilityLayer = (
       temporality: "cumulative",
       url: `${axiom.baseUrl}/v1/metrics`,
     }),
-  ).pipe(Layer.provide(OtlpSerialization.layerJson), Layer.provide(redactingHttpLayer));
+  ).pipe(
+    Layer.provide(OtlpSerialization.layerJson),
+    Layer.provide(redactingHttpLayer),
+    Layer.provide(RedactingConsoleLoggerLayer),
+  );
 
   return exportLayer;
 };

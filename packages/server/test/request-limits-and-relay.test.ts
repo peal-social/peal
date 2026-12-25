@@ -29,6 +29,7 @@ import { withoutS3 } from "./media-harness.ts";
 const scope = Scope.makeUnsafe();
 let handler: (request: Request) => Promise<Response>;
 let loggedEndpoints: Effect.Effect<ReadonlyArray<string>, unknown>;
+const relayedForwardedFor: Array<string | undefined> = [];
 
 /** A route that reads its whole body and sets no limit of its own. */
 const EchoLengthRoute = HttpRouter.use((router) =>
@@ -51,6 +52,7 @@ beforeAll(async () => {
   const wsId = WorkspaceId.make("ws_limits");
   const userId = UserId.make("usr_limits");
   const fakeHttp = PublicHttpFake((request) => {
+    relayedForwardedFor.push(request.headers["x-forwarded-for"]);
     const reply = upstream.get(new URL(request.url).pathname);
 
     return reply === undefined
@@ -402,5 +404,22 @@ describe("PostHog relay", () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ status: 1 });
+  });
+
+  it("prefers cf-connecting-ip over spoofable x-forwarded-for when relaying to PostHog", async () => {
+    relayedForwardedFor.length = 0;
+    const cfResponse = await send("POST", "/pulse/site/e/s/", "{}", {
+      "cf-connecting-ip": "198.51.100.7",
+      "x-forwarded-for": "192.0.2.1, 203.0.113.9",
+    });
+    expect(cfResponse.status).toBe(200);
+    expect(relayedForwardedFor.at(-1)).toBe("198.51.100.7");
+
+    relayedForwardedFor.length = 0;
+    const proxyResponse = await send("POST", "/pulse/site/e/s/", "{}", {
+      "x-forwarded-for": "192.0.2.1, 203.0.113.9",
+    });
+    expect(proxyResponse.status).toBe(200);
+    expect(relayedForwardedFor.at(-1)).toBe("203.0.113.9");
   });
 });

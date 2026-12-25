@@ -22,6 +22,8 @@ import {
   ServerConfig,
   resolvePostHogApiHost,
 } from "../config/ServerConfig.ts";
+import type { OperationalStoreShape } from "../db/OperationalStore.ts";
+import { OperationalStore } from "../db/OperationalStore.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
 
 /** Canonical 9 Peal V2 server funnel events. */
@@ -227,6 +229,30 @@ export const annotatePostHogSession = (
     return sessionId;
   });
 
+const isFunnelEventSuppressed = (
+  maybeStore: Option.Option<OperationalStoreShape>,
+  input: FunnelEventInput,
+): Effect.Effect<boolean> => {
+  if (Option.isNone(maybeStore)) {
+    return Effect.succeed(false);
+  }
+
+  const subjectIds =
+    input.workspaceId !== undefined && input.workspaceId !== input.distinctId
+      ? [input.distinctId, input.workspaceId]
+      : [input.distinctId];
+
+  return maybeStore.value
+    .isAnalyticsOptedOut(subjectIds)
+    .pipe(
+      Effect.catchCause(() =>
+        Effect.logWarning(
+          "Analytics opt-out lookup failed; suppressing server-side PostHog event (fail-closed)",
+        ).pipe(Effect.annotateLogs({ event: input.event }), Effect.as(true)),
+      ),
+    );
+};
+
 /**
  * In-memory `PostHogService` capturing funnel events and GDPR person deletions for tests & self-hosting.
  */
@@ -234,6 +260,7 @@ export const PostHogServiceMemory: Layer.Layer<PostHogService> = Layer.effect(
   PostHogService,
   Effect.gen(function* () {
     const maybeConfig = yield* Effect.serviceOption(ServerConfig);
+    const maybeStore = yield* Effect.serviceOption(OperationalStore);
     const eventsRef = yield* Ref.make<readonly FunnelEventInput[]>([]);
     const erasuresRef = yield* Ref.make<readonly string[]>([]);
 
@@ -248,7 +275,13 @@ export const PostHogServiceMemory: Layer.Layer<PostHogService> = Layer.effect(
       });
 
     return {
-      capture: (input) => Ref.update(eventsRef, (items) => [...items, input]),
+      capture: Effect.fn(function* (input) {
+        if (yield* isFunnelEventSuppressed(maybeStore, input)) {
+          return;
+        }
+
+        yield* Ref.update(eventsRef, (items) => [...items, input]);
+      }),
       erasePerson: (distinctId) => erasePersons([distinctId]),
       erasePersons,
       getCapabilities: () =>
@@ -283,6 +316,7 @@ export const PostHogServiceLive: Layer.Layer<
     const config = yield* ServerConfig;
     const publicHttp = yield* PublicHttp;
     const httpClient = yield* HttpClient.HttpClient;
+    const maybeStore = yield* Effect.serviceOption(OperationalStore);
     const scope = yield* Effect.scope;
     const MAX_RING_ENTRIES = 200;
     const eventsRef = yield* Ref.make<readonly FunnelEventInput[]>([]);
@@ -312,6 +346,10 @@ export const PostHogServiceLive: Layer.Layer<
         : null;
 
     const capture: PostHogServiceShape["capture"] = Effect.fn(function* (input) {
+      if (yield* isFunnelEventSuppressed(maybeStore, input)) {
+        return;
+      }
+
       yield* Ref.update(eventsRef, (items) => [...items.slice(-(MAX_RING_ENTRIES - 1)), input]);
       if (Option.isNone(config.posthogPublicKey)) {
         if (isProduction) {
