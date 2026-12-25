@@ -302,6 +302,7 @@ export const isLinkedInLoginKind = (
 const OAuthProviderEntrySchema = Schema.Struct({
   configured: Schema.Boolean,
   firstCommentEnabled: Schema.optional(Schema.Boolean),
+  locationTaggingEnabled: Schema.optional(Schema.Boolean),
   mode: Schema.String,
   pagesConfigured: Schema.optional(Schema.Boolean),
   profileConfigured: Schema.optional(Schema.Boolean),
@@ -1659,6 +1660,27 @@ export const TikTokCreatorInfoSchema = Schema.Struct({
 const TikTokCreatorInfoResponseSchema = Schema.Struct({
   creatorInfo: TikTokCreatorInfoSchema,
 });
+
+export const ThreadsPlaceSchema = Schema.Struct({
+  address: Schema.String,
+  id: Schema.String,
+  name: Schema.String,
+});
+export type ThreadsPlace = typeof ThreadsPlaceSchema.Type;
+
+const ThreadsPlacesResponseSchema = Schema.Struct({ places: Schema.Array(ThreadsPlaceSchema) });
+
+export const fetchThreadsPlacesRemote = (
+  workspaceId: string,
+  socialAccountId: string,
+  query: string,
+): Promise<RemoteResult<typeof ThreadsPlacesResponseSchema.Type>> =>
+  workspaceRequest(
+    "GET",
+    workspaceId,
+    `/api/oauth/${encodeURIComponent(workspaceId)}/social/${encodeURIComponent(socialAccountId)}/threads/places?q=${encodeURIComponent(query)}`,
+    ThreadsPlacesResponseSchema,
+  );
 
 export const fetchTikTokCreatorInfoRemote = (
   workspaceId: string,

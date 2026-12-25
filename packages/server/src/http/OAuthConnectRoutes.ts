@@ -30,6 +30,7 @@ import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
+import { searchThreadsPlaces } from "../adapters/social/ThreadsLocations.ts";
 import { queryTikTokCreatorInfo } from "../adapters/social/TikTokAdapter.ts";
 import { AuthService } from "../auth/AuthService.ts";
 import type { StoredByoXAppCredentials } from "../auth/TokenVault.ts";
@@ -1854,6 +1855,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
         },
         threads: {
           configured: resolveSocialAppCredentials(config, "threads", null) !== null,
+          locationTaggingEnabled: config.threadsLocationTaggingEnabled,
           mode: "oauth2",
         },
         tiktok: {
@@ -3066,6 +3068,58 @@ export const OAuthConnectRoutes = HttpRouter.use(
           );
 
           return HttpServerResponse.jsonUnsafe({ creatorInfo: info });
+        }).pipe(
+          Effect.catch((res) => Effect.succeed(res)),
+          withServices,
+        ),
+    );
+
+    // Places a Threads post can be tagged with, for the composer
+    yield* router.add(
+      "GET",
+      "/api/oauth/:workspaceId/social/:accountId/threads/places",
+      (request) =>
+        Effect.gen(function* () {
+          const { accountId = "", workspaceId = "" } = yield* HttpRouter.params;
+          yield* requireWorkspaceMemberActor(request.headers, workspaceId);
+
+          const text =
+            new URL(request.url, config.apiUrl).searchParams.get("q")?.trim().slice(0, 200) ?? "";
+          if (!config.threadsLocationTaggingEnabled || text.length === 0) {
+            return HttpServerResponse.jsonUnsafe(
+              {
+                error: config.threadsLocationTaggingEnabled
+                  ? "Type the name of a place"
+                  : "This server can't tag places on Threads",
+              },
+              { status: 400 },
+            );
+          }
+
+          const stored = yield* vault
+            .getSocialCredential(accountId, { workspaceId })
+            .pipe(Effect.option);
+          if (Option.isNone(stored) || stored.value.platform !== "threads") {
+            return HttpServerResponse.jsonUnsafe(
+              { error: "Threads account not found in this workspace" },
+              { status: 404 },
+            );
+          }
+
+          const places = yield* searchThreadsPlaces(
+            publicHttp.client,
+            stored.value.credentials.accessToken,
+            text,
+          ).pipe(
+            Effect.mapError((err) =>
+              HttpServerResponse.jsonUnsafe(
+                { error: err.reason },
+                { status: err.kind === "pre_publish_error" ? 502 : 409 },
+              ),
+            ),
+          );
+
+          return HttpServerResponse.jsonUnsafe({ places });
         }).pipe(
           Effect.catch((res) => Effect.succeed(res)),
           withServices,

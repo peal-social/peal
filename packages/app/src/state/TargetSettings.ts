@@ -5,7 +5,11 @@ import { TargetOptionsSchema } from "@peal/shared/TargetOptions";
 import * as Option from "effect/Option";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
-import type { ComposerTikTokOptions, ComposerYouTubeOptions } from "./WorkspaceData.ts";
+import type {
+  ComposerThreadsOptions,
+  ComposerTikTokOptions,
+  ComposerYouTubeOptions,
+} from "./WorkspaceData.ts";
 
 /** Network settings of a post's accounts, by `platform:accountId`. */
 export const TargetOptionsByKey = Schema.Record(Schema.String, TargetOptionsSchema);
@@ -25,6 +29,7 @@ export type LoadedSettings = typeof LoadedSettings.Type;
 /** The network settings a person can change in the composer. Every account of a network shares them. */
 interface ComposerSettings {
   readonly instagramFormat: "feed" | "reel" | "story";
+  readonly threadsOptions?: ComposerThreadsOptions | undefined;
   readonly tiktokMode: "directPost" | "draftInbox";
   readonly tiktokOptions?: ComposerTikTokOptions | undefined;
   readonly title?: string | undefined;
@@ -73,6 +78,11 @@ const youTubeOptionsOf = ({ title, youtubeOptions }: ComposerSettings): TargetOp
   };
 };
 
+const threadsOptionsOf = ({ threadsOptions }: ComposerSettings): TargetOptions | undefined =>
+  threadsOptions?.locationId === undefined
+    ? undefined
+    : { locationId: threadsOptions.locationId, platform: "threads" };
+
 /** The options of a new target, or `undefined` for a network the composer has no settings for. */
 const composerOptionsOf = (
   platform: SocialPlatform,
@@ -83,6 +93,9 @@ const composerOptionsOf = (
   }
   if (platform === "tiktok") {
     return tikTokOptionsOf(settings);
+  }
+  if (platform === "threads") {
+    return threadsOptionsOf(settings);
   }
 
   return platform === "youtube" ? youTubeOptionsOf(settings) : undefined;
@@ -95,6 +108,9 @@ const editableOptions = (
 ): Readonly<Record<string, boolean | string | undefined>> => {
   if (options?.platform === "instagram") {
     return { format: options.format ?? "feed" };
+  }
+  if (options?.platform === "threads") {
+    return { locationId: options.locationId };
   }
   if (options?.platform === "youtube") {
     return {

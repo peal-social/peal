@@ -849,6 +849,7 @@ export const postToDraft = (
     ...(post.targetIdByKey !== undefined ? { targetIdByKey: { ...post.targetIdByKey } } : {}),
     text: post.text,
     threadFollowUp: post.threadFollowUp,
+    ...(post.threadsOptions !== undefined ? { threadsOptions: post.threadsOptions } : {}),
     tiktokMode: post.tiktokMode,
     ...(post.tiktokOptions !== undefined ? { tiktokOptions: post.tiktokOptions } : {}),
     title: draftTitle,

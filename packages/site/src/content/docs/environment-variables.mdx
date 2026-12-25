@@ -58,6 +58,7 @@ Set only the networks you use. [How to get these keys](/docs/self-hosting/platfo
 | `META_APP_SECRET` | No | — | Meta Graph API app secret (redacted). |
 | `THREADS_APP_ID` | No | — | Dedicated Threads API app ID (falls back to `META_APP_ID` if unset). |
 | `THREADS_APP_SECRET` | No | — | Dedicated Threads API app secret (redacted; falls back to `META_APP_SECRET` if unset). |
+| `THREADS_LOCATION_TAGGING_ENABLED` | No | `false` | Requests Threads' `threads_location_tagging` permission so people can add a place to a Threads post. Turn it on once your Meta app has that permission: until then, Threads refuses every search for a place. |
 | `TIKTOK_ADS_APP_ID` | No | — | TikTok Marketing API v1.3 app ID for paid ad account OAuth and campaign reporting. |
 | `TIKTOK_ADS_APP_SECRET` | No | — | TikTok Marketing API v1.3 app secret (redacted). |
 | `TIKTOK_CLIENT_KEY` | No | — | TikTok Login Kit / Content Posting API client key. |

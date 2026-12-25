@@ -12,6 +12,7 @@ import type { ServerConfig } from "../../config/ServerConfig.ts";
 export { LINKEDIN_API_VERSION, META_GRAPH_API_VERSION };
 
 export const OAUTH_STATE_TTL_MS = 15 * 60 * 1000;
+const THREADS_LOCATION_SCOPE = "threads_location_tagging";
 export const THREADS_EXCHANGE_URL = "https://graph.threads.net/access_token";
 export const THREADS_REFRESH_URL = "https://graph.threads.net/refresh_access_token";
 export const TIKTOK_ADS_REVOKE_URL =
@@ -119,7 +120,10 @@ export const AD_OAUTH_DESCRIPTORS: Readonly<
 export const resolveSocialOAuthScopes = (
   platform: SocialPlatform,
   loginKind: SocialLoginKind | null | undefined,
-  gates: { readonly youtubeFirstCommentEnabled: boolean },
+  gates: {
+    readonly threadsLocationTaggingEnabled?: boolean;
+    readonly youtubeFirstCommentEnabled: boolean;
+  },
 ): string => {
   if (platform === "linkedin" && loginKind === "linkedinPage") {
     return LINKEDIN_PAGE_SCOPES;
@@ -131,6 +135,10 @@ export const resolveSocialOAuthScopes = (
       .split(" ")
       .filter((scope) => scope !== YOUTUBE_FORCE_SSL_SCOPE)
       .join(" ");
+  }
+  // Threads lets people grant this before Meta gave it to the app, and then refuses every search.
+  if (platform === "threads" && gates.threadsLocationTaggingEnabled === true) {
+    return `${defaultScopes},${THREADS_LOCATION_SCOPE}`;
   }
 
   return defaultScopes;

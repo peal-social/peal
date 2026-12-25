@@ -62,6 +62,13 @@ export const ComposerTikTokOptions = Schema.Struct({
 });
 export type ComposerTikTokOptions = typeof ComposerTikTokOptions.Type;
 
+export const ComposerThreadsOptions = Schema.Struct({
+  locationId: Schema.optional(Schema.String),
+  /** Known from the search only. Threads keeps the id, so a reopened post shows the id. */
+  locationName: Schema.optional(Schema.String),
+});
+export type ComposerThreadsOptions = typeof ComposerThreadsOptions.Type;
+
 export const ComposerYouTubeOptions = Schema.Struct({
   madeForKids: Schema.optional(Schema.Boolean),
   privacy: Schema.optional(YouTubePrivacySchema),
@@ -97,6 +104,7 @@ export const SamplePost = Schema.Struct({
   targetOptionsByKey: Schema.optional(TargetOptionsByKey),
   text: Schema.String,
   threadFollowUp: Schema.String,
+  threadsOptions: Schema.optional(ComposerThreadsOptions),
   tiktokMode: Schema.Literals(["directPost", "draftInbox"]),
   tiktokOptions: Schema.optional(ComposerTikTokOptions),
   title: Schema.String,

@@ -606,6 +606,16 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
     },
   ],
   [
+    "THREADS_LOCATION_TAGGING_ENABLED",
+    {
+      defaultDisplay: "`false`",
+      purpose:
+        "Requests Threads' `threads_location_tagging` permission so people can add a place to a Threads post. Turn it on once your Meta app has that permission: until then, Threads refuses every search for a place.",
+      requiredDisplay: "No",
+      section: "socialAndAds",
+    },
+  ],
+  [
     "TIKTOK_ADS_APP_ID",
     {
       defaultDisplay: "—",

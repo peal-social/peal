@@ -1470,7 +1470,10 @@ describe("@peal/site documentation and marketing invariants", () => {
       ["X", extractDescriptorScopes("x")],
       ["Instagram", extractDescriptorScopes("instagram")],
       ["Facebook", extractDescriptorScopes("facebook")],
-      ["Threads", extractDescriptorScopes("threads")],
+      [
+        "Threads",
+        [...extractDescriptorScopes("threads"), "threads_location_tagging"],
+      ],
       ["TikTok", extractDescriptorScopes("tiktok")],
       ["YouTube", extractDescriptorScopes("youtube")],
     ]);
@@ -1526,6 +1529,12 @@ describe("@peal/site documentation and marketing invariants", () => {
 
       if (network === "YouTube") {
         expect(permissionsCell).toContain("YOUTUBE_FIRST_COMMENT_ENABLED=true");
+      }
+
+      if (network === "Threads") {
+        expect(permissionsCell).toContain(
+          "THREADS_LOCATION_TAGGING_ENABLED=true"
+        );
       }
     }
 

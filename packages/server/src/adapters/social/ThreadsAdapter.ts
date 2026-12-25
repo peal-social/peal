@@ -51,6 +51,7 @@ const threadsPostFields = (targetOptions: PublishPostInput["targetOptions"]) => 
     is_ghost_post: targetOptions.isGhostPost,
     is_spoiler_media: targetOptions.isSpoilerMedia,
     link_attachment: targetOptions.linkAttachment,
+    location_id: targetOptions.locationId,
     reply_control: targetOptions.replyControl,
     topic_tag: topic === undefined ? undefined : threadsTopicTag(topic),
   };

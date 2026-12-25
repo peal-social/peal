@@ -85,6 +85,7 @@ export interface ServerConfigValues {
   readonly stripeWebhookSecret: Option.Option<Redacted.Redacted<string>>;
   readonly threadsAppId: Option.Option<string>;
   readonly threadsAppSecret: Option.Option<Redacted.Redacted<string>>;
+  readonly threadsLocationTaggingEnabled: boolean;
   readonly tiktokAdsAppId: Option.Option<string>;
   readonly tiktokAdsAppSecret: Option.Option<Redacted.Redacted<string>>;
   readonly tiktokClientKey: Option.Option<string>;
@@ -282,6 +283,9 @@ export const ServerConfigSchema: Config.Config<ServerConfigValues> = Config.all(
   stripeWebhookSecret: optionalNonEmptyRedacted("STRIPE_WEBHOOK_SECRET"),
   threadsAppId: optionalNonEmptyString("THREADS_APP_ID"),
   threadsAppSecret: optionalNonEmptyRedacted("THREADS_APP_SECRET"),
+  threadsLocationTaggingEnabled: Config.Boolean("THREADS_LOCATION_TAGGING_ENABLED").pipe(
+    Config.withDefault(false),
+  ),
   tiktokAdsAppId: optionalNonEmptyString("TIKTOK_ADS_APP_ID"),
   tiktokAdsAppSecret: optionalNonEmptyRedacted("TIKTOK_ADS_APP_SECRET"),
   tiktokClientKey: optionalNonEmptyString("TIKTOK_CLIENT_KEY"),
@@ -468,6 +472,7 @@ export const makeTestServerConfig = (
   stripeWebhookSecret: Option.none(),
   threadsAppId: Option.none(),
   threadsAppSecret: Option.none(),
+  threadsLocationTaggingEnabled: false,
   tiktokAdsAppId: Option.none(),
   tiktokAdsAppSecret: Option.none(),
   tiktokClientKey: Option.none(),

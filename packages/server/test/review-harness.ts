@@ -1,7 +1,7 @@
 import { CreateWorkspace, PealApi } from "@peal/domain";
 import { UserId, WorkspaceId } from "@peal/shared/Ids";
 import type { UnsentTargetOptions } from "@peal/shared/TargetOptions";
-import { unsentTargetOptions } from "@peal/shared/TargetOptions";
+import { unsentOptionsWith } from "@peal/shared/TargetOptions";
 import { TimeZone } from "@peal/shared/TimeZone";
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -104,7 +104,7 @@ export const makeReviewServer = (options?: {
     ).pipe(Layer.provide(infra));
     const unsentOptions = Layer.succeed(
       UnsentOptions,
-      options?.unsentOptions ?? unsentTargetOptions,
+      options?.unsentOptions ?? unsentOptionsWith({ threadsLocationTagging: false }),
     );
     const runtimeLayer = Layer.mergeAll(
       infra,
