@@ -530,6 +530,120 @@ describe("One Free workspace per owner", () => {
       expect(afterUpgrade).toBe(false);
     }).pipe(Effect.provide(layer));
   });
+
+  it.effect(
+    "skips freeAllowanceTaken on paid and self-hosted hot lookups while keeping getWorkspaceBilling accurate for paid downgrades",
+    () => {
+      const { layer } = makeHarness();
+
+      return Effect.gen(function* () {
+        const store = yield* OperationalStore;
+        const ownerId = "usr_gate_mem_owner";
+        const join = (workspaceId: string) =>
+          store.upsertMembership({
+            email: "owner@example.com",
+            mfaEnabled: false,
+            name: "Owner",
+            role: "owner",
+            userId: ownerId,
+            workspaceId,
+          });
+        const setBilling = (workspaceId: string, tier: PlanTier, billingEnabled: boolean) =>
+          store.upsertWorkspaceBilling({
+            billingEnabled,
+            byoXAppConfigured: false,
+            stripeCustomerId: null,
+            stripeSubscriptionId: null,
+            tier,
+            workspaceId,
+          });
+        const addApiKey = (workspaceId: string, secretHash: string) =>
+          store.saveApiKey({
+            createdAtIso: "2026-12-25T00:00:00.000Z",
+            id: `key_${workspaceId}`,
+            lastUsedAtIso: null,
+            name: "Test key",
+            prefix: "peal_sk_syn",
+            revoked: false,
+            role: "owner",
+            scopes: ["workspace:read"],
+            secretHash,
+            userId: ownerId,
+            workspaceId,
+          });
+        const addSocialToken = (workspaceId: string) =>
+          store.saveEncryptedToken({
+            accessTokenCiphertext: "synthetic",
+            accountKind: "social",
+            accountRefId: `sa_${workspaceId}`,
+            expiresAtMs: null,
+            externalAccountId: `ext_${workspaceId}`,
+            handle: "@northstar",
+            loginCustomerId: null,
+            platform: "bluesky",
+            refreshTokenCiphertext: null,
+            scopes: "",
+            serviceUrl: null,
+            workspaceId,
+            xAnalyticsOptIn: false,
+          });
+
+        yield* join("ws_first");
+        yield* setBilling("ws_first", "free", true);
+
+        yield* join("ws_pro");
+        yield* setBilling("ws_pro", "pro", true);
+        yield* addApiKey("ws_pro", "hash_ws_pro");
+        yield* addSocialToken("ws_pro");
+
+        yield* join("ws_third_free");
+        yield* setBilling("ws_third_free", "free", true);
+        yield* addApiKey("ws_third_free", "hash_ws_third_free");
+        yield* addSocialToken("ws_third_free");
+
+        yield* join("ws_selfhosted");
+        yield* setBilling("ws_selfhosted", "free", false);
+        yield* addApiKey("ws_selfhosted", "hash_ws_selfhosted");
+        yield* addSocialToken("ws_selfhosted");
+
+        expect((yield* store.getWorkspaceBilling("ws_pro"))?.freeAllowanceTaken).toBe(true);
+        expect((yield* store.getWorkspaceBilling("ws_third_free"))?.freeAllowanceTaken).toBe(true);
+        expect((yield* store.getWorkspaceBilling("ws_selfhosted"))?.freeAllowanceTaken).toBe(false);
+
+        expect(
+          (yield* store.resolveMemberAuthContext(ownerId, "ws_pro"))?.billing?.freeAllowanceTaken,
+        ).toBe(false);
+        expect(
+          (yield* store.resolveMemberAuthContext(ownerId, "ws_third_free"))?.billing
+            ?.freeAllowanceTaken,
+        ).toBe(true);
+        expect(
+          (yield* store.resolveMemberAuthContext(ownerId, "ws_selfhosted"))?.billing
+            ?.freeAllowanceTaken,
+        ).toBe(false);
+
+        expect(
+          (yield* store.resolveApiKeyAuthContext("hash_ws_pro"))?.billing?.freeAllowanceTaken,
+        ).toBe(false);
+        expect(
+          (yield* store.resolveApiKeyAuthContext("hash_ws_third_free"))?.billing
+            ?.freeAllowanceTaken,
+        ).toBe(true);
+        expect(
+          (yield* store.resolveApiKeyAuthContext("hash_ws_selfhosted"))?.billing
+            ?.freeAllowanceTaken,
+        ).toBe(false);
+
+        const allowances = yield* store.listAccountAllowances;
+        expect(allowances.find((row) => row.workspaceId === "ws_pro")?.freeAllowanceTaken).toBe(
+          false,
+        );
+        expect(
+          allowances.find((row) => row.workspaceId === "ws_third_free")?.freeAllowanceTaken,
+        ).toBe(true);
+      }).pipe(Effect.provide(layer));
+    },
+  );
 });
 
 describe("Choosing which accounts to keep", () => {

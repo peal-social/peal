@@ -655,7 +655,10 @@ export const OperationalStorePostgres: Layer.Layer<
               FROM peal_oauth_tokens t
               WHERE t.workspace_id = k.workspace_id AND t.account_kind = 'social' AND NOT t.paused
             ) AS active_social_count,
-            ${freeAllowanceTaken(sql`k.workspace_id`)} AS billing_free_allowance_taken
+            CASE
+              WHEN b.billing_enabled AND b.tier = 'free' THEN ${freeAllowanceTaken(sql`b.workspace_id`)}
+              ELSE false
+            END AS billing_free_allowance_taken
           FROM peal_api_keys k
           INNER JOIN peal_workspace_memberships m
             ON m.workspace_id = k.workspace_id AND m.user_id = k.user_id
@@ -692,7 +695,10 @@ export const OperationalStorePostgres: Layer.Layer<
               FROM peal_oauth_tokens t
               WHERE t.workspace_id = m.workspace_id AND t.account_kind = 'social' AND NOT t.paused
             ) AS active_social_count,
-            ${freeAllowanceTaken(sql`m.workspace_id`)} AS billing_free_allowance_taken
+            CASE
+              WHEN b.billing_enabled AND b.tier = 'free' THEN ${freeAllowanceTaken(sql`b.workspace_id`)}
+              ELSE false
+            END AS billing_free_allowance_taken
           FROM peal_workspace_memberships m
           LEFT JOIN peal_workspace_billing b
             ON b.workspace_id = m.workspace_id
@@ -987,12 +993,19 @@ export const OperationalStorePostgres: Layer.Layer<
         `,
     });
 
+    // Keep computing free_allowance_taken on paid tiers so downgrade-to-Free UI knows whether
+    // the founder already holds an older Free workspace.
     const getWorkspaceBillingQuery = SqlSchema.findOneOption({
       Request: Schema.String,
       Result: WorkspaceBillingRowSchema,
       execute: (workspaceId) =>
         sql`
-          SELECT b.*, ${freeAllowanceTaken(sql`b.workspace_id`)} AS free_allowance_taken
+          SELECT
+            b.*,
+            CASE
+              WHEN b.billing_enabled THEN ${freeAllowanceTaken(sql`b.workspace_id`)}
+              ELSE false
+            END AS free_allowance_taken
           FROM peal_workspace_billing b
           WHERE b.workspace_id = ${workspaceId}
           LIMIT 1
@@ -1023,7 +1036,10 @@ export const OperationalStorePostgres: Layer.Layer<
         SELECT b.workspace_id, b.tier,
           COUNT(*) FILTER (WHERE NOT t.paused)::int AS active_accounts,
           COUNT(*) FILTER (WHERE t.paused)::int AS paused_accounts,
-          ${freeAllowanceTaken(sql`b.workspace_id`)} AS free_allowance_taken
+          CASE
+            WHEN b.tier = 'free' THEN ${freeAllowanceTaken(sql`b.workspace_id`)}
+            ELSE false
+          END AS free_allowance_taken
         FROM peal_workspace_billing b
         INNER JOIN peal_oauth_tokens t
           ON t.workspace_id = b.workspace_id AND t.account_kind = 'social'

@@ -449,12 +449,19 @@ const isFreeAllowanceTaken = (state: MemoryStoreState, workspaceId: string): boo
 const billingSnapshotOf = (
   state: MemoryStoreState,
   workspaceId: string,
+  freeTierOnly = false,
 ): WorkspaceBillingSnapshot | null => {
   const billing = state.workspaceBilling.get(workspaceId);
 
   return billing === undefined
     ? null
-    : { ...billing, freeAllowanceTaken: isFreeAllowanceTaken(state, workspaceId) };
+    : {
+        ...billing,
+        freeAllowanceTaken:
+          billing.billingEnabled && (!freeTierOnly || billing.tier === "free")
+            ? isFreeAllowanceTaken(state, workspaceId)
+            : false,
+      };
 };
 
 /**
@@ -1369,7 +1376,10 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
               ? [
                   {
                     activeAccounts: social.filter((token) => token.paused !== true).length,
-                    freeAllowanceTaken: isFreeAllowanceTaken(state, billing.workspaceId),
+                    freeAllowanceTaken:
+                      billing.tier === "free"
+                        ? isFreeAllowanceTaken(state, billing.workspaceId)
+                        : false,
                     pausedAccounts: social.filter((token) => token.paused === true).length,
                     tier: billing.tier,
                     workspaceId: billing.workspaceId,
@@ -1641,7 +1651,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
             return {
               activeSocialAccountCount,
               apiKey: foundKey,
-              billing: billingSnapshotOf(state, foundKey.workspaceId),
+              billing: billingSnapshotOf(state, foundKey.workspaceId, true),
               membershipRole: membership.role,
             };
           }),
@@ -1670,7 +1680,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
 
             return {
               activeSocialAccountCount,
-              billing: billingSnapshotOf(state, membership.workspaceId),
+              billing: billingSnapshotOf(state, membership.workspaceId, true),
               membership,
             };
           }),
