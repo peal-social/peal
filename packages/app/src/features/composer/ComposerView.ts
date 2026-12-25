@@ -1116,6 +1116,8 @@ const renderTikTokInteractionSwitches = <M>(
   h: Html.H<M>,
   input: {
     readonly creatorInfo: TikTokCreatorInfo | null;
+    /** TikTok has no Duet or Stitch for photos, and its rules forbid offering them. */
+    readonly isPhotoPost: boolean;
     readonly onUpdateTikTok: (options: ComposerTikTokOptions) => M;
     readonly tiktokOptions: ComposerTikTokOptions;
   },
@@ -1137,21 +1139,24 @@ const renderTikTokInteractionSwitches = <M>(
         onToggle: (checked) =>
           input.onUpdateTikTok({ ...input.tiktokOptions, allowComment: checked }),
       }),
-      PealSwitch(h, {
-        checked: !duetDisabled && input.tiktokOptions.allowDuet === true,
-        disabled: duetDisabled,
-        label: duetDisabled ? "Duet (disabled in TikTok)" : "Duet",
-        name: "tiktok-allow-duet",
-        onToggle: (checked) => input.onUpdateTikTok({ ...input.tiktokOptions, allowDuet: checked }),
-      }),
-      PealSwitch(h, {
-        checked: !stitchDisabled && input.tiktokOptions.allowStitch === true,
-        disabled: stitchDisabled,
-        label: stitchDisabled ? "Stitch (disabled in TikTok)" : "Stitch",
-        name: "tiktok-allow-stitch",
-        onToggle: (checked) =>
-          input.onUpdateTikTok({ ...input.tiktokOptions, allowStitch: checked }),
-      }),
+      !input.isPhotoPost &&
+        PealSwitch(h, {
+          checked: !duetDisabled && input.tiktokOptions.allowDuet === true,
+          disabled: duetDisabled,
+          label: duetDisabled ? "Duet (disabled in TikTok)" : "Duet",
+          name: "tiktok-allow-duet",
+          onToggle: (checked) =>
+            input.onUpdateTikTok({ ...input.tiktokOptions, allowDuet: checked }),
+        }),
+      !input.isPhotoPost &&
+        PealSwitch(h, {
+          checked: !stitchDisabled && input.tiktokOptions.allowStitch === true,
+          disabled: stitchDisabled,
+          label: stitchDisabled ? "Stitch (disabled in TikTok)" : "Stitch",
+          name: "tiktok-allow-stitch",
+          onToggle: (checked) =>
+            input.onUpdateTikTok({ ...input.tiktokOptions, allowStitch: checked }),
+        }),
     ),
   );
 };
@@ -1238,7 +1243,7 @@ const renderTikTokConsentNotice = <M>(h: Html.H<M>, includeBrandedPolicy: boolea
       })
       .class("underline hover:text-foreground")
       .children("Music Usage Confirmation"),
-    ". After posting, it may take a few minutes for TikTok to process your video before it appears on your profile.",
+    ". After posting, it may take a few minutes for TikTok to process your content before it appears on your profile.",
   );
 
 const renderTikTokCreatorStatusCallout = <M>(
@@ -1305,6 +1310,7 @@ const renderTikTokDirectPostPanel = <M>(
     readonly creatorInfoError?: string | null;
     readonly creatorInfoStatus?: TikTokCreatorInfoStatus;
     readonly isLiveMode?: boolean;
+    readonly isPhotoPost: boolean;
     readonly onRetryCreatorInfo?: M;
     readonly onUpdateTikTok: (options: ComposerTikTokOptions) => M;
     readonly tiktokOptions: ComposerTikTokOptions;
@@ -1364,7 +1370,12 @@ const renderTikTokDirectPostPanel = <M>(
         onUpdateTikTok,
         tiktokOptions,
       }),
-      renderTikTokInteractionSwitches(h, { creatorInfo, onUpdateTikTok, tiktokOptions }),
+      renderTikTokInteractionSwitches(h, {
+        creatorInfo,
+        isPhotoPost: input.isPhotoPost,
+        onUpdateTikTok,
+        tiktokOptions,
+      }),
       renderTikTokCommercialDisclosure(h, { onUpdateTikTok, tiktokOptions }),
       renderTikTokConsentNotice(h, includeBrandedPolicy),
     );
@@ -2027,11 +2038,14 @@ export const ComposerView = <M>(
                       ...(options.onRetryTikTokCreatorInfo !== undefined
                         ? { onRetryCreatorInfo: options.onRetryTikTokCreatorInfo }
                         : {}),
+                      isPhotoPost:
+                        selectedMedia.length > 0 &&
+                        selectedMedia.every(({ contentType }) => contentType.startsWith("image/")),
                       onUpdateTikTok: options.onChangeTiktokOptions,
                       tiktokOptions,
                     }),
                   PealCallout(h, {
-                    body: "Upload un-watermarked video. Direct posts require an explicit audience choice and are verified after publishing.",
+                    body: "Use videos and photos without watermarks. Direct posts require an explicit audience choice and are verified after publishing.",
                     title: "TikTok publishing requirements",
                     tone: "info",
                   }),
@@ -2137,21 +2151,13 @@ export const ComposerView = <M>(
                   .class("mt-3 space-y-1.5")
                   .children(
                     previewMedia.map((asset) =>
-                      h.div
-                        .key(`preview-media-${asset.id}`)
-                        .class(
-                          "flex items-center justify-between gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2 text-[11px] dark:border-obsidian-700 dark:bg-obsidian-800",
-                        )
-                        .children(
-                          h.span
-                            .class("truncate font-medium text-gray-800 dark:text-obsidian-200")
-                            .children(asset.filename),
-                          h.span
-                            .class(
-                              "shrink-0 font-mono text-[10px] text-gray-500 dark:text-obsidian-400 tabular-nums",
-                            )
-                            .children(asset.dimensions),
-                        ),
+                      renderMediaAttachment(
+                        h,
+                        asset.id,
+                        { ...asset, fileName: asset.filename },
+                        `preview-media-${asset.id}`,
+                        draft.altTextByMediaId?.[asset.id],
+                      ),
                     ),
                   ),
               previewShowsFirstComment &&

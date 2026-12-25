@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { HtmlScene } from "effect/ui/html/testing";
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator, Story } from "effect/ui/testing";
 import { mapDomainPostsViewToSamplePosts, savePostRpc } from "../src/api/DomainRpcClient.ts";
 import { resetRuntimeConfig } from "../src/api/PealBackendClient.ts";
@@ -242,7 +242,11 @@ const approved = {
 const ProbeMessage = UiSchema.TaggedEnum({ Noop: {} });
 const noop = () => ProbeMessage.Noop();
 
-const composerOf = (post: SamplePost, connections: readonly SampleConnection[]) =>
+const composerOf = (
+  post: SamplePost,
+  connections: readonly SampleConnection[],
+  mediaAssets: readonly SampleMediaAsset[] = [],
+) =>
   Html.component({
     message: ProbeMessage,
     model: Schema.Null,
@@ -254,13 +258,14 @@ const composerOf = (post: SamplePost, connections: readonly SampleConnection[]) 
       ComposerView(h, {
         connections,
         draft: postToDraft(post, "UTC"),
-        mediaAssets: [],
+        mediaAssets,
         onChangeFirstComment: noop,
         onChangeInstagramFormat: noop,
         onChangeScheduledAt: noop,
         onChangeText: noop,
         onChangeThreadFollowUp: noop,
         onChangeTiktokMode: noop,
+        onChangeTiktokOptions: noop,
         onChangeTitle: noop,
         onChangeXOverride: noop,
         onMoveXLinkToReply: noop(),
@@ -425,6 +430,45 @@ describe("network settings of a saved post", () => {
         {},
       );
       plainScene.expect(Locator.text("Some network settings are kept")).toBeAbsent();
+    }).pipe(Effect.scoped),
+  );
+});
+
+describe("a TikTok post in the composer", () => {
+  const file = (id: string, contentType: SampleMediaAsset["contentType"]): SampleMediaAsset => ({
+    altText: "",
+    byteSize: 5,
+    contentType,
+    dimensions: "1080×1920",
+    durationLabel: null,
+    filename: `${id}.file`,
+    id,
+    publicUrl: `https://media.peal.example/${id}`,
+    zeroRecompression: true,
+  });
+
+  // TikTok's content sharing guidelines, which its audit checks.
+  it.effect("previews the file itself, and offers Duet and Stitch for a video only", () =>
+    Effect.gen(function* () {
+      const settings = { tt_1: approved.tt_1 } satisfies Settings;
+      const sceneWith = (asset: SampleMediaAsset) =>
+        HtmlScene.make(
+          composerOf({ ...loadPost(settings), mediaIds: [asset.id] }, connectionsOf(settings), [
+            asset,
+          ]),
+          {},
+        );
+
+      const photoScene = yield* sceneWith(file("photo", "image/jpeg"));
+      photoScene.expect(Locator.attr("src", "https://media.peal.example/photo")).toExist();
+      photoScene.expect(HtmlLocator.role("switch", { name: "Comment" })).toExist();
+      photoScene.expect(HtmlLocator.role("switch", { name: "Duet" })).toBeAbsent();
+      photoScene.expect(HtmlLocator.role("switch", { name: "Stitch" })).toBeAbsent();
+
+      const videoScene = yield* sceneWith(file("video", "video/mp4"));
+      videoScene.expect(Locator.attr("src", "https://media.peal.example/video")).toExist();
+      videoScene.expect(HtmlLocator.role("switch", { name: "Duet" })).toExist();
+      videoScene.expect(HtmlLocator.role("switch", { name: "Stitch" })).toExist();
     }).pipe(Effect.scoped),
   );
 });
