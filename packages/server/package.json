@@ -19,6 +19,7 @@
   "scripts": {
     "dev": "bun run src/main.ts",
     "start": "bun run src/main.ts",
+    "compact-view-snapshots": "bun run src/runtime/compact-view-snapshots.ts",
     "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
     "build": "tsrs --noEmit --fast -p tsconfig.json",
     "test": "bun test --preload ../../packages/utils/src/test-preload.ts"

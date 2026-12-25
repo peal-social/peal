@@ -25,6 +25,7 @@ Never commit this file to Git. It contains the keys to your connected accounts.
 | `PEAL_EMAIL_FROM` | No | `Peal <no-reply@peal.social>` | Sender address for transactional invite, review, and token-expiry emails. |
 | `PEAL_ENABLE_DEV_SEED` | No | `false` | Seeds a local in-memory demo workspace and dev tokens on startup when `DATABASE_URL` is unset. Rejected when `NODE_ENV=production`. |
 | `PEAL_ENCRYPTION_KEY` | Yes | _(dev-only fallback)_ | 32+ character master key encrypting OAuth refresh tokens and API credentials at rest. Required (>= 32 chars) in production or whenever `DATABASE_URL` is configured. |
+| `PEAL_VIEW_SNAPSHOT_DELTAS` | No | `true` | Stores PostgreSQL domain view updates as append-only `snapshot+*` delta rows folded atomically into `snapshot` on compaction. Set `false` to stop writing new deltas and compact on the next write (pair with `bun run --cwd packages/server compact-view-snapshots` before downgrading to a build without delta support). |
 | `PORT` | No | `4000` (`3001` in Docker) | HTTP port bound by the Peal server container. |
 
 ## Sign-in

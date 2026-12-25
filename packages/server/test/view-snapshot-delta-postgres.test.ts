@@ -13,15 +13,18 @@ import { TimeZone } from "@peal/shared/TimeZone";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Headers from "effect/http/Headers";
+import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { SqlClient } from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import { AuthService } from "../src/auth/AuthService.ts";
+import { compactAllViewSnapshots } from "../src/runtime/CompactViewSnapshots.ts";
 import { deleteWorkspaceDomainObjects } from "../src/runtime/DomainObjectOwnership.ts";
 import {
   invalidatePostgresObjectCacheForWorkspace,
   makePostgresSqlLayer,
+  ViewSnapshotDeltasEnabled,
 } from "../src/runtime/PostgresClusterRuntime.ts";
 import { isSnapshotDeltaKey, MAX_SNAPSHOT_DELTAS } from "../src/runtime/ViewSnapshotDelta.ts";
 import { ownDatabase, postgresUrl } from "./support/postgres-database.ts";
@@ -340,6 +343,116 @@ describe.skipIf(postgresUrl.length === 0)("view snapshot delta persistence on Po
           })(undefined);
           expect(leaking).toEqual([]);
         }).pipe(Effect.provide(runtimeLayer), Effect.scoped);
+      }).pipe(Effect.scoped),
+    90_000,
+  );
+
+  it.live(
+    "prevents state resurrection after rollback + old-build snapshot write + re-upgrade, and supports compactAllViewSnapshots + PEAL_VIEW_SNAPSHOT_DELTAS=false",
+    () =>
+      Effect.gen(function* () {
+        const databaseUrl = yield* ownDatabase;
+        const runtimeLayer = buildPostgresRuntime(databaseUrl);
+
+        // 1. Write posts and updates on the delta-enabled build so snapshot + snapshot+* exist.
+        yield* Effect.gen(function* () {
+          const peal = yield* PealApi.Client;
+          const headers = yield* ownerHeaders;
+          for (let idx = 0; idx < 12; idx += 1) {
+            yield* peal.CreatePost(
+              makeCreatePost(`rb_${String(idx)}`, `Rollback guard copy ${String(idx)} `.repeat(12)),
+              { consistency: "strong", headers },
+            );
+          }
+          for (let idx = 0; idx < 6; idx += 1) {
+            yield* peal.SchedulePost(makeSchedulePost(`rb_${String(idx)}`, idx + 1), {
+              consistency: "strong",
+              headers,
+            });
+          }
+        }).pipe(Effect.provide(runtimeLayer), Effect.scoped);
+
+        const keysBeforeRollback = yield* listViewKeys(databaseUrl, POSTS_VIEW);
+        expect(keysBeforeRollback.filter(isSnapshotDeltaKey).length).toBeGreaterThan(0);
+
+        // 2. Simulate an older build (without delta support) cancelling rb_0 directly in `snapshot`,
+        // leaving the pre-rollback `snapshot+*` delta rows behind in Postgres.
+        yield* Effect.gen(function* () {
+          const sql = yield* SqlClient;
+          yield* sql`
+            UPDATE alchemy_domain_objects
+            SET value = jsonb_set(
+              value::jsonb,
+              '{state,posts,rb_0,status}',
+              '"cancelled"'::jsonb
+            )::text
+            WHERE object = ${POSTS_VIEW} AND key = 'snapshot'
+          `;
+        }).pipe(Effect.provide(makePostgresSqlLayer(Redacted.make(databaseUrl), 1)), Effect.scoped);
+
+        // 3. Re-upgrade to delta build: cold reload must detect baseHash mismatch, NEVER resurrect
+        // rb_0 back to "scheduled", and eagerly delete all stale snapshot+* rows from Postgres.
+        yield* Effect.gen(function* () {
+          const peal = yield* PealApi.Client;
+          const headers = yield* ownerHeaders;
+          const view = yield* peal.WorkspacePosts.get(wsId, { headers });
+          expect(view?.posts["rb_0"]?.status).toBe("cancelled");
+        }).pipe(Effect.provide(runtimeLayer), Effect.scoped);
+
+        const keysAfterReupgrade = yield* listViewKeys(databaseUrl, POSTS_VIEW);
+        expect(keysAfterReupgrade.filter(isSnapshotDeltaKey)).toEqual([]);
+
+        // 4. Write new delta rows, then verify compactAllViewSnapshots folds them cleanly.
+        const liveBeforeCompact = yield* Effect.gen(function* () {
+          const peal = yield* PealApi.Client;
+          const headers = yield* ownerHeaders;
+          yield* peal.SchedulePost(makeSchedulePost("rb_6", 10), {
+            consistency: "strong",
+            headers,
+          });
+          yield* peal.SchedulePost(makeSchedulePost("rb_7", 11), {
+            consistency: "strong",
+            headers,
+          });
+
+          return yield* peal.WorkspacePosts.get(wsId, { headers });
+        }).pipe(Effect.provide(runtimeLayer), Effect.scoped);
+
+        const keysBeforeCompact = yield* listViewKeys(databaseUrl, POSTS_VIEW);
+        expect(keysBeforeCompact.filter(isSnapshotDeltaKey).length).toBeGreaterThan(0);
+
+        const summary = yield* Effect.flatMap(SqlClient, compactAllViewSnapshots).pipe(
+          Effect.provide(makePostgresSqlLayer(Redacted.make(databaseUrl), 1)),
+          Effect.scoped,
+        );
+        expect(summary.compactedObjects).toBeGreaterThanOrEqual(1);
+        expect(summary.deletedDeltas).toBeGreaterThanOrEqual(1);
+        expect(summary.staleDeltasDropped).toBe(0);
+
+        const keysAfterCompact = yield* listViewKeys(databaseUrl, POSTS_VIEW);
+        expect(keysAfterCompact.filter(isSnapshotDeltaKey)).toEqual([]);
+
+        // 5. Fresh runtime with ViewSnapshotDeltasEnabled=false reads compacted state and writes
+        // zero snapshot+* delta rows on subsequent updates.
+        const disabledLayer = runtimeLayer.pipe(
+          Layer.provide(Layer.succeed(ViewSnapshotDeltasEnabled, false)),
+        );
+        const afterDisable = yield* Effect.gen(function* () {
+          const peal = yield* PealApi.Client;
+          const headers = yield* ownerHeaders;
+          const beforeWrite = yield* peal.WorkspacePosts.get(wsId, { headers });
+          expect(beforeWrite).toEqual(liveBeforeCompact);
+          yield* peal.SchedulePost(makeSchedulePost("rb_8", 12), {
+            consistency: "strong",
+            headers,
+          });
+
+          return yield* peal.WorkspacePosts.get(wsId, { headers });
+        }).pipe(Effect.provide(disabledLayer), Effect.scoped);
+
+        expect(afterDisable?.posts["rb_8"]?.status).toBe("scheduled");
+        const keysAfterDisabledWrite = yield* listViewKeys(databaseUrl, POSTS_VIEW);
+        expect(keysAfterDisabledWrite.filter(isSnapshotDeltaKey)).toEqual([]);
       }).pipe(Effect.scoped),
     90_000,
   );

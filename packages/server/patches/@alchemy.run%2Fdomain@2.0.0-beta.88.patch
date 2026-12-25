@@ -20,10 +20,10 @@ index 656cfeb5fa1ad0872c3ce3dad7a64628a05f72a8..e9cd3cc08749a308546716aaad32602f
              yield* storage.delete([kickedKey(target)]);
              return "live";
 diff --git a/lib/Kernel.js b/lib/Kernel.js
-index 162ad0c0ed26264f8af6e5cdd63cd1291cabf141..3cf0e08854bece4f802c4066d52897effea0b68c 100644
+index 162ad0c0ed26264f8af6e5cdd63cd1291cabf141..4376ac08773d8f9440ee7715cf820660504028d1 100644
 --- a/lib/Kernel.js
 +++ b/lib/Kernel.js
-@@ -770,11 +770,119 @@ const build = (definitions, telemetry, report) => {
+@@ -770,11 +770,115 @@ const build = (definitions, telemetry, report) => {
          }
          return { deliveries, routed };
      });
@@ -41,7 +41,11 @@ index 162ad0c0ed26264f8af6e5cdd63cd1291cabf141..3cf0e08854bece4f802c4066d52897ef
 +    const memoizableRecordFields = (schema) => {
 +        const fields = new Set();
 +        const ast = schema.ast;
-+        if (ast._tag !== "Objects" || ast.checks !== undefined || ast.encoding !== undefined)
++        if (ast._tag !== "Objects" ||
++            ast.checks !== undefined ||
++            ast.encoding !== undefined ||
++            ast.encodingChecks !== undefined ||
++            ast.indexSignatures.length > 0)
 +            return fields;
 +        for (const prop of ast.propertySignatures) {
 +            if (typeof prop.name !== "string")
@@ -50,10 +54,14 @@ index 162ad0c0ed26264f8af6e5cdd63cd1291cabf141..3cf0e08854bece4f802c4066d52897ef
 +            if (type._tag === "Objects" &&
 +                type.checks === undefined &&
 +                type.encoding === undefined &&
++                type.encodingChecks === undefined &&
 +                type.propertySignatures.length === 0 &&
 +                type.indexSignatures.length === 1) {
 +                const param = type.indexSignatures[0].parameter;
-+                if (param._tag === "String" && param.checks === undefined && param.encoding === undefined)
++                if (param._tag === "String" &&
++                    param.checks === undefined &&
++                    param.encoding === undefined &&
++                    param.encodingChecks === undefined)
 +                    fields.add(prop.name);
 +            }
 +        }
@@ -73,18 +81,6 @@ index 162ad0c0ed26264f8af6e5cdd63cd1291cabf141..3cf0e08854bece4f802c4066d52897ef
 +                    return known;
 +                const state = codec.decode(json);
 +                decoded.set(json, state);
-+                if (isPlainRecord(state) && isPlainRecord(json)) {
-+                    for (const [field, fieldCache] of encodedByField) {
-+                        const decodedList = state[field];
-+                        const jsonList = json[field];
-+                        if (!isPlainRecord(decodedList) || !isPlainRecord(jsonList))
-+                            continue;
-+                        for (const [id, entry] of Object.entries(decodedList)) {
-+                            if (typeof entry === "object" && entry !== null && Object.hasOwn(jsonList, id))
-+                                fieldCache.set(entry, jsonList[id]);
-+                        }
-+                    }
-+                }
 +                return state;
 +            },
 +            encode: (state) => {
@@ -122,7 +118,7 @@ index 162ad0c0ed26264f8af6e5cdd63cd1291cabf141..3cf0e08854bece4f802c4066d52897ef
 +                                if (typeof entry === "object" && entry !== null)
 +                                    fieldCache.set(entry, freshOut[id]);
 +                            }
-+                            else if (typeof entry === "object" && entry !== null) {
++                            else if (typeof entry === "object" && entry !== null && fieldCache.has(entry)) {
 +                                setOwnProperty(merged, id, fieldCache.get(entry));
 +                            }
 +                        }
@@ -165,7 +161,7 @@ index a5e503af272bfecdbf16061ed47d026a16ce859e..9d9a5547ad9048dec49da40ed8224cfb
            return "live" as const;
          }),
 diff --git a/src/Kernel.ts b/src/Kernel.ts
-index 8666640cce916f6652a98ed37732735ecf05611a..667337b1792c283b16f6511b648599cef75712df 100644
+index 8666640cce916f6652a98ed37732735ecf05611a..743d69dc522062acd373585617c73f5658e67b81 100644
 --- a/src/Kernel.ts
 +++ b/src/Kernel.ts
 @@ -1145,10 +1145,131 @@ const build = (
@@ -194,7 +190,13 @@ index 8666640cce916f6652a98ed37732735ecf05611a..667337b1792c283b16f6511b648599ce
 +  const memoizableRecordFields = (schema: Schema.Top): ReadonlySet<string> => {
 +    const fields = new Set<string>();
 +    const ast = schema.ast;
-+    if (ast._tag !== "Objects" || ast.checks !== undefined || ast.encoding !== undefined) {
++    if (
++      ast._tag !== "Objects" ||
++      ast.checks !== undefined ||
++      ast.encoding !== undefined ||
++      ast.encodingChecks !== undefined ||
++      ast.indexSignatures.length > 0
++    ) {
 +      return fields;
 +    }
 +    for (const prop of ast.propertySignatures) {
@@ -204,11 +206,17 @@ index 8666640cce916f6652a98ed37732735ecf05611a..667337b1792c283b16f6511b648599ce
 +        type._tag === "Objects" &&
 +        type.checks === undefined &&
 +        type.encoding === undefined &&
++        type.encodingChecks === undefined &&
 +        type.propertySignatures.length === 0 &&
 +        type.indexSignatures.length === 1
 +      ) {
 +        const param = type.indexSignatures[0]!.parameter;
-+        if (param._tag === "String" && param.checks === undefined && param.encoding === undefined) {
++        if (
++          param._tag === "String" &&
++          param.checks === undefined &&
++          param.encoding === undefined &&
++          param.encodingChecks === undefined
++        ) {
 +          fields.add(prop.name);
 +        }
 +      }
@@ -228,18 +236,6 @@ index 8666640cce916f6652a98ed37732735ecf05611a..667337b1792c283b16f6511b648599ce
 +        if (known !== undefined) return known;
 +        const state: unknown = codec.decode(json);
 +        decoded.set(json, state);
-+        if (isPlainRecord(state) && isPlainRecord(json)) {
-+          for (const [field, fieldCache] of encodedByField) {
-+            const decodedList = state[field];
-+            const jsonList = json[field];
-+            if (!isPlainRecord(decodedList) || !isPlainRecord(jsonList)) continue;
-+            for (const [id, entry] of Object.entries(decodedList)) {
-+              if (typeof entry === "object" && entry !== null && Object.hasOwn(jsonList, id)) {
-+                fieldCache.set(entry, jsonList[id] as Json);
-+              }
-+            }
-+          }
-+        }
 +        return state;
 +      },
 +      encode: (state: unknown) => {
@@ -277,7 +273,7 @@ index 8666640cce916f6652a98ed37732735ecf05611a..667337b1792c283b16f6511b648599ce
 +                if (typeof entry === "object" && entry !== null) {
 +                  fieldCache.set(entry, freshOut[id] as Json);
 +                }
-+              } else if (typeof entry === "object" && entry !== null) {
++              } else if (typeof entry === "object" && entry !== null && fieldCache.has(entry)) {
 +                setOwnProperty(merged, id, fieldCache.get(entry));
 +              }
 +            }

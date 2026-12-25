@@ -120,6 +120,12 @@ Peal updates the database when it starts. Read the [changelog](/changelog) befor
 
 To run a certain version, add it: `./update.sh 1.2.3`.
 
+Before downgrading to an older build that does not read `snapshot+*` view delta rows, set `PEAL_VIEW_SNAPSHOT_DELTAS=false` (or pause writes) and compact pending deltas into `snapshot`:
+
+```bash
+docker compose exec -T peal bun run --cwd packages/server compact-view-snapshots
+```
+
 ## Check on it
 
 | Address    | Answers                                                               |

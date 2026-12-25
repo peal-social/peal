@@ -1,4 +1,5 @@
 import { cleanedUpAdAccountName } from "@peal/domain";
+import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
@@ -18,6 +19,11 @@ const EXCLUDED_REST_KEYS = new Set<string>(["state", ...SNAPSHOT_PARTS]);
 type JsonValue = Schema.Json;
 type JsonRecord = Readonly<Record<string, JsonValue | undefined>>;
 
+export interface BaseSnapshotIdentity {
+  readonly baseHash: string;
+  readonly baseSeq: number;
+}
+
 const RecordDeltaSchema = Schema.Struct({
   del: Schema.Array(Schema.String),
   set: Schema.Record(Schema.String, Schema.Json),
@@ -26,6 +32,8 @@ const RecordDeltaSchema = Schema.Struct({
 export type RecordDelta = typeof RecordDeltaSchema.Type;
 
 const ViewSnapshotDeltaSchema = Schema.Struct({
+  baseHash: Schema.String,
+  baseSeq: Schema.Finite,
   lists: Schema.Record(Schema.String, RecordDeltaSchema),
   parts: Schema.Record(Schema.String, RecordDeltaSchema),
   plain: Schema.Record(Schema.String, Schema.Json),
@@ -34,15 +42,7 @@ const ViewSnapshotDeltaSchema = Schema.Struct({
 
 export type ViewSnapshotDelta = typeof ViewSnapshotDeltaSchema.Type;
 
-export const decodeViewSnapshotDelta = Schema.decodeUnknownEffect(ViewSnapshotDeltaSchema);
-
-export class SnapshotDeltaApplyError extends Schema.TaggedError<
-  SnapshotDeltaApplyError,
-  { readonly brand: unique symbol }
->()("SnapshotDeltaApplyError", {
-  deltaKey: Schema.String,
-  object: Schema.String,
-}) {}
+export const decodeViewSnapshotDeltaOption = Schema.decodeUnknownOption(ViewSnapshotDeltaSchema);
 
 export const isSnapshotDeltaKey = (key: string): boolean => key.startsWith(SNAPSHOT_DELTA_PREFIX);
 
@@ -85,6 +85,22 @@ const asPlainRecord = <Value>(value: Value): JsonRecord | undefined => {
 
   return isPlainRecord(value) ? value : undefined;
 };
+
+const isFiniteNumber = Schema.is(Schema.Finite);
+
+/** Reads the numeric `seq` field of a view snapshot (defaults to `0` if absent). */
+export const readSnapshotSeq = (snapshot: JsonValue | undefined): number => {
+  const rec = asPlainRecord(snapshot);
+  const seq = rec?.["seq"];
+
+  return isFiniteNumber(seq) ? seq : 0;
+};
+
+/** Whether `delta` was computed against the exact base `snapshot` row identified by `base`. */
+export const matchesBaseIdentity = (
+  delta: ViewSnapshotDelta,
+  base: BaseSnapshotIdentity,
+): boolean => delta.baseHash === base.baseHash && delta.baseSeq === base.baseSeq;
 
 const setOwn = <Value>(target: Record<string, Value>, key: string, value: Value): void => {
   if (key === "__proto__") {
@@ -230,11 +246,17 @@ const hasRemovedKey = (prev: JsonRecord, next: JsonRecord): boolean =>
 
 const hasScrubbedAccountUpdate = (prevList: JsonRecord, diff: RecordDelta): boolean =>
   Object.entries(diff.set).some(
-    ([entryId, entryVal]) =>
-      Object.hasOwn(prevList, entryId) &&
-      !isScrubbedAdAccountEntry(prevList[entryId]) &&
-      isScrubbedAdAccountEntry(entryVal),
+    ([entryId, entryVal]) => Object.hasOwn(prevList, entryId) && isScrubbedAdAccountEntry(entryVal),
   );
+
+const clearsFieldValue = (
+  prevRaw: JsonValue | undefined,
+  prevList: JsonRecord | undefined,
+  nextVal: JsonValue,
+  nextList: JsonRecord | undefined,
+): boolean =>
+  (prevList !== undefined && nextList === undefined) ||
+  (prevRaw !== undefined && prevRaw !== null && nextVal === null);
 
 const diffStateFields = (
   prevState: JsonRecord,
@@ -255,8 +277,14 @@ const diffStateFields = (
     if (nextVal === undefined) {
       continue;
     }
-    const prevList = Object.hasOwn(prevState, key) ? asPlainRecord(prevState[key]) : undefined;
+    const prevRaw = Object.hasOwn(prevState, key) ? prevState[key] : undefined;
+    const prevList = asPlainRecord(prevRaw);
     const nextList = asPlainRecord(nextVal);
+    // Compact when a record field becomes a non-record or a non-null value transitions to null
+    // (for example, WorkspaceMembers.WorkspaceErased nulling workspace metadata).
+    if (clearsFieldValue(prevRaw, prevList, nextVal, nextList)) {
+      return undefined;
+    }
     if (prevList === undefined || nextList === undefined) {
       setOwn(plain, key, nextVal);
       continue;
@@ -307,17 +335,21 @@ const extractRestFields = (nextRec: JsonRecord): Schema.JsonObject => {
 };
 
 /**
- * Computes a minimal delta from `prev` to `next` for a structured view snapshot.
+ * Computes a minimal delta from `prev` to `next` for a structured view snapshot, bound to the
+ * exact `base` (`baseHash`, `baseSeq`) row identity so stale deltas left behind by a downgrade
+ * can never be replayed onto a newer `snapshot` row.
  *
  * Returns `undefined` (forcing an atomic full-snapshot compaction) whenever:
  * - either snapshot lacks a plain-object `state` (or has an unexpected part shape),
- * - any `state` key or `state` list entry is removed, or
+ * - any `state` key or `state` list entry is removed,
+ * - a record field becomes non-record or a non-null state field transitions to `null`, or
  * - a disconnected ad account entry is scrubbed,
  * so removed/scrubbed data never lingers in the base `snapshot` or earlier delta rows.
  */
 export const computeSnapshotDelta = (
   prev: JsonValue | undefined,
   next: JsonValue | undefined,
+  base: BaseSnapshotIdentity,
 ): ViewSnapshotDelta | undefined => {
   const prevRec = asPlainRecord(prev);
   const nextRec = asPlainRecord(next);
@@ -339,6 +371,8 @@ export const computeSnapshotDelta = (
   }
 
   return {
+    baseHash: base.baseHash,
+    baseSeq: base.baseSeq,
     lists: stateDiff.lists,
     parts,
     plain: stateDiff.plain,
@@ -410,6 +444,73 @@ export const applySnapshotDelta = (
   }
 
   return next;
+};
+
+export interface DeltaChainReplayResult {
+  readonly appliedDeltaBytes: number;
+  readonly appliedDeltaKeys: readonly string[];
+  readonly maxSeq: number;
+  readonly staleDeltaKeys: readonly string[];
+  readonly value: JsonValue;
+}
+
+/**
+ * Replays sorted decoded delta entries onto `baseValue`, stopping immediately if any delta fails
+ * schema decoding, does not match `base` (`baseHash`, `baseSeq`), or cannot apply cleanly.
+ * Any mismatched or trailing delta keys are returned in `staleDeltaKeys` for eager cleanup.
+ */
+export const replayVerifiedDeltas = (
+  baseValue: JsonValue,
+  base: BaseSnapshotIdentity,
+  deltas: readonly {
+    readonly key: string;
+    readonly length: number;
+    readonly parsed: JsonValue | undefined;
+  }[],
+): DeltaChainReplayResult => {
+  let value = baseValue;
+  let appliedDeltaBytes = 0;
+  let maxSeq = 0;
+  const appliedDeltaKeys: string[] = [];
+
+  for (let index = 0; index < deltas.length; index += 1) {
+    const entry = deltas[index];
+    if (entry === undefined) {
+      continue;
+    }
+    const decoded =
+      entry.parsed === undefined
+        ? undefined
+        : Option.getOrUndefined(decodeViewSnapshotDeltaOption(entry.parsed));
+    const applied =
+      decoded !== undefined && matchesBaseIdentity(decoded, base)
+        ? applySnapshotDelta(value, decoded)
+        : undefined;
+    if (applied === undefined) {
+      return {
+        appliedDeltaBytes,
+        appliedDeltaKeys,
+        maxSeq,
+        staleDeltaKeys: deltas.slice(index).map((item) => item.key),
+        value,
+      };
+    }
+    value = applied;
+    appliedDeltaBytes += entry.length;
+    appliedDeltaKeys.push(entry.key);
+    const seq = parseSnapshotDeltaSeq(entry.key);
+    if (seq !== undefined && seq > maxSeq) {
+      maxSeq = seq;
+    }
+  }
+
+  return {
+    appliedDeltaBytes,
+    appliedDeltaKeys,
+    maxSeq,
+    staleDeltaKeys: [],
+    value,
+  };
 };
 
 /** Whether an existing delta chain should be folded into `snapshot` before computing another diff. */

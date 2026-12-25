@@ -30,6 +30,7 @@ import { TokenVaultLive } from "../src/auth/TokenVault.ts";
 import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
 import { ServerConfigTest } from "../src/config/ServerConfig.ts";
 import { OperationalStoreMemory } from "../src/db/OperationalStore.ts";
+import { sha256Hex } from "../src/db/OperationalStoreTypes.ts";
 import { MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
 import { MediaStorageMemory } from "../src/media/MediaStorage.ts";
 import {
@@ -37,14 +38,16 @@ import {
   makePublishDispatcherMemory,
   PealRuntimePostgres,
 } from "../src/runtime/PealRuntime.ts";
+import { ViewSnapshotDeltasEnabled } from "../src/runtime/PostgresClusterRuntime.ts";
 import {
   applySnapshotDelta,
   computeSnapshotDelta,
-  decodeViewSnapshotDelta,
   isSnapshotDeltaKey,
   MAX_SNAPSHOT_DELTA_BYTES,
   MAX_SNAPSHOT_DELTAS,
   parseSnapshotDeltaSeq,
+  readSnapshotSeq,
+  replayVerifiedDeltas,
   sameJsonValue,
   shouldCompactAfterDelta,
   shouldCompactBeforeDelta,
@@ -116,7 +119,9 @@ const actionGen = gen.oneOf([
 
 interface SimulatedStore {
   readonly rows: Map<string, string>;
+  baseHash: string;
   baseLength: number;
+  baseSeq: number;
   deltaBytes: number;
   deltaKeys: string[];
   nextSeq: number;
@@ -174,23 +179,27 @@ const reconstructFromRows = (rows: ReadonlyMap<string, string>) =>
     if (baseRaw === undefined) {
       return undefined;
     }
-    let current: JsonVal = yield* decodeJson(baseRaw);
+    const baseValue: JsonVal = yield* decodeJson(baseRaw);
+    const baseHash = yield* sha256Hex(baseRaw);
+    const baseSeq = readSnapshotSeq(baseValue);
     const deltaKeys = [...rows.keys()].filter(isSnapshotDeltaKey).toSorted(compareStringsAsc);
+    const deltas: Array<{
+      readonly key: string;
+      readonly length: number;
+      readonly parsed: JsonVal | undefined;
+    }> = [];
     for (const key of deltaKeys) {
       const raw = rows.get(key);
       if (raw === undefined) {
         continue;
       }
       const parsed = yield* decodeJson(raw);
-      const delta = yield* decodeViewSnapshotDelta(parsed);
-      const next = applySnapshotDelta(current, delta);
-      expect(next).toBeDefined();
-      if (next !== undefined) {
-        current = next;
-      }
+      deltas.push({ key, length: raw.length, parsed });
     }
+    const replayed = replayVerifiedDeltas(baseValue, { baseHash, baseSeq }, deltas);
+    expect(replayed.staleDeltaKeys).toEqual([]);
 
-    return current;
+    return replayed.value;
   });
 
 const writeSimulated = (store: SimulatedStore, snapshot: JsonVal) =>
@@ -204,7 +213,10 @@ const writeSimulated = (store: SimulatedStore, snapshot: JsonVal) =>
         deltaCount: store.deltaKeys.length,
       })
     ) {
-      const delta = computeSnapshotDelta(store.value, kept);
+      const delta = computeSnapshotDelta(store.value, kept, {
+        baseHash: store.baseHash,
+        baseSeq: store.baseSeq,
+      });
       if (delta !== undefined) {
         const encoded = yield* encodeJson(delta);
         if (
@@ -233,7 +245,9 @@ const writeSimulated = (store: SimulatedStore, snapshot: JsonVal) =>
     }
     const fullText = yield* encodeJson(kept);
     store.rows.set(SNAPSHOT_KEY, fullText);
+    store.baseHash = yield* sha256Hex(fullText);
     store.baseLength = fullText.length;
+    store.baseSeq = readSnapshotSeq(kept);
     store.deltaBytes = 0;
     store.deltaKeys = [];
     store.nextSeq = 1;
@@ -248,7 +262,9 @@ describe("ViewSnapshotDelta properties and unit invariants", () => {
     { maxRuns: 40, timeout: 30_000 },
     property(gen.array(actionGen, { maxLength: 60, minLength: 1 }), async (actions) => {
       const store: SimulatedStore = {
+        baseHash: "",
         baseLength: 0,
+        baseSeq: 0,
         deltaBytes: 0,
         deltaKeys: [],
         nextSeq: 1,
@@ -417,7 +433,9 @@ describe("ViewSnapshotDelta properties and unit invariants", () => {
     () =>
       Effect.gen(function* () {
         const store: SimulatedStore = {
+          baseHash: "",
           baseLength: 0,
+          baseSeq: 0,
           deltaBytes: 0,
           deltaKeys: [],
           nextSeq: 1,
@@ -503,7 +521,8 @@ describe("ViewSnapshotDelta properties and unit invariants", () => {
       writable: true,
     });
     const next = { checkpoints: {}, seq: 2, state: { items: nextItems }, version: 2 };
-    const delta = computeSnapshotDelta(prev, next);
+    const base = { baseHash: "hash_prev", baseSeq: 1 };
+    const delta = computeSnapshotDelta(prev, next, base);
     expect(delta).toBeDefined();
     if (delta !== undefined) {
       const applied = applySnapshotDelta(prev, delta);
@@ -511,6 +530,81 @@ describe("ViewSnapshotDelta properties and unit invariants", () => {
       const appliedItems = asRecord(asRecord(applied?.["state"])["items"]);
       expect(Object.hasOwn(appliedItems, "__proto__")).toBe(true);
       expect(Object.getPrototypeOf(appliedItems)).toBe(Object.prototype);
+    }
+
+    // Privacy compaction: force compaction even when displayName/spend already matched scrubbed
+    // values while currency/committedDailyBudgetCents were scrubbed.
+    const prevScrubbed = {
+      checkpoints: {},
+      seq: 1,
+      state: {
+        accounts: {
+          ad_1: {
+            committedDailyBudgetCents: 9_900,
+            currency: "EUR",
+            currentMonthSpendCents: 0,
+            displayName: cleanedUpAdAccountName,
+            status: "disconnected",
+          },
+        },
+      },
+      version: 1,
+    };
+    const nextScrubbed = {
+      checkpoints: {},
+      seq: 2,
+      state: {
+        accounts: {
+          ad_1: {
+            committedDailyBudgetCents: 0,
+            currentMonthSpendCents: 0,
+            displayName: cleanedUpAdAccountName,
+            status: "disconnected",
+          },
+        },
+      },
+      version: 2,
+    };
+    expect(computeSnapshotDelta(prevScrubbed, nextScrubbed, base)).toBeUndefined();
+
+    // Privacy compaction: force compaction when a non-null state field transitions to null
+    // (e.g. WorkspaceMembers.WorkspaceErased) or when a record field becomes non-record.
+    const prevWorkspace = {
+      checkpoints: {},
+      seq: 1,
+      state: { members: {}, name: "Private Corp", slug: "private-corp", timeZone: "UTC" },
+      version: 1,
+    };
+    const nextErased = {
+      checkpoints: {},
+      seq: 2,
+      state: { members: {}, name: null, slug: null, timeZone: null },
+      version: 2,
+    };
+    expect(computeSnapshotDelta(prevWorkspace, nextErased, base)).toBeUndefined();
+
+    const nextRecordCleared = {
+      checkpoints: {},
+      seq: 2,
+      state: { members: "cleared", name: "Private Corp", slug: "private-corp", timeZone: "UTC" },
+      version: 2,
+    };
+    expect(computeSnapshotDelta(prevWorkspace, nextRecordCleared, base)).toBeUndefined();
+
+    // Stale delta detection: mismatching baseHash or baseSeq stops replay and flags stale keys.
+    const staleDelta = computeSnapshotDelta(
+      prev,
+      { checkpoints: {}, seq: 2, state: { items: { a: { v: 99 } } }, version: 2 },
+      { baseHash: "old_base_hash", baseSeq: 1 },
+    );
+    expect(staleDelta).toBeDefined();
+    if (staleDelta !== undefined) {
+      const replayed = replayVerifiedDeltas(prev, { baseHash: "new_base_hash", baseSeq: 1 }, [
+        { key: "snapshot+000001", length: 50, parsed: staleDelta },
+      ]);
+      expect(replayed.appliedDeltaKeys).toEqual([]);
+      expect(replayed.staleDeltaKeys).toEqual(["snapshot+000001"]);
+      expect(replayed.value).toEqual(prev);
     }
   });
 });
@@ -692,7 +786,10 @@ const makeFakeDomainSql = (
 
 const makeFakeRuntime = (
   store: Map<string, Map<string, FakeStoredRow>>,
-  options: { readonly shouldFailInsert?: () => boolean } = {},
+  options: {
+    readonly deltasEnabled?: boolean;
+    readonly shouldFailInsert?: () => boolean;
+  } = {},
 ) => {
   const sqlLayer = makeFakeDomainSql(store, options);
   const base = Layer.mergeAll(
@@ -724,7 +821,15 @@ const makeFakeRuntime = (
   return Layer.mergeAll(
     infra,
     externals,
-    PealRuntimePostgres.pipe(Layer.provide(Layer.mergeAll(sqlLayer, externals))),
+    PealRuntimePostgres.pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          sqlLayer,
+          externals,
+          Layer.succeed(ViewSnapshotDeltasEnabled, options.deltasEnabled ?? true),
+        ),
+      ),
+    ),
   );
 };
 
@@ -899,6 +1004,60 @@ describe("PostgresClusterRuntime view delta storage integration (in-memory SQL)"
           isSnapshotDeltaKey,
         );
         expect(deltaKeysAfterReset).toEqual([]);
+
+        // Codec safety (Opus finding 3): with >= 16 entries (activating memoizingViewCodec's
+        // per-entry split path), an unknown/dropped field present in stored JSON must be stripped
+        // on the next write/compaction rather than preserved by the encode cache.
+        yield* runSession((peal, headers) =>
+          Effect.gen(function* () {
+            for (let idx = 0; idx < 17; idx += 1) {
+              yield* peal.CreatePost(
+                makeCreate(`codec_${String(idx)}`, `Codec strip test ${String(idx)}`),
+                { consistency: "strong", headers },
+              );
+            }
+          }),
+        );
+        const postCodecBase = rows.get(viewKey)?.get(SNAPSHOT_KEY);
+        expect(postCodecBase).toBeDefined();
+        if (postCodecBase !== undefined) {
+          const decodedRaw = yield* decodeJson(postCodecBase.value);
+          const decodedSnap = asRecord(decodedRaw);
+          const decodedState = asRecord(decodedSnap["state"]);
+          const decodedPosts = asRecord(decodedState["posts"]);
+          const decodedPost = asRecord(decodedPosts["post_fresh"]);
+          const pollutedPost = setJsonKey(decodedPost, "removedPiiField", "secret-removed-value");
+          const pollutedPosts = setJsonKey(decodedPosts, "post_fresh", pollutedPost);
+          const pollutedSnap = setJsonKey(
+            decodedSnap,
+            "state",
+            setJsonKey(decodedState, "posts", pollutedPosts),
+          );
+          postCodecBase.value = yield* encodeJson(pollutedSnap);
+        }
+
+        // Running with ViewSnapshotDeltasEnabled=false compacts on write and strips the unknown field.
+        yield* Effect.gen(function* () {
+          const auth = yield* AuthService;
+          yield* auth.registerSession({
+            role: "owner",
+            secondFactor: true,
+            token: "owner_tok_nodelta",
+            userId: UserId.make("usr_owner"),
+            workspaceId: wsId,
+          });
+          const headers = Headers.fromInput({ authorization: "Bearer owner_tok_nodelta" });
+          const peal = yield* PealApi.Client;
+          yield* peal.CreatePost(makeCreate("post_strip_check", "Triggers re-encode"), {
+            consistency: "strong",
+            headers,
+          });
+        }).pipe(Effect.provide(makeFakeRuntime(rows, { deltasEnabled: false })), Effect.scoped);
+
+        const compactedRows = rows.get(viewKey);
+        expect([...(compactedRows?.keys() ?? [])].filter(isSnapshotDeltaKey)).toEqual([]);
+        expect(compactedRows?.get(SNAPSHOT_KEY)?.value ?? "").not.toContain("secret-removed-value");
+        expect(compactedRows?.get(SNAPSHOT_KEY)?.value ?? "").not.toContain("removedPiiField");
       }),
     30_000,
   );

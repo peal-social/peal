@@ -66,6 +66,12 @@ git pull && ./update.sh
 
 To run one version, add it: `./update.sh 1.2.3`. If the check fails, nothing changes and Peal keeps running.
 
+**Before downgrading to an older build without view snapshot delta support:** set `PEAL_VIEW_SNAPSHOT_DELTAS=false` (or stop traffic), fold any pending `snapshot+*` delta rows into `snapshot`, and then start the older image:
+
+```bash
+docker compose exec -T peal bun run --cwd packages/server compact-view-snapshots
+```
+
 **Encrypt backups you store elsewhere.** A dump holds your users' data. With [`age`](https://age-encryption.org) installed, encrypt it and delete the plain file:
 
 ```bash

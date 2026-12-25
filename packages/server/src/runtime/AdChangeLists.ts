@@ -67,10 +67,18 @@ export const shortenAdChangeLists = (sql: SqlClient) =>
             proposals: shortenAdProposals(state.proposals),
           },
         });
-        yield* sql`
-          UPDATE alchemy_domain_objects SET value = ${value}
-          WHERE object = ${object} AND key = 'snapshot'
-        `;
+        yield* sql.withTransaction(
+          Effect.gen(function* () {
+            yield* sql`
+              UPDATE alchemy_domain_objects SET value = ${value}
+              WHERE object = ${object} AND key = 'snapshot'
+            `;
+            yield* sql`
+              DELETE FROM alchemy_domain_objects
+              WHERE object = ${object} AND starts_with(key, 'snapshot+')
+            `;
+          }),
+        );
       }
     }
   });

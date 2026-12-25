@@ -362,6 +362,16 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
     },
   ],
   [
+    "PEAL_VIEW_SNAPSHOT_DELTAS",
+    {
+      defaultDisplay: "`true`",
+      purpose:
+        "Stores PostgreSQL domain view updates as append-only `snapshot+*` delta rows folded atomically into `snapshot` on compaction. Set `false` to stop writing new deltas and compact on the next write (pair with `bun run --cwd packages/server compact-view-snapshots` before downgrading to a build without delta support).",
+      requiredDisplay: "No",
+      section: "core",
+    },
+  ],
+  [
     "PORT",
     {
       defaultDisplay: "`4000` (`3001` in Docker)",

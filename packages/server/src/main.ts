@@ -44,7 +44,10 @@ import { MailerLive, ReconnectAlertsLive } from "./mail/Mailer.ts";
 import { MediaStorageLive } from "./media/MediaStorage.ts";
 import { PublicHttpLive } from "./outbound/PublicHttp.ts";
 import { PealRuntimeMemory, PealRuntimePostgres } from "./runtime/PealRuntime.ts";
-import { makePostgresSqlLayer } from "./runtime/PostgresClusterRuntime.ts";
+import {
+  makePostgresSqlLayer,
+  ViewSnapshotDeltasEnabled,
+} from "./runtime/PostgresClusterRuntime.ts";
 import { UnsentOptionsLive } from "./runtime/UnsentOptions.ts";
 import { ObservabilityLive } from "./telemetry/Observability.ts";
 import { PostHogServiceLive } from "./telemetry/PostHogService.ts";
@@ -247,7 +250,15 @@ const buildServerLayer = () =>
 
       const domainRuntime =
         sharedSqlLayer !== null
-          ? PealRuntimePostgres.pipe(Layer.provide(Layer.mergeAll(externals, sharedSqlLayer)))
+          ? PealRuntimePostgres.pipe(
+              Layer.provide(
+                Layer.mergeAll(
+                  externals,
+                  sharedSqlLayer,
+                  Layer.succeed(ViewSnapshotDeltasEnabled, config.viewSnapshotDeltasEnabled),
+                ),
+              ),
+            )
           : PealRuntimeMemory.pipe(Layer.provide(externals));
 
       const runtime = Layer.mergeAll(fullInfra, externals, domainRuntime).pipe(
