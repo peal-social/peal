@@ -5,8 +5,9 @@ import * as Schema from "effect/Schema";
 import { Router, UiSchema } from "effect/ui";
 import { Html, HtmlServer } from "effect/ui/html";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { Locator } from "effect/ui/testing";
+import { Locator, Story } from "effect/ui/testing";
 import { App } from "../src/App.ts";
+import { AppMessage } from "../src/app/handlers/shared.ts";
 import { AdsView } from "../src/features/ads/AdsView.ts";
 import {
   clearUserPersistence,
@@ -655,8 +656,85 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
         assert.include(loginHtml.html, "Sign in with GitHub");
         assert.include(loginHtml.html, "Continue with SAML 2.0 SSO");
         assert.include(loginHtml.html, "Sign in with email");
-        assert.include(loginHtml.html, "Terms of Service");
-        assert.include(loginHtml.html, "Privacy Policy");
+        // Cloud Terms/Privacy notice stays hidden until serverBillingEnabled === true
+        assert.notInclude(loginHtml.html, "Terms of Service");
+        assert.notInclude(loginHtml.html, "Privacy Policy");
+
+        const loginStory = yield* Story.make(App, {
+          route: AppRoute.Login(),
+        }).pipe(Effect.provide(makeTestAppLayer("/login")));
+        loginStory.loaded("persistedWorkspace", loginStory.model.snapshot);
+        loginStory.send(
+          AppMessage.BrowserSessionHydrated({
+            authenticated: false,
+            billingEnabled: true,
+            email: null,
+            githubEnabled: true,
+            googleEnabled: true,
+            linkedProviders: [],
+            name: null,
+            oauthProviders: null,
+            sessionEpoch: 0,
+            sessionError: null,
+            sessions: [],
+            twoFactorEnabled: false,
+            userId: null,
+            workspaces: [],
+          }),
+        );
+        assert.equal(loginStory.model.serverBillingEnabled, true);
+        loginStory.loaded("persistedWorkspace", loginStory.model.snapshot);
+
+        loginStory.send(
+          AppMessage.BrowserSessionHydrated({
+            authenticated: false,
+            billingEnabled: false,
+            email: null,
+            githubEnabled: true,
+            googleEnabled: true,
+            linkedProviders: [],
+            name: null,
+            oauthProviders: null,
+            sessionEpoch: loginStory.model.sessionEpoch,
+            sessionError: null,
+            sessions: [],
+            twoFactorEnabled: false,
+            userId: null,
+            workspaces: [],
+          }),
+        );
+        assert.equal(loginStory.model.serverBillingEnabled, false);
+
+        // Public /connect/:token threads PublicConnectLoaded.billingEnabled into serverBillingEnabled
+        const connectStory = yield* Story.make(App, {
+          route: AppRoute.Connect({ params: { token: "tok_legal_gate" } }),
+        }).pipe(Effect.provide(makeTestAppLayer("/connect/tok_legal_gate")));
+        connectStory.loaded("persistedWorkspace", connectStory.model.snapshot);
+        connectStory.send(
+          AppMessage.PublicConnectLoaded({
+            allowedAdNetworks: ["google"],
+            allowedPlatforms: ["youtube"],
+            billingEnabled: false,
+            error: null,
+            label: "Self-Hosted Agency",
+            ok: true,
+            token: "tok_legal_gate",
+          }),
+        );
+        assert.equal(connectStory.model.serverBillingEnabled, false);
+
+        connectStory.send(
+          AppMessage.PublicConnectLoaded({
+            allowedAdNetworks: ["google"],
+            allowedPlatforms: ["youtube"],
+            billingEnabled: true,
+            error: null,
+            label: "Cloud Agency",
+            ok: true,
+            token: "tok_legal_gate",
+          }),
+        );
+        assert.equal(connectStory.model.serverBillingEnabled, true);
 
         const signupHtml = yield* HtmlServer.renderToHtml(App, {
           route: AppRoute.Signup(),

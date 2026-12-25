@@ -17,11 +17,12 @@ Parts under other licences
 These folders are not under the GNU Affero General Public License. Each
 carries its own licence, which applies to it instead:
 
-- packages/shared and packages/skills (including packages/skills/skills/peal/):
-  the Apache License, Version 2.0, in each one's LICENSE, with its NOTICE.
-  The external SDK repositories generated from packages/sdk/fern/
-  (peal-social/peal-typescript-sdk and peal-social/peal-python-sdk) are
-  licensed under the Apache License, Version 2.0 as well.
+- packages/shared, packages/skills (including packages/skills/skills/peal/),
+  and packages/sdk/fern/custom: the Apache License, Version 2.0, in each
+  one's LICENSE, with its NOTICE. The external SDK repositories generated
+  from packages/sdk/fern/ (peal-social/peal-typescript-sdk and
+  peal-social/peal-python-sdk) are licensed under the Apache License,
+  Version 2.0 as well.
 - .agents/skills/effect and .agents/skills/tear: third-party agent skills
   vendored under the MIT License, in each folder's LICENSE.
 - .agents/skills/alchemy-domain, .agents/skills/alchemy-provider,
@@ -38,6 +39,9 @@ carries its own licence, which applies to it instead:
   https://github.com/alchemy-run/alchemy under the Apache License, Version 2.0,
   and z3-solver, copied from https://github.com/Z3Prover/z3 under the MIT
   License.
+  Upstream Alchemy NOTICE:
+    Alchemy
+    Copyright 2026 Functionless Corp.
 - The webapp bundles the Inter and Geist Mono typefaces from the
   @fontsource-variable packages, under the SIL Open Font License 1.1.
 

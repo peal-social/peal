@@ -39,6 +39,7 @@ interface AuthViewOptions<M> {
   readonly onSubmitTwoFactor: M;
   readonly onToggleTwoFactorBackup: M;
   readonly onToggleTwoFactorTrustDevice: M;
+  readonly showCloudTermsNotice?: boolean;
   readonly twoFactorCode: string;
   readonly twoFactorRequired: boolean;
   readonly twoFactorTrustDevice: boolean;
@@ -428,7 +429,7 @@ export const AuthScreenView = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => 
                           h.div.class("h-px flex-1 bg-gray-200 dark:bg-obsidian-800"),
                         ),
                       renderEmailAuthForm(h, options),
-                      renderTermsNotice(h),
+                      options.showCloudTermsNotice === true && renderTermsNotice(h),
                     ),
             ),
 

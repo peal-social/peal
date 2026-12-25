@@ -84,6 +84,8 @@ ENV PEAL_APP_DIST_DIR=/app/packages/app/dist
 COPY --from=prod-deps --chown=bun:bun /app/package.json ./package.json
 COPY --from=prod-deps --chown=bun:bun /app/node_modules ./node_modules
 
+COPY --chown=bun:bun LICENSE NOTICE ./
+COPY --chown=bun:bun packages/shared/LICENSE packages/shared/NOTICE ./packages/shared/
 COPY --chown=bun:bun packages/shared/package.json ./packages/shared/package.json
 COPY --chown=bun:bun packages/shared/src ./packages/shared/src
 COPY --chown=bun:bun packages/domain/package.json ./packages/domain/package.json

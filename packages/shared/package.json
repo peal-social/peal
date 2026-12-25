@@ -12,6 +12,11 @@
   },
   "type": "module",
   "sideEffects": false,
+  "files": [
+    "src",
+    "LICENSE",
+    "NOTICE"
+  ],
   "exports": {
     ".": "./src/index.ts",
     "./*": "./src/*.ts"

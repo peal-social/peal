@@ -21,6 +21,7 @@ const PackageManifestSchema = Schema.Struct({
   ),
   dependencies: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   devDependencies: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  files: Schema.optional(Schema.Array(Schema.String)),
   homepage: Schema.optional(Schema.String),
   license: Schema.optional(Schema.String),
   name: Schema.String,
@@ -282,19 +283,103 @@ describe("workspace manifest governance", () => {
     }
   });
 
-  it("licenses the root manifest and LICENSE under AGPL-3.0-only", () => {
+  it("licenses the root manifest and LICENSE verbatim under AGPL-3.0-only without custom appended text or Peal SAS", () => {
     expect(readManifest("package.json").license).toBe("AGPL-3.0-only");
+    const rootLicense = readFileSync(path.join(repoRoot, "LICENSE"), "utf-8");
+
+    const cliLicense = readFileSync(
+      path.join(repoRoot, "packages/cli/LICENSE"),
+      "utf-8"
+    );
+
     expect(firstLine("LICENSE")).toBe("GNU AFFERO GENERAL PUBLIC LICENSE");
+    expect(
+      rootLicense.trimEnd().endsWith("<https://www.gnu.org/licenses/>.")
+    ).toBe(true);
+    expect(rootLicense.trimEnd().split("\n")).toHaveLength(661);
+    expect(cliLicense).toBe(rootLicense);
+
+    const licenseAndNoticeFiles = [
+      path.join(repoRoot, "LICENSE"),
+      path.join(repoRoot, "NOTICE"),
+      ...walkFiles(path.join(repoRoot, "packages"), [
+        "LICENSE",
+        "NOTICE",
+        "THIRD_PARTY_NOTICES.txt",
+      ]).filter((file) =>
+        ["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.txt"].includes(
+          path.basename(file)
+        )
+      ),
+    ];
+
+    for (const file of licenseAndNoticeFiles) {
+      expect(
+        readFileSync(file, "utf-8"),
+        `${path.relative(repoRoot, file)} must not reference wrong corporate entity "Peal SAS"`
+      ).not.toMatch(/\bPeal\s+SAS\b/iu);
+    }
   });
 
-  it("carries standalone Apache-2.0 LICENSE and NOTICE files in every Apache-2.0 package", () => {
-    for (const dir of ["packages/shared", "packages/skills"]) {
+  it("carries standalone Apache-2.0 LICENSE and NOTICE files in every Apache-2.0 package and custom SDK dir", () => {
+    for (const dir of [
+      "packages/shared",
+      "packages/skills",
+      "packages/sdk/fern/custom",
+    ]) {
       expect(firstLine(path.join(dir, "LICENSE")), dir).toBe("Apache License");
       expect(existsSync(path.join(repoRoot, dir, "NOTICE")), dir).toBe(true);
     }
 
     expect(firstLine("packages/skills/skills/peal/LICENSE")).toBe(
       "Apache License"
+    );
+
+    const sharedFiles =
+      readManifest("packages/shared/package.json").files ?? [];
+
+    expect(sharedFiles).toContain("src");
+    expect(sharedFiles).toContain("LICENSE");
+    expect(sharedFiles).toContain("NOTICE");
+
+    const rootNotice = readFileSync(path.join(repoRoot, "NOTICE"), "utf-8");
+    expect(rootNotice).toContain("packages/sdk/fern/custom");
+    expect(rootNotice).toContain("Copyright 2026 Functionless Corp.");
+  });
+
+  it("delivers required license and NOTICE files in Docker image and @peal-social/cli bundle", () => {
+    const dockerfile = readFileSync(path.join(repoRoot, "Dockerfile"), "utf-8");
+    const runnerStage = dockerfile.slice(dockerfile.indexOf("AS runner"));
+
+    expect(runnerStage).toContain("COPY --chown=bun:bun LICENSE NOTICE ./");
+    expect(runnerStage).toContain(
+      "COPY --chown=bun:bun packages/shared/LICENSE packages/shared/NOTICE ./packages/shared/"
+    );
+
+    const cliFiles = readManifest("packages/cli/package.json").files ?? [];
+    expect(cliFiles).toContain("LICENSE");
+    expect(cliFiles).toContain("NOTICE");
+    expect(cliFiles).toContain("THIRD_PARTY_NOTICES.txt");
+
+    const cliNotice = readFileSync(
+      path.join(repoRoot, "packages/cli/NOTICE"),
+      "utf-8"
+    );
+
+    expect(cliNotice).toContain("https://github.com/peal-social/peal");
+    expect(cliNotice).toContain("THIRD_PARTY_NOTICES.txt");
+
+    const cliThirdParty = readFileSync(
+      path.join(repoRoot, "packages/cli/THIRD_PARTY_NOTICES.txt"),
+      "utf-8"
+    );
+
+    expect(cliThirdParty).toContain("@peal/shared");
+    expect(cliThirdParty).toContain("@alchemy.run/domain");
+    expect(cliThirdParty).toContain("Copyright 2026 Functionless Corp.");
+    expect(cliThirdParty).toContain("Apache License");
+    expect(cliThirdParty).toContain(
+      "Copyright (c) 2023 Effectful Technologies Inc"
     );
   });
 
