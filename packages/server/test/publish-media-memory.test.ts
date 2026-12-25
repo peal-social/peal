@@ -14,13 +14,14 @@ const MEBIBYTE = 1024 * 1024;
 
 /** An account whose posts carry a video of `megabytes`, or no media at all. */
 const schedulePosts = (input: {
+  readonly distinctPerTarget?: boolean;
   readonly megabytes: number | undefined;
   readonly name: string;
   readonly posts: number;
   readonly targets: number;
 }) =>
   Effect.gen(function* () {
-    const { megabytes, name } = input;
+    const { distinctPerTarget = false, megabytes, name } = input;
     const store = yield* OperationalStore;
     const vault = yield* TokenVault;
     const nowMs = yield* Clock.currentTimeMillis;
@@ -59,7 +60,9 @@ const schedulePosts = (input: {
                       {
                         byteSize: megabytes * MEBIBYTE,
                         mimeType: "video/mp4",
-                        url: `https://cdn.example/${name}.mp4`,
+                        url: distinctPerTarget
+                          ? `https://cdn.example/${postId}_${String(target)}.mp4`
+                          : `https://cdn.example/${name}.mp4`,
                       },
                     ],
               platform: "bluesky",
@@ -137,7 +140,14 @@ describe("media held in memory while posts go out", () => {
       yield* Effect.gen(function* () {
         yield* Effect.forEach(
           ["v1", "v2", "v3", "v4"],
-          (name) => schedulePosts({ megabytes: 100, name, posts: 2, targets: 4 }),
+          (name) =>
+            schedulePosts({
+              distinctPerTarget: true,
+              megabytes: 100,
+              name,
+              posts: 2,
+              targets: 4,
+            }),
           { concurrency: 1 },
         );
 

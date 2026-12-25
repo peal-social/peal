@@ -442,15 +442,29 @@ describe("the size of a file that goes out", () => {
         const store = yield* OperationalStore;
         const seeded = yield* publisher.seedOwner("small");
         const { owner } = seeded;
-        const mediaId = yield* publisher.uploadVideo(seeded, 1);
-        expect((yield* store.getMediaAsset(owner.workspaceId, mediaId))?.byteSize).toBe(LARGE_FILE);
+        const mediaIdA = yield* publisher.uploadVideo(seeded, 1);
+        const mediaIdB = yield* publisher.uploadVideo(seeded, 1);
+        expect((yield* store.getMediaAsset(owner.workspaceId, mediaIdA))?.byteSize).toBe(
+          LARGE_FILE,
+        );
+        expect((yield* store.getMediaAsset(owner.workspaceId, mediaIdB))?.byteSize).toBe(
+          LARGE_FILE,
+        );
 
         const account = yield* connect(owner, "soc_small", "bluesky");
+        // Two separate posts in the same workspace still serialize against the 100 MB per-holder
+        // memory budget, proving the real uploaded size (not `declaredBytes = 1`) is charged.
         yield* schedule({
-          mediaIds: [mediaId],
-          name: "small",
+          mediaIds: [mediaIdA],
+          name: "small_a",
           owner,
-          targets: Array.from({ length: 4 }, () => account),
+          targets: [account],
+        });
+        yield* schedule({
+          mediaIds: [mediaIdB],
+          name: "small_b",
+          owner,
+          targets: [account],
         });
         yield* publisher.drain;
         yield* runPostDispatchOnce();

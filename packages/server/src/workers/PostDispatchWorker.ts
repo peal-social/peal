@@ -31,6 +31,7 @@ import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
 import { ReservedMediaBytes } from "../adapters/social/MediaFetch.ts";
 import type {
   SocialAdapterErrorKind,
@@ -2177,10 +2178,12 @@ export const runPostDispatchOnce = (
           let leaveJobRunningForLeaseRecovery = false;
           const deferredFailures: DeferredTargetFailure[] = [];
 
+          const turnScope = yield* Scope.make();
           const turn = yield* startPublishTurn({
             holder,
             independentServerMs: earlier?.independentServerMs ?? 0,
-          });
+            targets: resolvedTargets.filter((target) => !isDone(target.targetId)),
+          }).pipe(Effect.provideService(Scope.Scope, turnScope));
 
           yield* Effect.forEach(
             resolvedTargets,
@@ -2879,7 +2882,7 @@ export const runPostDispatchOnce = (
               );
             },
             { concurrency: 4 },
-          );
+          ).pipe(Effect.ensuring(Scope.close(turnScope, Exit.void)));
 
           const putBack = (failures: readonly DeferredTargetFailure[]) =>
             earlierTurns.set(job.id, {
