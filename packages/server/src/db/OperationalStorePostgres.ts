@@ -1046,15 +1046,52 @@ export const OperationalStorePostgres: Layer.Layer<
       Request: Schema.Void,
       Result: AccountAllowanceRowSchema,
       execute: () => sql`
-        SELECT b.workspace_id, b.tier,
-          COUNT(*) FILTER (WHERE NOT t.paused)::int AS active_accounts,
-          COUNT(*) FILTER (WHERE t.paused)::int AS paused_accounts,
-          ${freeAllowanceTaken(sql`b.workspace_id`)} AS free_allowance_taken
-        FROM peal_workspace_billing b
-        INNER JOIN peal_oauth_tokens t
-          ON t.workspace_id = b.workspace_id AND t.account_kind = 'social'
-        WHERE b.billing_enabled
-        GROUP BY b.workspace_id, b.tier
+        WITH founders AS (
+          SELECT DISTINCT ON (workspace_id)
+            workspace_id,
+            user_id,
+            created_at
+          FROM peal_workspace_memberships
+          WHERE role = 'owner'
+          ORDER BY workspace_id, created_at ASC, user_id ASC
+        ),
+        earliest_free AS (
+          SELECT DISTINCT ON (f.user_id)
+            f.user_id,
+            f.created_at AS first_created_at,
+            f.workspace_id AS first_workspace_id
+          FROM founders f
+          INNER JOIN peal_workspace_billing b
+            ON b.workspace_id = f.workspace_id
+            AND b.billing_enabled
+            AND b.tier = 'free'
+          ORDER BY f.user_id, f.created_at ASC, f.workspace_id ASC
+        ),
+        social_counts AS (
+          SELECT
+            b.workspace_id,
+            b.tier,
+            COUNT(*) FILTER (WHERE NOT t.paused)::int AS active_accounts,
+            COUNT(*) FILTER (WHERE t.paused)::int AS paused_accounts
+          FROM peal_workspace_billing b
+          INNER JOIN peal_oauth_tokens t
+            ON t.workspace_id = b.workspace_id AND t.account_kind = 'social'
+          WHERE b.billing_enabled
+          GROUP BY b.workspace_id, b.tier
+        )
+        SELECT
+          sc.workspace_id,
+          sc.tier,
+          sc.active_accounts,
+          sc.paused_accounts,
+          COALESCE(
+            ef.user_id IS NOT NULL
+              AND (ef.first_created_at, ef.first_workspace_id) < (f.created_at, f.workspace_id),
+            false
+          ) AS free_allowance_taken
+        FROM social_counts sc
+        LEFT JOIN founders f ON f.workspace_id = sc.workspace_id
+        LEFT JOIN earliest_free ef ON ef.user_id = f.user_id
       `,
     });
 
