@@ -588,11 +588,16 @@ jobs:
           node: "false"
           install-args: "--frozen-lockfile --filter @peal/e2e --filter @peal/server --ignore-scripts"
 
+      - id: pg18-env
+        name: Resolve runner image key for PostgreSQL 18 client cache
+        run: |
+          echo "image=${ImageOS:-ubuntu}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
+
       - id: pg18-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/pg18-debs
-          key: pg18-client-${{ runner.os }}-${{ runner.arch }}-18-v1
+          key: pg18-client-${{ runner.os }}-${{ runner.arch }}-${{ steps.pg18-env.outputs.image }}-18-v1
 
       - name: Install PostgreSQL 18 client tools (pg_dump, pg_restore, psql)
         run: |
@@ -601,6 +606,19 @@ jobs:
           if compgen -G "$cache_dir/*.deb" >/dev/null && sudo dpkg -i "$cache_dir"/*.deb; then
             echo "Installed PostgreSQL 18 client tools from cached .deb archive."
           else
+            # Purge any half-configured cached packages so apt-get fallback never aborts with exit 100.
+            if compgen -G "$cache_dir/*.deb" >/dev/null; then
+              cached_pkgs=()
+              for deb in "$cache_dir"/*.deb; do
+                pkg="$(dpkg-deb -f "$deb" Package 2>/dev/null || true)"
+                if [ -n "$pkg" ]; then
+                  cached_pkgs+=("$pkg")
+                fi
+              done
+              if [ "${#cached_pkgs[@]}" -gt 0 ]; then
+                sudo dpkg --purge --force-depends "${cached_pkgs[@]}" || true
+              fi
+            fi
             if ! command -v curl >/dev/null 2>&1 || ! command -v gpg >/dev/null 2>&1; then
               sudo apt-get update -qq
               sudo apt-get install -y --no-install-recommends curl ca-certificates gnupg
@@ -611,7 +629,7 @@ jobs:
             . /etc/os-release
             echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" \
               | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
-            rm -rf "${cache_dir:?}"/*
+            sudo rm -rf "${cache_dir:?}"/*
             mkdir -p "$cache_dir/partial"
             # Refresh only the PGDG index first (~2s vs ~20s for every Ubuntu archive).
             if sudo apt-get update -qq \
@@ -628,7 +646,7 @@ jobs:
                 -o Dir::Cache::archives="$cache_dir" \
                 postgresql-client-18
             fi
-            rm -rf "$cache_dir/lock" "$cache_dir/partial"
+            sudo rm -rf "$cache_dir/lock" "$cache_dir/partial"
           fi
           echo "/usr/lib/postgresql/18/bin" >> "$GITHUB_PATH"
           /usr/lib/postgresql/18/bin/pg_dump --version | grep -q "18\."
@@ -637,7 +655,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/pg18-debs
-          key: pg18-client-${{ runner.os }}-${{ runner.arch }}-18-v1
+          key: pg18-client-${{ runner.os }}-${{ runner.arch }}-${{ steps.pg18-env.outputs.image }}-18-v1
 
       - name: Run PostgreSQL 18 persistence & server integration suites
         run: |
@@ -656,6 +674,7 @@ jobs:
             local log="$2"
             shift 2
             PEAL_TEST_POSTGRES_URL="postgres://peal:peal@127.0.0.1:5432/${db}" \
+              timeout --kill-after=15 5m \
               bun test --preload ./packages/utils/src/test-preload.ts "$@" >"$log" 2>&1
           }
 
@@ -687,7 +706,7 @@ jobs:
             shard_rc=0
             wait "${pids[$idx]}" || shard_rc=$?
             echo "=== PostgreSQL E2E shard ${shard} (exit ${shard_rc}) ==="
-            cat "$log_dir/${shard}.log"
+            if [ -f "$log_dir/${shard}.log" ]; then cat "$log_dir/${shard}.log"; fi
             if [ "$shard_rc" -ne 0 ]; then
               status=$shard_rc
             fi

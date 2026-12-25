@@ -261,8 +261,11 @@ const verifyDeterministicAdvisoryLock = (
     for (let attempt = 0; attempt < 200; attempt += 1) {
       const blocked = yield* sql<{ readonly cnt: number }>`
         SELECT count(*)::int AS cnt
-        FROM pg_locks
-        WHERE locktype = 'transactionid' AND NOT granted
+        FROM pg_locks l
+        JOIN pg_stat_activity a ON a.pid = l.pid
+        WHERE a.datname = current_database()
+          AND l.locktype = 'transactionid'
+          AND NOT l.granted
       `;
 
       if ((blocked[0]?.cnt ?? 0) > 0) {
@@ -313,8 +316,11 @@ const verifyDeterministicAdvisoryLock = (
 
       const advisoryWaiters = yield* sql<{ readonly cnt: number }>`
         SELECT count(*)::int AS cnt
-        FROM pg_locks
-        WHERE locktype = 'advisory' AND NOT granted
+        FROM pg_locks l
+        JOIN pg_stat_activity a ON a.pid = l.pid
+        WHERE a.datname = current_database()
+          AND l.locktype = 'advisory'
+          AND NOT l.granted
       `;
 
       if ((advisoryWaiters[0]?.cnt ?? 0) > 0) {
