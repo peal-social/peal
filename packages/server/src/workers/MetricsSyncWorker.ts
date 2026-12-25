@@ -1460,27 +1460,32 @@ export const syncWorkspaceMetricsUnserialized = (
       return EMPTY_METRICS_SYNC_SUMMARY;
     }
 
-    // Read authoritative domain views (`WorkspaceConnections` & `WorkspaceAds`).
+    // Read authoritative domain views (`WorkspaceConnections` & `WorkspaceAds`) only for
+    // the account kinds present in this sync cycle so empty views are never cached.
     const [connectionsView, adsView] = yield* Effect.all(
       [
-        peal.WorkspaceConnections.get(workspaceId, { headers }).pipe(
-          orElseWarnWorkerFailure({
-            fallback: () => null,
-            message: "Failed to load workspace connections view during metrics sync",
-            operation: "workspace_connections_get",
-            worker: "metrics-sync",
-            workspaceId: input.workspaceId,
-          }),
-        ),
-        peal.WorkspaceAds.get(workspaceId, { headers }).pipe(
-          orElseWarnWorkerFailure({
-            fallback: () => null,
-            message: "Failed to load workspace ads view during metrics sync",
-            operation: "workspace_ads_get",
-            worker: "metrics-sync",
-            workspaceId: input.workspaceId,
-          }),
-        ),
+        socialCreds.length > 0
+          ? peal.WorkspaceConnections.get(workspaceId, { headers }).pipe(
+              orElseWarnWorkerFailure({
+                fallback: () => null,
+                message: "Failed to load workspace connections view during metrics sync",
+                operation: "workspace_connections_get",
+                worker: "metrics-sync",
+                workspaceId: input.workspaceId,
+              }),
+            )
+          : Effect.succeed(null),
+        adCreds.length > 0
+          ? peal.WorkspaceAds.get(workspaceId, { headers }).pipe(
+              orElseWarnWorkerFailure({
+                fallback: () => null,
+                message: "Failed to load workspace ads view during metrics sync",
+                operation: "workspace_ads_get",
+                worker: "metrics-sync",
+                workspaceId: input.workspaceId,
+              }),
+            )
+          : Effect.succeed(null),
       ],
       { concurrency: 2 },
     );

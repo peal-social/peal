@@ -101,13 +101,17 @@ export const removeHiddenLoginsOnce: Effect.Effect<
   const checkWorkspace = (rawWorkspaceId: string) =>
     Effect.gen(function* () {
       const workspaceId = WorkspaceId.make(rawWorkspaceId);
-      const [logins, social, ads] = yield* Effect.all(
+      const logins = yield* store.listWorkspaceTokens(workspaceId);
+      const hasSocial = logins.some((login) => login.accountKind !== "ad");
+      const hasAd = logins.some((login) => login.accountKind === "ad");
+      const [social, ads] = yield* Effect.all(
         [
-          store.listWorkspaceTokens(workspaceId),
-          peal.WorkspaceConnections.get(workspaceId, { headers }),
-          peal.WorkspaceAds.get(workspaceId, { headers }),
+          hasSocial
+            ? peal.WorkspaceConnections.get(workspaceId, { headers })
+            : Effect.succeed(null),
+          hasAd ? peal.WorkspaceAds.get(workspaceId, { headers }) : Effect.succeed(null),
         ],
-        { concurrency: 3 },
+        { concurrency: 2 },
       );
       const unlisted = logins.filter(({ accountKind, accountRefId }) =>
         accountKind === "ad"

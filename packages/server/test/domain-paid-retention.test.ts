@@ -1,3 +1,4 @@
+import { PgClient } from "@effect/sql-pg";
 import { describe, expect, it } from "@effect/vitest";
 import {
   AdAccount,
@@ -12,7 +13,7 @@ import {
   workspacePaidCampaignKey,
 } from "@peal/domain";
 import type { AdNetwork } from "@peal/shared/Ads";
-import { AdAccountId, AdCampaignId, UserId, WorkspaceId } from "@peal/shared/Ids";
+import { AdAccountId, AdCampaignId, SocialAccountId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import { TimeZone } from "@peal/shared/TimeZone";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -21,9 +22,14 @@ import * as Effect from "effect/Effect";
 import * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
+import * as Reactivity from "effect/reactivity/Reactivity";
 import * as Redacted from "effect/Redacted";
 import * as References from "effect/References";
 import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import type { Connection } from "effect/sql/SqlConnection";
+import * as SqlError from "effect/sql/SqlError";
+import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { AdAdapterError, AdAdapterRegistry } from "../src/adapters/ads/AdAdapter.ts";
 import { SocialAdapterError, SocialAdapterRegistry } from "../src/adapters/social/SocialAdapter.ts";
@@ -47,6 +53,8 @@ import {
 import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { pruneDomainPaidDataOnce } from "../src/workers/DomainPaidRetention.ts";
 import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
+import { removeHiddenLoginsOnce } from "../src/workers/HiddenLogins.ts";
+import { syncWorkspaceMetricsOnce } from "../src/workers/MetricsSyncWorker.ts";
 import { runScheduledJobRetentionOnce } from "../src/workers/WorkerSupervisor.ts";
 
 const makeLogCapture = () => {
@@ -839,6 +847,362 @@ describe("Domain paid data deletion on disconnect (Spec 4D §4)", () => {
             domainPaidCampaignsPurged: 0,
             leftoverAdTokensDeleted: 1,
           });
+        }),
+      ),
+  );
+
+  it.effect(
+    "deletes a leftover ad token for a disconnected AdAccount while keeping active, absent, and cross-workspace tokens untouched when WorkspaceAds returns null",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const h = yield* makePaidRetentionHarness();
+          const noViewAdId = AdAccountId.make("ad_no_view_disc");
+          const activeAdId = AdAccountId.make("ad_no_view_active");
+          const absentAdId = AdAccountId.make("ad_no_view_absent");
+          const foreignWorkspaceId = WorkspaceId.make("ws_foreign_ad_owner");
+          const foreignAdId = AdAccountId.make("ad_foreign_disc");
+
+          yield* h.peal.ConnectAdAccount(
+            new ConnectAdAccount({
+              adAccountId: noViewAdId,
+              currency: "USD",
+              defaultAttributionWindow: "7d_click",
+              displayName: "No View Disconnected Ads",
+              externalAccountId: "act_no_view_1",
+              network: "meta",
+              vaultRef: `vault/${noViewAdId}`,
+              workspaceId: h.workspaceId,
+            }),
+            { headers: h.ownerHeaders },
+          );
+          yield* h.peal.DisconnectAdAccount(
+            new DisconnectAdAccount({ adAccountId: noViewAdId, workspaceId: h.workspaceId }),
+            { headers: h.ownerHeaders },
+          );
+          yield* h.peal.ConnectAdAccount(
+            new ConnectAdAccount({
+              adAccountId: activeAdId,
+              currency: "USD",
+              defaultAttributionWindow: "7d_click",
+              displayName: "No View Still Active Ads",
+              externalAccountId: "act_no_view_active",
+              network: "meta",
+              vaultRef: `vault/${activeAdId}`,
+              workspaceId: h.workspaceId,
+            }),
+            { headers: h.ownerHeaders },
+          );
+          // Disconnected AdAccount belonging to another workspace not listed in OperationalStore.
+          yield* h.peal.ConnectAdAccount(
+            new ConnectAdAccount({
+              adAccountId: foreignAdId,
+              currency: "USD",
+              defaultAttributionWindow: "7d_click",
+              displayName: "Foreign Disconnected Ads",
+              externalAccountId: "act_foreign_disc",
+              network: "meta",
+              vaultRef: `vault/${foreignAdId}`,
+              workspaceId: foreignWorkspaceId,
+            }),
+            { headers: h.sysHeaders },
+          );
+          yield* h.peal.DisconnectAdAccount(
+            new DisconnectAdAccount({ adAccountId: foreignAdId, workspaceId: foreignWorkspaceId }),
+            { headers: h.sysHeaders },
+          );
+          yield* h.drain;
+          for (const id of [noViewAdId, activeAdId, absentAdId, foreignAdId]) {
+            yield* h.vault.storeAdCredential({
+              accountRefId: id,
+              credentials: {
+                accessToken: Redacted.make(`tok_${id}`),
+                currency: "USD",
+                externalAccountId: `act_${id}`,
+              },
+              expiresAtMs: null,
+              network: "meta",
+              refreshToken: null,
+              workspaceId: h.workspaceId,
+            });
+          }
+
+          const nullAdsViewLayer = Layer.succeed(PealApi.Client, {
+            ...h.peal,
+            WorkspaceAds: {
+              ...h.peal.WorkspaceAds,
+              get: () => Effect.succeed(null),
+            },
+          });
+
+          const nowMs = yield* Clock.currentTimeMillis;
+          const summary = yield* pruneDomainPaidDataOnce(nowMs).pipe(
+            Effect.provide([h.sharedLayer, nullAdsViewLayer]),
+          );
+          yield* h.drain;
+
+          expect(summary.leftoverAdTokensDeleted).toBe(1);
+          expect(summary.disconnectedAdAccountsScrubbed).toBe(1);
+          const leftoverToken = yield* h.opStore.getEncryptedToken(noViewAdId);
+          const activeToken = yield* h.opStore.getEncryptedToken(activeAdId);
+          const absentToken = yield* h.opStore.getEncryptedToken(absentAdId);
+          const foreignToken = yield* h.opStore.getEncryptedToken(foreignAdId);
+          expect(leftoverToken).toBeNull();
+          expect(activeToken).not.toBeNull();
+          expect(absentToken).not.toBeNull();
+          expect(foreignToken).not.toBeNull();
+          const agg = yield* h.adAccounts.get(noViewAdId);
+          expect(agg._tag).toBe("Connected");
+          if (agg._tag === "Connected") {
+            expect(agg.displayName).toBe("Disconnected ad account");
+            expect(agg.externalAccountId).toBe("removed");
+          }
+          const foreignAgg = yield* h.adAccounts.get(foreignAdId);
+          expect(foreignAgg._tag).toBe("Connected");
+          if (foreignAgg._tag === "Connected") {
+            expect(foreignAgg.displayName).toBe("Foreign Disconnected Ads");
+            expect(foreignAgg.externalAccountId).toBe("act_foreign_disc");
+          }
+
+          // Without AdAccount service, null WorkspaceAds skips aggregate lookups cleanly.
+          const clientOnlyLayer = Layer.mergeAll(
+            Layer.succeed(OperationalStore, h.opStore),
+            Layer.succeed(AuthService, h.auth),
+            nullAdsViewLayer,
+          );
+          const clientOnlySummary = yield* pruneDomainPaidDataOnce(nowMs).pipe(
+            Effect.provide(clientOnlyLayer),
+          );
+          expect(clientOnlySummary).toEqual({
+            disconnectedAdAccountsScrubbed: 0,
+            domainPaidCampaignsPurged: 0,
+            leftoverAdTokensDeleted: 0,
+          });
+        }),
+      ),
+  );
+
+  it.effect(
+    "scopes SQL paid discovery to persisted views/tokens, skips absent views, and fails safe on partial SQL errors",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const h = yield* makePaidRetentionHarness();
+          const makeSqlErr = (message: string) =>
+            new SqlError.SqlError({
+              reason: new SqlError.ConnectionError({ cause: new Error(message), message }),
+            });
+
+          const makeMockSqlLayer = (
+            responder: (
+              sqlText: string,
+              params: readonly unknown[],
+            ) => Effect.Effect<readonly { readonly workspace_id: string }[], SqlError.SqlError>,
+          ) => {
+            const execute = (sqlText: string, params: readonly unknown[]) =>
+              responder(sqlText, params).pipe(Effect.map((rows) => [...rows]));
+            const unsupported = Effect.fail(makeSqlErr("Unsupported mock SQL op"));
+            const connection: Connection = {
+              execute,
+              executeRaw: execute,
+              executeStream: () => Stream.empty,
+              executeUnprepared: execute,
+              executeValues: () => unsupported,
+              executeValuesUnprepared: () => unsupported,
+            };
+
+            return Layer.effect(
+              SqlClient.SqlClient,
+              SqlClient.make({
+                acquirer: Effect.succeed(connection),
+                compiler: PgClient.makeCompiler(),
+                driver: "pg",
+                spanAttributes: [],
+              }).pipe(Effect.provide(Reactivity.layer)),
+            );
+          };
+
+          const adsReads: string[] = [];
+          const analyticsReads: string[] = [];
+          const spyPeal = Layer.succeed(PealApi.Client, {
+            ...h.peal,
+            WorkspaceAds: {
+              ...h.peal.WorkspaceAds,
+              get: (key, opts) =>
+                Effect.sync(() => {
+                  adsReads.push(String(key));
+                }).pipe(Effect.andThen(h.peal.WorkspaceAds.get(key, opts))),
+            },
+            WorkspaceAnalytics: {
+              ...h.peal.WorkspaceAnalytics,
+              get: (key, opts) =>
+                Effect.sync(() => {
+                  analyticsReads.push(String(key));
+                }).pipe(Effect.andThen(h.peal.WorkspaceAnalytics.get(key, opts))),
+            },
+          });
+
+          const nowMs = yield* Clock.currentTimeMillis;
+
+          // Case 1: workspaceId has only WorkspaceAds, otherWorkspaceId has only WorkspaceAnalytics.
+          const scopedSql = makeMockSqlLayer((sqlText, params) => {
+            if (sqlText.includes("peal_oauth_tokens")) {
+              return Effect.succeed([]);
+            }
+            if (params[0] === "Peal.WorkspaceAdsView") {
+              return Effect.succeed([{ workspace_id: h.workspaceId }]);
+            }
+            if (params[0] === "Peal.WorkspaceAnalyticsView") {
+              return Effect.succeed([{ workspace_id: h.otherWorkspaceId }]);
+            }
+            return Effect.succeed([]);
+          });
+          yield* pruneDomainPaidDataOnce(nowMs).pipe(
+            Effect.provide([h.sharedLayer, spyPeal, scopedSql]),
+          );
+          expect(adsReads).toEqual([h.workspaceId]);
+          expect(analyticsReads).toEqual([h.otherWorkspaceId]);
+
+          // Case 2: WorkspaceAds discovery query fails -> fails safe to readAdsView=true for analytics candidates.
+          adsReads.length = 0;
+          analyticsReads.length = 0;
+          const failAdsSql = makeMockSqlLayer((sqlText, params) => {
+            if (params[0] === "Peal.WorkspaceAdsView") {
+              return Effect.fail(makeSqlErr("ads query failed"));
+            }
+            if (params[0] === "Peal.WorkspaceAnalyticsView") {
+              return Effect.succeed([{ workspace_id: h.otherWorkspaceId }]);
+            }
+            if (sqlText.includes("peal_oauth_tokens")) {
+              return Effect.succeed([]);
+            }
+            return Effect.succeed([]);
+          });
+          const capture1 = makeLogCapture();
+          yield* pruneDomainPaidDataOnce(nowMs).pipe(
+            Effect.provide([h.sharedLayer, spyPeal, failAdsSql, capture1.layer]),
+          );
+          expect(adsReads).toEqual([h.otherWorkspaceId]);
+          expect(analyticsReads).toEqual([h.otherWorkspaceId]);
+          expect(
+            capture1.entries.some(
+              (entry) => entry.annotations["operation"] === "list_postgres_ads_workspaces",
+            ),
+          ).toBe(true);
+
+          // Case 3: WorkspaceAnalytics & ad-token discovery queries fail -> fails safe to readAnalyticsView=true.
+          adsReads.length = 0;
+          analyticsReads.length = 0;
+          const failAnalyticsSql = makeMockSqlLayer((sqlText, params) => {
+            if (params[0] === "Peal.WorkspaceAdsView") {
+              return Effect.succeed([{ workspace_id: h.workspaceId }]);
+            }
+            if (params[0] === "Peal.WorkspaceAnalyticsView") {
+              return Effect.fail(makeSqlErr("analytics query failed"));
+            }
+            if (sqlText.includes("peal_oauth_tokens")) {
+              return Effect.fail(makeSqlErr("token query failed"));
+            }
+            return Effect.succeed([]);
+          });
+          const capture2 = makeLogCapture();
+          yield* pruneDomainPaidDataOnce(nowMs).pipe(
+            Effect.provide([h.sharedLayer, spyPeal, failAnalyticsSql, capture2.layer]),
+          );
+          expect(adsReads).toEqual([h.workspaceId]);
+          expect(analyticsReads).toEqual([h.workspaceId]);
+          expect(
+            capture2.entries.some(
+              (entry) => entry.annotations["operation"] === "list_postgres_analytics_workspaces",
+            ),
+          ).toBe(true);
+          expect(
+            capture2.entries.some(
+              (entry) => entry.annotations["operation"] === "list_postgres_ad_token_workspaces",
+            ),
+          ).toBe(true);
+        }),
+      ),
+  );
+
+  it.effect(
+    "HiddenLogins and MetricsSyncWorker only read WorkspaceAds / WorkspaceConnections for account kinds present",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const h = yield* makePaidRetentionHarness();
+          const socialId = SocialAccountId.make("sa_guard_only");
+          const adId = AdAccountId.make("ad_guard_only");
+
+          // workspaceId has ONLY a social token; otherWorkspaceId has ONLY an ad token.
+          yield* h.vault.storeSocialCredential({
+            accountRefId: socialId,
+            credentials: {
+              accessToken: Redacted.make("tok_guard_social"),
+              externalAccountId: "did:plc:guard",
+              handle: "@guard",
+            },
+            expiresAtMs: null,
+            platform: "bluesky",
+            refreshToken: null,
+            scopes: "",
+            workspaceId: h.workspaceId,
+            xAnalyticsOptIn: false,
+          });
+          yield* h.vault.storeAdCredential({
+            accountRefId: adId,
+            credentials: {
+              accessToken: Redacted.make("tok_guard_ad"),
+              currency: "USD",
+              externalAccountId: "act_guard_ad",
+            },
+            expiresAtMs: null,
+            network: "meta",
+            refreshToken: null,
+            workspaceId: h.otherWorkspaceId,
+          });
+
+          const adsReads: string[] = [];
+          const connReads: string[] = [];
+          const spyPeal = Layer.succeed(PealApi.Client, {
+            ...h.peal,
+            WorkspaceAds: {
+              ...h.peal.WorkspaceAds,
+              get: (key, opts) =>
+                Effect.sync(() => {
+                  adsReads.push(String(key));
+                }).pipe(Effect.andThen(h.peal.WorkspaceAds.get(key, opts))),
+            },
+            WorkspaceConnections: {
+              ...h.peal.WorkspaceConnections,
+              get: (key, opts) =>
+                Effect.sync(() => {
+                  connReads.push(String(key));
+                }).pipe(Effect.andThen(h.peal.WorkspaceConnections.get(key, opts))),
+            },
+          });
+
+          yield* removeHiddenLoginsOnce.pipe(Effect.provide([h.sharedLayer, spyPeal]));
+          expect(connReads).toEqual([h.workspaceId]);
+          expect(adsReads).toEqual([h.otherWorkspaceId]);
+
+          adsReads.length = 0;
+          connReads.length = 0;
+          yield* syncWorkspaceMetricsOnce({
+            parts: ["platforms"],
+            workspaceId: h.workspaceId,
+          }).pipe(Effect.provide([h.sharedLayer, spyPeal]));
+          expect(Array.from(new Set(connReads))).toEqual([h.workspaceId]);
+          expect(adsReads).toEqual([]);
+
+          adsReads.length = 0;
+          connReads.length = 0;
+          yield* syncWorkspaceMetricsOnce({
+            parts: ["ads"],
+            workspaceId: h.otherWorkspaceId,
+          }).pipe(Effect.provide([h.sharedLayer, spyPeal]));
+          expect(adsReads).toEqual([h.otherWorkspaceId]);
+          expect(connReads).toEqual([]);
         }),
       ),
   );

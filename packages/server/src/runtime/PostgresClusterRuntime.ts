@@ -342,25 +342,77 @@ const sweepDomainRetentionKind = (
     return deletedCount;
   });
 
+export const WORKSPACE_ANALYTICS_VIEW_PREFIX = "Peal.WorkspaceAnalyticsView";
+export const WORKSPACE_ADS_VIEW_PREFIX = "Peal.WorkspaceAdsView";
+
+/** Exclusive upper bound of a non-empty ASCII prefix in `COLLATE "C"` order. */
+const endOfTextPrefix = (prefix: string): string =>
+  `${prefix.slice(0, -1)}${String.fromCharCode(prefix.charCodeAt(prefix.length - 1) + 1)}`;
+
 /**
- * Lists distinct workspace IDs that have persisted `WorkspaceAnalytics` or `WorkspaceAds` view
- * rows in `alchemy_domain_objects`, including workspaces whose last token was already deleted.
+ * Builds the parameterized primary-key range query used to discover distinct workspace IDs
+ * that have a persisted view `snapshot` row in `alchemy_domain_objects`.
  */
-export const listPostgresWorkspaceAnalyticsIds = (
+export const listPostgresViewSnapshotIdsStatement = (sql: SqlClient, prefix: string) => {
+  const end = endOfTextPrefix(prefix);
+
+  return sql`
+    SELECT DISTINCT split_part(object, '/', 2) AS workspace_id
+    FROM alchemy_domain_objects
+    WHERE object >= ${prefix}
+      AND object < ${end}
+      AND position('/' IN object) > 0
+      AND key = 'snapshot'
+  `;
+};
+
+const listPostgresViewWorkspaceIds = (
+  sql: SqlClient,
+  prefix: string,
+): Effect.Effect<readonly string[], SqlError.SqlError | Schema.SchemaError> => {
+  const query = SqlSchema.findAll({
+    Request: Schema.Void,
+    Result: WorkspaceAnalyticsIdRowSchema,
+    execute: () => listPostgresViewSnapshotIdsStatement(sql, prefix),
+  });
+
+  return query(undefined).pipe(
+    Effect.map((rows) => rows.map((row) => row.workspace_id).filter((id) => id.length > 0)),
+  );
+};
+
+/**
+ * Lists distinct workspace IDs that have a persisted `WorkspaceAnalytics` view snapshot in
+ * `alchemy_domain_objects`, including workspaces whose last token was already deleted.
+ */
+export const listPostgresWorkspaceAnalyticsViewIds = (
+  sql: SqlClient,
+): Effect.Effect<readonly string[], SqlError.SqlError | Schema.SchemaError> =>
+  listPostgresViewWorkspaceIds(sql, WORKSPACE_ANALYTICS_VIEW_PREFIX);
+
+/**
+ * Lists distinct workspace IDs that have a persisted `WorkspaceAds` view snapshot in
+ * `alchemy_domain_objects`, including workspaces whose last token was already deleted.
+ */
+export const listPostgresWorkspaceAdsViewIds = (
+  sql: SqlClient,
+): Effect.Effect<readonly string[], SqlError.SqlError | Schema.SchemaError> =>
+  listPostgresViewWorkspaceIds(sql, WORKSPACE_ADS_VIEW_PREFIX);
+
+/**
+ * Lists distinct workspace IDs that hold at least one encrypted `"ad"` OAuth token in
+ * `peal_oauth_tokens`.
+ */
+export const listPostgresAdTokenWorkspaceIds = (
   sql: SqlClient,
 ): Effect.Effect<readonly string[], SqlError.SqlError | Schema.SchemaError> => {
   const query = SqlSchema.findAll({
     Request: Schema.Void,
     Result: WorkspaceAnalyticsIdRowSchema,
     execute: () => sql`
-      SELECT DISTINCT split_part(object, '/', 2) AS workspace_id
-      FROM alchemy_domain_objects
-      WHERE (
-        starts_with(object, 'Peal.WorkspaceAnalyticsView')
-        OR starts_with(object, 'Peal.WorkspaceAdsView')
-      )
-        AND position('/' IN object) > 0
-        AND key = 'snapshot'
+      SELECT DISTINCT workspace_id
+      FROM peal_oauth_tokens
+      WHERE account_kind = 'ad'
     `,
   });
 

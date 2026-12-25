@@ -20,7 +20,7 @@ import { AuthService } from "../auth/AuthService.ts";
 import type { EncryptedOAuthTokenRecord } from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { ANALYTICS_RETENTION_DAYS, SHORT_ANALYTICS_RETENTION_DAYS } from "../db/PlatformStore.ts";
-import { listPostgresWorkspaceAnalyticsIds } from "../runtime/PostgresClusterRuntime.ts";
+import { listPostgresWorkspaceAnalyticsViewIds } from "../runtime/PostgresClusterRuntime.ts";
 import type { PealWorkerName } from "./WorkerMetrics.ts";
 import {
   catchAndWarnWorkerFailure,
@@ -295,22 +295,13 @@ export const cleanupStaleXDomainMetrics = (input: {
   );
 };
 
-export const discoverRetentionWorkspaces = (
+const discoverOrganicRetentionWorkspaces = (
   store: OperationalStore["Service"],
   maybeSql: Option.Option<SqlClient>,
 ): Effect.Effect<readonly string[]> =>
   Effect.gen(function* () {
-    const storeWorkspaces = yield* store.listDistinctWorkspaces.pipe(
-      orElseWarnWorkerFailure({
-        fallback: () => [] as readonly string[],
-        message: "Failed to list workspaces from operational store for domain analytics retention",
-        operation: "list_domain_analytics_workspaces",
-        worker: "scheduled-job-prune",
-      }),
-    );
-
-    const domainWorkspaces = Option.isSome(maybeSql)
-      ? yield* listPostgresWorkspaceAnalyticsIds(maybeSql.value).pipe(
+    const workspaceIds = Option.isSome(maybeSql)
+      ? yield* listPostgresWorkspaceAnalyticsViewIds(maybeSql.value).pipe(
           orElseWarnWorkerFailure({
             fallback: () => [] as readonly string[],
             message:
@@ -319,9 +310,17 @@ export const discoverRetentionWorkspaces = (
             worker: "scheduled-job-prune",
           }),
         )
-      : [];
+      : yield* store.listDistinctWorkspaces.pipe(
+          orElseWarnWorkerFailure({
+            fallback: () => [] as readonly string[],
+            message:
+              "Failed to list workspaces from operational store for domain analytics retention",
+            operation: "list_domain_analytics_workspaces",
+            worker: "scheduled-job-prune",
+          }),
+        );
 
-    const unique = new Set<string>([...storeWorkspaces, ...domainWorkspaces]);
+    const unique = new Set<string>(workspaceIds);
     unique.delete("");
 
     return Array.from(unique).toSorted();
@@ -614,7 +613,7 @@ export const pruneDomainOrganicMetricsOnce = (
     const maybeSnapshots = yield* Effect.serviceOption(PostMetricSnapshot);
     const maybeSql = yield* Effect.serviceOption(SqlClient);
     const headers = yield* maybeAuth.value.internalSystemHeaders("domain-analytics-retention");
-    const workspaceIds = yield* discoverRetentionWorkspaces(store, maybeSql);
+    const workspaceIds = yield* discoverOrganicRetentionWorkspaces(store, maybeSql);
 
     if (workspaceIds.length === 0) {
       return EMPTY_RETENTION_SUMMARY;
