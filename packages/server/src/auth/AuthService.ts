@@ -72,6 +72,10 @@ export {
 const API_KEY_TOUCH_INTERVAL_MS = 60_000;
 const MAX_API_KEY_TOUCH_TRACKED = 2048;
 
+// Strict compact 3-part base64url JWS/JWT syntax. API keys and opaque OAuth tokens do not match,
+// so OAuth 2.1 JWT Bearer requests skip the guaranteed-miss `peal_api_keys` lookup.
+const COMPACT_JWT_RE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/u;
+
 const extractBearerToken = (authHeader: string | undefined): string | null => {
   if (authHeader === undefined) {
     return null;
@@ -446,10 +450,12 @@ export const AuthServiceLive: Layer.Layer<AuthService, never, OperationalStore |
               return yield* new NotSignedIn();
             }
 
-            const secretHash = yield* sha256Hex(token);
-            const apiKeyCtx = yield* store
-              .resolveApiKeyAuthContext(secretHash)
-              .pipe(Effect.orElseSucceed(() => null));
+            const apiKeyCtx = yield* COMPACT_JWT_RE.test(token)
+              ? Effect.succeed(null)
+              : sha256Hex(token).pipe(
+                  Effect.flatMap((secretHash) => store.resolveApiKeyAuthContext(secretHash)),
+                  Effect.orElseSucceed(() => null),
+                );
 
             if (apiKeyCtx !== null) {
               const nowMs = yield* Clock.currentTimeMillis;
