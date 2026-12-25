@@ -658,6 +658,11 @@ jobs:
         env:
           USE_REGISTRY_CACHE: ${{ steps.ghcr-login.outcome == 'success' }}
         run: |
+          # The Compose stack below needs this image. Its download fits in the time the build takes.
+          postgres_image="$(awk '/^[[:space:]]*image:[[:space:]]*postgres:18@sha256:/ { print $2; exit }' docker-compose.yaml)"
+          docker pull --quiet "$postgres_image" &
+          postgres_pull=$!
+
           cache_args=()
           if [ "$USE_REGISTRY_CACHE" = "true" ]; then
             cache_args+=(--cache-from "type=registry,ref=ghcr.io/peal-social/peal:buildcache-arm64")
@@ -675,6 +680,7 @@ jobs:
             await import("./packages/server/src/adapters/Registry.ts");
             console.log("Docker runtime smoke OK (uid=" + String(process.getuid?.()) + ")");
           '
+          wait "$postgres_pull" || echo "::warning title=PostgreSQL image not pulled::Compose pulls it instead."
 
       - name: Boot 2-container Compose stack and verify live HTTP endpoints
         run: |
