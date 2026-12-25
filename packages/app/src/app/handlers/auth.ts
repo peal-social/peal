@@ -9,6 +9,7 @@ import {
   clearUserPersistence,
   readDefaultWorkspaceSlug,
   readPersistedSessionScope,
+  readPersistedSessionWorkspaceId,
   saveDefaultWorkspaceSlug,
   saveLastLoginMethod,
   saveOnboardingRole,
@@ -45,6 +46,7 @@ import {
   AppNavigation,
   generateRecoveryCodes,
   postToDraft,
+  selectBootWorkspace,
   workspaceAddressOfRoute,
 } from "../AppHelpers.ts";
 import { consentQueryOf } from "./oauthGrants.ts";
@@ -243,11 +245,16 @@ const buildEmailAuthSignedInSnapshot = (input: {
 
 const selectInitialSignedInWorkspace = (
   mergedWorkspaces: readonly WorkspaceSnapshot["workspaces"][number][],
+  userId: string,
 ) => {
   const savedSlug = readDefaultWorkspaceSlug(undefined, "");
   const validSavedDefault =
     savedSlug.length > 0 ? findWorkspaceByAddress(mergedWorkspaces, savedSlug) : undefined;
-  const firstWs = validSavedDefault ?? mergedWorkspaces[0];
+  const firstWs =
+    validSavedDefault ??
+    selectBootWorkspace(mergedWorkspaces, {
+      sessionWorkspaceId: readPersistedSessionWorkspaceId(userId),
+    });
   const firstIndex =
     firstWs !== undefined ? mergedWorkspaces.findIndex((ws) => ws.id === firstWs.id) : -1;
   const shouldHydrateFirst =
@@ -487,12 +494,11 @@ export const authHandlers = {
     const savedSlug = readDefaultWorkspaceSlug(undefined, "");
     const validSavedDefault =
       savedSlug.length > 0 ? findWorkspaceByAddress(mergedWorkspaces, savedSlug) : undefined;
-    const matchedWorkspace =
-      (routeAddress !== null
-        ? findWorkspaceByAddress(mergedWorkspaces, routeAddress)
-        : undefined) ??
-      validSavedDefault ??
-      mergedWorkspaces[0];
+    const matchedWorkspace = selectBootWorkspace(mergedWorkspaces, {
+      defaultAddress: savedSlug,
+      routeAddress: $.model.route._tag === "Demo" ? null : routeAddress,
+      sessionWorkspaceId: readPersistedSessionWorkspaceId(userId),
+    });
 
     const consentSwitchPatch = analyticsConsentSwitchPatch($.model.snapshot.account.id, userId);
 
@@ -932,8 +938,10 @@ export const authHandlers = {
         incoming,
       ),
     );
-    const { firstWs, shouldHydrateFirst, validSavedDefault } =
-      selectInitialSignedInWorkspace(mergedWorkspaces);
+    const { firstWs, shouldHydrateFirst, validSavedDefault } = selectInitialSignedInWorkspace(
+      mergedWorkspaces,
+      resolvedUserId,
+    );
 
     const emailConsentSwitchPatch = analyticsConsentSwitchPatch(
       $.model.snapshot.account.id,

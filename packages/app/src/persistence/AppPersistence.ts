@@ -369,6 +369,24 @@ export const readPersistedSessionScope = (): PersistedSessionScope => {
   };
 };
 
+/** Returns the last-used workspace ID in this tab when it belongs to `userId`. */
+export const readPersistedSessionWorkspaceId = (userId: string): string | null => {
+  if (userId.trim().length === 0) {
+    return null;
+  }
+
+  const scope = readPersistedSessionScope();
+  if (
+    scope.userId !== userId ||
+    scope.workspaceId === "pending" ||
+    scope.workspaceId.length === 0
+  ) {
+    return null;
+  }
+
+  return scope.workspaceId;
+};
+
 /** Records the signed-in user and workspace ID in `sessionStorage` for scoped client cache keys. */
 export const savePersistedSessionScope = (userId: string, workspaceId: string): void => {
   const session = resolveSessionStorage();

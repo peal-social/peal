@@ -5,6 +5,7 @@ import { WorkspaceRole } from "@peal/shared/Roles";
 import { SubscribableEventType } from "@peal/shared/WebhookEvents";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { Command } from "effect/ui";
 import {
@@ -108,7 +109,12 @@ import {
   verifyTwoFactorBackupCodeRemote,
   verifyTwoFactorTotpRemote,
 } from "../api/PealBackendClient.ts";
-import { saveAnalyticsConsentRecord } from "../persistence/AppPersistence.ts";
+import {
+  readDefaultWorkspaceSlug,
+  readPersistedSessionWorkspaceId,
+  saveAnalyticsConsentRecord,
+} from "../persistence/AppPersistence.ts";
+import { AppRoute } from "../routes.ts";
 import { PreservedPostParts } from "../state/PreservedPostParts.ts";
 import { LoadedSettings } from "../state/TargetSettings.ts";
 import type {
@@ -125,7 +131,11 @@ import {
   TargetFirstComment,
 } from "../state/WorkspaceData.ts";
 import { ANALYTICS_NOTICE_VERSION } from "../telemetry/AnalyticsConsent.ts";
-import { isSafeBrowserRedirect } from "./AppHelpers.ts";
+import {
+  isSafeBrowserRedirect,
+  selectBootWorkspace,
+  workspaceAddressOfRoute,
+} from "./AppHelpers.ts";
 import { probeMediaFileMetadata } from "./MediaProbe.ts";
 
 /**
@@ -205,6 +215,74 @@ interface AuthenticatedBundleResult {
   readonly workspaces: readonly SampleWorkspace[];
 }
 
+const currentBrowserWorkspaceAddress = (): string | null => {
+  if (typeof globalThis.window === "undefined") {
+    return null;
+  }
+
+  const pathname = globalThis.window.location?.pathname ?? "";
+  if (pathname.length === 0) {
+    return null;
+  }
+
+  const parsed = AppRoute.parse(pathname);
+  if (Option.isNone(parsed) || parsed.value._tag === "Demo") {
+    return null;
+  }
+
+  return workspaceAddressOfRoute(parsed.value);
+};
+
+const resolveImmediatePrimaryWorkspaceIndex = (
+  workspaces: readonly SampleWorkspace[],
+  options: {
+    readonly defaultAddress: string;
+    readonly routeAddress: string | null;
+    readonly sessionWorkspaceId: string | null;
+  },
+): number | null => {
+  if (workspaces.length <= 1) {
+    return workspaces.length === 1 ? 0 : null;
+  }
+
+  const routeAddress = options.routeAddress?.trim() ?? "";
+  if (routeAddress.length > 0) {
+    const byRouteId = workspaces.findIndex((ws) => ws.id === routeAddress);
+
+    return byRouteId >= 0 ? byRouteId : null;
+  }
+
+  const defaultAddress = options.defaultAddress.trim();
+  if (defaultAddress.length > 0) {
+    const byDefaultId = workspaces.findIndex((ws) => ws.id === defaultAddress);
+
+    return byDefaultId >= 0 ? byDefaultId : null;
+  }
+
+  if (options.sessionWorkspaceId !== null) {
+    const bySessionId = workspaces.findIndex((ws) => ws.id === options.sessionWorkspaceId);
+    if (bySessionId >= 0) {
+      return bySessionId;
+    }
+  }
+
+  return 0;
+};
+
+const hydratePrimaryWorkspace = async (
+  base: SampleWorkspace,
+  user: NonNullable<BrowserSessionState["user"]>,
+): Promise<SampleWorkspace> => {
+  const result = await hydrateLiveWorkspaceDetailed(base.id, base, user);
+  const hasCoreBootFailure =
+    result.loadedSections.length === 0 ||
+    result.failedSections.some(
+      (section) => section === "members" || section === "posts" || section === "connections",
+    );
+
+  return hasCoreBootFailure ? { ...result.workspace, summaryOnly: true } : result.workspace;
+};
+
 export const hydrateAuthenticatedBundle = async (): Promise<AuthenticatedBundleResult> => {
   // Always resolve runtime API/App origins BEFORE fetching `/api/session` so split-origin
   // deployments (`app.peal.social` -> `api.peal.social`) send session cookies to the API origin.
@@ -234,7 +312,8 @@ export const hydrateAuthenticatedBundle = async (): Promise<AuthenticatedBundleR
   }
 
   const session = sessionResult.data;
-  if (!session.authenticated || session.user === null) {
+  const sessionUser = session.user;
+  if (!session.authenticated || sessionUser === null) {
     return {
       billingEnabled: runtimeConfig?.billingEnabled ?? null,
       oauthProviders,
@@ -246,33 +325,53 @@ export const hydrateAuthenticatedBundle = async (): Promise<AuthenticatedBundleR
     };
   }
 
-  const [hydratedWorkspaces, rawSessions] = await Promise.all([
-    Promise.all(
-      session.workspaces.map(async (membership, idx) => {
-        const empty = makeEmptyWorkspaceRecord({
-          billingEnabled: runtimeConfig?.billingEnabled ?? true,
-          id: membership.id,
-          name: membership.id,
-          slug: membership.id,
-        });
+  const emptyWorkspaces = session.workspaces.map((membership) =>
+    makeEmptyWorkspaceRecord({
+      billingEnabled: runtimeConfig?.billingEnabled ?? true,
+      id: membership.id,
+      name: membership.id,
+      slug: membership.id,
+    }),
+  );
 
-        if (idx === 0) {
-          const result = await hydrateLiveWorkspaceDetailed(membership.id, empty, session.user);
-          const hasCoreBootFailure =
-            result.loadedSections.length === 0 ||
-            result.failedSections.some(
-              (section) =>
-                section === "members" || section === "posts" || section === "connections",
-            );
+  const bootSelection = {
+    defaultAddress: readDefaultWorkspaceSlug(undefined, ""),
+    routeAddress: currentBrowserWorkspaceAddress(),
+    sessionWorkspaceId: readPersistedSessionWorkspaceId(sessionUser.id),
+  };
+  const immediatePrimaryIdx = resolveImmediatePrimaryWorkspaceIndex(emptyWorkspaces, bootSelection);
 
-          return hasCoreBootFailure ? { ...result.workspace, summaryOnly: true } : result.workspace;
-        }
+  const rawSessionsPromise = listAccountSessionsRemote();
+  const hydratedWorkspaces = await (async (): Promise<readonly SampleWorkspace[]> => {
+    if (emptyWorkspaces.length === 0) {
+      return [];
+    }
 
-        return hydrateLiveWorkspaceSummary(membership.id, empty);
-      }),
-    ),
-    listAccountSessionsRemote(),
-  ]);
+    if (immediatePrimaryIdx !== null) {
+      return Promise.all(
+        emptyWorkspaces.map((empty, idx) =>
+          idx === immediatePrimaryIdx
+            ? hydratePrimaryWorkspace(empty, sessionUser)
+            : hydrateLiveWorkspaceSummary(empty.id, empty),
+        ),
+      );
+    }
+
+    // When the URL or saved default names a workspace by slug rather than ID, resolve lightweight
+    // member summaries first so only the target workspace runs full hydration.
+    const summaries = await Promise.all(
+      emptyWorkspaces.map((empty) => hydrateLiveWorkspaceSummary(empty.id, empty)),
+    );
+    const primary = selectBootWorkspace(summaries, bootSelection);
+    if (primary === undefined) {
+      return summaries;
+    }
+
+    const hydratedPrimary = await hydratePrimaryWorkspace(primary, sessionUser);
+
+    return summaries.map((summary) => (summary.id === primary.id ? hydratedPrimary : summary));
+  })();
+  const rawSessions = await rawSessionsPromise;
 
   return {
     billingEnabled: runtimeConfig?.billingEnabled ?? null,
