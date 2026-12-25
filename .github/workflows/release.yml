@@ -41,7 +41,6 @@ jobs:
 
       - run: bun run check
       - run: bun run typecheck
-      - run: bun run test
       - run: bun run build
       - name: Verify bundled CLI binary and npm tarballs
         run: |
@@ -124,9 +123,44 @@ jobs:
             exit 1
           fi
 
+  # The two halves of `bun run test`, beside the checks above.
+  test-release:
+    name: test-release (${{ matrix.suite }})
+    if: github.repository == 'peal-social/peal'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        suite: ["test:unit", "test:prove"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          filter: blob:none
+          persist-credentials: false
+          sparse-checkout: |
+            .agents
+            .claude
+            .claude-plugin
+            .cursor-plugin
+            .github
+            .varlock
+            .vscode
+            packages
+          sparse-checkout-cone-mode: true
+
+      - uses: ./.github/actions/setup-peal
+        with:
+          install-args: "--frozen-lockfile --ignore-scripts"
+
+      - env:
+          SUITE: ${{ matrix.suite }}
+        run: bun run "$SUITE"
+
   publish-packages:
     if: github.repository == 'peal-social/peal' && startsWith(github.ref, 'refs/tags/v')
-    needs: verify-release
+    needs: [verify-release, test-release]
     environment: npm-release
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
@@ -237,7 +271,7 @@ jobs:
 
   github-release:
     if: github.repository == 'peal-social/peal' && startsWith(github.ref, 'refs/tags/v')
-    needs: [verify-release, publish-packages]
+    needs: [verify-release, test-release, publish-packages]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 5
     permissions:
