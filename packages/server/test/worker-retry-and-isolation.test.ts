@@ -1253,6 +1253,25 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
       }),
   );
 
+  it.effect("a story is no duplicate of the feed post with the same photo and text", () =>
+    Effect.gen(function* () {
+      const post = {
+        mediaUrls: ["https://cdn.peal.example/photo.jpg"],
+        platform: "facebook",
+        socialAccountId: "sa_page",
+        text: "Winter menu",
+        workspaceId: "ws_1",
+      };
+      const feed = yield* computePublishFingerprint(post);
+      const story = yield* computePublishFingerprint({ ...post, format: "story" });
+      const storyAgain = yield* computePublishFingerprint({ ...post, format: "story" });
+      const noFormat = yield* computePublishFingerprint({ ...post, format: undefined });
+      expect(story).not.toBe(feed);
+      expect(storyAgain).toBe(story);
+      expect(noFormat).toBe(feed);
+    }),
+  );
+
   it.live(
     "D16: computePublishFingerprint includes threadParts so threads with the same opening text and different replies never collide",
     () =>

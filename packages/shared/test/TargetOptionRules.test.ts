@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { validateTargetOptions, youTubeRecordingTime } from "../src/PostText.ts";
+import { platformRules, validateTargetOptions, youTubeRecordingTime } from "../src/PostText.ts";
 
 const codesOf = (options: Parameters<typeof validateTargetOptions>[0]) =>
   validateTargetOptions(options).map(({ code }) => code);
@@ -38,5 +38,12 @@ describe("settings a network can't take together", () => {
     for (const communityId of ["", "https://x.com/i/communities/1", "12345678901234567890"]) {
       expect(codesOf({ communityId, platform: "x" })).toEqual(["x_community_id_invalid"]);
     }
+  });
+
+  it("asks for a page administrator on LinkedIn's first comment only", () => {
+    expect(platformRules.linkedin.followUps?.comment?.needs).toBe("pageAdministrator");
+    expect(platformRules.facebook.followUps?.comment).toEqual({
+      textLimits: [{ maximum: 63_206, unit: "codePoints" }],
+    });
   });
 });

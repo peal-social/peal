@@ -24,9 +24,17 @@ Peal posts to pages you manage. Facebook doesn't let apps post to personal profi
 
 {/* end generated:limits:facebook */}
 
+## Formats
+
+- **Feed:** text, a link, photos, or one video. This is the default.
+- **Story:** one JPEG, PNG, or GIF image, or one MP4 video from 3 to 60 seconds. Stories have no text, take no first comment, and disappear after 24 hours.
+- **Reel:** one vertical MP4 video from 3 to 90 seconds, with your text as its description.
+
+Facebook reads a story's or reel's video from Peal's storage before anything is published, so a large file can take a minute or two.
+
 ## First comment
 
-Peal posts it right after your post goes live. If the comment fails, the post stays up.
+Peal posts it right after your post or reel goes live. If the comment fails, the post stays up.
 
 If comments are missing on a page you connected a while ago, reconnect it. Commenting needs its own permission from Facebook, and Peal skips the comment without it.
 
@@ -36,6 +44,7 @@ If views and reach stay empty on a page you connected a while ago, reconnect it.
 
 ## Options
 
-| Option       | What it does               |
-| ------------ | -------------------------- |
-| `videoTitle` | The title shown on a video |
+| Option       | What it does                         |
+| ------------ | ------------------------------------ |
+| `format`     | `feed` (default), `story`, or `reel` |
+| `videoTitle` | The title shown on a video or reel   |
