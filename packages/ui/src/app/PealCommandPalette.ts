@@ -47,6 +47,7 @@ const CommandPaletteEvents = UiSchema.TaggedEnum({
 });
 
 const OptionRef = Html.ref("PealCommandPaletteOption", "button");
+const MAX_ITEMS_PER_GROUP = 50;
 
 const resolveActiveId = (
   model: typeof CommandPaletteModel.Type,
@@ -178,6 +179,62 @@ const CommandPaletteNavigator = Html.component({
   },
 });
 
+interface GroupedCommandItems<M> {
+  readonly grouped: readonly {
+    readonly group: string;
+    readonly members: readonly PealCommandItem<M>[];
+  }[];
+  readonly itemById: ReadonlyMap<string, PealCommandItem<M>>;
+  readonly itemIds: readonly string[];
+}
+
+const matchesCommandQuery = <M>(item: PealCommandItem<M>, query: string): boolean => {
+  if (query.length === 0) {
+    return true;
+  }
+
+  return `${item.label} ${item.group} ${item.meta ?? ""} ${item.keywords ?? ""}`
+    .toLowerCase()
+    .includes(query);
+};
+
+const groupFilteredCommandItems = <M>(
+  items: readonly PealCommandItem<M>[],
+  rawQuery: string,
+): GroupedCommandItems<M> => {
+  const query = rawQuery.trim().toLowerCase();
+  const groupMap = new Map<string, PealCommandItem<M>[]>();
+
+  for (const item of items) {
+    const existing = groupMap.get(item.group);
+    if (existing !== undefined && existing.length >= MAX_ITEMS_PER_GROUP) {
+      continue;
+    }
+
+    if (!matchesCommandQuery(item, query)) {
+      continue;
+    }
+
+    if (existing !== undefined) {
+      existing.push(item);
+    } else {
+      groupMap.set(item.group, [item]);
+    }
+  }
+
+  const grouped = Array.from(groupMap.entries(), ([group, members]) => ({ group, members }));
+  const itemIds: string[] = [];
+  const itemById = new Map<string, PealCommandItem<M>>();
+  for (const section of grouped) {
+    for (const item of section.members) {
+      itemIds.push(item.id);
+      itemById.set(item.id, item);
+    }
+  }
+
+  return { grouped, itemById, itemIds };
+};
+
 /**
  * Keyboard-first Command Palette (`⌘K`) built on `effect/ui/kit`'s `Dialog` & `ListNavigation`.
  * Supports live search, grouped sections, ArrowUp/ArrowDown/Home/End selection, Enter execution,
@@ -200,29 +257,7 @@ export const PealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
     });
   }
 
-  const trimmed = options.query.trim().toLowerCase();
-  const filtered =
-    trimmed.length === 0
-      ? options.items
-      : options.items.filter((item) => {
-          const haystack =
-            `${item.label} ${item.group} ${item.meta ?? ""} ${item.keywords ?? ""}`.toLowerCase();
-
-          return haystack.includes(trimmed);
-        });
-
-  const groupMap = new Map<string, PealCommandItem<M>[]>();
-  for (const item of filtered) {
-    const existing = groupMap.get(item.group);
-    if (existing !== undefined) {
-      existing.push(item);
-    } else {
-      groupMap.set(item.group, [item]);
-    }
-  }
-  const grouped = Array.from(groupMap.entries(), ([group, members]) => ({ group, members }));
-  const ordered = grouped.flatMap((section) => section.members);
-  const itemById = new Map(ordered.map((item) => [item.id, item] as const));
+  const { grouped, itemById, itemIds } = groupFilteredCommandItems(options.items, options.query);
 
   return Dialog(h, {
     key: "peal-command-palette",
@@ -263,7 +298,7 @@ export const PealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
                     Selected: ({ id }) => itemById.get(id)?.onSelect,
                   },
                   props: {
-                    itemIds: ordered.map((item) => item.id),
+                    itemIds,
                     query: options.query,
                   },
                   view: (nav) =>
@@ -299,7 +334,7 @@ export const PealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
                           PealKbd(h, { keys: "Esc" }),
                         ),
                       nav.listbox(h.div.class("max-h-[400px] overflow-y-auto p-2")).children(
-                        ordered.length === 0 &&
+                        itemIds.length === 0 &&
                           h.p
                             .class(
                               "px-3 py-10 text-center text-sm text-gray-500 dark:text-obsidian-400",

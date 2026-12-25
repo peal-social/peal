@@ -1,9 +1,89 @@
 import type { PealCommandItem } from "@peal/ui/app";
-import type { SampleWorkspace } from "../../state/WorkspaceData.ts";
+import type { SamplePost, SampleWorkspace } from "../../state/WorkspaceData.ts";
 import { planBadgeLabel } from "../AppHelpers.ts";
 import type { AppModel } from "../handlers/shared.ts";
 import { AppMessage } from "../handlers/shared.ts";
 import { formatDateTimeInZone } from "../ScheduleTime.ts";
+
+const MAX_COMMAND_PALETTE_POSTS = 25;
+
+const postMatchesQueryCheap = (post: SamplePost, query: string): "direct" | "label" | "none" => {
+  if (post.title.toLowerCase().includes(query) || post.status.toLowerCase().includes(query)) {
+    return "direct";
+  }
+
+  for (const platform of post.platforms) {
+    if (platform.toLowerCase().includes(query)) {
+      return "direct";
+    }
+  }
+
+  if (post.scheduledAtLabel.toLowerCase().includes(query)) {
+    return "label";
+  }
+
+  if (query.includes(" ")) {
+    const cheapHaystack =
+      `${post.title} posts ${post.scheduledAtLabel} ${post.status} ${post.platforms.join(" ")}`.toLowerCase();
+    if (cheapHaystack.includes(query)) {
+      return "label";
+    }
+  }
+
+  return "none";
+};
+
+const toPostCommandItem = (post: SamplePost, meta: string): PealCommandItem<AppMessage> => ({
+  group: "Posts",
+  id: `post-${post.id}`,
+  keywords: `${post.status} ${post.platforms.join(" ")}`,
+  label: post.title,
+  meta,
+  onSelect: AppMessage.OpenedPostInComposer({ postId: post.id }),
+});
+
+const buildPostCommandItems = (
+  workspace: SampleWorkspace,
+  rawQuery: string,
+): readonly PealCommandItem<AppMessage>[] => {
+  const query = rawQuery.trim().toLowerCase();
+  const matchAllPosts = query.length === 0 || "posts".includes(query);
+  const results: PealCommandItem<AppMessage>[] = [];
+
+  for (const post of workspace.posts) {
+    if (results.length >= MAX_COMMAND_PALETTE_POSTS) {
+      break;
+    }
+
+    if (matchAllPosts) {
+      const meta = formatDateTimeInZone(
+        post.scheduledAt,
+        workspace.timezone,
+        post.scheduledAtLabel,
+      );
+      results.push(toPostCommandItem(post, meta));
+      continue;
+    }
+
+    const match = postMatchesQueryCheap(post, query);
+    if (match === "none") {
+      continue;
+    }
+
+    const meta = formatDateTimeInZone(post.scheduledAt, workspace.timezone, post.scheduledAtLabel);
+    if (match === "label") {
+      const fullHaystack =
+        `${post.title} posts ${meta} ${post.status} ${post.platforms.join(" ")}`.toLowerCase();
+      if (!fullHaystack.includes(query)) {
+        continue;
+      }
+    }
+
+    results.push(toPostCommandItem(post, meta));
+  }
+
+  return results;
+};
 
 /** Builds OmniSearch (`⌘K`) grouped items for navigation, settings, quick actions, workspaces, and posts. */
 export const buildAppCommandItems = (
@@ -185,13 +265,6 @@ export const buildAppCommandItems = (
       meta: planBadgeLabel(ws),
       onSelect: AppMessage.SelectedWorkspace({ workspaceId: ws.id }),
     })),
-    ...workspace.posts.map((post): PealCommandItem<AppMessage> => ({
-      group: "Posts",
-      id: `post-${post.id}`,
-      keywords: `${post.status} ${post.platforms.join(" ")}`,
-      label: post.title,
-      meta: formatDateTimeInZone(post.scheduledAt, workspace.timezone, post.scheduledAtLabel),
-      onSelect: AppMessage.OpenedPostInComposer({ postId: post.id }),
-    })),
+    ...buildPostCommandItems(workspace, model.commandQuery),
   ];
 };

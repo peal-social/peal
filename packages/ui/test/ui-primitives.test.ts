@@ -371,6 +371,86 @@ describe("@peal/ui PealCommandPalette keyboard navigation and ARIA", () => {
       assert.equal(play.root.model()?.closedCount, 1);
     }).pipe(Effect.provide(TestHost.layer())),
   );
+
+  it.effect(
+    "bounds rendered options per group while searching all items and keeping keyboard wrap in bounds",
+    () =>
+      Effect.gen(function* () {
+        const LargePaletteHarness = Html.component({
+          message: PaletteMessage,
+          model: PaletteModel,
+          name: "LargePaletteHarness",
+        }).make({
+          init: () => ({
+            closedCount: 0,
+            open: true,
+            query: "",
+            selected: [],
+          }),
+          update: {
+            ChangedQuery: ($, { query }) => $.evolve({ query }),
+
+            Closed: ($) => $.evolve({ closedCount: $.model.closedCount + 1, open: false }),
+
+            Selected: ($, { id }) => $.evolve({ open: false, selected: [...$.model.selected, id] }),
+          },
+          view: (h, model) =>
+            PealCommandPalette(h, {
+              items: [
+                {
+                  group: "Navigate",
+                  id: "nav-home",
+                  label: "Overview",
+                  onSelect: PaletteMessage.Selected({ id: "nav-home" }),
+                },
+                ...Array.from({ length: 200 }, (_, i) => ({
+                  group: "Posts",
+                  id: `post-${String(i)}`,
+                  label: `Synthetic post ${String(i)}`,
+                  onSelect: PaletteMessage.Selected({ id: `post-${String(i)}` }),
+                })),
+              ],
+              onChangeQuery: (query) => PaletteMessage.ChangedQuery({ query }),
+              onClose: PaletteMessage.Closed(),
+              open: model.open,
+              query: model.query,
+            }),
+        });
+
+        const play = yield* HtmlPlay.make(LargePaletteHarness, {});
+        const searchBox = HtmlLocator.role("combobox", { name: "Search commands and posts" });
+        const allOptions = HtmlLocator.role("option");
+
+        // 1 Navigate item + 50 capped Posts items = 51 options (not 201)
+        yield* play.expect(allOptions).toHaveCount(51);
+        yield* play.expect(HtmlLocator.role("option", { name: "Overview" })).toExist();
+        yield* play.expect(HtmlLocator.role("option", { name: "Synthetic post 195" })).toBeAbsent();
+
+        // Keyboard End + ArrowDown wraps cleanly within the bounded 51 options
+        yield* play.keydown(searchBox, "End");
+        yield* play
+          .expect(HtmlLocator.role("option", { name: "Synthetic post 49" }))
+          .toHaveAttribute("aria-selected", "true");
+        yield* play.keydown(searchBox, "ArrowDown");
+        yield* play
+          .expect(HtmlLocator.role("option", { name: "Overview" }))
+          .toHaveAttribute("aria-selected", "true");
+
+        // Typing a query matching item #195 searches past the 50-item cap and selects it on Enter
+        yield* play.type(searchBox, "post 195");
+        const post195 = HtmlLocator.role("option", { name: "Synthetic post 195" });
+        yield* play.expect(allOptions).toHaveCount(1);
+        yield* play.expect(post195).toHaveAttribute("aria-selected", "true");
+        yield* play.keydown(searchBox, "Enter");
+
+        assert.deepStrictEqual(play.root.model()?.selected, ["post-195"]);
+        assert.isFalse(play.root.model()?.open);
+
+        // When closed, combobox and option rows are not mounted
+        yield* play.expect(searchBox).toBeAbsent();
+        yield* play.expect(allOptions).toHaveCount(0);
+      }).pipe(Effect.provide(TestHost.layer())),
+  );
 });
 
 describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, PealAreaChart, and PealIdentitySettingsCard", () => {
