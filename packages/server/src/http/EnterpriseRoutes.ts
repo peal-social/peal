@@ -1236,7 +1236,9 @@ export const EnterpriseRoutes = HttpRouter.use(
           })),
           auditLogs: member.isOwner ? auditLogs : [],
           boughtAsBusiness: billing?.boughtAsBusiness === true,
-          developerLogs,
+          developerLogs: member.isOwner
+            ? developerLogs
+            : developerLogs.filter((log) => log.endpoint !== "/webhooks/stripe"),
           freeAllowanceTaken: billing?.freeAllowanceTaken === true,
           // Names and addresses are for owners, who decide who stays.
           members: memberships.map(({ email, name, userId }) => ({ email, id: userId, name })),

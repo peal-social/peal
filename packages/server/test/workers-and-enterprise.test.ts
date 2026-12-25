@@ -622,6 +622,7 @@ describe("Better Auth Enterprise, Stripe Webhooks & Full Background Workers", ()
           yield* peal.SchedulePost(
             new SchedulePost({
               postId,
+              revision: 0,
               scheduledAt: DateTime.makeUnsafe(nowMs + 60_000),
               timeZone: TimeZone.make("UTC"),
               workspaceId,

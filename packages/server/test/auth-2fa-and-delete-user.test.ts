@@ -1628,7 +1628,7 @@ describe("POST /api/auth/delete-user account deletion & security invariants", ()
           expect(recoveredRun).toEqual({ cleanedUsers: 1, failedCleanups: 0 });
           const completedJob = yield* store.getJob(`user_cleanup_${userId}`);
           const erasuresAfterRecovery = yield* posthog.getErasures;
-          expect(completedJob?.status).toBe("completed");
+          expect(completedJob).toBeNull();
           expect(erasuresAfterRecovery).toContain(userId);
         }).pipe(Effect.provide(sharedLayer));
       }),

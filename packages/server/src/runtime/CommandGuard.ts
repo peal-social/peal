@@ -25,6 +25,7 @@ import {
   REDACTED_WEBHOOK_SECRET_PREFIX,
   RecordReviewDecision,
   RegisterWebhookEndpoint,
+  requireHumanOwner,
   requireInteractiveHumanOwner,
   requireReviewAccess,
   requireWorkspaceAccess,
@@ -48,6 +49,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { sha256Hex } from "../db/OperationalStore.ts";
+import { validateOutboundUrl } from "../outbound/PublicHttp.ts";
 import { compositeKey } from "../shared/CompositeKey.ts";
 import { UnsentOptions } from "./UnsentOptions.ts";
 import type { ReadView } from "./WorkspaceLists.ts";
@@ -73,8 +75,8 @@ const isRollbackAdChange = Schema.is(RollbackAdChange);
 const isRecordReviewDecision = Schema.is(RecordReviewDecision);
 const isReviewBatchState = Schema.is(ReviewBatchState);
 const isCreatePost = Schema.is(CreatePost);
-const isUpdatePost = Schema.is(UpdatePost);
 const isRegisterWebhookEndpoint = Schema.is(RegisterWebhookEndpoint);
+const isUpdatePost = Schema.is(UpdatePost);
 const isPostState = Schema.is(PostState);
 const utf8Encoder = new TextEncoder();
 
@@ -450,6 +452,37 @@ const requirePublishablePost = (
     }
   });
 
+const mayRegisterWebhook = (command: RegisterWebhookEndpoint): Effect.Effect<boolean> =>
+  Effect.gen(function* () {
+    const actor = yield* Effect.serviceOption(CurrentActor);
+    if (Option.isNone(actor)) {
+      return false;
+    }
+    const access = yield* requireHumanOwner(
+      command.workspaceId,
+      "register a webhook endpoint",
+    ).pipe(Effect.provideService(CurrentActor, actor.value), Effect.option);
+
+    return Option.isSome(access);
+  });
+
+/** Rejects private, loopback, metadata, or credentialed webhook URLs immediately at registration. */
+const requireValidWebhookUrl = (command: Command): Effect.Effect<void, Forbidden> =>
+  Effect.gen(function* () {
+    if (!isRegisterWebhookEndpoint(command) || !(yield* mayRegisterWebhook(command))) {
+      return;
+    }
+
+    yield* validateOutboundUrl(command.url).pipe(
+      Effect.mapError(
+        (err) =>
+          new Forbidden({
+            reason: `Webhook URL is not allowed: ${err.reason}`,
+          }),
+      ),
+    );
+  });
+
 const guardClient = (
   unsentByPlatform: UnsentTargetOptions,
   readReviewBatch: ReadReviewBatch,
@@ -459,6 +492,7 @@ const guardClient = (
   ...client,
   send: (command, options) =>
     requirePublishablePost(unsentByPlatform, readView, client, command).pipe(
+      Effect.andThen(requireValidWebhookUrl(command)),
       Effect.andThen(requireRoomInList(readView, command)),
       Effect.andThen(redactWebhookRegistration(command)),
       Effect.flatMap((guardedCommand) =>

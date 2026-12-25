@@ -664,6 +664,35 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
         return [...matched, ...priorDeauthorized];
       });
 
+    const scrubPriorDeauthorizations = (input: {
+      readonly action: "data_deletion" | "deauthorize";
+      readonly asidHash: string;
+      readonly provider: MetaComplianceProvider;
+    }) =>
+      input.action === "data_deletion"
+        ? store
+            .scrubDeauthorizationAsidHash(
+              input.provider === "threads"
+                ? "compliance.threads.deauthorized"
+                : "compliance.meta.deauthorized",
+              input.asidHash,
+            )
+            .pipe(
+              Effect.tapError((err) =>
+                Effect.logWarning(
+                  `Failed scrubbing ${input.provider} deauthorization asidHash: ${err.reason}`,
+                ),
+              ),
+              Effect.mapError(() =>
+                HttpServerResponse.jsonUnsafe(
+                  { error: "Failed to scrub prior deauthorization records; please retry" },
+                  { status: 503 },
+                ),
+              ),
+              Effect.asVoid,
+            )
+        : Effect.void;
+
     const recordComplianceAudit = (input: {
       readonly action: "data_deletion" | "deauthorize";
       readonly asidHash: string;
@@ -763,6 +792,8 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
     > =>
       Effect.gen(function* () {
         if (input.accounts.length === 0) {
+          yield* scrubPriorDeauthorizations(input);
+
           return 0;
         }
 
@@ -829,6 +860,8 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
             ),
           );
         }
+
+        yield* scrubPriorDeauthorizations(input);
 
         return input.accounts.length;
       });
@@ -965,6 +998,16 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
                 ),
               ),
             );
+        } else {
+          yield* scrubPriorDeauthorizations({
+            action: "data_deletion",
+            asidHash,
+            provider,
+          }).pipe(
+            Effect.tapError(() =>
+              store.deleteMetaDeletionRequest(confirmationCode).pipe(Effect.ignore),
+            ),
+          );
         }
 
         yield* Effect.logInfo(

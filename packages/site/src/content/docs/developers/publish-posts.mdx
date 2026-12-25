@@ -165,4 +165,4 @@ Don't retry `unconfirmed` posts blindly. The post may be live, so check the netw
 
 ## Get approval
 
-Call [`posts.submitForReview`](/docs/api-reference/posts/submit-for-review) and an owner or approver decides in Peal. For YouTube this step is required when the post comes from an API key. [YouTube rules](/docs/platforms/youtube#a-person-approves-every-upload)
+Call [`posts.submitForReview`](/docs/api-reference/posts/submit-for-review) and an owner or approver decides in Peal. This step is required when a post comes from an API key or MCP agent and targets YouTube or TikTok Direct Post (`deliveryMode: "directPost"` or omitted). TikTok `draftInbox` posts can still be scheduled without prior human approval. [YouTube rules](/docs/platforms/youtube#a-person-approves-every-upload) · [TikTok options](/docs/platforms/tiktok#direct-post-or-draft)

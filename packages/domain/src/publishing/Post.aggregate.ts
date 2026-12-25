@@ -379,6 +379,41 @@ export const hasYouTubeTarget = (
   return false;
 };
 
+export const hasTikTokDirectPostTarget = (
+  targets: Readonly<Record<string, TargetDeliveryState>>,
+): boolean => {
+  for (const id of Object.keys(targets)) {
+    const spec = targets[id]?.spec;
+    if (
+      spec?.platform === "tiktok" &&
+      !(spec.options?.platform === "tiktok" && spec.options.deliveryMode === "draftInbox")
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+/**
+ * Whether any target on the post requires prior explicit human approval (YouTube OAuth compliance
+ * or TikTok Direct Post UX guidelines).
+ */
+export const requiresHumanApprovalForTargets = (
+  targets: Readonly<Record<string, TargetDeliveryState>>,
+): boolean => hasYouTubeTarget(targets) || hasTikTokDirectPostTarget(targets);
+
+/**
+ * Returns the `HumanSessionRequired` action message for a post targeting YouTube or TikTok Direct Post.
+ */
+export const humanApprovalRequiredAction = (
+  targets: Readonly<Record<string, TargetDeliveryState>>,
+  verb: "schedule" | "publish",
+): string =>
+  hasYouTubeTarget(targets)
+    ? `${verb} a YouTube post without explicit human approval`
+    : `${verb} a TikTok direct post without explicit human approval`;
+
 const hasFailedTarget = (targets: Readonly<Record<string, TargetDeliveryState>>): boolean => {
   for (const id of Object.keys(targets)) {
     if (targets[id]?.status === "failed") {
@@ -616,11 +651,12 @@ export class Post extends Domain.Aggregate("Post", {
         post.approvedByHuman ||
         (cmd.revision !== undefined && actor._tag === "Member" && actor.via._tag === "Session");
 
-      // Google YouTube OAuth compliance: any other schedule request (including System workers and
-      // API/MCP agents) MUST have prior explicit human approval.
-      if (!approvedByHuman && hasYouTubeTarget(post.targets)) {
+      // Google YouTube OAuth compliance and TikTok Content Posting API UX guidelines: any other
+      // schedule request (including System workers and API/MCP agents) MUST have prior explicit
+      // human approval for YouTube and TikTok Direct Post.
+      if (!approvedByHuman && requiresHumanApprovalForTargets(post.targets)) {
         return yield* new HumanSessionRequired({
-          action: "schedule a YouTube post without explicit human approval",
+          action: humanApprovalRequiredAction(post.targets, "schedule"),
         });
       }
 
@@ -651,15 +687,18 @@ export class Post extends Domain.Aggregate("Post", {
         return yield* new PostCannotSchedule();
       }
 
-      const targetsYouTube = hasYouTubeTarget(post.targets);
-
-      // Google YouTube OAuth compliance: any non-human-session dispatch (including System
-      // scheduled workers and API/MCP agents) MUST have prior explicit human approval.
+      // Google YouTube OAuth compliance and TikTok Content Posting API UX guidelines: any
+      // non-human-session dispatch (including System scheduled workers and API/MCP agents) MUST
+      // have prior explicit human approval for YouTube and TikTok Direct Post.
       const isHumanSession = actor._tag === "Member" && actor.via._tag === "Session";
 
-      if (targetsYouTube && !isHumanSession && !post.approvedByHuman) {
+      if (
+        !isHumanSession &&
+        !post.approvedByHuman &&
+        requiresHumanApprovalForTargets(post.targets)
+      ) {
         return yield* new HumanSessionRequired({
-          action: "publish a YouTube post without explicit human approval",
+          action: humanApprovalRequiredAction(post.targets, "publish"),
         });
       }
 

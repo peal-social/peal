@@ -3634,4 +3634,285 @@ describe("Publishing & Reviews models", () => {
       );
     },
   );
+
+  it.effect(
+    "requires explicit human approval for TikTok Direct Post while allowing API/MCP agents to queue TikTok draftInbox",
+    () => {
+      const wsId = WorkspaceId.make("ws_tiktok_direct_gate");
+      const ownerId = UserId.make("usr_tiktok_owner");
+      const ttAccountId = SocialAccountId.make("soc_tiktok_gate");
+      const directPostId = PostId.make("post_tiktok_direct_1");
+      const defaultModePostId = PostId.make("post_tiktok_default_1");
+      const draftInboxPostId = PostId.make("post_tiktok_inbox_1");
+      const directTargetId = PostTargetId.make("tgt_tiktok_direct");
+      const defaultTargetId = PostTargetId.make("tgt_tiktok_default");
+      const inboxTargetId = PostTargetId.make("tgt_tiktok_inbox");
+      const scheduledAt = DateTime.makeUnsafe("2026-12-26T15:00:00Z");
+      const directRef = Post.ref(directPostId);
+      const defaultRef = Post.ref(defaultModePostId);
+      const inboxRef = Post.ref(draftInboxPostId);
+
+      return publishingStory(
+        Story.provide(
+          CurrentActor,
+          mcpMember(wsId, ownerId, "owner", "synthetic-agent", [
+            "workspace:read",
+            "workspace:write",
+            "workspace:publish",
+          ]),
+        ),
+        // 1. Explicit deliveryMode: "directPost" cannot be scheduled unattended by MCP/API
+        Story.when(
+          new CreatePost({
+            idempotencyKey: "idem_tt_direct_1",
+            parts: [{ mediaIds: [], text: "TikTok direct launch" }],
+            postId: directPostId,
+            targets: [
+              {
+                options: {
+                  deliveryMode: "directPost",
+                  platform: "tiktok",
+                  privacyLevel: "PUBLIC_TO_EVERYONE",
+                },
+                platform: "tiktok",
+                socialAccountId: ttAccountId,
+                targetId: directTargetId,
+              },
+            ],
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          directRef,
+          new PostCreated({
+            idempotencyKey: "idem_tt_direct_1",
+            parts: [{ mediaIds: [], text: "TikTok direct launch" }],
+            postId: directPostId,
+            targets: [
+              {
+                options: {
+                  deliveryMode: "directPost",
+                  platform: "tiktok",
+                  privacyLevel: "PUBLIC_TO_EVERYONE",
+                },
+                platform: "tiktok",
+                socialAccountId: ttAccountId,
+                targetId: directTargetId,
+              },
+            ],
+            workspaceId: wsId,
+          }),
+        ),
+        Story.replied({ postId: directPostId }),
+        Story.when(
+          new SchedulePost({
+            postId: directPostId,
+            scheduledAt,
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+        ),
+        Story.rejected(
+          new HumanSessionRequired({
+            action: "schedule a TikTok direct post without explicit human approval",
+          }),
+        ),
+        // 2. Omitted deliveryMode defaults to directPost -> also requires human approval
+        Story.when(
+          new CreatePost({
+            idempotencyKey: "idem_tt_default_1",
+            parts: [{ mediaIds: [], text: "TikTok default direct launch" }],
+            postId: defaultModePostId,
+            targets: [
+              {
+                options: { platform: "tiktok", privacyLevel: "PUBLIC_TO_EVERYONE" },
+                platform: "tiktok",
+                socialAccountId: ttAccountId,
+                targetId: defaultTargetId,
+              },
+            ],
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          defaultRef,
+          new PostCreated({
+            idempotencyKey: "idem_tt_default_1",
+            parts: [{ mediaIds: [], text: "TikTok default direct launch" }],
+            postId: defaultModePostId,
+            targets: [
+              {
+                options: { platform: "tiktok", privacyLevel: "PUBLIC_TO_EVERYONE" },
+                platform: "tiktok",
+                socialAccountId: ttAccountId,
+                targetId: defaultTargetId,
+              },
+            ],
+            workspaceId: wsId,
+          }),
+        ),
+        Story.replied({ postId: defaultModePostId }),
+        Story.when(
+          new SchedulePost({
+            postId: defaultModePostId,
+            scheduledAt,
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+        ),
+        Story.rejected(
+          new HumanSessionRequired({
+            action: "schedule a TikTok direct post without explicit human approval",
+          }),
+        ),
+        // 3. Human approval unlocks scheduling by MCP/API and publishing by System
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.when(
+          new ReviewPost({
+            comment: "Reviewed creator_info & Music Usage Confirmation",
+            decision: "approved",
+            postId: directPostId,
+            reviewerName: "Maya Chen",
+            revision: 0,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          directRef,
+          new PostReviewed({
+            comment: "Reviewed creator_info & Music Usage Confirmation",
+            decision: "approved",
+            postId: directPostId,
+            reviewerName: "Maya Chen",
+            revision: 0,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.provide(
+          CurrentActor,
+          mcpMember(wsId, ownerId, "owner", "synthetic-agent", [
+            "workspace:read",
+            "workspace:write",
+            "workspace:publish",
+          ]),
+        ),
+        Story.when(
+          new SchedulePost({
+            postId: directPostId,
+            scheduledAt,
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          directRef,
+          new PostScheduled({
+            approvedByHuman: true,
+            postId: directPostId,
+            scheduledAt,
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+        ),
+        Story.call(PublishDispatcher.enqueueScheduledPublish, {
+          postId: directPostId,
+          scheduledAt,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.enqueueScheduledPublish, { queued: true }),
+        Story.call(PublishDispatcher.emitWebhook, {
+          eventType: "post.scheduled",
+          postId: directPostId,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.emitWebhook, { queued: true }),
+        Story.provide(CurrentActor, system("publish-worker")),
+        Story.when(new StartPostPublishing({ postId: directPostId, workspaceId: wsId })),
+        Story.then(
+          directRef,
+          new PostPublishingStarted({ postId: directPostId, round: 1, workspaceId: wsId }),
+        ),
+        // 4. Updating a previously-approved TikTok Direct Post resets approvedByHuman -> human required again
+        // And deliveryMode: "draftInbox" CAN still be scheduled unattended by MCP/API
+        Story.provide(
+          CurrentActor,
+          mcpMember(wsId, ownerId, "owner", "synthetic-agent", [
+            "workspace:read",
+            "workspace:write",
+            "workspace:publish",
+          ]),
+        ),
+        Story.when(
+          new CreatePost({
+            idempotencyKey: "idem_tt_inbox_1",
+            parts: [{ mediaIds: [], text: "TikTok draft inbox clip" }],
+            postId: draftInboxPostId,
+            targets: [
+              {
+                options: { deliveryMode: "draftInbox", platform: "tiktok" },
+                platform: "tiktok",
+                socialAccountId: ttAccountId,
+                targetId: inboxTargetId,
+              },
+            ],
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          inboxRef,
+          new PostCreated({
+            idempotencyKey: "idem_tt_inbox_1",
+            parts: [{ mediaIds: [], text: "TikTok draft inbox clip" }],
+            postId: draftInboxPostId,
+            targets: [
+              {
+                options: { deliveryMode: "draftInbox", platform: "tiktok" },
+                platform: "tiktok",
+                socialAccountId: ttAccountId,
+                targetId: inboxTargetId,
+              },
+            ],
+            workspaceId: wsId,
+          }),
+        ),
+        Story.replied({ postId: draftInboxPostId }),
+        Story.when(
+          new SchedulePost({
+            postId: draftInboxPostId,
+            scheduledAt,
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          inboxRef,
+          new PostScheduled({
+            approvedByHuman: false,
+            postId: draftInboxPostId,
+            scheduledAt,
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+        ),
+        Story.call(PublishDispatcher.enqueueScheduledPublish, {
+          postId: draftInboxPostId,
+          scheduledAt,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.enqueueScheduledPublish, { queued: true }),
+        Story.call(PublishDispatcher.emitWebhook, {
+          eventType: "post.scheduled",
+          postId: draftInboxPostId,
+          workspaceId: wsId,
+        }),
+        Story.succeed(PublishDispatcher.emitWebhook, { queued: true }),
+        Story.provide(CurrentActor, system("publish-worker")),
+        Story.when(new StartPostPublishing({ postId: draftInboxPostId, workspaceId: wsId })),
+        Story.then(
+          inboxRef,
+          new PostPublishingStarted({ postId: draftInboxPostId, round: 1, workspaceId: wsId }),
+        ),
+      );
+    },
+  );
 });

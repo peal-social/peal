@@ -23,8 +23,8 @@ sources:
 
 ## Direct post or draft
 
-- **Direct Post** publishes the video for you.
-- **Draft / Inbox Mode** sends it to your TikTok inbox. Open the TikTok app to add a trending sound or make last edits, then publish it yourself.
+- **Direct Post** publishes the video for you. When a post comes from an API key or MCP agent, a person must approve it in Peal before it can be scheduled or published (`HumanSessionRequired`).
+- **Draft / Inbox Mode** (`deliveryMode: "draftInbox"`) sends it to your TikTok inbox. Open the TikTok app to add a trending sound or make last edits, then publish it yourself. API keys and MCP agents with `workspace:publish` can schedule `draftInbox` posts without prior approval.
 
 Choose draft when the sound matters. TikTok doesn't let other apps add trending sounds.
 

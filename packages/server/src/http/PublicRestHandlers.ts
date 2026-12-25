@@ -437,13 +437,22 @@ const mapFinalizeSessionError = (
     Match.exhaustive,
   );
 
-const validateRedirectUrl = (rawUrl: string): boolean => {
+export const validateRedirectUrl = (rawUrl: string, allowInsecureLocalhost: boolean): boolean => {
   try {
     const parsed = new URL(rawUrl);
+    if (
+      parsed.username.length > 0 ||
+      parsed.password.length > 0 ||
+      parsed.hash.length > 0 ||
+      rawUrl.includes("#")
+    ) {
+      return false;
+    }
 
     return (
       parsed.protocol === "https:" ||
-      (parsed.protocol === "http:" &&
+      (allowInsecureLocalhost &&
+        parsed.protocol === "http:" &&
         (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1"))
     );
   } catch {
@@ -2015,12 +2024,17 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               workspaceId,
             },
             Effect.gen(function* () {
-              if (!validateRedirectUrl(payload.redirectUrl)) {
+              if (
+                !validateRedirectUrl(
+                  payload.redirectUrl,
+                  config.nodeEnv.trim().toLowerCase() !== "production",
+                )
+              ) {
                 return yield* new ApiBadRequestError({
                   error: {
                     code: "INVALID_REQUEST",
                     message:
-                      "redirectUrl must use HTTPS (or http://localhost / 127.0.0.1 for local dev).",
+                      "redirectUrl must use HTTPS without embedded credentials or fragments (http://localhost / 127.0.0.1 allowed only outside production).",
                     retryable: false,
                   },
                 });
@@ -3297,11 +3311,17 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             });
           }
 
-          if (!validateRedirectUrl(payload.redirectUrl)) {
+          if (
+            !validateRedirectUrl(
+              payload.redirectUrl,
+              config.nodeEnv.trim().toLowerCase() !== "production",
+            )
+          ) {
             return yield* new ApiBadRequestError({
               error: {
                 code: "INVALID_REQUEST",
-                message: "redirectUrl must be an https:// URL (or http://localhost in dev).",
+                message:
+                  "redirectUrl must be an https:// URL without embedded credentials or fragments (http://localhost / 127.0.0.1 allowed only outside production).",
                 retryable: false,
               },
             });

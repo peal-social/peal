@@ -1254,6 +1254,23 @@ export const OperationalStorePostgres: Layer.Layer<
         `,
     });
 
+    const scrubDeauthorizationAsidHashQuery = SqlSchema.findOneOption({
+      Request: Schema.Struct({ action: Schema.String, asidHash: Schema.String }),
+      Result: Schema.Struct({ scrubbed_count: Schema.Finite }),
+      execute: (req) =>
+        sql`
+          WITH scrubbed AS (
+            UPDATE peal_audit_events
+            SET metadata_json = (metadata_json::jsonb - 'asidHash')::text
+            WHERE action IN ('compliance.meta.deauthorized', 'compliance.threads.deauthorized')
+              AND substring(metadata_json FROM '"asidHash":"([^"]+)"') = ${req.asidHash}
+              AND action = ${req.action}
+            RETURNING id
+          )
+          SELECT count(*)::int AS scrubbed_count FROM scrubbed
+        `,
+    });
+
     const listDeveloperLogsQuery = SqlSchema.findAll({
       Request: Schema.Struct({ limit: Schema.Finite, workspaceId: Schema.String }),
       Result: DeveloperLogRowSchema,
@@ -1494,6 +1511,80 @@ export const OperationalStorePostgres: Layer.Layer<
               LIMIT 5000
             )
             RETURNING id
+          )
+          SELECT count(*)::int AS deleted_count FROM deleted
+        `,
+    });
+
+    const pruneOldWebhookDeliveriesQuery = SqlSchema.findOneOption({
+      Request: Schema.String,
+      Result: Schema.Struct({ deleted_count: Schema.Finite }),
+      execute: (cutoffIso) =>
+        sql`
+          WITH deleted AS (
+            DELETE FROM peal_webhook_deliveries
+            WHERE id IN (
+              SELECT id FROM peal_webhook_deliveries
+              WHERE created_at < ${cutoffIso}::timestamptz
+              LIMIT 5000
+            )
+            RETURNING id
+          )
+          SELECT count(*)::int AS deleted_count FROM deleted
+        `,
+    });
+
+    const pruneExpiredVisitorTokensQuery = SqlSchema.findOneOption({
+      Request: Schema.String,
+      Result: Schema.Struct({ deleted_count: Schema.Finite }),
+      execute: (cutoffIso) =>
+        sql`
+          WITH deleted AS (
+            DELETE FROM peal_visitor_tokens
+            WHERE token_hash IN (
+              SELECT token_hash FROM peal_visitor_tokens
+              WHERE expires_at < ${cutoffIso}::timestamptz
+                 OR (revoked = true AND created_at < ${cutoffIso}::timestamptz)
+              LIMIT 5000
+            )
+            RETURNING token_hash
+          )
+          SELECT count(*)::int AS deleted_count FROM deleted
+        `,
+    });
+
+    const pruneSoftDeletedMediaAssetsQuery = SqlSchema.findOneOption({
+      Request: Schema.String,
+      Result: Schema.Struct({ deleted_count: Schema.Finite }),
+      execute: (cutoffIso) =>
+        sql`
+          WITH deleted AS (
+            DELETE FROM peal_media_assets
+            WHERE (workspace_id, media_asset_id) IN (
+              SELECT workspace_id, media_asset_id FROM peal_media_assets
+              WHERE deleted_at IS NOT NULL
+                AND deleted_at < ${cutoffIso}::timestamptz
+              LIMIT 5000
+            )
+            RETURNING media_asset_id
+          )
+          SELECT count(*)::int AS deleted_count FROM deleted
+        `,
+    });
+
+    const pruneOldStripeEventsQuery = SqlSchema.findOneOption({
+      Request: Schema.String,
+      Result: Schema.Struct({ deleted_count: Schema.Finite }),
+      execute: (cutoffIso) =>
+        sql`
+          WITH deleted AS (
+            DELETE FROM peal_stripe_events
+            WHERE event_id IN (
+              SELECT event_id FROM peal_stripe_events
+              WHERE processed_at < ${cutoffIso}::timestamptz
+              LIMIT 5000
+            )
+            RETURNING event_id
           )
           SELECT count(*)::int AS deleted_count FROM deleted
         `,
@@ -1911,6 +2002,12 @@ export const OperationalStorePostgres: Layer.Layer<
         sql`
           DELETE FROM peal_scheduled_jobs
           WHERE id = ${jobId} AND workspace_id = ${workspaceId} AND status <> 'completed'
+        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+
+      deleteCompletedJob: (workspaceId, jobId) =>
+        sql`
+          DELETE FROM peal_scheduled_jobs
+          WHERE id = ${jobId} AND workspace_id = ${workspaceId} AND status = 'completed'
         `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
 
       checkAndRecordFingerprint: ({ fingerprint, postId, targetId, ttlMs, workspaceId }) =>
@@ -2686,6 +2783,14 @@ export const OperationalStorePostgres: Layer.Layer<
           }),
         ),
 
+      scrubDeauthorizationAsidHash: (action, asidHash) =>
+        scrubDeauthorizationAsidHashQuery({ action, asidHash }).pipe(
+          Effect.mapBoth({
+            onFailure: mapSqlError,
+            onSuccess: (row) => (Option.isSome(row) ? row.value.scrubbed_count : 0),
+          }),
+        ),
+
       listDeveloperLogs: (workspaceId, limit = 100) =>
         listDeveloperLogsQuery({ limit, workspaceId }).pipe(
           Effect.mapBoth({
@@ -2885,6 +2990,14 @@ export const OperationalStorePostgres: Layer.Layer<
           }),
         ),
 
+      pruneExpiredVisitorTokens: (olderThanMs) =>
+        pruneExpiredVisitorTokensQuery(isoFromMs(olderThanMs)).pipe(
+          Effect.mapBoth({
+            onFailure: mapSqlError,
+            onSuccess: (row) => (Option.isSome(row) ? row.value.deleted_count : 0),
+          }),
+        ),
+
       pruneOldDeveloperLogs: (olderThanMs) =>
         pruneOldDeveloperLogsQuery(isoFromMs(olderThanMs)).pipe(
           Effect.mapBoth({
@@ -2896,6 +3009,30 @@ export const OperationalStorePostgres: Layer.Layer<
       pruneOldScheduledJobs: (olderThanMs) =>
         sql`DELETE FROM peal_job_turns WHERE served_at <= now() - interval '1 hour'`.pipe(
           Effect.andThen(pruneOldScheduledJobsQuery(isoFromMs(olderThanMs))),
+          Effect.mapBoth({
+            onFailure: mapSqlError,
+            onSuccess: (row) => (Option.isSome(row) ? row.value.deleted_count : 0),
+          }),
+        ),
+
+      pruneOldStripeEvents: (olderThanMs) =>
+        pruneOldStripeEventsQuery(isoFromMs(olderThanMs)).pipe(
+          Effect.mapBoth({
+            onFailure: mapSqlError,
+            onSuccess: (row) => (Option.isSome(row) ? row.value.deleted_count : 0),
+          }),
+        ),
+
+      pruneOldWebhookDeliveries: (olderThanMs) =>
+        pruneOldWebhookDeliveriesQuery(isoFromMs(olderThanMs)).pipe(
+          Effect.mapBoth({
+            onFailure: mapSqlError,
+            onSuccess: (row) => (Option.isSome(row) ? row.value.deleted_count : 0),
+          }),
+        ),
+
+      pruneSoftDeletedMediaAssets: (olderThanMs) =>
+        pruneSoftDeletedMediaAssetsQuery(isoFromMs(olderThanMs)).pipe(
           Effect.mapBoth({
             onFailure: mapSqlError,
             onSuccess: (row) => (Option.isSome(row) ? row.value.deleted_count : 0),
