@@ -1270,6 +1270,26 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           }),
         ),
 
+      listMediaAssetsByIds: (workspaceId, mediaAssetIds) => {
+        const uniqueIds = [...new Set(mediaAssetIds)];
+        if (uniqueIds.length === 0) {
+          return Effect.succeed([]);
+        }
+        return Ref.get(stateRef).pipe(
+          Effect.map((state) => {
+            const found: MediaAssetRecord[] = [];
+            for (const mediaAssetId of uniqueIds) {
+              const record = state.mediaAssets.get(`${workspaceId}:${mediaAssetId}`);
+              if (record !== undefined && record !== null) {
+                found.push(record);
+              }
+            }
+
+            return found;
+          }),
+        );
+      },
+
       getMembership: (workspaceId, userId) =>
         Ref.get(stateRef).pipe(
           Effect.map((state) => state.memberships.get(membershipKey(workspaceId, userId)) ?? null),

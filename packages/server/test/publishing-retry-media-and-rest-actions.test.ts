@@ -1058,11 +1058,11 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
         const harness = makeHarness({
           wrapStore: (base) => ({
             ...base,
-            getMediaAsset: (workspaceId, mediaAssetId) => {
+            listMediaAssetsByIds: (workspaceId, mediaAssetIds) => {
               if (failMediaRead) {
                 return Effect.fail(new OperationalStoreError({ reason: "connection reset" }));
               }
-              return base.getMediaAsset(workspaceId, mediaAssetId);
+              return base.listMediaAssetsByIds(workspaceId, mediaAssetIds);
             },
           }),
         });
@@ -1291,6 +1291,98 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
 
           const exhaustedView = yield* peal.WorkspacePosts.get(wsId, { headers: ownerHeaders });
           expect(exhaustedView?.posts[exhaustedPostId]?.status).toBe("failed");
+        }).pipe(Effect.provide(harness.fullLayer));
+      },
+    );
+
+    it.live(
+      "loads all 4 media assets for a multi-media post in a single store lookup during dispatch",
+      () => {
+        let singleLookups = 0;
+        let batchLookups = 0;
+        let counting = false;
+        const harness = makeHarness({
+          wrapStore: (base) => ({
+            ...base,
+            getMediaAsset: (workspaceId, mediaAssetId) => {
+              if (counting) {
+                singleLookups += 1;
+              }
+              return base.getMediaAsset(workspaceId, mediaAssetId);
+            },
+            listMediaAssetsByIds: (workspaceId, mediaAssetIds) => {
+              if (counting) {
+                batchLookups += 1;
+              }
+              return base.listMediaAssetsByIds(workspaceId, mediaAssetIds);
+            },
+          }),
+        });
+
+        return Effect.gen(function* () {
+          const peal = yield* PealApi.Client;
+          const store = yield* OperationalStore;
+          const { ownerHeaders, socA, wsId } = yield* seedWorkspaceWithTwoAccounts({
+            workspaceId: "ws_batch_media_dispatch",
+          });
+
+          const mediaIds = ["med_b1", "med_b2", "med_b3", "med_b4"].map((id) =>
+            MediaAssetId.make(id),
+          );
+          yield* Effect.forEach(
+            mediaIds,
+            (mediaAssetId) =>
+              store.saveMediaAsset({
+                byteSize: 1024,
+                contentType: "image/png",
+                createdAtIso: "2026-12-20T00:00:00.000Z",
+                fileName: `${mediaAssetId}.png`,
+                mediaAssetId,
+                objectKey: `workspaces/${wsId}/media/${mediaAssetId}/${mediaAssetId}.png`,
+                publicUrl: `https://cdn.peal.local/workspaces/${wsId}/media/${mediaAssetId}/${mediaAssetId}.png`,
+                workspaceId: wsId,
+              }),
+            { concurrency: 1 },
+          );
+
+          const postId = PostId.make("post_batch_media_4");
+          yield* peal.CreatePost(
+            new CreatePost({
+              idempotencyKey: "idem_batch_media_4",
+              parts: [{ mediaIds, text: "Carousel with four images" }],
+              postId,
+              targets: [
+                {
+                  platform: "bluesky",
+                  socialAccountId: socA,
+                  targetId: PostTargetId.make("tgt_batch_media_4"),
+                },
+              ],
+              workspaceId: wsId,
+            }),
+            { headers: ownerHeaders },
+          );
+          const nowMs = yield* Clock.currentTimeMillis;
+          yield* peal.SchedulePost(
+            new SchedulePost({
+              postId,
+              scheduledAt: DateTime.makeUnsafe(nowMs - 1_000),
+              timeZone: TimeZone.make("UTC"),
+              workspaceId: wsId,
+            }),
+            { headers: ownerHeaders },
+          );
+          yield* waitForJob(harness.runtime, publishJobId(wsId, postId).id);
+
+          counting = true;
+          const run = yield* runPostDispatchOnce(10);
+          counting = false;
+
+          expect(run.publishedTargets).toBe(1);
+          expect(harness.calls).toHaveLength(1);
+          expect(harness.calls[0]?.media).toHaveLength(4);
+          expect(singleLookups).toBe(0);
+          expect(batchLookups).toBe(1);
         }).pipe(Effect.provide(harness.fullLayer));
       },
     );

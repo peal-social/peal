@@ -442,6 +442,17 @@ const mapOAuthStateRow = (
   };
 };
 
+const mapMediaAssetRow = (row: typeof MediaAssetRowSchema.Type): MediaAssetRecord => ({
+  byteSize: row.byte_size,
+  contentType: row.content_type,
+  createdAtIso: toIso(row.created_at),
+  fileName: row.file_name,
+  mediaAssetId: row.media_asset_id,
+  objectKey: row.object_key,
+  publicUrl: row.public_url,
+  workspaceId: row.workspace_id,
+});
+
 const mapMembershipRow = (row: typeof MembershipRowSchema.Type): WorkspaceMembershipRecord => ({
   email: row.email,
   mfaEnabled: row.mfa_enabled,
@@ -945,6 +956,21 @@ export const OperationalStorePostgres: Layer.Layer<
           WHERE workspace_id = ${req.workspaceId} AND deleted_at IS NULL
           ORDER BY created_at DESC
           LIMIT ${req.limit}
+        `,
+    });
+
+    const listMediaAssetsByIdsQuery = SqlSchema.findAll({
+      Request: Schema.Struct({
+        mediaAssetIds: Schema.Array(Schema.String),
+        workspaceId: Schema.String,
+      }),
+      Result: MediaAssetRowSchema,
+      execute: (req) =>
+        sql`
+          SELECT * FROM peal_media_assets
+          WHERE workspace_id = ${req.workspaceId}
+            AND ${sql.in("media_asset_id", req.mediaAssetIds)}
+            AND deleted_at IS NULL
         `,
     });
 
@@ -2409,24 +2435,7 @@ export const OperationalStorePostgres: Layer.Layer<
         getMediaAssetQuery({ mediaAssetId, workspaceId }).pipe(
           Effect.mapBoth({
             onFailure: mapSqlError,
-            onSuccess: (maybe) => {
-              if (Option.isNone(maybe)) {
-                return null;
-              }
-
-              const row = maybe.value;
-
-              return {
-                byteSize: row.byte_size,
-                contentType: row.content_type,
-                createdAtIso: toIso(row.created_at),
-                fileName: row.file_name,
-                mediaAssetId: row.media_asset_id,
-                objectKey: row.object_key,
-                publicUrl: row.public_url,
-                workspaceId: row.workspace_id,
-              } satisfies MediaAssetRecord;
-            },
+            onSuccess: (maybe) => (Option.isSome(maybe) ? mapMediaAssetRow(maybe.value) : null),
           }),
         ),
 
@@ -2437,22 +2446,42 @@ export const OperationalStorePostgres: Layer.Layer<
         }).pipe(
           Effect.mapBoth({
             onFailure: mapSqlError,
-            onSuccess: (rows) =>
-              rows.map(
-                (row) =>
-                  ({
-                    byteSize: row.byte_size,
-                    contentType: row.content_type,
-                    createdAtIso: toIso(row.created_at),
-                    fileName: row.file_name,
-                    mediaAssetId: row.media_asset_id,
-                    objectKey: row.object_key,
-                    publicUrl: row.public_url,
-                    workspaceId: row.workspace_id,
-                  }) satisfies MediaAssetRecord,
-              ),
+            onSuccess: (rows) => rows.map(mapMediaAssetRow),
           }),
         ),
+
+      listMediaAssetsByIds: (workspaceId, mediaAssetIds) => {
+        const uniqueIds = [...new Set(mediaAssetIds)];
+        if (uniqueIds.length === 0) {
+          return Effect.succeed([]);
+        }
+
+        return listMediaAssetsByIdsQuery({
+          mediaAssetIds: uniqueIds,
+          workspaceId,
+        }).pipe(
+          Effect.mapBoth({
+            onFailure: mapSqlError,
+            onSuccess: (rows) => {
+              const byId = new Map<string, MediaAssetRecord>();
+              for (const row of rows) {
+                byId.set(row.media_asset_id, mapMediaAssetRow(row));
+              }
+
+              // Re-order to match requested ID order rather than PostgreSQL index scan order.
+              const ordered: MediaAssetRecord[] = [];
+              for (const mediaAssetId of uniqueIds) {
+                const record = byId.get(mediaAssetId);
+                if (record !== undefined) {
+                  ordered.push(record);
+                }
+              }
+
+              return ordered;
+            },
+          }),
+        );
+      },
 
       getMembership: (workspaceId, userId) =>
         getMembershipQuery({ userId, workspaceId }).pipe(
