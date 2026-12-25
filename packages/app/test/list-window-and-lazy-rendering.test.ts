@@ -1,14 +1,13 @@
-import { describe, it } from "@effect/vitest";
+import { assert, describe, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { Router, UiSchema } from "effect/ui";
+import { Router, UiSchema, View } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { Menu, MenuEvents } from "effect/ui/kit";
-import { Locator } from "effect/ui/testing";
-import { App } from "../src/App.ts";
+import { Locator, Story } from "effect/ui/testing";
+import { App, AppMessage } from "../src/App.ts";
 import { postToDraft } from "../src/app/AppHelpers.ts";
 import { makeDefaultComposerDraft } from "../src/features/composer/ComposerView.ts";
 import { defaultPublishDisplayProps, PublishView } from "../src/features/publish/PublishView.ts";
@@ -27,6 +26,35 @@ import {
 
 const firstOf = (locator: Locator.Locator): Locator.Locator =>
   Locator.make(`first(${locator.description})`, (root) => Locator.all(root, locator).slice(0, 1));
+
+const OpenMenuProps = Schema.Struct({ open: Schema.Boolean });
+const isOpenMenuProps = Schema.is(OpenMenuProps);
+
+const findElement = <M>(
+  root: View.Node<M, unknown>,
+  predicate: (node: View.Element<M, unknown>) => boolean,
+): View.Element<M, unknown> | undefined => {
+  for (const node of View.nodes(root)) {
+    if (node._tag === "Element" && predicate(node)) {
+      return node;
+    }
+  }
+
+  return undefined;
+};
+
+const findChildByKey = <M>(
+  root: View.Node<M, unknown>,
+  key: string,
+): View.Child<M, unknown> | undefined => {
+  for (const node of View.nodes(root)) {
+    if (node._tag === "Child" && node.key === key) {
+      return node;
+    }
+  }
+
+  return undefined;
+};
 
 const appNav = Router.navigable(AppRoute);
 
@@ -224,43 +252,73 @@ describe("Bounded list windows and h.lazy rendering correctness", () => {
   );
 
   it.effect(
-    "never serves stale h.lazy output on row menus, post duplication, or display toggles",
+    "never serves stale h.lazy output across persistent cache on row menus, post duplication, or display toggles",
     () =>
       Effect.gen(function* () {
         const snapshot = makeLargeWorkspaceSnapshot({ postCount: 80 });
-        const scene = yield* HtmlScene.make(App, {
-          route: AppRoute.Publish({ params: { workspace: "northstar" } }),
-        }).pipe(Effect.provide(makeTestAppLayer("/northstar/publish")));
-
-        scene.given((model) => ({ ...model, snapshot }));
-        scene.loaded("persistedWorkspace", snapshot);
-
-        // Opening a row menu reflects immediately (not blocked by h.lazy memoization).
-        scene.expectLazyReused();
-        scene.childEmit(
-          Menu,
-          "post-menu-post_bulk_000",
-          MenuEvents.RequestedOpen({ reason: "trigger-press", triggerId: null }),
+        const route = AppRoute.Publish({ params: { workspace: "northstar" } });
+        const props = { route };
+        const story = yield* Story.make(App, props).pipe(
+          Effect.provide(makeTestAppLayer("/northstar/publish")),
         );
-        scene.expectLazyReused();
 
-        // Duplicating creates a draft (which sorts after all 80 scheduled posts) yet stays visible via pinning.
-        scene.childEmit(Menu, "post-menu-post_bulk_000", MenuEvents.Picked({ value: "duplicate" }));
-        scene.expect(Locator.text("Bulk Post 000 (Copy)")).toExist();
-        scene.expectLazyReused();
+        story.given((model) => ({ ...model, snapshot }));
+        story.loaded("persistedWorkspace", snapshot);
 
-        // Toggling Display property (Preview) hides preview copy across lazy cards immediately.
-        scene.expect(Locator.text("Synthetic fleet update body number 001")).toExist();
-        scene.click(HtmlLocator.role("button", { name: "Display" }));
-        scene.click(HtmlLocator.role("button", { name: "Preview" }));
-        scene.expect(Locator.text("Synthetic fleet update body number 001")).toBeAbsent();
-        scene.click(HtmlLocator.role("button", { name: "Preview" }));
-        scene.expect(Locator.text("Synthetic fleet update body number 001")).toExist();
+        // One persistent LazyStore shared across every render, matching the live browser host.
+        const lazyStore: View.LazyStore = { lazy: undefined };
+        const render = () =>
+          App.view(
+            story.current.model,
+            props,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            lazyStore,
+          );
+
+        const initialTree = render();
+        const menuBefore = findChildByKey(initialTree, "post-menu-post_bulk_000");
+        assert.isDefined(menuBefore);
+        assert.isTrue(isOpenMenuProps(menuBefore.props) && !menuBefore.props.open);
+        const siblingCardBefore = findElement(
+          initialTree,
+          (node) => node.tag === "article" && node.elementKey === "post_bulk_001",
+        );
+        assert.isDefined(siblingCardBefore);
+        assert.include(View.textOf(initialTree), "Synthetic fleet update body number 001");
+
+        // Opening row 0's menu updates row 0 immediately while reusing row 1 from the shared h.lazy cache.
+        story.send(AppMessage.ToggledRowMenu({ rowId: "post-post_bulk_000" }));
+        const menuOpenTree = render();
+        const menuAfter = findChildByKey(menuOpenTree, "post-menu-post_bulk_000");
+        assert.isDefined(menuAfter);
+        assert.isTrue(isOpenMenuProps(menuAfter.props) && menuAfter.props.open);
+        const siblingCardAfterMenu = findElement(
+          menuOpenTree,
+          (node) => node.tag === "article" && node.elementKey === "post_bulk_001",
+        );
+        assert.strictEqual(siblingCardAfterMenu, siblingCardBefore);
+
+        // Duplicating creates a draft (which sorts after all 80 scheduled posts) yet renders immediately via pinning.
+        story.send(AppMessage.DuplicatedPost({ postId: "post_bulk_000" }));
+        const duplicatedTree = render();
+        assert.include(View.textOf(duplicatedTree), "Bulk Post 000 (Copy)");
+
+        // Toggling Display property (Preview) invalidates cached lazy cards immediately across the shared store.
+        story.send(AppMessage.ToggledPublishDisplayProp({ propId: "preview" }));
+        const hiddenPreviewTree = render();
+        assert.notInclude(View.textOf(hiddenPreviewTree), "Synthetic fleet update body number 001");
+
+        story.send(AppMessage.ToggledPublishDisplayProp({ propId: "preview" }));
+        const restoredPreviewTree = render();
+        assert.include(View.textOf(restoredPreviewTree), "Synthetic fleet update body number 001");
       }),
   );
 
   it.effect(
-    "updates lazy Publish cards behind the open Composer immediately when saving edits",
+    "reuses lazy Publish cards while typing in Composer and updates the edited card immediately on save",
     () =>
       Effect.gen(function* () {
         const snapshot = makeLargeWorkspaceSnapshot({ postCount: 80 });
@@ -270,29 +328,98 @@ describe("Bounded list windows and h.lazy rendering correctness", () => {
           throw new Error("Expected primary workspace and target post");
         }
         const draft = postToDraft(targetPost, primary.timezone, primary.mediaAssets);
-        const scene = yield* HtmlScene.make(App, {
-          route: AppRoute.PublishPost({
-            params: { postId: targetPost.id, workspace: "northstar" },
-          }),
-        }).pipe(Effect.provide(makeTestAppLayer(`/northstar/publish/${targetPost.id}`)));
+        const route = AppRoute.PublishPost({
+          params: { postId: targetPost.id, workspace: "northstar" },
+        });
+        const props = { route };
+        const story = yield* Story.make(App, props).pipe(
+          Effect.provide(makeTestAppLayer(`/northstar/publish/${targetPost.id}`)),
+        );
 
-        scene.given((model) => ({
+        story.given((model) => ({
           ...model,
           composerBaselineDraft: draft,
           composerDraft: draft,
           snapshot,
         }));
-        scene.loaded("persistedWorkspace", snapshot);
+        story.loaded("persistedWorkspace", snapshot);
 
-        scene.expectLazyReused();
-        scene.expect(Locator.text("Bulk Post 001")).toExist();
+        const lazyStore: View.LazyStore = { lazy: undefined };
+        const render = () =>
+          App.view(
+            story.current.model,
+            props,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            lazyStore,
+          );
 
-        scene.type(Locator.attr("id", "composer-title"), "Updated Fleet Headline");
-        scene.expectLazyReused();
+        const initialTree = render();
+        const card0Before = findElement(
+          initialTree,
+          (node) => node.tag === "article" && node.elementKey === "post_bulk_000",
+        );
+        const card1Before = findElement(
+          initialTree,
+          (node) => node.tag === "article" && node.elementKey === "post_bulk_001",
+        );
+        assert.isDefined(card0Before);
+        assert.isDefined(card1Before);
+        assert.include(View.textOf(card1Before), "Bulk Post 001");
 
-        scene.click(HtmlLocator.role("button", { name: "Save draft" }));
-        scene.expect(Locator.text("Updated Fleet Headline")).toExist();
-        scene.expectLazyReused();
+        // Typing in Composer reuses the entire lazy Publish list behind the drawer.
+        story.send(AppMessage.ChangedComposerTitle({ value: "Updated Fleet Headline" }));
+        const typingTree = render();
+        assert.strictEqual(
+          findElement(
+            typingTree,
+            (node) => node.tag === "article" && node.elementKey === "post_bulk_000",
+          ),
+          card0Before,
+        );
+        assert.strictEqual(
+          findElement(
+            typingTree,
+            (node) => node.tag === "article" && node.elementKey === "post_bulk_001",
+          ),
+          card1Before,
+        );
+
+        // Saving updates the edited card immediately (never serving stale cached output).
+        story.send(AppMessage.SavedComposerPost({ status: "draft" }));
+        const savedTree = render();
+        const card0AfterSave = findElement(
+          savedTree,
+          (node) => node.tag === "article" && node.elementKey === "post_bulk_000",
+        );
+        const card1AfterSave = findElement(
+          savedTree,
+          (node) => node.tag === "article" && node.elementKey === "post_bulk_001",
+        );
+        assert.isDefined(card0AfterSave);
+        assert.isDefined(card1AfterSave);
+        assert.notStrictEqual(card1AfterSave, card1Before);
+        assert.include(View.textOf(card1AfterSave), "Updated Fleet Headline");
+
+        // Subsequent Composer keystrokes reuse the freshly updated Publish list from the shared store.
+        story.send(AppMessage.ChangedComposerText({ value: "Follow-up copy after save" }));
+        const afterSaveTypingTree = render();
+        assert.strictEqual(
+          findElement(
+            afterSaveTypingTree,
+            (node) => node.tag === "article" && node.elementKey === "post_bulk_000",
+          ),
+          card0AfterSave,
+        );
+        assert.strictEqual(
+          findElement(
+            afterSaveTypingTree,
+            (node) => node.tag === "article" && node.elementKey === "post_bulk_001",
+          ),
+          card1AfterSave,
+        );
       }),
   );
 
@@ -549,64 +676,79 @@ describe("Bounded list windows and h.lazy rendering correctness", () => {
       return Effect.gen(function* () {
         Date.now = () => fakeNowMs;
         setClock("2026-12-20T23:55:00Z");
-        const scene = yield* HtmlScene.make(CalendarProbe, {});
+
+        // Share ONE persistent LazyStore across every before/after-midnight render (matching live runtime).
+        const lazyStore: View.LazyStore = { lazy: undefined };
+        const render = (model: {
+          readonly offset: number;
+          readonly range: "week" | "month";
+          readonly tick: number;
+        }) => CalendarProbe.view(model, {}, undefined, undefined, undefined, undefined, lazyStore);
+
+        const findTodayCell = (tree: View.Node<typeof CalendarProbeMsg.Type, never>) =>
+          findElement(tree, (node) => node.attrs["aria-current"] === "date");
 
         // Sunday night before midnight: Week of Dec 14-20, today highlight on 2026-12-20.
-        scene.expect(Locator.text("Week of Dec 14–20, 2026")).toExist();
-        scene
-          .expect(
-            Locator.inside(
-              Locator.attr("aria-current", "date"),
-              HtmlLocator.role("button", { name: "Schedule post on 2026-12-20" }),
-            ),
-          )
-          .toExist();
-        scene.expectLazyReused();
+        const weekBefore1 = render({ offset: 0, range: "week", tick: 0 });
+        assert.include(View.textOf(weekBefore1), "Week of Dec 14–20, 2026");
+        const weekTodayBefore = findTodayCell(weekBefore1);
+        assert.isDefined(weekTodayBefore);
+        assert.isDefined(
+          findElement(
+            weekTodayBefore,
+            (node) => node.attrs["aria-label"] === "Schedule post on 2026-12-20",
+          ),
+        );
 
-        // Advance past midnight into Monday 2026-12-21 and click "Today" at offset 0.
+        // Repeat render before midnight MUST hit the shared h.lazy cache (same section reference).
+        const weekBefore2 = render({ offset: 0, range: "week", tick: 1 });
+        assert.strictEqual(findTodayCell(weekBefore2), weekTodayBefore);
+
+        // Advance past midnight into Monday 2026-12-21 and re-render at offset 0 (same as clicking Today).
         setClock("2026-12-21T00:05:00Z");
-        scene.click(HtmlLocator.role("button", { name: "Today" }));
-        scene.expect(Locator.text("Week of Dec 21–27, 2026")).toExist();
-        scene
-          .expect(
-            Locator.inside(
-              Locator.attr("aria-current", "date"),
-              HtmlLocator.role("button", { name: "Schedule post on 2026-12-21" }),
-            ),
-          )
-          .toExist();
-        scene.expectLazyReused();
+        const weekAfter = render({ offset: 0, range: "week", tick: 2 });
+        assert.include(View.textOf(weekAfter), "Week of Dec 21–27, 2026");
+        const weekTodayAfter = findTodayCell(weekAfter);
+        assert.isDefined(weekTodayAfter);
+        assert.notStrictEqual(weekTodayAfter, weekTodayBefore);
+        assert.isDefined(
+          findElement(
+            weekTodayAfter,
+            (node) => node.attrs["aria-label"] === "Schedule post on 2026-12-21",
+          ),
+        );
 
-        // Switch to Month view and advance past midnight from Dec 21 to Dec 22.
-        scene.click(HtmlLocator.role("tab", { name: "Month" }));
-        scene
-          .expect(
-            Locator.inside(
-              Locator.attr("aria-current", "date"),
-              HtmlLocator.role("button", { name: "Add post on December 2026 21" }),
-            ),
-          )
-          .toExist();
-        scene.expectLazyReused();
+        // Switch to Month view on Dec 21, verify cache hit before midnight, then advance to Dec 22.
+        const monthBefore1 = render({ offset: 0, range: "month", tick: 3 });
+        const monthTodayBefore = findTodayCell(monthBefore1);
+        assert.isDefined(monthTodayBefore);
+        assert.isDefined(
+          findElement(
+            monthTodayBefore,
+            (node) => node.attrs["aria-label"] === "Add post on December 2026 21",
+          ),
+        );
+
+        const monthBefore2 = render({ offset: 0, range: "month", tick: 4 });
+        assert.strictEqual(findTodayCell(monthBefore2), monthTodayBefore);
 
         setClock("2026-12-22T00:05:00Z");
-        scene.click(HtmlLocator.role("button", { name: "Today" }));
-        scene
-          .expect(
-            Locator.inside(
-              Locator.attr("aria-current", "date"),
-              HtmlLocator.role("button", { name: "Add post on December 2026 22" }),
-            ),
-          )
-          .toExist();
-        scene
-          .expect(
-            Locator.inside(
-              Locator.attr("aria-current", "date"),
-              HtmlLocator.role("button", { name: "Add post on December 2026 21" }),
-            ),
-          )
-          .toBeAbsent();
+        const monthAfter = render({ offset: 0, range: "month", tick: 5 });
+        const monthTodayAfter = findTodayCell(monthAfter);
+        assert.isDefined(monthTodayAfter);
+        assert.notStrictEqual(monthTodayAfter, monthTodayBefore);
+        assert.isDefined(
+          findElement(
+            monthTodayAfter,
+            (node) => node.attrs["aria-label"] === "Add post on December 2026 22",
+          ),
+        );
+        assert.isUndefined(
+          findElement(
+            monthTodayAfter,
+            (node) => node.attrs["aria-label"] === "Add post on December 2026 21",
+          ),
+        );
       }).pipe(
         Effect.ensuring(
           Effect.sync(() => {
