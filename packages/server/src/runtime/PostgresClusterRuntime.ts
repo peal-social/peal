@@ -538,112 +538,112 @@ export const prunePostgresDomainRetentionOnce = (
  * - `SingleRunner.layer({ runnerStorage: "memory", shardingConfig: { shardsPerGroup: 1 } })` + `ClusterWorkflowEngine.layer`
  *   retaining SQL-backed `MessageStorage` while avoiding 300-shard Postgres advisory lock polling.
  */
-export const PostgresDomainPlatformLayer: Layer.Layer<
-  Platform | WorkflowEngine.WorkflowEngine | SecureRandom.SecureRandom,
+/**
+ * Builds the single-node PostgreSQL `DomainDurableObjects.Host` backing `PostgresDomainPlatformLayer`.
+ */
+export const makePostgresDomainHost: Effect.Effect<
+  DomainDurableObjects.Host,
   never,
-  SqlClient
-> = Layer.mergeAll(
-  Layer.unwrap(
-    Effect.gen(function* () {
-      const sql = yield* SqlClient;
-      const runtimeScope = yield* Scope.Scope;
-      const maxCachedLength = yield* MaxCachedLength;
-      yield* ObjectHost.migrate(sql);
-      yield* shortenAdChangeLists(sql).pipe(
-        Effect.catch((error) =>
-          Effect.logWarning("Could not shorten the lists of ad changes that are too long", error),
-        ),
-      );
+  SqlClient | Scope.Scope
+> = Effect.gen(function* () {
+  const sql = yield* SqlClient;
+  const runtimeScope = yield* Scope.Scope;
+  const maxCachedLength = yield* MaxCachedLength;
+  yield* ObjectHost.migrate(sql);
+  yield* shortenAdChangeLists(sql).pipe(
+    Effect.catch((error) =>
+      Effect.logWarning("Could not shorten the lists of ad changes that are too long", error),
+    ),
+  );
 
-      const checkIndexQuery = SqlSchema.findOneOption({
-        Request: Schema.String,
-        Result: IndexReadyRowSchema,
-        execute: (indexName) => sql`SELECT (to_regclass(${indexName}) IS NOT NULL) AS ready`,
-      });
+  const checkIndexQuery = SqlSchema.findOneOption({
+    Request: Schema.String,
+    Result: IndexReadyRowSchema,
+    execute: (indexName) => sql`SELECT (to_regclass(${indexName}) IS NOT NULL) AS ready`,
+  });
 
-      const alarmsIndexCheck = yield* checkIndexQuery(ALARMS_INDEX_NAME).pipe(
-        Effect.orElseSucceed(() => ({ _tag: "None" as const })),
-      );
-      if (alarmsIndexCheck._tag === "None" || !alarmsIndexCheck.value.ready) {
-        yield* sql`
+  const alarmsIndexCheck = yield* checkIndexQuery(ALARMS_INDEX_NAME).pipe(
+    Effect.orElseSucceed(() => ({ _tag: "None" as const })),
+  );
+  if (alarmsIndexCheck._tag === "None" || !alarmsIndexCheck.value.ready) {
+    yield* sql`
           CREATE INDEX IF NOT EXISTS alchemy_domain_objects_alarms
           ON alchemy_domain_objects (object)
           WHERE key = '~alarm'
         `.pipe(Effect.ignore);
-      }
+  }
 
-      const callbacksIndexCheck = yield* checkIndexQuery(CALLBACKS_INDEX_NAME).pipe(
-        Effect.orElseSucceed(() => ({ _tag: "None" as const })),
-      );
-      if (callbacksIndexCheck._tag === "None" || !callbacksIndexCheck.value.ready) {
-        yield* sql`
+  const callbacksIndexCheck = yield* checkIndexQuery(CALLBACKS_INDEX_NAME).pipe(
+    Effect.orElseSucceed(() => ({ _tag: "None" as const })),
+  );
+  if (callbacksIndexCheck._tag === "None" || !callbacksIndexCheck.value.ready) {
+    yield* sql`
           CREATE INDEX IF NOT EXISTS alchemy_domain_objects_callbacks
           ON alchemy_domain_objects (object)
           WHERE key >= 'cb:' AND key < 'cb;'
         `.pipe(Effect.ignore);
-      }
+  }
 
-      const loadAllPendingAlarmsQuery = SqlSchema.findAll({
-        Request: Schema.Void,
-        Result: AlarmRowSchema,
-        execute: () => sql`
+  const loadAllPendingAlarmsQuery = SqlSchema.findAll({
+    Request: Schema.Void,
+    Result: AlarmRowSchema,
+    execute: () => sql`
           SELECT DISTINCT object FROM alchemy_domain_objects WHERE key = '~alarm'
           UNION
           SELECT DISTINCT object FROM alchemy_domain_objects WHERE key >= 'cb:' AND key < 'cb;'
         `,
-      });
+  });
 
-      const keysOfLog = (prefix: string) =>
-        sql`(key >= ${prefix} AND key < ${endOfPrefix(prefix)})`;
+  const keysOfLog = (prefix: string) => sql`(key >= ${prefix} AND key < ${endOfPrefix(prefix)})`;
 
-      const loadObjectRowsQuery = SqlSchema.findAll({
-        Request: Schema.String,
-        Result: StorageRowSchema,
-        execute: (object) => sql`
+  const loadObjectRowsQuery = SqlSchema.findAll({
+    Request: Schema.String,
+    Result: StorageRowSchema,
+    execute: (object) => sql`
           SELECT key, value FROM alchemy_domain_objects
           WHERE object = ${object} AND NOT ${sql.or(LOG_PREFIXES.map(keysOfLog))}
           ORDER BY key
         `,
-      });
+  });
 
-      const loadFirstEventQuery = SqlSchema.findOneOption({
-        Request: Schema.String,
-        Result: StorageRowSchema,
-        execute: (object) => sql`
+  const loadFirstEventQuery = SqlSchema.findOneOption({
+    Request: Schema.String,
+    Result: StorageRowSchema,
+    execute: (object) => sql`
           SELECT key, value FROM alchemy_domain_objects
           WHERE object = ${object} AND ${keysOfLog("event:")}
           ORDER BY key
           LIMIT 1
         `,
-      });
+  });
 
-      const loadLogRowQuery = SqlSchema.findOneOption({
-        Request: Schema.Struct({ key: Schema.String, object: Schema.String }),
-        Result: StorageRowSchema,
-        execute: ({ key, object }) => sql`
+  const loadLogRowQuery = SqlSchema.findOneOption({
+    Request: Schema.Struct({ key: Schema.String, object: Schema.String }),
+    Result: StorageRowSchema,
+    execute: ({ key, object }) => sql`
           SELECT key, value FROM alchemy_domain_objects WHERE object = ${object} AND key = ${key}
         `,
-      });
+  });
 
-      const findLogKeysQuery = SqlSchema.findAll({
-        Request: Schema.Struct({ keys: Schema.Array(Schema.String), object: Schema.String }),
-        Result: Schema.Struct({ key: Schema.String }),
-        execute: ({ keys, object }) => sql`
+  const findLogKeysQuery = SqlSchema.findAll({
+    Request: Schema.Struct({ keys: Schema.Array(Schema.String), object: Schema.String }),
+    Result: Schema.Struct({ key: Schema.String }),
+    execute: ({ keys, object }) => sql`
           SELECT key FROM alchemy_domain_objects
           WHERE object = ${object} AND ${sql.in("key", keys)}
         `,
-      });
+  });
 
-      /** The rows of one log in a range. Only these, and at most `limit` of them, are read. */
-      const loadLogRange = (
-        object: string,
-        log: string,
-        { end, limit, prefix, reverse, start, startAfter }: ListOptions,
-      ) =>
-        SqlSchema.findAll({
-          Request: Schema.Void,
-          Result: StorageRowSchema,
-          execute: () => sql`
+  /** The rows of one log in a range. Only these, and at most `limit` of them, are read. */
+  const loadLogRange = (
+    object: string,
+    log: string,
+    { end, limit, prefix, reverse, start, startAfter }: ListOptions,
+  ) =>
+    SqlSchema.findAll({
+      Request: Schema.Void,
+      Result: StorageRowSchema,
+      execute: () => sql`
             SELECT key, value FROM alchemy_domain_objects
             WHERE ${sql.and([
               sql`object = ${object}`,
@@ -656,1168 +656,1174 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
             ORDER BY key ${sql.literal(reverse === true ? "DESC" : "ASC")}
             ${limit === undefined ? sql`` : sql`LIMIT ${limit}`}
           `,
-        })(undefined);
+    })(undefined);
 
-      const upsertObjectRows = (
-        object: string,
-        entries: readonly (readonly [string, string])[],
-        at: number,
-      ) =>
-        Effect.gen(function* () {
-          for (let offset = 0; offset < entries.length; offset += SQL_BATCH_CHUNK_SIZE) {
-            const slice = entries.slice(offset, offset + SQL_BATCH_CHUNK_SIZE);
-            const first = slice[0];
-            if (first === undefined) continue;
-            const rows: [
-              {
-                readonly at: number;
-                readonly key: string;
-                readonly object: string;
-                readonly value: string;
-              },
-              ...{
-                readonly at: number;
-                readonly key: string;
-                readonly object: string;
-                readonly value: string;
-              }[],
-            ] = [
-              { at, key: first[0], object, value: first[1] },
-              ...slice.slice(1).map(([key, value]) => ({ at, key, object, value })),
-            ];
-            yield* sql`
+  const upsertObjectRows = (
+    object: string,
+    entries: readonly (readonly [string, string])[],
+    at: number,
+  ) =>
+    Effect.gen(function* () {
+      for (let offset = 0; offset < entries.length; offset += SQL_BATCH_CHUNK_SIZE) {
+        const slice = entries.slice(offset, offset + SQL_BATCH_CHUNK_SIZE);
+        const first = slice[0];
+        if (first === undefined) continue;
+        const rows: [
+          {
+            readonly at: number;
+            readonly key: string;
+            readonly object: string;
+            readonly value: string;
+          },
+          ...{
+            readonly at: number;
+            readonly key: string;
+            readonly object: string;
+            readonly value: string;
+          }[],
+        ] = [
+          { at, key: first[0], object, value: first[1] },
+          ...slice.slice(1).map(([key, value]) => ({ at, key, object, value })),
+        ];
+        yield* sql`
               INSERT INTO alchemy_domain_objects ${sql.insert(rows)}
               ON CONFLICT (object, key) DO UPDATE SET value = excluded.value, at = excluded.at
             `;
-          }
-        });
+      }
+    });
 
-      const deleteObjectKeys = (object: string, keys: readonly string[]) =>
-        Effect.gen(function* () {
-          for (let offset = 0; offset < keys.length; offset += SQL_BATCH_CHUNK_SIZE) {
-            const slice = keys.slice(offset, offset + SQL_BATCH_CHUNK_SIZE);
-            if (slice.length === 0) continue;
-            yield* sql`
+  const deleteObjectKeys = (object: string, keys: readonly string[]) =>
+    Effect.gen(function* () {
+      for (let offset = 0; offset < keys.length; offset += SQL_BATCH_CHUNK_SIZE) {
+        const slice = keys.slice(offset, offset + SQL_BATCH_CHUNK_SIZE);
+        if (slice.length === 0) continue;
+        yield* sql`
               DELETE FROM alchemy_domain_objects
               WHERE object = ${object} AND ${sql.in("key", slice)}
             `;
-          }
-        });
+      }
+    });
 
-      /** What an overlay changes. Log rows are not cached, so deleting one is always written. */
-      const changedRows = (
-        overlay: ReadonlyMap<string, string | null>,
-        currentCache: ReadonlyMap<string, string>,
-      ) => {
-        const puts: Array<readonly [string, string]> = [];
-        const deletes: string[] = [];
+  /** What an overlay changes. Log rows are not cached, so deleting one is always written. */
+  const changedRows = (
+    overlay: ReadonlyMap<string, string | null>,
+    currentCache: ReadonlyMap<string, string>,
+  ) => {
+    const puts: Array<readonly [string, string]> = [];
+    const deletes: string[] = [];
 
-        for (const [key, val] of overlay) {
-          if (val === null) {
-            if (isLogKey(key) || currentCache.has(key)) {
-              deletes.push(key);
-            }
-          } else if (currentCache.get(key) !== val) {
-            puts.push([key, val]);
-          }
+    for (const [key, val] of overlay) {
+      if (val === null) {
+        if (isLogKey(key) || currentCache.has(key)) {
+          deletes.push(key);
         }
+      } else if (currentCache.get(key) !== val) {
+        puts.push([key, val]);
+      }
+    }
 
-        return { deletes, puts };
-      };
+    return { deletes, puts };
+  };
 
-      const flushStorageOverlay = (
-        object: string,
-        overlay: ReadonlyMap<string, string | null>,
-        currentCache: ReadonlyMap<string, string>,
-        isInvalidated: () => boolean,
-      ) =>
-        Effect.gen(function* () {
-          if (isInvalidated()) {
-            return;
-          }
-
-          const { deletes, puts } = changedRows(overlay, currentCache);
-          if (puts.length === 0 && deletes.length === 0) {
-            return;
-          }
-
-          const at = yield* Clock.currentTimeMillis;
-          if (isInvalidated()) {
-            return;
-          }
-
-          if (puts.length > 0 && puts.length <= SQL_BATCH_CHUNK_SIZE && deletes.length === 0) {
-            yield* upsertObjectRows(object, puts, at);
-            return;
-          }
-
-          if (deletes.length > 0 && deletes.length <= SQL_BATCH_CHUNK_SIZE && puts.length === 0) {
-            yield* deleteObjectKeys(object, deletes);
-            return;
-          }
-
-          yield* sql.withTransaction(
-            Effect.gen(function* () {
-              if (isInvalidated()) {
-                return;
-              }
-              if (puts.length > 0) {
-                yield* upsertObjectRows(object, puts, at);
-              }
-              if (deletes.length > 0) {
-                yield* deleteObjectKeys(object, deletes);
-              }
-            }),
-          );
-        });
-
-      // What every live object keeps in memory, in characters.
-      let cachedLengthOfAll = 0;
-
-      const makeCachedObjectStorage = (
-        fullId: string,
-        gate: InputGateShape,
-        failure: StorageFailureRef,
-      ): CachedStorageHandle => {
-        let loaded = false;
-        let invalidated = false;
-        let disposed = false;
-        let activeTx: TxOverlay | undefined;
-        const cache = new Map<string, string>();
-        let cachedLength = 0;
-
-        const resize = (change: number): void => {
-          cachedLength += change;
-          cachedLengthOfAll += change;
-        };
-        const forget = (key: string): void => {
-          const value = cache.get(key);
-          if (value !== undefined && cache.delete(key)) {
-            resize(-key.length - value.length);
-          }
-        };
-        const remember = (key: string, value: string): void => {
-          forget(key);
-          // An object that was given up keeps nothing: nobody would take it out of the count again.
-          if (!disposed) {
-            cache.set(key, value);
-            resize(key.length + value.length);
-          }
-        };
-        const forgetAll = (): void => {
-          cache.clear();
-          resize(-cachedLength);
-        };
-
-        const isDisposed = (): boolean => disposed;
-        const isInvalidated = (): boolean => invalidated || disposed;
-        const markInvalidated = (): void => {
-          invalidated = true;
-        };
-        const markDisposed = (): void => {
-          invalidated = true;
-          disposed = true;
-          forgetAll();
-        };
-
-        const pruneCachedKey = (key: string): void => {
-          if (disposed || activeTx?.staged.has(key) === true) {
-            return;
-          }
-          if (key.startsWith("scheduled:") && cache.get(key) !== CANCELLED_SCHEDULED_VALUE) {
-            return;
-          }
-          forget(key);
-        };
-
-        const orDieAndNotify = <A, E>(effect: Effect.Effect<A, E>): Effect.Effect<A> =>
-          effect.pipe(
-            Effect.orDie,
-            Effect.onError(() => failure.notify),
-          );
-        const run = <A, E>(effect: Effect.Effect<A, E>): Effect.Effect<A> =>
-          gate.storage(orDieAndNotify(effect));
-
-        const rememberOwner = (event: string): void => {
-          const owner = eventOwnerRecord(event);
-          if (owner !== undefined) {
-            remember(OWNER_EVENT_KEY, owner);
-          }
-        };
-
-        const commitOverlay = (overlay: ReadonlyMap<string, string | null>): Effect.Effect<void> =>
-          Effect.uninterruptible(
-            flushStorageOverlay(fullId, overlay, cache, isInvalidated).pipe(
-              Effect.tap(() =>
-                Effect.sync(() => {
-                  if (isInvalidated()) {
-                    return;
-                  }
-                  for (const [key, val] of overlay) {
-                    if (isLogKey(key)) {
-                      if (val !== null && key.startsWith("event:") && !cache.has(OWNER_EVENT_KEY)) {
-                        rememberOwner(val);
-                      }
-                    } else if (val === null) {
-                      forget(key);
-                    } else {
-                      remember(key, val);
-                    }
-                  }
-                }),
-              ),
-              Effect.onError(() =>
-                Effect.sync(() => {
-                  // Commit outcome in PostgreSQL is unknown when a flush fails: drop the
-                  // in-memory cache so the next operation reloads authoritative rows from Postgres.
-                  loaded = false;
-                  forgetAll();
-                }),
-              ),
-              orDieAndNotify,
-            ),
-          );
-
-        const ensureLoaded: Effect.Effect<void> = Effect.suspend(() => {
-          if (loaded || disposed) {
-            return Effect.void;
-          }
-
-          return Effect.gen(function* () {
-            const rows = yield* loadObjectRowsQuery(fullId);
-            // Its events alone say whose it is, once an object has no state any more.
-            const firstEvent = needsEventForOwner(fullId, rows)
-              ? yield* loadFirstEventQuery(fullId)
-              : Option.none();
-            if (disposed) {
-              return;
-            }
-            forgetAll();
-            for (const row of rows) {
-              remember(row.key, row.value);
-            }
-            if (Option.isSome(firstEvent)) {
-              rememberOwner(firstEvent.value.value);
-            }
-            loaded = true;
-          }).pipe(orDieAndNotify);
-        });
-
-        /** What this object holds under `key`: staged, cached, or in its logs. */
-        const readRaw = (
-          key: string,
-        ): Effect.Effect<string | undefined, Schema.SchemaError | SqlError.SqlError> =>
-          Effect.gen(function* () {
-            const staged = activeTx?.staged.get(key);
-            if (staged !== undefined) {
-              return staged ?? undefined;
-            }
-            if (!isLogKey(key)) {
-              return cache.get(key);
-            }
-            const row = disposed ? Option.none() : yield* loadLogRowQuery({ key, object: fullId });
-
-            return Option.getOrUndefined(row)?.value;
-          });
-
-        /** Which of `keys` hold a value. Reads no value from the logs. */
-        const presentKeys = (
-          keys: ReadonlySet<string>,
-        ): Effect.Effect<readonly string[], Schema.SchemaError | SqlError.SqlError> =>
-          Effect.gen(function* () {
-            const present: string[] = [];
-            const logKeys: string[] = [];
-            for (const key of keys) {
-              const staged = activeTx?.staged.get(key);
-              if (staged === undefined && isLogKey(key)) {
-                logKeys.push(key);
-              } else if (staged === undefined ? cache.has(key) : staged !== null) {
-                present.push(key);
-              }
-            }
-            const stored =
-              logKeys.length === 0 || disposed
-                ? []
-                : yield* findLogKeysQuery({ keys: logKeys, object: fullId });
-
-            return [...present, ...stored.map((row) => row.key)];
-          });
-
-        const get = <T>(key: string): Effect.Effect<T | undefined> =>
-          run(
-            Effect.gen(function* () {
-              yield* ensureLoaded;
-              const raw = yield* readRaw(key);
-              if (raw === undefined) {
-                return undefined;
-              }
-
-              if (activeTx !== undefined && key === "snapshot") {
-                if (activeTx.parsedSnapshot?.raw === raw) {
-                  return yield* callOnce<T>(Effect.succeed(activeTx.parsedSnapshot.value));
-                }
-                const decoded = yield* decodeJsonUnknown(raw);
-                activeTx.parsedSnapshot = { raw, value: decoded };
-
-                return yield* callOnce<T>(Effect.succeed(decoded));
-              }
-
-              return yield* callOnce<T>(decodeJsonUnknown(raw));
-            }),
-          );
-
-        function put<T>(key: string, value: T): Effect.Effect<void>;
-        function put<T>(entries: Record<string, T>): Effect.Effect<void>;
-        function put<T>(keyOrEntries: string | Record<string, T>, value?: T): Effect.Effect<void> {
-          return run(
-            Effect.gen(function* () {
-              yield* ensureLoaded;
-              if (isInvalidated()) {
-                return;
-              }
-              const encodedEntries: Array<readonly [string, string]> = [];
-              const entries: ReadonlyArray<readonly [string, T | undefined]> = isPropertyKeyString(
-                keyOrEntries,
-              )
-                ? [[keyOrEntries, value]]
-                : Object.entries(keyOrEntries);
-              for (const [entryKey, entryValue] of entries) {
-                if (!isUnkeptInput(fullId, entryKey)) {
-                  const kept = withRecentSources(fullId, entryKey, entryValue ?? null);
-                  encodedEntries.push([entryKey, yield* encodeJsonUnknown(kept)]);
-                }
-              }
-
-              if (encodedEntries.length === 0 || isInvalidated()) {
-                return;
-              }
-
-              if (activeTx !== undefined) {
-                for (const [entryKey, encoded] of encodedEntries) {
-                  activeTx.staged.set(entryKey, encoded);
-                }
-                return;
-              }
-
-              const batch = new Map<string, string | null>(encodedEntries);
-              yield* commitOverlay(batch);
-            }),
-          );
-        }
-
-        function del(key: string): Effect.Effect<boolean>;
-        function del(keys: ReadonlyArray<string>): Effect.Effect<number>;
-        function del(keyOrKeys: string | ReadonlyArray<string>): Effect.Effect<boolean | number> {
-          const isSingle = isPropertyKeyString(keyOrKeys);
-          const keys = isSingle ? [keyOrKeys] : keyOrKeys;
-
-          return run(
-            Effect.gen(function* () {
-              yield* ensureLoaded;
-              if (keys.length === 0 || isInvalidated()) {
-                return isSingle ? false : 0;
-              }
-
-              const existingKeys = yield* presentKeys(new Set(keys));
-              if (activeTx !== undefined) {
-                for (const key of keys) {
-                  activeTx.staged.set(key, null);
-                }
-                return isSingle ? existingKeys.length > 0 : existingKeys.length;
-              }
-
-              if (existingKeys.length === 0 || isInvalidated()) {
-                return isSingle ? false : 0;
-              }
-
-              const batch = new Map<string, string | null>();
-              for (const key of existingKeys) {
-                batch.set(key, null);
-              }
-              yield* commitOverlay(batch);
-              if (isInvalidated()) {
-                return isSingle ? false : 0;
-              }
-
-              return isSingle ? existingKeys.length > 0 : existingKeys.length;
-            }),
-          );
-        }
-
-        /**
-         * The first `limit` rows of a log's range that this transaction did not delete, with the
-         * deleted ones before them. A transaction that empties a log asks for its first rows again
-         * and again: what it went through already is not read a second time.
-         */
-        const readLog = (log: string, options: ListOptions, limit: number | undefined) =>
-          Effect.gen(function* () {
-            const tx = activeTx;
-            const fromStart = readsFromStart(log, options);
-            let rows: ReadonlyArray<typeof StorageRowSchema.Type> = [];
-            let readThrough = fromStart ? tx?.goneThrough.get(log) : undefined;
-            let live = 0;
-            while (true) {
-              const after = options.reverse === true ? "end" : "startAfter";
-              const page = yield* loadLogRange(fullId, log, {
-                ...options,
-                ...(limit === undefined ? {} : { limit }),
-                ...(readThrough === undefined ? {} : { [after]: readThrough }),
-              });
-              rows = rows.concat(page);
-              live += countLive(page, tx, fromStart && live === 0 ? log : null);
-              const last = page.at(-1);
-              if (
-                limit === undefined ||
-                last === undefined ||
-                page.length < limit ||
-                live >= limit
-              ) {
-                return rows;
-              }
-              readThrough = last.key;
-            }
-          });
-
-        const list = <T>(options: ListOptions = {}): Effect.Effect<Map<string, T>> =>
-          run(
-            Effect.gen(function* () {
-              yield* ensureLoaded;
-              const limit =
-                options.limit === undefined ? undefined : Math.max(0, Math.trunc(options.limit));
-              const staged = activeTx?.staged ?? new Map<string, string | null>();
-              const matched = new Map<string, string>();
-              const logs = disposed
-                ? []
-                : logsIn(options).filter((log) => !isUnkeptInput(fullId, log));
-              for (const log of logs) {
-                for (const row of yield* readLog(log, options, limit)) {
-                  matched.set(row.key, row.value);
-                }
-              }
-              for (const [key, value] of cache) {
-                if (!isLogKey(key) && !isUnkeptInput(fullId, key) && isInRange(key, options)) {
-                  matched.set(key, value);
-                }
-              }
-              for (const [key, value] of staged) {
-                if (value === null) {
-                  matched.delete(key);
-                } else if (isInRange(key, options)) {
-                  matched.set(key, value);
-                }
-              }
-
-              const keys = [...matched.keys()]
-                .toSorted(options.reverse === true ? compareKeysDesc : compareKeysAsc)
-                .slice(0, limit);
-
-              return yield* callOnce<Map<string, T>>(
-                Effect.gen(function* () {
-                  const result = new Map<string, unknown>();
-                  for (const key of keys) {
-                    const raw = matched.get(key);
-                    if (raw !== undefined) {
-                      const decoded = yield* decodeJsonUnknown(raw);
-                      result.set(key, decoded);
-                    }
-                  }
-
-                  return result;
-                }),
-              );
-            }),
-          );
-
-        const transaction = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
-          gate.exclusive(
-            Effect.suspend(() => {
-              const parentTx = activeTx;
-              const overlay = new Map<string, string | null>(parentTx?.staged);
-              activeTx = {
-                goneThrough: new Map(),
-                parsedSnapshot: parentTx?.parsedSnapshot,
-                staged: overlay,
-              };
-
-              return Effect.gen(function* () {
-                yield* ensureLoaded;
-                const result = yield* effect;
-
-                if (parentTx !== undefined) {
-                  parentTx.staged.clear();
-                  for (const [key, val] of overlay) {
-                    parentTx.staged.set(key, val);
-                  }
-                  return result;
-                }
-
-                if (!isInvalidated() && overlay.size > 0) {
-                  yield* commitOverlay(overlay);
-                }
-
-                return result;
-              }).pipe(
-                Effect.ensuring(
-                  Effect.sync(() => {
-                    activeTx = parentTx;
-                  }),
-                ),
-              );
-            }),
-          );
-
-        const matchesWorkspace = (workspaceId: string): boolean =>
-          domainObjectBelongsToWorkspace(fullId, cache, workspaceId);
-
-        return {
-          cachedLength: () => cachedLength,
-          isDisposed,
-          isInvalidated,
-          markDisposed,
-          markInvalidated,
-          matchesWorkspace,
-          pruneCachedKey,
-          storage: {
-            delete: del,
-            get,
-            list,
-            put,
-            transaction,
-          },
-        };
-      };
-
-      const MAX_TRACKED_INVALIDATIONS = 1024;
-      const MAX_HYDRATION_RETRIES = 3;
-      const classes = new Map<string, ObjectImpl>();
-      const instances = new Map<string, RunningObjectInstance>();
-      const inFlight = new Map<
-        string,
-        Deferred.Deferred<RunningObjectInstance, ClusterObjectNotFoundError>
-      >();
-      let invalidationEpoch = 0;
-      let minTrackedEpoch = 0;
-      const workspaceInvalidationGen = new Map<string, number>();
-
-      const recordWorkspaceInvalidation = (workspaceId: string): void => {
-        invalidationEpoch += 1;
-        if (workspaceInvalidationGen.has(workspaceId)) {
-          workspaceInvalidationGen.delete(workspaceId);
-        } else if (workspaceInvalidationGen.size >= MAX_TRACKED_INVALIDATIONS) {
-          const oldest = workspaceInvalidationGen.entries().next().value;
-          if (oldest !== undefined) {
-            workspaceInvalidationGen.delete(oldest[0]);
-            minTrackedEpoch = Math.max(minTrackedEpoch, oldest[1]);
-          }
-        }
-        workspaceInvalidationGen.set(workspaceId, invalidationEpoch);
-      };
-
-      const wasInvalidatedSince = (
-        sinceEpoch: number,
-        matchesWorkspace: (workspaceId: string) => boolean,
-      ): boolean => {
-        if (invalidationEpoch === sinceEpoch) {
-          return false;
-        }
-        if (sinceEpoch < minTrackedEpoch) {
-          return true;
-        }
-        for (const [wsId, gen] of workspaceInvalidationGen) {
-          if (gen > sinceEpoch && matchesWorkspace(wsId)) {
-            return true;
-          }
-        }
-        return false;
-      };
-
-      // Single startup alarm discovery query across all declared classes (replaces 38 per-class LIKE scans).
-      const pendingAlarmsByClass = new Map<string, string[]>();
-      // Without this list, nothing would deliver what was pending: better not to start at all.
-      const allPendingAlarms = yield* loadAllPendingAlarmsQuery(undefined).pipe(Effect.orDie);
-      for (const row of allPendingAlarms) {
-        const parsed = parseObjectName(row.object);
-        if (parsed === undefined) continue;
-        const list = pendingAlarmsByClass.get(parsed.className);
-        if (list !== undefined) {
-          list.push(parsed.key);
-        } else {
-          pendingAlarmsByClass.set(parsed.className, [parsed.key]);
-        }
+  const flushStorageOverlay = (
+    object: string,
+    overlay: ReadonlyMap<string, string | null>,
+    currentCache: ReadonlyMap<string, string>,
+    isInvalidated: () => boolean,
+  ) =>
+    Effect.gen(function* () {
+      if (isInvalidated()) {
+        return;
       }
 
-      const invalidateWorkspace = (
-        workspaceId: string,
-        deletedObjects: ReadonlySet<string>,
-      ): Effect.Effect<void> =>
+      const { deletes, puts } = changedRows(overlay, currentCache);
+      if (puts.length === 0 && deletes.length === 0) {
+        return;
+      }
+
+      const at = yield* Clock.currentTimeMillis;
+      if (isInvalidated()) {
+        return;
+      }
+
+      if (puts.length > 0 && puts.length <= SQL_BATCH_CHUNK_SIZE && deletes.length === 0) {
+        yield* upsertObjectRows(object, puts, at);
+        return;
+      }
+
+      if (deletes.length > 0 && deletes.length <= SQL_BATCH_CHUNK_SIZE && puts.length === 0) {
+        yield* deleteObjectKeys(object, deletes);
+        return;
+      }
+
+      yield* sql.withTransaction(
         Effect.gen(function* () {
-          recordWorkspaceInvalidation(workspaceId);
-          const toDispose: RunningObjectInstance[] = [];
-          for (const [fullId, instance] of instances) {
-            if (deletedObjects.has(fullId) || instance.matchesWorkspace(workspaceId)) {
-              // Mark invalidated synchronously BEFORE awaiting gate.exclusive so any in-flight
-              // transaction refuses to flush pre-erasure state back to Postgres WITHOUT clearing
-              // cached reads mid-transaction; cache.clear() happens inside dispose() under gate.exclusive.
-              instance.markInvalidated();
-              instances.delete(fullId);
-              toDispose.push(instance);
-            }
+          if (isInvalidated()) {
+            return;
           }
-          if (toDispose.length > 0) {
-            yield* Effect.forEach(toDispose, (instance) => instance.dispose(), {
-              concurrency: "unbounded",
-              discard: true,
-            });
+          if (puts.length > 0) {
+            yield* upsertObjectRows(object, puts, at);
           }
-        });
+          if (deletes.length > 0) {
+            yield* deleteObjectKeys(object, deletes);
+          }
+        }),
+      );
+    });
 
-      const pruneCachedDomainKeys = (rows: readonly DeletedDomainRow[]): void => {
-        for (const row of rows) {
-          instances.get(row.object)?.pruneCachedKey(row.key);
+  // What every live object keeps in memory, in characters.
+  let cachedLengthOfAll = 0;
+
+  const makeCachedObjectStorage = (
+    fullId: string,
+    gate: InputGateShape,
+    failure: StorageFailureRef,
+  ): CachedStorageHandle => {
+    let loaded = false;
+    let invalidated = false;
+    let disposed = false;
+    let activeTx: TxOverlay | undefined;
+    const cache = new Map<string, string>();
+    let cachedLength = 0;
+
+    const resize = (change: number): void => {
+      cachedLength += change;
+      cachedLengthOfAll += change;
+    };
+    const forget = (key: string): void => {
+      const value = cache.get(key);
+      if (value !== undefined && cache.delete(key)) {
+        resize(-key.length - value.length);
+      }
+    };
+    const remember = (key: string, value: string): void => {
+      forget(key);
+      // An object that was given up keeps nothing: nobody would take it out of the count again.
+      if (!disposed) {
+        cache.set(key, value);
+        resize(key.length + value.length);
+      }
+    };
+    const forgetAll = (): void => {
+      cache.clear();
+      resize(-cachedLength);
+    };
+
+    const isDisposed = (): boolean => disposed;
+    const isInvalidated = (): boolean => invalidated || disposed;
+    const markInvalidated = (): void => {
+      invalidated = true;
+    };
+    const markDisposed = (): void => {
+      invalidated = true;
+      disposed = true;
+      forgetAll();
+    };
+
+    const pruneCachedKey = (key: string): void => {
+      if (disposed || activeTx?.staged.has(key) === true) {
+        return;
+      }
+      if (key.startsWith("scheduled:") && cache.get(key) !== CANCELLED_SCHEDULED_VALUE) {
+        return;
+      }
+      forget(key);
+    };
+
+    const orDieAndNotify = <A, E>(effect: Effect.Effect<A, E>): Effect.Effect<A> =>
+      effect.pipe(
+        Effect.orDie,
+        Effect.onError(() => failure.notify),
+      );
+    const run = <A, E>(effect: Effect.Effect<A, E>): Effect.Effect<A> =>
+      gate.storage(orDieAndNotify(effect));
+
+    const rememberOwner = (event: string): void => {
+      const owner = eventOwnerRecord(event);
+      if (owner !== undefined) {
+        remember(OWNER_EVENT_KEY, owner);
+      }
+    };
+
+    const commitOverlay = (overlay: ReadonlyMap<string, string | null>): Effect.Effect<void> =>
+      Effect.uninterruptible(
+        flushStorageOverlay(fullId, overlay, cache, isInvalidated).pipe(
+          Effect.tap(() =>
+            Effect.sync(() => {
+              if (isInvalidated()) {
+                return;
+              }
+              for (const [key, val] of overlay) {
+                if (isLogKey(key)) {
+                  if (val !== null && key.startsWith("event:") && !cache.has(OWNER_EVENT_KEY)) {
+                    rememberOwner(val);
+                  }
+                } else if (val === null) {
+                  forget(key);
+                } else {
+                  remember(key, val);
+                }
+              }
+            }),
+          ),
+          Effect.onError(() =>
+            Effect.sync(() => {
+              // Commit outcome in PostgreSQL is unknown when a flush fails: drop the
+              // in-memory cache so the next operation reloads authoritative rows from Postgres.
+              loaded = false;
+              forgetAll();
+            }),
+          ),
+          orDieAndNotify,
+        ),
+      );
+
+    const ensureLoaded: Effect.Effect<void> = Effect.suspend(() => {
+      if (loaded || disposed) {
+        return Effect.void;
+      }
+
+      return Effect.gen(function* () {
+        const rows = yield* loadObjectRowsQuery(fullId);
+        // Its events alone say whose it is, once an object has no state any more.
+        const firstEvent = needsEventForOwner(fullId, rows)
+          ? yield* loadFirstEventQuery(fullId)
+          : Option.none();
+        if (disposed) {
+          return;
         }
-      };
+        forgetAll();
+        for (const row of rows) {
+          remember(row.key, row.value);
+        }
+        if (Option.isSome(firstEvent)) {
+          rememberOwner(firstEvent.value.value);
+        }
+        loaded = true;
+      }).pipe(orDieAndNotify);
+    });
 
-      workspaceCacheInvalidators.add(invalidateWorkspace);
-      domainKeyPruners.add(pruneCachedDomainKeys);
-      yield* Scope.addFinalizer(
-        runtimeScope,
-        Effect.sync(() => {
-          workspaceCacheInvalidators.delete(invalidateWorkspace);
-          domainKeyPruners.delete(pruneCachedDomainKeys);
+    /** What this object holds under `key`: staged, cached, or in its logs. */
+    const readRaw = (
+      key: string,
+    ): Effect.Effect<string | undefined, Schema.SchemaError | SqlError.SqlError> =>
+      Effect.gen(function* () {
+        const staged = activeTx?.staged.get(key);
+        if (staged !== undefined) {
+          return staged ?? undefined;
+        }
+        if (!isLogKey(key)) {
+          return cache.get(key);
+        }
+        const row = disposed ? Option.none() : yield* loadLogRowQuery({ key, object: fullId });
+
+        return Option.getOrUndefined(row)?.value;
+      });
+
+    /** Which of `keys` hold a value. Reads no value from the logs. */
+    const presentKeys = (
+      keys: ReadonlySet<string>,
+    ): Effect.Effect<readonly string[], Schema.SchemaError | SqlError.SqlError> =>
+      Effect.gen(function* () {
+        const present: string[] = [];
+        const logKeys: string[] = [];
+        for (const key of keys) {
+          const staged = activeTx?.staged.get(key);
+          if (staged === undefined && isLogKey(key)) {
+            logKeys.push(key);
+          } else if (staged === undefined ? cache.has(key) : staged !== null) {
+            present.push(key);
+          }
+        }
+        const stored =
+          logKeys.length === 0 || disposed
+            ? []
+            : yield* findLogKeysQuery({ keys: logKeys, object: fullId });
+
+        return [...present, ...stored.map((row) => row.key)];
+      });
+
+    const get = <T>(key: string): Effect.Effect<T | undefined> =>
+      run(
+        Effect.gen(function* () {
+          yield* ensureLoaded;
+          const raw = yield* readRaw(key);
+          if (raw === undefined) {
+            return undefined;
+          }
+
+          if (activeTx !== undefined && key === "snapshot") {
+            if (activeTx.parsedSnapshot?.raw === raw) {
+              return yield* callOnce<T>(Effect.succeed(activeTx.parsedSnapshot.value));
+            }
+            const decoded = yield* decodeJsonUnknown(raw);
+            activeTx.parsedSnapshot = { raw, value: decoded };
+
+            return yield* callOnce<T>(Effect.succeed(decoded));
+          }
+
+          return yield* callOnce<T>(decodeJsonUnknown(raw));
         }),
       );
 
-      /** Gives up the objects used longest ago until `room` more fit, by number and by size. */
-      const evictIdle = (room: number): Effect.Effect<void> =>
-        Effect.suspend(() => {
-          const evicted: RunningObjectInstance[] = [];
-          let length = cachedLengthOfAll;
-          for (const [candidateKey, candidate] of instances) {
-            if (instances.size + room <= MAX_CACHED_INSTANCES && length <= maxCachedLength) {
-              break;
-            }
-            if (!candidate.isActive()) {
-              candidate.markInvalidated();
-              instances.delete(candidateKey);
-              length -= candidate.cachedLength();
-              evicted.push(candidate);
+    function put<T>(key: string, value: T): Effect.Effect<void>;
+    function put<T>(entries: Record<string, T>): Effect.Effect<void>;
+    function put<T>(keyOrEntries: string | Record<string, T>, value?: T): Effect.Effect<void> {
+      return run(
+        Effect.gen(function* () {
+          yield* ensureLoaded;
+          if (isInvalidated()) {
+            return;
+          }
+          const encodedEntries: Array<readonly [string, string]> = [];
+          const entries: ReadonlyArray<readonly [string, T | undefined]> = isPropertyKeyString(
+            keyOrEntries,
+          )
+            ? [[keyOrEntries, value]]
+            : Object.entries(keyOrEntries);
+          for (const [entryKey, entryValue] of entries) {
+            if (!isUnkeptInput(fullId, entryKey)) {
+              const kept = withRecentSources(fullId, entryKey, entryValue ?? null);
+              encodedEntries.push([entryKey, yield* encodeJsonUnknown(kept)]);
             }
           }
 
-          return Effect.forEach(evicted, (item) => item.dispose(), {
-            concurrency: "unbounded",
-            discard: true,
-          });
-        });
-
-      const cacheInstance = (
-        fullId: string,
-        instance: RunningObjectInstance,
-      ): Effect.Effect<void> =>
-        Effect.gen(function* () {
-          if (instances.has(fullId)) {
-            instances.delete(fullId);
-            instances.set(fullId, instance);
+          if (encodedEntries.length === 0 || isInvalidated()) {
             return;
           }
 
-          yield* evictIdle(1);
-          instances.set(fullId, instance);
-        });
-
-      // Background tasks (alarms and waitUntil) are dispatched by a top-level fiber
-      // created outside any SQL transaction so they never inherit an ended SqlClient transaction.
-      const backgroundQueue = yield* Queue.unbounded<BackgroundTaskItem>();
-      yield* Effect.forever(
-        Effect.flatMap(Queue.take(backgroundQueue), (item) =>
-          Effect.gen(function* () {
-            const fiber = yield* Effect.forkIn(
-              item.effect.pipe(
-                Effect.catchCause((cause) =>
-                  Effect.logWarning("Postgres cluster background task failed", cause),
-                ),
-              ),
-              runtimeScope,
-            );
-            if (item.onForked !== undefined) {
-              yield* item.onForked(fiber);
+          if (activeTx !== undefined) {
+            for (const [entryKey, encoded] of encodedEntries) {
+              activeTx.staged.set(entryKey, encoded);
             }
-          }),
-        ),
-      ).pipe(Effect.forkIn(runtimeScope));
+            return;
+          }
 
-      const startInstance = (
-        impl: ObjectImpl,
-        fullId: string,
-        gate: InputGateShape,
-        cachedStorage: CachedStorageHandle,
-        storageFailure: StorageFailureRef,
-      ): Effect.Effect<RunningObjectInstance> =>
+          const batch = new Map<string, string | null>(encodedEntries);
+          yield* commitOverlay(batch);
+        }),
+      );
+    }
+
+    function del(key: string): Effect.Effect<boolean>;
+    function del(keys: ReadonlyArray<string>): Effect.Effect<number>;
+    function del(keyOrKeys: string | ReadonlyArray<string>): Effect.Effect<boolean | number> {
+      const isSingle = isPropertyKeyString(keyOrKeys);
+      const keys = isSingle ? [keyOrKeys] : keyOrKeys;
+
+      return run(
         Effect.gen(function* () {
-          const storage = cachedStorage.storage;
-          const callbacksRef: AlarmCallbackRef = { fire: Effect.void };
-          // The `cb:` rows alone say what is due, and `fire` sets the alarm for what they leave.
-          const runDueCallbacks = Effect.suspend(() =>
-            cachedStorage.isInvalidated()
-              ? Effect.void
-              : Effect.andThen(storage.delete("~alarm"), callbacksRef.fire),
-          );
-          let alarmSeq = 0;
-          let activeCalls = 0;
-          let pendingAlarmOffers = 0;
-          let activeAlarmFiber: Fiber.Fiber<void, never> | undefined;
+          yield* ensureLoaded;
+          if (keys.length === 0 || isInvalidated()) {
+            return isSingle ? false : 0;
+          }
 
-          const scheduleAlarm = (at: number, persist = true) =>
-            Effect.gen(function* () {
-              if (cachedStorage.isInvalidated()) {
-                return;
-              }
-              if (persist) {
-                yield* storage.put("~alarm", at);
-              }
-              alarmSeq += 1;
-              const currentSeq = alarmSeq;
-
-              if (activeAlarmFiber !== undefined) {
-                const previous = activeAlarmFiber;
-                activeAlarmFiber = undefined;
-                yield* Effect.forkIn(Fiber.interrupt(previous), runtimeScope);
-              }
-
-              pendingAlarmOffers += 1;
-              let alarmFiring = false;
-              let alarmFinished = false;
-              yield* Queue.offer(backgroundQueue, {
-                effect: Effect.gen(function* () {
-                  const now = yield* Clock.currentTimeMillis;
-                  const delayMs = Math.max(0, at - now);
-
-                  if (delayMs > 0) {
-                    yield* Effect.sleep(Duration.millis(delayMs));
-                  }
-
-                  if (currentSeq !== alarmSeq || cachedStorage.isInvalidated()) {
-                    return;
-                  }
-
-                  yield* Effect.acquireUseRelease(
-                    Effect.sync(() => {
-                      activeCalls += 1;
-                    }),
-                    () =>
-                      gate.call(
-                        Effect.gen(function* () {
-                          if (currentSeq !== alarmSeq || cachedStorage.isInvalidated()) {
-                            return;
-                          }
-                          // Once firing starts, detach from activeAlarmFiber so scheduling a new
-                          // alarm only replaces a pending sleep and never interrupts in-flight work.
-                          alarmFiring = true;
-                          if (currentSeq === alarmSeq) {
-                            activeAlarmFiber = undefined;
-                          }
-                          yield* runDueCallbacks;
-                        }),
-                      ),
-                    () =>
-                      Effect.sync(() => {
-                        activeCalls = Math.max(0, activeCalls - 1);
-                      }),
-                  );
-                }).pipe(
-                  Effect.ensuring(
-                    Effect.sync(() => {
-                      alarmFinished = true;
-                      if (currentSeq === alarmSeq) {
-                        activeAlarmFiber = undefined;
-                      }
-                    }),
-                  ),
-                  Effect.catchCause((cause) =>
-                    Effect.logWarning(`Postgres object alarm failed for ${fullId}`, cause),
-                  ),
-                ),
-                onForked: (fiber) =>
-                  Effect.gen(function* () {
-                    pendingAlarmOffers = Math.max(0, pendingAlarmOffers - 1);
-                    if (alarmFiring || alarmFinished) {
-                      return;
-                    }
-                    if (currentSeq === alarmSeq && !cachedStorage.isInvalidated()) {
-                      activeAlarmFiber = fiber;
-                    } else {
-                      yield* Effect.forkIn(Fiber.interrupt(fiber), runtimeScope);
-                    }
-                  }),
-              }).pipe(
-                Effect.onError(() =>
-                  Effect.sync(() => {
-                    pendingAlarmOffers = Math.max(0, pendingAlarmOffers - 1);
-                  }),
-                ),
-              );
-            });
-
-          const callbacks = storageCallbacks(storage, {
-            get: storage.get<number>("~alarm").pipe(Effect.map((at) => at ?? null)),
-            set: (at) => scheduleAlarm(at),
-          });
-          callbacksRef.fire = callbacks.fire;
-
-          // A storage operation that failed may have left work without its alarm, and an alarm that
-          // failed is not delivered again. So the object looks at its callbacks once more, until it
-          // gets through them with no failure.
-          let storageFailures = 0;
-          let recovering = false;
-          const recover = Effect.suspend(() => {
-            const failuresBefore = storageFailures;
-
-            return gate
-              .call(runDueCallbacks)
-              .pipe(
-                Effect.andThen(
-                  Effect.suspend(() =>
-                    storageFailures === failuresBefore
-                      ? Effect.void
-                      : Effect.die(new Error("The storage failed again during the recovery")),
-                  ),
-                ),
-              );
-          }).pipe(
-            Effect.tapCause((cause) =>
-              Effect.logWarning(`Postgres object ${fullId} is not recovered yet`, cause),
-            ),
-            Effect.sandbox,
-            Effect.retry(RECOVERY_SCHEDULE),
-            Effect.orDie,
-            Effect.delay("1 second"),
-            Effect.ensuring(
-              Effect.sync(() => {
-                recovering = false;
-                activeCalls = Math.max(0, activeCalls - 1);
-              }),
-            ),
-          );
-          storageFailure.notify = Effect.suspend(() => {
-            storageFailures += 1;
-            if (recovering || cachedStorage.isInvalidated()) {
-              return Effect.void;
+          const existingKeys = yield* presentKeys(new Set(keys));
+          if (activeTx !== undefined) {
+            for (const key of keys) {
+              activeTx.staged.set(key, null);
             }
-            recovering = true;
-            activeCalls += 1;
+            return isSingle ? existingKeys.length > 0 : existingKeys.length;
+          }
 
-            return Effect.asVoid(Queue.offer(backgroundQueue, { effect: recover }));
+          if (existingKeys.length === 0 || isInvalidated()) {
+            return isSingle ? false : 0;
+          }
+
+          const batch = new Map<string, string | null>();
+          for (const key of existingKeys) {
+            batch.set(key, null);
+          }
+          yield* commitOverlay(batch);
+          if (isInvalidated()) {
+            return isSingle ? false : 0;
+          }
+
+          return isSingle ? existingKeys.length > 0 : existingKeys.length;
+        }),
+      );
+    }
+
+    /**
+     * The first `limit` rows of a log's range that this transaction did not delete, with the
+     * deleted ones before them. A transaction that empties a log asks for its first rows again
+     * and again: what it went through already is not read a second time.
+     */
+    const readLog = (log: string, options: ListOptions, limit: number | undefined) =>
+      Effect.gen(function* () {
+        const tx = activeTx;
+        const fromStart = readsFromStart(log, options);
+        let rows: ReadonlyArray<typeof StorageRowSchema.Type> = [];
+        let readThrough = fromStart ? tx?.goneThrough.get(log) : undefined;
+        let live = 0;
+        while (true) {
+          const after = options.reverse === true ? "end" : "startAfter";
+          const page = yield* loadLogRange(fullId, log, {
+            ...options,
+            ...(limit === undefined ? {} : { limit }),
+            ...(readThrough === undefined ? {} : { [after]: readThrough }),
           });
+          rows = rows.concat(page);
+          live += countLive(page, tx, fromStart && live === 0 ? log : null);
+          const last = page.at(-1);
+          if (limit === undefined || last === undefined || page.length < limit || live >= limit) {
+            return rows;
+          }
+          readThrough = last.key;
+        }
+      });
 
-          const state: ObjectStateShape = {
-            exclusive: (effect) => gate.exclusive(effect),
-            storage,
-            waitUntil: (effect) =>
-              Effect.suspend(() => {
-                activeCalls += 1;
-                return Queue.offer(backgroundQueue, {
-                  effect: effect.pipe(
-                    Effect.ensuring(
-                      Effect.sync(() => {
-                        activeCalls = Math.max(0, activeCalls - 1);
-                      }),
-                    ),
-                  ),
-                }).pipe(
-                  Effect.onError(() =>
-                    Effect.sync(() => {
-                      activeCalls = Math.max(0, activeCalls - 1);
-                    }),
-                  ),
-                  Effect.asVoid,
-                );
-              }),
+    const list = <T>(options: ListOptions = {}): Effect.Effect<Map<string, T>> =>
+      run(
+        Effect.gen(function* () {
+          yield* ensureLoaded;
+          const limit =
+            options.limit === undefined ? undefined : Math.max(0, Math.trunc(options.limit));
+          const staged = activeTx?.staged ?? new Map<string, string | null>();
+          const matched = new Map<string, string>();
+          const logs = disposed ? [] : logsIn(options).filter((log) => !isUnkeptInput(fullId, log));
+          for (const log of logs) {
+            for (const row of yield* readLog(log, options, limit)) {
+              matched.set(row.key, row.value);
+            }
+          }
+          for (const [key, value] of cache) {
+            if (!isLogKey(key) && !isUnkeptInput(fullId, key) && isInRange(key, options)) {
+              matched.set(key, value);
+            }
+          }
+          for (const [key, value] of staged) {
+            if (value === null) {
+              matched.delete(key);
+            } else if (isInRange(key, options)) {
+              matched.set(key, value);
+            }
+          }
+
+          const keys = [...matched.keys()]
+            .toSorted(options.reverse === true ? compareKeysDesc : compareKeysAsc)
+            .slice(0, limit);
+
+          return yield* callOnce<Map<string, T>>(
+            Effect.gen(function* () {
+              const result = new Map<string, unknown>();
+              for (const key of keys) {
+                const raw = matched.get(key);
+                if (raw !== undefined) {
+                  const decoded = yield* decodeJsonUnknown(raw);
+                  result.set(key, decoded);
+                }
+              }
+
+              return result;
+            }),
+          );
+        }),
+      );
+
+    const transaction = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+      gate.exclusive(
+        Effect.suspend(() => {
+          const parentTx = activeTx;
+          const overlay = new Map<string, string | null>(parentTx?.staged);
+          activeTx = {
+            goneThrough: new Map(),
+            parsedSnapshot: parentTx?.parsedSnapshot,
+            staged: overlay,
           };
 
-          const record = yield* impl.pipe(
-            Effect.provideService(ObjectState, state),
-            Effect.provideService(RuntimeContext, makeObjectRuntimeContext(fullId)),
-            Effect.provide(callbacks.callbacks),
-            Effect.provideService(Scope.Scope, runtimeScope),
+          return Effect.gen(function* () {
+            yield* ensureLoaded;
+            const result = yield* effect;
+
+            if (parentTx !== undefined) {
+              parentTx.staged.clear();
+              for (const [key, val] of overlay) {
+                parentTx.staged.set(key, val);
+              }
+              return result;
+            }
+
+            if (!isInvalidated() && overlay.size > 0) {
+              yield* commitOverlay(overlay);
+            }
+
+            return result;
+          }).pipe(
+            Effect.ensuring(
+              Effect.sync(() => {
+                activeTx = parentTx;
+              }),
+            ),
           );
+        }),
+      );
 
-          const pendingAlarm = yield* storage.get<number>("~alarm");
-          const pendingCallbacks = yield* storage.list<{ readonly due?: number } | null>({
-            prefix: "cb:",
-          });
-          let nextWakeAt: number | undefined = pendingAlarm;
-          for (const job of pendingCallbacks.values()) {
-            const jobDue = job !== null && isFiniteNumber(job.due) ? job.due : 0;
-            nextWakeAt = nextWakeAt === undefined ? jobDue : Math.min(nextWakeAt, jobDue);
+    const matchesWorkspace = (workspaceId: string): boolean =>
+      domainObjectBelongsToWorkspace(fullId, cache, workspaceId);
+
+    return {
+      cachedLength: () => cachedLength,
+      isDisposed,
+      isInvalidated,
+      markDisposed,
+      markInvalidated,
+      matchesWorkspace,
+      pruneCachedKey,
+      storage: {
+        delete: del,
+        get,
+        list,
+        put,
+        transaction,
+      },
+    };
+  };
+
+  const MAX_TRACKED_INVALIDATIONS = 1024;
+  const MAX_HYDRATION_RETRIES = 3;
+  const classes = new Map<string, ObjectImpl>();
+  const instances = new Map<string, RunningObjectInstance>();
+  const inFlight = new Map<
+    string,
+    Deferred.Deferred<RunningObjectInstance, ClusterObjectNotFoundError>
+  >();
+  let invalidationEpoch = 0;
+  let minTrackedEpoch = 0;
+  const workspaceInvalidationGen = new Map<string, number>();
+
+  const recordWorkspaceInvalidation = (workspaceId: string): void => {
+    invalidationEpoch += 1;
+    if (workspaceInvalidationGen.has(workspaceId)) {
+      workspaceInvalidationGen.delete(workspaceId);
+    } else if (workspaceInvalidationGen.size >= MAX_TRACKED_INVALIDATIONS) {
+      const oldest = workspaceInvalidationGen.entries().next().value;
+      if (oldest !== undefined) {
+        workspaceInvalidationGen.delete(oldest[0]);
+        minTrackedEpoch = Math.max(minTrackedEpoch, oldest[1]);
+      }
+    }
+    workspaceInvalidationGen.set(workspaceId, invalidationEpoch);
+  };
+
+  const wasInvalidatedSince = (
+    sinceEpoch: number,
+    matchesWorkspace: (workspaceId: string) => boolean,
+  ): boolean => {
+    if (invalidationEpoch === sinceEpoch) {
+      return false;
+    }
+    if (sinceEpoch < minTrackedEpoch) {
+      return true;
+    }
+    for (const [wsId, gen] of workspaceInvalidationGen) {
+      if (gen > sinceEpoch && matchesWorkspace(wsId)) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  // Single startup alarm discovery query across all declared classes (replaces 38 per-class LIKE scans).
+  const pendingAlarmsByClass = new Map<string, string[]>();
+  // Without this list, nothing would deliver what was pending: better not to start at all.
+  const allPendingAlarms = yield* loadAllPendingAlarmsQuery(undefined).pipe(Effect.orDie);
+  for (const row of allPendingAlarms) {
+    const parsed = parseObjectName(row.object);
+    if (parsed === undefined) continue;
+    const list = pendingAlarmsByClass.get(parsed.className);
+    if (list !== undefined) {
+      list.push(parsed.key);
+    } else {
+      pendingAlarmsByClass.set(parsed.className, [parsed.key]);
+    }
+  }
+
+  const invalidateWorkspace = (
+    workspaceId: string,
+    deletedObjects: ReadonlySet<string>,
+  ): Effect.Effect<void> =>
+    Effect.gen(function* () {
+      recordWorkspaceInvalidation(workspaceId);
+      const toDispose: RunningObjectInstance[] = [];
+      for (const [fullId, instance] of instances) {
+        if (deletedObjects.has(fullId) || instance.matchesWorkspace(workspaceId)) {
+          // Mark invalidated synchronously BEFORE awaiting gate.exclusive so any in-flight
+          // transaction refuses to flush pre-erasure state back to Postgres WITHOUT clearing
+          // cached reads mid-transaction; cache.clear() happens inside dispose() under gate.exclusive.
+          instance.markInvalidated();
+          instances.delete(fullId);
+          toDispose.push(instance);
+        }
+      }
+      if (toDispose.length > 0) {
+        yield* Effect.forEach(toDispose, (instance) => instance.dispose(), {
+          concurrency: "unbounded",
+          discard: true,
+        });
+      }
+    });
+
+  const pruneCachedDomainKeys = (rows: readonly DeletedDomainRow[]): void => {
+    for (const row of rows) {
+      instances.get(row.object)?.pruneCachedKey(row.key);
+    }
+  };
+
+  workspaceCacheInvalidators.add(invalidateWorkspace);
+  domainKeyPruners.add(pruneCachedDomainKeys);
+  yield* Scope.addFinalizer(
+    runtimeScope,
+    Effect.sync(() => {
+      workspaceCacheInvalidators.delete(invalidateWorkspace);
+      domainKeyPruners.delete(pruneCachedDomainKeys);
+    }),
+  );
+
+  /** Gives up the objects used longest ago until `room` more fit, by number and by size. */
+  const evictIdle = (room: number): Effect.Effect<void> =>
+    Effect.suspend(() => {
+      const evicted: RunningObjectInstance[] = [];
+      let length = cachedLengthOfAll;
+      for (const [candidateKey, candidate] of instances) {
+        if (instances.size + room <= MAX_CACHED_INSTANCES && length <= maxCachedLength) {
+          break;
+        }
+        if (!candidate.isActive()) {
+          candidate.markInvalidated();
+          instances.delete(candidateKey);
+          length -= candidate.cachedLength();
+          evicted.push(candidate);
+        }
+      }
+
+      return Effect.forEach(evicted, (item) => item.dispose(), {
+        concurrency: "unbounded",
+        discard: true,
+      });
+    });
+
+  const cacheInstance = (fullId: string, instance: RunningObjectInstance): Effect.Effect<void> =>
+    Effect.gen(function* () {
+      if (instances.has(fullId)) {
+        instances.delete(fullId);
+        instances.set(fullId, instance);
+        return;
+      }
+
+      yield* evictIdle(1);
+      instances.set(fullId, instance);
+    });
+
+  // Background tasks (alarms and waitUntil) are dispatched by a top-level fiber
+  // created outside any SQL transaction so they never inherit an ended SqlClient transaction.
+  const backgroundQueue = yield* Queue.unbounded<BackgroundTaskItem>();
+  yield* Effect.forever(
+    Effect.flatMap(Queue.take(backgroundQueue), (item) =>
+      Effect.gen(function* () {
+        const fiber = yield* Effect.forkIn(
+          item.effect.pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning("Postgres cluster background task failed", cause),
+            ),
+          ),
+          runtimeScope,
+        );
+        if (item.onForked !== undefined) {
+          yield* item.onForked(fiber);
+        }
+      }),
+    ),
+  ).pipe(Effect.forkIn(runtimeScope));
+
+  const startInstance = (
+    impl: ObjectImpl,
+    fullId: string,
+    gate: InputGateShape,
+    cachedStorage: CachedStorageHandle,
+    storageFailure: StorageFailureRef,
+  ): Effect.Effect<RunningObjectInstance> =>
+    Effect.gen(function* () {
+      const storage = cachedStorage.storage;
+      const callbacksRef: AlarmCallbackRef = { fire: Effect.void };
+      // The `cb:` rows alone say what is due, and `fire` sets the alarm for what they leave.
+      const runDueCallbacks = Effect.suspend(() =>
+        cachedStorage.isInvalidated()
+          ? Effect.void
+          : Effect.andThen(storage.delete("~alarm"), callbacksRef.fire),
+      );
+      let alarmSeq = 0;
+      let activeCalls = 0;
+      let pendingAlarmOffers = 0;
+      let activeAlarmFiber: Fiber.Fiber<void, never> | undefined;
+
+      const scheduleAlarm = (at: number, persist = true) =>
+        Effect.gen(function* () {
+          if (cachedStorage.isInvalidated()) {
+            return;
           }
-          if (nextWakeAt !== undefined && !cachedStorage.isInvalidated()) {
-            const shouldPersistAlarm = pendingAlarm === undefined || nextWakeAt < pendingAlarm;
-            yield* scheduleAlarm(nextWakeAt, shouldPersistAlarm);
+          if (persist) {
+            yield* storage.put("~alarm", at);
+          }
+          alarmSeq += 1;
+          const currentSeq = alarmSeq;
+
+          if (activeAlarmFiber !== undefined) {
+            const previous = activeAlarmFiber;
+            activeAlarmFiber = undefined;
+            yield* Effect.forkIn(Fiber.interrupt(previous), runtimeScope);
           }
 
-          const running: RunningObjectInstance = {
-            cachedLength: cachedStorage.cachedLength,
-            call: (method, args) =>
-              Effect.acquireUseRelease(
+          pendingAlarmOffers += 1;
+          let alarmFiring = false;
+          let alarmFinished = false;
+          yield* Queue.offer(backgroundQueue, {
+            effect: Effect.gen(function* () {
+              const now = yield* Clock.currentTimeMillis;
+              const delayMs = Math.max(0, at - now);
+
+              if (delayMs > 0) {
+                yield* Effect.sleep(Duration.millis(delayMs));
+              }
+
+              if (currentSeq !== alarmSeq || cachedStorage.isInvalidated()) {
+                return;
+              }
+
+              yield* Effect.acquireUseRelease(
                 Effect.sync(() => {
                   activeCalls += 1;
                 }),
                 () =>
                   gate.call(
-                    Effect.suspend(() => {
-                      const fn = record[method];
-
-                      if (!isCallableMethod(fn)) {
-                        return Effect.die(new Error(`${fullId} has no method "${method}"`));
+                    Effect.gen(function* () {
+                      if (currentSeq !== alarmSeq || cachedStorage.isInvalidated()) {
+                        return;
                       }
-
-                      return fn(...args);
+                      // Once firing starts, detach from activeAlarmFiber so scheduling a new
+                      // alarm only replaces a pending sleep and never interrupts in-flight work.
+                      alarmFiring = true;
+                      if (currentSeq === alarmSeq) {
+                        activeAlarmFiber = undefined;
+                      }
+                      yield* runDueCallbacks;
                     }),
                   ),
                 () =>
                   Effect.sync(() => {
                     activeCalls = Math.max(0, activeCalls - 1);
                   }),
-              ),
-            dispose: () =>
-              Effect.gen(function* () {
-                cachedStorage.markInvalidated();
-                alarmSeq += 1;
-                if (activeAlarmFiber !== undefined) {
-                  const previous = activeAlarmFiber;
-                  activeAlarmFiber = undefined;
-                  yield* Effect.forkIn(Fiber.interrupt(previous), runtimeScope);
-                }
-                yield* gate.exclusive(
-                  Effect.sync(() => {
-                    cachedStorage.markDisposed();
-                  }),
-                );
-              }),
-            isActive: () =>
-              activeCalls > 0 || activeAlarmFiber !== undefined || pendingAlarmOffers > 0,
-            isDisposed: cachedStorage.isDisposed,
-            isInvalidated: cachedStorage.isInvalidated,
-            markDisposed: cachedStorage.markDisposed,
-            markInvalidated: cachedStorage.markInvalidated,
-            matchesWorkspace: cachedStorage.matchesWorkspace,
-            pruneCachedKey: cachedStorage.pruneCachedKey,
-            release: () => {
-              activeCalls = Math.max(0, activeCalls - 1);
-            },
-            retain: () => {
-              activeCalls += 1;
-            },
-          };
-
-          return running;
-        });
-
-      const hydrateInstance = (
-        impl: ObjectImpl,
-        fullId: string,
-      ): Effect.Effect<{
-        readonly cachedStorage: CachedStorageHandle;
-        readonly running: RunningObjectInstance;
-      }> =>
-        Effect.gen(function* () {
-          const gate = yield* makeInputGate;
-          const failure: StorageFailureRef = { notify: Effect.void };
-          const cachedStorage = makeCachedObjectStorage(fullId, gate, failure);
-          const running = yield* startInstance(impl, fullId, gate, cachedStorage, failure).pipe(
-            // Nobody gets this instance, so none of its timers may work beside the next one.
-            Effect.onError(() => Effect.sync(cachedStorage.markDisposed)),
-          );
-
-          return { cachedStorage, running };
-        });
-
-      const createInstanceInner = (
-        classKey: string,
-        fullId: string,
-      ): Effect.Effect<RunningObjectInstance, ClusterObjectNotFoundError> =>
-        Effect.gen(function* () {
-          const impl = classes.get(classKey);
-
-          if (impl === undefined) {
-            return yield* new ClusterObjectNotFoundError({ classKey });
-          }
-
-          for (let attempt = 0; attempt < MAX_HYDRATION_RETRIES; attempt += 1) {
-            const startEpoch = invalidationEpoch;
-            const { cachedStorage, running } = yield* hydrateInstance(impl, fullId);
-
-            if (!wasInvalidatedSince(startEpoch, cachedStorage.matchesWorkspace)) {
-              // Hold an activeCalls reservation across cacheInstance's eviction yield so LRU
-              // cannot evict this handle before the caller runs; re-check invalidation afterward
-              // in case GDPR invalidation fired during the yield.
-              running.retain();
-              yield* cacheInstance(fullId, running).pipe(
-                Effect.onInterrupt(() => Effect.sync(() => running.release())),
               );
-              if (!running.isInvalidated()) {
-                return running;
-              }
-              running.release();
-            }
-
-            // Workspace was GDPR-invalidated while this instance was hydrating or caching: dispose
-            // stale state and re-hydrate cleanly rather than caching/returning pre-erasure rows.
-            yield* running.dispose();
-          }
-
-          // Final fallback after repeated concurrent invalidations: return fresh uncached instance.
-          const { running } = yield* hydrateInstance(impl, fullId);
-          running.retain();
-
-          return running;
-        });
-
-      // Returns an instance with a reserved `activeCalls` ref owned by the caller;
-      // callers MUST pair every successful acquisition with `instance.release()`.
-      const acquireInstance = (
-        classKey: string,
-        key: string,
-      ): Effect.Effect<RunningObjectInstance, ClusterObjectNotFoundError> =>
-        Effect.gen(function* () {
-          const fullId = `${classKey}/${key}`;
-
-          while (true) {
-            const existing = instances.get(fullId);
-
-            if (existing !== undefined) {
-              if (!existing.isInvalidated()) {
-                // Reserve activeCalls and refresh LRU recency synchronously before returning.
-                existing.retain();
-                instances.delete(fullId);
-                instances.set(fullId, existing);
-
-                return existing;
-              }
-              instances.delete(fullId);
-            }
-
-            // Deduplicate concurrent instantiations per fullId so two requests never spin up
-            // competing InputGate instances for the same aggregate/view.
-            const pending = inFlight.get(fullId);
-            if (pending !== undefined) {
-              const awaited = yield* Deferred.await(pending);
-              if (!awaited.isInvalidated()) {
-                awaited.retain();
-
-                return awaited;
-              }
-              continue;
-            }
-
-            const deferred = yield* Deferred.make<
-              RunningObjectInstance,
-              ClusterObjectNotFoundError
-            >();
-            inFlight.set(fullId, deferred);
-
-            return yield* createInstanceInner(classKey, fullId).pipe(
-              Effect.onExit((exit) => {
-                inFlight.delete(fullId);
-                return Deferred.done(deferred, exit);
-              }),
-            );
-          }
-        });
-
-      /** Loads objects so that they set their alarms. Those that can't be loaded are tried again. */
-      const rearm = (classKey: string, keys: readonly string[]): Effect.Effect<void> => {
-        let left = keys;
-        const loadLeft = Effect.gen(function* () {
-          const failed: string[] = [];
-          yield* Effect.forEach(
-            left,
-            (key) =>
-              Effect.acquireUseRelease(
-                acquireInstance(classKey, key),
-                () => Effect.void,
-                (instance) => Effect.sync(() => instance.release()),
-              ).pipe(
-                Effect.exit,
-                Effect.tap((exit) => {
-                  if (Exit.isSuccess(exit)) {
-                    return Effect.void;
+            }).pipe(
+              Effect.ensuring(
+                Effect.sync(() => {
+                  alarmFinished = true;
+                  if (currentSeq === alarmSeq) {
+                    activeAlarmFiber = undefined;
                   }
-                  failed.push(key);
-
-                  return Effect.logWarning(`Postgres object ${classKey}/${key} is not loaded yet`);
                 }),
               ),
-            { concurrency: 8, discard: true },
+              Effect.catchCause((cause) =>
+                Effect.logWarning(`Postgres object alarm failed for ${fullId}`, cause),
+              ),
+            ),
+            onForked: (fiber) =>
+              Effect.gen(function* () {
+                pendingAlarmOffers = Math.max(0, pendingAlarmOffers - 1);
+                if (alarmFiring || alarmFinished) {
+                  return;
+                }
+                if (currentSeq === alarmSeq && !cachedStorage.isInvalidated()) {
+                  activeAlarmFiber = fiber;
+                } else {
+                  yield* Effect.forkIn(Fiber.interrupt(fiber), runtimeScope);
+                }
+              }),
+          }).pipe(
+            Effect.onError(() =>
+              Effect.sync(() => {
+                pendingAlarmOffers = Math.max(0, pendingAlarmOffers - 1);
+              }),
+            ),
           );
-          left = failed;
-
-          return failed.length;
         });
 
-        return loadLeft.pipe(
-          Effect.repeat({ schedule: RECOVERY_SCHEDULE, until: (failed) => failed === 0 }),
-          Effect.asVoid,
-        );
-      };
+      const callbacks = storageCallbacks(storage, {
+        get: storage.get<number>("~alarm").pipe(Effect.map((at) => at ?? null)),
+        set: (at) => scheduleAlarm(at),
+      });
+      callbacksRef.fire = callbacks.fire;
 
-      const viewDeliveryBatcher = makeViewDeliveryBatcher<ClusterObjectNotFoundError>();
+      // A storage operation that failed may have left work without its alarm, and an alarm that
+      // failed is not delivered again. So the object looks at its callbacks once more, until it
+      // gets through them with no failure.
+      let storageFailures = 0;
+      let recovering = false;
+      const recover = Effect.suspend(() => {
+        const failuresBefore = storageFailures;
 
-      const makeNamespaceFor = (classKey: string): Namespace => ({
-        getByName: (key: string): Stub =>
-          new Proxy<Stub>(
-            {},
-            {
-              get: (_target, prop) => {
-                if (!isPropertyKeyString(prop)) {
-                  return undefined;
-                }
+        return gate
+          .call(runDueCallbacks)
+          .pipe(
+            Effect.andThen(
+              Effect.suspend(() =>
+                storageFailures === failuresBefore
+                  ? Effect.void
+                  : Effect.die(new Error("The storage failed again during the recovery")),
+              ),
+            ),
+          );
+      }).pipe(
+        Effect.tapCause((cause) =>
+          Effect.logWarning(`Postgres object ${fullId} is not recovered yet`, cause),
+        ),
+        Effect.sandbox,
+        Effect.retry(RECOVERY_SCHEDULE),
+        Effect.orDie,
+        Effect.delay("1 second"),
+        Effect.ensuring(
+          Effect.sync(() => {
+            recovering = false;
+            activeCalls = Math.max(0, activeCalls - 1);
+          }),
+        ),
+      );
+      storageFailure.notify = Effect.suspend(() => {
+        storageFailures += 1;
+        if (recovering || cachedStorage.isInvalidated()) {
+          return Effect.void;
+        }
+        recovering = true;
+        activeCalls += 1;
 
-                const call = (args: readonly unknown[]) =>
-                  Effect.acquireUseRelease(
-                    acquireInstance(classKey, key),
-                    (instance) => instance.call(prop, args),
-                    (instance) =>
-                      Effect.sync(() => instance.release()).pipe(Effect.andThen(evictIdle(0))),
-                  );
-
-                if (prop === "receive" && isViewClassName(classKey)) {
-                  const fullId = `${classKey}/${key}`;
-
-                  return (...args: readonly unknown[]) =>
-                    viewDeliveryBatcher.receive(fullId, args, call);
-                }
-
-                return (...args: readonly unknown[]) => call(args);
-              },
-            },
-          ),
+        return Effect.asVoid(Queue.offer(backgroundQueue, { effect: recover }));
       });
 
-      const host: DomainDurableObjects.Host = {
-        claimKey: DomainDurableObjects.runtimeClaim("Peal.PostgresCluster"),
-        declare: ({ modelName }, cls, impl) =>
-          Effect.gen(function* () {
-            const classKey = DomainDurableObjects.className(modelName, cls);
-            classes.set(classKey, impl);
-
-            // Re-arm only the exact alarms discovered during startup for this class.
-            const pendingKeys = pendingAlarmsByClass.get(classKey);
-            if (pendingKeys !== undefined && pendingKeys.length > 0) {
-              pendingAlarmsByClass.delete(classKey);
-              yield* Queue.offer(backgroundQueue, { effect: rearm(classKey, pendingKeys) });
-            }
-
-            return makeNamespaceFor(classKey);
+      const state: ObjectStateShape = {
+        exclusive: (effect) => gate.exclusive(effect),
+        storage,
+        waitUntil: (effect) =>
+          Effect.suspend(() => {
+            activeCalls += 1;
+            return Queue.offer(backgroundQueue, {
+              effect: effect.pipe(
+                Effect.ensuring(
+                  Effect.sync(() => {
+                    activeCalls = Math.max(0, activeCalls - 1);
+                  }),
+                ),
+              ),
+            }).pipe(
+              Effect.onError(() =>
+                Effect.sync(() => {
+                  activeCalls = Math.max(0, activeCalls - 1);
+                }),
+              ),
+              Effect.asVoid,
+            );
           }),
-        lookup: ({ modelName }, cls) =>
-          makeNamespaceFor(DomainDurableObjects.className(modelName, cls)),
       };
 
-      return DomainDurableObjects.makePlatform(host, { retention: false }).pipe(
-        Layer.provideMerge(SecureRandom.layerWebCrypto),
+      const record = yield* impl.pipe(
+        Effect.provideService(ObjectState, state),
+        Effect.provideService(RuntimeContext, makeObjectRuntimeContext(fullId)),
+        Effect.provide(callbacks.callbacks),
+        Effect.provideService(Scope.Scope, runtimeScope),
       );
-    }),
+
+      const pendingAlarm = yield* storage.get<number>("~alarm");
+      const pendingCallbacks = yield* storage.list<{ readonly due?: number } | null>({
+        prefix: "cb:",
+      });
+      let nextWakeAt: number | undefined = pendingAlarm;
+      for (const job of pendingCallbacks.values()) {
+        const jobDue = job !== null && isFiniteNumber(job.due) ? job.due : 0;
+        nextWakeAt = nextWakeAt === undefined ? jobDue : Math.min(nextWakeAt, jobDue);
+      }
+      if (nextWakeAt !== undefined && !cachedStorage.isInvalidated()) {
+        const shouldPersistAlarm = pendingAlarm === undefined || nextWakeAt < pendingAlarm;
+        yield* scheduleAlarm(nextWakeAt, shouldPersistAlarm);
+      }
+
+      const running: RunningObjectInstance = {
+        cachedLength: cachedStorage.cachedLength,
+        call: (method, args) =>
+          Effect.acquireUseRelease(
+            Effect.sync(() => {
+              activeCalls += 1;
+            }),
+            () =>
+              gate.call(
+                Effect.suspend(() => {
+                  const fn = record[method];
+
+                  if (!isCallableMethod(fn)) {
+                    return Effect.die(new Error(`${fullId} has no method "${method}"`));
+                  }
+
+                  return fn(...args);
+                }),
+              ),
+            () =>
+              Effect.sync(() => {
+                activeCalls = Math.max(0, activeCalls - 1);
+              }),
+          ),
+        dispose: () =>
+          Effect.gen(function* () {
+            cachedStorage.markInvalidated();
+            alarmSeq += 1;
+            if (activeAlarmFiber !== undefined) {
+              const previous = activeAlarmFiber;
+              activeAlarmFiber = undefined;
+              yield* Effect.forkIn(Fiber.interrupt(previous), runtimeScope);
+            }
+            yield* gate.exclusive(
+              Effect.sync(() => {
+                cachedStorage.markDisposed();
+              }),
+            );
+          }),
+        isActive: () => activeCalls > 0 || activeAlarmFiber !== undefined || pendingAlarmOffers > 0,
+        isDisposed: cachedStorage.isDisposed,
+        isInvalidated: cachedStorage.isInvalidated,
+        markDisposed: cachedStorage.markDisposed,
+        markInvalidated: cachedStorage.markInvalidated,
+        matchesWorkspace: cachedStorage.matchesWorkspace,
+        pruneCachedKey: cachedStorage.pruneCachedKey,
+        release: () => {
+          activeCalls = Math.max(0, activeCalls - 1);
+        },
+        retain: () => {
+          activeCalls += 1;
+        },
+      };
+
+      return running;
+    });
+
+  const hydrateInstance = (
+    impl: ObjectImpl,
+    fullId: string,
+  ): Effect.Effect<{
+    readonly cachedStorage: CachedStorageHandle;
+    readonly running: RunningObjectInstance;
+  }> =>
+    Effect.gen(function* () {
+      const gate = yield* makeInputGate;
+      const failure: StorageFailureRef = { notify: Effect.void };
+      const cachedStorage = makeCachedObjectStorage(fullId, gate, failure);
+      const running = yield* startInstance(impl, fullId, gate, cachedStorage, failure).pipe(
+        // Nobody gets this instance, so none of its timers may work beside the next one.
+        Effect.onError(() => Effect.sync(cachedStorage.markDisposed)),
+      );
+
+      return { cachedStorage, running };
+    });
+
+  const createInstanceInner = (
+    classKey: string,
+    fullId: string,
+  ): Effect.Effect<RunningObjectInstance, ClusterObjectNotFoundError> =>
+    Effect.gen(function* () {
+      const impl = classes.get(classKey);
+
+      if (impl === undefined) {
+        return yield* new ClusterObjectNotFoundError({ classKey });
+      }
+
+      for (let attempt = 0; attempt < MAX_HYDRATION_RETRIES; attempt += 1) {
+        const startEpoch = invalidationEpoch;
+        const { cachedStorage, running } = yield* hydrateInstance(impl, fullId);
+
+        if (!wasInvalidatedSince(startEpoch, cachedStorage.matchesWorkspace)) {
+          // Hold an activeCalls reservation across cacheInstance's eviction yield so LRU
+          // cannot evict this handle before the caller runs; re-check invalidation afterward
+          // in case GDPR invalidation fired during the yield.
+          running.retain();
+          yield* cacheInstance(fullId, running).pipe(
+            Effect.onInterrupt(() => Effect.sync(() => running.release())),
+          );
+          if (!running.isInvalidated()) {
+            return running;
+          }
+          running.release();
+        }
+
+        // Workspace was GDPR-invalidated while this instance was hydrating or caching: dispose
+        // stale state and re-hydrate cleanly rather than caching/returning pre-erasure rows.
+        yield* running.dispose();
+      }
+
+      // Final fallback after repeated concurrent invalidations: return fresh uncached instance.
+      const { running } = yield* hydrateInstance(impl, fullId);
+      running.retain();
+
+      return running;
+    });
+
+  // Returns an instance with a reserved `activeCalls` ref owned by the caller;
+  // callers MUST pair every successful acquisition with `instance.release()`.
+  const acquireInstance = (
+    classKey: string,
+    key: string,
+  ): Effect.Effect<RunningObjectInstance, ClusterObjectNotFoundError> =>
+    Effect.gen(function* () {
+      const fullId = `${classKey}/${key}`;
+
+      while (true) {
+        const existing = instances.get(fullId);
+
+        if (existing !== undefined) {
+          if (!existing.isInvalidated()) {
+            // Reserve activeCalls and refresh LRU recency synchronously before returning.
+            existing.retain();
+            instances.delete(fullId);
+            instances.set(fullId, existing);
+
+            return existing;
+          }
+          instances.delete(fullId);
+        }
+
+        // Deduplicate concurrent instantiations per fullId so two requests never spin up
+        // competing InputGate instances for the same aggregate/view.
+        const pending = inFlight.get(fullId);
+        if (pending !== undefined) {
+          const awaited = yield* Deferred.await(pending);
+          if (!awaited.isInvalidated()) {
+            awaited.retain();
+
+            return awaited;
+          }
+          continue;
+        }
+
+        const deferred = yield* Deferred.make<RunningObjectInstance, ClusterObjectNotFoundError>();
+        inFlight.set(fullId, deferred);
+
+        return yield* createInstanceInner(classKey, fullId).pipe(
+          Effect.onExit((exit) => {
+            inFlight.delete(fullId);
+            return Deferred.done(deferred, exit);
+          }),
+        );
+      }
+    });
+
+  /** Loads objects so that they set their alarms. Those that can't be loaded are tried again. */
+  const rearm = (classKey: string, keys: readonly string[]): Effect.Effect<void> => {
+    let left = keys;
+    const loadLeft = Effect.gen(function* () {
+      const failed: string[] = [];
+      yield* Effect.forEach(
+        left,
+        (key) =>
+          Effect.acquireUseRelease(
+            acquireInstance(classKey, key),
+            () => Effect.void,
+            (instance) => Effect.sync(() => instance.release()),
+          ).pipe(
+            Effect.exit,
+            Effect.tap((exit) => {
+              if (Exit.isSuccess(exit)) {
+                return Effect.void;
+              }
+              failed.push(key);
+
+              return Effect.logWarning(`Postgres object ${classKey}/${key} is not loaded yet`);
+            }),
+          ),
+        { concurrency: 8, discard: true },
+      );
+      left = failed;
+
+      return failed.length;
+    });
+
+    return loadLeft.pipe(
+      Effect.repeat({ schedule: RECOVERY_SCHEDULE, until: (failed) => failed === 0 }),
+      Effect.asVoid,
+    );
+  };
+
+  const viewDeliveryBatcher = makeViewDeliveryBatcher<ClusterObjectNotFoundError>();
+
+  const makeNamespaceFor = (classKey: string): Namespace => ({
+    getByName: (key: string): Stub =>
+      new Proxy<Stub>(
+        {},
+        {
+          get: (_target, prop) => {
+            if (!isPropertyKeyString(prop)) {
+              return undefined;
+            }
+
+            const call = (args: readonly unknown[]) =>
+              Effect.acquireUseRelease(
+                acquireInstance(classKey, key),
+                (instance) => instance.call(prop, args),
+                (instance) =>
+                  Effect.sync(() => instance.release()).pipe(Effect.andThen(evictIdle(0))),
+              );
+
+            if (prop === "receive" && isViewClassName(classKey)) {
+              const fullId = `${classKey}/${key}`;
+
+              return (...args: readonly unknown[]) =>
+                viewDeliveryBatcher.receive(fullId, args, call);
+            }
+
+            return (...args: readonly unknown[]) => call(args);
+          },
+        },
+      ),
+  });
+
+  const host: DomainDurableObjects.Host = {
+    claimKey: DomainDurableObjects.runtimeClaim("Peal.PostgresCluster"),
+    declare: ({ modelName }, cls, impl) =>
+      Effect.gen(function* () {
+        const classKey = DomainDurableObjects.className(modelName, cls);
+        classes.set(classKey, impl);
+
+        // Re-arm only the exact alarms discovered during startup for this class.
+        const pendingKeys = pendingAlarmsByClass.get(classKey);
+        if (pendingKeys !== undefined && pendingKeys.length > 0) {
+          pendingAlarmsByClass.delete(classKey);
+          yield* Queue.offer(backgroundQueue, { effect: rearm(classKey, pendingKeys) });
+        }
+
+        return makeNamespaceFor(classKey);
+      }),
+    lookup: ({ modelName }, cls) =>
+      makeNamespaceFor(DomainDurableObjects.className(modelName, cls)),
+  };
+
+  return host;
+});
+
+/**
+ * Single-node PostgreSQL 18 Effect Cluster platform for `@alchemy.run/domain`:
+ * - `PgClient.layer` shared across domain object storage, Effect Cluster sharding, and `OperationalStorePostgres`
+ * - Write-through cached, transaction-batched single-node `ObjectStorage` over `alchemy_domain_objects`
+ *   (1-query cold hydration, 0-SQL hot reads/lists, single-statement batched upserts/deletes on commit)
+ * - `{ retention: false }` so Postgres row timestamps (`at`) replace per-write KV `aged:*` scans
+ * - Partial alarm index (`alchemy_domain_objects_alarms`) with single-query startup recovery and fiber cleanup
+ * - `SingleRunner.layer({ runnerStorage: "memory", shardingConfig: { shardsPerGroup: 1 } })` + `ClusterWorkflowEngine.layer`
+ *   retaining SQL-backed `MessageStorage` while avoiding 300-shard Postgres advisory lock polling.
+ */
+export const PostgresDomainPlatformLayer: Layer.Layer<
+  Platform | WorkflowEngine.WorkflowEngine | SecureRandom.SecureRandom,
+  never,
+  SqlClient
+> = Layer.mergeAll(
+  Layer.unwrap(
+    Effect.map(makePostgresDomainHost, (host) =>
+      DomainDurableObjects.makePlatform(host, { retention: false }).pipe(
+        Layer.provideMerge(SecureRandom.layerWebCrypto),
+      ),
+    ),
   ),
   Layer.effect(
     WorkflowEngine.WorkflowEngine,

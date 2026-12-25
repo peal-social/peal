@@ -65,7 +65,9 @@ export interface ViewDeliveryBatcher<E> {
  * folds all queued deliveries in a single storage transaction and snapshot write.
  *
  * Guarantees preserved:
- * - Exact arrival order across coalesced deliveries, capped batches, and revision deliveries.
+ * - Arrival order across coalesced deliveries, capped overflow batches, and revision deliveries
+ *   during normal execution (if a queued leader is interrupted before its batch runs or during
+ *   fallback replay, its non-cancelled joiners re-submit at the tail of the lane).
  * - Revisions are never merged with regular deliveries; they seal any open batch and run alone
  *   on the same FIFO lane semaphore.
  * - Failure isolation: if a coalesced multi-caller batch fails or returns a reported defect
@@ -123,6 +125,7 @@ export const makeViewDeliveryBatcher = <E>(
     args: readonly [string, readonly unknown[]],
     deliveries: readonly unknown[],
     call: (args: readonly unknown[]) => Effect.Effect<unknown, E>,
+    retry: () => Effect.Effect<unknown, E>,
   ): Effect.Effect<unknown, E> =>
     Effect.acquireUseRelease(
       Effect.sync(() => {
@@ -198,7 +201,6 @@ export const makeViewDeliveryBatcher = <E>(
                   continue;
                 }
                 const singleExit = yield* Effect.exit(call(entry.args));
-                Deferred.doneUnsafe(entry.done, Exit.succeed({ _tag: "Result", exit: singleExit }));
                 if (Exit.hasInterrupts(singleExit)) {
                   Deferred.doneUnsafe(
                     selfEntry.done,
@@ -207,12 +209,13 @@ export const makeViewDeliveryBatcher = <E>(
 
                   return;
                 }
+                Deferred.doneUnsafe(entry.done, Exit.succeed({ _tag: "Result", exit: singleExit }));
               }
             }),
           )
           .pipe(
             Effect.andThen(Deferred.await(selfEntry.done)),
-            Effect.flatMap((outcome) => (outcome._tag === "Retry" ? call(args) : outcome.exit)),
+            Effect.flatMap((outcome) => (outcome._tag === "Retry" ? retry() : outcome.exit)),
           ),
       ({ batch, lane }) =>
         Effect.sync(() => {
@@ -273,7 +276,7 @@ export const makeViewDeliveryBatcher = <E>(
           );
         }
 
-        return runAsLeader(fullId, key, args, deliveries, call);
+        return runAsLeader(fullId, key, args, deliveries, call, submit);
       });
 
     return submit();

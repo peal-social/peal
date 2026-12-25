@@ -11,6 +11,7 @@ import {
 } from "@peal/domain";
 import { PostId, PostTargetId, SocialAccountId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import { TimeZone } from "@peal/shared/TimeZone";
+import { ObjectState } from "alchemy/Workers/ObjectHost";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -56,6 +57,7 @@ import {
   DOMAIN_DELIVERY_RETENTION_MS,
   DOMAIN_RECEIPT_RETENTION_MS,
   DOMAIN_REWRITE_RETENTION_MS,
+  makePostgresDomainHost,
   MaxCachedLength,
   prunePostgresDomainRetentionOnce,
 } from "../src/runtime/PostgresClusterRuntime.ts";
@@ -1603,6 +1605,118 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
             // Without coalescing, 10 SchedulePost deliveries perform 10 snapshot writes.
             expect(snapshotWrites).toBeLessThan(10);
           }).pipe(Effect.provide(ctx));
+        }),
+      ),
+    );
+  });
+
+  it("D11: reuses parsed snapshot inside a transaction and invalidates across put, delete, and rollback", async () => {
+    class RollbackTxError extends Schema.TaggedError<
+      RollbackTxError,
+      { readonly brand: unique symbol }
+    >()("RollbackTxError", { reason: Schema.String }) {}
+
+    const rows: DomainRowStore = new Map();
+    const fake = makeDomainSqlLayer(rows);
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const host = yield* makePostgresDomainHost.pipe(Effect.provide(fake.layer));
+          const ns = yield* host.declare(
+            { id: {}, legacyData: false, modelName: "TestModel", sagas: [] },
+            "SnapshotView",
+            Effect.gen(function* () {
+              const { storage } = yield* ObjectState;
+
+              return {
+                verify: () =>
+                  Effect.gen(function* () {
+                    yield* storage.put("snapshot", { v: 1 });
+
+                    // Outside a transaction, reads never share a cached object across callers.
+                    const outsideA = yield* storage.get<{ readonly v: number }>("snapshot");
+                    const outsideB = yield* storage.get<{ readonly v: number }>("snapshot");
+                    expect(outsideA).toEqual({ v: 1 });
+                    expect(outsideB).toEqual({ v: 1 });
+                    expect(outsideA).not.toBe(outsideB);
+
+                    // Inside a transaction: reuse when unchanged, invalidate on put, nested rollback, and delete.
+                    yield* storage.transaction(
+                      Effect.gen(function* () {
+                        const first = yield* storage.get<{ readonly v: number }>("snapshot");
+                        const second = yield* storage.get<{ readonly v: number }>("snapshot");
+                        expect(first).toEqual({ v: 1 });
+                        expect(second).toBe(first);
+
+                        yield* storage.put("snapshot", { v: 2 });
+                        const afterPut1 = yield* storage.get<{ readonly v: number }>("snapshot");
+                        const afterPut2 = yield* storage.get<{ readonly v: number }>("snapshot");
+                        expect(afterPut1).toEqual({ v: 2 });
+                        expect(afterPut1).not.toBe(first);
+                        expect(afterPut2).toBe(afterPut1);
+
+                        const nestedRollback = yield* Effect.exit(
+                          storage.transaction(
+                            Effect.gen(function* () {
+                              yield* storage.put("snapshot", { v: 99 });
+                              const nestedRead = yield* storage.get<{ readonly v: number }>(
+                                "snapshot",
+                              );
+                              expect(nestedRead).toEqual({ v: 99 });
+
+                              return yield* new RollbackTxError({ reason: "nested" });
+                            }),
+                          ),
+                        );
+                        expect(Exit.isFailure(nestedRollback)).toBe(true);
+
+                        const afterNestedRollback = yield* storage.get<{ readonly v: number }>(
+                          "snapshot",
+                        );
+                        expect(afterNestedRollback).toEqual({ v: 2 });
+                        expect(afterNestedRollback).toBe(afterPut1);
+
+                        yield* storage.delete("snapshot");
+                        const afterDelete = yield* storage.get<{ readonly v: number }>("snapshot");
+                        expect(afterDelete).toBeUndefined();
+                      }),
+                    );
+
+                    const afterCommitDelete = yield* storage.get("snapshot");
+                    expect(afterCommitDelete).toBeUndefined();
+
+                    // Outer transaction rollback must leave committed snapshot intact and clear tx cache.
+                    yield* storage.put("snapshot", { v: 10 });
+                    const outerRollback = yield* Effect.exit(
+                      storage.transaction(
+                        Effect.gen(function* () {
+                          const loaded = yield* storage.get<{ readonly v: number }>("snapshot");
+                          expect(loaded).toEqual({ v: 10 });
+                          yield* storage.put("snapshot", { v: 77 });
+                          const stagedRead = yield* storage.get("snapshot");
+                          expect(stagedRead).toEqual({ v: 77 });
+
+                          return yield* new RollbackTxError({ reason: "outer" });
+                        }),
+                      ),
+                    );
+                    expect(Exit.isFailure(outerRollback)).toBe(true);
+                    const afterOuterRollback = yield* storage.get("snapshot");
+                    expect(afterOuterRollback).toEqual({ v: 10 });
+
+                    return "ok";
+                  }),
+              };
+            }),
+          );
+
+          const verify = ns.getByName("ws_snap")["verify"];
+          expect(verify).toBeDefined();
+          if (verify !== undefined) {
+            const outcome = yield* verify();
+            expect(outcome).toBe("ok");
+          }
         }),
       ),
     );

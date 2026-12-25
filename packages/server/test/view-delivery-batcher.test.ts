@@ -367,6 +367,92 @@ describe("ViewDeliveryBatcher", () => {
     }),
   );
 
+  it.live("retries innocent joiners when the leader is interrupted during fallback replay", () =>
+    Effect.gen(function* () {
+      const batcher = makeViewDeliveryBatcher<TestCallError>();
+      const firstEntered = Deferred.makeUnsafe<void>();
+      const releaseFirst = Deferred.makeUnsafe<void>();
+      const joinerReplayEntered = Deferred.makeUnsafe<void>();
+      const blockJoinerReplay = Deferred.makeUnsafe<void>();
+      const applied: string[] = [];
+      let joinerAttempts = 0;
+
+      const call = (args: readonly unknown[]) =>
+        Effect.gen(function* () {
+          const ids = deliveriesOf(args).map((delivery) => delivery.id);
+          if (ids.length === 1 && ids[0] === "d0") {
+            yield* Deferred.succeed(firstEntered, undefined);
+            yield* Deferred.await(releaseFirst);
+            applied.push("d0");
+
+            return undefined;
+          }
+          // Force the coalesced batch into per-entry fallback replay.
+          if (ids.length > 1) {
+            return { [DefectTag]: "batch-failure-forces-replay" };
+          }
+          if (ids[0] === "joiner1") {
+            joinerAttempts += 1;
+            if (joinerAttempts === 1) {
+              // First attempt runs on the leader fiber; hold until leader is interrupted.
+              yield* Deferred.succeed(joinerReplayEntered, undefined);
+              yield* Deferred.await(blockJoinerReplay);
+            }
+          }
+          applied.push(...ids);
+
+          return undefined;
+        });
+
+      const first = yield* Effect.forkChild(
+        batcher.receive(
+          "Peal.WorkspacePostsView/ws_replay_int",
+          ["ws_replay_int", [{ id: "d0" }]],
+          call,
+        ),
+      );
+      yield* Deferred.await(firstEntered);
+
+      const leader = yield* Effect.forkChild(
+        batcher.receive(
+          "Peal.WorkspacePostsView/ws_replay_int",
+          ["ws_replay_int", [{ id: "leader" }]],
+          call,
+        ),
+      );
+      const joiner1 = yield* Effect.forkChild(
+        batcher.receive(
+          "Peal.WorkspacePostsView/ws_replay_int",
+          ["ws_replay_int", [{ id: "joiner1" }]],
+          call,
+        ),
+      );
+      const joiner2 = yield* Effect.forkChild(
+        batcher.receive(
+          "Peal.WorkspacePostsView/ws_replay_int",
+          ["ws_replay_int", [{ id: "joiner2" }]],
+          call,
+        ),
+      );
+
+      yield* Effect.yieldNow;
+      yield* Deferred.succeed(releaseFirst, undefined);
+      yield* Fiber.join(first);
+
+      // Interrupt the leader right while it is replaying `joiner1`.
+      yield* Deferred.await(joinerReplayEntered);
+      yield* Fiber.interrupt(leader);
+
+      // Both innocent joiners must wake with Retry, re-submit cleanly, and succeed.
+      const j1Exit = yield* Fiber.await(joiner1);
+      const j2Exit = yield* Fiber.await(joiner2);
+      expect(Exit.isSuccess(j1Exit)).toBe(true);
+      expect(Exit.isSuccess(j2Exit)).toBe(true);
+      expect(applied).toEqual(["d0", "leader", "joiner1", "joiner2"]);
+      expect(batcher.activeLaneCount()).toBe(0);
+    }),
+  );
+
   it.live("does not serialize deliveries targeting different views", () =>
     Effect.gen(function* () {
       const batcher = makeViewDeliveryBatcher<TestCallError>();
