@@ -80,6 +80,7 @@ import type { CommittedDomainShape } from "../runtime/CommittedDomain.ts";
 import { CommittedDomain } from "../runtime/CommittedDomain.ts";
 import { compositeKey } from "../shared/CompositeKey.ts";
 import { scheduleMediaDeletion } from "../workers/JobIds.ts";
+import { forgetSocialAccountPollingState } from "../workers/SocialAccountPollingCadence.ts";
 import { revokeTikTokAdsTokenIfUnused } from "./oauth/tiktokAdsToken.ts";
 import {
   revokeGoogleOAuthToken,
@@ -801,6 +802,7 @@ const syncCommandCore = (input: {
           }
 
           const { workspaceId } = state;
+          forgetSocialAccountPollingState(vault, workspaceId, socialAccountId);
           const mark = {
             // The login only repeats what the domain says, so a resend may finish what failed here.
             allowSameVersion: true,

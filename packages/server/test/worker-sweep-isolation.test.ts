@@ -116,9 +116,25 @@ it.effect(
             const key = `${hostname} ${kind}`;
             seenAt.set(key, [...(seenAt.get(key) ?? []), elapsedSeconds]);
 
-            return hostname === "graph.facebook.com"
-              ? jsonReply({ data: [] })
-              : jsonReply({ feed: [] });
+            if (hostname === "graph.facebook.com") {
+              return jsonReply({ data: [] });
+            }
+
+            // Include a recent post so the active account is polled again at 30 minutes.
+            return Clock.currentTimeMillis.pipe(
+              Effect.map((nowMs) =>
+                jsonReply({
+                  feed: [
+                    {
+                      post: {
+                        indexedAt: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
+                        uri: "at://did:plc:customer/app.bsky.feed.post/active1",
+                      },
+                    },
+                  ],
+                }),
+              ),
+            );
           },
         });
 
