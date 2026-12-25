@@ -103,6 +103,12 @@ const COMPOSE_TRIGGER_FILES: ReadonlySet<string> = new Set([
   "docker-compose.yaml",
 ]);
 
+const BROWSER_TEAR_E2E_FILES: ReadonlySet<string> = new Set([
+  "packages/e2e/package.json",
+  "packages/e2e/test/app-browser.system.ts",
+  "packages/e2e/test/replay-masking.browser.ts",
+]);
+
 export const LIVE_POSTGRES_TEST_FILES = [
   "packages/e2e/test/postgres-persistence.test.ts",
   "packages/server/test/emptied-logs.test.ts",
@@ -472,18 +478,40 @@ const addTearSteps = (
   skippedReasons: string[],
   fullSweep: boolean,
   affectedSet: ReadonlySet<string>,
+  uniqueFiles: readonly string[],
+  baseRef: string,
   options: VerifyPlanOptions
 ): void => {
   if (hasAnyPackage(fullSweep, affectedSet, ["server", "domain"])) {
+    const tearCmd = fullSweep
+      ? ["bun", "run", "test:tear"]
+      : [
+          "bun",
+          "packages/utils/src/run-tear.ts",
+          "--base",
+          baseRef,
+          ...(options.files === undefined
+            ? []
+            : ["--files", uniqueFiles.join(",")]),
+        ];
+
     steps.push({
-      cmd: ["bun", "run", "test:tear"],
+      cmd: tearCmd,
       id: "tear",
-      label: "test:tear (concurrent Effect worker models)",
+      label: fullSweep
+        ? "test:tear (concurrent Effect worker models)"
+        : "test:tear (scoped concurrent Effect worker models)",
       phase: 2,
     });
   }
 
-  if (hasAnyPackage(fullSweep, affectedSet, ["app", "ui", "e2e"])) {
+  const browserTouched =
+    fullSweep ||
+    affectedSet.has("app") ||
+    affectedSet.has("ui") ||
+    uniqueFiles.some((file) => BROWSER_TEAR_E2E_FILES.has(file));
+
+  if (browserTouched) {
     addBrowserTearStep(steps, skippedReasons, options);
   }
 };
@@ -647,7 +675,15 @@ export const computeVerifyPlan = (
     });
   }
 
-  addTearSteps(steps, skippedReasons, fullSweep, affectedSet, options);
+  addTearSteps(
+    steps,
+    skippedReasons,
+    fullSweep,
+    affectedSet,
+    uniqueFiles,
+    baseRef,
+    options
+  );
 
   if (options.skipMutate !== true && (fullSweep || uniqueFiles.length > 0)) {
     steps.push({

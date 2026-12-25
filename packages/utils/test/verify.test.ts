@@ -123,15 +123,35 @@ describe("bun run verify planner (packages/utils/src/verify.ts)", () => {
     expect(ids).toContain("fallow-audit");
     expect(ids).toContain("unit");
     expect(ids).toContain("tear");
-    expect(ids).toContain("tear-browser");
-    expect(plan.steps.find((step) => step.id === "tear-browser")?.phase).toBe(
-      3
+    expect(ids).not.toContain("tear-browser");
+    expect(plan.steps.find((step) => step.id === "tear")?.cmd).toContain(
+      "packages/utils/src/run-tear.ts"
     );
     expect(ids).toContain("fern");
     expect(ids).toContain("mutate");
     expect(plan.steps.find((step) => step.id === "mutate")?.phase).toBe(3);
     expect(ids).not.toContain("prove");
     expect(ids).not.toContain("site");
+  });
+
+  it("schedules browser Tear only for app, domain/ui, or direct browser E2E edits", () => {
+    for (const file of [
+      "packages/app/src/App.ts",
+      "packages/domain/src/index.ts",
+      "packages/e2e/test/app-browser.system.ts",
+    ]) {
+      const plan = computeVerifyPlan(sampleGraph, {
+        baseRef: "origin/main",
+        browserAvailable: true,
+        dockerAvailable: true,
+        files: [file],
+      });
+
+      const browserStep = plan.steps.find((step) => step.id === "tear-browser");
+
+      expect(browserStep, `expected tear-browser for ${file}`).toBeDefined();
+      expect(browserStep?.phase).toBe(3);
+    }
   });
 
   it("routes UI edits to browser Tear model tests and site checks without running Z3 or server worker Tear", () => {
@@ -206,7 +226,10 @@ describe("bun run verify planner (packages/utils/src/verify.ts)", () => {
       baseRef: "origin/main",
       browserAvailable: false,
       dockerAvailable: false,
-      files: ["packages/server/src/db/OperationalStore.ts"],
+      files: [
+        "packages/server/src/db/OperationalStore.ts",
+        "packages/e2e/test/app-browser.system.ts",
+      ],
       postgresUrl: "postgres://peal:peal@127.0.0.1:5432/peal",
     });
 
@@ -224,7 +247,10 @@ describe("bun run verify planner (packages/utils/src/verify.ts)", () => {
       baseRef: "origin/main",
       browserAvailable: true,
       dockerAvailable: true,
-      files: ["packages/server/src/db/OperationalStore.ts"],
+      files: [
+        "packages/server/src/db/OperationalStore.ts",
+        "packages/e2e/test/app-browser.system.ts",
+      ],
       postgresUrl: "",
     });
 
