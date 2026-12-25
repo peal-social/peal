@@ -481,45 +481,22 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
       readonly EncryptedOAuthTokenRecord[],
       HttpServerResponse.HttpServerResponse
     > =>
-      Effect.gen(function* () {
-        const workspaceIds = yield* store.listDistinctTokenWorkspaces.pipe(
-          Effect.tapError((err) =>
-            Effect.logWarning(
-              `Failed listing token workspaces for ${input.provider} ${input.action}: ${err.reason}`,
-            ),
+      store.listMetaComplianceTokens(input.provider, input.userId).pipe(
+        Effect.tapError((err) =>
+          Effect.logWarning(
+            `Failed listing compliance tokens for ${input.provider} ${input.action}: ${err.reason}`,
           ),
-          Effect.mapError(() =>
+        ),
+        Effect.mapBoth({
+          onFailure: () =>
             HttpServerResponse.jsonUnsafe(
-              { error: "Unable to list token workspaces for compliance revocation" },
+              { error: "Unable to list compliance tokens for compliance revocation" },
               { status: 503 },
             ),
-          ),
-        );
-
-        const matched: EncryptedOAuthTokenRecord[] = [];
-        for (const workspaceId of workspaceIds) {
-          const tokens = yield* store.listWorkspaceTokens(workspaceId).pipe(
-            Effect.tapError((err) =>
-              Effect.logWarning(
-                `Failed listing tokens for workspace ${workspaceId} during ${input.provider} ${input.action}: ${err.reason}`,
-              ),
-            ),
-            Effect.mapError(() =>
-              HttpServerResponse.jsonUnsafe(
-                { error: "Unable to list workspace tokens for compliance revocation" },
-                { status: 503 },
-              ),
-            ),
-          );
-          for (const token of tokens) {
-            if (tokenMatchesMetaUser(input.provider, token, input.userId)) {
-              matched.push(token);
-            }
-          }
-        }
-
-        return matched;
-      });
+          onSuccess: (tokens) =>
+            tokens.filter((token) => tokenMatchesMetaUser(input.provider, token, input.userId)),
+        }),
+      );
 
     const matchDeauthorizedAuditEvent = (
       event: AuditEventRecord,

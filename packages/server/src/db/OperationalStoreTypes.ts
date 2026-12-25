@@ -529,6 +529,15 @@ export interface OperationalStoreShape {
   readonly listExpiringTokens: (
     withinMs: number,
   ) => Effect.Effect<readonly EncryptedOAuthTokenRecord[], OperationalStoreError>;
+  /**
+   * Finds connected Meta (Facebook, Instagram, Meta Ads) or Threads tokens for a compliance
+   * callback by `provider_user_id`, with the legacy Threads fallback on `external_account_id`
+   * when `provider_user_id` is unset.
+   */
+  readonly listMetaComplianceTokens: (
+    provider: "facebook" | "threads",
+    userId: string,
+  ) => Effect.Effect<readonly EncryptedOAuthTokenRecord[], OperationalStoreError>;
   readonly listWorkspaceTokens: (
     workspaceId: string,
     accountKind?: "social" | "ad",

@@ -1471,6 +1471,38 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           );
         }),
 
+      listMetaComplianceTokens: (provider, userId) => {
+        const trimmedUserId = userId.trim();
+        if (trimmedUserId.length === 0) {
+          return Effect.succeed([]);
+        }
+
+        return Ref.get(stateRef).pipe(
+          Effect.map((state) =>
+            Array.from(state.tokens.values()).filter((token) => {
+              const providerUserId = token.providerUserId?.trim() ?? "";
+
+              if (provider === "threads") {
+                if (token.accountKind !== "social" || token.platform !== "threads") {
+                  return false;
+                }
+
+                return providerUserId.length > 0
+                  ? providerUserId === trimmedUserId
+                  : token.externalAccountId === trimmedUserId;
+              }
+
+              const isMetaAccount =
+                (token.accountKind === "social" &&
+                  (token.platform === "facebook" || token.platform === "instagram")) ||
+                (token.accountKind === "ad" && token.platform === "meta");
+
+              return isMetaAccount && providerUserId.length > 0 && providerUserId === trimmedUserId;
+            }),
+          ),
+        );
+      },
+
       listMembershipsForUser: (userId) =>
         Ref.get(stateRef).pipe(
           Effect.map((state) =>

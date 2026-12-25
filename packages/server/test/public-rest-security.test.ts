@@ -1054,7 +1054,7 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
       signMetaSignedRequest({ issued_at: 1_797_000_200, user_id: "meta_uid_fail_999" }, metaSecret),
     );
 
-    let failMode: "none" | "list_workspaces" | "list_tokens" | "delete_token" = "list_workspaces";
+    let failMode: "none" | "list_tokens" | "delete_token" = "list_tokens";
 
     const { baseOpStore, dispose, handler, wsA } = await Effect.runPromise(
       makeHarness({
@@ -1065,17 +1065,12 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
             failMode === "delete_token"
               ? Effect.fail(new OperationalStoreError({ reason: "simulated delete outage" }))
               : inner.deleteEncryptedToken(workspaceId, accountRefId),
-          listDistinctTokenWorkspaces: Effect.suspend(() =>
-            failMode === "list_workspaces"
-              ? Effect.fail(
-                  new OperationalStoreError({ reason: "simulated list workspaces outage" }),
-                )
-              : inner.listDistinctTokenWorkspaces,
-          ),
-          listWorkspaceTokens: (workspaceId, accountKind, serverScope) =>
+          listMetaComplianceTokens: (provider, userId) =>
             failMode === "list_tokens"
-              ? Effect.fail(new OperationalStoreError({ reason: "simulated list tokens outage" }))
-              : inner.listWorkspaceTokens(workspaceId, accountKind, serverScope),
+              ? Effect.fail(
+                  new OperationalStoreError({ reason: "simulated list compliance tokens outage" }),
+                )
+              : inner.listMetaComplianceTokens(provider, userId),
         }),
       }),
     );
@@ -1093,7 +1088,7 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
         ),
       );
 
-      for (const mode of ["list_workspaces", "list_tokens", "delete_token"] as const) {
+      for (const mode of ["list_tokens", "delete_token"] as const) {
         failMode = mode;
         const delRes = await handler(
           new Request("https://api.peal.example/api/data-deletion/facebook", {
@@ -1107,16 +1102,18 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
         expect(delText).not.toContain("confirmation_code");
       }
 
-      // Deauthorize callback also returns 503 when deletion fails
-      failMode = "delete_token";
-      const deauthFail = await handler(
-        new Request("https://api.peal.example/api/data-deletion/facebook/deauthorize", {
-          body: JSON.stringify({ signed_request: signedRequest }),
-          headers: { "content-type": "application/json" },
-          method: "POST",
-        }),
-      );
-      expect(deauthFail.status).toBe(503);
+      // Deauthorize callback also returns 503 when listing or deletion fails
+      for (const mode of ["list_tokens", "delete_token"] as const) {
+        failMode = mode;
+        const deauthFail = await handler(
+          new Request("https://api.peal.example/api/data-deletion/facebook/deauthorize", {
+            body: JSON.stringify({ signed_request: signedRequest }),
+            headers: { "content-type": "application/json" },
+            method: "POST",
+          }),
+        );
+        expect(deauthFail.status).toBe(503);
+      }
 
       // Once storage recovers, Meta retry succeeds with 200 + confirmation_code and deletes the token
       failMode = "none";

@@ -1336,6 +1336,38 @@ export const OperationalStorePostgres: Layer.Layer<
         `,
     });
 
+    const listFacebookComplianceTokensQuery = SqlSchema.findAll({
+      Request: Schema.String,
+      Result: EncryptedTokenRowSchema,
+      execute: (userId) =>
+        sql`
+          SELECT * FROM peal_oauth_tokens
+          WHERE provider_user_id = ${userId}
+            AND (
+              (account_kind = 'social' AND platform IN ('facebook', 'instagram'))
+              OR (account_kind = 'ad' AND platform = 'meta')
+            )
+        `,
+    });
+
+    const listThreadsComplianceTokensQuery = SqlSchema.findAll({
+      Request: Schema.String,
+      Result: EncryptedTokenRowSchema,
+      execute: (userId) =>
+        sql`
+          SELECT * FROM peal_oauth_tokens
+          WHERE provider_user_id = ${userId}
+            AND account_kind = 'social'
+            AND platform = 'threads'
+          UNION
+          SELECT * FROM peal_oauth_tokens
+          WHERE account_kind = 'social'
+            AND platform = 'threads'
+            AND (provider_user_id IS NULL OR btrim(provider_user_id) = '')
+            AND external_account_id = ${userId}
+        `,
+    });
+
     const listWorkspaceTokensQuery = SqlSchema.findAll({
       Request: Schema.Struct({
         accountKind: Schema.optional(Schema.Literals(["ad", "social"])),
@@ -2728,6 +2760,25 @@ export const OperationalStorePostgres: Layer.Layer<
 
           return rows.map(mapTokenRow);
         }).pipe(Effect.mapError(mapSqlError)),
+
+      listMetaComplianceTokens: (provider, userId) => {
+        const trimmedUserId = userId.trim();
+        if (trimmedUserId.length === 0) {
+          return Effect.succeed([]);
+        }
+
+        const query =
+          provider === "threads"
+            ? listThreadsComplianceTokensQuery(trimmedUserId)
+            : listFacebookComplianceTokensQuery(trimmedUserId);
+
+        return query.pipe(
+          Effect.mapBoth({
+            onFailure: mapSqlError,
+            onSuccess: (rows) => rows.map(mapTokenRow),
+          }),
+        );
+      },
 
       listMembershipsForUser: (userId) =>
         listMembershipsForUserQuery(userId).pipe(
