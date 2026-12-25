@@ -39,6 +39,7 @@ import { SqlClient } from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import { WorkflowEngine } from "effect/workflow";
+import { releasePostgresAdvisoryLock } from "../shared/AdvisoryLock.ts";
 import { shortenAdChangeLists } from "./AdChangeLists.ts";
 import {
   domainObjectBelongsToWorkspace,
@@ -61,6 +62,8 @@ const MAX_DATABASE_MESSAGE_BYTES = 64 * 1024 * 1024;
 const SQL_BATCH_CHUNK_SIZE = 1000;
 const ALARMS_INDEX_NAME = "alchemy_domain_objects_alarms";
 const CALLBACKS_INDEX_NAME = "alchemy_domain_objects_callbacks";
+const RETENTION_INDEX_NAME = "alchemy_domain_objects_retention";
+const VIEW_ENTRY_OBJECTS = String.raw`^Peal\.\w+View(V\d+)?/`;
 const DOMAIN_RETENTION_BATCH_SIZE = 1000;
 const DOMAIN_RETENTION_MAX_BATCHES_PER_KIND = 50;
 /** How long work the database refused waits before it is tried again: 1 second, doubling to a minute. */
@@ -107,6 +110,12 @@ const AlarmRowSchema = Schema.Struct({ object: Schema.String });
 const DeletedDomainRowSchema = Schema.Struct({ key: Schema.String, object: Schema.String });
 const StorageRowSchema = Schema.Struct({ key: Schema.String, value: Schema.String });
 const IndexReadyRowSchema = Schema.Struct({ ready: Schema.Boolean });
+const AdvisoryLockRowSchema = Schema.Struct({ locked: Schema.Boolean });
+const RetentionIndexStateRowSchema = Schema.Struct({
+  building: Schema.Boolean,
+  present: Schema.Boolean,
+  valid: Schema.Boolean,
+});
 const WorkspaceAnalyticsIdRowSchema = Schema.Struct({ workspace_id: Schema.String });
 const JsonUnknownSchema = Schema.fromJsonString(Schema.Unknown);
 const encodeJsonUnknown = Schema.encodeEffect(JsonUnknownSchema);
@@ -278,28 +287,209 @@ type DomainRetentionMode =
   | "unkept_input"
   | "view_entry";
 
-interface DomainRetentionKind {
+type DomainRetentionPrefix =
+  | "receipt:"
+  | "decided:"
+  | "seen:"
+  | "scheduled:"
+  | "rw:"
+  | "revised:"
+  | "entry:"
+  | "in:"
+  | "rev:";
+
+type DomainRetentionWindow = "receipts" | "deliveries" | "cancelled" | "rewrites" | "immediate";
+
+interface DomainRetentionSpec {
   readonly bucket: "receipts" | "deliveries" | "cancelled" | "rewrites" | "viewEntries";
   readonly mode: DomainRetentionMode;
-  readonly prefix: string;
+  readonly prefix: DomainRetentionPrefix;
+  readonly window: DomainRetentionWindow;
+}
+
+interface DomainRetentionKind extends DomainRetentionSpec {
   readonly windowMs: number;
 }
 
+const DOMAIN_RETENTION_SPECS: readonly DomainRetentionSpec[] = [
+  { bucket: "receipts", mode: "plain", prefix: "receipt:", window: "receipts" },
+  { bucket: "receipts", mode: "plain", prefix: "decided:", window: "receipts" },
+  { bucket: "deliveries", mode: "plain", prefix: "seen:", window: "deliveries" },
+  {
+    bucket: "cancelled",
+    mode: "cancelled_scheduled",
+    prefix: "scheduled:",
+    window: "cancelled",
+  },
+  { bucket: "rewrites", mode: "completed_rewrite", prefix: "rw:", window: "rewrites" },
+  { bucket: "rewrites", mode: "settled_revision", prefix: "revised:", window: "rewrites" },
+  // Views emit no events any more (see `Peal`'s views). Each one of these was a copy of a whole
+  // view, and nothing reads them.
+  { bucket: "viewEntries", mode: "view_entry", prefix: "entry:", window: "immediate" },
+  // Earlier versions logged every event these views took in. Nothing reads that log any more.
+  { bucket: "viewEntries", mode: "unkept_input", prefix: "in:", window: "immediate" },
+  { bucket: "viewEntries", mode: "unkept_input", prefix: "rev:", window: "immediate" },
+];
+
+const retentionModeGuardSql = (
+  mode: DomainRetentionMode,
+  objectCol: string,
+  valueCol: string,
+): string | undefined =>
+  Match.value(mode).pipe(
+    Match.when("cancelled_scheduled", () => `${valueCol} = '${CANCELLED_SCHEDULED_VALUE}'`),
+    Match.when("view_entry", () => `${objectCol} ~ '${VIEW_ENTRY_OBJECTS}'`),
+    Match.when("unkept_input", () => `${objectCol} ~ '${UNLOGGED_VIEW_OBJECTS}'`),
+    Match.when("plain", () => undefined),
+    Match.when("completed_rewrite", () => undefined),
+    Match.when("settled_revision", () => undefined),
+    Match.exhaustive,
+  );
+
+const retentionIndexBranchSql = (spec: {
+  readonly mode: DomainRetentionMode;
+  readonly prefix: DomainRetentionPrefix;
+}): string => {
+  const range = `key >= '${spec.prefix}' AND key < '${endOfPrefix(spec.prefix)}'`;
+  const guard = retentionModeGuardSql(spec.mode, "object", "value");
+
+  return guard === undefined ? `(${range})` : `(${range} AND ${guard})`;
+};
+
+const RETENTION_INDEX_PREDICATE_SQL =
+  DOMAIN_RETENTION_SPECS.map(retentionIndexBranchSql).join(" OR ");
+
+/**
+ * Explicit C-collation prefix bounds paired with `split_part(key, ':', 1)` so PostgreSQL proves
+ * implication against `alchemy_domain_objects_retention` even under generic prepared plans and
+ * seeks only the target prefix's `at` slice.
+ */
+const retentionQueryPredicateSql = (
+  spec: {
+    readonly mode: DomainRetentionMode;
+    readonly prefix: DomainRetentionPrefix;
+  },
+  qualifier = "",
+): string => {
+  const keyCol = `${qualifier}key`;
+  const objectCol = `${qualifier}object`;
+  const valueCol = `${qualifier}value`;
+  const prefixName = spec.prefix.slice(0, -1);
+  const parts = [
+    `split_part(${keyCol}, ':', 1) = '${prefixName}'`,
+    `${keyCol} >= '${spec.prefix}'`,
+    `${keyCol} < '${endOfPrefix(spec.prefix)}'`,
+  ];
+  const guard = retentionModeGuardSql(spec.mode, objectCol, valueCol);
+  if (guard !== undefined) {
+    parts.push(guard);
+  }
+
+  return parts.join(" AND ");
+};
+
+/**
+ * Ensures the partial retention index (`alchemy_domain_objects_retention`) exists and is valid
+ * using `CREATE INDEX CONCURRENTLY` so concurrent writes on `alchemy_domain_objects` are never
+ * blocked. Serializes builds across concurrently booting instances with a session
+ * `pg_try_advisory_lock` on a reserved connection; if a previous concurrent build was interrupted
+ * and left an invalid index behind, drops and rebuilds it concurrently.
+ *
+ * `PostgresDomainPlatformLayer` forks this into the runtime scope so server startup and health
+ * checks return immediately even when a long-running snapshot (such as `pg_dump`) is open.
+ */
+export const ensurePostgresDomainRetentionIndex = (
+  sql: SqlClient,
+): Effect.Effect<void, SqlError.SqlError | Schema.SchemaError> =>
+  Effect.gen(function* () {
+    const checkRetentionIndexQuery = SqlSchema.findOneOption({
+      Request: Schema.Void,
+      Result: RetentionIndexStateRowSchema,
+      execute: () => sql`
+        SELECT
+          (c.oid IS NOT NULL) AS present,
+          COALESCE(i.indisvalid, false) AS valid,
+          EXISTS (
+            SELECT 1
+            FROM pg_stat_progress_create_index AS p
+            WHERE p.index_relid = c.oid
+          ) AS building
+        FROM (SELECT to_regclass(${RETENTION_INDEX_NAME}) AS oid) AS c
+        LEFT JOIN pg_index AS i ON i.indexrelid = c.oid
+      `,
+    });
+
+    const isReadyOrBuilding = (
+      state: Option.Option<typeof RetentionIndexStateRowSchema.Type>,
+    ): boolean =>
+      Option.isSome(state) && state.value.present && (state.value.valid || state.value.building);
+
+    const initialState = yield* checkRetentionIndexQuery(undefined);
+    if (isReadyOrBuilding(initialState)) {
+      return;
+    }
+
+    const tryAdvisoryLock = SqlSchema.findOneOption({
+      Request: Schema.Void,
+      Result: AdvisoryLockRowSchema,
+      execute: () =>
+        sql`SELECT pg_try_advisory_lock(hashtextextended(${RETENTION_INDEX_NAME}, 0)) AS locked`,
+    });
+
+    yield* Effect.scoped(
+      Effect.gen(function* () {
+        const conn = yield* sql.reserve;
+        const onConn = <A, E>(query: Effect.Effect<A, E>) =>
+          query.pipe(Effect.provideService(sql.transactionService, [conn, 0]));
+
+        yield* Effect.acquireUseRelease(
+          onConn(tryAdvisoryLock(undefined)).pipe(
+            Effect.map((row) => Option.isSome(row) && row.value.locked),
+          ),
+          (locked) =>
+            Effect.gen(function* () {
+              if (!locked) {
+                yield* Effect.logDebug(
+                  "Skipping domain retention index build because another instance holds the advisory lock",
+                );
+                return;
+              }
+
+              const lockedState = yield* onConn(checkRetentionIndexQuery(undefined));
+              if (isReadyOrBuilding(lockedState)) {
+                return;
+              }
+
+              if (
+                Option.isSome(lockedState) &&
+                lockedState.value.present &&
+                !lockedState.value.valid
+              ) {
+                yield* onConn(
+                  sql`DROP INDEX CONCURRENTLY IF EXISTS ${sql.literal(RETENTION_INDEX_NAME)}`,
+                );
+              }
+
+              yield* onConn(sql`
+                CREATE INDEX CONCURRENTLY IF NOT EXISTS ${sql.literal(RETENTION_INDEX_NAME)}
+                ON alchemy_domain_objects (split_part(key, ':', 1), at)
+                WHERE ${sql.literal(RETENTION_INDEX_PREDICATE_SQL)}
+              `);
+            }),
+          (locked) =>
+            locked ? releasePostgresAdvisoryLock(sql, onConn, RETENTION_INDEX_NAME) : Effect.void,
+        );
+      }),
+    );
+  });
+
 const backfillMissingDomainTimestamps = (sql: SqlClient, now: number, kind: DomainRetentionKind) =>
-  kind.mode === "cancelled_scheduled"
-    ? sql`
-        UPDATE alchemy_domain_objects
-        SET at = ${now}
-        WHERE at IS NULL
-          AND starts_with(key, ${kind.prefix})
-          AND value = ${CANCELLED_SCHEDULED_VALUE}
-      `
-    : sql`
-        UPDATE alchemy_domain_objects
-        SET at = ${now}
-        WHERE at IS NULL
-          AND starts_with(key, ${kind.prefix})
-      `;
+  sql`
+    UPDATE alchemy_domain_objects
+    SET at = ${now}
+    WHERE at IS NULL
+      AND ${sql.literal(retentionQueryPredicateSql(kind))}
+  `;
 
 const notifyPrunedDomainRows = (rows: readonly DeletedDomainRow[]): void => {
   if (rows.length === 0) {
@@ -315,7 +505,7 @@ const sweepDomainRetentionKind = (
   deleteBatchQuery: (req: {
     readonly cutoff: number;
     readonly mode: DomainRetentionMode;
-    readonly prefix: string;
+    readonly prefix: DomainRetentionPrefix;
   }) => Effect.Effect<readonly DeletedDomainRow[], SqlError.SqlError | Schema.SchemaError>,
   now: number,
   kind: DomainRetentionKind,
@@ -403,7 +593,17 @@ export const prunePostgresDomainRetentionOnce = (
           "unkept_input",
           "view_entry",
         ]),
-        prefix: Schema.String,
+        prefix: Schema.Literals([
+          "receipt:",
+          "decided:",
+          "seen:",
+          "scheduled:",
+          "rw:",
+          "revised:",
+          "entry:",
+          "in:",
+          "rev:",
+        ]),
       }),
       Result: DeletedDomainRowSchema,
       execute: (req) => {
@@ -413,8 +613,7 @@ export const prunePostgresDomainRetentionOnce = (
             WHERE (object, key) IN (
               SELECT object, key FROM alchemy_domain_objects
               WHERE at < ${req.cutoff}
-                AND starts_with(key, ${req.prefix})
-                AND value = ${CANCELLED_SCHEDULED_VALUE}
+                AND ${sql.literal(retentionQueryPredicateSql(req))}
               LIMIT ${DOMAIN_RETENTION_BATCH_SIZE}
             )
               AND at < ${req.cutoff}
@@ -429,7 +628,7 @@ export const prunePostgresDomainRetentionOnce = (
             WHERE (object, key) IN (
               SELECT o.object, o.key FROM alchemy_domain_objects AS o
               WHERE o.at < ${req.cutoff}
-                AND starts_with(o.key, ${req.prefix})
+                AND ${sql.literal(retentionQueryPredicateSql(req, "o."))}
                 AND o.value LIKE '%"done":true%'
                 AND NOT EXISTS (
                   SELECT 1 FROM alchemy_domain_objects AS j
@@ -448,7 +647,7 @@ export const prunePostgresDomainRetentionOnce = (
             WHERE (object, key) IN (
               SELECT o.object, o.key FROM alchemy_domain_objects AS o
               WHERE o.at < ${req.cutoff}
-                AND starts_with(o.key, ${req.prefix})
+                AND ${sql.literal(retentionQueryPredicateSql(req, "o."))}
                 AND NOT EXISTS (
                   SELECT 1 FROM alchemy_domain_objects AS w
                   WHERE w.object = o.object
@@ -461,22 +660,12 @@ export const prunePostgresDomainRetentionOnce = (
           `;
         }
 
-        const ofView = Match.value(req.mode).pipe(
-          Match.when(
-            "unkept_input",
-            () => sql`AND object ~ ${sql.literal(`'${UNLOGGED_VIEW_OBJECTS}'`)}`,
-          ),
-          Match.when("view_entry", () => sql`AND object ~ '^Peal\\.\\w+View(V\\d+)?/'`),
-          Match.orElse(() => sql``),
-        );
-
         return sql`
           DELETE FROM alchemy_domain_objects
           WHERE (object, key) IN (
             SELECT object, key FROM alchemy_domain_objects
             WHERE at < ${req.cutoff}
-              AND starts_with(key, ${req.prefix})
-              ${ofView}
+              AND ${sql.literal(retentionQueryPredicateSql(req))}
             LIMIT ${DOMAIN_RETENTION_BATCH_SIZE}
           )
             AND at < ${req.cutoff}
@@ -485,25 +674,18 @@ export const prunePostgresDomainRetentionOnce = (
       },
     });
 
-    const kinds: readonly DomainRetentionKind[] = [
-      { bucket: "receipts", mode: "plain", prefix: "receipt:", windowMs: receiptsMs },
-      { bucket: "receipts", mode: "plain", prefix: "decided:", windowMs: receiptsMs },
-      { bucket: "deliveries", mode: "plain", prefix: "seen:", windowMs: deliveriesMs },
-      {
-        bucket: "cancelled",
-        mode: "cancelled_scheduled",
-        prefix: "scheduled:",
-        windowMs: cancelledMs,
-      },
-      { bucket: "rewrites", mode: "completed_rewrite", prefix: "rw:", windowMs: rewritesMs },
-      { bucket: "rewrites", mode: "settled_revision", prefix: "revised:", windowMs: rewritesMs },
-      // Views emit no events any more (see `Peal`'s views). Each one of these was a copy of a whole
-      // view, and nothing reads them.
-      { bucket: "viewEntries", mode: "view_entry", prefix: "entry:", windowMs: 0 },
-      // Earlier versions logged every event these views took in. Nothing reads that log any more.
-      { bucket: "viewEntries", mode: "unkept_input", prefix: "in:", windowMs: 0 },
-      { bucket: "viewEntries", mode: "unkept_input", prefix: "rev:", windowMs: 0 },
-    ];
+    const windowMsByKind: Record<DomainRetentionWindow, number> = {
+      cancelled: cancelledMs,
+      deliveries: deliveriesMs,
+      immediate: 0,
+      receipts: receiptsMs,
+      rewrites: rewritesMs,
+    };
+
+    const kinds: readonly DomainRetentionKind[] = DOMAIN_RETENTION_SPECS.map((spec) => ({
+      ...spec,
+      windowMs: windowMsByKind[spec.window],
+    }));
 
     const counts = { cancelled: 0, deliveries: 0, receipts: 0, rewrites: 0, viewEntries: 0 };
     for (const kind of kinds) {
@@ -575,6 +757,13 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
           WHERE key >= 'cb:' AND key < 'cb;'
         `.pipe(Effect.ignore);
       }
+
+      yield* ensurePostgresDomainRetentionIndex(sql).pipe(
+        Effect.catch((error) =>
+          Effect.logWarning("Could not ensure the domain retention index", error),
+        ),
+        Effect.forkIn(runtimeScope),
+      );
 
       const loadAllPendingAlarmsQuery = SqlSchema.findAll({
         Request: Schema.Void,

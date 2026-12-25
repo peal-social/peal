@@ -56,6 +56,7 @@ import {
   DOMAIN_DELIVERY_RETENTION_MS,
   DOMAIN_RECEIPT_RETENTION_MS,
   DOMAIN_REWRITE_RETENTION_MS,
+  ensurePostgresDomainRetentionIndex,
   MaxCachedLength,
   prunePostgresDomainRetentionOnce,
 } from "../src/runtime/PostgresClusterRuntime.ts";
@@ -174,6 +175,7 @@ const makeDomainSqlLayer = (
         upper.startsWith("ROLLBACK") ||
         upper.startsWith("CREATE TABLE") ||
         upper.startsWith("CREATE INDEX") ||
+        upper.startsWith("DROP INDEX") ||
         upper.startsWith("ALTER TABLE") ||
         upper.includes("PG_ADVISORY_XACT_LOCK")
       ) {
@@ -182,6 +184,10 @@ const makeDomainSqlLayer = (
 
       if (upper.includes("AS MIGRATED")) {
         return [{ migrated: true }];
+      }
+
+      if (upper.includes("PG_STAT_PROGRESS_CREATE_INDEX") && upper.includes("AS BUILDING")) {
+        return [{ building: false, present: true, valid: true }];
       }
 
       if (upper.includes("TO_REGCLASS(") && upper.includes("AS READY")) {
@@ -240,16 +246,27 @@ const makeDomainSqlLayer = (
 
       if (upper.startsWith("UPDATE ALCHEMY_DOMAIN_OBJECTS SET AT =")) {
         const now = readParamNumber(params, 0);
-        const prefix = readParamString(params, 1);
-        const cancelledOnly = upper.includes("AND VALUE =");
-        const expectedValue = cancelledOnly ? readParamString(params, 2) : null;
+        const rangeMatch = /(?:o\.)?key >= '([^']+)' AND (?:o\.)?key < '([^']+)'/u.exec(normalized);
+        const rangeStart = rangeMatch?.[1];
+        const rangeEnd = rangeMatch?.[2];
+        const valueMatch = /(?:o\.)?value = '([^']+)'/u.exec(normalized);
+        const expectedValue = valueMatch?.[1] ?? null;
+        const ofObjects = /AND (?:o\.)?object ~ '([^']+)'/u.exec(normalized)?.[1];
+        const objectPattern = ofObjects === undefined ? undefined : new RegExp(ofObjects, "u");
 
-        for (const kv of rows.values()) {
+        for (const [objectName, kv] of rows) {
+          if (objectPattern !== undefined && !objectPattern.test(objectName)) {
+            continue;
+          }
           for (const [key, row] of kv) {
+            const matchesRange =
+              rangeStart !== undefined && rangeEnd !== undefined
+                ? key >= rangeStart && key < rangeEnd
+                : false;
             if (
               row.at === null &&
-              key.startsWith(prefix) &&
-              (!cancelledOnly || row.value === expectedValue)
+              matchesRange &&
+              (expectedValue === null || row.value === expectedValue)
             ) {
               row.at = now;
             }
@@ -264,30 +281,36 @@ const makeDomainSqlLayer = (
         upper.includes("RETURNING OBJECT, KEY")
       ) {
         const cutoff = readParamNumber(params, 0) ?? 0;
-        const prefix = readParamString(params, 1);
-        const cancelledOnly = upper.includes("AND VALUE =");
+        const limit = readParamNumber(params, 1) ?? 1000;
+        const rangeMatch = /(?:o\.)?key >= '([^']+)' AND (?:o\.)?key < '([^']+)'/u.exec(normalized);
+        const rangeStart = rangeMatch?.[1];
+        const rangeEnd = rangeMatch?.[2];
+        const valueMatch = /(?:o\.)?value = '([^']+)'/u.exec(normalized);
+        const expectedValue = valueMatch?.[1] ?? null;
         const completedRewriteOnly = upper.includes('"DONE":TRUE');
         const settledRevisionOnly = upper.includes("'REV-WAIT:'");
-        const expectedValue = cancelledOnly ? readParamString(params, 2) : null;
-        const limitParamIndex = cancelledOnly ? 3 : 2;
-        const limit = readParamNumber(params, limitParamIndex) ?? 1000;
         const deleted: Array<{ readonly key: string; readonly object: string }> = [];
 
-        const ofObjects = /AND object ~ '([^']+)'/u.exec(normalized)?.[1];
+        const ofObjects = /AND (?:o\.)?object ~ '([^']+)'/u.exec(normalized)?.[1];
+        const objectPattern = ofObjects === undefined ? undefined : new RegExp(ofObjects, "u");
 
         for (const [objectName, kv] of rows) {
-          if (ofObjects !== undefined && !new RegExp(ofObjects, "u").test(objectName)) {
+          if (objectPattern !== undefined && !objectPattern.test(objectName)) {
             continue;
           }
           for (const [key, row] of Array.from(kv.entries())) {
             if (deleted.length >= limit) {
               break;
             }
+            const matchesRange =
+              rangeStart !== undefined && rangeEnd !== undefined
+                ? key >= rangeStart && key < rangeEnd
+                : false;
             const matchesGuard =
-              (!cancelledOnly || row.value === expectedValue) &&
+              (expectedValue === null || row.value === expectedValue) &&
               (!completedRewriteOnly || (row.value.includes('"done":true') && !kv.has("rw-job"))) &&
               (!settledRevisionOnly || !kv.has(`rev-wait:${key.slice(8)}`));
-            if (row.at !== null && row.at < cutoff && key.startsWith(prefix) && matchesGuard) {
+            if (row.at !== null && row.at < cutoff && matchesRange && matchesGuard) {
               kv.delete(key);
               deleted.push({ key, object: objectName });
             }
@@ -1071,6 +1094,151 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
         expect(viewObj.has("revised:root_busy|src_busy")).toBe(true);
         // NULL-timestamp row was stamped with `now` rather than deleted prematurely.
         expect(postObj.get("receipt:cmd_null_at")?.at).toBe(now);
+      }),
+  );
+
+  it.effect(
+    "D7b: prunePostgresDomainRetentionOnce enforces exact < cutoff boundaries and ignores adjacent keys outside C-collation prefix ranges",
+    () =>
+      Effect.gen(function* () {
+        const rows: DomainRowStore = new Map();
+        const now = yield* Clock.currentTimeMillis;
+        const postObj = ensureObjectRows(rows, "Peal.PostAggregate/post_bounds");
+        const receiptCutoff = now - DOMAIN_RECEIPT_RETENTION_MS;
+
+        // Exact boundary checks: < cutoff deleted, === cutoff and > cutoff preserved
+        postObj.set("receipt:just_expired", { at: receiptCutoff - 1, value: '{"ok":true}' });
+        postObj.set("receipt:exact_boundary", { at: receiptCutoff, value: '{"ok":true}' });
+        postObj.set("receipt:just_fresh", { at: receiptCutoff + 1, value: '{"ok":true}' });
+        // Adjacent keys outside ['receipt:', 'receipt;')
+        postObj.set("receipt", { at: 1, value: '{"keep":true}' });
+        postObj.set("receipt;after_colon", { at: 1, value: '{"keep":true}' });
+        postObj.set("snapshot", { at: 1, value: '{"keep":true}' });
+        postObj.set("state", { at: 1, value: '{"keep":true}' });
+
+        const sqlFake = makeDomainSqlLayer(rows);
+        const summary = yield* Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+
+          return yield* prunePostgresDomainRetentionOnce(sql);
+        }).pipe(Effect.provide(sqlFake.layer));
+
+        expect(summary.receiptsPruned).toBe(1);
+        expect(summary.totalPruned).toBe(1);
+        expect(postObj.has("receipt:just_expired")).toBe(false);
+        expect(postObj.has("receipt:exact_boundary")).toBe(true);
+        expect(postObj.has("receipt:just_fresh")).toBe(true);
+        expect(postObj.has("receipt")).toBe(true);
+        expect(postObj.has("receipt;after_colon")).toBe(true);
+        expect(postObj.has("snapshot")).toBe(true);
+        expect(postObj.has("state")).toBe(true);
+      }),
+  );
+
+  it.effect(
+    "D7c: ensurePostgresDomainRetentionIndex uses an advisory lock + concurrent DDL and repairs interrupted invalid indexes without interfering with active builds",
+    () =>
+      Effect.gen(function* () {
+        const runWithState = (
+          state: {
+            readonly building: boolean;
+            readonly present: boolean;
+            readonly valid: boolean;
+          },
+          locked = true,
+        ) =>
+          Effect.gen(function* () {
+            const statements: string[] = [];
+            const fakeConnection: Connection = {
+              execute: (sqlText) =>
+                Effect.sync(() => {
+                  const normalized = sqlText.replace(/\s+/gu, " ").trim();
+                  statements.push(normalized);
+                  const upper = normalized.toUpperCase();
+                  if (upper.includes("PG_STAT_PROGRESS_CREATE_INDEX")) {
+                    return [state];
+                  }
+                  if (upper.includes("PG_TRY_ADVISORY_LOCK")) {
+                    return [{ locked }];
+                  }
+
+                  return [];
+                }),
+              executeRaw: () => Effect.succeed([]),
+              executeStream: () => Stream.empty,
+              executeUnprepared: () => Effect.succeed([]),
+              executeValues: () => Effect.succeed([]),
+              executeValuesUnprepared: () => Effect.succeed([]),
+            };
+
+            const layer = Layer.effect(
+              SqlClient.SqlClient,
+              SqlClient.make({
+                acquirer: Effect.succeed(fakeConnection),
+                compiler: PgClient.makeCompiler(),
+                driver: "pg",
+                spanAttributes: [],
+              }),
+            ).pipe(Layer.provide(Reactivity.layer));
+
+            yield* Effect.flatMap(SqlClient.SqlClient, (sql) =>
+              ensurePostgresDomainRetentionIndex(sql),
+            ).pipe(Effect.provide(layer));
+
+            return statements;
+          });
+
+        const validStatements = yield* runWithState({
+          building: false,
+          present: true,
+          valid: true,
+        });
+        expect(validStatements).toHaveLength(1);
+
+        const buildingStatements = yield* runWithState({
+          building: true,
+          present: true,
+          valid: false,
+        });
+        expect(buildingStatements).toHaveLength(1);
+
+        const contendedStatements = yield* runWithState(
+          {
+            building: false,
+            present: false,
+            valid: false,
+          },
+          false,
+        );
+        expect(contendedStatements).toHaveLength(2);
+        expect(contendedStatements[1]).toContain("pg_try_advisory_lock");
+
+        const missingStatements = yield* runWithState({
+          building: false,
+          present: false,
+          valid: false,
+        });
+        expect(missingStatements).toHaveLength(5);
+        expect(missingStatements[1]).toContain("pg_try_advisory_lock");
+        expect(missingStatements[3]).toContain(
+          "CREATE INDEX CONCURRENTLY IF NOT EXISTS alchemy_domain_objects_retention",
+        );
+        expect(missingStatements[4]).toContain("pg_advisory_unlock");
+
+        const invalidStatements = yield* runWithState({
+          building: false,
+          present: true,
+          valid: false,
+        });
+        expect(invalidStatements).toHaveLength(6);
+        expect(invalidStatements[1]).toContain("pg_try_advisory_lock");
+        expect(invalidStatements[3]).toContain(
+          "DROP INDEX CONCURRENTLY IF EXISTS alchemy_domain_objects_retention",
+        );
+        expect(invalidStatements[4]).toContain(
+          "CREATE INDEX CONCURRENTLY IF NOT EXISTS alchemy_domain_objects_retention",
+        );
+        expect(invalidStatements[5]).toContain("pg_advisory_unlock");
       }),
   );
 
