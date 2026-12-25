@@ -5,7 +5,7 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
-import { sha256Hex } from "../src/db/OperationalStore.ts";
+import { OperationalStoreError, sha256Hex } from "../src/db/OperationalStore.ts";
 import {
   BatchCreated,
   decodeJson,
@@ -260,13 +260,17 @@ describe("review approvals are tied to the content that was reviewed", () => {
       });
       expect(replaced).toBe("exists");
       const approveSeen = decide(server, batch.token, "post_a", seen.get("post_a") ?? "");
-      const { getMediaAsset } = server.store;
+      const { getMediaAsset, listMediaAssetsByIds } = server.store;
       Object.assign(server.store, {
         getMediaAsset: (...args: Parameters<typeof getMediaAsset>) =>
           Effect.map(getMediaAsset(...args), (file) => file && { ...file, byteSize: 99 }),
+        listMediaAssetsByIds: (...args: Parameters<typeof listMediaAssetsByIds>) =>
+          Effect.map(listMediaAssetsByIds(...args), (files) =>
+            files.map((file) => ({ ...file, byteSize: 99 })),
+          ),
       });
       expect((yield* approveSeen).status).toBe(409);
-      Object.assign(server.store, { getMediaAsset });
+      Object.assign(server.store, { getMediaAsset, listMediaAssetsByIds });
       yield* server.store.deleteMediaAsset(reviewWorkspaceId, "med_a");
       expect((yield* approveSeen).status).toBe(409);
       expect(
@@ -594,5 +598,104 @@ describe("the size of a review page", () => {
       expect((yield* presign(`${"n".repeat(252)}.png`)).status).toBe(200);
       expect((yield* presign(`${"n".repeat(253)}.png`)).status).toBe(400);
     }).pipe(Effect.scoped),
+  );
+
+  it.live("loads all distinct media files on a review page in one batched store lookup", () =>
+    Effect.gen(function* () {
+      const server = yield* makeReviewServer({ uncheckedMedia: true });
+      const files = yield* storeFiles(server, 6, "hero.png");
+      yield* server.createPost("post_batch_1", "First post", files.slice(0, 4));
+      yield* server.createPost("post_batch_2", "Second post", files.slice(2, 6));
+      yield* readPosts(
+        server,
+        (posts) => posts["post_batch_1"] !== undefined && posts["post_batch_2"] !== undefined,
+      );
+      const { token } = yield* shareBatch(server, ["post_batch_1", "post_batch_2"]);
+
+      let singleLookups = 0;
+      let batchLookups = 0;
+      const originalGet = server.store.getMediaAsset;
+      const originalListByIds = server.store.listMediaAssetsByIds;
+      Object.assign(server.store, {
+        getMediaAsset: (...args: Parameters<typeof originalGet>) => {
+          singleLookups += 1;
+          return originalGet(...args);
+        },
+        listMediaAssetsByIds: (...args: Parameters<typeof originalListByIds>) => {
+          batchLookups += 1;
+          return originalListByIds(...args);
+        },
+      });
+
+      const res = yield* server.request(`/api/public/review/${token}`);
+      expect(res.status).toBe(200);
+      const page = yield* decodeJson(PageMedia, res.text);
+      expect(page.media.map((item) => item.id)).toEqual(files);
+      expect(singleLookups).toBe(0);
+      expect(batchLookups).toBe(1);
+
+      // Decision check also batches media lookup for the post's files.
+      singleLookups = 0;
+      batchLookups = 0;
+      const parsed = yield* decodeJson(PublicBatch, res.text);
+      const digest =
+        parsed.posts.find((post) => post.postId === "post_batch_1")?.contentDigest ?? "";
+      const decided = yield* decide(server, token, "post_batch_1", digest);
+      expect(decided.status).toBe(200);
+      expect(singleLookups).toBe(0);
+      expect(batchLookups).toBe(1);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live(
+    "chunks batched review media lookups above 500 distinct files and tolerates store errors",
+    () =>
+      Effect.gen(function* () {
+        const server = yield* makeReviewServer({ uncheckedMedia: true });
+        const files = yield* storeFiles(server, 501, "hero.png");
+        const postIds: string[] = [];
+        for (let index = 0; index < files.length; index += 30) {
+          const postId = `post_chunk_${String(index)}`;
+          postIds.push(postId);
+          yield* server.createPost(postId, "Chunked files", files.slice(index, index + 30));
+        }
+        yield* readPosts(server, (posts) => Object.keys(posts).length === postIds.length);
+        const { token } = yield* shareBatch(server, postIds);
+
+        let singleLookups = 0;
+        const chunkSizes: number[] = [];
+        const originalGet = server.store.getMediaAsset;
+        const originalListByIds = server.store.listMediaAssetsByIds;
+        Object.assign(server.store, {
+          getMediaAsset: (...args: Parameters<typeof originalGet>) => {
+            singleLookups += 1;
+            return originalGet(...args);
+          },
+          listMediaAssetsByIds: (workspaceId: string, mediaAssetIds: readonly string[]) => {
+            chunkSizes.push(mediaAssetIds.length);
+            return originalListByIds(workspaceId, mediaAssetIds);
+          },
+        });
+
+        const res = yield* server.request(`/api/public/review/${token}`);
+        expect(res.status).toBe(200);
+        const page = yield* decodeJson(PageMedia, res.text);
+        expect(page.media).toHaveLength(501);
+        expect(singleLookups).toBe(0);
+        expect(chunkSizes).toEqual([500, 1]);
+
+        Object.assign(server.store, {
+          listMediaAssetsByIds: () =>
+            Effect.fail(new OperationalStoreError({ reason: "store unavailable" })),
+        });
+        const degraded = yield* server.request(`/api/public/review/${token}`);
+        expect(degraded.status).toBe(200);
+        const degradedPage = yield* decodeJson(PageMedia, degraded.text);
+        expect(degradedPage.media).toEqual([]);
+        Object.assign(server.store, {
+          getMediaAsset: originalGet,
+          listMediaAssetsByIds: originalListByIds,
+        });
+      }).pipe(Effect.scoped),
   );
 });

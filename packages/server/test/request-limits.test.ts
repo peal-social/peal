@@ -388,6 +388,11 @@ describe("a key that is revoked before its request runs", () => {
               Effect.andThen(Deferred.await(inTheWay)),
               Effect.as(null),
             ),
+          listMediaAssetsByIds: () =>
+            Deferred.succeed(lookedUp, undefined).pipe(
+              Effect.andThen(Deferred.await(inTheWay)),
+              Effect.as([]),
+            ),
         })),
       ).pipe(Layer.provide(OperationalStoreMemory)),
     });

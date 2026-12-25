@@ -59,42 +59,76 @@ export const StoredMediaLive: Layer.Layer<StoredMedia> = Layer.effect(
     const maybePublicHttp = yield* Effect.serviceOption(PublicHttp);
     const httpClient = Option.getOrUndefined(Option.map(maybePublicHttp, makeStorageHttpClient));
 
-    const requireFile = (workspaceId: WorkspaceId, mediaId: MediaAssetId) =>
+    const requireFiles = (workspaceId: WorkspaceId, mediaIds: ReadonlySet<MediaAssetId>) =>
       Effect.gen(function* () {
         if (Option.isNone(maybeLibrary)) {
           return;
         }
         const { config, store } = maybeLibrary.value;
-        const asset = yield* store.getMediaAsset(workspaceId, mediaId);
-        const stored =
-          asset !== null &&
-          (yield* isMediaFileStored({
-            asset,
-            config,
-            hasLocalFile: hasLocalMediaFile,
-            httpClient,
-            maybeMediaStorage,
-          }));
-        if (!stored) {
-          return yield* new MediaFileMissing({
-            mediaId,
-            reason: `Media "${mediaId}" has no uploaded file. Upload it first, or remove it from the post.`,
-          });
-        }
-      }).pipe(
-        Effect.catchIf(
-          (err) => err._tag !== "MediaFileMissing",
-          (err) =>
+        const uniqueIds = [...mediaIds];
+        const assets = yield* store.listMediaAssetsByIds(workspaceId, uniqueIds).pipe(
+          Effect.catch((err) =>
             Effect.logWarning("Could not check that a post's media is stored").pipe(
-              Effect.annotateLogs({ mediaId, reason: err.reason, workspaceId }),
+              Effect.annotateLogs({ mediaIds: uniqueIds, reason: err.reason, workspaceId }),
               Effect.andThen(
                 new MediaCheckUnavailable({
                   reason: "Peal can't reach media storage right now. Try again in a moment.",
                 }),
               ),
             ),
-        ),
-      );
+          ),
+        );
+        const assetsById = new Map(assets.map((asset) => [asset.mediaAssetId, asset]));
+        const checks: {
+          readonly asset: (typeof assets)[number];
+          readonly mediaId: MediaAssetId;
+        }[] = [];
+
+        for (const mediaId of uniqueIds) {
+          const asset = assetsById.get(mediaId);
+          if (asset === undefined) {
+            return yield* new MediaFileMissing({
+              mediaId,
+              reason: `Media "${mediaId}" has no uploaded file. Upload it first, or remove it from the post.`,
+            });
+          }
+          checks.push({ asset, mediaId });
+        }
+
+        yield* Effect.forEach(
+          checks,
+          ({ asset, mediaId }) =>
+            Effect.gen(function* () {
+              const stored = yield* isMediaFileStored({
+                asset,
+                config,
+                hasLocalFile: hasLocalMediaFile,
+                httpClient,
+                maybeMediaStorage,
+              });
+              if (!stored) {
+                return yield* new MediaFileMissing({
+                  mediaId,
+                  reason: `Media "${mediaId}" has no uploaded file. Upload it first, or remove it from the post.`,
+                });
+              }
+            }).pipe(
+              Effect.catchIf(
+                (err) => err._tag !== "MediaFileMissing",
+                (err) =>
+                  Effect.logWarning("Could not check that a post's media is stored").pipe(
+                    Effect.annotateLogs({ mediaId, reason: err.reason, workspaceId }),
+                    Effect.andThen(
+                      new MediaCheckUnavailable({
+                        reason: "Peal can't reach media storage right now. Try again in a moment.",
+                      }),
+                    ),
+                  ),
+              ),
+            ),
+          { concurrency: 4, discard: true },
+        );
+      });
 
     return (effect, options) =>
       Effect.gen(function* () {
@@ -107,10 +141,7 @@ export const StoredMediaLive: Layer.Layer<StoredMedia> = Layer.effect(
         const actor = yield* CurrentActor;
         const mediaIds = mediaIdsOf(request.value.input);
         if (mediaIds.size > 0 && (yield* mayWritePosts(actor, workspaceId))) {
-          yield* Effect.forEach(mediaIds, (mediaId) => requireFile(workspaceId, mediaId), {
-            concurrency: 4,
-            discard: true,
-          });
+          yield* requireFiles(workspaceId, mediaIds);
         }
 
         return yield* effect;
