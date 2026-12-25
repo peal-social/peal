@@ -3,7 +3,7 @@
   "info": {
     "title": "Peal API",
     "version": "2.0.0",
-    "description": "Open-source social media scheduling (8 networks) and Meta/Google Ads control plane for teams and AI agents.",
+    "description": "Open-source social media scheduling (8 networks) and Meta, Google, TikTok, and X Ads control plane for teams and AI agents.",
     "license": {
       "identifier": "Apache-2.0",
       "name": "Apache-2.0 (SDKs & OpenAPI contract; server is AGPL-3.0-only)"

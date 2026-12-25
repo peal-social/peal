@@ -20,7 +20,7 @@ export class PealApi extends Domain.Api(
   { model: Peal },
   {
     description:
-      "Peal social media scheduling (8 networks) and Meta/Google Ads control plane for teams and AI agents.",
+      "Peal social media scheduling (8 networks) and Meta, Google, TikTok, and X Ads control plane for teams and AI agents.",
   },
 ) {}
 
@@ -209,7 +209,7 @@ export const PealPublicHttpApi = /*#__PURE__*/ HttpApi.make("PealApi")
   .annotate(OpenApi.Version, "2.0.0")
   .annotate(
     OpenApi.Description,
-    "Open-source social media scheduling (8 networks) and Meta/Google Ads control plane for teams and AI agents.",
+    "Open-source social media scheduling (8 networks) and Meta, Google, TikTok, and X Ads control plane for teams and AI agents.",
   );
 
 const decodeJsonString = Schema.decodeOption(Schema.fromJsonString(Schema.Json));

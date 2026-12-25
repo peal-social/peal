@@ -893,6 +893,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(llmsRes.headers.get("content-type")).toContain("text/plain");
           const llmsText = yield* Effect.promise(() => llmsRes.text());
           expect(llmsText).toContain("/api/mcp");
+          expect(llmsText).toContain("Meta, Google, TikTok, and X Ads");
 
           const openApiRes = yield* req("/openapi.json");
           expect(openApiRes.status).toBe(200);

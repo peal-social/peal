@@ -362,7 +362,7 @@ const buildLlmsTxt = (apiUrl: string, appUrl: string): string => {
   return [
     "# Peal — Open-Source Social Scheduling & Ads Control Plane",
     "",
-    "> English-only, USD-only social media scheduling (8 platforms: LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, Bluesky) and Meta/Google Ads Change Sheet control plane for teams and AI agents.",
+    "> English-only, USD-only social media scheduling (8 platforms: LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, Bluesky) and Meta, Google, TikTok, and X Ads Change Sheet control plane for teams and AI agents.",
     "",
     "## Endpoints",
     `- OpenAPI 3.1.0 Spec: ${apiBase}/openapi.json`,
