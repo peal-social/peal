@@ -213,51 +213,82 @@ const resolveCandidateFile = (candidateBase: string): string | undefined => {
   return undefined;
 };
 
+type SpecifierResolution =
+  | { readonly kind: "external" }
+  | { readonly file: string; readonly kind: "resolved" }
+  | { readonly kind: "unresolved" };
+
+const EXTERNAL_SPECIFIER: SpecifierResolution = { kind: "external" };
+const UNRESOLVED_SPECIFIER: SpecifierResolution = { kind: "unresolved" };
+
+const expandWildcardTarget = (
+  wildcardTarget: string,
+  subpath: string
+): string => {
+  const starIndex = wildcardTarget.indexOf("*");
+
+  if (starIndex === -1) {
+    return wildcardTarget;
+  }
+
+  return `${wildcardTarget.slice(0, starIndex)}${subpath}${wildcardTarget.slice(starIndex + 1)}`;
+};
+
 const resolvePackageSubpath = (
   specifier: string,
   rootDir: string,
   pkgName: string,
   info: WorkspaceExportEntry
-): string | undefined => {
+): SpecifierResolution => {
   const subpath = specifier.slice(`${pkgName}/`.length);
   const exactTarget = info.exportsMap.get(`./${subpath}`);
 
   if (exactTarget !== undefined) {
-    return resolveCandidateFile(
+    const candidate = resolveCandidateFile(
       path.resolve(rootDir, "packages", info.dir, exactTarget)
     );
+
+    return candidate === undefined
+      ? UNRESOLVED_SPECIFIER
+      : { file: candidate, kind: "resolved" };
   }
 
   const wildcardTarget = info.exportsMap.get("./*");
 
   if (wildcardTarget === undefined) {
-    return undefined;
+    return UNRESOLVED_SPECIFIER;
   }
 
-  return resolveCandidateFile(
-    path.resolve(
-      rootDir,
-      "packages",
-      info.dir,
-      wildcardTarget.replace("*", subpath)
-    )
+  const expanded = expandWildcardTarget(wildcardTarget, subpath);
+  const candidate = resolveCandidateFile(
+    path.resolve(rootDir, "packages", info.dir, expanded)
   );
+
+  return candidate === undefined
+    ? UNRESOLVED_SPECIFIER
+    : { file: candidate, kind: "resolved" };
 };
 
 const resolveWorkspaceSpecifier = (
   specifier: string,
   rootDir: string,
   workspaceExports: ReadonlyMap<string, WorkspaceExportEntry>
-): string | undefined | "external" => {
+): SpecifierResolution => {
   for (const [pkgName, info] of workspaceExports) {
     if (specifier === pkgName) {
       const target = info.exportsMap.get(".");
 
-      return target === undefined
-        ? undefined
-        : resolveCandidateFile(
-            path.resolve(rootDir, "packages", info.dir, target)
-          );
+      if (target === undefined) {
+        return UNRESOLVED_SPECIFIER;
+      }
+
+      const candidate = resolveCandidateFile(
+        path.resolve(rootDir, "packages", info.dir, target)
+      );
+
+      return candidate === undefined
+        ? UNRESOLVED_SPECIFIER
+        : { file: candidate, kind: "resolved" };
     }
 
     if (specifier.startsWith(`${pkgName}/`)) {
@@ -265,7 +296,7 @@ const resolveWorkspaceSpecifier = (
     }
   }
 
-  return "external";
+  return EXTERNAL_SPECIFIER;
 };
 
 const resolveSpecifier = (
@@ -273,18 +304,22 @@ const resolveSpecifier = (
   specifier: string,
   rootDir: string,
   workspaceExports: ReadonlyMap<string, WorkspaceExportEntry>
-): string | undefined | "external" => {
+): SpecifierResolution => {
   if (specifier.startsWith(".")) {
-    return resolveCandidateFile(
+    const candidate = resolveCandidateFile(
       path.resolve(path.dirname(fromFile), specifier)
     );
+
+    return candidate === undefined
+      ? UNRESOLVED_SPECIFIER
+      : { file: candidate, kind: "resolved" };
   }
 
   if (specifier.startsWith("@peal/")) {
     return resolveWorkspaceSpecifier(specifier, rootDir, workspaceExports);
   }
 
-  return "external";
+  return EXTERNAL_SPECIFIER;
 };
 
 const enqueueDependencies = (
@@ -305,16 +340,16 @@ const enqueueDependencies = (
       workspaceExports
     );
 
-    if (resolved === "external") {
+    if (resolved.kind === "external") {
       continue;
     }
 
-    if (resolved === undefined) {
+    if (resolved.kind === "unresolved") {
       unresolved = true;
       continue;
     }
 
-    const rel = normalizeRepoPath(path.relative(rootDir, resolved));
+    const rel = normalizeRepoPath(path.relative(rootDir, resolved.file));
 
     if (!visited.has(rel)) {
       visited.add(rel);
@@ -525,6 +560,22 @@ interface ParsedTearCli {
   readonly runs: string;
 }
 
+interface MutableTearCli {
+  baseRef?: string;
+  dryRun: boolean;
+  files?: readonly string[];
+  forceAll: boolean;
+  jsonOutput: boolean;
+  runs: string;
+}
+
+interface MutableSelectTearOptions {
+  baseRef?: string;
+  files?: readonly string[];
+  forceAll: boolean;
+  rootDir: string;
+}
+
 const parseTearCli = (argv: readonly string[]): ParsedTearCli => {
   const flags = parseStrictFlags(argv, {
     all: { default: false, type: "boolean" },
@@ -543,14 +594,7 @@ const parseTearCli = (argv: readonly string[]): ParsedTearCli => {
     throw new Error(`Invalid --runs value: ${runs}`);
   }
 
-  const result: {
-    baseRef?: string;
-    dryRun: boolean;
-    files?: readonly string[];
-    forceAll: boolean;
-    jsonOutput: boolean;
-    runs: string;
-  } = {
+  const result: MutableTearCli = {
     dryRun: readBooleanFlag(flags, "dry-run"),
     forceAll: readBooleanFlag(flags, "all"),
     jsonOutput: readBooleanFlag(flags, "json"),
@@ -622,12 +666,21 @@ const runSelectedModels = (selection: TearSelection, runs: string): number => {
 
 const main = (): void => {
   const parsed = parseTearCli(process.argv.slice(2));
-  const selection = selectTearModels({
-    ...(parsed.baseRef === undefined ? {} : { baseRef: parsed.baseRef }),
-    ...(parsed.files === undefined ? {} : { files: parsed.files }),
+
+  const options: MutableSelectTearOptions = {
     forceAll: parsed.forceAll,
     rootDir: REPO_ROOT,
-  });
+  };
+
+  if (parsed.baseRef !== undefined) {
+    options.baseRef = parsed.baseRef;
+  }
+
+  if (parsed.files !== undefined) {
+    options.files = parsed.files;
+  }
+
+  const selection = selectTearModels(options);
 
   if (parsed.jsonOutput) {
     process.stdout.write(`${JSON.stringify(selection, null, 2)}\n`);
