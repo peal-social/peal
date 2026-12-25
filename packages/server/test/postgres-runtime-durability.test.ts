@@ -1497,4 +1497,114 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
         );
       }),
   );
+
+  it("D10: coalesces queued WorkspacePostsView deliveries into fewer snapshot commits without losing events", async () => {
+    const rows: DomainRowStore = new Map();
+    const postsViewObject = `Peal.WorkspacePostsView/${TEST_WS}`;
+    let counting = false;
+    let snapshotWrites = 0;
+    const firstWriteEntered = Deferred.makeUnsafe<void>();
+    const releaseFirstWrite = Deferred.makeUnsafe<void>();
+
+    const fake = makeDomainSqlLayer(rows, {
+      onAfterInsert: (inserted) =>
+        Effect.gen(function* () {
+          if (
+            !counting ||
+            !inserted.some((entry) => entry.object === postsViewObject && entry.key === "snapshot")
+          ) {
+            return;
+          }
+          snapshotWrites += 1;
+          if (snapshotWrites === 1) {
+            yield* Deferred.succeed(firstWriteEntered, undefined);
+            yield* Deferred.await(releaseFirstWrite);
+          }
+        }),
+    });
+
+    const layer = buildPostgresRuntimeLayer(fake.layer, makePublishDispatcherMemory().layer);
+    const postIds = Array.from({ length: 10 }, (_, index) => `post_d10_${String(index)}`);
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const ctx = yield* Layer.build(layer);
+          yield* Effect.gen(function* () {
+            yield* seedWorkspaceAndPost(postIds[0] ?? "post_d10_0");
+            const peal = yield* PealApi.Client;
+            yield* Effect.forEach(
+              postIds.slice(1),
+              (postId) =>
+                peal.CreatePost(
+                  new CreatePost({
+                    idempotencyKey: `idem_${postId}`,
+                    parts: [{ mediaIds: [], text: `Synthetic post ${postId}` }],
+                    postId: PostId.make(postId),
+                    targets: [
+                      {
+                        platform: "linkedin",
+                        socialAccountId: SocialAccountId.make("sa_li_1"),
+                        targetId: PostTargetId.make(`tgt_${postId}`),
+                      },
+                    ],
+                    workspaceId: TEST_WS,
+                  }),
+                  OWNER_HEADERS,
+                ),
+              { concurrency: 4, discard: true },
+            );
+
+            yield* waitUntil(() =>
+              peal.WorkspacePosts.get(TEST_WS, OWNER_HEADERS).pipe(
+                Effect.orDie,
+                Effect.map((view) => postIds.every((id) => view?.posts[id] !== undefined)),
+              ),
+            );
+
+            counting = true;
+            const scheduleAll = yield* Effect.forkChild(
+              Effect.forEach(
+                postIds,
+                (postId, index) =>
+                  peal.SchedulePost(
+                    new SchedulePost({
+                      postId: PostId.make(postId),
+                      scheduledAt: DateTime.makeUnsafe(Date.UTC(2027, 4, index + 1, 10, 0, 0)),
+                      timeZone: TimeZone.make("UTC"),
+                      workspaceId: TEST_WS,
+                    }),
+                    OWNER_HEADERS,
+                  ),
+                { concurrency: "unbounded", discard: true },
+              ),
+            );
+
+            yield* Deferred.await(firstWriteEntered);
+            yield* Fiber.join(scheduleAll);
+            // Allow queued outbox fibers to reach the view lane before releasing the first commit.
+            yield* Effect.sleep(Duration.millis(50));
+            yield* Deferred.succeed(releaseFirstWrite, undefined);
+
+            yield* waitUntil(() =>
+              peal.WorkspacePosts.get(TEST_WS, OWNER_HEADERS).pipe(
+                Effect.orDie,
+                Effect.map((view) =>
+                  postIds.every((id) => view?.posts[id]?.status === "scheduled"),
+                ),
+              ),
+            );
+
+            const viewRows = rows.get(postsViewObject);
+            expect(viewRows?.get("in-seq")?.value).toBe("20");
+            for (let seq = 1; seq <= 20; seq += 1) {
+              expect(viewRows?.has(`in:${String(seq).padStart(12, "0")}`)).toBe(true);
+            }
+            // Without coalescing, 10 SchedulePost deliveries perform 10 snapshot writes.
+            expect(snapshotWrites).toBeLessThan(10);
+          }).pipe(Effect.provide(ctx));
+        }),
+      ),
+    );
+  });
 });

@@ -45,6 +45,7 @@ import {
   eventOwnerRecord,
   needsEventForOwner,
 } from "./DomainObjectOwnership.ts";
+import { isViewClassName, makeViewDeliveryBatcher } from "./ViewDeliveryBatcher.ts";
 import { isUnkeptInput, UNLOGGED_VIEW_OBJECTS, withRecentSources } from "./ViewStorage.ts";
 
 const MAX_CACHED_INSTANCES = 4096;
@@ -200,9 +201,16 @@ interface RunningObjectInstance {
   readonly retain: () => void;
 }
 
+interface ParsedSnapshot {
+  readonly raw: string;
+  readonly value: unknown;
+}
+
 interface TxOverlay {
   /** By log, the last of the rows at its start that this transaction deleted. */
   readonly goneThrough: Map<string, string>;
+  /** Reuses a decoded `snapshot` across repeated reads inside the same transaction. */
+  parsedSnapshot: ParsedSnapshot | undefined;
   readonly staged: Map<string, string | null>;
 }
 
@@ -944,6 +952,16 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
                 return undefined;
               }
 
+              if (activeTx !== undefined && key === "snapshot") {
+                if (activeTx.parsedSnapshot?.raw === raw) {
+                  return yield* callOnce<T>(Effect.succeed(activeTx.parsedSnapshot.value));
+                }
+                const decoded = yield* decodeJsonUnknown(raw);
+                activeTx.parsedSnapshot = { raw, value: decoded };
+
+                return yield* callOnce<T>(Effect.succeed(decoded));
+              }
+
               return yield* callOnce<T>(decodeJsonUnknown(raw));
             }),
           );
@@ -1115,7 +1133,11 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
             Effect.suspend(() => {
               const parentTx = activeTx;
               const overlay = new Map<string, string | null>(parentTx?.staged);
-              activeTx = { goneThrough: new Map(), staged: overlay };
+              activeTx = {
+                goneThrough: new Map(),
+                parsedSnapshot: parentTx?.parsedSnapshot,
+                staged: overlay,
+              };
 
               return Effect.gen(function* () {
                 yield* ensureLoaded;
@@ -1739,6 +1761,8 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
         );
       };
 
+      const viewDeliveryBatcher = makeViewDeliveryBatcher<ClusterObjectNotFoundError>();
+
       const makeNamespaceFor = (classKey: string): Namespace => ({
         getByName: (key: string): Stub =>
           new Proxy<Stub>(
@@ -1749,13 +1773,22 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
                   return undefined;
                 }
 
-                return (...args: readonly unknown[]) =>
+                const call = (args: readonly unknown[]) =>
                   Effect.acquireUseRelease(
                     acquireInstance(classKey, key),
                     (instance) => instance.call(prop, args),
                     (instance) =>
                       Effect.sync(() => instance.release()).pipe(Effect.andThen(evictIdle(0))),
                   );
+
+                if (prop === "receive" && isViewClassName(classKey)) {
+                  const fullId = `${classKey}/${key}`;
+
+                  return (...args: readonly unknown[]) =>
+                    viewDeliveryBatcher.receive(fullId, args, call);
+                }
+
+                return (...args: readonly unknown[]) => call(args);
               },
             },
           ),
