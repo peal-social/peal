@@ -13,6 +13,7 @@ import { PublicHttpFake } from "../src/outbound/PublicHttp.ts";
 /** One request Peal sent while publishing. `fields` is its JSON or form body. */
 interface SentRequest {
   readonly fields: Readonly<Record<string, Schema.Json>>;
+  readonly headers: Readonly<Record<string, string>>;
   readonly method: string;
   readonly text: string;
   readonly url: URL;
@@ -45,6 +46,7 @@ export const publishRecorded = (
       request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "";
     const recorded: SentRequest = {
       fields: fieldsOf(text),
+      headers: request.headers,
       method: request.method,
       text,
       url: Option.getOrElse(HttpClientRequest.toUrl(request), () => new URL(request.url)),

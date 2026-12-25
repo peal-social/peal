@@ -12,7 +12,7 @@ import {
 } from "@peal/domain";
 import { PostId, PostTargetId, SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
 import { SocialPlatform } from "@peal/shared/Platforms";
-import { rulesFor } from "@peal/shared/PostText";
+import { rulesFor, postFormatOf } from "@peal/shared/PostText";
 import type { PlanTier } from "@peal/shared/Pricing";
 import {
   isXLinkPostBlocked,
@@ -482,6 +482,8 @@ export const computeXCrossAccountFingerprint = (input: {
  */
 export const computePublishFingerprint = (input: {
   readonly firstComment?: string;
+  /** A story or a reel. The same content can also go to the feed. */
+  readonly format?: string | undefined;
   readonly mediaUrls: readonly string[];
   readonly platform: string;
   readonly socialAccountId: string;
@@ -495,6 +497,7 @@ export const computePublishFingerprint = (input: {
   return sha256Hex(
     JSON.stringify({
       ...(normalizedFirstComment.length > 0 ? { fc: normalizedFirstComment } : {}),
+      ...(input.format !== undefined ? { fmt: input.format } : {}),
       m: [...input.mediaUrls],
       p: input.platform,
       s: input.socialAccountId,
@@ -1174,6 +1177,7 @@ const settleExpiredFinalAttemptTarget = (input: {
 
     const fingerprint = yield* computePublishFingerprint({
       ...(firstComment !== undefined ? { firstComment } : {}),
+      format: postFormatOf(input.spec.platform, input.spec.options),
       mediaUrls,
       platform: input.spec.platform,
       socialAccountId: input.spec.socialAccountId,
@@ -2273,6 +2277,7 @@ export const runPostDispatchOnce = (
                     ...(target.firstComment !== undefined
                       ? { firstComment: target.firstComment }
                       : {}),
+                    format: postFormatOf(target.platform, target.targetOptions),
                     mediaUrls: target.media.map((m) => m.fingerprintUrl),
                     platform: target.platform,
                     socialAccountId: target.socialAccountId,

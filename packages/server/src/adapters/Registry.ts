@@ -34,7 +34,7 @@ import { isUnverifiedTikTokPullUrl, makeTikTokAdapter } from "./social/TikTokAda
 import { makeXAdapter } from "./social/XAdapter.ts";
 import { makeYouTubeAdapter } from "./social/YouTubeAdapter.ts";
 
-const BLUESKY_REPLY_MAX_BYTES = 2 * 1024 * 1024;
+const SHORT_REPLY_MAX_BYTES = 2 * 1024 * 1024;
 
 /**
  * Provides all 8 Effect-native `@distilled.cloud/*` social platform adapters wired through `PublicHttp`.
@@ -73,7 +73,10 @@ export const SocialAdapterRegistryLive: Layer.Layer<
     );
     const x = makeXAdapter(mediaHttpClient);
     const instagram = makeInstagramAdapter(httpClient);
-    const facebook = makeFacebookAdapter(httpClient);
+    const facebook = makeFacebookAdapter(
+      httpClient,
+      publicHttp.clientWithPolicy({ maxBytes: SHORT_REPLY_MAX_BYTES, timeoutMs: 120_000 }),
+    );
     const tiktok = makeTikTokAdapter(
       publicHttp,
       mediaHttpClient,
@@ -87,12 +90,12 @@ export const SocialAdapterRegistryLive: Layer.Layer<
     // short JSON, so they never get the media budget. Uploads only get more time.
     const bluesky = makeBlueskyAdapter({
       apiClient: publicHttp.clientWithPolicy({
-        maxBytes: BLUESKY_REPLY_MAX_BYTES,
+        maxBytes: SHORT_REPLY_MAX_BYTES,
         timeoutMs: 15_000,
       }),
       mediaClient: mediaHttpClient,
       uploadClient: publicHttp.clientWithPolicy({
-        maxBytes: BLUESKY_REPLY_MAX_BYTES,
+        maxBytes: SHORT_REPLY_MAX_BYTES,
         timeoutMs: 120_000,
       }),
     });

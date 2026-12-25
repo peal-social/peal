@@ -437,6 +437,17 @@ const verticalVideo: FormatLimits = {
   sideRange: { maximum: 8192, minimum: 540 },
 };
 
+const firstComment = (
+  textLimits: readonly TextLimit[],
+  needs?: "pageAdministrator",
+): FollowUpRules => ({
+  comment: needs === undefined ? { textLimits } : { needs, textLimits },
+  kind: "comment",
+  maximum: 1,
+});
+
+const facebookFirstComment = firstComment([{ maximum: 63_206, unit: "codePoints" }]);
+
 const instagramStoryVideo: FormatLimits = {
   aspectRatio: { maximum: 10, minimum: 0.1 },
   maxByteSize: 100 * mebibyte,
@@ -481,6 +492,7 @@ const facebookStory: PostFormatRules = {
 };
 
 const facebookReel: PostFormatRules = {
+  followUps: facebookFirstComment,
   maxMedia: 1,
   media: {
     formats: { "video/mp4": { ...verticalVideo, maxDurationMs: 90 * second } },
@@ -494,15 +506,6 @@ const facebookReel: PostFormatRules = {
 
 const thread: FollowUpRules = { kind: "thread", maximum: maxFollowUps };
 const shortChoices: TextLimit = { maximum: 25, unit: "codePoints" };
-
-const firstComment = (
-  textLimits: readonly TextLimit[],
-  needs?: "pageAdministrator",
-): FollowUpRules => ({
-  comment: needs === undefined ? { textLimits } : { needs, textLimits },
-  kind: "comment",
-  maximum: 1,
-});
 
 /** Official text, media, thread, and first-comment rules for all 8 social platforms. */
 export const platformRules: Readonly<Record<SocialPlatform, PlatformRules>> = {
@@ -529,7 +532,7 @@ export const platformRules: Readonly<Record<SocialPlatform, PlatformRules>> = {
     ],
   },
   facebook: {
-    followUps: firstComment([{ maximum: 63_206, unit: "codePoints" }]),
+    followUps: facebookFirstComment,
     media: {
       formats: {
         "image/gif": facebookImage,
