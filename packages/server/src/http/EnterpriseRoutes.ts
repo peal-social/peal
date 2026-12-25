@@ -1149,11 +1149,7 @@ export const EnterpriseRoutes = HttpRouter.use(
         const assets = yield* (
           lookupIds === null
             ? store.listMediaAssets(workspaceId, 200)
-            : Effect.forEach(
-                lookupIds,
-                (mediaAssetId) => store.getMediaAsset(workspaceId, mediaAssetId),
-                { concurrency: 8 },
-              ).pipe(Effect.map((found) => found.filter((asset) => asset !== null)))
+            : store.listMediaAssetsByIds(workspaceId, lookupIds)
         ).pipe(
           Effect.mapError((err) =>
             HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),

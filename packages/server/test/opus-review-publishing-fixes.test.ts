@@ -2329,8 +2329,8 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
           }),
           wrapStore: (base) => ({
             ...base,
-            getMediaAsset: (workspaceId, mediaAssetId) => {
-              if (failMediaLookupOnce && mediaAssetId === "med_reaper_retry_1") {
+            listMediaAssetsByIds: (workspaceId, mediaAssetIds) => {
+              if (failMediaLookupOnce && mediaAssetIds.includes("med_reaper_retry_1")) {
                 failMediaLookupOnce = false;
                 return Effect.fail(
                   new OperationalStoreError({
@@ -2338,7 +2338,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
                   }),
                 );
               }
-              return base.getMediaAsset(workspaceId, mediaAssetId);
+              return base.listMediaAssetsByIds(workspaceId, mediaAssetIds);
             },
           }),
         });
@@ -2421,12 +2421,13 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
           expect(adapterCallsA).toBe(1);
           expect((yield* store.getJob(jobId))?.status).toBe("running");
 
-          // First reap hits a transient getMediaAsset error -> job stays `running` and post stays `publishing`!
+          // First reap hits a transient listMediaAssetsByIds error -> job stays `running` and post stays `publishing`!
           failMediaLookupOnce = true;
           yield* TestClock.adjust(Duration.millis(DEFAULT_JOB_LEASE_MS + 1_000));
           yield* runPostDispatchOnce(10);
           yield* harnessA.runtime.control.drain;
 
+          expect(failMediaLookupOnce).toBe(false);
           expect((yield* store.getJob(jobId))?.status).toBe("running");
           expect(
             (yield* peal.WorkspacePosts.get(wsId, { headers: ownerHeaders }))?.posts[postId]
@@ -2490,12 +2491,16 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
           }),
           wrapStore: (base) => ({
             ...base,
-            getMediaAsset: (workspaceId, mediaAssetId) => {
-              if (hideMediaAsset && mediaAssetId === "med_reaper_missing_1") {
-                return Effect.succeed(null);
-              }
-              return base.getMediaAsset(workspaceId, mediaAssetId);
-            },
+            listMediaAssetsByIds: (workspaceId, mediaAssetIds) =>
+              base
+                .listMediaAssetsByIds(workspaceId, mediaAssetIds)
+                .pipe(
+                  Effect.map((assets) =>
+                    hideMediaAsset
+                      ? assets.filter((asset) => asset.mediaAssetId !== "med_reaper_missing_1")
+                      : assets,
+                  ),
+                ),
           }),
         });
 

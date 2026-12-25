@@ -838,6 +838,10 @@ export interface OperationalStoreShape {
     workspaceId: string,
     limit?: number,
   ) => Effect.Effect<readonly MediaAssetRecord[], OperationalStoreError>;
+  readonly listMediaAssetsByIds: (
+    workspaceId: string,
+    mediaAssetIds: readonly string[],
+  ) => Effect.Effect<readonly MediaAssetRecord[], OperationalStoreError>;
   /**
    * Creates the row. Answers `exists` when the id was ever used, also by a file deleted since, and
    * changes nothing: an id always names the same file.
