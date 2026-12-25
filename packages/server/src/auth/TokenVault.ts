@@ -229,6 +229,11 @@ export interface TokenVaultShape {
     adAccountId: string,
     currency: string,
   ) => Effect.Effect<void, TokenVaultError>;
+  readonly updateSocialAccountHandle: (
+    workspaceId: string,
+    socialAccountId: string,
+    handle: string,
+  ) => Effect.Effect<void, TokenVaultError>;
   readonly updateXAnalyticsOptIn: (
     workspaceId: string,
     socialAccountId: string,
@@ -528,6 +533,11 @@ export const TokenVaultLive: Layer.Layer<TokenVault, never, ServerConfig | Opera
         updateAdAccountCurrency: (workspaceId, adAccountId, currency) =>
           store
             .updateTokenCurrency(workspaceId, adAccountId, currency)
+            .pipe(Effect.mapError((err) => new TokenVaultError({ reason: err.reason }))),
+
+        updateSocialAccountHandle: (workspaceId, socialAccountId, handle) =>
+          store
+            .updateTokenHandle(workspaceId, socialAccountId, handle)
             .pipe(Effect.mapError((err) => new TokenVaultError({ reason: err.reason }))),
 
         updateXAnalyticsOptIn: (workspaceId, socialAccountId, enabled) =>

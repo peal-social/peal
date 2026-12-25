@@ -170,7 +170,7 @@ const setYouTubeThumbnail = (input: {
  * - Fetches Day-1 video statistics (`views`, `likes`, `comments` via `youtube.readonly` — zero unverified Analytics claims)
  */
 export const makeYouTubeAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformAdapter => ({
-  fetchNativePosts: Effect.fn(function* (credentials, limit = 20) {
+  fetchNativePosts: Effect.fn(function* (credentials, limit = 20, options) {
     const creds = GcpCredentials.fromAccessToken({
       accessToken: credentials.accessToken,
     });
@@ -183,11 +183,24 @@ export const makeYouTubeAdapter = (httpClient: HttpClient.HttpClient): SocialPla
         ...(credentials.externalAccountId.startsWith("UC")
           ? { id: [credentials.externalAccountId] }
           : { mine: true }),
-        part: ["contentDetails"],
+        part: ["snippet", "contentDetails"],
       }),
     );
 
-    const uploadsPlaylistId = channels.items?.[0]?.contentDetails?.relatedPlaylists?.uploads;
+    const channel = channels.items?.[0];
+    const channelTitle = channel?.snippet?.title?.trim();
+    if (channel?.snippet !== undefined && channelTitle !== undefined && channelTitle.length > 0) {
+      const channelId = channel.id?.trim() || credentials.externalAccountId;
+      const customUrl = channel.snippet.customUrl?.trim();
+      const rawHandle =
+        customUrl !== undefined && customUrl.length > 0 ? customUrl : `@${channelId}`;
+      options?.onProfileRefreshed?.({
+        displayName: channelTitle,
+        handle: rawHandle.startsWith("@") ? rawHandle : `@${rawHandle}`,
+      });
+    }
+
+    const uploadsPlaylistId = channel?.contentDetails?.relatedPlaylists?.uploads;
 
     if (uploadsPlaylistId === undefined || uploadsPlaylistId.length === 0) {
       return [];

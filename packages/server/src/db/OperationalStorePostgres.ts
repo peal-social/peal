@@ -3202,6 +3202,13 @@ export const OperationalStorePostgres: Layer.Layer<
           WHERE account_ref_id = ${accountRefId} AND workspace_id = ${workspaceId}
         `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
 
+      updateTokenHandle: (workspaceId, accountRefId, handle) =>
+        sql`
+          UPDATE peal_oauth_tokens
+          SET handle = ${handle}, updated_at = now()
+          WHERE account_ref_id = ${accountRefId} AND workspace_id = ${workspaceId}
+        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+
       setKeptAccounts: (workspaceId, accountRefIds) =>
         sql`
           UPDATE peal_oauth_tokens

@@ -45,6 +45,7 @@ import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import type * as Headers from "effect/http/Headers";
+import * as Match from "effect/Match";
 import * as Metric from "effect/Metric";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
@@ -410,21 +411,51 @@ const whenPresent = <A, E>(
 
 const isDomainSyncError = Schema.is(DomainSyncError);
 
+const revokeDisconnectedXToken = (input: {
+  readonly byoXApp: {
+    readonly clientId: string;
+    readonly clientSecret: Redacted.Redacted<string>;
+  } | null;
+  readonly config: ServerConfig["Service"];
+  readonly oauthClientId: string | null | undefined;
+  readonly publicHttp: PublicHttp["Service"];
+  readonly token: Redacted.Redacted<string>;
+  readonly tokenTypeHint: "access_token" | "refresh_token";
+}) =>
+  revokeXOAuthToken({
+    byoXApp:
+      input.byoXApp !== null
+        ? {
+            clientId: input.byoXApp.clientId,
+            clientSecret: Redacted.value(input.byoXApp.clientSecret),
+          }
+        : null,
+    config: input.config,
+    ...(input.oauthClientId !== undefined ? { oauthClientId: input.oauthClientId } : {}),
+    publicHttp: input.publicHttp,
+    token: input.token,
+    tokenTypeHint: input.tokenTypeHint,
+  });
+
 const revokeDisconnectedSocialTokenUpstream = (input: {
   readonly byoXApp: {
     readonly clientId: string;
     readonly clientSecret: Redacted.Redacted<string>;
   } | null;
   readonly config: ServerConfig["Service"];
+  readonly loginKind: "linkedinPage" | "linkedinProfile" | null;
   readonly maybePublicHttp: Option.Option<PublicHttp["Service"]>;
   readonly stored: Option.Option<{
     readonly credentials: {
       readonly accessToken: Redacted.Redacted<string>;
+      readonly externalAccountId: string;
       readonly serviceUrl?: string;
     };
     readonly oauthClientId?: string | null;
-    readonly platform: string;
+    readonly platform: SocialPlatform;
+    readonly providerUserId?: string | null;
     readonly refreshToken: Redacted.Redacted<string> | null;
+    readonly scopes: string;
   }>;
 }): Effect.Effect<void> =>
   Option.isSome(input.stored) && Option.isSome(input.maybePublicHttp)
@@ -811,9 +842,14 @@ const syncCommandCore = (input: {
             ),
           );
           if (deleted) {
+            const linkedinLoginKind =
+              state.loginKind === "linkedinPage" || state.loginKind === "linkedinProfile"
+                ? state.loginKind
+                : null;
             yield* revokeDisconnectedSocialTokenUpstream({
               byoXApp,
               config,
+              loginKind: linkedinLoginKind,
               maybePublicHttp,
               stored,
             });

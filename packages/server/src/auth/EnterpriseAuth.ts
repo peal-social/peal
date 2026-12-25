@@ -49,7 +49,12 @@ import { releasePostgresAdvisoryLock } from "../shared/AdvisoryLock.ts";
 import { stripTrailingDots, stripTrailingSlashes, toMs } from "../shared/ServerHelpers.ts";
 import type { PostHogServiceShape } from "../telemetry/PostHogService.ts";
 import { extractPostHogSessionId, PostHogService } from "../telemetry/PostHogService.ts";
-import { deleteDirectoryData, deleteLeftoverDirectories } from "./DirectoryErasure.ts";
+import {
+  deleteDirectoryData,
+  deleteLeftoverDirectories,
+  deleteUnclaimedDeprovisionedUser,
+  pruneExpiredScimTombstones,
+} from "./DirectoryErasure.ts";
 import type {
   DirectoryMember,
   DirectoryMembers,
@@ -762,6 +767,9 @@ const buildBetterAuthInstance = (input: {
             model: "session",
             where: [{ field: "userId", value: userId }],
           });
+          await Effect.runPromise(
+            deleteUnclaimedDeprovisionedUser(context.database, store, workspaceId, userId),
+          );
         } else {
           const rawEntries = await context.database.findMany<object>({
             model: "scimUser",
@@ -1404,6 +1412,10 @@ export interface PealBetterAuthShape {
     owner: OAuthGrantOwner,
   ) => Effect.Effect<readonly OAuthGrant[], EnterpriseAuthError>;
   readonly openIdConfigMetadata: (request: Request) => Promise<Response>;
+  /** Deletes SCIM identity tombstones whose `deletedAt` timestamp is older than `olderThanMs`. */
+  readonly pruneExpiredScimTombstones: (
+    olderThanMs: number,
+  ) => Effect.Effect<number, EnterpriseAuthError>;
   readonly registerOAuthApp: (input: {
     readonly name: string;
     readonly redirectUri: string;
@@ -2017,6 +2029,18 @@ export const PealBetterAuthLive: Layer.Layer<
     const deleteWorkspaceAuthData: PealBetterAuthShape["deleteWorkspaceAuthData"] = (workspaceId) =>
       deleteWorkspaceAuthDataStrict(workspaceId).pipe(Effect.ignore);
 
+    const pruneExpiredScimTombstonesEffect: PealBetterAuthShape["pruneExpiredScimTombstones"] = (
+      olderThanMs,
+    ) =>
+      pruneExpiredScimTombstones(authAdapter, olderThanMs).pipe(
+        Effect.mapError(
+          (err) =>
+            new EnterpriseAuthError({
+              reason: `Failed to prune expired SCIM identity tombstones: ${err.reason}`,
+            }),
+        ),
+      );
+
     const checkClientActiveAndWorkspace = (clientId: string) =>
       Effect.gen(function* () {
         const appRowResult = yield* store.findOAuthAppByClientId(clientId).pipe(Effect.result);
@@ -2350,6 +2374,7 @@ export const PealBetterAuthLive: Layer.Layer<
       listLinkedProviders,
       listOAuthGrants,
       openIdConfigMetadata,
+      pruneExpiredScimTombstones: pruneExpiredScimTombstonesEffect,
       registerOAuthApp,
       registerSamlProvider,
       revokeOAuthClient,

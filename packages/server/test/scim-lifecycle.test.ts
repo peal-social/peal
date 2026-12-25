@@ -89,11 +89,17 @@ const filledDirectory = (postgres: string | undefined) =>
       const invited = `invited@${domain}`;
       const confirmed = `confirmed@${domain}`;
       const left = `left@${domain}`;
+      const unclaimedLeft = `unclaimed-left@${domain}`;
       const { scimId, userId: invitedId } = await create(token, invited);
       const { userId: confirmedId } = await create(token, confirmed);
       const { scimId: leftScimId } = await create(token, left, { externalId: "left-1" });
+      const { scimId: unclaimedLeftScimId } = await create(token, unclaimedLeft, {
+        externalId: "unclaimed-left-1",
+      });
       await app.openVerificationMail(confirmed, app.newBrowser());
+      await app.openVerificationMail(left, app.newBrowser());
       expect((await app.scim(token, "DELETE", `/Users/${leftScimId}`)).status).toBe(204);
+      expect((await app.scim(token, "DELETE", `/Users/${unclaimedLeftScimId}`)).status).toBe(204);
       const group = await app.scim(token, "POST", "/Groups", groupResource("Team", scimId));
       expect(group.status).toBe(201);
       const domainWhere = [{ field: "provisioningDomainId", value: workspaceId }];
@@ -115,7 +121,7 @@ const filledDirectory = (postgres: string | undefined) =>
       });
       /** Who still has a Peal account. */
       const accounts = async () => {
-        const found = await Promise.all([invited, confirmed, left].map(ws.findUser));
+        const found = await Promise.all([invited, confirmed, left, unclaimedLeft].map(ws.findUser));
 
         return found.map((user) => user !== null);
       };
@@ -142,10 +148,10 @@ const suite = (postgres: string | undefined) => {
 
       yield* Effect.promise(async () => {
         expect(await erased.rows()).toEqual(EMPTY);
-        // Only the person who confirmed their address has an account of their own.
-        expect(await erased.accounts()).toEqual([false, true, false]);
+        // Confirmed users keep their Peal accounts; unclaimed invited & deleted users do not.
+        expect(await erased.accounts()).toEqual([false, true, true, false]);
         expect(await kept.rows()).toEqual(FILLED);
-        expect(await kept.accounts()).toEqual([true, true, true]);
+        expect(await kept.accounts()).toEqual([true, true, true, false]);
       });
     }).pipe(Effect.scoped),
   );
@@ -517,7 +523,7 @@ describe.skipIf(!postgresUrl)("SCIM lifecycle on PostgreSQL", () => {
 
       yield* Effect.promise(async () => {
         expect(await erased.rows()).toEqual(EMPTY);
-        expect(await erased.accounts()).toEqual([false, true, false]);
+        expect(await erased.accounts()).toEqual([false, true, true, false]);
         expect(await kept.rows()).toEqual(FILLED);
       });
     }).pipe(Effect.scoped),
@@ -536,6 +542,7 @@ describe.skipIf(!postgresUrl)("SCIM lifecycle on PostgreSQL", () => {
         await ws.verifyDomain();
         const issued = await issueToken();
         const person = await create(issued, email, { externalId: "person-1" });
+        await app.openVerificationMail(email, app.newBrowser());
         await app.signUp(renamed.userName);
         await app.adapter.update({
           model: "scimSubject",

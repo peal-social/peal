@@ -464,6 +464,40 @@ const purgePlatformStoreIfNeeded = (
         }),
       );
 
+const snapshotWorkspaceLinkedInTokens = (
+  maybeVault: Option.Option<TokenVault["Service"]>,
+  workspaceId: string,
+): Effect.Effect<readonly StoredSocialCredential[]> =>
+  Option.isSome(maybeVault)
+    ? maybeVault.value.listWorkspaceSocialCredentials(workspaceId).pipe(
+        Effect.map((creds) => creds.filter((cred) => cred.platform === "linkedin")),
+        Effect.orElseSucceed(() => []),
+      )
+    : Effect.succeed([]);
+
+const revokeSnapshottedLinkedInTokens = (input: {
+  readonly maybeConfig: Option.Option<ServerConfig["Service"]>;
+  readonly maybePublicHttp: Option.Option<PublicHttp["Service"]>;
+  readonly tokens: readonly StoredSocialCredential[];
+}): Effect.Effect<void> =>
+  Option.match(Option.all([input.maybeConfig, input.maybePublicHttp]), {
+    onNone: () => Effect.void,
+    onSome: ([config, publicHttp]) =>
+      Effect.forEach(
+        input.tokens,
+        (stored) =>
+          revokeLinkedInCredentialTokens({
+            accessToken: stored.credentials.accessToken,
+            config,
+            externalAccountId: stored.credentials.externalAccountId,
+            publicHttp,
+            refreshToken: stored.refreshToken,
+            scopes: stored.scopes,
+          }),
+        { concurrency: 4, discard: true },
+      ),
+  });
+
 const executeWorkspaceCascade = (input: {
   readonly actorUserId?: string;
   readonly isLastAttempt?: boolean;
@@ -482,6 +516,7 @@ const executeWorkspaceCascade = (input: {
     const posthog = yield* PostHogService;
     const maybeConfig = yield* Effect.serviceOption(ServerConfig);
     const maybePublicHttp = yield* Effect.serviceOption(PublicHttp);
+    const maybeVault = yield* Effect.serviceOption(TokenVault);
     const maybeMediaStorage = yield* Effect.serviceOption(MediaStorage);
     const maybeBetterAuth = yield* Effect.serviceOption(PealBetterAuth);
     const maybeVault = yield* Effect.serviceOption(TokenVault);
@@ -520,10 +555,11 @@ const executeWorkspaceCascade = (input: {
           )
         : Effect.void;
 
-    // 1. Snapshot all member user IDs and OAuth apps BEFORE deleting operational tables so every
-    //    workspace member is erased in PostHog (including across retries).
+    // 1. Snapshot all member user IDs, OAuth apps, and LinkedIn tokens BEFORE deleting operational
+    //    tables so every workspace member is erased in PostHog and LinkedIn tokens are revoked upstream.
     const members = yield* store.listWorkspaceMembers(input.workspaceId);
     const initialApps = yield* store.listOAuthApps(input.workspaceId);
+    const linkedinTokens = yield* snapshotWorkspaceLinkedInTokens(maybeVault, input.workspaceId);
     const revokedClientIds = new Set<string>(initialApps.map((app) => app.clientId));
     const memberUserIds = new Set<string>(input.memberUserIds ?? []);
     for (const member of members) {
@@ -709,9 +745,15 @@ const executeWorkspaceCascade = (input: {
       );
 
       // 9. Post-purge external catch-up sweep: delete any S3 media objects or Better Auth SSO
-      //    providers written by in-flight requests between Steps 2-4 and `deleteWorkspaceData`.
+      //    providers written by in-flight requests between Steps 2-4 and `deleteWorkspaceData`,
+      //    and best-effort revoke snapshotted LinkedIn OAuth tokens upstream.
       const [secondPassMedia] = yield* Effect.all([deleteMedia(), deleteBetterAuth()], {
         concurrency: 2,
+      });
+      yield* revokeSnapshottedLinkedInTokens({
+        maybeConfig,
+        maybePublicHttp,
+        tokens: linkedinTokens,
       });
       // An upload address given out just before the erasure still stores a file after this.
       yield* scheduleWorkspaceMediaDeletion(store, input.workspaceId);

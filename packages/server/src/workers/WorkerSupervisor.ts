@@ -17,6 +17,7 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 import type { AdAdapterRegistry } from "../adapters/ads/AdAdapter.ts";
 import type { SocialAdapterRegistry } from "../adapters/social/SocialAdapter.ts";
 import type { AuthService } from "../auth/AuthService.ts";
+import { PealBetterAuth } from "../auth/EnterpriseAuth.ts";
 import type { TokenVault } from "../auth/TokenVault.ts";
 import type { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
@@ -204,6 +205,50 @@ export const pruneExpiredAuthRowsOnce = (
     return { authSessionsPruned, authVerificationsPruned };
   });
 
+/** 90-day retention window for SCIM `scimIdentityTombstone` rows (GDPR Art. 5(1)(e)). */
+export const SCIM_TOMBSTONE_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
+
+const RegclassRowSchema = Schema.Struct({
+  name: Schema.NullOr(Schema.String),
+});
+
+const DeletedIdRowSchema = Schema.Struct({
+  id: Schema.String,
+});
+
+const pruneScimTombstonesSql = (sql: SqlClient, olderThanMs: number) =>
+  Effect.gen(function* () {
+    const checkTable = SqlSchema.findOneOption({
+      execute: () => sql`SELECT to_regclass('"scimIdentityTombstone"')::text AS name`,
+      Request: Schema.Void,
+      Result: RegclassRowSchema,
+    });
+    const present = yield* checkTable(undefined);
+    if (Option.isNone(present) || present.value.name === null) {
+      return 0;
+    }
+
+    const deleteExpired = SqlSchema.findAll({
+      execute: (cutoff: Date) => sql`
+        DELETE FROM "scimIdentityTombstone" t
+        WHERE t."deletedAt" < ${cutoff}
+          AND NOT EXISTS (
+            SELECT 1
+            FROM "user" u
+            WHERE u.id = t."userId"
+              AND u."emailVerified" = false
+              AND NOT EXISTS (SELECT 1 FROM "account" a WHERE a."userId" = u.id)
+          )
+        RETURNING t.id
+      `,
+      Request: Schema.Date,
+      Result: DeletedIdRowSchema,
+    });
+    const deleted = yield* deleteExpired(DateTime.toDate(DateTime.makeUnsafe(olderThanMs)));
+
+    return deleted.length;
+  });
+
 export interface ScheduledJobRetentionSummary {
   readonly analyticsSnapshotsPruned: number;
   readonly authSessionsPruned: number;
@@ -224,6 +269,7 @@ export interface ScheduledJobRetentionSummary {
   readonly oauthStatesPruned: number;
   readonly prunedCount: number;
   readonly publishFingerprintsPruned: number;
+  readonly scimTombstonesPruned: number;
 }
 
 export interface WorkerCycleMetrics {
@@ -256,14 +302,17 @@ export interface WorkerIntervals {
 export const runScheduledJobRetentionOnce = (
   retentionMs = SCHEDULED_JOB_RETENTION_MS,
   developerLogRetentionMs = DEVELOPER_LOG_RETENTION_MS,
+  scimTombstoneRetentionMs = SCIM_TOMBSTONE_RETENTION_MS,
 ): Effect.Effect<ScheduledJobRetentionSummary, never, OperationalStore> =>
   Effect.gen(function* () {
     const store = yield* OperationalStore;
+    const maybeBetterAuth = yield* Effect.serviceOption(PealBetterAuth);
     const maybePlatformStore = yield* Effect.serviceOption(PlatformStore);
     const maybeSql = yield* Effect.serviceOption(SqlClient);
     const nowMs = yield* Clock.currentTimeMillis;
     const cutoffMs = nowMs - retentionMs;
     const developerLogCutoffMs = nowMs - developerLogRetentionMs;
+    const scimTombstoneCutoffMs = nowMs - scimTombstoneRetentionMs;
 
     const prunedCount = yield* store.pruneOldScheduledJobs(cutoffMs).pipe(
       orElseWarnWorkerFailure({
@@ -361,6 +410,31 @@ export const runScheduledJobRetentionOnce = (
     let domainDedupeRowsPruned = 0;
     let lostErasuresResumed = 0;
     let mediaDeletionsResumed = 0;
+    let scimTombstonesPruned = 0;
+    if (Option.isSome(maybeBetterAuth)) {
+      scimTombstonesPruned = yield* maybeBetterAuth.value
+        .pruneExpiredScimTombstones(scimTombstoneCutoffMs)
+        .pipe(
+          orElseWarnWorkerFailure({
+            fallback: () => 0,
+            message: "Failed to prune expired SCIM identity tombstone rows",
+            operation: "prune_scim_identity_tombstones",
+            worker: "scheduled-job-prune",
+          }),
+        );
+    } else if (Option.isSome(maybeSql)) {
+      scimTombstonesPruned = yield* pruneScimTombstonesSql(
+        maybeSql.value,
+        scimTombstoneCutoffMs,
+      ).pipe(
+        orElseWarnWorkerFailure({
+          fallback: () => 0,
+          message: "Failed to prune expired SCIM identity tombstone rows",
+          operation: "prune_scim_identity_tombstones",
+          worker: "scheduled-job-prune",
+        }),
+      );
+    }
     if (Option.isSome(maybeSql)) {
       lostErasuresResumed = yield* resumeLostErasures(maybeSql.value).pipe(
         orElseWarnWorkerFailure({
@@ -439,6 +513,7 @@ export const runScheduledJobRetentionOnce = (
       oauthStatesPruned,
       prunedCount,
       publishFingerprintsPruned,
+      scimTombstonesPruned,
     };
   });
 
@@ -802,6 +877,7 @@ export const makePealWorkersLive = (
               oauthStatesPruned: summary.oauthStatesPruned,
               prunedCount: summary.prunedCount,
               publishFingerprintsPruned: summary.publishFingerprintsPruned,
+              scimTombstonesPruned: summary.scimTombstonesPruned,
             },
             expired: 0,
             failed: 0,
@@ -810,6 +886,7 @@ export const makePealWorkersLive = (
               summary.developerLogsPruned +
               summary.oauthStatesPruned +
               summary.publishFingerprintsPruned +
+              summary.scimTombstonesPruned +
               summary.idempotencyKeysPruned +
               summary.connectSessionsPruned +
               summary.analyticsSnapshotsPruned +

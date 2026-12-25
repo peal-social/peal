@@ -1121,4 +1121,138 @@ describe("Accounts model", () => {
       }).pipe(Effect.provide(layer), Effect.scoped);
     },
   );
+
+  it.effect(
+    "refreshes connected social account profile metadata for system workers, skips no-ops, and rejects disconnected accounts",
+    () => {
+      const ytId = SocialAccountId.make("sa_yt_profile_1");
+      const ytRef = SocialAccount.ref(ytId);
+      const expiresAt = DateTime.makeUnsafe("2026-12-20T00:00:00Z");
+
+      return story(
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.when(
+          new ConnectSocialAccount({
+            displayName: "Northstar Old",
+            externalAccountId: "UCnorthstar001",
+            handle: "@northstar_old",
+            loginKind: null,
+            platform: "youtube",
+            socialAccountId: ytId,
+            tokenExpiresAt: expiresAt,
+            vaultRef: "vault:yt:001",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          ytRef,
+          new SocialAccountConnected({
+            displayName: "Northstar Old",
+            externalAccountId: "UCnorthstar001",
+            handle: "@northstar_old",
+            loginKind: null,
+            platform: "youtube",
+            reconnected: false,
+            socialAccountId: ytId,
+            tokenExpiresAt: expiresAt,
+            vaultRef: "vault:yt:001",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.replied({ socialAccountId: ytId }),
+        ...expectAccountWebhooks(ytId),
+        // Non-system human owner is rejected
+        Story.when(
+          new RefreshSocialAccountProfile({
+            displayName: "Spoofed",
+            handle: "@spoofed",
+            socialAccountId: ytId,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.rejected(
+          new Forbidden({
+            reason: "Only system workers may refresh a social account profile.",
+          }),
+        ),
+        // System worker updates when only displayName changes
+        Story.provide(CurrentActor, system("metrics-sync")),
+        Story.when(
+          new RefreshSocialAccountProfile({
+            displayName: "Northstar Renamed",
+            handle: "@northstar_old",
+            socialAccountId: ytId,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          ytRef,
+          new SocialAccountProfileRefreshed({
+            displayName: "Northstar Renamed",
+            handle: "@northstar_old",
+            socialAccountId: ytId,
+            workspaceId: wsId,
+          }),
+        ),
+        // System worker updates when only handle changes
+        Story.when(
+          new RefreshSocialAccountProfile({
+            displayName: "Northstar Renamed",
+            handle: "@northstar_new",
+            socialAccountId: ytId,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          ytRef,
+          new SocialAccountProfileRefreshed({
+            displayName: "Northstar Renamed",
+            handle: "@northstar_new",
+            socialAccountId: ytId,
+            workspaceId: wsId,
+          }),
+        ),
+        // Unchanged displayName & handle emits zero events (Story fails if any unexpected event fires)
+        Story.when(
+          new RefreshSocialAccountProfile({
+            displayName: "Northstar Renamed",
+            handle: "@northstar_new",
+            socialAccountId: ytId,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.view(WorkspaceConnections, wsId, (view) => {
+          const yt = view.connections[ytId];
+
+          return (
+            yt?.displayName === "Northstar Renamed" &&
+            yt.handle === "@northstar_new" &&
+            yt.status === "active"
+          );
+        }),
+        // Disconnected account rejects profile refresh
+        Story.when(new DisconnectSocialAccount({ socialAccountId: ytId, workspaceId: wsId })),
+        Story.then(
+          ytRef,
+          new SocialAccountDisconnected({
+            platform: "youtube",
+            socialAccountId: ytId,
+            workspaceId: wsId,
+          }),
+        ),
+        ...expectAccountWebhooks(ytId),
+        Story.provide(CurrentActor, system("metrics-sync")),
+        Story.when(
+          new RefreshSocialAccountProfile({
+            displayName: "After Disconnect",
+            handle: "@after_disconnect",
+            socialAccountId: ytId,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.rejected(new ConnectionDisconnected()),
+      );
+    },
+  );
 });

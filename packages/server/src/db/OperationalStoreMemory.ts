@@ -2094,6 +2094,19 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           return { ...state, tokens: next };
         }),
 
+      updateTokenHandle: (workspaceId, accountRefId, handle) =>
+        Ref.update(stateRef, (state) => {
+          const existing = state.tokens.get(accountRefId);
+          if (existing === undefined || existing.workspaceId !== workspaceId) {
+            return state;
+          }
+
+          const next = new Map(state.tokens);
+          next.set(accountRefId, { ...existing, handle });
+
+          return { ...state, tokens: next };
+        }),
+
       setKeptAccounts: (workspaceId, accountRefIds) =>
         Ref.update(stateRef, (state) => {
           const kept = new Set(accountRefIds);

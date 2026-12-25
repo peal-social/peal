@@ -267,6 +267,8 @@ const wrapLocalIoVault = (
         storeSocialCredential: (input) => runVault(inner.storeSocialCredential(input)),
         updateAdAccountCurrency: (ws, id, currency) =>
           runVault(inner.updateAdAccountCurrency(ws, id, currency)),
+        updateSocialAccountHandle: (ws, id, handle) =>
+          runVault(inner.updateSocialAccountHandle(ws, id, handle)),
         updateXAnalyticsOptIn: (ws, id, enabled) =>
           runVault(inner.updateXAnalyticsOptIn(ws, id, enabled)),
       };

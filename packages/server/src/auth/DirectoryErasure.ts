@@ -1,4 +1,5 @@
 import type { AuthContext, Where } from "better-auth";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { OperationalStoreError, OperationalStoreShape } from "../db/OperationalStore.ts";
@@ -49,6 +50,81 @@ const deleteRows = (
     catch: failed,
     try: () => adapter.deleteMany({ model, where }),
   }).pipe(Effect.asVoid);
+
+/**
+ * Removes an unclaimed SCIM-provisioned user immediately upon SCIM `DELETE /Users/:id` when:
+ * - zero `scimUser` rows remain across all workspaces (rules out soft deactivation `active=false`
+ *   and users provisioned by another workspace's directory),
+ * - `emailVerified === false`,
+ * - zero `account` sign-in methods exist, and
+ * - zero memberships remain in any other workspace.
+ *
+ * Also cleans up `scimProjectionGrant`, `scimIdentityTombstone`, and `scimSubject` so neither
+ * PostgreSQL nor the in-memory adapter retains orphaned directory records for unclaimed accounts.
+ */
+export const deleteUnclaimedDeprovisionedUser = (
+  adapter: AuthAdapter,
+  store: OperationalStoreShape,
+  workspaceId: string,
+  userId: string,
+): Effect.Effect<boolean, DirectoryErasureError | OperationalStoreError> =>
+  Effect.gen(function* () {
+    const remainingDirectoryEntries = yield* findRows(adapter, PersonRow, "scimUser", [
+      { field: "userId", value: userId },
+    ]);
+    if (remainingDirectoryEntries.length > 0) {
+      return false;
+    }
+
+    const unconfirmed = { field: "emailVerified", value: false };
+    const unverifiedUser = yield* findRows(adapter, IdRow, "user", [
+      { field: "id", value: userId },
+      unconfirmed,
+    ]);
+    if (unverifiedUser.length === 0) {
+      return false;
+    }
+
+    const signInMethods = yield* findRows(adapter, PersonRow, "account", [
+      { field: "userId", value: userId },
+    ]);
+    if (signInMethods.length > 0) {
+      return false;
+    }
+
+    const memberships = yield* store.listMembershipsForUser(userId);
+    if (!memberships.every((membership) => membership.workspaceId === workspaceId)) {
+      return false;
+    }
+
+    const forUser = [{ field: "userId", value: userId }];
+    yield* deleteRows(adapter, "scimProjectionGrant", forUser);
+    yield* deleteRows(adapter, "scimIdentityTombstone", forUser);
+    yield* deleteRows(adapter, "scimSubject", forUser);
+    yield* deleteRows(adapter, "user", [{ field: "id", value: userId }, unconfirmed]);
+
+    return true;
+  });
+
+/** Prunes SCIM identity tombstones whose `deletedAt` timestamp is older than `olderThanMs`. */
+export const pruneExpiredScimTombstones = (
+  adapter: AuthAdapter,
+  olderThanMs: number,
+): Effect.Effect<number, DirectoryErasureError> =>
+  Effect.tryPromise({
+    catch: failed,
+    try: () =>
+      adapter.deleteMany({
+        model: "scimIdentityTombstone",
+        where: [
+          {
+            field: "deletedAt",
+            operator: "lt",
+            value: DateTime.toDate(DateTime.makeUnsafe(olderThanMs)),
+          },
+        ],
+      }),
+  });
 
 /**
  * Deletes the accounts among `userIds` that exist only because a directory added them: nobody

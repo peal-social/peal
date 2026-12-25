@@ -8,9 +8,11 @@ import { validateOutboundUrl } from "../../outbound/PublicHttp.ts";
 import { stripTrailingSlashes } from "../../shared/ServerHelpers.ts";
 import {
   GOOGLE_OAUTH_REVOKE_URL,
+  LINKEDIN_OAUTH_REVOKE_URL,
   TIKTOK_ORGANIC_REVOKE_URL,
   X_OAUTH_REVOKE_URL,
   encodeBasicAuth,
+  inferLinkedInLoginKind,
   resolveIssuingXApp,
   resolveSocialAppCredentials,
 } from "./descriptors.ts";
@@ -72,6 +74,78 @@ export const revokeGoogleOAuthToken = (input: {
     publicHttp: input.publicHttp,
     url: GOOGLE_OAUTH_REVOKE_URL,
   });
+};
+
+/**
+ * Best-effort LinkedIn OAuth 2.0 (RFC 7009) revocation on disconnect / erasure.
+ * Selects either the personal-profile LinkedIn app or the Community Management Company Page app.
+ */
+export const revokeLinkedInOAuthToken = (input: {
+  readonly config: ServerConfig["Service"];
+  readonly externalAccountId?: string;
+  readonly loginKind?: "linkedinPage" | "linkedinProfile" | null;
+  readonly publicHttp: PublicHttpShape;
+  readonly scopes?: string;
+  readonly token: Redacted.Redacted<string>;
+}): Effect.Effect<OAuthRevokeOutcome> => {
+  const resolvedLoginKind =
+    input.loginKind ??
+    inferLinkedInLoginKind({
+      externalAccountId: input.externalAccountId ?? "",
+      scopes: input.scopes ?? "",
+    });
+  const creds = resolveSocialAppCredentials(input.config, "linkedin", null, resolvedLoginKind);
+  const rawToken = Redacted.value(input.token).trim();
+  if (creds === null || rawToken.length === 0) {
+    return Effect.succeed("unconfigured" as const);
+  }
+
+  const form = new URLSearchParams();
+  form.set("client_id", creds.clientId);
+  form.set("client_secret", creds.clientSecret);
+  form.set("token", rawToken);
+
+  return postRevokeForm({
+    form,
+    providerLabel: resolvedLoginKind === "linkedinPage" ? "linkedin_pages" : "linkedin",
+    publicHttp: input.publicHttp,
+    url: LINKEDIN_OAUTH_REVOKE_URL,
+  });
+};
+
+/** Best-effort revocation of both refresh and access tokens held for a LinkedIn connection. */
+export const revokeLinkedInCredentialTokens = (input: {
+  readonly accessToken: Redacted.Redacted<string>;
+  readonly config: ServerConfig["Service"];
+  readonly externalAccountId: string;
+  readonly loginKind?: "linkedinPage" | "linkedinProfile" | null;
+  readonly publicHttp: PublicHttpShape;
+  readonly refreshToken: Redacted.Redacted<string> | null;
+  readonly scopes: string;
+}): Effect.Effect<void> => {
+  const rawAccess = Redacted.value(input.accessToken).trim();
+  const rawRefresh = input.refreshToken !== null ? Redacted.value(input.refreshToken).trim() : "";
+  const tokens: Redacted.Redacted<string>[] = [];
+  if (rawRefresh.length > 0) {
+    tokens.push(Redacted.make(rawRefresh));
+  }
+  if (rawAccess.length > 0 && rawAccess !== rawRefresh) {
+    tokens.push(Redacted.make(rawAccess));
+  }
+
+  return Effect.forEach(
+    tokens,
+    (token) =>
+      revokeLinkedInOAuthToken({
+        config: input.config,
+        externalAccountId: input.externalAccountId,
+        ...(input.loginKind !== undefined ? { loginKind: input.loginKind } : {}),
+        publicHttp: input.publicHttp,
+        scopes: input.scopes,
+        token,
+      }),
+    { concurrency: 2, discard: true },
+  );
 };
 
 /** Best-effort TikTok Organic (Open API v2) revocation on disconnect. */

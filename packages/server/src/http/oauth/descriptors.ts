@@ -20,6 +20,7 @@ export const TIKTOK_ADS_REVOKE_URL =
   "https://business-api.tiktok.com/open_api/v1.3/oauth2/revoke_token/";
 export const TIKTOK_ORGANIC_REVOKE_URL = "https://open.tiktokapis.com/v2/oauth/revoke/";
 export const GOOGLE_OAUTH_REVOKE_URL = "https://oauth2.googleapis.com/revoke";
+export const LINKEDIN_OAUTH_REVOKE_URL = "https://www.linkedin.com/oauth/v2/revoke";
 export const X_OAUTH_REVOKE_URL = "https://api.x.com/2/oauth2/revoke";
 export const BLUESKY_DEFAULT_SESSION_TTL_MS = 2 * 60 * 60 * 1000;
 export const LONG_LIVED_TOKEN_THRESHOLD_SEC = 24 * 60 * 60;

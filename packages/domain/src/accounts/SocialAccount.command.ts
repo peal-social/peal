@@ -42,6 +42,13 @@ export class SocialAccountTokenRefreshed extends Domain.Event("SocialAccountToke
   workspaceId: WorkspaceId,
 }) {}
 
+export class SocialAccountProfileRefreshed extends Domain.Event("SocialAccountProfileRefreshed", {
+  displayName: DisplayHandle,
+  handle: DisplayHandle,
+  socialAccountId: SocialAccountId,
+  workspaceId: WorkspaceId,
+}) {}
+
 export class TokenMarkedExpiringSoon extends Domain.Event("TokenMarkedExpiringSoon", {
   expiresAt: Schema.DateTimeUtc,
   platform: SocialPlatform,
@@ -106,6 +113,19 @@ export class RefreshSocialAccountToken extends Domain.Command("RefreshSocialAcco
     socialAccountId: SocialAccountId,
     tokenExpiresAt: Schema.NullOr(Schema.DateTimeUtc),
     vaultRef: VaultRef,
+    workspaceId: WorkspaceId,
+  },
+  middleware: [Session],
+  rejects: [Forbidden, ConnectionNotFound, ConnectionDisconnected],
+}) {}
+
+/** Updates a connected account's upstream profile metadata (display name & handle). Server only. */
+export class RefreshSocialAccountProfile extends Domain.Command("RefreshSocialAccountProfile", {
+  events: [SocialAccountProfileRefreshed],
+  input: {
+    displayName: DisplayHandle,
+    handle: DisplayHandle,
+    socialAccountId: SocialAccountId,
     workspaceId: WorkspaceId,
   },
   middleware: [Session],
