@@ -6,6 +6,7 @@ import type { WorkspaceId } from "@peal/shared/Ids";
 import type { PlatformCapabilityState } from "@peal/shared/Platforms";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import type * as Headers from "effect/http/Headers";
@@ -264,7 +265,8 @@ export const PostHogServiceMemory: Layer.Layer<PostHogService> = Layer.effect(
 
 /**
  * Live `PostHogService`:
- * - Sends funnel events to `${posthogHost}/capture/` through SSRF-guarded `PublicHttp`
+ * - Sends funnel events to `${posthogHost}/capture/` through SSRF-guarded `PublicHttp`, in the
+ *   background: `capture` never waits for PostHog, and closing the layer stops unfinished sends
  * - Executes GDPR person + event erasure via `@distilled.cloud/posthog/persons` (`personsBulkDeleteCreate`)
  * - Drops funnel capture when `POSTHOG_PUBLIC_KEY` is omitted (logging once in production)
  * - Never reports a person purge as succeeded without calling PostHog: fails with
@@ -281,6 +283,7 @@ export const PostHogServiceLive: Layer.Layer<
     const config = yield* ServerConfig;
     const publicHttp = yield* PublicHttp;
     const httpClient = yield* HttpClient.HttpClient;
+    const scope = yield* Effect.scope;
     const MAX_RING_ENTRIES = 200;
     const eventsRef = yield* Ref.make<readonly FunnelEventInput[]>([]);
     const erasuresRef = yield* Ref.make<readonly string[]>([]);
@@ -327,6 +330,7 @@ export const PostHogServiceLive: Layer.Layer<
         return;
       }
 
+      const nowMs = yield* Clock.currentTimeMillis;
       // Never set `$process_person_profile: false` when attaching `$groups`:
       // PostHog drops `$groupidentify` and skips `$groups` linkage in personless mode.
       const payload = {
@@ -343,6 +347,8 @@ export const PostHogServiceLive: Layer.Layer<
               }
             : {}),
         },
+        // Background sends can arrive late or out of order, so PostHog gets the time of the event.
+        timestamp: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
       };
 
       const request = yield* HttpClientRequest.post(captureUrl).pipe(
@@ -353,8 +359,17 @@ export const PostHogServiceLive: Layer.Layer<
         return;
       }
 
-      // Telemetry capture must never fail product mutations.
-      yield* publicHttp.execute(request.value).pipe(Effect.ignore);
+      // Telemetry capture must never fail or delay product mutations. The send starts before
+      // `capture` returns: a fork that starts later sends nothing if the layer closes right after.
+      yield* publicHttp.execute(request.value).pipe(
+        Effect.tapError((err) =>
+          Effect.logWarning("PostHog funnel event was not sent").pipe(
+            Effect.annotateLogs({ errorTag: err._tag, event: input.event }),
+          ),
+        ),
+        Effect.ignoreCause,
+        Effect.forkIn(scope, { startImmediately: true }),
+      );
     });
 
     const erasePersons: PostHogServiceShape["erasePersons"] = Effect.fn(function* (distinctIds) {

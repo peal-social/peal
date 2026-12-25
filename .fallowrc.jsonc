@@ -15,6 +15,7 @@
     "packages/server/test/*.tear.ts",
     "packages/server/tla/*.tla.ts",
     "packages/e2e/test/*.system.ts",
+    "packages/e2e/test/app-bundle.browser.ts",
     "packages/e2e/test/replay-masking.browser.ts",
   ],
   // SDK webhook verifier is tested locally by packages/sdk/test/fern-sdk-contract.test.ts; its public API is consumed by external SDK repos.

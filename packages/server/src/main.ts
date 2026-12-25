@@ -12,10 +12,8 @@ import { TimeZone } from "@peal/shared/TimeZone";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
 import * as Headers from "effect/http/Headers";
 import * as HttpRouter from "effect/http/HttpRouter";
-import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
@@ -41,6 +39,7 @@ import {
 } from "./db/OperationalStore.ts";
 import { PlatformStoreLive, PlatformStoreMemory } from "./db/PlatformStore.ts";
 import { PealFullServerRoutes } from "./http/PealHttpServer.ts";
+import { StaticAppSpaRoutes } from "./http/StaticAppSpaRoutes.ts";
 import { MailerLive, ReconnectAlertsLive } from "./mail/Mailer.ts";
 import { MediaStorageLive } from "./media/MediaStorage.ts";
 import { PublicHttpLive } from "./outbound/PublicHttp.ts";
@@ -58,6 +57,14 @@ import { PealWorkersLive } from "./workers/WorkerSupervisor.ts";
  * left of an answer nobody reads. A quiet live read sends a comment more often than this.
  */
 const CONNECTION_IDLE_SECONDS = 240;
+
+const POSTGRES_MAX_CONNECTIONS = 24;
+
+/**
+ * Keeps a warm baseline of PostgreSQL sessions open across 60s idle windows so the first
+ * concurrent request burst after quiet periods does not pay connection startup latency.
+ */
+const POSTGRES_MIN_CONNECTIONS = 8;
 
 const seedLocalDemo = Layer.effectDiscard(
   Effect.gen(function* () {
@@ -184,178 +191,6 @@ const seedLocalDemo = Layer.effectDiscard(
   }),
 );
 
-const contentTypeForPath = (filePath: string): string => {
-  if (filePath.endsWith(".js") || filePath.endsWith(".mjs")) {
-    return "application/javascript; charset=utf-8";
-  }
-
-  if (filePath.endsWith(".css")) {
-    return "text/css; charset=utf-8";
-  }
-
-  if (filePath.endsWith(".svg")) {
-    return "image/svg+xml";
-  }
-
-  if (filePath.endsWith(".png")) {
-    return "image/png";
-  }
-
-  if (filePath.endsWith(".webp")) {
-    return "image/webp";
-  }
-
-  if (filePath.endsWith(".ico")) {
-    return "image/x-icon";
-  }
-
-  if (filePath.endsWith(".woff2")) {
-    return "font/woff2";
-  }
-
-  if (filePath.endsWith(".json") || filePath.endsWith(".webmanifest")) {
-    return "application/json; charset=utf-8";
-  }
-
-  if (filePath.endsWith(".txt")) {
-    return "text/plain; charset=utf-8";
-  }
-
-  if (filePath.endsWith(".html")) {
-    return "text/html; charset=utf-8";
-  }
-
-  return "application/octet-stream";
-};
-
-const safeDecodePathname = (rawPathname: string): string => {
-  try {
-    return decodeURIComponent(rawPathname);
-  } catch {
-    return rawPathname;
-  }
-};
-
-const StaticAppSpaRoutes = HttpRouter.use(
-  Effect.fn(function* (router) {
-    const config = yield* ServerConfig;
-    const fs = yield* FileSystem.FileSystem;
-    const pathApi = yield* Path.Path;
-
-    if (Option.isNone(config.appDistDir)) {
-      return;
-    }
-
-    const distRoot = pathApi.resolve(config.appDistDir.value);
-    const indexPath = pathApi.join(distRoot, "index.html");
-    const hasIndex = yield* fs.exists(indexPath).pipe(Effect.orElseSucceed(() => false));
-
-    if (!hasIndex) {
-      return;
-    }
-
-    const indexHtml = yield* fs.readFileString(indexPath).pipe(Effect.orElseSucceed(() => ""));
-    const indexResponse = HttpServerResponse.html(indexHtml).pipe(
-      HttpServerResponse.setHeader("cache-control", "no-cache"),
-      HttpServerResponse.setHeader("x-content-type-options", "nosniff"),
-      HttpServerResponse.setHeader("x-frame-options", "DENY"),
-      HttpServerResponse.setHeader("referrer-policy", "strict-origin-when-cross-origin"),
-    );
-
-    const staticAssetCache = new Map<string, HttpServerResponse.HttpServerResponse | null>();
-    const MAX_STATIC_ASSET_CACHE = 256;
-
-    const serveAsset = (pathname: string) =>
-      Effect.gen(function* () {
-        const cleanRelative = safeDecodePathname(pathname).replace(/^\/+/u, "");
-
-        if (cleanRelative === "" || cleanRelative === "index.html") {
-          return indexResponse;
-        }
-
-        const cached = staticAssetCache.get(cleanRelative);
-        if (cached !== undefined) {
-          return cached ?? indexResponse;
-        }
-
-        const candidate = pathApi.resolve(distRoot, cleanRelative);
-
-        if (candidate.startsWith(`${distRoot}${pathApi.sep}`)) {
-          const exists = yield* fs.exists(candidate).pipe(Effect.orElseSucceed(() => false));
-
-          if (exists) {
-            const bytes = yield* fs.readFile(candidate).pipe(Effect.orElseSucceed(() => null));
-
-            if (bytes !== null) {
-              const isImmutableAsset = cleanRelative.startsWith("assets/");
-              const cacheControl = isImmutableAsset
-                ? "public, max-age=31536000, immutable"
-                : "public, max-age=3600";
-
-              const contentType = contentTypeForPath(candidate);
-              let response = HttpServerResponse.uint8Array(bytes, {
-                contentType,
-              }).pipe(
-                HttpServerResponse.setHeader("cache-control", cacheControl),
-                HttpServerResponse.setHeader("x-content-type-options", "nosniff"),
-                HttpServerResponse.setHeader("referrer-policy", "strict-origin-when-cross-origin"),
-              );
-
-              if (contentType.startsWith("text/html")) {
-                response = HttpServerResponse.setHeader(response, "x-frame-options", "DENY");
-              }
-
-              if (staticAssetCache.size < MAX_STATIC_ASSET_CACHE) {
-                staticAssetCache.set(cleanRelative, response);
-              }
-
-              return response;
-            }
-          }
-        }
-
-        if (staticAssetCache.size < MAX_STATIC_ASSET_CACHE) {
-          staticAssetCache.set(cleanRelative, null);
-        }
-
-        return indexResponse;
-      });
-
-    yield* router.add("GET", "/", () => serveAsset("/index.html"));
-    yield* router.add("GET", "/favicon.svg", () => serveAsset("/favicon.svg"));
-    yield* router.add("GET", "/favicon.ico", () => serveAsset("/favicon.ico"));
-    yield* router.add("GET", "/robots.txt", () => serveAsset("/robots.txt"));
-    yield* router.add("GET", "/assets/*", (request) =>
-      serveAsset(new URL(request.url, "http://peal.local").pathname),
-    );
-    yield* router.add("GET", "/login", () => serveAsset("/index.html"));
-    yield* router.add("GET", "/signup", () => serveAsset("/index.html"));
-    yield* router.add("GET", "/demo", () => serveAsset("/index.html"));
-    yield* router.add("GET", "/demo/*", () => serveAsset("/index.html"));
-    yield* router.add("GET", "/invite/:slug", () => serveAsset("/index.html"), {
-      redactedParams: ["slug"],
-    });
-    yield* router.add("GET", "/oauth/consent", () => serveAsset("/index.html"));
-    yield* router.add("GET", "/onboarding/welcome", () => serveAsset("/index.html"));
-    yield* router.add("GET", "/account/settings", () => serveAsset("/index.html"));
-    yield* router.add("GET", "/account/settings/*", () => serveAsset("/index.html"));
-    yield* router.add("GET", "/review/:token", () => serveAsset("/index.html"), {
-      redactedParams: ["token"],
-    });
-    yield* router.add("GET", "/connect/:token", () => serveAsset("/index.html"), {
-      redactedParams: ["token"],
-    });
-    yield* router.add("GET", "/:workspace/publish", () => serveAsset("/index.html"));
-    yield* router.add("GET", "/:workspace/publish/*", () => serveAsset("/index.html"));
-    yield* router.add("GET", "/:workspace/media", () => serveAsset("/index.html"));
-    yield* router.add("GET", "/:workspace/analytics", () => serveAsset("/index.html"));
-    yield* router.add("GET", "/:workspace/ads", () => serveAsset("/index.html"));
-    yield* router.add("GET", "/:workspace/settings", () => serveAsset("/index.html"));
-    yield* router.add("GET", "/:workspace/settings/*", () => serveAsset("/index.html"));
-    yield* router.add("GET", "/:workspace", () => serveAsset("/index.html"));
-  }),
-).pipe(Layer.provide([BunFileSystem.layer, Path.layer]));
-
 const buildServerLayer = () =>
   Layer.unwrap(
     Effect.gen(function* () {
@@ -364,7 +199,11 @@ const buildServerLayer = () =>
       const baseInfra = Layer.mergeAll(ServerConfigLive, PublicHttpLive());
       const observability = ObservabilityLive.pipe(Layer.provide(baseInfra));
       const sharedSqlLayer = Option.isSome(config.databaseUrl)
-        ? makePostgresSqlLayer(config.databaseUrl.value)
+        ? makePostgresSqlLayer(
+            config.databaseUrl.value,
+            POSTGRES_MAX_CONNECTIONS,
+            POSTGRES_MIN_CONNECTIONS,
+          )
         : null;
 
       const persistenceLayer =
@@ -419,7 +258,10 @@ const buildServerLayer = () =>
         idleTimeout: CONNECTION_IDLE_SECONDS,
         port: config.port,
       });
-      const allRoutes = Layer.mergeAll(PealFullServerRoutes, StaticAppSpaRoutes);
+      const allRoutes = Layer.mergeAll(
+        PealFullServerRoutes,
+        StaticAppSpaRoutes.pipe(Layer.provide([BunFileSystem.layer, Path.layer])),
+      );
 
       return Layer.mergeAll(
         HttpRouter.serve(allRoutes, { disableListenLog: false }).pipe(Layer.provide(httpServer)),

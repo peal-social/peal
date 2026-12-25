@@ -11,6 +11,7 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Headers from "effect/http/Headers";
 import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
@@ -21,7 +22,9 @@ import * as Redacted from "effect/Redacted";
 import * as Ref from "effect/Ref";
 import * as References from "effect/References";
 import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
 import * as TestClock from "effect/testing/TestClock";
+import * as Tracer from "effect/Tracer";
 import { classifyAdAdapterError } from "../src/adapters/ads/AdAdapter.ts";
 import { makeGoogleAdsAdapter } from "../src/adapters/ads/GoogleAdsAdapter.ts";
 import { makeMetaAdsAdapter } from "../src/adapters/ads/MetaAdsAdapter.ts";
@@ -995,6 +998,156 @@ describe("Phase 0C operability signals", () => {
         expect(decoded.properties.workspace_id).toBe(wsId);
         expect(decoded.properties.$process_person_profile).toBeUndefined();
       }),
+  );
+
+  const posthogIngestCfg = ServerConfigTest({
+    posthogHost: "https://eu.i.posthog.com",
+    posthogPublicKey: Option.some("phc_synthetic_test_key"),
+  });
+
+  it.effect("returns from capture at once when PostHog never answers, then warns", () =>
+    Effect.gen(function* () {
+      const logCapture = makeLogCapture();
+      const hangingHttp = PublicHttpFake(() => Effect.never);
+
+      yield* Effect.gen(function* () {
+        const posthog = yield* PostHogService;
+        const capturing = yield* posthog
+          .capture({ distinctId: "usr_hanging", event: "user_signed_up" })
+          .pipe(
+            Effect.andThen(Clock.currentTimeMillis),
+            Effect.forkChild({ startImmediately: true }),
+          );
+        yield* TestClock.adjust(Duration.seconds(15));
+
+        const returnedAtMs = yield* Fiber.join(capturing);
+        expect(returnedAtMs).toBe(0);
+        const events = yield* posthog.getCapturedEvents;
+        expect(events).toHaveLength(1);
+      }).pipe(
+        Effect.provide([
+          PostHogServiceLive.pipe(Layer.provide(Layer.mergeAll(posthogIngestCfg, hangingHttp))),
+          logCapture.layer,
+        ]),
+      );
+
+      const warnings = logCapture.entries.filter((entry) => entry.level === "Warn");
+      expect(warnings.map((entry) => entry.annotations)).toEqual([
+        { errorTag: "HttpClientError", event: "user_signed_up" },
+      ]);
+    }),
+  );
+
+  it.effect("stops an unanswered capture when the PostHog layer closes", () =>
+    Effect.gen(function* () {
+      const interrupted = yield* Ref.make(0);
+      const hangingHttp = PublicHttpFake(() =>
+        Effect.never.pipe(Effect.onInterrupt(() => Ref.update(interrupted, (n) => n + 1))),
+      );
+      const scope = yield* Scope.make();
+      const services = yield* Layer.buildWithScope(
+        PostHogServiceLive.pipe(Layer.provide(Layer.mergeAll(posthogIngestCfg, hangingHttp))),
+        scope,
+      );
+      yield* Context.get(services, PostHogService).capture({
+        distinctId: "usr_closing",
+        event: "user_signed_up",
+      });
+      const interruptedByCapture = yield* Ref.get(interrupted);
+      expect(interruptedByCapture).toBe(0);
+
+      yield* Scope.close(scope, Exit.void);
+      const interruptedByClose = yield* Ref.get(interrupted);
+      expect(interruptedByClose).toBe(1);
+    }),
+  );
+
+  it.effect("records a failed capture as an error span and a warning without the person's id", () =>
+    Effect.gen(function* () {
+      const logCapture = makeLogCapture();
+      const spans: Tracer.NativeSpan[] = [];
+      const tracer = Tracer.make({
+        span: (options) => {
+          const span = new Tracer.NativeSpan(options);
+          spans.push(span);
+
+          return span;
+        },
+      });
+      const failingHttp = PublicHttpFake((request) =>
+        Effect.fail(
+          new HttpClientError.HttpClientError({
+            reason: new HttpClientError.TransportError({
+              description: "synthetic connection reset",
+              request,
+            }),
+          }),
+        ),
+      );
+
+      yield* Effect.gen(function* () {
+        const posthog = yield* PostHogService;
+        yield* posthog.capture({ distinctId: "usr_failing", event: "plan_upgraded" });
+      }).pipe(
+        Effect.provide([
+          PostHogServiceLive.pipe(Layer.provide(Layer.mergeAll(posthogIngestCfg, failingHttp))),
+          logCapture.layer,
+        ]),
+        Effect.provideService(Tracer.Tracer, tracer),
+      );
+
+      const failedSends = spans.filter(
+        (span) =>
+          span.kind === "client" &&
+          span.status._tag === "Ended" &&
+          Exit.isFailure(span.status.exit),
+      );
+      expect(failedSends.length).toBeGreaterThanOrEqual(1);
+      const warnings = logCapture.entries.filter((entry) => entry.level === "Warn");
+      expect(warnings.map((entry) => entry.annotations)).toEqual([
+        { errorTag: "HttpClientError", event: "plan_upgraded" },
+      ]);
+      expect(JSON.stringify(logCapture.entries)).not.toContain("usr_failing");
+    }),
+  );
+
+  it.effect("stamps each PostHog event with the time it was captured, not sent", () =>
+    Effect.gen(function* () {
+      const bodies: string[] = [];
+      const decoder = new TextDecoder();
+      const slowHttp = PublicHttpFake((request) =>
+        Effect.sleep(Duration.seconds(3)).pipe(
+          Effect.andThen(
+            Effect.sync(() => {
+              bodies.push(
+                request.body._tag === "Uint8Array" ? decoder.decode(request.body.body) : "",
+              );
+
+              return { body: "{}", status: 200 };
+            }),
+          ),
+        ),
+      );
+      yield* TestClock.setTime(Date.UTC(2026, 11, 20, 9, 0, 0));
+
+      yield* Effect.gen(function* () {
+        const posthog = yield* PostHogService;
+        yield* posthog
+          .capture({ distinctId: "usr_timed", event: "user_signed_up" })
+          .pipe(Effect.forkChild({ startImmediately: true }));
+        yield* TestClock.adjust(Duration.seconds(10));
+      }).pipe(
+        Effect.provide(
+          PostHogServiceLive.pipe(Layer.provide(Layer.mergeAll(posthogIngestCfg, slowHttp))),
+        ),
+      );
+
+      expect(bodies).toHaveLength(1);
+      const sent = yield* Schema.decodeEffect(
+        Schema.fromJsonString(Schema.Struct({ timestamp: Schema.String })),
+      )(bodies[0] ?? "{}");
+      expect(sent.timestamp).toBe("2026-12-20T09:00:00.000Z");
+    }),
   );
 
   it.effect(

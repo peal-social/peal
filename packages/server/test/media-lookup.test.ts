@@ -53,4 +53,49 @@ describe("media files looked up by ID", () => {
       expect((yield* list("?ids=med_logo", "not_a_session")).status).toBe(401);
     }).pipe(Effect.scoped),
   );
+
+  it.live("loads 20 requested media files in one store lookup", () =>
+    Effect.gen(function* () {
+      const server = yield* makeReviewServer();
+      const ids = Array.from({ length: 20 }, (_, index) => `m${String(index + 1)}`);
+      for (const mediaAssetId of ids) {
+        yield* server.store.saveMediaAsset({
+          byteSize: 10,
+          contentType: "image/png",
+          createdAtIso: "2026-12-01T00:00:00.000Z",
+          fileName: `${mediaAssetId}.png`,
+          mediaAssetId,
+          objectKey: `workspaces/${reviewWorkspaceId}/media/${mediaAssetId}/${mediaAssetId}.png`,
+          publicUrl: `https://media.peal.example/${mediaAssetId}.png`,
+          workspaceId: reviewWorkspaceId,
+        });
+      }
+
+      let singleLookups = 0;
+      let batchLookups = 0;
+      const originalGet = server.store.getMediaAsset;
+      const originalListByIds = server.store.listMediaAssetsByIds;
+      Object.assign(server.store, {
+        getMediaAsset: (...args: Parameters<typeof originalGet>) => {
+          singleLookups += 1;
+          return originalGet(...args);
+        },
+        listMediaAssetsByIds: (...args: Parameters<typeof originalListByIds>) => {
+          batchLookups += 1;
+          return originalListByIds(...args);
+        },
+      });
+
+      const res = yield* server.request(
+        `/api/media/${reviewWorkspaceId}?ids=${ids.join(",")}`,
+        undefined,
+        "owner_token",
+      );
+      expect(res.status).toBe(200);
+      const found = (yield* decodeJson(MediaList, res.text)).mediaAssets.map((asset) => asset.id);
+      expect(found).toEqual(ids);
+      expect(singleLookups).toBe(0);
+      expect(batchLookups).toBe(1);
+    }).pipe(Effect.scoped),
+  );
 });

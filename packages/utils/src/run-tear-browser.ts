@@ -1,11 +1,18 @@
 // Runs the browser verification suite with cached app build + replay-masking check in parallel.
 // `replay-masking.browser.ts` bundles `PostHogClient.ts` directly with `Bun.build` and does not
 // read `packages/app/dist`, so it can safely overlap `vp run --cache -F @peal/app build`.
+// Once `packages/app/dist` is ready, runs `app-bundle.browser.ts` and `app-browser.system.ts`.
 import { existsSync } from "node:fs";
 import path from "node:path";
 
 import { spawnCapture } from "./lib/async.ts";
 import { REPO_ROOT } from "./lib/repo.ts";
+
+const reportFailure = (label: string, output: string): void => {
+  process.stderr.write(
+    `\n--- [tear-browser] FAILED: ${label} ---\n${output}\n`
+  );
+};
 
 const runParallelPrep = async (): Promise<boolean> => {
   const distIndex = path.join(
@@ -32,18 +39,31 @@ const runParallelPrep = async (): Promise<boolean> => {
   ]);
 
   if (buildResult.exitCode !== 0) {
-    process.stderr.write(
-      `\n--- [tear-browser] FAILED: @peal/app build ---\n${buildResult.output}\n`
-    );
+    reportFailure("@peal/app build", buildResult.output);
   }
 
   if (replayResult.exitCode !== 0) {
-    process.stderr.write(
-      `\n--- [tear-browser] FAILED: replay-masking.browser.ts ---\n${replayResult.output}\n`
-    );
+    reportFailure("replay-masking.browser.ts", replayResult.output);
   }
 
   return buildResult.exitCode === 0 && replayResult.exitCode === 0;
+};
+
+const runBundleCheck = (): number => {
+  const bundleTest = path.join(
+    "packages",
+    "e2e",
+    "test",
+    "app-bundle.browser.ts"
+  );
+
+  const proc = Bun.spawnSync(["bun", "test", bundleTest], {
+    cwd: REPO_ROOT,
+    stderr: "inherit",
+    stdout: "inherit",
+  });
+
+  return proc.exitCode ?? 1;
 };
 
 const runBrowserModel = (): number => {
@@ -74,6 +94,14 @@ const main = async (): Promise<void> => {
 
   if (!prepOk) {
     process.exitCode = 1;
+
+    return;
+  }
+
+  const bundleExit = runBundleCheck();
+
+  if (bundleExit !== 0) {
+    process.exitCode = bundleExit;
 
     return;
   }

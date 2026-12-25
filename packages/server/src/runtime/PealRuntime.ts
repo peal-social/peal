@@ -18,7 +18,6 @@ import type * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
-import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import type { SqlClient } from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
@@ -29,6 +28,7 @@ import { OperationalStore, REQUIRED_OPERATIONAL_RELATIONS } from "../db/Operatio
 import { bindDomainSyncServices } from "../http/DomainSync.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
+import { redactTelemetryText } from "../telemetry/Observability.ts";
 import { annotatePostHogSession } from "../telemetry/PostHogService.ts";
 import { CommandGuardLive } from "./CommandGuard.ts";
 import { CommittedDomain, CommittedDomainLive } from "./CommittedDomain.ts";
@@ -318,10 +318,6 @@ export interface ReadinessCheckInput {
 
 export const DEFAULT_READINESS_TIMEOUT = Duration.seconds(3);
 
-const DatabasePingRowSchema = Schema.Struct({
-  ok: Schema.Union([Schema.Finite, Schema.String]),
-});
-
 const SchemaRelationRowSchema = Schema.Struct({
   name: Schema.String,
 });
@@ -350,22 +346,30 @@ const databaseErrorChecks: ReadinessChecks = {
   schemas: allSchemasError,
 };
 
+/**
+ * The messages of an error and of the errors that caused it, without their stacks: the redaction
+ * drops what follows a stack, and the driver's own reason comes last.
+ */
+const errorMessages = (error: Error): string => {
+  const messages = new Set<string>();
+  for (let current: unknown = error; current instanceof Error; current = current.cause) {
+    // A host with several addresses fails with an error that has a code and no message.
+    messages.add(current.message || ("code" in current ? String(current.code) : current.name));
+  }
+
+  return [...messages].join(": ");
+};
+
+const warnNotReady = (reason: string) =>
+  Effect.logWarning("Readiness check failed").pipe(
+    Effect.annotateLogs({ reason: redactTelemetryText(reason) }),
+  );
+
 const probePostgresReadiness = (
   sql: SqlClient,
   timeout: Duration.Input,
 ): Effect.Effect<ReadinessChecks> =>
   Effect.gen(function* () {
-    const pingQuery = SqlSchema.findOneOption({
-      Request: Schema.Void,
-      Result: DatabasePingRowSchema,
-      execute: () => sql`SELECT 1 AS ok`,
-    });
-
-    const ping = yield* pingQuery(undefined);
-    if (Option.isNone(ping) || Number(ping.value.ok) !== 1) {
-      return databaseErrorChecks;
-    }
-
     const relationsQuery = SqlSchema.findAll({
       Request: Schema.Void,
       Result: SchemaRelationRowSchema,
@@ -395,6 +399,11 @@ const probePostgresReadiness = (
     const schema: ReadinessCheckState =
       operational === "ok" && auth === "ok" && domain === "ok" ? "ok" : "error";
 
+    if (schema === "error") {
+      const missing = ALL_REQUIRED_RELATIONS.filter((name) => !present.has(name));
+      yield* warnNotReady(`Missing tables or indexes: ${missing.join(", ")}`);
+    }
+
     return {
       database: "ok" as const,
       schema,
@@ -405,21 +414,19 @@ const probePostgresReadiness = (
       },
     };
   }).pipe(
-    Effect.timeoutOption(timeout),
-    Effect.result,
-    Effect.map((outcome): ReadinessChecks => {
-      if (Result.isFailure(outcome) || Option.isNone(outcome.success)) {
-        return databaseErrorChecks;
-      }
-
-      return outcome.success.value;
-    }),
+    Effect.timeout(timeout),
+    Effect.catch((error) =>
+      warnNotReady(errorMessages(error)).pipe(Effect.as(databaseErrorChecks)),
+    ),
+    // The probes run every few seconds. A failure is told by the warning and the request's span.
+    Effect.withTracerEnabled(false),
   );
 
 /**
- * Live readiness probe verifying PostgreSQL connectivity (`SELECT 1`) and side-effect-free
- * presence of operational, auth, and domain schemas (or immediate readiness in in-memory mode).
- * Never leaks raw SQL errors, credentials, or stack traces in its response payload.
+ * Live readiness probe verifying PostgreSQL connectivity and side-effect-free presence of
+ * operational, auth, and domain schemas in a single `pg_catalog.pg_class` query (or immediate
+ * readiness in in-memory mode). Never leaks raw SQL errors, credentials, or stack traces in its
+ * response payload.
  */
 export const handleReadinessCheck = (input: ReadinessCheckInput): Effect.Effect<ReadinessStatus> =>
   Effect.gen(function* () {

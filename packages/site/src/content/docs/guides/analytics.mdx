@@ -4,6 +4,7 @@ description: See how posts perform across networks, understand missing numbers, 
 sources:
   - "packages/app/src/features/analytics/*.ts"
   - packages/server/src/workers/MetricsSyncWorker.ts
+  - packages/server/src/workers/SocialAccountPollingCadence.ts
   - packages/server/src/workers/DomainAnalyticsRetention.ts
 ---
 
@@ -17,14 +18,14 @@ sources:
 
 ## How fresh the numbers are
 
-Peal checks new posts often and slows down as they age:
+Peal checks each connected account on a schedule that depends on when it last posted:
 
-| Age of the post | Updated about every |
-| --------------- | ------------------- |
-| First 24 hours  | 15 minutes          |
-| Up to 7 days    | 2 hours             |
-| Up to 30 days   | 12 hours            |
-| Older           | No longer updated   |
+| Account activity                             | Updated about every |
+| -------------------------------------------- | ------------------- |
+| Published or had a post in the last 24 hours | 30 minutes          |
+| No post in the last 24 hours                 | 2 hours             |
+
+A post published outside Peal on a quiet account can take up to 2 hours to show up. If a check fails, Peal retries on the next 30-minute run.
 
 Story numbers stop after 24 hours, when the story disappears.
 

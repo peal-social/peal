@@ -66,6 +66,7 @@ import {
 } from "./JobIds.ts";
 import { runInSlots } from "./JobSlots.ts";
 import { reservedMediaBytesOf, startPublishTurn } from "./PublishTurn.ts";
+import { markSocialAccountPublished } from "./SocialAccountPollingCadence.ts";
 import { renewSocialLogin } from "./TokenHealthWorker.ts";
 import { WEBHOOK_MAX_ATTEMPTS, WebhookDeliveryPayloadSchema } from "./WebhookDeliveryWorker.ts";
 import { enqueueWorkspaceWebhookEvent } from "./WebhookEmitter.ts";
@@ -669,52 +670,55 @@ const loadExpiredJobMediaUrls = (
   store: OperationalStore["Service"],
   workspaceId: string,
   mediaIds: readonly string[],
-): Effect.Effect<ExpiredJobMediaLookup> =>
-  Effect.forEach(
-    mediaIds,
-    (mediaId) =>
-      store.getMediaAsset(workspaceId, mediaId).pipe(
-        Effect.result,
-        Effect.tap((result) =>
-          Result.isFailure(result)
-            ? warnWorkerFailure({
-                entityId: mediaId,
-                errorTag: result.failure._tag,
-                message: "Failed to load media asset while settling expired final-attempt publish",
-                operation: "get_media_asset",
-                reason: result.failure.reason,
-                worker: "post-dispatch",
-                workspaceId,
-              })
-            : Effect.void,
-        ),
-        Effect.map((result) => {
-          if (Result.isFailure(result)) {
-            return { kind: "error" as const, mediaId };
-          }
-          return result.success !== null
-            ? { kind: "found" as const, mediaId, publicUrl: result.success.publicUrl }
-            : { kind: "missing" as const, mediaId };
-        }),
-      ),
-    { concurrency: 4 },
-  ).pipe(
-    Effect.map((entries) => {
+): Effect.Effect<ExpiredJobMediaLookup> => {
+  const uniqueMediaIds = [...new Set(mediaIds)];
+  if (uniqueMediaIds.length === 0) {
+    return Effect.succeed({
+      erroredMediaIds: new Set<string>(),
+      mediaUrlById: new Map<string, string>(),
+      missingMediaIds: new Set<string>(),
+    });
+  }
+
+  return store.listMediaAssetsByIds(workspaceId, uniqueMediaIds).pipe(
+    Effect.result,
+    Effect.tap((result) =>
+      Result.isFailure(result)
+        ? warnWorkerFailure({
+            entityId: uniqueMediaIds.join(","),
+            errorTag: result.failure._tag,
+            message: "Failed to load media assets while settling expired final-attempt publish",
+            operation: "list_media_assets_by_ids",
+            reason: result.failure.reason,
+            worker: "post-dispatch",
+            workspaceId,
+          })
+        : Effect.void,
+    ),
+    Effect.map((result) => {
       const erroredMediaIds = new Set<string>();
       const mediaUrlById = new Map<string, string>();
       const missingMediaIds = new Set<string>();
-      for (const entry of entries) {
-        if (entry.kind === "found") {
-          mediaUrlById.set(entry.mediaId, entry.publicUrl);
-        } else if (entry.kind === "error") {
-          erroredMediaIds.add(entry.mediaId);
-        } else {
-          missingMediaIds.add(entry.mediaId);
+
+      if (Result.isFailure(result)) {
+        for (const mediaId of uniqueMediaIds) {
+          erroredMediaIds.add(mediaId);
+        }
+        return { erroredMediaIds, mediaUrlById, missingMediaIds };
+      }
+
+      for (const asset of result.success) {
+        mediaUrlById.set(asset.mediaAssetId, asset.publicUrl);
+      }
+      for (const mediaId of uniqueMediaIds) {
+        if (!mediaUrlById.has(mediaId)) {
+          missingMediaIds.add(mediaId);
         }
       }
       return { erroredMediaIds, mediaUrlById, missingMediaIds };
     }),
   );
+};
 
 interface ExpiredTargetSpec {
   readonly firstComment?: string | undefined;
@@ -1452,48 +1456,52 @@ const resolvePostTargets = (input: {
 
     const mediaOutcomesById = new Map<string, MediaLookupOutcome>();
     if (uniqueMediaIds.length > 0) {
-      const resolvedList = yield* Effect.forEach(
-        uniqueMediaIds,
-        (mediaId) =>
-          Effect.gen(function* () {
-            const assetResult = yield* store
-              .getMediaAsset(workspaceId, mediaId)
-              .pipe(Effect.result);
+      const assetsResult = yield* store
+        .listMediaAssetsByIds(workspaceId, uniqueMediaIds)
+        .pipe(Effect.result);
 
-            if (Result.isFailure(assetResult)) {
-              yield* warnWorkerFailure({
-                entityId: mediaId,
-                errorTag: assetResult.failure._tag,
-                message: "Failed to load media asset metadata during publish dispatch",
-                operation: "get_media_asset",
-                reason: assetResult.failure.reason,
-                worker: "post-dispatch",
-                workspaceId,
-              });
+      if (Result.isFailure(assetsResult)) {
+        yield* warnWorkerFailure({
+          entityId: uniqueMediaIds.join(","),
+          errorTag: assetsResult.failure._tag,
+          message: "Failed to load media asset metadata during publish dispatch",
+          operation: "list_media_assets_by_ids",
+          reason: assetsResult.failure.reason,
+          worker: "post-dispatch",
+          workspaceId,
+        });
+        for (const mediaId of uniqueMediaIds) {
+          mediaOutcomesById.set(mediaId, {
+            kind: "transient_error",
+            reason: `Media store unavailable while loading ${mediaId}: ${assetsResult.failure.reason}`,
+          });
+        }
+      } else {
+        const assetsById = new Map<string, MediaAssetRecord>();
+        for (const asset of assetsResult.success) {
+          assetsById.set(asset.mediaAssetId, asset);
+        }
+
+        const resolvedList = yield* Effect.forEach(
+          uniqueMediaIds,
+          (mediaId) =>
+            Effect.gen(function* () {
+              const asset = assetsById.get(mediaId);
+              if (asset === undefined) {
+                return [mediaId, { kind: "missing" } satisfies MediaLookupOutcome] as const;
+              }
+
               return [
                 mediaId,
-                {
-                  kind: "transient_error",
-                  reason: `Media store unavailable while loading ${mediaId}: ${assetResult.failure.reason}`,
-                } satisfies MediaLookupOutcome,
+                yield* resolveAssetMedia({ asset, maybeConfig, maybeMediaStorage }),
               ] as const;
-            }
+            }),
+          { concurrency: 4 },
+        );
 
-            const asset = assetResult.success;
-            if (asset === null) {
-              return [mediaId, { kind: "missing" } satisfies MediaLookupOutcome] as const;
-            }
-
-            return [
-              mediaId,
-              yield* resolveAssetMedia({ asset, maybeConfig, maybeMediaStorage }),
-            ] as const;
-          }),
-        { concurrency: 4 },
-      );
-
-      for (const [mediaId, outcome] of resolvedList) {
-        mediaOutcomesById.set(mediaId, outcome);
+        for (const [mediaId, outcome] of resolvedList) {
+          mediaOutcomesById.set(mediaId, outcome);
+        }
       }
     }
 
@@ -2678,6 +2686,13 @@ export const runPostDispatchOnce = (
 
                   if (Result.isSuccess(publishResult)) {
                     targetPublishPhase = "succeeded";
+                    const publishedAtMs = yield* Clock.currentTimeMillis;
+                    markSocialAccountPublished(
+                      vault,
+                      parsed.workspaceId,
+                      target.socialAccountId,
+                      publishedAtMs,
+                    );
                     const outcome = publishResult.success;
                     publishedTargets += 1;
                     if (outcome.warnings.length > 0) {

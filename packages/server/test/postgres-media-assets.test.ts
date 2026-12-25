@@ -4,11 +4,30 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import { SqlClient } from "effect/sql/SqlClient";
+import * as Tracer from "effect/Tracer";
 import { OperationalStore, OperationalStorePostgres } from "../src/db/OperationalStore.ts";
 import { ensureOperationalTables } from "../src/db/OperationalStoreDdl.ts";
 import { PlatformStore, PlatformStoreLive } from "../src/db/PlatformStore.ts";
 import { ensurePlatformTables } from "../src/db/PlatformStoreDdl.ts";
 import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
+import { ownDatabase } from "./support/postgres-database.ts";
+
+const withSqlSpans = <A, E, R>(effect: Effect.Effect<A, E, R>) => {
+  const spans: Tracer.NativeSpan[] = [];
+  const tracer = Tracer.make({
+    span: (options) => {
+      const span = new Tracer.NativeSpan(options);
+      spans.push(span);
+
+      return span;
+    },
+  });
+
+  return effect.pipe(
+    Effect.withTracer(tracer),
+    Effect.map((result) => ({ result, spans: spans.map(({ name }) => name) })),
+  );
+};
 
 const postgresUrl = process.env["PEAL_TEST_POSTGRES_URL"];
 
@@ -162,6 +181,74 @@ describe.skipIf(postgresUrl === undefined || postgresUrl.length === 0)(
             expect(upgraded.claimed.session.partSizeBytes).toBe(5 * 1024 * 1024);
           }
         }),
+      );
+    });
+
+    test("listMediaAssetsByIds batches into one query, preserves requested order, skips deleted and other-workspace rows, and runs no SQL for []", async () => {
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const databaseUrl = yield* ownDatabase;
+          const sqlLayer = makePostgresSqlLayer(Redacted.make(databaseUrl), 4);
+          const layer = OperationalStorePostgres.pipe(Layer.provideMerge(sqlLayer));
+
+          yield* Effect.gen(function* () {
+            const store = yield* OperationalStore;
+            const wsA = "ws_batch_a";
+            const wsB = "ws_batch_b";
+            const save = (workspaceId: string, mediaAssetId: string) =>
+              store.saveMediaAsset({
+                byteSize: 42,
+                contentType: "image/png",
+                createdAtIso: "2026-12-20T00:00:00.000Z",
+                fileName: `${mediaAssetId}.png`,
+                mediaAssetId,
+                objectKey: `workspaces/${workspaceId}/media/${mediaAssetId}/${mediaAssetId}.png`,
+                publicUrl: `https://cdn.peal.example/${workspaceId}/${mediaAssetId}.png`,
+                workspaceId,
+              });
+
+            // Save med_3 before med_logo: PK index order is ("ws_batch_a", "med_3") < ("ws_batch_a", "med_logo").
+            yield* save(wsA, "med_3");
+            yield* save(wsA, "med_logo");
+            yield* save(wsA, "med_deleted");
+            yield* store.deleteMediaAsset(wsA, "med_deleted");
+            yield* save(wsB, "med_other");
+            yield* save(wsB, "med_logo");
+
+            const batch20Ids = Array.from({ length: 20 }, (_, i) => `m_${String(20 - i)}`);
+            for (const mediaAssetId of batch20Ids) {
+              yield* save(wsA, mediaAssetId);
+            }
+
+            // Empty input returns [] with 0 SQL queries.
+            const empty = yield* withSqlSpans(store.listMediaAssetsByIds(wsA, []));
+            expect(empty.result).toEqual([]);
+            expect(empty.spans).toHaveLength(0);
+
+            // Requested order is preserved despite index order; duplicates, deleted, missing, and foreign rows are excluded.
+            const ordered = yield* withSqlSpans(
+              store.listMediaAssetsByIds(wsA, [
+                "med_logo",
+                "med_3",
+                "med_other",
+                "med_deleted",
+                "med_missing",
+                "med_logo",
+              ]),
+            );
+            expect(ordered.spans).toHaveLength(1);
+            expect(ordered.result.map((row) => row.mediaAssetId)).toEqual(["med_logo", "med_3"]);
+            expect(ordered.result.every((row) => row.workspaceId === wsA)).toBe(true);
+            expect(ordered.result[0]?.publicUrl).toBe(
+              `https://cdn.peal.example/${wsA}/med_logo.png`,
+            );
+
+            // 20 IDs fetched in 1 SQL query, preserving exact requested order.
+            const batch20 = yield* withSqlSpans(store.listMediaAssetsByIds(wsA, batch20Ids));
+            expect(batch20.spans).toHaveLength(1);
+            expect(batch20.result.map((row) => row.mediaAssetId)).toEqual(batch20Ids);
+          }).pipe(Effect.provide(layer));
+        }).pipe(Effect.scoped),
       );
     });
   },

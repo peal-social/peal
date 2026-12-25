@@ -191,13 +191,18 @@ export const pealMcpExpose = [
   "ProposeAdChange",
 ] as const satisfies readonly DomainAi.Exposable<typeof PealApi>[];
 
-/** Domain-derived HTTP surface (`group`, `api`, `layer`, `layerFor`). */
-export const PealHttp = DomainHttp.toHttpApi(PealApi, {
+/**
+ * Domain-derived HTTP surface (`group`, `api`, `layer`, `layerFor`).
+ *
+ * The `#__PURE__` marks here and on `PublicRestGroup` let the web app's bundler drop the REST
+ * contract, which only the server and the OpenAPI export use.
+ */
+export const PealHttp = /*#__PURE__*/ DomainHttp.toHttpApi(PealApi, {
   expose: pealHttpExpose,
 });
 
 /** Public HTTP API mounted under `/v1` for `/openapi.json` and `@peal-social/sdk` generation. */
-export const PealPublicHttpApi = HttpApi.make("PealApi")
+export const PealPublicHttpApi = /*#__PURE__*/ HttpApi.make("PealApi")
   .add(PealHttp.group.prefix("/v1"))
   .add(PublicRestGroup)
   .annotate(OpenApi.Title, "Peal API")

@@ -665,7 +665,7 @@ export const RejectChangeSheetPayload = Schema.Struct({
  * RESTful `/v1/*` resource group mounted alongside domain command routes inside `PealPublicHttpApi`
  * so `OpenApi.fromApi` and `bun run openapi:export` emit a single unified OpenAPI 3.1.0 contract.
  */
-export const PublicRestGroup = HttpApiGroup.make("rest")
+export const PublicRestGroup = /*#__PURE__*/ HttpApiGroup.make("rest")
   .add(
     HttpApiEndpoint.get("getCapabilities", "/capabilities", {
       success: CapabilitiesEnvelope,
