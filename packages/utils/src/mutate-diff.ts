@@ -10,9 +10,11 @@
 import { createHash } from "node:crypto";
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -38,7 +40,7 @@ import {
   findDependentTests,
 } from "./lib/import-graph.ts";
 import { REPO_ROOT } from "./lib/repo.ts";
-import { resolveDefaultBaseRef } from "./verify.ts";
+import { loadWorkspaceGraph, resolveDefaultBaseRef } from "./verify.ts";
 
 export type MutantOperator =
   | "binary-equality"
@@ -644,9 +646,7 @@ const matchesSourceStem = (
     return false;
   }
 
-  const testStem = normalizeStem(
-    path.basename(path.basename(repoTestPath), ".ts")
-  );
+  const testStem = normalizeStem(path.basename(repoTestPath, ".ts"));
 
   return testStem.includes(sourceStem) || sourceStem.includes(testStem);
 };
@@ -908,7 +908,58 @@ const collectPackageFiles = (dir: string, out: string[]): void => {
   }
 };
 
-/** Hashes every file under `packages/<packageDir>/{src,test}` so any edit invalidates cached mutant results. */
+const HARNESS_HASH_FILES = [
+  "bun.lock",
+  "bunfig.toml",
+  "packages/utils/src/mutant-preload.ts",
+  "packages/utils/src/test-preload.ts",
+] as const;
+
+const collectTransitiveWorkspaceDeps = (
+  rootDir: string,
+  packageDir: string
+): readonly string[] => {
+  const graph = loadWorkspaceGraph(rootDir);
+  const byDir = new Map(graph.map((node) => [node.dir, node.workspaceDeps]));
+  const visited = new Set<string>();
+  const queue = [...(byDir.get(packageDir) ?? [])];
+
+  while (queue.length > 0) {
+    const dep = queue.shift();
+
+    if (dep === undefined || visited.has(dep)) {
+      continue;
+    }
+
+    visited.add(dep);
+
+    for (const next of byDir.get(dep) ?? []) {
+      if (!visited.has(next)) {
+        queue.push(next);
+      }
+    }
+  }
+
+  return [...visited].toSorted();
+};
+
+const addFileIfPresent = (
+  rootDir: string,
+  relPath: string,
+  out: string[]
+): void => {
+  const fullPath = path.join(rootDir, relPath);
+
+  if (existsSync(fullPath)) {
+    out.push(fullPath);
+  }
+};
+
+/**
+ * Hashes `packages/<packageDir>/{src,test,package.json}`, transitive upstream
+ * workspace dependency `src/` + `package.json`, lockfile/preload harness files,
+ * and Postgres mode so any relevant change invalidates cached mutant results.
+ */
 export const computePackageContentHash = (
   rootDir: string,
   packageDir: string
@@ -917,9 +968,22 @@ export const computePackageContentHash = (
   const pkgRoot = path.join(rootDir, "packages", packageDir);
   collectPackageFiles(path.join(pkgRoot, "src"), files);
   collectPackageFiles(path.join(pkgRoot, "test"), files);
+  addFileIfPresent(rootDir, `packages/${packageDir}/package.json`, files);
+
+  for (const depDir of collectTransitiveWorkspaceDeps(rootDir, packageDir)) {
+    collectPackageFiles(path.join(rootDir, "packages", depDir, "src"), files);
+    addFileIfPresent(rootDir, `packages/${depDir}/package.json`, files);
+  }
+
+  for (const harnessFile of HARNESS_HASH_FILES) {
+    addFileIfPresent(rootDir, harnessFile, files);
+  }
+
   files.sort((a, b) => a.localeCompare(b));
 
   const hash = createHash("sha256");
+  const pgMode = Boolean(process.env["PEAL_TEST_POSTGRES_URL"]);
+  hash.update(`pg=${String(pgMode)}\0`);
 
   for (const filePath of files) {
     hash.update(normalizeRepoPath(path.relative(rootDir, filePath)));
@@ -994,11 +1058,15 @@ export const writeMutantCache = (
     }
   }
 
+  mkdirSync(path.dirname(cachePath), { recursive: true });
+  const tempPath = `${cachePath}.${String(process.pid)}.tmp`;
+
   writeFileSync(
-    cachePath,
+    tempPath,
     encodeMutantCache({ entries: nextEntries, order: trimmedOrder }),
     "utf-8"
   );
+  renameSync(tempPath, cachePath);
 };
 
 const evaluateSingleMutant = async (input: {
@@ -1038,8 +1106,8 @@ const evaluateSingleMutant = async (input: {
       env
     );
 
-    if (fastResult !== "passed") {
-      status = fastResult === "timeout" ? "undecided" : "killed";
+    if (fastResult === "failed") {
+      status = "killed";
       phase = 1;
     }
   }
@@ -1196,6 +1264,7 @@ export const runMutants = async (
           runCmd
         );
 
+        started.catch(() => undefined);
         fastBaselines.set(key, started);
 
         return await started;
@@ -1220,6 +1289,7 @@ export const runMutants = async (
           runCmd
         );
 
+        started.catch(() => undefined);
         fullBaselines.set(plan.packageDir, started);
 
         return await started;
@@ -1407,13 +1477,14 @@ const buildFileMutantPool = (
   changedLinesMap: ReadonlyMap<string, ReadonlySet<number>> | undefined
 ): readonly FileMutantPoolEntry[] => {
   const pool: FileMutantPoolEntry[] = [];
+  const graphCache = new Map<string, ImportGraph>();
 
   for (const file of candidateFiles) {
     const fullPath = path.join(rootDir, file);
 
     if (
       !existsSync(fullPath) ||
-      resolveTestPlanForFile(rootDir, file) === undefined
+      resolveTestPlanForFile(rootDir, file, graphCache) === undefined
     ) {
       continue;
     }

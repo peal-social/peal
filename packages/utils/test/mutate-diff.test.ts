@@ -381,4 +381,54 @@ describe("diff-scoped AST mutation gate (packages/utils/src/mutate-diff.ts)", ()
       rmSync(rootDir, { force: true, recursive: true });
     }
   });
+
+  it("invalidates computePackageContentHash when an upstream workspace dependency changes", () => {
+    const rootDir = mkdtempSync(path.join(os.tmpdir(), "peal-mutate-deps-"));
+
+    try {
+      mkdirSync(path.join(rootDir, "packages/shared/src"), { recursive: true });
+      mkdirSync(path.join(rootDir, "packages/server/src"), { recursive: true });
+      mkdirSync(path.join(rootDir, "packages/server/test"), {
+        recursive: true,
+      });
+
+      writeFileSync(
+        path.join(rootDir, "packages/shared/package.json"),
+        JSON.stringify({ name: "@peal/shared" }),
+        "utf-8"
+      );
+      writeFileSync(
+        path.join(rootDir, "packages/shared/src/rule.ts"),
+        "export const limit = 10;\n",
+        "utf-8"
+      );
+      writeFileSync(
+        path.join(rootDir, "packages/server/package.json"),
+        JSON.stringify({
+          dependencies: { "@peal/shared": "workspace:*" },
+          name: "@peal/server",
+        }),
+        "utf-8"
+      );
+      writeFileSync(
+        path.join(rootDir, "packages/server/src/handler.ts"),
+        "export const ok = true;\n",
+        "utf-8"
+      );
+
+      const before = computePackageContentHash(rootDir, "server");
+
+      writeFileSync(
+        path.join(rootDir, "packages/shared/src/rule.ts"),
+        "export const limit = 20;\n",
+        "utf-8"
+      );
+
+      const after = computePackageContentHash(rootDir, "server");
+
+      expect(after).not.toBe(before);
+    } finally {
+      rmSync(rootDir, { force: true, recursive: true });
+    }
+  });
 });
