@@ -30,6 +30,8 @@ export {
   type ScheduledJobKind,
   type ScheduledJobRecord,
   type ScheduledJobStatus,
+  type SocialServerScope,
+  type TokenWorkspacePart,
   type UserDeletionSafetyResult,
   type VisitorTokenRecord,
   type WebhookDeliveryRecord,

@@ -75,6 +75,12 @@ export interface ConnectedToken {
 
 export type ConnectTokenOutcome = ConnectedToken | { readonly _tag: "LimitReached" };
 
+/** Which slice of token-backed workspaces a sweep targets. */
+export type TokenWorkspacePart = "ads" | "independentServers" | "platforms";
+
+/** Which Bluesky/platform server slice of a workspace's social tokens to load. */
+export type SocialServerScope = "all" | "independent" | "platforms";
+
 export interface ScheduledJobRecord {
   readonly attempts: number;
   /** Tells apart the requests for one job, such as two schedules of a post. Null when it has none. */
@@ -506,6 +512,9 @@ export interface OperationalStoreShape {
     accountRefId: string,
   ) => Effect.Effect<EncryptedOAuthTokenRecord | null, OperationalStoreError>;
   readonly listDistinctTokenWorkspaces: Effect.Effect<readonly string[], OperationalStoreError>;
+  readonly listDistinctTokenWorkspacesForParts: (
+    parts: readonly TokenWorkspacePart[],
+  ) => Effect.Effect<readonly string[], OperationalStoreError>;
   readonly listDistinctWorkspaces: Effect.Effect<readonly string[], OperationalStoreError>;
   /** Workspaces on a billed plan that have social accounts, with their active and paused counts. */
   readonly listAccountAllowances: Effect.Effect<
@@ -523,6 +532,7 @@ export interface OperationalStoreShape {
   readonly listWorkspaceTokens: (
     workspaceId: string,
     accountKind?: "social" | "ad",
+    serverScope?: SocialServerScope,
   ) => Effect.Effect<readonly EncryptedOAuthTokenRecord[], OperationalStoreError>;
   /**
    * Replaces the tokens of an account that is still connected, never recreating a deleted row.

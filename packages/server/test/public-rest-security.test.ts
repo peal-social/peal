@@ -1072,10 +1072,10 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
                 )
               : inner.listDistinctTokenWorkspaces,
           ),
-          listWorkspaceTokens: (workspaceId, accountKind) =>
+          listWorkspaceTokens: (workspaceId, accountKind, serverScope) =>
             failMode === "list_tokens"
               ? Effect.fail(new OperationalStoreError({ reason: "simulated list tokens outage" }))
-              : inner.listWorkspaceTokens(workspaceId, accountKind),
+              : inner.listWorkspaceTokens(workspaceId, accountKind, serverScope),
         }),
       }),
     );

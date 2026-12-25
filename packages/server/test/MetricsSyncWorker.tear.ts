@@ -259,7 +259,8 @@ const wrapLocalIoVault = (
         getByoXAppCredentials: (ws) => runVault(inner.getByoXAppCredentials(ws)),
         getSocialCredential: (id, exp) => runVault(inner.getSocialCredential(id, exp)),
         listWorkspaceAdCredentials: (ws) => runVault(inner.listWorkspaceAdCredentials(ws)),
-        listWorkspaceSocialCredentials: (ws) => runVault(inner.listWorkspaceSocialCredentials(ws)),
+        listWorkspaceSocialCredentials: (ws, scope) =>
+          runVault(inner.listWorkspaceSocialCredentials(ws, scope)),
         replaceAdCredential: (input) => runVault(inner.replaceAdCredential(input)),
         storeAdCredential: (input) => runVault(inner.storeAdCredential(input)),
         storeByoXAppCredentials: (input) => runVault(inner.storeByoXAppCredentials(input)),

@@ -2612,10 +2612,10 @@ describe("BYO X issuing client tracking and refresh safety", () => {
           },
           wrapOpStore: (base) => ({
             ...base,
-            listWorkspaceTokens: (workspaceId, kind) =>
+            listWorkspaceTokens: (workspaceId, kind, serverScope) =>
               failTokenList
                 ? Effect.fail(new OperationalStoreError({ reason: "token store unavailable" }))
-                : base.listWorkspaceTokens(workspaceId, kind),
+                : base.listWorkspaceTokens(workspaceId, kind, serverScope),
           }),
         });
 

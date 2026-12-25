@@ -17,6 +17,7 @@ import type {
   ConnectTokenOutcome,
   EncryptedOAuthTokenRecord,
   OperationalStoreError,
+  SocialServerScope,
 } from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { isAdNetwork, isSocialPlatform } from "../shared/ServerHelpers.ts";
@@ -208,6 +209,7 @@ export interface TokenVaultShape {
   ) => Effect.Effect<readonly StoredAdCredential[], TokenVaultError>;
   readonly listWorkspaceSocialCredentials: (
     workspaceId: string,
+    serverScope?: SocialServerScope,
   ) => Effect.Effect<readonly StoredSocialCredential[], TokenVaultError>;
   /** Replaces an ad credential that is still stored. Returns `false` when it was disconnected. */
   readonly replaceAdCredential: (
@@ -477,9 +479,12 @@ export const TokenVaultLive: Layer.Layer<TokenVault, never, ServerConfig | Opera
           return yield* Effect.forEach(rows, decodeAd, { concurrency: 4 });
         }),
 
-        listWorkspaceSocialCredentials: Effect.fn(function* (workspaceId) {
+        listWorkspaceSocialCredentials: Effect.fn(function* (
+          workspaceId,
+          serverScope?: SocialServerScope,
+        ) {
           const rows = yield* store
-            .listWorkspaceTokens(workspaceId, "social")
+            .listWorkspaceTokens(workspaceId, "social", serverScope)
             .pipe(Effect.mapError((err) => new TokenVaultError({ reason: err.reason })));
 
           return yield* Effect.forEach(rows, decodeSocial, { concurrency: 4 });
