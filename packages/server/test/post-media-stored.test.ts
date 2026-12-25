@@ -3,7 +3,7 @@ import { ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { AuthService } from "../src/auth/AuthService.ts";
-import { OperationalStore } from "../src/db/OperationalStore.ts";
+import { OperationalStore, OperationalStoreError } from "../src/db/OperationalStore.ts";
 import {
   makeFakeS3,
   makeMediaServer,
@@ -263,6 +263,85 @@ describe("a post names only files that are already uploaded", () => {
       const unknown = yield* sendPost("CreatePost", "post_x", ["med_none"], { key });
       expect(known.status).toBe(403);
       expect(unknown).toEqual(known);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("loads all media files for a post in one batched store lookup", () =>
+    Effect.gen(function* () {
+      const { presign, putInStorage, sendPost, server } = yield* start({
+        config: withS3,
+        workspaceId: "ws_stored_batch",
+      });
+      const uploads = yield* Effect.forEach([0, 1, 2, 3], () => presign, { concurrency: 1 });
+      for (const upload of uploads) {
+        putInStorage(upload.objectKey);
+      }
+
+      const store = yield* OperationalStore.pipe(Effect.provide(server.services));
+      let singleLookups = 0;
+      let batchLookups = 0;
+      const originalGet = store.getMediaAsset;
+      const originalListByIds = store.listMediaAssetsByIds;
+      Object.assign(store, {
+        getMediaAsset: (...args: Parameters<typeof originalGet>) => {
+          singleLookups += 1;
+          return originalGet(...args);
+        },
+        listMediaAssetsByIds: (...args: Parameters<typeof originalListByIds>) => {
+          batchLookups += 1;
+          return originalListByIds(...args);
+        },
+      });
+
+      const mediaIds = uploads.slice(0, 3).map((upload) => upload.mediaAssetId);
+      const thumbnail = uploads[3]?.mediaAssetId;
+      const created = yield* sendPost(
+        "CreatePost",
+        "post_batch",
+        mediaIds,
+        thumbnail !== undefined ? { thumbnail } : {},
+      );
+      expect(created.status).toBe(200);
+      expect(singleLookups).toBe(0);
+      expect(batchLookups).toBe(1);
+
+      singleLookups = 0;
+      batchLookups = 0;
+      const updated = yield* sendPost(
+        "UpdatePost",
+        "post_batch",
+        mediaIds,
+        thumbnail !== undefined ? { thumbnail } : {},
+      );
+      expect(updated.status).toBe(200);
+      expect(singleLookups).toBe(0);
+      expect(batchLookups).toBe(1);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("asks to try again when the media catalog store fails", () =>
+    Effect.gen(function* () {
+      const { presign, putInStorage, sendPost, server } = yield* start({
+        config: withS3,
+        workspaceId: "ws_stored_store_outage",
+      });
+      const upload = yield* presign;
+      putInStorage(upload.objectKey);
+
+      const store = yield* OperationalStore.pipe(Effect.provide(server.services));
+      const originalListByIds = store.listMediaAssetsByIds;
+      Object.assign(store, {
+        listMediaAssetsByIds: () =>
+          Effect.fail(new OperationalStoreError({ reason: "database connection lost" })),
+      });
+      const refused = yield* sendPost("CreatePost", "post_store_outage", [upload.mediaAssetId]);
+      expect(refused.status).toBe(503);
+      expect(refused.body).toContain("MediaCheckUnavailable");
+
+      Object.assign(store, { listMediaAssetsByIds: originalListByIds });
+      expect(
+        (yield* sendPost("CreatePost", "post_store_outage", [upload.mediaAssetId])).status,
+      ).toBe(200);
     }).pipe(Effect.scoped),
   );
 });

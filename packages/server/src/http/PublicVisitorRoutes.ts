@@ -337,6 +337,8 @@ const collectReviewBatchMediaRefs = (
   return { batchAltTextByMediaId, distinctMediaIds, postMediaRefs };
 };
 
+const REVIEW_MEDIA_LOOKUP_BATCH_SIZE = 500;
+
 const resolvePublicReviewMediaMap = (input: {
   readonly config: ServerConfigValues;
   readonly distinctMediaIds: readonly string[];
@@ -345,36 +347,43 @@ const resolvePublicReviewMediaMap = (input: {
   readonly workspaceId: string;
 }): Effect.Effect<Map<string, ResolvedReviewMediaEntry>> =>
   Effect.gen(function* () {
+    const idChunks: (readonly string[])[] = [];
+    for (
+      let offset = 0;
+      offset < input.distinctMediaIds.length;
+      offset += REVIEW_MEDIA_LOOKUP_BATCH_SIZE
+    ) {
+      idChunks.push(input.distinctMediaIds.slice(offset, offset + REVIEW_MEDIA_LOOKUP_BATCH_SIZE));
+    }
+
+    const foundAssets = (yield* Effect.forEach(
+      idChunks,
+      (chunk) =>
+        input.store
+          .listMediaAssetsByIds(input.workspaceId, chunk)
+          .pipe(Effect.orElseSucceed(() => [])),
+      { concurrency: 1 },
+    )).flat();
+
     const resolvedEntries = yield* Effect.forEach(
-      input.distinctMediaIds,
-      (mediaId) =>
-        Effect.gen(function* () {
-          const asset = yield* input.store
-            .getMediaAsset(input.workspaceId, mediaId)
-            .pipe(Effect.orElseSucceed(() => null));
-          if (asset === null) {
-            return null;
-          }
-
-          // The reviewer sees the same stored object that publishing sends.
-          const resolvedUrl = yield* resolveMediaDeliveryUrl({
-            asset,
-            config: input.config,
-            expiresInSeconds: 900,
-            maybeMediaStorage: input.maybeMediaStorage,
-          }).pipe(Effect.orElseSucceed(() => null));
-          if (resolvedUrl === null) {
-            return null;
-          }
-
-          return {
+      foundAssets,
+      (asset) =>
+        // The reviewer sees the same stored object that publishing sends.
+        resolveMediaDeliveryUrl({
+          asset,
+          config: input.config,
+          expiresInSeconds: 900,
+          maybeMediaStorage: input.maybeMediaStorage,
+        }).pipe(
+          Effect.map((resolvedUrl) => ({
             contentType: asset.contentType,
             fileName: asset.fileName.slice(0, MAX_REVIEW_FILE_NAME),
             id: asset.mediaAssetId,
             identity: `${asset.objectKey}\n${asset.contentType}\n${String(asset.byteSize)}`,
             url: resolvedUrl,
-          };
-        }),
+          })),
+          Effect.orElseSucceed(() => null),
+        ),
       { concurrency: 8 },
     );
 
