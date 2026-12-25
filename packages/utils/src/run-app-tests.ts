@@ -35,7 +35,7 @@ export const resolveWorkerCount = (
   isCi: boolean
 ): number => {
   if (envValue !== undefined && /^[1-9]\d*$/u.test(envValue.trim())) {
-    const parsed = Number.parseInt(envValue.trim(), 10);
+    const parsed = Math.trunc(Number(envValue.trim()));
 
     return Math.max(1, Math.min(8, parsed));
   }
@@ -48,7 +48,7 @@ export const resolveWorkerCount = (
 };
 
 const pickLightestBucket = (buckets: readonly ShardBucket[]): ShardBucket => {
-  let lightest = buckets[0];
+  let [lightest] = buckets;
 
   for (const bucket of buckets) {
     if (lightest === undefined || bucket.totalSize < lightest.totalSize) {
