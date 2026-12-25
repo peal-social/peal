@@ -3,7 +3,6 @@ import { describe, expect, it } from "@effect/vitest";
 import { AdAccountId, AdChangeProposalId, ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import {
@@ -19,7 +18,7 @@ import {
   ApproveAdChangeDecision,
   ProposeAdChange,
 } from "../src/ads/AdChangeProposal.aggregate.ts";
-import { AdExecutor, Ads, AdsHandlers, WorkspaceAds } from "../src/ads/Ads.model.ts";
+import { AdExecutor, Ads, AdsHandlers } from "../src/ads/Ads.model.ts";
 import { PublishDispatcher } from "../src/publishing/PublishDispatcher.external.ts";
 import { apiKeyMember, humanMember, system } from "../src/shared/Actor.ts";
 import { CurrentActor } from "../src/shared/CurrentActor.context.ts";
@@ -138,7 +137,7 @@ const makeMetaComplianceHarness = () => {
 
 describe("Meta Ads Special Ad Categories and EU DSA domain compliance", () => {
   it.effect(
-    "forwards Special Ad Categories, custom target countries, and EU DSA beneficiary/payor through proposal, view, and AdExecutor",
+    "forwards Special Ad Categories, custom target countries, and EU DSA beneficiary/payor through proposal state and AdExecutor",
     () => {
       const harness = makeMetaComplianceHarness();
 
@@ -146,7 +145,6 @@ describe("Meta Ads Special Ad Categories and EU DSA domain compliance", () => {
         yield* harness.setupAccount;
         const proposals = yield* AdChangeProposal;
         const approve = yield* ApproveAdChangeDecision;
-        const adsView = yield* WorkspaceAds;
 
         const proposalId = AdChangeProposalId.make("prop_meta_eu_housing");
         yield* proposals
@@ -175,11 +173,9 @@ describe("Meta Ads Special Ad Categories and EU DSA domain compliance", () => {
           .pipe(Effect.provideService(CurrentActor, agent));
         yield* harness.settle;
 
-        const viewOpt = yield* adsView
-          .get(workspaceId)
-          .pipe(Effect.provideService(CurrentActor, owner));
-        const view = Option.getOrThrow(viewOpt);
-        expect(view.proposals[proposalId]).toMatchObject({
+        const proposalState = yield* proposals.get(AdChangeProposal.ref(proposalId));
+        expect(proposalState).toMatchObject({
+          _tag: "Existing",
           dsaBeneficiary: "Northstar Europe SAS",
           dsaPayor: "Northstar Holdings SAS",
           specialAdCategories: ["HOUSING"],
@@ -245,7 +241,10 @@ describe("Meta Ads Special Ad Categories and EU DSA domain compliance", () => {
 
         expect(Result.isFailure(missingBoth)).toBe(true);
         if (Result.isFailure(missingBoth)) {
-          expect(missingBoth.failure._tag).toBe("InvalidAdCompliance");
+          expect(missingBoth.failure._tag).toBe("Forbidden");
+          if (missingBoth.failure._tag === "Forbidden") {
+            expect(missingBoth.failure.reason).toContain("dsaBeneficiary");
+          }
         }
 
         const missingPayor = yield* proposals
@@ -273,7 +272,10 @@ describe("Meta Ads Special Ad Categories and EU DSA domain compliance", () => {
 
         expect(Result.isFailure(missingPayor)).toBe(true);
         if (Result.isFailure(missingPayor)) {
-          expect(missingPayor.failure._tag).toBe("InvalidAdCompliance");
+          expect(missingPayor.failure._tag).toBe("Forbidden");
+          if (missingPayor.failure._tag === "Forbidden") {
+            expect(missingPayor.failure.reason).toContain("dsaPayor");
+          }
         }
 
         const conflictingNone = yield* proposals
@@ -300,7 +302,10 @@ describe("Meta Ads Special Ad Categories and EU DSA domain compliance", () => {
 
         expect(Result.isFailure(conflictingNone)).toBe(true);
         if (Result.isFailure(conflictingNone)) {
-          expect(conflictingNone.failure._tag).toBe("InvalidAdCompliance");
+          expect(conflictingNone.failure._tag).toBe("Forbidden");
+          if (conflictingNone.failure._tag === "Forbidden") {
+            expect(conflictingNone.failure.reason).toContain("NONE");
+          }
         }
       }).pipe(Effect.provide(harness.layer));
     },

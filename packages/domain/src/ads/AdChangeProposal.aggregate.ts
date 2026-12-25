@@ -75,10 +75,6 @@ export class AdCampaignCreationLimitReached extends Domain.Rejection(
   "AdCampaignCreationLimitReached",
   { maxCampaignsCreatedPer24h: Schema.Int },
 ) {}
-/** The proposal omits required Meta EU DSA disclosures or combines invalid Special Ad Categories. */
-export class InvalidAdCompliance extends Domain.Rejection("InvalidAdCompliance", {
-  reason: Schema.NonEmptyString,
-}) {}
 
 const ProposerIdentity = {
   /** The API key or MCP client that sent the proposal. Absent for a signed-in person. */
@@ -237,7 +233,7 @@ export class ProposeAdChange extends Domain.Command("ProposeAdChange", {
     workspaceId: WorkspaceId,
   },
   middleware: [Session],
-  rejects: [Forbidden, ProposalAlreadyExists, WorkspaceListFull, InvalidAdCompliance],
+  rejects: [Forbidden, ProposalAlreadyExists, WorkspaceListFull],
   reply: { proposalId: AdChangeProposalId },
 }) {}
 
@@ -597,14 +593,14 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
       }
 
       if (hasInvalidMetaSpecialAdCategories(cmd)) {
-        return yield* new InvalidAdCompliance({
+        return yield* new Forbidden({
           reason:
             'Meta Special Ad Category "NONE" cannot be combined with other special ad categories.',
         });
       }
 
       if (missingMetaEuDsaDisclosure(cmd)) {
-        return yield* new InvalidAdCompliance({
+        return yield* new Forbidden({
           reason:
             "Meta ads targeting EU/EEA territories require both dsaBeneficiary and dsaPayor under the EU Digital Services Act (DSA).",
         });

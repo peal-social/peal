@@ -626,22 +626,6 @@ const mapDisconnectAdAccountError = (
   });
 };
 
-const mergeMetaAdCompliance = (
-  proposal: {
-    readonly dsaBeneficiary?: string | undefined;
-    readonly dsaPayor?: string | undefined;
-    readonly specialAdCategories?: AdChangeSheetDto["specialAdCategories"];
-    readonly targetCountries?: AdChangeSheetDto["targetCountries"];
-  },
-  stored: AdChangeSheetDto | undefined,
-) =>
-  pickMetaAdCompliance({
-    dsaBeneficiary: proposal.dsaBeneficiary ?? stored?.dsaBeneficiary,
-    dsaPayor: proposal.dsaPayor ?? stored?.dsaPayor,
-    specialAdCategories: proposal.specialAdCategories ?? stored?.specialAdCategories,
-    targetCountries: proposal.targetCountries ?? stored?.targetCountries,
-  });
-
 const mapDomainAdError = (
   context: {
     readonly adAccountId?: string;
@@ -809,19 +793,6 @@ const mapDomainAdError = (
           error: {
             code: "CONFLICT",
             message: `Change Sheet "${context.changeSheetId ?? "unknown"}" already exists.`,
-            retryable: false,
-          },
-        }),
-    ),
-    Match.when(
-      "InvalidAdCompliance",
-      () =>
-        new ApiBadRequestError({
-          error: {
-            code: "INVALID_REQUEST",
-            message: Schema.is(Schema.NonEmptyString)(err.reason)
-              ? err.reason
-              : "Invalid Meta Ads Special Ad Category or EU DSA declaration.",
             retryable: false,
           },
         }),
@@ -1847,7 +1818,6 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
         field: proposal.field,
         id: input.id,
         kind: proposal.kind,
-        ...mergeMetaAdCompliance(proposal, stored),
         network: proposal.network,
         rationale: proposal.rationale,
         status: proposal.status,
@@ -3632,7 +3602,6 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 id,
                 kind: payload.kind,
                 learningPhaseWarning,
-                ...pickMetaAdCompliance(payload),
                 network: payload.network,
                 proposedBy: actor.userId,
                 proposedByCredentialId: credentialIdOf(actor),

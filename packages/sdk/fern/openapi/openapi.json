@@ -5282,16 +5282,13 @@
             }
           },
           "422": {
-            "description": "ProposalAlreadyExists | InvalidAdCompliance | ConsistencyTimeout | CommandIdReused",
+            "description": "ProposalAlreadyExists | ConsistencyTimeout | CommandIdReused",
             "content": {
               "application/json": {
                 "schema": {
                   "anyOf": [
                     {
                       "$ref": "#/components/schemas/ProposalAlreadyExistsEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/InvalidAdComplianceEncoded"
                     },
                     {
                       "$ref": "#/components/schemas/ConsistencyTimeoutEncoded"
@@ -7545,27 +7542,6 @@
                                   }
                                 ]
                               },
-                              "dsaBeneficiary": {
-                                "$ref": "#/components/schemas/MetaDsaPartyName"
-                              },
-                              "dsaPayor": {
-                                "$ref": "#/components/schemas/MetaDsaPartyName"
-                              },
-                              "specialAdCategories": {
-                                "type": "array",
-                                "items": {
-                                  "$ref": "#/components/schemas/MetaSpecialAdCategory"
-                                },
-                                "maxItems": 4
-                              },
-                              "targetCountries": {
-                                "type": "array",
-                                "items": {
-                                  "$ref": "#/components/schemas/Iso3166Alpha2Country"
-                                },
-                                "minItems": 1,
-                                "maxItems": 250
-                              },
                               "network": {
                                 "$ref": "#/components/schemas/AdNetwork"
                               },
@@ -7803,27 +7779,6 @@
                                         "type": "null"
                                       }
                                     ]
-                                  },
-                                  "dsaBeneficiary": {
-                                    "$ref": "#/components/schemas/MetaDsaPartyName"
-                                  },
-                                  "dsaPayor": {
-                                    "$ref": "#/components/schemas/MetaDsaPartyName"
-                                  },
-                                  "specialAdCategories": {
-                                    "type": "array",
-                                    "items": {
-                                      "$ref": "#/components/schemas/MetaSpecialAdCategory"
-                                    },
-                                    "maxItems": 4
-                                  },
-                                  "targetCountries": {
-                                    "type": "array",
-                                    "items": {
-                                      "$ref": "#/components/schemas/Iso3166Alpha2Country"
-                                    },
-                                    "minItems": 1,
-                                    "maxItems": 250
                                   },
                                   "network": {
                                     "$ref": "#/components/schemas/AdNetwork"
@@ -11010,27 +10965,6 @@
           "learningPhaseWarning": {
             "type": "boolean"
           },
-          "dsaBeneficiary": {
-            "$ref": "#/components/schemas/MetaDsaPartyName"
-          },
-          "dsaPayor": {
-            "$ref": "#/components/schemas/MetaDsaPartyName"
-          },
-          "specialAdCategories": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/MetaSpecialAdCategory"
-            },
-            "maxItems": 4
-          },
-          "targetCountries": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Iso3166Alpha2Country"
-            },
-            "minItems": 1,
-            "maxItems": 250
-          },
           "network": {
             "$ref": "#/components/schemas/AdNetwork"
           },
@@ -11129,28 +11063,6 @@
           "x"
         ],
         "type": "string"
-      },
-      "Iso3166Alpha2Country": {
-        "type": "string",
-        "description": "Two-letter uppercase ISO 3166-1 alpha-2 country code."
-      },
-      "MetaSpecialAdCategory": {
-        "type": "string",
-        "enum": [
-          "HOUSING",
-          "EMPLOYMENT",
-          "FINANCIAL_PRODUCTS_SERVICES",
-          "ISSUES_ELECTIONS_POLITICS",
-          "NONE"
-        ],
-        "description": "Meta Ads Special Ad Category (`HOUSING`, `EMPLOYMENT`, `FINANCIAL_PRODUCTS_SERVICES`, `ISSUES_ELECTIONS_POLITICS`, or `NONE`)."
-      },
-      "MetaDsaPartyName": {
-        "type": "string",
-        "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
-        "minLength": 1,
-        "maxLength": 300,
-        "description": "Trimmed non-empty EU Digital Services Act (DSA) beneficiary or payor name (1-300 characters)."
       },
       "AdChangeKind": {
         "type": "string",
@@ -11279,6 +11191,28 @@
         ],
         "additionalProperties": false,
         "description": "Agent or team member Change Sheet proposal (always created in `pendingApproval`, never self-approved)."
+      },
+      "Iso3166Alpha2Country": {
+        "type": "string",
+        "description": "Two-letter uppercase ISO 3166-1 alpha-2 country code."
+      },
+      "MetaSpecialAdCategory": {
+        "type": "string",
+        "enum": [
+          "HOUSING",
+          "EMPLOYMENT",
+          "FINANCIAL_PRODUCTS_SERVICES",
+          "ISSUES_ELECTIONS_POLITICS",
+          "NONE"
+        ],
+        "description": "Meta Ads Special Ad Category (`HOUSING`, `EMPLOYMENT`, `FINANCIAL_PRODUCTS_SERVICES`, `ISSUES_ELECTIONS_POLITICS`, or `NONE`)."
+      },
+      "MetaDsaPartyName": {
+        "type": "string",
+        "pattern": "^\\S[\\s\\S]*\\S$|^\\S$|^$",
+        "minLength": 1,
+        "maxLength": 300,
+        "description": "Trimmed non-empty EU Digital Services Act (DSA) beneficiary or payor name (1-300 characters)."
       },
       "AdAccountSafety": {
         "type": "object",
@@ -14754,26 +14688,6 @@
           },
           "reason": {
             "type": "string"
-          }
-        },
-        "required": [
-          "_tag",
-          "reason"
-        ],
-        "additionalProperties": false
-      },
-      "InvalidAdComplianceEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "InvalidAdCompliance"
-            ]
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 1
           }
         },
         "required": [

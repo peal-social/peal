@@ -634,7 +634,6 @@ export const AdChangeSheetDto = Schema.Struct({
   id: Schema.NonEmptyString,
   kind: AdChangeKind,
   learningPhaseWarning: Schema.Boolean,
-  ...MetaAdComplianceFields,
   network: AdNetwork,
   proposedBy: Schema.NonEmptyString,
   /** The API key or MCP client that sent the proposal. `null` for a signed-in person. */
