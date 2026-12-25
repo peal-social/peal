@@ -1,3 +1,4 @@
+import * as DomainInMemory from "@alchemy.run/domain/InMemory";
 import { Story } from "@alchemy.run/domain/Story";
 import { describe, expect, it } from "@effect/vitest";
 import { ConnectLinkId, SocialAccountId, UserId, WorkspaceId } from "@peal/shared/Ids";
@@ -21,7 +22,13 @@ import {
   RevokeConnectLink,
 } from "../src/accounts/ConnectLink.command.ts";
 import { ReconnectAlertFailed, ReconnectAlerts } from "../src/accounts/ReconnectAlerts.external.ts";
-import { SocialAccount } from "../src/accounts/SocialAccount.aggregate.ts";
+import {
+  ScrubDisconnectedSocialAccount,
+  SocialAccount,
+  scrubbedSocialDisplayName,
+  scrubbedSocialExternalAccountId,
+  scrubbedSocialHandle,
+} from "../src/accounts/SocialAccount.aggregate.ts";
 import {
   AccountMarkedNeedsReconnect,
   ConnectSocialAccount,
@@ -795,4 +802,323 @@ describe("Accounts model", () => {
     expect(modernDecoded.connections["sa_li_profile"]?.loginKind).toBe("linkedinProfile");
     expect(modernDecoded.connections["sa_li_profile"]?.profileId).toBeUndefined();
   });
+
+  it.effect(
+    "scrubs disconnected social account identifiers and lifecycle events via ScrubDisconnectedSocialAccount without affecting active or paused accounts or re-firing webhooks",
+    () => {
+      const fbId = SocialAccountId.make("sa_scrub_fb_1");
+      const ytKeepId = SocialAccountId.make("sa_scrub_yt_keep");
+      const liPausedId = SocialAccountId.make("sa_scrub_li_paused");
+      const fbRef = SocialAccount.ref(fbId);
+      const ytRef = SocialAccount.ref(ytKeepId);
+      const liRef = SocialAccount.ref(liPausedId);
+      const expiresAt = DateTime.makeUnsafe("2026-12-30T00:00:00Z");
+
+      return story(
+        Story.clock("2026-12-25T12:00:00Z"),
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        // Connect Facebook Page (will be disconnected and scrubbed)
+        Story.when(
+          new ConnectSocialAccount({
+            displayName: "Northstar Secret FB Page",
+            externalAccountId: "fb_page_99887766",
+            handle: "@northstarfb",
+            loginKind: "facebookLogin",
+            platform: "facebook",
+            socialAccountId: fbId,
+            tokenExpiresAt: expiresAt,
+            vaultRef: `vault:${wsId}:${fbId}`,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          fbRef,
+          new SocialAccountConnected({
+            displayName: "Northstar Secret FB Page",
+            externalAccountId: "fb_page_99887766",
+            handle: "@northstarfb",
+            loginKind: "facebookLogin",
+            platform: "facebook",
+            reconnected: false,
+            socialAccountId: fbId,
+            tokenExpiresAt: expiresAt,
+            vaultRef: `vault:${wsId}:${fbId}`,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.replied({ socialAccountId: fbId }),
+        ...expectAccountWebhooks(fbId),
+        // Connect active YouTube channel (must stay untouched)
+        Story.when(
+          new ConnectSocialAccount({
+            displayName: "Northstar YouTube",
+            externalAccountId: "UC_northstar_keep",
+            handle: "@northstaryt",
+            loginKind: null,
+            platform: "youtube",
+            socialAccountId: ytKeepId,
+            tokenExpiresAt: expiresAt,
+            vaultRef: `vault:${wsId}:${ytKeepId}`,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          ytRef,
+          new SocialAccountConnected({
+            displayName: "Northstar YouTube",
+            externalAccountId: "UC_northstar_keep",
+            handle: "@northstaryt",
+            loginKind: null,
+            platform: "youtube",
+            reconnected: false,
+            socialAccountId: ytKeepId,
+            tokenExpiresAt: expiresAt,
+            vaultRef: `vault:${wsId}:${ytKeepId}`,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.replied({ socialAccountId: ytKeepId }),
+        ...expectAccountWebhooks(ytKeepId),
+        // Connect and pause a LinkedIn account (must stay untouched)
+        Story.when(
+          new ConnectSocialAccount({
+            displayName: "Northstar LinkedIn",
+            externalAccountId: "urn:li:organization:4455",
+            handle: "northstar-li",
+            loginKind: "linkedinPage",
+            platform: "linkedin",
+            socialAccountId: liPausedId,
+            tokenExpiresAt: expiresAt,
+            vaultRef: `vault:${wsId}:${liPausedId}`,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          liRef,
+          new SocialAccountConnected({
+            displayName: "Northstar LinkedIn",
+            externalAccountId: "urn:li:organization:4455",
+            handle: "northstar-li",
+            loginKind: "linkedinPage",
+            platform: "linkedin",
+            reconnected: false,
+            socialAccountId: liPausedId,
+            tokenExpiresAt: expiresAt,
+            vaultRef: `vault:${wsId}:${liPausedId}`,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.replied({ socialAccountId: liPausedId }),
+        ...expectAccountWebhooks(liPausedId),
+        Story.provide(CurrentActor, system("account-limits")),
+        Story.when(new PauseSocialAccount({ socialAccountId: liPausedId, workspaceId: wsId })),
+        Story.then(
+          liRef,
+          new SocialAccountPaused({ socialAccountId: liPausedId, workspaceId: wsId }),
+        ),
+        // Emit intermediate lifecycle events on the Facebook account before disconnecting
+        Story.when(
+          new MarkNeedsReconnect({
+            reason: "Revoked access for @northstarfb",
+            socialAccountId: fbId,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          fbRef,
+          new AccountMarkedNeedsReconnect({
+            platform: "facebook",
+            reason: "Revoked access for @northstarfb",
+            socialAccountId: fbId,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.call(ReconnectAlerts.notifyReconnectRequired, {
+          platform: "facebook",
+          reason: "Revoked access for @northstarfb",
+          socialAccountId: fbId,
+          workspaceId: wsId,
+        }),
+        Story.succeed(ReconnectAlerts.notifyReconnectRequired, { delivered: true }),
+        ...expectAccountWebhooks(fbId),
+        // Disconnect the Facebook account
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.when(new DisconnectSocialAccount({ socialAccountId: fbId, workspaceId: wsId })),
+        Story.then(
+          fbRef,
+          new SocialAccountDisconnected({
+            platform: "facebook",
+            socialAccountId: fbId,
+            workspaceId: wsId,
+          }),
+        ),
+        ...expectAccountWebhooks(fbId),
+        // Scrub the disconnected Facebook account: no webhooks or alerts re-fire
+        Story.rewrite(fbRef, new ScrubDisconnectedSocialAccount()),
+        Story.state(fbRef, (state) => {
+          expect(state._tag).toBe("Connected");
+          if (state._tag === "Connected") {
+            expect(state.status).toBe("disconnected");
+            expect(state.displayName).toBe(scrubbedSocialDisplayName);
+            expect(state.handle).toBe(scrubbedSocialHandle);
+            expect(state.externalAccountId).toBe(scrubbedSocialExternalAccountId);
+            expect(state.vaultRef).toBeNull();
+            expect(state.tokenExpiresAt).toBeNull();
+          }
+        }),
+        // WorkspaceConnections keeps active YouTube and paused LinkedIn intact, omits disconnected Facebook
+        Story.view(WorkspaceConnections, wsId, (view) => {
+          expect(view.connections[fbId]).toBeUndefined();
+          expect(view.connections[ytKeepId]?.displayName).toBe("Northstar YouTube");
+          expect(view.connections[ytKeepId]?.handle).toBe("@northstaryt");
+          expect(view.connections[ytKeepId]?.status).toBe("active");
+          expect(view.connections[liPausedId]?.displayName).toBe("Northstar LinkedIn");
+          expect(view.connections[liPausedId]?.paused).toBe(true);
+        }),
+        // Second rewrite is an idempotent no-op
+        Story.rewrite(fbRef, new ScrubDisconnectedSocialAccount()),
+        Story.state(fbRef, (state) => {
+          expect(state._tag).toBe("Connected");
+          if (state._tag === "Connected") {
+            expect(state.status).toBe("disconnected");
+            expect(state.displayName).toBe(scrubbedSocialDisplayName);
+          }
+        }),
+        // Reconnecting after scrub advances cleanly without resetting the stream
+        Story.when(
+          new ConnectSocialAccount({
+            displayName: "Northstar Reconnected Page",
+            externalAccountId: "fb_page_new_1",
+            handle: "@northstarnew",
+            loginKind: "facebookLogin",
+            platform: "facebook",
+            socialAccountId: fbId,
+            tokenExpiresAt: expiresAt,
+            vaultRef: `vault:${wsId}:${fbId}`,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          fbRef,
+          new SocialAccountConnected({
+            displayName: "Northstar Reconnected Page",
+            externalAccountId: "fb_page_new_1",
+            handle: "@northstarnew",
+            loginKind: "facebookLogin",
+            platform: "facebook",
+            reconnected: false,
+            socialAccountId: fbId,
+            tokenExpiresAt: expiresAt,
+            vaultRef: `vault:${wsId}:${fbId}`,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.replied({ socialAccountId: fbId }),
+        ...expectAccountWebhooks(fbId),
+        Story.view(WorkspaceConnections, wsId, (view) => {
+          expect(view.connections[fbId]?.displayName).toBe("Northstar Reconnected Page");
+          expect(view.connections[fbId]?.handle).toBe("@northstarnew");
+          expect(view.connections[fbId]?.status).toBe("active");
+        }),
+      );
+    },
+  );
+
+  it.effect(
+    "ScrubDisconnectedSocialAccount rewrites any partially-scrubbed SocialAccountConnected field and reports changed=0 once all four fields are scrubbed",
+    () => {
+      const expiresAt = DateTime.makeUnsafe("2026-12-30T00:00:00Z");
+      const cases = [
+        {
+          displayName: "Only Name Unscrubbed",
+          expectedChanged: 1,
+          externalAccountId: scrubbedSocialExternalAccountId,
+          handle: scrubbedSocialHandle,
+          id: SocialAccountId.make("sa_partial_name"),
+          tokenExpiresAt: null,
+        },
+        {
+          displayName: scrubbedSocialDisplayName,
+          expectedChanged: 1,
+          externalAccountId: "ext_only_unscrubbed",
+          handle: scrubbedSocialHandle,
+          id: SocialAccountId.make("sa_partial_ext"),
+          tokenExpiresAt: null,
+        },
+        {
+          displayName: scrubbedSocialDisplayName,
+          expectedChanged: 1,
+          externalAccountId: scrubbedSocialExternalAccountId,
+          handle: "@onlyhandleunscrubbed",
+          id: SocialAccountId.make("sa_partial_handle"),
+          tokenExpiresAt: null,
+        },
+        {
+          displayName: scrubbedSocialDisplayName,
+          expectedChanged: 1,
+          externalAccountId: scrubbedSocialExternalAccountId,
+          handle: scrubbedSocialHandle,
+          id: SocialAccountId.make("sa_partial_expiry"),
+          tokenExpiresAt: expiresAt,
+        },
+        {
+          displayName: scrubbedSocialDisplayName,
+          expectedChanged: 0,
+          externalAccountId: scrubbedSocialExternalAccountId,
+          handle: scrubbedSocialHandle,
+          id: SocialAccountId.make("sa_already_scrubbed"),
+          tokenExpiresAt: null,
+        },
+      ] as const;
+
+      const inMemory = DomainInMemory.make({ manual: true });
+      const NoopReconnectAlerts = ReconnectAlerts.toLayer(
+        Effect.succeed({
+          notifyReconnectRequired: () => Effect.succeed({ delivered: true }),
+        }),
+      );
+      const layer = Accounts.layer(AccountsHandlers).pipe(
+        Layer.provide(Layer.mergeAll(NoopPublishDispatcher, NoopReconnectAlerts)),
+        Layer.provide(inMemory.layer),
+      );
+
+      return Effect.gen(function* () {
+        const socialAccounts = yield* SocialAccount;
+
+        for (const item of cases) {
+          yield* socialAccounts
+            .send(
+              new ConnectSocialAccount({
+                displayName: item.displayName,
+                externalAccountId: item.externalAccountId,
+                handle: item.handle,
+                loginKind: "facebookLogin",
+                platform: "facebook",
+                socialAccountId: item.id,
+                tokenExpiresAt: item.tokenExpiresAt,
+                vaultRef: `vault:${wsId}:${item.id}`,
+                workspaceId: wsId,
+              }),
+            )
+            .pipe(Effect.provideService(CurrentActor, humanMember(wsId, ownerId, "owner")));
+          yield* socialAccounts
+            .send(new DisconnectSocialAccount({ socialAccountId: item.id, workspaceId: wsId }))
+            .pipe(Effect.provideService(CurrentActor, humanMember(wsId, ownerId, "owner")));
+          yield* inMemory.control.drain;
+
+          const first = yield* socialAccounts.rewrite(
+            item.id,
+            new ScrubDisconnectedSocialAccount(),
+          );
+          expect(first.changed).toBe(item.expectedChanged);
+
+          const second = yield* socialAccounts.rewrite(
+            item.id,
+            new ScrubDisconnectedSocialAccount(),
+          );
+          expect(second.changed).toBe(0);
+        }
+      }).pipe(Effect.provide(layer), Effect.scoped);
+    },
+  );
 });

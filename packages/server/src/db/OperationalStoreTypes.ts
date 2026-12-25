@@ -770,6 +770,13 @@ export interface OperationalStoreShape {
   ) => Effect.Effect<boolean, E | OperationalStoreError>;
   /** Whether `applyAtVersion` would run `apply` for this mark now. */
   readonly isBehindVersion: (mark: DomainSyncMark) => Effect.Effect<boolean, OperationalStoreError>;
+  /** Lists recorded sync marks whose `mark_key` starts with `prefix`. */
+  readonly listSyncMarksByPrefix: (
+    prefix: string,
+  ) => Effect.Effect<
+    readonly { readonly key: string; readonly workspaceId: string }[],
+    OperationalStoreError
+  >;
 
   // Daily allowances for mail a user can trigger
   readonly pruneMailAllowances: (beforeMs: number) => Effect.Effect<number, OperationalStoreError>;

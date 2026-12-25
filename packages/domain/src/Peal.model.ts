@@ -10,7 +10,10 @@ import { WorkspaceMembers } from "./access/WorkspaceMembers.view.ts";
 import { AccountsHandlers } from "./accounts/Accounts.model.ts";
 import { AccountWebhooks } from "./accounts/AccountWebhooks.policy.ts";
 import { ConnectLink } from "./accounts/ConnectLink.aggregate.ts";
-import { SocialAccount } from "./accounts/SocialAccount.aggregate.ts";
+import {
+  ScrubDisconnectedSocialAccount,
+  SocialAccount,
+} from "./accounts/SocialAccount.aggregate.ts";
 import { TokenExpiryAlerting } from "./accounts/TokenExpiryAlerting.policy.ts";
 import { WorkspaceConnections } from "./accounts/WorkspaceConnections.view.ts";
 import { AdAccount, ScrubDisconnectedAdAccount } from "./ads/AdAccount.aggregate.ts";
@@ -98,6 +101,7 @@ export class Peal extends Domain.Model("Peal", {
     PruneExpiredOrganicPostMetrics,
     PurgeAdCampaignSnapshot,
     ScrubDisconnectedAdAccount,
+    ScrubDisconnectedSocialAccount,
   ],
   views: [
     WorkspaceMembers,

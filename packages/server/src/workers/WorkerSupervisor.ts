@@ -27,6 +27,7 @@ import { runAccountBillingOnce } from "./AccountBillingWorker.ts";
 import { runAccountLimitsOnce } from "./AccountLimitsWorker.ts";
 import { pruneDomainOrganicMetricsOnce } from "./DomainAnalyticsRetention.ts";
 import { pruneDomainPaidDataOnce } from "./DomainPaidRetention.ts";
+import { pruneDomainSocialDataOnce } from "./DomainSocialRetention.ts";
 import { resumeLostErasures, runErasureOnce, runUserCleanupOnce } from "./ErasureWorker.ts";
 import { removeHiddenLoginsOnce } from "./HiddenLogins.ts";
 import { runLiveVerificationOnce } from "./LiveVerificationWorker.ts";
@@ -77,6 +78,7 @@ export interface ScheduledJobRetentionSummary {
   readonly connectSessionsPruned: number;
   readonly developerLogsPruned: number;
   readonly disconnectedAdAccountsScrubbed: number;
+  readonly disconnectedSocialAccountsScrubbed: number;
   readonly domainDedupeRowsPruned: number;
   readonly domainOrganicEventsTrimmed: number;
   readonly domainOrganicMetricsForgotten: number;
@@ -262,6 +264,10 @@ export const runScheduledJobRetentionOnce = (
     const domainOrganicMetricsForgotten = domainOrganicRetention.forgotten;
     const domainOrganicEventsTrimmed = domainOrganicRetention.eventsTrimmed;
 
+    const domainSocialRetention = yield* pruneDomainSocialDataOnce;
+    const disconnectedSocialAccountsScrubbed =
+      domainSocialRetention.disconnectedSocialAccountsScrubbed;
+
     if (prunedCount > 0) {
       yield* Metric.update(scheduledJobsPrunedTotal, prunedCount);
     }
@@ -271,6 +277,7 @@ export const runScheduledJobRetentionOnce = (
       connectSessionsPruned,
       developerLogsPruned,
       disconnectedAdAccountsScrubbed,
+      disconnectedSocialAccountsScrubbed,
       domainDedupeRowsPruned,
       domainOrganicEventsTrimmed,
       domainOrganicMetricsForgotten,
@@ -630,6 +637,7 @@ export const makePealWorkersLive = (
               connectSessionsPruned: summary.connectSessionsPruned,
               developerLogsPruned: summary.developerLogsPruned,
               disconnectedAdAccountsScrubbed: summary.disconnectedAdAccountsScrubbed,
+              disconnectedSocialAccountsScrubbed: summary.disconnectedSocialAccountsScrubbed,
               domainDedupeRowsPruned: summary.domainDedupeRowsPruned,
               domainOrganicEventsTrimmed: summary.domainOrganicEventsTrimmed,
               domainOrganicMetricsForgotten: summary.domainOrganicMetricsForgotten,
@@ -657,6 +665,7 @@ export const makePealWorkersLive = (
               summary.domainOrganicEventsTrimmed +
               summary.domainPaidCampaignsPurged +
               summary.disconnectedAdAccountsScrubbed +
+              summary.disconnectedSocialAccountsScrubbed +
               summary.leftoverAdTokensDeleted +
               summary.lostErasuresResumed +
               summary.mediaDeletionsResumed,

@@ -37,6 +37,10 @@ import {
   XPlatformOnly,
 } from "./SocialAccount.command.ts";
 
+export const scrubbedSocialDisplayName = DisplayHandle.make("Disconnected account");
+export const scrubbedSocialHandle = DisplayHandle.make("@disconnected");
+export const scrubbedSocialExternalAccountId = ExternalAccountId.make("disconnected");
+
 export const SocialAccountState = Schema.Union([
   Schema.TaggedStruct("Absent", {}),
   Schema.TaggedStruct("Connected", {
@@ -292,9 +296,9 @@ export class SocialAccount extends Domain.Aggregate("SocialAccount", {
       state._tag === "Connected"
         ? {
             ...state,
-            displayName: DisplayHandle.make("Disconnected account"),
-            externalAccountId: ExternalAccountId.make("disconnected"),
-            handle: DisplayHandle.make("@disconnected"),
+            displayName: scrubbedSocialDisplayName,
+            externalAccountId: scrubbedSocialExternalAccountId,
+            handle: scrubbedSocialHandle,
             paused: false,
             status: "disconnected" as const,
             tokenExpiresAt: null,
@@ -339,3 +343,44 @@ export class SocialAccount extends Domain.Aggregate("SocialAccount", {
   },
   state: SocialAccountState,
 }) {}
+
+/**
+ * Removes external platform identifiers (`displayName`, `handle`, `externalAccountId`),
+ * token expiration timestamps, and intermediate connection lifecycle events from a
+ * disconnected `SocialAccount`'s event log while keeping the disconnected record and stream
+ * version intact so past post references stay valid. Only run it on an account whose status is
+ * `disconnected`.
+ */
+export class ScrubDisconnectedSocialAccount extends Domain.Rewrite(
+  "ScrubDisconnectedSocialAccount",
+  {
+    events: {
+      AccountMarkedNeedsReconnect: () => null,
+      SocialAccountConnected: (event) =>
+        event.displayName === scrubbedSocialDisplayName &&
+        event.externalAccountId === scrubbedSocialExternalAccountId &&
+        event.handle === scrubbedSocialHandle &&
+        event.tokenExpiresAt === null
+          ? event
+          : new SocialAccountConnected({
+              displayName: scrubbedSocialDisplayName,
+              externalAccountId: scrubbedSocialExternalAccountId,
+              handle: scrubbedSocialHandle,
+              loginKind: event.loginKind,
+              platform: event.platform,
+              ...(event.profileId !== undefined ? { profileId: event.profileId } : {}),
+              reconnected: event.reconnected,
+              socialAccountId: event.socialAccountId,
+              tokenExpiresAt: null,
+              vaultRef: event.vaultRef,
+              workspaceId: event.workspaceId,
+            }),
+      SocialAccountPaused: () => null,
+      SocialAccountResumed: () => null,
+      SocialAccountTokenRefreshed: () => null,
+      TokenMarkedExpiringSoon: () => null,
+      XAnalyticsOptInUpdated: () => null,
+    },
+    of: SocialAccount,
+  },
+) {}
