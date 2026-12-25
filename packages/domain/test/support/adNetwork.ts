@@ -318,7 +318,7 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
       if (last === undefined) {
         return yield* Effect.die(`Nothing was delivered for ${proposalId}`);
       }
-      yield* Effect.promise(() => Bun.sleep(2));
+      yield* Effect.yieldNow;
       yield* last.to.receive(last.delivery);
       yield* settle;
     });

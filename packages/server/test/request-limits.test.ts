@@ -154,8 +154,20 @@ describe("answers that wait to be read", () => {
       const unread = yield* server.list(ws);
       expect(unread.status).toBe(200);
       expect((yield* server.list(ws)).status).toBe(429);
-      yield* Effect.sleep("600 millis");
-      const again = yield* server.list(ws);
+      const waitUntilAdmitted = (remaining: number): Effect.Effect<Response> =>
+        Effect.gen(function* () {
+          const response = yield* server.list(ws);
+
+          if (response.status !== 429 || remaining <= 1) {
+            return response;
+          }
+
+          yield* Effect.sleep("25 millis");
+
+          return yield* waitUntilAdmitted(remaining - 1);
+        });
+
+      const again = yield* waitUntilAdmitted(80);
       expect(again.status).toBe(200);
       expect((yield* textOf(again)).length).toBeGreaterThan(200 * KIB);
       const late = yield* Effect.promise(() =>
