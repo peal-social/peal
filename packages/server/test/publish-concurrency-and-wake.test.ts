@@ -10,6 +10,7 @@ import * as Fiber from "effect/Fiber";
 import * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
+import type { ScheduledJobKind } from "../src/db/OperationalStore.ts";
 import { OperationalStore, OperationalStoreMemory } from "../src/db/OperationalStore.ts";
 import { DEFAULT_JOB_LEASE_MS } from "../src/db/OperationalStoreTypes.ts";
 import { runInSlots } from "../src/workers/JobSlots.ts";
@@ -25,14 +26,53 @@ import {
   xConfig,
 } from "./connection-harness.ts";
 
-/** Yields virtual time and lets microtasks / WebCrypto promises settle. */
-const settle = (steps = 5, stepMs = 10) =>
+/** Yields the Effect scheduler several times without any wall-clock sleep. */
+const yieldTurns = (turns = 8) =>
   Effect.gen(function* () {
-    for (let step = 0; step < steps; step += 1) {
-      yield* TestClock.adjust(stepMs);
-      yield* Effect.promise(() => Bun.sleep(1));
+    for (let turn = 0; turn < turns; turn += 1) {
+      yield* Effect.yieldNow;
     }
   });
+
+/**
+ * Wraps `OperationalStore` inside `baseLayer` so `onWait` fires the first time `jobWake.wait` is
+ * called for `targetKind`. Lets tests deterministically synchronize on a worker entering its idle
+ * wait without wall-clock sleeps.
+ */
+const withFirstWakeWaitGate = <R, E>(
+  baseLayer: Layer.Layer<OperationalStore | R, E>,
+  targetKind: ScheduledJobKind,
+  firstWaitEntered: Deferred.Deferred<void>,
+) =>
+  Layer.merge(
+    baseLayer,
+    Layer.effect(
+      OperationalStore,
+      Effect.map(OperationalStore, (inner) => {
+        const innerWake = inner.jobWake;
+
+        return {
+          ...inner,
+          ...(innerWake === undefined
+            ? {}
+            : {
+                jobWake: {
+                  ...innerWake,
+                  wait: (kind, maxWait, sinceSeq) => {
+                    if (kind === targetKind) {
+                      return Deferred.succeed(firstWaitEntered, undefined).pipe(
+                        Effect.andThen(innerWake.wait(kind, maxWait, sinceSeq)),
+                      );
+                    }
+
+                    return innerWake.wait(kind, maxWait, sinceSeq);
+                  },
+                },
+              }),
+        };
+      }),
+    ).pipe(Layer.provide(baseLayer)),
+  );
 
 const scheduleXPostAt = (input: {
   readonly postId: string;
@@ -91,8 +131,7 @@ describe("JobWake coordinator", () => {
       yield* wake.notify("publishPost", nowMs);
 
       const waiter = yield* Effect.forkChild(wake.wait("publishPost", "10 minutes", mark));
-      yield* Effect.yieldNow;
-      yield* Effect.yieldNow;
+      yield* yieldTurns(4);
 
       expect(waiter.pollUnsafe()).toBeDefined();
       yield* Fiber.join(waiter);
@@ -158,8 +197,7 @@ describe("JobWake coordinator", () => {
       yield* wake.notify("publishPost", startMs);
 
       const immediateWaiter = yield* Effect.forkChild(wake.wait("publishPost", "10 minutes", mark));
-      yield* Effect.yieldNow;
-      yield* Effect.yieldNow;
+      yield* yieldTurns(4);
       expect(immediateWaiter.pollUnsafe()).toBeDefined();
       yield* Fiber.join(immediateWaiter);
 
@@ -181,6 +219,8 @@ describe("immediate worker wake on enqueue", () => {
     Effect.scoped(
       Effect.gen(function* () {
         const publishedTexts: string[] = [];
+        const published = yield* Deferred.make<void>();
+        const firstWaitEntered = yield* Deferred.make<void>();
         const { runtime, sharedLayer } = yield* makeConnectionHarness({
           config: { billingEnabled: false, ...xConfig },
           onOutbound: (request) => {
@@ -188,12 +228,17 @@ describe("immediate worker wake on enqueue", () => {
             if (pathname === "/2/tweets") {
               publishedTexts.push(decodeRequestBody(request));
 
-              return jsonReply({ data: { id: `tw_${String(publishedTexts.length)}`, text: "ok" } });
+              return Deferred.succeed(published, undefined).pipe(
+                Effect.as(
+                  jsonReply({ data: { id: `tw_${String(publishedTexts.length)}`, text: "ok" } }),
+                ),
+              );
             }
 
             return jsonReply({});
           },
         });
+        const observedLayer = withFirstWakeWaitGate(sharedLayer, "publishPost", firstWaitEntered);
 
         yield* Effect.gen(function* () {
           const workspaceId = WorkspaceId.make("ws_wake_now");
@@ -216,10 +261,9 @@ describe("immediate worker wake on enqueue", () => {
               scheduledJobPruneInterval: "1 hour",
               tokenHealthInterval: "1 hour",
               webhookDeliveryInterval: "10 minutes",
-            }).pipe(Layer.provide(sharedLayer)),
+            }).pipe(Layer.provide(observedLayer)),
           );
-          // Let the initial empty cycle finish and enter the 10-minute wait.
-          yield* settle(10, 50);
+          yield* Deferred.await(firstWaitEntered);
           expect(publishedTexts).toHaveLength(0);
 
           const nowMs = yield* Clock.currentTimeMillis;
@@ -233,11 +277,13 @@ describe("immediate worker wake on enqueue", () => {
           });
           yield* runtime.control.drain;
 
-          // Advance well below the 10-minute poll interval; JobWake must wake the dispatcher.
-          yield* settle(20, 20);
+          // Dispatches immediately without advancing virtual time toward the 10-minute poll interval.
+          yield* Deferred.await(published);
+          const completedAtMs = yield* Clock.currentTimeMillis;
+          expect(completedAtMs).toBe(nowMs);
           expect(publishedTexts).toHaveLength(1);
           expect(publishedTexts[0]).toContain("Immediate publish wake");
-        }).pipe(Effect.provide(sharedLayer));
+        }).pipe(Effect.provide(observedLayer));
       }),
     ),
   );
@@ -248,6 +294,8 @@ describe("immediate worker wake on enqueue", () => {
       Effect.scoped(
         Effect.gen(function* () {
           const publishedTexts: string[] = [];
+          const published = yield* Deferred.make<void>();
+          const firstWaitEntered = yield* Deferred.make<void>();
           const { runtime, sharedLayer } = yield* makeConnectionHarness({
             config: { billingEnabled: false, ...xConfig },
             onOutbound: (request) => {
@@ -255,14 +303,19 @@ describe("immediate worker wake on enqueue", () => {
               if (pathname === "/2/tweets") {
                 publishedTexts.push(decodeRequestBody(request));
 
-                return jsonReply({
-                  data: { id: `tw_${String(publishedTexts.length)}`, text: "ok" },
-                });
+                return Deferred.succeed(published, undefined).pipe(
+                  Effect.as(
+                    jsonReply({
+                      data: { id: `tw_${String(publishedTexts.length)}`, text: "ok" },
+                    }),
+                  ),
+                );
               }
 
               return jsonReply({});
             },
           });
+          const observedLayer = withFirstWakeWaitGate(sharedLayer, "publishPost", firstWaitEntered);
 
           yield* Effect.gen(function* () {
             const workspaceId = WorkspaceId.make("ws_wake_future");
@@ -285,9 +338,9 @@ describe("immediate worker wake on enqueue", () => {
                 scheduledJobPruneInterval: "1 hour",
                 tokenHealthInterval: "1 hour",
                 webhookDeliveryInterval: "10 minutes",
-              }).pipe(Layer.provide(sharedLayer)),
+              }).pipe(Layer.provide(observedLayer)),
             );
-            yield* settle(10, 50);
+            yield* Deferred.await(firstWaitEntered);
 
             const nowMs = yield* Clock.currentTimeMillis;
             yield* scheduleXPostAt({
@@ -301,14 +354,18 @@ describe("immediate worker wake on enqueue", () => {
             yield* runtime.control.drain;
 
             // Not due yet at +1s.
-            yield* settle(5, 200);
+            yield* TestClock.adjust("1 second");
+            yield* yieldTurns();
             expect(publishedTexts).toHaveLength(0);
 
             // Due at +3s, well before the 10-minute poll interval.
-            yield* settle(15, 200);
+            yield* TestClock.adjust("2 seconds");
+            yield* Deferred.await(published);
+            const completedAtMs = yield* Clock.currentTimeMillis;
+            expect(completedAtMs - nowMs).toBe(3_000);
             expect(publishedTexts).toHaveLength(1);
             expect(publishedTexts[0]).toContain("Future scheduled wake");
-          }).pipe(Effect.provide(sharedLayer));
+          }).pipe(Effect.provide(observedLayer));
         }),
       ),
   );
@@ -319,18 +376,27 @@ describe("immediate worker wake on enqueue", () => {
       Effect.scoped(
         Effect.gen(function* () {
           const deliveredUrls: string[] = [];
+          const delivered = yield* Deferred.make<void>();
+          const firstWaitEntered = yield* Deferred.make<void>();
           const { sharedLayer } = yield* makeConnectionHarness({
             config: { billingEnabled: false, ...xConfig },
             onOutbound: (request) => {
               if (request.url.startsWith("https://hooks.wake-test.example")) {
                 deliveredUrls.push(request.url);
 
-                return jsonReply({ ok: true });
+                return Deferred.succeed(delivered, undefined).pipe(
+                  Effect.as(jsonReply({ ok: true })),
+                );
               }
 
               return jsonReply({});
             },
           });
+          const observedLayer = withFirstWakeWaitGate(
+            sharedLayer,
+            "webhookDelivery",
+            firstWaitEntered,
+          );
 
           yield* Effect.gen(function* () {
             const store = yield* OperationalStore;
@@ -344,9 +410,9 @@ describe("immediate worker wake on enqueue", () => {
                 scheduledJobPruneInterval: "1 hour",
                 tokenHealthInterval: "1 hour",
                 webhookDeliveryInterval: "10 minutes",
-              }).pipe(Layer.provide(sharedLayer)),
+              }).pipe(Layer.provide(observedLayer)),
             );
-            yield* settle(10, 50);
+            yield* Deferred.await(firstWaitEntered);
             expect(deliveredUrls).toHaveLength(0);
 
             const nowMs = yield* Clock.currentTimeMillis;
@@ -367,9 +433,11 @@ describe("immediate worker wake on enqueue", () => {
               workspaceId: "ws_wh_wake",
             });
 
-            yield* settle(20, 20);
+            yield* Deferred.await(delivered);
+            const deliveredAtMs = yield* Clock.currentTimeMillis;
+            expect(deliveredAtMs).toBe(nowMs);
             expect(deliveredUrls).toEqual(["https://hooks.wake-test.example/events"]);
-          }).pipe(Effect.provide(sharedLayer));
+          }).pipe(Effect.provide(observedLayer));
         }),
       ),
   );
@@ -518,7 +586,8 @@ describe("immediate worker wake on enqueue", () => {
         targetRef: "full_2",
         workspaceId: "ws_full",
       });
-      yield* settle(5, 10);
+      yield* TestClock.adjust("1 second");
+      yield* yieldTurns();
       expect(claimCalls).toBe(1);
       expect(wakeWaitCalls).toBe(0);
 
@@ -596,17 +665,196 @@ describe("immediate worker wake on enqueue", () => {
     }).pipe(Effect.provide(OperationalStoreMemory)),
   );
 
+  it.effect(
+    "re-claims immediately without exiting early when a running job finishes during an empty claim",
+    () =>
+      Effect.gen(function* () {
+        const store = yield* OperationalStore;
+        const nowMs = yield* Clock.currentTimeMillis;
+        const firstStarted = yield* Deferred.make<void>();
+        const releaseFirst = yield* Deferred.make<void>();
+        const firstCompleted = yield* Deferred.make<void>();
+        let claimRound = 0;
+
+        yield* store.enqueueJob({
+          fingerprint: null,
+          id: "job_cap_1",
+          kind: "publishPost",
+          maxAttempts: 3,
+          payloadJson: "{}",
+          runAtMs: nowMs,
+          targetRef: "cap_1",
+          workspaceId: "ws_cap",
+        });
+        yield* store.enqueueJob({
+          fingerprint: null,
+          id: "job_cap_2",
+          kind: "publishPost",
+          maxAttempts: 3,
+          payloadJson: "{}",
+          runAtMs: nowMs,
+          targetRef: "cap_2",
+          workspaceId: "ws_cap",
+        });
+
+        const slotsFiber = yield* runInSlots({
+          claim: (limit) =>
+            Effect.gen(function* () {
+              claimRound += 1;
+              if (claimRound === 1) {
+                // Workspace hits its per-workspace share (1) while another slot stays free.
+                return yield* store.claimDueJobs("publishPost", 1);
+              }
+              if (claimRound === 2) {
+                // During this empty claim (workspace still capped), job_cap_1 finishes.
+                // runInSlots must loop back to claim job_cap_2 instead of returning early!
+                yield* Deferred.succeed(releaseFirst, undefined);
+                yield* Deferred.await(firstCompleted);
+                yield* yieldTurns(4);
+
+                return [];
+              }
+
+              return yield* store.claimDueJobs("publishPost", limit);
+            }).pipe(Effect.orDie),
+          kind: "publishPost",
+          run: (job) =>
+            job.id === "job_cap_1"
+              ? Deferred.succeed(firstStarted, undefined).pipe(
+                  Effect.andThen(Deferred.await(releaseFirst)),
+                  Effect.andThen(
+                    Effect.orDie(store.completeJob(job.workspaceId, job.id, job.attempts)),
+                  ),
+                  Effect.andThen(Deferred.succeed(firstCompleted, undefined)),
+                  Effect.asVoid,
+                )
+              : Effect.orDie(store.completeJob(job.workspaceId, job.id, job.attempts)),
+          slots: 2,
+          worker: "post-dispatch",
+        }).pipe(Effect.forkChild);
+
+        yield* Deferred.await(firstStarted);
+        // Trigger a wake so round 2's claim runs while job_cap_1 is still active.
+        yield* store.jobWake?.notify("publishPost", nowMs) ?? Effect.void;
+        yield* Fiber.join(slotsFiber);
+
+        expect((yield* store.getJob("job_cap_1"))?.status).toBe("completed");
+        expect((yield* store.getJob("job_cap_2"))?.status).toBe("completed");
+      }).pipe(Effect.provide(OperationalStoreMemory)),
+  );
+
+  it.effect(
+    "refills a slot freed during claim immediately without sleeping REFILL_INTERVAL while another job stays running",
+    () =>
+      Effect.gen(function* () {
+        const store = yield* OperationalStore;
+        const nowMs = yield* Clock.currentTimeMillis;
+        const firstTwoStarted = yield* Deferred.make<void>();
+        const releaseFirst = yield* Deferred.make<void>();
+        const firstFinished = yield* Deferred.make<void>();
+        const releaseSecond = yield* Deferred.make<void>();
+        const thirdCompleted = yield* Deferred.make<void>();
+        let startedCount = 0;
+        let claimRound = 0;
+
+        for (const index of [1, 2, 3] as const) {
+          yield* store.enqueueJob({
+            fingerprint: null,
+            id: `job_refill_${String(index)}`,
+            kind: "publishPost",
+            maxAttempts: 3,
+            payloadJson: "{}",
+            runAtMs: nowMs,
+            targetRef: `refill_${String(index)}`,
+            workspaceId: "ws_refill",
+          });
+        }
+
+        const slotsFiber = yield* runInSlots({
+          claim: (limit) =>
+            Effect.gen(function* () {
+              claimRound += 1;
+              if (claimRound === 1) {
+                return yield* store.claimDueJobs("publishPost", 2);
+              }
+              if (claimRound === 2) {
+                // job_refill_1 completes during claim while job_refill_2 stays running.
+                yield* Deferred.succeed(releaseFirst, undefined);
+                yield* Deferred.await(firstFinished);
+                yield* yieldTurns(4);
+
+                return [];
+              }
+
+              return yield* store.claimDueJobs("publishPost", limit);
+            }).pipe(Effect.orDie),
+          kind: "publishPost",
+          run: (job) => {
+            if (job.id === "job_refill_1") {
+              return Effect.gen(function* () {
+                startedCount += 1;
+                if (startedCount === 2) {
+                  yield* Deferred.succeed(firstTwoStarted, undefined);
+                }
+                yield* Deferred.await(releaseFirst);
+                yield* Effect.orDie(store.completeJob(job.workspaceId, job.id, job.attempts));
+                yield* Deferred.succeed(firstFinished, undefined);
+              });
+            }
+            if (job.id === "job_refill_2") {
+              return Effect.gen(function* () {
+                startedCount += 1;
+                if (startedCount === 2) {
+                  yield* Deferred.succeed(firstTwoStarted, undefined);
+                }
+                yield* Deferred.await(releaseSecond);
+                yield* Effect.orDie(store.completeJob(job.workspaceId, job.id, job.attempts));
+              });
+            }
+
+            return store
+              .completeJob(job.workspaceId, job.id, job.attempts)
+              .pipe(
+                Effect.orDie,
+                Effect.andThen(Deferred.succeed(thirdCompleted, undefined)),
+                Effect.asVoid,
+              );
+          },
+          slots: 3,
+          worker: "post-dispatch",
+        }).pipe(Effect.forkChild);
+
+        yield* Deferred.await(firstTwoStarted);
+        yield* store.jobWake?.notify("publishPost", nowMs) ?? Effect.void;
+
+        // job_refill_3 must run immediately without advancing TestClock by 15s while job_refill_2 is still blocked.
+        yield* Deferred.await(thirdCompleted);
+        const completedAtMs = yield* Clock.currentTimeMillis;
+        expect(completedAtMs).toBe(nowMs);
+        expect((yield* store.getJob("job_refill_3"))?.status).toBe("completed");
+        expect((yield* store.getJob("job_refill_2"))?.status).toBe("running");
+
+        yield* Deferred.succeed(releaseSecond, undefined);
+        yield* Fiber.join(slotsFiber);
+        expect((yield* store.getJob("job_refill_2"))?.status).toBe("completed");
+      }).pipe(Effect.provide(OperationalStoreMemory)),
+  );
+
   it.effect("falls back to periodic polling when OperationalStore omits jobWake", () =>
     Effect.scoped(
       Effect.gen(function* () {
         const deliveredUrls: string[] = [];
+        const delivered = yield* Deferred.make<void>();
+        const firstClaimFinished = yield* Deferred.make<void>();
         const { sharedLayer } = yield* makeConnectionHarness({
           config: { billingEnabled: false, ...xConfig },
           onOutbound: (request) => {
             if (request.url.startsWith("https://hooks.nowake.example")) {
               deliveredUrls.push(request.url);
 
-              return jsonReply({ ok: true });
+              return Deferred.succeed(delivered, undefined).pipe(
+                Effect.as(jsonReply({ ok: true })),
+              );
             }
 
             return jsonReply({});
@@ -617,7 +865,19 @@ describe("immediate worker wake on enqueue", () => {
           sharedLayer,
           Layer.effect(
             OperationalStore,
-            Effect.map(OperationalStore, ({ jobWake: _omitted, ...rest }) => rest),
+            Effect.map(OperationalStore, ({ jobWake: _omitted, ...rest }) => ({
+              ...rest,
+              claimDueJobs: (kind, limit, leaseMs, share) =>
+                rest
+                  .claimDueJobs(kind, limit, leaseMs, share)
+                  .pipe(
+                    Effect.tap(() =>
+                      kind === "webhookDelivery"
+                        ? Deferred.succeed(firstClaimFinished, undefined)
+                        : Effect.void,
+                    ),
+                  ),
+            })),
           ).pipe(Layer.provide(sharedLayer)),
         );
 
@@ -635,7 +895,8 @@ describe("immediate worker wake on enqueue", () => {
               webhookDeliveryInterval: "5 seconds",
             }).pipe(Layer.provide(withoutWakeLayer)),
           );
-          yield* settle(5, 20);
+          yield* Deferred.await(firstClaimFinished);
+          yield* yieldTurns();
 
           const nowMs = yield* Clock.currentTimeMillis;
           yield* store.enqueueJob({
@@ -656,11 +917,12 @@ describe("immediate worker wake on enqueue", () => {
           });
 
           // Without jobWake, delivery waits for the 5-second interval rather than waking early.
-          yield* settle(5, 20);
+          yield* TestClock.adjust("2 seconds");
+          yield* yieldTurns();
           expect(deliveredUrls).toHaveLength(0);
 
-          yield* TestClock.adjust("5 seconds");
-          yield* settle(10, 20);
+          yield* TestClock.adjust("3 seconds");
+          yield* Deferred.await(delivered);
           expect(deliveredUrls).toEqual(["https://hooks.nowake.example/events"]);
         }).pipe(Effect.provide(withoutWakeLayer));
       }),
@@ -669,14 +931,18 @@ describe("immediate worker wake on enqueue", () => {
 });
 
 describe("concurrent dispatch throughput, multi-tenant fairness, and clean shutdown", () => {
-  it.live(
+  it.effect(
     "does not starve workspace B behind 50 posts from workspace A while bounding workspace A",
     () =>
       Effect.scoped(
         Effect.gen(function* () {
-          const order: string[] = [];
+          const openingWaveLabels: string[] = [];
           let activeA = 0;
+          let activeB = 0;
           let maxActiveA = 0;
+          let totalSent = 0;
+          const openingWaveFull = yield* Deferred.make<void>();
+          const releaseOpeningWave = yield* Deferred.make<void>();
 
           const { runtime, sharedLayer } = yield* makeConnectionHarness({
             config: { billingEnabled: false, ...xConfig },
@@ -690,23 +956,34 @@ describe("concurrent dispatch throughput, multi-tenant fairness, and clean shutd
               const label = isA ? "A" : "B";
 
               return Effect.acquireUseRelease(
-                Effect.sync(() => {
-                  order.push(label);
+                Effect.gen(function* () {
+                  totalSent += 1;
+                  const isOpeningWave = openingWaveLabels.length < 10;
+                  if (isOpeningWave) {
+                    openingWaveLabels.push(label);
+                  }
                   if (isA) {
                     activeA += 1;
                     maxActiveA = Math.max(maxActiveA, activeA);
+                  } else {
+                    activeB += 1;
                   }
+                  if (openingWaveLabels.length === 10) {
+                    yield* Deferred.succeed(openingWaveFull, undefined);
+                  }
+
+                  return { id: totalSent, isOpeningWave };
                 }),
-                () =>
-                  Effect.sleep("15 millis").pipe(
-                    Effect.as(
-                      jsonReply({ data: { id: `tw_${String(order.length)}`, text: label } }),
-                    ),
+                ({ id, isOpeningWave }) =>
+                  (isOpeningWave ? Deferred.await(releaseOpeningWave) : Effect.void).pipe(
+                    Effect.as(jsonReply({ data: { id: `tw_${String(id)}`, text: label } })),
                   ),
                 () =>
                   Effect.sync(() => {
                     if (isA) {
                       activeA -= 1;
+                    } else {
+                      activeB -= 1;
                     }
                   }),
               );
@@ -760,19 +1037,22 @@ describe("concurrent dispatch throughput, multi-tenant fairness, and clean shutd
             );
             yield* runtime.control.drain;
 
-            const summary = yield* runPostDispatchOnce();
+            const dispatchFiber = yield* Effect.forkChild(runPostDispatchOnce());
+            yield* Deferred.await(openingWaveFull);
+
+            // Opening wave must hold exactly 8 from workspace A and both posts from workspace B.
+            expect(activeA).toBe(8);
+            expect(activeB).toBe(2);
+            expect(openingWaveLabels.filter((label) => label === "B")).toHaveLength(2);
+
+            yield* Deferred.succeed(releaseOpeningWave, undefined);
+            const summary = yield* Fiber.join(dispatchFiber);
             expect(summary.completedJobs).toBe(52);
             expect(summary.publishedTargets).toBe(52);
-            expect(order).toHaveLength(52);
-
-            // Workspace B's 2 posts must run in the opening wave, never starved behind all 50 of A.
-            const bPositions = order.flatMap((label, idx) => (label === "B" ? [idx] : []));
-            expect(bPositions).toHaveLength(2);
-            expect(Math.max(...bPositions)).toBeLessThan(12);
+            expect(totalSent).toBe(52);
 
             // Workspace A gets higher throughput (> 2) while strictly bounded by its per-workspace share (8).
-            expect(maxActiveA).toBeGreaterThan(2);
-            expect(maxActiveA).toBeLessThanOrEqual(8);
+            expect(maxActiveA).toBe(8);
           }).pipe(Effect.provide(sharedLayer));
         }),
       ),

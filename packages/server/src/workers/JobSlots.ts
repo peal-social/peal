@@ -65,16 +65,20 @@ export const runInSlots = <R>(input: {
           Deferred.doneUnsafe(signal, Exit.void);
         });
 
-      const drainCompleted = () => {
+      const drainCompleted = (): number => {
+        const count = completed.size;
         for (const job of completed) {
           renewedAtMs.delete(job);
         }
         completed.clear();
+
+        return count;
       };
 
       while (true) {
         drainCompleted();
         yield* renewActiveLeases(store, input.worker, renewedAtMs);
+        drainCompleted();
         const free = input.slots - renewedAtMs.size;
         const wakeMark = input.kind === undefined ? 0 : (store.jobWake?.snapshot(input.kind) ?? 0);
         const jobs = free > 0 ? yield* input.claim(free) : [];
@@ -83,7 +87,9 @@ export const runInSlots = <R>(input: {
           renewedAtMs.set(job, claimedAtMs);
           yield* input.run(job).pipe(Effect.ensuring(markFinished(job)), Effect.forkScoped);
         }
-        drainCompleted();
+        if (drainCompleted() > 0) {
+          continue;
+        }
         if (renewedAtMs.size === 0) {
           return;
         }

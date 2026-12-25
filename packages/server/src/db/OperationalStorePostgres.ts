@@ -2384,10 +2384,13 @@ export const OperationalStorePostgres: Layer.Layer<
               WHEN excluded.fingerprint IS NULL THEN NOT ${isRunning}
               ELSE peal_scheduled_jobs.fingerprint IS DISTINCT FROM excluded.fingerprint
             END
-          RETURNING id
+          RETURNING status
         `.pipe(Effect.mapError(mapSqlError));
           if (written.length > 0) {
-            yield* jobWake.notify(job.kind, job.runAtMs);
+            if (written.some((row) => row["status"] === "pending")) {
+              yield* jobWake.notify(job.kind, job.runAtMs);
+            }
+
             return;
           }
           // Nothing was written: the row stands as this workspace's job, or it isn't its own.
