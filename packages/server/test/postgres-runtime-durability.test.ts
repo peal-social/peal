@@ -1,3 +1,4 @@
+import * as Domain from "@alchemy.run/domain";
 import { PgClient } from "@effect/sql-pg";
 import { describe, expect, it } from "@effect/vitest";
 import {
@@ -56,7 +57,9 @@ import {
   DOMAIN_DELIVERY_RETENTION_MS,
   DOMAIN_RECEIPT_RETENTION_MS,
   DOMAIN_REWRITE_RETENTION_MS,
+  invalidatePostgresObjectCacheForWorkspace,
   MaxCachedLength,
+  PostgresDomainPlatformLayer,
   prunePostgresDomainRetentionOnce,
 } from "../src/runtime/PostgresClusterRuntime.ts";
 import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
@@ -144,6 +147,12 @@ const matchesKeyConditions = (sqlText: string, params: FakeSqlParams, key: strin
     : excluded.split(" OR ").every((range) => !holds(range));
 };
 
+interface DomainSqlMutation {
+  readonly keys: readonly string[];
+  readonly kind: "delete" | "insert";
+  readonly object: string;
+}
+
 const makeDomainSqlLayer = (
   rows: DomainRowStore,
   hooks?: {
@@ -151,9 +160,13 @@ const makeDomainSqlLayer = (
     readonly onAfterInsert?: (
       inserted: readonly { readonly key: string; readonly object: string }[],
     ) => Effect.Effect<void, SqlError.SqlError>;
+    readonly onBeforeInsert?: (
+      entries: readonly { readonly key: string; readonly object: string }[],
+    ) => Effect.Effect<void, SqlError.SqlError>;
   },
 ) => {
   const executedSql: string[] = [];
+  const mutations: DomainSqlMutation[] = [];
 
   const execute = (
     sqlText: string,
@@ -212,23 +225,55 @@ const makeDomainSqlLayer = (
         /^SELECT key(?:, value)? FROM alchemy_domain_objects WHERE \(?object =/u.test(normalized)
       ) {
         const kv = rows.get(readParamString(params, 0)) ?? new Map<string, StoredDomainRow>();
-
-        return Array.from(kv.entries())
+        const limitMatch = /LIMIT \$(\d+)$/u.exec(normalized);
+        const limit =
+          limitMatch === null
+            ? undefined
+            : (readParamNumber(params, Number(limitMatch[1]) - 1) ?? undefined);
+        const descending = normalized.includes("ORDER BY key DESC");
+        const sorted = Array.from(kv.entries())
           .filter(([key]) => matchesKeyConditions(normalized, params, key))
-          .toSorted(([left], [right]) => compareStringsAsc(left, right))
-          .map(([key, row]) => ({ key, value: row.value }));
+          .toSorted(([left], [right]) =>
+            descending ? compareStringsAsc(right, left) : compareStringsAsc(left, right),
+          );
+
+        return (limit === undefined ? sorted : sorted.slice(0, limit)).map(([key, row]) => ({
+          key,
+          value: row.value,
+        }));
       }
 
       if (upper.startsWith("INSERT INTO ALCHEMY_DOMAIN_OBJECTS")) {
-        const inserted: Array<{ readonly key: string; readonly object: string }> = [];
+        const pending: Array<{
+          readonly at: number | null;
+          readonly key: string;
+          readonly object: string;
+          readonly value: string;
+        }> = [];
         const rawParams = params ?? [];
         for (let idx = 0; idx + 3 < rawParams.length; idx += 4) {
-          const at = readParamNumber(rawParams, idx);
-          const key = readParamString(rawParams, idx + 1);
-          const objectName = readParamString(rawParams, idx + 2);
-          const value = readParamString(rawParams, idx + 3);
-          ensureObjectRows(rows, objectName).set(key, { at, value });
-          inserted.push({ key, object: objectName });
+          pending.push({
+            at: readParamNumber(rawParams, idx),
+            key: readParamString(rawParams, idx + 1),
+            object: readParamString(rawParams, idx + 2),
+            value: readParamString(rawParams, idx + 3),
+          });
+        }
+        const inserted = pending.map(({ key, object }) => ({ key, object }));
+
+        if (hooks?.onBeforeInsert !== undefined && inserted.length > 0) {
+          yield* hooks.onBeforeInsert(inserted);
+        }
+
+        for (const row of pending) {
+          ensureObjectRows(rows, row.object).set(row.key, { at: row.at, value: row.value });
+        }
+        if (inserted.length > 0) {
+          mutations.push({
+            keys: inserted.map((row) => row.key),
+            kind: "insert",
+            object: inserted[0]?.object ?? "",
+          });
         }
 
         if (hooks?.onAfterInsert !== undefined && inserted.length > 0) {
@@ -302,11 +347,21 @@ const makeDomainSqlLayer = (
 
       if (upper.startsWith("DELETE FROM ALCHEMY_DOMAIN_OBJECTS WHERE OBJECT =")) {
         const objectName = readParamString(params, 0);
+        const deletedKeys: string[] = [];
         const kv = rows.get(objectName);
-        if (kv !== undefined && params !== undefined) {
+        if (params !== undefined) {
           for (let idx = 1; idx < params.length; idx += 1) {
-            kv.delete(readParamString(params, idx));
+            const key = readParamString(params, idx);
+            deletedKeys.push(key);
+            kv?.delete(key);
           }
+        }
+        if (deletedKeys.length > 0) {
+          mutations.push({
+            keys: deletedKeys,
+            kind: "delete",
+            object: objectName,
+          });
         }
 
         return [];
@@ -336,6 +391,7 @@ const makeDomainSqlLayer = (
         spanAttributes: [],
       }).pipe(Effect.provide(Reactivity.layer)),
     ),
+    mutations,
   };
 };
 
@@ -1497,4 +1553,717 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
         );
       }),
   );
+
+  it("D10: keeps ~alarm and single-node drain leases in memory with zero steady-state SQL writes/deletes and self-cleans legacy ~alarm on cold restart", async () => {
+    const EPHEMERAL_AND_ALARM_KEYS = new Set([
+      "~alarm",
+      "outbox-lease",
+      "inbox-lease",
+      "drain-lease",
+    ]);
+
+    const hasPendingCallbacks = (store: DomainRowStore): boolean => {
+      for (const kv of store.values()) {
+        for (const key of kv.keys()) {
+          if (key.startsWith("cb:")) {
+            return true;
+          }
+        }
+      }
+      return false;
+    };
+
+    const summarizeMutations = (list: readonly DomainSqlMutation[]) => {
+      let inserts = 0;
+      let deletes = 0;
+      let alarmStatements = 0;
+      let outboxLeaseStatements = 0;
+      let inboxLeaseStatements = 0;
+      let drainLeaseStatements = 0;
+      let ephemeralOnlyStatements = 0;
+
+      for (const mutation of list) {
+        if (mutation.kind === "insert") {
+          inserts += 1;
+        } else {
+          deletes += 1;
+        }
+        if (mutation.keys.includes("~alarm")) alarmStatements += 1;
+        if (mutation.keys.includes("outbox-lease")) outboxLeaseStatements += 1;
+        if (mutation.keys.includes("inbox-lease")) inboxLeaseStatements += 1;
+        if (mutation.keys.includes("drain-lease")) drainLeaseStatements += 1;
+        if (mutation.keys.every((key) => EPHEMERAL_AND_ALARM_KEYS.has(key))) {
+          ephemeralOnlyStatements += 1;
+        }
+      }
+
+      return {
+        alarmStatements,
+        deletes,
+        drainLeaseStatements,
+        ephemeralOnlyStatements,
+        inboxLeaseStatements,
+        inserts,
+        outboxLeaseStatements,
+        total: inserts + deletes,
+      };
+    };
+
+    // Part 1: Full Peal SchedulePost -> PostAggregate + PostDispatchPolicy + WorkspacePostsView
+    const pealRows: DomainRowStore = new Map();
+    const pealSql = makeDomainSqlLayer(pealRows);
+    const pealDispatcher = makePublishDispatcherMemory();
+    const pealLayer = buildPostgresRuntimeLayer(pealSql.layer, pealDispatcher.layer);
+
+    const scheduleSummary = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const ctx = yield* Layer.build(pealLayer);
+          return yield* Effect.gen(function* () {
+            yield* seedWorkspaceAndPost("post_d10");
+            const peal = yield* PealApi.Client;
+
+            const setupSettled = yield* waitUntil(() =>
+              peal.WorkspacePosts.get(TEST_WS, OWNER_HEADERS).pipe(
+                Effect.orDie,
+                Effect.map(
+                  (view) => view?.posts["post_d10"] !== undefined && !hasPendingCallbacks(pealRows),
+                ),
+              ),
+            );
+            expect(setupSettled).toBe(true);
+
+            const mutationsBefore = pealSql.mutations.length;
+
+            yield* peal.SchedulePost(
+              new SchedulePost({
+                postId: PostId.make("post_d10"),
+                scheduledAt: DateTime.makeUnsafe(Date.now() + 60_000),
+                timeZone: TimeZone.make("UTC"),
+                workspaceId: TEST_WS,
+              }),
+              OWNER_HEADERS,
+            );
+
+            const scheduleSettled = yield* waitUntil(() =>
+              Effect.gen(function* () {
+                const dispatches = yield* pealDispatcher.getDispatches();
+                const hasDispatch = dispatches.some(
+                  (item) => item.kind === "enqueueScheduledPublish" && item.postId === "post_d10",
+                );
+                if (!hasDispatch || hasPendingCallbacks(pealRows)) {
+                  return false;
+                }
+                const view = yield* peal.WorkspacePosts.get(TEST_WS, OWNER_HEADERS).pipe(
+                  Effect.orDie,
+                );
+
+                return view?.posts["post_d10"]?.status === "scheduled";
+              }),
+            );
+            expect(scheduleSettled).toBe(true);
+
+            return summarizeMutations(pealSql.mutations.slice(mutationsBefore));
+          }).pipe(Effect.provide(ctx));
+        }),
+      ),
+    );
+
+    // Part 2: Projection drain-lease + Policy inbox-lease + Aggregate outbox-lease
+    class ProbeBumped extends Domain.Event("ProbeBumped", {
+      probeId: Schema.String,
+      seq: Schema.Int,
+    }) {}
+    class BumpProbe extends Domain.Command("BumpProbe", {
+      events: [ProbeBumped],
+      input: { probeId: Schema.String, seq: Schema.Int },
+    }) {}
+    class LeaseProbe extends Domain.Aggregate("LeaseProbe", {
+      commands: [BumpProbe],
+      decide: {
+        BumpProbe: (_, { probeId, seq }) => [new ProbeBumped({ probeId, seq })],
+      },
+      evolve: {
+        ProbeBumped: (state, { seq }) => state + seq,
+      },
+      id: Schema.String,
+      initial: 0,
+      keyOf: ({ probeId }) => probeId,
+      state: Schema.Int,
+    }) {}
+    class LeaseProbePolicy extends Domain.Policy("LeaseProbePolicy", {
+      from: [LeaseProbe],
+      on: [ProbeBumped],
+    }) {}
+    class LeaseProbeProjection extends Domain.Projection("LeaseProbeProjection", {
+      from: [LeaseProbe],
+      key: LeaseProbe,
+      on: [ProbeBumped],
+    }) {}
+    class LeaseProbeModel extends Domain.Model("LeaseProbeModel", {
+      aggregates: [LeaseProbe],
+      policies: [LeaseProbePolicy],
+      projections: [LeaseProbeProjection],
+    }) {}
+
+    const probeRows: DomainRowStore = new Map();
+    const probeSql = makeDomainSqlLayer(probeRows);
+    const policySeen: number[] = [];
+    const projectionSeen: number[] = [];
+
+    const makeProbeLayer = (sqlLayer: Layer.Layer<SqlClient.SqlClient>) =>
+      LeaseProbeModel.layer(
+        Layer.mergeAll(
+          LeaseProbePolicy.toLayer(
+            Effect.succeed(({ event }) =>
+              Effect.sync(() => {
+                policySeen.push(event.seq);
+              }),
+            ),
+          ),
+          LeaseProbeProjection.toLayer(
+            Effect.succeed((batch) =>
+              Effect.sync(() => {
+                for (const item of batch) {
+                  projectionSeen.push(item.event.seq);
+                }
+              }),
+            ),
+            { batch: { size: 1 } },
+          ),
+        ),
+      ).pipe(Layer.provide(PostgresDomainPlatformLayer), Layer.provide(sqlLayer));
+
+    const probeSummary = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const ctx = yield* Layer.build(makeProbeLayer(probeSql.layer));
+          return yield* Effect.gen(function* () {
+            const probes = yield* LeaseProbe;
+            yield* probes.send(new BumpProbe({ probeId: "p_count", seq: 1 }));
+            const warmed = yield* waitUntil(() =>
+              Effect.sync(
+                () =>
+                  policySeen.includes(1) &&
+                  projectionSeen.includes(1) &&
+                  !hasPendingCallbacks(probeRows),
+              ),
+            );
+            expect(warmed).toBe(true);
+
+            const mutationsBefore = probeSql.mutations.length;
+            yield* probes.send(new BumpProbe({ probeId: "p_count", seq: 2 }));
+            const settled = yield* waitUntil(() =>
+              Effect.sync(
+                () =>
+                  policySeen.includes(2) &&
+                  projectionSeen.includes(2) &&
+                  !hasPendingCallbacks(probeRows),
+              ),
+            );
+            expect(settled).toBe(true);
+
+            return summarizeMutations(probeSql.mutations.slice(mutationsBefore));
+          }).pipe(Effect.provide(ctx));
+        }),
+      ),
+    );
+
+    expect(scheduleSummary.alarmStatements).toBe(0);
+    expect(scheduleSummary.outboxLeaseStatements).toBe(0);
+    expect(scheduleSummary.inboxLeaseStatements).toBe(0);
+    expect(scheduleSummary.drainLeaseStatements).toBe(0);
+    expect(scheduleSummary.ephemeralOnlyStatements).toBe(0);
+    expect(probeSummary.alarmStatements).toBe(0);
+    expect(probeSummary.outboxLeaseStatements).toBe(0);
+    expect(probeSummary.inboxLeaseStatements).toBe(0);
+    expect(probeSummary.drainLeaseStatements).toBe(0);
+    expect(probeSummary.ephemeralOnlyStatements).toBe(0);
+
+    for (const store of [pealRows, probeRows]) {
+      for (const kv of store.values()) {
+        for (const key of EPHEMERAL_AND_ALARM_KEYS) {
+          expect(kv.has(key)).toBe(false);
+        }
+      }
+    }
+
+    // Part 3: Pre-upgrade cold restart self-cleans legacy `~alarm` ONCE and ignores leftover lease rows.
+    const legacyRows: DomainRowStore = new Map();
+    const firstEntered = Deferred.makeUnsafe<void>();
+    const legacyBoot1Layer = LeaseProbeModel.layer(
+      Layer.mergeAll(
+        LeaseProbePolicy.toLayer(
+          Effect.succeed(() =>
+            Deferred.succeed(firstEntered, undefined).pipe(Effect.andThen(Effect.never)),
+          ),
+        ),
+        LeaseProbeProjection.toLayer(
+          Effect.succeed(() => Effect.void),
+          { batch: { size: 1 } },
+        ),
+      ),
+    ).pipe(
+      Layer.provide(PostgresDomainPlatformLayer),
+      Layer.provide(makeDomainSqlLayer(legacyRows).layer),
+    );
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const ctx = yield* Layer.build(legacyBoot1Layer);
+          yield* Effect.gen(function* () {
+            const probes = yield* LeaseProbe;
+            yield* probes.send(new BumpProbe({ probeId: "p_legacy", seq: 10 }));
+            yield* Deferred.await(firstEntered);
+          }).pipe(Effect.provide(ctx));
+        }),
+      ),
+    );
+
+    // Inject pre-upgrade legacy `~alarm` + future `inbox-lease` / `outbox-lease` rows into Postgres.
+    const policyObjectName = Array.from(legacyRows.keys()).find((name) =>
+      name.includes("LeaseProbePolicy"),
+    );
+    expect(policyObjectName).toBeDefined();
+    const policyKv = ensureObjectRows(legacyRows, policyObjectName ?? "");
+    const overdueAt = Date.now() - 1_000;
+    const futureLeaseAt = Date.now() + 60_000;
+    policyKv.set("~alarm", { at: overdueAt, value: String(overdueAt) });
+    policyKv.set("inbox-lease", { at: Date.now(), value: String(futureLeaseAt) });
+    const aggObjectName = Array.from(legacyRows.keys()).find((name) =>
+      name.includes("LeaseProbeAggregate"),
+    );
+    expect(aggObjectName).toBeDefined();
+    ensureObjectRows(legacyRows, aggObjectName ?? "").set("outbox-lease", {
+      at: Date.now(),
+      value: String(futureLeaseAt),
+    });
+
+    const recoveredSeqs: number[] = [];
+    const legacyBoot2Sql = makeDomainSqlLayer(legacyRows);
+    const legacyBoot2Layer = LeaseProbeModel.layer(
+      Layer.mergeAll(
+        LeaseProbePolicy.toLayer(
+          Effect.succeed(({ event }) =>
+            Effect.sync(() => {
+              recoveredSeqs.push(event.seq);
+            }),
+          ),
+        ),
+        LeaseProbeProjection.toLayer(
+          Effect.succeed(() => Effect.void),
+          { batch: { size: 1 } },
+        ),
+      ),
+    ).pipe(Layer.provide(PostgresDomainPlatformLayer), Layer.provide(legacyBoot2Sql.layer));
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const ctx = yield* Layer.build(legacyBoot2Layer);
+          yield* Effect.gen(function* () {
+            // Must recover immediately (ignoring leftover 60s inbox-lease in Postgres) and clean ~alarm once.
+            const recovered = yield* waitUntil(
+              () => Effect.sync(() => recoveredSeqs.includes(10) && !policyKv.has("~alarm")),
+              5_000,
+            );
+            expect(recovered).toBe(true);
+            expect(policyKv.has("~alarm")).toBe(false);
+
+            const alarmDeletesAfterCleanup = legacyBoot2Sql.mutations.filter(
+              (m) => m.kind === "delete" && m.keys.includes("~alarm"),
+            ).length;
+            expect(alarmDeletesAfterCleanup).toBe(1);
+
+            // Second wake-up in steady state emits 0 further ~alarm deletes.
+            const probes = yield* LeaseProbe;
+            yield* probes.send(new BumpProbe({ probeId: "p_legacy", seq: 11 }));
+            const secondRecovered = yield* waitUntil(() =>
+              Effect.sync(() => recoveredSeqs.includes(11) && !hasPendingCallbacks(legacyRows)),
+            );
+            expect(secondRecovered).toBe(true);
+
+            const alarmDeletesSteadyState = legacyBoot2Sql.mutations.filter(
+              (m) => m.kind === "delete" && m.keys.includes("~alarm"),
+            ).length;
+            expect(alarmDeletesSteadyState).toBe(1);
+          }).pipe(Effect.provide(ctx));
+        }),
+      ),
+    );
+  });
+
+  it("D11: drain lease blocks concurrent drains, survives unrelated flush error (forgetAll), and releases cleanly during DB outage when loaded=false", async () => {
+    class LockBumped extends Domain.Event("LockBumped", {
+      probeId: Schema.String,
+      seq: Schema.Int,
+    }) {}
+    class BumpLock extends Domain.Command("BumpLock", {
+      events: [LockBumped],
+      input: { probeId: Schema.String, seq: Schema.Int },
+    }) {}
+    class LockProbe extends Domain.Aggregate("LockProbe", {
+      commands: [BumpLock],
+      decide: {
+        BumpLock: (_, { probeId, seq }) => [new LockBumped({ probeId, seq })],
+      },
+      evolve: {
+        LockBumped: (state, { seq }) => state + seq,
+      },
+      id: Schema.String,
+      initial: 0,
+      keyOf: ({ probeId }) => probeId,
+      state: Schema.Int,
+    }) {}
+    class LockPolicy extends Domain.Policy("LockPolicy", {
+      from: [LockProbe],
+      on: [LockBumped],
+    }) {}
+    class LockModel extends Domain.Model("LockModel", {
+      aggregates: [LockProbe],
+      policies: [LockPolicy],
+    }) {}
+
+    const rows: DomainRowStore = new Map();
+    let failNextPolicyInboxInsert = false;
+    let policyInboxSuccessInserts = 0;
+    let dbDown = false;
+    const firstHandlerStarted = Deferred.makeUnsafe<void>();
+    const releaseFirstHandler = Deferred.makeUnsafe<void>();
+    let activeHandlers = 0;
+    let maxConcurrentHandlers = 0;
+    const handledSeqs: number[] = [];
+
+    const sqlFake = makeDomainSqlLayer(rows, {
+      isDown: () => dbDown,
+      onAfterInsert: (inserted) =>
+        Effect.gen(function* () {
+          const hitPolicyInbox = inserted.some(
+            (row) => row.object.includes("LockPolicy") && row.key.startsWith("inbox:"),
+          );
+          if (!hitPolicyInbox) {
+            return;
+          }
+          if (failNextPolicyInboxInsert) {
+            failNextPolicyInboxInsert = false;
+            return yield* makeSqlConnectionError("Simulated policy inbox flush disconnect");
+          }
+          policyInboxSuccessInserts += 1;
+        }),
+    });
+
+    const layer = LockModel.layer(
+      LockPolicy.toLayer(
+        Effect.succeed(({ event }) =>
+          Effect.acquireUseRelease(
+            Effect.sync(() => {
+              activeHandlers += 1;
+              maxConcurrentHandlers = Math.max(maxConcurrentHandlers, activeHandlers);
+            }),
+            () =>
+              Effect.gen(function* () {
+                if (event.seq === 1) {
+                  yield* Deferred.succeed(firstHandlerStarted, undefined);
+                  yield* Deferred.await(releaseFirstHandler);
+                }
+                handledSeqs.push(event.seq);
+              }),
+            () =>
+              Effect.sync(() => {
+                activeHandlers -= 1;
+              }),
+          ),
+        ),
+      ),
+    ).pipe(Layer.provide(PostgresDomainPlatformLayer), Layer.provide(sqlFake.layer));
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const ctx = yield* Layer.build(layer);
+          yield* Effect.gen(function* () {
+            const probes = yield* LockProbe;
+
+            // 1. Start handler #1 so `inbox-lease` is held in `ephemeral`.
+            yield* probes.send(new BumpLock({ probeId: "p_lock", seq: 1 }));
+            yield* Deferred.await(firstHandlerStarted);
+
+            // 2. Trigger an unrelated flush error on LockPolicy -> sets `loaded = false; forgetAll();`.
+            failNextPolicyInboxInsert = true;
+            yield* probes.send(new BumpLock({ probeId: "p_lock", seq: 2 }));
+            const flushFailed = yield* waitUntil(() =>
+              Effect.sync(() => !failNextPolicyInboxInsert),
+            );
+            expect(flushFailed).toBe(true);
+
+            // 3. Stage another event cleanly -> outbox retries seq=2 and delivers seq=3,
+            //    scheduling a new `domain:inbox` drain while handler #1 is still suspended.
+            const insertsBeforeRetry = policyInboxSuccessInserts;
+            yield* probes.send(new BumpLock({ probeId: "p_lock", seq: 3 }));
+            const retried = yield* waitUntil(
+              () => Effect.sync(() => policyInboxSuccessInserts > insertsBeforeRetry),
+              6_000,
+            );
+            expect(retried).toBe(true);
+            yield* Effect.sleep(Duration.millis(200));
+
+            // Lease MUST have survived `forgetAll()`, blocking any concurrent drain!
+            expect(maxConcurrentHandlers).toBe(1);
+            expect(handledSeqs).toEqual([]);
+
+            // 4. Force `loaded = false` again via another flush failure, then simulate a total DB outage
+            //    BEFORE releasing handler #1 so `Effect.ensuring(storage.delete("inbox-lease"))` runs
+            //    with `loaded === false` while Postgres is unreachable.
+            failNextPolicyInboxInsert = true;
+            yield* probes.send(new BumpLock({ probeId: "p_lock", seq: 4 }));
+            const secondFlushFailed = yield* waitUntil(() =>
+              Effect.sync(() => !failNextPolicyInboxInsert),
+            );
+            expect(secondFlushFailed).toBe(true);
+
+            dbDown = true;
+            yield* Deferred.succeed(releaseFirstHandler, undefined);
+            yield* Effect.sleep(Duration.millis(150));
+
+            // 5. Restore Postgres: because `del("inbox-lease")` bypassed `ensureLoaded` and cleared
+            //    the ephemeral lease during the outage, remaining events drain promptly (NOT stalled 60s!).
+            dbDown = false;
+            const allDrained = yield* waitUntil(
+              () =>
+                Effect.sync(
+                  () =>
+                    handledSeqs.includes(1) &&
+                    handledSeqs.includes(2) &&
+                    handledSeqs.includes(3) &&
+                    handledSeqs.includes(4),
+                ),
+              10_000,
+            );
+            expect(allDrained).toBe(true);
+            expect(maxConcurrentHandlers).toBe(1);
+
+            const leaseOrAlarmSql = sqlFake.mutations.filter((m) =>
+              m.keys.some(
+                (key) => key === "~alarm" || key === "outbox-lease" || key === "inbox-lease",
+              ),
+            );
+            expect(leaseOrAlarmSql).toHaveLength(0);
+          }).pipe(Effect.provide(ctx));
+        }),
+      ),
+    );
+  }, 20_000);
+
+  it("D12: mixed-tx rollback leaves ephemeral untouched and workspace disposal clears ephemeral leases and armed alarms", async () => {
+    // Part 1: Projection mixed transaction (`drain-lease` + durable `meta`) rolls back cleanly on SQL error.
+    class ProjBumped extends Domain.Event("ProjBumped", {
+      probeId: Schema.String,
+      seq: Schema.Int,
+    }) {}
+    class BumpProj extends Domain.Command("BumpProj", {
+      events: [ProjBumped],
+      input: { probeId: Schema.String, seq: Schema.Int },
+    }) {}
+    class ProjProbe extends Domain.Aggregate("ProjProbe", {
+      commands: [BumpProj],
+      decide: {
+        BumpProj: (_, { probeId, seq }) => [new ProjBumped({ probeId, seq })],
+      },
+      evolve: {
+        ProjBumped: (state, { seq }) => state + seq,
+      },
+      id: Schema.String,
+      initial: 0,
+      keyOf: ({ probeId }) => probeId,
+      state: Schema.Int,
+    }) {}
+    class ProjSink extends Domain.Projection("ProjSink", {
+      from: [ProjProbe],
+      key: ProjProbe,
+      on: [ProjBumped],
+    }) {}
+    class ProjModel extends Domain.Model("ProjModel", {
+      aggregates: [ProjProbe],
+      projections: [ProjSink],
+    }) {}
+
+    const projRows: DomainRowStore = new Map();
+    let projObjectName = "";
+    let failFirstMetaCommit = true;
+    let dbDown = false;
+    const metaCommitRejected = Deferred.makeUnsafe<void>();
+    const projectedSeqs: number[] = [];
+
+    const projSql = makeDomainSqlLayer(projRows, {
+      isDown: () => dbDown,
+      onBeforeInsert: (entries) =>
+        Effect.gen(function* () {
+          const metaEntry = entries.find(
+            (entry) => entry.object.includes("ProjSink") && entry.key === "meta",
+          );
+          if (metaEntry !== undefined && failFirstMetaCommit) {
+            projObjectName = metaEntry.object;
+            // The first `meta` insert is intake (`accepted: 1`); fail the mixed drain commit (`processed: 1`),
+            // which writes `meta` together with `ckpt:`!
+            const isDrainCommit = entries.some((entry) => entry.key.startsWith("ckpt:"));
+            if (!isDrainCommit) {
+              return;
+            }
+            failFirstMetaCommit = false;
+            dbDown = true;
+            yield* Deferred.succeed(metaCommitRejected, undefined);
+            return yield* makeSqlConnectionError("Simulated rolled-back mixed projection tx");
+          }
+        }),
+    });
+
+    const projLayer = ProjModel.layer(
+      ProjSink.toLayer(
+        Effect.succeed((batch) =>
+          Effect.sync(() => {
+            for (const item of batch) {
+              projectedSeqs.push(item.event.seq);
+            }
+          }),
+        ),
+        { batch: { size: 1 } },
+      ),
+    ).pipe(Layer.provide(PostgresDomainPlatformLayer), Layer.provide(projSql.layer));
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const ctx = yield* Layer.build(projLayer);
+          yield* Effect.gen(function* () {
+            const probes = yield* ProjProbe;
+            yield* probes.send(new BumpProj({ probeId: "p_proj", seq: 1 }));
+            yield* Deferred.await(metaCommitRejected);
+
+            // Give the projection's post-failure `storage.delete("drain-lease")` time to run while dbDown=true.
+            yield* Effect.sleep(Duration.millis(150));
+            // Mixed tx rolled back before commit: `meta` must still show processed=0 (never advanced).
+            const metaAfterRollback = projRows.get(projObjectName)?.get("meta")?.value ?? "";
+            expect(metaAfterRollback).not.toContain('"processed":1');
+
+            // Recover Postgres and push seq=2 so projection immediately re-drains seq=1 and seq=2 without a 60s lease stall.
+            dbDown = false;
+            yield* probes.send(new BumpProj({ probeId: "p_proj", seq: 2 }));
+            const recovered = yield* waitUntil(
+              () =>
+                Effect.sync(() => {
+                  const metaRaw = projRows.get(projObjectName)?.get("meta")?.value ?? "";
+                  return metaRaw.includes('"processed":2') && projectedSeqs.includes(2);
+                }),
+              8_000,
+            );
+            expect(recovered).toBe(true);
+
+            const leaseOrAlarmSql = projSql.mutations.filter((m) =>
+              m.keys.some(
+                (key) => key === "~alarm" || key === "outbox-lease" || key === "drain-lease",
+              ),
+            );
+            expect(leaseOrAlarmSql).toHaveLength(0);
+          }).pipe(Effect.provide(ctx));
+        }),
+      ),
+    );
+
+    // Part 2: `invalidatePostgresObjectCacheForWorkspace` -> `dispose()` clears ephemeral leases & armed alarms.
+    const pealRows: DomainRowStore = new Map();
+    const pealSql = makeDomainSqlLayer(pealRows);
+    const firstDispatchStarted = Deferred.makeUnsafe<void>();
+    const releaseFirstDispatch = Deferred.makeUnsafe<void>();
+    const dispatchedPostIds: string[] = [];
+
+    const controlledDispatcher = PublishDispatcher.toLayer(
+      Effect.succeed({
+        cancelScheduledPublish: () => Effect.succeed({ cancelled: true }),
+        emitWebhook: () => Effect.succeed({ queued: true }),
+        emitWorkspaceEvent: () => Effect.succeed({ queued: true }),
+        enqueueLiveVerification: () => Effect.succeed({ queued: true }),
+        enqueueScheduledPublish: (input) =>
+          Effect.gen(function* () {
+            if (input.postId === "post_disp_1") {
+              yield* Deferred.succeed(firstDispatchStarted, undefined);
+              yield* Deferred.await(releaseFirstDispatch);
+            }
+            dispatchedPostIds.push(input.postId);
+
+            return { queued: true };
+          }),
+      }),
+    );
+
+    const pealLayer = buildPostgresRuntimeLayer(pealSql.layer, controlledDispatcher);
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const ctx = yield* Layer.build(pealLayer);
+          yield* Effect.gen(function* () {
+            yield* seedWorkspaceAndPost("post_disp_1");
+            const peal = yield* PealApi.Client;
+
+            yield* peal.SchedulePost(
+              new SchedulePost({
+                postId: PostId.make("post_disp_1"),
+                scheduledAt: DateTime.makeUnsafe(Date.now() + 60_000),
+                timeZone: TimeZone.make("UTC"),
+                workspaceId: TEST_WS,
+              }),
+              OWNER_HEADERS,
+            );
+            yield* Deferred.await(firstDispatchStarted);
+
+            // Dispose all cached instances for TEST_WS while PostDispatchPolicy holds `inbox-lease`.
+            yield* invalidatePostgresObjectCacheForWorkspace(TEST_WS);
+            yield* Deferred.succeed(releaseFirstDispatch, undefined);
+
+            // A fresh post scheduled on TEST_WS hydrates a clean instance and dispatches immediately
+            // without being blocked by the disposed instance's ephemeral lease or armed alarm.
+            yield* peal.CreatePost(
+              new CreatePost({
+                idempotencyKey: "idem_post_disp_2",
+                parts: [{ mediaIds: [], text: "Post after disposal" }],
+                postId: PostId.make("post_disp_2"),
+                targets: [
+                  {
+                    platform: "bluesky",
+                    socialAccountId: TEST_SOCIAL,
+                    targetId: PostTargetId.make("tgt_post_disp_2"),
+                  },
+                ],
+                workspaceId: TEST_WS,
+              }),
+              OWNER_HEADERS,
+            );
+            yield* peal.SchedulePost(
+              new SchedulePost({
+                postId: PostId.make("post_disp_2"),
+                scheduledAt: DateTime.makeUnsafe(Date.now() + 60_000),
+                timeZone: TimeZone.make("UTC"),
+                workspaceId: TEST_WS,
+              }),
+              OWNER_HEADERS,
+            );
+
+            const secondDispatched = yield* waitUntil(
+              () => Effect.sync(() => dispatchedPostIds.includes("post_disp_2")),
+              5_000,
+            );
+            expect(secondDispatched).toBe(true);
+
+            const leaseOrAlarmSql = pealSql.mutations.filter((m) =>
+              m.keys.some(
+                (key) => key === "~alarm" || key === "outbox-lease" || key === "inbox-lease",
+              ),
+            );
+            expect(leaseOrAlarmSql).toHaveLength(0);
+          }).pipe(Effect.provide(ctx));
+        }),
+      ),
+    );
+  }, 20_000);
 });

@@ -120,6 +120,18 @@ const isFiniteNumber = Schema.is(Schema.Finite);
  */
 const LOG_PREFIXES = ["entry:", "event:", "in:"] as const;
 const isLogKey = (key: string): boolean => LOG_PREFIXES.some((prefix) => key.startsWith(prefix));
+/**
+ * Single-node queue drain leases kept in memory only.
+ * `PostgresClusterRuntime` runs one `RunningObjectInstance` per `fullId` on a single node
+ * (`SingleRunner({ runnerStorage: "memory" })`), so persisting these 60s leases adds two SQL
+ * round trips per drain and can stall post-crash drains until expiry.
+ */
+const EPHEMERAL_STORAGE_KEYS: ReadonlySet<string> = new Set([
+  "outbox-lease",
+  "inbox-lease",
+  "drain-lease",
+]);
+const isEphemeralKey = (key: string): boolean => EPHEMERAL_STORAGE_KEYS.has(key);
 /** Where a prefix ends, in the `C` order the keys are stored in. */
 const endOfPrefix = (prefix: string): string => `${prefix.slice(0, -1)};`;
 
@@ -228,6 +240,7 @@ const countLive = (
 };
 
 interface CachedStorageHandle {
+  readonly hasLegacyAlarm: () => boolean;
   readonly isDisposed: () => boolean;
   readonly isInvalidated: () => boolean;
   readonly markDisposed: () => void;
@@ -524,9 +537,11 @@ export const prunePostgresDomainRetentionOnce = (
  * Single-node PostgreSQL 18 Effect Cluster platform for `@alchemy.run/domain`:
  * - `PgClient.layer` shared across domain object storage, Effect Cluster sharding, and `OperationalStorePostgres`
  * - Write-through cached, transaction-batched single-node `ObjectStorage` over `alchemy_domain_objects`
- *   (1-query cold hydration, 0-SQL hot reads/lists, single-statement batched upserts/deletes on commit)
+ *   (1-query cold hydration, 0-SQL hot reads/lists, single-statement batched upserts/deletes on commit,
+ *   and in-memory single-node queue drain leases `outbox-lease` / `inbox-lease` / `drain-lease`)
  * - `{ retention: false }` so Postgres row timestamps (`at`) replace per-write KV `aged:*` scans
- * - Partial alarm index (`alchemy_domain_objects_alarms`) with single-query startup recovery and fiber cleanup
+ * - In-memory alarm scheduling backed by persisted `cb:` callback rows (preserving the legacy
+ *   `alchemy_domain_objects_alarms` index and one-time `~alarm` self-clean on cold start)
  * - `SingleRunner.layer({ runnerStorage: "memory", shardingConfig: { entityMessagePollInterval: "1 hour", shardsPerGroup: 1 } })`
  *   + `ClusterWorkflowEngine.layer` retaining SQL-backed `MessageStorage` while avoiding 300-shard Postgres advisory lock polling
  *   and idle 10-second `cluster_messages` polling while `Peal` defines zero sagas.
@@ -697,7 +712,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
           }
         });
 
-      /** What an overlay changes. Log rows are not cached, so deleting one is always written. */
+      /** What an overlay changes. Ephemeral leases never flush to Postgres; log rows are not cached, so deleting one is always written. */
       const changedRows = (
         overlay: ReadonlyMap<string, string | null>,
         currentCache: ReadonlyMap<string, string>,
@@ -706,6 +721,9 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
         const deletes: string[] = [];
 
         for (const [key, val] of overlay) {
+          if (isEphemeralKey(key)) {
+            continue;
+          }
           if (val === null) {
             if (isLogKey(key) || currentCache.has(key)) {
               deletes.push(key);
@@ -777,6 +795,8 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
         let disposed = false;
         let activeTx: TxOverlay | undefined;
         const cache = new Map<string, string>();
+        // Kept outside `cache` so `forgetAll()` on an unrelated SQL flush error never drops a live drain lease.
+        const ephemeral = new Map<string, string>();
         let cachedLength = 0;
 
         const resize = (change: number): void => {
@@ -802,6 +822,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
           resize(-cachedLength);
         };
 
+        const hasLegacyAlarm = (): boolean => cache.has("~alarm");
         const isDisposed = (): boolean => disposed;
         const isInvalidated = (): boolean => invalidated || disposed;
         const markInvalidated = (): void => {
@@ -811,6 +832,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
           invalidated = true;
           disposed = true;
           forgetAll();
+          ephemeral.clear();
         };
 
         const pruneCachedKey = (key: string): void => {
@@ -838,6 +860,28 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
           }
         };
 
+        const applyOverlayEntry = (key: string, val: string | null): void => {
+          if (isEphemeralKey(key)) {
+            if (val === null) {
+              ephemeral.delete(key);
+            } else {
+              ephemeral.set(key, val);
+            }
+            return;
+          }
+          if (isLogKey(key)) {
+            if (val !== null && key.startsWith("event:") && !cache.has(OWNER_EVENT_KEY)) {
+              rememberOwner(val);
+            }
+            return;
+          }
+          if (val === null) {
+            forget(key);
+          } else {
+            remember(key, val);
+          }
+        };
+
         const commitOverlay = (overlay: ReadonlyMap<string, string | null>): Effect.Effect<void> =>
           Effect.uninterruptible(
             flushStorageOverlay(fullId, overlay, cache, isInvalidated).pipe(
@@ -847,15 +891,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
                     return;
                   }
                   for (const [key, val] of overlay) {
-                    if (isLogKey(key)) {
-                      if (val !== null && key.startsWith("event:") && !cache.has(OWNER_EVENT_KEY)) {
-                        rememberOwner(val);
-                      }
-                    } else if (val === null) {
-                      forget(key);
-                    } else {
-                      remember(key, val);
-                    }
+                    applyOverlayEntry(key, val);
                   }
                 }),
               ),
@@ -887,7 +923,9 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
             }
             forgetAll();
             for (const row of rows) {
-              remember(row.key, row.value);
+              if (!isEphemeralKey(row.key)) {
+                remember(row.key, row.value);
+              }
             }
             if (Option.isSome(firstEvent)) {
               rememberOwner(firstEvent.value.value);
@@ -896,7 +934,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
           }).pipe(orDieAndNotify);
         });
 
-        /** What this object holds under `key`: staged, cached, or in its logs. */
+        /** What this object holds under `key`: staged, ephemeral, cached, or in its logs. */
         const readRaw = (
           key: string,
         ): Effect.Effect<string | undefined, Schema.SchemaError | SqlError.SqlError> =>
@@ -904,6 +942,9 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
             const staged = activeTx?.staged.get(key);
             if (staged !== undefined) {
               return staged ?? undefined;
+            }
+            if (isEphemeralKey(key)) {
+              return ephemeral.get(key);
             }
             if (!isLogKey(key)) {
               return cache.get(key);
@@ -922,9 +963,17 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
             const logKeys: string[] = [];
             for (const key of keys) {
               const staged = activeTx?.staged.get(key);
-              if (staged === undefined && isLogKey(key)) {
+              if (staged !== undefined) {
+                if (staged !== null) {
+                  present.push(key);
+                }
+              } else if (isEphemeralKey(key)) {
+                if (ephemeral.has(key)) {
+                  present.push(key);
+                }
+              } else if (isLogKey(key)) {
                 logKeys.push(key);
-              } else if (staged === undefined ? cache.has(key) : staged !== null) {
+              } else if (cache.has(key)) {
                 present.push(key);
               }
             }
@@ -936,10 +985,16 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
             return [...present, ...stored.map((row) => row.key)];
           });
 
+        /** Standalone ephemeral operations bypass `ensureLoaded` so `Effect.ensuring(delete(lease))` still runs while Postgres is down. */
+        const ensureLoadedUnlessEphemeral = (keys: readonly string[]): Effect.Effect<void> =>
+          activeTx === undefined && keys.length > 0 && keys.every(isEphemeralKey)
+            ? Effect.void
+            : ensureLoaded;
+
         const get = <T>(key: string): Effect.Effect<T | undefined> =>
           run(
             Effect.gen(function* () {
-              yield* ensureLoaded;
+              yield* ensureLoadedUnlessEphemeral([key]);
               const raw = yield* readRaw(key);
               if (raw === undefined) {
                 return undefined;
@@ -954,16 +1009,16 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
         function put<T>(keyOrEntries: string | Record<string, T>, value?: T): Effect.Effect<void> {
           return run(
             Effect.gen(function* () {
-              yield* ensureLoaded;
-              if (isInvalidated()) {
-                return;
-              }
-              const encodedEntries: Array<readonly [string, string]> = [];
               const entries: ReadonlyArray<readonly [string, T | undefined]> = isPropertyKeyString(
                 keyOrEntries,
               )
                 ? [[keyOrEntries, value]]
                 : Object.entries(keyOrEntries);
+              yield* ensureLoadedUnlessEphemeral(entries.map(([entryKey]) => entryKey));
+              if (isInvalidated()) {
+                return;
+              }
+              const encodedEntries: Array<readonly [string, string]> = [];
               for (const [entryKey, entryValue] of entries) {
                 if (!isUnkeptInput(fullId, entryKey)) {
                   const kept = withRecentSources(fullId, entryKey, entryValue ?? null);
@@ -996,7 +1051,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
 
           return run(
             Effect.gen(function* () {
-              yield* ensureLoaded;
+              yield* ensureLoadedUnlessEphemeral(keys);
               if (keys.length === 0 || isInvalidated()) {
                 return isSingle ? false : 0;
               }
@@ -1061,6 +1116,22 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
             }
           });
 
+        const collectInMemoryEntries = (
+          matched: Map<string, string>,
+          options: ListOptions,
+        ): void => {
+          for (const [key, value] of cache) {
+            if (!isLogKey(key) && !isUnkeptInput(fullId, key) && isInRange(key, options)) {
+              matched.set(key, value);
+            }
+          }
+          for (const [key, value] of ephemeral) {
+            if (isInRange(key, options)) {
+              matched.set(key, value);
+            }
+          }
+        };
+
         const list = <T>(options: ListOptions = {}): Effect.Effect<Map<string, T>> =>
           run(
             Effect.gen(function* () {
@@ -1077,11 +1148,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
                   matched.set(row.key, row.value);
                 }
               }
-              for (const [key, value] of cache) {
-                if (!isLogKey(key) && !isUnkeptInput(fullId, key) && isInRange(key, options)) {
-                  matched.set(key, value);
-                }
-              }
+              collectInMemoryEntries(matched, options);
               for (const [key, value] of staged) {
                 if (value === null) {
                   matched.delete(key);
@@ -1150,6 +1217,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
 
         return {
           cachedLength: () => cachedLength,
+          hasLegacyAlarm,
           isDisposed,
           isInvalidated,
           markDisposed,
@@ -1335,25 +1403,30 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
         Effect.gen(function* () {
           const storage = cachedStorage.storage;
           const callbacksRef: AlarmCallbackRef = { fire: Effect.void };
+          let armedAlarmAt: number | null = null;
           // The `cb:` rows alone say what is due, and `fire` sets the alarm for what they leave.
-          const runDueCallbacks = Effect.suspend(() =>
-            cachedStorage.isInvalidated()
-              ? Effect.void
-              : Effect.andThen(storage.delete("~alarm"), callbacksRef.fire),
-          );
+          const runDueCallbacks = Effect.suspend(() => {
+            if (cachedStorage.isInvalidated()) {
+              return Effect.void;
+            }
+            armedAlarmAt = null;
+            const clearLegacyAlarm = cachedStorage.hasLegacyAlarm()
+              ? Effect.asVoid(storage.delete("~alarm"))
+              : Effect.void;
+
+            return Effect.andThen(clearLegacyAlarm, callbacksRef.fire);
+          });
           let alarmSeq = 0;
           let activeCalls = 0;
           let pendingAlarmOffers = 0;
           let activeAlarmFiber: Fiber.Fiber<void, never> | undefined;
 
-          const scheduleAlarm = (at: number, persist = true) =>
+          const scheduleAlarm = (at: number) =>
             Effect.gen(function* () {
               if (cachedStorage.isInvalidated()) {
                 return;
               }
-              if (persist) {
-                yield* storage.put("~alarm", at);
-              }
+              armedAlarmAt = at;
               alarmSeq += 1;
               const currentSeq = alarmSeq;
 
@@ -1438,7 +1511,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
             });
 
           const callbacks = storageCallbacks(storage, {
-            get: storage.get<number>("~alarm").pipe(Effect.map((at) => at ?? null)),
+            get: Effect.sync(() => armedAlarmAt),
             set: (at) => scheduleAlarm(at),
           });
           callbacksRef.fire = callbacks.fire;
@@ -1520,18 +1593,17 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
             Effect.provideService(Scope.Scope, runtimeScope),
           );
 
-          const pendingAlarm = yield* storage.get<number>("~alarm");
+          const legacyAlarm = yield* storage.get<number>("~alarm");
           const pendingCallbacks = yield* storage.list<{ readonly due?: number } | null>({
             prefix: "cb:",
           });
-          let nextWakeAt: number | undefined = pendingAlarm;
+          let nextWakeAt: number | undefined = legacyAlarm;
           for (const job of pendingCallbacks.values()) {
             const jobDue = job !== null && isFiniteNumber(job.due) ? job.due : 0;
             nextWakeAt = nextWakeAt === undefined ? jobDue : Math.min(nextWakeAt, jobDue);
           }
           if (nextWakeAt !== undefined && !cachedStorage.isInvalidated()) {
-            const shouldPersistAlarm = pendingAlarm === undefined || nextWakeAt < pendingAlarm;
-            yield* scheduleAlarm(nextWakeAt, shouldPersistAlarm);
+            yield* scheduleAlarm(nextWakeAt);
           }
 
           const running: RunningObjectInstance = {
@@ -1561,6 +1633,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
             dispose: () =>
               Effect.gen(function* () {
                 cachedStorage.markInvalidated();
+                armedAlarmAt = null;
                 alarmSeq += 1;
                 if (activeAlarmFiber !== undefined) {
                   const previous = activeAlarmFiber;
