@@ -439,15 +439,14 @@ jobs:
           BASE: ${{ needs.mutate-plan.outputs.base }}
         run: bun run mutate:diff -- --base "$BASE" --summarize "$RUNNER_TEMP/mutants"
 
-  unit-and-tear:
-    name: Unit, Story, PBT & Tear Concurrency Tests
+  unit:
+    name: Unit, Story & PBT Tests
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     permissions:
       contents: read
     outputs:
       test_unit: ${{ steps.test_unit.outcome }}
-      tear: ${{ steps.tear.outcome }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -472,8 +471,28 @@ jobs:
         name: Root invariants & workspace unit/story/PBT suites
         run: bun run test:unit
 
-      - id: tear
-        name: Concurrent Effect model tests (Tear)
+  tear:
+    name: Concurrent Effect Model Tests (Tear)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          filter: blob:none
+          persist-credentials: false
+          sparse-checkout: |
+            .github
+            packages
+          sparse-checkout-cone-mode: true
+
+      - uses: ./.github/actions/setup-peal
+        with:
+          node: "false"
+          install-args: "--frozen-lockfile --ignore-scripts"
+
+      - name: Concurrent Effect model tests (Tear)
         run: bun run test:tear
 
   tear-browser:
@@ -909,7 +928,8 @@ jobs:
         verify,
         fallow-audit,
         mutate-diff,
-        unit-and-tear,
+        unit,
+        tear,
         tear-browser,
         prove,
         postgres-persistence,
@@ -950,7 +970,8 @@ jobs:
         verify,
         fallow-audit,
         mutate-diff,
-        unit-and-tear,
+        unit,
+        tear,
         tear-browser,
         prove,
         postgres-persistence,
@@ -993,8 +1014,8 @@ jobs:
           FERN_OUTCOME: ${{ needs.verify.outputs.fern }}
           DOCS_OUTCOME: ${{ needs.verify.outputs.docs }}
           COMPOSE_OUTCOME: ${{ needs.verify.outputs.compose }}
-          TEST_UNIT_OUTCOME: ${{ needs.unit-and-tear.outputs.test_unit }}
-          TEAR_OUTCOME: ${{ needs.unit-and-tear.outputs.tear }}
+          TEST_UNIT_OUTCOME: ${{ needs.unit.outputs.test_unit }}
+          TEAR_OUTCOME: ${{ needs.tear.result }}
           TEAR_BROWSER_RESULT: ${{ needs.tear-browser.result }}
           PROVE_RESULT: ${{ needs.prove.result }}
           POSTGRES_RESULT: ${{ needs.postgres-persistence.result }}
