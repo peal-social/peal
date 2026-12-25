@@ -1,15 +1,7 @@
-import { createHighlighterCoreSync } from "@shikijs/core";
-import { createJavaScriptRegexEngine } from "@shikijs/engine-javascript";
-import bash from "@shikijs/langs/bash";
-import json from "@shikijs/langs/json";
-import toml from "@shikijs/langs/toml";
-import githubDarkDefault from "@shikijs/themes/github-dark-default";
-import githubLightDefault from "@shikijs/themes/github-light-default";
-import * as Predicate from "effect/Predicate";
 import type { Html } from "effect/ui/html";
 import { cx } from "../tokens/cx.ts";
 
-/** Supported Shiki grammars bundled into `@peal/ui` via the zero-WASM JS regex engine. */
+/** Supported languages for the lightweight regex syntax highlighter in `@peal/ui`. */
 export type PealCodeLang = "json" | "toml" | "bash" | "text";
 
 export type PealCodeSurface = "dark" | "adaptive";
@@ -21,115 +13,238 @@ export interface PealCodeBlockOptions {
   readonly surface?: PealCodeSurface;
 }
 
-interface HighlightedToken {
+export interface HighlightedToken {
   readonly content: string;
   readonly darkColor?: string | undefined;
-  readonly fontStyle?: number | undefined;
   readonly lightColor?: string | undefined;
 }
 
-let cachedHighlighter: ReturnType<typeof createHighlighterCoreSync> | null = null;
+type TokenKind = "comment" | "constant" | "entity" | "key" | "operator" | "plain" | "string";
 
-const getHighlighter = () => {
-  if (cachedHighlighter === null) {
-    cachedHighlighter = createHighlighterCoreSync({
-      engine: createJavaScriptRegexEngine(),
-      langs: [json, toml, bash],
-      themes: [githubDarkDefault, githubLightDefault],
+interface TokenPalette {
+  readonly dark: string;
+  readonly light: string;
+}
+
+// Exact github-dark-default and github-light-default token colors.
+const tokenColors: Readonly<Record<TokenKind, TokenPalette>> = {
+  comment: { dark: "#8B949E", light: "#6E7781" },
+  constant: { dark: "#79C0FF", light: "#0550AE" },
+  entity: { dark: "#FFA657", light: "#953800" },
+  key: { dark: "#7EE787", light: "#116329" },
+  operator: { dark: "#FF7B72", light: "#CF222E" },
+  plain: { dark: "#E6EDF3", light: "#1F2328" },
+  string: { dark: "#A5D6FF", light: "#0A3069" },
+};
+
+// Regex patterns intentionally avoid lookbehind for older Safari compatibility.
+const jsonPattern =
+  /("(?:\\.|[^"\\])*"(?=\s*:))|("(?:\\.|[^"\\])*(?:"|\\?$))|((?:-\d+|\b\d+)(?:\.\d+)?(?:[eE][+-]?\d+)?\b|\b(?:true|false|null)\b)/gu;
+const jsonKinds: readonly TokenKind[] = ["key", "string", "constant"];
+
+const tomlSectionPattern = /^(\s*\[\[?)([^\]]+)(\]\]?)(.*)$/u;
+const tomlSectionNamePattern = /([\w-]+)/gu;
+const tomlSectionNameKinds: readonly TokenKind[] = ["entity"];
+const tomlAssignPattern = /^([^#"'=]*=)(.*)$/u;
+const tomlValuePattern =
+  /(#.*$)|("(?:\\.|[^"\\])*(?:"|\\?$)|'[^']*'?)|((?:-\d+|\b\d+)(?:\.\d+)?(?:[eE][+-]?\d+)?\b|\b(?:true|false)\b)/gu;
+const tomlValueKinds: readonly TokenKind[] = ["comment", "string", "constant"];
+
+const bashVarPattern = /\$(?:[A-Za-z_]\w*|\{[^}]*\})/gu;
+const bashTokenPattern =
+  /(\s+)|(#.*$)|("(?:\\.|[^"\\])*(?:"|\\?$))|('[^']*'?)|(\\$)|(--?[A-Za-z0-9][\w=-]*)|(https?:\/\/[^\s"'\\]+|\b(?:GET|POST|PUT|PATCH|DELETE)\b)|([^\s"'\\]+|\\)/gu;
+
+interface BashGroupRule {
+  readonly clearsCommand: boolean;
+  readonly group: number;
+  readonly kind: TokenKind;
+}
+
+const bashGroupRules: readonly BashGroupRule[] = [
+  { clearsCommand: false, group: 1, kind: "plain" },
+  { clearsCommand: false, group: 2, kind: "comment" },
+  { clearsCommand: true, group: 4, kind: "string" },
+  { clearsCommand: false, group: 5, kind: "operator" },
+  { clearsCommand: true, group: 6, kind: "constant" },
+  { clearsCommand: true, group: 7, kind: "string" },
+];
+
+const pushToken = (
+  tokens: HighlightedToken[],
+  content: string,
+  kind: TokenKind,
+  surface: PealCodeSurface,
+): void => {
+  if (content.length === 0) {
+    return;
+  }
+
+  const palette = tokenColors[kind];
+  const darkColor = palette.dark;
+  const lightColor = surface === "adaptive" ? palette.light : undefined;
+  const previous = tokens.at(-1);
+
+  if (
+    previous !== undefined &&
+    previous.darkColor === darkColor &&
+    previous.lightColor === lightColor
+  ) {
+    tokens[tokens.length - 1] = {
+      content: previous.content + content,
+      darkColor,
+      lightColor,
+    };
+    return;
+  }
+
+  tokens.push({ content, darkColor, lightColor });
+};
+
+const tokenizeByRegex = (
+  line: string,
+  pattern: RegExp,
+  kinds: readonly TokenKind[],
+  surface: PealCodeSurface,
+  tokens: HighlightedToken[],
+): void => {
+  let cursor = 0;
+
+  for (const match of line.matchAll(pattern)) {
+    const start = match.index;
+
+    if (start > cursor) {
+      pushToken(tokens, line.slice(cursor, start), "plain", surface);
+    }
+
+    const matchedKind = kinds.find((_, index) => match[index + 1] !== undefined) ?? "plain";
+    pushToken(tokens, match[0], matchedKind, surface);
+    cursor = start + match[0].length;
+  }
+
+  if (cursor < line.length) {
+    pushToken(tokens, line.slice(cursor), "plain", surface);
+  }
+};
+
+const tokenizeTomlLine = (line: string, surface: PealCodeSurface): readonly HighlightedToken[] => {
+  const tokens: HighlightedToken[] = [];
+  const section = tomlSectionPattern.exec(line);
+
+  if (section !== null) {
+    pushToken(tokens, section[1] ?? "", "plain", surface);
+    tokenizeByRegex(
+      section[2] ?? "",
+      tomlSectionNamePattern,
+      tomlSectionNameKinds,
+      surface,
+      tokens,
+    );
+    pushToken(tokens, section[3] ?? "", "plain", surface);
+    tokenizeByRegex(section[4] ?? "", tomlValuePattern, tomlValueKinds, surface, tokens);
+    return tokens;
+  }
+
+  const assign = tomlAssignPattern.exec(line);
+
+  if (assign !== null) {
+    pushToken(tokens, assign[1] ?? "", "plain", surface);
+    tokenizeByRegex(assign[2] ?? "", tomlValuePattern, tomlValueKinds, surface, tokens);
+    return tokens;
+  }
+
+  tokenizeByRegex(line, tomlValuePattern, tomlValueKinds, surface, tokens);
+  return tokens;
+};
+
+const pushBashDoubleQuoted = (
+  text: string,
+  surface: PealCodeSurface,
+  tokens: HighlightedToken[],
+): void => {
+  let cursor = 0;
+
+  for (const match of text.matchAll(bashVarPattern)) {
+    const start = match.index;
+
+    if (start > cursor) {
+      pushToken(tokens, text.slice(cursor, start), "string", surface);
+    }
+
+    pushToken(tokens, match[0], "plain", surface);
+    cursor = start + match[0].length;
+  }
+
+  if (cursor < text.length) {
+    pushToken(tokens, text.slice(cursor), "string", surface);
+  }
+};
+
+const tokenizeBashLine = (
+  line: string,
+  isContinuation: boolean,
+  surface: PealCodeSurface,
+): readonly HighlightedToken[] => {
+  const tokens: HighlightedToken[] = [];
+  let expectCommand = !isContinuation;
+
+  for (const match of line.matchAll(bashTokenPattern)) {
+    const text = match[0];
+
+    if (match[3] !== undefined) {
+      pushBashDoubleQuoted(text, surface, tokens);
+      expectCommand = false;
+      continue;
+    }
+
+    const rule = bashGroupRules.find((candidate) => match[candidate.group] !== undefined);
+
+    if (rule !== undefined) {
+      pushToken(tokens, text, rule.kind, surface);
+      if (rule.clearsCommand) {
+        expectCommand = false;
+      }
+      continue;
+    }
+
+    pushToken(tokens, text, expectCommand ? "entity" : "plain", surface);
+    expectCommand = false;
+  }
+
+  return tokens;
+};
+
+const langTokenizers: Readonly<
+  Record<
+    PealCodeLang,
+    (
+      rawLines: readonly string[],
+      surface: PealCodeSurface,
+    ) => readonly (readonly HighlightedToken[])[]
+  >
+> = {
+  bash: (rawLines, surface) => {
+    let isContinuation = false;
+    return rawLines.map((line) => {
+      const tokens = tokenizeBashLine(line, isContinuation, surface);
+      isContinuation = line.endsWith("\\");
+      return tokens;
     });
-  }
-
-  return cachedHighlighter;
+  },
+  json: (rawLines, surface) =>
+    rawLines.map((line) => {
+      const tokens: HighlightedToken[] = [];
+      tokenizeByRegex(line, jsonPattern, jsonKinds, surface, tokens);
+      return tokens;
+    }),
+  text: (rawLines) => rawLines.map((line) => [{ content: line }]),
+  toml: (rawLines, surface) => rawLines.map((line) => tokenizeTomlLine(line, surface)),
 };
 
-const tokenCache = new Map<string, readonly (readonly HighlightedToken[])[]>();
-
-const readStyleProp = (
-  htmlStyle: string | Record<string, string> | undefined,
-  key: string,
-): string | undefined => {
-  if (!Predicate.isObject(htmlStyle)) {
-    return undefined;
-  }
-
-  return htmlStyle[key];
-};
-
-const tokenize = (
+export const tokenizeCode = (
   code: string,
   lang: PealCodeLang,
   surface: PealCodeSurface,
-): readonly (readonly HighlightedToken[])[] => {
-  if (lang === "text") {
-    return code.split("\n").map((line) => [{ content: line }]);
-  }
-
-  const cacheKey = `${surface}:${lang}:${code}`;
-  const cached = tokenCache.get(cacheKey);
-
-  if (cached !== undefined) {
-    tokenCache.delete(cacheKey);
-    tokenCache.set(cacheKey, cached);
-    return cached;
-  }
-
-  let lines: readonly (readonly HighlightedToken[])[];
-
-  if (surface === "adaptive") {
-    const result = getHighlighter().codeToTokens(code, {
-      lang,
-      themes: {
-        dark: "github-dark-default",
-        light: "github-light-default",
-      },
-    });
-
-    lines = result.tokens.map((line) =>
-      line.map((token) => ({
-        content: token.content,
-        darkColor: readStyleProp(token.htmlStyle, "--shiki-dark"),
-        fontStyle: token.fontStyle,
-        lightColor: readStyleProp(token.htmlStyle, "color"),
-      })),
-    );
-  } else {
-    const result = getHighlighter().codeToTokens(code, {
-      lang,
-      theme: "github-dark-default",
-    });
-
-    lines = result.tokens.map((line) =>
-      line.map((token) => ({
-        content: token.content,
-        darkColor: token.color,
-        fontStyle: token.fontStyle,
-      })),
-    );
-  }
-
-  if (tokenCache.size >= 128) {
-    const oldestKey = tokenCache.keys().next().value;
-    if (oldestKey !== undefined) {
-      tokenCache.delete(oldestKey);
-    }
-  }
-
-  tokenCache.set(cacheKey, lines);
-
-  return lines;
-};
-
-const fontStyleClass = (fontStyle: number | undefined): string => {
-  if (fontStyle === undefined || fontStyle === 0) {
-    return "";
-  }
-
-  const italic = (fontStyle & 1) !== 0;
-  const bold = (fontStyle & 2) !== 0;
-  const underline = (fontStyle & 4) !== 0;
-
-  return cx(italic && "italic", bold && "font-semibold", underline && "underline");
-};
+): readonly (readonly HighlightedToken[])[] => langTokenizers[lang](code.split("\n"), surface);
 
 const buildPreClass = (surface: PealCodeSurface, className: string | undefined): string => {
   const extraTokens =
@@ -189,12 +304,12 @@ const buildPreClass = (surface: PealCodeSurface, className: string | undefined):
 };
 
 /**
- * Pure Effect UI syntax-highlighted code block powered by Shiki (`@shikijs/core` + JS regex engine).
+ * Pure Effect UI syntax-highlighted code block backed by a lightweight regex tokenizer.
  * Renders structured DOM token spans with zero raw HTML injection and full SSR/Light/Dark support.
  */
 export const PealCodeBlock = <M>(h: Html.H<M>, options: PealCodeBlockOptions) => {
   const surface = options.surface ?? "dark";
-  const lines = tokenize(options.code, options.lang, surface);
+  const lines = tokenizeCode(options.code, options.lang, surface);
 
   return h.pre
     .attrs({ "data-language": options.lang })
@@ -209,26 +324,20 @@ export const PealCodeBlock = <M>(h: Html.H<M>, options: PealCodeBlockOptions) =>
               line.length === 0
                 ? "\n"
                 : line.map((token, tokenIndex) => {
-                    const styleCls = fontStyleClass(token.fontStyle);
-
                     if (surface === "adaptive") {
-                      const vars = [
-                        token.lightColor !== undefined ? `--shiki-light:${token.lightColor}` : "",
-                        token.darkColor !== undefined ? `--shiki-dark:${token.darkColor}` : "",
-                      ]
-                        .filter((part) => part.length > 0)
-                        .join(";");
+                      if (token.lightColor !== undefined && token.darkColor !== undefined) {
+                        return h.span
+                          .key(`tok-${String(lineIndex)}-${String(tokenIndex)}`)
+                          .attr(
+                            "style",
+                            `--code-light:${token.lightColor};--code-dark:${token.darkColor}`,
+                          )
+                          .class("text-[var(--code-light)] dark:text-[var(--code-dark)]")
+                          .children(token.content);
+                      }
 
                       return h.span
                         .key(`tok-${String(lineIndex)}-${String(tokenIndex)}`)
-                        .attr("style", vars.length > 0 ? vars : undefined)
-                        .class(
-                          cx(
-                            token.lightColor !== undefined && "text-[var(--shiki-light)]",
-                            token.darkColor !== undefined && "dark:text-[var(--shiki-dark)]",
-                            styleCls,
-                          ),
-                        )
                         .children(token.content);
                     }
 
@@ -238,7 +347,6 @@ export const PealCodeBlock = <M>(h: Html.H<M>, options: PealCodeBlockOptions) =>
                         "style",
                         token.darkColor !== undefined ? `color:${token.darkColor}` : undefined,
                       )
-                      .class(styleCls)
                       .children(token.content);
                   }),
             ),
