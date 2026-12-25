@@ -1899,6 +1899,31 @@ export const OperationalStorePostgres: Layer.Layer<
         { independentServers, perWorkspace } = UNLIMITED_JOB_SHARE,
       ) =>
         Effect.gen(function* () {
+          // Workers ask several times a minute and the queue is mostly empty. Two selects, because
+          // one with OR scans the whole table instead of the two partial indexes. Expired final
+          // attempts count too: the transaction below settles them.
+          const due = yield* sql`
+            SELECT 1 FROM (
+              (
+                SELECT 1 FROM peal_scheduled_jobs
+                WHERE kind = ${kind} AND status = 'pending' AND run_at <= now()
+                ORDER BY run_at
+                LIMIT 1
+              )
+              UNION ALL
+              (
+                SELECT 1 FROM peal_scheduled_jobs
+                WHERE kind = ${kind} AND status = 'running' AND lease_expires_at <= now()
+                ORDER BY lease_expires_at
+                LIMIT 1
+              )
+            ) due
+            LIMIT 1
+          `;
+          if (due.length === 0) {
+            return [];
+          }
+
           const fallbackNowMs = yield* Clock.currentTimeMillis;
 
           return yield* sql.withTransaction(
