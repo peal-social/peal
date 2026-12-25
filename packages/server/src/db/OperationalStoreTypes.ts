@@ -40,6 +40,11 @@ export interface PersistedApiKeyRecord {
   readonly workspaceId: string;
 }
 
+export interface AdTokenAccountRef {
+  readonly accountRefId: string;
+  readonly workspaceId: string;
+}
+
 export interface EncryptedOAuthTokenRecord {
   readonly accessTokenCiphertext: string;
   readonly accountKind: "social" | "ad";
@@ -511,6 +516,11 @@ export interface OperationalStoreShape {
   readonly getEncryptedToken: (
     accountRefId: string,
   ) => Effect.Effect<EncryptedOAuthTokenRecord | null, OperationalStoreError>;
+  /** Every connected ad account ref across workspaces, read in one query for hourly retention. */
+  readonly listAllAdTokenAccountRefs: Effect.Effect<
+    readonly AdTokenAccountRef[],
+    OperationalStoreError
+  >;
   readonly listDistinctTokenWorkspaces: Effect.Effect<readonly string[], OperationalStoreError>;
   readonly listDistinctTokenWorkspacesForParts: (
     parts: readonly TokenWorkspacePart[],

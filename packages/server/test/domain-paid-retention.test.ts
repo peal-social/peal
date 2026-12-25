@@ -1,3 +1,4 @@
+import { PgClient } from "@effect/sql-pg";
 import { describe, expect, it } from "@effect/vitest";
 import {
   AdAccount,
@@ -21,9 +22,11 @@ import * as Effect from "effect/Effect";
 import * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
+import * as Reactivity from "effect/reactivity/Reactivity";
 import * as Redacted from "effect/Redacted";
 import * as References from "effect/References";
 import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 import { AdAdapterError, AdAdapterRegistry } from "../src/adapters/ads/AdAdapter.ts";
 import { SocialAdapterError, SocialAdapterRegistry } from "../src/adapters/social/SocialAdapter.ts";
@@ -527,8 +530,9 @@ describe("Domain paid data deletion on disconnect (Spec 4D §4)", () => {
 
         const failingTokensStore = Layer.succeed(OperationalStore, {
           ...h.opStore,
-          listWorkspaceTokens: () =>
-            Effect.fail(new OperationalStoreError({ reason: "Simulated Postgres timeout" })),
+          listAllAdTokenAccountRefs: Effect.fail(
+            new OperationalStoreError({ reason: "Simulated Postgres timeout" }),
+          ),
         });
 
         const summary = yield* runScheduledJobRetentionOnce().pipe(
@@ -839,6 +843,199 @@ describe("Domain paid data deletion on disconnect (Spec 4D §4)", () => {
             domainPaidCampaignsPurged: 0,
             leftoverAdTokensDeleted: 1,
           });
+        }),
+      ),
+  );
+
+  it.effect(
+    "protects campaigns via TOCTOU token re-check, purges orphaned/wrong-kind/wrong-workspace accounts, skips re-check for batched tokens, and honors narrowed discovery",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const h = yield* makePaidRetentionHarness();
+          const capture = makeLogCapture();
+          const steadyAcct = AdAccountId.make("ad_steady_batch");
+          const steadyCamp = AdCampaignId.make("cmp_steady_batch");
+          const raceAcct = AdAccountId.make("ad_toctou_race");
+          const raceCamp = AdCampaignId.make("cmp_toctou_race");
+          const errAcct = AdAccountId.make("ad_toctou_err");
+          const errCamp = AdCampaignId.make("cmp_toctou_err");
+          const orphanAcct = AdAccountId.make("ad_toctou_orphan");
+          const orphanCamp = AdCampaignId.make("cmp_toctou_orphan");
+          const socialKindAcct = AdAccountId.make("ad_toctou_social");
+          const socialKindCamp = AdCampaignId.make("cmp_toctou_social");
+          const otherWsAcct = AdAccountId.make("ad_toctou_other_ws");
+          const otherWsCamp = AdCampaignId.make("cmp_toctou_other_ws");
+          const nowMs = yield* Clock.currentTimeMillis;
+
+          // Active account already present before batched discovery -> must NOT trigger getEncryptedToken
+          yield* h.vault.storeAdCredential({
+            accountRefId: steadyAcct,
+            credentials: {
+              accessToken: Redacted.make("tok_steady_batch"),
+              currency: "USD",
+              externalAccountId: "act_steady_batch",
+            },
+            expiresAtMs: null,
+            network: "meta",
+            refreshToken: null,
+            workspaceId: h.workspaceId,
+          });
+          // Token with wrong kind ("social") and token in another workspace -> neither may protect a campaign in h.workspaceId
+          yield* h.vault.storeSocialCredential({
+            accountRefId: socialKindAcct,
+            credentials: {
+              accessToken: Redacted.make("tok_social_kind"),
+              externalAccountId: "ext_social_kind",
+              handle: "@social_kind",
+            },
+            expiresAtMs: null,
+            platform: "bluesky",
+            refreshToken: null,
+            scopes: "",
+            workspaceId: h.workspaceId,
+            xAnalyticsOptIn: false,
+          });
+          yield* h.vault.storeAdCredential({
+            accountRefId: otherWsAcct,
+            credentials: {
+              accessToken: Redacted.make("tok_other_ws"),
+              currency: "USD",
+              externalAccountId: "act_other_ws",
+            },
+            expiresAtMs: null,
+            network: "meta",
+            refreshToken: null,
+            workspaceId: h.otherWorkspaceId,
+          });
+
+          for (const [adAccountId, campaignId, spendCents] of [
+            [steadyAcct, steadyCamp, 2100],
+            [raceAcct, raceCamp, 3100],
+            [errAcct, errCamp, 4200],
+            [orphanAcct, orphanCamp, 5300],
+            [socialKindAcct, socialKindCamp, 6400],
+            [otherWsAcct, otherWsCamp, 7500],
+          ] as const) {
+            yield* h.peal.RecordPaidCampaignSnapshot(
+              new RecordPaidCampaignSnapshot({
+                row: {
+                  adAccountId,
+                  attributionWindow: "7d_click",
+                  campaignId,
+                  clicks: 5,
+                  conversionAction: "purchase",
+                  conversions: 1,
+                  currency: "USD",
+                  impressions: 200,
+                  linkedPostId: null,
+                  network: "meta",
+                  spendCents,
+                },
+                syncedAt: DateTime.makeUnsafe(nowMs),
+                workspaceId: h.workspaceId,
+              }),
+              { headers: h.sysHeaders },
+            );
+          }
+          yield* h.drain;
+
+          const recheckedIds: string[] = [];
+          let listDistinctCalls = 0;
+          const raceAndErrStore = Layer.succeed(OperationalStore, {
+            ...h.opStore,
+            getEncryptedToken: (accountRefId) => {
+              recheckedIds.push(accountRefId);
+
+              return accountRefId === errAcct
+                ? Effect.fail(
+                    new OperationalStoreError({ reason: "Simulated token re-check timeout" }),
+                  )
+                : h.opStore.getEncryptedToken(accountRefId);
+            },
+            listAllAdTokenAccountRefs: h.opStore.listAllAdTokenAccountRefs.pipe(
+              Effect.tap(() =>
+                h.vault
+                  .storeAdCredential({
+                    accountRefId: raceAcct,
+                    credentials: {
+                      accessToken: Redacted.make("tok_toctou_race"),
+                      currency: "USD",
+                      externalAccountId: "act_toctou_race",
+                    },
+                    expiresAtMs: null,
+                    network: "meta",
+                    refreshToken: null,
+                    workspaceId: h.workspaceId,
+                  })
+                  .pipe(Effect.orDie),
+              ),
+            ),
+            listDistinctWorkspaces: Effect.suspend(() => {
+              listDistinctCalls += 1;
+
+              return h.opStore.listDistinctWorkspaces;
+            }),
+          });
+
+          // 1. Pre-discovered workspaces skip listDistinctWorkspaces and protect steady/race/err while purging orphan/social/otherWs
+          const summary = yield* pruneDomainPaidDataOnce(nowMs, {
+            adsWorkspaces: [],
+            analyticsWorkspaces: [h.workspaceId],
+          }).pipe(Effect.provide([h.sharedLayer, raceAndErrStore, capture.layer]));
+          yield* h.drain;
+
+          expect(listDistinctCalls).toBe(0);
+          expect(recheckedIds).not.toContain(steadyAcct);
+          expect(summary.domainPaidCampaignsPurged).toBe(3);
+          expect(
+            capture.entries.some(
+              (entry) => entry.annotations["operation"] === "recheck_ad_token_for_domain_retention",
+            ),
+          ).toBe(true);
+
+          const analytics = yield* h.peal.WorkspaceAnalytics.get(h.workspaceId, {
+            headers: h.ownerHeaders,
+          });
+          expect(Object.keys(analytics?.paidCampaigns ?? {}).toSorted()).toEqual(
+            [
+              workspacePaidCampaignKey(steadyAcct, steadyCamp),
+              workspacePaidCampaignKey(raceAcct, raceCamp),
+              workspacePaidCampaignKey(errAcct, errCamp),
+            ].toSorted(),
+          );
+
+          // 2. When SqlClient is present and no pre-discovered lists are passed, uses Postgres discovery instead of listDistinctWorkspaces
+          let sqlDiscoveryRuns = 0;
+          const stubSql = yield* SqlClient.make({
+            acquirer: Effect.succeed({
+              execute: () => {
+                sqlDiscoveryRuns += 1;
+
+                return Effect.succeed([{ view_kind: "analytics", workspace_id: h.workspaceId }]);
+              },
+              executeRaw: () => Effect.succeed([]),
+              executeStream: () => {
+                throw new Error("unused");
+              },
+              executeUnprepared: () => Effect.succeed([]),
+              executeValues: () => Effect.succeed([]),
+              executeValuesUnprepared: () => Effect.succeed([]),
+            }),
+            compiler: PgClient.makeCompiler(),
+            driver: "pg",
+            spanAttributes: [],
+          }).pipe(Effect.provide(Reactivity.layer));
+
+          yield* pruneDomainPaidDataOnce(nowMs).pipe(
+            Effect.provide([
+              h.sharedLayer,
+              raceAndErrStore,
+              Layer.succeed(SqlClient.SqlClient, stubSql),
+            ]),
+          );
+          expect(sqlDiscoveryRuns).toBe(1);
+          expect(listDistinctCalls).toBe(0);
         }),
       ),
   );

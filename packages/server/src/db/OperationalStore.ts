@@ -7,6 +7,7 @@ export {
   OperationalStore,
   OperationalStoreError,
   sha256Hex,
+  type AdTokenAccountRef,
   type ApiKeyAuthContextRecord,
   type AuditActorKind,
   type AuditCategory,

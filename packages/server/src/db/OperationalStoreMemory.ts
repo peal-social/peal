@@ -1366,6 +1366,16 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           ),
         ),
 
+      listAllAdTokenAccountRefs: Ref.get(stateRef).pipe(
+        Effect.map((state) =>
+          Array.from(state.tokens.values()).flatMap((token) =>
+            token.accountKind === "ad"
+              ? [{ accountRefId: token.accountRefId, workspaceId: token.workspaceId }]
+              : [],
+          ),
+        ),
+      ),
+
       listDistinctTokenWorkspaces: Ref.get(stateRef).pipe(
         Effect.map((state) =>
           Array.from(new Set(Array.from(state.tokens.values()).map((t) => t.workspaceId))),

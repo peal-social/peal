@@ -94,6 +94,10 @@ const FingerprintRowSchema = Schema.Struct({ fingerprint: Schema.String });
 const EmailRowSchema = Schema.Struct({ email: Schema.String });
 const IdRowSchema = Schema.Struct({ id: Schema.String });
 const AccountRefIdRowSchema = Schema.Struct({ account_ref_id: Schema.String });
+const AdTokenAccountRefRowSchema = Schema.Struct({
+  account_ref_id: Schema.String,
+  workspace_id: Schema.String,
+});
 /** Rolls the transaction back when one of the allowances is used up. */
 class MailAllowanceSpent extends Schema.TaggedError<
   MailAllowanceSpent,
@@ -1037,6 +1041,16 @@ export const OperationalStorePostgres: Layer.Layer<
     });
 
     const blueskyHostedPdsLike = `https://%${BLUESKY_HOSTED_PDS_SUFFIX}`;
+
+    const listAllAdTokenAccountRefsQuery = SqlSchema.findAll({
+      Request: Schema.Void,
+      Result: AdTokenAccountRefRowSchema,
+      execute: () => sql`
+        SELECT workspace_id, account_ref_id
+        FROM peal_oauth_tokens
+        WHERE account_kind = 'ad'
+      `,
+    });
 
     const listDistinctTokenWorkspacesQuery = SqlSchema.findAll({
       Request: Schema.Void,
@@ -2651,6 +2665,17 @@ export const OperationalStorePostgres: Layer.Layer<
               ),
           }),
         ),
+
+      listAllAdTokenAccountRefs: listAllAdTokenAccountRefsQuery(undefined).pipe(
+        Effect.mapBoth({
+          onFailure: mapSqlError,
+          onSuccess: (rows) =>
+            rows.map((row) => ({
+              accountRefId: row.account_ref_id,
+              workspaceId: row.workspace_id,
+            })),
+        }),
+      ),
 
       listDistinctTokenWorkspaces: listDistinctTokenWorkspacesQuery(undefined).pipe(
         Effect.mapBoth({

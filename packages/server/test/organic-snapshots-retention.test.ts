@@ -1,3 +1,4 @@
+import { PgClient } from "@effect/sql-pg";
 import { describe, expect, it } from "@effect/vitest";
 import {
   ConnectSocialAccount,
@@ -22,9 +23,11 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
+import * as Reactivity from "effect/reactivity/Reactivity";
 import * as Redacted from "effect/Redacted";
 import * as References from "effect/References";
 import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 import { AdAdapterError, AdAdapterRegistry } from "../src/adapters/ads/AdAdapter.ts";
 import type {
@@ -2574,6 +2577,67 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
           );
           expect(noSnapResult).toEqual({ eventsTrimmed: 0, forgotten: 0 });
           expect(noSnapshotForgotten).toEqual([]);
+        }),
+      ),
+  );
+
+  it.effect(
+    "uses pre-discovered analyticsWorkspaces or Postgres discovery when provided without calling listDistinctWorkspaces",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const harness = yield* makeHarness({ fetchNativePosts: () => Effect.succeed([]) });
+          const nowMs = yield* Clock.currentTimeMillis;
+
+          let listDistinctCalls = 0;
+          const countingStore = Layer.succeed(OperationalStore, {
+            ...harness.opStore,
+            listDistinctWorkspaces: Effect.suspend(() => {
+              listDistinctCalls += 1;
+
+              return harness.opStore.listDistinctWorkspaces;
+            }),
+          });
+
+          // 1. Passing analyticsWorkspaces directly skips listDistinctWorkspaces
+          yield* pruneDomainOrganicMetricsOnce(nowMs, [harness.workspaceId]).pipe(
+            Effect.provide([harness.sharedLayer, countingStore]),
+          );
+          expect(listDistinctCalls).toBe(0);
+
+          // 2. Providing SqlClient uses Postgres discovery without calling listDistinctWorkspaces
+          let sqlDiscoveryRuns = 0;
+          const stubSql = yield* SqlClient.make({
+            acquirer: Effect.succeed({
+              execute: () => {
+                sqlDiscoveryRuns += 1;
+
+                return Effect.succeed([
+                  { view_kind: "analytics", workspace_id: harness.workspaceId },
+                ]);
+              },
+              executeRaw: () => Effect.succeed([]),
+              executeStream: () => {
+                throw new Error("unused");
+              },
+              executeUnprepared: () => Effect.succeed([]),
+              executeValues: () => Effect.succeed([]),
+              executeValuesUnprepared: () => Effect.succeed([]),
+            }),
+            compiler: PgClient.makeCompiler(),
+            driver: "pg",
+            spanAttributes: [],
+          }).pipe(Effect.provide(Reactivity.layer));
+
+          yield* pruneDomainOrganicMetricsOnce(nowMs).pipe(
+            Effect.provide([
+              harness.sharedLayer,
+              countingStore,
+              Layer.succeed(SqlClient.SqlClient, stubSql),
+            ]),
+          );
+          expect(sqlDiscoveryRuns).toBe(1);
+          expect(listDistinctCalls).toBe(0);
         }),
       ),
   );

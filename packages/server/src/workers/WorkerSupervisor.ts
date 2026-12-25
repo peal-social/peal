@@ -21,7 +21,10 @@ import type { Mailer } from "../mail/Mailer.ts";
 import type { MediaStorage } from "../media/MediaStorage.ts";
 import type { PublicHttp } from "../outbound/PublicHttp.ts";
 import type { CommittedDomain } from "../runtime/CommittedDomain.ts";
-import { prunePostgresDomainRetentionOnce } from "../runtime/PostgresClusterRuntime.ts";
+import {
+  listPostgresRetentionWorkspaces,
+  prunePostgresDomainRetentionOnce,
+} from "../runtime/PostgresClusterRuntime.ts";
 import type { PostHogService } from "../telemetry/PostHogService.ts";
 import { runAccountBillingOnce } from "./AccountBillingWorker.ts";
 import { runAccountLimitsOnce } from "./AccountLimitsWorker.ts";
@@ -175,9 +178,23 @@ export const runScheduledJobRetentionOnce = (
       }),
     );
 
+    const discoveredWorkspaces = Option.isSome(maybeSql)
+      ? yield* listPostgresRetentionWorkspaces(maybeSql.value).pipe(
+          orElseWarnWorkerFailure({
+            fallback: () => ({
+              adsWorkspaces: [] as readonly string[],
+              analyticsWorkspaces: [] as readonly string[],
+            }),
+            message: "Failed to list retention workspaces from Postgres for domain retention",
+            operation: "list_postgres_analytics_workspaces",
+            worker: "scheduled-job-prune",
+          }),
+        )
+      : undefined;
+
     // Run domain paid retention BEFORE `pruneAnalyticsSnapshots` so leftover tokens for
     // disconnected ad accounts are deleted first and their `paid_ad` snapshot rows go in the same run.
-    const domainPaidRetention = yield* pruneDomainPaidDataOnce(nowMs);
+    const domainPaidRetention = yield* pruneDomainPaidDataOnce(nowMs, discoveredWorkspaces);
     const domainPaidCampaignsPurged = domainPaidRetention.domainPaidCampaignsPurged;
     const disconnectedAdAccountsScrubbed = domainPaidRetention.disconnectedAdAccountsScrubbed;
     const leftoverAdTokensDeleted = domainPaidRetention.leftoverAdTokensDeleted;
@@ -258,7 +275,10 @@ export const runScheduledJobRetentionOnce = (
       domainDedupeRowsPruned = domainSummary.totalPruned;
     }
 
-    const domainOrganicRetention = yield* pruneDomainOrganicMetricsOnce(nowMs);
+    const domainOrganicRetention = yield* pruneDomainOrganicMetricsOnce(
+      nowMs,
+      discoveredWorkspaces?.analyticsWorkspaces,
+    );
     const domainOrganicMetricsForgotten = domainOrganicRetention.forgotten;
     const domainOrganicEventsTrimmed = domainOrganicRetention.eventsTrimmed;
 

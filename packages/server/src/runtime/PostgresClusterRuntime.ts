@@ -103,11 +103,19 @@ export const REQUIRED_DOMAIN_RELATIONS: readonly string[] = [
   "cluster_replies",
 ];
 
+export interface PostgresRetentionWorkspaces {
+  readonly adsWorkspaces: readonly string[];
+  readonly analyticsWorkspaces: readonly string[];
+}
+
 const AlarmRowSchema = Schema.Struct({ object: Schema.String });
 const DeletedDomainRowSchema = Schema.Struct({ key: Schema.String, object: Schema.String });
 const StorageRowSchema = Schema.Struct({ key: Schema.String, value: Schema.String });
 const IndexReadyRowSchema = Schema.Struct({ ready: Schema.Boolean });
-const WorkspaceAnalyticsIdRowSchema = Schema.Struct({ workspace_id: Schema.String });
+const RetentionWorkspaceRowSchema = Schema.Struct({
+  view_kind: Schema.Literals(["ads", "analytics"]),
+  workspace_id: Schema.String,
+});
 const JsonUnknownSchema = Schema.fromJsonString(Schema.Unknown);
 const encodeJsonUnknown = Schema.encodeEffect(JsonUnknownSchema);
 const decodeJsonUnknown = Schema.decodeEffect(JsonUnknownSchema);
@@ -357,20 +365,25 @@ const sweepDomainRetentionKind = (
 
 /**
  * Lists distinct workspace IDs that have persisted `WorkspaceAnalytics` or `WorkspaceAds` view
- * rows in `alchemy_domain_objects`, including workspaces whose last token was already deleted.
+ * snapshot rows in `alchemy_domain_objects`, grouped by view kind in a single PK index scan.
  */
-export const listPostgresWorkspaceAnalyticsIds = (
+export const listPostgresRetentionWorkspaces = (
   sql: SqlClient,
-): Effect.Effect<readonly string[], SqlError.SqlError | Schema.SchemaError> => {
+): Effect.Effect<PostgresRetentionWorkspaces, SqlError.SqlError | Schema.SchemaError> => {
   const query = SqlSchema.findAll({
     Request: Schema.Void,
-    Result: WorkspaceAnalyticsIdRowSchema,
+    Result: RetentionWorkspaceRowSchema,
     execute: () => sql`
-      SELECT DISTINCT split_part(object, '/', 2) AS workspace_id
+      SELECT DISTINCT
+        CASE
+          WHEN starts_with(object, 'Peal.WorkspaceAdsView') THEN 'ads'
+          ELSE 'analytics'
+        END AS view_kind,
+        split_part(object, '/', 2) AS workspace_id
       FROM alchemy_domain_objects
       WHERE (
-        starts_with(object, 'Peal.WorkspaceAnalyticsView')
-        OR starts_with(object, 'Peal.WorkspaceAdsView')
+        (object >= 'Peal.WorkspaceAnalyticsView' AND object < 'Peal.WorkspaceAnalyticsViex')
+        OR (object >= 'Peal.WorkspaceAdsView' AND object < 'Peal.WorkspaceAdsViex')
       )
         AND position('/' IN object) > 0
         AND key = 'snapshot'
@@ -378,9 +391,40 @@ export const listPostgresWorkspaceAnalyticsIds = (
   });
 
   return query(undefined).pipe(
-    Effect.map((rows) => rows.map((row) => row.workspace_id).filter((id) => id.length > 0)),
+    Effect.map((rows) => {
+      const ads = new Set<string>();
+      const analytics = new Set<string>();
+      for (const row of rows) {
+        if (row.workspace_id.length === 0) {
+          continue;
+        }
+        if (row.view_kind === "ads") {
+          ads.add(row.workspace_id);
+        } else {
+          analytics.add(row.workspace_id);
+        }
+      }
+
+      return {
+        adsWorkspaces: Array.from(ads).toSorted(),
+        analyticsWorkspaces: Array.from(analytics).toSorted(),
+      };
+    }),
   );
 };
+
+/**
+ * Lists distinct workspace IDs that have persisted `WorkspaceAnalytics` or `WorkspaceAds` view
+ * rows in `alchemy_domain_objects`, including workspaces whose last token was already deleted.
+ */
+export const listPostgresWorkspaceAnalyticsIds = (
+  sql: SqlClient,
+): Effect.Effect<readonly string[], SqlError.SqlError | Schema.SchemaError> =>
+  listPostgresRetentionWorkspaces(sql).pipe(
+    Effect.map(({ adsWorkspaces, analyticsWorkspaces }) =>
+      Array.from(new Set([...adsWorkspaces, ...analyticsWorkspaces])).toSorted(),
+    ),
+  );
 
 /**
  * Periodically sweeps expired domain dedupe rows (`receipt:`, `decided:`, `seen:`,

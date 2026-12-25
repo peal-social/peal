@@ -21,6 +21,8 @@ import * as Schema from "effect/Schema";
 import { SqlClient } from "effect/sql/SqlClient";
 import { AuthService } from "../auth/AuthService.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
+import type { PostgresRetentionWorkspaces } from "../runtime/PostgresClusterRuntime.ts";
+import { listPostgresRetentionWorkspaces } from "../runtime/PostgresClusterRuntime.ts";
 import { discoverRetentionWorkspaces } from "./DomainAnalyticsRetention.ts";
 import {
   formatTaggedError,
@@ -184,6 +186,41 @@ const repairLeftoverAdTokens = (input: {
     return deletedCount;
   });
 
+/**
+ * Re-checks whether an ad token now exists for `adAccountId` before purging a campaign snapshot,
+ * preventing TOCTOU purges when an ad account connects after the sweep-level token snapshot ran.
+ * Fails closed (`true`) on store error so a transient DB error never purges an active account.
+ */
+const hasLiveAdToken = (input: {
+  readonly adAccountId: AdAccountId;
+  readonly store: OperationalStore["Service"];
+  readonly workspaceId: WorkspaceId;
+}): Effect.Effect<boolean> =>
+  input.store.getEncryptedToken(input.adAccountId).pipe(
+    Effect.result,
+    Effect.flatMap((result) => {
+      if (Result.isFailure(result)) {
+        const formatted = formatTaggedError(result.failure);
+
+        return warnWorkerFailure({
+          entityId: input.adAccountId,
+          errorTag: formatted.errorTag,
+          message: "Failed to re-check ad token before purging paid campaign snapshot",
+          operation: "recheck_ad_token_for_domain_retention",
+          reason: formatted.reason,
+          worker: "scheduled-job-prune",
+          workspaceId: input.workspaceId,
+        }).pipe(Effect.as(true));
+      }
+
+      const token = result.success;
+
+      return Effect.succeed(
+        token !== null && token.accountKind === "ad" && token.workspaceId === input.workspaceId,
+      );
+    }),
+  );
+
 const purgeDisconnectedCampaignSnapshots = (input: {
   readonly activeTokenAccountIds: ReadonlySet<string>;
   readonly headers: Headers.Headers;
@@ -193,6 +230,7 @@ const purgeDisconnectedCampaignSnapshots = (input: {
     Record<string, { readonly adAccountId: AdAccountId; readonly campaignId: AdCampaignId }>
   >;
   readonly peal: (typeof PealApi.Client)["Service"];
+  readonly store: OperationalStore["Service"];
   readonly workspaceId: WorkspaceId;
 }): Effect.Effect<number> =>
   Effect.gen(function* () {
@@ -203,11 +241,20 @@ const purgeDisconnectedCampaignSnapshots = (input: {
     const campaignSnapshots = input.maybeCampaignSnapshots.value;
     let purgedCount = 0;
     for (const row of Object.values(input.paidCampaigns)) {
-      if (
-        input.activeTokenAccountIds.has(row.adAccountId) &&
-        !input.isDisconnected(row.adAccountId)
-      ) {
+      const disconnectedInView = input.isDisconnected(row.adAccountId);
+      if (!disconnectedInView && input.activeTokenAccountIds.has(row.adAccountId)) {
         continue;
+      }
+
+      if (!disconnectedInView) {
+        const live = yield* hasLiveAdToken({
+          adAccountId: row.adAccountId,
+          store: input.store,
+          workspaceId: input.workspaceId,
+        });
+        if (live) {
+          continue;
+        }
       }
 
       const purged = yield* purgePaidCampaignSnapshot({
@@ -284,7 +331,10 @@ const pruneWorkspaceDomainPaidData = (input: {
   readonly maybeCampaignSnapshots: Option.Option<(typeof AdCampaignSnapshot)["Service"]>;
   readonly peal: (typeof PealApi.Client)["Service"];
   readonly rawWorkspaceId: string;
+  readonly shouldReadAds: boolean;
+  readonly shouldReadAnalytics: boolean;
   readonly store: OperationalStore["Service"];
+  readonly tokenAccountIds: readonly string[];
   readonly utcDay: string;
 }): Effect.Effect<DomainPaidRetentionSummary> =>
   Effect.gen(function* () {
@@ -295,45 +345,30 @@ const pruneWorkspaceDomainPaidData = (input: {
 
     const workspaceId = decodedWs.value;
 
-    // Abort this workspace if token lookup fails so a transient DB error never
-    // mistakes active ad accounts for disconnected ones.
-    const tokensResult = yield* input.store
-      .listWorkspaceTokens(workspaceId, "ad")
-      .pipe(Effect.result);
-    if (Result.isFailure(tokensResult)) {
-      const formatted = formatTaggedError(tokensResult.failure);
-      yield* warnWorkerFailure({
-        errorTag: formatted.errorTag,
-        message: "Failed to list workspace ad tokens during domain paid retention",
-        operation: "list_ad_tokens_for_domain_retention",
-        reason: formatted.reason,
-        worker: "scheduled-job-prune",
-        workspaceId,
-      });
-
-      return EMPTY_PAID_RETENTION_SUMMARY;
-    }
-
     const [adsView, analyticsView] = yield* Effect.all(
       [
-        input.peal.WorkspaceAds.get(workspaceId, { headers: input.headers }).pipe(
-          orElseWarnWorkerFailure({
-            fallback: () => null,
-            message: "Failed to read WorkspaceAds during domain paid retention",
-            operation: "read_workspace_ads_for_retention",
-            worker: "scheduled-job-prune",
-            workspaceId,
-          }),
-        ),
-        input.peal.WorkspaceAnalytics.get(workspaceId, { headers: input.headers }).pipe(
-          orElseWarnWorkerFailure({
-            fallback: () => null,
-            message: "Failed to read WorkspaceAnalytics during domain paid retention",
-            operation: "read_workspace_analytics_for_paid_retention",
-            worker: "scheduled-job-prune",
-            workspaceId,
-          }),
-        ),
+        input.shouldReadAds
+          ? input.peal.WorkspaceAds.get(workspaceId, { headers: input.headers }).pipe(
+              orElseWarnWorkerFailure({
+                fallback: () => null,
+                message: "Failed to read WorkspaceAds during domain paid retention",
+                operation: "read_workspace_ads_for_retention",
+                worker: "scheduled-job-prune",
+                workspaceId,
+              }),
+            )
+          : Effect.succeed(null),
+        input.shouldReadAnalytics
+          ? input.peal.WorkspaceAnalytics.get(workspaceId, { headers: input.headers }).pipe(
+              orElseWarnWorkerFailure({
+                fallback: () => null,
+                message: "Failed to read WorkspaceAnalytics during domain paid retention",
+                operation: "read_workspace_analytics_for_paid_retention",
+                worker: "scheduled-job-prune",
+                workspaceId,
+              }),
+            )
+          : Effect.succeed(null),
       ],
       { concurrency: 2 },
     );
@@ -341,8 +376,7 @@ const pruneWorkspaceDomainPaidData = (input: {
     const isDisconnected = (adAccountId: string): boolean =>
       adsView?.accounts[adAccountId]?.status === "disconnected";
 
-    const tokenAccountIds = tokensResult.success.map((token) => token.accountRefId);
-    const activeTokenAccountIds = new Set(tokenAccountIds);
+    const activeTokenAccountIds = new Set(input.tokenAccountIds);
 
     // Step 1: Repair disconnected accounts whose OAuth token deletion failed earlier so
     // `pruneAnalyticsSnapshots` (which runs next) also drops their `paid_ad` rows in this run.
@@ -350,7 +384,7 @@ const pruneWorkspaceDomainPaidData = (input: {
       activeTokenAccountIds,
       isDisconnected,
       store: input.store,
-      tokenAccountIds,
+      tokenAccountIds: input.tokenAccountIds,
       workspaceId,
     });
 
@@ -364,6 +398,7 @@ const pruneWorkspaceDomainPaidData = (input: {
             maybeCampaignSnapshots: input.maybeCampaignSnapshots,
             paidCampaigns: analyticsView.paidCampaigns,
             peal: input.peal,
+            store: input.store,
             workspaceId,
           })
         : 0;
@@ -406,6 +441,7 @@ const pruneWorkspaceDomainPaidData = (input: {
  */
 export const pruneDomainPaidDataOnce = (
   nowMs: number,
+  discovered?: PostgresRetentionWorkspaces,
 ): Effect.Effect<DomainPaidRetentionSummary, never, OperationalStore> =>
   Effect.gen(function* () {
     const store = yield* OperationalStore;
@@ -420,10 +456,62 @@ export const pruneDomainPaidDataOnce = (
     const maybeAdAccounts = yield* Effect.serviceOption(AdAccount);
     const maybeSql = yield* Effect.serviceOption(SqlClient);
     const headers = yield* maybeAuth.value.internalSystemHeaders("domain-paid-retention");
-    const workspaceIds = yield* discoverRetentionWorkspaces(store, maybeSql);
+
+    let adsSet: ReadonlySet<string> | undefined;
+    let analyticsSet: ReadonlySet<string> | undefined;
+    let workspaceIds: readonly string[];
+
+    if (discovered !== undefined) {
+      adsSet = new Set(discovered.adsWorkspaces);
+      analyticsSet = new Set(discovered.analyticsWorkspaces);
+      workspaceIds = Array.from(new Set([...adsSet, ...analyticsSet])).toSorted();
+    } else if (Option.isSome(maybeSql)) {
+      const fromPostgres = yield* listPostgresRetentionWorkspaces(maybeSql.value).pipe(
+        orElseWarnWorkerFailure({
+          fallback: () => ({
+            adsWorkspaces: [] as readonly string[],
+            analyticsWorkspaces: [] as readonly string[],
+          }),
+          message: "Failed to list retention workspaces from Postgres for domain paid retention",
+          operation: "list_postgres_analytics_workspaces",
+          worker: "scheduled-job-prune",
+        }),
+      );
+      adsSet = new Set(fromPostgres.adsWorkspaces);
+      analyticsSet = new Set(fromPostgres.analyticsWorkspaces);
+      workspaceIds = Array.from(new Set([...adsSet, ...analyticsSet])).toSorted();
+    } else {
+      workspaceIds = yield* discoverRetentionWorkspaces(store, maybeSql);
+    }
 
     if (workspaceIds.length === 0) {
       return EMPTY_PAID_RETENTION_SUMMARY;
+    }
+
+    // Fail closed: abort the entire sweep if batched ad-token discovery fails so a transient DB
+    // error never mistakes active ad accounts for disconnected ones.
+    const adTokenRefsResult = yield* store.listAllAdTokenAccountRefs.pipe(Effect.result);
+    if (Result.isFailure(adTokenRefsResult)) {
+      const formatted = formatTaggedError(adTokenRefsResult.failure);
+      yield* warnWorkerFailure({
+        errorTag: formatted.errorTag,
+        message: "Failed to list workspace ad tokens during domain paid retention",
+        operation: "list_ad_tokens_for_domain_retention",
+        reason: formatted.reason,
+        worker: "scheduled-job-prune",
+      });
+
+      return EMPTY_PAID_RETENTION_SUMMARY;
+    }
+
+    const tokenAccountIdsByWorkspace = new Map<string, string[]>();
+    for (const ref of adTokenRefsResult.success) {
+      const existing = tokenAccountIdsByWorkspace.get(ref.workspaceId);
+      if (existing !== undefined) {
+        existing.push(ref.accountRefId);
+      } else {
+        tokenAccountIdsByWorkspace.set(ref.workspaceId, [ref.accountRefId]);
+      }
     }
 
     const utcDay = DateTime.formatIso(DateTime.makeUnsafe(nowMs)).slice(0, 10);
@@ -437,7 +525,10 @@ export const pruneDomainPaidDataOnce = (
           maybeCampaignSnapshots,
           peal: maybePeal.value,
           rawWorkspaceId,
+          shouldReadAds: adsSet === undefined || adsSet.has(rawWorkspaceId),
+          shouldReadAnalytics: analyticsSet === undefined || analyticsSet.has(rawWorkspaceId),
           store,
+          tokenAccountIds: tokenAccountIdsByWorkspace.get(rawWorkspaceId) ?? [],
           utcDay,
         }),
       { concurrency: 4 },
