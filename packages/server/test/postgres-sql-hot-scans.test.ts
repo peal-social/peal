@@ -7,7 +7,10 @@ import { SqlClient } from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import { OperationalStore, OperationalStorePostgres } from "../src/db/OperationalStore.ts";
 import { PgSafeInt } from "../src/db/PlatformStoreDdl.ts";
-import { listLostErasures } from "../src/runtime/DomainObjectOwnership.ts";
+import {
+  listLostErasures,
+  listLostErasuresStatement,
+} from "../src/runtime/DomainObjectOwnership.ts";
 import {
   PostgresDomainPlatformLayer,
   makePostgresSqlLayer,
@@ -435,32 +438,7 @@ describe.skipIf(postgresUrl.length === 0)(
               // Verify PostgreSQL uses indexes on both alchemy_domain_objects and peal_scheduled_jobs (no collation-induced Seq Scan).
               const explainRows = yield* sql`
                 EXPLAIN (ANALYZE, BUFFERS)
-                WITH erased_workspaces AS (
-                  SELECT substr(object, ${"Peal.WorkspaceAggregate/".length + 1}::int) COLLATE "default" AS workspace_id
-                  FROM alchemy_domain_objects
-                  WHERE object >= ${"Peal.WorkspaceAggregate/"}
-                    AND object < ${"Peal.WorkspaceAggregate0"}
-                    AND key = 'meta'
-                    AND (
-                      CASE WHEN value LIKE '%"_tag":"Erased"%' ESCAPE '\\' THEN
-                        regexp_replace(value, '\\\\(u[0-9a-fA-F]{4}|.)', '?', 'g')::jsonb #>> '{state,_tag}'::text[]
-                      END
-                    ) IS NOT DISTINCT FROM 'Erased'
-                )
-                SELECT erased.workspace_id
-                FROM erased_workspaces AS erased
-                WHERE (
-                  EXISTS (SELECT 1 FROM peal_workspace_memberships AS row WHERE row.workspace_id = erased.workspace_id)
-                  OR EXISTS (SELECT 1 FROM peal_oauth_tokens AS row WHERE row.workspace_id = erased.workspace_id)
-                  OR EXISTS (SELECT 1 FROM peal_api_keys AS row WHERE row.workspace_id = erased.workspace_id)
-                  OR EXISTS (SELECT 1 FROM peal_workspace_billing AS row WHERE row.workspace_id = erased.workspace_id)
-                )
-                AND NOT EXISTS (
-                  SELECT 1 FROM peal_scheduled_jobs AS job
-                  WHERE job.workspace_id = erased.workspace_id
-                    AND job.kind = 'erasure'
-                    AND job.status IN ('pending', 'running')
-                )
+                ${listLostErasuresStatement(sql)}
               `.pipe(Effect.flatMap(Schema.decodeUnknownEffect(PlanRowsSchema)));
 
               const planText = explainRows.map((row) => row["QUERY PLAN"]).join("\n");

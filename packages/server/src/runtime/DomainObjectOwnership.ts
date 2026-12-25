@@ -188,6 +188,47 @@ export const listMembersWithoutAccount = (
   );
 
 /**
+ * SQL statement backing {@link listLostErasures}, exported so PostgreSQL query-plan tests can
+ * `EXPLAIN` the exact production query without duplicating it.
+ */
+export const listLostErasuresStatement = (sql: SqlClient) => sql`
+  WITH erased_workspaces AS (
+    SELECT substr(object, ${WORKSPACE_OBJECT_PREFIX.length + 1}::int) COLLATE "default" AS workspace_id
+    FROM alchemy_domain_objects
+    WHERE object >= ${WORKSPACE_OBJECT_PREFIX}
+      AND object < ${WORKSPACE_OBJECT_PREFIX_END}
+      AND key = 'meta'
+      AND ${stateIs(sql, "Erased")}
+  )
+  SELECT erased.workspace_id
+  FROM erased_workspaces AS erased
+  WHERE (
+    EXISTS (
+      SELECT 1 FROM peal_workspace_memberships AS row
+      WHERE row.workspace_id = erased.workspace_id
+    )
+    OR EXISTS (
+      SELECT 1 FROM peal_oauth_tokens AS row
+      WHERE row.workspace_id = erased.workspace_id
+    )
+    OR EXISTS (
+      SELECT 1 FROM peal_api_keys AS row
+      WHERE row.workspace_id = erased.workspace_id
+    )
+    OR EXISTS (
+      SELECT 1 FROM peal_workspace_billing AS row
+      WHERE row.workspace_id = erased.workspace_id
+    )
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM peal_scheduled_jobs AS job
+    WHERE job.workspace_id = erased.workspace_id
+      AND job.kind = 'erasure'
+      AND job.status IN ('pending', 'running')
+  )
+`;
+
+/**
  * Lists erased workspaces that still hold data while no job is due to delete it. Earlier versions
  * left them when the server stopped in the middle of an erasure.
  */
@@ -197,42 +238,7 @@ export const listLostErasures = (
   SqlSchema.findAll({
     Request: Schema.Void,
     Result: WorkspaceRow,
-    execute: () => sql`
-      WITH erased_workspaces AS (
-        SELECT substr(object, ${WORKSPACE_OBJECT_PREFIX.length + 1}::int) COLLATE "default" AS workspace_id
-        FROM alchemy_domain_objects
-        WHERE object >= ${WORKSPACE_OBJECT_PREFIX}
-          AND object < ${WORKSPACE_OBJECT_PREFIX_END}
-          AND key = 'meta'
-          AND ${stateIs(sql, "Erased")}
-      )
-      SELECT erased.workspace_id
-      FROM erased_workspaces AS erased
-      WHERE (
-        EXISTS (
-          SELECT 1 FROM peal_workspace_memberships AS row
-          WHERE row.workspace_id = erased.workspace_id
-        )
-        OR EXISTS (
-          SELECT 1 FROM peal_oauth_tokens AS row
-          WHERE row.workspace_id = erased.workspace_id
-        )
-        OR EXISTS (
-          SELECT 1 FROM peal_api_keys AS row
-          WHERE row.workspace_id = erased.workspace_id
-        )
-        OR EXISTS (
-          SELECT 1 FROM peal_workspace_billing AS row
-          WHERE row.workspace_id = erased.workspace_id
-        )
-      )
-      AND NOT EXISTS (
-        SELECT 1 FROM peal_scheduled_jobs AS job
-        WHERE job.workspace_id = erased.workspace_id
-          AND job.kind = 'erasure'
-          AND job.status IN ('pending', 'running')
-      )
-    `,
+    execute: () => listLostErasuresStatement(sql),
   })(undefined).pipe(Effect.map((rows) => rows.map((row) => row.workspace_id)));
 
 const MEDIA_OBJECT_PREFIX = "Peal.MediaAssetAggregate/";
