@@ -47,6 +47,7 @@ import { resolveTargetAccountsForPlatform } from "../../state/TargetAccounts.ts"
 import type {
   SampleMediaAsset,
   SamplePost,
+  SampleTeamMember,
   SampleWorkspace,
   WorkspaceSnapshotQuery,
 } from "../../state/WorkspaceData.ts";
@@ -1821,6 +1822,43 @@ const applyLoadedPostsSection = (
   return next;
 };
 
+const mergeHydratedMember = (
+  incoming: SampleTeamMember,
+  existing: SampleTeamMember | undefined,
+  hasEnterpriseProfiles: boolean,
+): SampleTeamMember => {
+  if (existing === undefined) {
+    return incoming;
+  }
+
+  const hasProfile = incoming.email.length > 0;
+  const email = hasProfile ? incoming.email : existing.email;
+  const name =
+    incoming.name.length > 0 && incoming.name !== incoming.id ? incoming.name : existing.name;
+  const mfaEnabled =
+    hasEnterpriseProfiles && hasProfile
+      ? incoming.mfaEnabled
+      : existing.mfaEnabled || incoming.mfaEnabled;
+
+  return { ...incoming, email, mfaEnabled, name };
+};
+
+const mergeHydratedMembers = (
+  existing: SampleWorkspace | undefined,
+  incoming: readonly SampleTeamMember[],
+  hasEnterpriseProfiles: boolean,
+): SampleTeamMember[] => {
+  if (existing === undefined || existing.members.length === 0) {
+    return [...incoming];
+  }
+
+  const existingById = new Map(existing.members.map((member) => [member.id, member]));
+
+  return incoming.map((member) =>
+    mergeHydratedMember(member, existingById.get(member.id), hasEnterpriseProfiles),
+  );
+};
+
 const applyLoadedCoreSections = (
   base: SampleWorkspace,
   existing: SampleWorkspace | undefined,
@@ -1835,7 +1873,7 @@ const applyLoadedCoreSections = (
       ...next,
       invitations: incoming.invitations,
       logoInitials: incoming.logoInitials,
-      members: incoming.members,
+      members: mergeHydratedMembers(existing, incoming.members, loaded.has("enterprise")),
       name: incoming.name,
       slug: incoming.slug,
       timezone: incoming.timezone,

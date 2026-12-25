@@ -633,6 +633,7 @@ export const clearAllUserPersistence = (storage?: Storage): void => {
 const MEDIA_PERSIST_DEBOUNCE = Duration.millis(300);
 
 interface PendingMediaPersist {
+  readonly cancelState: { cancelled: boolean };
   readonly fiber: Fiber.Fiber<void>;
   readonly mediaAssets: readonly SampleMediaAsset[];
   readonly userId: string;
@@ -670,6 +671,7 @@ const drainPendingWorkspaceMedia = (
     const matchesUser = userId === undefined || entry.userId === userId;
     const matchesWs = workspaceId === undefined || entry.workspaceId === workspaceId;
     if (matchesUser && matchesWs) {
+      entry.cancelState.cancelled = true;
       pendingMediaPersists.delete(key);
       Effect.runFork(Fiber.interrupt(entry.fiber));
       onEntry?.(entry);
@@ -685,6 +687,84 @@ export const cancelPendingWorkspaceMediaLocalMeta = (
   drainPendingWorkspaceMedia(userId, workspaceId);
 };
 
+const writeSeparateMediaMeta = (
+  userId: string,
+  workspaceId: string,
+  mediaAssets: readonly SampleMediaAsset[],
+  target: Storage | undefined,
+): void => {
+  const encoded = Schema.encodeOption(WorkspaceMediaMetaJson)([...mediaAssets]);
+  if (Option.isSome(encoded)) {
+    safeSetItem(target, workspaceMediaMetaKey(userId, workspaceId), encoded.value);
+  }
+};
+
+const writeSeparatePostsMeta = (
+  userId: string,
+  workspaceId: string,
+  postMetaById: Readonly<Record<string, PostLocalMeta>>,
+  target: Storage | undefined,
+): void => {
+  const encoded = Schema.encodeOption(WorkspacePostsMetaJson)({ ...postMetaById });
+  if (Option.isSome(encoded)) {
+    safeSetItem(target, workspacePostsMetaKey(userId, workspaceId), encoded.value);
+  }
+};
+
+const migrateLegacyMetaToSeparateKeys = (
+  userId: string,
+  workspaceId: string,
+  target: Storage | undefined,
+): void => {
+  const legacy = readLegacyMetaEntry(userId, workspaceId, target);
+  if (legacy === null) {
+    return;
+  }
+
+  if (
+    legacy.mediaAssets !== undefined &&
+    readSeparateMediaMeta(userId, workspaceId, target) === null
+  ) {
+    writeSeparateMediaMeta(userId, workspaceId, legacy.mediaAssets, target);
+  }
+  if (
+    legacy.postMetaById !== undefined &&
+    readSeparatePostsMeta(userId, workspaceId, target) === null
+  ) {
+    writeSeparatePostsMeta(userId, workspaceId, legacy.postMetaById, target);
+  }
+};
+
+const scrubLegacyPostMeta = (
+  userId: string,
+  workspaceId: string,
+  target: Storage | undefined,
+): void => {
+  const legacy = readLegacyMetaEntry(userId, workspaceId, target);
+  if (legacy === null || legacy.postMetaById === undefined) {
+    return;
+  }
+
+  if (
+    legacy.mediaAssets !== undefined &&
+    readSeparateMediaMeta(userId, workspaceId, target) === null
+  ) {
+    writeSeparateMediaMeta(userId, workspaceId, legacy.mediaAssets, target);
+  }
+
+  const metaKey = workspaceMetaKey(userId, workspaceId);
+  if (legacy.logoColor === undefined) {
+    safeRemoveItem(target, metaKey);
+
+    return;
+  }
+
+  const encoded = Schema.encodeOption(WorkspaceLocalMetaJson)({ logoColor: legacy.logoColor });
+  if (Option.isSome(encoded)) {
+    safeSetItem(target, metaKey, encoded.value);
+  }
+};
+
 /** Persists only the workspace's logo color without rewriting media or post metadata. */
 export const saveWorkspaceLogoColorLocalMeta = (
   userId: string,
@@ -696,9 +776,11 @@ export const saveWorkspaceLogoColorLocalMeta = (
     return;
   }
 
+  const target = resolveLocalStorage(storage);
+  migrateLegacyMetaToSeparateKeys(userId, workspaceId, target);
   const encoded = Schema.encodeOption(WorkspaceLocalMetaJson)({ logoColor });
   if (Option.isSome(encoded)) {
-    safeSetItem(resolveLocalStorage(storage), workspaceMetaKey(userId, workspaceId), encoded.value);
+    safeSetItem(target, workspaceMetaKey(userId, workspaceId), encoded.value);
   }
 };
 
@@ -714,14 +796,7 @@ export const saveWorkspaceMediaLocalMeta = (
   }
 
   cancelPendingWorkspaceMediaLocalMeta(userId, workspaceId);
-  const encoded = Schema.encodeOption(WorkspaceMediaMetaJson)([...mediaAssets]);
-  if (Option.isSome(encoded)) {
-    safeSetItem(
-      resolveLocalStorage(storage),
-      workspaceMediaMetaKey(userId, workspaceId),
-      encoded.value,
-    );
-  }
+  writeSeparateMediaMeta(userId, workspaceId, mediaAssets, resolveLocalStorage(storage));
 };
 
 /** Flushes any debounced media metadata writes synchronously (e.g. on route change, save, or pagehide). */
@@ -748,15 +823,20 @@ export const scheduleWorkspaceMediaLocalMeta = (
   const key = pendingMediaKey(userId, workspaceId);
   const existing = pendingMediaPersists.get(key);
   if (existing !== undefined) {
+    existing.cancelState.cancelled = true;
     pendingMediaPersists.delete(key);
     Effect.runFork(Fiber.interrupt(existing.fiber));
   }
 
   const snapshot = [...mediaAssets];
+  const cancelState = { cancelled: false };
   const fiber = Effect.runFork(
     Effect.sleep(MEDIA_PERSIST_DEBOUNCE).pipe(
       Effect.andThen(
         Effect.sync(() => {
+          if (cancelState.cancelled || pendingMediaPersists.get(key)?.cancelState !== cancelState) {
+            return;
+          }
           pendingMediaPersists.delete(key);
           saveWorkspaceMediaLocalMeta(userId, workspaceId, snapshot);
         }),
@@ -765,6 +845,7 @@ export const scheduleWorkspaceMediaLocalMeta = (
   );
 
   pendingMediaPersists.set(key, {
+    cancelState,
     fiber,
     mediaAssets: snapshot,
     userId,
@@ -786,15 +867,13 @@ export const saveWorkspacePostsLocalMeta = (
   const target = resolveLocalStorage(storage);
   const key = workspacePostsMetaKey(userId, workspaceId);
   if (Object.keys(postMetaById).length === 0) {
+    scrubLegacyPostMeta(userId, workspaceId, target);
     safeRemoveItem(target, key);
 
     return;
   }
 
-  const encoded = Schema.encodeOption(WorkspacePostsMetaJson)({ ...postMetaById });
-  if (Option.isSome(encoded)) {
-    safeSetItem(target, key, encoded.value);
-  }
+  writeSeparatePostsMeta(userId, workspaceId, postMetaById, target);
 };
 
 /** Persists user+workspace-scoped client-retained metadata (never storing webhook signing secrets or share links; evicted on sign-out/erasure). */

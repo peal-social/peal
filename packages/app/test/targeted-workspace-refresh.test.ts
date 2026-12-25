@@ -16,12 +16,18 @@ import {
   SavePostCommand,
 } from "../src/app/AppCommands.ts";
 import { AppNavigation } from "../src/app/AppHelpers.ts";
+import { mergeHydratedWorkspace } from "../src/app/handlers/shared.ts";
 import {
+  cancelPendingWorkspaceMediaLocalMeta,
   clearWorkspacePersistence,
   flushPendingWorkspaceMediaLocalMeta,
   makeAppPersistenceLayer,
   readWorkspaceLocalMeta,
+  readWorkspacePostsLocalMeta,
   saveWorkspaceLocalMeta,
+  saveWorkspaceLogoColorLocalMeta,
+  saveWorkspacePostsLocalMeta,
+  scheduleWorkspaceMediaLocalMeta,
 } from "../src/persistence/AppPersistence.ts";
 import { AppRoute } from "../src/routes.ts";
 import type { SamplePost, SampleWorkspace } from "../src/state/WorkspaceData.ts";
@@ -622,6 +628,190 @@ describe("targeted workspace refresh and localStorage persistence", () => {
             assert.isNull(readWorkspaceLocalMeta(userId, ws.id, mem.storage));
           });
         });
+      }).pipe(Effect.scoped),
+  );
+
+  it("targeted members refresh preserves non-self member profiles while applying role and enterprise updates", () => {
+    const base = makeInitialWorkspaceSnapshot().workspaces[0];
+    assert.isDefined(base);
+    const existing: SampleWorkspace = {
+      ...base,
+      members: [
+        {
+          email: "maya@northstar.example",
+          id: "usr_maya",
+          mfaEnabled: true,
+          name: "Maya Chen",
+          role: "owner",
+        },
+        {
+          email: "sam@northstar.example",
+          id: "usr_sam",
+          mfaEnabled: true,
+          name: "Sam Rivera",
+          role: "editor",
+        },
+      ],
+    };
+
+    // Mirrors applyMembersViewData when "enterprise" is omitted from a targeted ["members"] refresh
+    const incomingMembersOnly: SampleWorkspace = {
+      ...makeEmptyWorkspaceRecord({
+        id: existing.id,
+        name: "Northstar Labs",
+        slug: existing.slug,
+      }),
+      members: [
+        {
+          email: "maya@northstar.example",
+          id: "usr_maya",
+          mfaEnabled: true,
+          name: "Maya Chen",
+          role: "owner",
+        },
+        {
+          email: "",
+          id: "usr_sam",
+          mfaEnabled: false,
+          name: "usr_sam",
+          role: "approver",
+        },
+      ],
+      timezone: "Europe/Paris",
+    };
+
+    const merged = mergeHydratedWorkspace("usr_maya", existing, incomingMembersOnly, ["members"]);
+    const sam = merged.members.find((m) => m.id === "usr_sam");
+    assert.strictEqual(merged.name, "Northstar Labs");
+    assert.strictEqual(merged.timezone, "Europe/Paris");
+    assert.strictEqual(sam?.name, "Sam Rivera");
+    assert.strictEqual(sam?.email, "sam@northstar.example");
+    assert.strictEqual(sam?.mfaEnabled, true);
+    assert.strictEqual(sam?.role, "approver");
+
+    // When "enterprise" IS loaded alongside "members", authoritative profile changes win
+    const incomingWithEnterprise: SampleWorkspace = {
+      ...incomingMembersOnly,
+      members: [
+        ...incomingMembersOnly.members.filter((m) => m.id !== "usr_sam"),
+        {
+          email: "sam.new@northstar.example",
+          id: "usr_sam",
+          mfaEnabled: false,
+          name: "Sam R.",
+          role: "approver",
+        },
+      ],
+    };
+    const refreshed = mergeHydratedWorkspace("usr_maya", merged, incomingWithEnterprise, [
+      "members",
+      "enterprise",
+    ]);
+    const refreshedSam = refreshed.members.find((m) => m.id === "usr_sam");
+    assert.strictEqual(refreshedSam?.name, "Sam R.");
+    assert.strictEqual(refreshedSam?.email, "sam.new@northstar.example");
+    assert.strictEqual(refreshedSam?.mfaEnabled, false);
+  });
+
+  it("legacy :meta migrates safely on logoColor save and never resurrects stale postMetaById on empty save", () => {
+    const mem = makeMemoryStorage();
+    const asset = makeInitialWorkspaceSnapshot().workspaces[0]?.mediaAssets[0];
+    assert.isDefined(asset);
+
+    // 1. Legacy :meta holding logoColor + mediaAssets + postMetaById survives saveWorkspaceLogoColorLocalMeta
+    const legacyKey1 = "peal:usr_leg1:ws_leg1:meta";
+    mem.store.set(
+      legacyKey1,
+      JSON.stringify({
+        logoColor: "#111111",
+        mediaAssets: [asset],
+        postMetaById: {
+          p_legacy: { firstComment: "Legacy comment", sortOrder: 7 },
+        },
+      }),
+    );
+
+    saveWorkspaceLogoColorLocalMeta("usr_leg1", "ws_leg1", "#222222", mem.storage);
+
+    const migrated = readWorkspaceLocalMeta("usr_leg1", "ws_leg1", mem.storage);
+    assert.strictEqual(migrated?.logoColor, "#222222");
+    assert.strictEqual(migrated?.mediaAssets?.length, 1);
+    assert.strictEqual(migrated?.mediaAssets?.[0]?.id, asset.id);
+    assert.strictEqual(migrated?.postMetaById?.["p_legacy"]?.firstComment, "Legacy comment");
+
+    // 2. Clearing sparse postMetaById scrubs legacy :meta.postMetaById so it never resurrects
+    const legacyKey2 = "peal:usr_leg2:ws_leg2:meta";
+    mem.store.set(
+      legacyKey2,
+      JSON.stringify({
+        logoColor: "#333333",
+        mediaAssets: [asset],
+        postMetaById: {
+          p_stale: { firstComment: "Should not resurrect" },
+        },
+      }),
+    );
+
+    saveWorkspacePostsLocalMeta("usr_leg2", "ws_leg2", {}, mem.storage);
+
+    assert.isUndefined(readWorkspacePostsLocalMeta("usr_leg2", "ws_leg2", mem.storage));
+    const afterEmpty = readWorkspaceLocalMeta("usr_leg2", "ws_leg2", mem.storage);
+    assert.strictEqual(afterEmpty?.logoColor, "#333333");
+    assert.strictEqual(afterEmpty?.mediaAssets?.[0]?.id, asset.id);
+    assert.isUndefined(afterEmpty?.postMetaById);
+  });
+
+  it.live(
+    "cancelled or replaced debounced media persist never writes stale data after sign-out or drain",
+    () =>
+      Effect.gen(function* () {
+        const mem = makeMemoryStorage();
+        const asset = makeInitialWorkspaceSnapshot().workspaces[0]?.mediaAssets[0];
+        assert.isDefined(asset);
+
+        const original = globalThis.localStorage;
+        yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            Object.defineProperty(globalThis, "localStorage", {
+              configurable: true,
+              value: mem.storage,
+              writable: true,
+            });
+          }),
+          () =>
+            Effect.sync(() => {
+              cancelPendingWorkspaceMediaLocalMeta();
+              Object.defineProperty(globalThis, "localStorage", {
+                configurable: true,
+                value: original,
+                writable: true,
+              });
+            }),
+        );
+
+        // Schedule a debounced write, then immediately clear (sign-out/erasure) and wait past 300ms
+        scheduleWorkspaceMediaLocalMeta("usr_cancel", "ws_cancel", [
+          { ...asset, altText: "Leaked after sign-out" },
+        ]);
+        clearWorkspacePersistence("usr_cancel", "ws_cancel", mem.storage);
+
+        // Schedule v1 then immediately replace with v2; wait past debounce so only v2 lands once
+        scheduleWorkspaceMediaLocalMeta("usr_replace", "ws_replace", [
+          { ...asset, altText: "Stale v1" },
+        ]);
+        scheduleWorkspaceMediaLocalMeta("usr_replace", "ws_replace", [
+          { ...asset, altText: "Fresh v2" },
+        ]);
+
+        yield* Effect.sleep("360 millis");
+
+        assert.isNull(readWorkspaceLocalMeta("usr_cancel", "ws_cancel", mem.storage));
+        const replaced = readWorkspaceLocalMeta("usr_replace", "ws_replace", mem.storage);
+        assert.strictEqual(replaced?.mediaAssets?.[0]?.altText, "Fresh v2");
+        assert.deepStrictEqual(
+          mem.setCalls.map((call) => call.key),
+          ["peal:usr_replace:ws_replace:media"],
+        );
       }).pipe(Effect.scoped),
   );
 });
