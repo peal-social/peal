@@ -317,6 +317,73 @@ describe("workspace manifest governance", () => {
       }
     }
   });
+
+  it("enforces French CPI Art. L131-3, moral rights, authority, and patent grant in contributor license docs and CI", () => {
+    const requiredClauses: readonly {
+      readonly label: string;
+      readonly pattern: RegExp;
+    }[] = [
+      {
+        label: "explicit opt-in checkbox",
+        pattern: /- \[ \] I confirm the contributor license grant below/u,
+      },
+      {
+        label: "copyright ownership retention",
+        pattern: /retain copyright ownership/iu,
+      },
+      { label: "French CPI Art. L131-3", pattern: /\bL131-3\b/u },
+      { label: "perpetual term", pattern: /\bperpetual\b/iu },
+      { label: "irrevocable grant", pattern: /\birrevocable\b/iu },
+      { label: "worldwide territory", pattern: /\bworldwide\b/iu },
+      { label: "non-exclusive grant", pattern: /\bnon-exclusive\b/iu },
+      { label: "royalty-free grant", pattern: /\broyalty-free\b/iu },
+      { label: "sublicensable grant", pattern: /\bsublicensable\b/iu },
+      { label: "AGPL-3.0-only scope", pattern: /\bAGPL-3\.0-only\b/u },
+      { label: "Apache-2.0 scope", pattern: /\bApache-2\.0\b/u },
+      { label: "patent license grant", pattern: /\bpatent license\b/iu },
+      {
+        label: "necessarily infringed patent claims",
+        pattern: /\bnecessarily infringed\b/iu,
+      },
+      { label: "Apache-2.0 §3 patent reference", pattern: /Apache-2\.0 §3/u },
+      { label: "AGPL-3.0 §11 patent reference", pattern: /AGPL-3\.0 §11/u },
+      { label: "French CPI Art. L121-7", pattern: /\bL121-7\b/u },
+      { label: "moral rights non-assertion", pattern: /\bmoral rights\b/iu },
+      { label: "French CPI Art. L113-9", pattern: /\bL113-9\b/u },
+    ];
+
+    for (const relPath of [
+      ".github/PULL_REQUEST_TEMPLATE.md",
+      ".github/CONTRIBUTING.md",
+    ]) {
+      const normalized = readFileSync(path.join(repoRoot, relPath), "utf-8")
+        .replaceAll(/\s+/gu, " ")
+        .trim();
+
+      for (const { label, pattern } of requiredClauses) {
+        expect(
+          pattern.test(normalized),
+          `${relPath} must include ${label}`
+        ).toBe(true);
+      }
+    }
+
+    const workflowPath = path.join(
+      repoRoot,
+      ".github/workflows/contributor-license.yml"
+    );
+
+    expect(existsSync(workflowPath)).toBe(true);
+
+    const workflow = readFileSync(workflowPath, "utf-8");
+
+    expect(workflow).toContain("pull_request:");
+    expect(workflow).toContain("I confirm the contributor license grant below");
+    expect(workflow).toContain("L131-3");
+    expect(workflow).toContain("L121-7");
+    expect(workflow).toContain("L113-9");
+    expect(workflow).toContain("patent license");
+  });
 });
 
 describe("workspace dependency graph boundaries", () => {

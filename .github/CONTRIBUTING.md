@@ -105,21 +105,46 @@ In a pull request body, the note comes last, after the
 Peal is open source under the [GNU AGPL v3](../LICENSE)
 (`AGPL-3.0-only`), with the integration packages under `Apache-2.0` (the
 README's [Licensing](../README.md#licensing) section has the table). Peal, the
-copyright holder named in the [`NOTICE`](../NOTICE), also sells the same code
-under commercial licences to those the AGPL does not suit.
+copyright holder named in the [`NOTICE`](../NOTICE), also offers the same code
+under commercial licences and hosted services.
 
-There is no contributor licence agreement to sign. Each pull request carries
-a short legal notice from the [template](PULL_REQUEST_TEMPLATE.md) instead:
+There is no separate contributor licence agreement to sign. Instead, the
+[pull request template](PULL_REQUEST_TEMPLATE.md) includes a short contributor
+license grant with an opt-in checkbox:
 
-> I retain all rights, title and interest in and to my contributions, and by
-> keeping this boilerplate intact I confirm that Peal can use, modify, copy,
-> and redistribute my contributions, under Peal's choice of terms. That
-> includes this repository's open source licences and the commercial
-> licences Peal sells.
+> - [ ] I confirm the contributor license grant below
+>
+> I retain copyright ownership of my contribution. By checking the box above, I
+> grant Peal (the copyright holder named in `NOTICE`) the rights below:
+>
+> 1. Copyright (French Intellectual Property Code, Art. L131-3): a perpetual
+>    (for the full statutory term of copyright, including renewals and
+>    extensions), irrevocable, worldwide, non-exclusive, royalty-free,
+>    sublicensable license to reproduce, copy, modify, adapt, translate,
+>    distribute, publicly display, publicly perform, communicate and make
+>    available to the public, and relicense my contribution for distribution
+>    under this repository's open-source licenses (`AGPL-3.0-only` and
+>    `Apache-2.0`) and under Peal's commercial licenses and hosted services.
+> 2. Patents (Apache-2.0 §3, AGPL-3.0 §11): a perpetual (for the full statutory
+>    term of any applicable patent), irrevocable, worldwide, non-exclusive,
+>    royalty-free, sublicensable patent license to make, have made, use, offer
+>    to sell, sell, import, and otherwise transfer my contribution, covering
+>    any patent claims I own or can license that are necessarily infringed by
+>    the contribution alone or in combination with this project.
+> 3. Moral rights (French Intellectual Property Code, Art. L121-7): to the
+>    fullest extent permitted by French law, including Article L121-7, I agree
+>    not to assert moral rights against the modification, adaptation, or
+>    integration of my contribution into Peal.
+> 4. Authority (French Intellectual Property Code, Art. L113-9): this
+>    contribution is my original work (or I am authorized to submit it for the
+>    rights holder), and I have the legal authority to grant these rights,
+>    including any employer clearance required by law (such as Article L113-9).
 
-Keep it in the description. You keep the copyright of what you wrote, and
-Peal gets the right to distribute it under those terms. A pull request
-without the notice is not merged.
+Check the box (`- [x]`) and keep the grant intact in the pull request
+description. You keep ownership of what you wrote; Peal gets the copyright and
+patent rights needed to ship it under both open-source and commercial terms.
+CI checks every pull request description (except automated dependency bots) and
+blocks merge if the confirmation is missing.
 
 ## Code of conduct
 

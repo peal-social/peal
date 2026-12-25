@@ -1,0 +1,146 @@
+name: Contributor License Check
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+concurrency:
+  group: contributor-license-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  DO_NOT_TRACK: "1"
+
+jobs:
+  contributor-license:
+    name: Verify Contributor License Notice
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    steps:
+      - name: Verify contributor license confirmation in PR description
+        shell: bash
+        run: |
+          node - <<'EOF'
+          const fs = require("node:fs");
+
+          const eventPath = process.env.GITHUB_EVENT_PATH;
+          if (!eventPath) {
+            console.error("::error::GITHUB_EVENT_PATH is not set.");
+            process.exit(1);
+          }
+
+          const event = JSON.parse(fs.readFileSync(eventPath, "utf8"));
+          const pr = event.pull_request;
+          if (!pr) {
+            console.log("Not a pull_request event; skipping.");
+            process.exit(0);
+          }
+
+          const userType = String(pr.user?.type ?? "");
+          const login = String(pr.user?.login ?? "").toLowerCase();
+          const botLogins = new Set([
+            "dependabot[bot]",
+            "renovate[bot]",
+            "github-actions[bot]",
+          ]);
+
+          if (userType === "Bot" || botLogins.has(login)) {
+            console.log(
+              `Skipping contributor license check for bot account: ${login || userType}`
+            );
+            process.exit(0);
+          }
+
+          const rawBody = typeof pr.body === "string" ? pr.body : "";
+          const normalized = rawBody.replace(/\s+/g, " ").trim();
+
+          if (!normalized) {
+            console.error(
+              "::error title=Missing contributor license grant::Pull request description is empty. Copy the Contributor License section from .github/PULL_REQUEST_TEMPLATE.md, check `- [x] I confirm the contributor license grant below`, and keep the grant intact. See .github/CONTRIBUTING.md#licence."
+            );
+            process.exit(1);
+          }
+
+          const hasUncheckedBox =
+            /^\s*(?:>\s*)?-\s*\[\s\]\s+I confirm the contributor license grant below\b/im.test(
+              rawBody
+            );
+          const hasCheckedBox =
+            /^\s*(?:>\s*)?-\s*\[[xX]\]\s+I confirm the contributor license grant below\b/im.test(
+              rawBody
+            );
+
+          const requiredClauses = [
+            {
+              label: "copyright ownership statement",
+              pattern: /\bretain copyright ownership\b/i,
+            },
+            { label: "French CPI Art. L131-3 reference", pattern: /\bL131-3\b/i },
+            { label: "perpetual term", pattern: /\bperpetual\b/i },
+            { label: "irrevocable grant", pattern: /\birrevocable\b/i },
+            { label: "worldwide territory", pattern: /\bworldwide\b/i },
+            { label: "royalty-free grant", pattern: /\broyalty-free\b/i },
+            { label: "sublicensable grant", pattern: /\bsublicensable\b/i },
+            { label: "AGPL-3.0-only scope", pattern: /\bAGPL-3\.0-only\b/i },
+            { label: "Apache-2.0 scope", pattern: /\bApache-2\.0\b/i },
+            { label: "patent license grant", pattern: /\bpatent license\b/i },
+            {
+              label: "necessarily infringed patent claims",
+              pattern: /\bnecessarily infringed\b/i,
+            },
+            {
+              label: "French CPI Art. L121-7 moral rights clause",
+              pattern: /\bL121-7\b/i,
+            },
+            {
+              label: "French CPI Art. L113-9 authority clause",
+              pattern: /\bL113-9\b/i,
+            },
+          ];
+
+          if (hasCheckedBox) {
+            const missing = requiredClauses
+              .filter(({ pattern }) => !pattern.test(normalized))
+              .map(({ label }) => label);
+
+            if (missing.length === 0) {
+              console.log(
+                "Contributor license grant confirmed (opt-in box checked and all clauses present)."
+              );
+              process.exit(0);
+            }
+
+            console.error(
+              `::error title=Incomplete contributor license grant::The confirmation box is checked, but required contributor license text was removed (${missing.join(", ")}). Restore the full Contributor License section from .github/PULL_REQUEST_TEMPLATE.md.`
+            );
+            process.exit(1);
+          }
+
+          if (hasUncheckedBox) {
+            console.error(
+              "::error title=Contributor license not confirmed::Check `- [x] I confirm the contributor license grant below` in the pull request description to confirm the contributor license grant. See .github/CONTRIBUTING.md#licence."
+            );
+            process.exit(1);
+          }
+
+          // Transition compatibility for already-open PRs created from the legacy template.
+          const legacyNotice =
+            "I retain all rights, title and interest in and to my contributions, and by keeping this boilerplate intact I confirm that Peal can use, modify, copy, and redistribute my contributions, under Peal's choice of terms. That includes this repository's open source licences and the commercial licences Peal sells.";
+
+          if (normalized.includes(legacyNotice)) {
+            console.log(
+              "::warning title=Legacy contributor license notice::This PR uses the legacy legal boilerplate. Please update the description to the new opt-in Contributor License section from .github/PULL_REQUEST_TEMPLATE.md."
+            );
+            process.exit(0);
+          }
+
+          console.error(
+            "::error title=Missing contributor license grant::Pull request description is missing the contributor license grant. Copy the Contributor License section from .github/PULL_REQUEST_TEMPLATE.md, check `- [x] I confirm the contributor license grant below`, and keep the grant intact. See .github/CONTRIBUTING.md#licence."
+          );
+          process.exit(1);
+          EOF
