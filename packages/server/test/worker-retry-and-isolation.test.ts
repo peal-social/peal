@@ -468,6 +468,9 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
             const fakeLayer = PublicHttpFake(
               (req) => {
                 const url = new URL(req.url);
+                if (req.method === "GET" && url.pathname.endsWith("/container_1")) {
+                  return { body: JSON.stringify({ status: "FINISHED" }), status: 200 };
+                }
                 if (req.method === "GET") {
                   return { body: "video-bytes", status: 200 };
                 }

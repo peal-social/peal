@@ -326,6 +326,13 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
               };
             }
 
+            if (
+              parsedUrl.hostname === "graph.threads.net" &&
+              parsedUrl.pathname.includes("/th_c_")
+            ) {
+              return { body: JSON.stringify({ status: "FINISHED" }), status: 200 };
+            }
+
             if (matchesRoute(parsedUrl, "graph.threads.net", "/th_post_7")) {
               return {
                 body: JSON.stringify({

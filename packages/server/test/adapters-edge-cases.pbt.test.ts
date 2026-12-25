@@ -495,6 +495,13 @@ describe("Wave 5 — Adapter & PostDispatchWorker bug regressions", () => {
             return { body: JSON.stringify({ id: "th_cont_1" }), status: 200 };
           }
 
+          if (matchesRoute(parsedUrl, "graph.threads.net", "/th_cont_1")) {
+            return {
+              body: JSON.stringify({ id: "th_cont_1", status: "FINISHED" }),
+              status: 200,
+            };
+          }
+
           if (
             isHostOrSubdomain(parsedUrl, "googleapis.com") &&
             parsedUrl.pathname.includes("videos") &&

@@ -287,9 +287,8 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
       });
     }
 
-    if (mediaType !== "TEXT") {
-      yield* pollContainer(containerId);
-    }
+    // Text takes Threads a moment too. Published any sooner, the post "does not exist".
+    yield* pollContainer(containerId);
 
     const published = yield* runDistilled(
       "threads",
@@ -333,7 +332,10 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
           text: reply.text,
           threads_user_id: threadsUserId,
         }),
-      ).pipe(Effect.result);
+      ).pipe(
+        Effect.tap(({ id }) => (id === undefined ? Effect.void : pollContainer(id))),
+        Effect.result,
+      );
 
       if (replyContainerExit._tag === "Failure") {
         warnings.push(
