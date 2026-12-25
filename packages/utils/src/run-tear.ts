@@ -549,8 +549,14 @@ export const selectTearModels = (options: {
 }): TearSelection => {
   const rootDir = options.rootDir ?? REPO_ROOT;
   const allModels = listTearModels(rootDir);
-  const baseRef = options.baseRef ?? resolveDefaultBaseRef(rootDir);
-  const rawFiles = options.files ?? collectChangedFiles(rootDir, baseRef);
+
+  const rawFiles =
+    options.files ??
+    collectChangedFiles(
+      rootDir,
+      options.baseRef ?? resolveDefaultBaseRef(rootDir)
+    );
+
   const changedSet = normalizeChangedFiles(rawFiles);
   const changedFiles = [...changedSet].toSorted();
 

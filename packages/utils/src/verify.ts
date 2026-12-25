@@ -485,7 +485,10 @@ const addTearSteps = (
   baseRef: string,
   options: VerifyPlanOptions
 ): void => {
-  if (hasAnyPackage(fullSweep, affectedSet, ["server", "domain"])) {
+  if (
+    hasAnyPackage(fullSweep, affectedSet, ["server", "domain"]) ||
+    uniqueFiles.includes("packages/utils/src/run-tear.ts")
+  ) {
     const tearCmd = fullSweep
       ? ["bun", "run", "test:tear"]
       : [
@@ -512,7 +515,11 @@ const addTearSteps = (
     fullSweep ||
     affectedSet.has("app") ||
     affectedSet.has("ui") ||
-    uniqueFiles.some((file) => BROWSER_TEAR_E2E_FILES.has(file));
+    uniqueFiles.some(
+      (file) =>
+        BROWSER_TEAR_E2E_FILES.has(file) ||
+        file.startsWith("packages/server/patches/")
+    );
 
   if (browserTouched) {
     addBrowserTearStep(steps, skippedReasons, options);

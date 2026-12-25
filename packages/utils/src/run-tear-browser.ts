@@ -51,6 +51,7 @@ const runParallelPrep = async (): Promise<boolean> => {
 
 const runBundleCheck = (): number => {
   const bundleTest = path.join(
+    REPO_ROOT,
     "packages",
     "e2e",
     "test",

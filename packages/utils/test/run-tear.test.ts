@@ -152,4 +152,48 @@ describe("scoped Tear model selector (packages/utils/src/run-tear.ts)", () => {
       ]);
     });
   });
+
+  it("fails closed to all models when a workspace package uses conditional exports", () => {
+    withTempRepo((rootDir) => {
+      mkdirSync(path.join(rootDir, "packages/shared/src"), { recursive: true });
+      mkdirSync(path.join(rootDir, "packages/server/src"), { recursive: true });
+      mkdirSync(path.join(rootDir, "packages/server/test"), {
+        recursive: true,
+      });
+
+      writeFileSync(
+        path.join(rootDir, "packages/shared/package.json"),
+        JSON.stringify({
+          exports: { ".": { import: "./src/index.ts" } },
+          name: "@peal/shared",
+        })
+      );
+      writeFileSync(
+        path.join(rootDir, "packages/server/package.json"),
+        JSON.stringify({
+          exports: { ".": "./src/index.ts" },
+          name: "@peal/server",
+        })
+      );
+      writeFileSync(
+        path.join(rootDir, "packages/server/test/ModelA.tear.ts"),
+        `export const a = 1;\n`
+      );
+      writeFileSync(
+        path.join(rootDir, "packages/server/test/ModelB.tear.ts"),
+        `export const b = 2;\n`
+      );
+
+      const selection = selectTearModels({
+        files: ["packages/server/src/unrelated.ts"],
+        rootDir,
+      });
+
+      expect(selection.fallbackReason).toBeDefined();
+      expect(selection.affectedModels).toStrictEqual([
+        "packages/server/test/ModelA.tear.ts",
+        "packages/server/test/ModelB.tear.ts",
+      ]);
+    });
+  });
 });
