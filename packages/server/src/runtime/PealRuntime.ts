@@ -318,10 +318,6 @@ export interface ReadinessCheckInput {
 
 export const DEFAULT_READINESS_TIMEOUT = Duration.seconds(3);
 
-const DatabasePingRowSchema = Schema.Struct({
-  ok: Schema.Union([Schema.Finite, Schema.String]),
-});
-
 const SchemaRelationRowSchema = Schema.Struct({
   name: Schema.String,
 });
@@ -374,19 +370,6 @@ const probePostgresReadiness = (
   timeout: Duration.Input,
 ): Effect.Effect<ReadinessChecks> =>
   Effect.gen(function* () {
-    const pingQuery = SqlSchema.findOneOption({
-      Request: Schema.Void,
-      Result: DatabasePingRowSchema,
-      execute: () => sql`SELECT 1 AS ok`,
-    });
-
-    const ping = yield* pingQuery(undefined);
-    if (Option.isNone(ping) || Number(ping.value.ok) !== 1) {
-      yield* warnNotReady("SELECT 1 did not return 1");
-
-      return databaseErrorChecks;
-    }
-
     const relationsQuery = SqlSchema.findAll({
       Request: Schema.Void,
       Result: SchemaRelationRowSchema,
@@ -440,9 +423,10 @@ const probePostgresReadiness = (
   );
 
 /**
- * Live readiness probe verifying PostgreSQL connectivity (`SELECT 1`) and side-effect-free
- * presence of operational, auth, and domain schemas (or immediate readiness in in-memory mode).
- * Never leaks raw SQL errors, credentials, or stack traces in its response payload.
+ * Live readiness probe verifying PostgreSQL connectivity and side-effect-free presence of
+ * operational, auth, and domain schemas in a single `pg_catalog.pg_class` query (or immediate
+ * readiness in in-memory mode). Never leaks raw SQL errors, credentials, or stack traces in its
+ * response payload.
  */
 export const handleReadinessCheck = (input: ReadinessCheckInput): Effect.Effect<ReadinessStatus> =>
   Effect.gen(function* () {
