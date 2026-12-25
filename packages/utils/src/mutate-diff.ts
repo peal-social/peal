@@ -7,6 +7,7 @@
 //
 // CI spreads the mutants over several machines: `--plan` prints one shard per few mutants, each
 // machine runs `--shard <i>/<n> --report <file>`, and `--summarize <dir>` scores all of them at once.
+import { createHash } from "node:crypto";
 import {
   existsSync,
   mkdtempSync,
@@ -20,6 +21,7 @@ import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { Glob } from "bun";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { parseSync, Visitor } from "oxc-parser";
 
@@ -30,6 +32,11 @@ import {
   readStringFlag,
 } from "./lib/cli.ts";
 import { normalizeRepoPath, runGit } from "./lib/git.ts";
+import type { ImportGraph } from "./lib/import-graph.ts";
+import {
+  buildPackageImportGraph,
+  findDependentTests,
+} from "./lib/import-graph.ts";
 import { REPO_ROOT } from "./lib/repo.ts";
 import { resolveDefaultBaseRef } from "./verify.ts";
 
@@ -120,6 +127,17 @@ const BASELINE_TIMEOUT_FACTOR = 2.5;
 
 /** A quick suite still needs time to start on a busy machine. */
 const MIN_TIMEOUT_MS = 25_000;
+const MIN_FAST_TIMEOUT_MS = 15_000;
+
+/** Local mutant result cache stored under `.git/` (never used in CI or sharded runs). */
+const MUTANT_CACHE_FILENAME = "peal-mutate-cache.json";
+const MAX_MUTANT_CACHE_ENTRIES = 512;
+
+/**
+ * Cap Phase 1 fast-kill tests so shared modules (e.g. `DomainSync`, `PostDispatchWorker`)
+ * don't pull 35-128 tests into Phase 1. Phase 2 always falls back to the full package suite.
+ */
+const MAX_FAST_TEST_FILES = 6;
 
 /** As many as run at once on one CI machine, so a shard takes about as long as its slowest mutant. */
 const MUTANTS_PER_SHARD = 4;
@@ -618,9 +636,55 @@ export interface PackageTestPlan {
   readonly packageDir: string;
 }
 
+const matchesSourceStem = (
+  sourceStem: string,
+  repoTestPath: string
+): boolean => {
+  if (sourceStem.length < 4) {
+    return false;
+  }
+
+  const testStem = normalizeStem(
+    path.basename(path.basename(repoTestPath), ".ts")
+  );
+
+  return testStem.includes(sourceStem) || sourceStem.includes(testStem);
+};
+
+const findFallbackFastTests = (input: {
+  readonly allTestFiles: readonly string[];
+  readonly rootDir: string;
+  readonly sourceBase: string;
+  readonly sourceStem: string;
+}): readonly string[] => {
+  const matches: string[] = [];
+
+  for (const repoTestPath of input.allTestFiles) {
+    if (matchesSourceStem(input.sourceStem, repoTestPath)) {
+      matches.push(path.join(input.rootDir, repoTestPath));
+      continue;
+    }
+
+    const content = readFileSync(
+      path.join(input.rootDir, repoTestPath),
+      "utf-8"
+    );
+
+    if (
+      content.includes(`/${input.sourceBase}.ts`) ||
+      content.includes(`/${input.sourceBase}"`)
+    ) {
+      matches.push(path.join(input.rootDir, repoTestPath));
+    }
+  }
+
+  return matches.slice(0, MAX_FAST_TEST_FILES);
+};
+
 export const resolveTestPlanForFile = (
   rootDir: string,
-  file: string
+  file: string,
+  graphCache?: Map<string, ImportGraph>
 ): PackageTestPlan | undefined => {
   const normalized = normalizeRepoPath(file);
   const [firstSegment, pkgName] = normalized.split("/");
@@ -629,8 +693,7 @@ export const resolveTestPlanForFile = (
     return undefined;
   }
 
-  const pkgRoot = path.join(rootDir, "packages", pkgName);
-  const testDir = path.join(pkgRoot, "test");
+  const testDir = path.join(rootDir, "packages", pkgName, "test");
 
   if (!existsSync(testDir)) {
     return undefined;
@@ -654,40 +717,53 @@ export const resolveTestPlanForFile = (
     testDir,
   ];
 
+  const cacheKey = `${rootDir}|${pkgName}`;
+  let graph = graphCache?.get(cacheKey);
+
+  if (graph === undefined) {
+    graph = buildPackageImportGraph(rootDir, pkgName);
+    graphCache?.set(cacheKey, graph);
+  }
+
+  const allTestFiles = graph.testFiles;
   const sourceBase = path.basename(normalized, ".ts");
   const sourceStem = normalizeStem(sourceBase);
+  const dependent = findDependentTests(graph, [normalized]);
+  const hop1Tests = dependent.exactTests.filter((entry) => entry.hops === 1);
+  const candidatePool = hop1Tests.length > 0 ? hop1Tests : dependent.exactTests;
 
-  const testFiles = readdirSync(testDir)
-    .filter((entry) => entry.endsWith(".test.ts"))
-    .toSorted();
+  // `findDependentTests` already orders by `(hops, size, file)`, so stem matches lead.
+  const stemMatches = candidatePool.filter((entry) =>
+    matchesSourceStem(sourceStem, entry.file)
+  );
 
-  const matched = testFiles.filter((entry) => {
-    const testStem = normalizeStem(path.basename(entry, ".ts"));
+  const nonStemMatches = candidatePool.filter(
+    (entry) => !matchesSourceStem(sourceStem, entry.file)
+  );
 
-    if (
-      sourceStem.length >= 4 &&
-      (testStem.includes(sourceStem) || sourceStem.includes(testStem))
-    ) {
-      return true;
-    }
+  const prioritized = [...stemMatches, ...nonStemMatches]
+    .slice(0, MAX_FAST_TEST_FILES)
+    .map((entry) => path.join(rootDir, entry.file));
 
-    const content = readFileSync(path.join(testDir, entry), "utf-8");
-
-    return (
-      content.includes(`/${sourceBase}.ts`) ||
-      content.includes(`/${sourceBase}"`)
-    );
-  });
+  const orderedMatches =
+    prioritized.length > 0
+      ? prioritized
+      : findFallbackFastTests({
+          allTestFiles,
+          rootDir,
+          sourceBase,
+          sourceStem,
+        });
 
   const fastCmd =
-    matched.length > 0 && matched.length < testFiles.length
+    orderedMatches.length > 0 && orderedMatches.length < allTestFiles.length
       ? [
           "bun",
           "test",
           "--bail=1",
           ...preloadArgs,
           ...mutantPreloadArgs,
-          ...matched.map((entry) => path.join(testDir, entry)),
+          ...orderedMatches,
         ]
       : undefined;
 
@@ -771,24 +847,180 @@ export const summarizeMutations = (
   };
 };
 
+type TestRunStatus = "failed" | "passed" | "timeout";
+
+type TestCommandRunner = (
+  rootDir: string,
+  cmd: readonly string[],
+  timeoutMs: Promise<number>,
+  extraEnv?: Readonly<Record<string, string>>
+) => Promise<TestRunStatus>;
+
+const MutantCacheEntrySchema = Schema.Struct({
+  phase: Schema.Literals([1, 2]),
+  status: Schema.Literals(["killed", "survived"]),
+});
+
+const MutantCacheSchema = Schema.Struct({
+  entries: Schema.Record(Schema.String, MutantCacheEntrySchema),
+  order: Schema.Array(Schema.String),
+});
+
+type MutantCacheData = typeof MutantCacheSchema.Type;
+
+type MutantCacheEntry = typeof MutantCacheEntrySchema.Type;
+
+const decodeMutantCache = Schema.decodeUnknownOption(
+  Schema.fromJsonString(MutantCacheSchema)
+);
+
+const encodeMutantCache = Schema.encodeSync(
+  Schema.fromJsonString(MutantCacheSchema)
+);
+
+const SKIP_PACKAGE_DIRS: ReadonlySet<string> = new Set([
+  ".astro",
+  ".cache",
+  ".git",
+  ".vite",
+  "dist",
+  "node_modules",
+  "out",
+]);
+
+const collectPackageFiles = (dir: string, out: string[]): void => {
+  if (!existsSync(dir)) {
+    return;
+  }
+
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (SKIP_PACKAGE_DIRS.has(entry.name)) {
+      continue;
+    }
+
+    const fullPath = path.join(dir, entry.name);
+
+    if (entry.isDirectory()) {
+      collectPackageFiles(fullPath, out);
+    } else if (entry.isFile()) {
+      out.push(fullPath);
+    }
+  }
+};
+
+/** Hashes every file under `packages/<packageDir>/{src,test}` so any edit invalidates cached mutant results. */
+export const computePackageContentHash = (
+  rootDir: string,
+  packageDir: string
+): string => {
+  const files: string[] = [];
+  const pkgRoot = path.join(rootDir, "packages", packageDir);
+  collectPackageFiles(path.join(pkgRoot, "src"), files);
+  collectPackageFiles(path.join(pkgRoot, "test"), files);
+  files.sort((a, b) => a.localeCompare(b));
+
+  const hash = createHash("sha256");
+
+  for (const filePath of files) {
+    hash.update(normalizeRepoPath(path.relative(rootDir, filePath)));
+    hash.update("\0");
+    hash.update(readFileSync(filePath));
+    hash.update("\0");
+  }
+
+  return hash.digest("hex");
+};
+
+export const computeMutantCacheKey = (input: {
+  readonly bunVersion: string;
+  readonly mutant: GeneratedMutant;
+  readonly mutatedSource: string;
+  readonly packageHash: string;
+}): string => {
+  const hash = createHash("sha256");
+  hash.update(`${input.bunVersion}\0`);
+  hash.update(`${input.packageHash}\0`);
+  hash.update(`${input.mutant.file}\0`);
+  hash.update(`${input.mutant.id}\0`);
+  hash.update(`${input.mutant.replacement}\0`);
+  hash.update(input.mutatedSource);
+
+  return hash.digest("hex");
+};
+
+const resolveMutantCachePath = (rootDir: string): string | undefined => {
+  const result = runGit(rootDir, [
+    "rev-parse",
+    "--git-path",
+    MUTANT_CACHE_FILENAME,
+  ]);
+
+  if (result.exitCode !== 0 || result.stdout.length === 0) {
+    return undefined;
+  }
+
+  return path.isAbsolute(result.stdout)
+    ? result.stdout
+    : path.resolve(rootDir, result.stdout);
+};
+
+export const readMutantCache = (
+  cachePath: string | undefined
+): MutantCacheData => {
+  if (cachePath === undefined || !existsSync(cachePath)) {
+    return { entries: {}, order: [] };
+  }
+
+  const parsed = decodeMutantCache(readFileSync(cachePath, "utf-8"));
+
+  return Option.isSome(parsed) ? parsed.value : { entries: {}, order: [] };
+};
+
+export const writeMutantCache = (
+  cachePath: string | undefined,
+  cache: MutantCacheData
+): void => {
+  if (cachePath === undefined) {
+    return;
+  }
+
+  const trimmedOrder = cache.order.slice(-MAX_MUTANT_CACHE_ENTRIES);
+  const keepSet = new Set(trimmedOrder);
+  const nextEntries: Record<string, MutantCacheEntry> = {};
+
+  for (const [key, entry] of Object.entries(cache.entries)) {
+    if (keepSet.has(key)) {
+      nextEntries[key] = entry;
+    }
+  }
+
+  writeFileSync(
+    cachePath,
+    encodeMutantCache({ entries: nextEntries, order: trimmedOrder }),
+    "utf-8"
+  );
+};
+
 const evaluateSingleMutant = async (input: {
+  readonly getFastTimeout: () => Promise<number>;
+  readonly getFullTimeout: () => Promise<number>;
   readonly index: number;
   readonly mutant: GeneratedMutant;
+  readonly mutated: string;
   readonly plan: PackageTestPlan;
   readonly rootDir: string;
+  readonly runCmd: TestCommandRunner;
   readonly tempDir: string;
-  readonly timeoutMs: Promise<number>;
 }): Promise<MutantOutcome> => {
   const startedAt = performance.now();
   const fullPath = path.join(input.rootDir, input.mutant.file);
-  const mutated = applyMutant(readFileSync(fullPath, "utf-8"), input.mutant);
 
   const contentFile = path.join(
     input.tempDir,
     `mutant-${String(input.index)}.ts`
   );
 
-  writeFileSync(contentFile, mutated, "utf-8");
+  writeFileSync(contentFile, input.mutated, "utf-8");
 
   const env = {
     PEAL_MUTANT_CONTENT_FILE: contentFile,
@@ -799,10 +1031,10 @@ const evaluateSingleMutant = async (input: {
   let phase: 1 | 2 = 2;
 
   if (input.plan.fastCmd !== undefined) {
-    const fastResult = await runTestCommand(
+    const fastResult = await input.runCmd(
       input.rootDir,
       input.plan.fastCmd,
-      input.timeoutMs,
+      input.getFastTimeout(),
       env
     );
 
@@ -813,10 +1045,10 @@ const evaluateSingleMutant = async (input: {
   }
 
   if (status === "survived") {
-    const fullResult = await runTestCommand(
+    const fullResult = await input.runCmd(
       input.rootDir,
       input.plan.fullCmd,
-      input.timeoutMs,
+      input.getFullTimeout(),
       env
     );
 
@@ -834,72 +1066,207 @@ const evaluateSingleMutant = async (input: {
   };
 };
 
-/** Runs a package's own tests, and gives the time each of its mutants gets. */
+/** Runs an unmodified test command and returns the timeout budget for mutant runs. */
 const measureTimeout = async (
   rootDir: string,
-  plan: PackageTestPlan
+  cmd: readonly string[],
+  label: string,
+  minTimeoutMs: number,
+  runCmd: TestCommandRunner
 ): Promise<number> => {
   const startedAt = performance.now();
 
-  const baseline = await runTestCommand(
+  const baseline = await runCmd(
     rootDir,
-    plan.fullCmd,
+    cmd,
     Promise.resolve(BASELINE_TIMEOUT_MS)
   );
 
   if (baseline !== "passed") {
     throw new Error(
-      `Baseline tests for packages/${plan.packageDir} failed without a mutant; fix failing tests first.`
+      `Baseline tests for ${label} failed without a mutant; fix failing tests first.`
     );
   }
 
   return Math.max(
-    MIN_TIMEOUT_MS,
+    minTimeoutMs,
     (performance.now() - startedAt) * BASELINE_TIMEOUT_FACTOR
   );
 };
 
-/**
- * Tries every mutant. The unchanged tests of each package run next to its mutants, and nothing
- * counts when they fail.
- */
-const runMutants = async (input: {
+export interface RunMutantsInput {
+  readonly cachePath?: string | undefined;
   readonly concurrency: number;
   readonly mutants: readonly GeneratedMutant[];
   readonly rootDir: string;
+  readonly runCmd?: TestCommandRunner;
   /** The time each mutant gets, when it isn't measured. */
   readonly timeoutMs: number | undefined;
-}): Promise<readonly MutantOutcome[]> => {
-  const { concurrency, mutants, rootDir, timeoutMs } = input;
-  const baselines = new Map<string, Promise<number>>();
+}
+
+/**
+ * Tries every mutant with lazy two-tier baselines: fast targeted tests measure
+ * only their own baseline, and the full package baseline starts only if a mutant
+ * has no fast test match or survives Phase 1.
+ */
+export const runMutants = async (
+  input: RunMutantsInput
+): Promise<readonly MutantOutcome[]> => {
+  const { cachePath, concurrency, mutants, rootDir, timeoutMs } = input;
+  const runCmd = input.runCmd ?? runTestCommand;
+  const fastBaselines = new Map<string, Promise<number>>();
+  const fullBaselines = new Map<string, Promise<number>>();
+  const graphCache = new Map<string, ImportGraph>();
+  const packageHashes = new Map<string, string>();
+  const cache = readMutantCache(cachePath);
+
+  const mutableEntries = new Map<string, MutantCacheEntry>(
+    Object.entries(cache.entries)
+  );
+
+  const nextOrder = [...cache.order];
+  let cacheDirty = false;
   const tempDir = mkdtempSync(path.join(os.tmpdir(), "peal-mutate-"));
+
+  const getPackageHash = (pkgDir: string): string => {
+    const existing = packageHashes.get(pkgDir);
+
+    if (existing !== undefined) {
+      return existing;
+    }
+
+    const computed = computePackageContentHash(rootDir, pkgDir);
+    packageHashes.set(pkgDir, computed);
+
+    return computed;
+  };
 
   try {
     const outcomes = runBounded(mutants, concurrency, async (mutant, index) => {
-      const plan = resolveTestPlanForFile(rootDir, mutant.file);
+      const plan = resolveTestPlanForFile(rootDir, mutant.file, graphCache);
 
       if (plan === undefined) {
         throw new Error(`No tests found for ${mutant.file}`);
       }
 
-      const baseline =
-        baselines.get(plan.packageDir) ?? measureTimeout(rootDir, plan);
+      const fullPath = path.join(rootDir, mutant.file);
+      const mutated = applyMutant(readFileSync(fullPath, "utf-8"), mutant);
 
-      baselines.set(plan.packageDir, baseline);
+      const cacheKey =
+        cachePath === undefined
+          ? undefined
+          : computeMutantCacheKey({
+              bunVersion: Bun.version,
+              mutant,
+              mutatedSource: mutated,
+              packageHash: getPackageHash(plan.packageDir),
+            });
 
-      return await evaluateSingleMutant({
+      if (cacheKey !== undefined) {
+        const hit = mutableEntries.get(cacheKey);
+
+        if (hit !== undefined) {
+          return {
+            durationMs: 0,
+            mutant,
+            phase: hit.phase,
+            status: hit.status,
+          };
+        }
+      }
+
+      const getFastTimeout = async (): Promise<number> => {
+        if (timeoutMs !== undefined) {
+          return timeoutMs;
+        }
+
+        const fastCmd = plan.fastCmd ?? plan.fullCmd;
+        const key = fastCmd.join("\0");
+        const existing = fastBaselines.get(key);
+
+        if (existing !== undefined) {
+          return await existing;
+        }
+
+        const started = measureTimeout(
+          rootDir,
+          fastCmd,
+          `packages/${plan.packageDir} (fast targeted)`,
+          MIN_FAST_TIMEOUT_MS,
+          runCmd
+        );
+
+        fastBaselines.set(key, started);
+
+        return await started;
+      };
+
+      const getFullTimeout = async (): Promise<number> => {
+        if (timeoutMs !== undefined) {
+          return timeoutMs;
+        }
+
+        const existing = fullBaselines.get(plan.packageDir);
+
+        if (existing !== undefined) {
+          return await existing;
+        }
+
+        const started = measureTimeout(
+          rootDir,
+          plan.fullCmd,
+          `packages/${plan.packageDir}`,
+          MIN_TIMEOUT_MS,
+          runCmd
+        );
+
+        fullBaselines.set(plan.packageDir, started);
+
+        return await started;
+      };
+
+      const outcome = await evaluateSingleMutant({
+        getFastTimeout,
+        getFullTimeout,
         index,
         mutant,
+        mutated,
         plan,
         rootDir,
+        runCmd,
         tempDir,
-        timeoutMs:
-          timeoutMs === undefined ? baseline : Promise.resolve(timeoutMs),
       });
+
+      if (
+        cacheKey !== undefined &&
+        (outcome.status === "killed" || outcome.status === "survived")
+      ) {
+        mutableEntries.set(cacheKey, {
+          phase: outcome.phase,
+          status: outcome.status,
+        });
+        const existingIdx = nextOrder.indexOf(cacheKey);
+
+        if (existingIdx !== -1) {
+          nextOrder.splice(existingIdx, 1);
+        }
+
+        nextOrder.push(cacheKey);
+        cacheDirty = true;
+      }
+
+      return outcome;
     });
 
     const settled = await outcomes;
-    await Promise.all(baselines.values());
+    await Promise.all([...fastBaselines.values(), ...fullBaselines.values()]);
+
+    if (cacheDirty) {
+      writeMutantCache(cachePath, {
+        entries: Object.fromEntries(mutableEntries),
+        order: nextOrder,
+      });
+    }
 
     return settled;
   } finally {
@@ -1201,11 +1568,21 @@ const readShardReports = (reportsDir: string): readonly ShardReport[] =>
 const collectOutcomes = async (input: {
   readonly concurrency: number;
   readonly mutants: readonly GeneratedMutant[];
+  readonly noCache: boolean;
+  readonly reportPath: string | undefined;
   readonly reportsDir: string | undefined;
   readonly shardArg: string | undefined;
   readonly timeoutArg: string | undefined;
 }): Promise<readonly MutantOutcome[]> => {
-  const { concurrency, mutants, reportsDir, shardArg, timeoutArg } = input;
+  const {
+    concurrency,
+    mutants,
+    noCache,
+    reportPath,
+    reportsDir,
+    shardArg,
+    timeoutArg,
+  } = input;
 
   if (reportsDir !== undefined) {
     return mergeShardReports(
@@ -1214,7 +1591,14 @@ const collectOutcomes = async (input: {
     );
   }
 
+  const bypassCache =
+    noCache ||
+    process.env["CI"] !== undefined ||
+    shardArg !== undefined ||
+    reportPath !== undefined;
+
   return await runMutants({
+    cachePath: bypassCache ? undefined : resolveMutantCachePath(REPO_ROOT),
     concurrency,
     mutants:
       shardArg === undefined
@@ -1239,6 +1623,7 @@ const main = async (): Promise<void> => {
     json: { default: false, type: "boolean" },
     "max-mutants": { type: "string" },
     "min-score": { type: "string" },
+    "no-cache": { default: false, type: "boolean" },
     plan: { default: false, type: "boolean" },
     report: { type: "string" },
     shard: { type: "string" },
@@ -1250,6 +1635,7 @@ const main = async (): Promise<void> => {
   const dryRun = readBooleanFlag(flags, "dry-run");
   const failOnSurvived = readBooleanFlag(flags, "fail-on-survived");
   const jsonOutput = readBooleanFlag(flags, "json");
+  const noCache = readBooleanFlag(flags, "no-cache");
 
   const baseRef =
     readStringFlag(flags, "base") ?? resolveDefaultBaseRef(REPO_ROOT);
@@ -1261,7 +1647,7 @@ const main = async (): Promise<void> => {
     Math.trunc(
       parseNumericFlag(
         readStringFlag(flags, "concurrency"),
-        Math.min(4, os.availableParallelism()),
+        Math.min(6, os.availableParallelism()),
         "--concurrency"
       )
     )
@@ -1325,6 +1711,8 @@ const main = async (): Promise<void> => {
   const outcomes = await collectOutcomes({
     concurrency,
     mutants: allMutants,
+    noCache,
+    reportPath,
     reportsDir: readStringFlag(flags, "summarize"),
     shardArg,
     timeoutArg: readStringFlag(flags, "timeout-ms"),

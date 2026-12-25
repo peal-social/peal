@@ -1,9 +1,14 @@
 import { describe, expect, it } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 import { REPO_ROOT } from "../src/lib/repo.ts";
 import type { MutantOutcome, MutantStatus } from "../src/mutate-diff.ts";
 import {
   applyMutant,
+  computeMutantCacheKey,
+  computePackageContentHash,
   generateMutantsForFile,
   isEligibleMutationFile,
   mergeShardReports,
@@ -11,8 +16,11 @@ import {
   parseShard,
   parseUnifiedDiffLines,
   planShards,
+  readMutantCache,
   resolveTestPlanForFile,
+  runMutants,
   summarizeMutations,
+  writeMutantCache,
 } from "../src/mutate-diff.ts";
 
 const outcome = (status: MutantStatus): MutantOutcome => ({
@@ -260,5 +268,117 @@ describe("diff-scoped AST mutation gate (packages/utils/src/mutate-diff.ts)", ()
         shards
       )
     ).toThrow("same list of mutants");
+  });
+
+  it("skips the full package baseline when Phase 1 kills every mutant and caches decided results", async () => {
+    const rootDir = mkdtempSync(path.join(os.tmpdir(), "peal-mutate-test-"));
+
+    try {
+      mkdirSync(path.join(rootDir, "packages/demo/src"), { recursive: true });
+      mkdirSync(path.join(rootDir, "packages/demo/test"), { recursive: true });
+
+      const srcFile = path.join(rootDir, "packages/demo/src/guard.ts");
+
+      writeFileSync(
+        srcFile,
+        "export const isAllowed = (ok: boolean): boolean => (ok === true ? true : false);\n",
+        "utf-8"
+      );
+      writeFileSync(
+        path.join(rootDir, "packages/demo/test/guard.test.ts"),
+        'import { isAllowed } from "../src/guard.ts"; export const check = isAllowed(true);\n',
+        "utf-8"
+      );
+      writeFileSync(
+        path.join(rootDir, "packages/demo/test/other.test.ts"),
+        "export const other = true;\n",
+        "utf-8"
+      );
+
+      const mutants = generateMutantsForFile(
+        "packages/demo/src/guard.ts",
+        "export const isAllowed = (ok: boolean): boolean => (ok === true ? true : false);\n"
+      );
+
+      const single = mutants.slice(0, 1);
+      const calls: string[] = [];
+      const cachePath = path.join(rootDir, "cache.json");
+
+      const first = await runMutants({
+        cachePath,
+        concurrency: 2,
+        mutants: single,
+        rootDir,
+        runCmd: async (_cwd, cmd, _timeout, env) => {
+          await Promise.resolve();
+          calls.push(
+            `${env === undefined ? "baseline" : "mutant"}:${cmd.at(-1) ?? ""}`
+          );
+
+          return env === undefined ? "passed" : "failed";
+        },
+        timeoutMs: undefined,
+      });
+
+      expect(first[0]).toMatchObject({ phase: 1, status: "killed" });
+      expect(calls.some((call) => call.endsWith("guard.test.ts"))).toBe(true);
+      expect(calls.some((call) => call.endsWith("/test"))).toBe(false);
+
+      // Second run hits the content-addressed cache without spawning any command.
+      const cachedCalls: string[] = [];
+
+      const second = await runMutants({
+        cachePath,
+        concurrency: 2,
+        mutants: single,
+        rootDir,
+        runCmd: async (_cwd, cmd) => {
+          await Promise.resolve();
+          cachedCalls.push(cmd.at(-1) ?? "");
+
+          return "passed";
+        },
+        timeoutMs: undefined,
+      });
+
+      expect(second[0]).toMatchObject({ phase: 1, status: "killed" });
+      expect(cachedCalls).toEqual([]);
+
+      // Editing any file under packages/demo/test invalidates the package hash.
+      const hashBefore = computePackageContentHash(rootDir, "demo");
+      const [firstMutant] = single;
+
+      expect(firstMutant).toBeDefined();
+
+      if (firstMutant !== undefined) {
+        const keyBefore = computeMutantCacheKey({
+          bunVersion: "1.4.5",
+          mutant: firstMutant,
+          mutatedSource: "mutated",
+          packageHash: hashBefore,
+        });
+
+        writeFileSync(
+          path.join(rootDir, "packages/demo/test/other.test.ts"),
+          "export const other = false;\n",
+          "utf-8"
+        );
+        const hashAfter = computePackageContentHash(rootDir, "demo");
+
+        const keyAfter = computeMutantCacheKey({
+          bunVersion: "1.4.5",
+          mutant: firstMutant,
+          mutatedSource: "mutated",
+          packageHash: hashAfter,
+        });
+
+        expect(keyAfter).not.toBe(keyBefore);
+      }
+
+      writeMutantCache(cachePath, { entries: {}, order: [] });
+      expect(readMutantCache(cachePath)).toEqual({ entries: {}, order: [] });
+    } finally {
+      rmSync(rootDir, { force: true, recursive: true });
+    }
   });
 });
