@@ -1808,11 +1808,20 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
  *
  * Work that waits too long for a connection fails. Otherwise work that keeps one while it waits
  * for another could stop the whole server for good once all of them are taken.
+ *
+ * `minConnections` defaults to `0` so tests (including those under `TestClock`) do not open
+ * connections eagerly; the production server passes a warm minimum so the pool does not drain
+ * to zero after 60s idle.
  */
-export const makePostgresSqlLayer = (databaseUrl: Redacted.Redacted<string>, maxConnections = 24) =>
+export const makePostgresSqlLayer = (
+  databaseUrl: Redacted.Redacted<string>,
+  maxConnections = 24,
+  minConnections = 0,
+) =>
   PgClient.layer({
     acquireTimeout: "15 seconds",
     maxConnections,
     maxMessageSize: MAX_DATABASE_MESSAGE_BYTES,
+    minConnections: Math.max(0, Math.min(minConnections, maxConnections)),
     url: databaseUrl,
   });
