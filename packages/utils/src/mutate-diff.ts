@@ -950,16 +950,18 @@ const extractMatchedFastFiles = (
   return [...fastSet].toSorted();
 };
 
+interface Phase2Plan {
+  readonly canNarrowPhase2: boolean;
+  readonly fullCmd: readonly string[];
+  readonly skipPhase2WhenFastExhausted: boolean;
+}
+
 const resolvePhase2Plan = (input: {
   readonly baseCmd: readonly string[];
   readonly fastFiles: readonly string[];
   readonly reachability: TransitiveTestReachability | undefined;
   readonly testDir: string;
-}): {
-  readonly canNarrowPhase2: boolean;
-  readonly fullCmd: readonly string[];
-  readonly skipPhase2WhenFastExhausted: boolean;
-} => {
+}): Phase2Plan => {
   const { baseCmd, fastFiles, reachability, testDir } = input;
   const transitiveFiles = reachability?.transitive ?? [];
 
@@ -977,6 +979,7 @@ const resolvePhase2Plan = (input: {
   }
 
   const fastSet = new Set(fastFiles);
+
   const remaining = transitiveFiles.filter(
     (filePath) => !fastSet.has(filePath)
   );
@@ -1320,7 +1323,7 @@ const runMutants = async (input: {
           throw new Error(`No tests found for ${mutant.file}`);
         }
 
-        const fastCmd = plan.fastCmd;
+        const { fastCmd } = plan;
 
         return await evaluateSingleMutant({
           getFastTimeoutMs: async () =>
