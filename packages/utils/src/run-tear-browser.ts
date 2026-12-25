@@ -15,6 +15,7 @@ const runParallelPrep = async (): Promise<boolean> => {
     "dist",
     "index.html"
   );
+
   const cacheFlag = existsSync(distIndex) ? "--cache" : "--no-cache";
 
   const [buildResult, replayResult] = await Promise.all([
