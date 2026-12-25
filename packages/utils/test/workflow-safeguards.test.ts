@@ -832,3 +832,110 @@ describe("container image", () => {
     });
   });
 });
+
+describe("CI aggregator fail-closed main push gating", () => {
+  const script = scriptOf("ci.yml", "ci", "Verify all CI jobs passed");
+
+  const makeNeedsJson = (
+    overrides: Readonly<Record<string, string>> = {}
+  ): string => {
+    const base: Record<string, { result: string }> = {
+      "dependency-review": { result: "success" },
+      "docker-build": { result: "success" },
+      "fallow-audit": { result: "success" },
+      "mutate-diff": { result: "success" },
+      "postgres-persistence": { result: "success" },
+      prove: { result: "success" },
+      "tear-browser": { result: "success" },
+      "unit-and-tear": { result: "success" },
+      verify: { result: "success" },
+      workflows: { result: "success" },
+    };
+
+    for (const [key, result] of Object.entries(overrides)) {
+      base[key] = { result };
+    }
+
+    return JSON.stringify(base);
+  };
+
+  const evaluateAggregator = (
+    eventName: string,
+    ref: string,
+    overrides: Readonly<Record<string, string>> = {}
+  ): number =>
+    withTempDir(
+      (temp) =>
+        runStep({
+          cwd: temp,
+          env: {
+            EVENT_NAME: eventName,
+            NEEDS: makeNeedsJson(overrides),
+            REF: ref,
+          },
+          script,
+          stubs: {},
+          temp,
+        }).exitCode
+    );
+
+  it("allows skipping the 3 non-caching heavy jobs only on push to refs/heads/main", () => {
+    const mainPushSkips = {
+      "dependency-review": "skipped",
+      "docker-build": "skipped",
+      "fallow-audit": "skipped",
+      "mutate-diff": "skipped",
+      "postgres-persistence": "skipped",
+      "unit-and-tear": "skipped",
+    };
+
+    expect(evaluateAggregator("push", "refs/heads/main", mainPushSkips)).toBe(
+      0
+    );
+
+    for (const [eventName, ref] of [
+      ["pull_request", "refs/pull/1/merge"],
+      ["merge_group", "refs/heads/gh-readonly-queue/main/pr-1"],
+      ["workflow_dispatch", "refs/heads/main"],
+      ["push", "refs/heads/other"],
+    ] as const) {
+      for (const job of [
+        "unit-and-tear",
+        "postgres-persistence",
+        "docker-build",
+      ] as const) {
+        expect(evaluateAggregator(eventName, ref, { [job]: "skipped" })).toBe(
+          1
+        );
+      }
+    }
+  });
+
+  it("fails closed when cache-warming jobs are skipped or any job fails", () => {
+    for (const warmingJob of [
+      "workflows",
+      "verify",
+      "prove",
+      "tear-browser",
+    ] as const) {
+      expect(
+        evaluateAggregator("push", "refs/heads/main", {
+          [warmingJob]: "skipped",
+        })
+      ).toBe(1);
+    }
+
+    for (const badResult of ["failure", "cancelled"] as const) {
+      expect(
+        evaluateAggregator("push", "refs/heads/main", {
+          "unit-and-tear": badResult,
+        })
+      ).toBe(1);
+      expect(
+        evaluateAggregator("push", "refs/heads/main", {
+          verify: badResult,
+        })
+      ).toBe(1);
+    }
+  });
+});

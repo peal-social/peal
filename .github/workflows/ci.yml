@@ -441,6 +441,7 @@ jobs:
 
   unit-and-tear:
     name: Unit, Story, PBT & Tear Concurrency Tests
+    if: github.event_name != 'push' || github.ref != 'refs/heads/main'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     permissions:
@@ -553,6 +554,7 @@ jobs:
 
   postgres-persistence:
     name: PostgreSQL 18 Persistence E2E
+    if: github.event_name != 'push' || github.ref != 'refs/heads/main'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     permissions:
@@ -620,6 +622,7 @@ jobs:
 
   docker-build:
     name: Docker Image Build & 2-Container Compose Smoke
+    if: github.event_name != 'push' || github.ref != 'refs/heads/main'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     permissions:
@@ -923,12 +926,15 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           NEEDS: ${{ toJSON(needs) }}
+          REF: ${{ github.ref }}
         run: |
-          jq --exit-status --raw-output --arg event "$EVENT_NAME" '
+          jq --exit-status --raw-output --arg event "$EVENT_NAME" --arg ref "$REF" '
             [
               to_entries[]
               | select(
                   if ((.key == "dependency-review" or .key == "fallow-audit" or .key == "mutate-diff") and $event != "pull_request") then
+                    (.value.result != "success" and .value.result != "skipped")
+                  elif ((.key == "unit-and-tear" or .key == "postgres-persistence" or .key == "docker-build") and $event == "push" and $ref == "refs/heads/main") then
                     (.value.result != "success" and .value.result != "skipped")
                   else
                     .value.result != "success"
