@@ -700,15 +700,16 @@ const postAuthJson = <A, Body>(
   path: string,
   body: Body,
   schema: Schema.Decoder<A, never>,
+  extraHeaders?: Readonly<Record<string, string>>,
 ): Promise<RemoteResult<A>> =>
-  runBrowserRequestResult(
-    () =>
-      HttpClientRequest.post(apiUrl(path)).pipe(
-        HttpClientRequest.setHeader("content-type", "application/json"),
-        HttpClientRequest.bodyJsonUnsafe(body),
-      ),
-    schema,
-  );
+  runBrowserRequestResult(() => {
+    const req = HttpClientRequest.post(apiUrl(path)).pipe(
+      HttpClientRequest.setHeader("content-type", "application/json"),
+      HttpClientRequest.bodyJsonUnsafe(body),
+    );
+
+    return extraHeaders !== undefined ? HttpClientRequest.setHeaders(req, extraHeaders) : req;
+  }, schema);
 
 const workspaceRequest = <A, Body = never>(
   method: "DELETE" | "GET" | "POST" | "PUT",
@@ -984,6 +985,7 @@ export const startBillingCheckoutRemote = (
   body: {
     readonly cancelUrl?: string;
     readonly successUrl?: string;
+    readonly termsAcceptedVersion?: string;
     readonly tier: "pro" | "agency" | "scale";
   },
 ): Promise<RemoteResult<typeof BillingUrlResponseSchema.Type>> =>
@@ -1460,8 +1462,10 @@ export const signUpWithEmailRemote = async (
   password: string,
   callbackURL?: string,
   oauthQuery?: string,
+  termsAcceptedVersion?: string,
 ): Promise<RemoteResult<typeof AuthSignInResponseSchema.Type>> => {
   const trimmedOAuth = oauthQuery?.trim() ?? "";
+  const trimmedTermsVersion = termsAcceptedVersion?.trim() ?? "";
   const result = await postAuthJson(
     "/api/auth/sign-up/email",
     {
@@ -1472,6 +1476,7 @@ export const signUpWithEmailRemote = async (
       password,
     },
     AuthSignInResponseSchema,
+    trimmedTermsVersion.length > 0 ? { "x-peal-terms-version": trimmedTermsVersion } : undefined,
   );
 
   if (

@@ -514,8 +514,8 @@ describe("Platform compliance UI and branding invariants", () => {
         const authHiddenHtml = yield* HtmlServer.renderToHtml(AuthHiddenProbe, {});
         assert.notInclude(authHiddenHtml.html, "Sign in with Google");
         assert.notInclude(authHiddenHtml.html, "Sign in with GitHub");
-        assert.notInclude(authHiddenHtml.html, "https://peal.social/terms");
-        assert.notInclude(authHiddenHtml.html, "https://peal.social/privacy");
+        assert.notInclude(authHiddenHtml.html, "https://peal.social/legal/terms-of-service");
+        assert.notInclude(authHiddenHtml.html, "https://peal.social/legal/privacy-policy");
 
         // AuthScreenView displays Peal Cloud terms notice when showCloudTermsNotice is true
         const AuthCloudTermsProbe = Html.component({
@@ -559,8 +559,8 @@ describe("Platform compliance UI and branding invariants", () => {
         });
 
         const authCloudHtml = yield* HtmlServer.renderToHtml(AuthCloudTermsProbe, {});
-        assert.include(authCloudHtml.html, "https://peal.social/terms");
-        assert.include(authCloudHtml.html, "https://peal.social/privacy");
+        assert.include(authCloudHtml.html, "https://peal.social/legal/terms-of-service");
+        assert.include(authCloudHtml.html, "https://peal.social/legal/privacy-policy");
 
         // Billing page renders French statutory online right-of-withdrawal button & modal confirmation
         const demoWorkspace = makeDemoWorkspaceSnapshot().workspaces[0];

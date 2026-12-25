@@ -22,6 +22,7 @@ interface AuthViewOptions<M> {
   readonly authPassword: string;
   readonly authSamlDomain: string;
   readonly authSubmitting: boolean;
+  readonly authTermsAccepted?: boolean;
   readonly githubEnabled: boolean;
   readonly googleEnabled: boolean;
   readonly mode: "login" | "signup";
@@ -37,8 +38,10 @@ interface AuthViewOptions<M> {
   readonly onSubmitEmailAuth: M;
   readonly onSubmitSamlSso: M;
   readonly onSubmitTwoFactor: M;
+  readonly onToggleAuthTermsAccepted?: M;
   readonly onToggleTwoFactorBackup: M;
   readonly onToggleTwoFactorTrustDevice: M;
+  readonly serverBillingEnabled?: boolean | null;
   readonly showCloudTermsNotice?: boolean;
   readonly twoFactorCode: string;
   readonly twoFactorRequired: boolean;
@@ -337,30 +340,104 @@ const renderEmailAuthForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
     );
 };
 
-const renderTermsNotice = <M>(h: Html.H<M>) =>
-  h.p
+const PEAL_TERMS_URL = "https://peal.social/legal/terms-of-service";
+const PEAL_PRIVACY_URL = "https://peal.social/legal/privacy-policy";
+
+const renderTermsConsent = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
+  const showCloudTerms = options.showCloudTermsNotice ?? options.serverBillingEnabled === true;
+  if (!showCloudTerms) {
+    return null;
+  }
+
+  if (options.mode === "signup") {
+    const accepted = options.authTermsAccepted === true;
+    const checkboxButton = h.button
+      .attrs({
+        "aria-checked": accepted ? "true" : "false",
+        "aria-label": "I accept the Terms of Service and acknowledge the Privacy Policy",
+        id: "auth-signup-terms",
+        role: "checkbox",
+        type: "button",
+      })
+      .class(
+        cx(
+          "mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[10px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-blue-500/15 cursor-pointer",
+          accepted
+            ? "border-[#415eee] bg-[#415eee] text-white"
+            : "border-gray-300 bg-white text-transparent dark:border-obsidian-700 dark:bg-obsidian-900",
+        ),
+      );
+
+    return h.div
+      .class(
+        cx(
+          "flex items-start gap-2.5 rounded-xl border px-3 py-2.5 text-xs leading-relaxed text-gray-600 dark:text-obsidian-300",
+          options.authError !== null && !accepted
+            ? "border-red-300 bg-red-50/50 dark:border-red-900/60 dark:bg-red-950/20"
+            : "border-gray-200 bg-gray-50/60 dark:border-obsidian-800 dark:bg-obsidian-900/50",
+        ),
+      )
+      .children(
+        (options.onToggleAuthTermsAccepted !== undefined
+          ? checkboxButton.on("click", options.onToggleAuthTermsAccepted)
+          : checkboxButton
+        ).children("✓"),
+        h.label
+          .attr("for", "auth-signup-terms")
+          .class("min-w-0 cursor-pointer select-none")
+          .children(
+            "I accept the ",
+            h.a
+              .attrs({
+                href: PEAL_TERMS_URL,
+                rel: "noopener noreferrer",
+                target: "_blank",
+              })
+              .class(
+                "font-medium text-gray-900 underline underline-offset-2 transition-colors hover:text-[#415eee] dark:text-white dark:hover:text-blue-300",
+              )
+              .children("Terms of Service"),
+            " and acknowledge the ",
+            h.a
+              .attrs({
+                href: PEAL_PRIVACY_URL,
+                rel: "noopener noreferrer",
+                target: "_blank",
+              })
+              .class(
+                "font-medium text-gray-900 underline underline-offset-2 transition-colors hover:text-[#415eee] dark:text-white dark:hover:text-blue-300",
+              )
+              .children("Privacy Policy"),
+            ".",
+          ),
+      );
+  }
+
+  return h.p
     .class("pt-1 text-center text-xs leading-relaxed text-gray-500 dark:text-obsidian-400")
     .children(
-      "By using Peal, you agree to our ",
+      "By continuing, you agree to our ",
       h.a
-        .attrs({ href: "https://peal.social/terms", rel: "noreferrer", target: "_blank" })
+        .attrs({ href: PEAL_TERMS_URL, rel: "noopener noreferrer", target: "_blank" })
         .class(
           "text-gray-700 underline-offset-4 transition-colors hover:text-gray-950 hover:underline dark:text-obsidian-300 dark:hover:text-white",
         )
         .children("Terms of Service"),
-      " & ",
+      " and acknowledge our ",
       h.a
-        .attrs({ href: "https://peal.social/privacy", rel: "noreferrer", target: "_blank" })
+        .attrs({ href: PEAL_PRIVACY_URL, rel: "noopener noreferrer", target: "_blank" })
         .class(
           "text-gray-700 underline-offset-4 transition-colors hover:text-gray-950 hover:underline dark:text-obsidian-300 dark:hover:text-white",
         )
         .children("Privacy Policy"),
       ".",
     );
+};
 
 /**
  * Calm 2-column split sign-in / sign-up screen (`/login`, `/signup`) with streamlined OAuth,
- * SAML SSO, and email sign-in on the left, tailored Peal Terms & Privacy notice, and a
+ * SAML SSO, and email sign-in on the left, affirmative Peal Cloud Terms & Privacy clickwrap on
+ * signup (and agreement notice on sign-in where social sign-in can create an account), and a
  * full-bleed animated Peal prism ASCII artwork on the right.
  */
 export const AuthScreenView = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
@@ -429,7 +506,7 @@ export const AuthScreenView = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => 
                           h.div.class("h-px flex-1 bg-gray-200 dark:bg-obsidian-800"),
                         ),
                       renderEmailAuthForm(h, options),
-                      options.showCloudTermsNotice === true && renderTermsNotice(h),
+                      renderTermsConsent(h, options),
                     ),
             ),
 

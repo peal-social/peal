@@ -919,6 +919,17 @@ export const connectionsHandlers = {
       return $.model;
     }
 
+    if (
+      $.model.route._tag === "Signup" &&
+      $.model.serverBillingEnabled === true &&
+      !$.model.authTermsAccepted
+    ) {
+      return $.evolve({
+        authError:
+          "Please accept the Terms of Service and acknowledge the Privacy Policy to create an account.",
+      });
+    }
+
     const redirectTarget =
       $.model.route._tag === "Login" || $.model.route._tag === "Signup"
         ? ($.model.route.search.redirect ?? "/")

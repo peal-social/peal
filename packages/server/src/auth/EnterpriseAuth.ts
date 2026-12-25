@@ -83,6 +83,97 @@ import {
 } from "./OAuthGrants.ts";
 import { refuseOversizedSamlResponse, SAML_RESPONSE_PATH } from "./SamlResponseLimits.ts";
 
+const SignupTermsAcceptanceAuditSchema = Schema.fromJsonString(
+  Schema.Struct({
+    method: Schema.String,
+    termsAcceptedAtIso: Schema.String,
+    termsAcceptedVersion: Schema.String,
+  }),
+);
+
+const SIGNUP_TERMS_VERSION_PATTERN = /^[\w.:-]{1,64}$/u;
+const CLOUD_OAUTH_TERMS_VERSION = "2026-12-25";
+
+export const parseSignupTermsVersionHeader = (
+  headers: globalThis.Headers | undefined,
+): string | null => {
+  const raw = headers?.get("x-peal-terms-version")?.trim();
+
+  return raw !== undefined && SIGNUP_TERMS_VERSION_PATTERN.test(raw) ? raw : null;
+};
+
+export const recordSignupTermsAcceptance = (input: {
+  readonly method: string;
+  readonly store: OperationalStoreShape;
+  readonly termsAcceptedVersion: string;
+  readonly userId: string;
+}): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    const nowMs = yield* Clock.currentTimeMillis;
+    const createdAtIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
+    const metadataJson = yield* Schema.encodeEffect(SignupTermsAcceptanceAuditSchema)({
+      method: input.method,
+      termsAcceptedAtIso: createdAtIso,
+      termsAcceptedVersion: input.termsAcceptedVersion,
+    }).pipe(Effect.orElseSucceed(() => "{}"));
+
+    yield* input.store.recordAuditEvent({
+      action: "auth.terms_accepted",
+      actorId: input.userId,
+      actorKind: "human",
+      actorLabel: input.userId,
+      category: "auth",
+      createdAtIso,
+      id: `aud_terms_${input.userId}`,
+      ipAddress: "auth-signup",
+      metadataJson,
+      targetId: input.userId,
+      workspaceId: "_account",
+    });
+  }).pipe(
+    Effect.catch((err) =>
+      Effect.logWarning("Failed to persist signup Terms acceptance audit event").pipe(
+        Effect.annotateLogs({ error: err.reason, userId: input.userId }),
+      ),
+    ),
+  );
+
+export const handleCreatedUserTermsAcceptance = (input: {
+  readonly billingEnabled: boolean;
+  readonly headers: globalThis.Headers | undefined;
+  readonly path: string | undefined;
+  readonly store: OperationalStoreShape;
+  readonly userId: string;
+}): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    if (!input.billingEnabled) {
+      return;
+    }
+
+    const headerVersion = parseSignupTermsVersionHeader(input.headers);
+    const isSocialCallback = input.path?.startsWith("/callback/") === true;
+    const termsAcceptedVersion =
+      headerVersion ?? (isSocialCallback ? CLOUD_OAUTH_TERMS_VERSION : null);
+
+    if (termsAcceptedVersion !== null) {
+      yield* recordSignupTermsAcceptance({
+        method: input.path ?? "signup",
+        store: input.store,
+        termsAcceptedVersion,
+        userId: input.userId,
+      });
+
+      return;
+    }
+
+    yield* Effect.logWarning("Peal Cloud user created without x-peal-terms-version header").pipe(
+      Effect.annotateLogs({
+        path: input.path ?? "unknown",
+        userId: input.userId,
+      }),
+    );
+  });
+
 /**
  * Better Auth posts sign-out notices to an app's `backchannel_logout_uri` with a plain `fetch`,
  * outside the checks `PublicHttp` makes on every other URL a user gives. Anyone can register an
@@ -908,6 +999,16 @@ const buildBetterAuthInstance = (input: {
       user: {
         create: {
           after: async (createdUser, context) => {
+            await Effect.runPromise(
+              handleCreatedUserTermsAcceptance({
+                billingEnabled: config.billingEnabled,
+                headers: context?.headers,
+                path: context?.path,
+                store,
+                userId: createdUser.id,
+              }),
+            );
+
             if (posthog === null) {
               return;
             }

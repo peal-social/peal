@@ -292,6 +292,19 @@ describe("@peal/site legal operator identity", () => {
     expect(withdrawal).toContain("timestamped acknowledgment");
     expect(withdrawal).toContain("{legalEntity.email}");
     expect(withdrawal).toContain("{legalEntity.registeredOffice}");
+
+    // Affirmative clickwrap contract formation (French Code civil Art. 1119 & 1127-2, Art. L221-14)
+    const authViews = readRepo("packages/app/src/features/auth/AuthViews.ts");
+    expect(terms).not.toContain("By accessing peal.social or using Peal");
+    expect(terms).toContain(
+      "When you create a Peal Cloud account or subscribe to a paid plan, you accept these Terms of Service"
+    );
+    expect(authViews).not.toContain("By using Peal, you agree");
+    expect(authViews).toContain("https://peal.social/legal/terms-of-service");
+    expect(authViews).toContain("https://peal.social/legal/privacy-policy");
+    expect(modals).toContain('children: ["Continue to payment"]');
+    expect(modals).toContain("https://peal.social/legal/terms-of-service");
+    expect(modals).toContain("https://peal.social/legal/privacy-policy");
   });
 
   it("makes the legal notice reachable from the homepage footer, legal hub, sitemap, llms.txt, and search index", () => {

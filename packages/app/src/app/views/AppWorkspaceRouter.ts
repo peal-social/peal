@@ -477,6 +477,8 @@ export const renderWorkspaceModals = (h: Html.H<AppMessage>, ctx: WorkspaceRende
     apiKeyScopes: model.apiKeyScopes,
     blueskyAppPassword: model.blueskyAppPassword,
     blueskyIdentifier: model.blueskyIdentifier,
+    checkoutConfirmTier: model.checkoutConfirmTier,
+    checkoutTermsAccepted: model.checkoutTermsAccepted,
     copiedFieldId: model.copiedFieldId,
     deleteAccountConfirm: model.deleteAccountConfirm,
     ...(isLiveMutating(model)
@@ -520,7 +522,9 @@ export const renderWorkspaceModals = (h: Html.H<AppMessage>, ctx: WorkspaceRende
     keptAccountIds: model.keptAccountIds,
     onChooseAccountsToKeep: AppMessage.ChangedPlanTier({ tier: "free" }),
     onConfirmCancelPlan: AppMessage.CancelledSubscription(),
+    onConfirmCheckoutPlan: AppMessage.ConfirmedCheckoutPlan(),
     onConfirmKeptAccounts: AppMessage.ConfirmedKeptAccounts(),
+    onToggleCheckoutTermsAccepted: AppMessage.ToggledCheckoutTermsAccepted(),
     onToggleKeptAccount: (connectionId) => AppMessage.ToggledKeptAccount({ connectionId }),
     onConfirmDeleteAccount: AppMessage.DeletedAccount(),
     onConfirmDeleteWorkspace: AppMessage.ErasedWorkspace(),

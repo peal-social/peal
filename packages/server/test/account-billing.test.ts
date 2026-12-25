@@ -7,8 +7,14 @@ import * as Layer from "effect/Layer";
 import * as Metric from "effect/Metric";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import { AuthService, AuthServiceMemory } from "../src/auth/AuthService.ts";
+import {
+  handleCreatedUserTermsAcceptance,
+  parseSignupTermsVersionHeader,
+  recordSignupTermsAcceptance,
+} from "../src/auth/EnterpriseAuth.ts";
 import { ServerConfigTest } from "../src/config/ServerConfig.ts";
 import {
   OperationalStore,
@@ -560,5 +566,196 @@ describe("Plan checkout with more than 100 accounts", () => {
         ).toStrictEqual([]);
       }
     }),
+  );
+
+  it.effect(
+    "records termsAcceptedVersion and termsAcceptedAtIso in audit and Stripe metadata without consent_collection or custom_text",
+    () => {
+      const stripe = makeFakeStripe();
+
+      return withBilling(
+        stripe,
+        Effect.gen(function* () {
+          const auth = yield* AuthService;
+          const store = yield* OperationalStore;
+          yield* setTier("free", null, null);
+          yield* auth.registerSession({
+            role: "owner",
+            secondFactor: true,
+            token: "owner_token",
+            userId: UserId.make("usr_owner_1"),
+            workspaceId: WorkspaceId.make(WORKSPACE),
+          });
+          const { dispose, handler } = HttpRouter.toWebHandler(
+            BillingRoutes.pipe(
+              Layer.provide(
+                Layer.mergeAll(
+                  config(),
+                  Layer.succeed(AuthService, auth),
+                  Layer.succeed(OperationalStore, store),
+                  stripe.layer,
+                ),
+              ),
+            ),
+          );
+          const response = yield* Effect.promise(() =>
+            handler(
+              new Request(`https://api.peal.example/api/billing/${WORKSPACE}/checkout`, {
+                body: JSON.stringify({
+                  termsAcceptedVersion: "2026-12-25",
+                  tier: "pro",
+                }),
+                headers: {
+                  authorization: "Bearer owner_token",
+                  "content-type": "application/json",
+                },
+                method: "POST",
+              }),
+            ),
+          );
+          expect(response.status).toBe(200);
+          yield* Effect.promise(() => dispose());
+
+          const auditEvents = yield* store.listAuditEvents(WORKSPACE, 20);
+          const checkoutAudit = auditEvents.find(
+            (event) => event.action === "billing.checkout_started",
+          );
+          expect(checkoutAudit).toBeDefined();
+          const auditMeta = Schema.decodeSync(
+            Schema.fromJsonString(Schema.Record(Schema.String, Schema.String)),
+          )(checkoutAudit?.metadataJson ?? "{}");
+          expect(auditMeta["termsAcceptedVersion"]).toBe("2026-12-25");
+          expect(auditMeta["termsAcceptedAtIso"]).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/u);
+          expect(auditMeta["tier"]).toBe("pro");
+
+          const form = stripe.state.checkoutForm;
+          expect(form.get("metadata[termsAcceptedVersion]")).toBe("2026-12-25");
+          expect(form.get("metadata[termsAcceptedAtIso]")).toBe(auditMeta["termsAcceptedAtIso"]);
+          expect(form.get("subscription_data[metadata][termsAcceptedVersion]")).toBe("2026-12-25");
+          expect(form.get("subscription_data[metadata][termsAcceptedAtIso]")).toBe(
+            auditMeta["termsAcceptedAtIso"],
+          );
+          expect(
+            [...form.keys()].filter(
+              (key) => key.startsWith("consent_collection") || key.startsWith("custom_text"),
+            ),
+          ).toStrictEqual([]);
+        }),
+      );
+    },
+  );
+
+  it.effect(
+    "parses x-peal-terms-version header and persists signup Terms acceptance in peal_audit_events",
+    () =>
+      Effect.gen(function* () {
+        const store = yield* OperationalStore;
+
+        expect(parseSignupTermsVersionHeader(undefined)).toBeNull();
+        expect(parseSignupTermsVersionHeader(new globalThis.Headers())).toBeNull();
+        expect(
+          parseSignupTermsVersionHeader(
+            new globalThis.Headers({ "x-peal-terms-version": "bad value with spaces" }),
+          ),
+        ).toBeNull();
+
+        const version = parseSignupTermsVersionHeader(
+          new globalThis.Headers({ "x-peal-terms-version": " 2026-12-25 " }),
+        );
+        expect(version).toBe("2026-12-25");
+
+        yield* recordSignupTermsAcceptance({
+          method: "/sign-up/email",
+          store,
+          termsAcceptedVersion: version ?? "",
+          userId: "usr_signup_terms_1",
+        });
+
+        const accountAudits = yield* store.listAuditEvents("_account", 20);
+        const termsAudit = accountAudits.find(
+          (event) =>
+            event.action === "auth.terms_accepted" && event.actorId === "usr_signup_terms_1",
+        );
+        expect(termsAudit).toBeDefined();
+        expect(termsAudit?.actorLabel).toBe("usr_signup_terms_1");
+        expect(termsAudit?.category).toBe("auth");
+        const meta = Schema.decodeSync(
+          Schema.fromJsonString(Schema.Record(Schema.String, Schema.String)),
+        )(termsAudit?.metadataJson ?? "{}");
+        expect(meta["termsAcceptedVersion"]).toBe("2026-12-25");
+        expect(meta["method"]).toBe("/sign-up/email");
+        expect(meta["termsAcceptedAtIso"]).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/u);
+
+        // Account deletion removes the _account Terms acceptance row so no PII or account audit lingers.
+        yield* store.deleteUserData("usr_signup_terms_1");
+        const auditsAfterDelete = yield* store.listAuditEvents("_account", 20);
+        expect(auditsAfterDelete.some((event) => event.actorId === "usr_signup_terms_1")).toBe(
+          false,
+        );
+
+        // Self-hosted instances (billingEnabled: false) do not record Cloud Terms acceptance.
+        yield* handleCreatedUserTermsAcceptance({
+          billingEnabled: false,
+          headers: new globalThis.Headers({ "x-peal-terms-version": "2026-12-25" }),
+          path: "/sign-up/email",
+          store,
+          userId: "usr_self_hosted_1",
+        });
+        expect(
+          (yield* store.listAuditEvents("_account", 20)).some(
+            (event) => event.actorId === "usr_self_hosted_1",
+          ),
+        ).toBe(false);
+
+        // Cloud signup with header and no context path falls back to "signup".
+        yield* handleCreatedUserTermsAcceptance({
+          billingEnabled: true,
+          headers: new globalThis.Headers({ "x-peal-terms-version": "2026-12-25" }),
+          path: undefined,
+          store,
+          userId: "usr_cloud_header_no_path",
+        });
+        const noPathEvent = (yield* store.listAuditEvents("_account", 20)).find(
+          (event) => event.actorId === "usr_cloud_header_no_path",
+        );
+        expect(noPathEvent).toBeDefined();
+        expect(
+          Schema.decodeSync(Schema.fromJsonString(Schema.Record(Schema.String, Schema.String)))(
+            noPathEvent?.metadataJson ?? "{}",
+          )["method"],
+        ).toBe("signup");
+
+        // Cloud OAuth callback records default Cloud Terms version even without custom header.
+        yield* handleCreatedUserTermsAcceptance({
+          billingEnabled: true,
+          headers: undefined,
+          path: "/callback/google",
+          store,
+          userId: "usr_cloud_oauth_1",
+        });
+        const oauthEvent = (yield* store.listAuditEvents("_account", 20)).find(
+          (event) => event.actorId === "usr_cloud_oauth_1",
+        );
+        expect(oauthEvent).toBeDefined();
+        const oauthMeta = Schema.decodeSync(
+          Schema.fromJsonString(Schema.Record(Schema.String, Schema.String)),
+        )(oauthEvent?.metadataJson ?? "{}");
+        expect(oauthMeta["method"]).toBe("/callback/google");
+        expect(oauthMeta["termsAcceptedVersion"]).toBe("2026-12-25");
+
+        // Cloud non-callback signup without a header does not fabricate a Terms acceptance row.
+        yield* handleCreatedUserTermsAcceptance({
+          billingEnabled: true,
+          headers: undefined,
+          path: "/sign-up/email",
+          store,
+          userId: "usr_cloud_missing_header",
+        });
+        expect(
+          (yield* store.listAuditEvents("_account", 20)).some(
+            (event) => event.actorId === "usr_cloud_missing_header",
+          ),
+        ).toBe(false);
+      }).pipe(Effect.provide(OperationalStoreMemory)),
   );
 });

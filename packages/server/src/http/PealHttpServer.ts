@@ -631,6 +631,7 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
         "x-peal-connect-token",
         "x-peal-profile-id",
         "x-peal-review-token",
+        "x-peal-terms-version",
         "x-peal-workspace-id",
         "x-posthog-session-id",
       ],

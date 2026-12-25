@@ -365,6 +365,7 @@ export const chromeHandlers = {
       acctEmailDraft: account.email,
       acctNameDraft: account.name,
       activeFilterCategory: null,
+      authTermsAccepted: false,
       ...modalClosePatch,
       ...(shouldReloadSession ? { authStatus: "checking" as const } : {}),
       commandPaletteOpen: false,
@@ -617,6 +618,7 @@ export const chromeHandlers = {
   OpenedModal: ($: AppUpdate<"OpenedModal">, { modal }: AppMsg<"OpenedModal">) =>
     $.evolve({
       activeModal: modal,
+      checkoutTermsAccepted: false,
       commandPaletteOpen: false,
       copiedFieldId: null,
       deleteAccountConfirm: "",

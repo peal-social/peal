@@ -36,6 +36,7 @@ import {
   activeWorkspaceOf,
   appendToast,
   AppNavigation,
+  CURRENT_TERMS_VERSION,
   modalClosePatch,
   postToDraft,
   sanitizeSlug,
@@ -297,21 +298,48 @@ const cancelAtPeriodEnd = (workspaceId: string, successMessage: string | null) =
     ),
   );
 
+const isPaidTier = (tier: PlanTier): tier is "pro" | "agency" | "scale" =>
+  tier === "pro" || tier === "agency" || tier === "scale";
+
+const needsPreCheckoutConfirmation = (
+  model: Pick<AppModel, "isDemoMode" | "serverBillingEnabled" | "snapshot">,
+  tier: PlanTier,
+): tier is "pro" | "agency" | "scale" =>
+  isPaidTier(tier) &&
+  model.serverBillingEnabled === true &&
+  !model.isDemoMode &&
+  activeWorkspaceOf(model.snapshot).planTier === "free";
+
 /** Starts Stripe Checkout or a cancellation. In the demo it switches the plan on the spot. */
-const changePlan = <Tag extends "ChangedPlanTier" | "ConfirmedKeptAccounts" | "KeptAccountsSaved">(
+const changePlan = <
+  Tag extends
+    | "ChangedPlanTier"
+    | "ConfirmedCheckoutPlan"
+    | "ConfirmedKeptAccounts"
+    | "KeptAccountsSaved",
+>(
   $: AppUpdate<Tag>,
   tier: PlanTier,
   patch: Partial<
-    Pick<AppModel, "activeModal" | "modalSubmitting" | "snapshot" | "submittingModalWorkspaceId">
+    Pick<
+      AppModel,
+      | "activeModal"
+      | "checkoutTermsAccepted"
+      | "modalSubmitting"
+      | "snapshot"
+      | "submittingModalWorkspaceId"
+    >
   > = {},
+  termsAcceptedVersion?: string,
 ) => {
   const seq = $.model.nextSeq;
   const workspace = activeWorkspaceOf($.model.snapshot);
 
   if (isLiveMutating($.model)) {
-    if (tier === "pro" || tier === "agency" || tier === "scale") {
+    if (isPaidTier(tier)) {
       return $.evolve({ ...patch, nextSeq: seq + 1 }).run(
         StartBillingCheckoutCommand.make({
+          ...(termsAcceptedVersion !== undefined ? { termsAcceptedVersion } : {}),
           tier,
           workspaceAddress: workspaceAddressOf($.model.snapshot, workspace),
           workspaceId: workspace.id,
@@ -584,6 +612,14 @@ export const workspaceHandlers = {
     const limit = accountLimitOnPlan(workspace, tier);
 
     if (limit === null || connections.length <= limit) {
+      if (needsPreCheckoutConfirmation($.model, tier)) {
+        return $.evolve({
+          activeModal: "confirmCheckout" as const,
+          checkoutConfirmTier: tier,
+          checkoutTermsAccepted: false,
+        });
+      }
+
       return changePlan($, tier);
     }
 
@@ -600,6 +636,26 @@ export const workspaceHandlers = {
         .slice(0, limit)
         .map((connection) => connection.id),
     });
+  },
+
+  ConfirmedCheckoutPlan: ($: AppUpdate<"ConfirmedCheckoutPlan">) => {
+    if (
+      $.model.activeModal !== "confirmCheckout" ||
+      !$.model.checkoutTermsAccepted ||
+      $.model.modalSubmitting
+    ) {
+      return $.model;
+    }
+
+    return changePlan(
+      $,
+      $.model.checkoutConfirmTier,
+      {
+        activeModal: "none" as const,
+        checkoutTermsAccepted: false,
+      },
+      CURRENT_TERMS_VERSION,
+    );
   },
 
   ConfirmedKeptAccounts: ($: AppUpdate<"ConfirmedKeptAccounts">) => {
@@ -620,16 +676,26 @@ export const workspaceHandlers = {
     }
 
     const kept = new Set($.model.keptAccountIds);
+    const nextSnapshot = updateActiveWorkspace($.model.snapshot, (ws) => ({
+      ...ws,
+      connections: ws.connections.map((connection) => ({
+        ...connection,
+        paused: !kept.has(connection.id),
+      })),
+    }));
+
+    if (needsPreCheckoutConfirmation($.model, tier)) {
+      return $.evolve({
+        activeModal: "confirmCheckout" as const,
+        checkoutConfirmTier: tier,
+        checkoutTermsAccepted: false,
+        snapshot: nextSnapshot,
+      });
+    }
 
     return changePlan($, tier, {
       activeModal: "none" as const,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
-        connections: ws.connections.map((connection) => ({
-          ...connection,
-          paused: !kept.has(connection.id),
-        })),
-      })),
+      snapshot: nextSnapshot,
     });
   },
 
@@ -641,6 +707,15 @@ export const workspaceHandlers = {
     const clearSubmit = clearModalSubmittingForWorkspace($.model, workspaceId, isTargetActive);
 
     if (ok && isTargetActive) {
+      if (needsPreCheckoutConfirmation($.model, tier)) {
+        return $.evolve({
+          ...clearSubmit,
+          activeModal: "confirmCheckout" as const,
+          checkoutConfirmTier: tier,
+          checkoutTermsAccepted: false,
+        });
+      }
+
       return changePlan($, tier, { ...clearSubmit, activeModal: "none" as const });
     }
 
@@ -676,6 +751,9 @@ export const workspaceHandlers = {
       ),
     });
   },
+
+  ToggledCheckoutTermsAccepted: ($: AppUpdate<"ToggledCheckoutTermsAccepted">) =>
+    $.evolve({ checkoutTermsAccepted: !$.model.checkoutTermsAccepted }),
 
   ToggledKeptAccount: (
     $: AppUpdate<"ToggledKeptAccount">,

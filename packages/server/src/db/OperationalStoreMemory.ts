@@ -265,6 +265,9 @@ const removeUserFromMemoryState = (state: MemoryStoreState, userId: string) => {
 
   const nextAnalyticsOptOuts = new Set(state.analyticsOptOuts);
   nextAnalyticsOptOuts.delete(userId);
+  const nextAuditEvents = state.auditEvents.filter(
+    (event) => !(event.workspaceId === "_account" && event.actorId === userId),
+  );
 
   return {
     deletedMemberships,
@@ -272,6 +275,7 @@ const removeUserFromMemoryState = (state: MemoryStoreState, userId: string) => {
       ...state,
       analyticsOptOuts: nextAnalyticsOptOuts,
       apiKeys: nextApiKeys,
+      auditEvents: nextAuditEvents,
       memberships: nextMemberships,
     },
     revokedApiKeys,
