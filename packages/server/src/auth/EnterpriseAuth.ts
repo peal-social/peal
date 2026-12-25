@@ -869,6 +869,9 @@ const buildBetterAuthInstance = (input: {
 
   const auth = betterAuth({
     advanced: {
+      database: {
+        joins: true,
+      },
       disableCSRFCheck: false,
       disableOriginCheck: false,
       ...(isCrossSiteHttps(config.appUrl, config.apiUrl)
