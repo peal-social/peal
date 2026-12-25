@@ -70,6 +70,7 @@ const readArtifactSignature = (rootDir: string, relPath: string): string => {
   }
 
   const parsed = decodePackageVersion(readFileSync(resolved, "utf-8"));
+
   const version = Option.isSome(parsed)
     ? (parsed.value.version ?? "none")
     : "unparsed";
@@ -114,9 +115,11 @@ const writeStamp = (rootDir: string): void => {
   const stampPath = stampPathFor(rootDir);
   mkdirSync(path.dirname(stampPath), { recursive: true });
   const tempPath = `${stampPath}.${String(process.pid)}.tmp`;
+
   const payload = JSON.stringify({
     fingerprint: computePatchFingerprint(rootDir),
   });
+
   writeFileSync(tempPath, `${payload}\n`);
   renameSync(tempPath, stampPath);
 };
