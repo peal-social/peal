@@ -234,6 +234,17 @@ export interface WorkspaceBillingSnapshot {
   readonly workspaceId: string;
 }
 
+export interface WorkspaceEnterpriseStateRecord {
+  readonly apiKeys: readonly PersistedApiKeyRecord[];
+  readonly auditLogs: readonly AuditEventRecord[];
+  readonly billing: WorkspaceBillingSnapshot | null;
+  readonly developerLogs: readonly DeveloperLogRecord[];
+  readonly members: readonly WorkspaceMembershipRecord[];
+  readonly oauthApps: readonly EnterpriseOAuthAppRecord[];
+  readonly saml: EnterpriseSamlRecord | null;
+  readonly scim: EnterpriseScimRecord | null;
+}
+
 export interface EnterpriseScimRecord {
   readonly connectionId: string;
   readonly enabled: boolean;
@@ -724,6 +735,14 @@ export interface OperationalStoreShape {
   readonly getScimConfig: (
     workspaceId: string,
   ) => Effect.Effect<EnterpriseScimRecord | null, OperationalStoreError>;
+  /**
+   * Reads the workspace's enterprise settings, credentials, logs, billing snapshot, and
+   * (for owners) audit log and member directory in one round trip.
+   */
+  readonly getWorkspaceEnterpriseState: (
+    workspaceId: string,
+    options: { readonly includeOwnerFields: boolean },
+  ) => Effect.Effect<WorkspaceEnterpriseStateRecord, OperationalStoreError>;
   readonly listOAuthApps: (
     workspaceId: string,
   ) => Effect.Effect<readonly EnterpriseOAuthAppRecord[], OperationalStoreError>;

@@ -29,6 +29,7 @@ import type {
   EnterpriseOAuthAppRecord,
   EnterpriseSamlRecord,
   EnterpriseScimRecord,
+  WorkspaceEnterpriseStateRecord,
 } from "../db/OperationalStore.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import { makeMemoryPlatformStore, PlatformStore } from "../db/PlatformStore.ts";
@@ -60,6 +61,17 @@ import {
   requireSignedInHumanActor,
   requireWorkspaceMemberActor,
 } from "./HttpHelpers.ts";
+
+const EMPTY_ENTERPRISE_STATE: WorkspaceEnterpriseStateRecord = {
+  apiKeys: [],
+  auditLogs: [],
+  billing: null,
+  developerLogs: [],
+  members: [],
+  oauthApps: [],
+  saml: null,
+  scim: null,
+};
 
 const MAX_AUTH_BODY_BYTES = 512 * 1024;
 const MAX_STRIPE_WEBHOOK_BYTES = 256 * 1024;
@@ -1187,24 +1199,18 @@ export const EnterpriseRoutes = HttpRouter.use(
           requiredCapability: "workspace:write",
         });
 
-        const [saml, scimCfg, oauthApps, apiKeys, auditLogs, developerLogs, memberships, billing] =
-          yield* Effect.all(
-            [
-              store.getSamlConfig(workspaceId).pipe(Effect.orElseSucceed(() => null)),
-              store.getScimConfig(workspaceId).pipe(Effect.orElseSucceed(() => null)),
-              store.listOAuthApps(workspaceId).pipe(Effect.orElseSucceed(() => [])),
-              store.listApiKeys(workspaceId).pipe(Effect.orElseSucceed(() => [])),
-              member.isOwner
-                ? store.listAuditEvents(workspaceId, 100).pipe(Effect.orElseSucceed(() => []))
-                : Effect.succeed([]),
-              store.listDeveloperLogs(workspaceId, 100).pipe(Effect.orElseSucceed(() => [])),
-              member.isOwner
-                ? store.listWorkspaceMembers(workspaceId).pipe(Effect.orElseSucceed(() => []))
-                : Effect.succeed([]),
-              store.getWorkspaceBilling(workspaceId).pipe(Effect.orElseSucceed(() => null)),
-            ],
-            { concurrency: 8 },
-          );
+        const {
+          apiKeys,
+          auditLogs,
+          billing,
+          developerLogs,
+          members: memberships,
+          oauthApps,
+          saml,
+          scim: scimCfg,
+        } = yield* store
+          .getWorkspaceEnterpriseState(workspaceId, { includeOwnerFields: member.isOwner })
+          .pipe(Effect.orElseSucceed(() => EMPTY_ENTERPRISE_STATE));
 
         const resolvedSaml = saml ?? defaultSamlConfig(workspaceId, config.apiUrl);
         const resolvedScim = scimCfg ?? defaultScimConfig(workspaceId, config.apiUrl);

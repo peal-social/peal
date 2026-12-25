@@ -38,6 +38,7 @@ import type {
   VisitorTokenRecord,
   WebhookEndpointRecord,
   WorkspaceBillingSnapshot,
+  WorkspaceEnterpriseStateRecord,
   WorkspaceMembershipRecord,
 } from "./OperationalStoreTypes.ts";
 import {
@@ -354,6 +355,19 @@ const MediaAssetRowSchema = Schema.Struct({
   workspace_id: Schema.String,
 });
 
+const WorkspaceEnterpriseStateRowSchema = Schema.Struct({
+  state: Schema.Struct({
+    apiKeys: Schema.Array(ApiKeyRowSchema),
+    auditLogs: Schema.Array(AuditEventRowSchema),
+    billing: Schema.NullOr(WorkspaceBillingRowSchema),
+    developerLogs: Schema.Array(DeveloperLogRowSchema),
+    members: Schema.Array(MembershipRowSchema),
+    oauthApps: Schema.Array(OAuthAppRowSchema),
+    saml: Schema.NullOr(SamlRowSchema),
+    scim: Schema.NullOr(ScimRowSchema),
+  }),
+});
+
 const mapApiKeyRow = (row: typeof ApiKeyRowSchema.Type): PersistedApiKeyRecord => ({
   createdAtIso: toIso(row.created_at),
   id: row.id,
@@ -477,6 +491,35 @@ const mapOAuthAppRow = (row: typeof OAuthAppRowSchema.Type): EnterpriseOAuthAppR
   status: row.status === "revoked" ? "revoked" : "active",
   workspaceId: row.workspace_id,
 });
+
+const mapDeveloperLogRow = (row: typeof DeveloperLogRowSchema.Type): DeveloperLogRecord =>
+  redactDeveloperLogUrls({
+    createdAtIso: toIso(row.created_at),
+    endpoint: row.endpoint,
+    id: row.id,
+    kind: row.kind === "webhook" ? "webhook" : "api",
+    latencyMs: row.latency_ms,
+    method: row.method,
+    requestSummary: row.request_summary,
+    responseSummary: row.response_summary,
+    statusCode: row.status_code,
+    workspaceId: row.workspace_id,
+  });
+
+const mapWorkspaceBillingRow = (
+  row: typeof WorkspaceBillingRowSchema.Type,
+): WorkspaceBillingSnapshot =>
+  mapWorkspaceBillingSnapshot({
+    billingEnabled: row.billing_enabled,
+    boughtAsBusiness: row.bought_as_business === true,
+    byoXAppConfigured: row.byo_x_app_configured,
+    freeAllowanceTaken: row.free_allowance_taken,
+    lastStripeEventCreated: row.last_stripe_event_created,
+    stripeCustomerId: row.stripe_customer_id,
+    stripeSubscriptionId: row.stripe_subscription_id,
+    tier: row.tier,
+    workspaceId: row.workspace_id,
+  });
 
 const mapScheduledJobRow = (
   row: typeof ScheduledJobRowSchema.Type,
@@ -996,6 +1039,205 @@ export const OperationalStorePostgres: Layer.Layer<
           FROM peal_workspace_billing b
           WHERE b.workspace_id = ${workspaceId}
           LIMIT 1
+        `,
+    });
+
+    // Normalizes every TIMESTAMPTZ to UTC millisecond ISO-8601 `Z` in SQL because
+    // `json_build_object` otherwise serializes microsecond offsets (`+00:00`) instead of `Date.toISOString()`.
+    const getWorkspaceEnterpriseStateQuery = SqlSchema.findOneOption({
+      Request: Schema.Struct({
+        includeOwnerFields: Schema.Boolean,
+        workspaceId: Schema.String,
+      }),
+      Result: WorkspaceEnterpriseStateRowSchema,
+      execute: (req) =>
+        sql`
+          SELECT json_build_object(
+            'apiKeys',
+            COALESCE(
+              (
+                SELECT json_agg(
+                  json_build_object(
+                    'created_at', to_char(t.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+                    'id', t.id,
+                    'last_used_at', to_char(t.last_used_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+                    'name', t.name,
+                    'prefix', t.prefix,
+                    'revoked', t.revoked,
+                    'role', t.role,
+                    'scopes_json', t.scopes_json,
+                    'secret_hash', t.secret_hash,
+                    'user_id', t.user_id,
+                    'workspace_id', t.workspace_id
+                  )
+                  ORDER BY t.created_at DESC
+                )
+                FROM peal_api_keys t
+                WHERE t.workspace_id = ${req.workspaceId} AND t.revoked = false
+              ),
+              '[]'::json
+            ),
+            'auditLogs',
+            CASE
+              WHEN ${req.includeOwnerFields} THEN COALESCE(
+                (
+                  SELECT json_agg(
+                    json_build_object(
+                      'action', t.action,
+                      'actor_id', t.actor_id,
+                      'actor_kind', t.actor_kind,
+                      'actor_label', t.actor_label,
+                      'category', t.category,
+                      'created_at', to_char(t.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+                      'id', t.id,
+                      'ip_address', t.ip_address,
+                      'metadata_json', t.metadata_json,
+                      'target_id', t.target_id,
+                      'workspace_id', t.workspace_id
+                    )
+                    ORDER BY t.created_at DESC
+                  )
+                  FROM (
+                    SELECT
+                      action, actor_id, actor_kind, actor_label, category,
+                      created_at, id, ip_address, metadata_json, target_id, workspace_id
+                    FROM peal_audit_events
+                    WHERE workspace_id = ${req.workspaceId}
+                    ORDER BY created_at DESC
+                    LIMIT 100
+                  ) t
+                ),
+                '[]'::json
+              )
+              ELSE '[]'::json
+            END,
+            'billing',
+            (
+              SELECT json_build_object(
+                'billing_enabled', b.billing_enabled,
+                'bought_as_business', b.bought_as_business,
+                'byo_x_app_configured', b.byo_x_app_configured,
+                'free_allowance_taken', ${freeAllowanceTaken(sql`b.workspace_id`)},
+                'last_stripe_event_created', b.last_stripe_event_created,
+                'stripe_customer_id', b.stripe_customer_id,
+                'stripe_subscription_id', b.stripe_subscription_id,
+                'tier', b.tier,
+                'workspace_id', b.workspace_id
+              )
+              FROM peal_workspace_billing b
+              WHERE b.workspace_id = ${req.workspaceId}
+              LIMIT 1
+            ),
+            'developerLogs',
+            COALESCE(
+              (
+                SELECT json_agg(
+                  json_build_object(
+                    'created_at', to_char(t.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+                    'endpoint', t.endpoint,
+                    'id', t.id,
+                    'kind', t.kind,
+                    'latency_ms', t.latency_ms,
+                    'method', t.method,
+                    'request_summary', t.request_summary,
+                    'response_summary', t.response_summary,
+                    'status_code', t.status_code,
+                    'workspace_id', t.workspace_id
+                  )
+                  ORDER BY t.created_at DESC
+                )
+                FROM (
+                  SELECT
+                    created_at, endpoint, id, kind, latency_ms,
+                    method, request_summary, response_summary, status_code, workspace_id
+                  FROM peal_developer_logs
+                  WHERE workspace_id = ${req.workspaceId}
+                  ORDER BY created_at DESC
+                  LIMIT 100
+                ) t
+              ),
+              '[]'::json
+            ),
+            'members',
+            CASE
+              WHEN ${req.includeOwnerFields} THEN COALESCE(
+                (
+                  SELECT json_agg(
+                    json_build_object(
+                      'email', t.email,
+                      'mfa_enabled', t.mfa_enabled,
+                      'name', t.name,
+                      'role', t.role,
+                      'user_id', t.user_id,
+                      'workspace_id', t.workspace_id
+                    )
+                  )
+                  FROM peal_workspace_memberships t
+                  WHERE t.workspace_id = ${req.workspaceId}
+                ),
+                '[]'::json
+              )
+              ELSE '[]'::json
+            END,
+            'oauthApps',
+            COALESCE(
+              (
+                SELECT json_agg(
+                  json_build_object(
+                    'client_id', t.client_id,
+                    'created_at', to_char(t.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+                    'created_by_user_id', t.created_by_user_id,
+                    'id', t.id,
+                    'name', t.name,
+                    'redirect_uri', t.redirect_uri,
+                    'scopes_json', t.scopes_json,
+                    'status', t.status,
+                    'workspace_id', t.workspace_id
+                  )
+                  ORDER BY t.created_at DESC
+                )
+                FROM peal_oauth_apps t
+                WHERE t.workspace_id = ${req.workspaceId}
+              ),
+              '[]'::json
+            ),
+            'saml',
+            (
+              SELECT json_build_object(
+                'acs_url', s.acs_url,
+                'certificate', s.certificate,
+                'domain', s.domain,
+                'domain_verified', s.domain_verified,
+                'enabled', s.enabled,
+                'entity_id', s.entity_id,
+                'entry_point', s.entry_point,
+                'issuer', s.issuer,
+                'metadata_url', s.metadata_url,
+                'provider_id', s.provider_id,
+                'verification_token', s.verification_token,
+                'workspace_id', s.workspace_id
+              )
+              FROM peal_enterprise_saml s
+              WHERE s.workspace_id = ${req.workspaceId}
+              LIMIT 1
+            ),
+            'scim',
+            (
+              SELECT json_build_object(
+                'connection_id', sc.connection_id,
+                'enabled', sc.enabled,
+                'endpoint_url', sc.endpoint_url,
+                'last_synced_at', sc.last_synced_at,
+                'synced_members_count', sc.synced_members_count,
+                'token_hash', sc.token_hash,
+                'token_prefix', sc.token_prefix,
+                'workspace_id', sc.workspace_id
+              )
+              FROM peal_enterprise_scim sc
+              WHERE sc.workspace_id = ${req.workspaceId}
+              LIMIT 1
+            )
+          ) AS state
         `,
     });
 
@@ -2470,26 +2712,36 @@ export const OperationalStorePostgres: Layer.Layer<
         getWorkspaceBillingQuery(workspaceId).pipe(
           Effect.mapBoth({
             onFailure: mapSqlError,
-            onSuccess: (maybe) => {
+            onSuccess: (maybe) =>
+              Option.isSome(maybe) ? mapWorkspaceBillingRow(maybe.value) : null,
+          }),
+        ),
+
+      getWorkspaceEnterpriseState: (workspaceId, { includeOwnerFields }) =>
+        getWorkspaceEnterpriseStateQuery({ includeOwnerFields, workspaceId }).pipe(
+          Effect.mapError(mapSqlError),
+          Effect.flatMap(
+            (maybe): Effect.Effect<WorkspaceEnterpriseStateRecord, OperationalStoreError> => {
               if (Option.isNone(maybe)) {
-                return null;
+                return Effect.fail(
+                  new OperationalStoreError({ reason: "Empty enterprise state row" }),
+                );
               }
 
-              const row = maybe.value;
+              const { state } = maybe.value;
 
-              return mapWorkspaceBillingSnapshot({
-                billingEnabled: row.billing_enabled,
-                boughtAsBusiness: row.bought_as_business === true,
-                byoXAppConfigured: row.byo_x_app_configured,
-                freeAllowanceTaken: row.free_allowance_taken,
-                lastStripeEventCreated: row.last_stripe_event_created,
-                stripeCustomerId: row.stripe_customer_id,
-                stripeSubscriptionId: row.stripe_subscription_id,
-                tier: row.tier,
-                workspaceId: row.workspace_id,
+              return Effect.succeed({
+                apiKeys: state.apiKeys.map(mapApiKeyRow),
+                auditLogs: includeOwnerFields ? state.auditLogs.map(mapAuditEventRow) : [],
+                billing: state.billing === null ? null : mapWorkspaceBillingRow(state.billing),
+                developerLogs: state.developerLogs.map(mapDeveloperLogRow),
+                members: includeOwnerFields ? state.members.map(mapMembershipRow) : [],
+                oauthApps: state.oauthApps.map(mapOAuthAppRow),
+                saml: state.saml === null ? null : mapSamlRow(state.saml),
+                scim: state.scim === null ? null : mapScimRow(state.scim),
               });
             },
-          }),
+          ),
         ),
 
       hasStripeEvent: (eventId) =>
@@ -2554,21 +2806,7 @@ export const OperationalStorePostgres: Layer.Layer<
         listDeveloperLogsQuery({ limit, workspaceId }).pipe(
           Effect.mapBoth({
             onFailure: mapSqlError,
-            onSuccess: (rows) =>
-              rows.map((row): DeveloperLogRecord =>
-                redactDeveloperLogUrls({
-                  createdAtIso: toIso(row.created_at),
-                  endpoint: row.endpoint,
-                  id: row.id,
-                  kind: row.kind === "webhook" ? "webhook" : "api",
-                  latencyMs: row.latency_ms,
-                  method: row.method,
-                  requestSummary: row.request_summary,
-                  responseSummary: row.response_summary,
-                  statusCode: row.status_code,
-                  workspaceId: row.workspace_id,
-                }),
-              ),
+            onSuccess: (rows) => rows.map(mapDeveloperLogRow),
           }),
         ),
 

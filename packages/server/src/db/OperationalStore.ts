@@ -37,5 +37,6 @@ export {
   type AccountAllowanceRecord,
   type ScaleSubscriptionRecord,
   type WorkspaceBillingSnapshot,
+  type WorkspaceEnterpriseStateRecord,
   type WorkspaceMembershipRecord,
 } from "./OperationalStoreTypes.ts";

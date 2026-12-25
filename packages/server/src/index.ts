@@ -45,6 +45,7 @@ export {
   type WebhookDeliveryRecord,
   type WebhookEndpointRecord,
   type WorkspaceBillingSnapshot,
+  type WorkspaceEnterpriseStateRecord,
   type WorkspaceMembershipRecord,
 } from "./db/OperationalStore.ts";
 export * from "./db/PlatformStore.ts";

@@ -477,6 +477,54 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
       );
     };
 
+    const getSamlConfig = (workspaceId: string) =>
+      Ref.get(stateRef).pipe(Effect.map((state) => state.samlConfigs.get(workspaceId) ?? null));
+
+    const getScimConfig = (workspaceId: string) =>
+      Ref.get(stateRef).pipe(Effect.map((state) => state.scimConfigs.get(workspaceId) ?? null));
+
+    const getWorkspaceBilling = (workspaceId: string) =>
+      Ref.get(stateRef).pipe(Effect.map((state) => billingSnapshotOf(state, workspaceId)));
+
+    const listApiKeys = (workspaceId: string) =>
+      Ref.get(stateRef).pipe(
+        Effect.map((state) =>
+          Array.from(state.apiKeys.values()).filter(
+            (key) => key.workspaceId === workspaceId && !key.revoked,
+          ),
+        ),
+      );
+
+    const listAuditEvents = (workspaceId: string, limit = 100) =>
+      Ref.get(stateRef).pipe(
+        Effect.map((state) =>
+          state.auditEvents.filter((event) => event.workspaceId === workspaceId).slice(0, limit),
+        ),
+      );
+
+    const listDeveloperLogs = (workspaceId: string, limit = 100) =>
+      Ref.get(stateRef).pipe(
+        Effect.map((state) =>
+          state.developerLogs.filter((log) => log.workspaceId === workspaceId).slice(0, limit),
+        ),
+      );
+
+    const listOAuthApps = (workspaceId: string) =>
+      Ref.get(stateRef).pipe(
+        Effect.map((state) =>
+          Array.from(state.oauthApps.values()).filter((app) => app.workspaceId === workspaceId),
+        ),
+      );
+
+    const listWorkspaceMembers = (workspaceId: string) =>
+      Ref.get(stateRef).pipe(
+        Effect.map((state) =>
+          Array.from(state.memberships.values()).filter(
+            (member) => member.workspaceId === workspaceId,
+          ),
+        ),
+      );
+
     return {
       applyAtVersion: (mark, apply) =>
         syncMarkLock.withPermits(1)(
@@ -1275,14 +1323,26 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           Effect.map((state) => state.memberships.get(membershipKey(workspaceId, userId)) ?? null),
         ),
 
-      getSamlConfig: (workspaceId) =>
-        Ref.get(stateRef).pipe(Effect.map((state) => state.samlConfigs.get(workspaceId) ?? null)),
+      getSamlConfig,
 
-      getScimConfig: (workspaceId) =>
-        Ref.get(stateRef).pipe(Effect.map((state) => state.scimConfigs.get(workspaceId) ?? null)),
+      getScimConfig,
 
-      getWorkspaceBilling: (workspaceId) =>
-        Ref.get(stateRef).pipe(Effect.map((state) => billingSnapshotOf(state, workspaceId))),
+      getWorkspaceBilling,
+
+      getWorkspaceEnterpriseState: (workspaceId, { includeOwnerFields }) =>
+        Effect.all(
+          {
+            apiKeys: listApiKeys(workspaceId),
+            auditLogs: includeOwnerFields ? listAuditEvents(workspaceId, 100) : Effect.succeed([]),
+            billing: getWorkspaceBilling(workspaceId),
+            developerLogs: listDeveloperLogs(workspaceId, 100),
+            members: includeOwnerFields ? listWorkspaceMembers(workspaceId) : Effect.succeed([]),
+            oauthApps: listOAuthApps(workspaceId),
+            saml: getSamlConfig(workspaceId),
+            scim: getScimConfig(workspaceId),
+          },
+          { concurrency: 1 },
+        ),
 
       hasStripeEvent: (eventId) =>
         Ref.get(stateRef).pipe(Effect.map((state) => state.stripeEvents.has(eventId))),
@@ -1301,21 +1361,9 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           ),
         ),
 
-      listApiKeys: (workspaceId) =>
-        Ref.get(stateRef).pipe(
-          Effect.map((state) =>
-            Array.from(state.apiKeys.values()).filter(
-              (key) => key.workspaceId === workspaceId && !key.revoked,
-            ),
-          ),
-        ),
+      listApiKeys,
 
-      listAuditEvents: (workspaceId, limit = 100) =>
-        Ref.get(stateRef).pipe(
-          Effect.map((state) =>
-            state.auditEvents.filter((event) => event.workspaceId === workspaceId).slice(0, limit),
-          ),
-        ),
+      listAuditEvents,
 
       listDeauthorizations: (action, asidHash) =>
         Ref.get(stateRef).pipe(
@@ -1327,12 +1375,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           ),
         ),
 
-      listDeveloperLogs: (workspaceId, limit = 100) =>
-        Ref.get(stateRef).pipe(
-          Effect.map((state) =>
-            state.developerLogs.filter((log) => log.workspaceId === workspaceId).slice(0, limit),
-          ),
-        ),
+      listDeveloperLogs,
 
       listDistinctTokenWorkspaces: Ref.get(stateRef).pipe(
         Effect.map((state) =>
@@ -1418,12 +1461,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           ),
         ),
 
-      listOAuthApps: (workspaceId) =>
-        Ref.get(stateRef).pipe(
-          Effect.map((state) =>
-            Array.from(state.oauthApps.values()).filter((app) => app.workspaceId === workspaceId),
-          ),
-        ),
+      listOAuthApps,
 
       listOwnerEmails: (workspaceId) =>
         Ref.get(stateRef).pipe(
@@ -1434,14 +1472,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           ),
         ),
 
-      listWorkspaceMembers: (workspaceId) =>
-        Ref.get(stateRef).pipe(
-          Effect.map((state) =>
-            Array.from(state.memberships.values()).filter(
-              (member) => member.workspaceId === workspaceId,
-            ),
-          ),
-        ),
+      listWorkspaceMembers,
 
       listWorkspaceTokens: (workspaceId, accountKind) =>
         Ref.get(stateRef).pipe(
