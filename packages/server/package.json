@@ -21,7 +21,7 @@
     "start": "bun run src/main.ts",
     "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
     "build": "tsrs --noEmit --fast -p tsconfig.json",
-    "test": "bun test --preload ../../packages/utils/src/test-preload.ts"
+    "test": "bun ../../packages/utils/src/run-server-tests.ts"
   },
   "dependencies": {
     "@alchemy.run/domain": "2.0.0-beta.88",
