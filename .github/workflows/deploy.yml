@@ -385,7 +385,6 @@ jobs:
           PUBLIC_POSTHOG_KEY: ${{ vars.POSTHOG_PUBLIC_KEY }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           RESEND_WEBHOOK_SECRET: ${{ secrets.RESEND_WEBHOOK_SECRET }}
-          S3_PUBLIC_BASE_URL: ${{ vars.S3_PUBLIC_BASE_URL }}
           SSH_CONFIGURED: ${{ steps.ssh.outputs.configured }}
           STACK: ${{ steps.resolve.outputs.stack }}
           STRIPE_API_BASE_URL: ${{ vars.STRIPE_API_BASE_URL }}
@@ -631,7 +630,6 @@ jobs:
           PUBLIC_POSTHOG_KEY: ${{ vars.POSTHOG_PUBLIC_KEY }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           RESEND_WEBHOOK_SECRET: ${{ secrets.RESEND_WEBHOOK_SECRET }}
-          S3_PUBLIC_BASE_URL: ${{ vars.S3_PUBLIC_BASE_URL }}
           STACK: ${{ needs.plan.outputs.stack }}
           STRIPE_API_BASE_URL: ${{ vars.STRIPE_API_BASE_URL }}
           STRIPE_API_KEY: ${{ secrets.STRIPE_API_KEY }}
@@ -921,7 +919,6 @@ jobs:
           PUBLIC_POSTHOG_KEY: ${{ vars.POSTHOG_PUBLIC_KEY }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           RESEND_WEBHOOK_SECRET: ${{ secrets.RESEND_WEBHOOK_SECRET }}
-          S3_PUBLIC_BASE_URL: ${{ vars.S3_PUBLIC_BASE_URL }}
           STACK: ${{ needs.plan.outputs.stack }}
           STAGING_AXIOM_TELEGRAM_BOT_TOKEN: ${{ secrets.STAGING_AXIOM_TELEGRAM_BOT_TOKEN }}
           STAGING_AXIOM_TELEGRAM_CHAT_ID: ${{ secrets.STAGING_AXIOM_TELEGRAM_CHAT_ID }}

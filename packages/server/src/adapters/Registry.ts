@@ -11,7 +11,6 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { ServerConfig } from "../config/ServerConfig.ts";
-import { signedMediaBaseUrl } from "../media/SignedMediaLinks.ts";
 import { PublicHttp, tracedByHost } from "../outbound/PublicHttp.ts";
 import type { AdAdapterError } from "./ads/AdAdapter.ts";
 import {
@@ -56,17 +55,14 @@ export const SocialAdapterRegistryLive: Layer.Layer<
       timeoutMs: 120_000,
     });
 
-    // Without a public storage address of its own, a private bucket's photos go out as signed links.
-    // Videos never do: they aren't under this address, so TikTok gets them as an upload.
-    const verifiedTikTokPullOrigins = Option.getOrUndefined(
-      Option.map(maybeConfig, (config) => {
-        const signedBaseUrl = signedMediaBaseUrl(config);
-
-        return signedBaseUrl === null
-          ? Option.toArray(config.s3PublicBaseUrl).filter((url) => !isUnverifiedTikTokPullUrl(url))
-          : [signedBaseUrl];
-      }),
-    );
+    let verifiedTikTokPullOrigins: readonly string[] | undefined;
+    if (Option.isSome(maybeConfig)) {
+      const publicBaseUrl = maybeConfig.value.s3PublicBaseUrl;
+      verifiedTikTokPullOrigins =
+        Option.isSome(publicBaseUrl) && !isUnverifiedTikTokPullUrl(publicBaseUrl.value)
+          ? [publicBaseUrl.value]
+          : [];
+    }
 
     const linkedinApiVersion = Option.isSome(maybeConfig)
       ? maybeConfig.value.linkedinApiVersion

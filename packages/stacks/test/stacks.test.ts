@@ -872,10 +872,16 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           ["content-type", "content-length", "if-none-match"],
         );
 
+        // Networks download media from the address the server hands out.
+        assert.deepEqual(readProp(prodCompiled.resources, "PealMediaBucket", "domains"), [
+          { minTLS: "1.2", name: "media.peal.social" },
+        ]);
+
         const srvEnv = readProp(prodCompiled.resources, "PealServer", "environment");
         assert.isTrue(Predicate.isObject(srvEnv));
 
         if (Predicate.isObject(srvEnv)) {
+          assert.equal(srvEnv["S3_PUBLIC_BASE_URL"], "https://media.peal.social");
           assert.isDefined(srvEnv["S3_ENDPOINT"]);
           assert.isDefined(srvEnv["S3_ACCESS_KEY_ID"]);
           assert.isDefined(srvEnv["S3_SECRET_ACCESS_KEY"]);

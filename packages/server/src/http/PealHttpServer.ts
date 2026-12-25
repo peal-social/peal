@@ -235,10 +235,6 @@ export const normalizeHttpRoute = (pathname: string): string => {
     return "/api/media/local/:workspaceId/:assetId";
   }
 
-  if (clean.startsWith("/api/media/signed/")) {
-    return "/api/media/signed/:workspaceId/:assetId/:expiresAt/:signature";
-  }
-
   if (clean.startsWith("/api/media/view/")) {
     return "/api/media/view/:workspaceId/:assetId";
   }

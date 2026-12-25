@@ -60,7 +60,6 @@ import {
   requireSignedInHumanActor,
   requireWorkspaceMemberActor,
 } from "./HttpHelpers.ts";
-import { addSignedMediaRoute } from "./SignedMediaRoute.ts";
 
 const MAX_AUTH_BODY_BYTES = 512 * 1024;
 const MAX_STRIPE_WEBHOOK_BYTES = 256 * 1024;
@@ -1118,8 +1117,6 @@ export const EnterpriseRoutes = HttpRouter.use(
         withRouteServices,
       ),
     );
-
-    yield* addSignedMediaRoute(router);
 
     yield* router.add("GET", "/api/media/:workspaceId", (request) =>
       Effect.gen(function* () {

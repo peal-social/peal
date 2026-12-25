@@ -41,8 +41,6 @@ const publishWith = (input: {
   /** Publishes a video to YouTube with this file as its thumbnail. */
   readonly cover?: "missing" | "stored";
   readonly onPublish?: (post: PublishPostInput) => Effect.Effect<void, SocialAdapterError>;
-  /** Publishes the file to TikTok's inbox instead of LinkedIn. */
-  readonly tiktok?: boolean;
   readonly workspaceId: string;
 }) =>
   Effect.gen(function* () {
@@ -61,8 +59,7 @@ const publishWith = (input: {
         workspaceId: input.workspaceId,
       });
       const socialAccountId = SocialAccountId.make(`sa_${input.workspaceId}`);
-      const otherPlatform = input.tiktok === true ? "tiktok" : "linkedin";
-      const platform = input.cover !== undefined ? "youtube" : otherPlatform;
+      const platform = input.cover !== undefined ? "youtube" : "linkedin";
       const coverId = MediaAssetId.make("med_cover");
       yield* peal.ConnectSocialAccount(
         new ConnectSocialAccount({
@@ -126,9 +123,6 @@ const publishWith = (input: {
             {
               ...(input.cover !== undefined
                 ? { options: { platform: "youtube" as const, thumbnailMediaId: coverId } }
-                : {}),
-              ...(input.tiktok === true
-                ? { options: { deliveryMode: "draftInbox" as const, platform: "tiktok" as const } }
                 : {}),
               platform,
               socialAccountId,
@@ -196,38 +190,6 @@ describe("publishing reads media from the workspace's own storage", () => {
       expect(urls[0]).toContain(
         `${S3_ORIGIN}/${S3_BUCKET}/workspaces/ws_source_private/media/med_source/hero.png?`,
       );
-    }).pipe(Effect.scoped),
-  );
-
-  it.live("gives TikTok a link on Peal's own domain for a photo in a private bucket", () =>
-    Effect.gen(function* () {
-      const privateBucket = { ...withS3, s3PublicBaseUrl: Option.none() };
-      const photo = yield* publishWith({
-        asset: { contentType: "image/jpeg" },
-        config: privateBucket,
-        tiktok: true,
-        workspaceId: "ws_tiktok_photo",
-      });
-      expect(photo.urls).toHaveLength(1);
-      expect(photo.urls[0]).toMatch(
-        /^https:\/\/api\.peal\.example\/api\/media\/signed\/ws_tiktok_photo\/med_source\/\d+\/[0-9a-f]{64}$/u,
-      );
-
-      // Peal uploads a video itself, and a public address needs no link.
-      const video = yield* publishWith({
-        asset: { contentType: "video/mp4" },
-        config: privateBucket,
-        tiktok: true,
-        workspaceId: "ws_tiktok_video",
-      });
-      expect(video.urls[0]).toContain(`${S3_ORIGIN}/${S3_BUCKET}/`);
-      const publicPhoto = yield* publishWith({
-        asset: { contentType: "image/jpeg" },
-        config: withS3,
-        tiktok: true,
-        workspaceId: "ws_tiktok_public",
-      });
-      expect(publicPhoto.urls[0]).toContain(`${CDN_ORIGIN}/`);
     }).pipe(Effect.scoped),
   );
 
