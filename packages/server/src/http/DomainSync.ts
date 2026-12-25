@@ -82,11 +82,7 @@ import { compositeKey } from "../shared/CompositeKey.ts";
 import { scheduleMediaDeletion } from "../workers/JobIds.ts";
 import { forgetSocialAccountPollingState } from "../workers/SocialAccountPollingCadence.ts";
 import { revokeTikTokAdsTokenIfUnused } from "./oauth/tiktokAdsToken.ts";
-import {
-  revokeGoogleOAuthToken,
-  revokeTikTokOrganicToken,
-  revokeXOAuthToken,
-} from "./oauth/tokenRevocation.ts";
+import { revokeGoogleOAuthToken, revokeSocialTokenUpstream } from "./oauth/tokenRevocation.ts";
 
 export class DomainSyncError extends Schema.TaggedError<
   DomainSyncError,
@@ -422,46 +418,28 @@ const revokeDisconnectedSocialTokenUpstream = (input: {
   readonly config: ServerConfig["Service"];
   readonly maybePublicHttp: Option.Option<PublicHttp["Service"]>;
   readonly stored: Option.Option<{
-    readonly credentials: { readonly accessToken: Redacted.Redacted<string> };
+    readonly credentials: {
+      readonly accessToken: Redacted.Redacted<string>;
+      readonly serviceUrl?: string;
+    };
     readonly oauthClientId?: string | null;
     readonly platform: string;
     readonly refreshToken: Redacted.Redacted<string> | null;
   }>;
 }): Effect.Effect<void> =>
-  Effect.gen(function* () {
-    if (Option.isNone(input.stored) || Option.isNone(input.maybePublicHttp)) {
-      return;
-    }
-
-    const { credentials, oauthClientId, platform, refreshToken } = input.stored.value;
-    if (platform === "youtube") {
-      yield* revokeGoogleOAuthToken({
-        publicHttp: input.maybePublicHttp.value,
-        token: refreshToken ?? credentials.accessToken,
-      });
-    } else if (platform === "tiktok") {
-      yield* revokeTikTokOrganicToken({
-        accessToken: credentials.accessToken,
+  Option.isSome(input.stored) && Option.isSome(input.maybePublicHttp)
+    ? revokeSocialTokenUpstream({
+        byoXApp: input.byoXApp,
         config: input.config,
+        credentials: input.stored.value.credentials,
+        ...(input.stored.value.oauthClientId !== undefined
+          ? { oauthClientId: input.stored.value.oauthClientId }
+          : {}),
+        platform: input.stored.value.platform,
         publicHttp: input.maybePublicHttp.value,
-      });
-    } else if (platform === "x") {
-      yield* revokeXOAuthToken({
-        byoXApp:
-          input.byoXApp !== null
-            ? {
-                clientId: input.byoXApp.clientId,
-                clientSecret: Redacted.value(input.byoXApp.clientSecret),
-              }
-            : null,
-        config: input.config,
-        ...(oauthClientId !== undefined ? { oauthClientId } : {}),
-        publicHttp: input.maybePublicHttp.value,
-        token: refreshToken ?? credentials.accessToken,
-        tokenTypeHint: refreshToken !== null ? "refresh_token" : "access_token",
-      });
-    }
-  });
+        refreshToken: input.stored.value.refreshToken,
+      }).pipe(Effect.asVoid)
+    : Effect.void;
 
 /** The record of one member of a workspace, as the domain sync marks name it. */
 export const workspaceMemberMarkKey = (workspaceId: string, userId: string): string =>

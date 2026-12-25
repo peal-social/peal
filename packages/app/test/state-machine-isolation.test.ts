@@ -34,6 +34,12 @@ import {
   makeInitialWorkspaceSnapshot,
   WorkspaceSnapshotQuery,
 } from "../src/state/WorkspaceData.ts";
+import type { PostHogSdk } from "../src/telemetry/PostHogClient.ts";
+import {
+  configurePostHog,
+  resetPostHogOnSignOut,
+  startPostHog,
+} from "../src/telemetry/PostHogClient.ts";
 
 const makeTestAppLayer = (initialPath: string) =>
   Layer.mergeAll(
@@ -1506,6 +1512,101 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
           }),
           { error: null, ok: true },
         );
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "does not emit a workspace_erased PostHog event after live or demo workspace erasure",
+    () =>
+      Effect.gen(function* () {
+        const capturedEvents: string[] = [];
+        let capturing = false;
+        const fakeSdk: PostHogSdk = {
+          capture: (event) => {
+            if (capturing) {
+              capturedEvents.push(event);
+            }
+
+            return undefined;
+          },
+          get_session_id: () => "sess_erasure_check",
+          group: () => undefined,
+          identify: () => undefined,
+          init: () => undefined,
+          opt_in_capturing: () => {
+            capturing = true;
+          },
+          opt_out_capturing: () => {
+            capturing = false;
+          },
+          reset: () => {
+            capturing = false;
+          },
+          startSessionRecording: () => undefined,
+          stopSessionRecording: () => undefined,
+        };
+
+        resetPostHogOnSignOut();
+        configurePostHog({ apiKey: "phc_synthetic_erasure_test" });
+        const started = yield* Effect.promise(() => startPostHog(() => Promise.resolve(fakeSdk)));
+        assert.isTrue(started);
+
+        try {
+          const wsA = makeInitialWorkspaceSnapshot().workspaces[0];
+          assert.isDefined(wsA);
+          const wsB = makeEmptyWorkspaceRecord({
+            id: "ws_beta_no_ph",
+            name: "Beta Studio",
+            slug: "beta-no-ph",
+          });
+
+          // 1. Live WorkspaceErasedRemote must NOT emit workspace_erased
+          const liveStory = yield* Story.make(App, {
+            route: AppRoute.Publish({ params: { workspace: wsA.slug } }),
+          }).pipe(Effect.provide(makeTestAppLayer(`/${wsA.slug}/publish`)));
+          liveStory.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+          liveStory.send(
+            AppMessage.BrowserSessionHydrated({
+              authenticated: true,
+              billingEnabled: true,
+              email: "maya@northstar.example",
+              githubEnabled: false,
+              googleEnabled: false,
+              name: "Maya Chen",
+              oauthProviders: null,
+              sessionEpoch: liveStory.model.sessionEpoch,
+              sessions: [],
+              twoFactorEnabled: false,
+              userId: "user_maya",
+              workspaces: [wsA, wsB],
+            }),
+          );
+          liveStory.loaded("persistedWorkspace", liveStory.model.snapshot);
+          liveStory.send(
+            AppMessage.WorkspaceErasedRemote({
+              error: null,
+              ok: true,
+              workspaceId: wsA.id,
+            }),
+          );
+          liveStory.loaded("persistedWorkspace", liveStory.model.snapshot);
+          liveStory.resolve(
+            AppNavigation.Publish.replace({ params: { workspace: wsB.slug } }),
+            "navigated",
+          );
+
+          // 2. Demo ErasedWorkspace must NOT emit workspace_erased
+          const demoStory = yield* Story.make(App, {
+            route: AppRoute.Publish({ params: { workspace: wsA.slug } }),
+          }).pipe(Effect.provide(makeTestAppLayer(`/${wsA.slug}/publish`)));
+          demoStory.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+          demoStory.send(AppMessage.ErasedWorkspace());
+
+          assert.isFalse(capturedEvents.includes("workspace_erased"));
+        } finally {
+          resetPostHogOnSignOut();
+          configurePostHog({ apiKey: undefined });
+        }
       }).pipe(Effect.scoped),
   );
 });

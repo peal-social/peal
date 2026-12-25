@@ -20,7 +20,6 @@ type PostHogClientEvent =
   | "post_scheduled"
   | "review_batch_approved"
   | "subscription_cancelled"
-  | "workspace_erased"
   | "workspace_switched";
 
 interface PostHogClientConfig {

@@ -9,11 +9,13 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { SqlClient } from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
 import { PealBetterAuth } from "../auth/EnterpriseAuth.ts";
+import { TokenVault } from "../auth/TokenVault.ts";
 import { closeLatestCheckout } from "../billing/StripeCheckout.ts";
 import { undoExtraStripeSubscription } from "../billing/StripeRefund.ts";
 import {
@@ -27,6 +29,11 @@ import { OperationalStore } from "../db/OperationalStore.ts";
 import { DEFAULT_JOB_LEASE_MS } from "../db/OperationalStoreTypes.ts";
 import { PlatformStore } from "../db/PlatformStore.ts";
 import { PLATFORM_STORE_TABLE_COUNT } from "../db/PlatformStoreDdl.ts";
+import { revokeTikTokAdsTokenIfUnused } from "../http/oauth/tiktokAdsToken.ts";
+import {
+  revokeGoogleOAuthToken,
+  revokeSocialTokenUpstream,
+} from "../http/oauth/tokenRevocation.ts";
 import { deleteWorkspaceLocalMedia } from "../media/LocalMedia.ts";
 import { MediaStorage } from "../media/MediaStorage.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
@@ -45,6 +52,149 @@ import {
 } from "./WorkerMetrics.ts";
 
 const MAX_ERASURE_BACKOFF_MS = 60 * 60 * 1000;
+const REVOCABLE_SOCIAL_PLATFORMS = new Set(["bluesky", "tiktok", "x", "youtube"]);
+const REVOCABLE_AD_NETWORKS = new Set(["google", "tiktok"]);
+
+/**
+ * Best-effort upstream OAuth token and Bluesky session revocations before `deleteWorkspaceData`
+ * purges `peal_oauth_tokens` and `peal_byo_x_apps`. Never blocks workspace erasure.
+ */
+const revokeWorkspaceOAuthTokensUpstream = (input: {
+  readonly maybeConfig: Option.Option<ServerConfig["Service"]>;
+  readonly maybePublicHttp: Option.Option<PublicHttp["Service"]>;
+  readonly maybeVault: Option.Option<TokenVault["Service"]>;
+  readonly store: OperationalStore["Service"];
+  readonly workspaceId: string;
+}): Effect.Effect<void> =>
+  Option.match(Option.all([input.maybeConfig, input.maybePublicHttp, input.maybeVault]), {
+    onNone: () => Effect.void,
+    onSome: ([config, publicHttp, vault]) =>
+      Effect.gen(function* () {
+        const socialTokens = yield* input.store
+          .listWorkspaceTokens(input.workspaceId, "social")
+          .pipe(
+            orElseWarnWorkerFailure({
+              entityId: input.workspaceId,
+              fallback: () => [],
+              message:
+                "Failed to list workspace social OAuth tokens before erasure revocation; continuing erasure",
+              operation: "list_workspace_tokens_for_revocation",
+              worker: "erasure",
+              workspaceId: input.workspaceId,
+            }),
+          );
+        const adTokens = yield* input.store.listWorkspaceTokens(input.workspaceId, "ad").pipe(
+          orElseWarnWorkerFailure({
+            entityId: input.workspaceId,
+            fallback: () => [],
+            message:
+              "Failed to list workspace ad OAuth tokens before erasure revocation; continuing erasure",
+            operation: "list_workspace_tokens_for_revocation",
+            worker: "erasure",
+            workspaceId: input.workspaceId,
+          }),
+        );
+
+        const revocableSocial = socialTokens.filter((token) =>
+          REVOCABLE_SOCIAL_PLATFORMS.has(token.platform),
+        );
+        const revocableAds = adTokens.filter((token) => REVOCABLE_AD_NETWORKS.has(token.platform));
+
+        yield* Effect.forEach(
+          revocableSocial,
+          (token) =>
+            vault.getSocialCredential(token.accountRefId, { workspaceId: input.workspaceId }).pipe(
+              Effect.flatMap((stored) =>
+                Effect.gen(function* () {
+                  const byoXApp =
+                    stored.platform === "x"
+                      ? yield* vault.getByoXAppCredentials(input.workspaceId).pipe(
+                          orElseWarnWorkerFailure({
+                            entityId: input.workspaceId,
+                            fallback: () => null,
+                            message:
+                              "Failed to load BYO X app credentials for workspace erasure revocation",
+                            operation: "get_byo_x_app_for_revocation",
+                            worker: "erasure",
+                            workspaceId: input.workspaceId,
+                          }),
+                        )
+                      : null;
+
+                  yield* revokeSocialTokenUpstream({
+                    byoXApp,
+                    config,
+                    credentials: stored.credentials,
+                    oauthClientId: stored.oauthClientId ?? null,
+                    platform: stored.platform,
+                    publicHttp,
+                    refreshToken: stored.refreshToken,
+                  });
+                }),
+              ),
+              catchAndWarnWorkerFailure({
+                entityId: token.accountRefId,
+                message:
+                  "Failed to decrypt social credential for upstream revocation during erasure; continuing erasure",
+                operation: "revoke_social_token_upstream",
+                worker: "erasure",
+                workspaceId: input.workspaceId,
+              }),
+            ),
+          { concurrency: 4, discard: true },
+        );
+
+        const seenTikTokAdTokens = new Set<string>();
+        yield* Effect.forEach(
+          revocableAds,
+          (token) =>
+            vault.getAdCredential(token.accountRefId, { workspaceId: input.workspaceId }).pipe(
+              Effect.flatMap((stored) => {
+                if (stored.network === "google") {
+                  return revokeGoogleOAuthToken({
+                    publicHttp,
+                    token: stored.refreshToken ?? stored.credentials.accessToken,
+                  }).pipe(Effect.asVoid);
+                }
+
+                const rawToken = Redacted.value(stored.credentials.accessToken);
+                if (seenTikTokAdTokens.has(rawToken)) {
+                  return Effect.void;
+                }
+                seenTikTokAdTokens.add(rawToken);
+
+                return revokeTikTokAdsTokenIfUnused({
+                  accessToken: stored.credentials.accessToken,
+                  config,
+                  excludeWorkspaceId: input.workspaceId,
+                  publicHttp,
+                  store: input.store,
+                  vault,
+                }).pipe(Effect.asVoid);
+              }),
+              catchAndWarnWorkerFailure({
+                entityId: token.accountRefId,
+                message:
+                  "Failed to decrypt ad credential for upstream revocation during erasure; continuing erasure",
+                operation: "revoke_ad_token_upstream",
+                worker: "erasure",
+                workspaceId: input.workspaceId,
+              }),
+            ),
+          { concurrency: 4, discard: true },
+        );
+      }).pipe(
+        isolateWorkerItemDefect({
+          entityId: input.workspaceId,
+          fallback: () => undefined,
+          message:
+            "Unexpected defect during best-effort upstream OAuth revocation on workspace erasure",
+          operation: "revoke_workspace_tokens_upstream",
+          worker: "erasure",
+          workspaceId: input.workspaceId,
+        }),
+      ),
+  });
 
 export const ErasureJobPayloadSchema = Schema.fromJsonString(
   Schema.Struct({
@@ -334,6 +484,7 @@ const executeWorkspaceCascade = (input: {
     const maybePublicHttp = yield* Effect.serviceOption(PublicHttp);
     const maybeMediaStorage = yield* Effect.serviceOption(MediaStorage);
     const maybeBetterAuth = yield* Effect.serviceOption(PealBetterAuth);
+    const maybeVault = yield* Effect.serviceOption(TokenVault);
     const maybePlatformStore = yield* Effect.serviceOption(PlatformStore);
     const maybeSql = yield* Effect.serviceOption(SqlClient);
 
@@ -424,11 +575,33 @@ const executeWorkspaceCascade = (input: {
       );
     }
 
-    // 6. Bulk-erase every snapshotted workspace member + initiating actor in PostHog.
+    const filterMembersWithoutOtherWorkspaces = (
+      userIds: readonly string[],
+    ): Effect.Effect<readonly string[], OperationalStoreError> =>
+      Effect.gen(function* () {
+        const eligible: string[] = [];
+        for (const userId of userIds) {
+          const memberships = yield* store.listMembershipsForUser(userId);
+          const hasOtherWorkspace = memberships.some((m) => m.workspaceId !== input.workspaceId);
+          if (!hasOtherWorkspace) {
+            eligible.push(userId);
+          }
+        }
+
+        return eligible;
+      });
+
+    // 6. Bulk-erase the workspace's PostHog profile and any snapshotted member who has no other
+    //    remaining workspaces (multi-workspace members keep their personal PostHog profile until
+    //    personal account deletion).
+    const erasableMemberIds = yield* filterMembersWithoutOtherWorkspaces([...memberUserIds]);
+    const initialPosthogDistinctIds = Array.from(
+      new Set<string>([input.workspaceId, ...erasableMemberIds]),
+    );
     let erasedMembers = 0;
-    let posthogPurged = yield* posthog.erasePersons([...memberUserIds]);
+    let posthogPurged = yield* posthog.erasePersons(initialPosthogDistinctIds);
     if (posthogPurged) {
-      erasedMembers += memberUserIds.size;
+      erasedMembers += erasableMemberIds.length;
     }
 
     // 6b. Catch any members or OAuth apps written by in-flight requests during external I/O
@@ -442,10 +615,11 @@ const executeWorkspaceCascade = (input: {
       for (const userId of lateMemberIds) {
         memberUserIds.add(userId);
       }
-      const latePurged = yield* posthog.erasePersons(lateMemberIds);
+      const erasableLateMemberIds = yield* filterMembersWithoutOtherWorkspaces(lateMemberIds);
+      const latePurged = yield* posthog.erasePersons(erasableLateMemberIds);
       posthogPurged = posthogPurged && latePurged;
       if (latePurged) {
-        erasedMembers += lateMemberIds.length;
+        erasedMembers += erasableLateMemberIds.length;
       }
     }
 
@@ -515,6 +689,16 @@ const executeWorkspaceCascade = (input: {
     }
 
     const finish = Effect.gen(function* () {
+      // 7b. Best-effort upstream OAuth token & Bluesky session revocations BEFORE
+      //     `deleteWorkspaceData` purges `peal_oauth_tokens` and `peal_byo_x_apps`.
+      yield* revokeWorkspaceOAuthTokensUpstream({
+        maybeConfig,
+        maybePublicHttp,
+        maybeVault,
+        store,
+        workspaceId: input.workspaceId,
+      });
+
       // 8. Delete all operational tables for this workspace once external/domain purges succeed.
       //    The recorded job outlives them: after this step nothing else says that step 9 is due.
       const operational = yield* store.deleteWorkspaceData(input.workspaceId, recordedJobId);
@@ -973,7 +1157,7 @@ export const ErasureCascadeLive = ErasureNotifier.toLayer(
             return { purged: outcome.success.posthogPurged };
           }
 
-          const erased = yield* posthog.erasePerson(args.erasedBy);
+          const erased = yield* posthog.erasePersons([args.workspaceId, args.erasedBy]);
 
           return { purged: erased };
         },

@@ -556,7 +556,9 @@ const isSnapshotExpired = (
   cutoffs: { readonly defaultCutoffMs: number; readonly shortCutoffMs: number },
 ): boolean => {
   const syncedMs = DateTime.toEpochMillis(DateTime.makeUnsafe(row.syncedAt));
-  const isShortPlatform = row.platformOrNetwork === "youtube" || row.platformOrNetwork === "x";
+  const isShortPlatform =
+    row.platformOrNetwork === "youtube" ||
+    (row.platformOrNetwork === "x" && row.scope !== "paid_ad");
   const cutoffMs = isShortPlatform ? cutoffs.shortCutoffMs : cutoffs.defaultCutoffMs;
 
   return syncedMs < cutoffMs;
@@ -2429,11 +2431,17 @@ export const makePostgresPlatformStore = (
               ON t.workspace_id = s.workspace_id
               AND t.account_ref_id = COALESCE(s.connection_id, s.ad_account_id)
             WHERE (
-              s.platform_or_network IN ('youtube', 'x')
+              (
+                s.platform_or_network = 'youtube'
+                OR (s.platform_or_network = 'x' AND s.scope <> 'paid_ad')
+              )
               AND s.synced_at < ${req.shortCutoffIso}::timestamptz
             )
             OR (
-              s.platform_or_network NOT IN ('youtube', 'x')
+              NOT (
+                s.platform_or_network = 'youtube'
+                OR (s.platform_or_network = 'x' AND s.scope <> 'paid_ad')
+              )
               AND s.synced_at < ${req.defaultCutoffIso}::timestamptz
             )
             OR t.account_ref_id IS NULL

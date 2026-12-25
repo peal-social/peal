@@ -512,7 +512,7 @@ export const ErasureNotifierLive = ErasureNotifier.toLayer(
 
     return {
       purgeWorkspace: Effect.fn(function* (args) {
-        const erased = yield* posthog.erasePerson(args.erasedBy);
+        const erased = yield* posthog.erasePersons([args.workspaceId, args.erasedBy]);
 
         return { purged: erased };
       }),
