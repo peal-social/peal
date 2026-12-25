@@ -806,7 +806,8 @@ describe("container image", () => {
   it("resolves the server's production dependencies to the locked versions", () => {
     const install = instructions
       .flatMap((line) => line.split("&&"))
-      .find((command) => command.includes("--production"));
+      .find((command) => command.includes("--production"))
+      ?.replace(/^RUN\s+/u, "");
 
     withTempDir((temp) => {
       for (const file of [
