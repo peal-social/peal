@@ -509,7 +509,12 @@ jobs:
         run: |
           playwright_cli="$(find node_modules/.bun -path '*/playwright-core/cli.js' -print -quit)"
           bun "$playwright_cli" install chromium-headless-shell
-          bun "$playwright_cli" install-deps chromium-headless-shell
+          # The runner image already has every library Chromium links to. `install-deps` would spend
+          # 20 seconds on apt to add fonts, which these tests do not look at.
+          browser="$(find "$HOME/.cache/ms-playwright" -type f \( -name headless_shell -o -name chrome-headless-shell \) -print -quit)"
+          if [ -z "$browser" ] || ! libraries="$(ldd "$browser")" || grep -q "not found" <<< "$libraries"; then
+            bun "$playwright_cli" install-deps chromium-headless-shell
+          fi
 
       - name: Run deterministic browser model tests (@anomaly/tear-browser)
         run: bun run test:tear:browser
