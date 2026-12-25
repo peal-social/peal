@@ -105,8 +105,10 @@ const COMPOSE_TRIGGER_FILES: ReadonlySet<string> = new Set([
 
 const BROWSER_TEAR_E2E_FILES: ReadonlySet<string> = new Set([
   "packages/e2e/package.json",
+  "packages/e2e/tsconfig.json",
   "packages/e2e/test/app-browser.system.ts",
   "packages/e2e/test/replay-masking.browser.ts",
+  "packages/utils/src/run-tear-browser.ts",
 ]);
 
 export const LIVE_POSTGRES_TEST_FILES = [

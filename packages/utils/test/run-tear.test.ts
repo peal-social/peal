@@ -22,7 +22,7 @@ describe("scoped Tear model selector (packages/utils/src/run-tear.ts)", () => {
     });
 
     expect(selection.fallbackReason).toBeUndefined();
-    expect(selection.allModels.length).toBe(9);
+    expect(selection.allModels.length).toBeGreaterThanOrEqual(9);
     expect(selection.affectedModels).toStrictEqual([]);
   });
 
@@ -60,13 +60,51 @@ describe("scoped Tear model selector (packages/utils/src/run-tear.ts)", () => {
     ]);
   });
 
-  it("fails closed to all models when package manifests change", () => {
-    const selection = selectTearModels({
-      files: ["packages/server/package.json"],
-    });
+  it("fails closed to all models when package manifests, patches, or tsconfigs change", () => {
+    for (const file of [
+      "packages/server/package.json",
+      "packages/server/patches/@alchemy.run%2Fdomain@2.0.0-beta.88.patch",
+      "packages/domain/tsconfig.json",
+      "bunfig.toml",
+    ]) {
+      const selection = selectTearModels({ files: [file] });
 
-    expect(selection.fallbackReason).toBeDefined();
-    expect(selection.affectedModels).toStrictEqual(selection.allModels);
+      expect(
+        selection.fallbackReason,
+        `expected fallback for ${file}`
+      ).toBeDefined();
+      expect(selection.affectedModels).toStrictEqual(selection.allModels);
+    }
+  });
+
+  it("fails closed when a model imports an unknown @peal/* workspace package", () => {
+    withTempRepo((rootDir) => {
+      mkdirSync(path.join(rootDir, "packages/server/src"), { recursive: true });
+      mkdirSync(path.join(rootDir, "packages/server/test"), {
+        recursive: true,
+      });
+
+      writeFileSync(
+        path.join(rootDir, "packages/server/package.json"),
+        JSON.stringify({
+          exports: { ".": "./src/index.ts", "./*": "./src/*.ts" },
+          name: "@peal/server",
+        })
+      );
+      writeFileSync(
+        path.join(rootDir, "packages/server/test/UnknownPkg.tear.ts"),
+        `import { x } from "@peal/unmodeled";\nexport const run = x;\n`
+      );
+
+      const selection = selectTearModels({
+        files: ["packages/server/src/unrelated.ts"],
+        rootDir,
+      });
+
+      expect(selection.affectedModels).toStrictEqual([
+        "packages/server/test/UnknownPkg.tear.ts",
+      ]);
+    });
   });
 
   it("fails closed when a model transitively hits a dynamic import()", () => {

@@ -1,15 +1,25 @@
 // Runs the browser verification suite with cached app build + replay-masking check in parallel.
 // `replay-masking.browser.ts` bundles `PostHogClient.ts` directly with `Bun.build` and does not
 // read `packages/app/dist`, so it can safely overlap `vp run --cache -F @peal/app build`.
+import { existsSync } from "node:fs";
 import path from "node:path";
 
 import { spawnCapture } from "./lib/async.ts";
 import { REPO_ROOT } from "./lib/repo.ts";
 
 const runParallelPrep = async (): Promise<boolean> => {
+  const distIndex = path.join(
+    REPO_ROOT,
+    "packages",
+    "app",
+    "dist",
+    "index.html"
+  );
+  const cacheFlag = existsSync(distIndex) ? "--cache" : "--no-cache";
+
   const [buildResult, replayResult] = await Promise.all([
     spawnCapture({
-      cmd: ["vp", "run", "--cache", "-F", "@peal/app", "build"],
+      cmd: ["vp", "run", cacheFlag, "-F", "@peal/app", "build"],
       cwd: REPO_ROOT,
       env: process.env,
     }),
@@ -54,7 +64,7 @@ const runBrowserModel = (): number => {
     }
   );
 
-  return tearResult.exitCode;
+  return tearResult.exitCode ?? 1;
 };
 
 const main = async (): Promise<void> => {

@@ -2,10 +2,10 @@
 // Uses `oxc-parser`'s Rust module record to run only the Tear models whose runtime
 // import graph touches a changed file, failing closed on dynamic imports, parse errors,
 // unresolved local/workspace specifiers, or workspace/root manifest changes.
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
-import { Schema } from "effect";
+import { Option, Schema } from "effect";
 import { parseSync } from "oxc-parser";
 
 import {
@@ -51,12 +51,16 @@ const SCOPED_PACKAGES = ["server", "domain", "shared", "emails"] as const;
 
 const GLOBAL_FALLBACK_FILES: ReadonlySet<string> = new Set([
   "bun.lock",
+  "bunfig.toml",
   "package.json",
   "packages/domain/package.json",
+  "packages/domain/tsconfig.json",
   "packages/emails/package.json",
+  "packages/emails/tsconfig.json",
   "packages/server/package.json",
   "packages/server/tsconfig.json",
   "packages/shared/package.json",
+  "packages/shared/tsconfig.json",
   "packages/utils/src/run-tear.ts",
   "tsconfig.base.json",
   "tsconfig.json",
@@ -64,13 +68,16 @@ const GLOBAL_FALLBACK_FILES: ReadonlySet<string> = new Set([
 
 const SOURCE_EXTENSIONS = [".ts", ".tsx", ".mts", ".cts"] as const;
 
-const decodeManifest = Schema.decodeUnknownSync(
+const decodeManifest = Schema.decodeUnknownOption(
   Schema.fromJsonString(PackageExportsSchema)
 );
 
-const loadWorkspaceExports = (
-  rootDir: string
-): ReadonlyMap<string, WorkspaceExportEntry> => {
+interface WorkspaceExportsLoad {
+  readonly exportsByPkg: ReadonlyMap<string, WorkspaceExportEntry>;
+  readonly failedManifest: string | undefined;
+}
+
+const loadWorkspaceExports = (rootDir: string): WorkspaceExportsLoad => {
   const result = new Map<string, WorkspaceExportEntry>();
 
   for (const pkg of SCOPED_PACKAGES) {
@@ -81,16 +88,28 @@ const loadWorkspaceExports = (
     }
 
     const parsed = decodeManifest(readFileSync(manifestPath, "utf-8"));
+
+    if (Option.isNone(parsed)) {
+      return {
+        exportsByPkg: result,
+        failedManifest: `packages/${pkg}/package.json`,
+      };
+    }
+
     const exportsMap = new Map<string, string>();
 
-    for (const [key, target] of Object.entries(parsed.exports ?? {})) {
+    for (const [key, target] of Object.entries(parsed.value.exports ?? {})) {
       exportsMap.set(key, target);
     }
 
-    result.set(parsed.name, { dir: pkg, exportsMap, name: parsed.name });
+    result.set(parsed.value.name, {
+      dir: pkg,
+      exportsMap,
+      name: parsed.value.name,
+    });
   }
 
-  return result;
+  return { exportsByPkg: result, failedManifest: undefined };
 };
 
 const listTearModels = (rootDir: string): readonly string[] => {
@@ -154,7 +173,10 @@ const parseModuleInfo = (filePath: string): ParsedModuleInfo => {
 const resolveExistingCandidate = (
   candidateBase: string
 ): string | undefined => {
-  if (SOURCE_EXTENSIONS.some((ext) => candidateBase.endsWith(ext))) {
+  if (
+    statSync(candidateBase).isFile() &&
+    SOURCE_EXTENSIONS.some((ext) => candidateBase.endsWith(ext))
+  ) {
     return candidateBase;
   }
 
@@ -297,7 +319,7 @@ const resolveWorkspaceSpecifier = (
     }
   }
 
-  return EXTERNAL_SPECIFIER;
+  return UNRESOLVED_SPECIFIER;
 };
 
 const resolveSpecifier = (
@@ -316,7 +338,7 @@ const resolveSpecifier = (
       : { file: candidate, kind: "resolved" };
   }
 
-  if (specifier.startsWith("@peal/")) {
+  if (specifier.startsWith("@peal/") || specifier.startsWith("@peal-social/")) {
     return resolveWorkspaceSpecifier(specifier, rootDir, workspaceExports);
   }
 
@@ -428,6 +450,22 @@ const buildModelClosure = (
 const isScopedPackageFile = (file: string): boolean =>
   SCOPED_PACKAGES.some((pkg) => file.startsWith(`packages/${pkg}/`));
 
+const isNonSourceScopedFile = (file: string): boolean => {
+  for (const pkg of SCOPED_PACKAGES) {
+    const prefix = `packages/${pkg}/`;
+
+    if (
+      file.startsWith(prefix) &&
+      !file.startsWith(`${prefix}src/`) &&
+      !file.startsWith(`${prefix}test/`)
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 const findFallbackReason = (
   changedFiles: readonly string[],
   forceAll: boolean
@@ -439,6 +477,10 @@ const findFallbackReason = (
   for (const file of changedFiles) {
     if (GLOBAL_FALLBACK_FILES.has(file)) {
       return `global or package config changed (${file})`;
+    }
+
+    if (isNonSourceScopedFile(file)) {
+      return `non-source scoped package file changed (${file})`;
     }
   }
 
@@ -465,9 +507,9 @@ const collectAffectedModels = (
   rootDir: string,
   allModels: readonly string[],
   changedFiles: readonly string[],
-  changedSet: ReadonlySet<string>
+  changedSet: ReadonlySet<string>,
+  workspaceExports: ReadonlyMap<string, WorkspaceExportEntry>
 ): readonly string[] => {
-  const workspaceExports = loadWorkspaceExports(rootDir);
   const moduleCache = new Map<string, ParsedModuleInfo>();
   const affected: string[] = [];
 
@@ -539,12 +581,24 @@ export const selectTearModels = (options: {
     };
   }
 
+  const loadedExports = loadWorkspaceExports(rootDir);
+
+  if (loadedExports.failedManifest !== undefined) {
+    return {
+      affectedModels: allModels,
+      allModels,
+      changedFiles,
+      fallbackReason: `unparsed workspace manifest exports (${loadedExports.failedManifest})`,
+    };
+  }
+
   return {
     affectedModels: collectAffectedModels(
       rootDir,
       allModels,
       changedFiles,
-      changedSet
+      changedSet,
+      loadedExports.exportsByPkg
     ),
     allModels,
     changedFiles,
@@ -662,7 +716,7 @@ const runSelectedModels = (selection: TearSelection, runs: string): number => {
     }
   );
 
-  return proc.exitCode;
+  return proc.exitCode ?? 1;
 };
 
 const main = (): void => {
