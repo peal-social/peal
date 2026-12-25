@@ -123,6 +123,7 @@ const readDarwinAvailableRatio = (totalBytes: number): number | undefined => {
   const output = new TextDecoder().decode(result.stdout);
 
   const pageSizeMatch = /page size of (?<size>\d+) bytes/u.exec(output);
+
   const pageSize =
     pageSizeMatch?.groups?.["size"] === undefined
       ? 4096
@@ -368,6 +369,7 @@ const pollForSlot = async (input: {
 }): Promise<() => void> => {
   const { gateDir, label, maxSlots, noticePrinted, pollMs, startedWaitAt } =
     input;
+
   const nowMs = Date.now();
   const slot0Dir = path.join(gateDir, "slot-0");
 
