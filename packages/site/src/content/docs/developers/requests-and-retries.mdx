@@ -5,6 +5,7 @@ sources:
   - packages/shared/src/PageCursor.ts
   - packages/server/src/http/PealHttpServer.ts
   - packages/server/src/http/RequestLimits.ts
+  - packages/server/src/http/ViewReadCache.ts
   - packages/server/src/runtime/CommandGuard.ts
 ---
 
@@ -116,7 +117,7 @@ do {
 } while (cursor !== undefined);
 ```
 
-Views such as `WorkspacePosts` return everything in one response.
+Views such as `WorkspacePosts` return everything in one response and include an `ETag` header. Send it back in `If-None-Match` on your next poll: if nothing changed, Peal answers with `304 Not Modified` and an empty body.
 
 ## Dates and sizes
 

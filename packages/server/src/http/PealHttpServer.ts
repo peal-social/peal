@@ -1,3 +1,4 @@
+import { Internals } from "@alchemy.run/domain/Model";
 import type { Actor, NotSignedIn } from "@peal/domain";
 import {
   buildPealOpenApiDocument,
@@ -49,6 +50,7 @@ import {
 } from "../mcp/PealMcpServer.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
 import { handleHealthCheck, handleReadinessCheck } from "../runtime/PealRuntime.ts";
+import { registerWorkspaceCacheInvalidator } from "../runtime/PostgresClusterRuntime.ts";
 import { stripTrailingSlashes } from "../shared/ServerHelpers.ts";
 import { BillingRoutes } from "./BillingRoutes.ts";
 import type { DomainSyncError, DomainSyncErrorSlot } from "./DomainSync.ts";
@@ -68,6 +70,7 @@ import { PublicRestHandlersLive } from "./PublicRestHandlers.ts";
 import { PublicVisitorRoutes } from "./PublicVisitorRoutes.ts";
 import { callerOf } from "./RequestCallers.ts";
 import { AdmittedRequest, makeRequestLimiter } from "./RequestLimits.ts";
+import { makeViewReadCacheHandler, MaxViewReadCacheBytes } from "./ViewReadCache.ts";
 
 const MUTATION_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const MAX_DOMAIN_BODY_BYTES = 2 * 1024 * 1024;
@@ -578,7 +581,9 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
     const peal = yield* PealApi.Client;
     const session = yield* Session;
     const maybeBetterAuth = yield* Effect.serviceOption(PealBetterAuth);
+    const maybeInternals = yield* Effect.serviceOption(Internals);
     const maybeStore = yield* Effect.serviceOption(OperationalStore);
+    const maxViewReadCacheBytes = yield* MaxViewReadCacheBytes;
     const maybeVault = yield* Effect.serviceOption(TokenVault);
     const maybeMailer = yield* Effect.serviceOption(Mailer);
     const maybePublicHttp = yield* Effect.serviceOption(PublicHttp);
@@ -608,6 +613,7 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
         "authorization",
         "content-type",
         "idempotency-key",
+        "if-none-match",
         "last-event-id",
         "mcp-protocol-version",
         "mcp-session-id",
@@ -620,8 +626,26 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
       allowedMethods: ["GET", "HEAD", "PUT", "PATCH", "POST", "DELETE", "OPTIONS"],
       allowedOrigins: (origin) => allowedOrigins.has(origin),
       credentials: true,
-      exposedHeaders: ["mcp-session-id", "retry-after", "www-authenticate"],
+      exposedHeaders: ["etag", "mcp-session-id", "retry-after", "www-authenticate"],
       maxAge: 86_400,
+    });
+
+    const viewReadCache = yield* Option.match(maybeInternals, {
+      onNone: () => Effect.succeed(Option.none<ReturnType<typeof makeViewReadCacheHandler>>()),
+      onSome: (internals) =>
+        Effect.acquireRelease(
+          Effect.sync(() => {
+            const handler = makeViewReadCacheHandler({
+              auth,
+              internals,
+              maxBytes: maxViewReadCacheBytes,
+            });
+            const unregister = registerWorkspaceCacheInvalidator(handler.invalidateWorkspace);
+
+            return { handler, unregister };
+          }),
+          ({ unregister }) => Effect.sync(unregister),
+        ).pipe(Effect.map(({ handler }) => Option.some(handler))),
     });
 
     const limiter = yield* makeRequestLimiter;
@@ -769,7 +793,8 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
           const requestSyncId = randomTokenHex(16);
           registerRequestDomainSyncSlot(session, requestSyncId, syncErrorSlot);
 
-          const appOutcome = yield* limiter.run(maxBodyBytes, app).pipe(
+          const handledApp = Option.isSome(viewReadCache) ? viewReadCache.value.wrap(app) : app;
+          const appOutcome = yield* limiter.run(maxBodyBytes, handledApp).pipe(
             // Every other route that reads a whole body gets the same limit. Uploads, webhooks and
             // the analytics relay read the stream and count it against limits of their own.
             Effect.provideService(HttpServerRequest.MaxBodySize, MAX_DOMAIN_BODY_SIZE),

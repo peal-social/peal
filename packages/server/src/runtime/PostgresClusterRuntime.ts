@@ -30,6 +30,7 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Queue from "effect/Queue";
 import type * as Redacted from "effect/Redacted";
 import * as Schedule from "effect/Schedule";
@@ -52,6 +53,65 @@ const MAX_CACHED_INSTANCES = 4096;
 export const MaxCachedLength = Context.Reference<number>("Peal/MaxCachedLength", {
   defaultValue: () => 128 * 1024 * 1024,
 });
+
+const freezeGraph = (roots: readonly object[]): void => {
+  const seen = new WeakSet<object>();
+  const stack: object[] = [...roots];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (current === undefined || seen.has(current)) {
+      continue;
+    }
+    seen.add(current);
+    Object.freeze(current);
+    for (const child of Object.values(current)) {
+      if (Predicate.isObject(child) && !seen.has(child)) {
+        stack.push(child);
+      }
+    }
+  }
+};
+
+/**
+ * Holds a weak reference to the last parsed `"snapshot"` object while its raw JSON text is
+ * unchanged, eliminating redundant `JSON.parse` passes on idle `/watch` polls and repeated reads.
+ * Callers must never mutate the returned snapshot in place.
+ */
+interface SnapshotMemo {
+  readonly clear: () => void;
+  readonly read: <T>(raw: string, decode: (raw: string) => Effect.Effect<T>) => Effect.Effect<T>;
+}
+
+export const makeSnapshotMemo = (freeze = false): SnapshotMemo => {
+  let cachedRaw: string | undefined;
+  let cachedRef: WeakRef<object> | undefined;
+
+  return {
+    clear: () => {
+      cachedRaw = undefined;
+      cachedRef = undefined;
+    },
+    read: <T>(raw: string, decode: (raw: string) => Effect.Effect<T>): Effect.Effect<T> =>
+      Effect.suspend(() => {
+        const held = cachedRaw === raw ? cachedRef?.deref() : undefined;
+        if (held !== undefined) {
+          return callOnce<T>(Effect.succeed(held));
+        }
+
+        return Effect.tap(decode(raw), (decoded) =>
+          Effect.sync(() => {
+            if (Predicate.isObject(decoded)) {
+              if (freeze) {
+                freezeGraph([decoded]);
+              }
+              cachedRaw = raw;
+              cachedRef = new WeakRef(decoded);
+            }
+          }),
+        );
+      }),
+  };
+};
 /**
  * The largest message PostgreSQL may send, in bytes. A row above it cannot be read any more, so it
  * stays well above the largest value the server stores (see `maxWorkspacePostsLength`). The driver
@@ -253,6 +313,25 @@ const workspaceCacheInvalidators = new Set<
   (workspaceId: string, deletedObjects: ReadonlySet<string>) => Effect.Effect<void>
 >();
 const domainKeyPruners = new Set<(rows: readonly DeletedDomainRow[]) => void>();
+
+/**
+ * Registers a workspace-scoped cache invalidator (for example, the HTTP encoded view byte cache)
+ * to run whenever `invalidatePostgresObjectCacheForWorkspace` evicts a workspace after GDPR
+ * erasure. Returns an unsubscribe function.
+ */
+export const registerWorkspaceCacheInvalidator = (
+  invalidate: (workspaceId: string) => void,
+): (() => void) => {
+  const entry = (workspaceId: string) =>
+    Effect.sync(() => {
+      invalidate(workspaceId);
+    });
+  workspaceCacheInvalidators.add(entry);
+
+  return () => {
+    workspaceCacheInvalidators.delete(entry);
+  };
+};
 
 /**
  * Evicts any cached single-node Postgres domain object instances belonging to `workspaceId`
@@ -777,12 +856,16 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
         let activeTx: TxOverlay | undefined;
         const cache = new Map<string, string>();
         let cachedLength = 0;
+        const snapshotMemo = makeSnapshotMemo();
 
         const resize = (change: number): void => {
           cachedLength += change;
           cachedLengthOfAll += change;
         };
         const forget = (key: string): void => {
+          if (key === "snapshot") {
+            snapshotMemo.clear();
+          }
           const value = cache.get(key);
           if (value !== undefined && cache.delete(key)) {
             resize(-key.length - value.length);
@@ -797,6 +880,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
           }
         };
         const forgetAll = (): void => {
+          snapshotMemo.clear();
           cache.clear();
           resize(-cachedLength);
         };
@@ -942,6 +1026,11 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
               const raw = yield* readRaw(key);
               if (raw === undefined) {
                 return undefined;
+              }
+              if (key === "snapshot" && activeTx?.staged.has(key) !== true) {
+                return yield* snapshotMemo.read<T>(raw, (text) =>
+                  callOnce<T>(decodeJsonUnknown(text)),
+                );
               }
 
               return yield* callOnce<T>(decodeJsonUnknown(raw));
