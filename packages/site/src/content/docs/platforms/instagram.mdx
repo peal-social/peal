@@ -40,7 +40,14 @@ It goes up right after a feed post or Reel. Many people put hashtags there. Stor
 
 ## Options
 
-| Option        | What it does                                                     |
-| ------------- | ---------------------------------------------------------------- |
-| `format`      | `feed` (default) or `story`. A single video in `feed` is a Reel. |
-| `shareToFeed` | `false` keeps a Reel out of your feed                            |
+| Option          | What it does                                                                                                                                                                                    |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `format`        | `feed` (default) or `story`. A single video in `feed` is a Reel.                                                                                                                                |
+| `collaborators` | Up to three usernames to invite as collaborators. Not on stories.                                                                                                                               |
+| `shareToFeed`   | `false` keeps a Reel out of your feed                                                                                                                                                           |
+| `trialReel`     | Shows the Reel to people who don't follow you first. With `manual`, you share it with followers yourself in the Instagram app. With `performance`, Instagram does it if the Reel performs well. |
+| `coverMediaId`  | The `mediaId` of a JPEG image, up to 8 MB, for the Reel's cover                                                                                                                                 |
+| `thumbOffsetMs` | Picks the Reel's cover frame, in milliseconds from the start. A `coverMediaId` replaces it.                                                                                                     |
+| `audioName`     | The name of the Reel's original audio, up to 100 characters                                                                                                                                     |
+
+`trialReel`, `coverMediaId`, `thumbOffsetMs`, and `audioName` work on a Reel only. Peal refuses them on a photo, a carousel, or a story, so a trial never goes out as a normal post.

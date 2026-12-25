@@ -4,8 +4,8 @@ import * as Schema from "effect/Schema";
 import { CalendarDay } from "./CalendarDay.ts";
 import type { MediaType, SocialPlatform } from "./Platforms.ts";
 import { mediaKindOf } from "./Platforms.ts";
-import type { TargetOptions, TikTokOptions, XOptions } from "./TargetOptions.ts";
-import { maxTikTokPhotoTitleLength } from "./TargetOptions.ts";
+import type { InstagramOptions, TargetOptions, TikTokOptions, XOptions } from "./TargetOptions.ts";
+import { maxInstagramAudioNameLength, maxTikTokPhotoTitleLength } from "./TargetOptions.ts";
 import { xLinksIn } from "./XLinks.ts";
 
 export { xLinksIn, type XLink } from "./XLinks.ts";
@@ -1155,10 +1155,56 @@ const validateXOptions = ({
     : []),
 ];
 
-/** Settings of one account that its network can't take together. */
+/** Only a Reel has these. A story also takes no collaborators. */
+const reelOnlyOptions = ["audioName", "coverMediaId", "thumbOffsetMs", "trialReel"] as const;
+
+const validateInstagramOptions = (
+  options: InstagramOptions,
+  mediaTypes: readonly string[] | undefined,
+): readonly TargetOptionIssue[] => {
+  const isStory = options.format === "story";
+  const isReel =
+    !isStory &&
+    (mediaTypes === undefined ||
+      (mediaTypes.length === 1 && mediaTypes[0]?.startsWith("video/") === true));
+  const reelOnly = isReel ? [] : reelOnlyOptions.filter((name) => options[name] !== undefined);
+
+  return [
+    ...reelOnly.map((name) => ({
+      code: "instagram_option_needs_reel",
+      message: `Instagram ${name} works on a Reel only: a feed post with one video.`,
+    })),
+    ...(isStory && (options.collaborators ?? []).length > 0
+      ? [
+          {
+            code: "instagram_story_has_no_collaborators",
+            message: "Instagram stories can't have collaborators.",
+          },
+        ]
+      : []),
+    ...(options.audioName !== undefined && options.audioName.length > maxInstagramAudioNameLength
+      ? [
+          {
+            code: "instagram_audio_name_too_long",
+            message: `Instagram audioName exceeds ${String(maxInstagramAudioNameLength)} characters.`,
+          },
+        ]
+      : []),
+  ];
+};
+
+/**
+ * Settings of one account that its network can't take together, or not with these files. Leave out
+ * `mediaTypes` when the files aren't known yet.
+ */
 export const validateTargetOptions = (
   options: TargetOptions | undefined,
+  mediaTypes?: readonly string[],
 ): readonly TargetOptionIssue[] => {
+  if (options?.platform === "instagram") {
+    return validateInstagramOptions(options, mediaTypes);
+  }
+
   if (options?.platform === "tiktok") {
     return validateTikTokDisclosures(options);
   }

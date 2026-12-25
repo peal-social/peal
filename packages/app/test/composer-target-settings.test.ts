@@ -295,6 +295,22 @@ describe("network settings of a saved post", () => {
     });
   });
 
+  it("lose what a new format can't have, and nothing else", async () => {
+    const settings = {
+      ig_1: {
+        collaborators: ["partner"],
+        platform: "instagram",
+        shareToFeed: false,
+        trialReel: "manual",
+      },
+    } satisfies Settings;
+
+    assert.deepStrictEqual(await savedOptions(settings, { instagramFormat: "story" }), {
+      ig_1: { format: "story", platform: "instagram", shareToFeed: false },
+    });
+    assert.deepStrictEqual(await savedOptions(settings, { text: "Edited" }), settings);
+  });
+
   it("follow the composer for an account that had no settings, and never another account's", async () => {
     const settings = {
       yt_1: { platform: "youtube", privacy: "private" },

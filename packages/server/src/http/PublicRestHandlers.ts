@@ -903,6 +903,8 @@ const targetIssues = (
   { options, platform, targetId }: ValidatedTarget,
   context: {
     readonly duplicateXTargetIds: ReadonlySet<string>;
+    /** The files of the first part, when the caller described them. */
+    readonly mediaTypes: readonly string[] | undefined;
     readonly unsentByPlatform: UnsentTargetOptions;
     readonly xTargetsUnavailable: boolean;
   },
@@ -925,7 +927,7 @@ const targetIssues = (
         },
       ]
     : []),
-  ...validateTargetOptions(options),
+  ...validateTargetOptions(options, context.mediaTypes),
   ...unsentOptionsIn(options, context.unsentByPlatform).map(({ message }) => ({
     code: "OPTION_NOT_SENT",
     message,
@@ -956,6 +958,7 @@ const collectPostValidation = Effect.fn(function* (
   const issues: PostValidationDiagnostic<SocialPlatform>[] = [];
   const warnings: PostValidationDiagnostic<SocialPlatform>[] = [];
   const validatedParts = new Map<string, readonly ValidatedPart[]>();
+  const mediaTypes = payload.parts[0]?.media?.map(({ contentType }) => contentType);
 
   const xTextKey = payload.parts.map((part) => part.text.trim()).join("\n");
   const xTargetIds = payload.targets
@@ -979,7 +982,12 @@ const collectPostValidation = Effect.fn(function* (
     report(
       issues,
       0,
-      targetIssues(target, { duplicateXTargetIds, unsentByPlatform, xTargetsUnavailable }),
+      targetIssues(target, {
+        duplicateXTargetIds,
+        mediaTypes,
+        unsentByPlatform,
+        xTargetsUnavailable,
+      }),
     );
     report(warnings, 0, platform === "youtube" ? [YOUTUBE_NEEDS_A_PERSON] : []);
 

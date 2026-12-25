@@ -1,4 +1,5 @@
 import * as MetaCredentials from "@distilled.cloud/meta-business/Credentials";
+import type { CreateIGUserMediaRequest } from "@distilled.cloud/meta-business/meta-business";
 import {
   createIGMediaComments,
   createIGUserMedia,
@@ -8,16 +9,18 @@ import {
   listIGUserMedia,
 } from "@distilled.cloud/meta-business/meta-business";
 import * as MetaRetry from "@distilled.cloud/meta-business/Retry";
+import { instagramCoverTypes, maxInstagramCoverByteSize } from "@peal/shared/TargetOptions";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import type { PollStepResult, SocialPlatformAdapter } from "./SocialAdapter.ts";
+import type { PollStepResult, PublishPostInput, SocialPlatformAdapter } from "./SocialAdapter.ts";
 import {
   SocialAdapterError,
   pollUntilReady,
+  requireValidOptions,
   runDistilled,
   runPrePublishDistilled,
 } from "./SocialAdapter.ts";
@@ -47,6 +50,55 @@ const readInsightNumber = (
   const val = entry?.values?.[0]?.value;
 
   return Schema.is(Schema.Finite)(val) ? Math.max(0, Math.trunc(val)) : null;
+};
+
+const graduationStrategies = { manual: "MANUAL", performance: "SS_PERFORMANCE" } as const;
+const coverTypes: readonly string[] = instagramCoverTypes;
+
+const collaboratorsField = (targetOptions: PublishPostInput["targetOptions"]) => {
+  const names =
+    targetOptions.platform === "instagram"
+      ? (targetOptions.collaborators ?? []).map((name) => name.trim().replace(/^@/u, ""))
+      : [];
+
+  return names.length > 0 ? { collaborators: names } : {};
+};
+
+/** The request fields only a Reel has. Instagram reads the cover from its address, like the video. */
+const reelFieldsOf = ({
+  coverMedia,
+  targetOptions,
+}: PublishPostInput): Effect.Effect<Partial<CreateIGUserMediaRequest>, SocialAdapterError> => {
+  if (targetOptions.platform !== "instagram") {
+    return Effect.succeed({});
+  }
+  if (
+    coverMedia !== undefined &&
+    (!coverTypes.includes(coverMedia.mimeType) || coverMedia.byteSize > maxInstagramCoverByteSize)
+  ) {
+    return Effect.fail(
+      new SocialAdapterError({
+        kind: "media_rejected",
+        platform: "instagram",
+        reason: "An Instagram Reel cover must be a JPEG image of at most 8 MB",
+      }),
+    );
+  }
+
+  return Effect.succeed({
+    ...(targetOptions.audioName !== undefined ? { audio_name: targetOptions.audioName } : {}),
+    ...(coverMedia !== undefined ? { cover_url: coverMedia.url } : {}),
+    ...(targetOptions.thumbOffsetMs !== undefined
+      ? { thumb_offset: String(targetOptions.thumbOffsetMs) }
+      : {}),
+    ...(targetOptions.trialReel !== undefined
+      ? {
+          trial_params: {
+            graduation_strategy: graduationStrategies[targetOptions.trialReel],
+          },
+        }
+      : {}),
+  });
 };
 
 /**
@@ -138,6 +190,10 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
       });
     }
 
+    yield* requireValidOptions(input.targetOptions, input.media);
+    const collaborators = collaboratorsField(input.targetOptions);
+    const reelFields = yield* reelFieldsOf(input);
+
     const creds = MetaCredentials.fromAccessToken({
       accessToken: input.credentials.accessToken,
     });
@@ -214,7 +270,9 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
         createIGUserMedia({
           caption: input.text,
           ig_user_id: igUserId,
+          ...collaborators,
           media_type: "REELS",
+          ...reelFields,
           share_to_feed: shareToFeed,
           video_url: firstMedia.url,
         }),
@@ -266,6 +324,7 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
         createIGUserMedia({
           caption: input.text,
           children: childIds,
+          ...collaborators,
           ig_user_id: igUserId,
           media_type: "CAROUSEL",
         }),
@@ -280,6 +339,7 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
         createIGUserMedia({
           ...(firstMedia.altText !== undefined ? { alt_text: firstMedia.altText } : {}),
           caption: input.text,
+          ...collaborators,
           ig_user_id: igUserId,
           image_url: firstMedia.url,
         }),

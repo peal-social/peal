@@ -1,4 +1,5 @@
 import type { SocialPlatform } from "@peal/shared/Platforms";
+import { validateTargetOptions } from "@peal/shared/PostText";
 import type { TargetOptions } from "@peal/shared/TargetOptions";
 import { TargetOptionsSchema } from "@peal/shared/TargetOptions";
 import * as Option from "effect/Option";
@@ -153,6 +154,30 @@ const decodeTargetOptions = Schema.decodeUnknownOption(TargetOptionsSchema);
 const hasSettings = (options: TargetOptions): boolean => Object.keys(options).length > 1;
 
 /**
+ * Leaves out what an account's new format can't have. A trial Reel that becomes a story, for example,
+ * has nothing to try out, and the composer has no control to take that option away.
+ */
+const fittingOptions = (options: TargetOptions): TargetOptions => {
+  const chosenHere = editableOptions(options, "");
+  let fitting = options;
+  for (const name of Object.keys(options)) {
+    if (name === "platform" || name in chosenHere) {
+      continue;
+    }
+    const current: Readonly<Record<string, unknown>> = { ...fitting };
+    const without = decodeTargetOptions(Record.filter(current, (_value, key) => key !== name));
+    if (
+      Option.isSome(without) &&
+      validateTargetOptions(without.value).length < validateTargetOptions(fitting).length
+    ) {
+      fitting = without.value;
+    }
+  }
+
+  return fitting;
+};
+
+/**
  * The options to save for one account. An edit in the composer applies to the accounts that had the
  * value it showed. An account with a value of its own keeps it, so a private video stays private
  * when the composer was showing another channel's setting.
@@ -192,12 +217,39 @@ export const targetOptionsToSave = (input: {
     (value, key) => value !== opened[key] && own[key] === opened[key],
   );
   const merged: Readonly<Record<string, unknown>> = { ...stored, ...changes };
-  const next = decodeTargetOptions(
+  const decoded = decodeTargetOptions(
     Record.filter(merged, (value) => value !== undefined && value !== ""),
   ).pipe(Option.getOrElse(() => stored));
+  const next = Object.keys(changes).length > 0 ? fittingOptions(decoded) : decoded;
 
   return hasSettings(next) ? next : undefined;
 };
+
+/** What stops an account's saved options from going out with the post as it is in the composer. */
+export const savedOptionIssues = (
+  platform: SocialPlatform,
+  settings: ComposerSettings,
+  loaded: LoadedSettings,
+  post: {
+    readonly mediaTypes: readonly string[];
+    readonly partCount: number;
+    readonly text: string;
+  },
+) =>
+  Object.entries(loaded.optionsByKey)
+    .filter(([, options]) => options.platform === platform)
+    .flatMap(([key]) =>
+      validateTargetOptions(
+        targetOptionsToSave({
+          accountId: key.slice(platform.length + 1),
+          loaded,
+          platform,
+          settings,
+          usedFallbackConnection: false,
+        }),
+        post.mediaTypes,
+      ),
+    );
 
 /**
  * What an account publishes that differs from what the composer shows. `chosen` was set for the
